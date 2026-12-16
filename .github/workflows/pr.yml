@@ -1,0 +1,148 @@
+name: PR checks
+
+# Runs on every pull request and on every push to main (build plan section 2.3, `pr` workflow).
+# Third-party actions are pinned by full commit ID; the version is in the comment on each line.
+# No step receives a secret or any Google credential.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Tool versions and their published SHA-256 checksums (checked 16 December 2026).
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  KTLINT_VERSION: 2.0.0
+  KTLINT_SHA256: 78c02e7af9127883b76fe691ff6607d140b4d6fcb09f3d19847fa111fe96c4f0
+
+jobs:
+  android:
+    name: Build, tests, Lint and gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # Checks gradle-wrapper.jar against Gradle's published checksums before anything runs.
+          validate-wrappers: true
+          # Only builds on main may write the shared Gradle cache.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Build-logic tests (Google-free gate and its seeded traps)
+        working-directory: android
+        run: ./gradlew -p build-logic test
+      - name: Google-free gate, unit tests, Lint, debug and release APKs
+        working-directory: android
+        run: >-
+          ./gradlew
+          :app:googleFreeGate :app:runtimeComponents
+          :app:testDebugUnitTest :app:testReleaseUnitTest
+          :app:lintDebug
+          :app:assembleDebug :app:assembleRelease
+      - name: Python for the checking scripts (PyYAML, checked by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r tools/requirements-ci.txt
+      - name: Licence gate (every library inside the app)
+        run: >-
+          "$RUNNER_TEMP/venv/bin/python" -I tools/licencegate/licencegate.py
+          --components android/app/build/reports/obhijatra/runtime-components.json
+          --policy licensing/policy.yaml
+          --exceptions licensing/exceptions.yaml
+          --repo '(androidx|com\.android|com\.google\.android|com\.google\.testing\.platform)(\..*)?=https://dl.google.com/dl/android/maven2'
+          --repo '.*=https://repo.maven.apache.org/maven2'
+          --min-components 10
+          --report "$GITHUB_STEP_SUMMARY"
+          --json android/app/build/reports/obhijatra/licence-verdicts.json
+      - name: APK checks (16 KB page alignment of native code; size budget)
+        run: >-
+          python3 -I tools/apkcheck/apkcheck.py
+          android/app/build/outputs/apk/debug/app-debug.apk
+          android/app/build/outputs/apk/release/app-release-unsigned.apk
+          --summary "$GITHUB_STEP_SUMMARY"
+      - name: Install gitleaks (checked by SHA-256)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Test Lab content check and its seeded traps
+        run: >-
+          tools/testlab/content_check_traps.sh
+          android/app/build/outputs/apk/debug/app-debug.apk
+          android/app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Keep the test APK (7 days)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: obhijatra-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error
+      - name: Keep the gate reports (7 days)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-reports
+          path: |
+            android/app/build/reports/
+            android/build-logic/build/reports/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  tools:
+    name: Tool tests, licence traps and workflow rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python for the checking scripts (PyYAML, checked by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r tools/requirements-ci.txt
+      - name: Unit tests of the checking scripts
+        run: |
+          for dir in tools/licencegate tools/apkcheck tools/ci; do
+            "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s "$dir" -p 'test_*.py' -v
+          done
+      - name: Licence gate seeded traps (GPL, AGPL, no licence, MPL, LGPL and more must fail)
+        run: '"$RUNNER_TEMP/venv/bin/python" -I tools/licencegate/traps.py'
+      - name: Workflow rules (pinned actions, least privilege, no risky triggers, no secrets)
+        run: '"$RUNNER_TEMP/venv/bin/python" -I tools/ci/check_workflows.py'
+      - name: Licence text is the official PolyForm Noncommercial 1.0.0
+        run: python3 -I tools/ci/check_licence_text.py LICENSE.md
+
+  ktlint:
+    name: Kotlin style (ktlint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install ktlint (checked by SHA-256)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/ktlint" \
+            "https://github.com/pinterest/ktlint/releases/download/${KTLINT_VERSION}/ktlint_linux-x86-64"
+          echo "${KTLINT_SHA256}  $RUNNER_TEMP/ktlint" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/ktlint"
+      - name: ktlint (rules from .editorconfig)
+        run: '"$RUNNER_TEMP/ktlint" --relative "android/**/*.kt" "android/**/*.kts"'

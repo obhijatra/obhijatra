@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up test fixture for the licence gate (tools/licencegate). Never used by the app. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>trap</groupId>
+  <artifactId>unknown-licence-lib</artifactId>
+  <version>1.0</version>
+  <packaging>jar</packaging>
+  <licenses><license><name>Do What You Like Licence</name><url>https://example.invalid/licence</url></license></licenses>
+</project>

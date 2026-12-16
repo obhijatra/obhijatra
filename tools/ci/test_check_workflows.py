@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+"""Seeded traps for the workflow rules and the licence-file check."""
+
+import pathlib
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+import check_licence_text  # noqa: E402
+import check_workflows  # noqa: E402
+
+GOOD = """
+name: Good
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Use a value safely
+        env:
+          REF: ${{ github.ref }}
+        run: echo "$REF"
+"""
+
+
+class WorkflowRuleTests(unittest.TestCase):
+    def problems(self, text):
+        return check_workflows.check_text("test.yml", text)
+
+    def test_good_workflow_passes(self):
+        self.assertEqual(self.problems(GOOD), [])
+
+    def test_trap_unpinned_action(self):
+        text = GOOD.replace("@3d3c42e5aac5ba805825da76410c181273ba90b1", "@v7")
+        self.assertTrue(any("not pinned" in item for item in self.problems(text)))
+
+    def test_trap_short_sha(self):
+        text = GOOD.replace("@3d3c42e5aac5ba805825da76410c181273ba90b1", "@3d3c42e")
+        self.assertTrue(any("not pinned" in item for item in self.problems(text)))
+
+    def test_trap_pull_request_target(self):
+        text = GOOD.replace("pull_request:", "pull_request_target:")
+        self.assertTrue(any("pull_request_target" in item for item in self.problems(text)))
+
+    def test_trap_workflow_run(self):
+        text = GOOD.replace("pull_request:", "workflow_run:\n    workflows: [x]")
+        self.assertTrue(any("workflow_run" in item for item in self.problems(text)))
+
+    def test_trap_no_permissions(self):
+        text = GOOD.replace("permissions:\n  contents: read\n", "")
+        self.assertTrue(any("permissions" in item for item in self.problems(text)))
+
+    def test_trap_write_all(self):
+        text = GOOD.replace("permissions:\n  contents: read\n", "permissions: write-all\n")
+        self.assertTrue(any("too broad" in item for item in self.problems(text)))
+
+    def test_trap_expression_in_run(self):
+        text = GOOD.replace('run: echo "$REF"', 'run: echo "${{ github.head_ref }}"')
+        self.assertTrue(any("inside a run" in item for item in self.problems(text)))
+
+    def test_trap_secret(self):
+        text = GOOD.replace("REF: ${{ github.ref }}", "REF: ${{ secrets.SIGNING_KEY }}")
+        self.assertTrue(any("secret" in item for item in self.problems(text)))
+
+    def test_repository_workflows_follow_the_rules(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        files = sorted((root / ".github" / "workflows").glob("*.y*ml"))
+        self.assertTrue(files)
+        for path in files:
+            self.assertEqual(check_workflows.check_text(path.name, path.read_text(encoding="utf-8")), [])
+
+
+class LicenceTextTests(unittest.TestCase):
+    def test_repository_licence_is_unchanged(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        self.assertEqual(check_licence_text.problems((root / "LICENSE.md").read_bytes()), [])
+
+    def test_trap_edited_licence_fails(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        data = (root / "LICENSE.md").read_bytes().replace(b"noncommercial", b"commercial", 1)
+        self.assertNotEqual(check_licence_text.problems(data), [])
+
+    def test_trap_missing_notice_fails(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        data = (root / "LICENSE.md").read_bytes()
+        with tempfile.TemporaryDirectory():
+            self.assertNotEqual(check_licence_text.problems(data[: check_licence_text.OFFICIAL_LENGTH]), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
