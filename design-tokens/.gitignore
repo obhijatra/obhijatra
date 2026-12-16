@@ -1,0 +1,4 @@
+# The generated tokens in build/ are committed on purpose (ADR-18 D13.1): CI rebuilds them and
+# checks they are identical. The repository-wide rule that ignores build/ folders is undone here.
+!build/
+node_modules/

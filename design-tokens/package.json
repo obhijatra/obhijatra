@@ -1,0 +1,17 @@
+{
+  "name": "obhijatra-design-tokens",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Obhijatra design tokens: one DTCG source built by Style Dictionary into Compose, Android resources and CSS.",
+  "license": "SEE LICENSE IN ../LICENSE.md",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "style-dictionary": "5.8.0"
+  }
+}
