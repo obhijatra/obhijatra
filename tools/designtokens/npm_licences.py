@@ -146,12 +146,17 @@ def check(lockfile, node_modules, policy, bans):
         version = entry.get("version", "?")
         result = {"package": f"{name}@{version}", "path": path}
         manifest_path = pathlib.Path(node_modules).parent / path / "package.json"
-        if not manifest_path.is_file():
+        locked = entry.get("license")
+        if manifest_path.is_file():
+            installed = declared_licence(json.loads(manifest_path.read_text(encoding="utf-8")))
+        elif entry.get("optional"):
+            # An optional package for another operating system is not installed here; judge
+            # the licence the lockfile records for it.
+            installed = locked
+        else:
             result.update(passed=False, reason=f"not installed at {manifest_path} (run npm ci first)")
             results.append(result)
             continue
-        installed = declared_licence(json.loads(manifest_path.read_text(encoding="utf-8")))
-        locked = entry.get("license")
         ban = banned(bans, name, version)
         if ban:
             result.update(passed=False, reason=f"NAMED-BAN {ban}")
