@@ -1,0 +1,2 @@
+/** @license GPL-3.0-or-later */
+export const trap = 1;

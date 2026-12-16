@@ -9,6 +9,8 @@ name: Snippet and licence-notice checks
 # 2. "Online snippet matcher": SWITCHED OFF. It runs only when licensing/snippet-matcher.yaml says
 #    `enabled: true`, which needs the owner's written yes, because it sends fingerprints of the
 #    changed files to an outside service (SCANOSS / OSSKB). While it is off the job shows as skipped.
+#    On a pull request the switch is read from the TARGET branch (the test merge's first parent),
+#    never from the pull request's own files, so a pull request cannot switch it on for itself.
 # Third-party actions are pinned by full commit ID; the version is in the comment on each line.
 
 on:
@@ -47,8 +49,14 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = "pull_request" ]; then
+            parents=$(git log -1 --format=%P HEAD | wc -w)
             echo "Test merge $(git rev-parse HEAD); parents: $(git log -1 --format=%P HEAD)"
+            if [ "$parents" -ne 2 ]; then
+              echo "::error::Expected GitHub's test merge (2 parents) but found $parents, so the changed files cannot be listed safely."
+              exit 1
+            fi
             git diff --name-only -z --no-renames --diff-filter=d HEAD^1 HEAD > "$RUNNER_TEMP/files.txt"
+            echo "Changed paths including deletions: $(git diff --name-only --no-renames HEAD^1 HEAD | wc -l)"
           else
             git ls-files -z > "$RUNNER_TEMP/files.txt"
           fi
@@ -69,13 +77,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            licensing/snippet-matcher.yaml
-            tools/snippetcheck/matcher_switch.py
-          sparse-checkout-cone-mode: false
-      - name: Read licensing/snippet-matcher.yaml (only "enabled true" turns it on)
+          # Two commits, so that the target branch's copy of the switch can be read.
+          fetch-depth: 2
+      - name: Read the switch from the target branch, not from the pull request (only "enabled true" turns it on)
         id: switch
-        run: python3 -I tools/snippetcheck/matcher_switch.py licensing/snippet-matcher.yaml
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            python3 -I tools/snippetcheck/matcher_switch.py licensing/snippet-matcher.yaml --git-rev HEAD^1
+          else
+            python3 -I tools/snippetcheck/matcher_switch.py licensing/snippet-matcher.yaml
+          fi
 
   online-matcher:
     name: Online snippet matcher (SCANOSS; off until the owner says yes)
@@ -88,8 +101,15 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Safety stop unless the owner's switch is on
-        run: python3 -I tools/snippetcheck/matcher_switch.py licensing/snippet-matcher.yaml --require-on
+      - name: Safety stop unless the owner's switch is on (read from the target branch on pull requests)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            python3 -I tools/snippetcheck/matcher_switch.py licensing/snippet-matcher.yaml --git-rev HEAD^1 --require-on
+          else
+            python3 -I tools/snippetcheck/matcher_switch.py licensing/snippet-matcher.yaml --require-on
+          fi
       - name: SCANOSS client (scanoss 1.54.3, checked by hash)
         run: |
           python3 -m venv "$RUNNER_TEMP/scanoss"
@@ -100,17 +120,21 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = "pull_request" ]; then
-            git -c core.quotePath=false diff --name-only --no-renames --diff-filter=d HEAD^1 HEAD > "$RUNNER_TEMP/files.txt"
+            git -c core.quotePath=false diff --name-only --no-renames --diff-filter=d HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
           else
-            git -c core.quotePath=false ls-files > "$RUNNER_TEMP/files.txt"
+            git -c core.quotePath=false ls-files > "$RUNNER_TEMP/changed.txt"
           fi
-          echo "Files to fingerprint: $(wc -l < "$RUNNER_TEMP/files.txt")"
+          # Leave out files that PROVENANCE.csv records as coming from elsewhere, and the licence
+          # texts and seeded traps that the offline check skips on purpose.
+          python3 -I tools/snippetcheck/matcher_files.py "$RUNNER_TEMP/changed.txt" "$RUNNER_TEMP/files.txt"
       - name: Send fingerprints (not code) to OSSKB and fail on any match
         run: |
           if [ ! -s "$RUNNER_TEMP/files.txt" ]; then
-            echo "No changed files; nothing sent."
+            echo "No files to fingerprint; nothing sent."
             exit 0
           fi
           "$RUNNER_TEMP/scanoss/bin/scanoss-py" scan --obfuscate --apiurl https://api.osskb.org \
-            --files-from "$RUNNER_TEMP/files.txt" --output "$RUNNER_TEMP/scanoss.json"
-          python3 -I tools/snippetcheck/matcher_report.py "$RUNNER_TEMP/scanoss.json" --summary "$GITHUB_STEP_SUMMARY"
+            --files-from "$RUNNER_TEMP/files.txt" --wfp-output "$RUNNER_TEMP/sent.wfp" \
+            --output "$RUNNER_TEMP/scanoss.json"
+          python3 -I tools/snippetcheck/matcher_report.py "$RUNNER_TEMP/scanoss.json" \
+            --wfp "$RUNNER_TEMP/sent.wfp" --summary "$GITHUB_STEP_SUMMARY"

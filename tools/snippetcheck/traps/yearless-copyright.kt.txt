@@ -1,0 +1,2 @@
+// Copyright (c) Example Corporation. All rights reserved.
+package io.github.obhijatra.app.trap

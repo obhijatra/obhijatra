@@ -1,0 +1,4 @@
+package io.github.obhijatra.app.trap
+
+// This file is LGPL-2.1 licensed
+fun lgplLicensed() = Unit

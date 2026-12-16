@@ -9,6 +9,7 @@ never trips the check itself.
 import json
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,6 +18,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
+import matcher_files  # noqa: E402
 import matcher_report  # noqa: E402
 import matcher_switch  # noqa: E402
 import notice_check  # noqa: E402
@@ -82,15 +84,54 @@ class NoticeCheckTest(unittest.TestCase):
         self.assertEqual(rules(KT, "// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)\n"), set())
         self.assertEqual(rules("docs/x.md", "The copyright holder is the owner.\n"), set())
 
+    def test_own_expression_inside_strings_in_code(self):
+        self.assertEqual(rules("design-tokens/header.mjs", trap("own-header-in-strings.mjs.txt")), set())
+        tag, own = "SPDX-License-" "Identifier", notice_check.OWN_EXPRESSION
+        for line in (f"listOf(\"// {tag}: {own}\")", f"val h = \"{tag}: {own}\";",
+                     f"<!-- {tag}: {own} -->", f"<header>{tag}: {own}</header>"):
+            self.assertEqual(rules(KT, line + "\n"), set(), line)
+        self.assertEqual(rules(KT, f"'{tag}: {own} AND MIT',\n"), {"spdx-own"})
+
+    def test_spdx_tag_in_any_letter_case(self):
+        self.assertEqual(rules(KT, trap("lowercase-spdx.kt.txt")), {"spdx-licence"})
+
+    def test_short_notices_fail_in_code_but_not_in_documents(self):
+        expected = {
+            "short-gpl-notice.kt.txt": {"gpl-short-notice", "gnu-gpl-abbreviation", "bare-licence-line"},
+            "jsdoc-licence.js.txt": {"licence-tag-refused", "bare-licence-line"},
+            "lgpl-suffix.kt.txt": {"abbreviation-licensed"},
+            "bare-mpl.kt.txt": {"bare-licence-line"},
+            "copyleft-url.kt.txt": {"gnu-licence-url"},
+        }
+        for name, wanted in expected.items():
+            self.assertEqual(rules("src/x" + pathlib.PurePosixPath(name[:-4]).suffix, trap(name)), wanted, name)
+        self.assertEqual(rules("docs/x.md", trap("short-forms-prose.md.txt")), set())
+        self.assertEqual(rules("docs/x.md", trap("lgpl-suffix.kt.txt")), set())
+
+    def test_quoted_notice_split_over_lines(self):
+        self.assertEqual(rules("docs/x.md", trap("quoted-notice.md.txt")), {"gnu-licence-name"})
+
+    def test_copyright_without_year_or_with_extra_holder(self):
+        for name in ("yearless-copyright.kt.txt", "year-after-copyright.kt.txt", "mixed-holder.kt.txt"):
+            self.assertEqual(rules(KT, trap(name)), {"foreign-copyright"}, name)
+        self.assertEqual(rules(KT, trap("author-tag.kt.txt")), {"foreign-author"})
+        self.assertEqual(rules(KT, trap("yearless-copyright.kt.txt"), provenance={KT}), set())
+        reserved = "// Example Corporation. All rights " "reserved.\n"
+        self.assertEqual(rules(KT, reserved), {"foreign-copyright"})
+        self.assertEqual(rules("docs/x.md", reserved), set())
+        for prose in ("# Copyright Notice\n", "Copyright and licences\n", "## Copyright\n"):
+            self.assertEqual(rules("docs/x.md", prose), set(), prose)
+
     def test_flatten_strips_comment_marks(self):
         flat, starts = notice_check.flatten("/* one\n * two\n// three\n# four -->\n")
         self.assertEqual(flat, "one two three four")
         self.assertEqual(starts, [0, 4, 8, 14])
         self.assertEqual(notice_check.line_of(starts, flat.index("three")), 3)
+        self.assertEqual(notice_check.flatten("> one\n>> two\n")[0], "one two")
 
     def test_this_tool_does_not_trip_itself(self):
         for name in ("notice_check.py", "traps.py", "test_snippetcheck.py", "matcher_switch.py",
-                     "matcher_report.py", "requirements-scanoss.txt"):
+                     "matcher_report.py", "matcher_files.py", "requirements-scanoss.txt"):
             text = (HERE / name).read_text(encoding="utf-8")
             self.assertEqual(rules(f"tools/snippetcheck/{name}", text), set(), name)
 
@@ -98,6 +139,8 @@ class NoticeCheckTest(unittest.TestCase):
         self.assertIsNotNone(notice_check.exemption("tools/snippetcheck/traps/gpl3-header.kt.txt"))
         self.assertIsNotNone(notice_check.exemption("THIRD-PARTY-NOTICES"))
         self.assertIsNotNone(notice_check.exemption("NOTICE.md"))
+        self.assertIsNone(notice_check.exemption("NOTICE.kt"))
+        self.assertIsNone(notice_check.exemption("THIRD-PARTY-NOTICES.py"))
         self.assertIsNone(notice_check.exemption("docs/NOTICE.md"))
         self.assertIsNone(notice_check.exemption(KT))
 
@@ -110,6 +153,30 @@ class NoticeCheckTest(unittest.TestCase):
             findings, skipped, checked = notice_check.run(root, paths, POLICY, set())
             self.assertEqual((findings, checked), ([], 1))
             self.assertEqual([path for path, _ in skipped], ["a.bin", "gone.kt", "tools/snippetcheck/traps/x.txt"])
+
+    def test_utf16_and_utf32_text_is_read(self):
+        text = trap("gpl3-header.kt.txt")
+        for encoded in (text.encode("utf-16"), text.encode("utf-16-le"), text.encode("utf-16-be"),
+                        text.encode("utf-32")):
+            self.assertEqual(notice_check.decode(encoded), text.lstrip("\ufeff"))
+        self.assertIsNone(notice_check.decode(b"PK\x03\x04\x00\x00\x08\x00binary\x00data\x01\x02"))
+
+    def test_folders_and_huge_files_fail_unless_recorded(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            (root / "vendor").mkdir()
+            (root / "big.kt").write_text("fun big() = Unit\n" * 100, encoding="utf-8")
+            (root / "utf16.kt").write_bytes(trap("spdx-gpl.kt.txt").encode("utf-16"))
+            old = notice_check.MAX_BYTES
+            notice_check.MAX_BYTES = 1000
+            try:
+                findings, skipped, checked = notice_check.run(root, ["vendor", "big.kt", "utf16.kt"], POLICY, set())
+                self.assertEqual(sorted((item.path, item.rule) for item in findings),
+                                 [("big.kt", "unreadable"), ("utf16.kt", "spdx-licence"), ("vendor", "unreadable")])
+                findings, skipped, checked = notice_check.run(root, ["vendor", "big.kt"], POLICY, {"vendor", "big.kt"})
+                self.assertEqual((findings, len(skipped), checked), ([], 2, 0))
+            finally:
+                notice_check.MAX_BYTES = old
 
     def test_read_list_handles_nul_and_newlines(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -141,9 +208,38 @@ class SwitchTest(unittest.TestCase):
                      "  enabled: true\n", "enabled: true\nenabled: true\n", "enabled: true\nenabled: false\n"):
             self.assertFalse(matcher_switch.is_on(text), repr(text))
 
-    def test_committed_switch_is_off(self):
+    def test_committed_switch_is_well_formed(self):
+        # Checks the form only (one 'enabled:' line, true or false), so that the owner's yes later
+        # is a change of that one line and does not also need this test changed.
         text = (ROOT / "licensing" / "snippet-matcher.yaml").read_text(encoding="utf-8")
-        self.assertFalse(matcher_switch.is_on(text))
+        self.assertIn(matcher_switch.values(text), (["true"], ["false"]))
+
+    def test_switch_is_read_from_the_target_branch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            def git(*args):
+                subprocess.run(["git", "-C", temp, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+            git("init", "-q")
+            switch = pathlib.Path(temp) / "licensing" / "snippet-matcher.yaml"
+            switch.parent.mkdir()
+            (pathlib.Path(temp) / "README").write_text("x\n", encoding="utf-8")
+            git("add", "README")
+            git("commit", "-q", "-m", "base without the switch file")
+            switch.write_text("enabled: false\n", encoding="utf-8")
+            git("add", "licensing/snippet-matcher.yaml")
+            git("commit", "-q", "-m", "switch off")
+            switch.write_text("enabled: true\n", encoding="utf-8")
+            git("commit", "-q", "-a", "-m", "pull request switches it on")
+            old = os.getcwd()
+            os.chdir(temp)
+            try:
+                path = "licensing/snippet-matcher.yaml"
+                self.assertEqual(matcher_switch.main([path, "--require-on"]), 0)
+                self.assertEqual(matcher_switch.main([path, "--git-rev", "HEAD^1", "--require-on"]), 1)
+                self.assertEqual(matcher_switch.main([path, "--git-rev", "HEAD~2", "--require-on"]), 1)
+                self.assertEqual(matcher_switch.main([path, "--git-rev", "HEAD", "--require-on"]), 0)
+            finally:
+                os.chdir(old)
 
     def test_outputs_and_require_on(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -191,6 +287,35 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(self.run_report({"1.kt": [{"id": "none"}]}), 0)
         self.assertEqual(self.run_report(["not", "a", "dict"]), 2)
         self.assertEqual(matcher_report.main(["/nonexistent/results.json"]), 2)
+
+    def test_missing_answers_are_an_error(self):
+        with tempfile.TemporaryDirectory() as temp:
+            results = pathlib.Path(temp) / "results.json"
+            results.write_text(json.dumps({"a.kt": [{"id": "none"}]}), encoding="utf-8")
+            wfp = pathlib.Path(temp) / "sent.wfp"
+            wfp.write_text("file=0,10,0.kt\n4=abc\nfile=1,20,1.kt\n", encoding="utf-8")
+            self.assertEqual(matcher_report.main([str(results), "--wfp", str(wfp)]), 2)
+            wfp.write_text("file=0,10,0.kt\n4=abc\n", encoding="utf-8")
+            self.assertEqual(matcher_report.main([str(results), "--wfp", str(wfp)]), 0)
+            self.assertEqual(matcher_report.main([str(results), "--wfp", str(pathlib.Path(temp) / "none.wfp")]), 2)
+
+
+class MatcherFilesTest(unittest.TestCase):
+    def test_recorded_and_exempt_files_are_left_out(self):
+        paths = ["android/gradlew", "LICENSE.md", "tools/snippetcheck/traps/gpl3-header.kt.txt", KT, "docs/a.md"]
+        kept, left_out = matcher_files.choose(paths, {"android/gradlew"})
+        self.assertEqual(kept, [KT, "docs/a.md"])
+        self.assertEqual([path for path, _ in left_out], paths[:3])
+
+    def test_command_line(self):
+        with tempfile.TemporaryDirectory() as temp:
+            listed = pathlib.Path(temp) / "changed.txt"
+            listed.write_text(f"LICENSE.md\n{KT}\n", encoding="utf-8")
+            chosen = pathlib.Path(temp) / "files.txt"
+            provenance = pathlib.Path(temp) / "PROVENANCE.csv"
+            provenance.write_text("path,origin\n", encoding="utf-8")
+            self.assertEqual(matcher_files.main([str(listed), str(chosen), "--provenance", str(provenance)]), 0)
+            self.assertEqual(chosen.read_text(encoding="utf-8"), f"{KT}\n")
 
 
 if __name__ == "__main__":

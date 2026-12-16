@@ -1,0 +1,4 @@
+# Notes
+
+> This made-up file is released under the GNU General
+> Public License (a refused licence), quoted over two lines.

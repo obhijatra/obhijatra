@@ -9,7 +9,8 @@ lines, the project it matched (its package URL) and that project's licences. Thi
 (exit status 1) on every file or snippet match, whatever the licence, because copied code needs a
 person to look at it: even permissively licensed code must keep its notice. Matches against
 Obhijatra's own public repository are ignored. Exit status 2 means the results file is missing or
-not in the expected form. It reads a file and sends nothing anywhere.
+not in the expected form, or (with --wfp) that it holds fewer files than were fingerprinted and
+sent, so that a missing answer is never read as "no match". It reads files and sends nothing anywhere.
 """
 
 import argparse
@@ -31,6 +32,12 @@ def matches(results):
             yield path, entry
 
 
+def fingerprinted(wfp_path):
+    """Number of files in a SCANOSS fingerprint file (one 'file=' line per file sent)."""
+    with open(wfp_path, encoding="utf-8", errors="replace") as handle:
+        return sum(1 for line in handle if line.startswith("file="))
+
+
 def describe(path, entry):
     licences = sorted({item.get("name", "?") for item in entry.get("licenses") or [] if isinstance(item, dict)})
     purls = ", ".join(entry.get("purl") or []) or "unknown project"
@@ -42,6 +49,7 @@ def describe(path, entry):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Fail on SCANOSS file or snippet matches")
     parser.add_argument("results", help="SCANOSS JSON results file")
+    parser.add_argument("--wfp", help="the fingerprint file the client sent (scanoss-py --wfp-output)")
     parser.add_argument("--summary", help="append a Markdown report here (for example $GITHUB_STEP_SUMMARY)")
     args = parser.parse_args(argv)
     try:
@@ -53,6 +61,17 @@ def main(argv=None):
     if not isinstance(results, dict):
         print("The matcher's results are not a JSON object of file names.")
         return 2
+    if args.wfp:
+        try:
+            sent = fingerprinted(args.wfp)
+        except OSError as error:
+            print(f"Cannot read the fingerprint file ({error}).")
+            return 2
+        print(f"{sent} files fingerprinted and sent; results for {len(results)} files.")
+        if len(results) < sent:
+            print(f"The matcher answered for only {len(results)} of the {sent} files sent; "
+                  "a missing answer is not a pass.")
+            return 2
     found = [describe(path, entry) for path, entry in matches(results)]
     for line in found:
         print(line)

@@ -10,23 +10,33 @@
 #   open-source code. When false (now), that job is skipped and nothing is sent anywhere.
 #
 # WHO MAY CHANGE IT
-#   Only the owner. Turning it on sends data out of GitHub. His answer of 16 December 2026: an online
-#   service may receive the changed code ONLY if its terms allow free use for a non-commercial,
-#   source-available project published by an individual, AND Claude has shown him those terms first.
-#   This file is a protected path (.github/CODEOWNERS).
+#   Only the owner. Turning it on sends data out of GitHub. The owner's instruction of 16 December
+#   2026, as relayed to Claude for this task (not yet copied into his written decision record, so
+#   UNVERIFIED here): an online service may receive the changed code ONLY if its terms allow free use
+#   for a non-commercial, source-available project published by an individual, AND Claude has shown
+#   him those terms first. This file is a protected path (.github/CODEOWNERS).
 #
 # HOW TO SWITCH IT ON (only after the owner's written yes)
-#   1. Change the line below to `enabled: true` (exactly that; anything else keeps it off).
-#   2. In the same pull request, record the owner's approval of crc32c (LGPL-2.1-or-later), a library
-#      the SCANOSS client needs, under build_only_approvals in licensing/policy.yaml.
-#   3. Check first that the free OSSKB service is running again (see `service_status`).
+#   1. Check first that the free OSSKB service is running again (see `service_status`).
+#   2. Change the line below to `enabled: true` (exactly that; anything else keeps it off).
+#   3. In the same pull request, record the owner's build-only approval, under build_only_approvals in
+#      licensing/policy.yaml, of the two GPL-family parts the SCANOSS client needs: crc32c
+#      (LGPL-2.1-or-later) and the libiconv library (LGPL-2.1) built into lxml's ready-made wheels.
+#   4. Merge that pull request. On pull requests the switch is read from the TARGET branch (main),
+#      not from the pull request itself, so it takes effect only after the merge, and the pull
+#      request that turns it on does not send anything itself. No test needs changing.
 
 enabled: false
 
 candidate:
   service: "OSSKB public API (https://api.osskb.org), run by the Software Transparency Foundation (Madrid, Spain)"
   client: "scanoss (scanoss-py) 1.54.3, MIT; hashes in tools/snippetcheck/requirements-scanoss.txt"
-  client_needs_owner_approval: "crc32c 2.9.post0, LGPL-2.1-or-later (build-only GPL-family tool; policy scope.build_only)"
+  client_needs_owner_approval:
+    - "crc32c 2.9.post0, LGPL-2.1-or-later (PyPI metadata and its LICENSE file)"
+    - "libiconv, LGPL 2.1, built into the lxml 6.2.1 wheels (lxml's LICENSES.txt: 'The officiall distributed binary wheels include bundled versions of the libraries zlib, iconv, libxml2, libxslt and libexslt'; 'iconv: LGPL 2.1'; read 16 December 2026). lxml is required, through cyclonedx-python-lib[validation], which scanoss 1.54.3 depends on."
+  client_files_left_out: >-
+    Files that PROVENANCE.csv records as coming from elsewhere, and the licence texts and seeded traps
+    that the offline check skips on purpose, are never fingerprinted (tools/snippetcheck/matcher_files.py).
   detects: "Copied snippets and whole files, matched against the OSSKB knowledge base of open-source code"
   data_sent: >-
     Fingerprints made on GitHub's machine, for each changed file: its MD5 hash and size, an MD5 hash

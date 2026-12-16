@@ -5,8 +5,9 @@
 
 Plain English: feeds every made-up file in tools/snippetcheck/traps to the real check, as if it sat
 at an ordinary path in the app, and makes sure that each trap (a pasted GPL-3.0 header, a GPL
-licence tag, an MPL-2.0 notice, a piece of AGPL text without its name, and more) makes the check
-FAIL with the expected rule, while the controls PASS. It then runs the command-line tool on copies
+licence tag, an MPL-2.0 notice, a piece of AGPL text without its name, short notices that use only a
+licence's abbreviation, copyright lines without a year, and more) makes the check FAIL with the
+expected rule, while the controls PASS. It then runs the command-line tool on copies
 of the same files and checks its exit status. Exits with status 1 if anything behaves differently.
 """
 
@@ -45,12 +46,37 @@ CASES = [
     ("SSPL licence text", "sspl.go.txt", "server/internal/trap/sspl.go", "fail", "sspl"),
     ("CC-BY-4.0 licence tag in code (documents only)", "spdx-cc-by-4.txt", KOTLIN + "CcBy.kt", "fail",
      "spdx-licence"),
+    ("Short GPL notice ('licensed under' plus an abbreviation)", "short-gpl-notice.kt.txt",
+     KOTLIN + "ShortGpl.kt", "fail", "gpl-short-notice"),
+    ("GNU plus a GPL abbreviation", "short-gpl-notice.kt.txt", KOTLIN + "ShortGpl2.kt", "fail",
+     "gnu-gpl-abbreviation"),
+    ("JSDoc licence tag naming a GPL licence", "jsdoc-licence.js.txt", "design-tokens/trap.js", "fail",
+     "licence-tag-refused"),
+    ("LGPL abbreviation followed by 'licensed'", "lgpl-suffix.kt.txt", KOTLIN + "LgplLicensed.kt", "fail",
+     "abbreviation-licensed"),
+    ("Comment line holding only an MPL name and version", "bare-mpl.kt.txt", KOTLIN + "BareMpl.kt", "fail",
+     "bare-licence-line"),
+    ("Link to gnu.org/copyleft", "copyleft-url.kt.txt", KOTLIN + "CopyleftUrl.kt", "fail", "gnu-licence-url"),
+    ("Licence name quoted with '>' and split over two lines", "quoted-notice.md.txt", "docs/quoted.md", "fail",
+     "gnu-licence-name"),
+    ("Licence tag in lower case", "lowercase-spdx.kt.txt", KOTLIN + "LowerSpdx.kt", "fail", "spdx-licence"),
+    ("Copyright line without a year", "yearless-copyright.kt.txt", KOTLIN + "Yearless.kt", "fail",
+     "foreign-copyright"),
+    ("Copyright line with the year after the name", "year-after-copyright.kt.txt", KOTLIN + "YearAfter.kt",
+     "fail", "foreign-copyright"),
+    ("Author tag naming someone else", "author-tag.kt.txt", KOTLIN + "Author.kt", "fail", "foreign-author"),
+    ("Copyright line naming someone else beside Obhijatra's holder", "mixed-holder.kt.txt",
+     KOTLIN + "MixedHolder.kt", "fail", "foreign-copyright"),
     ("Control: Obhijatra file that mentions licences by abbreviation", "own-file.kt.txt", KOTLIN + "Clean.kt",
      "pass", None),
     ("Control: document that names licences in plain words", "docs-prose.md.txt", "docs/licences.md", "pass", None),
     ("Control: ported Apache-2.0 file recorded in PROVENANCE.csv", "foreign-copyright.kt.txt", PORTED, "pass",
      None),
     ("Control: CC-BY-4.0 licence tag in a document", "spdx-cc-by-4.txt", "docs/figure-credits.md", "pass", None),
+    ("Control: document that uses short licence names in prose", "short-forms-prose.md.txt", "docs/rules.md",
+     "pass", None),
+    ("Control: Obhijatra's own header inside quoted strings in code", "own-header-in-strings.mjs.txt",
+     "design-tokens/header.mjs", "pass", None),
 ]
 
 
