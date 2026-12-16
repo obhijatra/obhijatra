@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 """Tests and seeded traps for the Test Lab result parser.
 
-Fixtures (fixtures/parse_results/):
+Fixtures (fixtures/):
 - s-18-0/: the real files from the S-18-0 Test Lab run 49817973164 (16 December 2026).
   outcomes.json is unchanged; testlab.log has the results-bucket name, project, history,
   matrix and execution identifiers replaced by REDACTED; models.json keeps 4 fields of 2 phones.
@@ -25,7 +25,8 @@ sys.path.insert(0, str(HERE))
 
 import parse_results  # noqa: E402
 
-FIXTURES = HERE / "fixtures" / "parse_results"
+FIXTURES = HERE / "fixtures"
+REPO = HERE.parent.parent
 RUN = FIXTURES / "s-18-0"
 
 # Anything that could identify the owner, his Google Cloud project or a run, or let someone in.
@@ -167,6 +168,13 @@ class ParsingTests(Workspace):
         self.assertEqual(result["devices"][0]["model"], "a12")
         self.assertEqual(result["devices"][0]["duration_seconds"], 2.5)
 
+    def test_duplicate_phone_entries_that_pass(self):
+        data = [{"axis_value": "a10-29-en-portrait", "outcome": outcome, "test_details": "--"}
+                for outcome in ("Passed", "Flaky", "Passed")]
+        status, result = summary("--outcomes", self.write("twice.json", json.dumps(data)))
+        self.assertEqual(status, 0, result["problems"])
+        self.assertEqual([device["outcome"] for device in result["devices"]], ["Flaky"])
+
     def test_single_phone_log(self):
         log = self.write("single.log", "14:00:00 Test is Pending\n14:00:30 Test is Running\n"
                                        "14:02:00 Test is Finished\n\nInstrumentation testing complete.\n")
@@ -247,6 +255,37 @@ class SeededTraps(Workspace):
                                                         '<testsuite tests="1"><testcase name="t"/></testsuite>')
         self.assertIn("refused", self.assertFails("--junit", path, status=2))
 
+    def test_trap_doctype_in_utf16_refused(self):
+        # A byte search for "<!DOCTYPE" cannot see it in UTF-16; the XML parser itself must.
+        path = self.dir / "a10-29-en-portrait" / "test_result_1.xml"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(('<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE t [<!ENTITY a "crash">]>'
+                          '<testsuite tests="1"><testcase name="t"/></testsuite>').encode("utf-16"))
+        self.assertIn("refused", self.assertFails("--junit", path, status=2))
+
+    def test_trap_duplicate_phone_worst_counts(self):
+        # gcloud's per-step fallback can list a phone twice, sorted Failed before Passed.
+        for order in (("Failed", "Passed"), ("Passed", "Failed")):
+            with self.subTest(order=order):
+                data = [{"axis_value": "a10-29-en-portrait", "outcome": outcome,
+                         "test_details": "Application crashed" if outcome == "Failed" else "--"}
+                        for outcome in order]
+                text = self.assertFails("--outcomes", self.write("twice.json", json.dumps(data)))
+                self.assertIn("a10-29-en-portrait: failed", text)
+                self.assertIn("a10-29-en-portrait: the app crashed", text)
+
+    def test_trap_passed_but_junit_nothing_ran(self):
+        self.write("a10-29-en-portrait/test_result_1.xml", '<testsuite name="" tests="0" time="0"/>')
+        text = self.assertFails("--outcomes", RUN / "outcomes.json", "--junit", self.dir)
+        self.assertIn("a10-29-en-portrait: no test ran", text)
+
+    def test_trap_expect_misspelt_or_empty(self):
+        # Each of these once matched every phone silently; now each is refused.
+        for spec in ("Model=a12,Version=31", "device=a12", "model=", "version=31",
+                     "model=a10,version=x", "model=a10,model=a12", "model=a10,,version=29"):
+            with self.subTest(spec=spec):
+                self.assertFails("--outcomes", RUN / "outcomes.json", "--expect", spec, status=2)
+
     def test_trap_bad_inputs(self):
         self.assertFails("--outcomes", self.write("bad.json", "{not json"), status=2)
         self.assertFails("--outcomes", self.write("object.json", '{"axis_value": "a10-29-en-portrait"}'), status=2)
@@ -286,6 +325,45 @@ class FixtureHygiene(unittest.TestCase):
         for name, text in seeds.items():
             with self.subTest(name=name):
                 self.assertIn(name, identifying(text))
+
+
+def github_glob(pattern):
+    """A GitHub Actions path filter as a regular expression (only * and ** are needed here)."""
+    if re.search(r"[?+\[\]!]", pattern):
+        raise ValueError(f"path filter '{pattern}' uses a character this check does not handle")
+    parts = re.split(r"(\*\*|\*)", pattern)
+    return re.compile("".join(".*" if part == "**" else "[^/]*" if part == "*" else re.escape(part)
+                              for part in parts) + "$")
+
+
+def testlab_push_paths():
+    """The path filters under testlab.yml's triggers (it starts a real Test Lab run on main)."""
+    text = (REPO / ".github" / "workflows" / "testlab.yml").read_text(encoding="utf-8")
+    patterns = []
+    for block in re.finditer(r"^( *)paths: *\n((?:\1 +- *.+\n)+)", text, re.MULTILINE):
+        patterns += [line.split("-", 1)[1].strip().strip("'\"") for line in block.group(2).splitlines()]
+    return patterns
+
+
+class TriggerGuard(unittest.TestCase):
+    """Changing this tool must never start a real Test Lab run (which uses the daily free runs)."""
+
+    def test_this_tool_is_outside_the_test_lab_trigger(self):
+        patterns = testlab_push_paths()
+        self.assertIn("tools/testlab/**", patterns)  # proves the filters were read
+        ours = [path.relative_to(REPO).as_posix() for path in HERE.rglob("*") if path.is_file()]
+        ours.append(".github/workflows/testlab-parser.yml")
+        self.assertTrue((REPO / ours[-1]).is_file())
+        for path in ours:
+            with self.subTest(path=path):
+                self.assertEqual([p for p in patterns if github_glob(p).match(path)], [])
+
+    def test_guard_bites(self):
+        patterns = testlab_push_paths()
+        for path in ("tools/testlab/content_check.sh", "tools/testlab/x/y.json",
+                     ".github/workflows/testlab.yml"):
+            with self.subTest(path=path):
+                self.assertTrue(any(github_glob(p).match(path) for p in patterns))
 
 
 if __name__ == "__main__":

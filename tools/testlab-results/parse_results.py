@@ -7,17 +7,24 @@ Plain English: reads what a Test Lab run leaves behind and prints one line per p
 Android API level, outcome, time taken, tests, crashes and "not responding" errors), plus a
 machine-readable JSON summary. It exits with status 1 if any phone did not pass.
 
+This folder is deliberately NOT tools/testlab/: a merge to main that changes anything under
+tools/testlab/ starts a real Test Lab run (testlab.yml's push paths). A test checks this.
+
 Inputs (at least --outcomes or --junit):
   --outcomes FILE  the JSON list that `gcloud firebase test android run --format=json` prints:
-                   one entry per phone with `axis_value` (model-version-locale-orientation),
-                   `outcome` (Passed, Flaky, Failed, Inconclusive or Skipped) and `test_details`.
-                   Shape checked against the gcloud 595.0.0 source (results_summary.py) and a
-                   real run (S-18-0, 16 December 2026).
+                   normally one entry per phone with `axis_value` (model-version-locale-
+                   orientation), `outcome` (Passed, Flaky, Failed, Inconclusive or Skipped) and
+                   `test_details`. gcloud falls back to one entry per test step when Test Lab
+                   gives no per-phone summary, so a phone can appear more than once; the worst
+                   outcome then counts. Shape checked against the gcloud 595.0.0 source
+                   (results_summary.py) and a real run (S-18-0, 16 December 2026).
   --junit PATH     a JUnit XML file, or a folder searched for *.xml (repeatable). Instrumentation
                    tests leave one per phone in Test Lab's results bucket, in a folder named like
                    the phone (for example a03su-33-en-portrait/test_result_1.xml: the layout in
                    Firebase's CI codelab of April 2022, whose page now shows only a shut-down
-                   notice, so UNVERIFIED). Robo tests leave none.
+                   notice, so UNVERIFIED). Whether Robo tests leave one is UNVERIFIED (Firebase's
+                   Robo page, read 16 December 2026, does not say). A file that declares a
+                   DOCTYPE or an entity is refused, whatever its text encoding.
   --log FILE       what gcloud printed while it waited (testlab.log): how long the phones took to
                    become free and how long they ran. Test Lab prints this for the whole run, not
                    per phone, and only to the nearest poll (about 12 seconds).
@@ -25,18 +32,21 @@ Inputs (at least --outcomes or --junit):
                    each phone's name (a03su becomes "Samsung Galaxy A03s").
   --expect SPEC    optional, repeatable: a phone that must have a result, either as an axis value
                    (a03su-33-en-portrait) or as gcloud's --device text
-                   (model=a03su,version=33,locale=en,orientation=portrait).
+                   (model=a03su,version=33,locale=en,orientation=portrait). Only the keys model
+                   (required), version, locale and orientation are accepted.
 
 Outputs: a plain table on standard output; --json FILE (or - for standard output) for the JSON
 summary; --summary FILE appends a Markdown table (for example to $GITHUB_STEP_SUMMARY).
 
 Exit status: 0 every phone passed (gcloud also counts "Flaky" as passed); 1 any phone failed,
 was inconclusive, was skipped, had an unknown outcome or is missing, or nothing ran;
-2 an input could not be read.
+2 an input could not be read or was refused.
 
-Not reported: Robo's "screens visited" count. Firebase shows it only in the console (Firebase
-"Run a Robo test" page, read 16 December 2026); no gcloud output, results file or Tool Results
-API field (revision 20261215) carries it.
+Not reported: Robo's "screens visited" count. Firebase's console shows it ("Robo test" page,
+read 16 December 2026). gcloud's outputs have no such field. The Tool Results API (revision
+20261215) has no direct count either, but executions.clusters.list returns screenshot clusters
+whose screens might give an equivalent number (UNVERIFIED); fetching them would need a change to
+the protected testlab.yml.
 """
 
 import argparse
@@ -45,9 +55,14 @@ import pathlib
 import re
 import sys
 import xml.etree.ElementTree as ElementTree
+from xml.parsers import expat
 
 SCHEMA = "obhijatra.testlab-summary/1"
 PASSING = ("Passed", "Flaky")
+# When a phone has several entries, the worst counts. Any other outcome ranks just below Failed.
+OUTCOME_RANK = {"Passed": 0, "Flaky": 1, "Skipped": 2, "Inconclusive": 3, "Failed": 5}
+UNKNOWN_RANK = 4
+EXPECT_KEYS = ("model", "version", "locale", "orientation")
 OUTCOME_REASONS = {
     "Failed": "failed",
     "Inconclusive": "inconclusive (often a Test Lab fault; run it again)",
@@ -117,15 +132,22 @@ def read_outcomes(path, devices):
                 or not isinstance(entry.get("outcome"), str):
             raise InputError(f"{path}: every entry needs the text fields axis_value and outcome")
         device = devices.setdefault(entry["axis_value"], new_device(entry["axis_value"]))
+        outcome = entry["outcome"]
+        if device["outcome"] is None or rank(outcome) > rank(device["outcome"]):
+            device["outcome"] = outcome  # the worst entry for this phone counts
         details = entry.get("test_details")
-        device["outcome"] = entry["outcome"]
-        device["details"] = details if isinstance(details, str) else None
-        text = device["details"] or ""
+        text = details if isinstance(details, str) else ""
+        if text and text != device["details"]:
+            device["details"] = f"{device['details']}; {text}" if device["details"] else text
         if APP_CRASH in text:
-            device["crashes"] = 1
-        elif entry["outcome"] in PASSING or entry["outcome"] == "Failed":
+            device["crashes"] = (device["crashes"] or 0) + 1
+        elif device["crashes"] is None and (outcome in PASSING or outcome == "Failed"):
             device["crashes"] = 0
-        device["native_crash"] = NATIVE_CRASH in text
+        device["native_crash"] = device["native_crash"] or NATIVE_CRASH in text
+
+
+def rank(outcome):
+    return OUTCOME_RANK.get(outcome, UNKNOWN_RANK)
 
 
 def junit_files(path):
@@ -143,8 +165,7 @@ def read_junit(path):
         data = path.read_bytes()
     except OSError as error:
         raise InputError(f"{path}: cannot read ({error})") from error
-    if re.search(rb"<!(DOCTYPE|ENTITY)", data, re.IGNORECASE):
-        raise InputError(f"{path}: refused, because it declares a DOCTYPE or an entity")
+    refuse_doctype(path, data)
     try:
         root = ElementTree.fromstring(data)
     except ElementTree.ParseError as error:
@@ -183,6 +204,20 @@ def read_junit(path):
         result["flaky"] = max(result["flaky"], int(number(suite.get("flakes")) or 0))
         result["seconds"] += suite_time if suite_time is not None else case_time
     return result
+
+
+def refuse_doctype(path, data):
+    """Refuse a DOCTYPE or entity declaration. The XML parser itself looks, so a text encoding
+    such as UTF-16 cannot hide one (a plain byte search could miss it)."""
+    def refuse(*_):
+        raise InputError(f"{path}: refused, because it declares a DOCTYPE or an entity")
+    checker = expat.ParserCreate()
+    checker.StartDoctypeDeclHandler = refuse
+    checker.EntityDeclHandler = refuse
+    try:
+        checker.Parse(data, True)
+    except expat.ExpatError as error:
+        raise InputError(f"{path}: not valid XML ({error})") from error
 
 
 def number(text):
@@ -285,14 +320,21 @@ def parse_expect(spec):
         wanted = {}
         for part in spec.split(","):
             key, _, value = part.partition("=")
-            wanted[key.strip()] = value.strip()
-        result = {}
-        if wanted.get("model"):
-            result["model"] = wanted["model"]
-        if wanted.get("version"):
-            result["api_level"] = int(wanted["version"]) if wanted["version"].isdigit() else None
+            key, value = key.strip(), value.strip()
+            if key not in EXPECT_KEYS or not value or key in wanted:
+                # A misspelt or empty key would otherwise match every phone, silently.
+                raise InputError(f"--expect {spec}: '{part}' is not one of "
+                                 f"{', '.join(k + '=...' for k in EXPECT_KEYS)} (each once, with a value)")
+            wanted[key] = value
+        if "model" not in wanted:
+            raise InputError(f"--expect {spec}: model=... is required")
+        if "version" in wanted and not wanted["version"].isdigit():
+            raise InputError(f"--expect {spec}: version must be an API level number")
+        result = {"model": wanted["model"]}
+        if "version" in wanted:
+            result["api_level"] = int(wanted["version"])
         for key in ("locale", "orientation"):
-            if wanted.get(key):
+            if key in wanted:
                 result[key] = wanted[key]
         return result
     parsed = parse_axis(spec)
@@ -315,7 +357,6 @@ def judge(devices, outcomes_given, matrix, expected):
                 device["outcome"] = "Failed"
             elif tests["total"] - tests["skipped"] <= 0:
                 device["outcome"] = "Inconclusive"
-                reasons.append("no test ran")
             else:
                 device["outcome"] = "Passed"
         outcome = device["outcome"]
@@ -323,6 +364,9 @@ def judge(devices, outcomes_given, matrix, expected):
             reasons.append(OUTCOME_REASONS[outcome])
         elif outcome is not None and outcome not in PASSING:
             reasons.append(f"unknown outcome '{outcome}'")
+        if tests and tests["total"] - tests["skipped"] <= 0:
+            reasons.append("no test ran (its JUnit results hold no test that was run)")
+        # Not for Flaky: a flaky phone's JUnit results may include its failed attempt (UNVERIFIED).
         if outcome == "Passed" and tests and (tests["failed"] or tests["errors"]):
             reasons.append(f"JUnit shows {tests['failed'] + tests['errors']} failed tests "
                            "although Test Lab said Passed")
@@ -413,7 +457,8 @@ def footer(summary):
     if any(device["anrs"] is None for device in summary["_devices"].values()):
         lines.append("ANRs n/a: Test Lab's outcome list does not report them; only JUnit "
                      "results can (crash and ANR wording in JUnit is UNVERIFIED).")
-    lines.append("Robo's 'screens visited' count is shown only in the Firebase console.")
+    lines.append("Robo's 'screens visited' count: see the Firebase console (gcloud's outputs "
+                 "do not carry it).")
     for problem in summary["problems"]:
         lines.append(f"PROBLEM: {problem}")
     lines.append("Result: " + ("every phone passed." if summary["verdict"] == "pass"

@@ -16,7 +16,7 @@ Based on the owner action guide sections 10 and 11 and the build plan section 6 
 1. 10 to 20 numbered steps, one action per step.
 2. Each step says what you should see, in English, plus the Bangla words once the app has Bangla wording the owner (or his named reviewer) has approved.
 3. Only the test forms and made-up answers Claude gives you. Never real people's names, answers or phone numbers.
-4. Never sign in or out of an account, and never open other apps. Steps that delete data (uninstalling, "Clear storage", wrong PINs) touch only Obhijatra's test apps, and the card says so at the top.
+4. Never sign in or out of an account, and never open other apps. One exception (question 4 below): when a step says so, you may use the phone's own **Settings** app and quick settings (for example aeroplane mode or text size); a later step on the same card always sets them back. Steps that delete data (uninstalling, "Clear storage", wrong PINs) touch only Obhijatra's test apps, and the card says so at the top.
 5. A step that restarts the phone, drains the battery or fills storage is marked ⚠ and is done only after your yes.
 6. A screen path Claude has not checked on the A03s is marked UNVERIFIED.
 7. If a step is unclear, tick **Fail** and write "unclear". That is a fault in the card, not in you.
@@ -108,3 +108,4 @@ If the milestone's build arrived as an update, Claude adds "your earlier unfinis
 1. **Paper or screen?** ★ **Screen:** Claude sends each card as a message or a page you open on your Mac or everyday phone, and you reply in the Claude app (no printer needed; the A03s stays free for the test). *Paper:* print and tick with a pen (needs a printer; easy to keep with your paper log).
 2. **Standard checks: their own card, or merged into each milestone's card?** ★ **Their own card**, done at every feature milestone beside the milestone's card: each stays within 20 steps. *Merged:* one card, but often more than 20 steps.
 3. **Card language?** ★ **English steps with the Bangla words you should see** (Bangla wording stays a draft until you or your named reviewer approve it). *All in Bangla:* every card's own wording would then need that approval too.
+4. **Phone settings in cards?** The build plan (section 6) says test cards never touch other apps, but the standard checks in the owner guide (section 11d, steps 7 and 13 to 18) ask you to use aeroplane mode and the **Settings** app's text size. ★ **Allow just these, always set back on the same card** (rule 4 above): they are the only way to check offline working and large text on a real phone. *No settings at all:* drop steps 7 to 9 and 15 to 20 of the example, so offline sending and large text go unchecked on the A03s.
