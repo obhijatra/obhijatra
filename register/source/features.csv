@@ -460,7 +460,7 @@ KES-0458,22,Data-collection app: form filling experience,Prohibit editing finali
 KES-0459,22,Data-collection app: form filling experience,Image size limit setting on the device,Standard,no
 KES-0460,22,Data-collection app: form filling experience,High-resolution video setting,Advanced,no
 KES-0461,22,Data-collection app: form filling experience,Built-in audio recorder or external recorder app,Standard,no
-KES-0462,22,Data-collection app: form filling experience,Form progress bar (added during merge),Standard,no
+KES-0462,22,Data-collection app: form filling experience,Form progress bar,Standard,no
 KES-0463,23,"Offline, sending and synchronisation","Offline form filling with drafts, finalise and send queue",Core,no
 KES-0464,23,"Offline, sending and synchronisation",Drafts list with search and sort,Core,no
 KES-0465,23,"Offline, sending and synchronisation",Draft validation badges (errors / no errors),Standard,no
@@ -778,7 +778,7 @@ KES-0776,39,Live sessions: joining and privacy,Anonymity guarantee (organisers n
 KES-0777,39,Live sessions: joining and privacy,Participant profile name change,Standard,no
 KES-0778,39,Live sessions: joining and privacy,Real-time updates over the internet (WebSockets),Core,no
 KES-0779,39,Live sessions: joining and privacy,Connection checker for venues,Advanced,no
-KES-0780,39,Live sessions: joining and privacy,Live sessions over local Wi-Fi or hotspot with an answer queue (added during merge: Kestrel owner decision),Core,no
+KES-0780,39,Live sessions: joining and privacy,Live sessions over local Wi-Fi or hotspot with an answer queue,Core,no
 KES-0781,40,"Live sessions: polls, quizzes and surveys",Word cloud poll,Core,no
 KES-0782,40,"Live sessions: polls, quizzes and surveys",Quiz (timed questions with correct answers and leaderboard),Core,no
 KES-0783,40,"Live sessions: polls, quizzes and surveys",Live survey (several polls answered in one go),Standard,no

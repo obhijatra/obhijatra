@@ -35,7 +35,7 @@ An earlier Obhijatra project with a different design (Flutter and Go) lives at [
 | `licensing/` | The licence-check rules |
 | `tools/` | Small checking scripts used by the automatic builds |
 | `docs/` | Guides and results notes |
-| `server/`, `converter/`, `contracts/`, `conformance/`, `design-tokens/`, `strings/`, `register/`, `spikes/` | Placeholders for later steps; each has a short README |
+| `register/`, `server/`, `converter/`, `contracts/`, `conformance/`, `design-tokens/`, `strings/`, `spikes/` | `register/` holds the platform register ("what works where": one row per feature with its Android status); the others are placeholders for later steps. Each has a short README |
 
 ## Reporting problems
 
