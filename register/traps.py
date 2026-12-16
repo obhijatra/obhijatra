@@ -4,7 +4,7 @@
 """Seeded traps for the platform register gate (spike S-17-1, criterion 2).
 
 Plain English: each trap copies the real register sources into a temporary
-folder, plants ONE deliberate fault, runs the generator and checks that it
+folder, plants ONE deliberate (made-up) fault, runs the generator and checks that it
 fails with the expected gate code. Two control cases make correct changes and
 must pass. The script fails if any trap passes or any control fails, so the CI
 job stays green only while every gate still bites.
@@ -40,7 +40,7 @@ def write_rows(path, fields, rows):
     path.write_text(buffer.getvalue(), encoding="utf-8")
 
 
-def add_override(work, kid, field, value, layer="review", basis="seeded trap"):
+def add_override(work, kid, field, value, layer="draft", basis="seeded trap"):
     fields, rows = read_rows(work / "source" / "overrides.csv")
     rows.append({"kid": kid, "field": field, "value": value, "layer": layer, "basis": basis})
     write_rows(work / "source" / "overrides.csv", fields, rows)
@@ -60,6 +60,12 @@ def add_message(work, message_id, en="Test message.", bn="পরীক্ষা�
     write_rows(work / "source" / "messages.csv", fields, rows)
 
 
+def add_approval(work, decision_id, kid, summary="Named owner decision for this trap (invented)"):
+    fields, rows = read_rows(work / "source" / "security-approvals.csv")
+    rows.append({"decision_id": decision_id, "kid": kid, "decided_on": "2026-12-16", "summary": summary})
+    write_rows(work / "source" / "security-approvals.csv", fields, rows)
+
+
 # ---- Faults (each must fail with the named gate code) ----
 
 def missing_kid(work):
@@ -72,12 +78,31 @@ def duplicate_kid(work):
     write_rows(work / "source" / "features.csv", fields, rows + [dict(rows[0])])
 
 
-def no_bangla_message(work):
+def extra_kid(work):
+    fields, rows = read_rows(work / "source" / "features.csv")
+    extra = dict(rows[-1], kid="KES-0910", feature="A row that is not in the catalogue")
+    write_rows(work / "source" / "features.csv", fields, rows + [extra])
+
+
+def blank_message_text(work, language):
     fields, rows = read_rows(work / "source" / "messages.csv")
     for r in rows:
         if r["message_id"] == "status.kes-0094.android":
-            r["bn"] = ""
+            r[language] = ""
     write_rows(work / "source" / "messages.csv", fields, rows)
+
+
+def no_bangla_message(work):
+    blank_message_text(work, "bn")
+
+
+def no_english_message(work):
+    blank_message_text(work, "en")
+
+
+def full_row_names_missing_message(work):
+    # A Full row that points at a message nobody wrote.
+    add_override(work, "KES-0055", "message_android", "status.missing.android")
 
 
 def non_full_without_message(work):
@@ -113,6 +138,12 @@ def security_reduced_with_unnamed_reference(work):
     add_override(work, "KES-0094", "security_approval_android", "ADR-11 section 10 Q1")
 
 
+def security_reduced_with_unlisted_decision(work):
+    # Well-formed OD number, but no approval for it is listed in security-approvals.csv.
+    add_override(work, "KES-0094", "qualifiers_android", "security-reduced")
+    add_override(work, "KES-0094", "security_approval_android", "OD-998 A decision nobody recorded")
+
+
 def count_drift(work):
     fields, rows = read_rows(work / "source" / "overrides.csv")
     rows = [r for r in rows if not (r["kid"] == "KES-0485" and r["field"] == "tier")]
@@ -141,14 +172,19 @@ def control_version_gate_and_security(work):
     add_message(work, "status.trap.android")
     add_override(work, "KES-0094", "qualifiers_android", "security-reduced")
     add_override(work, "KES-0094", "security_approval_android", "OD-999 Named owner decision for this trap")
+    add_approval(work, "OD-999", "KES-0094")
     edit_counts(work, {"android.Full": -1, "android.Fb-R": +1, "core.android.Full": -1,
-                       "android.version_gates": +1, "android.security_reduced": +1})
+                       "core.android.Fb-R": +1, "android.version_gates": +1,
+                       "android.security_reduced": +1})
 
 
 TRAPS = [
     ("missing KID", missing_kid, "E_KID_MISSING"),
     ("duplicate KID", duplicate_kid, "E_KID_DUPLICATE"),
+    ("KID beyond KES-0909", extra_kid, "E_KID_EXTRA"),
     ("non-Full status without a Bangla message", no_bangla_message, "E_MESSAGE"),
+    ("non-Full status without an English message", no_english_message, "E_MESSAGE"),
+    ("Full row naming a message that does not exist", full_row_names_missing_message, "E_MESSAGE"),
     ("non-Full status without any message or fallback", non_full_without_message, "E_MESSAGE"),
     ("manifest mismatch (app claims Full, register says NP)", manifest_mismatch, "E_MANIFEST"),
     ("manifest names a KID that is not in the register", manifest_unknown_kid, "E_MANIFEST"),
@@ -157,10 +193,12 @@ TRAPS = [
     ("security-reduced without a named owner decision", security_reduced_without_decision, "E_SECURITY"),
     ("security-reduced citing something that is not an owner decision",
      security_reduced_with_unnamed_reference, "E_SECURITY"),
+    ("security-reduced citing an owner decision missing from the approvals list",
+     security_reduced_with_unlisted_decision, "E_SECURITY"),
     ("published counts no longer reproduced", count_drift, "E_COUNT"),
     ("committed register.json edited by hand", stale_output, "E_STALE"),
     ("control: real sources, unchanged", control_unchanged, None),
-    ("control: correct version gate and approved security reduction", control_version_gate_and_security, None),
+    ("control: correct version gate and listed security reduction", control_version_gate_and_security, None),
 ]
 
 

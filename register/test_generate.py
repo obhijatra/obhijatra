@@ -34,7 +34,11 @@ class SurfaceAndKindTest(unittest.TestCase):
     def test_kind_when_in_doubt_is_logic(self):
         self.assertEqual(g.kind_default("collect", 12)[0], "logic")
         self.assertEqual(g.kind_default("collect", 1)[0], "logic")
-        self.assertEqual(g.kind_default("collect", 5)[0], "widget")
+        # Appearances are only widget candidates: logic until a reviewed override says widget.
+        kind, rule = g.kind_default("collect", 5)
+        self.assertEqual(kind, "logic")
+        self.assertIn("widget candidate", rule)
+        self.assertEqual(g.kind_default("collect", 4)[0], "device")
         self.assertEqual(g.kind_default("console", 3)[0], "server")
         self.assertEqual(g.kind_default("device", 21)[0], "device")
 
@@ -61,8 +65,20 @@ class BuildTest(unittest.TestCase):
         features = [feature("KES-0001", 3)]
         overrides = {}
         overrides.update(override("KES-0001", "kind", "logic", layer="adr17"))
-        overrides.update(override("KES-0001", "kind", "device", layer="review"))
+        overrides.update(override("KES-0001", "kind", "device", layer="draft"))
         self.assertEqual(g.build(features, overrides)[0]["kind"], "device")
+
+    def test_phase_is_set_only_by_override(self):
+        features = [feature("KES-0001", 24, tier="Core"), feature("KES-0002", 24, tier="Core")]
+        overrides = override("KES-0001", "phase", "paused", layer="adr18")
+        rows = {r["kid"]: r for r in g.build(features, overrides)}
+        self.assertEqual(rows["KES-0001"]["phase"], "paused")
+        self.assertIsNone(rows["KES-0002"]["phase"])
+        self.assertEqual(g.public_row(rows["KES-0001"])["phase_reason"], "adr18: test")
+        self.assertNotIn("phase", g.public_row(rows["KES-0002"]))
+        baseline = g.build(features, overrides, layers=("adr17",))
+        self.assertIsNone(baseline[0]["phase"])
+        self.assertTrue(g.value_errors("phase", "v1.0", {"KES-0001"}))
 
 
 class GateTest(unittest.TestCase):
@@ -85,6 +101,19 @@ class GateTest(unittest.TestCase):
         errors = g.gate_errors(self.rows(o), {}, {})
         self.assertTrue(any(e.startswith("E_DEPENDENCY") for e in errors))
 
+    def test_core_row_cannot_depend_on_a_moved_row(self):
+        features = [feature("KES-0001", 3, tier="Core"), feature("KES-0002", 3, tier="Core")]
+        o = override("KES-0001", "depends_on", "KES-0002")
+        self.assertEqual(g.gate_errors(g.build(features, o), {}, {}), [])
+        o.update(override("KES-0002", "phase", "after-v1.0", layer="adr18"))
+        errors = g.gate_errors(g.build(features, o), {}, {})
+        self.assertTrue(any(e.startswith("E_DEPENDENCY") for e in errors))
+
+    def test_any_message_id_must_exist(self):
+        o = override("KES-0001", "message_android", "m.none")
+        errors = g.gate_errors(self.rows(o), {}, {})
+        self.assertTrue(any(e.startswith("E_MESSAGE") for e in errors))
+
     def test_version_gate_rules(self):
         o = override("KES-0002", "version_gate_android", "Full on Android 14+")
         self.assertTrue(any(e.startswith("E_VERSION_GATE") for e in g.gate_errors(self.rows(o), {}, {})))
@@ -93,14 +122,20 @@ class GateTest(unittest.TestCase):
         o.update(override("KES-0002", "message_android", "m.one"))
         msgs = {"m.one": {"en": "Text.", "bn": "লেখা।", "bn_status": "draft"}}
         self.assertEqual(g.gate_errors(self.rows(o), msgs, {}), [])
-        o.update(override("KES-0002", "version_gate_android", "Fb-S on Android 14+", layer="review"))
+        o.update(override("KES-0002", "version_gate_android", "Fb-S on Android 14+", layer="draft"))
         self.assertTrue(any(e.startswith("E_VERSION_GATE") for e in g.gate_errors(self.rows(o), msgs, {})))
 
-    def test_security_reduction_needs_owner_decision(self):
+    def test_security_reduction_needs_listed_owner_decision(self):
         o = override("KES-0001", "qualifiers_android", "security-reduced")
         self.assertTrue(any(e.startswith("E_SECURITY") for e in g.gate_errors(self.rows(o), {}, {})))
         o.update(override("KES-0001", "security_approval_android", "OD-41 Local sessions"))
-        self.assertEqual(g.gate_errors(self.rows(o), {}, {}), [])
+        # Well-formed, but not in the approvals list.
+        self.assertTrue(any(e.startswith("E_SECURITY") for e in g.gate_errors(self.rows(o), {}, {})))
+        listed = {("OD-41", "KES-0001"): {"summary": "invented"}}
+        self.assertEqual(g.gate_errors(self.rows(o), {}, {}, listed), [])
+        # A listed approval that no row uses is also an error.
+        unused = {("OD-41", "KES-0002"): {"summary": "invented"}}
+        self.assertTrue(any(e.startswith("E_SECURITY") for e in g.gate_errors(self.rows({}), {}, {}, unused)))
 
     def test_manifest(self):
         rows = self.rows({})

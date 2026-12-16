@@ -12,6 +12,7 @@ Inputs (register/source/):
 - features.csv         exported from the private catalogue (allowed columns only)
 - overrides.csv        explicit changes to the default rules, each with its basis
 - messages.csv         English and Bangla status messages (Bangla: draft until reviewed)
+- security-approvals.csv  owner decisions that approve a security-reduced status
 - expected-counts.json counts that must be reproduced exactly
 
 Default rules (ADR-17 D3 item 2 and D6, as changed by ADR-18 section 7):
@@ -19,16 +20,22 @@ Default rules (ADR-17 D3 item 2 and D6, as changed by ADR-18 section 7):
   live rows Full; console, integration, import-only and watch rows n/a);
 - tier: the catalogue tier, then category 45 -> Import-only, 46 -> Watch,
   engine-provided rows (rule 2a) -> Core, then the explicit overrides;
-- kind by surface and category ("when in doubt, logic").
+- phase: none by default (the row follows its tier, ADR-17 D6); set only by an
+  override where ADR-18 D1 moves a row ("after-v1.0" or "paused");
+- kind by surface; form rows are "logic" unless an override says otherwise
+  ("when in doubt, logic", ADR-17 D6 rule 3 and risk 15).
 
 Gates (ADR-17 D3 item 4 and spike S-17-1 criterion 2):
 - E_KID_*            every KID from KES-0001 to KES-0909 exactly once
 - E_MESSAGE          every non-Full status (Fb-R, Fb-S, NP) has a fallback and a
-                     message with both English and Bangla text
+                     message with both English and Bangla text; every message_id
+                     (whatever the status) names a message that exists
 - E_MANIFEST         the app's capability manifest matches the register
-- E_DEPENDENCY       no Core row depends on a row that is not Core
+- E_DEPENDENCY       no Core row depends on a row that is not Core, and no Core row
+                     that ADR-18 leaves in place depends on a row it moves (phase)
 - E_VERSION_GATE     a version gate needs an explicit, lower floor status
 - E_SECURITY         a security-reduced status needs a named owner decision (OD-n)
+                     that is listed for that KID in security-approvals.csv
 - E_COUNT            the published counts are reproduced exactly
 - E_SOURCE, E_OVERRIDE  malformed inputs
 
@@ -51,15 +58,18 @@ STATUSES = ("Full", "Fb-R", "Fb-S", "NP", "n/a")
 NON_FULL_RATED = ("Fb-R", "Fb-S", "NP")
 STATUS_RANK = {"NP": 0, "Fb-S": 1, "Fb-R": 2, "Full": 3}
 TIERS = ("Core", "Standard", "Advanced", "Import-only", "Watch", "Native")
+# ADR-18 D1 moves (set only by an override; no value means "as its tier", ADR-17 D6).
+PHASES = ("after-v1.0", "paused")
 SURFACES = ("collect", "device", "live", "console", "integration", "import-only", "watch")
 KINDS = ("logic", "widget", "device", "server", "live")
 # ADR-17 D2 qualifiers that apply to the Android column: provisional (†),
 # UNVERIFIED (‡) and security-reduced (§). Eviction risk (E) is iPhone-only (frozen).
 QUALIFIERS = ("provisional", "unverified", "security-reduced")
 # Order matters: a later layer overrides an earlier one. The ADR-17 baseline uses only "adr17".
-LAYERS = ("adr17", "adr18", "owner", "review")
+# "draft" holds this spike's own ratings, which no person has reviewed yet.
+LAYERS = ("adr17", "adr18", "owner", "draft")
 FIELDS = (
-    "surface", "tier", "kind", "depends_on", "javarosa",
+    "surface", "tier", "phase", "kind", "depends_on", "javarosa",
     "status_android", "qualifiers_android", "version_gate_android",
     "deployment_gate_android", "security_approval_android",
     "fallback_android", "message_android",
@@ -67,7 +77,7 @@ FIELDS = (
 KID = re.compile(r"^KES-\d{4}$")
 SLUG = re.compile(r"^[a-z0-9]+(?:[.-][a-z0-9]+)*$")
 VERSION_GATE = re.compile(r"^(Full|Fb-R|Fb-S) on Android (\d{2})\+$")
-OWNER_DECISION = re.compile(r"^OD-\d{1,3} \S.*$")
+OWNER_DECISION = re.compile(r"^(OD-\d{1,3}) \S.*$")
 ANDROID_FLOOR = 10  # Android 10 (minSdk 29) is the floor every status is rated at (ADR-17 D1 rule 7).
 
 # ADR-17 D3 item 2 (surfaces by catalogue category; D4g moves are overrides).
@@ -88,10 +98,13 @@ ANDROID_DEFAULT = {
     "collect": "Full", "device": "Full", "live": "Full",
     "console": "n/a", "integration": "n/a", "import-only": "n/a", "watch": "n/a",
 }
-# Kind defaults (ADR-17 D1 rule 4 and D6 rule 3; "when in doubt, logic"). First version,
-# for reviewer sign-off: categories whose rows decide what is calculated, shown or saved
-# are logic; question widgets, appearances, display and capture settings are widget.
-WIDGET_CATEGORIES = {3, 5, 6, 7, 8, 9, 15, 19, 22, 37, 38}
+# Kind defaults (ADR-17 D1 rule 4, D6 rule 3 and risk 15: "when in doubt, logic"). A form row
+# is "widget" only when an override says so after review: a logic row wrongly called a widget
+# would open with a silent fallback that changes data, while a widget wrongly called logic is
+# only refused at publish with a named reason. These categories hold mostly question widgets,
+# appearances and display settings, so their rows are listed as widget candidates for the
+# reviewer, but they still default to logic.
+WIDGET_CANDIDATE_CATEGORIES = {3, 5, 6, 7, 8, 9, 15, 19, 22, 37, 38}
 DEVICE_KIND_CATEGORIES = {4}
 
 
@@ -118,10 +131,10 @@ def kind_default(surface, category_no):
         return "live", "surface live -> live"
     if surface == "device":
         return "device", "surface device -> device"
-    if category_no in WIDGET_CATEGORIES:
-        return "widget", f"category {category_no} -> widget"
     if category_no in DEVICE_KIND_CATEGORIES:
         return "device", f"category {category_no} (metadata capture) -> device"
+    if category_no in WIDGET_CANDIDATE_CATEGORIES:
+        return "logic", f"category {category_no} -> logic (when in doubt, logic); widget candidate for the reviewer"
     return "logic", f"category {category_no} -> logic (when in doubt, logic)"
 
 
@@ -196,6 +209,8 @@ def value_errors(field, value, kids):
         return [f"tier {value!r} is not one of {TIERS}"]
     if field == "kind" and value not in KINDS:
         return [f"kind {value!r} is not one of {KINDS}"]
+    if field == "phase" and value not in PHASES:
+        return [f"phase {value!r} is not one of {PHASES}"]
     if field == "status_android" and value not in STATUSES:
         return [f"status {value!r} is not one of {STATUSES}"]
     if field == "javarosa" and value not in ("yes", "no"):
@@ -226,6 +241,22 @@ def load_messages(path):
     if errors:
         raise Gate("\n".join(errors))
     return messages
+
+
+def load_approvals(path):
+    """Owner decisions that approve a security-reduced status: {(decision_id, kid): row}."""
+    rows = read_csv(path, ("decision_id", "kid", "decided_on", "summary"))
+    approvals = {}
+    errors = []
+    for r in rows:
+        if not re.match(r"^OD-\d{1,3}$", r["decision_id"]) or not KID.match(r["kid"]):
+            errors.append(f"E_SOURCE: bad security approval {r['decision_id']!r} for {r['kid']!r}")
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", r["decided_on"]) or not r["summary"].strip():
+            errors.append(f"E_SOURCE: security approval {r['decision_id']} needs a date (YYYY-MM-DD) and a summary")
+        approvals[(r["decision_id"], r["kid"])] = r
+    if errors:
+        raise Gate("\n".join(errors))
+    return approvals
 
 
 def load_manifest(path):
@@ -280,6 +311,10 @@ def build(features, overrides, layers=LAYERS):
         row["rules"]["tier"] = tier_rule
         row["engine_rule_2a"] = f["engine_rule_2a"] == "yes"
 
+        o = override(kid, "phase")
+        row["phase"] = o["value"] if o else None
+        row["rules"]["phase"] = ("override", f"{o['layer']}: {o['basis']}") if o else ("default", "as its tier (ADR-17 D6)")
+
         kind, kind_rule = kind_default(surface, cat)
         row["rules"]["kind"] = ("default", kind_rule)
         o = override(kid, "kind")
@@ -325,10 +360,12 @@ def build(features, overrides, layers=LAYERS):
     return rows
 
 
-def gate_errors(rows, messages, manifest):
+def gate_errors(rows, messages, manifest, approvals=None):
+    approvals = approvals or {}
     errors = []
     by_kid = {r["kid"]: r for r in rows}
     used = set()
+    used_approvals = set()
     for r in rows:
         kid, a = r["kid"], r["android"]
         status = a["status"]
@@ -345,6 +382,8 @@ def gate_errors(rows, messages, manifest):
                 errors.append(f"E_MESSAGE: {kid} message {mid} needs both English and Bangla text")
         if a.get("message_id"):
             used.add(a["message_id"])
+            if status not in NON_FULL_RATED and a["message_id"] not in messages:
+                errors.append(f"E_MESSAGE: {kid} names message {a['message_id']} which does not exist")
         if status == "n/a" and (a.get("qualifiers") or a.get("version_gate")):
             errors.append(f"E_OVERRIDE: {kid} is n/a on Android but carries qualifiers or a version gate")
         gate = a.get("version_gate")
@@ -359,17 +398,26 @@ def gate_errors(rows, messages, manifest):
                 errors.append(f"E_VERSION_GATE: {kid} gate {gate!r} must be better than floor {status} and above Android {ANDROID_FLOOR}")
         if "security-reduced" in a.get("qualifiers", []):
             approval = a.get("security_approval", "")
-            if not OWNER_DECISION.match(approval):
+            m = OWNER_DECISION.match(approval)
+            if not m:
                 errors.append(f"E_SECURITY: {kid} is security-reduced without a named owner decision (OD-n name)")
+            elif (m.group(1), kid) not in approvals:
+                errors.append(f"E_SECURITY: {kid} cites {m.group(1)}, which security-approvals.csv does not list for {kid}")
+            else:
+                used_approvals.add((m.group(1), kid))
         elif a.get("security_approval"):
             errors.append(f"E_SECURITY: {kid} has a security approval but is not marked security-reduced")
         if r["tier"] == "Core":
             for dep in r["depends_on"]:
                 if by_kid[dep]["tier"] != "Core":
                     errors.append(f"E_DEPENDENCY: Core row {kid} depends on {dep}, which is {by_kid[dep]['tier']}")
+                elif r["phase"] is None and by_kid[dep]["phase"]:
+                    errors.append(f"E_DEPENDENCY: Core row {kid} depends on {dep}, which ADR-18 moves ({by_kid[dep]['phase']})")
     for mid in messages:
         if mid not in used:
             errors.append(f"E_SOURCE: message {mid} is not used by any row")
+    for decision, kid in sorted(set(approvals) - used_approvals):
+        errors.append(f"E_SECURITY: security-approvals.csv lists {decision} for {kid}, but that row is not security-reduced under it")
     for kid, claimed in sorted(manifest.items()):
         row = by_kid.get(kid)
         if row is None:
@@ -396,6 +444,10 @@ def counts(rows):
     promoted = [r for r in core if r["rules"]["tier"] == ("default", "D6 rule 2a: engine-provided -> Core")]
     out["core.engine_promoted"] = len(promoted)
     out["engine_rule_2a"] = sum(1 for r in rows if r["engine_rule_2a"])
+    for name in PHASES:
+        out[f"phase.{name}"] = sum(1 for r in rows if r["phase"] == name)
+        out[f"core.phase.{name}"] = sum(1 for r in core if r["phase"] == name)
+    out["core.not_moved_by_adr18"] = sum(1 for r in core if r["phase"] is None)
     out["javarosa.provided"] = sum(1 for r in rows if r["javarosa"]["provided"])
     for name in KINDS:
         out[f"kind.{name}"] = sum(1 for r in rows if r["kind"] == name)
@@ -425,6 +477,9 @@ def public_row(r):
         out["javarosa"] = r["javarosa"]
     if r["depends_on"]:
         out["depends_on"] = r["depends_on"]
+    if r["phase"]:
+        out["phase"] = r["phase"]
+        out["phase_reason"] = r["rules"]["phase"][1]
     return out
 
 
@@ -439,7 +494,10 @@ def render_json(rows, messages):
     version = f"1.{digest[:12]}"
     head = dump({"schema": 1, "register_version": version,
                  "status_floor": "Android 10 (API 29)",
-                 "frozen_columns": "iPhone web app, iPhone browser tab, web and native iPhone: paused by ADR-18"})
+                 "frozen_columns": "iPhone web app, iPhone browser tab, web and native iPhone: paused by ADR-18",
+                 "phase_note": ("phase is set only where ADR-18 D1 moves a row (after-v1.0 or paused); "
+                                "other rows follow their tier (ADR-17 D6). Tier is not the v1.0 scope: "
+                                "the exact v1.0 list is confirmed by the owner at gate G2")})
     text = (head[:-1] + ',"messages":' + dump(body_messages) + ',"rows":[\n'
             + ",\n".join(body_rows) + "\n]}\n")
     return text, version
@@ -450,13 +508,15 @@ def render_rules(rows):
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow(["kid", "feature", "surface", "surface_rule", "status_android", "status_from",
-                     "status_rule", "kind", "kind_from", "kind_rule", "tier", "tier_rule"])
+                     "status_rule", "kind", "kind_from", "kind_rule", "tier", "tier_rule",
+                     "phase", "phase_rule"])
     for r in rows:
         status_from, status_rule = r["rules"]["status_android"]
         kind_from, kind_rule = r["rules"]["kind"]
         writer.writerow([r["kid"], r["feature"], r["surface"], r["rules"]["surface"][1],
                          r["android"]["status"], status_from, status_rule,
-                         r["kind"], kind_from, kind_rule, r["tier"], r["rules"]["tier"][1]])
+                         r["kind"], kind_from, kind_rule, r["tier"], r["rules"]["tier"][1],
+                         r["phase"] or "", r["rules"]["phase"][1]])
     return buffer.getvalue()
 
 
@@ -466,12 +526,13 @@ def run(source, manifest_path):
     kids = {f["kid"] for f in features}
     overrides = load_overrides(source / "overrides.csv", kids)
     messages = load_messages(source / "messages.csv")
+    approvals = load_approvals(source / "security-approvals.csv")
     manifest = load_manifest(manifest_path)
     expected = json.loads((source / "expected-counts.json").read_text(encoding="utf-8"))
     rows = build(features, overrides)
     baseline_rows = build(features, overrides, layers=("adr17",))
     current, baseline = counts(rows), counts(baseline_rows)
-    errors = gate_errors(rows, messages, manifest)
+    errors = gate_errors(rows, messages, manifest, approvals)
     errors += count_errors("ADR-17 baseline", baseline, expected["adr17_baseline"])
     errors += count_errors("current register", current, expected["current"])
     return rows, messages, errors, current, baseline
@@ -538,9 +599,12 @@ def main(argv=None):
         f"NP {baseline['android.NP']}); Core {baseline['tier.Core']}, Standard {baseline['tier.Standard']}, "
         f"Advanced {baseline['tier.Advanced']}, Import-only {baseline['tier.Import-only']}, "
         f"Watch {baseline['tier.Watch']}, Native {baseline['tier.Native']}",
-        f"current register: Core {current['tier.Core']}, Standard {current['tier.Standard']}, "
-        f"Advanced {current['tier.Advanced']}; JavaRosa provides {current['javarosa.provided']} "
-        f"(untested); Bangla messages awaiting review: {draft}",
+        f"current register: Core {current['tier.Core']} (of which ADR-18 moves "
+        f"{current['core.phase.paused']} paused and {current['core.phase.after-v1.0']} after v1.0, "
+        f"leaving {current['core.not_moved_by_adr18']}), Standard {current['tier.Standard']}, "
+        f"Advanced {current['tier.Advanced']}; Android rated {current['android.rated']}; "
+        f"JavaRosa provides {current['javarosa.provided']} (untested); "
+        f"Bangla messages awaiting review: {draft}",
         f"rows whose Android rating came from a default rule (for the reviewer): {len(defaulted)}",
     ]
     if args.time_load:
