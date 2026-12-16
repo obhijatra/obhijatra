@@ -39,6 +39,7 @@ Obhijatra (অভিযাত্রা) is an offline-first survey and data-coll
 - Claude may merge its own ordinary pull requests once every check is green.
 - A pull request that touches a **protected path** (listed in `.github/CODEOWNERS`) is merged only after the owner's written yes to a plain-English summary of what changed, why, what could go wrong and which tests prove it.
 - Commits use the existing Git identity (`Aninda`, GitHub no-reply address) and end with the attribution line given for the session.
+- Merges made on GitHub (`gh pr merge`) do NOT use that identity: GitHub stamps them with the merging account's profile name and e-mail. On 16 December 2026 this put the owner's private details on 4 public commits. Merge nothing until the owner has switched on GitHub's e-mail privacy and set a public profile name; then squash-merge only, and check the newest commit's author and committer with `gh api repos/obhijatra/obhijatra/commits --jq '.[0].commit|[.author,.committer]'` after every merge.
 
 ## Technical facts
 
