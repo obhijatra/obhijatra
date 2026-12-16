@@ -4,7 +4,7 @@
 # Android Gradle Plugin 9.5.3: the newest 9.5 release on Google's Maven repository.
 agp = "9.5.3"
 # Kotlin 2.4.21, the version Collect v2026.4.1 uses (ADR-18).
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 # Compose BOM 2026.12.00 (Compose UI 1.13.1, Material 3 1.5.0), per ADR-18.
 composeBom = "2026.12.00"
 activityCompose = "1.13.0"
