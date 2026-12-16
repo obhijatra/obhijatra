@@ -1,0 +1,262 @@
+name: Test Lab
+
+# What this does (plain English; build plan section 2.5):
+#   Runs a Robo test (Google's robot that taps through the app's screens) of the TEST build on two
+#   real phones in Firebase Test Lab: a Galaxy A03s (a03su, Android 13) and a Galaxy A10 (a10,
+#   Android 10). It uses only the test-only Google Cloud project obhijatra-ci, with key-free
+#   sign-in (Workload Identity Federation): no password or key file exists anywhere.
+#
+#   1. The "build" job has NO Google access. It builds the test APK and runs the content check:
+#      the app ID must end in .debug (never the real ID), the name must be "Obhijatra TEST",
+#      and gitleaks must find no key or token inside it.
+#   2. The "testlab" job may sign in to Google, but it does not check out the code or run any
+#      repository script or Gradle: it only uploads the ready-made, already-checked APK.
+#
+# When it runs: by hand ("Run workflow"), or after a merge to main that changes this file or the
+# content check. Never for pull requests, which never reach Google. The free plan allows 5
+# real-phone runs a day per project; each run here uses 2, and a guard skips the run when this
+# workflow has already used 3 or more in the last 24 hours.
+# Third-party actions are pinned by full commit ID; the version is in the comment on each line.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/testlab.yml
+      - tools/testlab/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testlab
+  cancel-in-progress: false
+
+env:
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+jobs:
+  build:
+    name: Build the test APK and check its contents (no Google access)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+          cache-read-only: true
+      - name: Build the test APK (the Google-free gate runs first)
+        working-directory: android
+        run: ./gradlew :app:assembleDebug
+      - name: Install gitleaks (checked by SHA-256)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Content check (test build ID and name; no keys or tokens inside)
+        run: tools/testlab/content_check.sh android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Hand the checked APK to the Test Lab job (kept 7 days)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: testlab-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  testlab:
+    name: Robo test on real phones (Firebase Test Lab)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      # Lets this job prove to Google Cloud who it is, without any stored password.
+      id-token: write
+      # Lets the quota guard count this workflow's earlier runs.
+      actions: read
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      DEVICES: model=a03su,version=33,locale=en,orientation=portrait model=a10,version=29,locale=en,orientation=portrait
+      PHYSICAL_RUNS_PER_RUN: 2
+      PHYSICAL_RUNS_ALLOWED_PER_DAY: 5
+    steps:
+      - name: Check the Google Cloud settings exist
+        run: |
+          missing=""
+          for name in GCP_PROJECT_ID GCP_WORKLOAD_IDENTITY_PROVIDER GCP_SERVICE_ACCOUNT; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=Test Lab settings missing::Repository variables not set:${missing}"
+            exit 1
+          fi
+      - name: Quota guard (free plan - 5 real-phone runs a day)
+        id: quota
+        run: |
+          since="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          earlier="$(gh api "repos/${REPOSITORY}/actions/workflows/testlab.yml/runs?created=>=${since}&per_page=100" \
+            --jq "[.workflow_runs[] | select(.id != ${RUN_ID}) | select(.conclusion == \"success\" or .conclusion == \"failure\")] | length")"
+          used=$((earlier * PHYSICAL_RUNS_PER_RUN))
+          echo "Earlier finished runs of this workflow in the last 24 hours: ${earlier} (up to ${used} real-phone runs)."
+          if [ $((used + PHYSICAL_RUNS_PER_RUN)) -gt "$PHYSICAL_RUNS_ALLOWED_PER_DAY" ]; then
+            echo "::notice title=Test Lab skipped (quota)::Up to ${used} of the ${PHYSICAL_RUNS_ALLOWED_PER_DAY} free real-phone runs were used in the last 24 hours."
+            echo "### Test Lab skipped (quota): up to ${used} of ${PHYSICAL_RUNS_ALLOWED_PER_DAY} free real-phone runs already used in the last 24 hours." >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Take the checked APK from the build job
+        if: steps.quota.outputs.go == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: testlab-apk
+          path: ${{ runner.temp }}/apk
+      # Keyless sign-in (Workload Identity Federation): GitHub gives this job a short-lived proof of
+      # identity; Google Cloud swaps it for a short-lived access token. No key file exists anywhere.
+      - name: Sign in to Google Cloud (keyless)
+        if: steps.quota.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          # The audience must match the provider's allowed audiences in obhijatra-ci.
+          curl -sS --fail -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=obhijatra-ci" \
+            | python3 -I -c 'import sys, json; print(json.load(sys.stdin)["value"], end="")' > "$RUNNER_TEMP/oidc-token.txt"
+          gcloud iam workload-identity-pools create-cred-config "${GCP_WORKLOAD_IDENTITY_PROVIDER}" \
+            --service-account="${GCP_SERVICE_ACCOUNT}" \
+            --credential-source-file="$RUNNER_TEMP/oidc-token.txt" \
+            --credential-source-type=text \
+            --output-file="$RUNNER_TEMP/gcp-credentials.json"
+          gcloud auth login --cred-file="$RUNNER_TEMP/gcp-credentials.json" --quiet
+          gcloud config set project "${GCP_PROJECT_ID}" --quiet
+          gcloud config set core/disable_usage_reporting true --quiet
+          # A real call proves the sign-in works before any test is started.
+          gcloud firebase test android versions list --format="value(id)" > /dev/null
+          echo "Signed in to ${GCP_PROJECT_ID} without a key."
+      - name: Read the Google Cloud set-up (read only; never prints people's email addresses)
+        if: steps.quota.outputs.go == 'true'
+        run: |
+          pool="$(sed -n 's|.*/workloadIdentityPools/\([^/]*\)/providers/.*|\1|p' <<<"$GCP_WORKLOAD_IDENTITY_PROVIDER")"
+          provider="${GCP_WORKLOAD_IDENTITY_PROVIDER##*/}"
+          {
+            echo "### Google Cloud set-up (read on $(date -u '+%d %B %Y %H:%M UTC'))"
+            echo
+            echo "- Sign-in condition of provider \`${provider}\`:"
+            echo '```'
+            gcloud iam workload-identity-pools providers describe "$provider" --workload-identity-pool="$pool" \
+              --location=global --format="yaml(attributeCondition,attributeMapping,oidc.allowedAudiences,state)" 2>&1 \
+              || echo "(not readable with this service account's rights)"
+            echo '```'
+            echo "- Roles held by the test service account in the project:"
+            echo '```'
+            gcloud projects get-iam-policy "$GCP_PROJECT_ID" --flatten="bindings[].members" \
+              --filter="bindings.members:serviceAccount:${GCP_SERVICE_ACCOUNT}" --format="value(bindings.role)" 2>&1 \
+              || echo "(not readable with this service account's rights)"
+            echo '```'
+            echo "- User-managed keys on the service account (must be 0):"
+            echo '```'
+            if keys="$(gcloud iam service-accounts keys list --iam-account="$GCP_SERVICE_ACCOUNT" --managed-by=user \
+              --format="value(name.basename())" 2>&1)"; then
+              grep -c . <<<"$keys" || true
+            else
+              echo "(not readable with this service account's rights)"
+            fi
+            echo '```'
+            echo "- Billing switched on for the project:"
+            echo '```'
+            gcloud billing projects describe "$GCP_PROJECT_ID" --format="value(billingEnabled)" 2>&1 \
+              || echo "(not readable with this service account's rights)"
+            echo '```'
+            echo "- Google services switched on in the project:"
+            echo '```'
+            gcloud services list --enabled --format="value(config.name)" 2>&1 || echo "(not readable)"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save Test Lab's list of real phones (with today's date)
+        if: steps.quota.outputs.go == 'true'
+        run: |
+          stamp="$(date -u +%Y-%m-%d)"
+          mkdir -p "$RUNNER_TEMP/models"
+          gcloud firebase test android models list --filter="form=PHYSICAL" --format=json \
+            > "$RUNNER_TEMP/models/testlab-physical-models-${stamp}.json"
+          {
+            echo "### Test Lab real phones, read on $(date -u '+%d %B %Y %H:%M UTC')"
+            echo '```'
+            gcloud firebase test android models list --filter="form=PHYSICAL" \
+              --format="table(id, manufacturer, name, supportedVersionIds.list(), tags.list())"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/models/testlab-physical-models-${stamp}.md"
+      - name: Robo test on a03su (Android 13) and a10 (Android 10)
+        if: steps.quota.outputs.go == 'true'
+        run: |
+          set +e
+          device_args=()
+          for device in $DEVICES; do device_args+=(--device "$device"); done
+          start="$(date -u +%s)"
+          gcloud firebase test android run \
+            --type robo \
+            --app "$RUNNER_TEMP/apk/app-debug.apk" \
+            "${device_args[@]}" \
+            --timeout 5m \
+            --results-history-name "obhijatra-testlab" \
+            --client-details "matrixLabel=obhijatra-s-18-0-${RUN_ID}" \
+            --format=json > "$RUNNER_TEMP/outcomes.json" 2> "$RUNNER_TEMP/testlab.log"
+          status=$?
+          seconds=$(( $(date -u +%s) - start ))
+          cat "$RUNNER_TEMP/testlab.log"
+          {
+            echo "### Robo test results"
+            echo
+            case "$status" in
+              0) echo "Result: **passed** on every phone (exit code 0)." ;;
+              10) echo "Result: **failed** on at least one phone (exit code 10)." ;;
+              15) echo "Result: **inconclusive** on at least one phone, usually a Test Lab fault (exit code 15)." ;;
+              18) echo "Result: a phone or Android version was **not available** (exit code 18)." ;;
+              19) echo "Result: the test was **cancelled** (exit code 19)." ;;
+              20) echo "Result: a Test Lab **infrastructure error** (exit code 20)." ;;
+              *) echo "Result: did not run or did not pass (exit code $status)." ;;
+            esac
+            echo
+            echo "Time taken, upload to results: ${seconds} seconds."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/outcomes.json"
+            echo '```'
+            echo
+            grep -Eo 'https://console\.firebase\.google\.com/[^] ]+' "$RUNNER_TEMP/testlab.log" | head -n 1 \
+              | sed 's/^/Firebase console (project members only): /'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - name: Keep the phone list and the results (7 days)
+        if: always() && steps.quota.outputs.go == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: testlab-results
+          path: |
+            ${{ runner.temp }}/models/
+            ${{ runner.temp }}/outcomes.json
+            ${{ runner.temp }}/testlab.log
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Sign out and delete the short-lived credentials
+        if: always()
+        run: |
+          gcloud auth revoke --all --quiet 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/oidc-token.txt" "$RUNNER_TEMP/gcp-credentials.json"
