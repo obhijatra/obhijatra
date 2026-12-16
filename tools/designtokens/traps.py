@@ -3,14 +3,16 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 """Seeded traps for the design-token checks (spike S-16-1; tests AX-02 and UI-05).
 
-Plain English: makes deliberately broken copies of the generated tokens and of an npm package
-list in a temporary folder, runs the real checks on them, and makes sure each check FAILS for
-the expected reason (for example a pale-yellow primary colour that is unreadable on the page
-background). Unchanged copies must PASS. The broken copies exist only while this script runs.
-Exits with status 1 if any trap behaves differently from what is expected.
+Plain English: makes deliberately broken copies of the generated tokens, of the generated
+colour files and of an npm package list in a temporary folder, runs the real checks on them,
+and makes sure each check FAILS for the expected reason (for example a pale-yellow primary
+colour that is unreadable on the page background, or a colour edited by hand instead of being
+generated from the seed). Unchanged copies must PASS. The broken copies exist only while this
+script runs. Exits with status 1 if any trap behaves differently from what is expected.
 
 Usage (from the repository root): traps.py [--build design-tokens/build]
-Needs PyYAML (for the npm licence traps, which use licensing/policy.yaml).
+Needs PyYAML (for the npm licence traps, which use licensing/policy.yaml), and Node.js with
+design-tokens/node_modules installed (`npm ci`) for the colour-generator traps.
 """
 
 import argparse
@@ -20,6 +22,7 @@ import json
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -30,6 +33,7 @@ import check_reproducible  # noqa: E402
 import npm_licences  # noqa: E402
 
 ROOT = HERE.parent.parent
+TOKENS = ROOT / "design-tokens"
 
 
 def run(main, argv):
@@ -159,11 +163,63 @@ def reproducible_cases():
     yield "A file missing from one build fails", missing_file, 1, "compose/DsTokens.kt: in build run 1 but not in build run 2"
 
 
+# ------------------------------------------------------------------ colour generator traps
+def run_generator(seed_file, colours):
+    """Run gen-colours.mjs --check on a copy; return (exit status, everything it printed)."""
+    done = subprocess.run(
+        ["node", str(TOKENS / "gen-colours.mjs"), "--check", "--seed-file", str(seed_file), "--colours", str(colours)],
+        capture_output=True, text=True, check=False)
+    return done.returncode, done.stdout + done.stderr
+
+
+def colour_cases():
+    """Yield (what it proves, prepare(seed_file, colours), expected status, text that must appear)."""
+    def nothing(seed, colours):
+        return None
+
+    def hand_edited(seed, colours):
+        path = colours / "light.tokens.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        old = data["color"]["primary"]["$value"].upper()
+        data["color"]["primary"]["$value"] = "#FFF59D" if old != "#FFF59D" else "#146683"
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    def seed_changed(seed, colours):
+        data = json.loads(seed.read_text(encoding="utf-8"))
+        data["seed"] = "#FFF59D" if data["seed"].upper() != "#FFF59D" else "#1B6E8C"
+        seed.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    def missing_scheme(seed, colours):
+        (colours / "dark-hc.tokens.json").unlink()
+
+    def bad_seed(seed, colours):
+        data = json.loads(seed.read_text(encoding="utf-8"))
+        data["seed"] = "teal"
+        seed.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    yield "Colours equal to the generator's output pass", nothing, 0, "PASS: all 4 colour files"
+    yield ("A colour edited by hand (light primary) fails", hand_edited, 1, "light: primary is ")
+    yield ("A changed seed without regenerated colours fails", seed_changed, 1, "but the seed gives")
+    yield ("A colour scheme file missing fails", missing_scheme, 1, "dark-hc.tokens.json: missing")
+    yield ("A seed that is not a colour is refused", bad_seed, 2, "must be a colour like")
+
+
+# ------------------------------------------------------------------ npm licence traps
+# An optional package built for another operating system is in the lockfile but not installed.
+OPTIONAL_ABSENT = "(optional package for another system: not installed)"
+
 NPM_CASES = [
     # (what it proves, packages {name: (lockfile licence, installed licence)}, status, text)
-    ("Permissive packages pass (MIT, BlueOak-1.0.0 from the owner's list, an OR with an allowed side)",
+    ("Permissive packages pass (MIT, BlueOak-1.0.0 from the owner's list, and an optional package "
+     "for another system whose lockfile entry says MIT)",
      {"ok-mit": ("MIT", "MIT"), "ok-blueoak": ("BlueOak-1.0.0", "BlueOak-1.0.0"),
-      "ok-or": ("(MIT OR CC0-1.0)", "(MIT OR CC0-1.0)")}, 0, "PASS"),
+      "ok-optional": ("MIT", OPTIONAL_ABSENT)}, 0, "PASS"),
+    ("A dual licence (MIT OR CC0-1.0) fails until its election is recorded",
+     {"trap-or": ("(MIT OR CC0-1.0)", "(MIT OR CC0-1.0)")}, 1, "REVIEW-A: dual licence"),
+    ("Optional package (not installed) with no licence in the lockfile fails",
+     {"trap-optional-none": (None, OPTIONAL_ABSENT)}, 1, "NO-LICENCE"),
+    ("Optional package (not installed) whose lockfile says GPL-3.0-only fails",
+     {"trap-optional-gpl": ("GPL-3.0-only", OPTIONAL_ABSENT)}, 1, "GPL-3.0-only (DENY)"),
     ("GPL package fails", {"trap-gpl": ("GPL-3.0-only", "GPL-3.0-only")}, 1, "GPL-3.0-only (DENY)"),
     ("AGPL package fails", {"trap-agpl": ("AGPL-3.0-or-later", "AGPL-3.0-or-later")}, 1, "(DENY)"),
     ("Package with no licence fails", {"trap-none": (None, None)}, 1, "NO-LICENCE"),
@@ -178,12 +234,16 @@ NPM_CASES = [
 
 
 def write_npm_fixture(folder, packages):
+    (folder / "node_modules").mkdir(parents=True)
     lock = {"name": "trap", "lockfileVersion": 3, "packages": {"": {"name": "trap"}}}
     for name, (locked, installed) in packages.items():
         entry = {"version": "1.0.0", "dev": True}
         if locked is not None:
             entry["license"] = locked
         lock["packages"][f"node_modules/{name}"] = entry
+        if installed == OPTIONAL_ABSENT:
+            entry["optional"] = True
+            continue
         manifest = {"name": name, "version": "1.0.0"}
         if installed is not None:
             manifest["license"] = installed
@@ -218,6 +278,13 @@ def main(argv=None):
             status, output = run(check_reproducible.main,
                                  ["--committed", str(committed)] + [str(r) for r in runs])
             outcomes.append(("identical builds", what, want, status, text, output))
+        for number, (what, prepare, want, text) in enumerate(colour_cases(), 1):
+            seed, colours = temp / f"seed-{number}.json", temp / f"colours-{number}"
+            shutil.copy(TOKENS / "colour-seed.json", seed)
+            shutil.copytree(TOKENS / "src" / "color", colours)
+            prepare(seed, colours)
+            status, output = run_generator(seed, colours)
+            outcomes.append(("colour generator", what, want, status, text, output))
         for number, (what, packages, want, text) in enumerate(NPM_CASES, 1):
             folder = temp / f"npm-{number}"
             write_npm_fixture(folder, packages)
@@ -237,7 +304,9 @@ def main(argv=None):
         print(f"| {check} | {what} | {label[want]} | {label.get(status, status)} | {'as expected' if ok else 'WRONG'} |")
         if not ok:
             print(f"\nExpected the text {text!r}; the check printed:\n{output}\n")
-    print(f"\n{len(outcomes)} traps and controls; {wrong} behaved unexpectedly.")
+    controls = sum(1 for outcome in outcomes if outcome[2] == 0)
+    print(f"\n{len(outcomes)} cases: {len(outcomes) - controls} deliberately broken copies that must fail and "
+          f"{controls} unchanged controls that must pass; {wrong} behaved unexpectedly.")
     return 1 if wrong else 0
 
 

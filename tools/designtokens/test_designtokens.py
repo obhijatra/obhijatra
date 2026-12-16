@@ -53,6 +53,17 @@ class LicenceExpressions(unittest.TestCase):
             with self.assertRaises(npm_licences.ExpressionError, msg=text):
                 npm_licences.parse(text)
 
+    def test_dual_licence_needs_a_recorded_election(self):
+        class Lists:
+            def classify(self, spdx):
+                return "ALLOW" if spdx in ("MIT", "Apache-2.0") else "DENY"
+
+        passed, why = npm_licences.judge(Lists(), npm_licences.parse("(MIT OR Apache-2.0)"))
+        self.assertFalse(passed)
+        self.assertIn("REVIEW-A", why)
+        self.assertTrue(npm_licences.judge(Lists(), npm_licences.parse("MIT AND Apache-2.0"))[0])
+        self.assertFalse(npm_licences.judge(Lists(), npm_licences.parse("MIT AND GPL-3.0-only"))[0])
+
     def test_declared_licence_forms(self):
         self.assertEqual(npm_licences.declared_licence({"license": "MIT"}), "MIT")
         self.assertEqual(npm_licences.declared_licence({"license": {"type": "ISC"}}), "ISC")

@@ -10,8 +10,14 @@ the same rules as the app's licence gate (licensing/policy.yaml, through tools/l
 It applies the stricter lists the policy uses for shipped code, so a build-only tool under any
 licence outside the ALLOW and owner-approved lists fails until someone reviews it.
 
-SPDX expressions are understood: "A OR B" passes if one side passes (the side chosen is
-reported); "A AND B" needs both. The policy's npm name bans (for example npm:openpgp) also apply.
+SPDX expressions are understood: "A AND B" needs both sides to pass. "A OR B" (a dual licence)
+FAILS, even when one side is allowed: licensing/policy.yaml passes a dual licence only when the
+election is recorded (evaluation.or_expression; review_a), and no record of elections for npm
+packages exists yet. The message names the side that would be allowed, so the election can be
+recorded with the owner's yes. No package in the lockfile uses a dual licence today.
+The policy's npm name bans (for example npm:openpgp) also apply.
+An optional package for another operating system (not installed here) is judged by the
+licence its lockfile entry records; if that is missing, it fails.
 Exits with status 1 if any package fails.
 """
 
@@ -95,11 +101,10 @@ def judge(policy, tree):
     left, right = judge(policy, tree[1]), judge(policy, tree[2])
     if tree[0] == "AND":
         return left[0] and right[0], f"{left[1]} AND {right[1]}"
-    if left[0]:
-        return True, f"{left[1]}, elected from an OR"
-    if right[0]:
-        return True, f"{right[1]}, elected from an OR"
-    return False, f"{left[1]} OR {right[1]}"
+    allowed = [side[1] for side in (left, right) if side[0]]
+    hint = f"; {allowed[0]} would be allowed" if allowed else "; neither side is allowed"
+    return False, (f"REVIEW-A: dual licence {left[1]} OR {right[1]} needs a recorded election "
+                   f"(licensing/policy.yaml, evaluation.or_expression){hint}")
 
 
 def declared_licence(package_json):

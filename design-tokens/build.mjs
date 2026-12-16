@@ -123,6 +123,27 @@ StyleDictionary.registerTransform({
   transform: (token) => kotlinFloat(token.$value),
 });
 
+// ------------------------------------------------------------------ Compose file layout
+// Style Dictionary's compose/object format indents with 2 spaces and leaves blank lines around
+// the header. The repository's Kotlin style (.editorconfig: 4 spaces, ktlint android_studio)
+// wants 4 spaces and no repeated blank lines, so this format runs the built-in one and only
+// re-lays out its text. CI runs ktlint on the result.
+const builtInComposeObject = StyleDictionary.hooks.formats['compose/object'];
+if (typeof builtInComposeObject !== 'function') {
+  throw new Error('Style Dictionary no longer has the compose/object format');
+}
+StyleDictionary.registerFormat({
+  name: 'obhijatra/compose/object',
+  format: async (args) => {
+    const text = await builtInComposeObject(args);
+    return `${text
+      .replace(/^\n+/, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .replace(/^ {2}(?=\S)/gm, '    ')
+      .replace(/\n*$/, '')}\n`;
+  },
+});
+
 const COMPOSE_TRANSFORMS = [
   'name/camel',
   'color/composeColor',
@@ -162,7 +183,7 @@ const builds = [
         buildPath: `${OUT}/compose/`,
         files: [{
           destination: 'DsTokens.kt',
-          format: 'compose/object',
+          format: 'obhijatra/compose/object',
           filter: notWebOnly,
           options: {
             fileHeader: 'obhijatra/header',
@@ -201,7 +222,7 @@ const builds = [
         buildPath: `${OUT}/compose/`,
         files: [{
           destination: `${scheme.object}.kt`,
-          format: 'compose/object',
+          format: 'obhijatra/compose/object',
           options: {
             fileHeader: 'obhijatra/header',
             className: scheme.object,

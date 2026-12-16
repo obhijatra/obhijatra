@@ -2,16 +2,18 @@
   "name": "obhijatra-design-tokens",
   "version": "0.0.0",
   "private": true,
-  "description": "Obhijatra design tokens: one DTCG source built by Style Dictionary into Compose, Android resources and CSS.",
+  "description": "Obhijatra design tokens: colours generated from one seed (Material Color Utilities), then one DTCG source built by Style Dictionary into Compose, Android resources and CSS.",
   "license": "SEE LICENSE IN ../LICENSE.md",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "node build.mjs"
+    "colours": "node gen-colours.mjs",
+    "build": "node gen-colours.mjs && node build.mjs"
   },
   "devDependencies": {
+    "@material/material-color-utilities": "0.4.0",
     "style-dictionary": "5.8.0"
   }
 }

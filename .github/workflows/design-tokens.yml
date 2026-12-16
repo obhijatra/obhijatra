@@ -1,10 +1,12 @@
 name: Design tokens
 
 # Spike S-16-1 (build plan section 4.1; ADR-16 D2-D3 as changed by ADR-18 D13.1; tests AX-02
-# and UI-05). Builds the design tokens twice with Style Dictionary, checks that both builds and
-# the committed design-tokens/build/ have identical SHA-256 fingerprints, runs the WCAG 2.2
-# contrast gate in all four colour schemes, checks every npm package's licence against
-# licensing/policy.yaml, and proves each check still bites with seeded traps.
+# and UI-05). Checks that the committed colours are exactly what Material Color Utilities 0.4.0
+# makes from the committed seed (ADR-16 D3.1), builds the design tokens twice with Style
+# Dictionary, checks that both builds and the committed design-tokens/build/ have identical
+# SHA-256 fingerprints, runs the WCAG 2.2 contrast gate in all four colour schemes, runs ktlint
+# on the generated Kotlin, checks every npm package's licence against licensing/policy.yaml,
+# and proves each check still bites with seeded traps.
 # Third-party actions are pinned by full commit ID; the version is in the comment on the line.
 # No step receives a secret or any Google credential.
 
@@ -26,6 +28,10 @@ env:
   # the nodejs/release-keys keyring on 16 December 2026). Released 7 December 2026.
   NODE_VERSION: 24.24.0
   NODE_SHA256: e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+  # The same ktlint as the required "Kotlin style (ktlint)" check in pr.yml: version 2.0.0
+  # (7 December 2026), MIT; SHA-256 as published on its GitHub release (checked 16 December 2026).
+  KTLINT_VERSION: 2.0.0
+  KTLINT_SHA256: 863fb449dff3d682a28eef9d00efec86e7da80228a413a11d235eda7472478e5
 
 jobs:
   tokens:
@@ -50,6 +56,11 @@ jobs:
           node --version
           npm --version
           npm ci --ignore-scripts --no-audit --no-fund
+      - name: Colours equal what the seed gives (Material Color Utilities 0.4.0; ADR-16 D3.1)
+        working-directory: design-tokens
+        run: |
+          set -o pipefail
+          node gen-colours.mjs --check | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build the tokens twice, into two empty folders
         working-directory: design-tokens
         run: |
@@ -66,6 +77,17 @@ jobs:
           python3 -I tools/designtokens/check_contrast.py
           --build design-tokens/build
           --report "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install ktlint (checked by SHA-256)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/ktlint.jar" \
+            "https://github.com/pinterest/ktlint/releases/download/${KTLINT_VERSION}/ktlint"
+          echo "${KTLINT_SHA256}  $RUNNER_TEMP/ktlint.jar" | sha256sum -c -
+      - name: ktlint on the generated Kotlin (rules from .editorconfig)
+        run: java -jar "$RUNNER_TEMP/ktlint.jar" --relative "design-tokens/build/compose/*.kt"
       - name: Python for the licence rules (PyYAML, checked by hash)
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
