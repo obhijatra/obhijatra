@@ -309,6 +309,9 @@ def main(argv=None):
         print(f"mention (not failed): {item}")
     if len(mentions) > MAX_MENTIONS_SHOWN:
         print(f"... and {len(mentions) - MAX_MENTIONS_SHOWN} more mentions (not failed)")
+    # The mentions closest to failing show how much room the MIN_WORDS threshold leaves.
+    for item in sorted(mentions, key=lambda item: -item.words)[:5]:
+        print(f"longest mention ({item.words} words, limit {MIN_WORDS}): {item}")
     for item in findings:
         print(f"REFUSED {item}" + (f" | text: {item.text}" if item.text else ""))
     for problem in problems:
