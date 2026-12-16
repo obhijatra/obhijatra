@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up test fixture for the licence gate (tools/licencegate). Never used by the app. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>net.sf.kxml</groupId>
+  <artifactId>kxml2</artifactId>
+  <version>2.3.0</version>
+  <packaging>jar</packaging>
+  <licenses><license><name>BSD style</name><url>http://kxml.cvs.sourceforge.net/viewvc/kxml/kxml2/license.txt?view=markup</url></license><license><name>Public Domain</name><url>http://creativecommons.org/licenses/publicdomain</url></license></licenses>
+</project>

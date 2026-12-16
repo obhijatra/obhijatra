@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+#
+# Machine-readable form of the standing reviewed exceptions in licensing/policy.yaml
+# (section 3, "reviewed_exceptions"). The licence gate (tools/licencegate) uses it to match a
+# component and to check that its POM still reports exactly the licence that was reviewed.
+# If the POM reports anything else, the gate fails until the exception is re-reviewed.
+#
+# Every entry must name a policy_id that exists in licensing/policy.yaml. Changing this file
+# needs the owner's written yes (protected path).
+#
+# Checked against the published POMs on Maven Central on 16 December 2026.
+
+schema: obhijatra-licence-exceptions/1
+updated: 2026-12-16
+
+exceptions:
+  - policy_id: RX-01
+    group: net.zetetic
+    name: sqlcipher-android
+    versions: "4.*"
+    expected_reported:
+      - name: null
+        url: "https://www.zetetic.net/sqlcipher/license/"
+    resolved_as: [BSD-3-Clause, blessing]
+
+  - policy_id: RX-02
+    group: net.sf.kxml
+    name: kxml2
+    versions: "2.3.0"
+    expected_reported:
+      - name: "BSD style"
+        url: "http://kxml.cvs.sourceforge.net/viewvc/kxml/kxml2/license.txt?view=markup"
+      - name: "Public Domain"
+        url: "http://creativecommons.org/licenses/publicdomain"
+    resolved_as: [LicenseRef-kxml2-BSD-style, LicenseRef-Public-Domain-XmlPull]
+
+  - policy_id: RX-04
+    group: org.bouncycastle
+    name: "bc*-jdk18on"
+    versions: "*"
+    expected_reported:
+      - name: "Bouncy Castle Licence"
+        url: "https://www.bouncycastle.org/licence.html"
+    resolved_as: [LicenseRef-Bouncy-Castle]
+
+# RX-03 (org.json) is not listed yet: the policy records it only "if a dependency brings it",
+# and which version first says "Public Domain" is still UNVERIFIED. Until an entry is added
+# here after review, org.json fails the gate.

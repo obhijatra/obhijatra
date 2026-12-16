@@ -1,0 +1,25 @@
+# Weekly update proposals; each new version must be at least 7 days old (build plan section 2.3).
+# Security updates ignore the cooldown. Adapted from the owner's earlier obhijatra-survey project.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directories:
+      - /android
+      - /android/build-logic
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: pip
+    directory: /tools
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

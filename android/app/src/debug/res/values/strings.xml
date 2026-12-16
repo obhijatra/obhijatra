@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Test builds carry this name so nobody mistakes them for the real app. -->
+    <string name="app_name" translatable="false">Obhijatra TEST</string>
+</resources>

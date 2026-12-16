@@ -1,0 +1,22 @@
+# Every version is pinned exactly (checked 16 December 2026). Sources: ADR-18 toolchain and the
+# versions ODK Collect v2026.4.1 builds with, unless stated.
+[versions]
+# Android Gradle Plugin 9.5.3: the newest 9.5 release on Google's Maven repository.
+agp = "9.5.3"
+# Kotlin 2.4.21, the version Collect v2026.4.1 uses (ADR-18).
+kotlin = "2.4.21"
+# Compose BOM 2026.12.00 (Compose UI 1.13.1, Material 3 1.5.0), per ADR-18.
+composeBom = "2026.12.00"
+activityCompose = "1.13.0"
+junit = "4.13.2"
+
+[libraries]
+androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

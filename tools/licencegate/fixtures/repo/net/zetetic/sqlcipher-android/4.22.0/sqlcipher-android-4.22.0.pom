@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up test fixture for the licence gate (tools/licencegate). Never used by the app. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>net.zetetic</groupId>
+  <artifactId>sqlcipher-android</artifactId>
+  <version>4.22.0</version>
+  <packaging>aar</packaging>
+  <licenses><license><url>https://www.zetetic.net/sqlcipher/license/</url></license></licenses>
+</project>

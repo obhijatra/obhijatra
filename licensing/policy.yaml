@@ -1,0 +1,361 @@
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+#
+# Obhijatra licence-gate policy, version 1 (16 December 2026).
+#
+# WHAT THIS IS
+#   The machine-readable form of ADR-15 D11 ("Dependency-licence gate") as amended by
+#   ADR-18 condition E-C6 (follow-up F-18-8). The small Go program tools/licencegate reads
+#   it on every pull request and fails the build when a shipped or build-only component
+#   breaks a rule below (build plan section 2.4; test SE-03).
+#
+# WHERE IT LIVES
+#   This draft is kept in the private planning repository (design/licensing/policy.yaml).
+#   Spike S-18-0 copies it, unchanged, to licensing/policy.yaml in the public code
+#   repository obhijatra/obhijatra. That path is protected: only a pull request the owner
+#   approves as code owner may change it (build plan section 2.7).
+#
+# WHICH TEXT WINS
+#   design/adr/ADR-15-licensing-commercial-payments.md D11 (with its 16 December 2026
+#   amendment) is the decision. If this file and D11 differ, D11 wins and this file is
+#   corrected by a pull request.
+#
+# NAMES
+#   Licence names are SPDX short identifiers (https://spdx.org/licenses/). LicenseRef-*
+#   names are our own labels for licences that have no SPDX identifier.
+
+schema: obhijatra-licence-policy/1
+policy_version: 1
+updated: 2026-12-16
+governing_record: "ADR-15 D11, amended by ADR-18 E-C6 (16 December 2026)"
+
+# ---------------------------------------------------------------------------------------
+# 1. Scope: what the gate looks at
+# ---------------------------------------------------------------------------------------
+scope:
+  shipped:
+    # Everything a user receives. The lists in section 2 apply in full.
+    - "Android app: every APK (universal and per-ABI: arm64-v8a, armeabi-v7a), including native .so libraries, bundled fonts, icons and data"
+    - "Server: the obhijatra binary, its Linux packages (.deb, .rpm) and the multi-arch container image"
+    - "Admin website files served by the server: templates, the one first-party JavaScript file, the converter page, the pinned converter bundle (pyxform and its wheels) and self-hosted Pyodide"
+    - "Generated notices, SBOMs and release manifests attached to releases"
+  shipped_paused_or_deferred:
+    # Kept so the gate needs no rewrite when these resume. Not built now (ADR-18 D1, D15).
+    - "Browser/iPhone survey app (PWA) and native iPhone app: paused (ADR-18 D1.2)"
+    - "Windows MSI and macOS .pkg server installers: deferred until signing certificates are affordable (ADR-18 D15; owner decision Q6, round 3)"
+  build_only:
+    # Tools the project adds that never ship: Gradle plugins, GitHub Actions, Go tools,
+    # npm devDependencies, CI scanners, test-only libraries.
+    rule: >-
+      Any OSI-approved licence outside the GPL family passes automatically, provided
+      nothing from the tool ships. GPL, AGPL and LGPL tools, and source-available,
+      noncommercial or proprietary tools, need a recorded owner approval
+      (section 4, build_only_approvals).
+  outside_gate:
+    # Platform toolchains and operating-system tools. Listed once, with their licences,
+    # in licensing/build-environment.md so the record is complete.
+    - "The GitHub-hosted runner image and its operating system, shell and core utilities"
+    - "git, Go, the JDK, the Android SDK, NDK and build tools (including apksigner and aapt2)"
+    - "Node.js and Python used only to run build steps"
+    - "Xcode and Apple SDKs (paused with the iPhone platform)"
+
+# ---------------------------------------------------------------------------------------
+# 2. Licence lists
+# ---------------------------------------------------------------------------------------
+lists:
+  allow:
+    # Pass automatically; notices are generated from the SBOM.
+    licences:
+      - MIT
+      - MIT-0
+      - BSD-2-Clause
+      - BSD-3-Clause
+      - 0BSD
+      - ISC
+      - Apache-2.0
+      - PostgreSQL
+      - CC0-1.0
+      - blessing            # SQLite's public-domain dedication
+    fonts_only:
+      - OFL-1.1             # Noto Sans and Noto Sans Bengali, bundled in res/font (ADR-18 D13.3)
+
+  owner_list:
+    # Permissive licences outside the project rule's wording. The owner approved all eight
+    # on 16 December 2026 (OD-06 A, accepted in the round-1 bulk answer), so they pass
+    # like ALLOW. CC-BY-4.0 is for documents, images and data only, never code.
+    ruling: approved
+    ruling_record: "design/owner-decisions.md, Owner's answers (16 December 2026), OD-06 A"
+    licences:
+      - Zlib
+      - BSL-1.0
+      - Unicode-3.0
+      - Unicode-DFS-2016
+      - X11
+      - BlueOak-1.0.0
+      - Unlicense
+      - PSF-2.0
+      - Python-2.0
+    documents_images_data_only:
+      - CC-BY-4.0
+
+  review_a:
+    # The architect records evidence; no new licence is involved. Each case needs an entry
+    # (here in section 3 if it is standing policy, otherwise in licensing/exceptions.yaml)
+    # with evidence URL, date checked and reason. Otherwise the build fails.
+    cases:
+      - "A missing or non-SPDX licence field, confirmed from the upstream repository's own licence file"
+      - "A dual licence where a permissive option is elected (the election is recorded)"
+      - "A WITH exception on an allowed licence"
+      - "A public-domain part inside an allowed component (section 3)"
+
+  review_b:
+    # The owner approves each package. Approvals are recorded in section 4 or in
+    # licensing/exceptions.yaml.
+    licences:
+      - id: MPL-2.0
+        condition: "Unmodified, separate files only; never pasted into Obhijatra files; source location stated"
+      - id: MS-RL
+        condition: "Same terms as MPL-2.0; only if a Windows installer is ever built (deferred)"
+      - id: ODbL-1.0
+        condition: "Map data only, as a separate database, with the credit '© OpenStreetMap contributors' (increment S3)"
+    also: "GPL-family build-only tools (scope.build_only)"
+
+  deny:
+    # Shipped or linked anywhere: the build fails. An exception needs an ADR plus the
+    # owner's approval.
+    licences:
+      - "GPL-*"
+      - "AGPL-*"
+      - "LGPL-*"
+      - "EUPL-*"
+      - "EPL-*"
+      - "CDDL-*"
+      - "OSL-*"
+      - "CC-BY-SA-*"
+      - "CC-BY-ND-*"
+      - "CC-BY-NC-*"
+      - SSPL-1.0
+      - BUSL-1.1
+      - "FSL-*"            # Functional Source Licence
+      - RSAL               # Redis Source Available Licence
+      - Elastic-2.0
+      - JSON               # the JSON licence ("Good, not Evil")
+    categories:
+      - "Commons Clause, 'Sustainable Use' and any other source-available licence"
+      - "Any noncommercial licence, including third-party PolyForm Noncommercial or Small Business"
+      - "Any commercial EULA or proprietary SDK terms"
+      - "Unknown licence, or no licence file at all"
+
+# ---------------------------------------------------------------------------------------
+# 3. Standing reviewed exceptions (ADR-18 E-C6)
+#    Each was checked at its source on 16 December 2026. The gate matches the component,
+#    then requires that the component's reported licence is the one stated here; a
+#    different licence in a later version fails the build until re-reviewed.
+# ---------------------------------------------------------------------------------------
+reviewed_exceptions:
+  - id: RX-01
+    component: "net.zetetic:sqlcipher-android (4.22.0 and later 4.x)"
+    reported_licence: "No licence name in the POM; licence URL only (https://www.zetetic.net/sqlcipher/license/)"
+    resolved_as: "BSD-3-Clause AND blessing"
+    reason: >-
+      The repository's LICENSE file is the 3-clause BSD text (Copyright 2008-2023,
+      ZETETIC LLC). The SQLite core compiled into SQLCipher is in the public domain under
+      SQLite's blessing. Both are ALLOW once resolved.
+    evidence:
+      - "https://raw.githubusercontent.com/sqlcipher/sqlcipher-android/master/LICENSE"
+      - "https://repo1.maven.org/maven2/net/zetetic/sqlcipher-android/4.22.0/sqlcipher-android-4.22.0.pom"
+      - "https://spdx.org/licenses/blessing.html"
+    checked: 2026-12-16
+    class: review_a
+
+  - id: RX-02
+    component: "net.sf.kxml:kxml2:2.3.0 (brought in by JavaRosa)"
+    reported_licence: "'BSD style' for org.kxml2.*; 'Public Domain' for the XmlPull API (org.xmlpull.v1.*)"
+    resolved_as: "LicenseRef-kxml2-BSD-style AND LicenseRef-Public-Domain-XmlPull"
+    reason: >-
+      Both licences are named in the 2.3.0 POM itself. The BSD-style licence is permissive
+      and the XmlPull API is dedicated to the public domain. Allowed as a reviewed part;
+      the notice text is reproduced in THIRD-PARTY-NOTICES.
+    evidence:
+      - "https://repo1.maven.org/maven2/net/sf/kxml/kxml2/2.3.0/kxml2-2.3.0.pom"
+    checked: 2026-12-16
+    class: review_a
+    follow_up: "Save the BSD-style licence text itself (its SourceForge CVS link in the POM is historical) into licensing/evidence/ in S-18-0"
+
+  - id: RX-03
+    component: "org.json:json (only if a dependency brings it; Android's own platform copy of org.json is not a dependency)"
+    reported_licence: "Public Domain in current versions; the JSON licence in older versions"
+    resolved_as: "LicenseRef-Public-Domain-org-json"
+    reason: >-
+      The project's LICENSE file now reads 'Public Domain.' Older versions were under the
+      JSON licence, which stays DENY. The gate accepts only a version whose own published
+      licence says public domain; the first such version is recorded when org.json first
+      appears (UNVERIFIED which version that is).
+    evidence:
+      - "https://raw.githubusercontent.com/stleary/JSON-java/master/LICENSE"
+    checked: 2026-12-16
+    class: review_a
+
+  - id: RX-04
+    component: "org.bouncycastle:* (bcprov-jdk18on 1.87 and other bc*-jdk18on artefacts)"
+    reported_licence: "'Bouncy Castle Licence' (https://www.bouncycastle.org/licence.html)"
+    resolved_as: "LicenseRef-Bouncy-Castle"
+    reason: >-
+      Bouncy Castle states its APIs 'are released under the MIT license' and that its
+      licence 'should be read in the same way as the MIT license'. Treated as ALLOW. There
+      is no SPDX identifier for the name in the POM, hence a reviewed entry.
+      Only bcprov-jdk18on ships: Gradle substitutes kage's bcprov-jdk15to18 with it
+      (ADR-18 D6.3, condition E-C7).
+    evidence:
+      - "https://www.bouncycastle.org/about/license/"
+      - "https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk18on/1.87/bcprov-jdk18on-1.87.pom"
+    checked: 2026-12-16
+    class: allow_after_review
+
+# ---------------------------------------------------------------------------------------
+# 4. Owner rulings that the gate needs (recorded approvals and refusals)
+# ---------------------------------------------------------------------------------------
+owner_rulings:
+  review_b_shipped:
+    - component: "Pyodide (self-hosted, unmodified, separate files, on the admin website's converter page only)"
+      licence: MPL-2.0
+      status: approved
+      record: "OD-05 A (16 December 2026)"
+  build_only_approvals:
+    - component: "axe-core (admin website accessibility tests; never shipped)"
+      licence: MPL-2.0
+      status: approved
+      record: "OD-05 A (16 December 2026); MPL-2.0 test tools also pass under scope.build_only"
+    - component: "MobSF 4.7.1 (security scanner, run in CI only; never shipped)"
+      licence: GPL-3.0-only
+      status: approved
+      record: "ADR-18 section 11 Q7, answered '★' in round 3 (design/owner-decisions.md, 16 December 2026)"
+    - component: "Semgrep Community Edition engine (CI only; registry rules fetched at run time and never committed, because of the Semgrep Rules License)"
+      licence: LGPL-2.1-only
+      status: pending
+      record: "Build plan section 2.4 lists it as needing owner approval; no answer recorded yet. Until approved, the Semgrep step does not run."
+    - component: "LibreOffice bn_BD Hunspell dictionary (CI spell check of translation files only; never bundled)"
+      licence: GPL-2.0-only
+      status: pending
+      record: "Build plan section 2.4 and test BN-02 need it; no answer recorded yet. Until approved, BN-02 runs without the dictionary (glossary and human review only)."
+
+# ---------------------------------------------------------------------------------------
+# 5. Named bans: fail even if the metadata says otherwise
+# ---------------------------------------------------------------------------------------
+named_bans:
+  # Android and Java (active now)
+  - match: "io.tus.android.client:*"
+    name: "tus-android-client"
+    reason: "Its repository has no LICENSE file (ADR-18 D10.4, E-C6). Obhijatra writes its own tus 1.0 uploader on OkHttp."
+  - match: "com.google.android.gms:*"
+    name: "Google Play services"
+    reason: "Proprietary terms; also blocked by the Google-free gate (ADR-18 E-C5, D22)"
+  - match: "com.google.firebase:*"
+    name: "Firebase SDKs (Crashlytics, Analytics, App Distribution and others)"
+    reason: "Proprietary terms; no Firebase code inside the app (owner, round 2); also blocked by the Google-free gate"
+  - match: "com.google.mlkit:*"
+    name: "Google ML Kit"
+    reason: "Proprietary terms (ADR-01; ADR-18 D9 uses zxing-cpp instead)"
+  - match: "net.zetetic:android-database-sqlcipher"
+    name: "android-database-sqlcipher"
+    reason: "Deprecated; use net.zetetic:sqlcipher-android (ADR-06, ADR-18 D5)"
+  - match: "androidx.security:security-crypto"
+    name: "Jetpack Security crypto"
+    reason: "Technical ban (ADR-06)"
+  # Projects whose code must never be copied or read for copying
+  - match: "kobotoolbox/kpi, kobotoolbox/formpack, kobotoolbox/kobo-install, kobotoolbox/kobo-docker"
+    name: "KoboToolbox server code"
+    reason: "AGPL or GPL; never read, never copied (clean room, ADR-02 D5, ADR-03 D6)"
+  - match: "ruODK"
+    name: "ruODK"
+    reason: "GPL-3.0"
+  - match: "getodk/xforms-spec text; getodk/xlsform-template text"
+    name: "ODK specification and template text"
+    reason: "No licence file, so the text is never copied (links and our own wording only)"
+  - match: "SurveyCTO documentation text"
+    name: "SurveyCTO documentation"
+    reason: "Proprietary; behaviour is reproduced from public documentation in our own words and vectors (clean room)"
+  # Server (active now)
+  - match: "Redis >= 8, MinIO and forks, Garage, Citus, Metabase, Grafana, Mercure"
+    name: "Server components under AGPL or source-available terms"
+    reason: "AGPL or source-available"
+  - match: "HashiCorp Vault"
+    name: "HashiCorp Vault"
+    reason: "BUSL-1.1"
+  # Browser and iPhone (paused platforms; the bans stay so nothing slips in when they resume)
+  - match: "npm:@ffmpeg/core"
+    reason: "GPL"
+  - match: "npm:ffmpeg_kit_*"
+    reason: "LGPL-3.0; discontinued"
+  - match: "npm:primevue >= 5"
+    reason: "Commercial licence"
+  - match: "SurveyJS Creator, Dashboard and PDF Generator"
+    reason: "Commercial EULA"
+  - match: "npm:openpgp"
+    name: "OpenPGP.js"
+    reason: "LGPL-3.0 (ADR-09)"
+  - match: "npm:@capacitor-community/sqlite"
+    reason: "Technical ban (ADR-06)"
+  - match: "SF Symbols, SF Pro, Apple Design Resources"
+    reason: "Apple licences"
+
+# ---------------------------------------------------------------------------------------
+# 6. Documents and other content
+# ---------------------------------------------------------------------------------------
+documents:
+  - rule: "OWASP MASVS 2.1.0 and MASTG 2.0.0 (CC-BY-SA-4.0) are referenced by link and checklist ID, never copied into the repository"
+  - rule: "CC-BY-4.0 documents, images and data are allowed with the credit their licence asks for (owner_list)"
+  - rule: "Licence and notice texts are pasted only into LICENSE.md, NOTICE and THIRD-PARTY-NOTICES, never into source files"
+
+# ---------------------------------------------------------------------------------------
+# 7. Recorded notes (no rule; kept so reviewers do not re-open them)
+# ---------------------------------------------------------------------------------------
+notes:
+  - id: N-01
+    text: >-
+      JavaRosa's NOTICE.md mentions J2ME-era 'linked libraries' (for example J2ME Polish
+      and BlueCove). They are not in today's build: JavaRosa 7.x runs on the JVM and on
+      Android 26+ and does not depend on them (ADR-18 E-C6b; build plan section 2.4).
+      The gate checks the real dependency graph, so if one ever appeared it would be
+      judged like any other component.
+  - id: N-02
+    text: >-
+      Files ported from ODK Collect keep Apache-2.0, their original copyright line and a
+      'Modified by Obhijatra, <date>' notice, and have a row in PROVENANCE.csv
+      (ADR-18 D3.3). Obhijatra's own files carry
+      'PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial' (ADR-15 D1.3,
+      renamed under ADR-18 D19).
+  - id: N-03
+    text: >-
+      Container image contents: any operating-system packages in the image's base layer
+      are shipped too. Until the image's base is decided in S-18-0, the gate treats every
+      package in the image as shipped (open issue; see ADR-15 D11 amendment).
+
+# ---------------------------------------------------------------------------------------
+# 8. How the evaluator decides (ADR-15 D11 mechanism, unchanged)
+# ---------------------------------------------------------------------------------------
+evaluation:
+  sbom: "CycloneDX from cdxgen for every artefact, on every pull request that touches a lockfile and on every release"
+  or_expression: "Passes if an allowed branch exists AND the election is recorded"
+  and_expression: "Every part must pass"
+  with_exception: "On an allowed licence: review_a. On any other licence: the base licence's list applies"
+  fail_on:
+    - deny
+    - named_bans
+    - "unknown or missing licence"
+    - "review_a or review_b item without a recorded entry"
+    - "build-only GPL-family tool without an approved owner ruling"
+  seeded_traps_in_ci:
+    # S-18-0 and test SE-03: each must make the gate fail.
+    - "a GPL dependency"
+    - "an AGPL dependency"
+    - "a dependency with no licence"
+    - "an MPL-2.0 file pasted into an Obhijatra source file"
+    - "an LGPL Android library (AAR)"
+    - "tus-android-client"
+    - "KoboToolbox code"
+  must_pass_in_ci:
+    # S-18-0: the reviewed exceptions in section 3 must pass.
+    - RX-01
+    - RX-02
+    - RX-04
