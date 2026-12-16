@@ -1,0 +1,342 @@
+{
+  "about": "Pairs manifest for tools/designtokens/check_contrast.py (ADR-16 D3.3). Names are colour token names without the 'color.' group (for example 'on-surface' is color.on-surface), including the aliases in design-tokens/src/scheme/. Each pair is checked in all four schemes with that scheme's own values. 'text' pairs need >= 4.5:1 at any size; 'boundary' pairs (control borders, radio and checkbox outlines, switch tracks, focus ring, informative icons, progress marks) need >= 3:1. The third item says where the mock-up kit uses the pair. Copied unchanged from the mock-up kit's tools/contrast-pairs.json (16 December 2026). Removing a pair weakens the gate.",
+  "text": [
+    [
+      "on-surface",
+      "surface",
+      "Body text, top app bar, list rows, fields, choice rows"
+    ],
+    [
+      "on-surface",
+      "surface-container-low",
+      "Cards (e1), side navigation, guidance box"
+    ],
+    [
+      "on-surface",
+      "surface-container",
+      "Navigation bar and action bar (e2), menus, stage"
+    ],
+    [
+      "on-surface",
+      "surface-container-high",
+      "Bottom sheets and dialogs (e3), code spans, desktop address bar"
+    ],
+    [
+      "on-surface-variant",
+      "surface",
+      "Hints, supporting text, captions, inactive tabs"
+    ],
+    [
+      "on-surface-variant",
+      "surface-container-low",
+      "Card meta, inactive side-navigation items, server name"
+    ],
+    [
+      "on-surface-variant",
+      "surface-container",
+      "Inactive navigation-bar labels, table header, menu meta"
+    ],
+    [
+      "on-surface-variant",
+      "surface-container-high",
+      "Secondary text in sheets and dialogs, choice media"
+    ],
+    [
+      "primary",
+      "surface",
+      "Text and outlined buttons, links, selected tab, list headings"
+    ],
+    [
+      "primary",
+      "surface-container-low",
+      "Links and text buttons inside cards"
+    ],
+    [
+      "primary",
+      "surface-container-high",
+      "Text buttons in sheets and dialogs"
+    ],
+    [
+      "on-primary",
+      "primary",
+      "Filled buttons, numeric badge"
+    ],
+    [
+      "on-secondary-container",
+      "secondary-container",
+      "Tonal buttons, row and card lead icons, permission choices"
+    ],
+    [
+      "error",
+      "surface",
+      "Error messages, error-summary links, danger text button"
+    ],
+    [
+      "error",
+      "surface-container",
+      "Danger item in menus"
+    ],
+    [
+      "error",
+      "surface-container-high",
+      "Danger text button in dialogs"
+    ],
+    [
+      "on-error",
+      "error",
+      "Danger filled button"
+    ],
+    [
+      "success",
+      "surface",
+      "Success text where used"
+    ],
+    [
+      "on-success",
+      "success",
+      "Reserved: filled success"
+    ],
+    [
+      "warning",
+      "surface",
+      "Warning text where used"
+    ],
+    [
+      "on-warning",
+      "warning",
+      "Reserved: filled warning"
+    ],
+    [
+      "on-primary-container",
+      "primary-container",
+      "Info tint (standard schemes)"
+    ],
+    [
+      "on-success-container",
+      "success-container",
+      "Success tint (standard schemes)"
+    ],
+    [
+      "on-warning-container",
+      "warning-container",
+      "Warning tint (standard schemes)"
+    ],
+    [
+      "on-error-container",
+      "error-container",
+      "Error tint (standard schemes)"
+    ],
+    [
+      "inverse-on-surface",
+      "inverse-surface",
+      "Snackbar text and action"
+    ],
+    [
+      "on-tint-selected",
+      "tint-selected",
+      "Selected choice row, chip, navigation indicator, side-nav item, table row, segmented button"
+    ],
+    [
+      "on-tint-info",
+      "tint-info",
+      "Info banner, tip card, sending status, requirement number"
+    ],
+    [
+      "on-tint-success",
+      "tint-success",
+      "Success banner and status badges"
+    ],
+    [
+      "on-tint-warning",
+      "tint-warning",
+      "Warning banner and status badge"
+    ],
+    [
+      "on-tint-error",
+      "tint-error",
+      "Error banner and attention status badge"
+    ],
+    [
+      "on-tint-neutral",
+      "tint-neutral",
+      "Neutral banner and 'Saved on this phone' badge"
+    ],
+    [
+      "on-status-offline-container",
+      "status-offline-container",
+      "Sync chip: offline, waiting"
+    ],
+    [
+      "on-status-sending-container",
+      "status-sending-container",
+      "Sync chip: sending"
+    ],
+    [
+      "on-status-sent-container",
+      "status-sent-container",
+      "Sync chip: all sent"
+    ],
+    [
+      "on-status-attention-container",
+      "status-attention-container",
+      "Sync chip: needs attention"
+    ],
+    [
+      "link",
+      "surface",
+      "Links"
+    ]
+  ],
+  "boundary": [
+    [
+      "outline",
+      "surface",
+      "Field borders, radio and checkbox outlines, chip and outlined-button borders, dropzone"
+    ],
+    [
+      "outline",
+      "surface-container-low",
+      "Controls inside cards and side navigation"
+    ],
+    [
+      "outline",
+      "surface-container",
+      "Controls on bars and in menus, stage selects"
+    ],
+    [
+      "outline",
+      "surface-container-high",
+      "Controls in sheets and dialogs; switch-off thumb on its track"
+    ],
+    [
+      "primary",
+      "surface",
+      "Checked radio and checkbox, switch-on track, progress bar, selected choice border, tab indicator"
+    ],
+    [
+      "primary",
+      "surface-container-low",
+      "Checked controls inside cards"
+    ],
+    [
+      "primary",
+      "surface-container-high",
+      "Progress bar against its track; checked controls in sheets"
+    ],
+    [
+      "primary",
+      "tint-selected",
+      "Selected choice-row border and the radio mark inside it"
+    ],
+    [
+      "on-primary",
+      "primary",
+      "Switch-on thumb, checkbox tick"
+    ],
+    [
+      "focus-ring",
+      "surface",
+      "Focus ring"
+    ],
+    [
+      "focus-ring",
+      "surface-container-low",
+      "Focus ring inside cards and side navigation"
+    ],
+    [
+      "focus-ring",
+      "surface-container",
+      "Focus ring on bars and menus"
+    ],
+    [
+      "focus-ring",
+      "surface-container-high",
+      "Focus ring in sheets and dialogs"
+    ],
+    [
+      "inverse-on-surface",
+      "inverse-surface",
+      "Focus ring inside the snackbar"
+    ],
+    [
+      "error",
+      "surface",
+      "Error field border, error icons, error-summary border, problem accent"
+    ],
+    [
+      "error",
+      "surface-container-high",
+      "Error icons in sheets and dialogs"
+    ],
+    [
+      "success",
+      "surface",
+      "Success icons"
+    ],
+    [
+      "warning",
+      "surface",
+      "Warning icons, warning problem accent"
+    ],
+    [
+      "on-surface-variant",
+      "surface",
+      "Informative icons (top bar, list rows, fields)"
+    ],
+    [
+      "on-surface-variant",
+      "surface-container",
+      "Navigation-bar icons"
+    ],
+    [
+      "status-offline",
+      "status-offline-container",
+      "Sync chip icon: offline, waiting"
+    ],
+    [
+      "status-sending",
+      "status-sending-container",
+      "Sync chip icon: sending"
+    ],
+    [
+      "status-sent",
+      "status-sent-container",
+      "Sync chip icon: all sent"
+    ],
+    [
+      "status-attention",
+      "status-attention-container",
+      "Sync chip icon: needs attention"
+    ],
+    [
+      "primary",
+      "tint-info",
+      "Info banner icon, sending badge icon"
+    ],
+    [
+      "success",
+      "tint-success",
+      "Success banner and badge icons"
+    ],
+    [
+      "warning",
+      "tint-warning",
+      "Warning banner icon"
+    ],
+    [
+      "error",
+      "tint-error",
+      "Error banner and attention badge icons"
+    ],
+    [
+      "on-surface-variant",
+      "tint-neutral",
+      "Neutral banner and badge icons"
+    ],
+    [
+      "qr-dark",
+      "qr-light",
+      "QR code modules (always dark on light)"
+    ]
+  ]
+}

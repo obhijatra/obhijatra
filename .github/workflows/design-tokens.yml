@@ -1,0 +1,84 @@
+name: Design tokens
+
+# Spike S-16-1 (build plan section 4.1; ADR-16 D2-D3 as changed by ADR-18 D13.1; tests AX-02
+# and UI-05). Builds the design tokens twice with Style Dictionary, checks that both builds and
+# the committed design-tokens/build/ have identical SHA-256 fingerprints, runs the WCAG 2.2
+# contrast gate in all four colour schemes, checks every npm package's licence against
+# licensing/policy.yaml, and proves each check still bites with seeded traps.
+# Third-party actions are pinned by full commit ID; the version is in the comment on the line.
+# No step receives a secret or any Google credential.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-tokens-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Node.js 24 LTS and its published SHA-256 (SHASUMS256.txt.asc, signature checked against
+  # the nodejs/release-keys keyring on 16 December 2026). Released 7 December 2026.
+  NODE_VERSION: 24.24.0
+  NODE_SHA256: e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+
+jobs:
+  tokens:
+    name: Design tokens (identical builds, contrast gate, npm licences)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Node.js (checked by SHA-256)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/node.tar.xz" \
+            "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz"
+          echo "${NODE_SHA256}  $RUNNER_TEMP/node.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/node"
+          tar -xJf "$RUNNER_TEMP/node.tar.xz" -C "$RUNNER_TEMP/node" --strip-components=1
+          echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
+      - name: Install Style Dictionary from the lockfile (integrity hashes checked; no install scripts)
+        working-directory: design-tokens
+        run: |
+          node --version
+          npm --version
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build the tokens twice, into two empty folders
+        working-directory: design-tokens
+        run: |
+          node build.mjs --out "$RUNNER_TEMP/tokens-run1"
+          node build.mjs --out "$RUNNER_TEMP/tokens-run2"
+      - name: Identical SHA-256 for both builds and the committed files
+        run: >-
+          python3 -I tools/designtokens/check_reproducible.py
+          --committed design-tokens/build
+          "$RUNNER_TEMP/tokens-run1" "$RUNNER_TEMP/tokens-run2"
+          --report "$GITHUB_STEP_SUMMARY"
+      - name: Contrast gate (WCAG 2.2; text 4.5:1, boundaries 3:1; four schemes)
+        run: >-
+          python3 -I tools/designtokens/check_contrast.py
+          --build design-tokens/build
+          --report "$GITHUB_STEP_SUMMARY"
+      - name: Python for the licence rules (PyYAML, checked by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r tools/requirements-ci.txt
+      - name: Licence of every npm package (licensing/policy.yaml)
+        run: >-
+          "$RUNNER_TEMP/venv/bin/python" -I tools/designtokens/npm_licences.py
+          --lockfile design-tokens/package-lock.json
+          --node-modules design-tokens/node_modules
+          --min-packages 50
+          --report "$GITHUB_STEP_SUMMARY"
+      - name: Unit tests and seeded traps (each broken copy must fail)
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tools/designtokens -p 'test_*.py' -v
+          "$RUNNER_TEMP/venv/bin/python" -I tools/designtokens/traps.py | tee -a "$GITHUB_STEP_SUMMARY"
