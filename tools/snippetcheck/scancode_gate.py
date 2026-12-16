@@ -7,16 +7,17 @@ Plain English: ScanCode Toolkit knows the texts and notices of thousands of lice
 1. "prepare": copies the files a pull request adds or changes (every file on a manual run) into a
    scan folder, skipping the same exempt files as notice_check.py, and adds copies of some of the
    seeded traps and controls from tools/snippetcheck/traps under made-up app paths;
-2. "judge": reads ScanCode's JSON results and FAILS if one of our files holds the licence text, a
-   licence notice or a licence tag of a licence that licensing/policy.yaml refuses (the deny list,
-   the licences that need the owner's approval such as MPL-2.0, and any licence ScanCode classes as
-   copyleft, source-available, commercial, proprietary or restricted, for example non-commercial).
-   It also fails if a trap is not caught, a control is caught, or ScanCode could not read a file.
+2. "judge": reads ScanCode's JSON results and FAILS if one of our files holds an SPDX licence tag,
+   or a licence text, licence notice or licence label of at least MIN_WORDS words, for a licence
+   that licensing/policy.yaml refuses (the deny list, the licences that need the owner's approval
+   such as MPL-2.0, and any licence ScanCode classes as copyleft, source-available, commercial,
+   proprietary or restricted, for example non-commercial). It also fails if a trap is not caught,
+   a control is caught, or ScanCode could not read a file.
 
-Mere mentions of a licence's name (ScanCode calls them "references"), for example "GPL" in a sentence
-that explains the rules, are listed but do not fail: Obhijatra's documents and tools name the refused
-licences all the time. notice_check.py covers short notices in code. Obhijatra's own licence
-(PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial) is allowed.
+Mere mentions of a licence's name (ScanCode calls them "references"), and shorter matches such as
+"GPL 2" in a sentence that explains the rules, are counted but do not fail: Obhijatra's documents and
+tools name the refused licences all the time. notice_check.py covers short notices in code.
+Obhijatra's own licence (PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial) is allowed.
 
 ScanCode runs on GitHub's machines only, as a build-only tool approved by the owner on 16 December
 2026 (licensing/policy.yaml, build_only_approvals). Nothing is sent anywhere.
@@ -68,17 +69,22 @@ OWN_LICENCES = {"PolyForm-Noncommercial-1.0.0", "LicenseRef-Obhijatra-Commercial
 # (copyleft, source-available, noncommercial and other restricted, commercial, proprietary).
 REFUSED_CATEGORIES = {"Copyleft", "Copyleft Limited", "Source-available", "Free Restricted", "Commercial",
                       "Proprietary Free"}
-FAILING_KINDS = ("licence text", "licence notice", "licence tag")
+FAILING_KINDS = ("licence text", "licence notice", "licence label")
+# Texts, notices and labels shorter than this many words (ScanCode "tokens") only count as mentions.
+# Real notices are longer (the GPL-3.0 "How to Apply" notice is about 45 words, the MPL-2.0 one about
+# 35); the short ones ("licenses (LGPL", "GPL 2/") appear in Obhijatra's own prose and tools.
+MIN_WORDS = 15
 # ScanCode never scans version-control files with these names (commoncode.ignore.ignores_VCS).
 VCS_NAMES = {".bzr", ".bzrignore", ".git", ".gitignore", ".gitattributes", ".hg", ".hgignore", ".repo", ".svn",
              ".svnignore", ".tfignore", "vssver.scc", "CVS", ".cvsignore", "_MTN", "_darcs"}
 SPDX_ID = re.compile(r"[A-Za-z0-9.+_-]+")
+MAX_MENTIONS_SHOWN = 60
 
 
 class Finding:
-    def __init__(self, path, line, licence, kind, reason, text=""):
-        self.path, self.line, self.licence, self.kind, self.reason, self.text = (
-            path, line, licence, kind, reason, text)
+    def __init__(self, path, line, licence, kind, reason, text="", words=0):
+        self.path, self.line, self.licence, self.kind, self.reason, self.text, self.words = (
+            path, line, licence, kind, reason, text, words)
 
     def __str__(self):
         return f"{self.path}:{self.line}: {self.kind} of {self.licence}: {self.reason}"
@@ -158,13 +164,13 @@ def refusal(policy, spdx, category, suffix):
 
 def kind_of(match, rule):
     if match.get("matcher") == "1-spdx-id":
-        return "licence tag"
+        return "SPDX licence tag"
     if rule.get("is_license_text") or rule.get("is_from_license"):
         return "licence text"
     if rule.get("is_license_notice"):
         return "licence notice"
     if rule.get("is_license_tag"):
-        return "licence tag"
+        return "licence label"
     if rule.get("is_license_reference"):
         return "reference"
     if rule.get("is_license_intro") or rule.get("is_license_clue"):
@@ -172,9 +178,16 @@ def kind_of(match, rule):
     return "other"
 
 
+def fails(match, kind):
+    if kind == "SPDX licence tag":
+        return True
+    return kind in FAILING_KINDS and (match.get("matched_length") or 0) >= MIN_WORDS
+
+
 def judge_file(entry, real_path, policy, licences, rules):
     """Returns (findings, mentions) for one file of ScanCode's results. A mention is a refused licence
-    that the file only names (a reference or clue): listed, not failed."""
+    that the file only names (a reference, a clue, or a match shorter than MIN_WORDS): counted, not
+    failed."""
     findings, mentions = [], []
     suffix = pathlib.PurePosixPath(real_path).suffix.lower()
     matches = []
@@ -189,10 +202,11 @@ def judge_file(entry, real_path, policy, licences, rules):
             if reason is None:
                 continue
             text = " ".join(str(match.get("matched_text") or "").split())[:100]
+            words = match.get("matched_length") or 0
             item = Finding(real_path, match.get("start_line", 0), spdx, kind,
-                           f"{reason} (ScanCode rule {match.get('rule_identifier')}, score {match.get('score')}, "
-                           f"coverage {match.get('match_coverage')}%)", text)
-            (findings if kind in FAILING_KINDS else mentions).append(item)
+                           f"{reason} (ScanCode rule {match.get('rule_identifier')}, {words} words, "
+                           f"score {match.get('score')}, coverage {match.get('match_coverage')}%)", text, words)
+            (findings if fails(match, kind) else mentions).append(item)
     return findings, mentions
 
 
@@ -229,12 +243,15 @@ def judge(results, manifest, policy):
         if entry is None:
             problems.append(f"trap {pretend} is missing from ScanCode's results")
             continue
-        found, _ = judge_file(entry, pretend, policy, licences, rules)
+        found, named = judge_file(entry, pretend, policy, licences, rules)
         outcome = "fail" if found else "pass"
         ids = sorted({item.licence for item in found})
         ok = outcome == expected and (licence is None or any(licence in spdx for spdx in ids))
         trap_lines.append(("OK  " if ok else "BAD ") + f"{proves}: expected {expected}"
                           + (f" naming {licence}" if licence else "") + f", got {outcome} {ids}")
+        for item in found + named:
+            trap_lines.append(f"       {'counts' if item in found else 'mention'}: line {item.line}, {item.kind} "
+                              f"of {item.licence}, {item.words} words")
         if not ok:
             problems.append(f"trap check failed: {proves}")
     return findings, mentions, trap_lines, problems
@@ -253,8 +270,9 @@ def summary_markdown(manifest, findings, mentions, trap_lines, problems):
         lines.append("")
     if problems:
         lines += ["**Problems:**", ""] + [f"- {problem}" for problem in problems] + [""]
-    lines += [f"Seeded traps and controls: {sum(line.startswith('OK') for line in trap_lines)} of "
-              f"{len(trap_lines)} as expected.", "",
+    results = [line for line in trap_lines if line.startswith(("OK", "BAD"))]
+    lines += [f"Seeded traps and controls: {sum(line.startswith('OK') for line in results)} of "
+              f"{len(results)} as expected.", "",
               f"Mentions of refused licences by name only (listed, not failed): {len(mentions)}.", ""]
     return "\n".join(lines) + "\n"
 
@@ -288,8 +306,10 @@ def main(argv=None):
     findings, mentions, trap_lines, problems = judge(results, manifest, notice_check.Policy.load(args.policy))
     for line in trap_lines:
         print(line)
-    for item in mentions:
+    for item in mentions[:MAX_MENTIONS_SHOWN]:
         print(f"mention (not failed): {item}")
+    if len(mentions) > MAX_MENTIONS_SHOWN:
+        print(f"... and {len(mentions) - MAX_MENTIONS_SHOWN} more mentions (not failed)")
     for item in findings:
         print(f"REFUSED {item}" + (f" | text: {item.text}" if item.text else ""))
     for problem in problems:

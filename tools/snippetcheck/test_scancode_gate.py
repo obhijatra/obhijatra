@@ -51,9 +51,9 @@ TRAP_LICENCE = {"GPL-3.0": "GPL-3.0-or-later", "GPL-": "GPL-2.0-only", "MPL-2.0"
                 "CC-BY-SA": "CC-BY-SA-4.0"}
 
 
-def match(spdx, rule="notice.RULE", matcher="2-aho", line=1):
+def match(spdx, rule="notice.RULE", matcher="2-aho", line=1, words=40):
     return {"license_expression_spdx": spdx, "rule_identifier": rule, "matcher": matcher, "start_line": line,
-            "score": 100.0, "match_coverage": 100.0, "matched_text": "made-up text"}
+            "score": 100.0, "match_coverage": 100.0, "matched_length": words, "matched_text": "made-up text"}
 
 
 def results(entries, clues=None):
@@ -93,6 +93,15 @@ class JudgeTests(unittest.TestCase):
             "tools/x.py": [match("MPL-2.0", rule="clue.RULE")],
         })
         self.assertEqual((findings, problems), ([], []))
+        self.assertEqual(len(mentions), 2)
+
+    def test_short_notices_and_labels_only_count_as_mentions(self):
+        findings, mentions, _, _ = run({
+            "docs/a.md": [match("GPL-2.0-only", rule="tag.RULE", words=2)],
+            "b.kt": [match("LGPL-2.0-or-later", words=scancode_gate.MIN_WORDS - 1)],
+            "c.kt": [match("GPL-3.0-or-later", rule="synthetic", matcher="1-spdx-id", words=1)],
+        })
+        self.assertEqual([item.path for item in findings], ["c.kt"])
         self.assertEqual(len(mentions), 2)
 
     def test_mpl_notice_fails_as_review_b(self):
