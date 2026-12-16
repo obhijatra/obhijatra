@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+#
+# The owner's switch for the ONLINE snippet matcher (spike S-15-4; ADR-14 risk 21; ADR-15 D11 item 5).
+#
+# WHAT IT DOES
+#   When `enabled` is true, the "Online snippet matcher" job in .github/workflows/snippet-check.yml
+#   sends FINGERPRINTS (short hashes, not the code itself) of the files each pull request changes to
+#   the free SCANOSS / OSSKB service, and fails the pull request if any part matches known
+#   open-source code. When false (now), that job is skipped and nothing is sent anywhere.
+#
+# WHO MAY CHANGE IT
+#   Only the owner. Turning it on sends data out of GitHub. His answer of 16 December 2026: an online
+#   service may receive the changed code ONLY if its terms allow free use for a non-commercial,
+#   source-available project published by an individual, AND Claude has shown him those terms first.
+#   This file is a protected path (.github/CODEOWNERS).
+#
+# HOW TO SWITCH IT ON (only after the owner's written yes)
+#   1. Change the line below to `enabled: true` (exactly that; anything else keeps it off).
+#   2. In the same pull request, record the owner's approval of crc32c (LGPL-2.1-or-later), a library
+#      the SCANOSS client needs, under build_only_approvals in licensing/policy.yaml.
+#   3. Check first that the free OSSKB service is running again (see `service_status`).
+
+enabled: false
+
+candidate:
+  service: "OSSKB public API (https://api.osskb.org), run by the Software Transparency Foundation (Madrid, Spain)"
+  client: "scanoss (scanoss-py) 1.54.3, MIT; hashes in tools/snippetcheck/requirements-scanoss.txt"
+  client_needs_owner_approval: "crc32c 2.9.post0, LGPL-2.1-or-later (build-only GPL-family tool; policy scope.build_only)"
+  detects: "Copied snippets and whole files, matched against the OSSKB knowledge base of open-source code"
+  data_sent: >-
+    Fingerprints made on GitHub's machine, for each changed file: its MD5 hash and size, an MD5 hash
+    of the same file with Windows line endings, its file-name ending (for example .kt), and line
+    numbers with CRC32C hashes of overlapping 30-character pieces. With --obfuscate the file path is
+    replaced by a number. The source code itself is not sent (scanoss.py 1.54.3, winnowing.py, read
+    16 December 2026). The service can still recognise code that it already knows; that is its purpose.
+    The dataset's read-me says "Privacy by design ... Neither STF nor SCANOSS sees your scanned code"
+    (UNVERIFIED claim).
+  cost: "Free"
+
+service_status:
+  checked: 2026-12-16
+  state: suspended
+  source: "https://www.softwaretransparency.org/osskb"
+  quote: >-
+    "Notice: OSSKB public service suspended ... We are writing to let you know that the public OSSKB
+    scanning service has been suspended." "Until the Foundation secures the funding needed to
+    relaunch a service that can guarantee the safety and accuracy of the information it provides,
+    we have no choice but to keep it shut down."
+  note: >-
+    The notice has no date. https://api.osskb.org/health still answered {"status":"healthy"} on
+    16 December 2026; no scan was tried, because no code may be sent before the owner's yes.
+
+terms:
+  url: "https://www.softwaretransparency.org/terms"
+  read: 2026-12-16
+  summary:
+    - "Free of charge, best effort, no promise that it works or stays up."
+    - "For professional use only; not offered to consumers. Nothing limits it to open-source (OSI) or commercial projects, and nothing forbids a non-commercial, source-available project published by an individual."
+    - "The Foundation may log usage (to watch load and improve the service) and may limit how often each user calls it."
+    - "Results may only be used to identify software; they are hints for a person to check, not legal advice."
+    - "Users must indemnify the Foundation (pay its costs) for claims caused by their use. Spanish law; courts of Madrid."
+  quotes:
+    - "The OSSKB is provided free of charge on best-effort basis, without any guarantee of availability or performance."
+    - "The OSSKB is designed for professional use only and it is not offered for end-consumer use."
+    - "STF may log usage information for the sole purpose of monitoring service load and for the purpose of improving the OSSKB."
+    - "STF may limit the number or frequency of transactions per user through the OSSKB with the purpose of ensuring availability and performance to all users."
+    - "Information provided by the OSSKB can only be used to perform software identification. Exploiting the information that the OSSKB provides in any other way is not authorized."
+    - "Users shall defend, exonerate, indemnify and hold STF harmless from any damages, loss, claim, demands, suits or other actions not only from its own by from other third parties caused by the use of the platform."
+    - "These terms of use are governed by the laws of Spain. Users hereby exclusively accept the jurisdiction and competence of the Courts of the City of Madrid"
+  not_stated: "No privacy page, no data-retention period and no published rate limit for the API (checked 16 December 2026)."
+
+owner_decision:
+  asked: 2026-12-16
+  answer: "none yet"

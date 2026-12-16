@@ -1,0 +1,116 @@
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+name: Snippet and licence-notice checks
+
+# Spike S-15-4 (build plan section 4.1; ADR-15 D11 item 5; ADR-14 risk 21).
+# 1. "Licence notices in changed files": an OFFLINE check of the files each pull request adds or
+#    changes (tools/snippetcheck/notice_check.py), with its unit tests and seeded traps. A manual run
+#    (workflow_dispatch) checks every file in the repository. Nothing leaves GitHub's machine.
+# 2. "Online snippet matcher": SWITCHED OFF. It runs only when licensing/snippet-matcher.yaml says
+#    `enabled: true`, which needs the owner's written yes, because it sends fingerprints of the
+#    changed files to an outside service (SCANOSS / OSSKB). While it is off the job shows as skipped.
+# Third-party actions are pinned by full commit ID; the version is in the comment on each line.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snippet-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  notices:
+    name: Licence notices in changed files (offline)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Two commits: on a pull request GitHub checks out a test merge whose first parent is the
+          # target branch, so HEAD^1..HEAD is exactly what the pull request changes.
+          fetch-depth: 2
+      - name: Python for the checking scripts (PyYAML, checked by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r tools/requirements-ci.txt
+      - name: Unit tests of the S-15-4 tools
+        run: '"$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tools/snippetcheck -p "test_*.py" -v'
+      - name: Seeded traps (pasted GPL-3.0 header, GPL tag, MPL-2.0 notice, AGPL text and more must fail)
+        run: '"$RUNNER_TEMP/venv/bin/python" -I tools/snippetcheck/traps.py'
+      - name: List the files to check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "Test merge $(git rev-parse HEAD); parents: $(git log -1 --format=%P HEAD)"
+            git diff --name-only -z --no-renames --diff-filter=d HEAD^1 HEAD > "$RUNNER_TEMP/files.txt"
+          else
+            git ls-files -z > "$RUNNER_TEMP/files.txt"
+          fi
+          echo "Files to check: $(tr -cd '\0' < "$RUNNER_TEMP/files.txt" | wc -c)"
+      - name: Licence notices, licence texts and foreign copyright lines
+        run: >-
+          "$RUNNER_TEMP/venv/bin/python" -I tools/snippetcheck/notice_check.py
+          --files-from "$RUNNER_TEMP/files.txt"
+          --summary "$GITHUB_STEP_SUMMARY"
+
+  matcher-switch:
+    name: Online snippet matcher switch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.switch.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            licensing/snippet-matcher.yaml
+            tools/snippetcheck/matcher_switch.py
+          sparse-checkout-cone-mode: false
+      - name: Read licensing/snippet-matcher.yaml (only "enabled true" turns it on)
+        id: switch
+        run: python3 -I tools/snippetcheck/matcher_switch.py licensing/snippet-matcher.yaml
+
+  online-matcher:
+    name: Online snippet matcher (SCANOSS; off until the owner says yes)
+    needs: matcher-switch
+    if: needs.matcher-switch.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Safety stop unless the owner's switch is on
+        run: python3 -I tools/snippetcheck/matcher_switch.py licensing/snippet-matcher.yaml --require-on
+      - name: SCANOSS client (scanoss 1.54.3, checked by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/scanoss"
+          "$RUNNER_TEMP/scanoss/bin/pip" install --quiet --require-hashes --only-binary :all: \
+            -r tools/snippetcheck/requirements-scanoss.txt
+      - name: List the files to fingerprint
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            git -c core.quotePath=false diff --name-only --no-renames --diff-filter=d HEAD^1 HEAD > "$RUNNER_TEMP/files.txt"
+          else
+            git -c core.quotePath=false ls-files > "$RUNNER_TEMP/files.txt"
+          fi
+          echo "Files to fingerprint: $(wc -l < "$RUNNER_TEMP/files.txt")"
+      - name: Send fingerprints (not code) to OSSKB and fail on any match
+        run: |
+          if [ ! -s "$RUNNER_TEMP/files.txt" ]; then
+            echo "No changed files; nothing sent."
+            exit 0
+          fi
+          "$RUNNER_TEMP/scanoss/bin/scanoss-py" scan --obfuscate --apiurl https://api.osskb.org \
+            --files-from "$RUNNER_TEMP/files.txt" --output "$RUNNER_TEMP/scanoss.json"
+          python3 -I tools/snippetcheck/matcher_report.py "$RUNNER_TEMP/scanoss.json" --summary "$GITHUB_STEP_SUMMARY"

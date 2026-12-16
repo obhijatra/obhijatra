@@ -1,0 +1,4 @@
+# Licences in plain words
+
+Obhijatra is under PolyForm Noncommercial 1.0.0. The licence gate refuses GPL, AGPL and LGPL
+libraries; MPL-2.0 needs the owner's approval. Copyright 2026 Aninda Studio (GRU953).
