@@ -43,16 +43,15 @@ KOTLIN = "android/app/src/main/kotlin/io/github/obhijatra/app/trap/"
 
 # (what it proves, fixture in tools/snippetcheck/traps, path it pretends to have, expected outcome,
 #  SPDX identifier that must be among the findings of a trap)
+# Not here, because ScanCode 33.0.0 reports nothing for a single sentence or paragraph taken from the
+# middle of a long licence text (run 49869128318, 16 December 2026): agpl-fragment, gpl2-preamble and
+# cc-by-sa. notice_check.py's phrase rules catch those three (tools/snippetcheck/traps.py).
 CASES = [
     ("Pasted GPL-3.0 licence header", "gpl3-header.kt.txt", KOTLIN + "Gpl3Header.kt", "fail", "GPL-3.0"),
     ("GPL licence tag (SPDX identifier)", "spdx-gpl.kt.txt", KOTLIN + "SpdxGpl.kt", "fail", "GPL-"),
     ("Pasted MPL-2.0 notice", "mpl2-notice.kt.txt", KOTLIN + "Mpl2Notice.kt", "fail", "MPL-2.0"),
-    ("AGPL text without the licence's name", "agpl-fragment.kt.txt", KOTLIN + "AgplFragment.kt", "fail",
-     "AGPL-3.0"),
     ("LGPL-2.1 notice split over comment lines", "lgpl-notice.java.txt", KOTLIN + "LgplNotice.java", "fail",
      "LGPL-2.1"),
-    ("GPL-2.0 preamble pasted into a document", "gpl2-preamble.md.txt", "docs/notes.md", "fail", "GPL-2.0"),
-    ("CC BY-SA licence text in a document", "cc-by-sa.md.txt", "docs/icons.md", "fail", "CC-BY-SA"),
     ("Control: Obhijatra file that mentions licences by abbreviation", "own-file.kt.txt", KOTLIN + "Clean.kt",
      "pass", None),
     ("Control: document that names licences in plain words", "docs-prose.md.txt", "docs/licences.md", "pass",
