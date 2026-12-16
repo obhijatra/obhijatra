@@ -6,6 +6,8 @@ Texts that contain refused licence wording are read from tools/snippetcheck/trap
 never trips the check itself.
 """
 
+import contextlib
+import io
 import json
 import os
 import pathlib
@@ -201,6 +203,15 @@ class NoticeCheckTest(unittest.TestCase):
 
 
 class SwitchTest(unittest.TestCase):
+    # The switch tool's messages ("ON", "OFF") are kept out of the CI log here, so that the log
+    # shows only the real switch, read by the "Online snippet matcher switch" job.
+    def setUp(self):
+        self._quiet = contextlib.redirect_stdout(io.StringIO())
+        self._quiet.__enter__()
+
+    def tearDown(self):
+        self._quiet.__exit__(None, None, None)
+
     def test_only_exact_true_turns_it_on(self):
         self.assertTrue(matcher_switch.is_on("a: 1\nenabled: true\n"))
         self.assertTrue(matcher_switch.is_on("enabled: true  # owner said yes\n"))
