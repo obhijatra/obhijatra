@@ -532,7 +532,7 @@ def main(argv=None):
                   f" kind={r['kind']} by [{r['rules']['kind'][1]}] | {r['feature']}")
     draft = sum(1 for m in messages.values() if m["bn_status"] == "draft")
     lines = [
-        f"register: OK, {current['rows']} rows; version {version}",
+        f"register: OK, {current['rows']} rows; version {version}; Python {sys.version.split()[0]}",
         f"ADR-17 baseline reproduced: Android rated {baseline['android.rated']} "
         f"(Full {baseline['android.Full']}, Fb-R {baseline['android.Fb-R']}, Fb-S {baseline['android.Fb-S']}, "
         f"NP {baseline['android.NP']}); Core {baseline['tier.Core']}, Standard {baseline['tier.Standard']}, "
