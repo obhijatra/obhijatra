@@ -238,6 +238,21 @@ owner_rulings:
       licence: GPL-2.0-only
       status: pending
       record: "Build plan section 2.4 and test BN-02 need it; no answer recorded yet. Until approved, BN-02 runs without the dictionary (glossary and human review only)."
+    - component: "ScanCode Toolkit (mini) 33.0.0 (licence scanner; CI job 'Licence scan of changed files (ScanCode, offline)' in .github/workflows/snippet-check.yml only; never shipped)"
+      licence: "Apache-2.0 AND CC-BY-4.0"
+      status: approved
+      record: >-
+        Owner's answers, round 6 (16 December 2026), answer A(ii) (S-15-4 decision 2A): approved for
+        CI only, never shipped, including its LGPL-3.0-or-later part intbitset (next entry). Every
+        library is pinned by SHA-256 in tools/snippetcheck/requirements-scancode.txt. The others are
+        under OSI licences outside the GPL family, or offer a non-GPL option that is the one used
+        (gemfileparser2: MIT; text-unidecode: the Artistic License 1.0). Not covered by this approval,
+        so not used: PyPI's lxml wheels, which have GNU libiconv (LGPL-2.1) built in; the job uses
+        Ubuntu 24.04's own python3-lxml instead.
+    - component: "intbitset (4.1.2 in the lock file), required by ScanCode Toolkit (mini) 33.0.0 (CI only; never shipped)"
+      licence: LGPL-3.0-or-later
+      status: approved
+      record: "Owner's answers, round 6 (16 December 2026), answer A(ii): 'ScanCode Toolkit (mini) 33.0.0, including intbitset (LGPL-3.0-or-later)', for CI only"
 
 # ---------------------------------------------------------------------------------------
 # 5. Named bans: fail even if the metadata says otherwise

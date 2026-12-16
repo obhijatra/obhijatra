@@ -11,10 +11,15 @@
 #
 # WHO MAY CHANGE IT
 #   Only the owner. Turning it on sends data out of GitHub. The owner's instruction of 16 December
-#   2026, as relayed to Claude for this task (not yet copied into his written decision record, so
-#   UNVERIFIED here): an online service may receive the changed code ONLY if its terms allow free use
-#   for a non-commercial, source-available project published by an individual, AND Claude has shown
-#   him those terms first. This file is a protected path (.github/CODEOWNERS).
+#   2026, recorded in the owner's written decision record (planning repository), rounds 5 and 6,
+#   16 December 2026: an online service may be used only if its terms allow free use for a
+#   non-commercial project like Obhijatra, AND Claude shows the owner those terms first; no code is
+#   sent before that. This file is a protected path (.github/CODEOWNERS).
+#
+# THE OWNER'S DECISION (16 December 2026; see `owner_decision` at the end)
+#   He accepts in writing the remaining risk (ADR-14 risk 21), because no free snippet matcher is
+#   available: the online matcher stays OFF, the offline checks stay on, and Claude checks the OSSKB
+#   service again before gate G1 (about April 2027).
 #
 # HOW TO SWITCH IT ON (only after the owner's written yes)
 #   1. Check first that the free OSSKB service is running again (see `service_status`).
@@ -82,4 +87,12 @@ terms:
 
 owner_decision:
   asked: 2026-12-16
-  answer: "none yet"
+  answered: 2026-12-16
+  answer: >-
+    S-15-4 decision 1A. The owner accepts in writing the remaining risk (ADR-14 risk 21) that copied
+    code without any notice could slip through, because no free snippet matcher is available (the
+    free OSSKB service is suspended). The offline licence-notice check stays on (and, from his
+    answer A(ii) of the same day, the ScanCode licence scan joins it); the online matcher stays off
+    (`enabled: false` above); Claude checks the OSSKB service again before gate G1.
+  record: "The owner's written decision record (planning repository), round 6, 16 December 2026, answer B"
+  recheck_osskb_before: "Gate G1 (about April 2027)"

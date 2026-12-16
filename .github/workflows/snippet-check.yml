@@ -11,6 +11,12 @@ name: Snippet and licence-notice checks
 #    changed files to an outside service (SCANOSS / OSSKB). While it is off the job shows as skipped.
 #    On a pull request the switch is read from the TARGET branch (the test merge's first parent),
 #    never from the pull request's own files, so a pull request cannot switch it on for itself.
+# 3. "Licence scan of changed files (ScanCode, offline)": ScanCode Toolkit (mini) 33.0.0, which knows
+#    the texts and notices of thousands of licences, scans the same files (every file on a manual
+#    run) plus seeded traps and controls (tools/snippetcheck/scancode_gate.py). It fails on the text,
+#    a notice or a tag of a licence that licensing/policy.yaml refuses. Build-only: the owner approved
+#    it, with its LGPL-3.0-or-later part intbitset, on 16 December 2026 (licensing/policy.yaml,
+#    build_only_approvals). Nothing leaves GitHub's machine; all packages are checked by hash.
 # Third-party actions are pinned by full commit ID; the version is in the comment on each line.
 
 on:
@@ -66,6 +72,70 @@ jobs:
           "$RUNNER_TEMP/venv/bin/python" -I tools/snippetcheck/notice_check.py
           --files-from "$RUNNER_TEMP/files.txt"
           --summary "$GITHUB_STEP_SUMMARY"
+
+  scancode:
+    name: Licence scan of changed files (ScanCode, offline)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Two commits: HEAD^1..HEAD on GitHub's test merge is what the pull request changes.
+          fetch-depth: 2
+      - name: Python 3.12 only (the lock file is made for it)
+        run: /usr/bin/python3 -I -c 'import sys; print("Python", sys.version); sys.exit(sys.version_info[:2] != (3, 12))'
+      - name: Ubuntu's own lxml 5.2.1 (PyPI's lxml wheels have GNU libiconv, LGPL-2.1, built in)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-lxml=5.2.1-1ubuntu0.2
+          etree=$(/usr/bin/python3 -I -c 'import lxml.etree as e; print(e.__file__)')
+          echo "lxml module: $etree"
+          ldd "$etree"
+          if grep -q -a libiconv_open "$etree" || ldd "$etree" | grep -q libiconv; then
+            echo "::error::This lxml contains or loads GNU libiconv (LGPL-2.1), which the owner has not approved."
+            exit 1
+          fi
+          dirname "$(dirname "$etree")" > "$RUNNER_TEMP/lxml-parent.txt"
+      - name: ScanCode Toolkit (mini) 33.0.0 and its libraries (checked by hash)
+        run: |
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/scancode"
+          "$RUNNER_TEMP/scancode/bin/pip" install --quiet --require-hashes --only-binary :all: --no-deps \
+            -r tools/snippetcheck/requirements-scancode.txt
+          # Make Ubuntu's lxml, and nothing else from the system's Python packages, visible to ScanCode.
+          mkdir "$RUNNER_TEMP/ubuntu-lxml"
+          ln -s "$(cat "$RUNNER_TEMP/lxml-parent.txt")/lxml" "$RUNNER_TEMP/ubuntu-lxml/lxml"
+          site=$("$RUNNER_TEMP/scancode/bin/python" -I -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+          echo "$RUNNER_TEMP/ubuntu-lxml" > "$site/ubuntu-lxml.pth"
+          "$RUNNER_TEMP/scancode/bin/scancode" --version
+      - name: List the files to check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            parents=$(git log -1 --format=%P HEAD | wc -w)
+            if [ "$parents" -ne 2 ]; then
+              echo "::error::Expected GitHub's test merge (2 parents) but found $parents, so the changed files cannot be listed safely."
+              exit 1
+            fi
+            git diff --name-only -z --no-renames --diff-filter=d HEAD^1 HEAD > "$RUNNER_TEMP/files.txt"
+          else
+            git ls-files -z > "$RUNNER_TEMP/files.txt"
+          fi
+          echo "Files to check: $(tr -cd '\0' < "$RUNNER_TEMP/files.txt" | wc -c)"
+      - name: Copy the files, the seeded traps and the controls into a scan folder
+        run: >-
+          /usr/bin/python3 -I tools/snippetcheck/scancode_gate.py prepare
+          --files-from "$RUNNER_TEMP/files.txt" --out "$RUNNER_TEMP/scan" --manifest "$RUNNER_TEMP/scan-manifest.json"
+      - name: ScanCode licence scan (offline)
+        run: |
+          "$RUNNER_TEMP/scancode/bin/scancode" --license --license-text --license-references \
+            --processes "$(nproc)" --strip-root --quiet \
+            --json-pp "$RUNNER_TEMP/scancode.json" "$RUNNER_TEMP/scan"
+      - name: Refused licence texts, notices and tags fail; traps must fail and controls pass
+        run: >-
+          "$RUNNER_TEMP/scancode/bin/python" -I tools/snippetcheck/scancode_gate.py judge "$RUNNER_TEMP/scancode.json"
+          --manifest "$RUNNER_TEMP/scan-manifest.json" --summary "$GITHUB_STEP_SUMMARY"
 
   matcher-switch:
     name: Online snippet matcher switch
