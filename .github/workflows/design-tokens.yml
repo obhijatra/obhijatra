@@ -86,8 +86,21 @@ jobs:
           curl -sSfL -o "$RUNNER_TEMP/ktlint.jar" \
             "https://github.com/pinterest/ktlint/releases/download/${KTLINT_VERSION}/ktlint"
           echo "${KTLINT_SHA256}  $RUNNER_TEMP/ktlint.jar" | sha256sum -c -
-      - name: ktlint on the generated Kotlin (rules from .editorconfig)
-        run: java -jar "$RUNNER_TEMP/ktlint.jar" --relative "design-tokens/build/compose/*.kt"
+      - name: ktlint on the generated Kotlin (rules from .editorconfig), with a seeded trap
+        run: |
+          java -jar "$RUNNER_TEMP/ktlint.jar" --relative "design-tokens/build/compose/*.kt"
+          # Seeded trap: Style Dictionary's own layout (2-space indents) must fail the same check,
+          # which proves ktlint really reads files matched this way.
+          mkdir design-tokens/ktlint-trap
+          sed 's/^    /  /' design-tokens/build/compose/DsTokens.kt > design-tokens/ktlint-trap/DsTokens.kt
+          if java -jar "$RUNNER_TEMP/ktlint.jar" --relative "design-tokens/ktlint-trap/*.kt" \
+              > "$RUNNER_TEMP/ktlint-trap.txt" 2>&1; then
+            echo "Seeded trap: a 2-space copy PASSED ktlint, so ktlint is not checking these files"
+            exit 1
+          fi
+          grep -q "(standard:indent)" "$RUNNER_TEMP/ktlint-trap.txt" || { cat "$RUNNER_TEMP/ktlint-trap.txt"; exit 1; }
+          echo "Seeded trap failed ktlint as expected: $(grep -c '(standard:indent)' "$RUNNER_TEMP/ktlint-trap.txt") indent findings."
+          rm -r design-tokens/ktlint-trap
       - name: Python for the licence rules (PyYAML, checked by hash)
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
