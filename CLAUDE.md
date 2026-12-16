@@ -1,0 +1,49 @@
+# Working rules for Claude in this repository
+
+Obhijatra (অভিযাত্রা) is an offline-first survey and data-collection app, Android first. The owner (GitHub user `GRU953`) is not a programmer. The approved build plan and the architecture decisions (ADR-18 for Android) live in the owner's private planning repository; read them before changing the architecture. Where this file and the plan differ, ask the owner.
+
+## Reporting to the owner
+
+- Write in plain UK English (UK spelling and dates, for example 16 December 2026). Give a plain-English summary first, then the evidence (run links, versions, timings).
+- Define any technical term in one plain sentence. Say "I don't know" or mark a claim UNVERIFIED rather than guess. Cite sources with the date you read them.
+
+## The laptop's SSD is failing: no local builds
+
+- Never run Gradle, Android, Go or Flutter builds, emulators or dependency downloads on the laptop. Keep only small text files here. No large downloads and no full clones of big repositories (read them with `gh api` or raw files).
+- Every build and test runs on GitHub Actions. Push small, frequent commits on a branch, then watch with `gh run watch` and read failures with `gh run view --log-failed`.
+- Large files (APKs, logs, screenshots) go to `/mnt/hdd/obhijatra/`, never the SSD.
+
+## Things Claude never does
+
+1. **Never approves deployments or releases.** Only the owner does, with his own click in his own browser.
+2. **Never removes or weakens a protection**: rulesets, required checks, the gates below, workflow permissions, action pins, environments, security settings. Claude may only add protections at set-up, and tells the owner each time.
+3. **Never touches signing secrets** (never reads, sets, replaces or deletes the `release` or `feed` environment secrets) and never adds repository-level secrets.
+4. Never prints tokens or secrets, and never commits keys, passwords, `.env` files or `google-services.json`.
+5. Never puts Google or Firebase code in the app: no Google Play services, Firebase, ML Kit, Crashlytics, analytics or `com.google.android.material`. Firebase is used **only from CI for testing**, with made-up data.
+6. Never copies GPL, AGPL or LGPL code, or code with no licence. Never opens KoboToolbox's AGPL repositories or SurveyCTO's documentation to copy from them.
+7. Never puts the owner's legal name or personal email in public files. The copyright holder in public files is "Aninda Studio (GRU953)".
+8. Never uses real personal data or a real organisation's forms, data or names; tests use invented data only.
+9. On the test phone (Galaxy A03s over USB), never opens or changes accounts, settings or personal data; only Obhijatra's own test apps are installed or removed.
+
+## Gates that must stay on
+
+- **Google-free gate** (`android/build-logic`): the build fails if the app's runtime classpath contains `com.google.android.gms`, `com.google.firebase`, `com.google.mlkit` or `com.google.android.material`, or if the `google-services`, Crashlytics or `oss-licenses` Gradle plugins are applied.
+- **Licence gate** (`tools/licencegate`, rules in `licensing/policy.yaml` and `licensing/exceptions.yaml`): allows MIT, BSD, Apache-2.0, ISC and the other listed permissive licences; MPL needs the owner's approval; GPL, AGPL, LGPL, SSPL, BUSL, FSL, noncommercial and unlicensed code are refused. Its seeded traps must keep failing.
+- **APK checks** (`tools/apkcheck`): 16 KB page alignment of every native library, and the size budget (25 MB or less per ABI).
+- **Workflow rules** (`tools/ci/check_workflows.py`): every third-party action pinned to a full commit ID; least-privilege `permissions`; no `pull_request_target`, `workflow_run` or `issue_comment` triggers; no `${{ }}` inside `run:` scripts; no secrets.
+- Weakening any of these, or changing `licensing/policy.yaml`, needs the owner's written yes.
+
+## How changes reach `main`
+
+- Only through pull requests; `main` is protected by a ruleset (pull request and passing checks required; no force-push or deletion).
+- Claude may merge its own ordinary pull requests once every check is green.
+- A pull request that touches a **protected path** (listed in `.github/CODEOWNERS`) is merged only after the owner's written yes to a plain-English summary of what changed, why, what could go wrong and which tests prove it.
+- Commits use the existing Git identity (`Aninda`, GitHub no-reply address) and end with the attribution line given for the session.
+
+## Technical facts
+
+- App ID `io.github.obhijatra.app` (debug builds: `io.github.obhijatra.app.debug`, named "Obhijatra TEST"). Kotlin package root `io.github.obhijatra.app`. Kotlin class names avoid the product name.
+- Android 10+ (minSdk 29); compile and target SDK 37; ABIs `arm64-v8a` and `armeabi-v7a`; Java 17 bytecode, JDK 21 in CI.
+- Only builds with a suffixed application ID (`.debug`, `.benchmark`, `.testlab`) and the name "Obhijatra TEST" may be sent to Firebase Test Lab; the production ID never is.
+- New Bangla wording is a draft until the owner or his named reviewer approves it; mark it so.
+- Paused platforms (browser app, iPhone) get no folders until they resume.

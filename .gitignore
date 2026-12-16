@@ -1,0 +1,39 @@
+# Gradle and Android build output (builds run only on GitHub Actions)
+.gradle/
+.kotlin/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDEs and operating systems
+.idea/
+*.iml
+.vscode/
+*.swp
+.DS_Store
+
+# Python caches (tools/)
+__pycache__/
+*.pyc
+
+# Keys, passwords and other secrets never go into this repository.
+local.properties
+key.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.age
+.env
+.env.*
+*.env
+google-services.json
+service-account*.json
+*credentials*.json

@@ -1,0 +1,47 @@
+# Code owners: GitHub shows these people as owners of the matching files.
+# The owner (GitHub user GRU953) owns everything.
+#
+# Code-owner review is NOT switched on in the ruleset: every pull request is opened under the
+# owner's own account, and GitHub does not let an author approve their own pull request
+# (build plan section 2.7, round 3). Instead, a pull request that touches a PROTECTED path
+# below is merged only after the owner's written yes to its plain-English risk summary.
+
+*                                   @GRU953
+
+# ---- Protected paths (build plan section 2.7) ----
+/.github/                           @GRU953
+/CLAUDE.md                          @GRU953
+/licensing/policy.yaml              @GRU953
+/licensing/exceptions.yaml          @GRU953
+/tools/                             @GRU953
+/converter/                         @GRU953
+/contracts/                         @GRU953
+/android/build-logic/               @GRU953
+/android/gradle/                    @GRU953
+/android/gradlew                    @GRU953
+/android/gradlew.bat                @GRU953
+/android/gradle.properties          @GRU953
+/android/gradle.lockfile            @GRU953
+*.gradle.kts                        @GRU953
+**/AndroidManifest.xml              @GRU953
+**/network_security_config.xml      @GRU953
+**/proguard-rules.pro               @GRU953
+/android/app/                       @GRU953
+/android/update/                    @GRU953
+/android/engine/                    @GRU953
+/android/core/common/               @GRU953
+/android/core/crypto/               @GRU953
+/android/core/keystore/             @GRU953
+/android/core/database/             @GRU953
+/android/core/network/              @GRU953
+/android/core/vaultfiles/           @GRU953
+/android/feature/enrol/             @GRU953
+/android/feature/formentry/         @GRU953
+/android/sync/                      @GRU953
+/android/live/                      @GRU953
+/android/capture/                   @GRU953
+/server/go.mod                      @GRU953
+/server/go.sum                      @GRU953
+/server/cmd/                        @GRU953
+/server/internal/                   @GRU953
+/docs/security/                     @GRU953

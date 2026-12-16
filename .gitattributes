@@ -1,0 +1,7 @@
+# Line endings: everything is LF except Windows batch files.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.webp binary
+*.ttf binary
