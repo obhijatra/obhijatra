@@ -5,6 +5,8 @@
 The "native libraries" here are tiny made-up ELF headers built in memory; nothing real is used.
 """
 
+import contextlib
+import io
 import os
 import pathlib
 import struct
@@ -93,6 +95,22 @@ class ApkCheckTests(unittest.TestCase):
         self.assertTrue(any("over the 0.1 MB budget" in item for item in result["problems"]), result)
         result = self.check([("assets/big.bin", big, True)], align_stored=False, per_abi=1, total=0.1)
         self.assertTrue(any("over the 0.1 MB budget" in item for item in result["problems"]), result)
+
+    def test_no_size_budget_still_checks_alignment(self):
+        big = os.urandom(200 * 1024)
+        result = self.check([("assets/big.bin", big, True)], align_stored=False, per_abi=None, total=None)
+        self.assertEqual(result["problems"], [])
+        result = self.check([("assets/big.bin", big, True), ("lib/arm64-v8a/libold.so", fake_elf(0x1000), False)],
+                            align_stored=False, per_abi=None, total=None)
+        self.assertTrue(any("aligned to 4096 bytes" in item for item in result["problems"]), result)
+
+    def test_command_line_no_size_budget_option(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            path = os.path.join(workdir, "made-up.apk")
+            write_apk(path, [("assets/big.bin", os.urandom(200 * 1024), True)], False)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(apkcheck.main([path, "--budget-total-mb", "0.1"]), 1)
+                self.assertEqual(apkcheck.main([path, "--budget-total-mb", "0.1", "--no-size-budget"]), 0)
 
     def test_per_abi_share_excludes_the_other_abi(self):
         other = os.urandom(300 * 1024)

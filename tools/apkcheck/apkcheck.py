@@ -11,7 +11,9 @@ Plain English:
 - ABIs: only arm64-v8a and armeabi-v7a (the two kinds of phone processor ADR-18 D4 supports)
   may carry native code.
 - Size budget: at most 25 MB for each processor type (the APK minus the other type's native
-  libraries) and at most 40 MB for the APK as a whole (build plan section 2.3).
+  libraries) and at most 40 MB for the APK as a whole (build plan section 2.3). The budget is
+  for builds that ship (release builds); `--no-size-budget` skips it for test builds, which are
+  not shrunk and are much larger.
 Exits with status 1 if any APK fails.
 """
 
@@ -95,13 +97,13 @@ def check_apk(path, abis, budget_per_abi_mb, budget_total_mb):
                 offset = data_offset(raw, info)
                 if offset % PAGE_16K:
                     problems.append(f"{info.filename}: stored at byte {offset}, not on a 16 KB boundary in the APK")
-    if size > budget_total_mb * MB:
+    if budget_total_mb is not None and size > budget_total_mb * MB:
         problems.append(f"whole APK is {size / MB:.2f} MB, over the {budget_total_mb} MB budget")
     for abi in abis:
         others = sum(value for key, value in abi_bytes.items() if key != abi)
         estimate = size - others
         notes.append(f"{abi}: {estimate / MB:.2f} MB")
-        if estimate > budget_per_abi_mb * MB:
+        if budget_per_abi_mb is not None and estimate > budget_per_abi_mb * MB:
             problems.append(f"{abi} share is {estimate / MB:.2f} MB, over the {budget_per_abi_mb} MB budget")
     return {
         "apk": os.path.basename(path),
@@ -118,12 +120,18 @@ def main(argv=None):
     parser.add_argument("--abis", default="arm64-v8a,armeabi-v7a")
     parser.add_argument("--budget-per-abi-mb", type=float, default=25)
     parser.add_argument("--budget-total-mb", type=float, default=40)
+    parser.add_argument("--no-size-budget", action="store_true",
+                        help="check 16 KB alignment and processor types only (for test builds, which do not ship)")
     parser.add_argument("--summary", help="append a Markdown table here (for example $GITHUB_STEP_SUMMARY)")
     args = parser.parse_args(argv)
     abis = [item.strip() for item in args.abis.split(",") if item.strip()]
-    results = [check_apk(path, abis, args.budget_per_abi_mb, args.budget_total_mb) for path in args.apks]
+    per_abi = None if args.no_size_budget else args.budget_per_abi_mb
+    total = None if args.no_size_budget else args.budget_total_mb
+    results = [check_apk(path, abis, per_abi, total) for path in args.apks]
+    budgets = ("no size budget (test build)" if args.no_size_budget else
+               f"{args.budget_per_abi_mb:g} MB per processor type, {args.budget_total_mb:g} MB in total")
     lines = ["### APK checks (16 KB pages, processor types, size budget)", "",
-             f"Budgets: {args.budget_per_abi_mb:g} MB per processor type, {args.budget_total_mb:g} MB in total.", "",
+             f"Budgets: {budgets}.", "",
              "| APK | Size | Native libraries | Per processor type | Result |", "|---|---|---|---|---|"]
     for item in results:
         verdict = "passed" if not item["problems"] else "**failed**: " + "; ".join(item["problems"])
