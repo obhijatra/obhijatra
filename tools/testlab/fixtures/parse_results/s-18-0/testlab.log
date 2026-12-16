@@ -1,0 +1,18 @@
+WARNING: Firebase Test Lab is deprecated and will be fully shut down on September 30, 2027. To maintain your testing workflows, you can migrate to the Developer Device Platform on Google Cloud. See the Developer Device Platform Migration Guide (https://docs.cloud.google.com/developer-device-platform/device-run/migrate) and FAQ (https://docs.cloud.google.com/developer-device-platform/troubleshooting) for more details.
+
+Have questions, feedback, or issues? Get support by visiting:
+  https://firebase.google.com/support/
+
+Uploading [/home/runner/work/_temp/apk/app-debug.apk] to Firebase Test Lab...
+Raw results will be stored in your GCS bucket at [https://console.developers.google.com/storage/browser/test-lab-REDACTED/REDACTED/]
+
+Test [matrix-REDACTED] has been created in the Google Cloud.
+Creating individual test executions...
+..............................................done.
+Firebase Test Lab will execute your robo test on 2 device(s). More devices may be added later if flaky test attempts are specified.
+
+Test results will be streamed to [ https://console.firebase.google.com/project/REDACTED/testlab/histories/REDACTED/matrices/REDACTED ].
+14:20:22 Test matrix status: Pending:2 14:20:34 Test matrix status: Pending:2 14:20:46 Test matrix status: Pending:2 14:20:58 Test matrix status: Pending:2 14:21:10 Test matrix status: Pending:2 14:21:22 Test matrix status: Running:2 14:21:35 Test matrix status: Running:2 14:21:47 Test matrix status: Running:2 14:21:59 Test matrix status: Running:2 14:22:11 Test matrix status: Running:2 14:22:23 Test matrix status: Running:2 14:22:35 Test matrix status: Running:2 14:22:47 Test matrix status: Running:2 14:22:59 Test matrix status: Running:2 14:23:11 Test matrix status: Finished:2 
+Robo testing complete.
+
+More details are available at [ https://console.firebase.google.com/project/REDACTED/testlab/histories/REDACTED/matrices/REDACTED ].

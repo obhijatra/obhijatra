@@ -1,0 +1,56 @@
+name: Test Lab result parser
+
+# What this does (plain English; build plan section 4.1, Wave 0, "Device harness"):
+#   Tests the Firebase Test Lab result parser (tools/testlab/parse_results.py): its unit tests,
+#   its seeded traps (made-up bad results that must make it fail) and a check that its test files
+#   hold no e-mail address, project number, token or signed link. It then prints the parser's
+#   table for the real S-18-0 run (a redacted copy kept in the repository) in the job summary.
+#   It never contacts Google and never uses Test Lab or its daily allowance.
+# Not yet a required check: the owner adds it to the main ruleset after this file is merged.
+# Third-party actions are pinned by full commit ID; the version is in the comment on each line.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testlab-parser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parser:
+    name: Test Lab result parser (tests and seeded traps)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python (the runner's own; the parser uses only Python's standard library)
+        run: python3 --version
+      - name: Unit tests, seeded traps and the no-identifying-data check
+        run: python3 -I -m unittest discover -s tools/testlab -p 'test_*.py' -v
+      - name: Seeded trap from the command line (a crash and an ANR must give exit status 1)
+        run: |
+          status=0
+          python3 -I tools/testlab/parse_results.py \
+            --junit tools/testlab/fixtures/parse_results/junit-fail || status=$?
+          if [ "$status" -ne 1 ]; then
+            echo "::error title=Trap not caught::The parser gave exit status $status instead of 1."
+            exit 1
+          fi
+          echo "Trap caught as expected (exit status 1)."
+      - name: Parse the real S-18-0 run (redacted copy) into the job summary
+        run: >-
+          python3 -I tools/testlab/parse_results.py
+          --outcomes tools/testlab/fixtures/parse_results/s-18-0/outcomes.json
+          --log tools/testlab/fixtures/parse_results/s-18-0/testlab.log
+          --models tools/testlab/fixtures/parse_results/s-18-0/models.json
+          --expect model=a03su,version=33,locale=en,orientation=portrait
+          --expect model=a10,version=29,locale=en,orientation=portrait
+          --summary "$GITHUB_STEP_SUMMARY"

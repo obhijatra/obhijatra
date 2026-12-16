@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- MADE-UP fixture (see junit-pass/a03su-33-en-portrait/test_result_1.xml). One test is skipped. -->
+<testsuite name="" tests="3" failures="0" flakes="0" errors="0" skipped="1" time="9.850" timestamp="2026-12-16T14:21:41" hostname="localhost">
+  <properties />
+  <testcase name="opensFromCold" classname="io.github.obhijatra.app.SmokeTest" time="4.020" />
+  <testcase name="showsTestName" classname="io.github.obhijatra.app.SmokeTest" time="5.830" />
+  <testcase name="survivesRotation" classname="io.github.obhijatra.app.SmokeTest" time="0.000">
+    <skipped />
+  </testcase>
+</testsuite>
