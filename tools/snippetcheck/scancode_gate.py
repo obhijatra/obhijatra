@@ -43,9 +43,10 @@ KOTLIN = "android/app/src/main/kotlin/io/github/obhijatra/app/trap/"
 
 # (what it proves, fixture in tools/snippetcheck/traps, path it pretends to have, expected outcome,
 #  SPDX identifier that must be among the findings of a trap)
-# Not here, because ScanCode 33.0.0 reports nothing for a single sentence or paragraph taken from the
-# middle of a long licence text (run 49869128318, 16 December 2026): agpl-fragment, gpl2-preamble and
-# cc-by-sa. notice_check.py's phrase rules catch those three (tools/snippetcheck/traps.py).
+# Not here, because ScanCode 33.0.0 does not report a single sentence or paragraph taken from a long
+# licence text as licence text (run 49869128318, 16 December 2026): nothing at all for agpl-fragment and
+# gpl2-preamble, and only a 9-word mention of the licence's name for cc-by-sa. notice_check.py's phrase
+# rules catch those three (tools/snippetcheck/traps.py).
 CASES = [
     ("Pasted GPL-3.0 licence header", "gpl3-header.kt.txt", KOTLIN + "Gpl3Header.kt", "fail", "GPL-3.0"),
     ("GPL licence tag (SPDX identifier)", "spdx-gpl.kt.txt", KOTLIN + "SpdxGpl.kt", "fail", "GPL-"),

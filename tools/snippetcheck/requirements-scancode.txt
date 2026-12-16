@@ -18,7 +18,8 @@
 # of 16 December 2026 names ScanCode and intbitset only, so the job uses Ubuntu 24.04's own
 # python3-lxml 5.2.1 instead (BSD-3-Clause; it uses Ubuntu's libxml2 and libxslt, both MIT, and the
 # C library's iconv, part of the operating system). The job checks that no libiconv is inside it.
-# ScanCode only imports lxml for package-manifest parsing, which the job does not use.
+# ScanCode needs lxml only to start: its package-manifest readers (Maven) and its CycloneDX output
+# import it, and the job uses neither (it asks for licences only).
 #
 # Licences (PyPI metadata and the wheels' own licence files, read 16 December 2026; full list in
 # docs/spikes/S-15-4.md):
