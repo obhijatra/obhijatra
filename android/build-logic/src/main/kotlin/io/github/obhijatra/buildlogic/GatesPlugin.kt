@@ -30,7 +30,7 @@ class GatesPlugin : Plugin<Project> {
                 project.pluginManager.withPlugin(id) {
                     throw GradleException(
                         "Google-free gate: ${project.path} applies the Gradle plugin '$id', which is not allowed " +
-                            "(CLAUDE.md, ADR-18). Remove it.",
+                            "(CLAUDE.md, ADR-18). Remove it."
                     )
                 }
             }

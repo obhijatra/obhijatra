@@ -33,7 +33,7 @@ private fun EmptyScreen() {
     Surface(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) {
             Text(text = stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
         }

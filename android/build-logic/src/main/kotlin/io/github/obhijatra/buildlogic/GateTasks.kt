@@ -48,7 +48,7 @@ abstract class GoogleFreeGateTask : DefaultTask() {
         if (bad.isNotEmpty()) {
             throw GradleException(
                 "Google-free gate FAILED: these libraries are not allowed inside Obhijatra " +
-                    "(CLAUDE.md, ADR-18):\n" + bad.joinToString("\n") { "  - $it" },
+                    "(CLAUDE.md, ADR-18):\n" + bad.joinToString("\n") { "  - $it" }
             )
         }
         val file = report.get().asFile

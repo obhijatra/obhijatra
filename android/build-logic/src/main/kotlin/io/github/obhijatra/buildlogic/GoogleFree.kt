@@ -17,7 +17,7 @@ object GoogleFree {
         "com.google.mlkit", // ML Kit
         "com.google.android.material", // Material Components (the app uses Compose Material 3)
         "com.google.android.play", // Play Core, Play Integrity and other Play libraries
-        "com.google.android.datatransport", // Firebase's data-transport layer
+        "com.google.android.datatransport" // Firebase's data-transport layer
     )
 
     /** Gradle plugins that add Google services to an app. */
@@ -26,7 +26,7 @@ object GoogleFree {
         "com.google.firebase.crashlytics",
         "com.google.android.gms.oss-licenses-plugin",
         "com.google.firebase.appdistribution",
-        "com.google.firebase.firebase-perf",
+        "com.google.firebase.firebase-perf"
     )
 
     fun isBanned(group: String): Boolean = BANNED_GROUPS.any { group == it || group.startsWith("$it.") }
@@ -47,8 +47,9 @@ object GoogleFree {
                 when (dependency) {
                     is UnresolvedDependencyResult -> throw GradleException(
                         "Google-free gate: cannot resolve ${dependency.attempted.displayName}: " +
-                            "${dependency.failure.message}",
+                            "${dependency.failure.message}"
                     )
+
                     is ResolvedDependencyResult -> {
                         val selected = dependency.selected
                         val id = selected.id

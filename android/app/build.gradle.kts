@@ -5,7 +5,12 @@ plugins {
 
 android {
     namespace = "io.github.obhijatra.app"
-    compileSdk = 37
+    // Android 17 SDK, minor release 1 (37.1): Compose 1.13 (BOM 2026.12.00) needs at least 37.1.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.obhijatra.app"

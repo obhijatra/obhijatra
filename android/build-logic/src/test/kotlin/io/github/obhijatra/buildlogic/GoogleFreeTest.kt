@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.buildlogic
 
+import java.io.File
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.testfixtures.ProjectBuilder
@@ -11,7 +12,6 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 /** A made-up plugin for the trap test; registered under a banned ID in the test resources only. */
 class FakeBannedPlugin : Plugin<Project> {
@@ -34,7 +34,7 @@ class GoogleFreeTest {
             "com.google.mlkit",
             "com.google.android.material",
             "com.google.android.play",
-            "com.google.firebase.crashlytics",
+            "com.google.firebase.crashlytics"
         ).forEach { assertTrue(it, GoogleFree.isBanned(it)) }
     }
 
@@ -45,7 +45,7 @@ class GoogleFreeTest {
             "org.jetbrains.kotlin",
             "com.google.guava",
             "com.google.firebaseish",
-            "net.zetetic",
+            "net.zetetic"
         ).forEach { assertTrue(it, !GoogleFree.isBanned(it)) }
     }
 
@@ -71,17 +71,17 @@ class GoogleFreeTest {
                 "com.google.android.gms:play-services-basement:1.0",
                 "com.google.firebase:firebase-common:1.0",
                 "fixture:clean-lib:1.0",
-                "fixture:innocent-lib:1.0",
+                "fixture:innocent-lib:1.0"
             ),
-            ids,
+            ids
         )
         val bad = GoogleFree.violations(ids.map { "releaseRuntimeClasspath $it" })
         assertEquals(
             listOf(
                 "releaseRuntimeClasspath com.google.android.gms:play-services-basement:1.0",
-                "releaseRuntimeClasspath com.google.firebase:firebase-common:1.0",
+                "releaseRuntimeClasspath com.google.firebase:firebase-common:1.0"
             ),
-            bad,
+            bad
         )
     }
 
@@ -89,7 +89,7 @@ class GoogleFreeTest {
     fun cleanGraphPasses() {
         val entries = listOf(
             "debugRuntimeClasspath androidx.activity:activity-compose:1.13.0",
-            "debugRuntimeClasspath junit:junit:4.13.2",
+            "debugRuntimeClasspath junit:junit:4.13.2"
         )
         assertEquals(emptyList<String>(), GoogleFree.violations(entries))
     }
@@ -141,22 +141,22 @@ class GoogleFreeTest {
         group: String,
         name: String,
         version: String,
-        dependency: Triple<String, String, String>? = null,
+        dependency: Triple<String, String, String>? = null
     ) {
         val folder = File(repository, "${group.replace('.', '/')}/$name/$version").apply { mkdirs() }
         val dependencies = dependency?.let { (g, a, v) ->
             "<dependencies><dependency><groupId>$g</groupId><artifactId>$a</artifactId>" +
                 "<version>$v</version></dependency></dependencies>"
         } ?: ""
-        File(folder, "$name-$version.pom").writeText(
-            """<?xml version="1.0" encoding="UTF-8"?>
-            |<project xmlns="http://maven.apache.org/POM/4.0.0">
-            |  <modelVersion>4.0.0</modelVersion>
-            |  <groupId>$group</groupId><artifactId>$name</artifactId><version>$version</version>
-            |  <packaging>pom</packaging>
-            |  $dependencies
-            |</project>
-            |""".trimMargin(),
+        val pom = listOf(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+            "<project xmlns=\"http://maven.apache.org/POM/4.0.0\">",
+            "<modelVersion>4.0.0</modelVersion>",
+            "<groupId>$group</groupId><artifactId>$name</artifactId><version>$version</version>",
+            "<packaging>pom</packaging>",
+            dependencies,
+            "</project>"
         )
+        File(folder, "$name-$version.pom").writeText(pom.joinToString("\n", postfix = "\n"))
     }
 }
