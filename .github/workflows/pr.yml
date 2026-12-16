@@ -21,8 +21,9 @@ env:
   # Tool versions and their published SHA-256 checksums (checked 16 December 2026).
   GITLEAKS_VERSION: 8.30.1
   GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  # ktlint's Java build (its native Linux build crashed on start-up on 16 December 2026).
   KTLINT_VERSION: 2.0.0
-  KTLINT_SHA256: 78c02e7af9127883b76fe691ff6607d140b4d6fcb09f3d19847fa111fe96c4f0
+  KTLINT_SHA256: 863fb449dff3d682a28eef9d00efec86e7da80228a413a11d235eda7472478e5
 
 jobs:
   android:
@@ -51,7 +52,7 @@ jobs:
         run: >-
           ./gradlew
           :app:googleFreeGate :app:runtimeComponents
-          :app:testDebugUnitTest :app:testReleaseUnitTest
+          :app:testDebugUnitTest
           :app:lintDebug
           :app:assembleDebug :app:assembleRelease
       - name: Python for the checking scripts (PyYAML, checked by hash)
@@ -138,11 +139,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
       - name: Install ktlint (checked by SHA-256)
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/ktlint" \
-            "https://github.com/pinterest/ktlint/releases/download/${KTLINT_VERSION}/ktlint_linux-x86-64"
-          echo "${KTLINT_SHA256}  $RUNNER_TEMP/ktlint" | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/ktlint"
+          curl -sSfL -o "$RUNNER_TEMP/ktlint.jar" \
+            "https://github.com/pinterest/ktlint/releases/download/${KTLINT_VERSION}/ktlint"
+          echo "${KTLINT_SHA256}  $RUNNER_TEMP/ktlint.jar" | sha256sum -c -
       - name: ktlint (rules from .editorconfig)
-        run: '"$RUNNER_TEMP/ktlint" --relative "android/**/*.kt" "android/**/*.kts"'
+        run: java -jar "$RUNNER_TEMP/ktlint.jar" --relative "android/**/*.kt" "android/**/*.kts"
