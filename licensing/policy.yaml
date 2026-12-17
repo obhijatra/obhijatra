@@ -26,7 +26,7 @@
 
 schema: obhijatra-licence-policy/1
 policy_version: 1
-updated: 2026-12-16
+updated: 2026-12-17
 governing_record: "ADR-15 D11, amended by ADR-18 E-C6 (16 December 2026)"
 
 # ---------------------------------------------------------------------------------------
@@ -253,6 +253,8 @@ owner_rulings:
       licence: LGPL-3.0-or-later
       status: approved
       record: "Owner's answers, round 6 (16 December 2026), answer A(ii): 'ScanCode Toolkit (mini) 33.0.0, including intbitset (LGPL-3.0-or-later)', for CI only"
+    # Round 7 qualifies the round-6 ScanCode entry above: chardet is treated as LGPL-2.1-or-later, so not every
+    # other ScanCode part is outside the GPL family.
     - component: "chardet 7.7.0 (character-set detection), required by ScanCode Toolkit (mini) 33.0.0 and pinned by SHA-256 in tools/snippetcheck/requirements-scancode.txt (CI only; never shipped)"
       licence: LGPL-2.1-or-later
       licence_note: "Treated as LGPL-2.1-or-later as a precaution; its own metadata says 0BSD (see reason)"
