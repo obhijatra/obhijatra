@@ -7,16 +7,19 @@ Plain English: makes deliberately broken copies of the generated tokens, of the 
 colour files and of an npm package list in a temporary folder, runs the real checks on them,
 and makes sure each check FAILS for the expected reason (for example a pale-yellow primary
 colour that is unreadable on the page background, or a colour edited by hand instead of being
-generated from the seed). Unchanged copies must PASS. The broken copies exist only while this
-script runs. Exits with status 1 if any trap behaves differently from what is expected.
+generated from the seed). It also breaks the contrast gate itself, and the colour generator,
+and makes sure the pale-seed check (check_any_seed.py, test AX-02) then FAILS. Unchanged copies
+must PASS. The broken copies exist only while this script runs. Exits with status 1 if any trap
+behaves differently from what is expected.
 
 Usage (from the repository root): traps.py [--build design-tokens/build]
 Needs PyYAML (for the npm licence traps, which use licensing/policy.yaml), and Node.js with
-design-tokens/node_modules installed (`npm ci`) for the colour-generator traps.
+design-tokens/node_modules installed (`npm ci`) for the colour-generator and pale-seed traps.
 """
 
 import argparse
 import contextlib
+import functools
 import io
 import json
 import pathlib
@@ -28,6 +31,7 @@ import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import check_any_seed  # noqa: E402
 import check_contrast  # noqa: E402
 import check_reproducible  # noqa: E402
 import npm_licences  # noqa: E402
@@ -204,6 +208,46 @@ def colour_cases():
     yield ("A seed that is not a colour is refused", bad_seed, 2, "must be a colour like")
 
 
+# ------------------------------------------------------------------ pale-seed check traps (AX-02)
+def any_seed_cases():
+    """Yield (what it proves, seed, what is broken, expected status, text that must appear).
+    What is broken: 'thresholds' lowers the contrast gate's thresholds to that ratio while the
+    check runs; 'pairs' edits a copy of the gate's pairs list; 'tamper' edits the generated
+    colours in the check's temporary copy before the build (a broken generator)."""
+    def drop_primary_pairs(pairs):
+        data = json.loads(pairs.read_text(encoding="utf-8"))
+        for kind in ("text", "boundary"):
+            data[kind] = [pair for pair in data[kind] if "primary" not in pair[:2]]
+        pairs.write_text(json.dumps(data), encoding="utf-8")
+
+    yield ("Pale seed #FFF59D: readable colours in all four schemes, and the main colour differs from the seed",
+           "#FFF59D", {}, 0, "PASS")
+    yield ("Contrast gate broken (thresholds lowered to 1:1): the check fails because the seed used directly "
+           "is no longer rejected", "#FFF59D", {"thresholds": 1.0}, 1,
+           "the contrast gate did not reject the seed #FFF59D used directly")
+    yield ("Contrast gate weakened (every pair with the main colour removed from its list): the check fails",
+           "#FFF59D", {"pairs": drop_primary_pairs}, 1, "the contrast gate did not reject the seed #FFF59D")
+    yield ("Generator broken (the seed used directly as the main colour in every scheme, like a tone "
+           "override): fails with readable reasons", "#FFF59D", {"tamper": check_any_seed.use_seed_directly}, 1,
+           "light: text pair primary on surface is 1.06:1, needs 4.5:1")
+    yield ("A seed that is not a colour is refused", "yellow", {}, 2, "is not a colour like")
+
+
+def run_any_seed(seed, pairs, breaks):
+    """Run check_any_seed.main() with the gate or the generator broken as asked; undo afterwards."""
+    if "pairs" in breaks:
+        breaks["pairs"](pairs)
+    saved = dict(check_contrast.THRESHOLD)
+    try:
+        if "thresholds" in breaks:
+            check_contrast.THRESHOLD.update(text=breaks["thresholds"], boundary=breaks["thresholds"])
+        main = functools.partial(check_any_seed.main, tamper=breaks.get("tamper"))
+        return run(main, ["--seed", seed, "--pairs", str(pairs)])
+    finally:
+        check_contrast.THRESHOLD.clear()
+        check_contrast.THRESHOLD.update(saved)
+
+
 # ------------------------------------------------------------------ npm licence traps
 # An optional package built for another operating system is in the lockfile but not installed.
 OPTIONAL_ABSENT = "(optional package for another system: not installed)"
@@ -285,6 +329,11 @@ def main(argv=None):
             prepare(seed, colours)
             status, output = run_generator(seed, colours)
             outcomes.append(("colour generator", what, want, status, text, output))
+        for number, (what, seed, breaks, want, text) in enumerate(any_seed_cases(), 1):
+            pairs = temp / f"any-seed-pairs-{number}.json"
+            shutil.copy(HERE / "contrast-pairs.json", pairs)
+            status, output = run_any_seed(seed, pairs, breaks)
+            outcomes.append(("pale seed (AX-02)", what, want, status, text, output))
         for number, (what, packages, want, text) in enumerate(NPM_CASES, 1):
             folder = temp / f"npm-{number}"
             write_npm_fixture(folder, packages)
