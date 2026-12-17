@@ -25,6 +25,10 @@
 # docs/spikes/S-15-4.md):
 #   - intbitset 4.1.2: LGPL-3.0-or-later. Build-only approval by the owner, 16 December 2026
 #     (licensing/policy.yaml, build_only_approvals).
+#   - chardet 7.7.0: its metadata says 0BSD, but its 2026 change from LGPL-2.1-or-later (6.0.0) to
+#     MIT (7.0.0) and then 0BSD is publicly disputed (chardet/chardet issues #327, #331 and #340,
+#     read 17 December 2026). Treated as LGPL-2.1-or-later as a precaution, with the owner's
+#     build-only approval of 17 December 2026, round 7 (licensing/policy.yaml, build_only_approvals).
 #   - gemfileparser2 0.9.4: "GPL-3.0-or-later OR MIT"; used under MIT (the permissive option).
 #   - text-unidecode 1.3: GPL (2.0 or later) OR the Artistic License 1.0 (Perl's text, with clause 8;
 #     OSI-approved); used under the Artistic License, which is outside the GPL family.
@@ -32,7 +36,7 @@
 #     outside the GPL family, which pass for build-only tools (policy scope.build_only).
 #   - typecode-libmagic-system-provided 33.0.0: its own code is Apache-2.0; the licences it lists are
 #     those of libmagic, which it does not include: it loads the runner's own libmagic.
-#   - Everything else: Apache-2.0, MIT, MIT-0, 0BSD, BSD-2-Clause, BSD-3-Clause, PSF-2.0, or a choice
+#   - Everything else: Apache-2.0, MIT, MIT-0, BSD-2-Clause, BSD-3-Clause, PSF-2.0, or a choice
 #     between Apache-2.0 and BSD; ScanCode's own data (in scancode-toolkit-mini and
 #     licensedcode-index) is CC-BY-4.0.
 attrs==26.1.0 \

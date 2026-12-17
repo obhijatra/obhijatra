@@ -253,6 +253,32 @@ owner_rulings:
       licence: LGPL-3.0-or-later
       status: approved
       record: "Owner's answers, round 6 (16 December 2026), answer A(ii): 'ScanCode Toolkit (mini) 33.0.0, including intbitset (LGPL-3.0-or-later)', for CI only"
+    - component: "chardet 7.7.0 (character-set detection), required by ScanCode Toolkit (mini) 33.0.0 and pinned by SHA-256 in tools/snippetcheck/requirements-scancode.txt (CI only; never shipped)"
+      licence: LGPL-2.1-or-later
+      licence_note: "Treated as LGPL-2.1-or-later as a precaution; its own metadata says 0BSD (see reason)"
+      status: approved
+      record: >-
+        Owner's answers, round 7 (17 December 2026), answer R7-1: the round-6 build-only approval
+        A(ii) (ScanCode Toolkit (mini) 33.0.0, CI only, never shipped) is extended to chardet 7.7.0,
+        treated as if it were still LGPL-2.1-or-later, as a precaution. Covers version 7.7.0 only.
+      reason: >-
+        chardet changed its licence in 2026, and the change is publicly disputed. PyPI metadata, read
+        17 December 2026: 6.0.0 (22 February 2026) LGPL-2.1-or-later; 7.0.0 (4 March 2026) MIT;
+        7.7.0 (18 October 2026) 0BSD, and the 7.7.0 wheel the job installs carries the 0BSD text as
+        its licence file. Three issues in chardet's own repository challenge the change, read
+        17 December 2026: #327 "No right to relicense this project" (opened 4 March 2026), #331
+        "v7.0.0 presents unacceptable legal risk to users due to copyright controversy" (opened
+        5 March 2026) and #340 "Copyright dispute." (opened 10 March 2026). The maintainer closed
+        and locked all three (#340 on 10 March 2026 as a duplicate; #327 and #331 on 26 March 2026);
+        closing them does not settle the question. ScanCode needs chardet, so it cannot be left out.
+      evidence:
+        - "https://pypi.org/pypi/chardet/6.0.0/json"
+        - "https://pypi.org/pypi/chardet/7.0.0/json"
+        - "https://pypi.org/pypi/chardet/7.7.0/json"
+        - "https://github.com/chardet/chardet/issues/327"
+        - "https://github.com/chardet/chardet/issues/331"
+        - "https://github.com/chardet/chardet/issues/340"
+      checked: 2026-12-17
 
 # ---------------------------------------------------------------------------------------
 # 5. Named bans: fail even if the metadata says otherwise
