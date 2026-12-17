@@ -253,7 +253,7 @@ def run_any_seed(seed, pairs, breaks):
 OPTIONAL_ABSENT = "(optional package for another system: not installed)"
 
 NPM_CASES = [
-    # (what it proves, packages {name: (lockfile licence, installed licence)}, status, text)
+    # (what it proves, packages {name: (lockfile licence, installed licence[, version])}, status, text)
     ("Permissive packages pass (MIT, BlueOak-1.0.0 from the owner's list, and an optional package "
      "for another system whose lockfile entry says MIT)",
      {"ok-mit": ("MIT", "MIT"), "ok-blueoak": ("BlueOak-1.0.0", "BlueOak-1.0.0"),
@@ -272,6 +272,13 @@ NPM_CASES = [
     ("MPL-2.0 needs the owner's approval", {"trap-mpl": ("MPL-2.0", "MPL-2.0")}, 1, "NEEDS-OWNER"),
     ("'MIT AND GPL' fails", {"trap-and": ("MIT AND GPL-3.0-only", "MIT AND GPL-3.0-only")}, 1, "(DENY)"),
     ("Named ban npm:openpgp fails even when it claims MIT", {"openpgp": ("MIT", "MIT")}, 1, "NAMED-BAN"),
+    # Two ADR-15 S-15-4 traps for the paused browser app, added after the owner's round-8 answer
+    # (17 December 2026): the named bans npm:@ffmpeg/core (GPL) and npm:primevue >= 5 (commercial).
+    ("Named ban npm:@ffmpeg/core fails even when it claims MIT", {"@ffmpeg/core": ("MIT", "MIT")}, 1,
+     "NAMED-BAN"),
+    ("Named ban npm:primevue >= 5 fails for version 5.0.0 even when it claims MIT",
+     {"primevue": ("MIT", "MIT", "5.0.0")}, 1, "NAMED-BAN"),
+    ("PrimeVue 4.3.0 (below the banned version 5) passes", {"primevue": ("MIT", "MIT", "4.3.0")}, 0, "PASS"),
     ("Installed package disagrees with the lockfile", {"trap-swap": ("MIT", "GPL-3.0-only")}, 1,
      "the lockfile says 'MIT' but the installed package says 'GPL-3.0-only'"),
 ]
@@ -280,15 +287,16 @@ NPM_CASES = [
 def write_npm_fixture(folder, packages):
     (folder / "node_modules").mkdir(parents=True)
     lock = {"name": "trap", "lockfileVersion": 3, "packages": {"": {"name": "trap"}}}
-    for name, (locked, installed) in packages.items():
-        entry = {"version": "1.0.0", "dev": True}
+    for name, (locked, installed, *version) in packages.items():
+        version = version[0] if version else "1.0.0"
+        entry = {"version": version, "dev": True}
         if locked is not None:
             entry["license"] = locked
         lock["packages"][f"node_modules/{name}"] = entry
         if installed == OPTIONAL_ABSENT:
             entry["optional"] = True
             continue
-        manifest = {"name": name, "version": "1.0.0"}
+        manifest = {"name": name, "version": version}
         if installed is not None:
             manifest["license"] = installed
         target = folder / "node_modules" / name
