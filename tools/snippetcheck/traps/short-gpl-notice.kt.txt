@@ -1,0 +1,4 @@
+package io.github.obhijatra.app.trap
+
+// Licensed under the GNU GPL v3 or later.
+fun shortGpl() = Unit

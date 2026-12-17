@@ -1,0 +1,4 @@
+package io.github.obhijatra.app.trap
+
+/** @author Jane Example */
+fun authored() = Unit

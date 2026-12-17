@@ -1,0 +1,2 @@
+// Copyright 2015 Example LLC, adapted for Aninda Studio (GRU953)
+package io.github.obhijatra.app.trap

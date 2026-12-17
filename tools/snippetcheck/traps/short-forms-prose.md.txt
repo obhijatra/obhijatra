@@ -1,0 +1,4 @@
+# Licences in plain words
+
+Never paste code that is licensed under the GPL, the GNU AGPL or the MPL into Obhijatra:
+GPL-licensed code is refused. All rights reserved is a phrase this document may use in prose.

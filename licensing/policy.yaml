@@ -26,7 +26,7 @@
 
 schema: obhijatra-licence-policy/1
 policy_version: 1
-updated: 2026-12-16
+updated: 2026-12-17
 governing_record: "ADR-15 D11, amended by ADR-18 E-C6 (16 December 2026)"
 
 # ---------------------------------------------------------------------------------------
@@ -238,6 +238,63 @@ owner_rulings:
       licence: GPL-2.0-only
       status: pending
       record: "Build plan section 2.4 and test BN-02 need it; no answer recorded yet. Until approved, BN-02 runs without the dictionary (glossary and human review only)."
+    - component: "ScanCode Toolkit (mini) 33.0.0 (licence scanner; CI job 'Licence scan of changed files (ScanCode, offline)' in .github/workflows/snippet-check.yml only; never shipped)"
+      licence: "Apache-2.0 AND CC-BY-4.0"
+      status: approved
+      record: >-
+        Owner's answers, round 6 (16 December 2026), answer A(ii) (S-15-4 decision 2A): approved for
+        CI only, never shipped, including its LGPL-3.0-or-later part intbitset (next entry). Every
+        library is pinned by SHA-256 in tools/snippetcheck/requirements-scancode.txt. The others are
+        under OSI licences outside the GPL family, or offer a non-GPL option that is the one used
+        (gemfileparser2: MIT; text-unidecode: the Artistic License 1.0). Not covered by this approval,
+        so not used: PyPI's lxml wheels, which have GNU libiconv (LGPL-2.1) built in; the job uses
+        Ubuntu 24.04's own python3-lxml instead.
+    - component: "intbitset (4.1.2 in the lock file), required by ScanCode Toolkit (mini) 33.0.0 (CI only; never shipped)"
+      licence: LGPL-3.0-or-later
+      status: approved
+      record: "Owner's answers, round 6 (16 December 2026), answer A(ii): 'ScanCode Toolkit (mini) 33.0.0, including intbitset (LGPL-3.0-or-later)', for CI only"
+    # Round 7 qualifies the round-6 ScanCode entry above: chardet is treated as LGPL-2.1-or-later, so not every
+    # other ScanCode part is outside the GPL family.
+    - component: "chardet 7.7.0 (character-set detection), required by ScanCode Toolkit (mini) 33.0.0 and pinned by SHA-256 in tools/snippetcheck/requirements-scancode.txt (CI only; never shipped)"
+      licence: LGPL-2.1-or-later
+      licence_note: "Treated as LGPL-2.1-or-later as a precaution; its own metadata says 0BSD (see reason)"
+      status: approved
+      record: >-
+        Owner's answers, round 7 (17 December 2026), answer R7-1: the round-6 build-only approval
+        A(ii) (ScanCode Toolkit (mini) 33.0.0, CI only, never shipped) is extended to chardet 7.7.0,
+        treated as if it were still LGPL-2.1-or-later, as a precaution. Covers version 7.7.0 only.
+      reason: >-
+        chardet changed its licence in 2026, and the change is publicly disputed. PyPI metadata, read
+        17 December 2026: 6.0.0 (22 February 2026) LGPL-2.1-or-later; 7.0.0 (4 March 2026) MIT;
+        7.7.0 (18 October 2026) 0BSD, and the 7.7.0 wheel the job installs carries the 0BSD text as
+        its licence file. Three issues in chardet's own repository challenge the change, read
+        17 December 2026: #327 "No right to relicense this project" (opened 4 March 2026), #331
+        "v7.0.0 presents unacceptable legal risk to users due to copyright controversy" (opened
+        5 March 2026) and #340 "Copyright dispute." (opened 10 March 2026). The maintainer closed
+        and locked all three (#340 on 10 March 2026 as a duplicate; #327 and #331 on 26 March 2026);
+        closing them does not settle the question. ScanCode needs chardet, so it cannot be left out.
+      evidence:
+        - "https://pypi.org/pypi/chardet/6.0.0/json"
+        - "https://pypi.org/pypi/chardet/7.0.0/json"
+        - "https://pypi.org/pypi/chardet/7.7.0/json"
+        - "https://github.com/chardet/chardet/issues/327"
+        - "https://github.com/chardet/chardet/issues/331"
+        - "https://github.com/chardet/chardet/issues/340"
+      checked: 2026-12-17
+    # Round 8 (17 December 2026): REUSE, for ADR-15's "REUSE lint passes" mark, moved to spike S-18-5.
+    - component: "REUSE tool (PyPI 'reuse', 6.3.0 when approved) for 'reuse lint' in CI from spike S-18-5 (CI only; never shipped; not used yet)"
+      licence: "Apache-2.0 AND CC0-1.0 AND CC-BY-SA-4.0 AND GPL-3.0-or-later"
+      status: approved
+      record: >-
+        Owner's answers, round 8 (17 December 2026), Q3: approve the REUSE tool for CI only, added
+        at S-18-5. Covers the tool itself. Its required library python-debian (1.1.1 on PyPI,
+        GPL-2.0-or-later) is not named in the answer, so it is not covered yet: S-18-5 reads the
+        full, pinned dependency list and asks the owner about every GPL-family part before the job
+        is added. The version used then is checked for the same licences.
+      evidence:
+        - "https://pypi.org/pypi/reuse/6.3.0/json"
+        - "https://pypi.org/pypi/python-debian/json"
+      checked: 2026-12-17
 
 # ---------------------------------------------------------------------------------------
 # 5. Named bans: fail even if the metadata says otherwise

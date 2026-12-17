@@ -1,0 +1,4 @@
+package io.github.obhijatra.app.trap
+
+// See http://www.gnu.org/copyleft/gpl.html for details.
+fun copyleftUrl() = Unit

@@ -1,0 +1,4 @@
+package io.github.obhijatra.app.trap
+
+// MPL 2.0
+fun bareMpl() = Unit

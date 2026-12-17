@@ -1,0 +1,2 @@
+// spdx-license-identifier: GPL-3.0-only
+package io.github.obhijatra.app.trap
