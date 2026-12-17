@@ -11,17 +11,24 @@ licensing/exceptions.yaml. It exits with status 1 if any library fails.
 Verdicts that pass: ALLOW, OWNER-APPROVED, REVIEWED.
 Verdicts that fail: DENY, NAMED-BAN, NO-LICENCE, UNKNOWN, NEEDS-OWNER, NOT-FOR-CODE,
 CHANGED (a reviewed exception whose POM now says something else), FETCH-FAILED.
+
+When a server answers "too many requests" (HTTP 429) or has a server error (HTTP 5xx), the gate
+waits and tries again, a few times and for a limited total time (see PomReader). A download that
+still fails is FETCH-FAILED, so a retry can never turn a failed download into a pass.
 """
 
 import argparse
+import email.utils
 import fnmatch
 import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 
 import yaml
 
@@ -132,13 +139,61 @@ class Aliases:
         return by_name or by_url
 
 
-class PomReader:
-    """Fetches POM files from Maven-layout repositories, choosing the repository by group."""
+def should_retry(code):
+    """HTTP 429 (too many requests) and 5xx (server errors) are worth another try."""
+    return code == 429 or 500 <= code <= 599
 
-    def __init__(self, routes, timeout=30):
+
+def retry_after_seconds(value, now):
+    """Seconds asked for by a Retry-After header (RFC 9110 section 10.2.3), or None if unreadable.
+
+    The header holds either whole seconds ("120") or an HTTP date ("Fri, 31 Dec 1999 23:59:59 GMT").
+    A date in the past means no wait.
+    """
+    if value is None:
+        return None
+    text = value.strip()
+    if re.fullmatch(r"[0-9]+", text):
+        return float(text)  # a huge number becomes infinity, which is simply "too long"
+    try:
+        when = email.utils.parsedate_to_datetime(text)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if when is None:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)  # HTTP dates are always GMT
+    return max(0.0, (when - now).total_seconds())
+
+
+class PomReader:
+    """Fetches POM files from Maven-layout repositories, choosing the repository by group.
+
+    Polite retries: Maven Central answers HTTP 429 when many requests arrive from GitHub's shared
+    computers at once (run 49846342643 failed this way on 16 December 2026), and Sonatype warns
+    that retrying harder makes it worse (https://central.sonatype.org/faq/429-error/). So after a
+    429 or 5xx answer the reader waits 5, 10, 20 then 40 seconds, or longer if the server's
+    Retry-After header asks for longer, with at most MAX_TRIES tries per file, at most
+    MAX_ONE_WAIT seconds for one wait and at most MAX_TOTAL_WAIT seconds for the whole run.
+    When it gives up on a server, it stops asking that server for the rest of the run.
+    Giving up always raises GateError, so the library's verdict is FETCH-FAILED (fail closed).
+    """
+
+    MAX_TRIES = 5
+    FIRST_WAIT = 5.0
+    MAX_ONE_WAIT = 60.0
+    MAX_TOTAL_WAIT = 180.0
+
+    def __init__(self, routes, timeout=30, opener=None, sleep=None, clock=None):
         self.routes = [(re.compile(pattern), url.rstrip("/")) for pattern, url in routes]
         self.timeout = timeout
         self.cache = {}
+        # Stand-ins for the network, the wait and the clock can be passed in by the tests.
+        self.opener = opener or urllib.request.urlopen
+        self.sleep = sleep or time.sleep
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.waited = 0.0  # seconds waited so far in this run, all files together
+        self.given_up = {}  # repository address -> why the gate stopped asking it
 
     def repository_for(self, group):
         for pattern, url in self.routes:
@@ -159,18 +214,63 @@ class PomReader:
                 with open(path, "rb") as handle:
                     data = handle.read()
         else:
-            request = urllib.request.Request(url, headers={"User-Agent": "obhijatra-licencegate"})
-            try:
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    data = response.read()
-            except urllib.error.HTTPError as error:
-                if error.code != 404:
-                    raise GateError(f"could not read {url}: HTTP {error.code}") from error
-            except urllib.error.URLError as error:
-                raise GateError(f"could not read {url}: {error.reason}") from error
+            data = self.download(base, url)
         root = parse_pom(data) if data is not None else None
         self.cache[key] = root
         return root
+
+    def download(self, base, url):
+        """Return the file's bytes, or None if the server says it does not exist (HTTP 404).
+
+        Raises GateError for any other failure, including a 429 or 5xx answer once the retry
+        limits are reached.
+        """
+        if base in self.given_up:
+            raise GateError(f"did not try {url}: {self.given_up[base]}")
+        request = urllib.request.Request(url, headers={"User-Agent": "obhijatra-licencegate"})
+        for attempt in range(1, self.MAX_TRIES + 1):
+            try:
+                with self.opener(request, timeout=self.timeout) as response:
+                    return response.read()
+            except urllib.error.HTTPError as error:
+                code = error.code
+                header = error.headers.get("Retry-After") if error.headers is not None else None
+                error.close()
+                if code == 404:
+                    return None
+                if not should_retry(code):
+                    raise GateError(f"could not read {url}: HTTP {code}") from error
+                wait, problem = self.next_wait(attempt, retry_after_seconds(header, self.clock()))
+                if problem:
+                    self.given_up[base] = (
+                        f"{base} answered HTTP {code} earlier in this run, so the gate stopped asking it"
+                    )
+                    raise GateError(
+                        f"could not read {url}: HTTP {code} on try {attempt} of {self.MAX_TRIES}; {problem}"
+                    ) from error
+                print(f"Licence gate: HTTP {code} from {url}; waiting {wait:.0f} s before try "
+                      f"{attempt + 1} of {self.MAX_TRIES}", file=sys.stderr)
+                self.sleep(wait)
+                self.waited += wait
+            except urllib.error.URLError as error:
+                raise GateError(f"could not read {url}: {error.reason}") from error
+        raise GateError(f"could not read {url}: no tries left")  # not reached: next_wait stops first
+
+    def next_wait(self, attempt, asked):
+        """Return (seconds to wait, None) before the next try, or (None, why the gate gives up)."""
+        if attempt >= self.MAX_TRIES:
+            return None, f"no tries left ({self.waited:.0f} s waited in this run)"
+        wait = self.FIRST_WAIT * 2 ** (attempt - 1)
+        if asked is not None:
+            if asked > self.MAX_ONE_WAIT:
+                return None, (f"the server asked for a {asked:.0f} s wait, longer than the gate's "
+                              f"{self.MAX_ONE_WAIT:.0f} s limit")
+            wait = max(wait, asked)
+        wait = min(wait, self.MAX_ONE_WAIT)
+        if self.waited + wait > self.MAX_TOTAL_WAIT:
+            return None, (f"the gate's {self.MAX_TOTAL_WAIT:.0f} s waiting limit for one run would be passed "
+                          f"({self.waited:.0f} s already waited)")
+        return wait, None
 
 
 def parse_pom(data):
