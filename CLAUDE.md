@@ -39,6 +39,7 @@ Obhijatra (অভিযাত্রা) is an offline-first survey and data-coll
 - Claude may merge its own ordinary pull requests once every check is green.
 - A pull request that touches a **protected path** (listed in `.github/CODEOWNERS`) is merged only after the owner's written yes to a plain-English summary of what changed, why, what could go wrong and which tests prove it.
 - Commits use the existing Git identity (`Aninda`, GitHub no-reply address) and end with the attribution line given for the session.
+- Merges made on GitHub (`gh pr merge`) do NOT use that identity: GitHub stamps them with the merging account's profile name and e-mail. On 16 December 2026 this put the owner's private details on 4 public commits. On 17 December 2026 the owner hid his public e-mail and chose to keep his GitHub profile name public on merges, but a private test merge still carried a personal e-mail address. So squash-merge only, always with the author e-mail set explicitly: `gh pr merge <n> --squash --author-email 225374119+GRU953@users.noreply.github.com` (never GitHub's Merge, "Update branch" or "Resolve conflicts" buttons, and never a rebase merge, which stamps the merging account as committer). After every merge, check the newest commit's author and committer with `gh api repos/obhijatra/obhijatra/commits --jq '.[0].commit|[.author,.committer]'`: the author e-mail must be the no-reply address and the committer `GitHub <noreply@github.com>`; stop if not.
 
 ## Technical facts
 
