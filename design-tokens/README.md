@@ -25,7 +25,7 @@ The single source of Obhijatra's colours, text sizes, spacing, corner rounding a
 | `src/scheme/standard.tokens.json`, `src/scheme/high-visibility.tokens.json` | Named uses of the roles (status colours, tints, focus ring, link, divider, elevation surfaces, QR colours) and the high-visibility extras (2 px borders, weight-600 labels, no tinted backgrounds behind text; ADR-16 D3.6) |
 | `build.mjs` | The build: one run for the shared tokens and one per scheme. The Kotlin files are laid out in the repository's Kotlin style (4-space indents), and CI runs ktlint on them |
 | `build/` | Generated output (do not edit) |
-| `package.json`, `package-lock.json`, `.npmrc` | Style Dictionary 5.8.0 and Material Color Utilities 0.4.0 pinned exactly; every package checked by its integrity hash; install scripts never run |
+| `package.json`, `package-lock.json`, `.npmrc` | Style Dictionary 5.8.1 and Material Color Utilities 0.4.0 pinned exactly; every package checked by its integrity hash; install scripts never run |
 
 The checks live in `tools/designtokens/` (a protected path) and run in `.github/workflows/design-tokens.yml`.
 
