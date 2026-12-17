@@ -45,3 +45,13 @@
 /server/cmd/                        @GRU953
 /server/internal/                   @GRU953
 /docs/security/                     @GRU953
+# Added 16 December 2026 (owner's answer C1): register gate, provenance list, colour seed, licence and notices
+/register/generate.py               @GRU953
+/register/traps.py                  @GRU953
+/register/source/security-approvals.csv @GRU953
+/register/source/expected-counts.json @GRU953
+/PROVENANCE.csv                     @GRU953
+/design-tokens/colour-seed.json     @GRU953
+/NOTICE*                            @GRU953
+/THIRD-PARTY-NOTICES*               @GRU953
+/LICENSE.md                         @GRU953
