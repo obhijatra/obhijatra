@@ -1,0 +1,37 @@
+name: Platform register
+
+# Spike S-17-1: builds the "what works where" platform register (register/), runs its gate
+# and proves each gate still bites with seeded traps. Standard-library Python only, so the
+# only third-party action is the pinned checkout. No step receives a secret.
+# Not yet a required check: the owner adds it to the `main` ruleset after merging.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: register-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  register:
+    name: Platform register (generator, gate and seeded traps)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unit tests of the generator
+        run: python3 -I -m unittest discover -s register -p 'test_*.py' -v
+      - name: Build the register and run every gate (exactly 909 rows; published counts reproduced; files up to date)
+        run: python3 -I register/generate.py --check --time-load --summary "$GITHUB_STEP_SUMMARY"
+      - name: Rows that took a default rating, with the rule that set each one (for the reviewer)
+        run: python3 -I register/generate.py --check --print-defaults
+      - name: Seeded traps (each planted fault must make the gate fail)
+        run: python3 -I register/traps.py --summary "$GITHUB_STEP_SUMMARY"

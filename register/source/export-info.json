@@ -1,0 +1,15 @@
+{
+  "catalogue_rows": 909,
+  "catalogue_sha256": "34c5d04ff11bc65552c69835a7028e0ac4c4876495b44f1d9b14ebad96ae6de4",
+  "catalogue_version": "unified feature catalogue of 15 December 2026",
+  "columns_published": [
+    "kid",
+    "category_no",
+    "category",
+    "feature",
+    "catalogue_tier",
+    "engine_rule_2a"
+  ],
+  "exported_by": "private export script (S-17-1), filed in the owner's private planning repository (owner's yes, 16 December 2026); not part of this repository",
+  "feature_names": "white space normalised; bracketed notes about how the catalogue was assembled removed"
+}

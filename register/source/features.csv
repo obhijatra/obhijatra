@@ -1,0 +1,910 @@
+kid,category_no,category,feature,catalogue_tier,engine_rule_2a
+KES-0001,1,Form definition (XLSForm workbook and columns),Upload an XLSForm (.xlsx/.xlsm) to create or replace a form,Core,no
+KES-0002,1,Form definition (XLSForm workbook and columns),Legacy .xls workbooks,Standard,no
+KES-0003,1,Form definition (XLSForm workbook and columns),survey sheet,Core,no
+KES-0004,1,Form definition (XLSForm workbook and columns),settings sheet,Core,no
+KES-0005,1,Form definition (XLSForm workbook and columns),"Case-insensitive sheet, column and setting names",Standard,no
+KES-0006,1,Form definition (XLSForm workbook and columns),Header normalisation (spaces become underscores),Standard,no
+KES-0007,1,Form definition (XLSForm workbook and columns),Column and type aliases (legacy spellings and prompt-style types),Standard,no
+KES-0008,1,Form definition (XLSForm workbook and columns),Yes/no value aliases,Standard,no
+KES-0009,1,Form definition (XLSForm workbook and columns),`media::` column prefix,Standard,no
+KES-0010,1,Form definition (XLSForm workbook and columns),"Field references `${name}` (piping into labels, hints and expressions)",Core,no
+KES-0011,1,Form definition (XLSForm workbook and columns),"Inline expressions `{{ }}` in labels, hints, messages, choice labels and media names",Standard,no
+KES-0012,1,Form definition (XLSForm workbook and columns),Field name rules,Core,no
+KES-0013,1,Form definition (XLSForm workbook and columns),Form conversion validation (errors),Core,no
+KES-0014,1,Form definition (XLSForm workbook and columns),Conversion warnings (non-fatal) shown separately from errors,Standard,no
+KES-0015,1,Form definition (XLSForm workbook and columns),Offline form-definition validation,Advanced,no
+KES-0016,1,Form definition (XLSForm workbook and columns),Import check for missing translation columns,Standard,no
+KES-0017,1,Form definition (XLSForm workbook and columns),`type` column,Core,no
+KES-0018,1,Form definition (XLSForm workbook and columns),`name` column,Core,no
+KES-0019,1,Form definition (XLSForm workbook and columns),`label` column,Core,no
+KES-0020,1,Form definition (XLSForm workbook and columns),`appearance` column,Core,no
+KES-0021,1,Form definition (XLSForm workbook and columns),`parameters` column,Standard,no
+KES-0022,1,Form definition (XLSForm workbook and columns),"Attribute pass-through columns (`bind::`, `instance::`, `body::`)",Standard,no
+KES-0023,1,Form definition (XLSForm workbook and columns),`disabled` column (skip a row without deleting it),Standard,no
+KES-0024,1,Form definition (XLSForm workbook and columns),`rows` column / `rows=n` parameter (text box height),Standard,no
+KES-0025,1,Form definition (XLSForm workbook and columns),`autoplay` column (play label audio/video automatically),Advanced,no
+KES-0026,2,Form settings,form_title,Core,no
+KES-0027,2,Form settings,form_id,Core,no
+KES-0028,2,Form settings,"Form version (`version` setting, stamped on each record)",Core,no
+KES-0029,2,Form settings,Record name (`instance_name`),Core,no
+KES-0030,2,Form settings,default_language,Core,no
+KES-0031,2,Form settings,submission_url,Standard,no
+KES-0032,2,Form settings,Per-form auto_send,Standard,no
+KES-0033,2,Form settings,Per-form auto_delete,Standard,no
+KES-0034,2,Form settings,Edit finalised or sent records on the device (`client_editable`),Standard,no
+KES-0035,2,Form settings,clean_text_values,Advanced,no
+KES-0036,2,Form settings,XML namespaces (`namespaces` setting),Standard,no
+KES-0037,2,Form settings,`attribute::<name>` setting,Advanced,no
+KES-0038,2,Form settings,`instance_xmlns` setting,Advanced,no
+KES-0039,2,Form settings,Root element `name` setting,Advanced,no
+KES-0040,2,Form settings,`flat` setting (legacy),Advanced,no
+KES-0041,2,Form settings,`add_none_option` setting,Advanced,no
+KES-0042,2,Form settings,Publishable (unencrypted) fields in encrypted forms,Advanced,no
+KES-0043,3,Question types,Text question,Core,no
+KES-0044,3,Question types,Integer question,Core,no
+KES-0045,3,Question types,Decimal question,Core,no
+KES-0046,3,Question types,"Range question (slider) with start, end and step",Core,no
+KES-0047,3,Question types,Date question,Core,no
+KES-0048,3,Question types,Time question,Core,no
+KES-0049,3,Question types,Date-time question,Core,no
+KES-0050,3,Question types,Boolean data type,Advanced,no
+KES-0051,3,Question types,Geopoint question (single GPS location),Core,no
+KES-0052,3,Question types,Geotrace question (line),Standard,no
+KES-0053,3,Question types,Geoshape question (polygon),Standard,no
+KES-0054,3,Question types,Photo (image) question,Core,no
+KES-0055,3,Question types,Audio question,Core,no
+KES-0056,3,Question types,Video question,Standard,no
+KES-0057,3,Question types,File question,Standard,no
+KES-0058,3,Question types,Media answer data type (binary),Core,no
+KES-0059,3,Question types,Barcode / QR code question,Standard,no
+KES-0060,3,Question types,Note (read-only display text),Core,no
+KES-0061,3,Question types,Acknowledge / trigger (one-tap confirmation),Standard,no
+KES-0062,3,Question types,Calculate field (hidden computed value),Core,no
+KES-0063,3,Question types,calculate_here (calculation evaluated at its position),Advanced,no
+KES-0064,3,Question types,Hidden field,Standard,no
+KES-0065,3,Question types,Select one (single choice),Core,no
+KES-0066,3,Question types,Select multiple (several choices),Core,no
+KES-0067,3,Question types,Rank (order all options),Standard,no
+KES-0068,3,Question types,Kobo ranking block (`begin_rank`),Advanced,no
+KES-0069,3,Question types,Kobo rating block (`begin_score`),Standard,no
+KES-0070,3,Question types,Question matrix (Kobo `begin_kobomatrix`),Advanced,no
+KES-0071,3,Question types,Select one / select multiple from a file,Standard,no
+KES-0072,3,Question types,Select from earlier repeat answers (rosters),Standard,no
+KES-0073,3,Question types,"""Other, specify"" suffix (`or_other`)",Standard,no
+KES-0074,3,Question types,select_one_external with external_choices sheet (itemsets.csv),Advanced,no
+KES-0075,3,Question types,csv-external (attach a CSV lookup table),Standard,no
+KES-0076,3,Question types,xml-external (attach an XML lookup table),Standard,no
+KES-0077,3,Question types,Groups (nested sections),Core,no
+KES-0078,3,Question types,Repeat groups,Core,no
+KES-0079,3,Question types,Repeat count (fixed or calculated),Core,no
+KES-0080,3,Question types,Legacy `begin loop over <list>`,Advanced,no
+KES-0081,3,Question types,Percentage shortcut type (integer 0–100),Standard,no
+KES-0082,3,Question types,"Legacy ""number of days"" shortcut types",Advanced,no
+KES-0083,3,Question types,Background audio recording for the whole form session,Advanced,no
+KES-0084,3,Question types,Silent background location capture,Standard,no
+KES-0085,3,Question types,Start-geopoint and GPS warm-up,Standard,no
+KES-0086,3,Question types,Enumerator field,Advanced,no
+KES-0087,3,Question types,Signature pad,Standard,no
+KES-0088,3,Question types,Freehand drawing,Standard,no
+KES-0089,3,Question types,Annotate a photo or template image,Standard,no
+KES-0090,3,Question types,Field comments,Advanced,no
+KES-0091,4,Metadata fields,"Start, end and today timestamps",Core,no
+KES-0092,4,Metadata fields,Device ID,Core,no
+KES-0093,4,Metadata fields,Username metadata,Core,no
+KES-0094,4,Metadata fields,Phone number and email metadata,Standard,no
+KES-0095,4,Metadata fields,SIM serial and subscriber ID,Advanced,no
+KES-0096,4,Metadata fields,URI-formatted metadata variants (`uri:deviceid` and others),Advanced,no
+KES-0097,4,Metadata fields,Record identifiers and system fields,Core,no
+KES-0098,4,Metadata fields,Previous record ID on edit (`deprecatedID`),Standard,no
+KES-0099,4,Metadata fields,Engine preloads (`jr:preload`),Standard,no
+KES-0100,4,Metadata fields,Builder metadata toggles and Layout & Settings panel,Standard,no
+KES-0101,4,Metadata fields,Case ID metadata (`caseid`),Standard,no
+KES-0102,5,"Appearances: text, number and date",Multi-line text box (`multiline`),Standard,no
+KES-0103,5,"Appearances: text, number and date","Numeric keypad for text (`numbers`; SurveyCTO `numbers_decimal`, `numbers_phone`)",Standard,no
+KES-0104,5,"Appearances: text, number and date",Clickable link (`url`),Standard,no
+KES-0105,5,"Appearances: text, number and date",Masked input (`masked`),Standard,no
+KES-0106,5,"Appearances: text, number and date",Thousands separators (`thousands-sep`; SurveyCTO `show_formatted`),Standard,no
+KES-0107,5,"Appearances: text, number and date",Plus/minus counter (`counter`),Standard,no
+KES-0108,5,"Appearances: text, number and date",Compass bearing (`bearing`),Advanced,no
+KES-0109,5,"Appearances: text, number and date","Date picker variants (`no-calendar`, `month-year`, `year`; SurveyCTO `month`)",Standard,no
+KES-0110,5,"Appearances: text, number and date",Ethiopian calendar picker,Advanced,no
+KES-0111,5,"Appearances: text, number and date",Coptic calendar picker,Advanced,no
+KES-0112,5,"Appearances: text, number and date",Islamic (Hijri) calendar picker,Advanced,no
+KES-0113,5,"Appearances: text, number and date",Bikram Sambat (Nepali) calendar picker,Advanced,no
+KES-0114,5,"Appearances: text, number and date",Myanmar calendar picker,Advanced,no
+KES-0115,5,"Appearances: text, number and date",Persian (Solar Hijri) calendar picker,Advanced,no
+KES-0116,5,"Appearances: text, number and date",Buddhist calendar picker,Advanced,no
+KES-0117,5,"Appearances: text, number and date",Print HTML with QR code through device printing (`printer`),Advanced,no
+KES-0118,5,"Appearances: text, number and date","Intro and thank-you note styling (`intro`, `thankyou`)",Advanced,no
+KES-0119,6,Appearances: select and choice layout,Drop-down list (`minimal`),Core,no
+KES-0120,6,Appearances: select and choice layout,Type-ahead search (`search`/`autocomplete` appearance),Standard,no
+KES-0121,6,Appearances: select and choice layout,Auto-advance after a choice (`quick`),Standard,no
+KES-0122,6,Appearances: select and choice layout,Compact grid with auto-advance (`quickcompact`),Standard,no
+KES-0123,6,Appearances: select and choice layout,"Choice columns (`columns`, `columns-pack`, `columns-n`)",Standard,no
+KES-0124,6,Appearances: select and choice layout,"Compact image grid (`compact`, `compact-N`)",Standard,no
+KES-0125,6,Appearances: select and choice layout,"Horizontal choices (`horizontal`, `horizontal-compact`)",Advanced,no
+KES-0126,6,Appearances: select and choice layout,Image choices without radio buttons (`no-buttons`),Standard,no
+KES-0127,6,Appearances: select and choice layout,Select by tapping an SVG image (`image-map`),Standard,no
+KES-0128,6,Appearances: select and choice layout,"Likert scale layout (`likert`; SurveyCTO `likert-min`, `likert-mid`)",Standard,no
+KES-0129,6,Appearances: select and choice layout,"Select from map (`map`, `quick map`) with feature geometry and styling",Standard,no
+KES-0130,6,Appearances: select and choice layout,"Grid of selects sharing headers (`label`, `list-nolabel`, `list`)",Standard,no
+KES-0131,6,Appearances: select and choice layout,Table of selects (`table-list`),Standard,no
+KES-0132,6,Appearances: select and choice layout,"Randomise choice order (with seed, optional fixed first/last)",Standard,no
+KES-0133,6,Appearances: select and choice layout,Hide scanned barcode value (`hidden-answer`),Advanced,no
+KES-0134,7,"Appearances: media, geo, range and groups","Camera capture options (`new`, `new-front`, `front`)",Standard,no
+KES-0135,7,"Appearances: media, geo, range and groups","Geopoint map display (`maps`, `placement-map`)",Standard,no
+KES-0136,7,"Appearances: media, geo, range and groups","Web map display options (`hide-input`, `satellite`, `terrain`, `streets`)",Advanced,no
+KES-0137,7,"Appearances: media, geo, range and groups","Range display variants (`vertical`, `no-ticks`, `picker`, `distress`)",Standard,no
+KES-0138,7,"Appearances: media, geo, range and groups",Star or emoji rating,Standard,no
+KES-0139,7,"Appearances: media, geo, range and groups",Rating end labels,Standard,no
+KES-0140,7,"Appearances: media, geo, range and groups",Visual analogue scale (`analog-scale`),Advanced,no
+KES-0141,7,"Appearances: media, geo, range and groups",Whole group on one screen (`field-list`),Core,no
+KES-0142,7,"Appearances: media, geo, range and groups",Repeat inside a one-screen group,Advanced,no
+KES-0143,7,"Appearances: media, geo, range and groups","Group display tweaks (`compact`, `no-collapse`)",Advanced,no
+KES-0144,7,"Appearances: media, geo, range and groups",Leave out of printed view (`no-print`),Advanced,no
+KES-0145,7,"Appearances: media, geo, range and groups",Grid-theme column widths (`w1`…`wN`),Advanced,no
+KES-0146,7,"Appearances: media, geo, range and groups","Web form layout and themes (`style`: `pages`, `theme-grid`, `theme-formhub`, `theme-kobo`)",Standard,no
+KES-0147,7,"Appearances: media, geo, range and groups","Organised group display in navigation (`organized`, `organized-closed`)",Advanced,no
+KES-0148,7,"Appearances: media, geo, range and groups","Repeat table view (`table`, `table-labeled`)",Advanced,no
+KES-0149,8,Question parameters,Audio recording quality (`quality=`),Standard,no
+KES-0150,8,Question parameters,Photo size limit per question (`max-pixels`),Core,no
+KES-0151,8,Question parameters,Use a specific Android camera app (`app=`),Advanced,no
+KES-0152,8,Question parameters,GPS accuracy thresholds,Core,no
+KES-0153,8,Question parameters,Mock (fake) location detection,Standard,no
+KES-0154,8,Question parameters,Live self-intersection checks for lines and shapes (`incremental=true`),Advanced,no
+KES-0155,8,Question parameters,Reference geometry on maps (`reference-geometry=`),Advanced,no
+KES-0156,8,Question parameters,Range tick interval and tick labels,Standard,no
+KES-0157,8,Question parameters,Range placeholder value,Advanced,no
+KES-0158,9,Choices sheet and choice lists,"choices sheet (list_name, name/value, label)",Core,no
+KES-0159,9,Choices sheet and choice lists,"Choice media (image, big-image, audio, video per option)",Standard,no
+KES-0160,9,Choices sheet and choice lists,Duplicate choice names (`allow_choice_duplicates`),Standard,no
+KES-0161,9,Choices sheet and choice lists,No `${}` references in the choices sheet,Standard,no
+KES-0162,10,"Logic, validation and calculation",Relevance (skip logic),Core,yes
+KES-0163,10,"Logic, validation and calculation",Constraints with custom messages,Core,yes
+KES-0164,10,"Logic, validation and calculation",Required answers with custom messages (including conditional required),Core,yes
+KES-0165,10,"Logic, validation and calculation",Default values (static and dynamic),Core,yes
+KES-0166,10,"Logic, validation and calculation",Read-only fields,Core,yes
+KES-0167,10,"Logic, validation and calculation",Choice filters (cascading selects),Core,yes
+KES-0168,10,"Logic, validation and calculation",Trigger (recalculate only when named fields change),Standard,yes
+KES-0169,10,"Logic, validation and calculation","Missing-data conventions (""don't know"", ""refused"")",Standard,no
+KES-0170,10,"Logic, validation and calculation",Randomised question or section order,Advanced,no
+KES-0171,11,Expressions: operators and XPath semantics,Arithmetic operators (`+ - * div mod`),Core,yes
+KES-0172,11,Expressions: operators and XPath semantics,Comparison operators (`= != < <= > >=`),Core,yes
+KES-0173,11,Expressions: operators and XPath semantics,"Logical operators (`and`, `or`)",Core,yes
+KES-0174,11,Expressions: operators and XPath semantics,Node-set union operator (`│`),Advanced,yes
+KES-0175,11,Expressions: operators and XPath semantics,Absolute paths,Core,yes
+KES-0176,11,Expressions: operators and XPath semantics,Relative paths (`.` and `..`),Core,yes
+KES-0177,11,Expressions: operators and XPath semantics,Predicates `[ ]`,Core,yes
+KES-0178,11,Expressions: operators and XPath semantics,"Axes limited to child, parent and self",Standard,yes
+KES-0179,11,Expressions: operators and XPath semantics,String storage semantics,Core,yes
+KES-0180,11,Expressions: operators and XPath semantics,Empty values in arithmetic,Core,yes
+KES-0181,11,Expressions: operators and XPath semantics,Date arithmetic (days since 1970-01-01),Core,yes
+KES-0182,11,Expressions: operators and XPath semantics,Recalculation cycle,Core,yes
+KES-0183,11,Expressions: operators and XPath semantics,Relative references inside repeats,Core,yes
+KES-0184,11,Expressions: operators and XPath semantics,Previous-instance references in repeats,Standard,yes
+KES-0185,11,Expressions: operators and XPath semantics,"Last-saved values (`${last-saved#q}`, `jr://instance/last-saved`)",Standard,no
+KES-0186,12,Functions,string(),Core,yes
+KES-0187,12,Functions,concat(),Core,yes
+KES-0188,12,Functions,join(),Standard,yes
+KES-0189,12,Functions,substr(),Core,yes
+KES-0190,12,Functions,substring-before(),Standard,yes
+KES-0191,12,Functions,substring-after(),Standard,yes
+KES-0192,12,Functions,translate(),Standard,yes
+KES-0193,12,Functions,string-length(),Core,yes
+KES-0194,12,Functions,normalize-space(),Standard,yes
+KES-0195,12,Functions,contains(),Core,yes
+KES-0196,12,Functions,starts-with(),Standard,yes
+KES-0197,12,Functions,ends-with(),Standard,yes
+KES-0198,12,Functions,"lower(), upper() and linebreak()",Standard,no
+KES-0199,12,Functions,uuid(),Core,yes
+KES-0200,12,Functions,Hash a value (`digest()`; SurveyCTO `hash()`),Standard,yes
+KES-0201,12,Functions,pulldata(),Standard,yes
+KES-0202,12,Functions,base64-decode(),Advanced,yes
+KES-0203,12,Functions,extract-signed() (verify Ed25519-signed data),Advanced,no
+KES-0204,12,Functions,if(),Core,yes
+KES-0205,12,Functions,coalesce(),Core,yes
+KES-0206,12,Functions,once(),Core,yes
+KES-0207,12,Functions,true() and false(),Core,yes
+KES-0208,12,Functions,boolean(),Standard,yes
+KES-0209,12,Functions,boolean-from-string(),Standard,yes
+KES-0210,12,Functions,not(),Core,yes
+KES-0211,12,Functions,regex() and its pattern dialect,Core,yes
+KES-0212,12,Functions,checklist(),Advanced,yes
+KES-0213,12,Functions,weighted-checklist(),Advanced,yes
+KES-0214,12,Functions,number(),Core,yes
+KES-0215,12,Functions,random(),Standard,yes
+KES-0216,12,Functions,int(),Core,yes
+KES-0217,12,Functions,sum(),Core,yes
+KES-0218,12,Functions,max(),Standard,yes
+KES-0219,12,Functions,min(),Standard,yes
+KES-0220,12,Functions,round(),Core,yes
+KES-0221,12,Functions,pow(),Standard,yes
+KES-0222,12,Functions,log(),Advanced,yes
+KES-0223,12,Functions,log10(),Advanced,yes
+KES-0224,12,Functions,abs(),Standard,yes
+KES-0225,12,Functions,"Trigonometric functions (sin, cos, tan, asin, acos, atan, atan2)",Advanced,yes
+KES-0226,12,Functions,sqrt(),Standard,yes
+KES-0227,12,Functions,exp(),Advanced,yes
+KES-0228,12,Functions,exp10(),Advanced,yes
+KES-0229,12,Functions,pi(),Advanced,yes
+KES-0230,12,Functions,format-number(),Advanced,no
+KES-0231,12,Functions,count(),Core,yes
+KES-0232,12,Functions,count-non-empty(),Standard,yes
+KES-0233,12,Functions,Current repeat position (`position(..)`; SurveyCTO `index()`),Core,yes
+KES-0234,12,Functions,indexed-repeat(),Standard,yes
+KES-0235,12,Functions,instance() (secondary-instance lookups),Standard,yes
+KES-0236,12,Functions,current(),Standard,yes
+KES-0237,12,Functions,randomize(),Advanced,yes
+KES-0238,12,Functions,today(),Core,yes
+KES-0239,12,Functions,now(),Core,yes
+KES-0240,12,Functions,format-date(),Standard,yes
+KES-0241,12,Functions,format-date-time(),Standard,yes
+KES-0242,12,Functions,date(),Standard,yes
+KES-0243,12,Functions,date-time() (JavaRosa/SurveyCTO; not in the ODK spec),Advanced,yes
+KES-0244,12,Functions,decimal-date-time(),Standard,yes
+KES-0245,12,Functions,decimal-time(),Standard,yes
+KES-0246,12,Functions,duration(),Advanced,no
+KES-0247,12,Functions,selected(),Core,yes
+KES-0248,12,Functions,selected-at(),Standard,yes
+KES-0249,12,Functions,count-selected(),Core,yes
+KES-0250,12,Functions,Choice label of a value (`jr:choice-name()`; SurveyCTO `choice-label()`),Standard,yes
+KES-0251,12,Functions,jr:itext(),Advanced,yes
+KES-0252,12,Functions,area() (alias `enclosed-area()`),Standard,yes
+KES-0253,12,Functions,Distance (`distance()`; SurveyCTO `distance-between()`),Standard,yes
+KES-0254,12,Functions,geofence() (point in polygon),Standard,yes
+KES-0255,12,Functions,intersects() (self-crossing line or shape),Advanced,yes
+KES-0256,12,Functions,geo-scatter() (random displacement for privacy),Advanced,no
+KES-0257,12,Functions,short-geopoint(),Advanced,no
+KES-0258,12,Functions,is-selected() (JavaRosa alias of selected()),Advanced,no
+KES-0259,12,Functions,depend() (JavaRosa only),Advanced,no
+KES-0260,12,Functions,Form version function (`version()`),Advanced,yes
+KES-0261,12,Functions,Device/client property (`property()`; SurveyCTO `device-info()`),Advanced,no
+KES-0262,12,Functions,"Conditional aggregates (`join-if`, `count-if`, `sum-if`, `min-if`, `max-if`)",Advanced,no
+KES-0263,12,Functions,rank-index() and rank-index-if(),Advanced,no
+KES-0264,12,Functions,"List functions (count-items, item-at, item-index, item-present, de-duplicate, rank-value)",Advanced,no
+KES-0265,12,Functions,empty() and relevant(),Advanced,no
+KES-0266,12,Functions,"Builder lint for XPath 1.0 functions ODK lacks (floor, ceiling, last, name, local-name, lang, substring)",Standard,no
+KES-0267,13,Events and actions,odk-instance-first-load event,Standard,yes
+KES-0268,13,Events and actions,odk-instance-load event,Standard,yes
+KES-0269,13,Events and actions,xforms-value-changed event,Standard,yes
+KES-0270,13,Events and actions,odk-new-repeat event,Standard,yes
+KES-0271,13,Events and actions,xforms-ready event (deprecated),Advanced,no
+KES-0272,13,Events and actions,setvalue action,Standard,yes
+KES-0273,14,XForm structure (engine level),Auto-save draft when a question is reached (`saveIncomplete`),Advanced,no
+KES-0274,14,XForm structure (engine level),Stop users adding or removing repeat instances (`jr:noAddRemove`),Standard,yes
+KES-0275,14,XForm structure (engine level),Repeat template defaults (`jr:template`),Standard,yes
+KES-0276,14,XForm structure (engine level),Restrict accepted file types (`accept`/`mediatype`),Standard,no
+KES-0277,14,XForm structure (engine level),Meta block position,Advanced,no
+KES-0278,14,XForm structure (engine level),Experimental `x-` prefix for extensions,Advanced,no
+KES-0279,14,XForm structure (engine level),Submission action and method,Core,yes
+KES-0280,14,XForm structure (engine level),`jr://` file URIs for form attachments,Core,yes
+KES-0281,14,XForm structure (engine level),Short label variant (itext `short`),Advanced,no
+KES-0282,14,XForm structure (engine level),Secondary instance: internal choice lists,Core,yes
+KES-0283,15,"Languages, text styling and media in forms",Multi-language forms (translation columns),Core,no
+KES-0284,15,"Languages, text styling and media in forms",Translatable columns list,Core,no
+KES-0285,15,"Languages, text styling and media in forms",Builder language manager,Standard,no
+KES-0286,15,"Languages, text styling and media in forms",Bulk translation table download/upload,Standard,no
+KES-0287,15,"Languages, text styling and media in forms",Language-specific web link (`?lang=`),Standard,no
+KES-0288,15,"Languages, text styling and media in forms",Right-to-left languages,Core,no
+KES-0289,15,"Languages, text styling and media in forms",Non-Latin scripts (font guidance),Core,no
+KES-0290,15,"Languages, text styling and media in forms",Language choice order and browser-language detection,Standard,no
+KES-0291,15,"Languages, text styling and media in forms",Hint text,Core,no
+KES-0292,15,"Languages, text styling and media in forms",Guidance hint,Standard,no
+KES-0293,15,"Languages, text styling and media in forms","Markdown in labels (bold, italic, headings, links, escaping)",Core,no
+KES-0294,15,"Languages, text styling and media in forms","HTML styling in labels (colour, font, alignment)",Standard,no
+KES-0295,15,"Languages, text styling and media in forms","Emoji in labels, choices and answers",Core,no
+KES-0296,15,"Languages, text styling and media in forms","Media on question labels (image, big-image, audio, video)",Core,no
+KES-0297,15,"Languages, text styling and media in forms",Kobo custom submission message (`kobo:submitMessage`),Standard,no
+KES-0298,15,"Languages, text styling and media in forms",Admin footer on every web form page (`kobo-disclaimer`),Advanced,no
+KES-0299,15,"Languages, text styling and media in forms",SVG image customisation widget (`image-customization`),Advanced,no
+KES-0300,15,"Languages, text styling and media in forms",Timed reading and assessment grids (EGRA/EGMA style),Advanced,no
+KES-0301,16,"Lookups, datasets and secondary instances",GeoJSON attachments as lookup tables or choice lists,Standard,yes
+KES-0302,16,"Lookups, datasets and secondary instances",Lookup expressions over attached data,Standard,yes
+KES-0303,16,"Lookups, datasets and secondary instances",Aggregates over lookups (count/sum over filtered items),Standard,yes
+KES-0304,16,"Lookups, datasets and secondary instances",Large pre-loaded lookup datasets on the device,Standard,no
+KES-0305,16,"Lookups, datasets and secondary instances",search() appearance (choices from an attached CSV or dataset with matching),Standard,no
+KES-0306,16,"Lookups, datasets and secondary instances",Dynamic data attachments (use another project's or the same form's data),Standard,no
+KES-0307,16,"Lookups, datasets and secondary instances","Server datasets (data, cases, enumerators)",Standard,no
+KES-0308,16,"Lookups, datasets and secondary instances",Bulk upload records to a shared list or dataset (CSV/XLSX),Standard,no
+KES-0309,16,"Lookups, datasets and secondary instances",Publish form submissions into datasets,Advanced,no
+KES-0310,16,"Lookups, datasets and secondary instances",Attach datasets to forms for pre-loading,Standard,no
+KES-0311,16,"Lookups, datasets and secondary instances",Enumerator datasets,Advanced,no
+KES-0312,16,"Lookups, datasets and secondary instances",Publish datasets to cloud destinations,Advanced,no
+KES-0313,17,Entities and case management,Entity Lists (shared records reused across forms),Standard,no
+KES-0314,17,Entities and case management,entities sheet (list_name and label),Standard,no
+KES-0315,17,Entities and case management,Save answers to Entity properties (`save_to`),Standard,no
+KES-0316,17,Entities and case management,Create Entities or cases from submissions,Standard,no
+KES-0317,17,Entities and case management,"Update Entities from follow-up forms (`entity_id`, base version)",Standard,no
+KES-0318,17,Entities and case management,"Conditional create/update (`create_if`, `update_if`, upsert)",Standard,no
+KES-0319,17,Entities and case management,"Multiple Entities per submission (repeats, several lists)",Advanced,no
+KES-0320,17,Entities and case management,Undocumented `repeat` Entity column,Advanced,no
+KES-0321,17,Entities and case management,Entity List as a form attachment,Standard,no
+KES-0322,17,Entities and case management,Pre-fill fields from a selected Entity,Standard,no
+KES-0323,17,Entities and case management,Reference the new Entity's ID in the form,Advanced,no
+KES-0324,17,Entities and case management,Offline updates to shared lists before sync,Standard,no
+KES-0325,17,Entities and case management,Conflict handling for concurrent offline edits,Standard,no
+KES-0326,17,Entities and case management,Entity system properties,Standard,no
+KES-0327,17,Entities and case management,Entities spec version negotiation,Advanced,no
+KES-0328,17,Entities and case management,Entity element attributes and meta block,Standard,no
+KES-0329,17,Entities and case management,Reserved Entity property names,Standard,no
+KES-0330,17,Entities and case management,Shared Entity Lists downloaded once / reworked form download,Standard,no
+KES-0331,17,Entities and case management,Entity integrity check (remove locally Entities deleted on server),Standard,no
+KES-0332,17,Entities and case management,Create Entity Lists in the interface or API,Standard,no
+KES-0333,17,Entities and case management,Create Entity List and properties by publishing a form,Standard,no
+KES-0334,17,Entities and case management,String-only Entity properties,Standard,no
+KES-0335,17,Entities and case management,Bulk update Entities from CSV,Advanced,no
+KES-0336,17,Entities and case management,Create a single Entity in the interface,Standard,no
+KES-0337,17,Entities and case management,Edit Entity data directly,Standard,no
+KES-0338,17,Entities and case management,Record history and change audit for shared lists,Standard,no
+KES-0339,17,Entities and case management,Hold out-of-order offline updates,Advanced,no
+KES-0340,17,Entities and case management,Entity search and filter,Standard,no
+KES-0341,17,Entities and case management,Delete and restore Entities,Standard,no
+KES-0342,17,Entities and case management,Delete Entity List or property,Advanced,no
+KES-0343,17,Entities and case management,Own-records-only access,Standard,no
+KES-0344,17,Entities and case management,Property-based record filtering per user or link,Standard,no
+KES-0345,17,Entities and case management,View shared list as a given user or link,Advanced,no
+KES-0346,17,Entities and case management,"Entity data via OData, CSV and integrity endpoint",Standard,no
+KES-0347,17,Entities and case management,Whole-list re-download and planned partial sync,Standard,no
+KES-0348,17,Entities and case management,Case management (cases dataset drives which forms run),Standard,no
+KES-0349,17,Entities and case management,Case list (tree or table view with filter and sort),Standard,no
+KES-0350,17,Entities and case management,"Case assignment by user, role or enumerator",Standard,no
+KES-0351,17,Entities and case management,Per-role cases datasets,Advanced,no
+KES-0352,17,Entities and case management,Device-to-device transfer of cases or forms,Advanced,no
+KES-0353,18,Audit and paradata,Form audit log (per-record event log),Standard,no
+KES-0354,18,Audit and paradata,Audit location tracking,Advanced,no
+KES-0355,18,Audit and paradata,Audit change tracking (old and new values),Standard,no
+KES-0356,18,Audit and paradata,Reason required when editing a saved record,Standard,no
+KES-0357,18,Audit and paradata,Identify the user before filling or editing,Standard,no
+KES-0358,18,Audit and paradata,Merged audit export on the server,Standard,no
+KES-0359,18,Audit and paradata,"Text audit (time spent per field, optional full event log)",Standard,no
+KES-0360,18,Audit and paradata,Audio audit (silent interview recording for quality checks),Advanced,no
+KES-0361,18,Audit and paradata,Speed violations (count and list of fields answered too fast),Advanced,no
+KES-0362,18,Audit and paradata,Speed-violation audio audit,Advanced,no
+KES-0363,18,Audit and paradata,Enforce minimum time per field,Advanced,no
+KES-0364,18,Audit and paradata,"Sensor statistics (light, movement, sound level and pitch)",Advanced,no
+KES-0365,18,Audit and paradata,Conversation detection (`pct_conversation`),Advanced,no
+KES-0366,18,Audit and paradata,Sensor stream (time series attachment),Advanced,no
+KES-0367,19,Geo and maps,"Base maps (Google, OpenStreetMap, Carto and others)",Standard,no
+KES-0368,19,Geo and maps,MapLibre rendering for non-Google maps,Advanced,no
+KES-0369,19,Geo and maps,Offline map tiles (MBTiles),Standard,no
+KES-0370,19,Geo and maps,Import offline map layers (file picker or folder),Standard,no
+KES-0371,19,Geo and maps,Layer switcher on maps,Standard,no
+KES-0372,19,Geo and maps,Location provider (fused provider or user choice of GPS/network),Standard,no
+KES-0373,19,Geo and maps,Current-location blue dot with accuracy circle,Standard,no
+KES-0374,19,Geo and maps,Map scale bar and remembered zoom,Advanced,no
+KES-0375,19,Geo and maps,Overzoom OpenStreetMap tiles,Advanced,no
+KES-0376,19,Geo and maps,Decimal-degree display of points,Standard,no
+KES-0377,19,Geo and maps,Automatic point recording for lines and shapes,Standard,no
+KES-0378,19,Geo and maps,Map of filled forms on the device,Standard,no
+KES-0379,19,Geo and maps,Geo answer previews (maps inline and in summary),Advanced,no
+KES-0380,19,Geo and maps,Google Maps layers and key for web forms,Advanced,no
+KES-0381,20,"External apps, plug-ins and telephone interviewing",Launch an external Android app to fill a field (`ex:`),Advanced,no
+KES-0382,20,"External apps, plug-ins and telephone interviewing",External app fills a whole group (`intent` on begin_group),Advanced,no
+KES-0383,20,"External apps, plug-ins and telephone interviewing",Media widgets via external apps,Advanced,no
+KES-0384,20,"External apps, plug-ins and telephone interviewing",Missing-app fallback to manual input,Advanced,no
+KES-0385,20,"External apps, plug-ins and telephone interviewing",Message when an external app is not installed (`no_app_error_string`),Advanced,no
+KES-0386,20,"External apps, plug-ins and telephone interviewing","Send SMS, email or dial from a form (implicit intents)",Advanced,no
+KES-0387,20,"External apps, plug-ins and telephone interviewing",Data-collection app intents API (other apps open forms),Advanced,no
+KES-0388,20,"External apps, plug-ins and telephone interviewing",Content providers (other apps query forms and records),Advanced,no
+KES-0389,20,"External apps, plug-ins and telephone interviewing",Field plug-ins (custom HTML/CSS/JS widgets),Advanced,no
+KES-0390,20,"External apps, plug-ins and telephone interviewing",Plug-in API,Advanced,no
+KES-0391,20,"External apps, plug-ins and telephone interviewing",Plug-in templates (Mustache with field properties),Advanced,no
+KES-0392,20,"External apps, plug-ins and telephone interviewing",Camera and geolocation inside plug-ins,Advanced,no
+KES-0393,20,"External apps, plug-ins and telephone interviewing",Plug-in testing console,Advanced,no
+KES-0394,20,"External apps, plug-ins and telephone interviewing",Official open-source plug-in library,Advanced,no
+KES-0395,20,"External apps, plug-ins and telephone interviewing",Telephone interviewing (CATI) workflow,Advanced,no
+KES-0396,20,"External apps, plug-ins and telephone interviewing",Phone-call plug-ins (including masked Twilio calls),Advanced,no
+KES-0397,21,Data-collection app: device and project set-up,Native Android data-collection app and minimum Android version,Core,no
+KES-0398,21,Data-collection app: device and project set-up,Native iPhone data-collection app,Standard,no
+KES-0399,21,Data-collection app: device and project set-up,RAM guidance for complex forms,Standard,no
+KES-0400,21,Data-collection app: device and project set-up,Multiple projects or workspaces on one device,Standard,no
+KES-0401,21,Data-collection app: device and project set-up,"Project identity (name, letter icon, colour)",Standard,no
+KES-0402,21,Data-collection app: device and project set-up,Duplicate project warning,Advanced,no
+KES-0403,21,Data-collection app: device and project set-up,Set up a device from a QR code or link,Core,no
+KES-0404,21,Data-collection app: device and project set-up,Import a settings QR code from an image,Standard,no
+KES-0405,21,Data-collection app: device and project set-up,Share or save device settings to clone devices,Standard,no
+KES-0406,21,Data-collection app: device and project set-up,Documented settings QR format and settings key list,Advanced,no
+KES-0407,21,Data-collection app: device and project set-up,Bulk device-account and QR provisioning script,Advanced,no
+KES-0408,21,Data-collection app: device and project set-up,Manual server entry,Standard,no
+KES-0409,21,Data-collection app: device and project set-up,Demo project,Advanced,no
+KES-0410,21,Data-collection app: device and project set-up,Reconfigure a project from a new QR code,Standard,no
+KES-0411,21,Data-collection app: device and project set-up,Reset or delete a project on the device,Standard,no
+KES-0412,21,Data-collection app: device and project set-up,Safer project deletion with unsent-data summary,Standard,no
+KES-0413,21,Data-collection app: device and project set-up,MDM managed configuration,Advanced,no
+KES-0414,21,Data-collection app: device and project set-up,Kiosk / device lock-down (via MDM),Advanced,no
+KES-0415,21,Data-collection app: device and project set-up,Biometric unlock (third-party only),Advanced,no
+KES-0416,21,Data-collection app: device and project set-up,Server protocol settings (OpenRosa paths),Advanced,no
+KES-0417,21,Data-collection app: device and project set-up,Plain-HTTP local servers allowed,Advanced,no
+KES-0418,21,Data-collection app: device and project set-up,Send device ID with form list,Advanced,no
+KES-0419,21,Data-collection app: device and project set-up,Admin password on the device,Standard,no
+KES-0420,21,Data-collection app: device and project set-up,Hide main-menu items from collectors,Standard,no
+KES-0421,21,Data-collection app: device and project set-up,Hide individual settings from collectors,Standard,no
+KES-0422,21,Data-collection app: device and project set-up,"Identity settings on the device (username, phone, email)",Standard,no
+KES-0423,21,Data-collection app: device and project set-up,Usage and error data toggle (app),Standard,no
+KES-0424,21,Data-collection app: device and project set-up,Just-in-time permissions,Core,no
+KES-0425,21,Data-collection app: device and project set-up,App distribution channels (store and signed APKs),Core,no
+KES-0426,21,Data-collection app: device and project set-up,Public beta programme,Advanced,no
+KES-0427,21,Data-collection app: device and project set-up,Collector instructions generator,Advanced,no
+KES-0428,21,Data-collection app: device and project set-up,Workspace passcode,Advanced,no
+KES-0429,21,Data-collection app: device and project set-up,Dedicated workspaces (lock app to one server),Advanced,no
+KES-0430,21,Data-collection app: device and project set-up,Internal backup and restore of device data,Standard,no
+KES-0431,21,Data-collection app: device and project set-up,Private or public storage for device data,Advanced,no
+KES-0432,21,Data-collection app: device and project set-up,Home-screen shortcuts and widgets for forms,Standard,no
+KES-0433,21,Data-collection app: device and project set-up,Debug mode,Advanced,no
+KES-0434,21,Data-collection app: device and project set-up,Crash reports,Standard,no
+KES-0435,21,Data-collection app: device and project set-up,Proxy support,Advanced,no
+KES-0436,21,Data-collection app: device and project set-up,Troubleshooting tools,Standard,no
+KES-0437,21,Data-collection app: device and project set-up,Manual transfer of forms and data via USB/adb (no server),Standard,no
+KES-0438,21,Data-collection app: device and project set-up,Device-side workflow settings pushed from the server,Advanced,no
+KES-0439,22,Data-collection app: form filling experience,"Navigation modes (swipe, buttons or both)",Core,no
+KES-0440,22,Data-collection app: form filling experience,Hierarchy / jump view (go to any question),Core,no
+KES-0441,22,Data-collection app: form filling experience,"Restrict navigation (no going back, no jumping, no swipe)",Standard,no
+KES-0442,22,Data-collection app: form filling experience,Media previews in the summary view,Advanced,no
+KES-0443,22,Data-collection app: form filling experience,Repeat prompts (add another?) and remove repeat,Core,no
+KES-0444,22,Data-collection app: form filling experience,Auto-collapse repeats in the Go To list,Advanced,no
+KES-0445,22,Data-collection app: form filling experience,Clear an answer (long-press),Core,no
+KES-0446,22,Data-collection app: form filling experience,Change form language while filling,Core,no
+KES-0447,22,Data-collection app: form filling experience,Validate the whole form (check for errors),Core,no
+KES-0448,22,Data-collection app: form filling experience,Constraint timing (each swipe or at finalisation),Standard,no
+KES-0449,22,Data-collection app: form filling experience,"Exit dialog options (discard, keep editing, save as draft)",Core,no
+KES-0450,22,Data-collection app: form filling experience,"End-of-form screen (save draft, finalise, send)",Core,no
+KES-0451,22,Data-collection app: form filling experience,Finalise defaults and hidden finalise box,Standard,no
+KES-0452,22,Data-collection app: form filling experience,Guidance hint display setting,Standard,no
+KES-0453,22,Data-collection app: form filling experience,Text size and display density,Core,no
+KES-0454,22,Data-collection app: form filling experience,Light and dark theme,Standard,no
+KES-0455,22,Data-collection app: form filling experience,Keyboard stays open between text questions,Standard,no
+KES-0456,22,Data-collection app: form filling experience,Read-only view of sent forms,Standard,no
+KES-0457,22,Data-collection app: form filling experience,Reload an in-progress form with the updated form version,Advanced,no
+KES-0458,22,Data-collection app: form filling experience,Prohibit editing finalised forms,Standard,no
+KES-0459,22,Data-collection app: form filling experience,Image size limit setting on the device,Standard,no
+KES-0460,22,Data-collection app: form filling experience,High-resolution video setting,Advanced,no
+KES-0461,22,Data-collection app: form filling experience,Built-in audio recorder or external recorder app,Standard,no
+KES-0462,22,Data-collection app: form filling experience,Form progress bar,Standard,no
+KES-0463,23,"Offline, sending and synchronisation","Offline form filling with drafts, finalise and send queue",Core,no
+KES-0464,23,"Offline, sending and synchronisation",Drafts list with search and sort,Core,no
+KES-0465,23,"Offline, sending and synchronisation",Draft validation badges (errors / no errors),Standard,no
+KES-0466,23,"Offline, sending and synchronisation",Bulk finalise error-free drafts,Standard,no
+KES-0467,23,"Offline, sending and synchronisation",Autosave and crash recovery,Core,no
+KES-0468,23,"Offline, sending and synchronisation",Get blank forms from the server,Core,no
+KES-0469,23,"Offline, sending and synchronisation","Blank form update modes (manual, previously downloaded, exactly match server)",Core,no
+KES-0470,23,"Offline, sending and synchronisation",Update check frequency,Standard,no
+KES-0471,23,"Offline, sending and synchronisation",Hide old form versions,Standard,no
+KES-0472,23,"Offline, sending and synchronisation",Background downloads with notification,Standard,no
+KES-0473,23,"Offline, sending and synchronisation",Battery-saver (Doze) warning,Advanced,no
+KES-0474,23,"Offline, sending and synchronisation",Form media download with each form,Core,no
+KES-0475,23,"Offline, sending and synchronisation",Automatic sending by network type,Core,no
+KES-0476,23,"Offline, sending and synchronisation",Delete records from the device after sending,Standard,no
+KES-0477,23,"Offline, sending and synchronisation",Re-send sent records,Standard,no
+KES-0478,23,"Offline, sending and synchronisation",Keep sent records listed after deleting their data (proof of work),Standard,no
+KES-0479,23,"Offline, sending and synchronisation",Delete filled forms on the device,Core,no
+KES-0480,23,"Offline, sending and synchronisation",Safe deletion of blank forms with filled forms,Standard,no
+KES-0481,23,"Offline, sending and synchronisation","Ordered sending (creation order, for Entity chains)",Standard,no
+KES-0482,23,"Offline, sending and synchronisation",Cancel an upload,Standard,no
+KES-0483,23,"Offline, sending and synchronisation",Finalise records imported into the instances folder,Advanced,no
+KES-0484,23,"Offline, sending and synchronisation",Partial submissions with media still in transit,Core,no
+KES-0485,23,"Offline, sending and synchronisation",Local Wi-Fi sync to a local server,Standard,no
+KES-0486,23,"Offline, sending and synchronisation",Store-and-forward relay between servers (hierarchical),Core,no
+KES-0487,23,"Offline, sending and synchronisation",Air-gapped (cold-room) transfer by external drive,Advanced,no
+KES-0488,23,"Offline, sending and synchronisation",Offline workflow design guide,Advanced,no
+KES-0489,23,"Offline, sending and synchronisation",Scheduled desktop sync,Advanced,no
+KES-0490,24,Web forms,Web form engine (fill forms in a browser),Core,no
+KES-0491,24,Web forms,"Offline-capable web forms (cache form, queue submissions)",Core,no
+KES-0492,24,Web forms,Web form drafts saved in the browser,Standard,no
+KES-0493,24,Web forms,Server-saved web form sessions (resume later),Standard,no
+KES-0494,24,Web forms,Export unsent web records as a ZIP backup,Standard,no
+KES-0495,24,Web forms,Online-only web form mode,Standard,no
+KES-0496,24,Web forms,Redirect after submission (`return_url`) and single-submission mode,Standard,no
+KES-0497,24,Web forms,Prevent multiple submissions from one browser,Standard,no
+KES-0498,24,Web forms,Anonymous public form links,Core,no
+KES-0499,24,Web forms,Revoke a public link,Standard,no
+KES-0500,24,Web forms,Login-required web forms for staff,Core,no
+KES-0501,24,Web forms,Embed a form or live session in another website (iframe),Standard,no
+KES-0502,24,Web forms,URL pre-fill of answers,Standard,no
+KES-0503,24,Web forms,Edit submissions in the browser (new version on edit),Standard,no
+KES-0504,24,Web forms,View-only form,Advanced,no
+KES-0505,24,Web forms,Print a blank or filled form,Standard,no
+KES-0506,24,Web forms,Repeat ordinals (Enketo),Advanced,no
+KES-0507,24,Web forms,"Upload defaults (file answers from default, trigger or once())",Advanced,no
+KES-0508,24,Web forms,Kobo form locking profiles,Advanced,no
+KES-0509,24,Web forms,Finalise abandoned web submissions,Advanced,no
+KES-0510,24,Web forms,Web form size limits,Standard,no
+KES-0511,24,Web forms,Session expiry warning,Standard,no
+KES-0512,24,Web forms,Supported browsers,Core,no
+KES-0513,25,Form builder and library,Visual drag-and-drop form builder that edits the XLSForm,Core,no
+KES-0514,25,Form builder and library,Download a builder-made form as XLSForm (round trip),Core,no
+KES-0515,25,Form builder and library,Question settings panel,Core,no
+KES-0516,25,Form builder and library,Duplicate or delete a question,Core,no
+KES-0517,25,Form builder and library,Wrap selected questions in a group,Standard,no
+KES-0518,25,Form builder and library,Visual skip-logic builder (point and click),Core,no
+KES-0519,25,Form builder and library,Insert cascading select from a pasted table,Standard,no
+KES-0520,25,Form builder and library,Change a question's type after creation,Standard,no
+KES-0521,25,Form builder and library,Translation merge rules when inserting library items,Advanced,no
+KES-0522,25,Form builder and library,Reorder polls and questions by drag-and-drop (live sessions),Standard,no
+KES-0523,25,Form builder and library,Builder autosave,Standard,no
+KES-0524,25,Form builder and library,Form preview / test view before publishing,Core,no
+KES-0525,25,Form builder and library,"Form inspector (live values, relevance, calculations while testing)",Standard,no
+KES-0526,25,Form builder and library,Sample forms and templates,Standard,no
+KES-0527,25,Form builder and library,Curated workflow hub (one-click install of forms and datasets),Advanced,no
+KES-0528,25,Form builder and library,Duplicate or clone a form,Standard,no
+KES-0529,25,Form builder and library,Question library (reuse saved questions and blocks),Standard,no
+KES-0530,25,Form builder and library,"Library tagging, sharing, cloning and download",Advanced,no
+KES-0531,25,Form builder and library,Library collections and public collections,Advanced,no
+KES-0532,25,Form builder and library,Advanced library and asset search,Advanced,no
+KES-0533,25,Form builder and library,Import library items from an XLSForm,Advanced,no
+KES-0534,25,Form builder and library,Convert forms from other platforms,Standard,no
+KES-0535,25,Form builder and library,AI form and poll generation from a prompt or document,Advanced,no
+KES-0536,25,Form builder and library,In-product AI help assistant,Advanced,no
+KES-0537,25,Form builder and library,AI writing help for question wording,Advanced,no
+KES-0538,25,Form builder and library,MCP server for AI agents,Advanced,no
+KES-0539,26,"Projects, forms and versions (server)","Projects (containers for forms, users, lists and roles)",Core,no
+KES-0540,26,"Projects, forms and versions (server)","Project description and metadata (sector, country, languages)",Standard,no
+KES-0541,26,"Projects, forms and versions (server)",Project list filters,Standard,no
+KES-0542,26,"Projects, forms and versions (server)",Folders or spaces that carry permissions,Standard,no
+KES-0543,26,"Projects, forms and versions (server)",Hide test forms from collectors,Standard,no
+KES-0544,26,"Projects, forms and versions (server)",Draft versus published form versions,Core,no
+KES-0545,26,"Projects, forms and versions (server)",Draft test submissions (wiped on publish),Standard,no
+KES-0546,26,"Projects, forms and versions (server)",Publish or redeploy a new form version (with version notes),Core,no
+KES-0547,26,"Projects, forms and versions (server)","Version history (list, download or clone old versions)",Standard,no
+KES-0548,26,"Projects, forms and versions (server)",Schema-change rules and redeploy warnings,Standard,no
+KES-0549,26,"Projects, forms and versions (server)",Close or archive a form or project to stop submissions,Standard,no
+KES-0550,26,"Projects, forms and versions (server)",Archive a project (still usable),Advanced,no
+KES-0551,26,"Projects, forms and versions (server)",Trash and restore deleted forms and projects (retention),Standard,no
+KES-0552,26,"Projects, forms and versions (server)",Form media and data-file attachments,Core,no
+KES-0553,26,"Projects, forms and versions (server)",Choose the web form engine per form,Advanced,no
+KES-0554,26,"Projects, forms and versions (server)",Form/project summary counts and monitor tab,Standard,no
+KES-0555,26,"Projects, forms and versions (server)",Transfer project ownership,Standard,no
+KES-0556,26,"Projects, forms and versions (server)",Leave a project shared with you,Advanced,no
+KES-0557,26,"Projects, forms and versions (server)","Usage reports (submissions, storage, AI usage)",Standard,no
+KES-0558,27,Submissions and data management,Submission data table,Core,no
+KES-0559,27,Submissions and data management,"Table display options (labels or names, language, group headers, HXL)",Standard,no
+KES-0560,27,Submissions and data management,Freeze or hide columns for all users,Advanced,no
+KES-0561,27,Submissions and data management,"Filter submissions (submitter, date, review state, answers)",Core,no
+KES-0562,27,Submissions and data management,"Single submission view (detail, activity, print)",Core,no
+KES-0563,27,Submissions and data management,View raw submission XML,Advanced,no
+KES-0564,27,Submissions and data management,Edit submission values directly (including bulk edit),Standard,no
+KES-0565,27,Submissions and data management,Duplicate a submission,Advanced,no
+KES-0566,27,Submissions and data management,Delete submissions (with soft delete and restore),Core,no
+KES-0567,27,Submissions and data management,Edit history of submissions,Standard,no
+KES-0568,27,Submissions and data management,Media gallery,Standard,no
+KES-0569,27,Submissions and data management,Media download (single files or ZIP),Core,no
+KES-0570,27,Submissions and data management,Delete media files,Standard,no
+KES-0571,27,Submissions and data management,Direct attachment URLs for other tools,Standard,no
+KES-0572,27,Submissions and data management,Import submissions from a file (manual bulk upload),Standard,no
+KES-0573,27,Submissions and data management,Look up a submission by its key,Standard,no
+KES-0574,27,Submissions and data management,Automatic data retention and deletion,Advanced,no
+KES-0575,27,Submissions and data management,HXL hashtags on questions,Advanced,no
+KES-0576,28,Review and quality control,Review and approval statuses,Core,no
+KES-0577,28,Review and quality control,Comments on submissions during review,Standard,no
+KES-0578,28,Review and quality control,Review-before-acceptance workflow with flagging rules,Advanced,no
+KES-0579,28,Review and quality control,"Quality classification (good, okay, poor, fake)",Advanced,no
+KES-0580,28,Review and quality control,Corrections with a correction log,Advanced,no
+KES-0581,28,Review and quality control,Automated statistical quality checks and reports,Advanced,no
+KES-0582,28,Review and quality control,Back-checks and multi-stage correction workflows,Advanced,no
+KES-0583,28,Review and quality control,Data-quality guidance,Advanced,no
+KES-0584,28,Review and quality control,Compare submissions side by side,Advanced,no
+KES-0585,28,Review and quality control,Duplicate prevention by checking earlier submissions,Standard,no
+KES-0586,28,Review and quality control,External reviewer links (one-time email links),Advanced,no
+KES-0587,28,Review and quality control,"Internal ""contact an administrator"" requests",Advanced,no
+KES-0588,29,"Reports, analytics and maps (server)",Automatic per-question charts and summaries,Standard,no
+KES-0589,29,"Reports, analytics and maps (server)","Report style options (chart type, colours, group-by)",Standard,no
+KES-0590,29,"Reports, analytics and maps (server)",Saved custom reports,Standard,no
+KES-0591,29,"Reports, analytics and maps (server)",Print or save reports as PDF,Standard,no
+KES-0592,29,"Reports, analytics and maps (server)","Relationship summaries (scatter, crosstabs, trends)",Advanced,no
+KES-0593,29,"Reports, analytics and maps (server)",Offline-capable data explorer,Advanced,no
+KES-0594,29,"Reports, analytics and maps (server)",Advanced data explorer workbooks,Advanced,no
+KES-0595,29,"Reports, analytics and maps (server)",Data export report (PDF),Advanced,no
+KES-0596,29,"Reports, analytics and maps (server)",Survey reminders by email,Advanced,no
+KES-0597,29,"Reports, analytics and maps (server)",Map of submissions on the server,Standard,no
+KES-0598,29,"Reports, analytics and maps (server)",Map base layers and overlays (CSV/KML/GeoJSON),Advanced,no
+KES-0599,29,"Reports, analytics and maps (server)",Colour map points by an answer,Advanced,no
+KES-0600,29,"Reports, analytics and maps (server)",Map point limit setting,Advanced,no
+KES-0601,29,"Reports, analytics and maps (server)",Map of Entities,Advanced,no
+KES-0602,29,"Reports, analytics and maps (server)",Public data link (anyone can view data),Advanced,no
+KES-0603,30,Exports,"CSV export (main table plus repeat tables, ZIP)",Core,no
+KES-0604,30,Exports,Excel (XLSX) export,Core,no
+KES-0605,30,Exports,SPSS export and labels,Standard,no
+KES-0606,30,Exports,Stata support,Standard,no
+KES-0607,30,Exports,GeoJSON export and endpoints (and GIS guidance),Standard,no
+KES-0608,30,Exports,KML export,Advanced,no
+KES-0609,30,Exports,Select-multiple as separate columns,Core,no
+KES-0610,30,Exports,Labels or names and language in exports,Standard,no
+KES-0611,30,Exports,"Export scope (versions, chosen questions, date range)",Standard,no
+KES-0612,30,Exports,"Export format options (group names, dates as text, media URLs, deleted fields)",Standard,no
+KES-0613,30,Exports,Wide or long format,Standard,no
+KES-0614,30,Exports,Missing-value replacement on export,Advanced,no
+KES-0615,30,Exports,Saved export settings,Standard,no
+KES-0616,30,Exports,GPS columns and time zones in exports,Standard,no
+KES-0617,30,Exports,"Desktop companion tool for bulk download, decryption and export",Advanced,no
+KES-0618,30,Exports,Word mail merge from data,Advanced,no
+KES-0619,30,Exports,Excel back-office workbook merge,Advanced,no
+KES-0620,30,Exports,Share CSV data subsets,Advanced,no
+KES-0621,30,Exports,Run a program after export,Advanced,no
+KES-0622,31,APIs and integrations,REST API,Core,no
+KES-0623,31,APIs and integrations,"OpenRosa API (formList, manifest, submission)",Core,no
+KES-0624,31,APIs and integrations,Paginated data endpoint with rate limits,Standard,no
+KES-0625,31,APIs and integrations,"API authentication (session tokens, HTTP Basic)",Core,no
+KES-0626,31,APIs and integrations,API tokens and key management,Standard,no
+KES-0627,31,APIs and integrations,Exports and attachments by API,Standard,no
+KES-0628,31,APIs and integrations,API response metadata headers,Advanced,no
+KES-0629,31,APIs and integrations,HTTP caching (ETags) for exports,Standard,no
+KES-0630,31,APIs and integrations,"Live data feeds for BI tools (OData, synchronous export links)",Standard,no
+KES-0631,31,APIs and integrations,Excel and Power BI connection,Standard,no
+KES-0632,31,APIs and integrations,Google Sheets integration,Standard,no
+KES-0633,31,APIs and integrations,R client,Advanced,no
+KES-0634,31,APIs and integrations,Python client (pyODK),Advanced,no
+KES-0635,31,APIs and integrations,Zapier,Advanced,no
+KES-0636,31,APIs and integrations,Webhooks (forward each new submission),Standard,no
+KES-0637,31,APIs and integrations,"Webhook options (auth, headers, field subset, wrapper, failure emails)",Standard,no
+KES-0638,31,APIs and integrations,Webhook retries,Standard,no
+KES-0639,31,APIs and integrations,Insecure (plain-http) webhook endpoints allowed on self-host,Advanced,no
+KES-0640,31,APIs and integrations,"Third-party connectors (OpenFn/DHIS2, QGIS, n8n and others)",Advanced,no
+KES-0641,31,APIs and integrations,Salesforce sync,Advanced,no
+KES-0642,31,APIs and integrations,Token links for collectors without accounts,Advanced,no
+KES-0643,31,APIs and integrations,OAuth2 provider,Advanced,no
+KES-0644,31,APIs and integrations,Bulk data access API (Slido enterprise),Advanced,no
+KES-0645,31,APIs and integrations,Compliance archiving integration (Theta Lake),Advanced,no
+KES-0646,32,AI and language processing,Automatic transcription of audio answers,Advanced,no
+KES-0647,32,AI and language processing,Manual transcription,Advanced,no
+KES-0648,32,AI and language processing,Bulk AI processing of many submissions,Advanced,no
+KES-0649,32,AI and language processing,Automatic AI processing of new submissions,Advanced,no
+KES-0650,32,AI and language processing,Transcript review and auto-accept,Advanced,no
+KES-0651,32,AI and language processing,Machine translation of answers and transcripts,Advanced,no
+KES-0652,32,AI and language processing,"Qualitative analysis (coding answers with tags, text, numbers, choices)",Advanced,no
+KES-0653,32,AI and language processing,AI-assisted qualitative analysis,Advanced,no
+KES-0654,32,AI and language processing,Codebook hints as coding guide and AI prompt,Advanced,no
+KES-0655,32,AI and language processing,Verified flag and source column for AI answers,Advanced,no
+KES-0656,32,AI and language processing,AI and NLP usage quotas or credits,Advanced,no
+KES-0657,32,AI and language processing,Audio details dialog from the data table,Advanced,no
+KES-0658,32,AI and language processing,AI batch jobs via API,Advanced,no
+KES-0659,32,AI and language processing,Permission to use AI features,Advanced,no
+KES-0660,32,AI and language processing,Self-hosted NLP and AI configuration,Advanced,no
+KES-0661,33,"Users, roles and access control",Staff (web) user accounts,Core,no
+KES-0662,33,"Users, roles and access control",Invite users by email,Core,no
+KES-0663,33,"Users, roles and access control",Password reset (self-service and by admin),Core,no
+KES-0664,33,"Users, roles and access control","Retire, deactivate or remove users (keep history)",Core,no
+KES-0665,33,"Users, roles and access control",Predefined roles,Core,no
+KES-0666,33,"Users, roles and access control",Custom roles with per-group permissions,Standard,no
+KES-0667,33,"Users, roles and access control",Granular per-project permissions,Core,no
+KES-0668,33,"Users, roles and access control",Row-level access by submitting user,Standard,no
+KES-0669,33,"Users, roles and access control",Row-level access by answer condition,Advanced,no
+KES-0670,33,"Users, roles and access control",Copy team from another project,Advanced,no
+KES-0671,33,"Users, roles and access control",User management hierarchy (manage only lower roles),Standard,no
+KES-0672,33,"Users, roles and access control",Preview what a role can see,Advanced,no
+KES-0673,33,"Users, roles and access control","Role options (require external sign-in, allow API access)",Standard,no
+KES-0674,33,"Users, roles and access control",Device accounts (App Users) with QR token,Core,no
+KES-0675,33,"Users, roles and access control",Per-form access for device accounts (form access grid),Core,no
+KES-0676,33,"Users, roles and access control",Revoke a device account,Core,no
+KES-0677,33,"Users, roles and access control",Custom properties on device accounts (e.g. region),Standard,no
+KES-0678,33,"Users, roles and access control",Last login and invitation status; member list tools,Standard,no
+KES-0679,33,"Users, roles and access control",Teams or organisations (group accounts under one owner),Standard,no
+KES-0680,33,"Users, roles and access control",Team-owned projects,Standard,no
+KES-0681,33,"Users, roles and access control",One team per user,Advanced,no
+KES-0682,33,"Users, roles and access control",Workflow profiles (role-attached app and web experience),Advanced,no
+KES-0683,33,"Users, roles and access control","Landing place, home tiles and assigned-case counts",Advanced,no
+KES-0684,33,"Users, roles and access control",Custom interface labels and messages per role,Advanced,no
+KES-0685,33,"Users, roles and access control",Form rules and pinned quick forms per role,Advanced,no
+KES-0686,33,"Users, roles and access control",Bulk member actions and CSV import,Advanced,no
+KES-0687,33,"Users, roles and access control",Automatic user provisioning (SCIM),Advanced,no
+KES-0688,34,"Security, encryption and device protection",End-to-end form encryption (public-key encrypted submissions),Core,no
+KES-0689,34,"Security, encryption and device protection","ODK encryption format (AES-256-CFB, RSA-OAEP key wrap, MD5-seeded IV, manifest)",Advanced,no
+KES-0690,34,"Security, encryption and device protection","Encryption limitations (no server viewing, editing, maps or exports)",Core,no
+KES-0691,34,"Security, encryption and device protection",Server-managed (project-managed) encryption keys,Standard,no
+KES-0692,34,"Security, encryption and device protection",Key-pair generation tool,Standard,no
+KES-0693,34,"Security, encryption and device protection",Decrypt encrypted data locally with the private key,Core,no
+KES-0694,34,"Security, encryption and device protection",Require all forms to be encrypted,Advanced,no
+KES-0695,34,"Security, encryption and device protection",Device data at rest,Core,no
+KES-0696,34,"Security, encryption and device protection",Android cloud auto-backup disabled,Standard,no
+KES-0697,34,"Security, encryption and device protection",App tamper protections,Standard,no
+KES-0698,34,"Security, encryption and device protection",Require device lock screen,Standard,no
+KES-0699,34,"Security, encryption and device protection",Require device storage encryption,Standard,no
+KES-0700,34,"Security, encryption and device protection",Block rooted or jailbroken devices,Advanced,no
+KES-0701,34,"Security, encryption and device protection",Exempt a role from device security rules,Advanced,no
+KES-0702,34,"Security, encryption and device protection",Enforce a minimum app version,Standard,no
+KES-0703,34,"Security, encryption and device protection",Password policy and storage,Core,no
+KES-0704,34,"Security, encryption and device protection",Sign-in session lifetime,Core,no
+KES-0705,34,"Security, encryption and device protection","Single sign-on (OIDC, SAML, Microsoft, Google)",Standard,no
+KES-0706,34,"Security, encryption and device protection",Force single sign-on for chosen email domains,Advanced,no
+KES-0707,34,"Security, encryption and device protection",Multi-factor authentication,Core,no
+KES-0708,34,"Security, encryption and device protection",Password lockout after failed attempts,Core,no
+KES-0709,34,"Security, encryption and device protection",Re-authentication before changing email,Standard,no
+KES-0710,34,"Security, encryption and device protection",Log out of all devices,Standard,no
+KES-0711,34,"Security, encryption and device protection",Sign-in (access) history,Standard,no
+KES-0712,34,"Security, encryption and device protection",Server audit log of user and admin actions,Core,no
+KES-0713,34,"Security, encryption and device protection",Audit log retention setting,Standard,no
+KES-0714,34,"Security, encryption and device protection",Encryption in transit and at rest (server),Core,no
+KES-0715,34,"Security, encryption and device protection",Strict Content Security Policy,Standard,no
+KES-0716,34,"Security, encryption and device protection",SSRF protection and safe URL import,Standard,no
+KES-0717,34,"Security, encryption and device protection",Superuser submissions blocked by default,Advanced,no
+KES-0718,34,"Security, encryption and device protection","Registration controls (open/closed sign-up, allowed domains)",Standard,no
+KES-0719,34,"Security, encryption and device protection","Admin ""log in as"" another user",Advanced,no
+KES-0720,34,"Security, encryption and device protection",Self-service account deletion,Standard,no
+KES-0721,34,"Security, encryption and device protection",Single-tenant server per customer,Advanced,no
+KES-0722,35,Security assurance and compliance,Independent penetration testing and security testing,Advanced,no
+KES-0723,35,Security assurance and compliance,Vulnerability disclosure policy,Standard,no
+KES-0724,35,Security assurance and compliance,"Compliance certifications (SOC 2, ISO 27001 and others)",Advanced,no
+KES-0725,35,Security assurance and compliance,"Data processing agreements (GDPR, DPDP)",Advanced,no
+KES-0726,35,Security assurance and compliance,HIPAA suitability and business associate agreements,Advanced,no
+KES-0727,35,Security assurance and compliance,"Availability target, disaster-recovery tests and status page",Advanced,no
+KES-0728,36,"Hosting, operations and lifecycle",Self-hosted server on own infrastructure,Core,no
+KES-0729,36,"Hosting, operations and lifecycle",Vendor-hosted cloud service with region choice,Advanced,no
+KES-0730,36,"Hosting, operations and lifecycle",Server system requirements,Core,no
+KES-0731,36,"Hosting, operations and lifecycle",Published scale benchmark,Standard,no
+KES-0732,36,"Hosting, operations and lifecycle",Domain name required,Standard,no
+KES-0733,36,"Hosting, operations and lifecycle","TLS certificate options (Let's Encrypt, custom, proxy, self-signed)",Core,no
+KES-0734,36,"Hosting, operations and lifecycle",External PostgreSQL database,Standard,no
+KES-0735,36,"Hosting, operations and lifecycle",S3-compatible file storage,Standard,no
+KES-0736,36,"Hosting, operations and lifecycle",Custom mail server (SMTP),Core,no
+KES-0737,36,"Hosting, operations and lifecycle",Error reporting (Sentry),Standard,no
+KES-0738,36,"Hosting, operations and lifecycle",Performance tuning and auto-sizing,Standard,no
+KES-0739,36,"Hosting, operations and lifecycle",Upgrade process (including major database upgrades),Core,no
+KES-0740,36,"Hosting, operations and lifecycle",Maintenance mode page,Standard,no
+KES-0741,36,"Hosting, operations and lifecycle","Command-line admin tools (create users, reset passwords)",Core,no
+KES-0742,36,"Hosting, operations and lifecycle",ARM / Raspberry Pi support,Core,no
+KES-0743,36,"Hosting, operations and lifecycle",Database backup,Core,no
+KES-0744,36,"Hosting, operations and lifecycle",Restore from backup,Core,no
+KES-0745,36,"Hosting, operations and lifecycle",Server usage reporting to the vendor (opt-in),Advanced,no
+KES-0746,36,"Hosting, operations and lifecycle",Multi-server split (front end and back end),Advanced,no
+KES-0747,36,"Hosting, operations and lifecycle",Admin settings site,Standard,no
+KES-0748,36,"Hosting, operations and lifecycle",Server metrics for monitoring (Prometheus),Standard,no
+KES-0749,36,"Hosting, operations and lifecycle",Status banners during incidents,Advanced,no
+KES-0750,36,"Hosting, operations and lifecycle",Release cadence and support policy (LTS),Core,no
+KES-0751,36,"Hosting, operations and lifecycle","Organisation branding (logo, colours, backgrounds, login page)",Standard,no
+KES-0752,37,Accessibility,Screen-reader support,Core,no
+KES-0753,37,Accessibility,Keyboard operation,Core,no
+KES-0754,37,Accessibility,Accessibility conformance report (VPAT),Standard,no
+KES-0755,37,Accessibility,Accessible colour contrast in the management interface,Core,no
+KES-0756,38,"Interface languages (app, web and console)",Data-collection app interface languages,Core,no
+KES-0757,38,"Interface languages (app, web and console)",Web form interface languages,Core,no
+KES-0758,38,"Interface languages (app, web and console)",Management console interface languages,Core,no
+KES-0759,38,"Interface languages (app, web and console)",Live-session interface languages,Core,no
+KES-0760,39,Live sessions: joining and privacy,Join a live session by event code,Core,no
+KES-0761,39,Live sessions: joining and privacy,Join by direct link,Core,no
+KES-0762,39,Live sessions: joining and privacy,Join by QR code,Core,no
+KES-0763,39,Live sessions: joining and privacy,No app and no account needed for participants,Core,no
+KES-0764,39,Live sessions: joining and privacy,"Session dates, time zone and location",Standard,no
+KES-0765,39,Live sessions: joining and privacy,Joining instructions on the shared screen,Core,no
+KES-0766,39,Live sessions: joining and privacy,"Share panel (link, QR download, co-host invites)",Core,no
+KES-0767,39,Live sessions: joining and privacy,Name welcome screen,Standard,no
+KES-0768,39,Live sessions: joining and privacy,"Participant privacy modes (anonymous or named, by default or always)",Core,no
+KES-0769,39,Live sessions: joining and privacy,Organisation default and lock for privacy settings,Advanced,no
+KES-0770,39,Live sessions: joining and privacy,Require participant name,Standard,no
+KES-0771,39,Live sessions: joining and privacy,Require participant email (verified on repeat joins),Advanced,no
+KES-0772,39,Live sessions: joining and privacy,Session passcode,Standard,no
+KES-0773,39,Live sessions: joining and privacy,Restrict access to listed emails or domains (one-time email code),Advanced,no
+KES-0774,39,Live sessions: joining and privacy,Participant single sign-on,Advanced,no
+KES-0775,39,Live sessions: joining and privacy,Hide session from public search,Advanced,no
+KES-0776,39,Live sessions: joining and privacy,Anonymity guarantee (organisers never see IPs),Standard,no
+KES-0777,39,Live sessions: joining and privacy,Participant profile name change,Standard,no
+KES-0778,39,Live sessions: joining and privacy,Real-time updates over the internet (WebSockets),Core,no
+KES-0779,39,Live sessions: joining and privacy,Connection checker for venues,Advanced,no
+KES-0780,39,Live sessions: joining and privacy,Live sessions over local Wi-Fi or hotspot with an answer queue,Core,no
+KES-0781,40,"Live sessions: polls, quizzes and surveys",Word cloud poll,Core,no
+KES-0782,40,"Live sessions: polls, quizzes and surveys",Quiz (timed questions with correct answers and leaderboard),Core,no
+KES-0783,40,"Live sessions: polls, quizzes and surveys",Live survey (several polls answered in one go),Standard,no
+KES-0784,40,"Live sessions: polls, quizzes and surveys","Ideas (brainstorm, react, AI grouping)",Standard,no
+KES-0785,40,"Live sessions: polls, quizzes and surveys",Poll question length limit,Standard,no
+KES-0786,40,"Live sessions: polls, quizzes and surveys",Results visible or hidden until revealed,Core,no
+KES-0787,40,"Live sessions: polls, quizzes and surveys",Image display mode in Present mode,Advanced,no
+KES-0788,40,"Live sessions: polls, quizzes and surveys",Mark correct answers,Core,no
+KES-0789,40,"Live sessions: polls, quizzes and surveys",Reveal the correct answer,Core,no
+KES-0790,40,"Live sessions: polls, quizzes and surveys",Fixed option order instead of sorting by popularity,Standard,no
+KES-0791,40,"Live sessions: polls, quizzes and surveys",Counts instead of percentages,Standard,no
+KES-0792,40,"Live sessions: polls, quizzes and surveys",Vote counter,Core,no
+KES-0793,40,"Live sessions: polls, quizzes and surveys","Multiple answers per participant (word cloud, open text)",Standard,no
+KES-0794,40,"Live sessions: polls, quizzes and surveys",Profanity filter (word cloud and Q&A),Standard,no
+KES-0795,40,"Live sessions: polls, quizzes and surveys",Word cloud character limit,Standard,no
+KES-0796,40,"Live sessions: polls, quizzes and surveys","Word cloud normalisation (connector words, emoji, accents)",Standard,no
+KES-0797,40,"Live sessions: polls, quizzes and surveys",Word cloud display cap,Standard,no
+KES-0798,40,"Live sessions: polls, quizzes and surveys",Host deletes individual responses (post-hoc moderation),Core,no
+KES-0799,40,"Live sessions: polls, quizzes and surveys",Show respondent names beside responses,Standard,no
+KES-0800,40,"Live sessions: polls, quizzes and surveys",Emoji reactions on responses and ideas,Standard,no
+KES-0801,40,"Live sessions: polls, quizzes and surveys",Sort responses by popularity or recency,Standard,no
+KES-0802,40,"Live sessions: polls, quizzes and surveys",Restricted ranking (rank only a set number),Standard,no
+KES-0803,40,"Live sessions: polls, quizzes and surveys",Ranking scoring (average points),Standard,no
+KES-0804,40,"Live sessions: polls, quizzes and surveys","Ideas settings (multiple ideas, names, hide until ready)",Standard,no
+KES-0805,40,"Live sessions: polls, quizzes and surveys",One-idea-at-a-time reminder,Advanced,no
+KES-0806,40,"Live sessions: polls, quizzes and surveys",Typing indicator,Advanced,no
+KES-0807,40,"Live sessions: polls, quizzes and surveys",Reset results before the live event,Core,no
+KES-0808,40,"Live sessions: polls, quizzes and surveys",Merge polls into a survey,Advanced,no
+KES-0809,40,"Live sessions: polls, quizzes and surveys",Quiz name,Standard,no
+KES-0810,40,"Live sessions: polls, quizzes and surveys",Quiz question timer,Core,no
+KES-0811,40,"Live sessions: polls, quizzes and surveys",Multiple correct answers (all must be chosen),Standard,no
+KES-0812,40,"Live sessions: polls, quizzes and surveys",Quiz join with name,Standard,no
+KES-0813,40,"Live sessions: polls, quizzes and surveys","Quiz phase control (lock, show results, reveal, next)",Core,no
+KES-0814,40,"Live sessions: polls, quizzes and surveys",Jump to any quiz question,Standard,no
+KES-0815,40,"Live sessions: polls, quizzes and surveys",Speed-and-accuracy scoring,Core,no
+KES-0816,40,"Live sessions: polls, quizzes and surveys",Final leaderboard,Core,no
+KES-0817,40,"Live sessions: polls, quizzes and surveys",Interim leaderboard,Standard,no
+KES-0818,40,"Live sessions: polls, quizzes and surveys",Full leaderboard export,Standard,no
+KES-0819,40,"Live sessions: polls, quizzes and surveys",Random trivia question generator,Advanced,no
+KES-0820,40,"Live sessions: polls, quizzes and surveys",Show survey results one poll at a time,Standard,no
+KES-0821,40,"Live sessions: polls, quizzes and surveys","""Other"" option in live surveys",Advanced,no
+KES-0822,41,Live sessions: Q&A,Audience Q&A: submit questions (named or anonymous),Core,no
+KES-0823,41,Live sessions: Q&A,Upvotes,Core,no
+KES-0824,41,Live sessions: Q&A,Downvotes (optional),Standard,no
+KES-0825,41,Live sessions: Q&A,"Q&A sorting (popular, recent, oldest, starred)",Core,no
+KES-0826,41,Live sessions: Q&A,"Q&A moderation (approve or dismiss, in bulk)",Core,no
+KES-0827,41,Live sessions: Q&A,Participant edit window after approval,Advanced,no
+KES-0828,41,Live sessions: Q&A,Question withdrawal by author,Standard,no
+KES-0829,41,Live sessions: Q&A,"""My questions"" tab",Standard,no
+KES-0830,41,Live sessions: Q&A,Host replies (public or private),Standard,no
+KES-0831,41,Live sessions: Q&A,Participant replies,Advanced,no
+KES-0832,41,Live sessions: Q&A,Q&A labels (host and participant-selectable),Standard,no
+KES-0833,41,Live sessions: Q&A,Highlight the question being discussed,Core,no
+KES-0834,41,Live sessions: Q&A,"Mark as answered, with undo",Core,no
+KES-0835,41,Live sessions: Q&A,Archive and restore questions,Standard,no
+KES-0836,41,Live sessions: Q&A,Host edits a question,Standard,no
+KES-0837,41,Live sessions: Q&A,Delete a question,Core,no
+KES-0838,41,Live sessions: Q&A,Bulk Q&A actions and removing Q&A,Standard,no
+KES-0839,41,Live sessions: Q&A,Question character limit,Standard,no
+KES-0840,41,Live sessions: Q&A,Close Q&A,Core,no
+KES-0841,41,Live sessions: Q&A,Close voting,Standard,no
+KES-0842,41,Live sessions: Q&A,Similar-question detection,Advanced,no
+KES-0843,41,Live sessions: Q&A,Collect questions before or after a live session,Standard,no
+KES-0844,41,Live sessions: Q&A,Present-mode Q&A layout,Core,no
+KES-0845,41,Live sessions: Q&A,Announcements to participants,Advanced,no
+KES-0846,42,"Live sessions: hosting, presenting and branding",Interactions list with start/stop,Core,no
+KES-0847,42,"Live sessions: hosting, presenting and branding",Host control bar,Core,no
+KES-0848,42,"Live sessions: hosting, presenting and branding",Lock voting,Core,no
+KES-0849,42,"Live sessions: hosting, presenting and branding",Keep a poll running after the slide changes,Advanced,no
+KES-0850,42,"Live sessions: hosting, presenting and branding",Feature toggles (disable Q&A or other features),Standard,no
+KES-0851,42,"Live sessions: hosting, presenting and branding",Present mode (full-screen audience display),Core,no
+KES-0852,42,"Live sessions: hosting, presenting and branding",Present-mode control panel,Core,no
+KES-0853,42,"Live sessions: hosting, presenting and branding",Present-mode keyboard shortcuts,Standard,no
+KES-0854,42,"Live sessions: hosting, presenting and branding",Zoom to fit,Standard,no
+KES-0855,42,"Live sessions: hosting, presenting and branding",Present-mode colour themes,Standard,no
+KES-0856,42,"Live sessions: hosting, presenting and branding",Advanced customisation by vendor staff,Advanced,no
+KES-0857,42,"Live sessions: hosting, presenting and branding",Polls and Q&A tabs for participants,Core,no
+KES-0858,42,"Live sessions: hosting, presenting and branding",External links in the participant menu,Advanced,no
+KES-0859,42,"Live sessions: hosting, presenting and branding",Embedded live video above interactions,Advanced,no
+KES-0860,42,"Live sessions: hosting, presenting and branding",Co-hosts and co-host permissions,Standard,no
+KES-0861,42,"Live sessions: hosting, presenting and branding",Multiple rooms (parallel sessions),Advanced,no
+KES-0862,42,"Live sessions: hosting, presenting and branding",Live-session content limits,Standard,no
+KES-0863,43,Live sessions: analytics and exports,Session analytics dashboard,Standard,no
+KES-0864,43,Live sessions: analytics and exports,"Q&A insights (top questions, topics, sentiment)",Advanced,no
+KES-0865,43,Live sessions: analytics and exports,Poll insights,Standard,no
+KES-0866,43,Live sessions: analytics and exports,Share analytics by expiring link,Advanced,no
+KES-0867,43,Live sessions: analytics and exports,Q&A export (XLS),Standard,no
+KES-0868,43,Live sessions: analytics and exports,Poll results export (XLS/PDF),Standard,no
+KES-0869,43,Live sessions: analytics and exports,Poll results per participant,Standard,no
+KES-0870,43,Live sessions: analytics and exports,Ideas export,Standard,no
+KES-0871,43,Live sessions: analytics and exports,Word cloud image download,Standard,no
+KES-0872,43,Live sessions: analytics and exports,Organisation-wide analytics,Advanced,no
+KES-0873,43,Live sessions: analytics and exports,AI categorisation of ideas,Advanced,no
+KES-0874,44,Live sessions: meeting and slide integrations,"Join from meeting apps (Webex, Teams, Zoom sidebar)",Advanced,no
+KES-0875,44,Live sessions: meeting and slide integrations,PowerPoint add-in (Windows and macOS),Advanced,no
+KES-0876,44,Live sessions: meeting and slide integrations,Google Slides add-on and slide themes,Advanced,no
+KES-0877,44,Live sessions: meeting and slide integrations,Results timing in slides,Advanced,no
+KES-0878,44,Live sessions: meeting and slide integrations,Microsoft Teams app and channel use,Advanced,no
+KES-0879,44,Live sessions: meeting and slide integrations,Zoom app,Advanced,no
+KES-0880,44,Live sessions: meeting and slide integrations,Webex native polling and Q&A,Advanced,no
+KES-0881,44,Live sessions: meeting and slide integrations,AI polling agent from live meeting transcript,Advanced,no
+KES-0882,44,Live sessions: meeting and slide integrations,Combine integrations (same session in slides and meeting app),Advanced,no
+KES-0883,44,Live sessions: meeting and slide integrations,"Outlook scheduling (indirect, via Teams)",Advanced,no
+KES-0884,45,Deprecated and legacy (import compatibility),Single-colon translation headers (`label:English`),Standard,no
+KES-0885,45,Deprecated and legacy (import compatibility),Settings rows on the survey sheet,Advanced,no
+KES-0886,45,Deprecated and legacy (import compatibility),"Custom or omitted instance IDs (`instance_id`, `omit_instanceID`)",Advanced,no
+KES-0887,45,Deprecated and legacy (import compatibility),OpenStreetMap (OSM) question type and tags,Advanced,no
+KES-0888,45,Deprecated and legacy (import compatibility),Second validator (enketo-validate),Advanced,no
+KES-0889,45,Deprecated and legacy (import compatibility),Nested repeats start with one instance (old behaviour),Advanced,no
+KES-0890,45,Deprecated and legacy (import compatibility),"Compact (SMS) record encoding (prefix, delimiter, field tags)",Advanced,no
+KES-0891,45,Deprecated and legacy (import compatibility),Legacy SMS columns and settings (`sms_*`),Advanced,no
+KES-0892,45,Deprecated and legacy (import compatibility),Create polls from the Present-mode control bar,Advanced,no
+KES-0893,46,Announced or proposed (not yet shipped),"Web Forms roadmap (offline launch, drafts, progress bar, audio recording, grid, big-image, no-calendar, SVG select) and current gaps",Standard,no
+KES-0894,46,Announced or proposed (not yet shipped),Variadic coalesce(),Advanced,no
+KES-0895,46,Announced or proposed (not yet shipped),Open selects (choice lists that also accept free text),Advanced,no
+KES-0896,46,Announced or proposed (not yet shipped),remove-duplicates() function,Advanced,no
+KES-0897,46,Announced or proposed (not yet shipped),Week-number format code (`%W`),Advanced,no
+KES-0898,46,Announced or proposed (not yet shipped),Hints on groups,Advanced,no
+KES-0899,46,Announced or proposed (not yet shipped),Media in external instances,Advanced,no
+KES-0900,46,Announced or proposed (not yet shipped),Wall-clock time without offset,Advanced,no
+KES-0901,46,Announced or proposed (not yet shipped),distance() and sum() behaviour clarifications,Advanced,no
+KES-0902,46,Announced or proposed (not yet shipped),setvalue evaluation context clarification,Advanced,no
+KES-0903,46,Announced or proposed (not yet shipped),Media attachments on Entities,Advanced,no
+KES-0904,46,Announced or proposed (not yet shipped),Change Entity ownership,Advanced,no
+KES-0905,46,Announced or proposed (not yet shipped),Bulk delete submissions (ODK),Standard,no
+KES-0906,46,Announced or proposed (not yet shipped),Server-managed device settings kept in sync,Advanced,no
+KES-0907,46,Announced or proposed (not yet shipped),Richer Entity filters (beyond equality),Advanced,no
+KES-0908,46,Announced or proposed (not yet shipped),Accessibility work beyond web forms (SurveyCTO),Advanced,no
+KES-0909,46,Announced or proposed (not yet shipped),Verified email required for host login,Advanced,no
