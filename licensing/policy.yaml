@@ -281,6 +281,20 @@ owner_rulings:
         - "https://github.com/chardet/chardet/issues/331"
         - "https://github.com/chardet/chardet/issues/340"
       checked: 2026-12-17
+    # Round 8 (17 December 2026): REUSE, for ADR-15's "REUSE lint passes" mark, moved to spike S-18-5.
+    - component: "REUSE tool (PyPI 'reuse', 6.3.0 when approved) for 'reuse lint' in CI from spike S-18-5 (CI only; never shipped; not used yet)"
+      licence: "Apache-2.0 AND CC0-1.0 AND CC-BY-SA-4.0 AND GPL-3.0-or-later"
+      status: approved
+      record: >-
+        Owner's answers, round 8 (17 December 2026), Q3: approve the REUSE tool for CI only, added
+        at S-18-5. Covers the tool itself. Its required library python-debian (1.1.1 on PyPI,
+        GPL-2.0-or-later) is not named in the answer, so it is not covered yet: S-18-5 reads the
+        full, pinned dependency list and asks the owner about every GPL-family part before the job
+        is added. The version used then is checked for the same licences.
+      evidence:
+        - "https://pypi.org/pypi/reuse/6.3.0/json"
+        - "https://pypi.org/pypi/python-debian/json"
+      checked: 2026-12-17
 
 # ---------------------------------------------------------------------------------------
 # 5. Named bans: fail even if the metadata says otherwise
