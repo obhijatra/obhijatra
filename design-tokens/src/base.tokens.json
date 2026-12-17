@@ -1,0 +1,391 @@
+{
+  "font": {
+    "family": {
+      "$value": [
+        "Noto Sans",
+        "Noto Sans Bengali",
+        "system-ui",
+        "sans-serif"
+      ],
+      "$type": "fontFamily",
+      "$description": "Web only (admin website). The Android app bundles Noto Sans and Noto Sans Bengali in res/font (ADR-18 D13.3)."
+    }
+  },
+  "weight": {
+    "regular": {
+      "$value": 400,
+      "$type": "fontWeight"
+    },
+    "strong": {
+      "$value": 600,
+      "$type": "fontWeight"
+    }
+  },
+  "type": {
+    "display": {
+      "size": {
+        "$value": "2.25rem",
+        "$type": "dimension",
+        "$description": "Before text scaling. 1rem is 16sp on Android."
+      },
+      "line": {
+        "$value": 1.25,
+        "$type": "number",
+        "$description": "Multiple of the text size."
+      },
+      "weight": {
+        "$value": 600,
+        "$type": "fontWeight"
+      }
+    },
+    "headline-l": {
+      "size": {
+        "$value": "1.75rem",
+        "$type": "dimension",
+        "$description": "Before text scaling. 1rem is 16sp on Android."
+      },
+      "line": {
+        "$value": 1.35,
+        "$type": "number",
+        "$description": "Multiple of the text size."
+      },
+      "weight": {
+        "$value": 600,
+        "$type": "fontWeight"
+      }
+    },
+    "headline-s": {
+      "size": {
+        "$value": "1.5rem",
+        "$type": "dimension",
+        "$description": "Before text scaling. 1rem is 16sp on Android."
+      },
+      "line": {
+        "$value": 1.4,
+        "$type": "number",
+        "$description": "Multiple of the text size."
+      },
+      "weight": {
+        "$value": 600,
+        "$type": "fontWeight"
+      }
+    },
+    "title": {
+      "size": {
+        "$value": "1.25rem",
+        "$type": "dimension",
+        "$description": "Before text scaling. 1rem is 16sp on Android."
+      },
+      "line": {
+        "$value": 1.45,
+        "$type": "number",
+        "$description": "Multiple of the text size."
+      },
+      "weight": {
+        "$value": 600,
+        "$type": "fontWeight"
+      }
+    },
+    "title-s": {
+      "size": {
+        "$value": "1.125rem",
+        "$type": "dimension",
+        "$description": "Before text scaling. 1rem is 16sp on Android."
+      },
+      "line": {
+        "$value": 1.45,
+        "$type": "number",
+        "$description": "Multiple of the text size."
+      },
+      "weight": {
+        "$value": 600,
+        "$type": "fontWeight"
+      }
+    },
+    "body-l": {
+      "size": {
+        "$value": "1.0625rem",
+        "$type": "dimension",
+        "$description": "Before text scaling. 1rem is 16sp on Android."
+      },
+      "line": {
+        "$value": 1.6,
+        "$type": "number",
+        "$description": "Multiple of the text size."
+      },
+      "weight": {
+        "$value": 400,
+        "$type": "fontWeight"
+      }
+    },
+    "body": {
+      "size": {
+        "$value": "1rem",
+        "$type": "dimension",
+        "$description": "Before text scaling. 1rem is 16sp on Android."
+      },
+      "line": {
+        "$value": 1.6,
+        "$type": "number",
+        "$description": "Multiple of the text size."
+      },
+      "weight": {
+        "$value": 400,
+        "$type": "fontWeight"
+      }
+    },
+    "label": {
+      "size": {
+        "$value": "0.9375rem",
+        "$type": "dimension",
+        "$description": "Before text scaling. 1rem is 16sp on Android."
+      },
+      "line": {
+        "$value": 1.4,
+        "$type": "number",
+        "$description": "Multiple of the text size."
+      },
+      "weight": {
+        "$value": 600,
+        "$type": "fontWeight"
+      }
+    },
+    "caption": {
+      "size": {
+        "$value": "0.875rem",
+        "$type": "dimension",
+        "$description": "Before text scaling. 1rem is 16sp on Android."
+      },
+      "line": {
+        "$value": 1.5,
+        "$type": "number",
+        "$description": "Multiple of the text size."
+      },
+      "weight": {
+        "$value": 400,
+        "$type": "fontWeight"
+      }
+    }
+  },
+  "space": {
+    "0": {
+      "$value": "0px",
+      "$type": "dimension"
+    },
+    "4": {
+      "$value": "4px",
+      "$type": "dimension"
+    },
+    "8": {
+      "$value": "8px",
+      "$type": "dimension"
+    },
+    "12": {
+      "$value": "12px",
+      "$type": "dimension"
+    },
+    "16": {
+      "$value": "16px",
+      "$type": "dimension"
+    },
+    "24": {
+      "$value": "24px",
+      "$type": "dimension"
+    },
+    "32": {
+      "$value": "32px",
+      "$type": "dimension"
+    },
+    "48": {
+      "$value": "48px",
+      "$type": "dimension"
+    },
+    "64": {
+      "$value": "64px",
+      "$type": "dimension"
+    },
+    "page": {
+      "$value": "16px",
+      "$type": "dimension"
+    },
+    "target-gap": {
+      "$value": "8px",
+      "$type": "dimension"
+    }
+  },
+  "radius": {
+    "xs": {
+      "$value": "4px",
+      "$type": "dimension"
+    },
+    "s": {
+      "$value": "8px",
+      "$type": "dimension"
+    },
+    "m": {
+      "$value": "12px",
+      "$type": "dimension"
+    },
+    "l": {
+      "$value": "16px",
+      "$type": "dimension"
+    },
+    "xl": {
+      "$value": "28px",
+      "$type": "dimension"
+    },
+    "full": {
+      "$value": "9999px",
+      "$type": "dimension"
+    }
+  },
+  "scrim": {
+    "opacity": {
+      "$value": 0.32,
+      "$type": "number"
+    }
+  },
+  "motion": {
+    "spatial": {
+      "fast": {
+        "$value": "140ms",
+        "$type": "duration",
+        "$description": "Milliseconds."
+      },
+      "default": {
+        "$value": "200ms",
+        "$type": "duration",
+        "$description": "Milliseconds."
+      },
+      "slow": {
+        "$value": "300ms",
+        "$type": "duration",
+        "$description": "Milliseconds."
+      }
+    },
+    "effects": {
+      "fast": {
+        "$value": "100ms",
+        "$type": "duration",
+        "$description": "Milliseconds."
+      },
+      "default": {
+        "$value": "150ms",
+        "$type": "duration",
+        "$description": "Milliseconds."
+      },
+      "slow": {
+        "$value": "200ms",
+        "$type": "duration",
+        "$description": "Milliseconds."
+      }
+    },
+    "question-shift": {
+      "$value": "16px",
+      "$type": "dimension"
+    }
+  },
+  "ease": {
+    "standard": {
+      "$value": [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "$type": "cubicBezier"
+    }
+  },
+  "motion-reduced": {
+    "spatial": {
+      "fast": {
+        "$value": "0ms",
+        "$type": "duration",
+        "$description": "Used when the person asks the phone for reduced motion (ADR-16 D8). Milliseconds."
+      },
+      "default": {
+        "$value": "0ms",
+        "$type": "duration",
+        "$description": "Used when the person asks the phone for reduced motion (ADR-16 D8). Milliseconds."
+      },
+      "slow": {
+        "$value": "0ms",
+        "$type": "duration",
+        "$description": "Used when the person asks the phone for reduced motion (ADR-16 D8). Milliseconds."
+      }
+    },
+    "effects": {
+      "fast": {
+        "$value": "100ms",
+        "$type": "duration",
+        "$description": "Used when the person asks the phone for reduced motion (ADR-16 D8). Milliseconds."
+      },
+      "default": {
+        "$value": "100ms",
+        "$type": "duration",
+        "$description": "Used when the person asks the phone for reduced motion (ADR-16 D8). Milliseconds."
+      },
+      "slow": {
+        "$value": "100ms",
+        "$type": "duration",
+        "$description": "Used when the person asks the phone for reduced motion (ADR-16 D8). Milliseconds."
+      }
+    },
+    "question-shift": {
+      "$value": "0px",
+      "$type": "dimension",
+      "$description": "Used when the person asks the phone for reduced motion (ADR-16 D8)."
+    }
+  },
+  "size": {
+    "target-min": {
+      "$value": "48px",
+      "$type": "dimension",
+      "$description": "Minimum touch target. The web uses max(48px, 3rem) so targets grow with the browser's text size; that rule belongs to the admin website's CSS."
+    },
+    "bar": {
+      "$value": "64px",
+      "$type": "dimension"
+    },
+    "row-1": {
+      "$value": "56px",
+      "$type": "dimension"
+    },
+    "row-2": {
+      "$value": "72px",
+      "$type": "dimension"
+    },
+    "input-min": {
+      "$value": "56px",
+      "$type": "dimension"
+    },
+    "corner-critical": {
+      "$value": "72px",
+      "$type": "dimension"
+    },
+    "icon": {
+      "$value": "24px",
+      "$type": "dimension"
+    },
+    "focus-ring": {
+      "$value": "2px",
+      "$type": "dimension"
+    },
+    "focus-offset": {
+      "$value": "2px",
+      "$type": "dimension"
+    },
+    "side-nav": {
+      "$value": "280px",
+      "$type": "dimension"
+    },
+    "sheet-max": {
+      "$value": "640px",
+      "$type": "dimension"
+    },
+    "dialog-max": {
+      "$value": "560px",
+      "$type": "dimension"
+    }
+  }
+}

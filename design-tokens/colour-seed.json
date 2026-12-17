@@ -1,0 +1,6 @@
+{
+  "about": "Inputs of the colour generator (gen-colours.mjs; ADR-16 D3.1 and D3.2). seed is the brand colour: the placeholder teal-blue until the owner chooses (OD-102). successSource and warningSource are the fixed green and amber that are harmonised to the seed. After a change, run `npm run build` and commit src/color/ and build/.",
+  "seed": "#1B6E8C",
+  "successSource": "#2E7D32",
+  "warningSource": "#FF8F00"
+}

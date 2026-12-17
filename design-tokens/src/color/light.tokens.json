@@ -1,0 +1,120 @@
+{
+  "color": {
+    "primary": {
+      "$value": "#146683",
+      "$type": "color"
+    },
+    "on-primary": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    },
+    "primary-container": {
+      "$value": "#BEE9FF",
+      "$type": "color"
+    },
+    "on-primary-container": {
+      "$value": "#004D65",
+      "$type": "color"
+    },
+    "secondary-container": {
+      "$value": "#D0E6F2",
+      "$type": "color"
+    },
+    "on-secondary-container": {
+      "$value": "#354A54",
+      "$type": "color"
+    },
+    "surface": {
+      "$value": "#F6FAFE",
+      "$type": "color"
+    },
+    "surface-container-low": {
+      "$value": "#F0F4F8",
+      "$type": "color"
+    },
+    "surface-container": {
+      "$value": "#EAEEF2",
+      "$type": "color"
+    },
+    "surface-container-high": {
+      "$value": "#E4E9EC",
+      "$type": "color"
+    },
+    "on-surface": {
+      "$value": "#171C1F",
+      "$type": "color"
+    },
+    "on-surface-variant": {
+      "$value": "#40484C",
+      "$type": "color"
+    },
+    "outline": {
+      "$value": "#70787D",
+      "$type": "color"
+    },
+    "outline-variant": {
+      "$value": "#C0C8CD",
+      "$type": "color"
+    },
+    "error": {
+      "$value": "#BA1A1A",
+      "$type": "color"
+    },
+    "on-error": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    },
+    "error-container": {
+      "$value": "#FFDAD6",
+      "$type": "color"
+    },
+    "on-error-container": {
+      "$value": "#93000A",
+      "$type": "color"
+    },
+    "inverse-surface": {
+      "$value": "#2C3134",
+      "$type": "color"
+    },
+    "inverse-on-surface": {
+      "$value": "#EDF1F5",
+      "$type": "color"
+    },
+    "scrim": {
+      "$value": "#000000",
+      "$type": "color"
+    },
+    "success": {
+      "$value": "#006D43",
+      "$type": "color"
+    },
+    "on-success": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    },
+    "success-container": {
+      "$value": "#92F7BC",
+      "$type": "color"
+    },
+    "on-success-container": {
+      "$value": "#005231",
+      "$type": "color"
+    },
+    "warning": {
+      "$value": "#825500",
+      "$type": "color"
+    },
+    "on-warning": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    },
+    "warning-container": {
+      "$value": "#FFDDB2",
+      "$type": "color"
+    },
+    "on-warning-container": {
+      "$value": "#624000",
+      "$type": "color"
+    }
+  }
+}
