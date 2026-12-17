@@ -1,0 +1,18 @@
+[
+  {
+    "id": "a03su",
+    "manufacturer": "Samsung",
+    "name": "Galaxy A03s",
+    "supportedVersionIds": [
+      "33"
+    ]
+  },
+  {
+    "id": "a10",
+    "manufacturer": "Samsung",
+    "name": "Galaxy A10",
+    "supportedVersionIds": [
+      "29"
+    ]
+  }
+]

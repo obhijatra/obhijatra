@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- MADE-UP seeded trap: one crash and one "not responding" (ANR) failure. The wording of real
+     crash and ANR messages in Test Lab's JUnit files is UNVERIFIED. -->
+<testsuite name="" tests="3" failures="1" flakes="0" errors="1" skipped="0" time="31.200" timestamp="2026-12-16T14:21:41" hostname="localhost">
+  <properties />
+  <testcase name="opensFromCold" classname="io.github.obhijatra.app.SmokeTest" time="4.100" />
+  <testcase name="showsTestName" classname="io.github.obhijatra.app.SmokeTest" time="2.100">
+    <failure>Test failed to run to completion. Reason: 'Instrumentation run failed due to 'Process crashed.''.</failure>
+  </testcase>
+  <testcase name="survivesRotation" classname="io.github.obhijatra.app.SmokeTest" time="25.000">
+    <error message="ANR in io.github.obhijatra.app.debug">Application Not Responding: io.github.obhijatra.app.debug</error>
+  </testcase>
+</testsuite>

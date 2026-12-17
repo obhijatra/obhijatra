@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- MADE-UP fixture in the usual shape of a Test Lab instrumentation result (test_result_1.xml in
+     a folder named after the phone). No real Test Lab JUnit file exists yet: S-18-0 ran Robo only. -->
+<testsuite name="" tests="3" failures="0" flakes="0" errors="0" skipped="0" time="7.412" timestamp="2026-12-16T14:21:40" hostname="localhost">
+  <properties />
+  <testcase name="opensFromCold" classname="io.github.obhijatra.app.SmokeTest" time="2.103" />
+  <testcase name="showsTestName" classname="io.github.obhijatra.app.SmokeTest" time="1.884" />
+  <testcase name="survivesRotation" classname="io.github.obhijatra.app.SmokeTest" time="3.425" />
+</testsuite>
