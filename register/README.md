@@ -2,7 +2,7 @@
 
 **In plain English:** one row for each of the 909 features in the project's feature list (KES-0001 to KES-0909). Each row says how well the feature works in the Android app (Full, a stated fallback, Not possible, or not applicable), which release tier it belongs to, whether ADR-18 moved it (its `phase`), and what the app must tell the user when it is not Full, in English and Bangla.
 
-**Tier is not the same as the version 1.0 scope.** ADR-17 tied the Core tier to version 1.0. ADR-18 (Android first) moves 10 Core rows: 5 browser-only web-form rows are paused with the browser app, and 5 visual-builder rows move to the first update after version 1.0. These rows carry a `phase` (`paused` or `after-v1.0`) with its reason; every other row follows its tier. The owner's version 1.0 decision also adds some rows that are not Core; the exact version 1.0 list is confirmed by the owner at gate G2 and is not in this folder. A small program builds the register from text files and refuses to finish if any rule is broken. First version: spike S-17-1 (results in [`docs/spikes/S-17-1.md`](../docs/spikes/S-17-1.md)).
+**Tier is not the same as the version 1.0 scope.** ADR-17 tied the Core tier to version 1.0. ADR-18 (Android first) moves 12 Core rows: 7 browser-only rows are paused with the browser app (5 web-form rows, the web form interface languages row and the no-app live participant row), and 5 visual-builder rows move to the first update after version 1.0. These rows carry a `phase` (`paused` or `after-v1.0`) with its reason; every other row follows its tier. The owner's version 1.0 decision also adds some rows that are not Core; the exact version 1.0 list is confirmed by the owner at gate G2 and is not in this folder. A small program builds the register from text files and refuses to finish if any rule is broken. First version: spike S-17-1 (results in [`docs/spikes/S-17-1.md`](../docs/spikes/S-17-1.md)).
 
 ## Files
 
@@ -39,9 +39,9 @@ Overrides are applied in this order; a later layer wins.
 | Layer | Meaning |
 |---|---|
 | `adr17` | ADR-17 as published (15 December 2026). The gate rebuilds the register from this layer alone and checks every published count (the "baseline") |
-| `adr18` | Changes from ADR-18 (Android first): the JavaRosa column; the 5 browser-only Core rows `paused` and not applicable (n/a) in the native Android app; the 5 visual-builder Core rows `after-v1.0`; the native iPhone row `paused` |
+| `adr18` | Changes from ADR-18 (Android first): the JavaRosa column; 21 browser-only rows (7 of them Core) `paused` and not applicable (n/a) in the native Android app, 16 of them after the owner's review of 18 December 2026; form preview (KES-0524) Full in the native app, done on a phone; the 5 visual-builder Core rows `after-v1.0`; the native iPhone row `paused` |
 | `owner` | The owner's later decisions (each names its `OD-` number) |
-| `draft` | This first version's own ratings (26 rows of the `kind` column), which **no person has reviewed yet** |
+| `draft` | This first version's own ratings (26 rows of the `kind` column), which the owner approved on 18 December 2026 with the default-rated rows |
 
 ## The `kind` column
 
