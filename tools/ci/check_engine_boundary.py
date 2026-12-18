@@ -42,8 +42,8 @@ Known gaps, stated rather than hidden: it reads text, so a name assembled at run
 example "org." + "javarosa", or a string template) is not caught, and neither is a configuration name
 assembled at run time from pieces in the build file (such as "a" + "pi"); build logic in other files
 (the root build file, settings, or a plug-in in build-logic) can still change this module's
-configurations without the text showing it here. The complete check, on the resolved compile classpaths
-of every other project and build variant, is the build's engineBoundaryGate (android/build-logic, Wave 1
+configurations without the text showing it here. The complete check, on what every other project and build
+variant actually resolves and declares, is the build's engineBoundaryGate (android/build-logic, Wave 1
 step 2), and this text check stays as the early warning; a changed or renamed copy of a
 test form is not caught; inside android/engine/javarosa a class used only through an inferred type is
 caught only because that module names every JavaRosa type it uses (ENGINE-TOUCHPOINTS.md). JavaRosa

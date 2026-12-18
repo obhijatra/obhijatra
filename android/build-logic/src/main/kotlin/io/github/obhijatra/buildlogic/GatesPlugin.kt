@@ -12,12 +12,13 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
  *
  * Plain English: in every project, before anything is compiled, these tasks read what Gradle actually
  * resolved on every compile and runtime classpath, of every build variant and test, found by name:
- * - `googleFreeGate`: no Google Play services, Firebase, ML Kit or Material Components;
+ * - `googleFreeGate`: no Google Play services, Firebase, ML Kit, Material Components or Google transport;
  * - `bouncyCastleGate`: one Bouncy Castle (older names are moved to the jdk18on family as classpaths are made);
- * - `engineBoundaryGate`: only `:engine:javarosa` compiles against or asks for JavaRosa; no `files()` jars on any classpath;
+ * - `engineBoundaryGate`: only `:engine:javarosa` compiles against, asks for or excludes JavaRosa; no `files()`
+ *   jar or prebuilt file that can reach the app;
  * - `javaRosaPin`: JavaRosa pinned with `strictly()` and shipped at exactly that version everywhere.
  * Each fails with a named error, and also fails (OBHIJATRA_GATE_COVERAGE) if it cannot see a classpath it
- * must see. `obhijatraGates` runs them all. In the app, `runtimeComponents` lists every library that ships
+ * must see, if a build other than build-logic is included, or if another build supplies a library. `obhijatraGates` runs them all. In the app, `runtimeComponents` lists every library that ships
  * (the licence gate's input). A banned Gradle plugin (google-services, Crashlytics and similar) stops the
  * build at once.
  */

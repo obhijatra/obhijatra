@@ -86,7 +86,9 @@ class SupplyChainGatesTest {
             ),
             fileDependencies = listOf("implementation"),
             swaps = listOf(Swap("runtimeClasspath", "org.getodk", "engine-fixture", "fixture:fork:1.0")),
-            foreign = listOf(Foreign("debugRuntimeClasspath", "project :made-up", ":made-up"))
+            foreign = listOf(Foreign("debugRuntimeClasspath", "project :made-up", ":made-up")),
+            projects = listOf(ProjectNode("runtimeClasspath", ":engine:javarosa")),
+            prebuilt = listOf(Prebuilt("default", "libs/vendor.jar"))
         )
         assertEquals(facts, Facts.parse(facts.toLines()))
     }
@@ -111,6 +113,19 @@ class SupplyChainGatesTest {
             .forEach { assertTrue(it, Classpaths.isInspected(it) && Classpaths.ships(it)) }
         listOf("debugUnitTestRuntimeClasspath", "debugAndroidTestRuntimeClasspath", "testRuntimeClasspath")
             .forEach { assertTrue(it, Classpaths.isRuntime(it) && !Classpaths.ships(it)) }
+        listOf(
+            "annotationProcessor",
+            "debugAnnotationProcessorClasspath",
+            "kaptDebug",
+            "kaptClasspath_kaptDebugKotlin",
+            "kspDebugKotlinProcessorClasspath",
+            "kotlinCompilerPluginClasspathDebug",
+            "kotlinCompilerClasspath",
+            "kotlinBuildToolsApiClasspath",
+            "kotlinKaptWorkerDependencies"
+        ).forEach { assertTrue(it, Classpaths.runsCode(it)) }
+        listOf("debugRuntimeClasspath", "androidJdkImage", "lintChecks", "jvmTestCompileClasspathForLint")
+            .forEach { assertTrue(it, !Classpaths.runsCode(it)) }
     }
 
     // ---- Bouncy Castle
@@ -280,7 +295,16 @@ class SupplyChainGatesTest {
         dependency.exclude(mapOf("module" to "engine-fixture"))
         val problems = boundary()
         assertHas(problems, ":consumer implementation declares an exclude rule on org.getodk:*")
-        assertHas(problems, ":consumer runtimeOnly declares an exclude rule on *:engine-fixture")
+        assertHas(problems, ":consumer runtimeOnly declares an exclude rule on *:engine-fixture (name the group")
+    }
+
+    @Test
+    fun trapPrebuiltJarPublishedByAModuleIsCaught() {
+        // The old "import .JAR/.AAR package" module: no plugin, one configuration that hands out a vendor jar.
+        val vendor = child(root, "vendor", File(root.projectDir, "vendor"))
+        vendor.configurations.maybeCreate("default")
+        vendor.artifacts.add("default", vendor.file("libs/vendor.jar"))
+        assertHas(EngineBoundary.fileProblems(":vendor", facts(vendor)), ":vendor default publishes libs/vendor.jar")
     }
 
     @Test
@@ -388,6 +412,21 @@ class SupplyChainGatesTest {
         val swapped = "asks for org.getodk:engine-fixture but gets fixture:fork:1.0 instead"
         assertHas(pin(consumer), ":consumer runtimeClasspath $swapped")
         assertHas(pin(engine), "$ENGINE compileClasspath $swapped")
+    }
+
+    @Test
+    fun engineShippedWithItsJavaRosaPasses() {
+        pinEngine("1.0")
+        consumer.dependencies.add("runtimeOnly", engineProject())
+        assertEquals(emptyList<String>(), pin(consumer))
+    }
+
+    @Test
+    fun trapEngineShippedWithoutJavaRosaIsCaught() {
+        pinEngine("1.0")
+        val dependency = consumer.dependencies.add("runtimeOnly", engineProject()) as ModuleDependency
+        dependency.isTransitive = false
+        assertHas(pin(consumer), ":consumer runtimeClasspath has $ENGINE but not JavaRosa at 1.0")
     }
 
     @Test
@@ -527,7 +566,8 @@ class SupplyChainGatesTest {
     }
 
     @Test
-    fun trapProjectFromAnotherBuildInAClasspathIsACoverageGap() {
+    fun foreignFactIsReportedAsACoverageGap() {
+        // How Facts.ofGraph finds a project of another build is covered by gate_traps.sh's included-build trap.
         val facts = Facts(foreign = listOf(Foreign("debugRuntimeClasspath", "project :made-up", ":made-up")))
         val gaps = Coverage.gaps(emptyList(), emptyList(), facts)
         val failure = Gates.failure("googleFreeGate", ":app", gaps, emptyList())

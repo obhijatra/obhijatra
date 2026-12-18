@@ -1,6 +1,6 @@
 // Adapted from the owner's earlier obhijatra-survey project (see PROVENANCE.csv).
 pluginManagement {
-    // The project's own build checks (the Google-free gate) live in build-logic.
+    // The project's own build checks (the supply-chain gates) live in build-logic.
     includeBuild("build-logic")
     repositories {
         google {

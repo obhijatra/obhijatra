@@ -30,11 +30,12 @@ object Classpaths {
         name == "runtimeClasspath" || name.endsWith("RuntimeClasspath") || name == DESUGARING
 
     /**
-     * Build-time code whose output ships: annotation processors, KSP, kapt and Kotlin compiler plugins. The gates
-     * do not read these classpaths' libraries, but a `files()` jar on them is refused.
+     * Build-time code whose output ships: annotation processors, KSP, kapt, and the Kotlin compiler with its plugins
+     * (every Kotlin Gradle plugin configuration starts with "kotlin"). The gates do not read these classpaths'
+     * libraries, but a `files()` jar on them is refused.
      */
     fun runsCode(name: String): Boolean = name.contains("AnnotationProcessor", ignoreCase = true) ||
-        name.startsWith("kapt") || name.startsWith("ksp") || name.startsWith("kotlinCompilerPluginClasspath")
+        name.startsWith("kapt") || name.startsWith("ksp") || name.startsWith("kotlin")
 
     /** Every classpath the gates read: compile, runtime and the desugaring library. */
     fun isInspected(name: String): Boolean = isCompile(name) || isRuntime(name)
@@ -109,8 +110,8 @@ object Coverage {
     /**
      * Every included build except build-logic (the gates' own plugin build, which Gradle lists too) is a gap: its
      * projects have no gates, and a library built there reaches this build as a project, not as a library the gates
-     * can read. Any build that supplies a library to a classpath, build-logic included, is also caught there, as a
-     * Foreign fact (see gaps).
+     * can read. Any build that supplies a library to a classpath the gates read, build-logic included, is also
+     * caught there, as a Foreign fact (see gaps).
      */
     fun includedBuildProblems(builds: List<Pair<String, File>>, buildLogic: File): List<String> = builds
         .filter { (_, folder) -> folder.canonicalFile != buildLogic.canonicalFile }

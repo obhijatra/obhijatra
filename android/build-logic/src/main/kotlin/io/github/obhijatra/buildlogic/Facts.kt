@@ -45,6 +45,12 @@ data class Swap(val configuration: String, val group: String, val name: String, 
 /** A project from another build (an included build) in a resolved classpath: the gates cannot see into it. */
 data class Foreign(val configuration: String, val component: String, val build: String)
 
+/** A project of this build in a resolved classpath (JavaRosaPin needs to know where the engine ships). */
+data class ProjectNode(val configuration: String, val path: String)
+
+/** A prebuilt file (a jar, an AAR, a native library) that a project publishes from outside its build folder. */
+data class Prebuilt(val configuration: String, val file: String)
+
 /**
  * A dependency, constraint or exclude rule on one of ODK's libraries, written on one of the project's own
  * configurations. An exclude rule with no group is recorded too (group "*"), because it could match JavaRosa.
@@ -62,7 +68,9 @@ data class Facts(
     val declared: List<Declared> = emptyList(),
     val fileDependencies: List<String> = emptyList(),
     val swaps: List<Swap> = emptyList(),
-    val foreign: List<Foreign> = emptyList()
+    val foreign: List<Foreign> = emptyList(),
+    val projects: List<ProjectNode> = emptyList(),
+    val prebuilt: List<Prebuilt> = emptyList()
 ) {
     operator fun plus(other: Facts) = Facts(
         inspected + other.inspected,
@@ -71,7 +79,9 @@ data class Facts(
         declared + other.declared,
         fileDependencies + other.fileDependencies,
         swaps + other.swaps,
-        foreign + other.foreign
+        foreign + other.foreign,
+        projects + other.projects,
+        prebuilt + other.prebuilt
     )
 
     fun toLines(): List<String> = inspected.map { line(INSPECTED, it) } +
@@ -86,7 +96,9 @@ data class Facts(
         declared.map { line(DECLARED, it.configuration, it.group, it.name, it.kind) } +
         fileDependencies.map { line(FILE, it) } +
         swaps.map { line(SWAP, it.configuration, it.group, it.name, it.selected) } +
-        foreign.map { line(FOREIGN, it.configuration, it.component, it.build) }
+        foreign.map { line(FOREIGN, it.configuration, it.component, it.build) } +
+        projects.map { line(PROJECT, it.configuration, it.path) } +
+        prebuilt.map { line(PREBUILT, it.configuration, it.file) }
 
     companion object {
         private const val SEPARATOR = "\t"
@@ -97,6 +109,8 @@ data class Facts(
         private const val FILE = "file"
         private const val SWAP = "swap"
         private const val FOREIGN = "foreign"
+        private const val PROJECT = "project"
+        private const val PREBUILT = "prebuilt"
         const val EXCLUDE = "exclude rule"
         const val CANNOT_RESOLVE = "OBHIJATRA_CANNOT_RESOLVE"
 
@@ -110,6 +124,8 @@ data class Facts(
             val files = mutableListOf<String>()
             val swaps = mutableListOf<Swap>()
             val foreign = mutableListOf<Foreign>()
+            val projects = mutableListOf<ProjectNode>()
+            val prebuilt = mutableListOf<Prebuilt>()
             for (text in lines) {
                 val f = text.split(SEPARATOR)
                 when {
@@ -129,10 +145,14 @@ data class Facts(
 
                     f[0] == FOREIGN && f.size == 4 -> foreign += Foreign(f[1], f[2], f[3])
 
+                    f[0] == PROJECT && f.size == 3 -> projects += ProjectNode(f[1], f[2])
+
+                    f[0] == PREBUILT && f.size == 3 -> prebuilt += Prebuilt(f[1], f[2])
+
                     else -> throw GradleException("Obhijatra gates: unreadable fact line '$text'")
                 }
             }
-            return Facts(inspected, components, edges, declared, files, swaps, foreign)
+            return Facts(inspected, components, edges, declared, files, swaps, foreign, projects, prebuilt)
         }
 
         /**
@@ -170,18 +190,37 @@ data class Facts(
                 .distinct()
                 .sorted()
             val all = graphs.fold(Facts()) { left, right -> left + right }
-            return all.copy(declared = declared, fileDependencies = files).toLines()
+            return all.copy(declared = declared, fileDependencies = files, prebuilt = prebuilt(project)).toLines()
+        }
+
+        private val PREBUILT_TYPES = setOf("jar", "aar", "so", "apk", "zip", "klib", "dex")
+
+        /**
+         * Prebuilt files a project publishes from outside its build folder, such as a module that only hands out
+         * a vendor jar or AAR (the old "import .JAR/.AAR package" pattern). Android projects are skipped: AGP
+         * publishes only its own build outputs, and reading its outputs early is not supported.
+         */
+        private fun prebuilt(project: Project): List<Prebuilt> {
+            if (Coverage.ANDROID_PLUGINS.any(project.pluginManager::hasPlugin)) return emptyList()
+            val buildFolder = project.layout.buildDirectory.get().asFile.canonicalFile
+            return project.configurations.filter { it.isCanBeConsumed }.flatMap { configuration ->
+                val artifacts = configuration.allArtifacts + configuration.outgoing.variants.flatMap { it.artifacts }
+                artifacts.map { it.file }
+                    .filter { it.extension in PREBUILT_TYPES && !it.canonicalFile.startsWith(buildFolder) }
+                    .map { Prebuilt(configuration.name, it.relativeToOrSelf(project.projectDir).path) }
+            }.distinct().sortedBy { "${it.configuration} ${it.file}" }
         }
 
         /**
-         * The libraries, direct edges and substitutions of one resolved classpath, walking the whole graph from
-         * its root. Version constraints add no library, so they are not walked. Anything that cannot be resolved
+         * The libraries, direct edges, substitutions and projects (of this build and of others) of one resolved
+         * classpath, walking the whole graph from its root. Version constraints add no library, so they are not walked. Anything that cannot be resolved
          * stops the gates with CANNOT_RESOLVE, because a gate must never pass on a graph it cannot see.
          */
         fun ofGraph(configuration: String, root: ResolvedComponentResult): Facts {
             val components = mutableListOf<Component>()
             val swaps = mutableListOf<Swap>()
             val foreign = mutableListOf<Foreign>()
+            val projects = mutableListOf<ProjectNode>()
             val home = (root.id as? ProjectComponentIdentifier)?.build?.buildPath
             val seen = mutableSetOf(root.id)
             val queue = ArrayDeque(listOf(root))
@@ -217,6 +256,8 @@ data class Facts(
                         )
                     } else if (id is ProjectComponentIdentifier && id.build.buildPath != home) {
                         foreign += Foreign(configuration, id.displayName, id.build.buildPath)
+                    } else if (id is ProjectComponentIdentifier) {
+                        projects += ProjectNode(configuration, id.projectPath)
                     }
                 }
             }
@@ -241,7 +282,8 @@ data class Facts(
                 components = components.sortedBy { it.coordinate },
                 edges = edges.sortedBy { "${it.group}:${it.name}:${it.constraint}" },
                 swaps = swaps.distinct().sortedBy { "${it.group}:${it.name}:${it.selected}" },
-                foreign = foreign.sortedBy { it.component }
+                foreign = foreign.sortedBy { it.component },
+                projects = projects.sortedBy { it.path }
             )
         }
     }

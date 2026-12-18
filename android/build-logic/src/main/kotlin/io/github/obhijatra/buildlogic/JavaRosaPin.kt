@@ -10,7 +10,9 @@ package io.github.obhijatra.buildlogic
  *   each have one.
  * - In every project, every ODK library on any classpath must resolve to exactly the expected version,
  *   chosen neither by `force` nor by a resolution rule, and no request for one may be swapped for another
- *   library. So no other module can change the JavaRosa that ships, even without naming it.
+ *   library. Every runtime classpath that holds `:engine:javarosa` must also hold JavaRosa at that version, so
+ *   no exclusion, non-transitive dependency or variant choice can drop it. So no other module can change the
+ *   JavaRosa that ships, even without naming it.
  */
 object JavaRosaPin {
     const val CODE = "OBHIJATRA_JAVAROSA_PIN"
@@ -23,7 +25,12 @@ object JavaRosaPin {
         val components = facts.components.filter { EngineBoundary.isOdk(it.group) }
         val edges = facts.edges.filter { EngineBoundary.isOdk(it.group) && !it.constraint }
         val swaps = facts.swaps.filter { EngineBoundary.isOdk(it.group) }
-        if (!engine && components.isEmpty() && edges.isEmpty() && swaps.isEmpty()) return emptyList()
+        val engineShips = facts.projects
+            .filter { it.path == EngineBoundary.ENGINE_PROJECT && Classpaths.isRuntime(it.configuration) }
+            .map { it.configuration }
+            .distinct()
+        val nothingToCheck = components.isEmpty() && edges.isEmpty() && swaps.isEmpty() && engineShips.isEmpty()
+        if (!engine && nothingToCheck) return emptyList()
 
         val expected = asked ?: allowed.firstOrNull()
             ?: return listOf("the version catalogue has no allowed JavaRosa versions, so the pin cannot be checked")
@@ -48,6 +55,12 @@ object JavaRosaPin {
                         .takeIf { edge.rejected.isNotEmpty() },
                     "$where resolved to ${edge.selected}, not $expected".takeIf { edge.selected != expected }
                 )
+            }
+        }
+        for (classpath in engineShips) {
+            if (components.none { it.configuration == classpath && it.version == expected }) {
+                problems += "$projectPath $classpath has ${EngineBoundary.ENGINE_PROJECT} but not JavaRosa at " +
+                    "$expected (dropped by an exclusion, a non-transitive dependency or a variant choice)"
             }
         }
         for (swap in swaps) {

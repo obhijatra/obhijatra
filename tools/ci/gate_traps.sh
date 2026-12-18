@@ -17,9 +17,9 @@
 #   refuses it (JUnit is EPL-1.0: DENY);
 # - included-build: a made-up build added with --include-build, which stands in for a library the app ships,
 #   has no gates, giving OBHIJATRA_GATE_COVERAGE.
-# A trap that must fail passes only if Gradle fails with the expected named error on the expected line. A
-# download or resolution failure fails the step instead. Runs are online on purpose: with --offline,
-# dependency verification cannot re-check a library's signature (run 50279282856).
+# A trap that must fail passes only if Gradle fails, its log names the expected error, and a line matches the
+# expected pattern. A download or resolution failure fails the step instead. Runs are online on purpose: with
+# --offline, dependency verification cannot re-check a library's signature (run 50279282856).
 # Usage: PYTHON=<a Python with PyYAML> tools/ci/gate_traps.sh
 set -uo pipefail
 

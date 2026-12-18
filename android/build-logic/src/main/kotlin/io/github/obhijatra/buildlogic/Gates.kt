@@ -20,12 +20,13 @@ object Gates {
     )
 
     val DESCRIPTIONS = mapOf(
-        GOOGLE_FREE to "Fails if Google Play services, Firebase, ML Kit or Material Components are on any classpath.",
-        BOUNCY_CASTLE to "Fails if any Bouncy Castle artefact other than the jdk18on family is on any classpath.",
-        ENGINE_BOUNDARY to "Fails if a project other than :engine:javarosa compiles against or asks for JavaRosa, " +
-            "or if a files() dependency reaches any classpath.",
-        JAVAROSA_PIN to
-            "Fails unless JavaRosa is pinned with strictly() and resolves to exactly that version everywhere."
+        GOOGLE_FREE to "Fails if a banned Google library (Play services, Firebase, ML Kit, Material Components, " +
+            "Play or Google transport) is on any compile, runtime, test or desugaring classpath.",
+        BOUNCY_CASTLE to "Fails if any Bouncy Castle artefact other than the jdk18on family is on a classpath read.",
+        ENGINE_BOUNDARY to "Fails if a project other than :engine:javarosa compiles against, asks for or excludes " +
+            "JavaRosa (or excludes with no group), or if a files() jar or prebuilt file can reach the app.",
+        JAVAROSA_PIN to "Fails unless JavaRosa is pinned with strictly() and ships at exactly that version " +
+            "everywhere: never forced, chosen by a rule, swapped or dropped."
     )
 
     /** The problems a gate finds, grouped under the named error each group fails with; all empty means pass. */
