@@ -3,14 +3,16 @@
 package io.github.obhijatra.buildlogic
 
 /**
- * The resolved engine boundary (ADR-18 D2.2, IC-169). Only `:engine:javarosa` may compile against JavaRosa
- * or ask for it. Every other project and build variant is checked on what Gradle actually resolved, so no
- * spelling in a build file can hide it. JavaRosa is identified by ODK's Maven groups, never by its name:
- * the text check (tools/ci/check_engine_boundary.py) also reads this folder.
+ * The resolved engine boundary (ADR-18 D2.2, IC-169). Only `:engine:javarosa` may compile against JavaRosa,
+ * ask for it, or exclude it (an exclusion would let another library take its place unseen). Every other
+ * project and build variant is checked on what Gradle actually resolved, so no spelling in a build file can
+ * hide it. JavaRosa is identified by ODK's Maven groups, never by its name: the text check
+ * (tools/ci/check_engine_boundary.py) also reads this folder.
  *
- * Also: no `files(...)` or `fileTree(...)` dependency may reach a classpath the gates read, whether it is
- * declared on the classpath itself or on a configuration it extends (such as `implementation`). Such jars
- * bypass dependency verification, the licence gate and every check here.
+ * Also: no `files(...)` or `fileTree(...)` dependency may reach a classpath the gates read, a configuration
+ * another project can consume, or build-time code (annotation processors, compiler plugins), whether declared
+ * there or on a configuration it extends (such as `implementation`). Such jars bypass dependency verification,
+ * the licence gate and every check here.
  */
 object EngineBoundary {
     const val CODE = "OBHIJATRA_ENGINE_BOUNDARY"
@@ -34,8 +36,11 @@ object EngineBoundary {
             .filter { isOdk(it.group) && !it.constraint }
             .map { "$projectPath ${it.configuration} asks directly for ${it.group}:${it.name}" }
         val declared = facts.declared
-            .filter { isOdk(it.group) }
-            .map { "$projectPath ${it.configuration} declares a ${it.kind} on ${it.group}:${it.name}" }
+            .filter { isOdk(it.group) || (it.kind == Facts.EXCLUDE && it.group == "*") }
+            .map {
+                val article = if (it.kind.first() in "aeiou") "an" else "a"
+                "$projectPath ${it.configuration} declares $article ${it.kind} on ${it.group}:${it.name}"
+            }
         return (compiled + asked + declared).distinct()
     }
 

@@ -10,10 +10,13 @@
 # - boundary: JavaRosa's runtime form on gatetrap's compile classpath gives OBHIJATRA_ENGINE_BOUNDARY;
 # - pin: a resolution rule changes the JavaRosa version that would ship, giving OBHIJATRA_JAVAROSA_PIN, while a
 #   runtime-only dependency on the engine passes the boundary and Bouncy Castle gates (no false alarm);
-# - bouncyCastle: bcprov-jdk15to18 is moved to bcprov-jdk18on at the same version, and the gate passes;
+# - swap: a resolution rule swaps JavaRosa for another library, giving OBHIJATRA_JAVAROSA_PIN;
+# - bouncyCastle: bcprov-jdk15to18 is moved to bcprov-jdk18on at the same version, on gatetrap's runtime
+#   classpath and in coreLibraryDesugaring, and the gate passes;
 # - desugar: a library in coreLibraryDesugaring reaches the licence gate's input, and the licence gate
 #   refuses it (JUnit is EPL-1.0: DENY);
-# - included-build: a made-up build added with --include-build has no gates, giving OBHIJATRA_GATE_COVERAGE.
+# - included-build: a made-up build added with --include-build, which stands in for a library the app ships,
+#   has no gates, giving OBHIJATRA_GATE_COVERAGE.
 # A trap that must fail passes only if Gradle fails with the expected named error on the expected line. A
 # download or resolution failure fails the step instead. Runs are online on purpose: with --offline,
 # dependency verification cannot re-check a library's signature (run 50279282856).
@@ -56,9 +59,13 @@ must_fail() { # <log name> <named error> <line pattern> <mode> <tasks...>
     cat "$out/$name.log"
     fail "gate trap '$name' must fail with $code, but Gradle passed"
   fi
-  # Any line naming another cause fails the trap; a line with the expected code itself is allowed.
+  # Any line naming another cause fails the trap. Only the coverage trap may show its own code's lines.
   local others
-  others=$(grep -E "$not_the_gate" "$out/$name.log" | grep -v "$code" || true)
+  if [ "$code" = OBHIJATRA_GATE_COVERAGE ]; then
+    others=$(grep -E "$not_the_gate" "$out/$name.log" | grep -v "$code" || true)
+  else
+    others=$(grep -E "$not_the_gate" "$out/$name.log" || true)
+  fi
   if [ -n "$others" ]; then
     cat "$out/$name.log"
     fail "gate trap '$name' failed for another reason (download, resolution or coverage), not $code"
@@ -116,6 +123,12 @@ must_pass pin-allowed pin :app:engineBoundaryGate :app:bouncyCastleGate
 echo "Trap caught: pin-allowed: a runtime-only dependency on the engine passed the boundary and Bouncy Castle gates."
 keep_reports pin
 
+# --- swap: JavaRosa cannot be swapped for another library either.
+must_fail swap OBHIJATRA_JAVAROSA_PIN \
+  'gatetrapRuntimeClasspath asks for org\.getodk:javarosa but gets joda-time:joda-time:2\.10\.13 instead' \
+  swap :app:javaRosaPin
+keep_reports swap
+
 # --- bouncyCastle: an older Bouncy Castle name becomes bcprov-jdk18on at the same version.
 must_pass bouncy-castle bouncyCastle :app:bouncyCastleGate :app:dependencies --configuration gatetrapRuntimeClasspath
 if ! grep -q 'org.bouncycastle:bcprov-jdk15to18:1.87 -> org.bouncycastle:bcprov-jdk18on:1.87' \
@@ -123,7 +136,14 @@ if ! grep -q 'org.bouncycastle:bcprov-jdk15to18:1.87 -> org.bouncycastle:bcprov-
   cat "$out/bouncy-castle.log"
   fail "bcprov-jdk15to18 was not moved to bcprov-jdk18on"
 fi
-echo "Trap caught: bouncyCastle: bcprov-jdk15to18:1.87 became bcprov-jdk18on:1.87, and the gate passed."
+must_pass bouncy-castle-desugaring bouncyCastle :app:dependencies --configuration coreLibraryDesugaring
+if ! grep -q 'org.bouncycastle:bcprov-jdk15to18:1.87 -> org.bouncycastle:bcprov-jdk18on:1.87' \
+  "$out/bouncy-castle-desugaring.log"; then
+  cat "$out/bouncy-castle-desugaring.log"
+  fail "bcprov-jdk15to18 was not moved to bcprov-jdk18on in coreLibraryDesugaring, where AGP reads it"
+fi
+echo "Trap caught: bouncyCastle: bcprov-jdk15to18:1.87 became bcprov-jdk18on:1.87 (also in coreLibraryDesugaring)," \
+  "and the gate passed."
 keep_reports bouncy-castle
 
 # --- desugar: the desugaring library reaches the licence gate, which refuses JUnit (EPL-1.0).
@@ -163,10 +183,20 @@ EOF
 echo "Trap caught: desugar: a library in coreLibraryDesugaring reached the licence gate, which refused it."
 keep_reports desugar
 
-# --- included-build: a build added with --include-build has no gates, so every gate stops on coverage.
+# --- included-build: a build added with --include-build has no gates, so every gate stops on coverage. It stands
+# in for org.jspecify:jspecify, which the app ships, so Gradle also swaps it into the app's classpaths.
 included="$out/made-up-included"
 mkdir -p "$included"
-echo "rootProject.name = 'made-up-included'" > "$included/settings.gradle"
-must_fail included-build OBHIJATRA_GATE_COVERAGE "the included build 'made-up-included'" \
+echo "rootProject.name = 'jspecify'" > "$included/settings.gradle"
+cat > "$included/build.gradle" <<'EOF'
+plugins { id 'java-library' }
+group = 'org.jspecify'
+java { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }
+EOF
+must_fail included-build OBHIJATRA_GATE_COVERAGE 'debugRuntimeClasspath has project [^ ]+ from the build [^ ]+, which' \
   plain --include-build "$included" :app:engineBoundaryGate
+if ! grep -q "the included build '" "$out/included-build.log"; then
+  cat "$out/included-build.log"
+  fail "the included build itself was not reported"
+fi
 keep_reports included-build

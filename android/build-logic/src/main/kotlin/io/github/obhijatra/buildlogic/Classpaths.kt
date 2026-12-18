@@ -29,6 +29,13 @@ object Classpaths {
     fun isRuntime(name: String): Boolean =
         name == "runtimeClasspath" || name.endsWith("RuntimeClasspath") || name == DESUGARING
 
+    /**
+     * Build-time code whose output ships: annotation processors, KSP, kapt and Kotlin compiler plugins. The gates
+     * do not read these classpaths' libraries, but a `files()` jar on them is refused.
+     */
+    fun runsCode(name: String): Boolean = name.contains("AnnotationProcessor", ignoreCase = true) ||
+        name.startsWith("kapt") || name.startsWith("ksp") || name.startsWith("kotlinCompilerPluginClasspath")
+
     /** Every classpath the gates read: compile, runtime and the desugaring library. */
     fun isInspected(name: String): Boolean = isCompile(name) || isRuntime(name)
 
@@ -94,20 +101,27 @@ object Coverage {
         if (project == project.rootProject && project.findProject(EngineBoundary.ENGINE_PROJECT) == null) {
             problems += "the engine project ${EngineBoundary.ENGINE_PROJECT} is missing, so the pin cannot be checked"
         }
-        val included = project.gradle.includedBuilds.map { it.name to it.projectDir }
-        problems += includedBuildProblems(included, File(project.rootDir, "build-logic"))
+        problems += includedBuildProblems(project.gradle.includedBuilds.map { it.name to it.projectDir })
         return problems
     }
 
     /**
-     * Every included build except build-logic (where the gates themselves live) is a gap: its projects have no
-     * gates, and a library built there reaches this build as a project, not as a library the gates can read.
+     * Every library build included by the settings file or --include-build is a gap: its projects have no gates,
+     * and a library built there reaches this build as a project, not as a library the gates can read. (build-logic
+     * is a plugin build, which Gradle does not list here; any build that supplies a library to a classpath, however
+     * it was included, is also caught there, as a Foreign fact.)
      */
-    fun includedBuildProblems(builds: List<Pair<String, File>>, buildLogic: File): List<String> = builds
-        .filter { (_, folder) -> folder.canonicalFile != buildLogic.canonicalFile }
-        .map { (name, folder) -> "the included build '$name' ($folder) has no gates; wire them in before including it" }
+    fun includedBuildProblems(builds: List<Pair<String, File>>): List<String> = builds.map { (name, folder) ->
+        "the included build '$name' ($folder) has no gates; wire them in before including it"
+    }
 
-    /** All coverage problems: the wiring problems, then every required classpath that was not inspected. */
+    /**
+     * All coverage problems: the wiring problems, every required classpath that was not inspected, and every
+     * project from another build found in a classpath.
+     */
     fun gaps(required: List<String>, wiring: List<String>, facts: Facts): List<String> =
-        wiring + required.filter { it !in facts.inspected }.map { "$it was not inspected" }
+        wiring + required.filter { it !in facts.inspected }.map { "$it was not inspected" } +
+            facts.foreign.distinct().map {
+                "${it.configuration} has ${it.component} from the build ${it.build}, which has no gates"
+            }
 }

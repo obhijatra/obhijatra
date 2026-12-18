@@ -70,7 +70,7 @@ class GatesPlugin : Plugin<Project> {
             description = "Runs every Obhijatra supply-chain gate in this project."
             dependsOn(gates)
         }
-        project.tasks.named { it in HOOKS }.configureEach { dependsOn(gates) }
+        project.tasks.named { it in HOOKS || it.startsWith("compile") }.configureEach { dependsOn(gates) }
 
         project.pluginManager.withPlugin("com.android.application") {
             val components = project.tasks.register("runtimeComponents", RuntimeComponentsTask::class.java) {
@@ -96,7 +96,7 @@ class GatesPlugin : Plugin<Project> {
     companion object {
         const val ALL_GATES = "obhijatraGates"
 
-        /** Tasks that wait for the gates: Android's preBuild (every variant), JVM classes, and check. */
+        /** Tasks that wait for the gates, besides every compile task: Android's preBuild, JVM classes, and check. */
         val HOOKS = setOf("preBuild", "classes", "testClasses", "check")
     }
 }

@@ -80,9 +80,13 @@ class SupplyChainGatesTest {
                 Edge("compileClasspath", "g", "n", false, "1.0", "1.0", "", listOf("[2.0,3.0)", "0.1"), "1.0"),
                 Edge("compileClasspath", "g", "m", true, "", "", "", emptyList(), "")
             ),
-            declared = listOf(Declared("implementation", "org.getodk", "engine-fixture", "constraint")),
+            declared = listOf(
+                Declared("implementation", "org.getodk", "engine-fixture", "constraint"),
+                Declared("implementation", "*", "engine-fixture", Facts.EXCLUDE)
+            ),
             fileDependencies = listOf("implementation"),
-            swaps = listOf(Swap("runtimeClasspath", "org.getodk", "engine-fixture", "fixture:fork:1.0"))
+            swaps = listOf(Swap("runtimeClasspath", "org.getodk", "engine-fixture", "fixture:fork:1.0")),
+            foreign = listOf(Foreign("debugRuntimeClasspath", "project :made-up", ":made-up"))
         )
         assertEquals(facts, Facts.parse(facts.toLines()))
     }
@@ -131,6 +135,24 @@ class SupplyChainGatesTest {
         val bouncyCastle = facts.components.filter { it.group == BC && it.configuration == "runtimeClasspath" }
         assertEquals(listOf("$BC:bcprov-jdk18on:1.87"), bouncyCastle.map { it.coordinate })
         assertEquals(emptyList<String>(), BouncyCastle.problems(facts))
+    }
+
+    @Test
+    fun trapOldBouncyCastleInTheDesugaringConfigurationIsMovedWhereAgpReadsIt() {
+        root.pluginManager.apply(GatesPlugin::class.java)
+        consumer.configurations.register(Classpaths.DESUGARING) // registered by AGP's plugin, after the gates
+        consumer.dependencies.add(Classpaths.DESUGARING, "$BC:bcprov-jdk15to18:1.87")
+        val desugaring = facts(consumer).components.filter { it.configuration == Classpaths.DESUGARING }
+        assertEquals(listOf("$BC:bcprov-jdk18on:1.87"), desugaring.map { it.coordinate })
+    }
+
+    @Test
+    fun trapResolutionRuleOnTheDesugaringConfigurationIsSeen() {
+        root.pluginManager.apply(GatesPlugin::class.java)
+        val desugaring = consumer.configurations.register(Classpaths.DESUGARING).get()
+        desugaring.resolutionStrategy.eachDependency { if ("org.getodk" == requested.group) useVersion("2.0") }
+        consumer.dependencies.add(Classpaths.DESUGARING, "org.getodk:engine-fixture:1.0")
+        assertHas(pin(consumer), "coreLibraryDesugaring org.getodk:engine-fixture:2.0 was chosen by a resolution rule")
     }
 
     @Test
@@ -231,6 +253,34 @@ class SupplyChainGatesTest {
         consumer.configurations.getByName("runtimeOnly").extendsFrom(extra)
         consumer.dependencies.add("extraJars", consumer.fileTree("libs"))
         assertHas(EngineBoundary.fileProblems(":consumer", facts(consumer)), ":consumer extraJars has a files()")
+    }
+
+    @Test
+    fun trapFileDependencyOnAConsumableVariantIsCaught() {
+        // Another project that depends on :consumer would get this jar without it being on :consumer's classpaths.
+        val opaque = consumer.configurations.dependencyScope("opaque").get()
+        consumer.configurations.getByName("runtimeElements").extendsFrom(opaque)
+        consumer.dependencies.add("opaque", consumer.files("libs/opaque.jar"))
+        assertHas(EngineBoundary.fileProblems(":consumer", facts(consumer)), ":consumer opaque has a files()")
+    }
+
+    @Test
+    fun trapFileDependencyOnAnAnnotationProcessorIsCaught() {
+        consumer.dependencies.add("annotationProcessor", consumer.files("libs/processor.jar"))
+        assertHas(
+            EngineBoundary.fileProblems(":consumer", facts(consumer)),
+            ":consumer annotationProcessor has a files()"
+        )
+    }
+
+    @Test
+    fun trapExcludingOdkLibrariesIsCaught() {
+        consumer.configurations.getByName("implementation").exclude(mapOf("group" to "org.getodk"))
+        val dependency = consumer.dependencies.add("runtimeOnly", engineProject()) as ModuleDependency
+        dependency.exclude(mapOf("module" to "engine-fixture"))
+        val problems = boundary()
+        assertHas(problems, ":consumer implementation declares an exclude rule on org.getodk:*")
+        assertHas(problems, ":consumer runtimeOnly declares an exclude rule on *:engine-fixture")
     }
 
     @Test
@@ -370,7 +420,7 @@ class SupplyChainGatesTest {
                 assertTrue("${project.path} $it", project.tasks.findByName(it) != null)
             }
         }
-        for (hook in listOf("preBuild", "classes", "check")) {
+        for (hook in listOf("preBuild", "compileJava", "compileTestJava", "classes", "check")) {
             val before = consumer.tasks.getByName(hook).taskDependencies.getDependencies(null).map { it.name }
             assertTrue("$hook: $before", before.containsAll(Gates.REPORTS.keys))
         }
@@ -466,13 +516,20 @@ class SupplyChainGatesTest {
     }
 
     @Test
-    fun trapIncludedBuildOtherThanBuildLogicIsACoverageGap() {
-        val buildLogic = File(root.rootDir, "build-logic")
-        val vendored = File(root.rootDir, "vendor/made-up")
-        val builds = listOf("build-logic" to buildLogic, "made-up" to vendored)
-        val problems = Coverage.includedBuildProblems(builds, buildLogic)
+    fun trapIncludedBuildIsACoverageGap() {
+        // ProjectBuilder cannot include a build; tools/ci/gate_traps.sh's included-build trap covers the wiring.
+        val problems = Coverage.includedBuildProblems(listOf("made-up" to File(root.rootDir, "vendor/made-up")))
         assertEquals(1, problems.size)
         assertHas(problems, "the included build 'made-up'")
+    }
+
+    @Test
+    fun trapProjectFromAnotherBuildInAClasspathIsACoverageGap() {
+        val facts = Facts(foreign = listOf(Foreign("debugRuntimeClasspath", "project :made-up", ":made-up")))
+        val gaps = Coverage.gaps(emptyList(), emptyList(), facts)
+        val failure = Gates.failure("googleFreeGate", ":app", gaps, emptyList())
+        val expected = "debugRuntimeClasspath has project :made-up from the build :made-up, which has no gates"
+        assertTrue(failure, failure!!.startsWith(Coverage.CODE) && failure.contains(expected))
     }
 
     @Test

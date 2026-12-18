@@ -7,7 +7,7 @@ plugins {
 // -Pobhijatra.trap.variant (tools/ci/gate_traps.sh); it adds a made-up build type, `gatetrap`, that normal
 // builds never have, so CI can prove the gates cover a build type they have never seen, and catch what each
 // mode adds. A trap can only add to a build; nothing here switches a gate off.
-val gateTrapModes = listOf("plain", "boundary", "pin", "bouncyCastle", "desugar")
+val gateTrapModes = listOf("plain", "boundary", "pin", "swap", "bouncyCastle", "desugar")
 val gateTrap: String? = providers.gradleProperty("obhijatra.trap.variant").orNull
 if (gateTrap != null && gateTrap !in gateTrapModes) {
     throw GradleException(
@@ -89,8 +89,15 @@ dependencies {
         // The normal way in (runtime only); the rule below then changes the version that would ship.
         "pin" -> "gatetrapImplementation"(project(":engine:javarosa"))
 
-        // An older Bouncy Castle name, which must be moved to bcprov-jdk18on at the same version.
-        "bouncyCastle" -> "gatetrapImplementation"("org.bouncycastle:bcprov-jdk15to18:1.87")
+        // The normal way in; the rule below then swaps JavaRosa for another library (one already verified here).
+        "swap" -> "gatetrapImplementation"(project(":engine:javarosa"))
+
+        // An older Bouncy Castle name, which must be moved to bcprov-jdk18on at the same version, also in the
+        // desugaring configuration, which AGP turns into code inside the app.
+        "bouncyCastle" -> {
+            "gatetrapImplementation"("org.bouncycastle:bcprov-jdk15to18:1.87")
+            "coreLibraryDesugaring"("org.bouncycastle:bcprov-jdk15to18:1.87")
+        }
 
         // Any library in the desugaring configuration must reach the licence gate's input.
         "desugar" -> "coreLibraryDesugaring"(libs.junit)
@@ -101,6 +108,14 @@ if (gateTrap == "pin") {
     configurations.matching { it.name == "gatetrapRuntimeClasspath" }.configureEach {
         resolutionStrategy.eachDependency {
             if ("org.getodk" == requested.group) useVersion(libs.versions.javarosaCollect.get())
+        }
+    }
+}
+
+if (gateTrap == "swap") {
+    configurations.matching { it.name == "gatetrapRuntimeClasspath" }.configureEach {
+        resolutionStrategy.eachDependency {
+            if ("org.getodk" == requested.group) useTarget("joda-time:joda-time:2.10.13")
         }
     }
 }
