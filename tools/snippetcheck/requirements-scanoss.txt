@@ -886,9 +886,9 @@ protoc-gen-openapiv2==0.0.1 \
     --hash=sha256:18090c8be3877c438e7da0f7eb7cace45a9a210306bca4707708dbad367857be \
     --hash=sha256:6f79188d842c13177c9c0558845442c340b43011bf67dfef1dfc3bc067506409
     # via scanoss
-publicsuffixlist==1.1.2.20261208 \
-    --hash=sha256:304390cceca6bdcc0ce50540703deadf1f6e3b309d7bff4102500b88f23be860 \
-    --hash=sha256:d0a3b58fd304c32ab05d2741ffa2b282f278c646fe04ca77ab72435db499a3a8
+publicsuffixlist==1.1.2.20261209 \
+    --hash=sha256:36ce3ea5ff84db1c604aaa8c0d749d464fc93bb629904f80e280725fb7c91b7c \
+    --hash=sha256:77139508ebf8f30289850ef1113f454b6ea37c770c2dd39eaab0b0a978394fe9
     # via pypac
 py-serializable==2.2.0 \
     --hash=sha256:2cce775abc5aac12115f9ff572a145c7276d04a770090334bd4e51ed9c782415 \
