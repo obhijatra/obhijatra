@@ -91,6 +91,60 @@ jobs:
           tools/testlab/content_check_traps.sh
           android/app/build/outputs/apk/debug/app-debug.apk
           android/app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Engine tests and Lint (JavaRosa 7.0.1, the default)
+        working-directory: android
+        run: ./gradlew :engine:javarosa:test :engine:api:lint :engine:javarosa:lint
+      - name: Engine tests on JavaRosa 7.0.0 (the version ODK Collect ships)
+        working-directory: android
+        run: ./gradlew -Pobhijatra.javarosa=7.0.0 :engine:javarosa:test
+      - name: Engine seeded traps (unknown JavaRosa versions, a Java 21-only call)
+        working-directory: android
+        run: |
+          set -uo pipefail
+          # A trap passes only if Gradle fails for the expected reason; a network or download failure
+          # is not the expected reason, so it fails the step.
+          network='Could not resolve|Could not GET|Could not HEAD|No cached version|UnknownHostException|timed out|Connection refused'
+          for asked in 9.9.9 7.0; do
+            log="$RUNNER_TEMP/trap-javarosa-$asked.log"
+            if ./gradlew --offline "-Pobhijatra.javarosa=$asked" help > "$log" 2>&1; then
+              echo "::error::-Pobhijatra.javarosa=$asked was accepted; it must be refused"
+              exit 1
+            fi
+            if grep -Eq "$network" "$log"; then
+              cat "$log"
+              echo "::error::the JavaRosa version trap failed on a network or download error, not the named refusal"
+              exit 1
+            fi
+            if ! grep -q 'OBHIJATRA_JAVAROSA_VERSION_REFUSED' "$log"; then
+              cat "$log"
+              echo "::error::-Pobhijatra.javarosa=$asked failed without the named refusal"
+              exit 1
+            fi
+            echo "Trap caught: -Pobhijatra.javarosa=$asked was refused by name."
+          done
+          for module in api javarosa; do
+            log="$RUNNER_TEMP/trap-jdk21-$module.log"
+            if ./gradlew --offline "-Pobhijatra.trap.jdk21=engine-$module" ":engine:$module:compileKotlin" > "$log" 2>&1; then
+              echo "::error::a Java 21-only call compiled in :engine:$module; the module must compile against Java 17"
+              exit 1
+            fi
+            if ! grep -Eq "engine/$module/src/jdk21Trap/.*Unresolved reference.*clamp" "$log"; then
+              cat "$log"
+              echo "::error::the Java 21 trap in :engine:$module failed for another reason"
+              exit 1
+            fi
+            echo "Trap caught: Math.clamp (Java 21 only) did not compile in :engine:$module."
+          done
+      - name: Engine evidence in the job summary
+        if: always()
+        run: |
+          shopt -s nullglob
+          notes=(android/engine/javarosa/build/reports/obhijatra/engine-*.md)
+          if [ "${#notes[@]}" -eq 0 ]; then
+            echo "No engine evidence was written." >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "${notes[@]}" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Keep the test APK (7 days)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -106,6 +160,9 @@ jobs:
           path: |
             android/app/build/reports/
             android/build-logic/build/reports/
+            android/engine/api/build/reports/
+            android/engine/javarosa/build/reports/
+            android/engine/javarosa/build/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -130,6 +187,8 @@ jobs:
         run: '"$RUNNER_TEMP/venv/bin/python" -I tools/licencegate/traps.py'
       - name: Workflow rules (pinned actions, least privilege, no risky triggers, no secrets)
         run: '"$RUNNER_TEMP/venv/bin/python" -I tools/ci/check_workflows.py'
+      - name: Engine boundary (only android/engine/javarosa may use JavaRosa; ENGINE-TOUCHPOINTS.md is complete)
+        run: python3 -I tools/ci/check_engine_boundary.py
       - name: Licence text is the official PolyForm Noncommercial 1.0.0
         run: python3 -I tools/ci/check_licence_text.py LICENSE.md
 

@@ -1,0 +1,137 @@
+name: TEMPORARY - write Gradle verification metadata and lockfiles
+
+# TEMPORARY: DELETE THIS FILE BEFORE MERGING (Wave 1 step 1).
+# Nothing is built on the owner's laptop, so this job writes, on GitHub's machine:
+# - android/gradle/verification-metadata.xml: the checksum or signing key of every file Gradle downloads;
+# - android/gradle/verification-keyring.keys: the public keys of those signatures (readable text only:
+#   the metadata asks for the "armored" keyring format, so no binary .gpg copy is written);
+# - the lockfiles of the engine modules (one per JavaRosa version for android/engine/javarosa);
+# and keeps them as an artefact for 7 days. A person reads them, commits them, and deletes this
+# workflow in the same pull request. It runs with read-only permissions and uses no credentials.
+# Third-party actions are pinned by full commit ID; the version is in the comment on each line.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  write:
+    name: TEMPORARY write verification metadata and lockfiles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+          # Start from an empty cache, so every file is downloaded and recorded afresh.
+          cache-disabled: true
+      - name: Start from no lockfiles and an empty metadata file that asks for the readable keyring only
+        working-directory: android
+        run: |
+          rm -f gradle/verification-keyring.keys gradle/verification-keyring.gpg
+          rm -f engine/api/gradle.lockfile engine/javarosa/gradle.lockfile engine/javarosa/gradle-javarosa-7.0.0.lockfile
+          # keyring-format "armored": Gradle exports only the readable verification-keyring.keys, never
+          # the binary .gpg (which would take precedence over the readable file if both existed).
+          cat > gradle/verification-metadata.xml <<'XML'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <verification-metadata xmlns="https://schema.gradle.org/dependency-verification"
+                                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                                 xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.4.xsd">
+             <configuration>
+                <verify-metadata>true</verify-metadata>
+                <verify-signatures>true</verify-signatures>
+                <keyring-format>armored</keyring-format>
+             </configuration>
+          </verification-metadata>
+          XML
+      - name: Record every download of the PR checks (JavaRosa 7.0.1)
+        working-directory: android
+        run: >-
+          ./gradlew --write-verification-metadata pgp,sha256 --export-keys
+          :app:googleFreeGate :app:runtimeComponents :app:testDebugUnitTest :app:lintDebug
+          :app:assembleDebug :app:assembleRelease
+          :engine:javarosa:test :engine:api:lint :engine:javarosa:lint
+          :engine:api:dependencies :engine:javarosa:dependencies
+      - name: Record the downloads of JavaRosa 7.0.0
+        working-directory: android
+        run: >-
+          ./gradlew --write-verification-metadata pgp,sha256 --export-keys
+          -Pobhijatra.javarosa=7.0.0 :engine:javarosa:test :engine:javarosa:dependencies
+      # dependency-graph.yml (main only) needs nothing here: gradle/actions/dependency-submission always
+      # runs Gradle with -Dorg.gradle.dependency.verification=off.
+      - name: Write the lockfiles (with verification now on, so this also tests the metadata)
+        working-directory: android
+        run: |
+          ./gradlew --write-locks :engine:api:dependencies :engine:javarosa:dependencies
+          ./gradlew --write-locks -Pobhijatra.javarosa=7.0.0 :engine:javarosa:dependencies
+      - name: Check what was written and list it in the job summary
+        working-directory: android
+        run: |
+          set -euo pipefail
+          meta=gradle/verification-metadata.xml
+          keys=gradle/verification-keyring.keys
+          test -s "$meta"
+          test -s "$keys"
+          ls -l gradle/verification-keyring.*
+          if [ -e gradle/verification-keyring.gpg ]; then
+            echo "::error::a binary keyring (.gpg) was written; only the readable .keys file may be committed"
+            exit 1
+          fi
+          grep -q '<keyring-format>armored</keyring-format>' "$meta" || { echo "::error::keyring-format was lost"; exit 1; }
+          if grep -q 'PRIVATE KEY' "$keys"; then
+            echo "::error::$keys holds a private key block; it must hold public keys only"
+            exit 1
+          fi
+          grep -q 'org.getodk' "$meta" || { echo "::error::JavaRosa is missing from $meta"; exit 1; }
+          grep -q '^org.getodk:javarosa:7.0.1=' engine/javarosa/gradle.lockfile
+          grep -q '^org.getodk:javarosa:7.0.0=' engine/javarosa/gradle-javarosa-7.0.0.lockfile
+          if grep -q 'javarosa' engine/api/gradle.lockfile; then
+            echo "::error::the facade's lockfile names JavaRosa"
+            exit 1
+          fi
+          python3 -I - "$meta" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          ns = {"v": "https://schema.gradle.org/dependency-verification"}
+          root = ET.parse(sys.argv[1]).getroot()
+          keys = root.findall(".//v:trusted-keys/v:trusted-key", ns)
+          components = root.findall(".//v:components/v:component", ns)
+          checksum_only = sorted(
+              "{}:{}:{}".format(c.get("group"), c.get("name"), c.get("version"))
+              for c in components
+              if c.findall(".//v:sha256", ns) and not c.findall(".//v:pgp", ns)
+          )
+          print("### Gradle verification metadata (TEMPORARY job)")
+          print(f"- Trusted signing keys: {len(keys)}")
+          for key in keys:
+              groups = {key.get("group")} | {item.get("group") for item in key.findall("v:trusting", ns)}
+              print(f"  - {key.get('id')}: {', '.join(sorted(group for group in groups if group))}")
+          print(f"- Components listed by checksum or per-file key: {len(components)}")
+          print(f"- Checked by SHA-256 only (no usable signature): {len(checksum_only)}")
+          for item in checksum_only:
+              print(f"  - {item}")
+          PY
+          for lock in engine/api/gradle.lockfile engine/javarosa/gradle.lockfile engine/javarosa/gradle-javarosa-7.0.0.lockfile; do
+            { echo "### $lock"; echo '```'; cat "$lock"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Keep the written files (7 days)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gradle-verification-and-locks
+          path: |
+            android/gradle/verification-metadata.xml
+            android/gradle/verification-keyring.keys
+            android/engine/api/gradle.lockfile
+            android/engine/javarosa/gradle.lockfile
+            android/engine/javarosa/gradle-javarosa-7.0.0.lockfile
+          retention-days: 7
+          if-no-files-found: error

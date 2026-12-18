@@ -37,3 +37,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "obhijatra"
 include(":app")
+// The form engine (Wave 1 step 1): engine/api is the facade the app talks to; engine/javarosa is
+// the only module that uses JavaRosa. Plain Kotlin modules, so their tests run without Android.
+include(":engine:api", ":engine:javarosa")

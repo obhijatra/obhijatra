@@ -56,3 +56,8 @@
 /THIRD-PARTY-NOTICES*               @GRU953
 /LICENSE.md                         @GRU953
 /licensing/snippet-matcher.yaml     @GRU953
+# Added 18 December 2026 (Wave 1 step 1): the JavaRosa touchpoint list, the conformance suite and
+# every Gradle lockfile (gradle.lockfile and per-version ones such as gradle-javarosa-7.0.0.lockfile)
+/ENGINE-TOUCHPOINTS.md               @GRU953
+/conformance/                       @GRU953
+*.lockfile                          @GRU953

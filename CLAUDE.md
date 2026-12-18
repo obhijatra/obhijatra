@@ -22,7 +22,7 @@ Obhijatra (অভিযাত্রা) is an offline-first survey and data-coll
 5. Never puts Google or Firebase code in the app: no Google Play services, Firebase, ML Kit, Crashlytics, analytics or `com.google.android.material`. Firebase is used **only from CI for testing**, with made-up data.
 6. Never copies GPL, AGPL or LGPL code, or code with no licence. Never opens KoboToolbox's AGPL repositories or SurveyCTO's documentation to copy from them.
 7. Never puts the owner's legal name or personal email in public files. The copyright holder in public files is "Aninda Studio (GRU953)".
-8. Never uses real personal data or a real organisation's forms, data or names; tests use invented data only.
+8. Never uses real personal data or a real organisation's forms, data or names; tests use invented data only. The one exception (owner's decision, 18 December 2026): the engine tests download two public forms from JavaRosa's own test files at commit `297297fe3c23` (`whova_form.xml`, the WHO verbal-autopsy form, and `child_vaccination_VOL_tool_v12.xml`), refuse any copy whose size or fingerprint differs, and never commit them.
 9. On the test phone (Galaxy A03s over USB), never opens or changes accounts, settings or personal data; only Obhijatra's own test apps are installed or removed.
 
 ## Gates that must stay on
