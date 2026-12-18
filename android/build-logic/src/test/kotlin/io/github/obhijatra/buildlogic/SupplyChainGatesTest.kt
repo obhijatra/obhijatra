@@ -517,9 +517,11 @@ class SupplyChainGatesTest {
     }
 
     @Test
-    fun trapIncludedBuildIsACoverageGap() {
+    fun trapIncludedBuildOtherThanBuildLogicIsACoverageGap() {
         // ProjectBuilder cannot include a build; tools/ci/gate_traps.sh's included-build trap covers the wiring.
-        val problems = Coverage.includedBuildProblems(listOf("made-up" to File(root.rootDir, "vendor/made-up")))
+        val buildLogic = File(root.rootDir, "build-logic")
+        val builds = listOf("build-logic" to buildLogic, "made-up" to File(root.rootDir, "vendor/made-up"))
+        val problems = Coverage.includedBuildProblems(builds, buildLogic)
         assertEquals(1, problems.size)
         assertHas(problems, "the included build 'made-up'")
     }

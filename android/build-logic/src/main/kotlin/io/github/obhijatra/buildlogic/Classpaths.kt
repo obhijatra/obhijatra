@@ -101,19 +101,20 @@ object Coverage {
         if (project == project.rootProject && project.findProject(EngineBoundary.ENGINE_PROJECT) == null) {
             problems += "the engine project ${EngineBoundary.ENGINE_PROJECT} is missing, so the pin cannot be checked"
         }
-        problems += includedBuildProblems(project.gradle.includedBuilds.map { it.name to it.projectDir })
+        val included = project.gradle.includedBuilds.map { it.name to it.projectDir }
+        problems += includedBuildProblems(included, File(project.rootDir, "build-logic"))
         return problems
     }
 
     /**
-     * Every library build included by the settings file or --include-build is a gap: its projects have no gates,
-     * and a library built there reaches this build as a project, not as a library the gates can read. (build-logic
-     * is a plugin build, which Gradle does not list here; any build that supplies a library to a classpath, however
-     * it was included, is also caught there, as a Foreign fact.)
+     * Every included build except build-logic (the gates' own plugin build, which Gradle lists too) is a gap: its
+     * projects have no gates, and a library built there reaches this build as a project, not as a library the gates
+     * can read. Any build that supplies a library to a classpath, build-logic included, is also caught there, as a
+     * Foreign fact (see gaps).
      */
-    fun includedBuildProblems(builds: List<Pair<String, File>>): List<String> = builds.map { (name, folder) ->
-        "the included build '$name' ($folder) has no gates; wire them in before including it"
-    }
+    fun includedBuildProblems(builds: List<Pair<String, File>>, buildLogic: File): List<String> = builds
+        .filter { (_, folder) -> folder.canonicalFile != buildLogic.canonicalFile }
+        .map { (name, folder) -> "the included build '$name' ($folder) has no gates; wire them in before including it" }
 
     /**
      * All coverage problems: the wiring problems, every required classpath that was not inspected, and every
