@@ -100,7 +100,7 @@ class SmokeFormWalkTest {
     fun childVaccinationWalksToTheEnd() = runBlocking<Unit> {
         val form = SmokeForm.CHILD_VACCINATION
         JavaRosaFormEngine().open(SmokeForms.load(form)).use { session ->
-            assertSame(NoDeviceProperties, PropertyManager.__())
+            assertSame(NoDeviceProperties, PropertyManager.`__`())
             val walk = walk(session, consentPath = null)
             val back = session.previous()
             assertNotEquals(Position.EndOfForm, back)

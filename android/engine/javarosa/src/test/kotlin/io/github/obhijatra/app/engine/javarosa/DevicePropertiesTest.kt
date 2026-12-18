@@ -21,7 +21,7 @@ class DevicePropertiesTest {
     @Test
     fun formAskingForDeviceDetailsOpensWithThemEmpty() = runBlocking<Unit> {
         JavaRosaFormEngine().open(TestForms.deviceDetails.toByteArray()).use { session ->
-            assertSame(NoDeviceProperties, PropertyManager.__())
+            assertSame(NoDeviceProperties, PropertyManager.`__`())
             assertEquals(Position.BeginningOfForm, session.current())
             val name = QuestionState("/data/name", QuestionKind.INPUT, false, false, emptyList())
             assertEquals(Position.Question(name), session.next())

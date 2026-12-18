@@ -21,8 +21,5 @@ enum class RefusalReason {
 }
 
 /** A form was refused; [reason] says why, and the cause keeps the engine's own error, if any. */
-class FormRefusedException(
-    val reason: RefusalReason,
-    detail: String,
-    cause: Throwable? = null
-) : Exception("Refused (${reason.name}): $detail", cause)
+class FormRefusedException(val reason: RefusalReason, detail: String, cause: Throwable? = null) :
+    Exception("Refused (${reason.name}): $detail", cause)
