@@ -9,9 +9,9 @@ Every JavaRosa class that Obhijatra's code uses. JavaRosa is ODK's form engine; 
 - the module's own Kotlin and Java code (in `src`, except the tests in `src/test`) uses a JavaRosa class missing from the checked table below, or the table lists a class no longer used;
 - a copy of either public test form that the engine tests download is in the repository (CLAUDE.md rule 8).
 
-It reads text, so it cannot see a name put together while the app runs, or build logic in another file (the root build file, settings or a build-logic plug-in) that changes this module. Its known gaps are listed at the top of the script. The complete check, on what every other module and build variant actually resolves, comes with Wave 1 step 2, before any module depends on `:engine:javarosa`.
+It reads text, so it cannot see a name put together while the app runs, or build logic in another file (the root build file, settings or a build-logic plug-in) that changes this module. Its known gaps are listed at the top of the script. The complete check, on what every other project and build variant actually resolves, is the build's `engineBoundaryGate` (`android/build-logic`, Wave 1 step 2); this text check stays as the early warning.
 
-**Rule for `android/engine/javarosa`:** name every JavaRosa type explicitly (no inferred JavaRosa types), so that the imports are the full list. This step checks classes only; methods and a check on compiled code come with S-18-2 (Wave 1 step 6), and the check that JavaRosa is pinned with `strictly` comes with Wave 1 step 2.
+**Rule for `android/engine/javarosa`:** name every JavaRosa type explicitly (no inferred JavaRosa types), so that the imports are the full list. This step checks classes only; methods and a check on compiled code come with S-18-2 (Wave 1 step 6), and the build's `javaRosaPin` gate (Wave 1 step 2) checks that JavaRosa is pinned with `strictly` and ships at exactly that version.
 
 Read against JavaRosa 7.0.1 (tag `v7.0.1`, commit `297297fe3c23`) on 18 December 2026. JavaRosa 7.0.0 (ODK Collect's pin, also tested in CI) differs from 7.0.1 only in its build file, its Gradle wrapper and one test (GitHub's comparison of `v7.0.0...v7.0.1`, read 18 December 2026), so the same classes apply.
 

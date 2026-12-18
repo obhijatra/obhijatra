@@ -27,7 +27,12 @@ Obhijatra (অভিযাত্রা) is an offline-first survey and data-coll
 
 ## Gates that must stay on
 
-- **Google-free gate** (`android/build-logic`): the build fails if the app's runtime classpath contains `com.google.android.gms`, `com.google.firebase`, `com.google.mlkit` or `com.google.android.material`, or if the `google-services`, Crashlytics or `oss-licenses` Gradle plugins are applied.
+- **Google-free gate** (`android/build-logic`): the build fails if any compile, runtime, test or desugaring classpath of any project and build variant contains `com.google.android.gms`, `com.google.firebase`, `com.google.mlkit` or `com.google.android.material`, or if the `google-services`, Crashlytics or `oss-licenses` Gradle plugins are applied.
+- **Supply-chain gates** (`android/build-logic`, Wave 1 step 2), on what Gradle actually resolved for every project and build variant, found by name; each fails with a named error and also fails if it cannot see a classpath it must see (`OBHIJATRA_GATE_COVERAGE`):
+  - engine boundary (`OBHIJATRA_ENGINE_BOUNDARY`): only `:engine:javarosa` compiles against or asks for JavaRosa (ODK's Maven groups); no `files()` or `fileTree()` dependencies anywhere (`OBHIJATRA_FILE_DEPENDENCY`);
+  - JavaRosa pin (`OBHIJATRA_JAVAROSA_PIN`): pinned with `strictly()`, and resolved to exactly that version everywhere, never by `force` or a resolution rule;
+  - one Bouncy Castle (`OBHIJATRA_BOUNCY_CASTLE`): older names are moved to the `jdk18on` family, and any other Bouncy Castle artefact is refused;
+  - seeded traps on a made-up build type (`tools/ci/gate_traps.sh`) must keep failing for their named reasons.
 - **Licence gate** (`tools/licencegate`, rules in `licensing/policy.yaml` and `licensing/exceptions.yaml`): allows MIT, BSD, Apache-2.0, ISC and the other listed permissive licences; MPL needs the owner's approval; GPL, AGPL, LGPL, SSPL, BUSL, FSL, noncommercial and unlicensed code are refused. Its seeded traps must keep failing.
 - **APK checks** (`tools/apkcheck`): 16 KB page alignment of every native library, the size budget (25 MB or less per ABI), and no `android:largeHeap` in the manifest (ADR-18 D20), with a seeded trap on the real manifests.
 - **Workflow rules** (`tools/ci/check_workflows.py`): every third-party action pinned to a full commit ID; least-privilege `permissions`; no `pull_request_target`, `workflow_run` or `issue_comment` triggers; no `${{ }}` inside `run:` scripts; no secrets.

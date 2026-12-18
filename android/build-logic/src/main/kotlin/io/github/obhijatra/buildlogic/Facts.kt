@@ -1,0 +1,193 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+package io.github.obhijatra.buildlogic
+
+import org.gradle.api.GradleException
+import org.gradle.api.Project
+import org.gradle.api.artifacts.ExternalDependency
+import org.gradle.api.artifacts.FileCollectionDependency
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ModuleComponentSelector
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
+/** A library in a resolved classpath, and whether a `force` or a resolution rule chose its version. */
+data class Component(
+    val configuration: String,
+    val group: String,
+    val name: String,
+    val version: String,
+    val forced: Boolean,
+    val byRule: Boolean
+) {
+    val coordinate: String get() = "$group:$name:$version"
+}
+
+/** A library the project asks for directly: an edge from the root of a resolved classpath. */
+data class Edge(
+    val configuration: String,
+    val group: String,
+    val name: String,
+    val constraint: Boolean,
+    val strict: String,
+    val required: String,
+    val preferred: String,
+    val rejected: List<String>,
+    val selected: String
+)
+
+/** A dependency or constraint on one of ODK's libraries, written on one of the project's own configurations. */
+data class Declared(val configuration: String, val group: String, val name: String, val kind: String)
+
+/**
+ * Everything the supply-chain gates know about one project. Gradle tasks receive it as plain text lines
+ * (one fact per line, fields separated by tabs), so the inputs are simple to compare and to read in a report.
+ */
+data class Facts(
+    val inspected: List<String> = emptyList(),
+    val components: List<Component> = emptyList(),
+    val edges: List<Edge> = emptyList(),
+    val declared: List<Declared> = emptyList(),
+    val fileDependencies: List<String> = emptyList()
+) {
+    operator fun plus(other: Facts) = Facts(
+        inspected + other.inspected,
+        components + other.components,
+        edges + other.edges,
+        declared + other.declared,
+        fileDependencies + other.fileDependencies
+    )
+
+    fun toLines(): List<String> = inspected.map { line(INSPECTED, it) } +
+        components.map {
+            line(COMPONENT, it.configuration, it.group, it.name, it.version, "${it.forced}", "${it.byRule}")
+        } +
+        edges.map {
+            val fields = listOf(it.configuration, it.group, it.name, "${it.constraint}") +
+                listOf(it.strict, it.required, it.preferred, it.selected) + it.rejected
+            line(EDGE, *fields.toTypedArray())
+        } +
+        declared.map { line(DECLARED, it.configuration, it.group, it.name, it.kind) } +
+        fileDependencies.map { line(FILE, it) }
+
+    companion object {
+        private const val SEPARATOR = "\t"
+        private const val INSPECTED = "inspected"
+        private const val COMPONENT = "component"
+        private const val EDGE = "edge"
+        private const val DECLARED = "declared"
+        private const val FILE = "file"
+        const val CANNOT_RESOLVE = "OBHIJATRA_CANNOT_RESOLVE"
+
+        private fun line(vararg fields: String) = fields.joinToString(SEPARATOR)
+
+        fun parse(lines: List<String>): Facts {
+            val inspected = mutableListOf<String>()
+            val components = mutableListOf<Component>()
+            val edges = mutableListOf<Edge>()
+            val declared = mutableListOf<Declared>()
+            val files = mutableListOf<String>()
+            for (text in lines) {
+                val f = text.split(SEPARATOR)
+                when {
+                    f[0] == INSPECTED && f.size == 2 -> inspected += f[1]
+
+                    f[0] == COMPONENT && f.size == 7 ->
+                        components += Component(f[1], f[2], f[3], f[4], f[5].toBooleanStrict(), f[6].toBooleanStrict())
+
+                    f[0] == EDGE && f.size >= 9 ->
+                        edges += Edge(f[1], f[2], f[3], f[4].toBooleanStrict(), f[5], f[6], f[7], f.drop(9), f[8])
+
+                    f[0] == DECLARED && f.size == 5 -> declared += Declared(f[1], f[2], f[3], f[4])
+
+                    f[0] == FILE && f.size == 2 -> files += f[1]
+
+                    else -> throw GradleException("Obhijatra gates: unreadable fact line '$text'")
+                }
+            }
+            return Facts(inspected, components, edges, declared, files)
+        }
+
+        /**
+         * Resolves every classpath of [project] that the gates inspect (Classpaths.isInspected) and reads the
+         * dependencies written on every configuration. Called when a gate runs, after all build files are read.
+         */
+        fun collect(project: Project): List<String> {
+            val configurations = project.configurations.toList().sortedBy { it.name }
+            val graphs = configurations
+                .filter { it.isCanBeResolved && Classpaths.isInspected(it.name) }
+                .map { ofGraph(it.name, it.incoming.resolutionResult.root) }
+            val declared = configurations.flatMap { configuration ->
+                configuration.dependencies.filterIsInstance<ExternalDependency>()
+                    .map { Declared(configuration.name, it.group.orEmpty(), it.name, "dependency") } +
+                    configuration.dependencyConstraints.map {
+                        Declared(configuration.name, it.group.orEmpty(), it.name, "constraint")
+                    }
+            }.filter { EngineBoundary.isOdk(it.group) }
+            val files = configurations
+                .filter { configuration -> configuration.dependencies.any { it is FileCollectionDependency } }
+                .map { it.name }
+            val all = graphs.fold(Facts()) { left, right -> left + right }
+            return all.copy(declared = declared, fileDependencies = files).toLines()
+        }
+
+        /**
+         * The libraries and direct edges of one resolved classpath, walking the whole graph from its root.
+         * Version constraints add no library, so they are not walked. Anything that cannot be resolved stops
+         * the gates with CANNOT_RESOLVE, because a gate must never pass on a graph it cannot see.
+         */
+        fun ofGraph(configuration: String, root: ResolvedComponentResult): Facts {
+            val components = mutableListOf<Component>()
+            val seen = mutableSetOf(root.id)
+            val queue = ArrayDeque(listOf(root))
+            while (queue.isNotEmpty()) {
+                for (dependency in queue.removeFirst().dependencies) {
+                    if (dependency is UnresolvedDependencyResult) {
+                        throw GradleException(
+                            "$CANNOT_RESOLVE: $configuration cannot resolve ${dependency.attempted.displayName}: " +
+                                "${dependency.failure.message}"
+                        )
+                    }
+                    if (dependency.isConstraint || dependency !is ResolvedDependencyResult) continue
+                    val selected = dependency.selected
+                    if (!seen.add(selected.id)) continue
+                    queue.addLast(selected)
+                    val id = selected.id
+                    if (id is ModuleComponentIdentifier) {
+                        val reason = selected.selectionReason
+                        components += Component(
+                            configuration,
+                            id.group,
+                            id.module,
+                            id.version,
+                            reason.isForced,
+                            reason.isSelectedByRule
+                        )
+                    }
+                }
+            }
+            val edges = root.dependencies.mapNotNull { dependency ->
+                val requested = dependency.requested as? ModuleComponentSelector ?: return@mapNotNull null
+                val selected = (dependency as? ResolvedDependencyResult)?.selected?.id
+                val version = requested.versionConstraint
+                Edge(
+                    configuration,
+                    requested.group,
+                    requested.module,
+                    dependency.isConstraint,
+                    version.strictVersion,
+                    version.requiredVersion,
+                    version.preferredVersion,
+                    version.rejectedVersions,
+                    (selected as? ModuleComponentIdentifier)?.version ?: selected?.displayName.orEmpty()
+                )
+            }
+            return Facts(
+                inspected = listOf(configuration),
+                components = components.sortedBy { it.coordinate },
+                edges = edges.sortedBy { "${it.group}:${it.name}:${it.constraint}" }
+            )
+        }
+    }
+}

@@ -44,24 +44,28 @@ jobs:
           validate-wrappers: true
           # Only builds on main may write the shared Gradle cache.
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Build-logic tests (Google-free gate and its seeded traps)
+      - name: Build-logic tests and plugin validation (the supply-chain gates and their seeded traps)
         working-directory: android
         # Run through the main build (build-logic is an included build), so that
         # android/gradle/verification-metadata.xml checks every download; `-p build-logic` would make
-        # build-logic its own root build, with no verification.
-        run: ./gradlew :build-logic:test
-      - name: Google-free gate, unit tests, Lint, debug and release APKs
-        working-directory: android
-        run: >-
-          ./gradlew
-          :app:googleFreeGate :app:runtimeComponents
-          :app:testDebugUnitTest
-          :app:lintDebug
-          :app:assembleDebug :app:assembleRelease
+        # build-logic its own root build, with no verification. validatePlugins checks every gate task
+        # declares its inputs, so a gate can never be skipped as up to date on stale inputs.
+        run: ./gradlew :build-logic:test :build-logic:validatePlugins
       - name: Python for the checking scripts (PyYAML, checked by hash)
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r tools/requirements-ci.txt
+      - name: Gate seeded traps (made-up build type; JavaRosa boundary and pin; Bouncy Castle; desugaring)
+        # Before the real build, so the real run writes its own reports.
+        run: PYTHON="$RUNNER_TEMP/venv/bin/python" tools/ci/gate_traps.sh
+      - name: Supply-chain gates (every project and build variant), unit tests, Lint, debug and release APKs
+        working-directory: android
+        run: >-
+          ./gradlew
+          obhijatraGates
+          :app:testDebugUnitTest
+          :app:lintDebug
+          :app:assembleDebug :app:assembleRelease
       - name: Licence gate (every library inside the app)
         run: >-
           "$RUNNER_TEMP/venv/bin/python" -I tools/licencegate/licencegate.py
@@ -102,7 +106,7 @@ jobs:
         run: ./gradlew :engine:javarosa:test :engine:api:lint :engine:javarosa:lint
       - name: Engine tests on JavaRosa 7.0.0 (the version ODK Collect ships)
         working-directory: android
-        run: ./gradlew -Pobhijatra.javarosa=7.0.0 :engine:javarosa:test
+        run: ./gradlew -Pobhijatra.javarosa=7.0.0 :engine:javarosa:test :engine:javarosa:javaRosaPin
       - name: Engine seeded traps (unknown JavaRosa versions, a Java 21-only call)
         working-directory: android
         run: |
@@ -168,6 +172,8 @@ jobs:
           path: |
             android/app/build/reports/
             android/build/reports/dependency-verification/
+            android/build/reports/obhijatra/
+            android/build/reports/obhijatra-traps/
             android/build-logic/build/reports/
             android/engine/api/build/reports/
             android/engine/javarosa/build/reports/
