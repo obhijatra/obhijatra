@@ -73,14 +73,17 @@ jobs:
           --min-components 10
           --report "$GITHUB_STEP_SUMMARY"
           --json android/app/build/reports/obhijatra/licence-verdicts.json
-      - name: APK checks (16 KB page alignment of native code; size budget of the release APK)
+      - name: APK checks (16 KB page alignment of native code; size budget of the release APK; no large heap)
         run: |
           # The release APK is what ships: alignment, processor types and the size budget.
           python3 -I tools/apkcheck/apkcheck.py android/app/build/outputs/apk/release/app-release-unsigned.apk \
             --summary "$GITHUB_STEP_SUMMARY"
-          # The test APK is not shrunk, so only alignment and processor types apply.
+          # The test APK is not shrunk, so the size budget does not apply; every other check does.
           python3 -I tools/apkcheck/apkcheck.py android/app/build/outputs/apk/debug/app-debug.apk \
             --no-size-budget --summary "$GITHUB_STEP_SUMMARY"
+          # Seeded trap on both real manifests: each passes as built, and is refused once it uses largeHeap.
+          python3 -I tools/apkcheck/traps.py android/app/build/outputs/apk/release/app-release-unsigned.apk \
+            android/app/build/outputs/apk/debug/app-debug.apk
       - name: Install gitleaks (checked by SHA-256)
         run: |
           curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \

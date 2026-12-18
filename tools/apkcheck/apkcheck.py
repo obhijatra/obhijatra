@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
-"""APK checks: 16 KB page alignment of native libraries, allowed ABIs and the size budget.
+"""APK checks: 16 KB page alignment of native libraries, allowed ABIs, the size budget and no large heap.
 
 Plain English:
 - 16 KB pages: newer Android phones use 16 KB memory pages. Every native library (.so file)
@@ -14,6 +14,11 @@ Plain English:
   libraries) and at most 40 MB for the APK as a whole (build plan section 2.3). The budget is
   for builds that ship (release builds); `--no-size-budget` skips it for test builds, which are
   not shrunk and are much larger.
+- No large heap: the APK's manifest must not use `android:largeHeap` at all, set to true or false
+  (ADR-18 D20, IC-96: Obhijatra stays under the normal per-app Java heap, 256 MB on the A03s). The
+  check reads the resource IDs the compiled manifest uses, which is how Android itself recognises the
+  attribute, so it cannot be hidden behind another prefix or a resource reference. An APK must hold
+  exactly one AndroidManifest.xml, and one that cannot be read fails.
 Exits with status 1 if any APK fails.
 """
 
@@ -26,6 +31,10 @@ import zipfile
 PAGE_16K = 16384
 PT_LOAD = 1
 MB = 1024 * 1024
+MANIFEST = "AndroidManifest.xml"
+LARGE_HEAP = 0x0101035A  # android.R.attr.largeHeap
+XML_FILE = 0x0003  # compiled (binary) Android XML: RES_XML_TYPE
+XML_RESOURCE_MAP = 0x0180  # the resource IDs of the attributes the file uses: RES_XML_RESOURCE_MAP_TYPE
 
 
 def elf_load_alignments(data):
@@ -55,6 +64,51 @@ def elf_load_alignments(data):
     return alignments
 
 
+def resource_map(data):
+    """(byte offset, resource IDs) of the one resource map in a compiled Android XML file.
+
+    The file is a chain of chunks, each starting (type: u16, header size: u16, total size: u32). Every
+    size is checked against the file, so a damaged or crafted manifest raises ValueError, never passes.
+    """
+    if len(data) < 8:
+        raise ValueError("too short")
+    file_type, header_size, file_size = struct.unpack_from("<HHI", data, 0)
+    if file_type != XML_FILE or header_size < 8 or file_size < header_size or file_size > len(data):
+        raise ValueError("not a compiled Android XML file")
+    maps = []
+    offset = header_size
+    while offset < file_size:
+        if offset + 8 > file_size:
+            raise ValueError(f"chunk header at byte {offset} runs past the end")
+        chunk_type, chunk_header, chunk_size = struct.unpack_from("<HHI", data, offset)
+        if chunk_header < 8 or chunk_size < chunk_header or offset + chunk_size > file_size:
+            raise ValueError(f"bad chunk at byte {offset}")
+        if chunk_type == XML_RESOURCE_MAP:
+            body = chunk_size - chunk_header
+            if body % 4:
+                raise ValueError("resource map size is not a multiple of 4")
+            start = offset + chunk_header
+            maps.append((start, list(struct.unpack_from(f"<{body // 4}I", data, start))))
+        offset += chunk_size
+    if len(maps) != 1:
+        raise ValueError(f"{len(maps)} resource maps, expected 1")
+    return maps[0]
+
+
+def manifest_problems(archive):
+    """Problems with the APK's manifest: not exactly one, unreadable, or using android:largeHeap."""
+    entries = [info for info in archive.infolist() if info.filename == MANIFEST]
+    if len(entries) != 1:
+        return [f"{len(entries)} {MANIFEST} entries, expected exactly 1"]
+    try:
+        _, ids = resource_map(archive.read(entries[0]))
+    except (ValueError, struct.error) as error:
+        return [f"{MANIFEST}: cannot read it ({error})"]
+    if LARGE_HEAP in ids:
+        return [f"{MANIFEST} uses android:largeHeap; Obhijatra never asks for the large heap (ADR-18 D20, IC-96)"]
+    return []
+
+
 def data_offset(handle, info):
     """Where an entry's data starts inside the zip file (read from its local header)."""
     handle.seek(info.header_offset)
@@ -72,6 +126,7 @@ def check_apk(path, abis, budget_per_abi_mb, budget_total_mb):
     abi_bytes = {}
     size = os.path.getsize(path)
     with zipfile.ZipFile(path) as archive, open(path, "rb") as raw:
+        problems += manifest_problems(archive)
         for info in archive.infolist():
             parts = info.filename.split("/")
             if len(parts) < 3 or parts[0] != "lib":
@@ -115,13 +170,13 @@ def check_apk(path, abis, budget_per_abi_mb, budget_total_mb):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="16 KB alignment, ABI and size checks for APKs")
+    parser = argparse.ArgumentParser(description="16 KB alignment, ABI, size and no-large-heap checks for APKs")
     parser.add_argument("apks", nargs="+")
     parser.add_argument("--abis", default="arm64-v8a,armeabi-v7a")
     parser.add_argument("--budget-per-abi-mb", type=float, default=25)
     parser.add_argument("--budget-total-mb", type=float, default=40)
     parser.add_argument("--no-size-budget", action="store_true",
-                        help="check 16 KB alignment and processor types only (for test builds, which do not ship)")
+                        help="skip the size budget (for test builds, which do not ship); every other check still runs")
     parser.add_argument("--summary", help="append a Markdown table here (for example $GITHUB_STEP_SUMMARY)")
     args = parser.parse_args(argv)
     abis = [item.strip() for item in args.abis.split(",") if item.strip()]
@@ -130,7 +185,7 @@ def main(argv=None):
     results = [check_apk(path, abis, per_abi, total) for path in args.apks]
     budgets = ("no size budget (test build)" if args.no_size_budget else
                f"{args.budget_per_abi_mb:g} MB per processor type, {args.budget_total_mb:g} MB in total")
-    lines = ["### APK checks (16 KB pages, processor types, size budget)", "",
+    lines = ["### APK checks (16 KB pages, processor types, size budget, no large heap)", "",
              f"Budgets: {budgets}.", "",
              "| APK | Size | Native libraries | Per processor type | Result |", "|---|---|---|---|---|"]
     for item in results:
