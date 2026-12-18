@@ -26,13 +26,17 @@ updates:
     # ScanCode Toolkit 33.0.0 (tools/snippetcheck/requirements-scancode.txt) does not work with
     # normality 3 (it needs the extra compiled library PyICU) or fingerprints 1.3 (it needs
     # normality 3): pull requests 21 and 22 failed the ScanCode job on 17 December 2026, and the
-    # owner chose to close them and skip these versions. Remove both rules once a ScanCode
-    # release works with them.
+    # owner chose to close them and skip these versions. ScanCode 33.0.0 also stops under
+    # pluggy 1.7 ("did not find any 'pre_scan' hooks"): pull request 24 failed the same job on
+    # 18 December 2026 and was closed the same way. Remove these rules once a ScanCode release
+    # works with these versions.
     ignore:
       - dependency-name: normality
         versions: [">=3"]
       - dependency-name: fingerprints
         versions: [">=1.3"]
+      - dependency-name: pluggy
+        versions: [">=1.7"]
   - package-ecosystem: npm
     directory: /design-tokens
     schedule:
