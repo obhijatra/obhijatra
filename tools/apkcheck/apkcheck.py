@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
-"""APK checks: 16 KB page alignment of native libraries, allowed ABIs, the size budget and no large heap.
+"""APK checks: 16 KB page alignment of native libraries, allowed ABIs, the size budget, no large heap, and not
+debuggable or profileable.
 
 Plain English:
 - 16 KB pages: newer Android phones use 16 KB memory pages. Every native library (.so file)
@@ -22,6 +23,13 @@ Plain English:
   an ID to any attribute, largeHeap included. An APK must hold exactly one AndroidManifest.xml, no zip
   entry may carry a second name (a zip "Unicode path" field can rename an entry for Python but not for
   Android), and a manifest that cannot be read fails.
+- Not debuggable (test plan SE-02): the manifest must not use `android:debuggable` at all, read by its
+  resource ID as for largeHeap, unless `--allow-debuggable` is given. CI gives it only for the debug test
+  APK. This is the second check behind the build's manifest rules (OBHIJATRA_MANIFEST_RULES), and it also
+  sees what aapt2's `--debug-mode` writes into the APK after those rules have run.
+- Not profileable (test plan SE-02): the manifest must hold no element named `profileable`, in any
+  namespace, even with `--allow-debuggable`. Names are read from the manifest's own string pool, as
+  Android reads them. Only a benchmark build may be profileable, and benchmark APKs are not checked here.
 Exits with status 1 if any APK fails.
 """
 
@@ -36,9 +44,16 @@ PT_LOAD = 1
 MB = 1024 * 1024
 MANIFEST = "AndroidManifest.xml"
 LARGE_HEAP = 0x0101035A  # android.R.attr.largeHeap
+DEBUGGABLE = 0x0101000F  # android.R.attr.debuggable
+PROFILEABLE = "profileable"  # the element that lets profiling tools attach to a non-debuggable app
 KNOWN_PACKAGES = (0x01, 0x7F)  # resource IDs from Android itself, or from the app
 XML_FILE = 0x0003  # compiled (binary) Android XML: RES_XML_TYPE
 XML_RESOURCE_MAP = 0x0180  # the resource IDs of the attributes the file uses: RES_XML_RESOURCE_MAP_TYPE
+XML_STRING_POOL = 0x0001  # every name and text in the file: RES_STRING_POOL_TYPE
+XML_START_ELEMENT = 0x0102  # the start of one element: RES_XML_START_ELEMENT_TYPE
+UTF8_POOL = 0x0100  # string pool flag: strings are UTF-8 (otherwise UTF-16): ResStringPool_header::UTF8_FLAG
+STRING_POOL_HEADER = 28  # chunk header, then string and style counts, flags, strings and styles starts
+ELEMENT_EXTENSION = 20  # namespace, name, then six 16-bit attribute fields: ResXMLTree_attrExt
 
 
 def elf_load_alignments(data):
@@ -68,8 +83,8 @@ def elf_load_alignments(data):
     return alignments
 
 
-def resource_map(data):
-    """(byte offset, resource IDs) of the one resource map in a compiled Android XML file.
+def chunks(data):
+    """(byte offset, type, header size, total size) of every chunk of a compiled Android XML file.
 
     The file is a chain of chunks, each starting (type: u16, header size: u16, total size: u32). Every
     size is checked against the file, so a damaged or crafted manifest raises ValueError, never passes.
@@ -79,7 +94,7 @@ def resource_map(data):
     file_type, header_size, file_size = struct.unpack_from("<HHI", data, 0)
     if file_type != XML_FILE or header_size < 8 or file_size < header_size or file_size > len(data):
         raise ValueError("not a compiled Android XML file")
-    maps = []
+    found = []
     offset = header_size
     while offset < file_size:
         if offset + 8 > file_size:
@@ -87,26 +102,107 @@ def resource_map(data):
         chunk_type, chunk_header, chunk_size = struct.unpack_from("<HHI", data, offset)
         if chunk_header < 8 or chunk_size < chunk_header or offset + chunk_size > file_size:
             raise ValueError(f"bad chunk at byte {offset}")
+        found.append((offset, chunk_type, chunk_header, chunk_size))
+        offset += chunk_size
+    return found
+
+
+def resource_map(data):
+    """(byte offset, resource IDs) of the one resource map in a compiled Android XML file."""
+    maps = []
+    for offset, chunk_type, chunk_header, chunk_size in chunks(data):
         if chunk_type == XML_RESOURCE_MAP:
             body = chunk_size - chunk_header
             if body % 4:
                 raise ValueError("resource map size is not a multiple of 4")
             start = offset + chunk_header
             maps.append((start, list(struct.unpack_from(f"<{body // 4}I", data, start))))
-        offset += chunk_size
     if len(maps) != 1:
         raise ValueError(f"{len(maps)} resource maps, expected 1")
     return maps[0]
 
 
-def manifest_problems(archive):
-    """Problems with the APK's manifest: not exactly one, unreadable, using android:largeHeap, or using an
-    attribute ID from an unknown package."""
+def pool_length(data, position, end, unit):
+    """A string-pool length field and the byte after it. In UTF-8 pools a unit is 1 byte, in UTF-16 pools
+    2 bytes; a first unit with its top bit set holds the high bits of a long length, and the next unit
+    the low bits (as Android's ResStringPool reads it)."""
+    form, top = ("<B", 0x80) if unit == 1 else ("<H", 0x8000)
+    if position + unit > end:
+        raise ValueError("a string runs past the end of the string pool")
+    value = struct.unpack_from(form, data, position)[0]
+    position += unit
+    if value & top:
+        if position + unit > end:
+            raise ValueError("a string runs past the end of the string pool")
+        value = ((value & (top - 1)) << (8 * unit)) | struct.unpack_from(form, data, position)[0]
+        position += unit
+    return value, position
+
+
+def pool_string(data, pool, index):
+    """String `index` of a string pool chunk (`pool` is its entry from chunks()). Anything that does not
+    read exactly, such as an index outside the pool, a length past its end, a missing end mark, a length
+    that does not match the text, text that is not valid UTF-8 or UTF-16, or an end mark inside the text
+    (Android reads a UTF-8 string only up to its first zero byte), raises ValueError."""
+    offset, _, header, size = pool
+    end = offset + size
+    if header < STRING_POOL_HEADER:
+        raise ValueError("string pool header too small")
+    count, _, flags, strings_start, _ = struct.unpack_from("<5I", data, offset + 8)
+    if index >= count or header + 4 * (index + 1) > size:
+        raise ValueError(f"string {index} is not in the string pool")
+    position = offset + strings_start + struct.unpack_from("<I", data, offset + header + 4 * index)[0]
+    if position >= end:
+        raise ValueError(f"string {index} starts outside the string pool")
+    if flags & UTF8_POOL:
+        characters, position = pool_length(data, position, end, 1)
+        length, position = pool_length(data, position, end, 1)
+        if position + length >= end or data[position + length] != 0:
+            raise ValueError(f"string {index} runs past the end of the string pool or is not terminated")
+        text = data[position:position + length].decode("utf-8")
+        if len(text.encode("utf-16-le")) // 2 != characters:
+            raise ValueError(f"string {index} does not have its stated length")
+    else:
+        characters, position = pool_length(data, position, end, 2)
+        stop = position + 2 * characters
+        if stop + 2 > end or data[stop:stop + 2] != b"\x00\x00":
+            raise ValueError(f"string {index} runs past the end of the string pool or is not terminated")
+        text = data[position:stop].decode("utf-16-le")
+    if "\x00" in text:
+        raise ValueError(f"string {index} has an end mark inside it")
+    return text
+
+
+def element_names(data):
+    """The name of every element (start tag) of a compiled Android XML file, in order. Android reads an
+    element's name from the file's one string pool and ignores its namespace for the manifest's own
+    elements, so this does the same. A damaged or crafted file raises ValueError."""
+    found = chunks(data)
+    pools = [item for item in found if item[1] == XML_STRING_POOL]
+    starts = [item for item in found if item[1] == XML_START_ELEMENT]
+    if len(pools) > 1:
+        raise ValueError(f"{len(pools)} string pools, expected 1")
+    if starts and not pools:
+        raise ValueError("elements but no string pool")
+    names = []
+    for offset, _, header, size in starts:
+        if size - header < ELEMENT_EXTENSION:
+            raise ValueError(f"element at byte {offset} is too short")
+        names.append(pool_string(data, pools[0], struct.unpack_from("<I", data, offset + header + 4)[0]))
+    return names
+
+
+def manifest_problems(archive, allow_debuggable=False):
+    """Problems with the APK's manifest: not exactly one, unreadable, using android:largeHeap, using
+    android:debuggable (unless `allow_debuggable`), holding a <profileable> element, or using an attribute
+    ID from an unknown package."""
     entries = [info for info in archive.infolist() if MANIFEST in (info.filename, info.orig_filename)]
     if len(entries) != 1:
         return [f"{len(entries)} {MANIFEST} entries, expected exactly 1"]
     try:
-        _, ids = resource_map(archive.read(entries[0]))
+        manifest = archive.read(entries[0])
+        _, ids = resource_map(manifest)
+        names = element_names(manifest)
     except (ValueError, struct.error) as error:
         return [f"{MANIFEST}: cannot read it ({error})"]
     problems = [
@@ -118,6 +214,16 @@ def manifest_problems(archive):
     if LARGE_HEAP in ids:
         problems.append(
             f"{MANIFEST} uses android:largeHeap; Obhijatra never asks for the large heap (ADR-18 D20, IC-96)"
+        )
+    if DEBUGGABLE in ids and not allow_debuggable:
+        problems.append(
+            f"{MANIFEST} uses android:debuggable; only the debug test APK may be debuggable, and only it is "
+            "checked with --allow-debuggable (SE-02)"
+        )
+    if PROFILEABLE in names:
+        problems.append(
+            f"{MANIFEST} has a <profileable> element; only a benchmark build may be profileable, and no APK "
+            "checked here is one (SE-02)"
         )
     return problems
 
@@ -132,14 +238,14 @@ def data_offset(handle, info):
     return info.header_offset + 30 + name_length + extra_length
 
 
-def check_apk(path, abis, budget_per_abi_mb, budget_total_mb):
+def check_apk(path, abis, budget_per_abi_mb, budget_total_mb, allow_debuggable=False):
     problems = []
     notes = []
     libraries = 0
     abi_bytes = {}
     size = os.path.getsize(path)
     with zipfile.ZipFile(path) as archive, open(path, "rb") as raw:
-        problems += manifest_problems(archive)
+        problems += manifest_problems(archive, allow_debuggable)
         for info in archive.infolist():
             if info.filename != info.orig_filename:
                 problems.append(
@@ -188,23 +294,28 @@ def check_apk(path, abis, budget_per_abi_mb, budget_total_mb):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="16 KB alignment, ABI, size and no-large-heap checks for APKs")
+    parser = argparse.ArgumentParser(
+        description="16 KB alignment, ABI, size, no-large-heap, not-debuggable and not-profileable checks for APKs")
     parser.add_argument("apks", nargs="+")
     parser.add_argument("--abis", default="arm64-v8a,armeabi-v7a")
     parser.add_argument("--budget-per-abi-mb", type=float, default=25)
     parser.add_argument("--budget-total-mb", type=float, default=40)
     parser.add_argument("--no-size-budget", action="store_true",
                         help="skip the size budget (for test builds, which do not ship); every other check still runs")
+    parser.add_argument("--allow-debuggable", action="store_true",
+                        help="allow android:debuggable (for the debug test APK only); every other check still runs, "
+                             "and a <profileable> element is still refused")
     parser.add_argument("--summary", help="append a Markdown table here (for example $GITHUB_STEP_SUMMARY)")
     args = parser.parse_args(argv)
     abis = [item.strip() for item in args.abis.split(",") if item.strip()]
     per_abi = None if args.no_size_budget else args.budget_per_abi_mb
     total = None if args.no_size_budget else args.budget_total_mb
-    results = [check_apk(path, abis, per_abi, total) for path in args.apks]
+    results = [check_apk(path, abis, per_abi, total, args.allow_debuggable) for path in args.apks]
     budgets = ("no size budget (test build)" if args.no_size_budget else
                f"{args.budget_per_abi_mb:g} MB per processor type, {args.budget_total_mb:g} MB in total")
-    lines = ["### APK checks (16 KB pages, processor types, size budget, no large heap)", "",
-             f"Budgets: {budgets}.", "",
+    debuggable = "allowed (debug test build)" if args.allow_debuggable else "refused"
+    lines = ["### APK checks (16 KB pages, processor types, size budget, no large heap, debuggable, profileable)",
+             "", f"Budgets: {budgets}. Debuggable: {debuggable}. Profileable: refused.", "",
              "| APK | Size | Native libraries | Per processor type | Result |", "|---|---|---|---|---|"]
     for item in results:
         verdict = "passed" if not item["problems"] else "**failed**: " + "; ".join(item["problems"])

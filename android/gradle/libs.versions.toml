@@ -16,6 +16,9 @@ javarosa = "7.0.1"
 javarosaCollect = "7.0.0"
 # kotlinx.coroutines (Apache-2.0): runs every JavaRosa call one at a time.
 kotlinxCoroutines = "1.11.0"
+# ASM 9.9 (BSD-3-Clause), the class-file reader of build-logic's forbidden-API gate: the version the Android
+# Gradle Plugin 9.5.3 already puts on the build's classpath. Build time only; never inside the app.
+asm = "9.9"
 
 [libraries]
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -23,6 +26,10 @@ androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+# Build-logic only, compile only: the Android Gradle Plugin's public API, always at the plugin's own version.
+android-gradle-api = { module = "com.android.tools.build:gradle-api", version.ref = "agp" }
+android-gradle-common-api = { module = "com.android.tools.build:gradle-common-api", version.ref = "agp" }
+asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

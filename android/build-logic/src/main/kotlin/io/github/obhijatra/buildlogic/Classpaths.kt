@@ -102,6 +102,12 @@ object Coverage {
         if (project == project.rootProject && project.findProject(EngineBoundary.ENGINE_PROJECT) == null) {
             problems += "the engine project ${EngineBoundary.ENGINE_PROJECT} is missing, so the pin cannot be checked"
         }
+        // Gradle builds a buildSrc folder by itself, before this build and with no gates, and its code can reach
+        // every project's tasks (critique 0.13).
+        if (project == project.rootProject && File(project.rootDir, "buildSrc").exists()) {
+            problems += "the build has a buildSrc folder, which Gradle builds without the gates; move that code into " +
+                "build-logic"
+        }
         val included = project.gradle.includedBuilds.map { it.name to it.projectDir }
         problems += includedBuildProblems(included, File(project.rootDir, "build-logic"))
         return problems

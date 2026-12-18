@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Seeded trap (tools/ci/gate_traps.sh, mode manifest), added to the made-up gatetrap build type only.
+  One item per manifest rule, so each rule must catch its own:
+  - GateTrapExportedActivity is exported but not listed (it does set taskAffinity="");
+  - GateTrapAffinityActivity is not exported, but has no taskAffinity="";
+  - android:debuggable="true" here, while the build type itself is not debuggable, so only reading the
+    merged manifest can catch it (and the application ID has no test suffix);
+  - android:largeHeap, refused whatever its value, so even "false";
+  - the INTERNET permission, which only a module named in ManifestRules.INTERNET_MODULES may request.
+  In this mode the build type is also profileable (android/app/build.gradle.kts), and its application ID
+  has no .benchmark suffix.
+  The classes do not exist: only the merged manifest is checked.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:debuggable="true"
+        android:largeHeap="false"
+        tools:ignore="HardcodedDebugMode">
+        <activity
+            android:name="io.github.obhijatra.app.GateTrapExportedActivity"
+            android:exported="true"
+            android:taskAffinity="" />
+        <activity
+            android:name="io.github.obhijatra.app.GateTrapAffinityActivity"
+            android:exported="false" />
+    </application>
+</manifest>
