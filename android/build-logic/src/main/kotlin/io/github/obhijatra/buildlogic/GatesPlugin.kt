@@ -6,8 +6,6 @@ import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
-import org.gradle.api.attributes.Category
-import org.gradle.api.attributes.Usage
 
 /**
  * The build's own gates (ADR-18; CLAUDE.md "Gates that must stay on"). Applied once, in the root build file.
@@ -44,9 +42,6 @@ class GatesPlugin : Plugin<Project> {
         // Added as each classpath is created, so it is in place before anything can resolve it.
         project.configurations.configureEach {
             if (isCanBeResolved && Classpaths.isInspected(name)) BouncyCastle.substituteIn(this)
-        }
-        Coverage.ANDROID_PLUGINS.forEach { id ->
-            project.pluginManager.withPlugin(id) { addDesugaringClasspath(project) }
         }
 
         // Read when a gate runs, after every build file has been read.
@@ -87,23 +82,6 @@ class GatesPlugin : Plugin<Project> {
                 report.set(project.layout.buildDirectory.file("reports/obhijatra/runtime-components.json"))
             }
             project.tasks.named { it == "check" || it == ALL_GATES }.configureEach { dependsOn(components) }
-        }
-    }
-
-    /**
-     * Android's `coreLibraryDesugaring` holds a library that ships inside the app when desugaring is on. The
-     * gates read it through a copy (Classpaths.DESUGARING) that asks for each library's runtime form, as any
-     * shipped classpath does, and that the name sweep and the Bouncy Castle move both cover.
-     */
-    private fun addDesugaringClasspath(project: Project) {
-        val source = project.configurations.findByName("coreLibraryDesugaring") ?: return // Coverage reports it
-        if (Classpaths.DESUGARING in project.configurations.names) return
-        project.configurations.resolvable(Classpaths.DESUGARING) {
-            extendsFrom(source)
-            attributes {
-                attribute(Usage.USAGE_ATTRIBUTE, project.objects.named(Usage::class.java, Usage.JAVA_RUNTIME))
-                attribute(Category.CATEGORY_ATTRIBUTE, project.objects.named(Category::class.java, Category.LIBRARY))
-            }
         }
     }
 

@@ -11,11 +11,14 @@ import org.gradle.api.artifacts.component.ModuleComponentSelector
  * other libraries (for example kage, step 7) ask for older names of the same code, such as
  * `bcprov-jdk15to18`. Every classpath moves those to the matching `jdk18on` artefact at the version asked
  * for, and Gradle's normal conflict resolution then keeps the highest. The gate refuses any other Bouncy
- * Castle artefact.
+ * Castle artefact, and anything in the old `bouncycastle` group.
  */
 object BouncyCastle {
     const val CODE = "OBHIJATRA_BOUNCY_CASTLE"
     const val GROUP = "org.bouncycastle"
+
+    /** The group of very old Bouncy Castle releases (versions such as 138); refused, never moved. */
+    const val LEGACY_GROUP = "bouncycastle"
 
     private val OLD = Regex("(bcprov|bcpkix|bcutil|bcpg|bctls|bcmail|bcjmail)-(jdk15on|jdk15to18|jdk14|jdk15|jdk16)")
 
@@ -48,7 +51,7 @@ object BouncyCastle {
     }
 
     fun problems(facts: Facts): List<String> = facts.components
-        .filter { it.group == GROUP && !ALLOWED.matches(it.name) }
+        .filter { (it.group == GROUP && !ALLOWED.matches(it.name)) || it.group == LEGACY_GROUP }
         .map { "${it.configuration} ${it.coordinate}" }
         .distinct()
 }

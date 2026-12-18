@@ -37,6 +37,9 @@ data class Edge(
     val selected: String
 )
 
+/** A request for one library that Gradle answered with a different library or a project (a substitution). */
+data class Swap(val configuration: String, val group: String, val name: String, val selected: String)
+
 /** A dependency or constraint on one of ODK's libraries, written on one of the project's own configurations. */
 data class Declared(val configuration: String, val group: String, val name: String, val kind: String)
 
@@ -49,14 +52,16 @@ data class Facts(
     val components: List<Component> = emptyList(),
     val edges: List<Edge> = emptyList(),
     val declared: List<Declared> = emptyList(),
-    val fileDependencies: List<String> = emptyList()
+    val fileDependencies: List<String> = emptyList(),
+    val swaps: List<Swap> = emptyList()
 ) {
     operator fun plus(other: Facts) = Facts(
         inspected + other.inspected,
         components + other.components,
         edges + other.edges,
         declared + other.declared,
-        fileDependencies + other.fileDependencies
+        fileDependencies + other.fileDependencies,
+        swaps + other.swaps
     )
 
     fun toLines(): List<String> = inspected.map { line(INSPECTED, it) } +
@@ -69,7 +74,8 @@ data class Facts(
             line(EDGE, *fields.toTypedArray())
         } +
         declared.map { line(DECLARED, it.configuration, it.group, it.name, it.kind) } +
-        fileDependencies.map { line(FILE, it) }
+        fileDependencies.map { line(FILE, it) } +
+        swaps.map { line(SWAP, it.configuration, it.group, it.name, it.selected) }
 
     companion object {
         private const val SEPARATOR = "\t"
@@ -78,6 +84,7 @@ data class Facts(
         private const val EDGE = "edge"
         private const val DECLARED = "declared"
         private const val FILE = "file"
+        private const val SWAP = "swap"
         const val CANNOT_RESOLVE = "OBHIJATRA_CANNOT_RESOLVE"
 
         private fun line(vararg fields: String) = fields.joinToString(SEPARATOR)
@@ -88,6 +95,7 @@ data class Facts(
             val edges = mutableListOf<Edge>()
             val declared = mutableListOf<Declared>()
             val files = mutableListOf<String>()
+            val swaps = mutableListOf<Swap>()
             for (text in lines) {
                 val f = text.split(SEPARATOR)
                 when {
@@ -103,10 +111,12 @@ data class Facts(
 
                     f[0] == FILE && f.size == 2 -> files += f[1]
 
+                    f[0] == SWAP && f.size == 5 -> swaps += Swap(f[1], f[2], f[3], f[4])
+
                     else -> throw GradleException("Obhijatra gates: unreadable fact line '$text'")
                 }
             }
-            return Facts(inspected, components, edges, declared, files)
+            return Facts(inspected, components, edges, declared, files, swaps)
         }
 
         /**
@@ -139,12 +149,13 @@ data class Facts(
         }
 
         /**
-         * The libraries and direct edges of one resolved classpath, walking the whole graph from its root.
-         * Version constraints add no library, so they are not walked. Anything that cannot be resolved stops
-         * the gates with CANNOT_RESOLVE, because a gate must never pass on a graph it cannot see.
+         * The libraries, direct edges and substitutions of one resolved classpath, walking the whole graph from
+         * its root. Version constraints add no library, so they are not walked. Anything that cannot be resolved
+         * stops the gates with CANNOT_RESOLVE, because a gate must never pass on a graph it cannot see.
          */
         fun ofGraph(configuration: String, root: ResolvedComponentResult): Facts {
             val components = mutableListOf<Component>()
+            val swaps = mutableListOf<Swap>()
             val seen = mutableSetOf(root.id)
             val queue = ArrayDeque(listOf(root))
             while (queue.isNotEmpty()) {
@@ -157,6 +168,13 @@ data class Facts(
                     }
                     if (dependency.isConstraint || dependency !is ResolvedDependencyResult) continue
                     val selected = dependency.selected
+                    val asked = dependency.requested
+                    val answer = selected.id
+                    val same = answer is ModuleComponentIdentifier && asked is ModuleComponentSelector &&
+                        answer.group == asked.group && answer.module == asked.module
+                    if (asked is ModuleComponentSelector && !same) {
+                        swaps += Swap(configuration, asked.group, asked.module, answer.displayName)
+                    }
                     if (!seen.add(selected.id)) continue
                     queue.addLast(selected)
                     val id = selected.id
@@ -192,7 +210,8 @@ data class Facts(
             return Facts(
                 inspected = listOf(configuration),
                 components = components.sortedBy { it.coordinate },
-                edges = edges.sortedBy { "${it.group}:${it.name}:${it.constraint}" }
+                edges = edges.sortedBy { "${it.group}:${it.name}:${it.constraint}" },
+                swaps = swaps.distinct().sortedBy { "${it.group}:${it.name}:${it.selected}" }
             )
         }
     }

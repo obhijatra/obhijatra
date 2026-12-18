@@ -12,7 +12,8 @@
 #   runtime-only dependency on the engine passes the boundary and Bouncy Castle gates (no false alarm);
 # - bouncyCastle: bcprov-jdk15to18 is moved to bcprov-jdk18on at the same version, and the gate passes;
 # - desugar: a library in coreLibraryDesugaring reaches the licence gate's input, and the licence gate
-#   refuses it (JUnit is EPL-1.0).
+#   refuses it (JUnit is EPL-1.0: DENY);
+# - included-build: a made-up build added with --include-build has no gates, giving OBHIJATRA_GATE_COVERAGE.
 # A trap that must fail passes only if Gradle fails with the expected named error on the expected line. A
 # download or resolution failure fails the step instead. Runs are online on purpose: with --offline,
 # dependency verification cannot re-check a library's signature (run 50279282856).
@@ -55,7 +56,10 @@ must_fail() { # <log name> <named error> <line pattern> <mode> <tasks...>
     cat "$out/$name.log"
     fail "gate trap '$name' must fail with $code, but Gradle passed"
   fi
-  if grep -Eq "$not_the_gate" "$out/$name.log"; then
+  # Any line naming another cause fails the trap; a line with the expected code itself is allowed.
+  local others
+  others=$(grep -E "$not_the_gate" "$out/$name.log" | grep -v "$code" || true)
+  if [ -n "$others" ]; then
     cat "$out/$name.log"
     fail "gate trap '$name' failed for another reason (download, resolution or coverage), not $code"
   fi
@@ -81,7 +85,7 @@ must_fail unknown-mode OBHIJATRA_TRAP_REFUSED 'trap\.variant=nonsense is not one
 must_pass plain plain :app:obhijatraGates
 for report in google-free-gate bouncy-castle-gate engine-boundary-gate javarosa-pin; do
   for classpath in gatetrapCompileClasspath gatetrapRuntimeClasspath debugUnitTestRuntimeClasspath \
-    obhijatraDesugaringClasspath; do
+    coreLibraryDesugaring; do
     if ! grep -q "^  $classpath: " "$reports/$report.txt"; then
       cat "$reports/$report.txt"
       fail "the $report report does not list $classpath: the gates did not find it"
@@ -94,7 +98,7 @@ import sys
 
 keys = set(json.load(open(sys.argv[1], encoding="utf-8"))["configurations"])
 print("Licence gate input keys:", ", ".join(sorted(keys)))
-needed = {"gatetrapRuntimeClasspath", "debugRuntimeClasspath", "releaseRuntimeClasspath", "obhijatraDesugaringClasspath"}
+needed = {"gatetrapRuntimeClasspath", "debugRuntimeClasspath", "releaseRuntimeClasspath", "coreLibraryDesugaring"}
 tests = sorted(key for key in keys if "UnitTest" in key or "AndroidTest" in key)
 sys.exit(1 if needed - keys or tests else 0)
 EOF
@@ -129,11 +133,11 @@ import json
 import sys
 
 document = json.load(open(sys.argv[1], encoding="utf-8"))
-entries = document["configurations"].get("obhijatraDesugaringClasspath", [])
-print("obhijatraDesugaringClasspath:", ", ".join(entries))
+entries = document["configurations"].get("coreLibraryDesugaring", [])
+print("coreLibraryDesugaring:", ", ".join(entries))
 if "junit:junit:4.13.2" not in entries:
     sys.exit(1)
-reduced = {"schema": document["schema"], "configurations": {"obhijatraDesugaringClasspath": entries}}
+reduced = {"schema": document["schema"], "configurations": {"coreLibraryDesugaring": entries}}
 json.dump(reduced, open(sys.argv[2], "w", encoding="utf-8"))
 EOF
   fail "the desugaring library did not reach the licence gate's input"
@@ -150,11 +154,19 @@ import sys
 
 verdicts = {item["component"]: item["verdict"] for item in json.load(open(sys.argv[1], encoding="utf-8"))}
 print("Licence verdicts:", verdicts)
-# A refusal must be a real verdict on the licence: not a pass, and not a failed download.
-sys.exit(0 if verdicts.get("junit:junit:4.13.2") not in (None, "FETCH-FAILED", "ALLOW", "OWNER-APPROVED", "REVIEWED") else 1)
+# JUnit's licence is EPL-1.0, which the policy denies: anything but DENY (even UNKNOWN) means a rule changed.
+sys.exit(0 if verdicts.get("junit:junit:4.13.2") == "DENY" else 1)
 EOF
   cat "$out/desugar-licence.log"
-  fail "the licence gate did not refuse the desugaring library on its licence"
+  fail "the licence gate did not give JUnit's EPL-1.0 licence its DENY verdict"
 }
 echo "Trap caught: desugar: a library in coreLibraryDesugaring reached the licence gate, which refused it."
 keep_reports desugar
+
+# --- included-build: a build added with --include-build has no gates, so every gate stops on coverage.
+included="$out/made-up-included"
+mkdir -p "$included"
+echo "rootProject.name = 'made-up-included'" > "$included/settings.gradle"
+must_fail included-build OBHIJATRA_GATE_COVERAGE "the included build 'made-up-included'" \
+  plain --include-build "$included" :app:engineBoundaryGate
+keep_reports included-build

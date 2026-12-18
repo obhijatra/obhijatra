@@ -9,8 +9,8 @@ package io.github.obhijatra.buildlogic
  *   (no range, no other preferred or rejected version), and the main compile and runtime classpaths must
  *   each have one.
  * - In every project, every ODK library on any classpath must resolve to exactly the expected version,
- *   chosen neither by `force` nor by a resolution rule. So no other module can change the JavaRosa
- *   version that ships, even without naming it.
+ *   chosen neither by `force` nor by a resolution rule, and no request for one may be swapped for another
+ *   library. So no other module can change the JavaRosa that ships, even without naming it.
  */
 object JavaRosaPin {
     const val CODE = "OBHIJATRA_JAVAROSA_PIN"
@@ -22,7 +22,8 @@ object JavaRosaPin {
         val engine = projectPath == EngineBoundary.ENGINE_PROJECT
         val components = facts.components.filter { EngineBoundary.isOdk(it.group) }
         val edges = facts.edges.filter { EngineBoundary.isOdk(it.group) && !it.constraint }
-        if (!engine && components.isEmpty() && edges.isEmpty()) return emptyList()
+        val swaps = facts.swaps.filter { EngineBoundary.isOdk(it.group) }
+        if (!engine && components.isEmpty() && edges.isEmpty() && swaps.isEmpty()) return emptyList()
 
         val expected = asked ?: allowed.firstOrNull()
             ?: return listOf("the version catalogue has no allowed JavaRosa versions, so the pin cannot be checked")
@@ -48,6 +49,10 @@ object JavaRosaPin {
                     "$where resolved to ${edge.selected}, not $expected".takeIf { edge.selected != expected }
                 )
             }
+        }
+        for (swap in swaps) {
+            problems += "$projectPath ${swap.configuration} asks for ${swap.group}:${swap.name} but gets " +
+                "${swap.selected} instead (a substitution)"
         }
         for (component in components) {
             val where = "$projectPath ${component.configuration} ${component.coordinate}"

@@ -55,7 +55,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r tools/requirements-ci.txt
-      - name: Gate seeded traps (made-up build type; JavaRosa boundary and pin; Bouncy Castle; desugaring)
+      - name: Gate seeded traps (made-up build type; JavaRosa boundary and pin; Bouncy Castle; desugaring; included build)
         # Before the real build, so the real run writes its own reports.
         run: PYTHON="$RUNNER_TEMP/venv/bin/python" tools/ci/gate_traps.sh
       - name: Supply-chain gates (every project and build variant), unit tests, Lint, debug and release APKs

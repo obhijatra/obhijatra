@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.buildlogic
 
+import java.io.File
 import org.gradle.api.Project
 
 /**
@@ -9,8 +10,11 @@ import org.gradle.api.Project
  * test component the gates have never seen (such as step 5's `benchmark` build type) is still covered.
  */
 object Classpaths {
-    /** A resolvable copy of Android's `coreLibraryDesugaring`: a library the app would ship to back-port Java APIs. */
-    const val DESUGARING = "obhijatraDesugaringClasspath"
+    /**
+     * Android's `coreLibraryDesugaring`: libraries that AGP's L8 step turns into code inside the app, to back-port
+     * Java APIs. The gates read this configuration itself, as AGP does, so a move or rule set on it is seen too.
+     */
+    const val DESUGARING = "coreLibraryDesugaring"
 
     private val TEST_RUNTIME_SUFFIXES = listOf(
         "UnitTestRuntimeClasspath",
@@ -90,8 +94,18 @@ object Coverage {
         if (project == project.rootProject && project.findProject(EngineBoundary.ENGINE_PROJECT) == null) {
             problems += "the engine project ${EngineBoundary.ENGINE_PROJECT} is missing, so the pin cannot be checked"
         }
+        val included = project.gradle.includedBuilds.map { it.name to it.projectDir }
+        problems += includedBuildProblems(included, File(project.rootDir, "build-logic"))
         return problems
     }
+
+    /**
+     * Every included build except build-logic (where the gates themselves live) is a gap: its projects have no
+     * gates, and a library built there reaches this build as a project, not as a library the gates can read.
+     */
+    fun includedBuildProblems(builds: List<Pair<String, File>>, buildLogic: File): List<String> = builds
+        .filter { (_, folder) -> folder.canonicalFile != buildLogic.canonicalFile }
+        .map { (name, folder) -> "the included build '$name' ($folder) has no gates; wire them in before including it" }
 
     /** All coverage problems: the wiring problems, then every required classpath that was not inspected. */
     fun gaps(required: List<String>, wiring: List<String>, facts: Facts): List<String> =

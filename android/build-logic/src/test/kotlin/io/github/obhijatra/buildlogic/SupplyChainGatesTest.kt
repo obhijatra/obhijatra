@@ -81,7 +81,8 @@ class SupplyChainGatesTest {
                 Edge("compileClasspath", "g", "m", true, "", "", "", emptyList(), "")
             ),
             declared = listOf(Declared("implementation", "org.getodk", "engine-fixture", "constraint")),
-            fileDependencies = listOf("implementation")
+            fileDependencies = listOf("implementation"),
+            swaps = listOf(Swap("runtimeClasspath", "org.getodk", "engine-fixture", "fixture:fork:1.0"))
         )
         assertEquals(facts, Facts.parse(facts.toLines()))
     }
@@ -100,10 +101,10 @@ class SupplyChainGatesTest {
             "integrationCompileClasspath"
         )
             .forEach { assertTrue(it, Classpaths.isCompile(it) && Classpaths.isInspected(it)) }
-        listOf("kotlinCompilerClasspath", "annotationProcessor", "coreLibraryDesugaring", "lintChecks")
+        listOf("kotlinCompilerClasspath", "annotationProcessor", "lintChecks", "jvmTestCompileClasspathForLint")
             .forEach { assertTrue(it, !Classpaths.isInspected(it)) }
-        listOf("debugRuntimeClasspath", "releaseRuntimeClasspath", "benchmarkRuntimeClasspath", Classpaths.DESUGARING)
-            .forEach { assertTrue(it, Classpaths.ships(it)) }
+        listOf("debugRuntimeClasspath", "releaseRuntimeClasspath", "benchmarkRuntimeClasspath", "coreLibraryDesugaring")
+            .forEach { assertTrue(it, Classpaths.isInspected(it) && Classpaths.ships(it)) }
         listOf("debugUnitTestRuntimeClasspath", "debugAndroidTestRuntimeClasspath", "testRuntimeClasspath")
             .forEach { assertTrue(it, Classpaths.isRuntime(it) && !Classpaths.ships(it)) }
     }
@@ -150,6 +151,13 @@ class SupplyChainGatesTest {
         )
     }
 
+    @Test
+    fun trapLegacyBouncyCastleGroupIsRefused() {
+        pom("bouncycastle", "bcprov-jdk14", "138")
+        consumer.dependencies.add("implementation", "bouncycastle:bcprov-jdk14:138")
+        assertHas(BouncyCastle.problems(facts(consumer)), "runtimeClasspath bouncycastle:bcprov-jdk14:138")
+    }
+
     // ---- Resolved engine boundary (T1-T6 of the step 2 design)
 
     @Test
@@ -194,6 +202,13 @@ class SupplyChainGatesTest {
         val problems = boundary()
         assertHas(problems, ":consumer runtimeClasspath asks directly for org.opendatakit:old-engine-fixture")
         assertHas(problems, ":consumer runtimeOnly declares a dependency on org.opendatakit:old-engine-fixture")
+    }
+
+    @Test
+    fun trapOdkSubgroupIsCaught() {
+        pom("org.getodk.sub", "sub-fixture", "1.0")
+        consumer.dependencies.add("implementation", "org.getodk.sub:sub-fixture:1.0")
+        assertHas(boundary(), ":consumer compileClasspath has org.getodk.sub:sub-fixture:1.0")
     }
 
     @Test
@@ -310,6 +325,21 @@ class SupplyChainGatesTest {
     }
 
     @Test
+    fun trapJavaRosaSwappedForAnotherLibraryIsCaught() {
+        pom("fixture", "fork", "1.0")
+        pinEngine("1.0")
+        consumer.dependencies.add("implementation", engineProject())
+        for (project in listOf(engine, consumer)) {
+            project.configurations.matching { Classpaths.isInspected(it.name) }.configureEach {
+                resolutionStrategy.eachDependency { if ("org.getodk" == requested.group) useTarget("fixture:fork:1.0") }
+            }
+        }
+        val swapped = "asks for org.getodk:engine-fixture but gets fixture:fork:1.0 instead"
+        assertHas(pin(consumer), ":consumer runtimeClasspath $swapped")
+        assertHas(pin(engine), "$ENGINE compileClasspath $swapped")
+    }
+
+    @Test
     fun projectsWithoutOdkLibrariesNeedNoCatalogue() {
         assertEquals(emptyList<String>(), JavaRosaPin.problems(":consumer", facts(consumer), null, emptyList()))
     }
@@ -333,14 +363,56 @@ class SupplyChainGatesTest {
 
     @Test
     fun pluginRegistersEveryGateInEveryProjectAndRunsThemBeforeCompiling() {
+        consumer.tasks.register("preBuild") // Android's first task in every variant
         root.pluginManager.apply(GatesPlugin::class.java)
         for (project in listOf(root, engine, consumer)) {
             (Gates.REPORTS.keys + GatesPlugin.ALL_GATES).forEach {
                 assertTrue("${project.path} $it", project.tasks.findByName(it) != null)
             }
         }
-        val before = consumer.tasks.getByName("classes").taskDependencies.getDependencies(null).map { it.name }
-        assertTrue(before.toString(), before.containsAll(Gates.REPORTS.keys))
+        for (hook in listOf("preBuild", "classes", "check")) {
+            val before = consumer.tasks.getByName(hook).taskDependencies.getDependencies(null).map { it.name }
+            assertTrue("$hook: $before", before.containsAll(Gates.REPORTS.keys))
+        }
+    }
+
+    @Test
+    fun everyGateKnowsTheClasspathsItMustSee() {
+        root.pluginManager.apply(GatesPlugin::class.java)
+        for (gate in Gates.REPORTS.keys) {
+            for ((project, floor) in listOf(engine to Coverage.JVM_FLOOR, consumer to Coverage.JVM_FLOOR)) {
+                val task = project.tasks.getByName(gate) as SupplyChainGateTask
+                assertEquals("${project.path} $gate", floor, task.requiredClasspaths.get())
+            }
+        }
+    }
+
+    @Test
+    fun trapGoogleFreeGateRunFailsWithTheNamedError() {
+        pom("com.google.firebase", "firebase-made-up", "1.0")
+        root.pluginManager.apply(GatesPlugin::class.java)
+        consumer.dependencies.add("testImplementation", "com.google.firebase:firebase-made-up:1.0")
+        expectFailure("Google-free gate FAILED", "testRuntimeClasspath com.google.firebase:firebase-made-up:1.0") {
+            runGate(consumer, Gates.GOOGLE_FREE)
+        }
+    }
+
+    @Test
+    fun trapBouncyCastleGateRunFailsWithTheNamedError() {
+        root.pluginManager.apply(GatesPlugin::class.java)
+        consumer.dependencies.add("implementation", "$BC:bcprov-ext-jdk18on:1.87")
+        expectFailure(BouncyCastle.CODE, "runtimeClasspath $BC:bcprov-ext-jdk18on:1.87") {
+            runGate(consumer, Gates.BOUNCY_CASTLE)
+        }
+    }
+
+    @Test
+    fun trapFileDependencyGateRunFailsWithTheNamedError() {
+        root.pluginManager.apply(GatesPlugin::class.java)
+        consumer.dependencies.add("implementation", consumer.files("libs/made-up.jar"))
+        expectFailure(EngineBoundary.FILE_CODE, ":consumer implementation has a files()") {
+            runGate(consumer, Gates.ENGINE_BOUNDARY)
+        }
     }
 
     @Test
@@ -391,6 +463,16 @@ class SupplyChainGatesTest {
             failure,
             failure!!.startsWith(Coverage.CODE) && failure.contains("debugRuntimeClasspath was not inspected")
         )
+    }
+
+    @Test
+    fun trapIncludedBuildOtherThanBuildLogicIsACoverageGap() {
+        val buildLogic = File(root.rootDir, "build-logic")
+        val vendored = File(root.rootDir, "vendor/made-up")
+        val builds = listOf("build-logic" to buildLogic, "made-up" to vendored)
+        val problems = Coverage.includedBuildProblems(builds, buildLogic)
+        assertEquals(1, problems.size)
+        assertHas(problems, "the included build 'made-up'")
     }
 
     @Test
