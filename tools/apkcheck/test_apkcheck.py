@@ -17,6 +17,7 @@ import tempfile
 import unittest
 import warnings
 import zipfile
+import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -174,6 +175,42 @@ class ApkCheckTests(unittest.TestCase):
                 result = self.check([], manifests=[manifest])
                 self.assertTrue(any("AndroidManifest.xml: cannot read it" in item for item in result["problems"]),
                                 result)
+
+    def test_large_heap_id_is_androids_own(self):
+        # Independent of apkcheck: android.R.attr.largeHeap is 16843610 (0x0101035a) in Android's API
+        # reference, and `aapt2 dump resources android.jar` lists "0x0101035a attr/largeHeap PUBLIC".
+        self.assertEqual(apkcheck.LARGE_HEAP, 16843610)
+
+    def test_app_attribute_ids_pass(self):
+        self.assertEqual(self.check([], manifests=[axml((NAME, 0x7F010000))])["problems"], [])
+
+    def test_trap_attribute_id_from_another_package_fails(self):
+        # A shared-library ID (package byte 0x05) that Android could remap to largeHeap.
+        result = self.check([], manifests=[axml((NAME, 0x0501035A))])
+        self.assertTrue(any("0x0501035A, from neither Android nor the app" in item for item in result["problems"]),
+                        result)
+
+    def test_trap_renamed_zip_entry_fails(self):
+        # The real manifest is renamed for Python by a "Unicode path" field (0x7075), and a clean decoy
+        # takes its name; Android reads entries by their raw names, so it would see the real one.
+        def renamed(raw, shown):
+            data = struct.pack("<BL", 1, zlib.crc32(raw.encode())) + shown.encode()
+            info = zipfile.ZipInfo(raw)
+            info.extra = struct.pack("<HH", 0x7075, len(data)) + data
+            return info
+
+        with tempfile.TemporaryDirectory() as workdir:
+            path = os.path.join(workdir, "made-up.apk")
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr(renamed("AndroidManifest.xml", "res/hidden.xml"), axml((apkcheck.LARGE_HEAP,)))
+                archive.writestr(renamed("res/raw/x.xml", "AndroidManifest.xml"), axml())
+            with zipfile.ZipFile(path) as archive:
+                if all(info.filename == info.orig_filename for info in archive.infolist()):
+                    self.skipTest("this Python ignores the Unicode path field, so the trick cannot work here")
+            result = apkcheck.check_apk(path, ["arm64-v8a", "armeabi-v7a"], 25, 40)
+        problems = result["problems"]
+        self.assertTrue(any("2 AndroidManifest.xml entries" in item for item in problems), result)
+        self.assertTrue(any("also carries the name 'res/hidden.xml'" in item for item in problems), result)
 
     def test_resource_map_reports_where_the_ids_are(self):
         data = axml((NAME, MIN_SDK))

@@ -17,8 +17,11 @@ Plain English:
 - No large heap: the APK's manifest must not use `android:largeHeap` at all, set to true or false
   (ADR-18 D20, IC-96: Obhijatra stays under the normal per-app Java heap, 256 MB on the A03s). The
   check reads the resource IDs the compiled manifest uses, which is how Android itself recognises the
-  attribute, so it cannot be hidden behind another prefix or a resource reference. An APK must hold
-  exactly one AndroidManifest.xml, and one that cannot be read fails.
+  attribute, so it cannot be hidden behind another prefix or a resource reference. An attribute ID that
+  belongs to neither Android (0x01) nor the app (0x7f) is refused too, because Android can remap such
+  an ID to any attribute, largeHeap included. An APK must hold exactly one AndroidManifest.xml, no zip
+  entry may carry a second name (a zip "Unicode path" field can rename an entry for Python but not for
+  Android), and a manifest that cannot be read fails.
 Exits with status 1 if any APK fails.
 """
 
@@ -33,6 +36,7 @@ PT_LOAD = 1
 MB = 1024 * 1024
 MANIFEST = "AndroidManifest.xml"
 LARGE_HEAP = 0x0101035A  # android.R.attr.largeHeap
+KNOWN_PACKAGES = (0x01, 0x7F)  # resource IDs from Android itself, or from the app
 XML_FILE = 0x0003  # compiled (binary) Android XML: RES_XML_TYPE
 XML_RESOURCE_MAP = 0x0180  # the resource IDs of the attributes the file uses: RES_XML_RESOURCE_MAP_TYPE
 
@@ -96,17 +100,26 @@ def resource_map(data):
 
 
 def manifest_problems(archive):
-    """Problems with the APK's manifest: not exactly one, unreadable, or using android:largeHeap."""
-    entries = [info for info in archive.infolist() if info.filename == MANIFEST]
+    """Problems with the APK's manifest: not exactly one, unreadable, using android:largeHeap, or using an
+    attribute ID from an unknown package."""
+    entries = [info for info in archive.infolist() if MANIFEST in (info.filename, info.orig_filename)]
     if len(entries) != 1:
         return [f"{len(entries)} {MANIFEST} entries, expected exactly 1"]
     try:
         _, ids = resource_map(archive.read(entries[0]))
     except (ValueError, struct.error) as error:
         return [f"{MANIFEST}: cannot read it ({error})"]
+    problems = [
+        f"{MANIFEST} uses attribute ID 0x{value:08X}, from neither Android nor the app; Android could map it "
+        "to any attribute, so it is refused"
+        for value in ids
+        if value >> 24 not in KNOWN_PACKAGES
+    ]
     if LARGE_HEAP in ids:
-        return [f"{MANIFEST} uses android:largeHeap; Obhijatra never asks for the large heap (ADR-18 D20, IC-96)"]
-    return []
+        problems.append(
+            f"{MANIFEST} uses android:largeHeap; Obhijatra never asks for the large heap (ADR-18 D20, IC-96)"
+        )
+    return problems
 
 
 def data_offset(handle, info):
@@ -128,6 +141,11 @@ def check_apk(path, abis, budget_per_abi_mb, budget_total_mb):
     with zipfile.ZipFile(path) as archive, open(path, "rb") as raw:
         problems += manifest_problems(archive)
         for info in archive.infolist():
+            if info.filename != info.orig_filename:
+                problems.append(
+                    f"zip entry {info.orig_filename!r} also carries the name {info.filename!r}; "
+                    "an APK entry must have one name"
+                )
             parts = info.filename.split("/")
             if len(parts) < 3 or parts[0] != "lib":
                 continue
