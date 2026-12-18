@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -10,8 +12,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.util.concurrent.CyclicBarrier
-import java.util.concurrent.TimeUnit
 
 /** ADR-18 D4: JavaRosa work runs one task at a time, whichever thread asks. */
 class ConfinementTest {

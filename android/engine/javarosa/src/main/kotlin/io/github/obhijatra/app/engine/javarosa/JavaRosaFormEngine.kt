@@ -6,6 +6,7 @@ import io.github.obhijatra.app.engine.api.FormEngine
 import io.github.obhijatra.app.engine.api.FormRefusedException
 import io.github.obhijatra.app.engine.api.FormSession
 import io.github.obhijatra.app.engine.api.RefusalReason
+import java.io.ByteArrayInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.javarosa.core.model.FormDef
@@ -17,7 +18,6 @@ import org.javarosa.model.xform.XFormsModule
 import org.javarosa.xform.parse.XFormParseException
 import org.javarosa.xform.parse.XFormParser
 import org.javarosa.xform.util.XFormUtils
-import java.io.ByteArrayInputStream
 
 /**
  * The facade's JavaRosa implementation (ADR-18 D2, D7.1). Every JavaRosa call runs through
