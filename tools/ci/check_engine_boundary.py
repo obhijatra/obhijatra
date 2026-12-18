@@ -15,13 +15,18 @@ and asked for only by android/engine/javarosa/build.gradle.kts. This check FAILS
 2. any of those files, or a version catalogue (*.toml), asks for the JavaRosa library:
    "org.getodk:javarosa", the group "org.getodk" with the name "javarosa" (named or in that order), or
    the catalogue alias libs.javarosa;
-3. android/engine/javarosa/build.gradle.kts could hand JavaRosa to other modules: there, JavaRosa may
-   be named only as implementation("org.getodk:javarosa"), and once the one allowed line
-   api(project(":engine:api")) and Gradle's own package name org.gradle.api are set aside, "api" never
-   appears in any letter case (so api(...), "api", configurations.api, dependencies.api, apiElements,
-   compileOnlyApi, apiConfigurationName, JavaPlugin.API_CONFIGURATION_NAME and Usage.JAVA_API are all
-   refused), and neither do "elements" (in any letter case) or extendsFrom. Rule 1 stays the backstop:
-   even if JavaRosa did reach another module, that module's code could not name it;
+3. android/engine/javarosa/build.gradle.kts could hand JavaRosa to other modules. The whole file is read,
+   comments and quoted text included, so a web address or a file pattern in quotes cannot hide code.
+   There, JavaRosa may be named only as implementation("org.getodk:javarosa"), and its package is never
+   named. Once the one allowed line api(project(":engine:api")) and Gradle's own package name
+   org.gradle.api are set aside, the letters "api" and "elements" and the word "extendsFrom" never
+   appear in any letter case, even inside longer names (so api(...), "api", configurations.api,
+   dependencies.api, apiElements, compileOnlyApi, apiConfigurationName, JavaPlugin.API_CONFIGURATION_NAME
+   and Usage.JAVA_API are all refused). The file also never reaches other projects or pulls in build
+   logic from elsewhere: rootProject, subprojects, allprojects, project, parent, buildscript,
+   evaluationDependsOn, pluginManager, a top-level apply, plugins.apply and Gradle's project callbacks
+   (such as gradle.projectsEvaluated) are refused. Rule 1 stays the
+   backstop: even if JavaRosa did reach another module, that module's code could not name it;
 4. android/engine/javarosa's own code (its Kotlin and Java code under src, except its tests in src/test)
    uses a wildcard import of JavaRosa or a JavaRosa class that ENGINE-TOUCHPOINTS.md does not list in
    its checked table, or the table lists a class that this code no longer uses;
@@ -35,7 +40,11 @@ tests), every file under --root except the .git folder.
 
 Known gaps, stated rather than hidden: it reads text, so a name assembled at run time from pieces (for
 example "org." + "javarosa", or a string template) is not caught, and neither is a configuration name
-assembled at run time from pieces in the build file (such as "a" + "pi"); a changed or renamed copy of a
+assembled at run time from pieces in the build file (such as "a" + "pi"); build logic in other files
+(the root build file, settings, or a plug-in in build-logic) can still change this module's
+configurations without the text showing it here. The complete check, on the resolved compile classpaths
+of every other module and build variant, comes with Wave 1 step 2, before any module depends on
+:engine:javarosa; a changed or renamed copy of a
 test form is not caught; inside android/engine/javarosa a class used only through an inferred type is
 caught only because that module names every JavaRosa type it uses (ENGINE-TOUCHPOINTS.md). JavaRosa
 methods, and a check on the compiled code, come with S-18-2 (Wave 1 step 6); the check that JavaRosa is
@@ -83,12 +92,22 @@ LIBRARY = re.compile(
 )
 GROUP = re.compile(r"(?<![\w$])group\s*[=:]\s*[\"']org\.getodk[\"']")
 NAME = re.compile(r"(?<![\w$])name\s*[=:]\s*[\"']javarosa[\"']")
-ALLOWED_DECLARATION = re.compile(r"(?<![\w$.])implementation\s*\(\s*\"org\.getodk:javarosa\"\s*\)")
-FACADE_ON_API = re.compile(r"(?<![\w$.])api\s*\(\s*project\s*\(\s*\":engine:api\"\s*\)\s*\)")
+# A dot may come before these two: with comments kept, a comment's closing full stop joins the next line, and
+# reaching another project's dependencies is refused separately (CROSS_PROJECT).
+ALLOWED_DECLARATION = re.compile(r"(?<![\w$])implementation\s*\(\s*\"org\.getodk:javarosa\"\s*\)")
+FACADE_ON_API = re.compile(r"(?<![\w$])api\s*\(\s*project\s*\(\s*\":engine:api\"\s*\)\s*\)")
 GRADLE_API_PACKAGE = re.compile(r"(?<![\w$.])org\.gradle\.api\.")
 # Rule 3 refuses any spelling of the api route by refusing the letters themselves: after the facade line
 # and Gradle's package name are removed, "api", "elements" and "extendsFrom" may not appear in any case.
 EXPORT = re.compile(r"api|elements|extendsfrom", re.I)
+# Rule 3 also refuses reaching other projects, or pulling in build logic, from the engine's build file.
+CROSS_PROJECT = re.compile(
+    r"(?<![\w$])(?:rootProject|subprojects|allprojects|evaluationDependsOn|pluginManager|buildscript)(?![\w$])"
+    r"|(?<![\w$.])(?:project|parent|apply)(?![\w$])"
+    r"|(?<![\w$])plugins\s*\.\s*apply(?![\w$])"
+    r"|(?<![\w$])gradle\s*\.\s*(?:projectsEvaluated|projectsLoaded|afterProject|beforeProject|lifecycle"
+    r"|includedBuilds?|settingsEvaluated|add\w*Listener)(?![\w$])"
+)
 # Module code: Kotlin or Java source directly inside one of the module's source sets. Any other file under
 # android/engine/javarosa (a build script under src/, or a project nested inside the module) counts as
 # outside, so it may neither name JavaRosa nor ask for the library.
@@ -169,18 +188,35 @@ def outside_problems(relative, text):
     return problems
 
 
+def snippet(text, match):
+    """The text around a match, on one line, so a message shows where it is."""
+    return " ".join(text[max(0, match.start() - 30):match.end() + 30].split())
+
+
 def build_file_problems(text):
     """Rule 3: JavaRosa never reaches other modules through android/engine/javarosa/build.gradle.kts."""
-    code = AROUND_DOT.sub(".", without_comments(decode(text)))
+    # Comments and quoted text are kept: stripping comments without knowing about strings would let a "//"
+    # or "/*" inside quotes hide real code.
+    code = AROUND_DOT.sub(".", decode(text))
     problems = []
+    if PACKAGE.search(code):
+        problems.append(f"{ALLOWED_BUILD_FILE}: names JavaRosa's package (org.javarosa); only Kotlin or Java code "
+                        f"in {ALLOWED_SOURCE_ROOT}<source set>/kotlin or /java may use JavaRosa")
     if asks_for_library(ALLOWED_DECLARATION.sub(" ", code)):
         problems.append(f"{ALLOWED_BUILD_FILE}: names JavaRosa other than as implementation(\"org.getodk:javarosa\"); "
                         "use exactly that, so JavaRosa never reaches other modules")
-    found = EXPORT.search(GRADLE_API_PACKAGE.sub(" ", FACADE_ON_API.sub(" ", code)))
+    rest = GRADLE_API_PACKAGE.sub(" ", FACADE_ON_API.sub(" ", code))
+    found = EXPORT.search(rest)
     if found:
-        problems.append(f"{ALLOWED_BUILD_FILE}: could hand JavaRosa to other modules (found \"{found.group(0)}\"); "
-                        "apart from api(project(\":engine:api\")) and Gradle's package name org.gradle.api, "
-                        "\"api\", \"elements\" and extendsFrom may not appear in any letter case")
+        problems.append(f"{ALLOWED_BUILD_FILE}: could hand JavaRosa to other modules (found \"{found.group(0)}\" in "
+                        f"\"{snippet(rest, found)}\"); apart from api(project(\":engine:api\")) and Gradle's "
+                        "package name org.gradle.api, the letters \"api\" and \"elements\" and the word "
+                        "extendsFrom may not appear in any letter case, even inside longer names or comments")
+    reach = CROSS_PROJECT.search(rest)
+    if reach:
+        problems.append(f"{ALLOWED_BUILD_FILE}: could hand JavaRosa to other modules by reaching other projects or "
+                        f"pulling in build logic (found \"{reach.group(0)}\" in \"{snippet(rest, reach)}\"); "
+                        "say \"module\" in comments instead of \"project\"")
     return problems
 
 

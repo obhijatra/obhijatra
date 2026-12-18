@@ -45,7 +45,7 @@ GOOD_BUILD = f"""plugins {{
 
 dependencies {{
     api(project(":engine:api"))
-    // Never `api`: JavaRosa's types must not reach other modules.
+    // JavaRosa is `implementation` only: its types must not reach other modules.
     implementation("{LIBRARY}") {{
         version {{ strictly(libs.versions.javarosa.get()) }}
     }}
@@ -308,6 +308,64 @@ class EngineBoundaryTests(unittest.TestCase):
     def test_trap_api_in_other_letter_case(self):
         build = GOOD_BUILD + 'dependencies {\n    add("API".lowercase(), "x:y:1")\n}\n'
         self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_control_ordinary_build_file_wording_passes(self):
+        build = GOOD_BUILD + (
+            "// One lockfile per JavaRosa version: gradle.lockfile and gradle-javarosa-7.0.0.lockfile.\n"
+            "val dir = layout.projectDirectory.dir(\"src\").asFile.apply { }\n"
+            "tasks.test { exclude(\"**/*.tmp\") }\n"
+        )
+        self.assertEqual(self.run_check(build=build), [])
+
+    def test_trap_web_address_in_quotes_cannot_hide_code(self):
+        build = GOOD_BUILD + 'val docs = "https://getodk.org"; dependencies { api("x:y:1") }\n'
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_file_patterns_in_quotes_cannot_hide_code(self):
+        build = GOOD_BUILD + (
+            'tasks.test { exclude("**/*Trap*") }\n'
+            f'dependencies {{ add("x", "{LIBRARY}:7.0.1") }}\n'
+            "/** End of file. */\n"
+        )
+        self.assert_trap(self.run_check(build=build), "names JavaRosa other than as implementation")
+
+    def test_trap_escaped_slashes_cannot_hide_code(self):
+        build = GOOD_BUILD + 'val s = "\\u002F\\u002F"; dependencies { api("x:y:1") }\n'
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_api_in_a_comment(self):
+        build = GOOD_BUILD + "// TODO: move this to api later\n"
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_package_named_in_the_allowed_build_file(self):
+        build = GOOD_BUILD + f'val engineClass = "{PACKAGE}.core.model.FormDef"\n'
+        self.assert_trap(self.run_check(build=build), "build.gradle.kts: names JavaRosa's package")
+
+    def test_trap_other_modules_configured_from_the_engine_build_file(self):
+        build = GOOD_BUILD + (
+            'rootProject.subprojects { plugins.withId("com.android.application") { dependencies { '
+            f'implementation("{LIBRARY}") }} }} }}\n'
+        )
+        self.assert_trap(self.run_check(build=build), "reaching other projects")
+
+    def test_trap_another_project_named_from_the_engine_build_file(self):
+        build = GOOD_BUILD + (
+            'project(":app") { configurations["implementation"].dependencies'
+            '.addAll(configurations["implementation"].dependencies) }\n'
+        )
+        self.assert_trap(self.run_check(build=build), "reaching other projects")
+
+    def test_trap_build_logic_pulled_in_from_another_file(self):
+        build = GOOD_BUILD + 'apply(from = "exports.gradle.kts")\n'
+        self.assert_trap(self.run_check(build=build), "reaching other projects")
+
+    def test_trap_plugin_applied_by_hand(self):
+        build = GOOD_BUILD + 'plugins . apply("obhijatra.exports")\n'
+        self.assert_trap(self.run_check(build=build), "reaching other projects")
+
+    def test_trap_gradle_project_callback(self):
+        build = GOOD_BUILD + "gradle.projectsEvaluated { }\n"
+        self.assert_trap(self.run_check(build=build), "reaching other projects")
 
     def test_trap_build_script_under_src(self):
         extra = {

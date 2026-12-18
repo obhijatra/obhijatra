@@ -1,7 +1,7 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// JavaRosa, ODK's form engine, behind the facade in engine/api (Wave 1 step 1). This is the ONLY
+// JavaRosa, ODK's form engine, behind the engine's facade module (Wave 1 step 1). This is the ONLY
 // module that may use JavaRosa (tools/ci/check_engine_boundary.py); ENGINE-TOUCHPOINTS.md lists every
 // JavaRosa class it uses.
 plugins {
@@ -55,7 +55,8 @@ lint {
 
 dependencies {
     api(project(":engine:api"))
-    // Never `api`: JavaRosa's types must not reach other modules (the boundary check refuses it).
+    // JavaRosa is `implementation` only: its types must not reach other modules (the boundary check refuses
+    // anything else, and reads comments too).
     implementation("org.getodk:javarosa") {
         version {
             strictly(javaRosaVersion)

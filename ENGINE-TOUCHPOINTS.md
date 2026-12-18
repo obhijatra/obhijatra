@@ -5,11 +5,11 @@ Every JavaRosa class that Obhijatra's code uses. JavaRosa is ODK's form engine; 
 `tools/ci/check_engine_boundary.py` (part of a required check; the import and touchpoint parts of test plan CF-07) fails if:
 
 - any other Kotlin, Java or Gradle file names JavaRosa's package in a way its text shows (an import, a full name, a string, a resource path, an escape or a comment), or any other build file or version catalogue asks for the JavaRosa library;
-- `android/engine/javarosa/build.gradle.kts` could hand JavaRosa to other modules: JavaRosa may appear only as `implementation("org.getodk:javarosa")`, and apart from `api(project(":engine:api"))` and Gradle's package name `org.gradle.api`, the words "api" and "elements" (in any letter case) and `extendsFrom` may not appear;
+- `android/engine/javarosa/build.gradle.kts` could hand JavaRosa to other modules. The check reads the whole file, comments and quoted text included. JavaRosa may appear only as `implementation("org.getodk:javarosa")`, and its package never. Apart from `api(project(":engine:api"))` and Gradle's package name `org.gradle.api`, the letters "api" and "elements" and the word `extendsFrom` may not appear in any letter case, even inside longer names. The file may not reach other projects or pull in build logic from elsewhere (`rootProject`, `subprojects`, `allprojects`, `project`, `apply(...)` and similar);
 - the module's own Kotlin and Java code (in `src`, except the tests in `src/test`) uses a JavaRosa class missing from the checked table below, or the table lists a class no longer used;
 - a copy of either public test form that the engine tests download is in the repository (CLAUDE.md rule 8).
 
-It reads text, so it cannot see a name put together while the app runs; its known gaps are listed at the top of the script.
+It reads text, so it cannot see a name put together while the app runs, or build logic in another file (the root build file, settings or a build-logic plug-in) that changes this module. Its known gaps are listed at the top of the script. The complete check, on what every other module and build variant actually resolves, comes with Wave 1 step 2, before any module depends on `:engine:javarosa`.
 
 **Rule for `android/engine/javarosa`:** name every JavaRosa type explicitly (no inferred JavaRosa types), so that the imports are the full list. This step checks classes only; methods and a check on compiled code come with S-18-2 (Wave 1 step 6), and the check that JavaRosa is pinned with `strictly` comes with Wave 1 step 2.
 
