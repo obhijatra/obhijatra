@@ -23,6 +23,10 @@
 /android/gradle.properties          @GRU953
 /android/gradle.lockfile            @GRU953
 *.gradle.kts                        @GRU953
+# Added 19 December 2026 (Wave 1 step 2c): Groovy build files and buildSrc folders are build code too,
+# which Gradle runs, so they could switch a gate off just as a *.gradle.kts file could
+*.gradle                            @GRU953
+**/buildSrc/                        @GRU953
 **/AndroidManifest.xml              @GRU953
 **/network_security_config.xml      @GRU953
 **/proguard-rules.pro               @GRU953

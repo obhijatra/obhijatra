@@ -44,7 +44,7 @@ jobs:
           validate-wrappers: true
           # Only builds on main may write the shared Gradle cache.
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Build-logic tests and plugin validation (the supply-chain gates and their seeded traps)
+      - name: Build-logic tests and plugin validation (the build's gates and their seeded traps)
         working-directory: android
         # Run through the main build (build-logic is an included build), so that
         # android/gradle/verification-metadata.xml checks every download; `-p build-logic` would make
@@ -55,10 +55,10 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r tools/requirements-ci.txt
-      - name: Gate seeded traps (made-up build type; JavaRosa boundary and pin; Bouncy Castle; desugaring; included build)
+      - name: Gate seeded traps (made-up build type; JavaRosa boundary and pin; Bouncy Castle; desugaring; included build; forbidden call; manifest rules; hooks)
         # Before the real build, so the real run writes its own reports.
         run: PYTHON="$RUNNER_TEMP/venv/bin/python" tools/ci/gate_traps.sh
-      - name: Supply-chain gates (every project and build variant), unit tests, Lint, debug and release APKs
+      - name: Gates (supply chain, forbidden APIs, manifest rules) on every project and build variant, unit tests, Lint, debug and release APKs
         working-directory: android
         run: >-
           ./gradlew
@@ -66,6 +66,48 @@ jobs:
           :app:testDebugUnitTest
           :app:lintDebug
           :app:assembleDebug :app:assembleRelease
+      - name: Gate reports exist and passed (a switched-off gate cannot pass silently)
+        # A gate task switched off by build code (enabled = false, onlyIf, or -x) is SKIPPED and Gradle still
+        # passes, so this reads the reports the step above must have written (critique 0.13c): each must exist and
+        # say on its first line that its gate passed, and each engine scan must have read at least one class.
+        run: |
+          status=0
+          for report in \
+            android/app/build/reports/obhijatra/forbidden-api-debug.txt \
+            android/app/build/reports/obhijatra/forbidden-api-release.txt \
+            android/app/build/reports/obhijatra/manifest-rules-debug.txt \
+            android/app/build/reports/obhijatra/manifest-rules-release.txt \
+            android/engine/api/build/reports/obhijatra/forbidden-api-main.txt \
+            android/engine/javarosa/build/reports/obhijatra/forbidden-api-main.txt; do
+            if [ ! -f "$report" ]; then
+              echo "::error::$report is missing: its gate did not run"
+              status=1
+              continue
+            fi
+            first=$(head -n 1 "$report")
+            echo "$report: $first"
+            if [[ "$first" != *" passed in "* ]]; then
+              cat "$report"
+              echo "::error::$report does not say on its first line that its gate passed"
+              status=1
+            fi
+          done
+          for module in api javarosa; do
+            report="android/engine/$module/build/reports/obhijatra/forbidden-api-main.txt"
+            if [ ! -f "$report" ]; then
+              continue
+            fi
+            # Counts the lines under the "Classes read" heading (one class each), up to the next heading.
+            classes=$(awk 'index($0, "Classes read") == 1 { inside = 1; next } /^[^ ]/ { inside = 0 }
+              inside && NF { count++ } END { print count + 0 }' "$report")
+            echo "$report: $classes classes read"
+            if [ "$classes" -lt 1 ]; then
+              cat "$report"
+              echo "::error::$report lists no class under Classes read: the scan read nothing"
+              status=1
+            fi
+          done
+          exit "$status"
       - name: Licence gate (every library inside the app)
         run: >-
           "$RUNNER_TEMP/venv/bin/python" -I tools/licencegate/licencegate.py
@@ -77,17 +119,19 @@ jobs:
           --min-components 10
           --report "$GITHUB_STEP_SUMMARY"
           --json android/app/build/reports/obhijatra/licence-verdicts.json
-      - name: APK checks (16 KB page alignment of native code; size budget of the release APK; no large heap)
+      - name: APK checks (16 KB page alignment of native code; size budget of the release APK; no large heap; only the test APK debuggable; none profileable)
         run: |
-          # The release APK is what ships: alignment, processor types and the size budget.
+          # The release APK is what ships: alignment, processor types, the size budget, and never debuggable.
           python3 -I tools/apkcheck/apkcheck.py android/app/build/outputs/apk/release/app-release-unsigned.apk \
             --summary "$GITHUB_STEP_SUMMARY"
-          # The test APK is not shrunk, so the size budget does not apply; every other check does.
+          # The test APK is not shrunk, so the size budget does not apply, and it is the one APK that may be
+          # debuggable (test plan SE-02); every other check does.
           python3 -I tools/apkcheck/apkcheck.py android/app/build/outputs/apk/debug/app-debug.apk \
-            --no-size-budget --summary "$GITHUB_STEP_SUMMARY"
-          # Seeded trap on both real manifests: each passes as built, and is refused once it uses largeHeap.
+            --no-size-budget --allow-debuggable --summary "$GITHUB_STEP_SUMMARY"
+          # Seeded traps on both real manifests: each passes as built (the test APK only as the debuggable one), and
+          # is refused once it uses largeHeap, android:debuggable (without --allow-debuggable) or <profileable>.
           python3 -I tools/apkcheck/traps.py android/app/build/outputs/apk/release/app-release-unsigned.apk \
-            android/app/build/outputs/apk/debug/app-debug.apk
+            --debuggable android/app/build/outputs/apk/debug/app-debug.apk
       - name: Install gitleaks (checked by SHA-256)
         run: |
           curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
