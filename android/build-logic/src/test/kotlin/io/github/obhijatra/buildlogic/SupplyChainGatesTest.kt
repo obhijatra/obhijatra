@@ -4,6 +4,7 @@ package io.github.obhijatra.buildlogic
 
 import java.io.File
 import org.gradle.api.GradleException
+import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.ExternalModuleDependency
 import org.gradle.api.artifacts.ModuleDependency
@@ -17,6 +18,14 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+
+/**
+ * A made-up plugin for the com.android.test trap. It must not share FakeBannedPlugin's class: Gradle treats two
+ * plugin IDs with the same class as the same plugin, so the banned-plugin rule would fire instead.
+ */
+class FakeUnwiredAndroidPlugin : Plugin<Project> {
+    override fun apply(target: Project) = Unit
+}
 
 /**
  * Seeded traps for the supply-chain gates (Wave 1 step 2). Every library here is made up and lives in a
