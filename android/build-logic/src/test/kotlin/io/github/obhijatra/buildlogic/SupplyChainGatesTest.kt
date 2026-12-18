@@ -285,8 +285,9 @@ class SupplyChainGatesTest {
 
     @Test
     fun aFileDependencyNoClasspathReadsIsNotReported() {
-        // Like AGP's androidJdkImage, which holds the Android SDK's own system image for the compiler.
-        consumer.configurations.create("toolImage")
+        // Made as AGP 9.5.3 makes androidJdkImage (the Android SDK's own system image for the compiler): registered,
+        // and not consumable.
+        consumer.configurations.register("toolImage") { isCanBeConsumed = false }
         consumer.dependencies.add("toolImage", consumer.files("sdk/made-up-image.jar"))
         assertEquals(emptyList<String>(), EngineBoundary.fileProblems(":consumer", facts(consumer)))
     }
