@@ -11,7 +11,7 @@
 | `source/features.csv` | KID, category, feature name, the catalogue's starting tier, and whether the form engine provides the row (ADR-17 rule 2a). Exported from the owner's private catalogue with only these columns, by an export script the owner keeps privately | Export script only (do not edit by hand) |
 | `source/export-info.json` | Which catalogue version the export came from (row count and SHA-256 fingerprint) | Export script only |
 | `source/overrides.csv` | Every explicit change to the default rules, one field per line, each with its `layer` and `basis` (the decision that justifies it) | By hand, in a pull request |
-| `source/messages.csv` | Status messages in English and Bangla. **Bangla text is a draft** (`bn_status = draft`) until the owner's approved reviewer checks it | By hand |
+| `source/messages.csv` | Status messages in English and Bangla. **Bangla text approved** by the owner on 18 December 2026 (`bn_status = approved`); new or changed Bangla text starts as `draft` until the owner or his named reviewer approves it | By hand |
 | `source/security-approvals.csv` | The owner's decisions that approve a status that weakens security: decision number, KID, date, summary. **Empty**: no row is security-reduced | By hand, only with the owner's written decision |
 | `source/expected-counts.json` | Counts that must be reproduced exactly: the ADR-17 baseline and the current register | By hand, only together with the change that moves a count |
 | `manifest/android.json` | The Android app's capability manifest: which features it has built, and the status it claims. Empty until features are built | The app build, later |
