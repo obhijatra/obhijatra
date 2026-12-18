@@ -16,7 +16,7 @@ import org.gradle.api.attributes.Usage
  * resolved on every compile and runtime classpath, of every build variant and test, found by name:
  * - `googleFreeGate`: no Google Play services, Firebase, ML Kit or Material Components;
  * - `bouncyCastleGate`: one Bouncy Castle (older names are moved to the jdk18on family as classpaths are made);
- * - `engineBoundaryGate`: only `:engine:javarosa` compiles against or asks for JavaRosa; no `files()` jars;
+ * - `engineBoundaryGate`: only `:engine:javarosa` compiles against or asks for JavaRosa; no `files()` jars on any classpath;
  * - `javaRosaPin`: JavaRosa pinned with `strictly()` and shipped at exactly that version everywhere.
  * Each fails with a named error, and also fails (OBHIJATRA_GATE_COVERAGE) if it cannot see a classpath it
  * must see. `obhijatraGates` runs them all. In the app, `runtimeComponents` lists every library that ships

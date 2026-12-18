@@ -23,7 +23,7 @@ object Gates {
         GOOGLE_FREE to "Fails if Google Play services, Firebase, ML Kit or Material Components are on any classpath.",
         BOUNCY_CASTLE to "Fails if any Bouncy Castle artefact other than the jdk18on family is on any classpath.",
         ENGINE_BOUNDARY to "Fails if a project other than :engine:javarosa compiles against or asks for JavaRosa, " +
-            "or if any project uses files() dependencies.",
+            "or if a files() dependency reaches any classpath.",
         JAVAROSA_PIN to
             "Fails unless JavaRosa is pinned with strictly() and resolves to exactly that version everywhere."
     )

@@ -8,8 +8,9 @@ package io.github.obhijatra.buildlogic
  * spelling in a build file can hide it. JavaRosa is identified by ODK's Maven groups, never by its name:
  * the text check (tools/ci/check_engine_boundary.py) also reads this folder.
  *
- * Also: no project may use `files(...)` or `fileTree(...)` dependencies. Such jars bypass dependency
- * verification, the licence gate and every check here.
+ * Also: no `files(...)` or `fileTree(...)` dependency may reach a classpath the gates read, whether it is
+ * declared on the classpath itself or on a configuration it extends (such as `implementation`). Such jars
+ * bypass dependency verification, the licence gate and every check here.
  */
 object EngineBoundary {
     const val CODE = "OBHIJATRA_ENGINE_BOUNDARY"

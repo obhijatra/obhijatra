@@ -203,11 +203,27 @@ class SupplyChainGatesTest {
     }
 
     @Test
-    fun trapFileDependencyIsCaughtEverywhere() { // T6
+    fun trapFileDependencyIsCaughtInEveryProject() { // T6
         consumer.dependencies.add("implementation", consumer.files("libs/made-up.jar"))
         engine.dependencies.add("implementation", engine.files("libs/made-up.jar"))
         assertHas(EngineBoundary.fileProblems(":consumer", facts(consumer)), ":consumer implementation has a files()")
         assertHas(EngineBoundary.fileProblems(ENGINE, facts(engine)), "$ENGINE implementation has a files()")
+    }
+
+    @Test
+    fun trapFileDependencyReachingAClasspathThroughAnotherConfigurationIsCaught() {
+        val extra = consumer.configurations.dependencyScope("extraJars").get()
+        consumer.configurations.getByName("runtimeOnly").extendsFrom(extra)
+        consumer.dependencies.add("extraJars", consumer.fileTree("libs"))
+        assertHas(EngineBoundary.fileProblems(":consumer", facts(consumer)), ":consumer extraJars has a files()")
+    }
+
+    @Test
+    fun aFileDependencyNoClasspathReadsIsNotReported() {
+        // Like AGP's androidJdkImage, which holds the Android SDK's own system image for the compiler.
+        consumer.configurations.create("toolImage")
+        consumer.dependencies.add("toolImage", consumer.files("sdk/made-up-image.jar"))
+        assertEquals(emptyList<String>(), EngineBoundary.fileProblems(":consumer", facts(consumer)))
     }
 
     @Test

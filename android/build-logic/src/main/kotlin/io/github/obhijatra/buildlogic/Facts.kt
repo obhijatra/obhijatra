@@ -125,9 +125,15 @@ data class Facts(
                         Declared(configuration.name, it.group.orEmpty(), it.name, "constraint")
                     }
             }.filter { EngineBoundary.isOdk(it.group) }
+            // Named where the jar is declared, found through every classpath the gates read. A configuration that
+            // no such classpath extends (AGP's androidJdkImage holds the SDK's own system image) is not read here.
             val files = configurations
+                .filter { it.isCanBeResolved && Classpaths.isInspected(it.name) }
+                .flatMap { classpath -> classpath.hierarchy }
                 .filter { configuration -> configuration.dependencies.any { it is FileCollectionDependency } }
                 .map { it.name }
+                .distinct()
+                .sorted()
             val all = graphs.fold(Facts()) { left, right -> left + right }
             return all.copy(declared = declared, fileDependencies = files).toLines()
         }
