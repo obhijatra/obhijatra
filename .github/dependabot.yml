@@ -11,6 +11,10 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    # JavaRosa (ODK's form engine) is pinned on purpose: a change of its version follows ADR-18 D2.4
+    # and the test plan's upgrade procedure (CF-16), so Dependabot never proposes one.
+    ignore:
+      - dependency-name: org.getodk:javarosa
   - package-ecosystem: github-actions
     directory: /
     schedule:
