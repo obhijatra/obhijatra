@@ -244,6 +244,43 @@ class EngineBoundaryTests(unittest.TestCase):
         build = GOOD_BUILD + "configurations.api { extendsFrom(configurations.implementation.get()) }\n"
         self.assert_trap(self.run_check(build=build), LEAK)
 
+    def test_trap_configurations_api_accessor(self):
+        build = GOOD_BUILD + (
+            "configurations.api { dependencies.addAll(configurations.implementation.get().dependencies) }\n"
+        )
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_configurations_api_get(self):
+        build = GOOD_BUILD + (
+            "configurations . api.get().dependencies.addAll(configurations.implementation.get().dependencies)\n"
+        )
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_api_configuration_name(self):
+        build = GOOD_BUILD + 'dependencies {\n    add(sourceSets.main.get().apiConfigurationName, "x:y:1")\n}\n'
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_build_script_under_src(self):
+        extra = {
+            "android/engine/javarosa/src/deps.gradle.kts": f'dependencies {{\n    add("api", "{LIBRARY}:7.0.1")\n}}\n',
+        }
+        self.assert_trap(self.run_check(extra), "src/deps.gradle.kts: asks for the JavaRosa library")
+
+    def test_trap_project_nested_under_src(self):
+        extra = {
+            "android/engine/javarosa/src/leak/build.gradle.kts": f'dependencies {{\n    api("{LIBRARY}:7.0.1")\n}}\n',
+            "android/engine/javarosa/src/leak/src/main/kotlin/L.kt": f"import {PACKAGE}.core.model.QuestionDef\n",
+        }
+        problems = self.run_check(extra)
+        self.assert_trap(problems, "src/leak/build.gradle.kts: asks for the JavaRosa library")
+        self.assert_trap(problems, "src/leak/src/main/kotlin/L.kt: names JavaRosa's package")
+
+    def test_trap_build_file_under_src_test(self):
+        extra = {
+            "android/engine/javarosa/src/test/build.gradle.kts": f'dependencies {{\n    api("{LIBRARY}:7.0.1")\n}}\n',
+        }
+        self.assert_trap(self.run_check(extra), "src/test/build.gradle.kts: asks for the JavaRosa library")
+
     def test_trap_compile_only_api(self):
         build = GOOD_BUILD + f'dependencies {{\n    compileOnlyApi("{LIBRARY}:7.0.1")\n}}\n'
         self.assert_trap(self.run_check(build=build), LEAK)

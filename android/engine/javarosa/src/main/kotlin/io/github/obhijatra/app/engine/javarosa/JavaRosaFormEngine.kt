@@ -35,7 +35,13 @@ class JavaRosaFormEngine : FormEngine {
             registerOnce()
             val formDef: FormDef = parse(bytes)
             val controller = FormEntryController(FormEntryModel(formDef))
-            formDef.initialize(true, InstanceInitializationFactory())
+            try {
+                formDef.initialize(true, InstanceInitializationFactory())
+            } catch (e: RuntimeException) {
+                // For example a calculation calling a function the engine does not support. The block
+                // never pauses, so no coroutine cancellation can be caught here.
+                throw FormRefusedException(RefusalReason.CANNOT_START, e.message ?: e.javaClass.name, e)
+            }
             JavaRosaFormSession(controller)
         }
     }
@@ -46,9 +52,13 @@ class JavaRosaFormEngine : FormEngine {
             return XFormUtils.getFormFromInputStream(ByteArrayInputStream(formXml))
                 ?: throw FormRefusedException(RefusalReason.NOT_AN_XFORM, "the engine returned no form")
         } catch (e: XFormParser.ParseException) {
-            throw FormRefusedException(RefusalReason.NOT_AN_XFORM, e.message ?: "parse error")
+            throw FormRefusedException(RefusalReason.NOT_AN_XFORM, e.message ?: "parse error", e)
         } catch (e: XFormParseException) {
-            throw FormRefusedException(RefusalReason.NOT_AN_XFORM, e.message ?: "parse error")
+            throw FormRefusedException(RefusalReason.NOT_AN_XFORM, e.message ?: "parse error", e)
+        } catch (e: RuntimeException) {
+            // JavaRosa reports some unreadable documents with other errors: for example well-formed XML
+            // that is not an XForm ends in a NullPointerException inside its parser.
+            throw FormRefusedException(RefusalReason.NOT_AN_XFORM, e.message ?: e.javaClass.name, e)
         }
     }
 

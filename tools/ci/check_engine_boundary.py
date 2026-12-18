@@ -79,7 +79,14 @@ GROUP = re.compile(r"(?<![\w$])group\s*[=:]\s*[\"']org\.getodk[\"']")
 NAME = re.compile(r"(?<![\w$])name\s*[=:]\s*[\"']javarosa[\"']")
 ALLOWED_DECLARATION = re.compile(r"(?<![\w$.])implementation\s*\(\s*\"org\.getodk:javarosa\"\s*\)")
 FACADE_ON_API = re.compile(r"(?<![\w$.])api\s*\(\s*project\s*\(\s*\":engine:api\"\s*\)\s*\)")
-EXPORT = re.compile(r"(?<![\w$.])api\s*\(|[\"']api[\"']|\b(?:apiElements|compileOnlyApi|extendsFrom)\b")
+EXPORT = re.compile(
+    r"(?<![\w$.])api\s*\(|[\"']api[\"']|\b(?:apiElements|apiConfigurationName|compileOnlyApi|extendsFrom)\b"
+    r"|(?<![\w$])configurations\.api(?![\w$])"
+)
+# Module code: Kotlin or Java source directly inside one of the module's source sets. Any other file under
+# android/engine/javarosa (a build script under src/, or a project nested inside the module) counts as
+# outside, so it may neither name JavaRosa nor ask for the library.
+MODULE_CODE = re.compile(r"^android/engine/javarosa/src/[^/]+/(?:kotlin|java)/.+\.(?:kt|java)$")
 IMPORT = re.compile(
     r"^[ \t]*import[ \t]+(?:static[ \t]+)?(org\.javarosa(?:\.[\w$]+)*?)(\.\*)?"
     r"(?:[ \t]+as[ \t]+[\w$]+)?[ \t]*;?[ \t]*$",
@@ -165,8 +172,8 @@ def build_file_problems(text):
                         "use exactly that, so JavaRosa never reaches other modules")
     if EXPORT.search(FACADE_ON_API.sub(" ", code)):
         problems.append(f"{ALLOWED_BUILD_FILE}: could hand JavaRosa to other modules; its only `api` declaration "
-                        "may be api(project(\":engine:api\")), and apiElements, compileOnlyApi and extendsFrom "
-                        "may not appear")
+                        "may be api(project(\":engine:api\")), and configurations.api, apiElements, "
+                        "apiConfigurationName, compileOnlyApi and extendsFrom may not appear")
     return problems
 
 
@@ -224,7 +231,7 @@ def check(root):
         text = read(root / relative)
         if relative == ALLOWED_BUILD_FILE:
             problems += build_file_problems(text)
-        elif not relative.startswith(ALLOWED_SOURCE_ROOT):
+        elif not MODULE_CODE.match(relative):
             problems += outside_problems(relative, text)
         elif not relative.startswith(TEST_ROOT):
             found, wildcards = references(text)

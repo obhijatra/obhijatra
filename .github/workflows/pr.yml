@@ -46,7 +46,10 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Build-logic tests (Google-free gate and its seeded traps)
         working-directory: android
-        run: ./gradlew -p build-logic test
+        # Run through the main build (build-logic is an included build), so that
+        # android/gradle/verification-metadata.xml checks every download; `-p build-logic` would make
+        # build-logic its own root build, with no verification.
+        run: ./gradlew :build-logic:test
       - name: Google-free gate, unit tests, Lint, debug and release APKs
         working-directory: android
         run: >-
@@ -124,7 +127,9 @@ jobs:
           done
           for module in api javarosa; do
             log="$RUNNER_TEMP/trap-jdk21-$module.log"
-            if ./gradlew --offline "-Pobhijatra.trap.jdk21=engine-$module" ":engine:$module:compileKotlin" > "$log" 2>&1; then
+            # Online on purpose: with --offline, dependency verification could not re-check a library's
+            # signature (run 50279282856). The pattern below still requires the expected compile error.
+            if ./gradlew "-Pobhijatra.trap.jdk21=engine-$module" ":engine:$module:compileKotlin" > "$log" 2>&1; then
               echo "::error::a Java 21-only call compiled in :engine:$module; the module must compile against Java 17"
               exit 1
             fi
@@ -159,6 +164,7 @@ jobs:
           name: gate-reports
           path: |
             android/app/build/reports/
+            android/build/reports/dependency-verification/
             android/build-logic/build/reports/
             android/engine/api/build/reports/
             android/engine/javarosa/build/reports/

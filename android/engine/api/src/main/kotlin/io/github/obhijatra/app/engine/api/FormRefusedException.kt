@@ -11,8 +11,18 @@ enum class RefusalReason {
     NOT_UTF8,
 
     /** The engine could not read it as an XForm. */
-    NOT_AN_XFORM
+    NOT_AN_XFORM,
+
+    /**
+     * The engine read the form but could not start its new record, for example because a calculation
+     * calls a function the engine does not support. S-18-2 adds named refusals for those.
+     */
+    CANNOT_START
 }
 
-/** A form was refused; [reason] says why. */
-class FormRefusedException(val reason: RefusalReason, detail: String) : Exception("Refused (${reason.name}): $detail")
+/** A form was refused; [reason] says why, and the cause keeps the engine's own error, if any. */
+class FormRefusedException(
+    val reason: RefusalReason,
+    detail: String,
+    cause: Throwable? = null
+) : Exception("Refused (${reason.name}): $detail", cause)

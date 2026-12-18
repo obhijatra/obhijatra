@@ -9,8 +9,10 @@ import io.github.obhijatra.app.engine.api.QuestionKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.javarosa.core.services.PropertyManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -98,6 +100,7 @@ class SmokeFormWalkTest {
     fun childVaccinationWalksToTheEnd() = runBlocking<Unit> {
         val form = SmokeForm.CHILD_VACCINATION
         JavaRosaFormEngine().open(SmokeForms.load(form)).use { session ->
+            assertSame(NoDeviceProperties, PropertyManager.__())
             val walk = walk(session, consentPath = null)
             val back = session.previous()
             assertNotEquals(Position.EndOfForm, back)
@@ -109,8 +112,8 @@ class SmokeFormWalkTest {
                         "SHA-1 and SHA-256 matched; not kept here.",
                     "- Walked forward with no answers at all: ${walk.steps} steps, ${walk.questions} questions " +
                         "reached, ${walk.repeatPrompts} add-another-repeat points passed without adding one.",
-                    "- Its deviceid and phonenumber preloads were left empty: the engine gives forms no device " +
-                        "details in this step.",
+                    "- The engine's property manager was NoDeviceProperties (checked), so the form's deviceid " +
+                        "and phonenumber preloads got no device details (DevicePropertiesTest checks they are empty).",
                     "- Questions that depend on answers stayed hidden. This is NOT a full walk of the form.",
                     "- One step back from the end reached: ${describe(back)}."
                 )

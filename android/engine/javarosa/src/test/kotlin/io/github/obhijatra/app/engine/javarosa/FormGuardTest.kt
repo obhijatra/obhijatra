@@ -33,7 +33,21 @@ class FormGuardTest {
 
     @Test
     fun trapLowerCaseDoctypeIsRefused() {
-        val text = TestForms.consentWithDoctype.replace("<!DOCTYPE", "<!doctype")
+        // No entity declaration here, so only the DOCTYPE check can catch it.
+        val text = TestForms.consent.replaceFirst("<h:html", "<!doctype h:html>\n<h:html")
+        assertEquals(RefusalReason.DOCTYPE, refusal(text.toByteArray()))
+    }
+
+    @Test
+    fun trapMixedCaseDoctypeIsRefused() {
+        val text = TestForms.consent.replaceFirst("<h:html", "<!DocType h:html>\n<h:html")
+        assertEquals(RefusalReason.DOCTYPE, refusal(text.toByteArray()))
+    }
+
+    @Test
+    fun trapLowerCaseEntityIsRefused() {
+        // No DOCTYPE here, so only the entity check can catch it.
+        val text = TestForms.consent.replaceFirst("<h:html", "<!entity x \"y\">\n<h:html")
         assertEquals(RefusalReason.DOCTYPE, refusal(text.toByteArray()))
     }
 
@@ -93,6 +107,26 @@ class FormGuardTest {
             fail("Broken XML must be refused.")
         } catch (refused: FormRefusedException) {
             assertEquals(RefusalReason.NOT_AN_XFORM, refused.reason)
+        }
+    }
+
+    @Test
+    fun controlWellFormedXmlThatIsNotAnXFormIsRefusedByTheEngine() = runBlocking<Unit> {
+        try {
+            JavaRosaFormEngine().open("<?xml version=\"1.0\"?><data id=\"x\"/>".toByteArray()).close()
+            fail("XML that is not an XForm must be refused.")
+        } catch (refused: FormRefusedException) {
+            assertEquals(RefusalReason.NOT_AN_XFORM, refused.reason)
+        }
+    }
+
+    @Test
+    fun controlUnsupportedFunctionCannotStart() = runBlocking<Unit> {
+        try {
+            JavaRosaFormEngine().open(TestForms.unsupportedFunction.toByteArray()).close()
+            fail("A form whose calculation calls an unsupported function must be refused.")
+        } catch (refused: FormRefusedException) {
+            assertEquals(RefusalReason.CANNOT_START, refused.reason)
         }
     }
 

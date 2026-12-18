@@ -14,8 +14,10 @@ interface FormEngine {
     /**
      * Checks [formXml] (the form's XML, as bytes), parses it and starts a new, empty record.
      *
-     * @throws FormRefusedException if the form is refused. A refusal by the safety checks happens
-     *   before the engine sees any of the form.
+     * @throws FormRefusedException if the form is refused: by the safety checks before the engine
+     *   sees any of it ([RefusalReason.DOCTYPE], [RefusalReason.NOT_UTF8]), because the engine cannot
+     *   read it as an XForm ([RefusalReason.NOT_AN_XFORM]), or because its new record cannot be started
+     *   ([RefusalReason.CANNOT_START]).
      */
     suspend fun open(formXml: ByteArray): FormSession
 }

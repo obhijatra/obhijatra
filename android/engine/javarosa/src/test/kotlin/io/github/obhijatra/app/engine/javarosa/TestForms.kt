@@ -62,6 +62,32 @@ internal object TestForms {
               <bind nodeset="/data/deviceid" type="string" jr:preload="property" jr:preloadParams="deviceid"/>
               <bind nodeset="/data/phonenumber" type="string" jr:preload="property" jr:preloadParams="phonenumber"/>
               <bind nodeset="/data/copied" type="string" calculate="property('deviceid')"/>
+              <bind nodeset="/data/name" type="string"
+                relevant="/data/deviceid = '' and /data/phonenumber = '' and /data/copied = ''"/>
+            </model>
+          </h:head>
+          <h:body>
+            <input ref="/data/name">
+              <label>Name</label>
+            </input>
+          </h:body>
+        </h:html>
+    """.trimIndent()
+
+    /** An invented form whose calculation calls pulldata(), which JavaRosa alone does not provide. */
+    val unsupportedFunction: String = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml">
+          <h:head>
+            <h:title>Invented form with an unsupported function</h:title>
+            <model>
+              <instance>
+                <data id="obhijatra-invented-unsupported-function">
+                  <looked_up/>
+                  <name/>
+                </data>
+              </instance>
+              <bind nodeset="/data/looked_up" type="string" calculate="pulldata('list', 'label', 'key', 'value')"/>
               <bind nodeset="/data/name" type="string"/>
             </model>
           </h:head>

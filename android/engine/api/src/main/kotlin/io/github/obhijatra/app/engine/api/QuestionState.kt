@@ -9,7 +9,11 @@ data class QuestionState(
     val kind: QuestionKind,
     val required: Boolean,
     val readOnly: Boolean,
-    /** Stored values of the choices, in form order; empty unless [kind] is a select. */
+    /**
+     * Stored values of the choices, in the order the engine presents them: the form's order, or a
+     * shuffled order for a randomize() list, which without a seed can change on every call. Empty
+     * unless [kind] is a select.
+     */
     val choiceValues: List<String>
 )
 
