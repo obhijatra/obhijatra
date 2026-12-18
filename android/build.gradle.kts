@@ -7,7 +7,7 @@ plugins {
     // Plain Kotlin modules (the form engine in android/engine) and Android's Lint for them.
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.android.lint) apply false
-    // The Google-free gate (android/build-logic): fails the build if Google Play services,
-    // Firebase, ML Kit or Material Components reach the app, or a banned Gradle plugin is applied.
+    // The build's gates (android/build-logic): Google-free, one Bouncy Castle, the engine boundary
+    // and the JavaRosa pin, on every classpath of every project and build variant (CLAUDE.md).
     id("obhijatra.gates")
 }

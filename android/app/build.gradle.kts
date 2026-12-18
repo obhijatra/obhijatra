@@ -3,6 +3,18 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Seeded traps for the supply-chain gates (android/build-logic; Wave 1 step 2). Only CI sets
+// -Pobhijatra.trap.variant (tools/ci/gate_traps.sh); it adds a made-up build type, `gatetrap`, that normal
+// builds never have, so CI can prove the gates cover a build type they have never seen, and catch what each
+// mode adds. A trap can only add to a build; nothing here switches a gate off.
+val gateTrapModes = listOf("plain", "boundary", "pin", "swap", "bouncyCastle", "desugar")
+val gateTrap: String? = providers.gradleProperty("obhijatra.trap.variant").orNull
+if (gateTrap != null && gateTrap !in gateTrapModes) {
+    throw GradleException(
+        "OBHIJATRA_TRAP_REFUSED: -Pobhijatra.trap.variant=$gateTrap is not one of ${gateTrapModes.joinToString()}."
+    )
+}
+
 android {
     namespace = "io.github.obhijatra.app"
     // Android 17 SDK, minor release 1 (37.1): Compose 1.13 (BOM 2026.12.00) needs at least 37.1.
@@ -33,6 +45,14 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
+        if (gateTrap != null) {
+            create("gatetrap") {
+                initWith(getByName("debug"))
+                applicationIdSuffix = ".gatetrap"
+                // Library modules have no gatetrap build type; use their debug one.
+                matchingFallbacks += "debug"
+            }
+        }
     }
 
     buildFeatures {
@@ -59,4 +79,43 @@ dependencies {
     implementation(libs.androidx.activity.compose)
 
     testImplementation(libs.junit)
+
+    when (gateTrap) {
+        // JavaRosa's runtime form on the trap's compile classpath: the boundary gate must refuse it.
+        "boundary" -> "gatetrapCompileOnly"(project(":engine:javarosa")) {
+            attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named<Usage>(Usage.JAVA_RUNTIME)) }
+        }
+
+        // The normal way in (runtime only); the rule below then changes the version that would ship.
+        "pin" -> "gatetrapImplementation"(project(":engine:javarosa"))
+
+        // The normal way in; the rule below then swaps JavaRosa for another library (one already verified here).
+        "swap" -> "gatetrapImplementation"(project(":engine:javarosa"))
+
+        // An older Bouncy Castle name, which must be moved to bcprov-jdk18on at the same version, also in the
+        // desugaring configuration, which AGP turns into code inside the app.
+        "bouncyCastle" -> {
+            "gatetrapImplementation"("org.bouncycastle:bcprov-jdk15to18:1.87")
+            "coreLibraryDesugaring"("org.bouncycastle:bcprov-jdk15to18:1.87")
+        }
+
+        // Any library in the desugaring configuration must reach the licence gate's input.
+        "desugar" -> "coreLibraryDesugaring"(libs.junit)
+    }
+}
+
+if (gateTrap == "pin") {
+    configurations.matching { it.name == "gatetrapRuntimeClasspath" }.configureEach {
+        resolutionStrategy.eachDependency {
+            if ("org.getodk" == requested.group) useVersion(libs.versions.javarosaCollect.get())
+        }
+    }
+}
+
+if (gateTrap == "swap") {
+    configurations.matching { it.name == "gatetrapRuntimeClasspath" }.configureEach {
+        resolutionStrategy.eachDependency {
+            if ("org.getodk" == requested.group) useTarget("joda-time:joda-time:2.10.13")
+        }
+    }
 }

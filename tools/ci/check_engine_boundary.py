@@ -42,13 +42,13 @@ Known gaps, stated rather than hidden: it reads text, so a name assembled at run
 example "org." + "javarosa", or a string template) is not caught, and neither is a configuration name
 assembled at run time from pieces in the build file (such as "a" + "pi"); build logic in other files
 (the root build file, settings, or a plug-in in build-logic) can still change this module's
-configurations without the text showing it here. The complete check, on the resolved compile classpaths
-of every other module and build variant, comes with Wave 1 step 2, before any module depends on
-:engine:javarosa; a changed or renamed copy of a
+configurations without the text showing it here. The complete check, on what every other project and build
+variant actually resolves and declares, is the build's engineBoundaryGate (android/build-logic, Wave 1
+step 2), and this text check stays as the early warning; a changed or renamed copy of a
 test form is not caught; inside android/engine/javarosa a class used only through an inferred type is
 caught only because that module names every JavaRosa type it uses (ENGINE-TOUCHPOINTS.md). JavaRosa
-methods, and a check on the compiled code, come with S-18-2 (Wave 1 step 6); the check that JavaRosa is
-pinned with `strictly` comes with Wave 1 step 2.
+methods, and a check on the compiled code, come with S-18-2 (Wave 1 step 6); the build's javaRosaPin gate
+(Wave 1 step 2) checks that JavaRosa is pinned with `strictly` and ships at exactly that version.
 
 Exit codes: 0 no problems; 1 problems found; 2 the check could not run (for example no table, or git
 failed).
