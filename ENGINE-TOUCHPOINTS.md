@@ -1,12 +1,12 @@
 # Engine touchpoints
 
-Every JavaRosa class that Obhijatra's code uses. JavaRosa is ODK's form engine; Obhijatra uses it unmodified from Maven Central (ADR-18 D2). Only the code in `android/engine/javarosa/src` may use it, and only `android/engine/javarosa/build.gradle.kts` may ask for it; the rest of the app talks to the facade in `android/engine/api`.
+Every JavaRosa class that Obhijatra's code uses. JavaRosa is ODK's form engine; Obhijatra uses it unmodified from Maven Central (ADR-18 D2). Only the Kotlin and Java code in `android/engine/javarosa/src` may use it, and only `android/engine/javarosa/build.gradle.kts` may ask for it; the rest of the app talks to the facade in `android/engine/api`.
 
 `tools/ci/check_engine_boundary.py` (part of a required check; the import and touchpoint parts of test plan CF-07) fails if:
 
 - any other Kotlin, Java or Gradle file names JavaRosa's package in a way its text shows (an import, a full name, a string, a resource path, an escape or a comment), or any other build file or version catalogue asks for the JavaRosa library;
-- `android/engine/javarosa/build.gradle.kts` could hand JavaRosa to other modules (anything but `implementation("org.getodk:javarosa")`);
-- the module's own code (its `src` folder, except the tests in `src/test`) uses a JavaRosa class missing from the checked table below, or the table lists a class no longer used;
+- `android/engine/javarosa/build.gradle.kts` could hand JavaRosa to other modules: JavaRosa may appear only as `implementation("org.getodk:javarosa")`, and apart from `api(project(":engine:api"))` and Gradle's package name `org.gradle.api`, the words "api" and "elements" (in any letter case) and `extendsFrom` may not appear;
+- the module's own Kotlin and Java code (in `src`, except the tests in `src/test`) uses a JavaRosa class missing from the checked table below, or the table lists a class no longer used;
 - a copy of either public test form that the engine tests download is in the repository (CLAUDE.md rule 8).
 
 It reads text, so it cannot see a name put together while the app runs; its known gaps are listed at the top of the script.

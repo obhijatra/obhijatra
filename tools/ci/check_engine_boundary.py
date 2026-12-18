@@ -5,8 +5,10 @@
 
 Plain English: JavaRosa, ODK's form engine, may be used only by the code in android/engine/javarosa/src
 and asked for only by android/engine/javarosa/build.gradle.kts. This check FAILS if
-1. a Kotlin, Java or Gradle file anywhere else (also elsewhere inside android/engine/javarosa, such as
-   a project nested in it) names JavaRosa's package (org.javarosa) in a way its text shows: an import
+1. a Kotlin, Java or Gradle file anywhere else names JavaRosa's package (org.javarosa) in a way its
+   text shows. "Anywhere else" means anything but Kotlin or Java code in a source set's kotlin or java
+   folder under android/engine/javarosa/src, so a build script under src, or a project nested in the
+   module, counts as elsewhere. The ways it is caught: an import
    (also `import ... as X`, wildcards and Java's `import static`), a full name in code (also split by
    spaces, line breaks, comments or backticks), a string such as Class.forName("org.javarosa..."), a
    resource path "org/javarosa/...", a \\u escape that spells it, or a comment (write "JavaRosa" in prose);
@@ -14,9 +16,13 @@ and asked for only by android/engine/javarosa/build.gradle.kts. This check FAILS
    "org.getodk:javarosa", the group "org.getodk" with the name "javarosa" (named or in that order), or
    the catalogue alias libs.javarosa;
 3. android/engine/javarosa/build.gradle.kts could hand JavaRosa to other modules: there, JavaRosa may
-   be named only as implementation("org.getodk:javarosa"), the only declaration on `api` is
-   api(project(":engine:api")), and the words apiElements, compileOnlyApi and extendsFrom never appear;
-4. android/engine/javarosa's own code (everything in its src folder except its tests in src/test)
+   be named only as implementation("org.getodk:javarosa"), and once the one allowed line
+   api(project(":engine:api")) and Gradle's own package name org.gradle.api are set aside, "api" never
+   appears in any letter case (so api(...), "api", configurations.api, dependencies.api, apiElements,
+   compileOnlyApi, apiConfigurationName, JavaPlugin.API_CONFIGURATION_NAME and Usage.JAVA_API are all
+   refused), and neither do "elements" (in any letter case) or extendsFrom. Rule 1 stays the backstop:
+   even if JavaRosa did reach another module, that module's code could not name it;
+4. android/engine/javarosa's own code (its Kotlin and Java code under src, except its tests in src/test)
    uses a wildcard import of JavaRosa or a JavaRosa class that ENGINE-TOUCHPOINTS.md does not list in
    its checked table, or the table lists a class that this code no longer uses;
 5. the repository holds a copy of either public form that the engine tests download
@@ -29,11 +35,11 @@ tests), every file under --root except the .git folder.
 
 Known gaps, stated rather than hidden: it reads text, so a name assembled at run time from pieces (for
 example "org." + "javarosa", or a string template) is not caught, and neither is a configuration name
-assembled at run time in the build file; a changed or renamed copy of a test form is not caught; inside
-android/engine/javarosa a class used only through an inferred type is caught only because that module
-names every JavaRosa type it uses (ENGINE-TOUCHPOINTS.md). JavaRosa methods, and a check on the compiled
-code, come with S-18-2 (Wave 1 step 6); the check that JavaRosa is pinned with `strictly` comes with
-Wave 1 step 2.
+assembled at run time from pieces in the build file (such as "a" + "pi"); a changed or renamed copy of a
+test form is not caught; inside android/engine/javarosa a class used only through an inferred type is
+caught only because that module names every JavaRosa type it uses (ENGINE-TOUCHPOINTS.md). JavaRosa
+methods, and a check on the compiled code, come with S-18-2 (Wave 1 step 6); the check that JavaRosa is
+pinned with `strictly` comes with Wave 1 step 2.
 
 Exit codes: 0 no problems; 1 problems found; 2 the check could not run (for example no table, or git
 failed).
@@ -79,10 +85,10 @@ GROUP = re.compile(r"(?<![\w$])group\s*[=:]\s*[\"']org\.getodk[\"']")
 NAME = re.compile(r"(?<![\w$])name\s*[=:]\s*[\"']javarosa[\"']")
 ALLOWED_DECLARATION = re.compile(r"(?<![\w$.])implementation\s*\(\s*\"org\.getodk:javarosa\"\s*\)")
 FACADE_ON_API = re.compile(r"(?<![\w$.])api\s*\(\s*project\s*\(\s*\":engine:api\"\s*\)\s*\)")
-EXPORT = re.compile(
-    r"(?<![\w$.])api\s*\(|[\"']api[\"']|\b(?:apiElements|apiConfigurationName|compileOnlyApi|extendsFrom)\b"
-    r"|(?<![\w$])configurations\.api(?![\w$])"
-)
+GRADLE_API_PACKAGE = re.compile(r"(?<![\w$.])org\.gradle\.api\.")
+# Rule 3 refuses any spelling of the api route by refusing the letters themselves: after the facade line
+# and Gradle's package name are removed, "api", "elements" and "extendsFrom" may not appear in any case.
+EXPORT = re.compile(r"api|elements|extendsfrom", re.I)
 # Module code: Kotlin or Java source directly inside one of the module's source sets. Any other file under
 # android/engine/javarosa (a build script under src/, or a project nested inside the module) counts as
 # outside, so it may neither name JavaRosa nor ask for the library.
@@ -156,8 +162,8 @@ def outside_problems(relative, text):
     problems = []
     texts = views(text)
     if any(PACKAGE.search(view) for view in texts):
-        problems.append(f"{relative}: names JavaRosa's package (org.javarosa); "
-                        f"only {ALLOWED_SOURCE_ROOT} may use JavaRosa")
+        problems.append(f"{relative}: names JavaRosa's package (org.javarosa); only Kotlin or Java code in "
+                        f"{ALLOWED_SOURCE_ROOT}<source set>/kotlin or /java may use JavaRosa")
     if any(asks_for_library(view) for view in texts):
         problems.append(f"{relative}: asks for the JavaRosa library; only {ALLOWED_BUILD_FILE} may")
     return problems
@@ -170,10 +176,11 @@ def build_file_problems(text):
     if asks_for_library(ALLOWED_DECLARATION.sub(" ", code)):
         problems.append(f"{ALLOWED_BUILD_FILE}: names JavaRosa other than as implementation(\"org.getodk:javarosa\"); "
                         "use exactly that, so JavaRosa never reaches other modules")
-    if EXPORT.search(FACADE_ON_API.sub(" ", code)):
-        problems.append(f"{ALLOWED_BUILD_FILE}: could hand JavaRosa to other modules; its only `api` declaration "
-                        "may be api(project(\":engine:api\")), and configurations.api, apiElements, "
-                        "apiConfigurationName, compileOnlyApi and extendsFrom may not appear")
+    found = EXPORT.search(GRADLE_API_PACKAGE.sub(" ", FACADE_ON_API.sub(" ", code)))
+    if found:
+        problems.append(f"{ALLOWED_BUILD_FILE}: could hand JavaRosa to other modules (found \"{found.group(0)}\"); "
+                        "apart from api(project(\":engine:api\")) and Gradle's package name org.gradle.api, "
+                        "\"api\", \"elements\" and extendsFrom may not appear in any letter case")
     return problems
 
 

@@ -260,6 +260,55 @@ class EngineBoundaryTests(unittest.TestCase):
         build = GOOD_BUILD + 'dependencies {\n    add(sourceSets.main.get().apiConfigurationName, "x:y:1")\n}\n'
         self.assert_trap(self.run_check(build=build), LEAK)
 
+    def test_control_gradle_package_name_in_the_allowed_build_file_passes(self):
+        build = "import org.gradle.api.tasks.testing.logging.TestExceptionFormat\n" + GOOD_BUILD
+        self.assertEqual(self.run_check(build=build), [])
+
+    def test_trap_java_plugin_api_constant(self):
+        build = GOOD_BUILD + (
+            "configurations.getByName(JavaPlugin.API_CONFIGURATION_NAME)"
+            ".dependencies.addAll(configurations.implementation.get().dependencies)\n"
+        )
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_java_plugin_api_constant_by_full_name(self):
+        build = GOOD_BUILD + (
+            "configurations.getByName(org.gradle.api.plugins.JavaPlugin.API_ELEMENTS_CONFIGURATION_NAME)"
+            ".dependencies.addAll(configurations.implementation.get().dependencies)\n"
+        )
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_java_plugin_api_constant_imported_under_another_name(self):
+        build = "import org.gradle.api.plugins.JavaPlugin.COMPILE_ONLY_API_CONFIGURATION_NAME as X\n" + GOOD_BUILD + (
+            "configurations.getByName(X).dependencies.addAll(configurations.implementation.get().dependencies)\n"
+        )
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_api_elements_configuration_name(self):
+        build = GOOD_BUILD + 'dependencies {\n    add(sourceSets.main.get().apiElementsConfigurationName, "x:y:1")\n}\n'
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_compile_only_api_configuration_name(self):
+        build = GOOD_BUILD + (
+            'dependencies {\n    add(sourceSets.main.get().compileOnlyApiConfigurationName, "x:y:1")\n}\n'
+        )
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_dependencies_dot_api(self):
+        build = GOOD_BUILD + "dependencies.api(configurations.implementation.get().dependencies.first())\n"
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_runtime_elements_marked_as_api(self):
+        build = GOOD_BUILD + (
+            "configurations.runtimeElements { attributes { attribute(Usage.USAGE_ATTRIBUTE, "
+            "objects.named(Usage.JAVA_API)) } }\n"
+        )
+        self.assert_trap(self.run_check(build=build), LEAK)
+
+    def test_trap_api_in_other_letter_case(self):
+        build = GOOD_BUILD + 'dependencies {\n    add("API".lowercase(), "x:y:1")\n}\n'
+        self.assert_trap(self.run_check(build=build), LEAK)
+
     def test_trap_build_script_under_src(self):
         extra = {
             "android/engine/javarosa/src/deps.gradle.kts": f'dependencies {{\n    add("api", "{LIBRARY}:7.0.1")\n}}\n',
