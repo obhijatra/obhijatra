@@ -115,7 +115,7 @@ if (gateTrap == "pin") {
 if (gateTrap == "swap") {
     configurations.matching { it.name == "gatetrapRuntimeClasspath" }.configureEach {
         resolutionStrategy.eachDependency {
-            if ("org.getodk" == requested.group) useTarget("joda-time:joda-time:2.10.13")
+            if ("org.getodk" == requested.group) useTarget("joda-time:joda-time:2.15.2")
         }
     }
 }
