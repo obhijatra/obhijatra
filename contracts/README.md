@@ -1,3 +1,18 @@
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+
 # contracts/
 
-Placeholder. The agreed formats between the app and the server (OpenAPI and JSON Schema files, plus shared test vectors) will live here. Nothing is built yet.
+The agreed formats between the parts of Obhijatra. Code follows these files, not the other way round: change the contract first, then every side.
+
+| File | What it fixes |
+|---|---|
+| [`crypto-v1.md`](crypto-v1.md) | Keys, signatures, sealing, local stores |
+| [`osp-v1.md`](osp-v1.md) | The sync protocol between devices and a server |
+| [`stability-v1.md`](stability-v1.md) | When a connection counts as stable |
+| [`xform-profile.md`](xform-profile.md) | Which XForms and records the server accepts, and how a record becomes a table row |
+| `vectors/` | Test vectors. Every platform must pass every vector |
+
+The website's own API (`/api/v1`) is defined by the Go types in `server/internal/httpapi`; the TypeScript types in `web/src/lib/api/types.gen.ts` are generated from them and CI fails if they differ.
+
+Rules for all formats: JSON is UTF-8; times are whole numbers of milliseconds since 1970 UTC unless the name ends in `_s`; IDs made by a server are UUIDv7 in lower case; hashes are SHA-256 in lower-case hex; binary inside JSON is base64url without padding; a receiver ignores fields it does not know; a sender never relies on that for anything that matters.

@@ -1,0 +1,293 @@
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+#
+# Libraries of the server and the website whose licence somebody had to look up.
+#
+# tools/licencegate/server_and_web.py passes a library by itself only when it brings a licence file that is word for
+# word a known text. It fails for everything else until the library is described here. Nothing here can allow a
+# licence that licensing/policy.yaml refuses: each licence below is judged by that file too. The one way past it is
+# the owner's own answer, and never for a licence on its list "deny" (see "waiting_for_owner").
+#
+# HOW TO ADD AN ENTRY (changing this file needs a separate review: .github/CODEOWNERS)
+#
+# "licence_files": a licence file with other words than the known text.
+#   1. Read the whole file. Is it still that licence, or does it add a limit? With an added limit it is refused.
+#   2. Run python3 tools/licencegate/licence_texts.py FILE and copy the sha256. Any change to the file asks again.
+#
+# "libraries": a package without a licence file, or code packed inside another package.
+#   1. Find the licence text in the package's own repository, at exactly this version.
+#   2. Copy it word for word into THIRD-PARTY-NOTICES.txt under a heading, and give that heading as "text". The
+#      sha256 is that of the text without empty lines around it; the gate names the library when it differs.
+#      Without a text, "no_text" says why none is needed.
+#   3. "inside" lists the packages (name@version) that carry it; leave it out for a package of its own.
+#      "seen_as" gives the name that the source map uses when it is not the package name.
+#   4. "waiting_for_owner: true" marks a part of Pyodide whose licence the policy does not allow by itself. The gate
+#      passes it only while no file of Pyodide is in the built website. After that it needs "text" and the answer:
+#      owner_answer: {date: 2027-01-31, status: approved, record: "where the owner's words are kept"}
+#      Only the owner gives this answer. With any other status, or without a date or a record, the gate fails.
+#   A new version of the carrying package needs a fresh look, so the version is part of the entry.
+#
+# "questions_for_the_owner" are printed by the gate on every run until they are answered and removed.
+
+schema: obhijatra-reviewed-libraries/1
+updated: 2026-12-26
+
+licence_files:
+  - library: hash-wasm
+    file: LICENSE
+    sha256: c14dea172f72f2714284a0ac2ab1b00b5352a01409d58255a46227ffc541debd
+    licence: MIT
+    reason: "The known text, then a paragraph that points to the licences of the C code (listed below) and thanks its authors"
+    checked: 2026-12-26
+
+libraries:
+  # The form engine. Its source map (dist/index.js.map) names 33 npm packages and two neighbours from its own
+  # repository; those that are not in web/package-lock.json are listed here. The engine names its own licence but
+  # brings no text.
+  - name: "@getodk/xforms-engine"
+    version: "1.2.0"
+    licence: "Apache-2.0"
+    text: "ODK Web Forms (getodk/central-frontend 2026.4.1)"
+    sha256: 283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b
+    evidence: "https://github.com/getodk/central-frontend/blob/v2026.4.1/LICENSE"
+    checked: 2026-12-26
+  - name: "@getodk/xpath"
+    version: "1.1.0"
+    licence: "Apache-2.0"
+    inside: ["@getodk/xforms-engine@1.2.0"]
+    seen_as: ["../xpath"]
+    text: "ODK Web Forms (getodk/central-frontend 2026.4.1)"
+    sha256: 283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b
+    evidence: "https://github.com/getodk/central-frontend/blob/v2026.4.1/packages/xpath/package.json"
+    checked: 2026-12-26
+  - name: "@getodk/common"
+    version: "1.1.1"
+    licence: "Apache-2.0"
+    inside: ["@getodk/xforms-engine@1.2.0"]
+    seen_as: ["../common"]
+    text: "ODK Web Forms (getodk/central-frontend 2026.4.1)"
+    sha256: 283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b
+    evidence: "https://github.com/getodk/central-frontend/blob/v2026.4.1/LICENSE"
+    checked: 2026-12-26
+  - name: "@getodk/tree-sitter-xpath"
+    version: "0.2.2"
+    licence: "Apache-2.0"
+    inside: ["@getodk/xforms-engine@1.2.0"]
+    text: "ODK Web Forms (getodk/central-frontend 2026.4.1)"
+    sha256: 283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b
+    evidence: "https://registry.npmjs.org/@getodk/tree-sitter-xpath/0.2.2"
+    checked: 2026-12-26
+  - name: "crypto-js"
+    version: "4.2.0"
+    licence: "MIT"
+    inside: ["@getodk/xforms-engine@1.2.0"]
+    text: "crypto-js 4.2.0"
+    sha256: 65e2238660a16f27a0ea756ed8c40abe225c05827b6233d9bcc12b887a1730bb
+    evidence: "https://registry.npmjs.org/crypto-js/-/crypto-js-4.2.0.tgz"
+    checked: 2026-12-26
+  - name: "web-tree-sitter"
+    version: "0.24.5"
+    licence: "MIT"
+    inside: ["@getodk/xforms-engine@1.2.0"]
+    text: "web-tree-sitter 0.24.5"
+    sha256: 4963e8da60dc79619ebb6f6844ef627586c6b1d44e360556ef1708867ada0253
+    evidence: "https://registry.npmjs.org/web-tree-sitter/-/web-tree-sitter-0.24.5.tgz"
+    checked: 2026-12-26
+  - name: "ICU headers (compiled into web-tree-sitter)"
+    version: "0.24.5"
+    licence: "Unicode-DFS-2016"
+    inside: ["@getodk/xforms-engine@1.2.0"]
+    text: "ICU headers in tree-sitter 0.24.5"
+    sha256: 6a963526a4cf22b24edb2cb272afe68e3b4e80673119113c547e55fa7ea8e784
+    evidence: "https://github.com/tree-sitter/tree-sitter/blob/v0.24.5/lib/src/unicode/LICENSE"
+    checked: 2026-12-26
+  # Parts of every WebAssembly file made with Emscripten. The packages use different versions of it; the licences
+  # are the same.
+  - name: "Emscripten runtime"
+    version: "5.0.3"
+    licence: "MIT"
+    inside: ["@getodk/xforms-engine@1.2.0", "pyodide@314.0.8", "zxing-wasm@3.1.9"]
+    text: "Emscripten 5.0.3"
+    sha256: 55009efbae65cad4741da6d66d859a4ad471db7b513d4e8451272b0b49e87e20
+    note: "Offered as MIT or NCSA; MIT is chosen"
+    evidence: "https://github.com/emscripten-core/emscripten/blob/5.0.3/LICENSE"
+    checked: 2026-12-26
+  - name: "musl"
+    version: "in Emscripten 5.0.3"
+    licence: "MIT"
+    inside: ["@getodk/xforms-engine@1.2.0", "pyodide@314.0.8", "zxing-wasm@3.1.9"]
+    text: "musl in Emscripten 5.0.3"
+    sha256: 50a343c1ce9e27cd6c58023f13b91d2cd679861fe7fb6bbbbfbec3dcafc3583f
+    evidence: "https://github.com/emscripten-core/emscripten/blob/5.0.3/system/lib/libc/musl/COPYRIGHT"
+    checked: 2026-12-26
+  - name: "libc++ and compiler-rt (LLVM)"
+    version: "in Emscripten 5.0.3"
+    licence: "Apache-2.0 WITH LLVM-exception"
+    inside: ["@getodk/xforms-engine@1.2.0", "pyodide@314.0.8", "zxing-wasm@3.1.9"]
+    no_text: "The exception allows compiled code that contains these parts to be passed on without their notices"
+    evidence: "https://github.com/emscripten-core/emscripten/blob/5.0.3/system/lib/libcxx/LICENSE.TXT"
+    checked: 2026-12-26
+  # Pyodide: Python in the browser, for the form converter. The owner approved Pyodide as a whole, unmodified and as
+  # separate files (licensing/policy.yaml, review_b_shipped). Its parts, from cpython/Makefile, cpython/Setup.local
+  # and Makefile.envs at tag 314.0.8:
+  - name: "pyodide"
+    version: "314.0.8"
+    licence: "MPL-2.0"
+    seen_as: ["../src"]
+    text: "Pyodide 314.0.8"
+    sha256: 2f68993c134e67ca796fdec953a1dcdf845c878e8cbb2090adaaab836f5961d9
+    evidence: "https://github.com/pyodide/pyodide/blob/314.0.8/LICENSE"
+    checked: 2026-12-26
+  - name: "Python"
+    version: "3.14.2"
+    licence: "PSF-2.0"
+    inside: ["pyodide@314.0.8"]
+    text: "Python 3.14.2"
+    sha256: b43b607e37a91f9e6ded4a41c0307b5a730acd82599a82af0b70fb454f0dde0b
+    evidence: "https://github.com/python/cpython/blob/v3.14.2/LICENSE"
+    checked: 2026-12-26
+  - name: "Software inside Python (expat, zlib, libmpdec, mimalloc and others)"
+    version: "3.14.2"
+    licence: "MIT AND Zlib AND BSD-2-Clause AND BSD-3-Clause"
+    inside: ["pyodide@314.0.8"]
+    text: "Software inside Python 3.14.2"
+    sha256: 556e206140c2ee6825a799b3d4ca49ede74e3ae4b2f95e0b381056d361e9e8e8
+    note: "Python's own list. It also names parts left out here (OpenSSL) and the old Python files of the next entry"
+    evidence: "https://github.com/python/cpython/blob/v3.14.2/Doc/license.rst"
+    checked: 2026-12-26
+  - name: "Old Python files (http/cookies.py, trace.py, xmlrpc/client.py, encodings/uu_codec.py)"
+    version: "3.14.2"
+    licence: "HPND"
+    inside: ["pyodide@314.0.8"]
+    waiting_for_owner: true
+    owner_answer:
+      date: 2026-12-26
+      status: approved
+      record: "The owner chose \"Yes, allow these three\" when asked: only inside Pyodide, and unchanged"
+    text: "Software inside Python 3.14.2"
+    sha256: 556e206140c2ee6825a799b3d4ca49ede74e3ae4b2f95e0b381056d361e9e8e8
+    note: "Permissive notices in the style of HPND, each with other names; they are in Python's own list"
+    evidence: "https://github.com/python/cpython/blob/v3.14.2/Doc/license.rst"
+    checked: 2026-12-26
+  - name: "hiwire"
+    version: "6a1e672"
+    licence: "MPL-2.0"
+    inside: ["pyodide@314.0.8"]
+    waiting_for_owner: true
+    owner_answer:
+      date: 2026-12-26
+      status: approved
+      record: "The owner chose \"Yes, allow these three\" when asked: only inside Pyodide, and unchanged"
+    text: "hiwire 6a1e672"
+    sha256: 488acbcc11d83845eaeb6a4465c134fb390b65fc4bf50000784d2335f907d2f8
+    note: "By the makers of Pyodide; the version is the one in cpython/Makefile"
+    evidence: "https://github.com/pyodide/hiwire/blob/6a1e67280a15d929ebeceee54a6358c9c8d5f697/LICENSE"
+    checked: 2026-12-26
+  - name: "bzip2"
+    version: "1.0.6"
+    licence: "bzip2-1.0.6"
+    inside: ["pyodide@314.0.8"]
+    waiting_for_owner: true
+    owner_answer:
+      date: 2026-12-26
+      status: approved
+      record: "The owner chose \"Yes, allow these three\" when asked: only inside Pyodide, and unchanged"
+    text: "bzip2 1.0.6"
+    sha256: 3b3fa8da328766ed4c9e6a80a71bdc10df1bf693d261ae8c1416e3971135d2c8
+    evidence: "https://github.com/emscripten-ports/bzip2/blob/1.0.6/LICENSE"
+    checked: 2026-12-26
+  - name: "HACL*"
+    version: "in Python 3.14.2"
+    licence: "MIT"
+    inside: ["pyodide@314.0.8"]
+    text: "HACL* in Python 3.14.2"
+    sha256: 8c188a57d5cc9ff04e24e982b352171f109c401902d91441aeb43d7c07f0a972
+    evidence: "https://github.com/python/cpython/blob/v3.14.2/Modules/_hacl/Hacl_Hash_MD5.c"
+    checked: 2026-12-26
+  - name: "libffi"
+    version: "f08493d"
+    licence: "MIT"
+    inside: ["pyodide@314.0.8"]
+    text: "libffi f08493d"
+    sha256: b544cbd4d392daaeefb89bac9b6610fe32243f1dbbfedebe70ab3a96a2a38d50
+    evidence: "https://github.com/libffi/libffi/blob/f08493d249d2067c8b3207ba46693dd858f95db3/LICENSE"
+    checked: 2026-12-26
+  - name: "zstd"
+    version: "1.5.7"
+    licence: "BSD-3-Clause"
+    inside: ["pyodide@314.0.8"]
+    text: "Zstandard 1.5.7"
+    sha256: 2caa041c7859b01cfe525cdbf729bdc440b2e07e1a5273b2d01d4ef13c62ac69
+    note: "Offered under this licence or a GPL one; this one is chosen"
+    evidence: "https://github.com/facebook/zstd/blob/v1.5.7/LICENSE"
+    checked: 2026-12-26
+  - name: "liblzma"
+    version: "5.2.2"
+    licence: "LicenseRef-Public-Domain"
+    inside: ["pyodide@314.0.8"]
+    no_text: "In the public domain; only the library is built, none of the tools or scripts under other licences"
+    evidence: "https://github.com/xz-mirror/xz/blob/v5.2.2/COPYING"
+    checked: 2026-12-26
+  - name: "SQLite"
+    version: "3.39.0"
+    licence: "blessing"
+    inside: ["pyodide@314.0.8"]
+    no_text: "In the public domain"
+    evidence: "https://www.sqlite.org/copyright.html"
+    checked: 2026-12-26
+  - name: "stackframe and error-stack-parser"
+    version: "1.3.4 and 2.1.4"
+    licence: "MIT"
+    inside: ["pyodide@314.0.8"]
+    text: "stackframe 1.3.4 and error-stack-parser 2.1.4"
+    sha256: 8b7768b338ad6bdb0a2651c249196a56f33e241a21a94ca712fb237b782a31d8
+    note: "Rewritten copies in Pyodide without a version; the text is that of the last releases"
+    evidence: "https://github.com/pyodide/pyodide/tree/314.0.8/src/js/vendor/stackframe"
+    checked: 2026-12-26
+  # hash-wasm: C code compiled to WebAssembly. The package brings its C files (src/), each with its licence.
+  - name: "C code of hash-wasm"
+    version: "4.13.0"
+    licence: "MIT AND Zlib AND BSD-2-Clause AND Apache-2.0 AND CC0-1.0 AND 0BSD AND LicenseRef-Public-Domain"
+    inside: ["hash-wasm@4.13.0"]
+    text: "C code in hash-wasm 4.13.0"
+    sha256: 4a6a02278b43b43d5ba66a92994db1a1ffdb1e5bbbcaa275077d5def91ce4119
+    note: "BLAKE2 and BLAKE3 are offered under CC0-1.0 or others; CC0-1.0 is chosen"
+    evidence: "https://registry.npmjs.org/hash-wasm/-/hash-wasm-4.13.0.tgz"
+    checked: 2026-12-26
+  - name: "Go cryptography library (argon2.c is based on it)"
+    version: "in hash-wasm 4.13.0"
+    licence: "BSD-3-Clause"
+    inside: ["hash-wasm@4.13.0"]
+    text: "Go cryptography library"
+    sha256: 22975ebe413674bc619428a26e53412013dccffa69e2f27100dbd8d946fde287
+    evidence: "https://github.com/golang/crypto/blob/master/LICENSE"
+    checked: 2026-12-26
+  # zxing-wasm: reads barcodes for barcode-detector. Its parts are named in its README and src/cpp/CMakeLists.txt.
+  - name: "ZXing-C++ and its bindings"
+    version: "16f1d28"
+    licence: "Apache-2.0"
+    inside: ["zxing-wasm@3.1.9"]
+    text: "ZXing-C++ and the bindings in zxing-wasm 3.1.9"
+    sha256: 3b6bf015a146bb61c1f2cd7607c6f01c8c3f2bd3b0a8c03389d0a2d5c19afdc9
+    evidence: "https://github.com/Sec-ant/zxing-wasm/blob/v3.1.9/src/cpp/LICENSE"
+    checked: 2026-12-26
+  - name: "stb"
+    version: "2.32"
+    licence: "MIT"
+    inside: ["zxing-wasm@3.1.9"]
+    text: "stb 2.32"
+    sha256: 2b2b77b42d388230e15206f2ab3361d5d761fb54d5680efc954e9ffc77bcb549
+    note: "Offered as MIT or public domain; MIT is chosen"
+    evidence: "https://github.com/nothings/stb/blob/9f755b6/LICENSE"
+    checked: 2026-12-26
+  - name: "Zint"
+    version: "in ZXing-C++ 16f1d28"
+    licence: "BSD-3-Clause"
+    inside: ["zxing-wasm@3.1.9"]
+    text: "Zint"
+    sha256: 1e6901ed0160170fe4c050d2b9c616901b4f82fbf95f762ddc19ff8778dc9910
+    note: "Only in the files that write barcodes, which Obhijatra does not use"
+    evidence: "https://github.com/zint/zint/blob/master/backend/library.c"
+    checked: 2026-12-26
+
+questions_for_the_owner: []

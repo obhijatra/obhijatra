@@ -21,7 +21,8 @@ Default rules (ADR-17 D3 item 2 and D6, as changed by ADR-18 section 7):
 - tier: the catalogue tier, then category 45 -> Import-only, 46 -> Watch,
   engine-provided rows (rule 2a) -> Core, then the explicit overrides;
 - phase: none by default (the row follows its tier, ADR-17 D6); set only by an
-  override where ADR-18 D1 moves a row ("after-v1.0" or "paused");
+  override where ADR-18 D1 moves a row ("after-v1.0" or "paused"; since 26 December
+  2026 "paused" only means "not in the Android app", see README.md);
 - kind by surface; form rows are "logic" unless an override says otherwise
   ("when in doubt, logic", ADR-17 D6 rule 3 and risk 15).
 
@@ -494,8 +495,11 @@ def render_json(rows, messages):
     version = f"1.{digest[:12]}"
     head = dump({"schema": 1, "register_version": version,
                  "status_floor": "Android 10 (API 29)",
-                 "frozen_columns": "iPhone web app, iPhone browser tab, web and native iPhone: paused by ADR-18",
-                 "phase_note": ("phase is set only where ADR-18 D1 moves a row (after-v1.0 or paused); "
+                 "frozen_columns": ("iPhone web app, iPhone browser tab, web and native iPhone: not rated here since "
+                                    "ADR-18. The web app and the iPhone web app resumed on 26 December 2026; what "
+                                    "works there is in tracker/features.json. A native iPhone app still waits"),
+                 "phase_note": ("phase is set only where ADR-18 D1 moves a row (after-v1.0 or paused); since 26 December "
+                                "2026 paused only means: not in the Android app; "
                                 "other rows follow their tier (ADR-17 D6). Tier is not the v1.0 scope: "
                                 "the exact v1.0 list is confirmed by the owner at gate G2")})
     text = (head[:-1] + ',"messages":' + dump(body_messages) + ',"rows":[\n'

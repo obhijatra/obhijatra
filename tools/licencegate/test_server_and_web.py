@@ -1,0 +1,324 @@
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+"""Tests of the licence gate for the server and the website, with invented packages."""
+
+import datetime
+import hashlib
+import json
+import pathlib
+import re
+import sys
+import tempfile
+import unittest
+
+import yaml
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+import server_and_web as gate  # noqa: E402
+from licence_texts import recognise  # noqa: E402
+from licencegate import Policy  # noqa: E402
+
+DATA = yaml.safe_load((ROOT / "licensing/policy.yaml").read_text(encoding="utf-8"))
+POLICY = Policy(DATA, yaml.safe_load((ROOT / "licensing/exceptions.yaml").read_text(encoding="utf-8")))
+TEXTS = {file.stem: file.read_text(encoding="utf-8") for file in (HERE / "fixtures/texts").iterdir()}
+MIT = TEXTS["MIT"]
+NOTHING = gate.Reviewed({}, "")
+WASM = '"AGFzbQEAAAABBgFg"'
+# Kept apart from the invented holders below, which would otherwise look like real notices to tools/snippetcheck.
+MARK, RESERVED = "Copyright (c)", "All rights " + "reserved."
+
+
+def sha256(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+class Recognise(unittest.TestCase):
+    def test_known_texts(self):
+        for name in ("MIT", "BSD-2-Clause", "BSD-3-Clause"):
+            self.assertEqual(recognise(TEXTS[name]), name)
+        notices = (ROOT / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
+        self.assertIsNone(recognise(notices))
+        mozilla = re.search(r"^Mozilla Public Licen[s]e.*?(?=\n={80}\n)", notices, re.MULTILINE | re.DOTALL).group(0)
+        self.assertEqual(recognise(mozilla), "MPL-2.0")
+
+    def test_layout_title_and_holder_do_not_matter(self):
+        body = MIT.split("\n\n", 2)[2]
+        for text in (body, "(The MIT License)\n\n" + body.replace("\n", "\r\n   "),
+                     MIT.replace("<copyright holders>", "A <a@b.example>"), body.replace('"', "'")):
+            self.assertEqual(recognise(text), "MIT")
+        named = TEXTS["BSD-3-Clause"].replace("Neither the name of the copyright holder", "Neither the name of Example Inc.")
+        self.assertEqual(recognise(named), "BSD-3-Clause")
+
+    def test_any_added_limit_makes_it_another_licence(self):
+        for name in ("JSON", "BSD-4-Clause"):
+            self.assertIsNone(recognise(TEXTS[name]), name)
+        for limit in ("Not for commercial purposes.", "Use in production needs a paid licence.", "Commons Clause applies.",
+                      "Parts are under a GNU licence."):
+            self.assertIsNone(recognise(MIT + "\n" + limit), limit)
+            self.assertIsNone(recognise(limit + "\n" + MIT), limit)
+        for holder in ("A. Only in schools.", "A. For schools.", "A, unless you sell it"):
+            self.assertIsNone(recognise(MIT.replace("<copyright holders>", holder)), holder)
+        hidden = TEXTS["BSD-3-Clause"].replace("name of the copyright holder", "name of A, not for use in B")
+        self.assertIsNone(recognise(hidden))
+        self.assertIsNone(recognise(TEXTS["BSD-3-Clause"].replace("name of the copyright holder", "name of A, 禁止商业使用")))
+        self.assertIsNone(recognise("Do as you like."))
+
+    def test_a_limit_in_any_script_makes_it_another_licence(self):
+        for limit in ("禁止商业使用。", "Коммерческое использование запрещено.", "বাণিজ্যিক ব্যবহার নিষিদ্ধ।", "يمنع الاستخدام التجاري"):
+            self.assertIsNone(recognise(MIT + "\n" + limit), limit)
+            self.assertIsNone(recognise(MIT.replace("<copyright holders>", "Example Ltd. " + limit)), limit)
+        unreadable = "Коммерческое использование запрещено".encode("cp1251").decode("utf-8", errors="replace")
+        self.assertIsNone(recognise(MIT + "\n" + unreadable))
+
+    def test_a_copyright_line_only_names_the_holder(self):
+        for line in ("2024 ACME, redistribution forbidden", "2024 ACME. Redistribution Forbidden.",
+                     "2024 ACME. Evaluation copy, production usage requires a paid subscription",
+                     "2024 ACME, companies with over 10 employees need a paid agreement", "2024 ACME, nutzbar in Schulen",
+                     "2024 ACME. NONCOMMERCIAL", "2024 ACME Noncommercial", "2024 noncommercial", "2024 ACME (Unlicensed)",
+                     "2024 ACME, see the EULA file", "2024 ACME, see https://acme.example/eula", "2024 ACME Proprietary",
+                     "2024 ACME. Confidential", "2024 ACME Subscribers"):
+            self.assertIsNone(recognise(f"{MARK} {line}\n{MIT}"), line)
+        for line in ("(c) under an agreement with ACME", "© ACME 10 seats"):
+            self.assertIsNone(recognise(line + "\n" + MIT), line)
+        for name in ("ACME Noncommercial", "noncommercial"):
+            self.assertIsNone(recognise(TEXTS["BSD-3-Clause"].replace("name of the copyright holder", "name of " + name)), name)
+        for line in (f"{MARK} 2014-present Zoë D’Arc <zoe@a.example> (https://a.example/~zoe) and other contributors",
+                     f"\u00a9 2009, 2011 The Example Authors. {RESERVED}",
+                     f"{MARK.upper()} 2012 by various contributors (see AUTHORS)",
+                     f"{MARK[:-4]} 2024 - present, handle, @other & Example-Works, Inc.",
+                     f"{MARK} 2023 [these people](https://a.example)"):
+            self.assertEqual(recognise(line + "\n" + MIT), "MIT", line)
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = pathlib.Path(folder.name).resolve()
+
+    def put(self, path, text):
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text if isinstance(text, str) else json.dumps(text), encoding="utf-8")
+
+
+class GoModules(Folder):
+    def judge(self, reviewed=NOTHING, path="example.org/m", use="server"):
+        return gate.judge_go(POLICY, reviewed, [(path, "v1.0.0", str(self.root), use)])[0]
+
+    def test_needs_a_known_licence_file(self):
+        self.assertFalse(self.judge()[2])
+        self.put("LICENSE", MIT)
+        self.assertTrue(self.judge()[2])
+        self.put("LICENSE", TEXTS["JSON"])
+        self.assertFalse(self.judge()[2])
+
+    def test_every_licence_file_counts(self):
+        self.put("LICENSE", MIT)
+        for path in ("LICENSE_GPL", "LICENSES/Other.txt", "internal/part/LICENCE.md", "Unlicense.txt", "COPYING3",
+                     "third_party_licenses.txt"):
+            self.put(path, "Some other terms.")
+            self.assertFalse(self.judge()[2], path)
+            (self.root / path).unlink()
+        self.put("license.go", "package license")
+        self.assertTrue(self.judge()[2])
+
+    def test_a_reviewed_file_passes_until_it_changes(self):
+        reviewed = gate.Reviewed({"licence_files": [
+            {"library": "example.org/m", "file": "LICENSE", "sha256": sha256(MIT + "Thanks to A."), "licence": "MIT"}]}, "")
+        self.put("LICENSE", MIT + "Thanks to A.")
+        self.assertTrue(self.judge(reviewed)[2])
+        self.assertFalse(self.judge(reviewed, path="example.org/other")[2])
+        self.put("LICENSE", MIT + "Thanks to B.")
+        self.assertFalse(self.judge(reviewed)[2])
+
+    def test_review_cannot_allow_a_refused_licence(self):
+        reviewed = gate.Reviewed({"licence_files": [
+            {"library": "example.org/m", "file": "LICENSE", "sha256": sha256("x"), "licence": "GPL-3.0-only"}]}, "")
+        self.put("LICENSE", "x")
+        self.assertFalse(self.judge(reviewed)[2])
+
+    def test_google_services_are_refused_by_name(self):
+        self.put("LICENSE", MIT)
+        for path in ("firebase.google.com/go/v4", "cloud.google.com/go/storage", "google.golang.org/api",
+                     "github.com/googleapis/gax-go/v2", "github.com/GoogleCloudPlatform/x"):
+            for use in ("server", "server test"):
+                self.assertFalse(self.judge(path=path, use=use)[2], path)
+        for path in ("golang.org/x/text", "google.golang.org/protobuf", "github.com/google/uuid"):
+            self.assertTrue(self.judge(path=path)[2], path)
+
+    def test_sees_every_computer_and_the_tests(self):
+        names = {"everywhere": "main.go", "onwindows": "only_windows.go", "onarm": "only_arm64.go",
+                 "onmac": "only_darwin.go", "intests": "main_test.go", "inwindowstests": "win_windows_test.go"}
+        requires = "".join(f"require example.org/{name} v0.0.0\nreplace example.org/{name} => ./{name}\n" for name in names)
+        self.put("go.mod", "module example.org/server\n\ngo 1.21\n\n" + requires)
+        self.put("cmd/server/main.go", "package main\n\nfunc main() {}\n")
+        for name, file in names.items():
+            self.put(f"{name}/go.mod", f"module example.org/{name}\n\ngo 1.21\n")
+            self.put(f"{name}/{name}.go", f"package {name}\n")
+            part = "import _ \"example.org/" + name + "\"\n"
+            path = f"cmd/server/{file}"
+            self.put(path, "package main\n\n" + part + ("\nfunc main() {}\n" if file == "main.go" else ""))
+        found = {path.rsplit("/", 1)[1]: use for path, _, _, use in gate.go_modules(self.root)}
+        self.assertEqual(found, {name: "server test" if "tests" in name else "server" for name in names})
+
+    def test_checks_the_computers_that_the_workflow_builds_for(self):
+        workflow = (ROOT / ".github/workflows/server-web.yml").read_text(encoding="utf-8")
+        self.assertEqual(tuple(re.search(r"for target in (.+); do", workflow).group(1).split()), gate.TARGETS)
+
+
+class NpmPackages(Folder):
+    def package(self, name, licence="MIT", text=MIT, dependencies=(), **files):
+        """Installs an invented package. Files are given with "__" for a dot."""
+        self.lock = getattr(self, "lock", {"": {}})
+        self.lock[f"node_modules/{name}"] = {"version": "1.0.0", "license": licence,
+                                             "dependencies": dict.fromkeys(dependencies, "*")}
+        self.put("package-lock.json", {"packages": self.lock})
+        self.put(f"node_modules/{name}/package.json", {"license": licence})
+        if text is not None:
+            self.put(f"node_modules/{name}/LICENSE", text)
+        for file, content in files.items():
+            self.put(f"node_modules/{name}/dist/{file.replace('__', '.')}", content)
+
+    def judge(self, shipped, reviewed=NOTHING):
+        """What fails, and what counts as part of the website."""
+        self.put("shipped.json", {"assets/a.js": {"packages": shipped, "imports": []}})
+        self.put("site/index.html", "<!doctype html>")
+        results = gate.judge_npm(POLICY, DATA, reviewed, self.root, self.root / "site")
+        return {r[0]: r[3] for r in results if not r[2]}, {r[0] for r in results if r[1] == "website"}
+
+    def passes(self, name, licence, shipped):
+        self.package(name, licence)
+        return not self.judge([name] if shipped else ["other"], NOTHING)[0].get(f"{name}@1.0.0")
+
+    def test_declared_licence(self):
+        self.assertTrue(self.passes("a", "MIT", True))
+        self.assertFalse(self.passes("a", "GPL-3.0-only", False))
+        self.assertTrue(self.passes("a", "MPL-2.0", False))
+        self.assertFalse(self.passes("a", "MPL-2.0", True))
+        self.assertFalse(self.passes("a", "MIT OR GPL-3.0-only", True))
+        self.assertTrue(self.passes("pyodide", "MPL-2.0", False))
+        self.assertFalse(self.passes("pyodide", "GPL-3.0-only", False))
+
+    def test_needs_a_build_first(self):
+        with self.assertRaises(SystemExit):
+            gate.shipped_packages(self.root)
+
+    def test_shipped_package_that_is_not_locked(self):
+        self.package("a")
+        self.assertEqual(set(self.judge(["a", "b"])[0]), {"b"})
+
+    def test_shipped_package_needs_its_licence_text(self):
+        self.package("a", text=None)
+        self.assertEqual(set(self.judge(["a"])[0]), {"a@1.0.0"})
+        self.assertEqual(self.judge(["b"])[0].keys() & {"a@1.0.0"}, set())
+        entry = {"name": "a", "version": "1.0.0", "licence": "MIT", "text": "A", "sha256": sha256("Terms of A.")}
+        notices = "=" * 80 + "\nA\n" + "=" * 80 + "\nTerms of A.\n"
+        self.assertEqual(self.judge(["a"], gate.Reviewed({"libraries": [entry]}, notices))[0], {})
+        older = gate.Reviewed({"libraries": [entry | {"version": "0.9.0"}]}, notices)
+        self.assertEqual(set(self.judge(["a"], older)[0]), {"a@1.0.0"})
+        with self.assertRaises(SystemExit):
+            gate.Reviewed({"libraries": [entry]}, notices.replace("Terms", "New terms"))
+
+    def test_licence_files_of_a_shipped_package(self):
+        self.package("a", text=TEXTS["JSON"])
+        self.assertEqual(set(self.judge(["a"])[0]), {"a@1.0.0"})
+
+    def test_code_packed_inside_a_package(self):
+        sources = ["../src/a.js", "webpack://a/./node_modules/@s/locked/i.js", "../node_modules/unknown/i.js",
+                   "../../neighbour/src/i.js"]
+        self.package("a", index__js="", index__js__map={"sources": sources})
+        self.package("@s/locked", licence="MPL-2.0")
+        failed, website = self.judge(["a"])
+        self.assertEqual(set(failed), {"unknown", "../neighbour", "@s/locked@1.0.0"})
+        self.assertIn("@s/locked@1.0.0", website)
+        inside = {"version": "2.0.0", "licence": "MIT", "inside": ["a@1.0.0"], "no_text": "none"}
+        entries = [inside | {"name": "unknown"}, inside | {"name": "b", "seen_as": ["../neighbour"]}]
+        self.assertEqual(set(self.judge(["a"], gate.Reviewed({"libraries": entries}, ""))[0]), {"@s/locked@1.0.0"})
+        entries[0]["licence"] = "MIT AND GPL-2.0-only"
+        self.assertIn("unknown 2.0.0, inside a@1.0.0", self.judge(["a"], gate.Reviewed({"libraries": entries}, ""))[0])
+
+    def test_without_a_source_map(self):
+        self.package("a", dependencies=["loaded", "inside", "@types/x"], index__js='import x from"loaded/part";')
+        for name in ("loaded", "inside", "@types/x"):
+            self.package(name)
+        self.assertEqual(self.judge(["a"]), ({}, {"a@1.0.0", "inside@1.0.0"}))
+        self.put("node_modules/a/dist/index.d.ts.map", {"sources": ["../src/index.ts"]})
+        self.assertEqual(self.judge(["a"]), ({}, {"a@1.0.0", "inside@1.0.0"}))
+        self.put("node_modules/a/dist/index.mjs.map", {"sources": ["../src/index.ts"]})
+        self.assertEqual(self.judge(["a"]), ({}, {"a@1.0.0"}))
+
+    def test_paths_in_a_script_name_what_is_packed_inside(self):
+        self.package("a", index__js="""
+            //#region ../node_modules/.pnpm/unlisted@1.0.0/node_modules/unlisted/dist/index.js
+            // node_modules/@s/locked/index.js
+            const tools = ["node_modules/.bin/x", "node_modules/a/own.js", "node_modules/"];""")
+        self.package("@s/locked", licence="MPL-2.0")
+        failed, website = self.judge(["a"])
+        self.assertEqual(set(failed), {"unlisted", "@s/locked@1.0.0"})
+        self.assertIn("@s/locked@1.0.0", website)
+
+    def test_compiled_code_needs_a_review(self):
+        entry = {"name": "c", "version": "1", "licence": gate.PUBLIC_DOMAIN, "inside": ["a@1.0.0"],
+                 "no_text": "public domain"}
+        for file, content in (("x__wasm", ""), ("x__js", f"load({WASM})")):
+            self.package("a", **{file: content})
+            self.assertEqual(set(self.judge(["a"])[0]), {"a@1.0.0"})
+            self.assertEqual(self.judge(["a"], gate.Reviewed({"libraries": [entry]}, ""))[0], {})
+            (self.root / "node_modules/a/dist" / file.replace("__", ".")).unlink()
+
+    def test_a_part_that_waits_for_the_owner(self):
+        self.package("pyodide", licence="MPL-2.0", core__wasm="compiled")
+        part = {"name": "p", "version": "1", "licence": "MPL-2.0", "inside": ["pyodide@1.0.0"], "waiting_for_owner": True,
+                "text": "P", "sha256": sha256("Terms of P.")}
+        answer = {"date": datetime.date(2027, 1, 3), "status": "approved", "record": "Decision 1"}
+        no_text = {key: part[key] for key in part.keys() - {"text", "sha256"}} | {"no_text": "later"}
+
+        def refused(entry, shipped="other"):
+            reviewed = gate.Reviewed({"libraries": [entry]}, "=" * 80 + "\nP\n" + "=" * 80 + "\nTerms of P.\n")
+            return self.judge([shipped, "a"], reviewed)[0].get("p 1, inside pyodide@1.0.0")
+
+        self.package("a")
+        self.package("other")
+        for licence in ("MPL-2.0", "bzip2-1.0.6 AND HPND"):
+            self.assertIsNone(refused(part | {"licence": licence}))
+        self.assertTrue(refused(part, shipped="pyodide"), "packed into a script of the website")
+        for file, text in (("assets/x-1234.bin", "compiled"), ("tools/Pyodide/core.js", "changed")):
+            self.put(f"site/{file}", text)
+            self.assertIsNone(refused(part | {"owner_answer": answer}), file)
+            for entry in (part, part | {"owner_answer": answer | {"status": "refused"}}, no_text | {"owner_answer": answer},
+                          *(part | {"owner_answer": answer | {key: None}} for key in answer)):
+                self.assertTrue(refused(entry), (file, entry))
+            (self.root / "site" / file).unlink()
+        self.assertTrue(refused(part | {"licence": "GPL-3.0-only", "owner_answer": answer}))
+
+    def test_google_services_are_refused_by_name(self):
+        names = ["firebase", "@firebase/app", "firebase-admin", "@react-native-firebase/app", "@google-analytics/data",
+                 "googleapis", "@google-cloud/storage", "vue-gtag", "react-ga4", "@types/google.maps"]
+        for name in names + ["a", "saga", "gallery"]:
+            self.package(name)
+        self.assertEqual(set(self.judge(["a", "firebase"])[0]), {name + "@1.0.0" for name in names})
+
+
+class Repository(unittest.TestCase):
+    def test_reviewed_libraries(self):
+        """The list can be read, every stored text is the reviewed one, and every licence is allowed or waits."""
+        data = yaml.safe_load((ROOT / gate.REVIEW).read_text(encoding="utf-8"))
+        reviewed = gate.Reviewed(data, (ROOT / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8"))
+        for entry in reviewed.libraries:
+            allowed = gate.accepted(POLICY, entry["licence"]) or gate.approved_to_ship(DATA, entry["name"], entry["licence"])
+            self.assertNotEqual(allowed, bool(entry.get("waiting_for_owner")), entry["name"])
+            self.assertTrue(entry["evidence"].startswith("https://"), entry["name"])
+
+    def test_no_library_is_from_google_today(self):
+        packages = json.loads((ROOT / "web/package-lock.json").read_text(encoding="utf-8"))["packages"]
+        self.assertEqual([path for path in packages if gate.GOOGLE_NPM.search(path.rsplit("node_modules/", 1)[-1])], [])
+        modules = re.findall(r"^\t(\S+) v", (ROOT / "server/go.mod").read_text(encoding="utf-8"), re.MULTILINE)
+        self.assertTrue(modules)
+        self.assertEqual([path for path in modules if gate.GOOGLE_GO.search(path)], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

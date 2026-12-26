@@ -37,3 +37,13 @@ keystore.properties
 google-services.json
 service-account*.json
 *credentials*.json
+
+# The server's data folder, key file and program, when it is run from this folder
+obhijatra-data/
+keys.json
+/server/obhijatra
+/server/obhijatra.exe
+
+# The built website, made by "npm run build" in web/
+server/internal/webui/dist/*
+!server/internal/webui/dist/.gitkeep

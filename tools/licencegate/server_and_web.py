@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+"""Licence gate for the server (Go modules) and the website (npm packages).
+
+Plain English: finds every library that goes into the server program, on every kind of computer it is built
+for, or into the website, also when it is packed inside another package. It reads the licence files that came
+with each one and judges them with licensing/policy.yaml, the same rules as for the app.
+Tools used only to build or test may also have another OSI-approved licence outside the GPL family,
+because nothing of them is shipped (policy, scope.build_only).
+
+- A licence file counts only when it is word for word a known text (licence_texts.py). Every licence file of
+  a library is judged, not just the first.
+- What is packed inside an npm package is read from its source maps, and from the paths (node_modules/name/) that
+  packing tools leave in its scripts. Without a source map of a script, a library it depends on but never loads by
+  name counts as packed inside too. A name that is not in the lock file, a package without a licence file and a
+  package with compiled code (WebAssembly, which nobody can read) fail until licensing/reviewed-libraries.yaml
+  describes them. What this cannot see: a library packed into scripts without a source map and without such paths,
+  when the package does not say that it depends on it.
+- A part of Pyodide under a licence that the policy does not allow by itself waits for the owner's answer
+  (waiting_for_owner). It passes only while no file of Pyodide is in the built website.
+- Google and Firebase libraries are refused by name, in tools and tests too.
+
+With --notices, all licence texts of shipped libraries are written to one file.
+"""
+
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import pathlib
+import posixpath
+import re
+import subprocess
+import sys
+
+import yaml
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "designtokens"))
+from licence_texts import recognise  # noqa: E402
+from licencegate import PASSING, Policy  # noqa: E402
+from npm_licences import ExpressionError, banned, declared_licence, judge, npm_bans, parse  # noqa: E402
+
+# OSI-approved, not in the GPL family, and met so far in build tools.
+BUILD_ONLY_TOO = {"MPL-2.0"}
+
+# Copied next to the website as they are, not bundled into its scripts.
+SHIPPED_APART = {"pyodide"}
+
+# The computers the server is built for, as in .github/workflows/server-web.yml.
+TARGETS = ("linux/amd64", "linux/arm64", "windows/amd64", "darwin/arm64")
+
+# A file is a licence file by its own name or by the name of its folder (LICENSES/), unless it is program code.
+LICENCE_FILE = re.compile(r"licen[sc]e|^copying|third[-_ ]?party", re.IGNORECASE)
+LICENCE_FOLDER = re.compile(r"^licen[sc]es?$", re.IGNORECASE)
+CODE = {".c", ".cc", ".cjs", ".cts", ".go", ".h", ".js", ".json", ".map", ".mjs", ".mts", ".py", ".ts", ".vue"}
+NOTICE_FILE = re.compile(r"^(notice|patents)([.-].*)?$", re.IGNORECASE)
+
+# The product and its tools contain no Google or Firebase service (CLAUDE.md, rule 5). Ordinary libraries by
+# the Go team (golang.org/x, google.golang.org/protobuf) or by Google's staff (github.com/google) are not one.
+GOOGLE_NPM = re.compile(r"google|firebase|crashlytics|mlkit|admob|recaptcha|gtag|(^|[@/-])ga4?(-|$)")
+GOOGLE_GO = re.compile(r"(^|\.)google\.com/|^google\.golang\.org/(api|appengine|cloud|genai|genproto)\b"
+                       r"|firebase|googleapis|google-?analytics|googlecloud|googlemaps")
+GOOGLE = "Google or Firebase service: never in Obhijatra or its tools (CLAUDE.md, rule 5)"
+
+PUBLIC_DOMAIN = "LicenseRef-Public-Domain"
+SCRIPTS = {".js", ".mjs", ".cjs"}
+COMPILED = b"AGFzbQEAAAA"  # how every WebAssembly file begins, when it is written as text inside a script
+LOADED = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*["']((?:@[^/"']+/)?[^/"']+)""")
+# A path that a packing tool leaves in a script, also "node_modules/.pnpm/a@1.0.0/node_modules/a/". Names never
+# begin with a dot; .bin and .pnpm do.
+PACKED = re.compile(rb"node_modules/((?:@[\w.~-]+/)?[\w~-][\w.~-]*)/")
+SCRIPT_MAP = re.compile(r"\.[cm]?js\.map$")
+REVIEW = "licensing/reviewed-libraries.yaml"
+
+
+class Reviewed:
+    """licensing/reviewed-libraries.yaml, with the texts it points to in THIRD-PARTY-NOTICES.txt."""
+
+    def __init__(self, data, notices):
+        self.files = {(e["library"], e["sha256"]): e["licence"] for e in data.get("licence_files") or []}
+        self.libraries = data.get("libraries") or []
+        self.questions = data.get("questions_for_the_owner") or []
+        sections = dict(re.findall(r"^={80}\n([^\n]+)\n={80}\n(.*?)(?=^={80}\n|\Z)", notices, re.M | re.S))
+        for entry in self.libraries:
+            if "text" not in entry:
+                if not entry.get("no_text"):
+                    raise SystemExit(f"{REVIEW}: {entry['name']} has no text and no reason under no_text")
+                continue
+            entry["words"] = sections.get(entry["text"], "").strip()
+            if hashlib.sha256(entry["words"].encode()).hexdigest() != entry["sha256"]:
+                raise SystemExit(f"{REVIEW}: the text '{entry['text']}' of {entry['name']} is not the reviewed one")
+
+    def own(self, label):
+        """The entry of a package that was published without a licence file."""
+        return next((e for e in self.libraries if "inside" not in e and label == f"{e['name']}@{e['version']}"), None)
+
+    def inside(self, label):
+        """The entries of everything a package carries that the lock file does not name."""
+        return [e for e in self.libraries if label in e.get("inside", [])]
+
+
+def accepted(policy, licence):
+    """True if policy.yaml allows every part of a reviewed licence.
+
+    Public domain, and an allowed licence WITH an exception, pass only in a reviewed entry (policy.yaml, review_a).
+    """
+    return all(part == PUBLIC_DOMAIN or policy.classify(part.partition(" WITH ")[0]) in PASSING
+               for part in licence.split(" AND "))
+
+
+def judge_waiting(policy, entry, in_site):
+    """Judges a part whose licence needs the owner's answer: (passed, licence or what is wrong).
+
+    A licence on the list "deny" of policy.yaml never passes, whatever is written in the entry.
+    """
+    licence, answer = entry["licence"], entry.get("owner_answer") or {}
+    if any(policy.classify(part) == "DENY" for part in licence.split(" AND ")):
+        return False, f"{licence} is not allowed"
+    if answer.get("status") == "approved" and isinstance(answer.get("date"), datetime.date) and answer.get("record"):
+        if "text" in entry:
+            return True, licence
+        missing = "its text is not in THIRD-PARTY-NOTICES.txt"
+    else:
+        missing = "the owner has not approved it"
+    return not in_site, f"{licence}, but {missing}" if in_site else licence
+
+
+def files_in(folder):
+    """The files of one package, without the packages installed inside it."""
+    for here, folders, files in os.walk(folder):
+        folders[:] = sorted(f for f in folders if f != "node_modules")
+        for name in sorted(files):
+            yield pathlib.Path(here, name)
+
+
+def licence_files(folder):
+    for file in files_in(folder):
+        parts = file.relative_to(folder).parts
+        named = LICENCE_FILE.search(file.name) or any(LICENCE_FOLDER.match(p) for p in parts[:-1])
+        if named and file.suffix.lower() not in CODE:
+            yield "/".join(parts), file.read_bytes()
+
+
+def judge_texts(policy, reviewed, library, folder, too=frozenset()):
+    """Judges every licence file of a library: (passed, licences or what is wrong, the texts to print)."""
+    names, wrong, texts = [], [], []
+    for path, data in licence_files(folder):
+        text = data.decode("utf-8", errors="replace")
+        name = recognise(text) or reviewed.files.get((library, hashlib.sha256(data).hexdigest()))
+        if name is None:
+            wrong.append(f"{path} is not word for word a known licence (see {REVIEW})")
+        elif name not in too and policy.classify(name) not in PASSING:
+            wrong.append(f"{path} is {name}, which is not allowed")
+        names.append(name)
+        texts.append(text)
+    return not wrong, "; ".join(wrong) or " AND ".join(sorted(set(filter(None, names)))), texts
+
+
+def notice_texts(folder):
+    return [f.read_text(encoding="utf-8", errors="replace")
+            for f in sorted(pathlib.Path(folder).iterdir()) if f.is_file() and NOTICE_FILE.match(f.name)]
+
+
+def go_list(server, target, *what):
+    """The modules with code in some packages, when built for one kind of computer: {(path, version, folder)}."""
+    system, _, processor = target.partition("/")
+    form = "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}"
+    env = os.environ | {"CGO_ENABLED": "0", "GOOS": system, "GOARCH": processor}
+    out = subprocess.run(["go", "list", "-deps", "-f", form, *what], cwd=server, env=env, check=True,
+                         stdout=subprocess.PIPE, text=True).stdout
+    return {tuple(line.split("\t")) for line in out.splitlines() if line.strip()}
+
+
+def go_modules(server):
+    """Every module of the server program on any computer, then those that only its tests use."""
+    shipped = set().union(*(go_list(server, target, "./cmd/...") for target in TARGETS))
+    tests = set().union(*(go_list(server, target, "-test", "./...") for target in TARGETS))
+    return [(*m, "server") for m in sorted(shipped)] + [(*m, "server test") for m in sorted(tests - shipped)]
+
+
+def judge_go(policy, reviewed, modules):
+    results = []
+    for path, version, folder, use in modules:
+        passed, why, texts = judge_texts(policy, reviewed, path, folder, set() if use == "server" else BUILD_ONLY_TOO)
+        if GOOGLE_GO.search(path.lower()):
+            passed, why = False, GOOGLE
+        elif not texts:
+            passed, why = False, "no licence file"
+        results.append((f"{path}@{version}", use, passed, why, texts + notice_texts(folder)))
+    return results
+
+
+def package_name(path):
+    first, _, rest = path.rsplit("node_modules/", 1)[1].partition("/")
+    return f"{first}/{rest.partition('/')[0]}" if first.startswith("@") else first
+
+
+def shipped_packages(web):
+    """The npm packages whose code is in the built website, as listed by web/scripts/shipped.ts."""
+    names = set()
+    for file in ("shipped.json", "shipped-workers.json"):
+        if (web / file).is_file():
+            for part in json.loads((web / file).read_text(encoding="utf-8")).values():
+                names |= set(part["packages"])
+    if not names:
+        raise SystemExit("web/shipped.json is missing or empty: run npm run build in web/ first")
+    return names
+
+
+def packed_inside(folder, dependencies):
+    """What is inside a built package: names of npm packages, and "../name" for a neighbour from its project."""
+    scripts = [file.read_bytes() for file in files_in(folder) if file.suffix in SCRIPTS]
+    maps = [file for file in files_in(folder) if file.suffix == ".map"]
+    found = {name.decode() for script in scripts for name in PACKED.findall(script)}
+    # A map of types only (index.d.ts.map) says nothing about the scripts.
+    if not any(SCRIPT_MAP.search(file.name) for file in maps):
+        loaded = {name.decode() for script in scripts for name in LOADED.findall(script)}
+        found |= {name for name in dependencies if name not in loaded and not name.startswith("@types/")}
+    for file in maps:
+        data = json.loads(file.read_text(encoding="utf-8"))
+        here = file.parent.relative_to(folder).as_posix()
+        for part in [data] + [section["map"] for section in data.get("sections") or []]:
+            for source in part.get("sources") or []:
+                source = posixpath.normpath(posixpath.join(here, part.get("sourceRoot") or "", source or ""))
+                if "node_modules/" in source:
+                    found.add(package_name(source))
+                elif neighbour := re.match(r"(\.\./)+[^/]+", source):
+                    found.add(neighbour.group(0))
+    return found
+
+
+def has_compiled_code(folder):
+    return any(f.suffix == ".wasm" or f.suffix in SCRIPTS and COMPILED in f.read_bytes() for f in files_in(folder))
+
+
+def in_built_website(name, folder, site):
+    """True if a file of a package is in the built website, under its own name or under another."""
+    if not (site / "index.html").is_file():
+        raise SystemExit(f"{site} holds no website: run npm run build in web/ first")
+    ours = {hashlib.sha256(file.read_bytes()).digest() for file in files_in(folder) if file.stat().st_size}
+    return any(name in file.relative_to(site).as_posix().lower() or hashlib.sha256(file.read_bytes()).digest() in ours
+               for file in files_in(site))
+
+
+def approved_to_ship(policy_data, name, licence):
+    """True for a package that the owner approved to ship unmodified, as separate files."""
+    rulings = (policy_data.get("owner_rulings") or {}).get("review_b_shipped") or []
+    return any(r.get("status") == "approved" and r.get("licence") == licence
+               and re.match(rf"{re.escape(name)}\b", str(r.get("component", "")), re.IGNORECASE) for r in rulings)
+
+
+def judge_contents(policy, reviewed, label, folder, dependencies, locked, in_site):
+    """Judges what is packed inside a shipped package: (results, names of packages that are in the lock file).
+
+    in_site is False only for a package that will be copied next to the website, but is not there yet.
+    """
+    results, entries = [], reviewed.inside(label)
+    own = reviewed.own(label) or {}
+    known = {name for e in entries for name in [e["name"], *e.get("seen_as", [])]} | set(own.get("seen_as", []))
+    names = packed_inside(folder, dependencies) - {label.rsplit("@", 1)[0]}
+    for name in sorted(names - locked - known):
+        results.append((name, "website", False, f"inside {label}, but not in the lock file or in {REVIEW}", []))
+    if has_compiled_code(folder) and not entries:
+        results.append((label, "website", False, f"has compiled code; list what is in it in {REVIEW}", []))
+    for e in entries:
+        passed = accepted(policy, e["licence"])
+        why = e["licence"] if passed else f"{e['licence']} is not allowed"
+        if e.get("waiting_for_owner"):
+            passed, why = judge_waiting(policy, e, in_site)
+        if GOOGLE_NPM.search(e["name"].lower()):
+            passed, why = False, GOOGLE
+        name = f"{e['name']} {e['version']}, inside {label}"
+        results.append((name, "website", passed, why, [e.get("words") or e["no_text"]]))
+    return results, names & locked
+
+
+def judge_declared(policy, policy_data, name, entry, folder, use):
+    """Judges the licence that an npm package names itself: (licence, what is wrong or None)."""
+    licence = entry.get("license")
+    if (folder / "package.json").is_file():
+        licence = declared_licence(json.loads((folder / "package.json").read_text(encoding="utf-8")))
+        if entry.get("license") not in (None, licence):
+            return licence, f"lockfile says {entry['license']}, package says {licence}"
+    elif not entry.get("optional") or use == "website":
+        return licence, "not installed (run npm ci first)"
+    if GOOGLE_NPM.search(name.lower()):
+        return licence, GOOGLE
+    ban = banned(npm_bans(policy_data), name, entry.get("version"))
+    if ban or licence is None:
+        return licence, ban or "declares no licence"
+    if use == "build tool" and licence in BUILD_ONLY_TOO or approved_to_ship(policy_data, name, licence):
+        return licence, None
+    try:
+        passed, why = judge(policy, parse(licence))
+    except ExpressionError as error:
+        passed, why = False, str(error)
+    return licence, None if passed else why
+
+
+def judge_npm(policy, policy_data, reviewed, web, site):
+    packages = json.loads((web / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    places = {}
+    for path, entry in packages.items():
+        if path and not entry.get("link"):
+            places.setdefault(path.rsplit("node_modules/", 1)[-1], []).append(path)
+    results = []
+
+    # A shipped package can carry others, which then are shipped too, and so on.
+    bundled = shipped_packages(web)
+    shipped, waiting = set(), bundled | SHIPPED_APART & set(places)
+    while waiting:
+        name = min(waiting)
+        waiting.remove(name)
+        shipped.add(name)
+        if name not in places:
+            results.append((name, "website", False, "shipped, but not in the lock file", []))
+        for path in places.get(name, []):
+            entry = packages[path]
+            in_site = name not in SHIPPED_APART - bundled or in_built_website(name, web / path, site)
+            more, names = judge_contents(policy, reviewed, f"{name}@{entry.get('version', '?')}", web / path,
+                                         entry.get("dependencies") or {}, set(places), in_site)
+            results += more
+            waiting |= names - shipped
+
+    for name, path in sorted((name, path) for name, paths in places.items() for path in paths):
+        label = f"{name}@{packages[path].get('version', '?')}"
+        use = "website" if name in shipped else "build tool"
+        licence, wrong = judge_declared(policy, policy_data, name, packages[path], web / path, use)
+        texts = []
+        if use == "website" and not wrong:
+            passed, why, texts = judge_texts(policy, reviewed, name, web / path)
+            own = reviewed.own(label)
+            if not texts and own and own["licence"] == licence:
+                texts = [own.get("words") or own["no_text"]]
+            elif not texts:
+                passed, why = False, f"came without a licence text (see {REVIEW})"
+            wrong = None if passed else why
+            texts += notice_texts(web / path)
+        results.append((label, use, not wrong, wrong or licence, texts))
+    return results
+
+
+def write_notices(path, results):
+    parts = ["Obhijatra contains the following libraries by other authors, under their own licences.\n"]
+    for name, use, _, licence, texts in results:
+        if use in ("website", "server"):
+            parts.append("\n" + "=" * 80 + f"\n{name} ({licence})\n" + "=" * 80 + "\n")
+            parts.extend(text.strip() + "\n" for text in texts)
+    pathlib.Path(path).write_text("\n".join(parts), encoding="utf-8")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--server", action="store_true", help="check the Go modules")
+    parser.add_argument("--web", action="store_true", help="check the npm packages")
+    parser.add_argument("--notices", help="write the licence texts of shipped libraries to this file")
+    parser.add_argument("--report", help="append a Markdown summary to this file")
+    args = parser.parse_args(argv)
+    policy_data = yaml.safe_load((ROOT / "licensing/policy.yaml").read_text(encoding="utf-8"))
+    policy = Policy(policy_data, yaml.safe_load((ROOT / "licensing/exceptions.yaml").read_text(encoding="utf-8")))
+    reviewed = Reviewed(yaml.safe_load((ROOT / REVIEW).read_text(encoding="utf-8")),
+                        (ROOT / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8"))
+    results = []
+    if args.server:
+        results += judge_go(policy, reviewed, go_modules(ROOT / "server"))
+    if args.web:
+        results += judge_npm(policy, policy_data, reviewed, ROOT / "web", ROOT / "server/internal/webui/dist")
+    failed = [r for r in results if not r[2]]
+    lines = ["## Licences of the server and the website", "", "| Used in | Libraries | Fail |", "|---|---|---|"]
+    for use in sorted({r[1] for r in results}):
+        mine = [r for r in results if r[1] == use]
+        lines.append(f"| {use} | {len(mine)} | {sum(not r[2] for r in mine)} |")
+    lines += [""] + [f"- `{name}` ({use}): {why}" for name, use, _, why, _ in failed]
+    lines += [""] + [f"- Question for the owner: {question}" for question in reviewed.questions]
+    if args.notices:
+        write_notices(args.notices, results)
+    text = "\n".join(lines) + "\n"
+    print(text)
+    if args.report:
+        with open(args.report, "a", encoding="utf-8") as handle:
+            handle.write(text)
+    return 1 if failed or not results else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

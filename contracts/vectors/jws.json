@@ -1,0 +1,348 @@
+{
+  "about": "Signed messages every platform must accept or refuse. The key is a test key. contracts/crypto-v1.md, section 2.",
+  "jwk": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "BDh3vzwItiTmMoTof6AuMYb935V4UHdUEwviTUk6Okk",
+    "y": "2VpjzAcOvC6uM1pK04Tw7HuDv1BgaSEgPa3-bkjU-oI"
+  },
+  "kind": "request",
+  "good": [
+    {
+      "name": "plain",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.wmkrgVEBY9MlcKu2Sp30sbCYfREIPBJyafPakpicxXgOBfK1t46-NN35eo7bsYzUJSITdqpSQo3Vv46VZjVgMA",
+      "payload": {
+        "m": "GET",
+        "u": "/osp/v1/pull"
+      }
+    },
+    {
+      "name": "header in another order",
+      "message": "eyJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MiLCJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.ZGh8uT1LfIxE6bpn-Z3st1JcoG27qj2cuV_-QYh41G5KVTd2WB7Py0IM32HWAJXwwfaa_5heghiqEst2aGDR7g",
+      "payload": {
+        "m": "GET",
+        "u": "/osp/v1/pull"
+      }
+    },
+    {
+      "name": "Bangla and spaces in the payload",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyAibmFtZSIgOiAi4KaF4Kat4Ka_4Kav4Ka-4Kak4KeN4Kaw4Ka-IiB9.vTF0PSiJ3bH4PMOBp0OAXVZ3AuSBDNWhGvZnkOek-cA6fAk0sebS_HxfFnKZi6JChsriiXgyJM6bE0ZGcUb6ew",
+      "payload": {
+        "name": "অভিযাত্রা"
+      }
+    },
+    {
+      "name": "nested payload",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJhIjp7IngiOjF9LCJiIjp7IngiOjJ9LCJjIjpbeyJ4IjoxfSx7IngiOjF9XX0.kPdO2XBGNJbCt6m1TDBiHS31-jF1VuUmY1WO6XvHOxY_tWRxi1-Ox2kM_HCIKEPe7LbyM_izoymdPkEHOBKZYQ",
+      "payload": {
+        "a": {
+          "x": 1
+        },
+        "b": {
+          "x": 2
+        },
+        "c": [
+          {
+            "x": 1
+          },
+          {
+            "x": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "64 levels",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6e319fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX0.UfLxDl4Y31KEEV8IuAAD6VuOJKnBmMSvzOjlcxD3ArQBS8W-HWoo_0ZQfC5UFYYHyKCoi8F2ZnJ2KuZQdk_bZA",
+      "payload": {
+        "a": {
+          "a": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "a": {
+                              "a": {
+                                "a": {
+                                  "a": {
+                                    "a": {
+                                      "a": {
+                                        "a": {
+                                          "a": {
+                                            "a": {
+                                              "a": {
+                                                "a": {
+                                                  "a": {
+                                                    "a": {
+                                                      "a": {
+                                                        "a": {
+                                                          "a": {
+                                                            "a": {
+                                                              "a": {
+                                                                "a": {
+                                                                  "a": {
+                                                                    "a": {
+                                                                      "a": {
+                                                                        "a": {
+                                                                          "a": {
+                                                                            "a": {
+                                                                              "a": {
+                                                                                "a": {
+                                                                                  "a": {
+                                                                                    "a": {
+                                                                                      "a": {
+                                                                                        "a": {
+                                                                                          "a": {
+                                                                                            "a": {
+                                                                                              "a": {
+                                                                                                "a": {
+                                                                                                  "a": {
+                                                                                                    "a": {
+                                                                                                      "a": {
+                                                                                                        "a": {
+                                                                                                          "a": {
+                                                                                                            "a": {
+                                                                                                              "a": {
+                                                                                                                "a": {
+                                                                                                                  "a": {
+                                                                                                                    "a": {
+                                                                                                                      "a": {
+                                                                                                                        "a": {
+                                                                                                                          "a": {
+                                                                                                                            "a": {
+                                                                                                                              "a": {
+                                                                                                                                "a": {
+                                                                                                                                  "a": {
+                                                                                                                                    "a": {}
+                                                                                                                                  }
+                                                                                                                                }
+                                                                                                                              }
+                                                                                                                            }
+                                                                                                                          }
+                                                                                                                        }
+                                                                                                                      }
+                                                                                                                    }
+                                                                                                                  }
+                                                                                                                }
+                                                                                                              }
+                                                                                                            }
+                                                                                                          }
+                                                                                                        }
+                                                                                                      }
+                                                                                                    }
+                                                                                                  }
+                                                                                                }
+                                                                                              }
+                                                                                            }
+                                                                                          }
+                                                                                        }
+                                                                                      }
+                                                                                    }
+                                                                                  }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "names that differ only in capitals are different names",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCIsIk0iOiJQT1NUIiwiVSI6Ii8ifQ.JokjAuVzjAlp8yn3kqg4Nd3URKjowA6vPCFSS0WFKN2hUNiVBg3RFoXFoo5DkYcv8tkTB6mCZczTH4XWkbDCyw",
+      "payload": {
+        "m": "GET",
+        "u": "/osp/v1/pull",
+        "M": "POST",
+        "U": "/"
+      }
+    },
+    {
+      "name": "a name in capitals is not the known one",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJNIjoiUE9TVCIsInUiOiIvb3NwL3YxL3B1bGwifQ.0wx6cfnUMNb57MjiRQ6N4cfrkEuHdVwKsPLC_iwvXoKNFIuPpWchW4ya5wbr_HMLO2OaavGL_kpnbXdJ9MzFBw",
+      "payload": {
+        "M": "POST",
+        "u": "/osp/v1/pull"
+      }
+    }
+  ],
+  "bad": [
+    {
+      "name": "empty",
+      "message": ""
+    },
+    {
+      "name": "two parts",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9"
+    },
+    {
+      "name": "four parts",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.wmkrgVEBY9MlcKu2Sp30sbCYfREIPBJyafPakpicxXgOBfK1t46-NN35eo7bsYzUJSITdqpSQo3Vv46VZjVgMA.wmkrgVEBY9MlcKu2Sp30sbCYfREIPBJyafPakpicxXgOBfK1t46-NN35eo7bsYzUJSITdqpSQo3Vv46VZjVgMA"
+    },
+    {
+      "name": "payload changed",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJAIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.wmkrgVEBY9MlcKu2Sp30sbCYfREIPBJyafPakpicxXgOBfK1t46-NN35eo7bsYzUJSITdqpSQo3Vv46VZjVgMA"
+    },
+    {
+      "name": "signature changed",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.wmkAgVEBY9MlcKu2Sp30sbCYfREIPBJyafPakpicxXgOBfK1t46-NN35eo7bsYzUJSITdqpSQo3Vv46VZjVgMA"
+    },
+    {
+      "name": "signature missing",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9."
+    },
+    {
+      "name": "signature of zeros",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "name": "signature too short",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.wmkrgVEBY9MlcKu2Sp30sbCYfREIPBJyafPakpicxXgOBfK1t46-NN35eo7bsYzUJSITdqpSQo3Vv46V"
+    },
+    {
+      "name": "padding",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.wmkrgVEBY9MlcKu2Sp30sbCYfREIPBJyafPakpicxXgOBfK1t46-NN35eo7bsYzUJSITdqpSQo3Vv46VZjVgMA=="
+    },
+    {
+      "name": "line break",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.\neyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.wmkrgVEBY9MlcKu2Sp30sbCYfREIPBJyafPakpicxXgOBfK1t46-NN35eo7bsYzUJSITdqpSQo3Vv46VZjVgMA"
+    },
+    {
+      "name": "space",
+      "message": " eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.wmkrgVEBY9MlcKu2Sp30sbCYfREIPBJyafPakpicxXgOBfK1t46-NN35eo7bsYzUJSITdqpSQo3Vv46VZjVgMA"
+    },
+    {
+      "name": "signed by another key under this key's name",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.lKLPiV1joeezWst7PipDLfNEihgNMX79kkD65rEsX4lpauz7NXi9d3Xq_HEwG6pCqchuuzq3KgMteiozsDB3QQ"
+    },
+    {
+      "name": "another key's name",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6Il9BVl9jbXB4Z2kyblZ1YjIwemkwYkFTQU9YSUJyd2RjOVEtU0dMTjhXbDQiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.iQFFh4kPzH0_EwW-gOMxjIUWQBzcmvZH59lx5TLJtETthZ_Sc_i1kM7Dx1sxDp3JkyJI33xzKnLJczK8UQJi4g"
+    },
+    {
+      "name": "alg none",
+      "message": "eyJhbGciOiJub25lIiwia2lkIjoiNEpJUzJCaDdpSnNrZ2VPTHZ4TmhENVIycWJlYTMzWDRhWV94bFc1OVdhWSIsInR5cCI6Im9iaGlqYXRyYS1yZXF1ZXN0K2p3cyJ9.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.GTdd-jYT2vxwuHrbbgOB9BbngPxxAYlYR1rS3SAuZ_irAHqCSkHageCiafFU2OlbtP53uoAtF0Fc0WnPLot9WQ"
+    },
+    {
+      "name": "alg HS256",
+      "message": "eyJhbGciOiJIUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.3qwEPmCIP1U4zSFqV1N4yAGoakQ8tVyxGywe35RvUtIN0SEu26daCA06jycgU1Ig2jH3yCajl-UmhZmsFBjqpQ"
+    },
+    {
+      "name": "alg in lower case",
+      "message": "eyJhbGciOiJlczI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.x7rx6Q4EQEquACPgbds4THFAe54WooBQ78ddl2qw_Wpb6r6geEweBBg9Sx1c-24gY0UHNBMxtVsGRXjyo5C_Vg"
+    },
+    {
+      "name": "another kind",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVjZWlwdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.pAxo5KJygSit3ppZw7uKg1pEaoXMDC1onSrCxPed63bI2H9gLTJokxQfJCRJJGOXLzx3VZ8T6quuf6KgIWKpyw"
+    },
+    {
+      "name": "typ JWT",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJKV1QifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.QPlcOTJMraA_CcxcEyUE4AV3QJHqq1wo3ZNzuyndGP2DvMYOozMyvbNqcjhy-js1CUlvb-BUVeQcTfzF84f28Q"
+    },
+    {
+      "name": "no kid",
+      "message": "eyJhbGciOiJFUzI1NiIsInR5cCI6Im9iaGlqYXRyYS1yZXF1ZXN0K2p3cyJ9.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.q5PuP5JX6mA2SydY8z2dgOZs5u2X2yzdf-Y5aDmDjJ3AschATeKzs8ByfhOTLtkqfmefn_cuTR2qKPgEwJVb1Q"
+    },
+    {
+      "name": "extra header field",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MiLCJjcml0IjoieCJ9.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9._x8X-rVW1dVMXg2XRKCSR9O_tZ4pQ0m1TWasztrqW2wr0F-yuFklsSwra9-niYHD2bgY7l217KJOkLTFPYD8pA"
+    },
+    {
+      "name": "key in the header",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MiLCJqd2siOiJ4In0.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.aJQW-Dj2mthThftQ2HVvpMiQcOE3qNBCXqW_Tb1ZhSZ0h6mRoFY__qI6cLd6onxZ-Qc0IOsD7ddfDOjJb1vWKg"
+    },
+    {
+      "name": "alg twice",
+      "message": "eyJhbGciOiJub25lIiwiYWxnIjoiRVMyNTYiLCJraWQiOiI0SklTMkJoN2lKc2tnZU9MdnhOaEQ1UjJxYmVhMzNYNGFZX3hsVzU5V2FZIiwidHlwIjoib2JoaWphdHJhLXJlcXVlc3QrandzIn0.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.vIWG-5PO7q4WSz3WeEe7XAXdjqNQ9cX3h2q1yK9yZJ3ReVdSYpbCA6R4qqV_BaXD8lhhTVCIs7-ytDO9cngJfg"
+    },
+    {
+      "name": "payload name twice",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwibSI6IlBPU1QifQ.leZKLmedg2qdSf_NIJGyqeHFXcC-zjO9qcRx0PbQrDoznG775lD6ZzQlwNf93uvaht-CCu2_ry2W1IiGZ1eYTw"
+    },
+    {
+      "name": "nested payload name twice",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJhIjp7Im0iOjEsIm0iOjJ9fQ.l8DDGxdPOR1pmW_OrPrRF6LjFpolE5djbAHrFWgQGgwkFVX_HPNYaWny6VlIzeiMxojex2Bmau1CWkbNcucnFg"
+    },
+    {
+      "name": "payload is a list",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.WzFd.xJVYCy_yWXzusnul-yeGiHc-c9WMe9EXgXrWsq9QiTIBDV_nsJfMXiSf5QOwxmPQ_sOjDSsg4Ms8JXB0Ay7oSw"
+    },
+    {
+      "name": "payload is empty",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ..6hMNfS4GSFPLMoACmv63xl97lBQsbIKWuxCedNafVDreANdDkz8yxvt-d281QWlqEUHe2maXI11tODEs6DnOSA"
+    },
+    {
+      "name": "two payload objects",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.e317fQ.KBb_0CmWpUSu4RuMhDFKeYeHfska8Yka9KEyJIm-cBfphAubIz_g8pLnd_QlNMFdg1TSSljpabZaVbsgKywFSQ"
+    },
+    {
+      "name": "spare bits at the end of the signature",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.wmkrgVEBY9MlcKu2Sp30sbCYfREIPBJyafPakpicxXgOBfK1t46-NN35eo7bsYzUJSITdqpSQo3Vv46VZjVgMB"
+    },
+    {
+      "name": "spare bits at the end of the payload",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvaGVsbG8ifR.L8uM1GAMaNPvsLISYon6lcY-qSR-hs-fonl_wop-N58rHb7YIh0tEPlbLdpsN7fpeoyyGO-U63zJoWuPMaBffw"
+    },
+    {
+      "name": "payload is not UTF-8",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9jYWbpIn0.346CpdBcZUpIY0j20d0Hz3RPCA2U1Rp8t4Dp1XedLqeALBH0epG145nfX8I8G2lmzMgl5sG9_KrwopEn5lnI1g"
+    },
+    {
+      "name": "name is not UTF-8",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwiY2Fm6SI6MX0.11te0gDThpvqNzt7uG6QU2ahINbgmXs1h74CJBLHX2g0OyDKDC8toAXK4OqH0exTnng2xIfhmOYZD-UxFV2M_g"
+    },
+    {
+      "name": "65 levels",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7ImEiOnsiYSI6eyJhIjp7fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX0.9H6RuLV6H1UkwDFxaHtFGNb7wmKnWqfqaqSWC6AgWb6BJS1NBTOVUoSXh8D5OsKbPjtwLms5RAG3t7XNmEacHA"
+    },
+    {
+      "name": "65 levels of lists",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjRKSVMyQmg3aUpza2dlT0x2eE5oRDVSMnFiZWEzM1g0YVlfeGxXNTlXYVkiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJhIjpbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXX0.opS4pwpPB3HyWj_eBHkzEFPa6z-swcwx8LIqF5l1BHfE7lQPe0AvEo3hnBTwaQKvrARt0ZTdGqcivU8asLTzYg"
+    },
+    {
+      "name": "line break in the key",
+      "message": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjU1LVRMNWRKVlhhZWUtNGl1M19nemFnSFh0MVF3bWp5Z1RSMm5qR3VYaEUiLCJ0eXAiOiJvYmhpamF0cmEtcmVxdWVzdCtqd3MifQ.eyJtIjoiR0VUIiwidSI6Ii9vc3AvdjEvcHVsbCJ9.DEIiWs-jiTSUJruMWIGg9gEqpsuX6KpXO6VsA7kJcb0aNzyBwcDzdLfzghOXcEEHF0oE9_v6GXmrWnUfLoxLLQ",
+      "jwk": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "T7AyLaP3kTSXOwqeZVdR\nocYdWchxadofP6KLRyJT3mc",
+        "y": "KPoA9FvS01ofcKuDY8MEIdns0cWaWIHixx4qBc645Jo"
+      }
+    }
+  ]
+}

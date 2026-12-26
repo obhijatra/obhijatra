@@ -1,0 +1,122 @@
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+name: Server and website
+
+# Builds and tests the Go server (on SQLite and PostgreSQL, partly on Windows too) and the website it carries.
+# Third-party actions are pinned by full commit ID; Go and Node.js are checked by SHA-256.
+# No step receives a secret.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-web-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: 1.27.5
+  GO_SHA256: 174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+  NODE_VERSION: 24.24.0
+  NODE_SHA256: e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+
+jobs:
+  server:
+    name: Server (SQLite and PostgreSQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Go (checked by SHA-256)
+        run: tools/ci/install_toolchain.sh go
+      - name: Formatting and vet
+        working-directory: server
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::Run gofmt on: $unformatted"
+            exit 1
+          fi
+          go mod verify
+          go vet ./...
+      - name: Start the PostgreSQL that comes with the runner
+        run: |
+          set -o pipefail
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE tester SUPERUSER LOGIN PASSWORD 'tester'"
+          sudo -u postgres psql -Atc 'SHOW server_version' | sed 's/^/PostgreSQL /' >> "$GITHUB_STEP_SUMMARY"
+      - name: Tests with the race detector, on both databases
+        working-directory: server
+        env:
+          OBHIJATRA_TEST_POSTGRES: postgres://tester:tester@127.0.0.1:5432/postgres?sslmode=disable
+          OBHIJATRA_TEST_POSTGRES_REQUIRED: "1"
+        run: go test -race -timeout 15m ./...
+      - name: Known weaknesses in the libraries (govulncheck)
+        working-directory: server
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: Builds for every computer the server supports
+        working-directory: server
+        run: |
+          for target in linux/amd64 linux/arm64 windows/amd64 darwin/arm64; do
+            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -trimpath -o /dev/null ./cmd/obhijatra
+            echo "built $target"
+          done
+
+  windows:
+    name: Files, keys and SQLite on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests of the packages that touch files, on SQLite
+        working-directory: server
+        env:
+          # The runner's own Go fetches exactly this version and checks it against Go's public
+          # checksum database (sum.golang.org).
+          GOTOOLCHAIN: go${{ env.GO_VERSION }}
+        run: go test -timeout 15m ./internal/blob ./internal/crypto ./internal/site ./internal/store
+
+  web:
+    name: Website (types, tests, build, licences)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Go and Node.js (checked by SHA-256)
+        run: |
+          tools/ci/install_toolchain.sh go
+          tools/ci/install_toolchain.sh node
+      - name: Install packages from the lockfile (integrity hashes checked; no install scripts)
+        working-directory: web
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Types, lint and formatting
+        working-directory: web
+        run: npm run check
+      - name: Unit tests
+        working-directory: web
+        run: npm test
+      - name: Build
+        working-directory: web
+        run: npm run build
+      - name: Size of each page against its budget
+        working-directory: web
+        run: node scripts/size.ts "$GITHUB_STEP_SUMMARY"
+      - name: Python for the checking scripts (PyYAML, checked by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r tools/requirements-ci.txt
+      - name: Licences of everything in the server and the website
+        run: >-
+          "$RUNNER_TEMP/venv/bin/python" tools/licencegate/server_and_web.py
+          --server --web --notices "$RUNNER_TEMP/third-party-notices.txt" --report "$GITHUB_STEP_SUMMARY"

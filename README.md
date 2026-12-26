@@ -1,12 +1,12 @@
 # Obhijatra (অভিযাত্রা)
 
-Obhijatra is a survey and data-collection app that is being built to work **offline first**: people fill in forms on an Android phone with no internet, and the answers are sent to their organisation's own server when a stable connection is available. It takes its ideas from ODK, KoboToolbox, SurveyCTO and Slido.
+Obhijatra is a survey and data-collection app that is being built to work **offline first**: people fill in forms on a phone or in a browser with no internet, and the answers are sent to their organisation's own server when a stable connection is available. It takes its ideas from ODK, KoboToolbox, SurveyCTO and Slido.
 
 ## Status: pre-alpha, not ready for use
 
-- **Nothing here is usable yet.** The app is an empty screen while the building blocks (automatic builds, checks and phone tests) are set up.
+- **Nothing here is ready for use yet.** The Android app is an empty screen, the website is a placeholder page, and the server knows people, roles and projects but no forms or records. What works, and what does not, is in [docs/progress.md](docs/progress.md) and [tracker/](tracker/).
 - **Not yet independently audited.** No outside security review has been done. Do not use any build from this repository for real or personal data.
-- **Android first.** The first version is a native Android app for Android 10 and newer, designed to run well on low-cost phones such as the Samsung Galaxy A03s. A browser version and an iPhone app may follow later, one platform at a time.
+- **Three platforms are planned.** There will be a native Android app for Android 10 and newer, designed for low-cost phones such as the Samsung Galaxy A03s; a web app that will work offline and can be installed on an iPhone from Safari; and a server with an admin website that an organisation will run itself. How they will fit together: [docs/architecture.md](docs/architecture.md). Known limits: [docs/security/limits.md](docs/security/limits.md).
 
 ## Licence
 
@@ -25,17 +25,22 @@ An earlier Obhijatra project with a different design (Flutter and Go) lives at [
 
 - Every build and test runs on GitHub Actions (GitHub's free build machines for public repositories). Nothing is published from a personal computer.
 - Automated tests on real phones use Firebase Test Lab (a Google service that runs apps on phones in its data centres) with made-up data only. The app itself contains **no Google or Firebase code**, and a check fails the build if any appears.
-- A licence check fails the build if a library under a licence we cannot use (for example GPL or AGPL) is added.
+- A licence check fails the build if a library under a licence we cannot use (for example GPL or AGPL) is added. Licence texts of code that is packed inside other packages are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ## Repository layout
 
 | Folder | What it holds |
 |---|---|
 | `android/` | The Android app (Kotlin and Jetpack Compose), built with Gradle |
+| `server/` | The server (Go) and its admin API |
+| `web/` | Where the admin website, web collection app, public forms and live sessions are being built (TypeScript and Vue) |
+| `contracts/` | The exact formats between phones, browsers and servers, with test vectors |
+| `tracker/` | Every feature and whether it passes on each platform |
 | `licensing/` | The licence-check rules |
 | `tools/` | Small checking scripts used by the automatic builds |
 | `docs/` | Guides and results notes |
-| `register/`, `server/`, `converter/`, `contracts/`, `conformance/`, `design-tokens/`, `strings/`, `spikes/` | `register/` holds the platform register ("what works where": one row per feature with its Android status); the others are placeholders for later steps. Each has a short README |
+| `register/`, `design-tokens/` | The feature register; colours and sizes. Each has a short README |
+| `strings/`, `converter/`, `conformance/`, `spikes/` | Placeholders for later steps: only a README each. They are meant for the wording in English and Bangla, the spreadsheet converter, test forms that every platform must run the same way, and early experiments |
 
 ## Reporting problems
 

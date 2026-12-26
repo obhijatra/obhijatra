@@ -153,6 +153,7 @@ jobs:
       - name: Read the Google Cloud set-up (read only; never prints people's email addresses)
         if: steps.quota.outputs.go == 'true'
         run: |
+          set -o pipefail
           pool="$(sed -n 's|.*/workloadIdentityPools/\([^/]*\)/providers/.*|\1|p' <<<"$GCP_WORKLOAD_IDENTITY_PROVIDER")"
           provider="${GCP_WORKLOAD_IDENTITY_PROVIDER##*/}"
           {
@@ -192,6 +193,7 @@ jobs:
       - name: Save Test Lab's list of real phones (with today's date)
         if: steps.quota.outputs.go == 'true'
         run: |
+          set -o pipefail
           stamp="$(date -u +%Y-%m-%d)"
           mkdir -p "$RUNNER_TEMP/models"
           gcloud firebase test android models list --filter="form=PHYSICAL" --format=json \
@@ -206,6 +208,7 @@ jobs:
       - name: Robo test on a03su (Android 13) and a10 (Android 10)
         if: steps.quota.outputs.go == 'true'
         run: |
+          set -o pipefail
           set +e
           device_args=()
           for device in $DEVICES; do device_args+=(--device "$device"); done
