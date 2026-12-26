@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -91,6 +92,11 @@ func siteFlags(name string) (*flag.FlagSet, *site.Config) {
 	f.StringVar(&c.Data, "data", env("OBHIJATRA_DATA", "obhijatra-data"), "folder for the database and files (OBHIJATRA_DATA)")
 	f.StringVar(&c.KeyFile, "keys", env("OBHIJATRA_KEYS", filepath.Join(conf, "obhijatra", "keys.json")), "key file; keep it apart from the data (OBHIJATRA_KEYS)")
 	f.StringVar(&c.DatabaseURL, "database", os.Getenv("OBHIJATRA_DATABASE"), "postgres:// address; empty for the built-in database (OBHIJATRA_DATABASE)")
+	most, err := strconv.Atoi(env("OBHIJATRA_DATABASE_CONNECTIONS", "0"))
+	if err != nil {
+		most = -1 // no number, which opening the database refuses with a message
+	}
+	f.IntVar(&c.DatabaseConnections, "database-connections", most, "most connections to a postgres:// address, 3 or more; 0 chooses by the number of processors, 18 at most (OBHIJATRA_DATABASE_CONNECTIONS)")
 	f.StringVar(&c.PublicURL, "url", os.Getenv("OBHIJATRA_URL"), "address people use, for example https://survey.example.org (OBHIJATRA_URL)")
 	return f, c
 }

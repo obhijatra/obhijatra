@@ -33,6 +33,9 @@ type Config struct {
 	KeyFile string
 	// DatabaseURL is a postgres:// address, or empty for the built-in database.
 	DatabaseURL string
+	// DatabaseConnections is the most connections to open to that address, 3 or more; 0 leaves it to
+	// the server.
+	DatabaseConnections int
 	// PublicURL is the address people use, for example https://survey.example.org.
 	PublicURL string
 	Clock     clock.Clock
@@ -164,7 +167,7 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("key file: %w", err)
 	}
-	db, err := store.Open(ctx, store.Config{URL: c.DatabaseURL, Path: dbPath, Key: keys.Database()})
+	db, err := store.Open(ctx, store.Config{URL: c.DatabaseURL, Connections: c.DatabaseConnections, Path: dbPath, Key: keys.Database(), Log: c.Log})
 	if errors.Is(err, store.ErrKey) {
 		return nil, wrongKeys(c)
 	}

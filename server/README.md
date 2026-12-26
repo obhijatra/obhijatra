@@ -40,6 +40,14 @@ A *certificate* is a small file that proves to a browser that it talks to the ri
 
 At most 4,096 connections are open at the same time (`--max-connections`), and at most a quarter of them from one address, so that one computer cannot use them all up. Raise it for a large audience behind one address.
 
+## With PostgreSQL
+
+`--database postgres://user:password@host:5432/obhijatra` keeps the data in PostgreSQL 16 or newer instead of the built-in database. The disk under it must be encrypted, because Obhijatra does not encrypt a PostgreSQL database.
+
+- **Number of connections.** The server opens at most 18, and fewer on a computer with one, two or three processors. If PostgreSQL allows fewer, the log says `too many connections`; then set a lower number, 3 or more, with `--database-connections`. Requests that do not get a connection at once wait for one.
+- **A lost connection.** Changes are made one at a time. If this program loses its power or its network in the middle of one, PostgreSQL ends that change after at most a minute, and only then can the next one start. Until then `serve` waits, also when it starts, and the log says `changes to the database wait for one that has not ended`, with the number (`pid`), program and address of the connection they wait for. A change that waits longer than 30 seconds is refused as busy and can be tried again.
+- **Your own limits.** The server sets `idle_in_transaction_session_timeout`, `lock_timeout` and the `tcp_keepalives` settings itself, after connecting, so that a pooler such as PgBouncer can stand in between. A value in the address wins, for example `?idle_in_transaction_session_timeout=20s`; a pooler may refuse such an address.
+
 ## Someone is locked out
 
 Ten wrong passwords lock an account for 15 minutes. A person with the right to manage them can make a link for a new password on the website. When nobody can, for example because the only owner forgot the password, run this on the server itself, with the same `--data` and `--keys` as `serve`:
