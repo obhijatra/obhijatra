@@ -160,6 +160,10 @@ libraries:
     licence: "HPND"
     inside: ["pyodide@314.0.8"]
     waiting_for_owner: true
+    owner_answer:
+      date: 2026-12-26
+      status: approved
+      record: "The owner chose \"Yes, allow these three\" when asked: only inside Pyodide, and unchanged"
     text: "Software inside Python 3.14.2"
     sha256: 556e206140c2ee6825a799b3d4ca49ede74e3ae4b2f95e0b381056d361e9e8e8
     note: "Permissive notices in the style of HPND, each with other names; they are in Python's own list"
@@ -170,7 +174,12 @@ libraries:
     licence: "MPL-2.0"
     inside: ["pyodide@314.0.8"]
     waiting_for_owner: true
-    no_text: "Its licence and the address of its source go into THIRD-PARTY-NOTICES.txt before Pyodide ships"
+    owner_answer:
+      date: 2026-12-26
+      status: approved
+      record: "The owner chose \"Yes, allow these three\" when asked: only inside Pyodide, and unchanged"
+    text: "hiwire 6a1e672"
+    sha256: 488acbcc11d83845eaeb6a4465c134fb390b65fc4bf50000784d2335f907d2f8
     note: "By the makers of Pyodide; the version is the one in cpython/Makefile"
     evidence: "https://github.com/pyodide/hiwire/blob/6a1e67280a15d929ebeceee54a6358c9c8d5f697/LICENSE"
     checked: 2026-12-26
@@ -179,7 +188,12 @@ libraries:
     licence: "bzip2-1.0.6"
     inside: ["pyodide@314.0.8"]
     waiting_for_owner: true
-    no_text: "Its licence goes into THIRD-PARTY-NOTICES.txt before Pyodide ships"
+    owner_answer:
+      date: 2026-12-26
+      status: approved
+      record: "The owner chose \"Yes, allow these three\" when asked: only inside Pyodide, and unchanged"
+    text: "bzip2 1.0.6"
+    sha256: 3b3fa8da328766ed4c9e6a80a71bdc10df1bf693d261ae8c1416e3971135d2c8
     evidence: "https://github.com/emscripten-ports/bzip2/blob/1.0.6/LICENSE"
     checked: 2026-12-26
   - name: "HACL*"
@@ -276,9 +290,4 @@ libraries:
     evidence: "https://github.com/zint/zint/blob/master/backend/library.c"
     checked: 2026-12-26
 
-questions_for_the_owner:
-  - >-
-    Pyodide 314.0.8 was approved as a whole. It has parts inside whose licences the policy does not allow by
-    themselves: hiwire (MPL-2.0, by the makers of Pyodide), bzip2 1.0.6 (its own short, permissive licence) and a few
-    old Python files (HPND, permissive). Does the approval cover them? Pyodide is not in the website yet. As soon as it
-    is, this check fails until the answer is written down.
+questions_for_the_owner: []
