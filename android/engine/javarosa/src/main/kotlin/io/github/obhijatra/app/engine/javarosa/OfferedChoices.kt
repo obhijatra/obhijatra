@@ -32,7 +32,9 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
         val held = gone[node] ?: return listed
         val known = completed[node]
         if (known != null && known.listed === listed) return known.all
-        return completed(question, listed, held.filter { it !in listed }).also { completed[node] = Completed(listed, it) }
+        return completed(question, listed, held.filter { it !in listed }).also {
+            completed[node] = Completed(listed, it)
+        }
     }
 
     private fun completed(question: QuestionItem, listed: LoadedChoices, more: List<String>): LoadedChoices =

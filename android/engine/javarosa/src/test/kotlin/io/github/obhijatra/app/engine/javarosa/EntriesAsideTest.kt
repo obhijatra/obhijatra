@@ -1,0 +1,171 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+package io.github.obhijatra.app.engine.javarosa
+
+import io.github.obhijatra.app.engine.api.Answer
+import io.github.obhijatra.app.engine.api.AnswerFile
+import io.github.obhijatra.app.engine.api.Draft
+import io.github.obhijatra.app.engine.api.FormDefinition
+import io.github.obhijatra.app.engine.api.FormFiles
+import io.github.obhijatra.app.engine.api.FormSession
+import io.github.obhijatra.app.engine.api.RepeatNode
+import io.github.obhijatra.app.engine.api.SessionOptions
+import io.github.obhijatra.app.engine.javarosa.SmallForm.bind
+import io.github.obhijatra.app.engine.javarosa.SmallForm.input
+import io.github.obhijatra.app.engine.javarosa.SmallForm.photo
+import io.github.obhijatra.app.engine.javarosa.SmallForm.repeat
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Entries that go because a number goes down stay with the draft, however often it is closed in between. */
+class EntriesAsideTest {
+    private var session: FormSession? = null
+    private val now get() = checkNotNull(session)
+
+    private suspend fun FormDefinition.start(draft: Draft? = null) {
+        session?.close()
+        session = open(SessionOptions(draft = draft))
+    }
+
+    private suspend fun FormDefinition.again(): Draft = now.save().also { start(it) }
+
+    private suspend fun number(path: String, value: Int) = now.answer(path, Answer.Number(value.toDouble()))
+
+    private suspend fun words(path: String, text: String) = now.answer(path, Answer.Text(text))
+
+    private suspend fun aside(path: String) = (now.find(path) as RepeatNode).setAside
+
+    @Test
+    fun theirFilesAndTheirOwnEntriesStayToo() = runBlocking<Unit> {
+        val cows = repeat("hh/cow", input("hh/cow/tag"), "jr:count=\"/data/hh/cows\"")
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<hh><cows/><cow><tag/></cow></hh><n/><p><photo/></p>",
+                repeat("hh", input("hh/cows") + cows) + input("n") +
+                    repeat("p", photo("p/photo"), "jr:count=\"/data/n\""),
+                bind("n", "type=\"int\"") + bind("hh/cows", "type=\"int\"") + bind("p/photo", "type=\"binary\"")
+            )
+        )
+        form.start()
+        now.addEntry((now.find("/data/hh") as RepeatNode).id)
+        number("/data/hh[2]/cows", 3)
+        words("/data/hh[2]/cow[3]/tag", "<7> & more")
+        number("n", 1)
+        val photo = AnswerFile(now.newFileName("image/jpeg"), "image/jpeg", size = 1)
+        now.answer("/data/p[1]/photo", Answer.File(photo))
+        number("/data/hh[2]/cows", 1)
+        number("n", 0)
+        assertEquals(listOf(photo), form.again().files)
+        assertEquals(1 to 1, aside("/data/hh[2]/cow") to aside("/data/p"))
+        val record = now.finished()
+        assertEquals(emptyList<AnswerFile>(), record.files)
+        assertFalse(record.xml, "more" in record.xml || "aside" in record.xml)
+        // The first household goes; the second is the first now, with what was set aside in it.
+        now.removeEntry((now.find("/data/hh") as RepeatNode).entries[0].id)
+        assertEquals(listOf(photo), form.again().files)
+        number("/data/hh[1]/cows", 3)
+        number("n", 1)
+        assertEquals("<7> & more", now.question("/data/hh[1]/cow[3]/tag").written)
+        assertEquals(Answer.File(photo), now.question("/data/p[1]/photo").answer)
+    }
+
+    @Test
+    fun whatIsWithinAnEntryThatWasSetAsideStaysWithIt() = runBlocking<Unit> {
+        val children = repeat("hh/child", input("hh/child/name"), "jr:count=\"/data/hh/children\"")
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<n/><hh><children/><child><name/></child></hh>",
+                input("n") + repeat("hh", input("hh/children") + children, "jr:count=\"/data/n\""),
+                bind("n", "type=\"int\"") + bind("hh/children", "type=\"int\"")
+            )
+        )
+        form.start()
+        number("n", 2)
+        number("/data/hh[2]/children", 3)
+        for (i in 1..3) words("/data/hh[2]/child[$i]/name", "Child $i")
+        number("/data/hh[2]/children", 1)
+        number("n", 0)
+        repeat(3) { form.again() }
+        number("n", 2)
+        repeat(2) { form.again() }
+        assertEquals("Child 1", now.question("/data/hh[2]/child[1]/name").written)
+        assertEquals(2, aside("/data/hh[2]/child"))
+        number("/data/hh[2]/children", 3)
+        assertEquals("Child 3", now.question("/data/hh[2]/child[3]/name").written)
+        assertEquals(0, aside("/data/hh[2]/child"))
+        assertEquals("only as answers of the entry", 1, now.save().xml.split("Child 3").size - 1)
+    }
+
+    @Test
+    fun totalsAndNumbersOfEntriesLeaveThemOut() = runBlocking<Unit> {
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<n/><p><age/><nr/></p><total/><many/>",
+                input("n") + repeat("p", input("p/age"), "jr:count=\"/data/n\""),
+                bind("n", "type=\"int\"") + bind("p/age", "type=\"int\"") +
+                    bind("p/nr", "type=\"string\" calculate=\"position(..)\"") +
+                    bind("total", "type=\"string\" calculate=\"sum(/data/p/age)\"") +
+                    bind("many", "type=\"string\" calculate=\"count(/data/p)\"")
+            )
+        )
+        form.start()
+        number("n", 3)
+        for (i in 1..3) number("/data/p[$i]/age", 10 * i)
+        number("n", 1)
+        form.again()
+        assertTrue("<total>10</total><many>1</many>" in now.finished().xml)
+        number("n", 3)
+        val xml = now.finished().xml
+        assertTrue(xml, "<age>30</age><nr>3</nr></p><total>60</total><many>3</many>" in xml)
+    }
+
+    @Test
+    fun aChoiceThatLeftItsListMeanwhileComesBackWithTheEntry() = runBlocking<Unit> {
+        val by = "<select1 ref=\"/data/visit/by\"><label>by</label><itemset nodeset=\"instance('who')/root/item\">" +
+            "<value ref=\"name\"/><label ref=\"label\"/></itemset></select1>"
+        val form = SmallForm.xml(
+            "<n/><visit><by/><called/></visit>",
+            input("n") + repeat("visit", by, "jr:count=\"/data/n\""),
+            bind("n", "type=\"int\"") +
+                bind("visit/called", "type=\"string\" calculate=\"jr:choice-name(../by, '../by')\""),
+            "<instance id=\"who\" src=\"jr://file-csv/who.csv\"/>"
+        )
+
+        suspend fun load(rows: String) = SmallForm.load(form, FormFiles { "name,label\n$rows".byteInputStream() })
+        load("a,Asha\nb,Bijoy").start()
+        number("n", 2)
+        now.answer("/data/visit[1]/by", Answer.One("b"))
+        now.answer("/data/visit[2]/by", Answer.One("a"))
+        number("n", 1)
+        val draft = now.save()
+        load("b,Bijoy").start(draft)
+        number("n", 2)
+        val question = now.question("/data/visit[2]/by")
+        assertEquals("a", question.written)
+        assertEquals(listOf("b" to false, "a" to true), question.choices.map { it.value to it.isGone })
+        assertTrue("<by>a</by><called>a</called>" in now.finished().xml)
+    }
+
+    @Test
+    fun aFieldOfTheFormMayBeCalledTheSame() = runBlocking<Unit> {
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<aside/><n/><p><aside/></p>",
+                input("aside") + input("n") + repeat("p", input("p/aside"), "jr:count=\"/data/n\""),
+                bind("n", "type=\"int\"")
+            )
+        )
+        form.start()
+        words("aside", "top")
+        number("n", 1)
+        words("/data/p[1]/aside", "inside")
+        number("n", 0)
+        form.again()
+        assertEquals("top", now.question("aside").written)
+        number("n", 1)
+        assertEquals("inside", now.question("/data/p[1]/aside").written)
+    }
+}

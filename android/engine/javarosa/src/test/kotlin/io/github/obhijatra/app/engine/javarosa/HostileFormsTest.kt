@@ -130,7 +130,19 @@ class HostileFormsTest {
         val refused = refusal { SmallForm.load(xml) }
         assertEquals(FormErrorCode.FORM_PATTERN_UNSAFE, refused.code)
         assertEquals("name", refused.details["field"])
-        assertEquals("""(a)\1+""", refused.details["regex"])
+        assertEquals("""(a)\1+""", refused.details["pattern"])
+    }
+
+    @Test
+    fun aPatternThatIsNoneIsRefusedWithItsQuestion() = runBlocking<Unit> {
+        val body = "<group ref=\"/data/hh\"><label>Household</label>${SmallForm.input("hh/phone")}</group>"
+        for (rule in listOf("constraint", "relevant", "calculate")) {
+            val bind = SmallForm.bind("hh/phone", """type="string" $rule="regex('x', '[0-9{11}')"""")
+            val refused = refusal { SmallForm.load(SmallForm.xml("<hh><phone/></hh>", body, bind)) }
+            assertEquals(FormErrorCode.FORM_PATTERN, refused.code)
+            assertEquals("hh/phone", refused.details["field"])
+            assertEquals("[0-9{11}", refused.details["pattern"])
+        }
     }
 
     @Test

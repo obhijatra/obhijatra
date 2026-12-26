@@ -66,7 +66,7 @@ internal class JavaRosaFormSession(
         enter(isWholeForm = true)
         (options.language ?: options.draft?.language)?.let(wordings::use)
         start.open()
-        tree = LiveTree(model)
+        tree = LiveTree(model, start.aside)
         entries = RepeatEntries(model, tree, changes, start)
         followCounts()
         pages = Pages(tree, options.layout, canWrite) { changes.layoutChanges }
@@ -320,8 +320,9 @@ internal class JavaRosaFormSession(
     // ---- The record ----
 
     override suspend fun save(): Draft = engine(isWholeForm = true) {
-        val xml = RecordWriter.draft(model.root, form.names, start.replaced)
-        val named = filesIn(alsoHidden = true).mapNotNull(files::own)
+        val aside = entries.aside()
+        val xml = RecordWriter.draft(model.root, form.names, start.replaced, aside)
+        val named = named(filesIn(alsoHidden = true) + aside.files()).mapNotNull(files::own)
         Draft(xml, pages.current()?.let(::pathOf), wordings.language, named)
     }
 
@@ -333,7 +334,7 @@ internal class JavaRosaFormSession(
             return@engine FinaliseResult.Problems(problems)
         }
         if (canWrite) start.finish()
-        val (here, missing) = filesIn(alsoHidden = false).partition { files.own(it) != null }
+        val (here, missing) = named(filesIn(alsoHidden = false)).partition { files.own(it) != null }
         val record = FinishedRecord(
             xml = RecordWriter.record(model.root, form.names, start.replaced),
             instanceId = start.instanceId().orEmpty(),
@@ -346,13 +347,14 @@ internal class JavaRosaFormSession(
         FinaliseResult.Ready(record)
     }
 
-    /** Names of the files in the record, also in fields that no question asks for, such as `meta/audit`. */
-    private fun filesIn(alsoHidden: Boolean): List<String> = form.fields.filterValues(FieldType::isFile).keys
+    /** What is for a file in the record, also in fields that no question asks for, such as `meta/audit`. */
+    private fun filesIn(alsoHidden: Boolean): List<TreeElement> = form.fields.filterValues(FieldType::isFile).keys
         .flatMap { model.nodesAt(Places.refOf(it)) }
         .filter { alsoHidden || it.isRelevant }
-        .map(Values::written)
-        .filter { it.isNotEmpty() && !RecordFiles.isOfForm(it) }
-        .distinct()
+
+    /** The names of the files that people gave there. */
+    private fun named(fields: List<TreeElement>): List<String> =
+        fields.map(Values::written).filter { it.isNotEmpty() && !RecordFiles.isOfForm(it) }.distinct()
 
     override fun close() {
         if (isClosed.compareAndSet(false, true)) giveBack()

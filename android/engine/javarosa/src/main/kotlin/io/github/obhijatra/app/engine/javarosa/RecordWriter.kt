@@ -12,14 +12,18 @@ internal object RecordWriter {
         Writing(isDraft = false, replaced).of(root, names)
 
     /**
-     * What is kept on the phone: also answers to questions that do not apply at the moment. They come back when the
-     * question does, and closing the app must not lose them.
+     * What is kept on the phone: also answers to questions that do not apply at the moment, and entries that were set
+     * [aside]. They come back when the question or the number does, and closing the app must not lose them.
      */
-    fun draft(root: TreeElement, names: RecordNames, replaced: String?): String =
-        Writing(isDraft = true, replaced).of(root, names)
+    fun draft(root: TreeElement, names: RecordNames, replaced: String?, aside: EntriesAside): String =
+        Writing(isDraft = true, replaced, aside).of(root, names)
 }
 
-private class Writing(private val isDraft: Boolean, private val replaced: String?) {
+private class Writing(
+    private val isDraft: Boolean,
+    private val replaced: String?,
+    private val aside: EntriesAside = EntriesAside()
+) {
     private val xml = StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
 
     fun of(root: TreeElement, names: RecordNames): String {
@@ -41,6 +45,7 @@ private class Writing(private val isDraft: Boolean, private val replaced: String
         if (node.isLeaf) {
             Xml.escape(Values.written(node), xml)
         } else {
+            addAside(node, names, level)
             for (i in 0 until node.numChildren) {
                 val child: TreeElement = node.getChildAt(i)
                 write(child, names.child(child.name), level + 1)
@@ -48,6 +53,16 @@ private class Writing(private val isDraft: Boolean, private val replaced: String
             }
         }
         xml.append("</").append(names.tag).append('>')
+    }
+
+    /** With a prefix of its own, so that the names inside mean what they mean outside. */
+    private fun addAside(node: TreeElement, names: RecordNames, level: Int) {
+        val repeats = aside.of(node)
+        if (repeats.isEmpty()) return
+        val tag = "$ASIDE:${EntriesAside.NAME}"
+        xml.append("<$tag xmlns:$ASIDE=\"${EntriesAside.NAMESPACE}\">")
+        for ((name, entries) in repeats) for (entry in entries) write(entry, names.child(name), level + 1)
+        xml.append("</$tag>")
     }
 
     /** Without this the server would take a correction for another record. */
@@ -67,6 +82,7 @@ private class Writing(private val isDraft: Boolean, private val replaced: String
 
     private companion object {
         const val TEMPLATE = "template"
+        const val ASIDE = "obhijatra"
         const val META_LEVEL = 1
     }
 }

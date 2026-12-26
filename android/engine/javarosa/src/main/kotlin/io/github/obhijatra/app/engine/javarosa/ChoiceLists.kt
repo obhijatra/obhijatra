@@ -27,11 +27,14 @@ internal interface LoadedChoices {
     fun choice(value: String, at: TreeReference): Choice?
 
     companion object {
-        val NONE: LoadedChoices = ListedChoices(emptyList(), object : ChoiceWords {
-            override fun choice(place: Int, at: TreeReference) = error("There are no choices.")
+        val NONE: LoadedChoices = ListedChoices(
+            emptyList(),
+            object : ChoiceWords {
+                override fun choice(place: Int, at: TreeReference) = error("There are no choices.")
 
-            override fun showAnswers(place: Int) = false
-        })
+                override fun showAnswers(place: Int) = false
+            }
+        )
     }
 }
 

@@ -17,6 +17,9 @@ internal class RecordStart(
 ) {
     private val form = model.form
 
+    /** What was taken out of the draft that this record goes on from. */
+    val aside = EntriesAside()
+
     /** The ID of the finished record that this one takes the place of. */
     var replaced: String? = null
         private set
@@ -44,7 +47,7 @@ internal class RecordStart(
     }
 
     private fun startFrom(record: Element) {
-        RecordReader(model.instance, form.fields).read(record)
+        RecordReader(model.instance, form.fields, aside.takeIf { options.draft != null }).read(record)
         form.watch.keeping = Keeping.CHANCE
         try {
             changes.takeIn(listOf(model.root), model::workOutAll)

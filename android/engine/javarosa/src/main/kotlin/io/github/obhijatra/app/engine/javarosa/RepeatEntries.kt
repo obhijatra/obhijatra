@@ -150,8 +150,25 @@ internal class RepeatEntries(
         repeat.entries.addAll(back)
         val new = List(more - back.size) { newEntry(repeat, repeat.entries.size + it) }
         new.mapTo(repeat.entries) { tree.entryFor(repeat, it) }
-        arrange(repeat)
+        val arriving = back.filter { it.isFromDraft }
+        arriving.forEach { it.isFromDraft = false }
+        if (arriving.isEmpty()) arrange(repeat) else changes.takeIn(arriving.map { it.element }) { arrange(repeat) }
+        if (back.isNotEmpty()) changes.dropAllMissing()
         new.forEach(start::openEntry)
+    }
+
+    /** All that is set aside at this moment, also within other entries that are. */
+    fun aside(): EntriesAside = EntriesAside().also { collectAside(tree.nodes, it) }
+
+    private fun collectAside(nodes: List<LiveNode>, into: EntriesAside) {
+        for (node in nodes) {
+            if (node !is LiveEntry && node.item !in counted) continue
+            if (node is LiveRepeat) {
+                into.put(node.container, node.item.name, node.aside.map { it.element })
+                collectAside(node.aside, into)
+            }
+            collectAside(node.children, into)
+        }
     }
 
     private fun newEntry(repeat: LiveRepeat, index: Int): TreeElement =
