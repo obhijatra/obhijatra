@@ -440,9 +440,10 @@ class Converter(Folder):
 
     def test_trap_a_refused_licence_in_the_licence_file(self):
         """The reviewed text is the same one, because somebody pasted it without reading it."""
-        for words in ("GNU GENERAL PUBLIC " + "LICENSE\nVersion 3", "Mozilla Public " + "License Version 2.0",
-                      "This program is free software: you can redistribute it and/or " + "modify it as you like.",
-                      "Forms is licensed under the GNU General " + "Public License v3.", "GPL-3.0-" + "only"):
+        gnu = "GNU General " + "Public License"
+        free = "This program is free " + "software: you can " + "redistribute it and/or " + "modify it as you like."
+        for words in (f"{gnu.upper()}\nVersion 3", "Mozilla Public " + "License Version 2.0", free,
+                      f"Forms is licensed under the {gnu} v3.", "GPL-3.0-" + "only"):
             line, entry = self.wheel({"forms-1.0.dist-info/licenses/LICENSE.txt": words})
             both = MIT + "\n" + words
             entry |= {"sha256": sha256(both)}

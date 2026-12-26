@@ -245,17 +245,18 @@ export class Line {
     ) {}
 
     static async to(site: Server): Promise<Line> {
-        const { hostname, port } = new URL(site.url);
+        const { port } = new URL(site.url);
         const line = new Line(
-            createServer((near) => line.join(near, connect(Number(port), hostname))),
+            createServer((near) => line.join(near, connect(Number(port), '127.0.0.1'))),
             mkdtempSync(join(tmpdir(), 'obhijatra-browser-')),
         );
         await new Promise<void>((done) => line.line.listen(0, '127.0.0.1', done));
         return line;
     }
 
+    /** Under the same name as the server's own address, because cookies go by that. */
     get url(): string {
-        return `http://127.0.0.1:${(this.line.address() as AddressInfo).port}`;
+        return `http://localhost:${(this.line.address() as AddressInfo).port}`;
     }
 
     private join(near: Socket, far: Socket): void {

@@ -91,7 +91,7 @@ test('A link for a password opens an account, once', async ({ open, owner }) => 
     const dialog = page.getByRole('dialog', { name: 'Password link' });
     await dialog.getByRole('button', { name: /^Copy/ }).click();
     const link = await copied(page);
-    expect(link).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/welcome#[\w-]{20,}$/);
+    expect(link).toMatch(/^http:\/\/localhost:\d+\/welcome#[\w-]{20,}$/);
     await dialog.getByRole('button', { name: 'Done' }).click();
     await expect(dialog).toBeHidden();
 
