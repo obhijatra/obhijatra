@@ -15,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -57,6 +58,7 @@ internal class Shell(val below: MadeUpApp, private val scheduler: TestCoroutineS
         private set
 
     val server get() = below.server
+    val time = scheduler.timeSource
     val session: Session get() = below.session
     val now: Now get() = session.now.value
 
@@ -66,7 +68,7 @@ internal class Shell(val below: MadeUpApp, private val scheduler: TestCoroutineS
         joining = Joining()
         main = scope()
         place = scope()
-        enrol = Enrol(session, joining, below.scope, below.phone.network.facts, this, scheduler.timeSource)
+        enrol = Enrol(session, joining, below.scope, below.phone.network.facts, this, time)
         session.start()
         lead()
         opening = false
@@ -87,6 +89,8 @@ internal class Shell(val below: MadeUpApp, private val scheduler: TestCoroutineS
         below.openAgain()
         screen = null
         holder = null
+        behind = null
+        person = null
         open()
     }
 
@@ -113,6 +117,8 @@ internal class Shell(val below: MadeUpApp, private val scheduler: TestCoroutineS
         place = scope()
         screen = to
         holder = to?.let { enrol.fill(it, place) }
+        // The wait after wrong PINs is counted only while somebody looks at it.
+        (holder as? UnlockHolder)?.let { lock -> place.launch { lock.state.collect() } }
     }
 
     override fun go(to: EnrolDestination) = show(to)
@@ -181,13 +187,13 @@ internal class Shell(val below: MadeUpApp, private val scheduler: TestCoroutineS
         quiet()
     }
 
-    /** Joins with a link that was scanned, up to the first forms. */
+    /** Joins with a link that was scanned, and stays at the first forms until the server has told everything. */
     suspend fun joins(link: String = below.link(), pin: String = NEW_PIN) {
         go(EnrolDestination.Scan)
         at<ScanHolder>().read(link)
         at<JoinCheckHolder>().join()
         choosesPin(pin)
-        pass(1000)
+        pass(10_000)
     }
 
     fun unlocks(pin: String = NEW_PIN) {

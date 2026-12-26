@@ -122,7 +122,10 @@ class ChoosePinHolder(
                 shown.update { it.copy(busy = false, entered = 0, problem = problem.code.key) }
             } else {
                 // The store was made, and only opening it failed. Its lock takes the new PIN from now on.
-                session.device.shown()
+                problemOf {
+                    session.device.shown()
+                    session.read()
+                }
                 joining.forget()
                 host.leave()
             }
