@@ -11,10 +11,12 @@ because nothing of them is shipped (policy, scope.build_only).
 
 - A licence file counts only when it is word for word a known text (licence_texts.py). Every licence file of
   a library is judged, not just the first.
-- What is packed inside an npm package is read from its source maps. Without a source map, a library it depends
-  on but never loads by name counts as packed inside. A name that is not in the lock file, a package without a
-  licence file and a package with compiled code (WebAssembly, which nobody can read) fail until
-  licensing/reviewed-libraries.yaml describes them.
+- What is packed inside an npm package is read from its source maps, and from the paths (node_modules/name/) that
+  packing tools leave in its scripts. Without a source map of a script, a library it depends on but never loads by
+  name counts as packed inside too. A name that is not in the lock file, a package without a licence file and a
+  package with compiled code (WebAssembly, which nobody can read) fail until licensing/reviewed-libraries.yaml
+  describes them. What this cannot see: a library packed into scripts without a source map and without such paths,
+  when the package does not say that it depends on it.
 - Google and Firebase libraries are refused by name, in tools and tests too.
 
 With --notices, all licence texts of shipped libraries are written to one file.
@@ -66,6 +68,10 @@ PUBLIC_DOMAIN = "LicenseRef-Public-Domain"
 SCRIPTS = {".js", ".mjs", ".cjs"}
 COMPILED = b"AGFzbQEAAAA"  # how every WebAssembly file begins, when it is written as text inside a script
 LOADED = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*["']((?:@[^/"']+/)?[^/"']+)""")
+# A path that a packing tool leaves in a script, also "node_modules/.pnpm/a@1.0.0/node_modules/a/". Names never
+# begin with a dot; .bin and .pnpm do.
+PACKED = re.compile(rb"node_modules/((?:@[\w.~-]+/)?[\w~-][\w.~-]*)/")
+SCRIPT_MAP = re.compile(r"\.[cm]?js\.map$")
 REVIEW = "licensing/reviewed-libraries.yaml"
 
 
@@ -188,12 +194,13 @@ def shipped_packages(web):
 
 def packed_inside(folder, dependencies):
     """What is inside a built package: names of npm packages, and "../name" for a neighbour from its project."""
+    scripts = [file.read_bytes() for file in files_in(folder) if file.suffix in SCRIPTS]
     maps = [file for file in files_in(folder) if file.suffix == ".map"]
-    if not maps:
-        scripts = [file.read_bytes() for file in files_in(folder) if file.suffix in SCRIPTS]
+    found = {name.decode() for script in scripts for name in PACKED.findall(script)}
+    # A map of types only (index.d.ts.map) says nothing about the scripts.
+    if not any(SCRIPT_MAP.search(file.name) for file in maps):
         loaded = {name.decode() for script in scripts for name in LOADED.findall(script)}
-        return {name for name in dependencies if name not in loaded and not name.startswith("@types/")}
-    found = set()
+        found |= {name for name in dependencies if name not in loaded and not name.startswith("@types/")}
     for file in maps:
         data = json.loads(file.read_text(encoding="utf-8"))
         here = file.parent.relative_to(folder).as_posix()

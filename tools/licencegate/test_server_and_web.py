@@ -233,6 +233,20 @@ class NpmPackages(Folder):
         for name in ("loaded", "inside", "@types/x"):
             self.package(name)
         self.assertEqual(self.judge(["a"]), ({}, {"a@1.0.0", "inside@1.0.0"}))
+        self.put("node_modules/a/dist/index.d.ts.map", {"sources": ["../src/index.ts"]})
+        self.assertEqual(self.judge(["a"]), ({}, {"a@1.0.0", "inside@1.0.0"}))
+        self.put("node_modules/a/dist/index.mjs.map", {"sources": ["../src/index.ts"]})
+        self.assertEqual(self.judge(["a"]), ({}, {"a@1.0.0"}))
+
+    def test_paths_in_a_script_name_what_is_packed_inside(self):
+        self.package("a", index__js="""
+            //#region ../node_modules/.pnpm/unlisted@1.0.0/node_modules/unlisted/dist/index.js
+            // node_modules/@s/locked/index.js
+            const tools = ["node_modules/.bin/x", "node_modules/a/own.js", "node_modules/"];""")
+        self.package("@s/locked", licence="MPL-2.0")
+        failed, website = self.judge(["a"])
+        self.assertEqual(set(failed), {"unlisted", "@s/locked@1.0.0"})
+        self.assertIn("@s/locked@1.0.0", website)
 
     def test_compiled_code_needs_a_review(self):
         entry = {"name": "c", "version": "1", "licence": gate.PUBLIC_DOMAIN, "inside": ["a@1.0.0"],
