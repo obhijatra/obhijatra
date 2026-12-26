@@ -47,7 +47,7 @@ internal class RecordStart(
         RecordReader(model.instance, form.fields).read(record)
         form.watch.keeping = Keeping.CHANCE
         try {
-            model.workOutAll()
+            changes.takeIn(listOf(model.root), model::workOutAll)
         } finally {
             form.watch.keeping = Keeping.NOTHING
         }

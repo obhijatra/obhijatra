@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
+import io.github.obhijatra.app.engine.api.FormErrorCode
 import io.github.obhijatra.app.engine.api.FormException
 import io.github.obhijatra.app.engine.api.FormFiles
 import io.github.obhijatra.app.engine.api.FormSource
 import java.io.File
 import java.io.StringReader
+import java.time.ZoneId
 import java.util.TimeZone
 
 /** An object of a case file. Asking for a key that is written wrongly there must not go by unseen, so all are known. */
@@ -56,14 +58,20 @@ class ConformanceSuite(private val folder: File) {
 
     /** Throws an AssertionError if the engine does not do what the case says. */
     suspend fun check(case: Case) {
-        // The cases give times of day, and all of them mean the same place.
+        // The cases give times of day. Unless one says otherwise, they mean the same place.
         val zone = TimeZone.getDefault()
-        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Dhaka"))
+        TimeZone.setDefault(zoneOf(case))
         try {
             if (case.case == null) mustRefuse(case.file) else run(case.file, case.case)
         } finally {
             TimeZone.setDefault(zone)
         }
+    }
+
+    private fun zoneOf(case: Case): TimeZone {
+        val name = case.case?.map("start")?.get("zone") as String? ?: "Asia/Dhaka"
+        // For a name that it does not know, `TimeZone.getTimeZone` gives Greenwich without a word.
+        return TimeZone.getTimeZone(ZoneId.of(name))
     }
 
     private suspend fun run(file: Json, case: Json) {
@@ -84,9 +92,16 @@ class ConformanceSuite(private val folder: File) {
         if (refusal == null) throw AssertionError("the form was opened")
         if (refusal.code.key != expected["code"]) throw AssertionError("$refusal, not ${expected["code"]}")
         val mentions = expected["mentions"] as String? ?: return
-        if (mentions !in refusal.details.values.joinToString("\n")) {
+        if (mentions !in sentenceOf(refusal)) {
             throw AssertionError("$refusal does not mention $mentions")
         }
+    }
+
+    /** The cases quote the browser app's sentences for developers. Here they are made of the same details. */
+    private fun sentenceOf(refusal: FormException): String {
+        val details = refusal.details
+        if (refusal.code != FormErrorCode.FORM_PATTERN) return details.values.joinToString("\n")
+        return "\"${details["field"]}\" has a pattern that does not work in the browser: ${details["pattern"]}"
     }
 
     @Suppress("UNCHECKED_CAST")

@@ -17,6 +17,8 @@ internal sealed interface ChoiceSource {
     /** They are rows of a list or entries of a repeat. */
     class Listed(
         val nodes: XPathExpression,
+        /** The same without the filter: every row that the list ever offers. */
+        val allNodes: XPathExpression,
         /** The list is part of the record itself: a repeat that people fill in. */
         val isFromRecord: Boolean,
         val value: String,
@@ -74,8 +76,19 @@ internal class ChoiceReader(
         val list = ((nodes as? Expression.Path)?.head as? Expression.Call)?.takeIf { it.name == "instance" }
         XPath.literal(list?.args?.firstOrNull())?.let { lists.mustHaveColumn(it, value) }
         val expression = rules.readPlain(nodes?.let(XPath::write) ?: source, ref)
-        return ChoiceSource.Listed(expression, list == null, value, label, isTextId, order, ref)
+        val all = (nodes as? Expression.Path)?.let { rules.readPlain(XPath.write(withoutFilter(it)), ref) }
+        return ChoiceSource.Listed(expression, all ?: expression, list == null, value, label, isTextId, order, ref)
     }
+
+    private fun withoutFilter(nodes: Expression.Path): Expression =
+        nodes.copy(steps = nodes.steps.filter { it is Step.Word || it.picksList })
+
+    /** Tells the lists in one file apart, as [external] does. */
+    private val Step.picksList: Boolean
+        get() {
+            val rule = (this as? Step.Predicate)?.rule as? Expression.Binary ?: return false
+            return rule.operator == "=" && XPath.plainPath(rule.left) == LIST_NAME
+        }
 
     /**
      * `select_one_external` is written as a text question with a query over the form's `itemsets.csv`, where every
@@ -85,7 +98,7 @@ internal class ChoiceReader(
         val (_, list, conditions) = QUERY.find(query)?.groupValues?.drop(1) ?: throw unsupportedChoices(ref, query)
         if (lists.has(list)) return listed(query.trim(), "name", "label", false, ref)
         if (!lists.has(EXTERNAL)) lists.add(EXTERNAL, EXTERNAL_FILE) { withOneLabel(lists.table(EXTERNAL_FILE)) }
-        val source = "instance('$EXTERNAL')/root/item[list_name = ${XPath.quote(list)}]$conditions"
+        val source = "instance('$EXTERNAL')/root/item[$LIST_NAME = ${XPath.quote(list)}]$conditions"
         return listed(source, "name", "label", false, ref)
     }
 
@@ -146,6 +159,7 @@ internal class ChoiceReader(
         const val EXTERNAL = "itemsets"
         const val EXTERNAL_FILE = "itemsets.csv"
         const val LABEL_IN = "label::"
+        const val LIST_NAME = "list_name"
         val QUERY = Regex("""^\s*instance\(\s*(['"])(.*?)\1\s*\)/root/item([\s\S]*)$""")
         val TEXT_ID = Regex("""^\s*jr:itext\((\s*[^)'"\s][^)'"]*)\)\s*$""")
         val WHOLE_NUMBER = Regex("""-?\d+""")

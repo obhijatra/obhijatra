@@ -6,7 +6,11 @@ import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
 
 /** A pattern that this app does not take, with the reason in plain words. */
-internal class BadPattern(message: String) : Exception(message)
+internal class BadPattern(
+    message: String,
+    /** It is a pattern, but matching it could take without end. Otherwise it is none, or not one that is known here. */
+    val isUnsafe: Boolean = false
+) : Exception(message)
 
 /** One character of a text, as a pattern describes it. */
 internal fun interface OneCharacter {
@@ -73,7 +77,7 @@ internal class PatternReader(private val pattern: String) {
         var part = one()
         while (true) {
             val (least, most) = count() ?: return part
-            if (skip("+")) throw BadPattern("a repeat that gives nothing back")
+            if (skip("+")) throw BadPattern("a repeat that gives nothing back", isUnsafe = true)
             // Taking as little as possible makes no difference when the whole text has to fit.
             skip("?")
             part = PatternPart.Repeated(part, least, most)
@@ -118,7 +122,8 @@ internal class PatternReader(private val pattern: String) {
             null
         }
         if (mustFit == null && !skip("?:") && next == '?') {
-            val name = NAMED.matchAt(pattern, at) ?: throw BadPattern("a bracket with a meaning of its own")
+            val name = NAMED.matchAt(pattern, at)
+                ?: throw BadPattern("a bracket with a meaning of its own", isUnsafe = LOOKS_BACK.matchesAt(pattern, at))
             at = name.range.last + 1
         }
         val inside = either()
@@ -133,8 +138,8 @@ internal class PatternReader(private val pattern: String) {
     private fun described(from: Int, to: Int): PatternPart = described(spelledOut(pattern.substring(from, to)))
 
     /**
-     * `\d`, `\w` and `\s` with their characters. Android counts the digits of every script as `\d`, unlike other
-     * systems, and a number typed with Bangla digits is not one that the office can use.
+     * `\d`, `\w` and `\s` with their characters: those of every script, as in ODK's own app on Android and in the
+     * browser app. Java elsewhere would take the Latin ones only.
      */
     private fun spelledOut(description: String): String = ESCAPE.replace(description) { found ->
         val c = found.groupValues[1][0]
@@ -196,7 +201,12 @@ internal class PatternReader(private val pattern: String) {
 
             in SHORT_ESCAPES -> described(start, at)
 
-            else -> if (c.isLetterOrDigit()) throw BadPattern("\\$c") else literal(c.code)
+            // `\1` and `\k<name>` stand for what a bracket has matched.
+            else -> if (c.isLetterOrDigit()) {
+                throw BadPattern("\\$c", isUnsafe = c.isDigit() || c == 'k')
+            } else {
+                literal(c.code)
+            }
         }
     }
 
@@ -213,10 +223,15 @@ internal class PatternReader(private val pattern: String) {
         /** Android, unlike Java elsewhere, takes no `}` on its own: the last one must keep its backslash. */
         val COUNT = Regex("""\{(\d{1,4})(,?)(\d{0,4})\}""")
         val NAMED = Regex("""\?<[A-Za-z][A-Za-z0-9]*>""")
+        val LOOKS_BACK = Regex("""\?(?:<[=!]|>)""")
         val LONG_ESCAPE = Regex("""\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4})""")
         const val SHORT_ESCAPES = "dDwWsShHvtnrfae"
         val ESCAPE = Regex("""\\(.)""", RegexOption.DOT_MATCHES_ALL)
-        val SPELLED_OUT = mapOf('d' to "0-9", 'w' to "a-zA-Z0-9_", 's' to """ \t\n\x0B\f\r""")
+        val SPELLED_OUT = mapOf(
+            'd' to """\p{Nd}""",
+            'w' to """\p{L}\p{Nl}\p{M}\p{Nd}\p{Pc}\u200C\u200D""",
+            's' to """\t\n\x0B\f\r\x85\p{Z}"""
+        )
         val LINE_ENDS = setOf('\n'.code, '\r'.code, 0x85, 0x2028, 0x2029)
     }
 }

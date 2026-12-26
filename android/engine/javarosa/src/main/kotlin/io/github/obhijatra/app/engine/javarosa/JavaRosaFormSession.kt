@@ -45,7 +45,7 @@ internal class JavaRosaFormSession(
     private val isClosed = AtomicBoolean(false)
     private val errors = RuleErrors()
     private val wordings = Wordings(model)
-    private val choices = ChoiceLists(model, wordings, kotlin.random.Random.nextLong())
+    private val choices = OfferedChoices(model, ChoiceLists(model, wordings, kotlin.random.Random.nextLong()))
     private val files = RecordFiles((options.draft?.files ?: options.record?.files).orEmpty(), options.now)
 
     /** Fields in which the form wants the place. */
@@ -94,8 +94,7 @@ internal class JavaRosaFormSession(
         val ref = Places.refOf(XPath.withoutPrefixes(question.trim()))
         val item = form.questions[Places.generic(ref.contextualize(here))] ?: return ""
         val node = model.nodesAt(ref, here).firstOrNull() ?: return ""
-        val found = choices.of(item, node.ref).choices(wordings.language).firstOrNull { it.value == value }
-        return found?.label?.plain.orEmpty()
+        return choices.of(item, node).choice(value, node.ref)?.label?.plain.orEmpty()
     }
 
     // ---- Every call ----
@@ -189,7 +188,7 @@ internal class JavaRosaFormSession(
     private fun encoded(node: LiveQuestion, answer: Answer): String = try {
         if (answer is Answer.File && !RecordFiles.isSafe(answer.file.name)) throw Refused("the file name is not safe")
         Answers.encode(node.item.type, answer, node.item.settings.range) {
-            choices.of(node.item, node.element.ref).values
+            choices.of(node.item, node.element).values
         }
     } catch (e: Refused) {
         val details = mapOf("field" to node.item.field, "reason" to e.message.orEmpty())

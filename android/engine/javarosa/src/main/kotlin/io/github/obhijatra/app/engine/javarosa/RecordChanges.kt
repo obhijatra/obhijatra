@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
-import io.github.obhijatra.app.engine.api.QuestionType
+import io.github.obhijatra.app.engine.javarosa.OfferedChoices.Companion.heldIn
+import io.github.obhijatra.app.engine.javarosa.OfferedChoices.Companion.isFromList
 import org.javarosa.core.model.QuickTriggerable
 import org.javarosa.core.model.instance.TreeElement
 import org.javarosa.core.model.instance.TreeReference
@@ -10,7 +11,7 @@ import org.javarosa.core.model.instance.TreeReference
 /** Writes into the record, and lets everything follow that depends on it. */
 internal class RecordChanges(
     private val model: FormModel,
-    private val choices: ChoiceLists,
+    private val choices: OfferedChoices,
     /** The form wants the place in this field. */
     private val askForPlace: (TreeElement) -> Unit
 ) {
@@ -93,6 +94,9 @@ internal class RecordChanges(
 
     // ---- Answers that are no longer in the list ----
 
+    /** Answers from a draft or a finished record: they stay, even where the list has lost the choice since. */
+    fun takeIn(below: List<TreeElement>, work: () -> Unit) = choices.arriving(below, work)
+
     private fun watcherOf(question: QuestionItem): Watcher? {
         val source = question.choices as? ChoiceSource.Listed ?: return null
         val around = generateSequence(question.ref) { it.substringBeforeLast('/') }.takeWhile { it.isNotEmpty() }
@@ -102,30 +106,23 @@ internal class RecordChanges(
     /** After everything was worked out again. */
     fun dropAllMissing() {
         for (question in form.layout.all()) {
-            if (question is QuestionItem && question.choices != null) dropMissing(question, TreeReference.rootRef())
+            if (question is QuestionItem) dropMissing(question, TreeReference.rootRef())
         }
     }
 
     /** Takes answers out that the list no longer has: a village, after another district was chosen. */
     private fun dropMissing(question: QuestionItem, from: TreeReference) {
-        if (question.type !in FROM_LISTS) return
+        if (!question.isFromList) return
         for (node in model.nodesAt(Places.refOf(question.ref), from)) {
-            val written = Values.written(node)
-            if (written.isEmpty() || !node.isRelevant) continue
-            val values = if (question.type == ONE) listOf(written) else Answers.valuesIn(written)
-            val listed = choices.of(question, node.ref).set
-            if (values.any { it !in listed }) write(node, values.filter { it in listed }.joinToString(" "))
+            val values = heldIn(question, node)
+            if (values.isEmpty() || !node.isRelevant) continue
+            val offered = choices.of(question, node)
+            if (values.any { it !in offered }) write(node, values.filter { it in offered }.joinToString(" "))
         }
     }
 
     private companion object {
         /** Actions that set each other off without end stop here. */
         const val MOST_IN_A_ROW = 20
-        val ONE = QuestionType.SELECT_ONE
-        val FROM_LISTS = setOf(
-            ONE,
-            QuestionType.SELECT_MULTIPLE,
-            QuestionType.RANK
-        )
     }
 }

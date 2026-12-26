@@ -33,7 +33,10 @@ enum class FormErrorCode(val key: String) {
     /** The question `field` stands in two places. */
     FORM_DUPLICATE_QUESTION("form_duplicate_question"),
 
-    /** A pattern (`regex`) of the rule for `field` could keep the phone busy without end. */
+    /** The rule for `field` has a `pattern` (`regex`) that is none, or not one that this app knows: `reason`. */
+    FORM_PATTERN("form_pattern"),
+
+    /** The rule for `field` has a `pattern` that could keep the phone busy without end: `reason`. */
     FORM_PATTERN_UNSAFE("form_pattern_unsafe"),
 
     /** Anything else: `reason`. */

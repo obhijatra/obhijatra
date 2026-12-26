@@ -4,11 +4,15 @@ package io.github.obhijatra.app.engine.api
 
 /** Everything needed to go on with a record later. */
 data class Draft(
-    /** All answers, also those hidden at the moment. Only for opening here again; never send it. */
+    /**
+     * All answers, also those hidden at the moment, and the entries that a smaller number took out. Only for opening
+     * here again; never send it.
+     */
     val xml: String,
     /** Path of the page the person was on; null at the end of the form. */
     val at: String? = "",
     val language: String? = null,
+    /** Every file that [xml] names and this phone has: none of them may be deleted. */
     val files: List<AnswerFile> = emptyList()
 ) {
     /** Without the answers, which must not end up in a log. */

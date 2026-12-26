@@ -12,22 +12,59 @@ import org.javarosa.core.model.instance.TreeElement
 import org.javarosa.core.model.instance.TreeReference
 import org.javarosa.xform.parse.RandomizeHelper
 import org.javarosa.xpath.XPathNodeset
+import org.javarosa.xpath.expr.XPathExpression
 
 /** The choices of a question as they are now. */
-internal class LoadedChoices(val values: List<String>, private val inLanguage: (String) -> List<Choice>) {
-    val set: Set<String> by lazy(LazyThreadSafetyMode.NONE) { values.toHashSet() }
+internal interface LoadedChoices {
+    val values: List<String>
+
+    operator fun contains(value: String): Boolean
+
+    /** For the question at [at], because the words of a choice can show an answer: "Child of Mina". */
+    fun choices(language: String, at: TreeReference): List<Choice>
+
+    /** The first one with this value. */
+    fun choice(value: String, at: TreeReference): Choice?
+
+    companion object {
+        val NONE: LoadedChoices = ListedChoices(emptyList(), object : ChoiceWords {
+            override fun choice(place: Int, at: TreeReference) = error("There are no choices.")
+
+            override fun showAnswers(place: Int) = false
+        })
+    }
+}
+
+/** Says the choices of a list in the language that is in use, each by its place in the list. */
+internal interface ChoiceWords {
+    fun choice(place: Int, at: TreeReference): Choice
+
+    fun showAnswers(place: Int): Boolean
+}
+
+internal class ListedChoices(override val values: List<String>, private val words: ChoiceWords) : LoadedChoices {
+    private val set: Set<String> by lazy(LazyThreadSafetyMode.NONE) { values.toHashSet() }
     private var language: String? = null
     private var choices: List<Choice> = emptyList()
 
-    fun choices(language: String): List<Choice> {
-        if (this.language != language) choices = inLanguage(language)
-        this.language = language
+    /** Those that show answers. They can be others at any moment, and are others in every entry of a repeat. */
+    private var changing: List<Int> = emptyList()
+
+    override fun contains(value: String): Boolean = value in set
+
+    override fun choices(language: String, at: TreeReference): List<Choice> {
+        if (this.language != language) {
+            choices = values.indices.map { words.choice(it, at) }
+            changing = values.indices.filter(words::showAnswers)
+            this.language = language
+        } else if (changing.isNotEmpty()) {
+            choices = choices.toMutableList().also { for (place in changing) it[place] = words.choice(place, at) }
+        }
         return choices
     }
 
-    companion object {
-        val NONE = LoadedChoices(emptyList()) { emptyList() }
-    }
+    override fun choice(value: String, at: TreeReference): Choice? =
+        values.indexOf(value).takeIf { it >= 0 }?.let { words.choice(it, at) }
 }
 
 /** Finds the choices of the questions of a session. A long list is gone through once for each answer that filters it. */
@@ -36,10 +73,13 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
 
     private val kept = HashMap<ChoiceSource, ArrayDeque<Kept>>()
 
+    /** The first row for each value of the lists that were searched for a choice that has gone. */
+    private val whole = HashMap<ChoiceSource, Map<String, TreeElement>>()
+
     fun of(question: QuestionItem, at: TreeReference): LoadedChoices = when (val source = question.choices) {
         null -> LoadedChoices.NONE
 
-        is ChoiceSource.Written -> keep(source, emptyList()) { written(source, at) }
+        is ChoiceSource.Written -> keep(source, emptyList()) { written(source) }
 
         // Entries change with every answer, and there are few.
         is ChoiceSource.Listed -> if (source.isFromRecord) {
@@ -68,24 +108,67 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
         return if (source.order == null) answers else answers + seedOf(source.order, at)
     }
 
-    private fun written(source: ChoiceSource.Written, at: TreeReference) =
-        LoadedChoices(source.items.map { it.value }) {
-            source.items.map {
-                Choice(it.value, wordings.text(it.label, at) ?: Text.of(it.value), wordings.media(it.label), emptyMap())
-            }
+    /** What has been given for the fields that the filter looks at, whether or not they apply at this moment. */
+    fun givenFor(question: QuestionItem, at: TreeReference): List<List<String>> =
+        (question.choices as? ChoiceSource.Listed)?.watched.orEmpty().map { ref ->
+            model.nodesAt(ref, at).map(Values::written)
         }
 
-    private fun listed(source: ChoiceSource.Listed, at: TreeReference): LoadedChoices {
-        val found = rowsOf(source, at).filter { cell(it, source.value).isNotEmpty() }
-        val rows = if (source.order == null) found else RandomizeHelper.shuffle(found, seedOf(source.order, at))
-        return LoadedChoices(rows.map { cell(it, source.value) }) {
-            rows.map { row ->
-                val value = cell(row, source.value)
-                val label = source.label?.let { cell(row, it) }.orEmpty()
-                val media = if (source.isTextId) wordings.media(label) else Media.NONE
-                Choice(value, wordsOf(label, source.isTextId, at) ?: Text.of(value), media, propertiesOf(row))
+    private fun written(source: ChoiceSource.Written) = ListedChoices(
+        source.items.map { it.value },
+        object : ChoiceWords {
+            override fun choice(place: Int, at: TreeReference): Choice {
+                val item = source.items[place]
+                val label = wordings.text(item.label, at) ?: Text.of(item.value)
+                return Choice(item.value, label, wordings.media(item.label), emptyMap())
             }
+
+            override fun showAnswers(place: Int): Boolean = wordings.showsAnswers(source.items[place].label)
         }
+    )
+
+    private fun listed(source: ChoiceSource.Listed, at: TreeReference): LoadedChoices {
+        val found = rowsOf(source, source.nodes, at).filter { cell(it, source.value).isNotEmpty() }
+        val rows = if (source.order == null) found else RandomizeHelper.shuffle(found, seedOf(source.order, at))
+        return ListedChoices(
+            rows.map { cell(it, source.value) },
+            object : ChoiceWords {
+                override fun choice(place: Int, at: TreeReference): Choice = choiceOf(source, rows[place], at)
+
+                override fun showAnswers(place: Int): Boolean =
+                    source.isTextId && wordings.showsAnswers(labelIn(source, rows[place]))
+            }
+        )
+    }
+
+    private fun choiceOf(source: ChoiceSource.Listed, row: TreeElement, at: TreeReference): Choice {
+        val value = cell(row, source.value)
+        val label = labelIn(source, row)
+        val media = if (source.isTextId) wordings.media(label) else Media.NONE
+        return Choice(value, wordsOf(label, source.isTextId, at) ?: Text.of(value), media, propertiesOf(row))
+    }
+
+    private fun labelIn(source: ChoiceSource.Listed, row: TreeElement): String =
+        source.label?.let { cell(row, it) }.orEmpty()
+
+    /**
+     * A choice that the list of this question does not offer: with its words if any row still has it, and otherwise with
+     * its code.
+     */
+    fun gone(question: QuestionItem, value: String, at: TreeReference): Choice {
+        val source = question.choices as? ChoiceSource.Listed
+        val row = source?.let { rowsByValue(it, at)[value] }
+        val choice = row?.let { choiceOf(source, it, at) } ?: Choice(value, Text.of(value), Media.NONE, emptyMap())
+        return choice.copy(isGone = true)
+    }
+
+    private fun rowsByValue(source: ChoiceSource.Listed, at: TreeReference): Map<String, TreeElement> {
+        fun load(): Map<String, TreeElement> {
+            val rows = HashMap<String, TreeElement>()
+            for (row in rowsOf(source, source.allNodes, at)) rows.putIfAbsent(cell(row, source.value), row)
+            return rows
+        }
+        return if (source.isFromRecord) load() else whole.getOrPut(source, ::load)
     }
 
     private fun wordsOf(label: String, isTextId: Boolean, at: TreeReference): Text? = when {
@@ -94,13 +177,13 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
         else -> Markdown.text(listOf(Markdown.Part(label, isValue = false))).takeIf { it.nodes.isNotEmpty() }
     }
 
-    private fun rowsOf(source: ChoiceSource.Listed, at: TreeReference): List<TreeElement> {
+    private fun rowsOf(source: ChoiceSource.Listed, nodes: XPathExpression, at: TreeReference): List<TreeElement> {
         val watch = model.form.watch
         val context: EvaluationContext = model.contextAt(at)
         return try {
             watch.deadline.startRule()
-            val nodes = source.nodes.eval(model.instance, context) as? XPathNodeset
-            nodes?.references.orEmpty().mapNotNull { ref ->
+            val found = nodes.eval(model.instance, context) as? XPathNodeset
+            found?.references.orEmpty().mapNotNull { ref ->
                 val node: AbstractTreeElement<*>? = context.resolveReference(ref)
                 node as? TreeElement
             }

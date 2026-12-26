@@ -222,6 +222,7 @@ internal class ConformanceRun(private val form: FormDefinition, start: Map<Strin
         check("readonly", node.isReadOnly.toString())
         check("choices", node.choices.map { it.value })
         check("choiceLabels", node.choices.map { it.label.plain })
+        check("gone", node.choices.filter { it.isGone }.map { it.value })
         check("problem", node.problem?.kind?.name?.lowercase())
         if (expected.has("message")) mustFit("$path: message", node.problem?.message?.plain, expected.any("message"))
         check("shown", (node.error != null).toString())
@@ -235,14 +236,14 @@ internal class ConformanceRun(private val form: FormDefinition, start: Map<Strin
 
     companion object {
         private val START_KEYS =
-            setOf("now", "language", "user", "device", "prefill", "location", "lastSaved", "record", "mode")
+            setOf("now", "zone", "language", "user", "device", "prefill", "location", "lastSaved", "record", "mode")
         private val STEP_KEYS = setOf(
             "set", "refuse", "file", "next", "leave", "back", "go", "add", "after", "remove", "undo", "language",
             "reopen", "finalise", "edit", "page", "pages", "problems", "expect", "record", "xml"
         )
         private val FIELD_KEYS = setOf(
             "value", "relevant", "required", "readonly", "label", "hint", "guidance", "choices", "choiceLabels",
-            "problem", "message", "shown", "image", "entries"
+            "gone", "problem", "message", "shown", "image", "entries"
         )
 
         fun same(what: String, actual: Any?, expected: Any?) {
