@@ -163,9 +163,7 @@ func TestRoutesOpenBeforeTheSecondStep(t *testing.T) {
 	w := newWorld(t, s, c)
 	p := testkit.Project(t, s, "Water")
 	b := w.as("Rina Das", authz.RoleOwner, "")
-	st := s.Settings()
-	st.SecondStep = "everyone"
-	s.Applied(st)
+	testkit.Settings(t, s, func(n *site.Settings) { n.SecondStep = "everyone" })
 	w.each(p, func(r routeInfo, method, path string, body any) {
 		open, listed := b.code(method, path, body) != "second_step_required", slices.Contains(beforeSecondStep, r.pattern)
 		if open != listed {

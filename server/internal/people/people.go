@@ -161,8 +161,7 @@ func (s Service) Setup(ctx context.Context, code, organisation, name, email, pas
 	if err := checkPassword(password, email, organisation); err != nil {
 		return err
 	}
-	st := s.Site.Settings()
-	if st.Name, err = cleanName(organisation); err != nil {
+	if organisation, err = cleanName(organisation); err != nil {
 		return err
 	}
 	code = s.hash("setup", id.NormaliseCode(code))
@@ -182,7 +181,7 @@ func (s Service) Setup(ctx context.Context, code, organisation, name, email, pas
 	if a.PasswordHash, err = crypto.HashPassword(ctx, password); err != nil {
 		return err
 	}
-	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	first := func(t *store.Tx) error {
 		if err := open(t); err != nil {
 			return err
 		}
@@ -195,18 +194,15 @@ func (s Service) Setup(ctx context.Context, code, organisation, name, email, pas
 		if err := t.CreateGrant(store.Grant{ID: id.New(), Account: a.ID, Role: authz.RoleOwner, Rows: authz.AllRows, CreatedAt: now}); err != nil {
 			return err
 		}
-		if err := s.Site.SaveSettings(t, st); err != nil {
-			return err
-		}
 		if err := audit.Append(t, now, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "site.setup", ObjectKind: "account", ObjectID: a.ID, IP: from.IP}); err != nil {
 			return err
 		}
 		return start(t, a)
-	})
-	if err == nil {
-		s.Site.Applied(st)
 	}
-	return err
+	return s.Site.SaveSettings(ctx, func(t *store.Tx, st site.Settings) (site.Settings, error) {
+		st.Name = organisation
+		return st, first(t)
+	})
 }
 
 // Login checks an e-mail address, password and, when switched on, a code from an authenticator app

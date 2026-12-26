@@ -6,6 +6,7 @@
 package testkit
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"io"
@@ -134,6 +135,19 @@ func Person(t testing.TB, s *site.Site, name, role, project string) (store.Accou
 		t.Fatal(err)
 	}
 	return a, p
+}
+
+// Settings changes the server's settings, without an entry in the audit log.
+func Settings(t testing.TB, s *site.Site, change func(*site.Settings)) {
+	t.Helper()
+	err := s.SaveSettings(context.Background(), func(_ *store.Tx, n site.Settings) (site.Settings, error) {
+		n.Name = cmp.Or(n.Name, "Test Trust") // a server that was never set up has no name
+		change(&n)
+		return n, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Project adds a project.

@@ -5,6 +5,7 @@
 package site
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
@@ -220,7 +222,8 @@ func (s *Site) prepare(ctx context.Context, saveKeys bool) error {
 				return err
 			}
 		}
-		if err := t.Setting("site.settings", &s.settings); err != nil {
+		var err error
+		if s.settings, err = savedSettings(t); err != nil {
 			return err
 		}
 		for i, r := range authz.Builtin {
@@ -315,22 +318,61 @@ func (s *Site) Settings() Settings {
 	return s.settings
 }
 
-// SaveSettings stores new settings inside t. Call Applied after the transaction commits.
-func (s *Site) SaveSettings(t *store.Tx, n Settings) error {
-	if f, why := n.Check(); f != "" {
-		return errors.New("setting " + f + ": " + why)
-	}
-	if err := t.PutSetting("site.settings", n, s.Clock.Ms()); err != nil {
-		return err
-	}
-	return t.Changed("site", s.ID, "", "")
+// savedSettings reads the settings from the database. What was never saved has its default.
+func savedSettings(t *store.Tx) (Settings, error) {
+	n := DefaultSettings()
+	err := t.Setting("site.settings", &n)
+	return n, err
 }
 
-// Applied makes saved settings the current ones.
-func (s *Site) Applied(n Settings) {
-	s.mu.Lock()
-	s.settings = n
-	s.mu.Unlock()
+// SaveSettings saves the settings that change returns, in one transaction with whatever else change
+// does, and uses them from then on. change gets the settings as they are saved now.
+func (s *Site) SaveSettings(ctx context.Context, change func(t *store.Tx, old Settings) (Settings, error)) error {
+	touched := false
+	err := s.DB.Write(ctx, func(t *store.Tx) error {
+		old, err := savedSettings(t)
+		if err != nil {
+			return err
+		}
+		n, err := change(t, old)
+		if err != nil {
+			return err
+		}
+		if f, why := n.Check(); f != "" {
+			return errors.New("setting " + f + ": " + why)
+		}
+		touched = true
+		if err := t.PutSetting("site.settings", n, s.Clock.Ms()); err != nil {
+			return err
+		}
+		return t.Changed("site", s.ID, "", "")
+	})
+	if !touched {
+		return err
+	}
+	// Also after an error: PostgreSQL may have saved the change when the visitor leaves at that moment.
+	return cmp.Or(err, s.useSaved(ctx))
+}
+
+// useSaved makes the settings in the database the ones in use. It does so as a change, because then
+// every earlier change has ended and no later one can come in between.
+func (s *Site) useSaved(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	err := s.DB.Write(ctx, func(t *store.Tx) error {
+		n, err := savedSettings(t)
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.settings = n
+		s.mu.Unlock()
+		return nil
+	})
+	if err != nil {
+		s.Log.Error("the settings could not be read again; save them once more or restart the server to be sure they are in use", "error", err)
+	}
+	return err
 }
 
 // Descriptor is the site's signed description of itself for devices. url is the address the device used.
