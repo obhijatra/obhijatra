@@ -7,7 +7,13 @@ import "time"
 
 // WithLimits is c with short waits, so that a test does not take minutes.
 func (c Config) WithLimits(slow, busy, start, idle time.Duration) Config {
-	c.limits = limits{slow: slow, busy: busy, start: start, idle: idle}
+	c.limits = limits{slow: slow, busy: busy, start: start, idle: idle, connect: defaultLimits.connect}
+	return c
+}
+
+// WithConnectLimit is c, after WithLimits, with another limit for new connections.
+func (c Config) WithConnectLimit(connect time.Duration) Config {
+	c.limits.connect = connect
 	return c
 }
 

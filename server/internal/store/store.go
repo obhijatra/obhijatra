@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -73,11 +74,14 @@ type limits struct {
 	busy  time.Duration // until it gives up with ErrBusy; also for reading, which waits only for a connection
 	start time.Duration // the same while the program starts
 	idle  time.Duration // until PostgreSQL ends a change whose program says nothing more
+	// connect is the time until a new connection that gets no answer is given up. Without it the places
+	// of the readers stay taken after the network is back.
+	connect time.Duration
 }
 
 // start is longer than idle: a program that starts again after its machine lost power waits until
 // PostgreSQL has ended the change that was being saved.
-var defaultLimits = limits{slow: 5 * time.Second, busy: 30 * time.Second, start: 2 * time.Minute, idle: time.Minute}
+var defaultLimits = limits{slow: 5 * time.Second, busy: 30 * time.Second, start: 2 * time.Minute, idle: time.Minute, connect: 10 * time.Second}
 
 // Kind returns which database this is.
 func (d *DB) Kind() Kind { return d.kind }
@@ -93,15 +97,16 @@ type Tx struct {
 }
 
 // Read runs fn on one consistent snapshot. Writing inside it fails. It does not wait for changes, but
-// ends with ErrBusy if there is no connection for it within half a minute.
+// ends with ErrBusy if there is no connection for it within half a minute, or a new one gets no answer.
 func (d *DB) Read(ctx context.Context, fn func(*Tx) error) error {
 	opts := &sql.TxOptions{ReadOnly: true}
 	if d.kind == Postgres {
 		opts.Isolation = sql.LevelRepeatableRead
 	}
-	err := d.run(ctx, d.r, opts, time.Now().Add(d.limits.busy), func(*Tx) error { return nil }, fn)
+	began := time.Now()
+	err := d.run(ctx, d.r, opts, began.Add(d.limits.busy), func(*Tx) error { return nil }, fn)
 	if errors.Is(err, ErrBusy) {
-		d.log.Warn("nothing could be read from the database: no connection was free and answered in time", "waited", d.limits.busy)
+		d.log.Warn("nothing could be read from the database: no connection was free and answered in time", "waited", time.Since(began).Round(time.Millisecond), "error", err)
 	}
 	return err
 }
@@ -118,7 +123,8 @@ func (d *DB) Write(ctx context.Context, fn func(*Tx) error) error {
 func (d *DB) write(ctx context.Context, wait time.Duration, fn func(*Tx) error) error {
 	const attempts = 5
 	until := time.Now().Add(wait)
-	slow := time.AfterFunc(d.limits.slow, d.slow)
+	var turned atomic.Bool // true once this change has had its turn
+	slow := time.AfterFunc(d.limits.slow, func() { d.slow(&turned) })
 	defer slow.Stop()
 	select {
 	case d.turns <- struct{}{}:
@@ -134,6 +140,7 @@ func (d *DB) write(ctx context.Context, wait time.Duration, fn func(*Tx) error) 
 				return fmt.Errorf("wait to write: %w", err)
 			}
 		}
+		turned.Store(true)
 		slow.Stop()
 		return nil
 	}
@@ -147,8 +154,9 @@ func (d *DB) write(ctx context.Context, wait time.Duration, fn func(*Tx) error) 
 	return err
 }
 
-// slow says in the log why changes wait, at most once a minute however many there are.
-func (d *DB) slow() {
+// slow says in the log why changes wait, at most once a minute however many there are. turned becomes
+// true when the change that asks has had its turn.
+func (d *DB) slow(turned *atomic.Bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if time.Since(d.said) < time.Minute {
@@ -159,9 +167,19 @@ func (d *DB) slow() {
 	var about []any
 	if d.kind == Postgres {
 		var err error
-		if about, err = d.lockHolder(); err != nil {
-			why = "changes to the database wait, but not for another change; this program's own connection to the database seems not to answer"
-			about = []any{"error", err}
+		about, err = d.lockHolder()
+		for again := 0; errors.Is(err, ErrNotFound) && !turned.Load() && again < 2; again++ {
+			// In a long queue there is none for a moment between two changes.
+			time.Sleep(d.limits.slow / 10)
+			about, err = d.lockHolder()
+		}
+		switch {
+		case errors.Is(err, ErrNotFound) && turned.Load():
+			why, about = "changes to the database waited for one that has ended by now", nil
+		case errors.Is(err, ErrNotFound):
+			why, about = "changes to the database wait, but not for another change; this program's own connection to the database seems not to answer", nil
+		case err != nil:
+			why, about = "changes to the database wait, and this server could not find out for what", []any{"error", err}
 		}
 	}
 	d.log.Warn(why, about...)

@@ -64,14 +64,22 @@ func openStore(t *testing.T, c store.Config) *store.DB {
 
 func count(tx *store.Tx) error { _, err := tx.Next("test"); return err }
 
+func one(tx *store.Tx) error { return tx.Row(`SELECT 1`, nil, new(int)) }
+
 // silent starts a change that says nothing more to the database until the returned function is called,
 // which gives its error.
 func silent(t *testing.T, d *store.DB) (end func() error) {
 	t.Helper()
+	return held(t, d.Write, count)
+}
+
+// held is silent for a change or for reading, with what it does first.
+func held(t *testing.T, run func(context.Context, func(*store.Tx) error) error, first func(*store.Tx) error) (end func() error) {
+	t.Helper()
 	holding, done, result := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {
-		result <- d.Write(context.Background(), func(tx *store.Tx) error {
-			err := count(tx)
+		result <- run(context.Background(), func(tx *store.Tx) error {
+			err := first(tx)
 			close(holding)
 			<-done
 			return err
@@ -139,10 +147,58 @@ func TestStartAfterAProgramThatFellSilent(t *testing.T) {
 	}
 }
 
-// relay returns the address of PostgreSQL by way of this test, and a function that makes the connections
-// there are then fall silent. Neither side hears of it, as with a firewall that forgot them. New ones work.
-func relay(t *testing.T, address string) (through string, cut func()) {
+// All connections for reading are in use, so the server cannot ask what a change waits for. It must not
+// say then that there is nothing to wait for: that sends the operator to look for dead connections.
+func TestLogWhenItCannotAskWhatChangesWaitFor(t *testing.T) {
+	url := testkit.Postgres(t)
+	if url == "" {
+		t.Skip("no PostgreSQL to test with")
+	}
+	for name, want := range map[string]string{
+		"while the change waits": "could not find out for what",
+		"until it has its turn":  "waited for one that has ended by now",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var log notes
+			d := openStore(t, store.Config{URL: url, Connections: 3, Log: log.logger()}.WithLimits(100*time.Millisecond, time.Minute, time.Minute, time.Minute))
+			page, change := held(t, d.Read, one), silent(t, d)
+			next := make(chan error, 1)
+			go func() { next <- d.Write(t.Context(), count) }()
+			if name == "until it has its turn" {
+				time.Sleep(time.Second)
+				if err := errors.Join(change(), <-next, page()); err != nil {
+					t.Error(err)
+				}
+				next <- nil
+			}
+			for limit := time.Now().Add(30 * time.Second); !strings.Contains(log.String(), "changes to the database wait"); time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(limit) {
+					t.Fatal("the log does not say that a change waits")
+				}
+			}
+			if said := log.String(); strings.Contains(said, "not for another change") || !strings.Contains(said, want) {
+				t.Errorf("the log should say %q: %s", want, said)
+			}
+			if err := errors.Join(page(), change(), <-next); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+// line is the way to PostgreSQL through a test.
+type line struct {
+	address string
+	// cut makes the connections there are fall silent. Neither side hears of it, as with a firewall that
+	// forgot them. New ones work.
+	cut func()
+	// deaf is true while new connections are accepted and get no answer.
+	deaf atomic.Bool
+}
+
+func relay(t *testing.T, address string) *line {
 	t.Helper()
+	way := &line{}
 	u, err := url.Parse(address)
 	if err != nil {
 		t.Fatal(err)
@@ -177,6 +233,12 @@ func relay(t *testing.T, address string) (through string, cut func()) {
 			if err != nil {
 				return
 			}
+			if way.deaf.Load() {
+				mu.Lock()
+				all = append(all, a)
+				mu.Unlock()
+				continue
+			}
 			b, err := net.Dial("tcp", to)
 			if err != nil {
 				_ = a.Close()
@@ -198,12 +260,14 @@ func relay(t *testing.T, address string) (through string, cut func()) {
 		}
 	})
 	u.Host = l.Addr().String()
-	return u.String(), func() {
+	way.address = u.String()
+	way.cut = func() {
 		mu.Lock()
 		defer mu.Unlock()
 		cable.Store(true)
 		cable = &atomic.Bool{}
 	}
+	return way
 }
 
 // The program keeps running, but the network has forgotten its connections. It hears nothing of that.
@@ -222,22 +286,20 @@ func TestConnectionsThatDied(t *testing.T) {
 		"idle for a while": {1200 * time.Millisecond, 25 * time.Second, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			address, cut := relay(t, address)
+			way := relay(t, address)
 			var log notes
-			d := openStore(t, store.Config{URL: address, Log: log.logger()}.WithLimits(200*time.Millisecond, c.busy, time.Minute, time.Minute))
+			d := openStore(t, store.Config{URL: way.address, Log: log.logger()}.WithLimits(time.Second, c.busy, time.Minute, time.Minute))
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			change := func() error { return d.Write(ctx, count) }
-			read := func() error {
-				return d.Read(ctx, func(tx *store.Tx) error { return tx.Row(`SELECT 1`, nil, new(int)) })
-			}
+			read := func() error { return d.Read(ctx, one) }
 			for range 2 {
 				if err := errors.Join(together(change, change, read)...); err != nil {
 					t.Fatal(err)
 				}
 			}
 			time.Sleep(c.idle)
-			cut()
+			way.cut()
 			for _, err := range together(change, change, read) {
 				if !errors.Is(err, c.want) || errors.Is(err, context.Canceled) {
 					t.Errorf("on a dead connection: %v, want %v", err, c.want)
@@ -253,6 +315,103 @@ func TestConnectionsThatDied(t *testing.T) {
 				time.Sleep(20 * time.Millisecond)
 			}
 		})
+	}
+}
+
+// PostgreSQL falls silent, also towards new connections, and works again. While somebody waits,
+// database/sql opens the replacements itself, and those have no visitor who could give up.
+func TestNewConnectionsWithoutAnAnswer(t *testing.T) {
+	address := testkit.Postgres(t)
+	if address == "" {
+		t.Skip("no PostgreSQL to test with")
+	}
+	way := relay(t, address)
+	c := store.Config{URL: way.address, Connections: 4}.WithLimits(time.Minute, 4*time.Second, time.Minute, time.Minute).WithConnectLimit(2 * time.Second)
+	d := openStore(t, c)
+
+	// Both connections for reading die in use, and four more readers wait for them.
+	var holding, waiting []func() error
+	var inUse sync.WaitGroup
+	silence := make(chan struct{})
+	for range 2 {
+		inUse.Add(1)
+		holding = append(holding, func() error {
+			ctx, leave := context.WithCancel(t.Context())
+			defer leave()
+			return d.Read(ctx, func(tx *store.Tx) error {
+				inUse.Done()
+				<-silence
+				time.AfterFunc(300*time.Millisecond, leave)
+				return one(tx)
+			})
+		})
+	}
+	for range 4 {
+		waiting = append(waiting, func() error { return d.Read(t.Context(), one) })
+	}
+	left := make(chan []error, 1)
+	go func() { left <- together(holding...) }()
+	inUse.Wait()
+	time.AfterFunc(500*time.Millisecond, func() { way.deaf.Store(true); way.cut(); close(silence) })
+	for _, err := range together(waiting...) {
+		if !errors.Is(err, store.ErrBusy) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			t.Errorf("while nothing answers: %v", err)
+		}
+	}
+	for _, err := range <-left {
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("a visitor who left: %v", err)
+		}
+	}
+	soon, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if d, err := store.Open(soon, c); !errors.Is(err, store.ErrBusy) {
+		t.Errorf("a start while nothing answers: %v %v", d, err)
+	}
+
+	way.deaf.Store(false)
+	for limit := time.Now().Add(20 * time.Second); ; {
+		err := d.Read(t.Context(), one)
+		if err == nil {
+			break
+		}
+		if time.Now().After(limit) {
+			t.Fatal("the database answers again, and reading does not work:", err)
+		}
+	}
+}
+
+// The limit for connecting is one for each host in the address, and the operator may set it.
+func TestLimitForConnecting(t *testing.T) {
+	address := testkit.Postgres(t)
+	if address == "" {
+		t.Skip("no PostgreSQL to test with")
+	}
+	way := relay(t, address)
+	way.deaf.Store(true)
+	dead, err := url.Parse(way.address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ours = 2 * time.Second
+	c := store.Config{}.WithLimits(time.Minute, time.Minute, time.Minute, time.Minute).WithConnectLimit(ours)
+	c.URL = strings.Replace(address, "@", "@"+dead.Host+",", 1)
+	soon, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	if d, err := store.Open(soon, c); err != nil {
+		t.Error("the second host:", err)
+	} else {
+		_ = d.Close()
+	}
+	for _, seconds := range []string{"0", "1"} {
+		c.URL = way.address + "&connect_timeout=" + seconds
+		began := time.Now()
+		if d, err := store.Open(soon, c); !errors.Is(err, store.ErrBusy) {
+			t.Errorf("connect_timeout=%s: %v %v", seconds, d, err)
+		}
+		if took := time.Since(began); (took >= ours) != (seconds == "0") {
+			t.Errorf("connect_timeout=%s: gave up after %v", seconds, took)
+		}
 	}
 }
 
@@ -319,7 +478,9 @@ func TestFewConnections(t *testing.T) {
 		tries = append(tries, func() error { return d.Write(t.Context(), count) }, func() error {
 			return d.Read(t.Context(), func(tx *store.Tx) error {
 				var n int64
-				err := tx.Row(`SELECT (SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database()) FROM pg_sleep(0.02)`, nil, &n)
+				// Only those of programs: PostgreSQL's own cleaning up shows there too.
+				err := tx.Row(`SELECT (SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend')
+					FROM pg_sleep(0.02)`, nil, &n)
 				for old := most.Load(); n > old && !most.CompareAndSwap(old, n); old = most.Load() {
 				}
 				return err

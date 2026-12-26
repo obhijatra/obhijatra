@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"errors"
 	"fmt"
 	"runtime"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -38,12 +38,13 @@ func openPostgres(c Config) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	base, err := stdlib.GetDefaultDriver().(driver.DriverContext).OpenConnector(c.URL)
-	if err != nil {
-		return nil, fmt.Errorf("database address: %w", err)
+	// This holds for each host in the address, so that after a dead one the next still gets its turn. A
+	// connect_timeout in the address wins, except 0: that means to wait without end.
+	if own.ConnectTimeout == 0 {
+		own.ConnectTimeout = c.limits.connect
 	}
 	// Sent after connecting: some connection poolers refuse such settings while connecting.
-	watched := connector{Connector: base}
+	watched := connector{Connector: stdlib.GetConnector(*own), limit: own.ConnectTimeout}
 	watched.setting(own, "application_name", "obhijatra")
 	watched.setting(own, "tcp_keepalives_idle", "30")
 	watched.setting(own, "tcp_keepalives_interval", "10")
@@ -93,7 +94,8 @@ func inAddress(own *pgx.ConnConfig, name string) bool {
 // connector makes connections and gives each its settings.
 type connector struct {
 	driver.Connector
-	set []string
+	limit time.Duration // for the settings; Connector has its own
+	set   []string
 }
 
 func (c *connector) setting(own *pgx.ConnConfig, name, value string) {
@@ -102,14 +104,27 @@ func (c *connector) setting(own *pgx.ConnConfig, name, value string) {
 	}
 }
 
-// Connect implements driver.Connector.
+// Connect implements driver.Connector. The limits are needed here: database/sql replaces a broken
+// connection in the background, where nobody's context ends, one after the other. All that time the
+// places of the new ones count as taken.
 func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.connect(ctx)
+	if pgconn.Timeout(err) && ctx.Err() == nil {
+		// Only the words of err: callers would take its type for a limit of their own.
+		return nil, fmt.Errorf("%w: a new connection got no answer: %v", ErrBusy, err)
+	}
+	return conn, err
+}
+
+func (c connector) connect(ctx context.Context) (driver.Conn, error) {
 	made, err := c.Connector.Connect(ctx)
 	if err != nil {
 		return nil, err
 	}
 	conn := connection{made.(*stdlib.Conn)}
 	if len(c.set) > 0 {
+		ctx, cancel := context.WithTimeout(ctx, c.limit)
+		defer cancel()
 		if _, err := conn.ExecContext(ctx, strings.Join(c.set, "; "), nil); err != nil {
 			_ = conn.Close()
 			return nil, fmt.Errorf("settings of the connection: %w", err)
@@ -118,7 +133,7 @@ func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
 	return conn, nil
 }
 
-// silence is how long PostgreSQL may take to say that a connection still works.
+// silence is how long PostgreSQL may take to say that a connection still works, or what changes wait for.
 const silence = 5 * time.Second
 
 // connection is one that is replaced when it is dead.
@@ -167,9 +182,10 @@ func (l writeLock) take(t *Tx, wait time.Duration) error {
 	return err
 }
 
-// lockHolder describes the connection that holds the lock, for the log.
+// lockHolder describes the connection that holds the lock, for the log. ErrNotFound means that
+// PostgreSQL answered and none does.
 func (d *DB) lockHolder() (about []any, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), silence)
 	defer cancel()
 	err = d.Read(ctx, func(t *Tx) error {
 		var pid, seconds int64
@@ -183,8 +199,8 @@ func (d *DB) lockHolder() (about []any, err error) {
 		about = []any{"pid", pid, "program", program, "from", from, "state", state, "for", time.Duration(seconds) * time.Second}
 		return err
 	})
-	if errors.Is(err, ErrNotFound) {
-		err = errors.New("no change is being made")
+	if err != nil && ctx.Err() != nil {
+		err = fmt.Errorf("no connection for reading was free and answered within %v", silence)
 	}
 	return about, err
 }
