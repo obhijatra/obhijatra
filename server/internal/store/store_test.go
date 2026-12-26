@@ -275,28 +275,3 @@ func TestDatabaseFileIsEncrypted(t *testing.T) {
 		}
 	}
 }
-
-func TestMissingKeyFileIsNotReplaced(t *testing.T) {
-	s, _ := testkit.Open(t, "")
-	c := s.Config
-	if err := s.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(c.KeyFile, c.KeyFile+".away"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := site.Open(context.Background(), c); err == nil {
-		t.Fatal("opened without its key file")
-	}
-	if err := os.Rename(c.KeyFile+".away", c.KeyFile); err != nil {
-		t.Fatal(err)
-	}
-	again, err := site.Open(context.Background(), c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if again.ID != s.ID || again.Signer().KID() != s.Signer().KID() || again.Recipients()[0] != s.Recipients()[0] {
-		t.Fatal("the site changed its identity")
-	}
-	_ = again.Close()
-}

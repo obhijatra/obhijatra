@@ -5,28 +5,93 @@ package crypto
 
 import (
 	"bytes"
+	"errors"
 	"io"
+	"io/fs"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 func TestKeyFile(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "deep", "keys.json")
-	k, created, err := LoadOrCreateKeys(p)
-	if err != nil || !created {
-		t.Fatal(created, err)
+	dir := filepath.Join(t.TempDir(), "deep")
+	p := filepath.Join(dir, "keys.json")
+	if _, err := LoadKeys(p); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
 	}
-	again, created, err := LoadOrCreateKeys(p)
-	if err != nil || created {
-		t.Fatal(created, err)
+	k, err := NewKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	other, err := NewKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Save(p); !errors.Is(err, fs.ErrExist) {
+		t.Fatal("an existing key file was replaced", err)
+	}
+	again, err := LoadKeys(p)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if !bytes.Equal(k.Database(), again.Database()) || len(k.Database()) != 64 {
 		t.Fatal("database key changed after reload")
 	}
-	if err := k.Save(p); err == nil {
-		t.Fatal("an existing key file was replaced")
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 1 {
+		t.Fatal("something besides the key file is left", left, err)
+	}
+	if st, err := os.Stat(p); err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
+		t.Fatal("others can read the key file", st.Mode(), err)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{0, 1, len(b) / 2, len(b) - 3} {
+		if err := os.WriteFile(p, b[:n], 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadKeys(p); !errors.Is(err, ErrKeyFile) {
+			t.Fatalf("%d bytes of a key file: %v", n, err)
+		}
+	}
+}
+
+// Two starts of the server at the same moment must end with one key file, made by the one that
+// was told so.
+func TestKeyFileMadeTwiceAtOnce(t *testing.T) {
+	for range 50 {
+		p := filepath.Join(t.TempDir(), "keys.json")
+		keys, errs := make([]*Keys, 4), make([]error, 4)
+		var wg sync.WaitGroup
+		for i := range keys {
+			keys[i], _ = NewKeys()
+			wg.Go(func() { errs[i] = keys[i].Save(p) })
+		}
+		wg.Wait()
+		stored, err := LoadKeys(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved := 0
+		for i, k := range keys {
+			if errs[i] == nil {
+				saved++
+				if !bytes.Equal(k.Database(), stored.Database()) {
+					t.Fatal("a saved key file was replaced")
+				}
+			}
+		}
+		if saved != 1 {
+			t.Fatalf("%d were told that their keys are saved: %v", saved, errs)
+		}
 	}
 }
 

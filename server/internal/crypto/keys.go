@@ -19,6 +19,8 @@ import (
 	"path/filepath"
 
 	"filippo.io/age"
+
+	"github.com/obhijatra/obhijatra/server/internal/disk"
 )
 
 // Keys are the server's own secrets, kept in one small file outside the data folder.
@@ -52,6 +54,9 @@ func NewKeys() (*Keys, error) {
 	return &Keys{master: m, storage: s}, nil
 }
 
+// ErrKeyFile means the file is there but is not a complete key file.
+var ErrKeyFile = errors.New("not a complete Obhijatra key file")
+
 // LoadKeys reads the key file.
 func LoadKeys(path string) (*Keys, error) {
 	b, err := os.ReadFile(path)
@@ -60,42 +65,52 @@ func LoadKeys(path string) (*Keys, error) {
 	}
 	var f keyFile
 	if err := json.Unmarshal(b, &f); err != nil || f.Format != keyFormat || len(f.Master) != 32 {
-		return nil, fmt.Errorf("%s is not an Obhijatra key file", path)
+		return nil, ErrKeyFile
 	}
 	s, err := age.ParseX25519Identity(f.Storage)
 	if err != nil {
-		return nil, fmt.Errorf("%s: storage key: %w", path, err)
+		return nil, ErrKeyFile
 	}
 	return &Keys{master: f.Master, storage: s}, nil
 }
 
-// Save writes the key file, readable only by this user. It never replaces an existing file.
+// Save writes the key file, readable only by this user. It never replaces an existing file, and a
+// file with this name is always complete: a full disk or a power cut leaves none.
 func (k *Keys) Save(path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := disk.MkdirAll(dir); err != nil {
 		return err
 	}
 	b, err := json.MarshalIndent(keyFile{keyFormat, keyAbout, k.master, k.storage.String()}, "", "  ")
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	tmp, err := os.CreateTemp(dir, ".keys-*")
 	if err != nil {
 		return err
 	}
-	_, werr := f.Write(append(b, '\n'))
-	return errors.Join(werr, f.Sync(), f.Close())
+	defer os.Remove(tmp.Name())
+	_, werr := tmp.Write(append(b, '\n'))
+	if err := errors.Join(werr, tmp.Sync(), tmp.Close()); err != nil {
+		return err
+	}
+	if err := rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	return disk.SyncDir(dir)
 }
 
-// LoadOrCreateKeys reads the key file, or makes one if there is none. created reports which.
-func LoadOrCreateKeys(path string) (k *Keys, created bool, err error) {
-	k, err = LoadKeys(path)
-	if !errors.Is(err, fs.ErrNotExist) {
-		return k, false, err
+// rename gives a file a name that must be free. Unlike os.Rename, a link cannot replace the file that
+// another start of the server made a moment ago. Some disks, such as memory sticks, have no links.
+func rename(from, to string) error {
+	err := os.Link(from, to)
+	if err == nil {
+		return os.Remove(from)
 	}
-	if k, err = NewKeys(); err != nil {
-		return nil, false, err
+	if _, there := os.Lstat(to); !errors.Is(there, fs.ErrNotExist) {
+		return &fs.PathError{Op: "save", Path: to, Err: fs.ErrExist}
 	}
-	return k, true, k.Save(path)
+	return os.Rename(from, to)
 }
 
 func (k *Keys) derive(info string, n int) []byte {
@@ -125,6 +140,9 @@ func (k *Keys) EncryptSecret(where string, secret []byte) ([]byte, error) {
 	return g.Seal(nonce, nonce, secret, []byte(where)), nil
 }
 
+// ErrWrongKey means a stored secret that these keys cannot open.
+var ErrWrongKey = errors.New("stored secret cannot be opened: wrong key file or damaged data")
+
 // DecryptSecret reverses EncryptSecret. It fails if the value was moved from another place.
 func (k *Keys) DecryptSecret(where string, b []byte) ([]byte, error) {
 	g, err := k.gcm()
@@ -136,7 +154,7 @@ func (k *Keys) DecryptSecret(where string, b []byte) ([]byte, error) {
 	}
 	out, err := g.Open(nil, b[:g.NonceSize()], b[g.NonceSize():], []byte(where))
 	if err != nil {
-		return nil, errors.New("stored secret cannot be opened: wrong key file or damaged data")
+		return nil, ErrWrongKey
 	}
 	return out, nil
 }

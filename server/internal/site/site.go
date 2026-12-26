@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/blob"
 	"github.com/obhijatra/obhijatra/server/internal/clock"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
+	"github.com/obhijatra/obhijatra/server/internal/disk"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -125,43 +127,76 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if c.Log == nil {
 		c.Log = slog.Default()
 	}
-	if err := os.MkdirAll(c.Data, 0o700); err != nil {
+	if err := disk.MkdirAll(c.Data); err != nil {
 		return nil, err
 	}
 	dbPath := filepath.Join(c.Data, "obhijatra.db")
-	keys, created, err := crypto.LoadOrCreateKeys(c.KeyFile)
+	_, err := os.Stat(dbPath)
+	hasFile := c.DatabaseURL == "" && !errors.Is(err, fs.ErrNotExist)
+
+	keys, err := crypto.LoadKeys(c.KeyFile)
+	fresh := errors.Is(err, fs.ErrNotExist)
+	switch {
+	case fresh && hasFile:
+		return nil, missingKeys(c)
+	case fresh:
+		keys, err = crypto.NewKeys()
+	case errors.Is(err, crypto.ErrKeyFile) && !hasFile:
+		return nil, fmt.Errorf("%s is %w. Put your copy of the key file back. Only if this server has never been used, delete the file and start again", c.KeyFile, err)
+	case errors.Is(err, crypto.ErrKeyFile):
+		return nil, fmt.Errorf("%s is %w. Put your copy of the key file back", c.KeyFile, err)
+	}
+	if err == nil && fresh && c.DatabaseURL == "" {
+		// The database file is made with these keys, so they must be safe before it exists.
+		err = keys.Save(c.KeyFile)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("key file: %w", err)
 	}
-	if created {
-		if _, err := os.Stat(dbPath); c.DatabaseURL == "" && err == nil {
-			// New keys cannot open an old database. Take them away again so the right file can be put back.
-			_ = os.Remove(c.KeyFile)
-			return nil, fmt.Errorf("the key file %s is missing, and %s cannot be opened without it. Put the key file back", c.KeyFile, dbPath)
-		}
-		c.Log.Info("made a new key file; keep a copy offline", "file", c.KeyFile)
-	}
 	db, err := store.Open(ctx, store.Config{URL: c.DatabaseURL, Path: dbPath, Key: keys.Database()})
+	if errors.Is(err, store.ErrKey) {
+		return nil, wrongKeys(c)
+	}
 	if err != nil {
 		return nil, err
 	}
 	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings()}
 	if s.Blobs, err = blob.Open(filepath.Join(c.Data, "files"), keys); err == nil {
-		err = s.prepare(ctx)
+		err = s.prepare(ctx, fresh && c.DatabaseURL != "")
 	}
 	if err != nil {
 		_ = db.Close()
-		return nil, err
+		switch {
+		case !errors.Is(err, crypto.ErrWrongKey):
+			return nil, err
+		case fresh:
+			return nil, missingKeys(c)
+		}
+		return nil, wrongKeys(c)
+	}
+	if fresh {
+		c.Log.Info("made a new key file; keep a copy offline", "file", c.KeyFile)
 	}
 	return s, nil
+}
+
+func missingKeys(c Config) error {
+	return fmt.Errorf("the key file %s is missing, and this server's data cannot be opened without it. Put the key file back", c.KeyFile)
+}
+
+func wrongKeys(c Config) error {
+	return fmt.Errorf("the key file %s does not belong to this server's data, or the data is damaged. Put the right key file back", c.KeyFile)
 }
 
 // Close closes the database.
 func (s *Site) Close() error { return s.DB.Close() }
 
-func (s *Site) prepare(ctx context.Context) error {
+// prepare loads what the database holds, or makes it on the first start. With saveKeys it also saves
+// the key file, last of all: a database that already has keys is found out before that.
+func (s *Site) prepare(ctx context.Context, saveKeys bool) error {
 	return s.DB.Write(ctx, func(t *store.Tx) error {
 		now := s.Clock.Ms()
+		s.ID = ""
 		if err := t.Setting("site.id", &s.ID); err != nil {
 			return err
 		}
@@ -183,7 +218,15 @@ func (s *Site) prepare(ctx context.Context) error {
 		if err := s.loadSigner(t, now); err != nil {
 			return err
 		}
-		return s.loadSealers(t, now)
+		if err := s.loadSealers(t, now); err != nil {
+			return err
+		}
+		if saveKeys {
+			if err := s.Keys.Save(s.Config.KeyFile); err != nil {
+				return fmt.Errorf("key file: %w", err)
+			}
+		}
+		return nil
 	})
 }
 

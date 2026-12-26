@@ -18,12 +18,16 @@ import (
 	"strings"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // PostgreSQL driver
+	"github.com/ncruces/go-sqlite3"
 	_ "github.com/ncruces/go-sqlite3/driver"
 	_ "github.com/ncruces/go-sqlite3/vfs/xts" // encrypted database files
 )
 
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
+
+// ErrKey means that Config.Key does not open the SQLite file.
+var ErrKey = errors.New("the database cannot be opened with this key")
 
 // Config says which database to open.
 type Config struct {
@@ -43,6 +47,9 @@ func Open(ctx context.Context, c Config) (*DB, error) {
 	}
 	if err := d.w.PingContext(ctx); err != nil {
 		_ = d.Close()
+		if errors.Is(err, sqlite3.NOTADB) {
+			return nil, ErrKey
+		}
 		return nil, fmt.Errorf("open database: %w", err)
 	}
 	if d.kind == Postgres {
