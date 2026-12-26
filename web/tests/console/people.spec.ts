@@ -3,7 +3,7 @@
 
 import type { Page } from '@playwright/test';
 import { readLink } from '../../src/device/sync/link';
-import { expect, test } from './site';
+import { copied, expect, test } from './site';
 
 // Looking after people: teams, roles and their limits, accounts, codes for devices.
 
@@ -119,16 +119,16 @@ test('A device code comes as a picture, a link and text, with the mark of the se
     await expect(dialog.getByRole('img', { name: 'QR code that connects a device' })).toBeVisible();
 
     await dialog.getByRole('button', { name: 'Copy link' }).click();
-    const link = readLink(await page.evaluate(() => navigator.clipboard.readText()));
+    const link = readLink(await copied(page));
     const { fingerprint, url } = owner.me.site;
     expect(link).toMatchObject({ url, fingerprint });
 
     await dialog.getByRole('button', { name: 'Copy code' }).click();
-    const typed = await page.evaluate(() => navigator.clipboard.readText());
+    const typed = await copied(page);
     expect(typed.replace('-', '')).toBe(link.code);
     await expect(dialog.getByText(typed, { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: 'Copy characters to compare' }).click();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(fingerprint.slice(0, 12));
+    expect(await copied(page)).toBe(fingerprint.slice(0, 12));
 });
 
 test('A role of one’s own is copied, changed, given and deleted', async ({ open, owner }) => {

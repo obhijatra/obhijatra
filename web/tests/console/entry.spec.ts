@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Page } from '@playwright/test';
-import { expect, OWNER, PASSWORD, SITE, Someone, test } from './site';
+import { copied, expect, OWNER, PASSWORD, SITE, Someone, test } from './site';
 import { totp } from './totp';
 
 // Getting in: the first set-up, signing in, the second step, an invitation.
@@ -90,7 +90,7 @@ test('A link for a password opens an account, once', async ({ open, owner }) => 
     await page.getByRole('button', { name: 'Make a password link' }).click();
     const dialog = page.getByRole('dialog', { name: 'Password link' });
     await dialog.getByRole('button', { name: /^Copy/ }).click();
-    const link = await page.evaluate(() => navigator.clipboard.readText());
+    const link = await copied(page);
     expect(link).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/welcome#[\w-]{20,}$/);
     await dialog.getByRole('button', { name: 'Done' }).click();
     await expect(dialog).toBeHidden();

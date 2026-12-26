@@ -18,7 +18,13 @@ test('messages are marked as new until they are read', async ({ office, phone })
     await expect(page.getByText('No messages')).toBeVisible();
     await page.getByRole('link', { name: 'Back' }).click();
     const body = 'The boat leaves at seven.\nBring the rain cover for the phone.';
-    await office.call(`POST /projects/${office.project}/messages`, { to: '', title: 'Tomorrow', body });
+    await office.call(`POST /projects/${office.project}/messages`, {
+        to: 'everyone',
+        role: '',
+        people: [],
+        title: 'Tomorrow',
+        body,
+    });
     await rina.sendAll();
     await expect(page.getByRole('navigation').getByRole('link', { name: 'More' })).toContainText('1');
     await page.getByRole('link', { name: /Messages/ }).click();

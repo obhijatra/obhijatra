@@ -14,6 +14,7 @@ import { useLive } from '../state/live';
 import { applyUpdate, lookForUpdate, update } from '../state/update';
 import { t } from '../words';
 
+const OWNER = '© 2026 Aninda Studio (GRU953)';
 const page = useLive(['people'], async (store) => {
     const { url, device, siteKeys } = await store.personRow();
     return { url, device, fingerprint: siteKeys[0]?.kid ?? '' };
@@ -88,7 +89,7 @@ async function readLicences() {
         <section class="a-section">
             <h2 class="ui-title-s">{{ t('licences') }}</h2>
             <p>{{ t('licences_text') }}</p>
-            <p class="ui-muted">© 2026 Aninda Studio (GRU953)</p>
+            <p class="ui-muted">{{ OWNER }}</p>
             <Button v-if="licences === null" kind="text" @click="readLicences">{{
                 t('licences_show')
             }}</Button>

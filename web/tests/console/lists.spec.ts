@@ -91,7 +91,7 @@ test('A list from a CSV file: a look before the import, an export, and the file 
         mimeType: 'text/csv',
         buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1]),
     });
-    await expect(page.getByText(/This file has no line with names of columns/)).toBeVisible();
+    await expect(page.getByText(/This file could not be read/)).toBeVisible();
 });
 
 test('Rows are added, changed, found, deleted and brought back', async ({ open, owner }) => {
@@ -394,9 +394,16 @@ test('A lost connection loses nothing that was typed', async ({ open, owner }) =
 
     await page.goto(`${at}/import`);
     await expect(h1(page, 'Import rows')).toBeVisible();
-    await page.context().setOffline(true);
     await page.locator('input[type=file]').setInputFiles(csv('more.csv', 'Name,members\nJahid Hasan,3\n'));
+    const start = page.getByRole('button', { name: 'Import 1 row' });
+    await expect(start).toBeVisible();
+    await page.context().setOffline(true);
+    await start.click();
     await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+    await page.context().setOffline(false);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await start.click();
+    await expect(page.getByText('The import is finished')).toBeVisible();
 });
 
 test('A row is added with the keyboard alone', async ({ open, owner }) => {

@@ -4,8 +4,8 @@
 import { reactive } from 'vue';
 
 // The service worker keeps the whole app on the device (../sw.ts). A new version is fetched in the
-// background and takes over only when no form is open, in any tab: at the next start, or when the
-// person says so. Two versions never run side by side.
+// background, and pages get it only when no form is open, in any tab: at the next start, or when the
+// person says so. Two versions of the app never run side by side.
 
 export const update = reactive({
     /**
@@ -29,8 +29,6 @@ const VERSION = 'obhijatra.version';
 const lookEveryMs = 3_600_000;
 
 let registration: ServiceWorkerRegistration | undefined;
-/** True once this tab has asked for the new version. */
-let mayReload = false;
 
 /** Keeps every tab on this version until the returned function is called. */
 export async function holdVersion(): Promise<() => void> {
@@ -46,14 +44,13 @@ export async function holdVersion(): Promise<() => void> {
  * then nothing happens.
  */
 export async function applyUpdate(): Promise<boolean> {
-    const waiting = registration?.waiting;
-    if (!waiting) return false;
+    const worker = registration?.active;
+    if (!worker || !update.ready) return false;
     return navigator.locks.request(FORM_OPEN, { ifAvailable: true }, async (lock) => {
         update.blocked = !lock;
         if (!lock) return false;
-        mayReload = true;
-        waiting.postMessage('take over');
-        // The page is loaded again when the new version has control. Until then no form may be opened.
+        worker.postMessage('take over');
+        // The page is loaded again when the worker says that it is done. Until then no form may be opened.
         await new Promise((r) => setTimeout(r, 5_000));
         return true;
     });
@@ -61,8 +58,9 @@ export async function applyUpdate(): Promise<boolean> {
 
 function watchArrival(worker: ServiceWorker | null): void {
     worker?.addEventListener('statechange', () => {
-        if (worker.state === 'installed' && navigator.serviceWorker.controller) update.ready = true;
-        if (worker.state === 'activated') update.offline = 'kept';
+        if (worker.state !== 'activated') return;
+        update.offline = 'kept';
+        versionsOf(worker).then(compare, () => {});
     });
 }
 
@@ -80,25 +78,30 @@ async function keep(workers: ServiceWorkerContainer): Promise<void> {
     watchArrival(registration?.installing ?? null);
 }
 
-/**
- * Says whether another version ran here before. The browser also changes them by itself, when it was
- * closed while the new one waited.
- */
-async function compare(workers: ServiceWorkerContainer): Promise<void> {
-    const { active } = await workers.ready;
-    const version = await versionOf(active!);
-    // Of several tabs that are loaded again together, each says it: what the tab itself had counts first.
-    const before = sessionStorage.getItem(VERSION) ?? localStorage.getItem(VERSION);
-    update.done = before !== null && before !== version;
-    sessionStorage.setItem(VERSION, version);
-    localStorage.setItem(VERSION, version);
+interface Versions {
+    /** What pages get when they are loaded. */
+    inUse: string;
+    newest: string;
 }
 
-/** Asks a service worker which version of the app it hands out. */
-function versionOf(worker: ServiceWorker): Promise<string> {
+function compare({ inUse, newest }: Versions): void {
+    update.ready = inUse !== newest;
+}
+
+/** Remembers which version runs here, and says so when it was another one before. */
+function remember({ inUse }: Versions): void {
+    // Of several tabs that are loaded again together, each says it: what the tab itself had counts first.
+    const before = sessionStorage.getItem(VERSION) ?? localStorage.getItem(VERSION);
+    update.done = before !== null && before !== inUse;
+    sessionStorage.setItem(VERSION, inUse);
+    localStorage.setItem(VERSION, inUse);
+}
+
+/** Asks a service worker which versions of the app it has. */
+function versionsOf(worker: ServiceWorker): Promise<Versions> {
     return new Promise((done, failed) => {
         const { port1, port2 } = new MessageChannel();
-        port1.onmessage = (e: MessageEvent<string>) => done(e.data);
+        port1.onmessage = (e: MessageEvent<Versions>) => done(e.data);
         setTimeout(() => failed(new Error('the service worker does not answer')), 10_000);
         worker.postMessage('which version', [port2]);
     });
@@ -111,21 +114,24 @@ export async function startUpdates(): Promise<void> {
         update.offline = 'no';
         return;
     }
-    const wasControlled = workers.controller !== null;
-    workers.addEventListener('controllerchange', () => {
-        // The first version of all takes over without anybody noticing.
-        if (wasControlled || mayReload) location.reload();
+    const wasKept = workers.controller !== null;
+    workers.addEventListener('message', (e: MessageEvent<string>) => {
+        if (e.data === 'new version') location.reload();
     });
+    workers.startMessages();
     await keep(workers);
     // Nothing to tell where the browser refuses. The very first version may be a while on its way.
-    const compared = compare(workers).catch(() => {});
-    if (wasControlled) await compared;
+    const asked = workers.ready
+        .then(({ active }) => versionsOf(active!))
+        .then((versions) => {
+            remember(versions);
+            compare(versions);
+        })
+        .catch(() => {});
+    if (wasKept) await asked;
     registration?.addEventListener('updatefound', () => watchArrival(registration?.installing ?? null));
-    if (registration?.waiting) {
-        update.ready = true;
-        // Nothing is open yet in this tab, so this is the moment.
-        await applyUpdate();
-    }
+    // Nothing is open yet in this tab, so this is the moment.
+    if (update.ready) await applyUpdate();
     let lookedAt = Date.now();
     const look = () => {
         if (document.hidden) return;
@@ -148,5 +154,5 @@ export async function lookForUpdate(): Promise<'newest' | 'coming' | 'failed'> {
         // Without a connection there will be another time.
         return 'failed';
     }
-    return registration?.installing || registration?.waiting ? 'coming' : 'newest';
+    return registration?.installing || registration?.waiting || update.ready ? 'coming' : 'newest';
 }

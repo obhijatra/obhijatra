@@ -154,7 +154,13 @@ for (const look of LOOKS) {
                 ['Welcome to the team', 'Training is on Sunday at nine, in the union hall.'],
                 ['Tomorrow', 'The boat leaves at seven.\nBring the rain cover for the phone.'],
             ])
-                await office.call(`POST /projects/${office.project}/messages`, { to: '', title, body });
+                await office.call(`POST /projects/${office.project}/messages`, {
+                    to: 'everyone',
+                    role: '',
+                    people: [],
+                    title,
+                    body,
+                });
             return homes;
         });
         const press = async (key: string) => await button(key).click();

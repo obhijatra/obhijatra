@@ -25,7 +25,7 @@
   "file": "CSV file",
   "file_hint": "In Excel choose File, Save as, CSV UTF-8. The first line must have the names of the columns.",
   "file_needed": "Choose the file that has the rows.",
-  "file_unreadable": "This file has no line with names of columns, or it is not a text file. Save it as CSV UTF-8, then choose it again.",
+  "file_unreadable": "This file could not be read. It has to be a text file with the names of the columns in its first line. Save it as CSV UTF-8, then choose it again.",
   "file_other": "Choose another file",
   "which_name": "Column with the name of each row",
   "which_name_hint": "People see this name when they choose a row in a form.",

@@ -16,7 +16,7 @@ import { areas } from './areas';
 import { reachable } from './requests';
 import { me, start, status } from './session';
 import { fromRoute } from './title';
-import { loadAgain } from './version';
+import { fetchMissed, loadAgain } from './version';
 import { t } from './words';
 
 declare module 'vue-router' {
@@ -91,7 +91,9 @@ export const travelling = ref(false);
 
 /** Where somebody wants to go once the server can be reached again. */
 let wanted: string | null = null;
-watch(returns, () => {
+watch(returns, async () => {
+    if (wanted === null) return;
+    await fetchMissed();
     if (wanted !== null) router.push(wanted).catch(() => {});
 });
 
@@ -130,6 +132,7 @@ router.beforeEach(async (to) => {
 router.onError(async (e, to, from) => {
     travelling.value = false;
     if (await reachable()) {
+        await fetchMissed();
         if (!loadAgain(to.fullPath)) failure.value = e;
         return;
     }

@@ -48,6 +48,31 @@ func command(ctx context.Context, dir, name string, args ...string) (string, err
 	return out.String(), err
 }
 
+// startOnce starts the server on the data in dir and stops it as soon as it says that it is ready. A busy
+// machine may take a minute for that.
+func startOnce(t *testing.T, log *bytes.Buffer, dir string, args ...string) error {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	old := slog.Default()
+	defer slog.SetDefault(old)
+	slog.SetDefault(slog.New(slog.NewTextHandler(whenReady{log, cancel}, nil)))
+	_, err := command(ctx, dir, "serve", args...)
+	return err
+}
+
+type whenReady struct {
+	log  *bytes.Buffer
+	stop func()
+}
+
+func (w whenReady) Write(line []byte) (int, error) {
+	if bytes.Contains(line, []byte("msg=ready")) {
+		w.stop()
+	}
+	return w.log.Write(line)
+}
+
 func open(t *testing.T, dir string) *site.Site {
 	t.Helper()
 	s, err := site.Open(t.Context(), site.Config{Data: filepath.Join(dir, "data"), KeyFile: filepath.Join(dir, "keys.json")})
@@ -287,9 +312,7 @@ func TestNoPasswordsInTheClear(t *testing.T) {
 	log := quiet(t)
 	dir := t.TempDir()
 	for _, listen := range []string{"0.0.0.0:0", ":0", "[::]:0"} {
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		_, err := command(ctx, dir, "serve", "-listen", listen)
-		cancel()
+		err := startOnce(t, log, dir, "-listen", listen)
 		if err == nil || !strings.Contains(err.Error(), "-insecure-http") {
 			t.Errorf("%s: %v", listen, err)
 		}
@@ -303,9 +326,7 @@ func TestNoPasswordsInTheClear(t *testing.T) {
 		"asked for":          {"-listen", "0.0.0.0:0", "-insecure-http"},
 	} {
 		log.Reset()
-		ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
-		_, err := command(ctx, filepath.Join(dir, name), "serve", args...)
-		cancel()
+		err := startOnce(t, log, filepath.Join(dir, name), args...)
 		if err != nil || !strings.Contains(log.String(), "ready") {
 			t.Errorf("%s: %v\n%s", name, err, log)
 		}
@@ -316,7 +337,7 @@ func TestNoPasswordsInTheClear(t *testing.T) {
 }
 
 func TestAddressOfTheServer(t *testing.T) {
-	quiet(t)
+	log := quiet(t)
 	dir := t.TempDir()
 	for _, x := range []struct {
 		url  string
@@ -328,9 +349,7 @@ func TestAddressOfTheServer(t *testing.T) {
 		{"survey.example.org", nil, false}, {"ftp://example.org", nil, false}, {"http://192.0.2.1:8080", nil, false},
 		{"http://192.0.2.1:8080", []string{"-insecure-http"}, true}, {"http://192.0.2.1/x", []string{"-insecure-http"}, false},
 	} {
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-		_, err := command(ctx, dir, "serve", append([]string{"-listen", "127.0.0.1:0", "-url", x.url}, x.args...)...)
-		cancel()
+		err := startOnce(t, log, dir, append([]string{"-listen", "127.0.0.1:0", "-url", x.url}, x.args...)...)
 		if (err == nil) != x.ok || err != nil && !strings.Contains(err.Error(), "-url") {
 			t.Errorf("%s %v: %v", x.url, x.args, err)
 		}
@@ -345,10 +364,7 @@ func TestProxyAddress(t *testing.T) {
 	dir := t.TempDir()
 	start := func(args ...string) error {
 		log.Reset()
-		ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
-		defer cancel()
-		_, err := command(ctx, dir, "serve", args...)
-		return err
+		return startOnce(t, log, dir, args...)
 	}
 	const everyone, here = "0.0.0.0:0", "127.0.0.1:0"
 	for _, x := range []struct {

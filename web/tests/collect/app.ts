@@ -14,6 +14,7 @@ import {
     expect,
 } from '@playwright/test';
 import { Office, Road, workshop } from '../e2e/office';
+import { isHint } from '../hints';
 
 export { expect };
 
@@ -34,7 +35,7 @@ export interface Look {
 
 /** Said in the console because a test cuts the connection, or because this machine is slow. */
 const expected =
-    /Failed to load resource|NetworkError|Load failed|network connection|due to access control checks|Could not connect|WebSocket|cannot be loaded|blocked at the network|Couldn't load preload|was preloaded using link preload but not used/i;
+    /Failed to load resource|NetworkError|Load failed|network connection|due to access control checks|Could not connect|WebSocket|cannot be loaded|blocked at the network|Couldn't load preload/i;
 
 interface Answers {
     name?: string;
@@ -110,7 +111,11 @@ export class Phone {
                 this.faults.push(e.message);
         });
         page.on('console', (m) => {
-            if ((m.type() === 'error' || m.type() === 'warning') && !expected.test(m.text()))
+            if (
+                (m.type() === 'error' || m.type() === 'warning') &&
+                !expected.test(m.text()) &&
+                !isHint(m.text())
+            )
                 this.faults.push(m.text());
         });
     }

@@ -155,6 +155,8 @@ const pressable = computed(() => props.to !== undefined || props.button);
 }
 
 .ui-row-tail > .ui-row-end {
+    flex: 0 1 auto;
+    min-inline-size: 0;
     max-inline-size: none;
 }
 

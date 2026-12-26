@@ -68,6 +68,7 @@ test('Projects are found, changed, archived and brought back', async ({ open, ow
     await expect(page.getByRole('link', { name: 'Boat clinics 2027' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Archived' }).click();
     await page.getByRole('link', { name: 'Boat clinics 2027' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Boat clinics 2027' })).toBeVisible();
     await page.getByRole('link', { name: 'Settings', exact: true }).last().click();
     await page.getByRole('button', { name: 'Bring the project back' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Bring the project back' }).click();

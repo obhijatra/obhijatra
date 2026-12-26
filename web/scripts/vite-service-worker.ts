@@ -3,8 +3,17 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, posix } from 'node:path';
-import type { Plugin } from 'vite';
+import { join, posix, resolve } from 'node:path';
+import type { ConfigEnv, Plugin, UserConfig } from 'vite';
+
+/**
+ * For plugins that write files beside the built website: a build into another folder, like the one for the
+ * converter's tests, uses the same settings and must leave the website's files alone.
+ */
+export const buildsInto =
+    (dist: string) =>
+    (config: UserConfig, { command }: ConfigEnv): boolean =>
+        command === 'build' && resolve(config.build?.outDir ?? 'dist') === resolve(dist);
 
 /** Files that hold the names of others. */
 const NAMING = /\.(js|css|html|webmanifest)$/;
@@ -42,7 +51,7 @@ export function shellFiles(dist: string, { start, without }: Shell): string[] {
 export function serviceWorker(dist: string, worker: string, shell: Shell): Plugin {
     return {
         name: 'obhijatra-service-worker',
-        apply: 'build',
+        apply: buildsInto(dist),
         // By now all files are there, those of web/public included.
         closeBundle() {
             const mark = (file: string) =>

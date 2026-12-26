@@ -4,7 +4,7 @@
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { address, ApiError, call, send } from '@/lib/api/client';
 import type { ListImportOut } from '@/lib/api/types.gen';
-import { errorText, fieldErrors } from '@/lib/i18n';
+import { common, errorText, fieldErrors } from '@/lib/i18n';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
@@ -237,7 +237,12 @@ useUnsaved(() => !!file.value && busy.value === 'import');
                 <h2 class="ui-title">{{ l('import_what') }}</h2>
                 <ProgressBar v-if="busy" hide-label :label="l('import_reads')" />
                 <p v-if="busy === 'look'" class="ui-muted">{{ l('import_reads') }}</p>
-                <Banner v-if="failure" tone="error">{{ failure }}</Banner>
+                <Banner v-if="failure" tone="error">
+                    {{ failure }}
+                    <template v-if="!look" #actions>
+                        <Button @click="run(true)">{{ common('try_again') }}</Button>
+                    </template>
+                </Banner>
                 <template v-if="look">
                     <Banner v-if="outdated" tone="warning">{{ l('import_changed_file') }}</Banner>
                     <ImportResult :result="look" />

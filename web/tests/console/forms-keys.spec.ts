@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { makeKey } from './forms-keys';
 import { collect, Desk, file, xform, WELLS } from './forms-kit';
-import { askForPassword, expect, type Someone, test } from './site';
+import { askForPassword, copied, expect, type Someone, test } from './site';
 
 // End-to-end encryption: who holds a key, how it is kept, and what the server gets to see of it.
 
@@ -254,7 +254,7 @@ test('A key can be checked from its file or typed from the recovery page', async
     await expect(page.getByText(key.fingerprint)).toBeVisible();
     await button(page, 'Copy the public part').click();
     await expect(page.getByText('The public part is copied')).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(key.recipient);
+    expect(await copied(page)).toBe(key.recipient);
 
     await button(page, 'Type it from the recovery page instead').click();
     const typed = page.getByLabel('Key from the recovery page');

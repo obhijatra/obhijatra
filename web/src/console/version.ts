@@ -37,6 +37,25 @@ export function watchVersion(): void {
     setInterval(() => void look(), EVERY);
 }
 
+/** Scripts and styles that a page asked for in advance and that did not arrive. */
+const missed = new Set<string>();
+window.addEventListener(
+    'error',
+    ({ target }) => {
+        if (target instanceof HTMLLinkElement) missed.add(target.href);
+    },
+    true,
+);
+
+/**
+ * Safari remembers that they did not arrive and never asks for them again, not even when the page is
+ * loaded afresh. Once they have been fetched in another way, it does.
+ */
+export async function fetchMissed(): Promise<void> {
+    await Promise.allSettled([...missed].map((address) => fetch(address, { cache: 'reload' })));
+    missed.clear();
+}
+
 const TRIED = 'obhijatra.loaded-again';
 
 /**

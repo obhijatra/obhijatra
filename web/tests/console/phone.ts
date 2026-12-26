@@ -125,6 +125,8 @@ export class Phone {
             const id = await this.field.do(async () => {
                 const summary = await vault.library.form(form);
                 if (!summary?.ready) throw new Error(`the phone has no form ${form}`);
+                // The collector has compared the keys of an end-to-end encrypted form with their holder.
+                if (summary.sealingChange) await vault.library.acceptSealing(form, summary.sealingChange);
                 const made = await vault.records.create({
                     ...record,
                     form,

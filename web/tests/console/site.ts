@@ -15,6 +15,7 @@ import {
     request,
 } from '@playwright/test';
 import type { Me, Person, PersonNew, ProjectOut, Routes } from '../../src/lib/api/types.gen';
+import { isHint } from '../hints';
 
 export { expect };
 
@@ -191,16 +192,14 @@ export interface Look {
 
 /**
  * Problems reported in the browser's console because the test provokes them. The second is axe, which
- * reads the style sheets again and cannot while the connection is cut. The others are Firefox: when
- * Playwright notes for its trace what the page looks like before all of it is there, when a page is left
- * while its fonts are on their way, about how Pyodide was compiled, and about a damaged form that a test
- * hands in.
+ * reads the style sheets again and cannot while the connection is cut. The others are Firefox: when a page
+ * is left while its fonts are on their way, about how Pyodide was compiled, and about a damaged form that
+ * a test hands in.
  */
 const expected = new RegExp(
     [
         'Failed to load resource',
         "^Couldn't load preload assets",
-        'Layout was forced before the page was fully loaded',
         'downloadable font: download failed',
         "WebAssembly exception handling 'try' instruction",
         'XML Parsing Error',
@@ -247,7 +246,7 @@ export async function openPage(browser: Browser, site: Server, who: Someone | nu
     const page = await context.newPage();
     page.on('pageerror', (e) => expect(e.message, 'an error on the page').toBe(''));
     page.on('console', (m) => {
-        if ((m.type() === 'error' || m.type() === 'warning') && !expected.test(m.text()))
+        if ((m.type() === 'error' || m.type() === 'warning') && !expected.test(m.text()) && !isHint(m.text()))
             expect(m.text(), 'said in the console').toBe('');
     });
     return page;
@@ -336,6 +335,21 @@ export const askForPassword = (page: Page, address: string) =>
             }),
         { times: 1 },
     );
+
+/**
+ * What was copied, pasted into a tab beside the page: the way of a person, because Safari does not let a
+ * page read the clipboard by itself.
+ */
+export async function copied(page: Page): Promise<string> {
+    const beside = await page.context().newPage();
+    await beside.goto('/fonts/OFL-1.1.txt');
+    await beside.evaluate(() => document.body.append(document.createElement('textarea')));
+    const field = beside.locator('textarea');
+    await field.press('ControlOrMeta+V');
+    const text = await field.inputValue();
+    await beside.close();
+    return text;
+}
 
 /** How far the page can be scrolled sideways, which nobody should have to do. */
 export const sideways = (page: Page) =>

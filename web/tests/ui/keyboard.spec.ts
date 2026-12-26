@@ -111,6 +111,8 @@ test('question: the safe answer has the focus, and typing the name is needed', a
 test('combobox: 10,000 choices by keyboard, with only those in view drawn', async ({ browser }) => {
     const page = await open(browser, 'components');
     const box = page.locator('#fields').getByRole('combobox', { name: 'Village' });
+    // WebKit does not bring a text box into view when a script gives it the focus, only for the Tab key.
+    await box.scrollIntoViewIfNeeded();
     await box.focus();
     await page.keyboard.press('ArrowDown');
     const list = page.getByRole('listbox');

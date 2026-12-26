@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { type Browser, expect, type Page } from '@playwright/test';
+import { isHint } from '../hints';
 
 export const PAGES = ['components', 'home', 'data', 'record', 'collect', 'question', 'signin'] as const;
 export const SIZES = {
@@ -46,7 +47,8 @@ export async function open(browser: Browser, name: string, look: Look = {}): Pro
     const page = await context.newPage();
     page.on('pageerror', (e) => expect(e.message, 'an error on the page').toBe(''));
     page.on('console', (m) => {
-        if (m.type() === 'error' || m.type() === 'warning') expect(m.text(), 'said in the console').toBe('');
+        if ((m.type() === 'error' || m.type() === 'warning') && !isHint(m.text()))
+            expect(m.text(), 'said in the console').toBe('');
     });
     await page.goto(`#${name}`);
     await page.locator('h1').first().waitFor();

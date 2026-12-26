@@ -53,11 +53,11 @@ function* records(text: string): Generator<string[]> {
     if (record.length || cell) yield [...record, cell];
 }
 
-/** The columns of a CSV file. Empty when it has no line with names, or is no text in UTF-8. */
+/** The columns of a CSV file. Empty when it cannot be read, has no line with names, or is no text in UTF-8. */
 export async function columnsOf(file: File): Promise<FileColumn[]> {
-    const start = await file.slice(0, 256 << 10).arrayBuffer();
     let text: string;
     try {
+        const start = await file.slice(0, 256 << 10).arrayBuffer();
         // As a stream: the last letter may be cut in two.
         text = new TextDecoder('utf-8', { fatal: true }).decode(start, { stream: true });
     } catch {

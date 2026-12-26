@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { connect } from './device';
-import { expect, PASSWORD, Someone, test } from './site';
+import { copied, expect, PASSWORD, Someone, test } from './site';
 import { totp } from './totp';
 
 // What people look after themselves: their name, language, password, second step, browsers, devices.
@@ -134,7 +134,7 @@ test('A device of one’s own is connected and disconnected', async ({ open, own
     await devices.getByRole('button', { name: 'Connect a device' }).click();
     const dialog = page.getByRole('dialog', { name: 'Connect a device' });
     await dialog.getByRole('button', { name: 'Copy link' }).click();
-    await connect(await page.evaluate(() => navigator.clipboard.readText()), 'Firefox');
+    await connect(await copied(page), 'Firefox');
     await dialog.getByRole('button', { name: 'Done' }).click();
     await expect(devices.getByRole('listitem')).toContainText('Firefox');
     await devices.getByRole('button', { name: 'Disconnect' }).click();

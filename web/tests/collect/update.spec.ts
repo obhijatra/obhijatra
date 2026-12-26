@@ -69,7 +69,16 @@ test('a new version is there at the next start, and works without a connection',
     await page.getByRole('link', { name: 'Home visit' }).waitFor();
     await rina.keepsApp();
     const waits = () =>
-        page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+        page.evaluate(async () => {
+            const { active } = (await navigator.serviceWorker.getRegistration())!;
+            const { port1, port2 } = new MessageChannel();
+            const answer = new Promise<{ inUse: string; newest: string }>((done) => {
+                port1.onmessage = (e) => done(e.data);
+            });
+            active!.postMessage('which version', [port2]);
+            const { inUse, newest } = await answer;
+            return inUse !== newest;
+        });
 
     // One that does not arrive whole is not used.
     release(office.road, 'broken', '["/assets/lost-on-the-way.js","0"],');

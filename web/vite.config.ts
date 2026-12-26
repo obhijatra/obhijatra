@@ -23,7 +23,7 @@ export default defineConfig({
         vue(),
         themeBoot(here('./src/ui/theme/boot.js')),
         shippedPackages(here('./shipped.json')),
-        licences(`${dist}/collect/licences.txt`, here('./node_modules'), here('../THIRD-PARTY-NOTICES.txt')),
+        licences(dist, 'collect/licences.txt', here('./node_modules'), here('../THIRD-PARTY-NOTICES.txt')),
         serviceWorker(dist, 'collect/sw.js', {
             start: [
                 'collect/index.html',

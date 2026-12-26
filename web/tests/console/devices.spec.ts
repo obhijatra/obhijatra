@@ -322,7 +322,6 @@ test('The devices of the whole site stand in one place', async ({ open, owner })
     await expect(page).toHaveURL(new RegExp(`/people/${rina.person}$`));
 
     await page.goto('/devices/connect');
-    await page.getByRole('searchbox').fill('kamal of');
     await page.getByRole('checkbox', { name: /Kamal of the south/ }).check();
     await press(page, 'Make 1 code');
     await expect(page.locator('.c-card')).toContainText('Kamal of the south');

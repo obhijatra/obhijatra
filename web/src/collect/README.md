@@ -23,6 +23,7 @@ It is the screens and little more: keys, encrypted stores and sending are in [`.
 - **The browser may be closed at any moment.** An answer is stored as soon as its field is left. Whatever takes several steps is written so that it can stop between any two of them (`state/filling.ts`).
 - **Several tabs.** One draft is open in one tab only; locking locks every tab; a new version waits until no form is open in any tab (`state/update.ts`).
 - **A lock saves first.** A form that is open when the app locks keeps what was typed, and opens again at the same question.
+- **A new version never waits inside the browser.** The service worker takes over as soon as it has all files and goes on handing out the version in use, until a page asks for the new one. A worker that waits gets lost when Firefox is closed meanwhile, and the app would then not open without a connection (seen in half of the test runs).
 - **Nothing of the server's answers in the cache.** The service worker touches only the files of the app; `/api` and `/osp` pass it by.
 - Pages load when they are opened. A module that watches `engine` may therefore arrive after somebody has unlocked: such a watch is always `immediate`.
 - What a person should know, and what they can do about it, is a notice in `state/notices.ts`, the most pressing one first.

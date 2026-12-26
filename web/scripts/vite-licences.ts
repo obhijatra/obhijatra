@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
 import { packageOf, shippedNames } from './shipped.ts';
+import { buildsInto } from './vite-service-worker.ts';
 
 const LICENCE = /licen[sc]e|^copying|^notice/i;
 const RULE = '='.repeat(80);
@@ -57,10 +58,10 @@ export function licenceTexts(names: Iterable<string>, modules: string, notices: 
 }
 
 /** Writes them into the built website, before the list of files for the service worker is made. */
-export function licences(file: string, modules: string, notices: string): Plugin {
+export function licences(dist: string, file: string, modules: string, notices: string): Plugin {
     return {
         name: 'obhijatra-licences',
-        apply: 'build',
-        writeBundle: () => writeFileSync(file, licenceTexts(shippedNames(), modules, notices)),
+        apply: buildsInto(dist),
+        writeBundle: () => writeFileSync(join(dist, file), licenceTexts(shippedNames(), modules, notices)),
     };
 }

@@ -5,8 +5,11 @@
 // app opens and forms can be filled in without any connection. It never touches /api or /osp: records
 // and answers of the server are only for the encrypted store.
 //
-// One version is one cache. It is filled while the version before it goes on working, and a new
-// version takes over only when a page says so (state/update.ts).
+// One version is one cache. It is filled while the version before it goes on working, and pages get the
+// new one only after a page has said so (state/update.ts). The worker itself is always the newest: one
+// that waits for its turn is lost in Firefox when the browser is closed meanwhile, and the app would then
+// not open without a connection. So the worker takes over at once and goes on handing out the version in
+// use, whose name is kept in a cache of its own.
 
 export {};
 
@@ -15,7 +18,10 @@ declare const __SHELL__: { version: string; files: [address: string, mark: strin
 declare const self: ServiceWorkerGlobalScope;
 
 interface ServiceWorkerGlobalScope extends EventTarget {
-    readonly clients: { claim(): Promise<void> };
+    readonly clients: {
+        claim(): Promise<void>;
+        matchAll(which: { includeUncontrolled: boolean }): Promise<{ postMessage(said: string): void }[]>;
+    };
     readonly location: Location;
     readonly registration: { readonly active: unknown };
     skipWaiting(): Promise<void>;
@@ -36,7 +42,23 @@ const PAGE = '/collect/index.html';
 const isNamedByContent = (address: string) => address.startsWith('/assets/');
 /** How a file was packed for the way does not matter here. */
 const anyway = { ignoreVary: true };
-const known = new Set(files.map(([address]) => address));
+const CHOICE = 'obhijatra-in-use';
+const CHOSEN = '/collect/version-in-use';
+
+/** The version that pages get. Until one has been chosen, or when it is lost, it is this one. */
+async function choice(): Promise<string> {
+    const chosen = await (await (await caches.open(CHOICE)).match(CHOSEN))?.text();
+    return chosen && (await caches.has(PREFIX + chosen)) ? chosen : version;
+}
+let inUse: Promise<string> | undefined;
+
+async function use(chosen: string): Promise<void> {
+    await (await caches.open(CHOICE)).put(CHOSEN, new Response(chosen));
+    inUse = undefined;
+    const names = (await caches.keys()).filter((n) => n.startsWith(PREFIX));
+    const old = names.filter((n) => n !== NAME && n !== PREFIX + chosen);
+    await Promise.all(old.map((n) => caches.delete(n)));
+}
 
 /**
  * Fetches what is missing, a few files at a time. What an attempt has stored stays when it is cut
@@ -61,35 +83,46 @@ async function take(cache: Cache, address: string, mark: string): Promise<void> 
 }
 
 self.addEventListener('install', (e) => {
-    (e as Late).waitUntil(fill());
+    (e as Late).waitUntil(fill().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
     (e as Late).waitUntil(
         (async () => {
-            const names = (await caches.keys()).filter((n) => n.startsWith(PREFIX) && n !== NAME);
-            await Promise.all(names.map((n) => caches.delete(n)));
+            await use(await choice());
             // From the first visit on, so that the parts that open later are there without a connection.
             await self.clients.claim();
         })(),
     );
 });
 
+/** From now on pages get this version. Those that are open hear of it and are loaded again. */
+async function takeOver(): Promise<void> {
+    await use(version);
+    for (const page of await self.clients.matchAll({ includeUncontrolled: true }))
+        page.postMessage('new version');
+}
+
 self.addEventListener('message', (e) => {
     const { data, ports } = e as MessageEvent<string>;
-    if (data === 'take over') void self.skipWaiting();
-    if (data === 'which version') ports[0]?.postMessage(version);
+    if (data === 'take over') (e as Event as Late).waitUntil(takeOver());
+    if (data === 'which version')
+        (e as Event as Late).waitUntil(
+            choice().then((chosen) => ports[0]?.postMessage({ inUse: chosen, newest: version })),
+        );
 });
+
+async function answer(request: Request, address: string): Promise<Response> {
+    const cache = await caches.open(PREFIX + (await (inUse ??= choice())));
+    return (await cache.match(address, anyway)) ?? fetch(request);
+}
 
 self.addEventListener('fetch', (e) => {
     const { request } = e as Fetching;
     const url = new URL(request.url);
     if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+    if (/^\/(api|osp)\//.test(url.pathname)) return;
+    // The version in use can have files that this one does not know, so all others are looked for.
     const isPage = request.mode === 'navigate' && url.pathname.startsWith('/collect/');
-    const address = isPage ? PAGE : url.pathname;
-    // Everything the app does not consist of goes its own way: /api, /osp, other parts of the website.
-    if (!known.has(address)) return;
-    (e as Fetching).respondWith(
-        (async () => (await (await caches.open(NAME)).match(address, anyway)) ?? fetch(request))(),
-    );
+    (e as Fetching).respondWith(answer(request, isPage ? PAGE : url.pathname));
 });

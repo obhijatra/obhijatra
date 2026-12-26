@@ -14,15 +14,26 @@ export function useScrolls(
 ): Ref<boolean> {
     const scrolls = ref(false);
     let observer: ResizeObserver | undefined;
-    watch(body, (el) => {
+    let frame = 0;
+    const stop = () => {
         observer?.disconnect();
+        cancelAnimationFrame(frame);
+    };
+    watch(body, (el) => {
+        stop();
         if (!el) return;
-        observer = new ResizeObserver(() => {
+        const measure = () => {
             sized?.(el);
             scrolls.value = el.scrollHeight > el.clientHeight + 1;
+        };
+        // Not right away: what this changes gives the dialog another size, and a browser reports it as
+        // an error when that happens while it tells about sizes.
+        observer = new ResizeObserver(() => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(measure);
         });
         for (const part of [el, ...el.children]) observer.observe(part);
     });
-    onBeforeUnmount(() => observer?.disconnect());
+    onBeforeUnmount(stop);
     return scrolls;
 }
