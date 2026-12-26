@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // ErrNotFound means the row does not exist or the caller may not see it. The two are not told apart.
@@ -21,6 +22,27 @@ var ErrNotFound = errors.New("not found")
 
 // ErrConflict means the change clashes with what is stored (a taken name, a newer version).
 var ErrConflict = errors.New("conflict")
+
+// ErrText means text that no database here can hold: a zero character, or bytes that are not UTF-8.
+var ErrText = errors.New("text cannot be stored")
+
+// ErrIDLength means an ID with more than MaxIDLength characters.
+var ErrIDLength = errors.New("ID is too long")
+
+// MaxIDLength is the most characters an instance, entity, form or version ID may have. Devices and
+// form designers choose these, and PostgreSQL cannot index much longer ones.
+const MaxIDLength = 255
+
+// CheckIDs returns ErrIDLength if one of the IDs is too long. Every function that inserts an ID made
+// elsewhere calls it.
+func CheckIDs(ids ...string) error {
+	for _, s := range ids {
+		if utf8.RuneCountInString(s) > MaxIDLength {
+			return ErrIDLength
+		}
+	}
+	return nil
+}
 
 // DB is a database with one queue for writes and a pool for reads.
 type DB struct {
@@ -100,6 +122,9 @@ func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*
 
 // Exec runs a statement and returns how many rows it changed.
 func (t *Tx) Exec(query string, args ...any) (int64, error) {
+	if err := checkText(args); err != nil {
+		return 0, err
+	}
 	res, err := t.tx.ExecContext(t.ctx, t.kind.rebind(query), args...)
 	if err != nil {
 		return 0, wrap(err)
@@ -122,12 +147,18 @@ func (t *Tx) MustChange(query string, args ...any) error {
 
 // Row reads one row into dest, or returns ErrNotFound.
 func (t *Tx) Row(query string, args []any, dest ...any) error {
+	if err := checkText(args); err != nil {
+		return err
+	}
 	err := t.tx.QueryRowContext(t.ctx, t.kind.rebind(query), args...).Scan(dest...)
 	return wrap(err)
 }
 
 // Rows calls each for every row. Scan inside each with the function it is given.
 func (t *Tx) Rows(query string, args []any, each func(scan func(dest ...any) error) error) error {
+	if err := checkText(args); err != nil {
+		return err
+	}
 	rows, err := t.tx.QueryContext(t.ctx, t.kind.rebind(query), args...)
 	if err != nil {
 		return wrap(err)
@@ -139,6 +170,17 @@ func (t *Tx) Rows(query string, args []any, each func(scan func(dest ...any) err
 		}
 	}
 	return wrap(rows.Err())
+}
+
+// checkText refuses on both databases what PostgreSQL cannot store. SQLite would keep it, and the
+// data could then never be moved.
+func checkText(args []any) error {
+	for _, a := range args {
+		if s, ok := a.(string); ok && (strings.IndexByte(s, 0) >= 0 || !utf8.ValidString(s)) {
+			return ErrText
+		}
+	}
+	return nil
 }
 
 // Context returns the context the transaction runs under.

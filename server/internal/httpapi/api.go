@@ -318,12 +318,8 @@ func (a *API) ip(r *http.Request) string {
 	return host
 }
 
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return strings.ToValidUTF8(s[:n], "")
-}
+// truncate cuts s to n bytes and leaves out what is not UTF-8, which the database would refuse.
+func truncate(s string, n int) string { return strings.ToValidUTF8(s[:min(n, len(s))], "") }
 
 // Ctx is a shorthand used by handlers.
 func (r *Req) Ctx() context.Context { return r.Context() }

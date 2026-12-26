@@ -75,6 +75,10 @@ func problemFor(err error) Problem {
 		return Problem{Status: 403, Code: "not_allowed"}
 	case errors.Is(err, store.ErrConflict):
 		return Problem{Status: 409, Code: "conflict"}
+	case errors.Is(err, store.ErrText):
+		return Problem{Status: 422, Code: "text_invalid"}
+	case errors.Is(err, store.ErrIDLength):
+		return Problem{Status: 422, Code: "id_too_long"}
 	case errors.Is(err, blob.ErrTooLarge), errors.As(err, &tooBig):
 		return Problem{Status: 413, Code: "too_large"}
 	}

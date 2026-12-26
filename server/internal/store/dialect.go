@@ -55,14 +55,33 @@ func (k Kind) rebind(q string) string {
 	return b.String()
 }
 
-// JSONText returns an SQL expression for the text of a value inside a JSON column, and the argument
-// it needs. Each path element is an object key. The result is NULL when the value is missing.
+// JSONText returns an SQL expression for the text of a single value inside a JSON column, and the
+// argument it needs. Each path element is an object key. The result is NULL when the value is missing.
+// A whole number reads the same on both databases. The rest that is not text does not, so do not
+// compare true, false, lists or objects this way: records have no true or false, and lists have
+// JSONListHas.
 //
 // Keys come from form definitions, so they are always passed as arguments, never put into the SQL.
 func (k Kind) JSONText(column string, path ...string) (string, any) {
 	if k == Postgres {
 		return "(" + column + " #>> CAST(? AS text[]))", pgTextArray(path)
 	}
+	return "CAST(json_extract(" + column + ", ?) AS TEXT)", sqlitePath(path)
+}
+
+// JSONListHas returns an SQL condition that is true when the list at path holds the text value, and
+// the arguments it needs. A single text counts as a list of one. It is never NULL.
+func (k Kind) JSONListHas(column string, path []string, value string) (string, []any) {
+	if k == Postgres {
+		return "COALESCE((" + column + " #> CAST(? AS text[])) @> to_jsonb(CAST(? AS text)), FALSE)", []any{pgTextArray(path), value}
+	}
+	// json_each also goes through the values of an object, whose keys are text. The inner SELECT keeps
+	// a column called "value" or "type" from being taken for one of json_each's own.
+	return "EXISTS (SELECT 1 FROM (SELECT " + column + " AS doc) d, json_each(d.doc, ?) item WHERE item.value = ? AND item.type = 'text' AND typeof(item.key) <> 'text')",
+		[]any{sqlitePath(path), value}
+}
+
+func sqlitePath(path []string) string {
 	var b strings.Builder
 	b.WriteString("$")
 	for _, p := range path {
@@ -70,7 +89,7 @@ func (k Kind) JSONText(column string, path ...string) (string, any) {
 		b.WriteString(strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(p))
 		b.WriteString(`"`)
 	}
-	return "json_extract(" + column + ", ?)", b.String()
+	return b.String()
 }
 
 func pgTextArray(path []string) string {
@@ -89,12 +108,14 @@ func (k Kind) JSONParam() string {
 	return "?"
 }
 
-// Numeric returns an SQL expression that is the number in a text expression, or NULL if it is not one.
+// Numeric returns an SQL expression that is the number in a text expression, or NULL if the text is
+// not one, such as a date or a phone number. It needs the arguments of expr once.
 func (k Kind) Numeric(expr string) string {
-	if k == Postgres {
-		return "(CASE WHEN " + expr + ` ~ '^-?[0-9]+(\.[0-9]+)?$' THEN CAST(` + expr + " AS numeric) END)"
+	test, number := `v ~ '^-?[0-9]+(\.[0-9]+)?$'`, "numeric"
+	if k == SQLite {
+		test, number = "(v GLOB '[0-9]*' OR v GLOB '-[0-9]*') AND substr(v, 2) NOT GLOB '*[^0-9.]*' AND v GLOB '*[0-9]' AND v NOT GLOB '*.*.*'", "REAL"
 	}
-	return "(CASE WHEN " + expr + " GLOB '[-0-9]*' AND " + expr + " NOT GLOB '*[^-0-9.]*' THEN CAST(" + expr + " AS REAL) END)"
+	return "(SELECT CASE WHEN " + test + " THEN CAST(v AS " + number + ") END FROM (SELECT " + expr + " AS v) q)"
 }
 
 func wrap(err error) error {
@@ -105,6 +126,8 @@ func wrap(err error) error {
 		return ErrNotFound
 	case isUnique(err):
 		return fmt.Errorf("%w: %w", ErrConflict, err)
+	case isText(err):
+		return fmt.Errorf("%w: %w", ErrText, err)
 	default:
 		return err
 	}
@@ -116,6 +139,12 @@ func isUnique(err error) bool {
 		return pg.Code == "23505"
 	}
 	return errors.Is(err, sqlite3.CONSTRAINT_UNIQUE) || errors.Is(err, sqlite3.CONSTRAINT_PRIMARYKEY)
+}
+
+// isText finds PostgreSQL's two refusals of text it cannot store: in plain text and inside JSON.
+func isText(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && (pg.Code == "22021" || pg.Code == "22P05")
 }
 
 func retryable(err error) bool {
