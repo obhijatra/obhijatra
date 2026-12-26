@@ -18,7 +18,15 @@ android {
 
     defaultConfig {
         minSdk = 29
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    // The form tests that every app of ours must pass, on Android's own patterns, dates and XML reader. The variable
+    // names a folder with newer ones than this branch has.
+    sourceSets.getByName("androidTest").assets.directories.add(
+        providers.environmentVariable("OBHIJATRA_CONFORMANCE")
+            .getOrElse(rootDir.resolveSibling("conformance").path)
+    )
 
     buildFeatures {
         compose = true
@@ -64,6 +72,10 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     // Real forms in the tests of the screens, without any phone.
     testImplementation(project(":engine:javarosa"))
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(testFixtures(project(":engine:javarosa")))
 }
 
 // Robolectric's copy of Android comes through Gradle, so that dependency verification checks it; the tests

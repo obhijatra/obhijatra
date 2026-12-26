@@ -59,15 +59,26 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Install Go (checked by SHA-256)
         run: tools/ci/install_toolchain.sh go
+      - name: Take the server's side from its own pull request until it is on main
+        # Its sync service and the form tests that both apps share come with pull request 51.
+        run: |
+          side="$GITHUB_WORKSPACE"
+          if [ ! -d conformance ]; then
+            side="$RUNNER_TEMP/server-side"
+            git fetch --quiet --depth 1 origin refs/pull/51/head
+            git worktree add --quiet "$side" FETCH_HEAD
+          fi
+          echo "SERVER_SIDE=$side" >> "$GITHUB_ENV"
+          echo "OBHIJATRA_CONFORMANCE=$side/conformance" >> "$GITHUB_ENV"
       - name: Build the server
-        working-directory: server
-        run: go build -trimpath -o "$RUNNER_TEMP/obhijatra" ./cmd/obhijatra
+        run: cd "$SERVER_SIDE/server" && go build -trimpath -o "$RUNNER_TEMP/obhijatra" ./cmd/obhijatra
       - name: Build the test apps
         working-directory: android
         run: >-
           ./gradlew -Pobhijatra.emulator=true
           :sync:android:assembleDebugAndroidTest
           :capture:assembleDebugAndroidTest
+          :feature:formentry:assembleDebugAndroidTest
           :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Let the emulator use the processor's help (KVM)
         run: |
@@ -79,12 +90,15 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
         run: android/tools/emulator.sh "$IMAGE"
-      - name: Database, keys and codes
+      - name: Database, keys, codes and forms
         working-directory: android
         run: >-
-          ./gradlew -Pobhijatra.emulator=true
+          ./gradlew -Pobhijatra.emulator=true --continue
           :sync:android:connectedDebugAndroidTest
           :capture:connectedDebugAndroidTest
+          :feature:formentry:connectedDebugAndroidTest
+      - name: How long the store took
+        run: '"$ANDROID_HOME/platform-tools/adb" logcat -d -s StoreOnAPhoneTest:I | tee -a "$GITHUB_STEP_SUMMARY"'
       - name: The app, against the real server
         env:
           OBHIJATRA_BIN: ${{ runner.temp }}/obhijatra
