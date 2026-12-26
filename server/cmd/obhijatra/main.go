@@ -141,7 +141,7 @@ func serve(ctx context.Context, args []string) error {
 	var extra *http.Server
 	switch {
 	case *domain != "":
-		m := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(*domain), Cache: autocert.DirCache(filepath.Join(c.Data, "certificates"))}
+		m := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(*domain), Cache: s.Certificates()}
 		srv.Addr, srv.TLSConfig = ":443", m.TLSConfig()
 		extra = &http.Server{Addr: ":80", Handler: m.HTTPHandler(nil), ReadHeaderTimeout: 10 * time.Second}
 		go func() { errs <- extra.ListenAndServe() }()
