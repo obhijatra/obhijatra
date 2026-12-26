@@ -103,7 +103,7 @@ class StoreOnAPhoneTest {
         vault.files.add(record, "photo.jpg", "image/jpeg", photo.inputStream(), photo.size.toLong())
         timed("finishing a record with a photo") { engine.finalise(record) }
         engine.sendNow()
-        assertEquals(State.SENT, vault.records.list().single().state)
+        assertEquals(record, vault.records.list(State.SENT).single().id)
         val received = server.packages.records.values.single()
         assertArrayEquals(photo, received.files.single().bytes)
 
@@ -126,7 +126,7 @@ class StoreOnAPhoneTest {
         val vault = device.engine(person.id).vault
         assertFalse(vault.unlocked.value)
         vault.unlock(GOOD_PIN)
-        assertEquals(record, vault.records.list().single().id)
+        assertEquals(record, vault.records.list(State.DRAFT).single().id)
     }
 
     @Test
@@ -147,7 +147,7 @@ class StoreOnAPhoneTest {
         val engine = join()
         val vault = engine.vault
         timed("beginning $MANY records") { repeat(MANY) { engine.draft("Test Household $it") } }
-        assertEquals(MANY, timed("reading $MANY records") { vault.records.list() }.size)
+        assertEquals(MANY, timed("reading $MANY records") { vault.records.list(State.DRAFT) }.size)
         vault.lock()
         vault.unlock(GOOD_PIN)
         assertEquals(MANY, timed("reading them again after a lock") { vault.records.list(State.DRAFT) }.size)

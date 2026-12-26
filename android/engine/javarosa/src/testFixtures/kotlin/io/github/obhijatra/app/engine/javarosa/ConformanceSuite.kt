@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
+import io.github.obhijatra.app.engine.api.FormException
+import io.github.obhijatra.app.engine.api.FormFiles
+import io.github.obhijatra.app.engine.api.FormSource
 import java.io.File
 import java.io.StringReader
+import java.util.TimeZone
 
 /** An object of a case file. Asking for a key that is written wrongly there must not go by unseen, so all are known. */
 internal class Json(private val members: Map<String, Any?>, known: Set<String>) {
@@ -32,10 +36,10 @@ internal class Json(private val members: Map<String, Any?>, known: Set<String>) 
 }
 
 /** The shared form tests of this repository: conformance/README.md describes the format. */
-internal class ConformanceSuite(private val folder: File) {
+class ConformanceSuite(private val folder: File) {
     val hasCases: Boolean = File(folder, "cases").isDirectory
 
-    class Case(val title: String, val file: Json, val case: Json?)
+    class Case internal constructor(val title: String, internal val file: Json, internal val case: Json?)
 
     /** Those that hold on Android, and a refusal for each form that must not open. */
     fun cases(): List<Case> = File(folder, "cases").listFiles { f -> f.name.endsWith(".json") }
@@ -50,19 +54,57 @@ internal class ConformanceSuite(private val folder: File) {
                 casesIn(json).filter { holdsHere(it.any("only")) }.map { Case("$name: ${it.text("name")}", json, it) }
         }
 
+    /** Throws an AssertionError if the engine does not do what the case says. */
+    suspend fun check(case: Case) {
+        // The cases give times of day, and all of them mean the same place.
+        val zone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Dhaka"))
+        try {
+            if (case.case == null) mustRefuse(case.file) else run(case.file, case.case)
+        } finally {
+            TimeZone.setDefault(zone)
+        }
+    }
+
+    private suspend fun run(file: Json, case: Json) {
+        val start = case.map("start")
+        val source = FormSource(form(file), files(file), start["lastSaved"] as String?)
+        @Suppress("UNCHECKED_CAST")
+        ConformanceRun(JavaRosaFormEngine().load(source), start).run(case.any("steps") as List<Map<String, Any?>>)
+    }
+
+    private suspend fun mustRefuse(file: Json) {
+        val expected = file.map("refused")
+        val refusal = try {
+            JavaRosaFormEngine().load(FormSource(form(file), files(file)))
+            null
+        } catch (e: FormException) {
+            e
+        }
+        if (refusal == null) throw AssertionError("the form was opened")
+        if (refusal.code.key != expected["code"]) throw AssertionError("$refusal, not ${expected["code"]}")
+        val mentions = expected["mentions"] as String? ?: return
+        if (mentions !in refusal.details.values.joinToString("\n")) {
+            throw AssertionError("$refusal does not mention $mentions")
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun casesIn(json: Json): List<Json> =
         (json.any("cases") as List<Map<String, Any?>>).map { Json(it, CASE_KEYS) }
 
     private fun holdsHere(only: Any?): Boolean = only == null || (only as List<*>).contains("android")
 
-    fun form(json: Json): ByteArray = File(folder, "forms/${json.text("form")}").readBytes()
+    private fun form(json: Json): ByteArray = File(folder, "forms/${json.text("form")}").readBytes()
 
     /** The one with the most in it. */
     fun largestForm(): ByteArray = File(folder, "forms").walk().filter { it.extension == "xml" }.maxBy(File::length)
         .readBytes()
 
-    fun files(json: Json): Map<String, File> = json.map("files").mapValues { (_, name) -> File(folder, "lists/$name") }
+    private fun files(json: Json): FormFiles {
+        val files = json.map("files").mapValues { (_, name) -> File(folder, "lists/$name") }
+        return FormFiles { name -> files[name]?.inputStream() }
+    }
 
     companion object {
         private val FILE_KEYS = setOf("form", "files", "refused", "cases")
