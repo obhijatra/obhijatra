@@ -35,12 +35,12 @@ Every other request carries `Obhijatra-Request: <JWS>` of kind `request`, signed
 - `u` is the path with its query exactly as sent, compared byte for byte.
 - `b` is the SHA-256 of the body bytes and is required whenever there is a body.
 - The server finds the device by `kid` and refuses unknown devices. A device that was told to `lock` is not refused: it still has records to send.
-- `j` is new for every request, also when one is tried again: 22 to 64 characters from `A-Z a-z 0-9 - _`. It may be used once within the life of the nonce; a second use is answered with `nonce_expired`.
+- `j` is new for every request, also when one is tried again: 22 to 64 characters from `A-Z a-z 0-9 - _`. It may be used once within the life of the nonce; a second use is answered with `nonce_expired`. (Some browsers send a request again by themselves when the connection breaks, so an honest device can get this answer too.)
 - `t` is the device clock. It is recorded, never used to refuse; field devices have wrong clocks. If it is more than 2 days from the server's time the response carries `Obhijatra-Clock-Skew: <milliseconds>` (the device's clock minus the server's) and the app tells the person.
 
 Failures are `401` with a problem document whose `code` is `nonce_expired` (retry once with the new nonce in the response), `bad_signature`, `unknown_device`, `device_revoked` or `account_disabled`. An unsigned `401` never makes a device delete anything.
 
-**A revoked device, or a device of a disabled account, may still hand in finished work.** `POST /packages`, `PATCH …/blobs/…` and `POST /checkin` go on working for it; its records are stored as `quarantined` with the reason `device_revoked` or `account_disabled`, for a person to decide. Everything else is answered with the `401` codes above, with one exception: while a `wipe` for the device is open, `GET /pull` answers with a page that holds only that command. When revoking a device, the administrator can choose that its records are refused too (a stolen phone). A `wipe` for it then says `"records":"drop"`, and only the pull of an open `wipe` and the check-in that reports it, also a second time, are answered. A device that is answered with `device_revoked` or `account_disabled` still asks `GET /pull` for commands at every sync. The app keeps the old keys of a revoked device as long as records are waiting, also after the person has connected the device again under a new ID.
+**A revoked device, or a device of a disabled account, may still hand in finished work.** `POST /packages`, `PATCH …/blobs/…` and `POST /checkin` go on working for it; its records are stored as `quarantined` with the reason `device_revoked` or `account_disabled`, for a person to decide. Everything else is answered with the `401` codes above, with one exception: while a `wipe` for the device is open, `GET /pull` answers with a page that holds only that command; `reset` and `more` are false, and the cursor is the one the device sent. When revoking a device, the administrator can choose that its records are refused too (a stolen phone). A `wipe` for it then says `"records":"drop"`, and only the pull of an open `wipe` and the check-in that reports it, also a second time, are answered. A device that is answered with `device_revoked` or `account_disabled` still asks `GET /pull` for commands at every sync. The app keeps the old keys of a revoked device as long as records are waiting, also after the person has connected the device again under a new ID.
 
 **A device the server does not know**, for example because the server was restored from a backup older than the device, must be connected again with a new code. If the new enrolment is for the same site, the app then makes a new manifest for every record that is still waiting, in the old order, around the same sealed content and the same sealed files: new package ID, new `iat`, the device and account of the new enrolment, the next `seq` and `prev` of the new chain, signed with the new record key. At a `resend` it does the same for records it had already sent. Nothing is sealed again, so this needs no PIN and works for end-to-end encrypted records too.
 
@@ -52,7 +52,7 @@ The restored server may not know a form either. A record refused with `unknown_f
 
 Nothing else allows a new manifest. The outbox of a revoked device is handed in under its old ID, as above.
 
-`429` `too_fast` and `503` `busy` carry `Retry-After` and say nothing about the request itself.
+`429` `too_fast` and `503` `busy` carry `Retry-After` and say nothing about the request itself. Neither does `408` `too_slow`: the body stopped arriving. The device tries all three again later.
 
 ## 3. Enrolment
 
@@ -132,9 +132,16 @@ When the answer is lost, the device sends the same code with the same two keys a
 | `form` | see below |
 | `list` | `{project, name, title, properties:[…]}`; `properties` are the names of the columns, as texts, in their order |
 | `entity` | `{list, uuid, label, version, owner, data:{…}}`: a row of a shared list, see "Shared lists" below |
-| `submission` | `{instance, newest, form, state, note, revision, may_edit, lists}`: review results for this account's own records. `instance` is the instance ID of the record's first revision, `newest` that of the revision that counts now, and `revision` its number, from 1. If the device does not hold `newest` itself, the record was changed at the office; the app says so before the person edits it. `lists` is `waiting` while a change to a shared list in this record has not been dealt with, otherwise `done`: carried out, dropped by a person, or there was none. The device finds its record by any instance ID it has sent for it. The server sends an item for every record of this account from its receipt on, also a quarantined one, and in every complete state |
+| `submission` | `{instance, form, state, note, revision, may_edit, lists}`: review results for this account's own records, see below |
 | `message` | `{title, body, from, at}`; a complete state holds those of the last 90 days |
 | `command` | `{type, …}`: an order to this device, see section 6 |
+
+The server sends a `submission` item for every record of this account from its receipt on, also a quarantined one, and in every complete state. So the person's other devices know a new record too. Deleting a form does not take the state of its records away. The device finds its record by any instance ID it has sent for it.
+
+- `instance` is the revision that counts if this person sent it, and otherwise the newest one that they sent for the record. `revision` counts the record's revisions on the server, from 1.
+- `note` says what to correct while `state` is `has_issues`.
+- `may_edit` is false when somebody else has changed the record since: the device does not have what it would be editing. A device that has made a correction which the server put aside (`quarantined`) can be asked to correct the earlier record again: `may_edit` then counts, not that a correction exists.
+- `lists` is `waiting` while a change to a shared list in this record has not been dealt with, otherwise `done`: carried out, dropped by a person, or there was none.
 
 `form`:
 
@@ -149,6 +156,8 @@ When the answer is lost, the device sends the same code with the same two keys a
   "settings":{"auto_send":true,"keep_sent_days":30,"allow_edit_sent":false}
 }
 ```
+
+`titles` holds the title under the names of the languages as the form writes them; in a form without translations the name is `""`. A device shows `name` when it finds no title that fits.
 
 An attachment with `list` has no file: the device builds it from the rows it holds, see "Shared lists".
 
@@ -192,7 +201,7 @@ To change the server's signing key, the server first sends a descriptor signed b
 
 The `id` of an `entity` item names the row in this protocol only. `uuid` is the row's ID in forms and records (the entity ID of the ODK specification). `version` grows by one with each change on the server. `owner` is the account that made the row, or empty.
 
-**The file for a form.** For an attachment with `list`, the device builds a table with the columns `name` (= `uuid`), `label`, `__version`, `__trunkVersion`, `__branchId`, and then the list's `properties` in their order. A property a row does not have is empty. Rows are ordered by label, then `uuid`, both compared by code point.
+**The file for a form.** For an attachment with `list`, the device builds a table with the columns `name` (= `uuid`), `label`, `__version`, `__trunkVersion`, `__branchId`, and then the list's `properties` in their order. A property a row does not have is empty. Rows are ordered by label, then `uuid`, both compared by code point. The row of the server has its version in both `__version` and `__trunkVersion`; each change of this device's own adds one to `__version` alone. A row made on this device begins with `__version` 1 and has an empty `__trunkVersion`. `__branchId` is never empty: the form needs it for the first change already.
 
 **Changes made offline.** A form that makes or changes rows carries them in the record's XML, as the ODK entities specification says: `baseVersion` is the `__version` the device showed when the form was filled in, `trunkVersion` the server's version that this was made from (not a newer one that is stored but not shown yet), and `branchId` a UUID for this device's own run of changes on that version. A form that makes or changes rows cannot be `e2ee`, because the server could not read the changes; it is refused when it is published.
 
@@ -241,6 +250,8 @@ JWS kind `package`, signed with the device record key:
 
 A manifest contains nothing a relay should not see: no answers, names or file names. `form` and `version` are the `id` and the `version_id` of the form item; `instance` is the record's `instanceID`; `iat` is the device's clock. `replaces` is present only for an edit of an earlier record. `files` may be empty but not absent, and names no file twice; `content` is not in it.
 
+The server notes `iat` as the time the record was completed. When the device's clock is far off at the time of sending (section 2), it takes the same difference off. A time that still cannot be right counts as unknown.
+
 `seq` starts at 1 and grows by 1; with `prev` it forms a chain per device. A missing number, one used twice and one that does not follow the one before are counted and shown to the administrator, and never block. Packages may arrive in any order.
 
 `mode` is `sealed`, or `e2ee` for content only the organisation's key opens. For `e2ee` the server knows an attachment only by the hash of its sealed file; its name and type are in the sealed content.
@@ -277,6 +288,8 @@ JWS kind `receipt`:
 {"v":1,"site":"…","device":"…","package":"…","manifest":"<hash of the manifest>","status":"accepted","reason":"","instance":"uuid:…","at":1798262400000}
 ```
 
+About something that is no signed message, `package` and `manifest` are empty.
+
 The device acts on a receipt only when it is signed by a trusted key of the pinned site, `v` is 1, `site` is that site, `device` is the ID under which it sent the package (for the outbox of an earlier enrolment, the old ID), `package` is the package it asked about, and `manifest` is the hash of the manifest it sent. Anything else is ignored, and the package stays in the outbox. `device` names the device whose signed request is answered, so a refusal given to one device means nothing to another.
 
 | Status | Meaning | Device then |
@@ -297,9 +310,14 @@ Reasons with `quarantined`:
 | `device_revoked`, `account_disabled` | See section 2 |
 | `form_deleted` | The form was deleted after this record was begun |
 | `original_missing` | An edit of a record this server does not have (yet). It is joined to it when the original arrives |
+| `record_deleted` | An edit of a record that lies in the bin of this server |
 | `edit_not_allowed` | An edit of a record this account may not, or no longer, edit |
 | `file_missing` | An edit names a file of an earlier revision that the server does not have |
 | `same_instance` | Another record with this `instance` is here. It came from another account, or both are end-to-end encrypted and the server cannot compare them |
+
+If more than one is true, the receipt names one, in this order: about the record itself (`bad_record`, `unexpected_encryption`, `not_encrypted`), about the sender (`device_revoked`, `account_disabled`, `form_deleted`, `access_lost`), and then the rest.
+
+Two other statuses can have a reason too, which the app may show and need not: `accepted` with `conflict` (rule 4: somebody else changed the record first, and a person settles it), and `duplicate` with `deleted` (this record was deleted here for good, and is not stored again).
 
 Reasons with `rejected`:
 
@@ -329,15 +347,15 @@ More reasons can be added; an app shows one it does not know as "Needs attention
 
 ## 6. Check-in
 
-`POST /osp/v1/checkin` after a sync: `{"app":"0.1.0","os":"…","unsent":3,"oldest_unsent":1798000000000,"drafts":2,"free_bytes":…,"commands":[{"id":"…","result":"done"}]}`. Answer `204`. Every field may be left out. Shown to administrators, so an office can see who still holds unsent records.
+`POST /osp/v1/checkin` after a sync: `{"app":"0.1.0","os":"…","unsent":3,"oldest_unsent":1798000000000,"drafts":2,"free_bytes":…,"commands":[{"id":"…","result":"done"}]}`. Answer `204`. Every field may be left out; the server then keeps what it was told before. Shown to administrators, so an office can see who still holds unsent records.
 
 ### Commands
 
-A command is on every page of a pull, on top of `limit`, until the device has reported on it. The device carries it out once, by its ID, and reports the `result` in `commands` at a check-in: `done`, `failed`, or another short word (`a-z 0-9 _`, at most 40 characters). Reporting twice does no harm.
+A command is on every page of a pull, on top of `limit`, until the device has reported on it. The device carries it out once, by its ID, and reports the `result` in `commands` at a check-in: `done`, `failed`, or another short word (`a-z 0-9 _`, at most 40 characters; anything else counts as `failed`). Reporting twice does no harm.
 
 | Type | The device |
 |---|---|
-| `lock` | Locks the app at once. The PIN opens it again |
+| `lock` | Locks the app at once. The PIN opens it again. An app that is locked already reports `done` |
 | `wipe` | `{"type":"wipe","records":"send"}` or `{"type":"wipe","records":"drop"}`. At once deletes what belongs to this device ID: the data key, forms, lists, drafts and records already sent. With `send` it keeps the outbox and what is needed to hand it in: the request key, the server's address and the trusted signing key. With `drop` it deletes the outbox too, and keeps the request key only until its report was answered with `204`. Then it reports `done`, and the server revokes the device. What is left are finished records, sealed so that the device itself cannot read them. It goes on sending them as a revoked device (section 2), and deletes each one when it has a trusted receipt for it, also a `rejected` one, except with the reason `unknown_form` ("Keeps it" in section 5 does not count after a wipe). A `401` deletes nothing here either. While records are left it asks for commands at every sync, so a later `wipe` with `drop` still reaches it. When the outbox is empty, the keys go too |
 | `resend` | Sends every record it still holds that was finished after `since` (milliseconds, 0 for all) once more: the very same package where it still has it and it was made under the present device ID, otherwise a new one (section 2). What the server already has comes back with its old receipt or as `duplicate`. An end-to-end encrypted record is never sealed again, since that gives other bytes: it is sent as the same package, or after a new enrolment with a new manifest around the same sealed files (section 2) |
 
@@ -358,12 +376,12 @@ An app shows a value it does not know as unknown. It never crashes and never del
 
 An error looks like this: `{"status":409,"code":"wrong_offset","title":"…","have":262144}`.
 
-| Route | Answers other than success, apart from `401`, `429` and `503` |
+| Route | Answers other than success, apart from `401`, `408`, `429` and `503` |
 |---|---|
 | `GET /hello`, `GET /site` | none |
 | `POST /enrol` | `400` `json_invalid`; `400` `cannot_open` (not sealed to this server; the device gets the descriptor again); `409` `key_in_use`; `410` `code_invalid` |
 | `GET /pull` | `400` `limit_invalid` |
-| `GET /blobs/…` | `404` `not_found`; `416` with `Content-Range: bytes */<size>` |
+| `GET /blobs/…` | `404` `not_found`; `416` `range_invalid` with `Content-Range: bytes */<size>` |
 | `POST /packages` | `400` `json_invalid`; `413` `too_large` for the whole request. Everything about one package is in its own entry of the answer |
 | `PATCH …/blobs/…` | `400` `offset_invalid`, `too_long`; `404` `not_found`; `409` `wrong_offset`; `413` `too_large` |
 | `POST /checkin` | `400` `json_invalid`; `413` `too_large` |
