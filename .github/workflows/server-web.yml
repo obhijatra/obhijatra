@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 name: Server and website
 
-# Builds and tests the Go server (on SQLite and PostgreSQL) and the website it carries.
+# Builds and tests the Go server (on SQLite and PostgreSQL, partly on Windows too) and the website it carries.
 # Third-party actions are pinned by full commit ID; Go and Node.js are checked by SHA-256.
 # No step receives a secret.
 
@@ -68,6 +68,22 @@ jobs:
             echo "built $target"
           done
 
+  windows:
+    name: Files, keys and SQLite on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests of the packages that touch files, on SQLite
+        working-directory: server
+        env:
+          # The runner's own Go fetches exactly this version and checks it against Go's public
+          # checksum database (sum.golang.org).
+          GOTOOLCHAIN: go${{ env.GO_VERSION }}
+        run: go test -timeout 15m ./internal/blob ./internal/crypto ./internal/site ./internal/store
+
   web:
     name: Website (types, tests, build, licences)
     runs-on: ubuntu-24.04
@@ -92,6 +108,9 @@ jobs:
       - name: Build
         working-directory: web
         run: npm run build
+      - name: Size of each page against its budget
+        working-directory: web
+        run: node scripts/size.ts "$GITHUB_STEP_SUMMARY"
       - name: Python for the checking scripts (PyYAML, checked by hash)
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"

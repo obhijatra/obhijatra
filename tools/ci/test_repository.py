@@ -21,8 +21,8 @@ class RepositoryTests(unittest.TestCase):
         lines = [line for line in protected.splitlines()[1:] if line.strip() and not line.startswith("#")]
         rules = [line.split()[0] for line in lines]
         for path in ("web/.npmrc", "web/package.json", "web/package-lock.json", "web/size-budgets.json",
-                     "web/scripts/size.ts", "tracker/check.py", "tracker/test_check.py", "licensing/policy.yaml", "licensing/exceptions.yaml",
-                     "licensing/reviewed-libraries.yaml", "THIRD-PARTY-NOTICES.txt", "PROVENANCE.csv", "server/go.mod",
+                     "web/scripts/size.ts", "tracker/check.py", "tracker/test_check.py", "licensing/policy.yaml",
+                     "licensing/exceptions.yaml", "licensing/reviewed-libraries.yaml", "THIRD-PARTY-NOTICES.txt", "PROVENANCE.csv", "server/go.mod",
                      "tools/ci/check_workflows.py", ".github/workflows/server-web.yml"):
             self.assertTrue((ROOT / path).is_file(), path)
             covered = any(f"/{path}" == rule or rule.endswith("/") and f"/{path}".startswith(rule)
