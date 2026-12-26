@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/id"
@@ -151,25 +152,30 @@ func (a *API) accountRoutes() {
 			return a.People.Login(r.Ctx(), in.Email, in.Password, in.Code, r.Origin, start)
 		})
 	})
-	route(a, "POST /api/v1/logout", SignedIn(), func(r *Req, _ None) (None, error) {
+	route(a, "POST /api/v1/logout", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (None, error) {
 		http.SetCookie(r.W, &http.Cookie{Name: a.cookieName(r.Request), Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure(r.Request), SameSite: http.SameSiteStrictMode})
-		return None{}, a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error { return t.EndSession(r.Session.Hash) })
+		return None{}, a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
+			if err := t.EndSession(r.Session.Hash); err != nil {
+				return err
+			}
+			return a.logSelf(t, r, "session.logout", nil)
+		})
 	})
-	route(a, "GET /api/v1/me", SignedIn(), func(r *Req, _ None) (Me, error) { return a.me(r), nil })
-	route(a, "PATCH /api/v1/me", SignedIn(), func(r *Req, in MeIn) (Me, error) {
+	route(a, "GET /api/v1/me", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (Me, error) { return a.me(r), nil })
+	route(a, "PATCH /api/v1/me", SignedIn().BeforeSecondStep(), func(r *Req, in MeIn) (Me, error) {
 		r.Account.Name, r.Account.Language = in.Name, a.language(in.Language)
 		if err := a.People.Update(r.Ctx(), r.Who, r.Account, r.Origin); err != nil {
 			return Me{}, err
 		}
 		return a.me(r), nil
 	})
-	route(a, "POST /api/v1/me/password", SignedIn(), func(r *Req, in PasswordIn) (None, error) {
+	route(a, "POST /api/v1/me/password", SignedIn().BeforeSecondStep(), func(r *Req, in PasswordIn) (None, error) {
 		if !a.limit.allow("password|"+r.Account.ID, 5, 1.0/30) {
 			return None{}, Problem{Status: 429, Code: "too_fast"}
 		}
 		return None{}, a.People.ChangePassword(r.Ctx(), r.Account, in.Current, in.Password, r.Session.Hash, r.Origin)
 	})
-	route(a, "POST /api/v1/me/confirm", SignedIn(), func(r *Req, in ConfirmIn) (None, error) {
+	route(a, "POST /api/v1/me/confirm", SignedIn().BeforeSecondStep(), func(r *Req, in ConfirmIn) (None, error) {
 		if !a.limit.allow("password|"+r.Account.ID, 5, 1.0/30) {
 			return None{}, Problem{Status: 429, Code: "too_fast"}
 		}
@@ -179,23 +185,23 @@ func (a *API) accountRoutes() {
 		}
 		return None{}, err
 	})
-	route(a, "POST /api/v1/me/second-step", SignedIn().Confirmed(), func(r *Req, _ None) (SecondStepStart, error) {
+	route(a, "POST /api/v1/me/second-step", SignedIn().BeforeSecondStep().Confirmed(), func(r *Req, _ None) (SecondStepStart, error) {
 		secret, err := a.People.StartSecondStep(r.Ctx(), r.Account.ID, r.Origin)
 		text := crypto.TOTPText(secret)
 		label := escape(a.Site.Settings().Name + ":" + r.Account.Email)
 		return SecondStepStart{text, "otpauth://totp/" + label + "?secret=" + text + "&issuer=" + escape(a.Site.Settings().Name)}, err
 	})
-	route(a, "POST /api/v1/me/second-step/confirm", SignedIn(), func(r *Req, in CodeIn) (RecoveryCodes, error) {
+	route(a, "POST /api/v1/me/second-step/confirm", SignedIn().BeforeSecondStep(), func(r *Req, in CodeIn) (RecoveryCodes, error) {
 		if !a.limit.allow("password|"+r.Account.ID, 5, 1.0/30) {
 			return RecoveryCodes{}, Problem{Status: 429, Code: "too_fast"}
 		}
 		codes, err := a.People.ConfirmSecondStep(r.Ctx(), r.Account.ID, in.Code, r.Origin)
 		return RecoveryCodes{codes}, err
 	})
-	route(a, "DELETE /api/v1/me/second-step", SignedIn().Confirmed(), func(r *Req, _ None) (None, error) {
+	route(a, "DELETE /api/v1/me/second-step", SignedIn().BeforeSecondStep().Confirmed(), func(r *Req, _ None) (None, error) {
 		return None{}, a.People.StopSecondStep(r.Ctx(), r.Who, r.Account.ID, r.Origin)
 	})
-	route(a, "GET /api/v1/me/sessions", SignedIn(), func(r *Req, _ None) (out []SessionOut, err error) {
+	route(a, "GET /api/v1/me/sessions", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (out []SessionOut, err error) {
 		out = []SessionOut{}
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			ss, err := t.Sessions(r.Account.ID)
@@ -206,10 +212,13 @@ func (a *API) accountRoutes() {
 		})
 		return out, err
 	})
-	route(a, "DELETE /api/v1/me/sessions/{session}", SignedIn(), func(r *Req, _ None) (None, error) {
+	route(a, "DELETE /api/v1/me/sessions/{session}", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (None, error) {
 		return None{}, a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
 			if r.Path("session") == "others" {
-				return t.EndSessions(r.Account.ID, r.Session.Hash)
+				if err := t.EndSessions(r.Account.ID, r.Session.Hash); err != nil {
+					return err
+				}
+				return a.logSelf(t, r, "session.ended", map[string]any{"which": "others"})
 			}
 			ss, err := t.Sessions(r.Account.ID)
 			if err != nil {
@@ -217,7 +226,10 @@ func (a *API) accountRoutes() {
 			}
 			for _, s := range ss {
 				if s.Hash[:16] == r.Path("session") {
-					return t.EndSession(s.Hash)
+					if err := t.EndSession(s.Hash); err != nil {
+						return err
+					}
+					return a.logSelf(t, r, "session.ended", map[string]any{"which": "one"})
 				}
 			}
 			return store.ErrNotFound
@@ -238,6 +250,11 @@ func (a *API) accountRoutes() {
 			return a.People.Accept(r.Ctx(), in.Token, in.Password, r.Origin, start)
 		})
 	})
+}
+
+// logSelf records something a person did to their own account.
+func (a *API) logSelf(t *store.Tx, r *Req, action string, details map[string]any) error {
+	return audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: action, ObjectKind: "account", ObjectID: r.Account.ID, IP: r.Origin.IP, Details: details})
 }
 
 // signIn runs prove, which opens the session in the transaction in which it finds out who this is,
@@ -269,7 +286,7 @@ func (a *API) me(r *Req) Me {
 }
 
 // mustAddSecondStep is true for a person whom the settings ask to use an authenticator app and who
-// does not yet. Until they do, they can only use the routes about their own account.
+// does not yet. Until they do, they can only use the routes marked BeforeSecondStep.
 func (a *API) mustAddSecondStep(r *Req) bool {
 	if r.Account.TOTPConfirmed > 0 {
 		return false
@@ -278,7 +295,7 @@ func (a *API) mustAddSecondStep(r *Req) bool {
 	case "everyone":
 		return true
 	case "managers":
-		return len(authz.Caps(r.Who, "")) > 0
+		return authz.HoldsSensitive(r.Who)
 	}
 	return false
 }

@@ -87,6 +87,7 @@ type Access struct {
 	cap     authz.Cap
 	project func(t *store.Tx, r *http.Request) (string, error)
 	confirm bool
+	early   bool
 }
 
 // Public lets anyone in. The handler must do its own checks.
@@ -105,6 +106,10 @@ func Project(c authz.Cap, find func(t *store.Tx, r *http.Request) (string, error
 
 // Confirmed also needs the person to have entered their password in the last 10 minutes.
 func (a Access) Confirmed() Access { a.confirm = true; return a }
+
+// BeforeSecondStep also lets in people who must add a second step and have not yet. Only for what they
+// need to do that and to look after their own account.
+func (a Access) BeforeSecondStep() Access { a.early = true; return a }
 
 // InPath finds the project in the {project} part of the address.
 func InPath(_ *store.Tx, r *http.Request) (string, error) { return r.PathValue("project"), nil }
@@ -214,14 +219,16 @@ func (a *API) check(r *Req, access Access) error {
 	if err := a.identify(r); err != nil {
 		return err
 	}
-	if access.confirm && r.Who.Kind == "account" && a.Site.Clock.Ms()-r.Session.ConfirmedAt > confirmWindow.Milliseconds() {
-		return Problem{Status: http.StatusForbidden, Code: "confirm_password"}
+	if !access.early && r.Who.Kind == "account" && a.mustAddSecondStep(r) {
+		return Problem{Status: http.StatusForbidden, Code: "second_step_required"}
+	}
+	if access.confirm {
+		if err := a.confirmed(r); err != nil {
+			return err
+		}
 	}
 	if access.cap == "" {
 		return nil
-	}
-	if r.Who.Kind == "account" && a.mustAddSecondStep(r) {
-		return Problem{Status: http.StatusForbidden, Code: "second_step_required"}
 	}
 	if access.project != nil {
 		err := a.Site.DB.Read(r.Context(), func(t *store.Tx) (err error) {
@@ -244,6 +251,14 @@ func (a *API) check(r *Req, access Access) error {
 		return err
 	}
 	r.Scope = s
+	return nil
+}
+
+// confirmed asks for the password when it was last entered too long ago.
+func (a *API) confirmed(r *Req) error {
+	if r.Who.Kind == "account" && a.Site.Clock.Ms()-r.Session.ConfirmedAt > confirmWindow.Milliseconds() {
+		return Problem{Status: http.StatusForbidden, Code: "confirm_password"}
+	}
 	return nil
 }
 

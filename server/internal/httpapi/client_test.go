@@ -37,9 +37,10 @@ type world struct {
 func newWorld(t *testing.T, s *site.Site, c *testkit.Clock) *world {
 	t.Helper()
 	a := New(s)
-	srv := httptest.NewServer(a.Handler(nil))
-	t.Cleanup(srv.Close)
-	return &world{t, s, a, c, srv}
+	w := &world{t: t, s: s, api: a, clk: c}
+	w.srv = httptest.NewServer(w.audited(a.Handler(nil)))
+	t.Cleanup(w.srv.Close)
+	return w
 }
 
 func (w *world) browser() *browser {

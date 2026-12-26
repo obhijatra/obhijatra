@@ -262,6 +262,11 @@ func Until(p Principal, c Cap) int64 {
 	return last
 }
 
+// HoldsSensitive reports whether p has any sensitive capability, in any project or on the site.
+func HoldsSensitive(p Principal) bool {
+	return slices.ContainsFunc(p.Grants, func(g Grant) bool { return slices.ContainsFunc(g.Caps, Sensitive) })
+}
+
 // OnlyCollects reports whether these capabilities allow no more than filling in and sending forms.
 func OnlyCollects(caps []Cap) bool {
 	for _, c := range caps {

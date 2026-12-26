@@ -5,7 +5,10 @@ package httpapi
 
 import (
 	"encoding/json"
+	"reflect"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
@@ -42,6 +45,42 @@ type AuditCheck struct {
 	Problem string `json:"problem"`
 }
 
+// settingsChange says for the audit log which settings differ, and from what to what for those that
+// protect the server and its devices. The values of others are left out: they may be anything.
+func settingsChange(old, new site.Settings) map[string]any {
+	before, after := flatten(old), flatten(new)
+	changed, from, to := []string{}, map[string]any{}, map[string]any{}
+	for k, v := range after {
+		if reflect.DeepEqual(before[k], v) {
+			continue
+		}
+		changed = append(changed, k)
+		if k == "second_step" || strings.HasPrefix(k, "session_") || strings.HasPrefix(k, "policy.") {
+			from[k], to[k] = before[k], v
+		}
+	}
+	slices.Sort(changed)
+	return map[string]any{"changed": changed, "from": from, "to": to}
+}
+
+// flatten returns the settings by their JSON names, with those of the policy as "policy.<name>".
+func flatten(s site.Settings) map[string]any {
+	b, err := json.Marshal(s)
+	if err != nil {
+		panic(err)
+	}
+	out := map[string]any{}
+	if err := json.Unmarshal(b, &out); err != nil {
+		panic(err)
+	}
+	policy, _ := out["policy"].(map[string]any)
+	delete(out, "policy")
+	for k, v := range policy {
+		out["policy."+k] = v
+	}
+	return out
+}
+
 func (a *API) siteRoutes() {
 	route(a, "GET /api/v1/settings", Site(authz.SiteManage), func(_ *Req, _ None) (site.Settings, error) {
 		return a.Site.Settings(), nil
@@ -51,10 +90,11 @@ func (a *API) siteRoutes() {
 			return in, Invalid(f, why)
 		}
 		err := a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
+			details := settingsChange(a.Site.Settings(), in)
 			if err := a.Site.SaveSettings(t, in); err != nil {
 				return err
 			}
-			return audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "site.settings", ObjectKind: "site", ObjectID: a.Site.ID, IP: r.Origin.IP})
+			return audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "site.settings", ObjectKind: "site", ObjectID: a.Site.ID, IP: r.Origin.IP, Details: details})
 		})
 		if err == nil {
 			a.Site.Applied(in)
