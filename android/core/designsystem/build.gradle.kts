@@ -24,6 +24,18 @@ android {
         compose = true
     }
 
+    // The tokens are used where they are made: nobody can change a copy of them here.
+    val tokens = rootProject.file("../design-tokens/build")
+    sourceSets.getByName("main") {
+        kotlin.directories.add(tokens.resolve("compose").path)
+        res.directories.add(tokens.resolve("android").path)
+    }
+
+    // Checks and screenshots of whole screens, for the tests of every module that draws some.
+    testFixtures {
+        enable = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -46,6 +58,13 @@ dependencies {
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.foundation)
     api(libs.androidx.compose.material3)
+
+    testFixturesApi(platform(libs.androidx.compose.bom))
+    testFixturesApi(libs.androidx.compose.ui.test.junit4)
+    testFixturesApi(libs.androidx.test.ext.junit)
+    testFixturesImplementation(libs.androidx.activity.compose)
+    testFixturesImplementation(libs.robolectric)
+    testFixturesImplementation(libs.roborazzi.core)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

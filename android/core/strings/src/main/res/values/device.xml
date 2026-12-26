@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by core/strings/tools/generate.py from strings/device.en.json. Do not edit. -->
+<resources>
+    <string name="device_locked" formatted="false">The app is locked. Enter your PIN to go on.</string>
+    <string name="device_wrong_pin" formatted="false">This PIN is not right. Check it and enter it again.</string>
+    <string name="device_pin_wait" formatted="false">There were several wrong tries. Wait a little, then enter your PIN again.</string>
+    <string name="device_pin_locked" formatted="false">There were too many wrong PINs, so what is on this device can no longer be opened. Finished records are still sent. Ask your supervisor for a new code to go on working.</string>
+    <string name="device_pin_too_short" formatted="false">This PIN is too short. Use at least 6 digits, or more if your organisation asks for it.</string>
+    <string name="device_pin_too_simple" formatted="false">This PIN is easy to guess. Choose one that is not a row like 123456 and not the same digit repeated.</string>
+    <string name="device_offline_too_long" formatted="false">This device has been without a connection for too long, so it stays closed. Connect it to the internet, then enter your PIN.</string>
+    <string name="device_storage_full" formatted="false">There is no room left on this device. Delete photos or apps you do not need, then try again. Your answers are still here.</string>
+    <string name="device_storage_unavailable" formatted="false">The app cannot save anything on this device now. Restart the device, then open the app again. If that does not help, tell your supervisor.</string>
+    <string name="device_app_too_old" formatted="false">What is stored on this device was saved by a newer version of the app. Install the newest version again.</string>
+    <string name="device_damaged" formatted="false">Something that was saved on this device cannot be read any more. Tell your supervisor, and do not remove the app.</string>
+    <string name="device_not_found" formatted="false">This is not on the device any more. Go back and open the list again.</string>
+    <string name="device_open_elsewhere" formatted="false">This record is open already. Close it there first.</string>
+    <string name="device_no_connection" formatted="false">The server cannot be reached now. Nothing is lost: records are sent as soon as there is a connection.</string>
+    <string name="device_server_error" formatted="false">The server had a problem. The app tries again by itself.</string>
+    <string name="device_busy" formatted="false">The server is busy. The app tries again by itself in a while.</string>
+    <string name="device_refused" formatted="false">The server did not accept this. If it keeps happening, tell your administrator.</string>
+    <string name="device_bad_link" formatted="false">This is not a link for this app. Scan the code your administrator gave you, or type the address and the code.</string>
+    <string name="device_bad_code" formatted="false">This code is not complete. It has 10 letters and digits.</string>
+    <string name="device_code_invalid" formatted="false">This code has been used already or is too old. Ask for a new one.</string>
+    <string name="device_too_many_attempts" formatted="false">There were too many wrong codes. Wait a minute, then try again.</string>
+    <string name="device_not_supported" formatted="false">There is no Obhijatra server at this address, or it is too old for this app. Check the address.</string>
+    <string name="device_wrong_site" formatted="false">This is not the server that gave you the code. Do not go on, and tell your administrator.</string>
+    <string name="device_not_compared" formatted="false">Compare the letters on this screen with those your administrator sees, then confirm.</string>
+    <string name="device_key_in_use" formatted="false">This device is known to the server already. Try again with a new code.</string>
+    <string name="device_cannot_open" formatted="false">The server could not read what this device sent. Try again; if it keeps happening, ask for a new code.</string>
+    <string name="device_bad_signature" formatted="false">The server could not check that this came from your device. Look at the date and time of the device, then try again.</string>
+    <string name="device_unknown_device" formatted="false">The server does not know this device any more. Ask for a new code; your records stay here until then.</string>
+    <string name="device_device_revoked" formatted="false">This device has been disconnected. Finished records are still sent, and the office looks at them. Ask for a new code to go on.</string>
+    <string name="device_account_disabled" formatted="false">Your account is switched off. Finished records are still sent, and the office looks at them. Talk to your supervisor.</string>
+    <string name="device_nonce_expired" formatted="false">The request was held up on the way. If the app does not go on by itself, try again.</string>
+    <string name="device_bad_page" formatted="false">The answer did not come from your server, so the app did not use it. Try another connection. If it keeps happening, tell your administrator.</string>
+    <string name="device_bad_receipt" formatted="false">The server did not prove that it has the record, so the record stays on this device and is sent again.</string>
+    <string name="device_file_damaged" formatted="false">A file of this form arrived damaged. The app fetches it again by itself.</string>
+    <string name="device_form_not_ready" formatted="false">This form has not been downloaded in full yet. Connect to the internet and wait until it is ready.</string>
+    <string name="device_form_closed" formatted="false">This form takes no new records now. You can still finish and send the ones you began.</string>
+    <string name="device_keys_not_accepted" formatted="false">Only the holders of the keys can read the records of this form. Compare the keys with your key holder first, then go on.</string>
+    <string name="device_update_needed" formatted="false">Your organisation asks for a newer version of the app. Install it, then go on. What you began can still be finished and sent.</string>
+    <string name="device_edit_not_allowed" formatted="false">This record cannot be changed any more. Ask your supervisor if it needs a correction.</string>
+    <string name="device_record_too_large" formatted="false">This record is too large to send. Make long answers shorter, or split the record in two.</string>
+    <string name="device_file_too_large" formatted="false">This file is larger than your organisation allows. Take a shorter video or a smaller photo.</string>
+    <string name="device_too_many_files" formatted="false">This record has too many files. Delete some of them.</string>
+    <string name="device_bad_file_name" formatted="false">This file name cannot be used. Rename the file, then add it again.</string>
+    <string name="device_file_missing" formatted="false">A file that belongs to this record is not here. Take the photo or recording again.</string>
+    <string name="device_not_a_draft" formatted="false">This record is finished already. Open it from the list of finished records.</string>
+    <string name="device_unsent_records" formatted="false">There are records on this device that have not been sent. Send them first; otherwise they would be lost.</string>
+    <string name="device_unexpected" formatted="false">Something went wrong in the app. Close it and open it again; what was saved is still there.</string>
+    <string name="device_reason_access_lost" formatted="false">You could no longer fill in this form when the record arrived. The office decides about it.</string>
+    <string name="device_reason_bad_record" formatted="false">The answers do not fit the form. They are kept, and the office looks at them.</string>
+    <string name="device_reason_unexpected_encryption" formatted="false">The record was sealed in another way than the form asks for. The office looks at it.</string>
+    <string name="device_reason_not_encrypted" formatted="false">Only the holders of the key should be able to read this record, but the server could. Tell your administrator.</string>
+    <string name="device_reason_device_revoked" formatted="false">The record was sent after this device had been disconnected. The office decides about it.</string>
+    <string name="device_reason_account_disabled" formatted="false">The record was sent after your account had been switched off. The office decides about it.</string>
+    <string name="device_reason_form_deleted" formatted="false">The form was deleted while you were working. The record is kept, and the office looks at it.</string>
+    <string name="device_reason_record_deleted" formatted="false">The record that you corrected had been deleted at the office. The office decides about the correction.</string>
+    <string name="device_reason_original_missing" formatted="false">The server does not have the record that this one corrects yet. It is put right when that one arrives.</string>
+    <string name="device_reason_edit_not_allowed" formatted="false">This record could not be changed any more when the correction arrived. The office decides about it.</string>
+    <string name="device_reason_file_missing" formatted="false">A photo or recording of the earlier record is not on the server. The office looks at it.</string>
+    <string name="device_reason_same_instance" formatted="false">The server has another record with the same ID. The office looks at both.</string>
+    <string name="device_reason_conflict" formatted="false">Someone else changed this record at the same time. The office chooses what counts.</string>
+    <string name="device_reason_deleted" formatted="false">The server had this record already, and it was deleted at the office.</string>
+    <string name="device_reason_bad_signature" formatted="false">The server could not check that this record came from your device. Send it again; if that does not help, tell your administrator.</string>
+    <string name="device_reason_bad_manifest" formatted="false">The server could not use what the app sent with this record. Send it again; if that does not help, tell your administrator.</string>
+    <string name="device_reason_too_large" formatted="false">This record, or one of its files, is larger than the server takes. Tell your administrator.</string>
+    <string name="device_reason_unknown_form" formatted="false">The server does not know this form now. The record stays on this device and is sent by itself when the form is back. Tell your administrator.</string>
+    <string name="device_reason_not_allowed" formatted="false">You may not fill in this form. Tell your supervisor, then send the record again.</string>
+    <string name="device_reason_cannot_open" formatted="false">The server could not open this record. Send it again; if that does not help, tell your administrator.</string>
+    <string name="device_reason_bad_content" formatted="false">The record did not arrive as it was written. Send it again; if that does not help, tell your administrator.</string>
+    <string name="device_reason_hash_conflict" formatted="false">The server has a different record with the same ID. Tell your administrator.</string>
+    <string name="device_reason_unknown" formatted="false">This record needs attention. Tell your supervisor.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by core/strings/tools/generate.py from strings/android.bn.json. Do not edit. -->
+<resources>
+    <string name="android_language_english" formatted="false">English</string>
+    <string name="android_language_bangla" formatted="false">বাংলা</string>
+    <string name="android_pin_digits" formatted="false">{of}টির মধ্যে {n}টি অঙ্ক লেখা হয়েছে</string>
+</resources>

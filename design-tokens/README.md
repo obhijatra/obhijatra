@@ -63,5 +63,5 @@ The Kotlin package is `io.github.obhijatra.app.core.designsystem.tokens`, ready 
 
 - **Elevation shadows** (`e2`, `e3`): web only, and the draft allows one shadow per token while the mock-ups use two layers. Added with the admin website.
 - **"Follow the phone" CSS blocks** (`prefers-color-scheme`, `prefers-contrast`), the CSS `color-scheme` property, the `--kds-text-scale` multiplier and `max(48px, 3rem)` for touch targets: admin-website CSS rules, not tokens.
-- **Wiring into the Android build**: comes with the `:core:designsystem` module. Until then the Kotlin here is not compiled (UNVERIFIED that it compiles), and the required ktlint check, which covers `android/` only, does not see it; the design-token workflow runs the same ktlint on it instead.
+- **Wiring into the Android build**: `android/core/designsystem` compiles the Kotlin in `build/compose/` where it lies, so there is no second copy. The required ktlint check covers `android/` only; the design-token workflow runs the same ktlint on it.
 - Tonal palettes (ADR-16's `ref` tier): only needed if a colour role ever needs a hand-set tone.

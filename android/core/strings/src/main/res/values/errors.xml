@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by core/strings/tools/generate.py from strings/errors.en.json. Do not edit. -->
+<resources>
+    <string name="errors_no_connection" formatted="false">The server cannot be reached. Check your internet or Wi-Fi, then try again.</string>
+    <string name="errors_internal" formatted="false">Something went wrong on the server. Try again in a minute. If it keeps happening, tell your administrator.</string>
+    <string name="errors_unknown" formatted="false">Something went wrong. Try again. If it keeps happening, tell your administrator.</string>
+    <string name="errors_too_fast" formatted="false">That was too many tries in a short time. Wait half a minute, then try again.</string>
+    <string name="errors_too_large" formatted="false">This is larger than the server accepts. Send a smaller file, or ask your administrator to raise the limit.</string>
+    <string name="errors_json_needed" formatted="false">The app sent something the server does not understand. Look for a newer version of the app, then try again.</string>
+    <string name="errors_json_invalid" formatted="false">The app sent something the server does not understand. Look for a newer version of the app, then try again.</string>
+    <string name="errors_cross_site" formatted="false">The request came from another website, so it was refused. Open this server\'s own address and do it there.</string>
+    <string name="errors_sign_in" formatted="false">You are signed out. Sign in to go on.</string>
+    <string name="errors_not_allowed" formatted="false">Your role does not allow this. Ask your administrator if you need it.</string>
+    <string name="errors_not_found" formatted="false">This does not exist any more, or you may not see it. Go back and load the list again.</string>
+    <string name="errors_conflict" formatted="false">Someone else changed this in the meantime. Go back and open it again to see the change, then make yours.</string>
+    <string name="errors_project_archived" formatted="false">This project is archived, so its forms cannot be changed. Restore the project first.</string>
+    <string name="errors_list_new" formatted="false">The project has no list with this name yet. Publishing the form makes it.</string>
+    <string name="errors_lists_unfit" formatted="false">The form writes to lists in a way that does not work. Correct what is named below in the spreadsheet, then upload it again.</string>
+    <string name="errors_list_name_invalid" formatted="false">This cannot be the name of a list. Start with a letter, and use only letters, digits, hyphens and underscores.</string>
+    <string name="errors_list_name_taken" formatted="false">The project has a list whose name differs only in capital letters. Write the name exactly like that one, or choose another.</string>
+    <string name="errors_property_name_invalid" formatted="false">A column of the list has a name that cannot be used. Start with a letter, and use only letters, digits, dots, hyphens and underscores.</string>
+    <string name="errors_property_name_reserved" formatted="false">Every list has the columns “name” and “label” of its own. Give this column another name.</string>
+    <string name="errors_property_name_case" formatted="false">The list has a column whose name differs only in capital letters. Write the name exactly like that one, or choose another.</string>
+    <string name="errors_too_many_properties" formatted="false">A list can have at most 100 columns of its own. Use fewer.</string>
+    <string name="errors_invalid" formatted="false">Some answers need to be corrected. See the messages beside them.</string>
+    <string name="errors_confirm_password" formatted="false">This is a sensitive step. Enter your password once more to go on.</string>
+    <string name="errors_second_step_required" formatted="false">Your organisation asks for a second step when signing in. Set up an authenticator app first.</string>
+    <string name="errors_login_failed" formatted="false">The e-mail address or the password is not right. Check both and try again.</string>
+    <string name="errors_login_locked" formatted="false">There were too many wrong tries, so signing in is paused. Wait 15 minutes, or ask your administrator for a new password link.</string>
+    <string name="errors_second_step_needed" formatted="false">Enter the 6-digit code from your authenticator app, or a recovery code.</string>
+    <string name="errors_second_step_wrong" formatted="false">This code is not right or is too old. Enter the code your app shows now.</string>
+    <string name="errors_code_invalid" formatted="false">This link or code has been used already or is too old. Ask for a new one.</string>
+    <string name="errors_cannot_open" formatted="false">This was not made for this server. Go back and try again.</string>
+    <string name="errors_range_invalid" formatted="false">This part of the file does not exist. Try again.</string>
+    <string name="errors_already_set_up" formatted="false">This server is already set up. Sign in instead.</string>
+    <string name="errors_last_owner" formatted="false">This is the last owner of the server. Make someone else an owner first.</string>
+    <string name="errors_own_grant" formatted="false">You cannot change your own role. Ask another administrator to do it.</string>
+    <string name="errors_role_in_use" formatted="false">People still have this role. Give them another role first, then delete it.</string>
+    <string name="errors_role_invalid" formatted="false">Choose a role from the list.</string>
+    <string name="errors_field_invalid" formatted="false">This answer cannot be used. Check it and try again.</string>
+    <string name="errors_required" formatted="false">This is needed. Fill it in.</string>
+    <string name="errors_choice" formatted="false">Choose one from the list.</string>
+    <string name="errors_range" formatted="false">This number is outside what is allowed. Enter a number within the limits.</string>
+    <string name="errors_length" formatted="false">This text is too long. Shorten it.</string>
+    <string name="errors_name_invalid" formatted="false">Enter a name of 1 to 120 characters.</string>
+    <string name="errors_email_invalid" formatted="false">This is not a complete e-mail address. It should look like name@example.org.</string>
+    <string name="errors_email_taken" formatted="false">Someone here already uses this e-mail address. Enter another, or find that person in the list.</string>
+    <string name="errors_password_short" formatted="false">The password is too short. Use at least 10 characters; a few words together work well.</string>
+    <string name="errors_password_common" formatted="false">This password is easy to guess. Choose one that others would not think of.</string>
+    <string name="errors_password_wrong" formatted="false">This is not your current password. Check it and try again.</string>
+    <string name="errors_row_changed" formatted="false">This row was changed by someone else in the meantime. Open it again to see the change, then make yours.</string>
+    <string name="errors_row_deleted" formatted="false">This row has been deleted. Restore it first if you want to change it.</string>
+    <string name="errors_row_exists" formatted="false">The list already has a row with this ID. Use another ID, or change that row.</string>
+    <string name="errors_list_in_use" formatted="false">A form still uses this list. Take the list out of the form and publish it, then delete the list.</string>
+    <string name="errors_property_in_use" formatted="false">A form still uses this column. Take it out of the form and publish it, then remove the column.</string>
+    <string name="errors_property_decides_access" formatted="false">This column decides who sees which rows. Change that in the settings of the list first.</string>
+    <string name="errors_outside_rows" formatted="false">Your role covers only some of the rows, and this one would not be among them.</string>
+    <string name="errors_column_unknown" formatted="false">The list has no column with this name. Choose a column that exists, or add it to the list first.</string>
+    <string name="errors_form_id_taken" formatted="false">Another form in this project already uses this form ID. Change the ID in the spreadsheet\'s settings sheet, or upload the file to that form.</string>
+    <string name="errors_form_id_changed" formatted="false">The form ID in this file is not the ID of this form. Put the old ID back in the settings sheet, or make a new form with this file.</string>
+    <string name="errors_draft_changed" formatted="false">Someone else saved this draft in the meantime. Load the page again to see their work before you save yours.</string>
+    <string name="errors_no_draft" formatted="false">This form has no draft. Upload a file or make a change first.</string>
+    <string name="errors_warnings_unconfirmed" formatted="false">Read the warnings about this version, then confirm that you want to publish it all the same.</string>
+    <string name="errors_dangers_unconfirmed" formatted="false">Some changes can make earlier answers unusable. Read them, then confirm that you want to publish.</string>
+    <string name="errors_not_published" formatted="false">This form has not been published yet. Publish it first.</string>
+    <string name="errors_encryption_fixed" formatted="false">The way this form is encrypted cannot be changed any more, because records have been collected with it. Make a new form instead.</string>
+    <string name="errors_odk_encryption" formatted="false">This form uses the older ODK encryption. The server cannot read such records; only the holder of the key can.</string>
+    <string name="errors_list_missing" formatted="false">The project has no list with this name yet. Make the list before people fill in the form.</string>
+    <string name="errors_files_missing" formatted="false">The form needs files that are not there yet. Add the files named below.</string>
+    <string name="errors_file_is_list" formatted="false">The form takes this file from a shared list, so there is nothing to download here. Open the list instead.</string>
+    <string name="errors_form_needed" formatted="false">The app did not send the record in a form the server can read. Look for a newer version of the app, then try again.</string>
+    <string name="errors_form_invalid" formatted="false">Part of what was sent did not arrive in one piece. Try again.</string>
+    <string name="errors_file_name" formatted="false">This file name cannot be used. Rename the file: letters, digits, dots, hyphens and no slashes.</string>
+    <string name="errors_number" formatted="false">This is not a whole number. Enter digits only.</string>
+    <string name="errors_too_many" formatted="false">These are more than can be handled at once. Choose fewer.</string>
+    <string name="errors_too_many_exports" formatted="false">You already have several exports running. Wait until one has finished.</string>
+    <string name="errors_text_invalid" formatted="false">The text holds a character that cannot be stored. Type it again instead of pasting it.</string>
+    <string name="errors_id_too_long" formatted="false">The ID is too long. Use a shorter one.</string>
+    <string name="errors_cursor_invalid" formatted="false">The next part of the list could not be found. Go back and open the list again.</string>
+    <string name="errors_limit_invalid" formatted="false">The app asked for more at once than the server allows. Go back and open the list again.</string>
+    <string name="errors_too_slow" formatted="false">The connection was too slow, so the server stopped waiting. Try again with a better connection.</string>
+    <string name="errors_interrupted" formatted="false">The connection broke before everything had arrived. Try again.</string>
+    <string name="errors_left" formatted="false">The request was stopped before the answer came. Try again.</string>
+    <string name="errors_busy" formatted="false">The server is very busy. Wait a few seconds, then try again.</string>
+    <string name="errors_account_disabled" formatted="false">This person\'s account is switched off. Switch it on first.</string>
+    <string name="errors_after_yours" formatted="false">Your own role ends before this day. Choose an earlier day.</string>
+    <string name="errors_address" formatted="false">Enter the whole address, starting with https:// and without anything after the name, for example https://survey.example.org.</string>
+    <string name="errors_device_revoked" formatted="false">This device has been disconnected. Connect it again with a new code.</string>
+    <string name="errors_unknown_device" formatted="false">The server does not know this device. Connect it again with a new code.</string>
+    <string name="errors_bad_signature" formatted="false">The server could not check that this came from your device. Look at the date and time of the device, then try again.</string>
+    <string name="errors_nonce_expired" formatted="false">The request took too long on the way. Try again.</string>
+    <string name="errors_too_many_attempts" formatted="false">There were too many wrong codes. Wait a minute, then try again.</string>
+    <string name="errors_key_in_use" formatted="false">This device is already connected. Remove the connection in the app first, then use a new code.</string>
+    <string name="errors_too_many_open" formatted="false">Many records are still on their way from this device. They have to arrive before new ones can start.</string>
+    <string name="errors_wrong_offset" formatted="false">Part of a file was missing. The app sends it again by itself.</string>
+    <string name="errors_offset_invalid" formatted="false">Part of a file arrived in the wrong place. The app sends it again by itself.</string>
+    <string name="errors_too_long" formatted="false">More arrived than was announced for this file. The app sends it again by itself.</string>
+</resources>

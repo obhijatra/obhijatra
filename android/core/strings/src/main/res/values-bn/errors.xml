@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by core/strings/tools/generate.py from strings/errors.bn.json. Do not edit. -->
+<resources>
+    <string name="errors_no_connection" formatted="false">সার্ভারের সঙ্গে সংযোগ পাওয়া যাচ্ছে না। ইন্টারনেট বা ওয়াই-ফাই দেখে আবার চেষ্টা করুন।</string>
+    <string name="errors_internal" formatted="false">সার্ভারে একটি সমস্যা হয়েছে। এক মিনিট পরে আবার চেষ্টা করুন। বারবার হলে আপনার অ্যাডমিনকে জানান।</string>
+    <string name="errors_unknown" formatted="false">একটি সমস্যা হয়েছে। আবার চেষ্টা করুন। বারবার হলে আপনার অ্যাডমিনকে জানান।</string>
+    <string name="errors_too_fast" formatted="false">অল্প সময়ে অনেকবার চেষ্টা করা হয়েছে। আধা মিনিট পরে আবার চেষ্টা করুন।</string>
+    <string name="errors_too_large" formatted="false">সার্ভার এত বড় ফাইল নেয় না। ছোট ফাইল পাঠান, অথবা অ্যাডমিনকে সীমা বাড়াতে বলুন।</string>
+    <string name="errors_json_needed" formatted="false">অ্যাপ যা পাঠিয়েছে সার্ভার তা বুঝতে পারেনি। অ্যাপের নতুন সংস্করণ আছে কি না দেখুন, তারপর আবার চেষ্টা করুন।</string>
+    <string name="errors_json_invalid" formatted="false">অ্যাপ যা পাঠিয়েছে সার্ভার তা বুঝতে পারেনি। অ্যাপের নতুন সংস্করণ আছে কি না দেখুন, তারপর আবার চেষ্টা করুন।</string>
+    <string name="errors_cross_site" formatted="false">অনুরোধটি অন্য ওয়েবসাইট থেকে এসেছে, তাই নেওয়া হয়নি। এই সার্ভারের নিজের ঠিকানা খুলে কাজটি করুন।</string>
+    <string name="errors_sign_in" formatted="false">আপনি সাইন আউট হয়ে গেছেন। চালিয়ে যেতে আবার সাইন ইন করুন।</string>
+    <string name="errors_not_allowed" formatted="false">আপনার ভূমিকায় এই কাজের অনুমতি নেই। দরকার হলে অ্যাডমিনকে বলুন।</string>
+    <string name="errors_not_found" formatted="false">এটি আর নেই, অথবা এটি দেখার অনুমতি আপনার নেই। ফিরে গিয়ে তালিকাটি আবার লোড করুন।</string>
+    <string name="errors_conflict" formatted="false">এর মধ্যে অন্য কেউ এটি বদলেছেন। ফিরে গিয়ে আবার খুলে বদলটি দেখুন, তারপর আপনারটি করুন।</string>
+    <string name="errors_project_archived" formatted="false">প্রকল্পটি আর্কাইভ করা আছে, তাই এর ফর্ম বদলানো যায় না। আগে প্রকল্পটি ফিরিয়ে আনুন।</string>
+    <string name="errors_list_new" formatted="false">এই নামের তালিকা প্রকল্পে এখনও নেই। ফর্মটি প্রকাশ করলে তালিকাটি তৈরি হবে।</string>
+    <string name="errors_lists_unfit" formatted="false">ফর্মটি যেভাবে তালিকায় লেখে তা কাজ করবে না। নিচে নাম দেওয়া বিষয়গুলো স্প্রেডশিটে ঠিক করুন, তারপর আবার আপলোড করুন।</string>
+    <string name="errors_list_name_invalid" formatted="false">এটি তালিকার নাম হতে পারে না। অক্ষর দিয়ে শুরু করুন; শুধু অক্ষর, সংখ্যা, হাইফেন ও আন্ডারস্কোর চলবে।</string>
+    <string name="errors_list_name_taken" formatted="false">প্রকল্পে এই নামেরই একটি তালিকা আছে, শুধু বড় ও ছোট হাতের অক্ষর আলাদা। নামটি হুবহু সেটির মতো লিখুন, অথবা অন্য নাম দিন।</string>
+    <string name="errors_property_name_invalid" formatted="false">তালিকার একটি কলামের নাম ব্যবহার করা যায় না। অক্ষর দিয়ে শুরু করুন; শুধু অক্ষর, সংখ্যা, ডট, হাইফেন ও আন্ডারস্কোর চলবে।</string>
+    <string name="errors_property_name_reserved" formatted="false">“name” ও “label” কলাম প্রতিটি তালিকায় আগে থেকেই থাকে। এই কলামের অন্য নাম দিন।</string>
+    <string name="errors_property_name_case" formatted="false">তালিকায় এই নামেরই একটি কলাম আছে, শুধু বড় ও ছোট হাতের অক্ষর আলাদা। নামটি হুবহু সেটির মতো লিখুন, অথবা অন্য নাম দিন।</string>
+    <string name="errors_too_many_properties" formatted="false">একটি তালিকায় নিজস্ব কলাম সর্বোচ্চ ১০০টি হতে পারে। কম রাখুন।</string>
+    <string name="errors_invalid" formatted="false">কিছু তথ্য ঠিক করতে হবে। পাশের বার্তাগুলো দেখুন।</string>
+    <string name="errors_confirm_password" formatted="false">এটি একটি গুরুত্বপূর্ণ কাজ। চালিয়ে যেতে আপনার পাসওয়ার্ড আরেকবার দিন।</string>
+    <string name="errors_second_step_required" formatted="false">আপনার প্রতিষ্ঠানে সাইন ইন করতে দ্বিতীয় ধাপ লাগে। আগে একটি অথেনটিকেটর অ্যাপ যুক্ত করুন।</string>
+    <string name="errors_login_failed" formatted="false">ই-মেইল ঠিকানা বা পাসওয়ার্ড ঠিক নয়। দুটিই দেখে আবার চেষ্টা করুন।</string>
+    <string name="errors_login_locked" formatted="false">অনেকবার ভুল হওয়ায় সাইন ইন কিছুক্ষণ বন্ধ আছে। ১৫ মিনিট অপেক্ষা করুন, অথবা অ্যাডমিনের কাছে পাসওয়ার্ড বদলানোর নতুন লিংক চান।</string>
+    <string name="errors_second_step_needed" formatted="false">অথেনটিকেটর অ্যাপের ৬ অঙ্কের কোড অথবা একটি রিকভারি কোড দিন।</string>
+    <string name="errors_second_step_wrong" formatted="false">কোডটি ঠিক নয় বা পুরোনো হয়ে গেছে। অ্যাপে এখন যে কোড দেখাচ্ছে সেটি দিন।</string>
+    <string name="errors_code_invalid" formatted="false">এই লিংক বা কোড আগেই ব্যবহার হয়েছে, অথবা এর মেয়াদ শেষ। নতুন একটি চেয়ে নিন।</string>
+    <string name="errors_cannot_open" formatted="false">এটি এই সার্ভারের জন্য তৈরি নয়। ফিরে গিয়ে আবার চেষ্টা করুন।</string>
+    <string name="errors_range_invalid" formatted="false">ফাইলের এই অংশটি নেই। আবার চেষ্টা করুন।</string>
+    <string name="errors_already_set_up" formatted="false">এই সার্ভার আগেই চালু করা হয়েছে। সাইন ইন করুন।</string>
+    <string name="errors_last_owner" formatted="false">ইনি সার্ভারের শেষ মালিক। আগে অন্য কাউকে মালিক করুন।</string>
+    <string name="errors_own_grant" formatted="false">নিজের ভূমিকা নিজে বদলানো যায় না। অন্য কোনো অ্যাডমিনকে বলুন।</string>
+    <string name="errors_role_in_use" formatted="false">এই ভূমিকা এখনও কারও কারও আছে। আগে তাঁদের অন্য ভূমিকা দিন, তারপর এটি মুছুন।</string>
+    <string name="errors_role_invalid" formatted="false">তালিকা থেকে একটি ভূমিকা বেছে নিন।</string>
+    <string name="errors_field_invalid" formatted="false">এই তথ্যটি নেওয়া যাচ্ছে না। দেখে আবার চেষ্টা করুন।</string>
+    <string name="errors_required" formatted="false">এটি দিতেই হবে।</string>
+    <string name="errors_choice" formatted="false">তালিকা থেকে একটি বেছে নিন।</string>
+    <string name="errors_range" formatted="false">সংখ্যাটি সীমার বাইরে। সীমার মধ্যে একটি সংখ্যা দিন।</string>
+    <string name="errors_length" formatted="false">লেখাটি বেশি লম্বা। ছোট করুন।</string>
+    <string name="errors_name_invalid" formatted="false">১ থেকে ১২০ অক্ষরের মধ্যে একটি নাম দিন।</string>
+    <string name="errors_email_invalid" formatted="false">ই-মেইল ঠিকানাটি সম্পূর্ণ নয়। এমন হওয়ার কথা: name@example.org।</string>
+    <string name="errors_email_taken" formatted="false">এই ই-মেইল ঠিকানা এখানে আগেই কেউ ব্যবহার করছেন। অন্যটি দিন, অথবা তালিকায় তাঁকে খুঁজুন।</string>
+    <string name="errors_password_short" formatted="false">পাসওয়ার্ডটি বেশি ছোট। অন্তত ১০টি অক্ষর দিন; কয়েকটি শব্দ একসঙ্গে লিখলে ভালো হয়।</string>
+    <string name="errors_password_common" formatted="false">এই পাসওয়ার্ড সহজে আন্দাজ করা যায়। এমন কিছু দিন যা অন্য কেউ ভাববে না।</string>
+    <string name="errors_password_wrong" formatted="false">এটি আপনার এখনকার পাসওয়ার্ড নয়। দেখে আবার চেষ্টা করুন।</string>
+    <string name="errors_row_changed" formatted="false">এর মধ্যে অন্য কেউ এই সারি বদলেছেন। সারিটি আবার খুলে বদলটি দেখুন, তারপর আপনারটি করুন।</string>
+    <string name="errors_row_deleted" formatted="false">এই সারি মুছে ফেলা হয়েছে। বদলাতে চাইলে আগে এটি ফিরিয়ে আনুন।</string>
+    <string name="errors_row_exists" formatted="false">তালিকায় এই আইডির একটি সারি আগেই আছে। অন্য আইডি দিন, অথবা সেই সারিটি বদলান।</string>
+    <string name="errors_list_in_use" formatted="false">একটি ফর্ম এখনও এই তালিকা ব্যবহার করছে। আগে ফর্ম থেকে তালিকাটি সরিয়ে প্রকাশ করুন, তারপর তালিকাটি মুছুন।</string>
+    <string name="errors_property_in_use" formatted="false">একটি ফর্ম এখনও এই কলাম ব্যবহার করছে। আগে ফর্ম থেকে এটি সরিয়ে প্রকাশ করুন, তারপর কলামটি সরান।</string>
+    <string name="errors_property_decides_access" formatted="false">কে কোন সারি দেখবেন তা এই কলাম দিয়ে ঠিক হয়। আগে তালিকার সেটিংসে সেটি বদলান।</string>
+    <string name="errors_outside_rows" formatted="false">আপনার ভূমিকায় শুধু কিছু সারি পড়ে, আর এটি সেগুলোর বাইরে চলে যাবে।</string>
+    <string name="errors_column_unknown" formatted="false">তালিকায় এই নামের কোনো কলাম নেই। যে কলাম আছে সেটি বেছে নিন, অথবা আগে কলামটি যোগ করুন।</string>
+    <string name="errors_form_id_taken" formatted="false">এই প্রকল্পের আরেকটি ফর্মে এই ফর্ম আইডি আছে। স্প্রেডশিটের settings পাতায় আইডি বদলান, অথবা ফাইলটি সেই ফর্মে দিন।</string>
+    <string name="errors_form_id_changed" formatted="false">এই ফাইলের ফর্ম আইডি এই ফর্মের আইডির সঙ্গে মেলে না। settings পাতায় আগের আইডি ফিরিয়ে দিন, অথবা এই ফাইল দিয়ে নতুন ফর্ম তৈরি করুন।</string>
+    <string name="errors_draft_changed" formatted="false">এর মধ্যে অন্য কেউ এই খসড়া সংরক্ষণ করেছেন। আপনারটি সংরক্ষণ করার আগে পাতাটি আবার লোড করে তাঁর কাজ দেখুন।</string>
+    <string name="errors_no_draft" formatted="false">এই ফর্মের কোনো খসড়া নেই। আগে একটি ফাইল দিন বা কিছু বদলান।</string>
+    <string name="errors_warnings_unconfirmed" formatted="false">এই সংস্করণের সতর্কবার্তাগুলো পড়ুন, তারপর তবুও প্রকাশ করতে চান কি না জানান।</string>
+    <string name="errors_dangers_unconfirmed" formatted="false">কিছু বদলের কারণে আগের উত্তর আর কাজে না লাগতে পারে। সেগুলো পড়ুন, তারপর প্রকাশ করতে চান কি না জানান।</string>
+    <string name="errors_not_published" formatted="false">এই ফর্ম এখনও প্রকাশ করা হয়নি। আগে প্রকাশ করুন।</string>
+    <string name="errors_encryption_fixed" formatted="false">এই ফর্ম দিয়ে রেকর্ড সংগ্রহ হয়ে গেছে, তাই এর এনক্রিপশন আর বদলানো যায় না। নতুন একটি ফর্ম তৈরি করুন।</string>
+    <string name="errors_odk_encryption" formatted="false">এই ফর্মে ODK-র পুরোনো এনক্রিপশন আছে। সার্ভার এমন রেকর্ড পড়তে পারে না; শুধু যাঁর কাছে চাবি আছে তিনি পারেন।</string>
+    <string name="errors_list_missing" formatted="false">এই নামের তালিকা প্রকল্পে এখনও নেই। ফর্ম পূরণ শুরুর আগে তালিকাটি তৈরি করুন।</string>
+    <string name="errors_files_missing" formatted="false">ফর্মটির কিছু ফাইল এখনও দেওয়া হয়নি। নিচে নাম দেওয়া ফাইলগুলো যোগ করুন।</string>
+    <string name="errors_file_is_list" formatted="false">ফর্মটি এই ফাইল একটি তালিকা থেকে নেয়, তাই এখানে ডাউনলোড করার কিছু নেই। তালিকাটি খুলুন।</string>
+    <string name="errors_form_needed" formatted="false">অ্যাপ রেকর্ডটি এমনভাবে পাঠায়নি যা সার্ভার পড়তে পারে। অ্যাপের নতুন সংস্করণ আছে কি না দেখুন, তারপর আবার চেষ্টা করুন।</string>
+    <string name="errors_form_invalid" formatted="false">যা পাঠানো হয়েছে তার কিছু অংশ ঠিকভাবে পৌঁছায়নি। আবার চেষ্টা করুন।</string>
+    <string name="errors_file_name" formatted="false">এই ফাইলের নাম ব্যবহার করা যায় না। নাম বদলান: অক্ষর, সংখ্যা, ডট ও হাইফেন চলবে, স্ল্যাশ নয়।</string>
+    <string name="errors_number" formatted="false">এটি পূর্ণ সংখ্যা নয়। শুধু অঙ্ক দিন।</string>
+    <string name="errors_too_many" formatted="false">একবারে এতগুলো করা যায় না। কম বেছে নিন।</string>
+    <string name="errors_too_many_exports" formatted="false">আপনার কয়েকটি এক্সপোর্ট আগে থেকেই চলছে। একটি শেষ হওয়া পর্যন্ত অপেক্ষা করুন।</string>
+    <string name="errors_text_invalid" formatted="false">লেখায় এমন একটি অক্ষর আছে যা সংরক্ষণ করা যায় না। পেস্ট না করে নিজে টাইপ করুন।</string>
+    <string name="errors_id_too_long" formatted="false">আইডিটি বেশি লম্বা। ছোট একটি দিন।</string>
+    <string name="errors_cursor_invalid" formatted="false">তালিকার পরের অংশ পাওয়া যায়নি। ফিরে গিয়ে তালিকাটি আবার খুলুন।</string>
+    <string name="errors_limit_invalid" formatted="false">অ্যাপ একবারে যতটা চেয়েছে সার্ভার ততটা দেয় না। ফিরে গিয়ে তালিকাটি আবার খুলুন।</string>
+    <string name="errors_too_slow" formatted="false">সংযোগ খুব ধীর ছিল, তাই সার্ভার আর অপেক্ষা করেনি। ভালো সংযোগে আবার চেষ্টা করুন।</string>
+    <string name="errors_interrupted" formatted="false">সব পৌঁছানোর আগেই সংযোগ কেটে গেছে। আবার চেষ্টা করুন।</string>
+    <string name="errors_left" formatted="false">উত্তর আসার আগেই অনুরোধটি থেমে গেছে। আবার চেষ্টা করুন।</string>
+    <string name="errors_busy" formatted="false">সার্ভার এখন খুব ব্যস্ত। কয়েক সেকেন্ড পরে আবার চেষ্টা করুন।</string>
+    <string name="errors_account_disabled" formatted="false">এই ব্যক্তির অ্যাকাউন্ট বন্ধ করা আছে। আগে চালু করুন।</string>
+    <string name="errors_after_yours" formatted="false">আপনার নিজের ভূমিকা এই দিনের আগেই শেষ হবে। আরও আগের একটি দিন বেছে নিন।</string>
+    <string name="errors_address" formatted="false">পুরো ঠিকানা লিখুন: শুরুতে https:// থাকবে, নামের পরে আর কিছু থাকবে না। যেমন https://survey.example.org।</string>
+    <string name="errors_device_revoked" formatted="false">এই ডিভাইসের সংযোগ কেটে দেওয়া হয়েছে। নতুন কোড দিয়ে আবার যুক্ত করুন।</string>
+    <string name="errors_unknown_device" formatted="false">সার্ভার এই ডিভাইস চেনে না। নতুন কোড দিয়ে আবার যুক্ত করুন।</string>
+    <string name="errors_bad_signature" formatted="false">এটি আপনার ডিভাইস থেকে এসেছে কি না সার্ভার তা যাচাই করতে পারেনি। ডিভাইসের তারিখ ও সময় দেখে আবার চেষ্টা করুন।</string>
+    <string name="errors_nonce_expired" formatted="false">অনুরোধটি পৌঁছাতে বেশি সময় লেগেছে। আবার চেষ্টা করুন।</string>
+    <string name="errors_too_many_attempts" formatted="false">অনেকবার ভুল কোড দেওয়া হয়েছে। এক মিনিট পরে আবার চেষ্টা করুন।</string>
+    <string name="errors_key_in_use" formatted="false">এই ডিভাইস আগে থেকেই যুক্ত আছে। আগে অ্যাপ থেকে সংযোগটি সরান, তারপর নতুন কোড দিন।</string>
+    <string name="errors_too_many_open" formatted="false">এই ডিভাইস থেকে অনেক রেকর্ড এখনও আসছে। সেগুলো পৌঁছালে নতুনগুলো পাঠানো যাবে।</string>
+    <string name="errors_wrong_offset" formatted="false">একটি ফাইলের কিছু অংশ পৌঁছায়নি। অ্যাপ নিজেই আবার পাঠাবে।</string>
+    <string name="errors_offset_invalid" formatted="false">একটি ফাইলের কিছু অংশ ভুল জায়গায় পৌঁছেছে। অ্যাপ নিজেই আবার পাঠাবে।</string>
+    <string name="errors_too_long" formatted="false">এই ফাইলের যতটুকু আসার কথা তার বেশি এসেছে। অ্যাপ নিজেই আবার পাঠাবে।</string>
+</resources>

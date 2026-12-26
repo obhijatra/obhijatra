@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<resources>
+    <!-- The ground of the mark is part of it, like in the web app's icon: it stays the same in the dark. -->
+    <color name="ds_mark_ground">#146683</color>
+</resources>

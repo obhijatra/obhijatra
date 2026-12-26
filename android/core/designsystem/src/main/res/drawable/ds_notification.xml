@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- The mark for the status bar, which uses only its outline. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="0.06"
+        android:scaleY="0.06"
+        android:translateX="-244"
+        android:translateY="-244">
+        <path
+            android:pathData="M144,324C144,236 368,276 368,184M102,364a42,42 0 1,0 84,0a42,42 0 1,0 -84,0"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="36" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M314,144a54,54 0 1,0 108,0a54,54 0 1,0 -108,0" />
+    </group>
+</vector>
