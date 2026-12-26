@@ -30,14 +30,16 @@ import { pointsOf, summarise } from './summary';
 
 // The records of an end-to-end encrypted form after somebody has opened their key file. The records
 // come sealed from the server, are opened here and stay in the memory of this page: neither the key
-// nor an answer goes anywhere, and both are gone when the page is closed.
+// nor an answer goes anywhere, and both are gone when the page is closed. What was sent before the
+// encryption was turned on is readable for the server too, and comes as it is.
 
 /** How many records are fetched at once. */
 const HANDS = 6;
 
 interface Content {
     xml: string;
-    files: readonly ContentFile[];
+    /** Null for a revision that the server can read: it finds the files by their names. */
+    files: readonly ContentFile[] | null;
     read: OpenRecord;
 }
 
@@ -188,9 +190,10 @@ export class OpenedForm implements Records {
         }
     }
 
-    private async bytes(url: string, signal?: AbortSignal): Promise<Bytes> {
+    private async fetch(url: string, signal?: AbortSignal): Promise<{ type: string; bytes: Bytes }> {
         const answer = await send('GET', url, signal ? { signal } : {});
-        return this.opener.open(new Uint8Array(await answer.arrayBuffer()));
+        const type = answer.headers.get('Content-Type')?.split(';')[0] ?? '';
+        return { type, bytes: new Uint8Array(await answer.arrayBuffer()) };
     }
 
     /** One revision of a record, opened. `instance` is what the server says it is. */
@@ -200,10 +203,12 @@ export class OpenedForm implements Records {
         instance?: string,
         signal?: AbortSignal,
     ): Promise<Content> {
-        const text = new TextDecoder('utf-8', { fatal: true }).decode(
-            await this.bytes(xmlAddress(id, revision), signal),
-        );
-        const content = readContent(text, null);
+        const { type, bytes } = await this.fetch(xmlAddress(id, revision), signal);
+        const utf8 = new TextDecoder('utf-8', { fatal: true });
+        const content =
+            type === 'application/xml'
+                ? { instance: utf8.decode(bytes), files: null }
+                : readContent(utf8.decode(await this.opener.open(bytes)), null);
         if (!content) throw new Error('not the content of a record');
         const read = readRecord(content.instance, this.shape);
         // Otherwise the answers of one record could be passed off as those of another.
@@ -269,6 +274,8 @@ export class OpenedForm implements Records {
             if (e instanceof ApiError || signal?.aborted) throw e;
             return detail; // The page says that the answers cannot be read.
         }
+        const compared = await this.compared(id, detail.revisions, signal);
+        if (!now.files) return { ...detail, revisions: compared };
         const here = new Set(detail.files.map((f) => f.name));
         const there = (f: ContentFile) => f.from !== undefined || here.has(f.blob ?? '');
         return {
@@ -278,7 +285,7 @@ export class OpenedForm implements Records {
             flags: now.read.flags,
             files: now.files.filter(there).map(({ name, type, size }) => ({ name, type, size })),
             missing: now.files.filter((f) => !there(f)).map((f) => f.name),
-            revisions: await this.compared(id, detail.revisions, signal),
+            revisions: compared,
         };
     }
 
@@ -336,10 +343,12 @@ export class OpenedForm implements Records {
         // A correction names a file that has not changed by the revision that brought it.
         for (let steps = 0; steps < revisions.length; steps++) {
             const { files } = content ?? (await this.content(record.id, at, undefined, signal));
+            if (!files) return this.fetch(fileAddress(record.id, name, at), signal);
             const file = files.find((f) => f.name === name);
             if (!file) break;
             if (file.blob !== undefined) {
-                const bytes = await this.bytes(fileAddress(record.id, file.blob, at), signal);
+                const sealed = await this.fetch(fileAddress(record.id, file.blob, at), signal);
+                const bytes = await this.opener.open(sealed.bytes);
                 if ((await sha256(bytes)) !== file.sha256) throw new Error('not the file that was sealed');
                 return { type: file.type, bytes };
             }
@@ -356,7 +365,7 @@ export class OpenedForm implements Records {
         const detail = await this.server.record(id, signal);
         const { revision, instance } = detail.record;
         const content = await this.content(id, revision, instance, signal);
-        return content.files.map(({ name }) => ({
+        return (content.files ?? detail.files).map(({ name }) => ({
             name,
             read: async () => (await this.find(detail, name, revision, content, signal)).bytes,
         }));

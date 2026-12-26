@@ -182,6 +182,7 @@ export class Records {
             updatedAt: now,
             finalAt: 0,
             sentAt: 0,
+            sentBy: '',
             purgeAt: 0,
             keepDays: 0,
             status: '',

@@ -295,6 +295,7 @@ async function commit(vault: Vault, record: RecordRow, packed: Packed): Promise<
             finalAt: current.finalAt || now,
             updatedAt: now,
             sentAt: 0,
+            sentBy: '',
             purgeAt: 0,
             keepDays: form.settings.keep_sent_days,
             status: '',
@@ -406,7 +407,15 @@ export async function sendsAgain(
 ): Promise<void> {
     await noteChanges(tx, record, { receivedIn: 0, refused: false });
     const row = await tx.objectStore('records').get(record);
-    const again = { state: 'final', sentAt: 0, purgeAt: 0, status: '', reason: '', receivedIn: 0 } as const;
+    const again = {
+        state: 'final',
+        sentAt: 0,
+        sentBy: '',
+        purgeAt: 0,
+        status: '',
+        reason: '',
+        receivedIn: 0,
+    } as const;
     if (row) await tx.objectStore('records').put({ ...row, ...again, gone: false, form, version });
 }
 

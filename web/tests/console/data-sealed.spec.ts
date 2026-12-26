@@ -178,3 +178,33 @@ test('A record that is damaged is counted, and the others open', async ({ open, 
     await isOpen(page);
     await expect(page.getByRole('table').getByText('Gaibandha').first()).toBeVisible();
 });
+
+test('Records from before the encryption was turned on are read, counted and exported with the others', async ({
+    open,
+    owner,
+}) => {
+    const { id } = await owner.project('Before and after');
+    // The first three have files; one of them is sealed.
+    const { form, key } = await sealedForm(owner, id, 5, { before: 2 });
+    const page = await open(owner, `/projects/${id}/data/${form}`);
+    await bring(page, key);
+    await isOpen(page);
+    const table = page.getByRole('table', { name: 'Records of Health questions' });
+    for (const name of ['Rahima Khatun', 'Momena Bewa']) await expect(table).toContainText(name);
+    await expect(page.getByText(/could not be opened/)).toHaveCount(0);
+
+    await page.getByRole('link', { name: 'Export' }).click();
+    const save = async (kind: string) => {
+        await page.getByRole('radio', { name: kind }).check();
+        const saving = page.waitForEvent('download');
+        await button(page, 'Export 5 records').click();
+        return unzipSync(new Uint8Array(readFileSync(await (await saving).path())));
+    };
+    const [, csv] = Object.entries(await save('CSV')).find(([n]) => !/member/i.test(n))!;
+    const text = strFromU8(csv);
+    for (const name of ['Rahima Khatun', 'Jahid Hasan', 'Shahnaz Begum', 'Abdul Karim', 'Momena Bewa'])
+        expect(text).toContain(name);
+    const files = await save('Pictures, sound and other files');
+    const pictures = Object.entries(files).filter(([n]) => /house-\d+\.png$/.test(n));
+    expect(pictures.map(([, bytes]) => Array.from(bytes.slice(0, 2)))).toEqual(Array(3).fill([0x89, 0x50]));
+});

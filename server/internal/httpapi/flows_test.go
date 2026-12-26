@@ -5,6 +5,7 @@ package httpapi
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -185,6 +186,15 @@ func TestPeopleAndRoles(t *testing.T) {
 			t.Fatalf("%+v", ps)
 		}
 		karim.fails("GET", "/api/v1/projects/"+p2, nil, "not_found")
+
+		var team []Person
+		manager.ok("GET", "/api/v1/projects/"+p1+"/team", nil, &team)
+		if i := slices.IndexFunc(team, func(p Person) bool { return p.ID == kid.ID }); i < 0 || team[i].LastLoginAt != c.Now().UnixMilli() {
+			t.Errorf("the project does not see that Karim has signed in: %+v", team)
+		}
+		if e := owner.logged("account.created"); e.ObjectID != kid.ID || e.Project != p1 {
+			t.Errorf("the log of the project does not show who added Karim: %+v", e)
+		}
 
 		// Karim can read data, so someone who cannot must not be able to become Karim.
 		helper.fails("POST", "/api/v1/people/"+kid.ID+"/link", nil, "not_allowed")

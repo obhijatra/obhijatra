@@ -198,6 +198,17 @@ export class Office {
         this.road.server = await this.said(/ready address=(\S+)/);
     }
 
+    async signIn(): Promise<void> {
+        await this.call('POST /login', { email: 'selina@example.org', password: 'river boat lantern 47' });
+    }
+
+    /** Runs one of the program's other commands beside the server, and gives what it says. */
+    command(...args: string[]): string {
+        const at = (name: string) => join(this.folder, name);
+        const files = ['--data', at('data'), '--keys', at('keys.json')];
+        return execFileSync(this.bin, [...args, ...files], { encoding: 'utf8', stdio: 'pipe' });
+    }
+
     private async stop(): Promise<void> {
         const gone = new Promise((done) => this.run.once('exit', done));
         this.run.kill('SIGTERM');

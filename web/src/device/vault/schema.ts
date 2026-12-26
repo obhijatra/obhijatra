@@ -275,6 +275,8 @@ export interface RecordRow {
     updatedAt: number;
     finalAt: number;
     sentAt: number;
+    /** The device that sent it, "" until it is sent: also a later enrolment than the one of this store. */
+    sentBy: string;
     /** When the copy on this device is deleted; 0 while it is not decided. */
     purgeAt: number;
     keepDays: number;

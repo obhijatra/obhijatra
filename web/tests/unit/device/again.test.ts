@@ -408,11 +408,11 @@ describe('a device that the server does not know any more', () => {
         await f.world.pass(minute);
         // The keys were accepted for this account, not for one store of it.
         expect((await f.do(() => f.vault.library.form('secret')))?.sealingQuestion).toBe('');
-        expect([...f.server.records.keys()]).toEqual([waiting.instance]);
-        f.server.order('c-1', { type: 'resend', since: 0 });
-        await f.sync();
-        await f.sync();
-        expect(f.server.records.has(sent.instance)).toBe(true);
+        // What the server had lost goes once more by itself, with the very same sealed content.
+        expect([...f.server.records.keys()].sort()).toEqual([sent.instance, waiting.instance].sort());
+        // What the server has received since then does not.
+        const packages = [...f.server.packages.values()].map((p) => p.payload.instance);
+        expect(packages.sort()).toEqual([sent.instance, waiting.instance].sort());
         const again = [...f.server.packages.values()].find((p) => p.payload.instance === sent.instance);
         expect(again?.payload.content).toEqual(before[0]);
         expect((await f.do(() => f.vault.records.list('sent'))).length).toBe(2);

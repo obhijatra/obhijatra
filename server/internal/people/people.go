@@ -201,6 +201,9 @@ func (s Service) Setup(ctx context.Context, code, organisation, name, email, pas
 		if err := audit.Append(t, now, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "site.setup", ObjectKind: "account", ObjectID: a.ID, IP: from.IP}); err != nil {
 			return err
 		}
+		if err := t.LoginOK(a.ID, now); err != nil {
+			return err
+		}
 		return start(t, a)
 	}
 	return s.Site.SaveSettings(ctx, func(t *store.Tx, st site.Settings) (site.Settings, error) {
@@ -497,7 +500,11 @@ func (s Service) Add(ctx context.Context, who authz.Principal, name, email, lang
 		if err := t.CreateAccount(a); err != nil {
 			return taken(err)
 		}
-		err := audit.Append(t, a.CreatedAt, who, audit.Event{Action: "account.created", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
+		created := audit.Event{Action: "account.created", ObjectKind: "account", ObjectID: a.ID, IP: from.IP}
+		if len(roles) > 0 && !slices.ContainsFunc(roles, func(g RoleGift) bool { return g.Project != roles[0].Project }) {
+			created.Project = roles[0].Project // whoever manages only that project sees it in their log
+		}
+		err := audit.Append(t, a.CreatedAt, who, created)
 		if err != nil {
 			return err
 		}
@@ -977,8 +984,12 @@ func (s Service) Accept(ctx context.Context, token, password string, from Origin
 		if err := t.DeleteCodes(a.ID); err != nil {
 			return err
 		}
-		err := audit.Append(t, s.Site.Clock.Ms(), authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "account.password_set", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
+		now := s.Site.Clock.Ms()
+		err := audit.Append(t, now, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "account.password_set", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
 		if err != nil || a.TOTPConfirmed > 0 {
+			return err
+		}
+		if err := t.LoginOK(a.ID, now); err != nil {
 			return err
 		}
 		return start(t, a)

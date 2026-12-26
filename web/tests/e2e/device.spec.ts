@@ -245,11 +245,18 @@ const theRestoredServer: Way = (connect) =>
         await her.do('bringOver');
         expect(await her.do('earlier')).toEqual([]);
         expect(await her.do('people')).toBe(1);
+        // What the server has lost goes once more by itself.
+        await sendAll(her);
         const all = (await her.do('records')).map((r) => [r.title, r.state]);
         expect(all.sort()).toEqual([
             ['Begun before', 'draft'],
             ['Finished before', 'sent'],
             ['Sent before', 'sent'],
+        ]);
+        const arrived = (await office.records(homes)).map((r) => [r.title, r.files_missing]);
+        expect(arrived.sort()).toEqual([
+            ['Finished before', 0],
+            ['Sent before', 0],
         ]);
     });
 
@@ -369,5 +376,93 @@ test.describe('in Node', () => {
                 ['Finished after', 'sent'],
                 ['Finished before', 'sent'],
             ]);
+        }));
+
+    /** Rina has joined and has the form. */
+    async function start(office: Office, road: Road) {
+        const homes = await office.form('Home visit', visitForm);
+        const rina = await office.collector('Rina Das');
+        const her = await inNode();
+        const join = async (code: string) => her.do('join', (await her.do('find', road.url, code)).link);
+        await join(rina.code);
+        await sendAll(her);
+        const visit = (name: string) => her.do('record', 'Home visit', { name, photo: { picture: 1000 } });
+        const arrived = async () => (await office.records(homes)).map((r) => r.title).sort();
+        return { rina, her, join, visit, arrived };
+    }
+    const fingerprints = async (road: Road) =>
+        ((await (await fetch(`${road.server}/osp/v1/hello`)).json()) as { fingerprints: string[] })
+            .fingerprints;
+
+    test('a backup older than what was sent, but not than the connection', () =>
+        withOffice(async (office, road) => {
+            const { her, visit, arrived } = await start(office, road);
+            await visit('One');
+            await sendAll(her);
+            await office.backUp();
+            for (const name of ['Two', 'Three']) {
+                await visit(name);
+                await sendAll(her);
+            }
+            await office.restore();
+            await sendAll(her);
+            await sendAll(her);
+            await office.signIn(); // whoever was signed in before a restore is not any more
+            expect(await arrived()).toEqual(['One', 'Three', 'Two']);
+            await visit('Four');
+            await sendAll(her);
+            expect(await arrived()).toEqual(['Four', 'One', 'Three', 'Two']);
+        }));
+
+    test('new signing keys, also twice while the device is away', () =>
+        withOffice(async (office, road) => {
+            const { her, visit, arrived } = await start(office, road);
+            office.command('change-signing-key');
+            expect(await fingerprints(road)).toHaveLength(2);
+            road.bad(true);
+            await visit('One');
+            await sendAll(her);
+            await her.closeApp();
+            await her.do('open');
+            road.bad(false);
+            await sendAll(her);
+
+            road.open = false;
+            await visit('Away');
+            office.command('change-signing-key');
+            office.command('change-signing-key');
+            road.open = true;
+            await sendAll(her);
+            await visit('Back');
+            await sendAll(her);
+            expect(await arrived()).toEqual(['Away', 'Back', 'One']);
+            const states = (await her.do('records')).map((r) => [r.state, r.reason]);
+            expect(states).toEqual(Array(3).fill(['sent', '']));
+
+            // Somebody new, with a code made now.
+            const mina = await office.collector('Mina Roy');
+            const another = await inNode();
+            await another.do('join', (await another.do('find', road.url, mina.code)).link);
+            await sendAll(another);
+        }));
+
+    test('a stolen signing key: every device connects again, and nothing finished is lost', () =>
+        withOffice(async (office, road) => {
+            const { rina, her, join, visit, arrived } = await start(office, road);
+            road.open = false;
+            await visit('Finished before');
+            office.command('change-signing-key', '--stolen');
+            road.open = true;
+            await her.do('send').catch(() => {});
+            await join((await office.newCode(rina.person)).code);
+            await sendAll(her);
+            await visit('After');
+            await sendAll(her);
+            await expect
+                .poll(async () => {
+                    await her.do('send');
+                    return arrived();
+                })
+                .toEqual(['After', 'Finished before']);
         }));
 });

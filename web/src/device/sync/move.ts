@@ -76,10 +76,13 @@ async function moveRecord(from: Vault, to: Vault, id: string, o: MoveOptions): P
     }
 }
 
-/** An order to send everything again may have come before these records were here. */
+/**
+ * Sends a record once more that went to the server before that was set up again. The order to send
+ * everything again may have come before these records were here.
+ */
 async function sendLost(to: Vault, id: string, o: PackOptions): Promise<void> {
     const row = await to.records.row(id);
-    if (row?.state !== 'sent') return;
+    if (row?.state !== 'sent' || row.sentBy === (await to.personRow()).device) return;
     const [kept] = await to.db.read(['kept'], (tx) => tx.objectStore('kept').index('record').getAll(id));
     await sendOnceMore(to, row, kept, o);
 }

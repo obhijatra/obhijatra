@@ -4,7 +4,7 @@
 import { noteChanges } from '../vault/changes';
 import { getMeta } from '../vault/context';
 import type { Transaction } from '../vault/database';
-import { type Outcome, type VaultSchema, type VaultStore, under } from '../vault/schema';
+import { type Outcome, type PackageRow, type VaultSchema, type VaultStore, under } from '../vault/schema';
 
 // What happens to a package and its record when the server has signed a receipt for it. Needs no key.
 
@@ -44,13 +44,13 @@ export async function settlePackage(
     }
     if (p.recordIn) return void (await outbox.put({ ...p, state: 'done', reason: '', outcome }));
     await outbox.delete(id);
-    const known = await receive(tx, p.record, outcome);
+    const known = await receive(tx, p, outcome);
     if (known && p.mode === 'e2ee') await tx.objectStore('kept').put({ ...p, state: 'done', reason: '' });
     else await tx.objectStore('sealed').delete(under(p.bytes));
 }
 
-/** Notes on a record of this store that the server has it. False if the record is not here. */
-export async function receive(tx: Write, record: string, outcome: Outcome): Promise<boolean> {
+/** Notes on the record of a package that the server has it. False if the record is not in this store. */
+async function receive(tx: Write, { record, device }: PackageRow, outcome: Outcome): Promise<boolean> {
     const { status, reason, at } = outcome;
     const pull = await getMeta(tx.objectStore('meta'), 'pull');
     const receivedIn = (pull?.number ?? 0) + 1;
@@ -61,6 +61,7 @@ export async function receive(tx: Write, record: string, outcome: Outcome): Prom
         ...row,
         state: 'sent',
         sentAt: at,
+        sentBy: device,
         purgeAt: at + row.keepDays * day,
         status,
         reason,

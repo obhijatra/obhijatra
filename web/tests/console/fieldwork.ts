@@ -186,14 +186,18 @@ export async function twins(owner: Someone, project: string): Promise<{ form: st
     return { form, aside: both.find((r) => r.quarantine)!.id };
 }
 
-/** A form that only its key opens, with this many records, and the ID of one that has files. */
+/**
+ * A form that only its key opens, with this many records, and the ID of one that has files. The first
+ * `before` of them were sent before the encryption was turned on.
+ */
 export async function sealedForm(
     owner: Someone,
     project: string,
     count: number,
-    name = 'Health questions',
+    { name = 'Health questions', before = 0 } = {},
 ): Promise<{ form: string; key: string; pictured: string }> {
     const key = await generateHybridIdentity();
+    const recipients = [await identityToRecipient(key)];
     const form = await publish(
         owner,
         project,
@@ -201,14 +205,18 @@ export async function sealedForm(
         visitForm
             .replaceAll('household-visit', 'health')
             .replace('<h:title>Household visit', `<h:title>${name}`),
-        [await identityToRecipient(key)],
+        before ? [] : recipients,
     );
     const phone = await Phone.connect(owner, project, 'Rina Das');
     const households = [...visits(0, 3, { files: true }), ...visits(3, count)];
-    await phone.send(
-        form,
-        households.map((h) => ({ ...h, xml: h.xml.replace('household-visit', 'health') })),
-    );
+    const all = households.map((h) => ({ ...h, xml: h.xml.replace('household-visit', 'health') }));
+    if (before) {
+        await phone.send(form, all.splice(0, before));
+        const body = { mode: 'e2ee', recipients };
+        await owner.call('PUT /api/v1/forms/{form}/encryption', { path: { form }, body });
+        await phone.sync();
+    }
+    await phone.send(form, all);
     return { form, key, pictured: households[0]!.instance };
 }
 
