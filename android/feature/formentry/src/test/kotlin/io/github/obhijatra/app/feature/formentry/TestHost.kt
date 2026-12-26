@@ -6,6 +6,7 @@ package io.github.obhijatra.app.feature.formentry
 import io.github.obhijatra.app.engine.api.AnswerFile
 import io.github.obhijatra.app.engine.api.Draft
 import io.github.obhijatra.app.engine.api.FinishedRecord
+import java.io.IOException
 import java.io.InputStream
 
 /** The app around a form, in memory. */
@@ -24,9 +25,15 @@ internal class TestHost(private val formFiles: Map<String, ByteArray> = emptyMap
     var failure: Exception? = null
     var agrees = true
 
+    /** The store has been locked: files cannot be read. */
+    var isLocked = false
+
     override fun formFile(name: String): InputStream? = formFiles[name]?.inputStream()
 
-    override suspend fun openFile(file: AnswerFile): InputStream? = files[file.name]?.inputStream()
+    override suspend fun openFile(file: AnswerFile): InputStream? {
+        if (isLocked) throw IOException("locked")
+        return files[file.name]?.inputStream()
+    }
 
     override suspend fun keepFile(file: NewFile, draft: Draft): Long {
         fail()

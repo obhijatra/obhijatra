@@ -87,12 +87,14 @@ internal object Forms {
             "<translation lang=\"$language\">",
             "</translation>"
         ) { (name, said) -> "<text id=\"$name\"><value>${say(said)}</value></text>" }
-        return """<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"
-            xmlns:jr="http://openrosa.org/javarosa" xmlns:odk="http://www.opendatakit.org/xforms">
-            <h:head><h:title>$title</h:title><model odk:xforms-version="1.0.0"><itext>
-            ${translation("English (en)") { it.first }}${translation("বাংলা (bn)") { it.second }}</itext>
-            <instance><data id="$id" version="1">$data<meta><instanceID/><instanceName/></meta></data></instance>$more
-            $binds<bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>$defaults
-            </model></h:head><h:body>$body</h:body></h:html>"""
+        return FRAME.replace("form-id", id)
+            .replace("<!--title-->", title)
+            .replace("<!--words-->", translation("English (en)") { it.first } + translation("বাংলা (bn)") { it.second })
+            .replace("<!--data-->", data)
+            .replace("<!--more-->", more)
+            .replace("<!--rules-->", binds + defaults)
+            .replace("<!--body-->", body)
     }
+
+    private val FRAME = checkNotNull(javaClass.getResource("blank-form.xml")).readText()
 }

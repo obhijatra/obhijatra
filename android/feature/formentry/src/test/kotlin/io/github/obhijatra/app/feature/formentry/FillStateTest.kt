@@ -277,6 +277,16 @@ internal class FillStateTest : FormTest() {
     }
 
     @Test
+    fun `a photo that cannot be read now is told to be missing, and the form goes on`() {
+        val state = open(photo)
+        host.isLocked = true
+        show(state) {
+            state.takePhoto(7)
+            sees(R.string.fill_file_not_here)
+        }
+    }
+
+    @Test
     fun `a form is not finished while a photo waits, unless the person goes on without it`() {
         val state = open(photo)
         host.failure = HostProblem("storage_full")
