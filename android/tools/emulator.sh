@@ -10,6 +10,9 @@ set -euo pipefail
 image=$1
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
 name=weak-phone
+# Said outright, because avdmanager and the emulator do not agree on where it is when XDG_CONFIG_HOME is set.
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+mkdir -p "$ANDROID_AVD_HOME"
 
 # "yes" ends with an error when sdkmanager stops reading; only sdkmanager's own result counts.
 set +o pipefail
@@ -18,7 +21,7 @@ set -o pipefail
 "$sdk/sdkmanager" --install platform-tools emulator "$image" > /dev/null
 
 echo no | "$sdk/avdmanager" --silent create avd --force --name "$name" --package "$image"
-cat >> "${ANDROID_AVD_HOME:-$HOME/.android/avd}/$name.avd/config.ini" << 'CONFIG'
+cat >> "$ANDROID_AVD_HOME/$name.avd/config.ini" << 'CONFIG'
 hw.ramSize=2048
 hw.cpu.ncore=2
 hw.lcd.width=720
