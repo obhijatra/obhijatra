@@ -4,7 +4,10 @@
 # Code-owner review is NOT switched on in the ruleset: every pull request is opened under the
 # owner's own account, and GitHub does not let an author approve their own pull request
 # (build plan section 2.7, round 3). Instead, a pull request that touches a PROTECTED path
-# below is merged only after the owner's written yes to its plain-English risk summary.
+# below is merged only once every check is green and a separate review is clean, with a
+# plain-English risk summary (the owner's decision of 26 December 2026; CLAUDE.md, "How changes
+# reach main"). Releases, keys, spending, and weakening any gate, licensing/policy.yaml or
+# licensing/exceptions.yaml still need the owner's written yes.
 
 *                                   @GRU953
 
@@ -67,7 +70,12 @@
 /web/package-lock.json              @GRU953
 /web/vite.config.ts                 @GRU953
 /web/scripts/                       @GRU953
+/web/.npmrc                         @GRU953
+/web/size-budgets.json              @GRU953
 /web/src/device/                    @GRU953
 /web/src/engine/                    @GRU953
 /web/src/converter/                 @GRU953
 /tracker/check.py                   @GRU953
+/tracker/test_check.py              @GRU953
+# Added 26 December 2026: licence texts read by hand, for the server and the website
+/licensing/reviewed-libraries.yaml  @GRU953
