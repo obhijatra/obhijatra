@@ -1207,11 +1207,12 @@ func (t *Tx) ForgetChanges(submission string) error {
 // one with the number as of that record. Move the earlier revisions first.
 func (t *Tx) MoveChanges(from string, rev int64, into string, as int64) error {
 	if _, err := t.Exec(`UPDATE entity_versions SET submission_id = ? WHERE submission_id = ?
-			AND entity IN (SELECT h.entity_id FROM entity_changes h WHERE h.submission_id = ? AND h.rev = ? AND h.state = 'done')`, into, from, from, rev); err != nil {
+			AND entity IN (SELECT e.id FROM entity_changes h JOIN entities e ON e.list_id = h.list_id AND e.entity_id = h.entity_id
+				WHERE h.submission_id = ? AND h.rev = ? AND h.state = 'done')`, into, from, from, rev); err != nil {
 		return err
 	}
 	if _, err := t.Exec(`UPDATE entity_changes SET submission_id = ?, rev = ?, again = CASE WHEN EXISTS (SELECT 1 FROM entity_changes b
-				WHERE b.submission_id = ? AND b.entity_id = entity_changes.entity_id AND b.rev < ?) THEN 1 ELSE again END
+				WHERE b.submission_id = ? AND b.list_id = entity_changes.list_id AND b.entity_id = entity_changes.entity_id AND b.rev < ?) THEN 1 ELSE again END
 			WHERE submission_id = ? AND rev = ?`, into, as, into, as, from, rev); err != nil {
 		return err
 	}
