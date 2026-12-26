@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.obhijatra.app.capture.CameraControl
 import io.github.obhijatra.app.capture.LocalCaptureLook
-import io.github.obhijatra.app.capture.R
+import io.github.obhijatra.app.core.strings.R
 
 /**
  * What the camera sees, with its light and the way to the phone's other camera. The camera is on only while this is on

@@ -46,6 +46,7 @@ import io.github.obhijatra.app.capture.permission.PermissionReason
 import io.github.obhijatra.app.capture.photo.RawPhoto
 import io.github.obhijatra.app.capture.photo.TakingPhoto
 import io.github.obhijatra.app.capture.place.LocationSwitchedOff
+import io.github.obhijatra.app.core.strings.R
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

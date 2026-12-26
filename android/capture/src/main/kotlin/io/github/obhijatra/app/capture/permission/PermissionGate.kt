@@ -20,7 +20,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.capture.LocalCaptureLook
-import io.github.obhijatra.app.capture.R
+import io.github.obhijatra.app.core.strings.R
 
 /** What a permission is needed for; the person reads it before Android asks. */
 enum class PermissionReason(

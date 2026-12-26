@@ -19,6 +19,7 @@
     <string name="collect_line_offline" formatted="false">সংযোগ নেই। কাজ চালিয়ে যেতে পারেন</string>
     <string name="collect_line_never" formatted="false">সার্ভারের সঙ্গে এখনও যোগাযোগ হয়নি</string>
     <string name="collect_line_sent" formatted="false">সবকিছু পাঠানো হয়েছে</string>
+    <string name="collect_line_contact" formatted="false">শেষ যোগাযোগ: {when}</string>
     <string name="collect_sync_more" formatted="false">পাঠানো সম্পর্কে আরও</string>
     <string name="collect_sync_title" formatted="false">পাঠানো</string>
     <string name="collect_sync_nothing" formatted="false">কিছুই অপেক্ষায় নেই। শেষ করা রেকর্ড সংযোগ থাকলে নিজে থেকেই পাঠানো হয়।</string>
@@ -26,9 +27,12 @@
     <string name="collect_why_sending" formatted="false">রেকর্ড পাঠানো হচ্ছে। কাজ চালিয়ে যেতে বা অ্যাপ বন্ধ করতে পারেন; যেখানে থেমেছিল সেখান থেকেই আবার শুরু হবে।</string>
     <string name="collect_why_offline" formatted="false">এখন সংযোগ নেই। রেকর্ডগুলো এই ডিভাইসে নিরাপদে রাখা আছে, সংযোগ এলেই পাঠানো হবে।</string>
     <string name="collect_why_weak" formatted="false">সংযোগ দুর্বল। আগে উত্তরগুলো যাবে; সংযোগ ভালো হলে ছবি ও অন্য ফাইল যাবে।</string>
+    <string name="collect_why_fair" formatted="false">সংযোগ ধীর। উত্তর সঙ্গে সঙ্গে যায়, বড় ফাইল যায় একটু একটু করে।</string>
     <string name="collect_why_checking" formatted="false">সংযোগ যথেষ্ট ভালো কি না অ্যাপ তা দেখছে।</string>
     <string name="collect_why_later" formatted="false">শেষ চেষ্টায় পৌঁছানো যায়নি। অ্যাপ {time}-এ আবার চেষ্টা করবে।</string>
     <string name="collect_why_soon" formatted="false">একটু পরেই পাঠানো শুরু হবে।</string>
+    <string name="collect_why_by_hand" formatted="false">“এখনই পাঠান” চাপলে তবেই এই রেকর্ডগুলো যায়।</string>
+    <string name="collect_why_wifi" formatted="false">বড় ফাইল ওয়াই-ফাইয়ের জন্য অপেক্ষা করছে। সবটুকু পৌঁছালে অফিস রেকর্ডটি দেখতে পায়।</string>
     <string name="collect_waiting" formatted="false">পাঠানোর অপেক্ষায়</string>
     <string name="collect_need_attention" formatted="false">আপনার নজর দরকার</string>
     <string name="collect_connection" formatted="false">সংযোগ</string>
@@ -44,8 +48,8 @@
     <string name="collect_offline_coming" formatted="false">এখনও নয়। অ্যাপটি এই ডিভাইসে রাখা হচ্ছে; একটু সময় সংযোগে থাকুন।</string>
     <string name="collect_offline_kept" formatted="false">হ্যাঁ। পুরো অ্যাপটি এই ডিভাইসে রাখা আছে।</string>
     <string name="collect_send_now" formatted="false">এখনই পাঠান</string>
-    <string name="collect_send_mobile" formatted="false">এবার মোবাইল ডেটায় ছবি পাঠান</string>
-    <string name="collect_send_mobile_hint" formatted="false">ছবি ও অন্য ফাইল সাধারণত ওয়াই-ফাইয়ের জন্য অপেক্ষা করে। মোবাইল ডেটার খরচ হতে পারে।</string>
+    <string name="collect_send_mobile" formatted="false">এবার মোবাইল ডেটায় বড় ফাইল পাঠান</string>
+    <string name="collect_send_mobile_hint" formatted="false">এগুলো সাধারণত ওয়াই-ফাইয়ের জন্য অপেক্ষা করে। মোবাইল ডেটার খরচ হতে পারে।</string>
     <string name="collect_to_correct" formatted="false">অফিস সংশোধন করতে বলেছে</string>
     <string name="collect_go_on" formatted="false">যা শুরু করেছেন</string>
     <string name="collect_all_drafts" formatted="false">{n, plural, other {সব (#টি) খসড়া দেখুন}}</string>
@@ -65,6 +69,11 @@
     <string name="collect_drafts_intro" formatted="false">যেসব রেকর্ড শুরু করেছেন। শেষ না করা পর্যন্ত এগুলো এই ডিভাইসেই থাকে।</string>
     <string name="collect_drafts_none" formatted="false">কোনো খসড়া নেই</string>
     <string name="collect_drafts_none_text" formatted="false">শেষ না করে কোনো ফর্ম থেকে বের হলে সেটি এখানে পাবেন।</string>
+    <string name="collect_records_search" formatted="false">নাম বা ফর্ম দিয়ে খুঁজুন</string>
+    <string name="collect_records_none_found" formatted="false">এই নামে কোনো রেকর্ড নেই। কম অক্ষর দিয়ে খুঁজে দেখুন।</string>
+    <string name="collect_order" formatted="false">সাজানোর ধরন</string>
+    <string name="collect_order_changed" formatted="false">শেষ বদলানো</string>
+    <string name="collect_order_name" formatted="false">নাম অনুযায়ী</string>
     <string name="collect_draft_from" formatted="false">{form}, বদলেছেন {when}</string>
     <string name="collect_correction_from" formatted="false">সংশোধন · {form}, বদলেছেন {when}</string>
     <string name="collect_draft_delete_ask" formatted="false">“{title}” খসড়াটি মুছবেন?</string>
@@ -88,7 +97,8 @@
     <string name="collect_state_offline" formatted="false">সংযোগের অপেক্ষায়</string>
     <string name="collect_state_weak" formatted="false">ভালো সংযোগের অপেক্ষায়</string>
     <string name="collect_state_later" formatted="false">আবার চেষ্টা {time}-এ</string>
-    <string name="collect_state_files" formatted="false">উত্তর গেছে, ফাইল বাকি</string>
+    <string name="collect_state_files" formatted="false">ফাইল পাঠানো এখনও বাকি</string>
+    <string name="collect_state_wifi" formatted="false">বড় ফাইল ওয়াই-ফাইয়ের অপেক্ষায়</string>
     <string name="collect_state_by_hand" formatted="false">“এখনই পাঠান” চাপলে যাবে</string>
     <string name="collect_part_of" formatted="false">{whole}-এর মধ্যে {part}</string>
     <string name="collect_already_there" formatted="false">{amount} পৌঁছে গেছে।</string>
@@ -116,9 +126,10 @@
     <string name="collect_finished_correction" formatted="false">সংশোধন শেষ হয়েছে, পাঠানোর জন্য তৈরি</string>
     <string name="collect_finished_text" formatted="false">এটি নিজে থেকেই পাঠানো হবে। কখন পৌঁছেছে তা আউটবক্সে দেখতে পাবেন।</string>
     <string name="collect_finished_offline" formatted="false">এখন সংযোগ নেই। রেকর্ডটি এই ডিভাইসে নিরাপদে রাখা আছে, পরে নিজে থেকেই পাঠানো হবে।</string>
+    <string name="collect_finished_by_hand" formatted="false">এই ফর্মের রেকর্ড নিজে থেকে পাঠানো হয় না। আউটবক্সে “এখনই পাঠান” চাপলে তবেই যায়।</string>
     <string name="collect_fill_another" formatted="false">আরেকটি পূরণ করুন</string>
     <string name="collect_help_drafts" formatted="false">প্রতিটি পরিবর্তনের পরেই উত্তর রাখা হয়। যেকোনো সময় বের হতে পারেন, পরে “খসড়া” থেকে আবার শুরু করবেন।</string>
-    <string name="collect_keys" formatted="false">কে রেকর্ড পড়তে পারে</string>
+    <string name="collect_keys" formatted="false">রেকর্ড কারা পড়তে পারেন</string>
     <string name="collect_keys_intro" formatted="false">এই ফর্মের রেকর্ড এন্ড-টু-এন্ড এনক্রিপ্ট করা হয়: এই চাবিগুলোর কোনোটি যাঁর কাছে আছে শুধু তিনিই পড়তে পারেন। সার্ভারও পারে না।</string>
     <string name="collect_keys_new" formatted="false">সার্ভার নতুন চাবির কথা বলছে</string>
     <string name="collect_keys_new_text" formatted="false">যাঁর কাছে চাবি আছে তাঁকে ফোন করে অক্ষরগুলো পড়ে শোনাতে বলুন। সবগুলো মিললে তবেই চাবি মেনে নিন।</string>
@@ -163,7 +174,7 @@
     <string name="collect_entry_changed_here" formatted="false">এই ডিভাইসের একটি রেকর্ডে এটি বদলানো হয়েছে। রেকর্ডটি পাঠানো হলে অন্যরাও তা দেখবেন।</string>
     <string name="collect_corrected" formatted="false">আপনি এই রেকর্ড সংশোধন করেছেন</string>
     <string name="collect_corrected_short" formatted="false">সংশোধিত</string>
-    <string name="collect_corrected_text" formatted="false">নিচে আগের উত্তরগুলো আছে।</string>
+    <string name="collect_corrected_text" formatted="false">এখানে সংশোধনের আগের উত্তরগুলো আছে।</string>
     <string name="collect_more_intro" formatted="false">{name}, {site}</string>
     <string name="collect_settings" formatted="false">সেটিংস</string>
     <string name="collect_settings_note" formatted="false">ভাষা, রং, লেখার আকার, ওয়াই-ফাই, পিন, জায়গা</string>
@@ -184,9 +195,10 @@
     <string name="collect_swipe" formatted="false">আঙুল টেনে প্রশ্ন বদলানো</string>
     <string name="collect_swipe_hint" formatted="false">ডানে বা বাঁয়ে আঙুল টানলে “পরের” ও “আগের” বোতামের কাজ হয়।</string>
     <string name="collect_sending" formatted="false">পাঠানো</string>
-    <string name="collect_wifi_only" formatted="false">ছবি ও ফাইল শুধু ওয়াই-ফাইয়ে</string>
-    <string name="collect_wifi_hint" formatted="false">উত্তর সব সময়ই যায়, মোবাইল ডেটাতেও। এগুলো ছোট।</string>
-    <string name="collect_wifi_forced" formatted="false">এটি আপনার সংস্থার সিদ্ধান্ত। উত্তর মোবাইল ডেটাতেও যায়।</string>
+    <string name="collect_wifi_only" formatted="false">বড় ফাইল শুধু ওয়াই-ফাইয়ে</string>
+    <string name="collect_wifi_hint" formatted="false">উত্তর ও ১ MB পর্যন্ত ফাইল সব সময়ই যায়, মোবাইল ডেটাতেও। সব ফাইল পৌঁছালে অফিস রেকর্ডটি দেখতে পায়।</string>
+    <string name="collect_wifi_forced" formatted="false">এটি আপনার সংস্থার সিদ্ধান্ত। উত্তর ও ১ MB পর্যন্ত ফাইল মোবাইল ডেটাতেও যায়।</string>
+    <string name="collect_wifi_unknown" formatted="false">ওয়াই-ফাই আছে কি না এই ব্রাউজার জানায় না, তাই বড় ফাইল যেকোনো সংযোগেই যায়।</string>
     <string name="collect_pin" formatted="false">পিন</string>
     <string name="collect_lock_after" formatted="false">{n, plural, other {# মিনিট ব্যবহার না করলে অ্যাপ নিজেই লক হয়।}}</string>
     <string name="collect_storage" formatted="false">জায়গা</string>
@@ -240,7 +252,7 @@
     <string name="collect_chosen" formatted="false">বাছাই করা</string>
     <string name="collect_too_long" formatted="false">অনেক দিন সংযোগ নেই</string>
     <string name="collect_too_long_text" formatted="false">আপনার সংস্থার নিয়মে এই ডিভাইসকে মাঝে মাঝে সার্ভারের সঙ্গে যোগাযোগ করতে হয়। ইন্টারনেটে যুক্ত করুন, তারপর পিন দিন। কিছুই হারায়নি।</string>
-    <string name="collect_connect_now" formatted="false">এখনই যুক্ত করুন</string>
+    <string name="collect_connect_now" formatted="false">এখনই সংযোগ করুন</string>
     <string name="collect_locked_sending" formatted="false">অ্যাপ লক থাকলেও পাঠানো চলতে থাকে।</string>
     <string name="collect_enter_code" formatted="false">নতুন কোড দিন</string>
     <string name="collect_join" formatted="false">সার্ভারে যুক্ত হোন</string>
@@ -248,7 +260,7 @@
     <string name="collect_join_intro_more" formatted="false">নতুন যিনি আসছেন তাঁকে দেওয়া কোডটি ব্যবহার করুন। এই ডিভাইসের অন্যদের রেকর্ড ও পিন যেমন আছে তেমনই থাকবে।</string>
     <string name="collect_join_scan" formatted="false">কোড স্ক্যান করুন</string>
     <string name="collect_join_by_hand" formatted="false">ঠিকানা ও কোড লিখুন</string>
-    <string name="collect_join_where" formatted="false">আপনাকে পাঠানো লিংকটিও খুলতে পারেন; সেটি আপনাকে সরাসরি এখানে আনবে।</string>
+    <string name="collect_join_where" formatted="false">আপনাকে লিংক পাঠানো হয়ে থাকলে সেটি কপি করুন। তারপর “ঠিকানা ও কোড লিখুন” বেছে নিয়ে ঠিকানার জায়গায় পেস্ট করুন।</string>
     <string name="collect_join_type" formatted="false">ঠিকানা ও কোড লিখুন</string>
     <string name="collect_join_type_intro" formatted="false">অ্যাডমিন যে কোডের ছবি দেখান তার নিচে দুটিই লেখা আছে।</string>
     <string name="collect_server_address" formatted="false">সার্ভারের ঠিকানা</string>
@@ -279,7 +291,7 @@
     <string name="collect_join_stop" formatted="false">যুক্ত হওয়া বন্ধ করবেন?</string>
     <string name="collect_join_stop_text" formatted="false">আপনার কোড ব্যবহার হয়ে গেছে। পরে যুক্ত হতে নতুন কোড লাগবে।</string>
     <string name="collect_join_stop_yes" formatted="false">যুক্ত হওয়া বন্ধ করুন</string>
-    <string name="collect_leave_intro" formatted="false">{name}-কে এই ডিভাইস থেকে সরানো হবে, {site}-এর কাজ আর এতে করা যাবে না।</string>
+    <string name="collect_leave_intro" formatted="false">এগিয়ে গেলে {name}-কে এই ডিভাইস থেকে সরানো হবে, {site}-এর কাজ আর এতে করা যাবে না।</string>
     <string name="collect_leave_drafts" formatted="false">{n, plural, =0 {হারানোর মতো কোনো খসড়া নেই।} other {#টি খসড়া মুছে যাবে। এগুলো পাঠানো হয়নি, তাই আর ফিরে পাওয়া যাবে না।}}</string>
     <string name="collect_leave_sent" formatted="false">{n, plural, =0 {এই ডিভাইসে পাঠানো কোনো রেকর্ড নেই।} other {পাঠানো #টি রেকর্ড এই ডিভাইস থেকে সরবে। অফিসের কাছে সেগুলো থাকবে।}}</string>
     <string name="collect_leave_again" formatted="false">আবার যুক্ত হতে নতুন কোড লাগবে।</string>
@@ -301,7 +313,7 @@
     <string name="collect_licences" formatted="false">লাইসেন্স</string>
     <string name="collect_licences_text" formatted="false">এই অ্যাপে অন্যদের তৈরি কাজ ব্যবহার করা হয়েছে। তাঁদের লাইসেন্স অনুযায়ী এই লেখাগুলো দেখানো হচ্ছে।</string>
     <string name="collect_licences_show" formatted="false">লাইসেন্সগুলো দেখান</string>
-    <string name="collect_licences_failed" formatted="false">লাইসেন্স খোলা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="collect_licences_failed" formatted="false">লাইসেন্স খোলা যায়নি।</string>
     <string name="collect_notices_more" formatted="false">{n, plural, other {আরও #টি জানানোর বিষয় দেখুন}}</string>
     <string name="collect_refused_unknown_device" formatted="false">সার্ভার এই ডিভাইসটি আর চেনে না</string>
     <string name="collect_refused_unknown_device_text" formatted="false">আপনার রেকর্ড এখানেই থাকবে। নতুন কোড চেয়ে নিন, তারপর সেগুলো পাঠানো যাবে।</string>
@@ -340,8 +352,8 @@
     <string name="collect_storage_blocked_text" formatted="false">প্রাইভেট উইন্ডোতে, কুকি বন্ধ থাকলে, বা ডিভাইসে জায়গা না থাকলে এমন হয়। সাধারণ উইন্ডোতে অ্যাপ খুলুন, এই পাতার জন্য কুকি চালু করুন, অথবা জায়গা খালি করুন। তারপর আবার চেষ্টা করুন।</string>
     <string name="collect_page_missing" formatted="false">অ্যাপের এই অংশ এখনও ডিভাইসে নেই। ইন্টারনেটে যুক্ত হয়ে আবার চেষ্টা করুন।</string>
     <string name="collect_moved" formatted="false">আপনার সার্ভারের ঠিকানা বদলেছে</string>
-    <string name="collect_moved_text" formatted="false">এখন থেকে ঠিকানা {address}। এই ডিভাইসে যা আছে তা সঙ্গে নেওয়া যায় না: আগে খসড়াগুলো শেষ করুন আর সবকিছু এখান থেকে পাঠান। তারপর নতুন কোড চেয়ে নিয়ে সেখানে অ্যাপ খুলুন।</string>
-    <string name="collect_moved_ready_text" formatted="false">এখন থেকে ঠিকানা {address}। এখানকার সবকিছু পাঠানো হয়েছে। নতুন কোড চেয়ে নিয়ে সেখানে অ্যাপ খুলুন।</string>
+    <string name="collect_moved_text" formatted="false">এখন থেকে ঠিকানা {address}। এই ডিভাইসে যা আছে তা সঙ্গে নেওয়া যায় না: আগে খসড়াগুলো শেষ করুন আর সবকিছু এখান থেকে পাঠান। তারপর নতুন কোড চেয়ে নিয়ে সেখানে যুক্ত হোন।</string>
+    <string name="collect_moved_ready_text" formatted="false">এখন থেকে ঠিকানা {address}। এখানকার সবকিছু পাঠানো হয়েছে। নতুন কোড চেয়ে নিয়ে সেখানে যুক্ত হোন।</string>
     <string name="collect_earlier" formatted="false">আগের রেকর্ড</string>
     <string name="collect_earlier_note" formatted="false">আবার যুক্ত হওয়ার আগে এখানে যা রেখেছিলেন</string>
     <string name="collect_earlier_text" formatted="false">আবার যুক্ত হওয়ার আগে আপনি যা তৈরি করেছিলেন তা এখনো এই ডিভাইসে আছে।</string>
@@ -366,15 +378,15 @@
     <string name="collect_earlier_later" formatted="false">পরে ঠিক করব</string>
     <string name="collect_earlier_none" formatted="false">আগের কিছু বাকি নেই</string>
     <string name="collect_earlier_none_text" formatted="false">এই ডিভাইসে আপনার তৈরি সবকিছু অ্যাপে আছে।</string>
-    <string name="collect_send_as" formatted="false">ফরমটি এখন অন্য প্রকল্পে আছে</string>
-    <string name="collect_send_as_text" formatted="false">এই রেকর্ডের ফরমটি সার্ভার আর চেনে না, তবে একই ফরম এখানে আছে। কোন প্রকল্পটি ঠিক তা সুপারভাইজারকে জিজ্ঞেস করে বেছে নিন।</string>
+    <string name="collect_send_as" formatted="false">ফর্মটি এখন অন্য প্রকল্পে আছে</string>
+    <string name="collect_send_as_text" formatted="false">এই রেকর্ডের ফর্মটি সার্ভার আর চেনে না, তবে একই ফর্ম এই প্রকল্পগুলোতে আছে। কোনটি ঠিক তা সুপারভাইজারকে জিজ্ঞাসা করে বেছে নিন।</string>
     <string name="collect_send_as_ask" formatted="false">{project} প্রকল্পে “{form}” হিসেবে পাঠাবেন?</string>
     <string name="collect_send_as_ask_text" formatted="false">তখন ওই প্রকল্পের রেকর্ড যাঁরা দেখতে পারেন তাঁরা সবাই এটিও দেখতে পাবেন। এটি আর ফেরত নেওয়া যাবে না।</string>
     <string name="collect_send_as_yes" formatted="false">সেখানে পাঠান</string>
     <string name="collect_gone" formatted="false">এই রেকর্ডটি সার্ভারে আর নেই</string>
     <string name="collect_gone_text" formatted="false">অফিসে এটি মুছে ফেলা হয়েছে, অথবা সার্ভার নতুন করে চালু করার সময় হারিয়ে গেছে। কী করতে হবে তা সুপারভাইজারকে জিজ্ঞেস করুন। আপনার কপিটি এখানে আছে।</string>
     <string name="collect_newer_elsewhere" formatted="false">আপনি অন্য ডিভাইসে এই রেকর্ডটি সংশোধন করেছেন</string>
-    <string name="collect_newer_elsewhere_text" formatted="false">অফিসের কাছে নতুন উত্তরগুলো আছে। নিচে এই ডিভাইসের উত্তরগুলো দেখানো হয়েছে।</string>
+    <string name="collect_newer_elsewhere_text" formatted="false">অফিসের কাছে নতুন উত্তরগুলো আছে। এখানে এই ডিভাইসের আগের উত্তরগুলো আছে।</string>
     <string name="collect_lists_waiting" formatted="false">এই রেকর্ড তালিকায় যা বদলায় তা অফিসে এখনো দেখা হচ্ছে</string>
     <string name="collect_unseen" formatted="false">{n, plural, one {আগের #টি শেষ করা রেকর্ডও পাঠানো হচ্ছে। এটি এই ডিভাইসে আর খোলা যায় না।} other {আগের #টি শেষ করা রেকর্ডও পাঠানো হচ্ছে। এগুলো এই ডিভাইসে আর খোলা যায় না।}}</string>
     <string name="collect_emptied" formatted="false">অফিস এই ডিভাইস থেকে একজনকে সরিয়ে দিয়েছে</string>

@@ -9,10 +9,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.obhijatra.app.capture.R
 import io.github.obhijatra.app.capture.assertEasyToPress
 import io.github.obhijatra.app.capture.show
 import io.github.obhijatra.app.capture.words
+import io.github.obhijatra.app.core.strings.R
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

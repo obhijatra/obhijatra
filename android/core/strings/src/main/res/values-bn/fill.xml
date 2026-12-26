@@ -309,8 +309,10 @@
     <string name="fill_changed" formatted="false">বদলানো হয়েছে</string>
     <string name="fill_save_correction" formatted="false">সংশোধন রাখুন</string>
     <string name="fill_about_correction" formatted="false">ফর্মটি নতুন সংস্করণ হিসেবে আউটবক্সে যাবে।</string>
+    <string name="fill_about_office" formatted="false">উত্তরগুলো রেকর্ডের নতুন সংস্করণ হিসেবে সংরক্ষণ হবে। আগের উত্তর ইতিহাসে থাকবে।</string>
     <string name="fill_done_correction" formatted="false">সংশোধন রাখা হয়েছে</string>
     <string name="fill_after_correction" formatted="false">এটি নতুন সংস্করণ হিসেবে আউটবক্সে আছে।</string>
+    <string name="fill_after_office" formatted="false">রেকর্ডটির নতুন সংস্করণ তৈরি হয়েছে।</string>
     <string name="fill_not_answered" formatted="false">উত্তর নেই</string>
     <string name="fill_show_unanswered" formatted="false">উত্তর ছাড়া প্রশ্নও দেখান</string>
     <string name="fill_open_heading" formatted="false">ফর্মটি খোলা যাচ্ছে না</string>

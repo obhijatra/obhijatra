@@ -3,4 +3,4 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <!-- wordsFor() finds the wording of codes by name, which the shrinker of a release cannot see. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@string/device_*,@string/errors_*" />
+    tools:keep="@string/device_*,@string/errors_*,@string/android_error_*" />

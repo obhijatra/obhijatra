@@ -15,7 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.capture.LocalCaptureLook
-import io.github.obhijatra.app.capture.R
+import io.github.obhijatra.app.core.strings.R
 
 /** Says that location is off for the whole phone, with the way to switch it on. For [PlaceState.SwitchedOff]. */
 @Composable

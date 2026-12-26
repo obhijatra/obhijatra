@@ -6,4 +6,53 @@
     <string name="android_language_english" formatted="false">English</string>
     <string name="android_language_bangla" formatted="false">বাংলা</string>
     <string name="android_pin_digits" formatted="false">{n} of {of} digits entered</string>
+    <string name="android_phone_settings" formatted="false">Open the device settings</string>
+    <string name="android_audit" formatted="false">Not yet checked by outside experts</string>
+    <string name="android_audit_text" formatted="false">So far only we have tested the app and its encryption. Talk to your organisation before you record anything with it that could harm somebody if others read it.</string>
+    <string name="android_privacy" formatted="false">Privacy</string>
+    <string name="android_privacy_text" formatted="false">Your answers are encrypted on this device and go only to the server of your organisation. The app shows no advertising and tells nobody how you use it.</string>
+    <string name="android_own_licence" formatted="false">Licence of this app</string>
+    <string name="android_own_licence_text" formatted="false">Free for personal and noncommercial use. Whoever uses it commercially needs a licence from Aninda Studio (GRU953).</string>
+    <string name="android_licences_others" formatted="false">Work of others</string>
+    <string name="android_error_keys_unavailable" formatted="false">The phone cannot open the keys that protect your records now. Restart the phone, then open the app again. If that does not help, tell your supervisor.</string>
+    <string name="android_language_ask_english" formatted="false">Choose a language</string>
+    <string name="android_language_ask_bangla" formatted="false">একটি ভাষা বেছে নিন</string>
+    <string name="android_language_later" formatted="false">To change it later, open More, then Settings.</string>
+    <string name="android_nothing_sent" formatted="false">Nothing leaves this device before you have joined a server.</string>
+    <string name="android_step" formatted="false">Step {n} of {of}</string>
+    <string name="android_join_link_has_code" formatted="false">The code is part of this link, so you need not type it.</string>
+    <string name="android_join_joining" formatted="false">Connecting this device</string>
+    <string name="android_join_slow" formatted="false">The connection is slow, so this takes longer. You can wait, or stop and try again later with the same code.</string>
+    <string name="android_pin_enter" formatted="false">Enter your PIN</string>
+    <string name="android_pin_start_over" formatted="false">Choose another PIN</string>
+    <string name="android_first_ready" formatted="false">Your forms are here</string>
+    <string name="android_first_ready_text" formatted="false">From now on you can work without a connection.</string>
+    <string name="android_first_waiting" formatted="false">Your forms are not here yet</string>
+    <string name="android_first_no_need_to_wait" formatted="false">You need not wait here. What is missing comes by itself, also after the connection was interrupted.</string>
+    <string name="android_first_mobile_data" formatted="false">This goes over mobile data. Your operator may charge you for it.</string>
+    <string name="android_first_offline" formatted="false">There is no connection now. The forms come by themselves as soon as there is one.</string>
+    <string name="android_first_fetched" formatted="false">Fetched so far</string>
+    <string name="android_form_ready" formatted="false">Ready</string>
+    <string name="android_record_before" formatted="false">See the record before the correction</string>
+    <string name="android_keys_until_opened" formatted="false">Until you accept that, records are encrypted only for these.</string>
+    <string name="android_keys_not_intended" formatted="false">Do not accept it. Tell your administrator. Records are still encrypted only for the keys below.</string>
+    <string name="android_sync_look" formatted="false">Look for new forms and messages</string>
+    <string name="android_earlier_only_finished" formatted="false">These records are finished and can still be sent to the office.</string>
+    <string name="android_capture_camera_other" formatted="false">Use the other camera</string>
+    <string name="android_capture_camera_refused" formatted="false">The camera is not allowed.</string>
+    <string name="android_capture_camera_blocked" formatted="false">The camera is not allowed, and Android does not ask again. Open the settings of this app, press Permissions, then Camera, and allow it.</string>
+    <string name="android_capture_open_settings" formatted="false">Open the settings of this app</string>
+    <string name="android_capture_photo_ask" formatted="false">A photo needs the camera</string>
+    <string name="android_capture_photo_why" formatted="false">Android will ask you next. Allow it while you use the app. The camera is on only while you take a photo or scan a code.</string>
+    <string name="android_capture_photo_use" formatted="false">Use photo</string>
+    <string name="android_capture_place_ask" formatted="false">A location needs your permission</string>
+    <string name="android_capture_place_why" formatted="false">Android will ask you next. Allow it while you use the app. Your location is looked up only when a form asks for it.</string>
+    <string name="android_capture_place_precise" formatted="false">Leave it at “Precise”. An approximate location can be kilometres off.</string>
+    <string name="android_capture_place_approximate" formatted="false">Android gives this app only your approximate location, which can be kilometres off. Allow the precise one.</string>
+    <string name="android_capture_place_refused" formatted="false">Your location is not allowed.</string>
+    <string name="android_capture_place_blocked" formatted="false">Your precise location is not allowed, and Android does not ask again. Open the settings of this app, press Permissions, then Location, and allow the precise location.</string>
+    <string name="android_capture_place_off" formatted="false">Location is switched off on this device. Switch it on, then come back.</string>
+    <string name="android_capture_place_switch_on" formatted="false">Open the location settings</string>
+    <string name="android_capture_scan_ask" formatted="false">Scanning needs the camera</string>
+    <string name="android_capture_scan_why" formatted="false">Android will ask you next. Allow it while you use the app. The camera is on only while you scan a code or take a photo.</string>
 </resources>

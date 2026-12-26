@@ -19,6 +19,7 @@
     <string name="collect_line_offline" formatted="false">No connection. You can go on working</string>
     <string name="collect_line_never" formatted="false">Not connected with the server yet</string>
     <string name="collect_line_sent" formatted="false">Everything is sent</string>
+    <string name="collect_line_contact" formatted="false">Last contact: {when}</string>
     <string name="collect_sync_more" formatted="false">More about sending</string>
     <string name="collect_sync_title" formatted="false">Sending</string>
     <string name="collect_sync_nothing" formatted="false">Nothing is waiting. Finished records are sent by themselves when there is a connection.</string>
@@ -26,9 +27,12 @@
     <string name="collect_why_sending" formatted="false">Records are on their way. You can go on working or close the app; it goes on where it stopped.</string>
     <string name="collect_why_offline" formatted="false">There is no connection. The records are stored safely on this device and are sent when there is one.</string>
     <string name="collect_why_weak" formatted="false">The connection is weak. Answers go first; photos and other files follow when it is stable.</string>
+    <string name="collect_why_fair" formatted="false">The connection is slow. Answers go at once, large files piece by piece.</string>
     <string name="collect_why_checking" formatted="false">The app is checking whether the connection is good enough.</string>
     <string name="collect_why_later" formatted="false">The last try did not get through. The app tries again at {time}.</string>
     <string name="collect_why_soon" formatted="false">Sending starts in a moment.</string>
+    <string name="collect_why_by_hand" formatted="false">These records are sent only when you press “Send now”.</string>
+    <string name="collect_why_wifi" formatted="false">Large files wait for Wi-Fi. The office sees a record when all of it has arrived.</string>
     <string name="collect_waiting" formatted="false">Waiting to be sent</string>
     <string name="collect_need_attention" formatted="false">Need your attention</string>
     <string name="collect_connection" formatted="false">Connection</string>
@@ -44,8 +48,8 @@
     <string name="collect_offline_coming" formatted="false">Not yet. The app is still being stored on this device; stay connected for a moment.</string>
     <string name="collect_offline_kept" formatted="false">Yes. The whole app is stored on this device.</string>
     <string name="collect_send_now" formatted="false">Send now</string>
-    <string name="collect_send_mobile" formatted="false">Send photos over mobile data this time</string>
-    <string name="collect_send_mobile_hint" formatted="false">Photos and other files usually wait for Wi-Fi. Your operator may charge you for the data.</string>
+    <string name="collect_send_mobile" formatted="false">Send large files over mobile data this time</string>
+    <string name="collect_send_mobile_hint" formatted="false">They usually wait for Wi-Fi. Your operator may charge you for the data.</string>
     <string name="collect_to_correct" formatted="false">The office asks you to correct</string>
     <string name="collect_go_on" formatted="false">Go on with</string>
     <string name="collect_all_drafts" formatted="false">{n, plural, one {Show # draft} other {Show all # drafts}}</string>
@@ -65,6 +69,11 @@
     <string name="collect_drafts_intro" formatted="false">Records you have begun. They stay on this device until you finish them.</string>
     <string name="collect_drafts_none" formatted="false">No drafts</string>
     <string name="collect_drafts_none_text" formatted="false">When you leave a form before it is finished, you find it here again.</string>
+    <string name="collect_records_search" formatted="false">Search by name or form</string>
+    <string name="collect_records_none_found" formatted="false">No record has this in its name. Try fewer letters.</string>
+    <string name="collect_order" formatted="false">Order</string>
+    <string name="collect_order_changed" formatted="false">Last changed</string>
+    <string name="collect_order_name" formatted="false">By name</string>
     <string name="collect_draft_from" formatted="false">{form}, changed {when}</string>
     <string name="collect_correction_from" formatted="false">Correction · {form}, changed {when}</string>
     <string name="collect_draft_delete_ask" formatted="false">Delete the draft “{title}”?</string>
@@ -88,7 +97,8 @@
     <string name="collect_state_offline" formatted="false">Waiting for a connection</string>
     <string name="collect_state_weak" formatted="false">Waiting for a stable connection</string>
     <string name="collect_state_later" formatted="false">Next try at {time}</string>
-    <string name="collect_state_files" formatted="false">Answers sent, files to follow</string>
+    <string name="collect_state_files" formatted="false">Files are still to be sent</string>
+    <string name="collect_state_wifi" formatted="false">Large files wait for Wi-Fi</string>
     <string name="collect_state_by_hand" formatted="false">Waits until you press “Send now”</string>
     <string name="collect_part_of" formatted="false">{part} of {whole}</string>
     <string name="collect_already_there" formatted="false">{amount} are already there.</string>
@@ -116,6 +126,7 @@
     <string name="collect_finished_correction" formatted="false">Correction finished and ready to send</string>
     <string name="collect_finished_text" formatted="false">It is sent by itself. You can see in the Outbox when it has arrived.</string>
     <string name="collect_finished_offline" formatted="false">There is no connection now. The record is stored safely on this device and is sent by itself later.</string>
+    <string name="collect_finished_by_hand" formatted="false">Records of this form are sent only when you press “Send now” in the Outbox.</string>
     <string name="collect_fill_another" formatted="false">Fill in another one</string>
     <string name="collect_help_drafts" formatted="false">Your answers are saved after every change. You can leave at any time and go on later under Drafts.</string>
     <string name="collect_keys" formatted="false">Who can read the records</string>
@@ -163,7 +174,7 @@
     <string name="collect_entry_changed_here" formatted="false">A record on this device has changed this entry. The others see it when the record has been sent.</string>
     <string name="collect_corrected" formatted="false">You have corrected this record</string>
     <string name="collect_corrected_short" formatted="false">Corrected</string>
-    <string name="collect_corrected_text" formatted="false">Below are the answers as they were before.</string>
+    <string name="collect_corrected_text" formatted="false">The answers here are those from before the correction.</string>
     <string name="collect_more_intro" formatted="false">{name} at {site}</string>
     <string name="collect_settings" formatted="false">Settings</string>
     <string name="collect_settings_note" formatted="false">Language, appearance, text size, Wi-Fi, PIN, storage</string>
@@ -184,9 +195,10 @@
     <string name="collect_swipe" formatted="false">Swipe between questions</string>
     <string name="collect_swipe_hint" formatted="false">Swiping left or right does the same as Next and Previous.</string>
     <string name="collect_sending" formatted="false">Sending</string>
-    <string name="collect_wifi_only" formatted="false">Photos and files only over Wi-Fi</string>
-    <string name="collect_wifi_hint" formatted="false">Answers are always sent, also over mobile data. They are small.</string>
-    <string name="collect_wifi_forced" formatted="false">Your organisation has decided this. Answers are sent over mobile data too.</string>
+    <string name="collect_wifi_only" formatted="false">Large files only over Wi-Fi</string>
+    <string name="collect_wifi_hint" formatted="false">Answers and files up to 1 MB are always sent, also over mobile data. The office sees a record when all its files have arrived.</string>
+    <string name="collect_wifi_forced" formatted="false">Your organisation has decided this. Answers and files up to 1 MB are sent over mobile data too.</string>
+    <string name="collect_wifi_unknown" formatted="false">This browser does not say whether there is Wi-Fi, so large files are sent over any connection.</string>
     <string name="collect_pin" formatted="false">PIN</string>
     <string name="collect_lock_after" formatted="false">{n, plural, one {The app locks by itself after # minute without use.} other {The app locks by itself after # minutes without use.}}</string>
     <string name="collect_storage" formatted="false">Storage</string>
@@ -248,7 +260,7 @@
     <string name="collect_join_intro_more" formatted="false">Use the code that the new person was given. The others on this device keep their records and their PIN.</string>
     <string name="collect_join_scan" formatted="false">Scan the code</string>
     <string name="collect_join_by_hand" formatted="false">Type the address and code</string>
-    <string name="collect_join_where" formatted="false">You can also open the link you were sent; it brings you here by itself.</string>
+    <string name="collect_join_where" formatted="false">If you were sent a link, copy it. Then choose “Type the address and code” and paste it as the address.</string>
     <string name="collect_join_type" formatted="false">Type the address and code</string>
     <string name="collect_join_type_intro" formatted="false">Both stand under the picture of the code that the administrator shows you.</string>
     <string name="collect_server_address" formatted="false">Address of the server</string>
@@ -279,7 +291,7 @@
     <string name="collect_join_stop" formatted="false">Stop joining?</string>
     <string name="collect_join_stop_text" formatted="false">Your code has been used. To join later you need a new one.</string>
     <string name="collect_join_stop_yes" formatted="false">Stop joining</string>
-    <string name="collect_leave_intro" formatted="false">{name} is removed from this device and can no longer work at {site} on it.</string>
+    <string name="collect_leave_intro" formatted="false">If you go on, {name} is removed from this device and can no longer work for {site} on it.</string>
     <string name="collect_leave_drafts" formatted="false">{n, plural, =0 {There are no drafts to lose.} one {# draft is deleted. It has not been sent, so nobody can bring it back.} other {# drafts are deleted. They have not been sent, so nobody can bring them back.}}</string>
     <string name="collect_leave_sent" formatted="false">{n, plural, =0 {No sent records are on this device.} one {# sent record is removed from this device. The office keeps it.} other {# sent records are removed from this device. The office keeps them.}}</string>
     <string name="collect_leave_again" formatted="false">To come back you need a new code.</string>
@@ -301,7 +313,7 @@
     <string name="collect_licences" formatted="false">Licences</string>
     <string name="collect_licences_text" formatted="false">This app uses the work of others. Their licences ask us to show these notices.</string>
     <string name="collect_licences_show" formatted="false">Show the licences</string>
-    <string name="collect_licences_failed" formatted="false">The licences could not be opened. Try again.</string>
+    <string name="collect_licences_failed" formatted="false">The licences could not be opened.</string>
     <string name="collect_notices_more" formatted="false">{n, plural, one {Show # more notice} other {Show # more notices}}</string>
     <string name="collect_refused_unknown_device" formatted="false">The server no longer knows this device</string>
     <string name="collect_refused_unknown_device_text" formatted="false">Your records stay here. Ask for a new code, then they can be sent.</string>
@@ -340,8 +352,8 @@
     <string name="collect_storage_blocked_text" formatted="false">This happens in private windows, when cookies are blocked, and when the device is full. Open the app in an ordinary window, allow cookies for this page, or make room. Then try again.</string>
     <string name="collect_page_missing" formatted="false">This part of the app is not on the device yet. Connect to the internet and try again.</string>
     <string name="collect_moved" formatted="false">Your server has a new address</string>
-    <string name="collect_moved_text" formatted="false">From now on it is {address}. What is on this device cannot be taken along: finish your drafts and send everything here first. Then ask for a new code and open the app there.</string>
-    <string name="collect_moved_ready_text" formatted="false">From now on it is {address}. Everything here has been sent. Ask for a new code and open the app there.</string>
+    <string name="collect_moved_text" formatted="false">From now on it is {address}. What is on this device cannot be taken along: finish your drafts and send everything here first. Then ask for a new code and join there.</string>
+    <string name="collect_moved_ready_text" formatted="false">From now on it is {address}. Everything here has been sent. Ask for a new code and join there.</string>
     <string name="collect_earlier" formatted="false">Records from before</string>
     <string name="collect_earlier_note" formatted="false">What you left here before you joined again</string>
     <string name="collect_earlier_text" formatted="false">This device still has what you made before you joined again.</string>
@@ -367,14 +379,14 @@
     <string name="collect_earlier_none" formatted="false">Nothing is left from before</string>
     <string name="collect_earlier_none_text" formatted="false">Everything you made on this device is in the app.</string>
     <string name="collect_send_as" formatted="false">The form is in another project now</string>
-    <string name="collect_send_as_text" formatted="false">The server no longer knows the form of this record, but it has the same one here. Ask your supervisor which project is right, then choose it.</string>
+    <string name="collect_send_as_text" formatted="false">The server no longer knows the form of this record, but it has the same form in these projects. Ask your supervisor which one is right, then choose it.</string>
     <string name="collect_send_as_ask" formatted="false">Send it as “{form}” in {project}?</string>
     <string name="collect_send_as_ask_text" formatted="false">Everybody who may see the records of that project can then see this one. You cannot take it back.</string>
     <string name="collect_send_as_yes" formatted="false">Send it there</string>
     <string name="collect_gone" formatted="false">The server does not have this record any more</string>
     <string name="collect_gone_text" formatted="false">It was deleted at the office, or lost when the server was set up again. Ask your supervisor what to do. Your copy is still here.</string>
     <string name="collect_newer_elsewhere" formatted="false">You corrected this record on another device</string>
-    <string name="collect_newer_elsewhere_text" formatted="false">The office has the newer answers. Below are the ones from this device.</string>
+    <string name="collect_newer_elsewhere_text" formatted="false">The office has the newer answers. Those here are the ones from this device.</string>
     <string name="collect_lists_waiting" formatted="false">What this record changes in a list is still being looked at in the office</string>
     <string name="collect_unseen" formatted="false">{n, plural, one {# finished record from before is being sent too. It can no longer be opened on this device.} other {# finished records from before are being sent too. They can no longer be opened on this device.}}</string>
     <string name="collect_emptied" formatted="false">The office has removed a person from this device</string>

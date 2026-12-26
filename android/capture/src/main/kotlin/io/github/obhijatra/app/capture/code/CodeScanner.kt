@@ -34,11 +34,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.capture.LocalCaptureLook
-import io.github.obhijatra.app.capture.R
 import io.github.obhijatra.app.capture.camera.CameraOnScreen
 import io.github.obhijatra.app.capture.camera.LiveCamera
 import io.github.obhijatra.app.capture.permission.PermissionGate
 import io.github.obhijatra.app.capture.permission.PermissionReason
+import io.github.obhijatra.app.core.strings.R
 import java.util.concurrent.Executors
 
 /**

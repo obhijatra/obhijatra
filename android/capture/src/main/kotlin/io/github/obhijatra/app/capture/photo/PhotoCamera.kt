@@ -29,7 +29,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.capture.CapturedFile
 import io.github.obhijatra.app.capture.LocalCaptureLook
-import io.github.obhijatra.app.capture.R
 import io.github.obhijatra.app.capture.camera.CameraOnScreen
 import io.github.obhijatra.app.capture.camera.CameraPhase
 import io.github.obhijatra.app.capture.camera.LiveCamera
@@ -37,6 +36,7 @@ import io.github.obhijatra.app.capture.permission.PermissionGate
 import io.github.obhijatra.app.capture.permission.PermissionReason
 import io.github.obhijatra.app.capture.picture.JPEG_QUALITY
 import io.github.obhijatra.app.capture.picture.PictureWish
+import io.github.obhijatra.app.core.strings.R
 import kotlinx.coroutines.launch
 
 /**

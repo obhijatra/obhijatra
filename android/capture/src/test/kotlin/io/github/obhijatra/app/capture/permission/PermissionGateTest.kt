@@ -27,10 +27,10 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.obhijatra.app.capture.R
 import io.github.obhijatra.app.capture.assertEasyToPress
 import io.github.obhijatra.app.capture.show
 import io.github.obhijatra.app.capture.words
+import io.github.obhijatra.app.core.strings.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

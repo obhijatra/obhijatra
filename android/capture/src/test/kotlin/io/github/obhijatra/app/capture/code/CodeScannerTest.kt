@@ -18,10 +18,10 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
 import io.github.obhijatra.app.capture.FileInMemory
-import io.github.obhijatra.app.capture.R
 import io.github.obhijatra.app.capture.Samples
 import io.github.obhijatra.app.capture.show
 import io.github.obhijatra.app.capture.words
+import io.github.obhijatra.app.core.strings.R
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.runBlocking

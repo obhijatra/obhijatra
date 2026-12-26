@@ -66,6 +66,8 @@
     <string name="errors_dangers_unconfirmed" formatted="false">Some changes can make earlier answers unusable. Read them, then confirm that you want to publish.</string>
     <string name="errors_not_published" formatted="false">This form has not been published yet. Publish it first.</string>
     <string name="errors_encryption_fixed" formatted="false">The way this form is encrypted cannot be changed any more, because records have been collected with it. Make a new form instead.</string>
+    <string name="errors_lists_encrypted" formatted="false">This form adds to or changes shared lists, and end-to-end encryption would hide that from the server. Take the lists out of the form, or leave the encryption off.</string>
+    <string name="errors_lists_encrypted_earlier" formatted="false">An earlier version of this form adds to or changes shared lists, and phones may still send records made with it. End-to-end encryption would hide those changes from the server. Make a new form for encrypted records.</string>
     <string name="errors_odk_encryption" formatted="false">This form uses the older ODK encryption. The server cannot read such records; only the holder of the key can.</string>
     <string name="errors_list_missing" formatted="false">The project has no list with this name yet. Make the list before people fill in the form.</string>
     <string name="errors_files_missing" formatted="false">The form needs files that are not there yet. Add the files named below.</string>
@@ -83,7 +85,7 @@
     <string name="errors_too_slow" formatted="false">The connection was too slow, so the server stopped waiting. Try again with a better connection.</string>
     <string name="errors_interrupted" formatted="false">The connection broke before everything had arrived. Try again.</string>
     <string name="errors_left" formatted="false">The request was stopped before the answer came. Try again.</string>
-    <string name="errors_busy" formatted="false">The server is very busy. Wait a few seconds, then try again.</string>
+    <string name="errors_busy" formatted="false">The server is very busy. Nothing was saved. Wait a few seconds, then try again.</string>
     <string name="errors_account_disabled" formatted="false">This person\'s account is switched off. Switch it on first.</string>
     <string name="errors_after_yours" formatted="false">Your own role ends before this day. Choose an earlier day.</string>
     <string name="errors_address" formatted="false">Enter the whole address, starting with https:// and without anything after the name, for example https://survey.example.org.</string>
@@ -97,4 +99,76 @@
     <string name="errors_wrong_offset" formatted="false">Part of a file was missing. The app sends it again by itself.</string>
     <string name="errors_offset_invalid" formatted="false">Part of a file arrived in the wrong place. The app sends it again by itself.</string>
     <string name="errors_too_long" formatted="false">More arrived than was announced for this file. The app sends it again by itself.</string>
+    <string name="errors_title_invalid" formatted="false">Enter a title of at most 120 characters, on one line.</string>
+    <string name="errors_label_missing" formatted="false">Enter a name, so that people can find the row.</string>
+    <string name="errors_label_too_long" formatted="false">The name is longer than 500 letters. Shorten it.</string>
+    <string name="errors_row_too_large" formatted="false">This row holds more text than a list can store. Shorten the longest values.</string>
+    <string name="errors_too_many_rows" formatted="false">The file has more than 200,000 rows. Split it into several files and import them one after the other.</string>
+    <string name="errors_id_invalid" formatted="false">This is not an ID of a row. Leave it empty, and the row gets one.</string>
+    <string name="errors_id_taken" formatted="false">This ID belongs to a row of another list. Leave it empty, and the row gets a new one.</string>
+    <string name="errors_property_unknown" formatted="false">The list has no column with this name. Somebody may have removed it: load the page again.</string>
+    <string name="errors_too_many_words" formatted="false">Search for fewer words at once.</string>
+    <string name="errors_count" formatted="false">Choose at least one. If you chose many, choose fewer at once.</string>
+    <string name="errors_person_invalid" formatted="false">Somebody chosen here is not in the team any more. Load the page again and choose anew.</string>
+    <string name="errors_geometry_missing" formatted="false">This list has no column named “geometry”, so it cannot be put on a map. Choose CSV instead.</string>
+    <string name="errors_file_empty" formatted="false">The file is empty. Choose one whose first line has the names of the columns.</string>
+    <string name="errors_file_broken" formatted="false">The file cannot be read. Save it as CSV UTF-8, then choose it again.</string>
+    <string name="errors_not_utf8" formatted="false">The letters of this file would come out wrong. In Excel choose File, Save as, CSV UTF-8, then choose the new file.</string>
+    <string name="errors_not_geojson" formatted="false">This is not a GeoJSON file with a list of features. Export it again from your map program.</string>
+    <string name="errors_column_twice" formatted="false">Two columns of the file go into the same column of the list. Choose another place for one of them.</string>
+    <string name="errors_key_column_missing" formatted="false">No column of the file goes into the one by which rows are found. Choose one, or find the rows in another way.</string>
+    <string name="errors_message_length" formatted="false">Write a message of 1 to 2,000 characters.</string>
+    <string name="errors_role_empty" formatted="false">Nobody in this project has this role now. Choose another role, or choose people.</string>
+    <string name="errors_not_available" formatted="false">This choice does not exist. Load the page again and choose anew.</string>
+    <string name="errors_record_changed" formatted="false">Somebody changed this record in the meantime. Look at what it says now, then decide again.</string>
+    <string name="errors_record_held" formatted="false">This record has been put aside. Take it in first, then review it.</string>
+    <string name="errors_record_not_held" formatted="false">Somebody has already decided about this record. Load the page again to see what they chose.</string>
+    <string name="errors_record_no_conflict" formatted="false">Somebody has already chosen between the two versions. Load the page again to see the result.</string>
+    <string name="errors_record_sealed" formatted="false">This record is end-to-end encrypted, so it cannot be corrected here. Send it back to the person who collected it.</string>
+    <string name="errors_record_leaves_rows" formatted="false">After this correction the record would belong to a part of the data that you may not see. Ask somebody who sees all of it to make the change.</string>
+    <string name="errors_record_unreadable" formatted="false">The server could not read the corrected record. Load the page again and make the correction once more.</string>
+    <string name="errors_unknown_field" formatted="false">The form no longer has a question that is used here. Remove that filter or column and choose again.</string>
+    <string name="errors_value" formatted="false">One of the filters does not fit its question. Remove it and set it again.</string>
+    <string name="errors_no_places" formatted="false">This form has no question that asks for a place, so there is nothing for a map file. Choose another kind of file.</string>
+    <string name="errors_key_invalid" formatted="false">This is not the public part of an encryption key. It begins with age1. Copy it again from the start to the end.</string>
+    <string name="errors_not_in_team" formatted="false">This person has left the team in the meantime. Load the page again and choose once more.</string>
+    <string name="errors_upload_missing" formatted="false">One of the files did not arrive. Add it again.</string>
+    <string name="errors_rights_changed" formatted="false">What you may do here has just changed, so nothing was saved. Load the page again to see what holds now, then retry.</string>
+    <string name="errors_import_stopped" formatted="false">The import had to stop half-way. The rows saved until then are in the list. Look at them, then import only the rest.</string>
+    <string name="errors_role_already_given" formatted="false">This person has this role here already. To change its end or its rows, take it away first, then give it again.</string>
+    <string name="errors_person_needs_second_step" formatted="false">This person needs a second step for signing in before a device can be connected. Ask them to sign in to the website and set up an authenticator app first.</string>
+    <string name="errors_https_needed" formatted="false">This address is not protected, so the server does not answer on it. Open the address that begins with https:// instead. If you did, tell your administrator.</string>
+    <string name="errors_person_needed" formatted="false">Your role covers only some of the people, so you cannot write to everyone at once. Choose the people.</string>
+    <string name="errors_person_outside" formatted="false">Your role does not cover this person. Choose someone whose records you may see.</string>
+    <string name="errors_group_and_field" formatted="false">One of the filters cannot be used. Remove it and set it again.</string>
+    <string name="errors_op" formatted="false">One of the filters cannot be used. Remove it and set it again.</string>
+    <string name="errors_shape" formatted="false">One of the filters cannot be used. Remove it and set it again.</string>
+    <string name="errors_values" formatted="false">One of the filters has no value, or too many. Choose its values again.</string>
+    <string name="errors_in_repeat" formatted="false">This question can have several answers in one record, so the list cannot be sorted by it. Choose another question.</string>
+    <string name="errors_empty" formatted="false">The file is empty. Choose another one.</string>
+    <string name="errors_not_used" formatted="false">Keys are only for end-to-end encryption. Take them out, or choose that kind of encryption.</string>
+    <string name="errors_twice" formatted="false">The same key is there twice. Remove one of them.</string>
+    <string name="errors_not_xml" formatted="false">This file is damaged or is not an XForm. Export it again from the program that made it.</string>
+    <string name="errors_doctype" formatted="false">This file has a DOCTYPE, which could load other files and is therefore refused. Remove that line and add the file again.</string>
+    <string name="errors_too_deep" formatted="false">This form is more complicated than the server accepts. Make it simpler, or divide it into two forms.</string>
+    <string name="errors_too_many_elements" formatted="false">This form is more complicated than the server accepts. Make it simpler, or divide it into two forms.</string>
+    <string name="errors_too_many_attributes" formatted="false">This form is more complicated than the server accepts. Make it simpler, or divide it into two forms.</string>
+    <string name="errors_no_instance" formatted="false">This XForm holds no questions to answer. Export it again from the program that made it.</string>
+    <string name="errors_no_form_id" formatted="false">This XForm has no form ID. Its first instance needs an id attribute; let the program that made the file add one.</string>
+    <string name="errors_version_too_long" formatted="false">The version of the form is too long. Use a short one, such as today\'s date.</string>
+    <string name="errors_entities_version" formatted="false">The form uses shared lists in a way this server does not know. Make it again with a current version of your form program.</string>
+    <string name="errors_path_too_long" formatted="false">The names of a question and of the groups around it are too long together. Shorten them.</string>
+    <string name="errors_too_many_fields" formatted="false">This form has too many questions. Divide it into two forms.</string>
+    <string name="errors_too_many_choices" formatted="false">This form has too many choices. Put long lists into a CSV file and use select_one_from_file.</string>
+    <string name="errors_bind_outside" formatted="false">The form has a rule for a question that it does not hold. Export it again from the program that made it.</string>
+    <string name="errors_control_outside" formatted="false">The form asks a question without a place to keep the answer. Export it again from the program that made it.</string>
+    <string name="errors_two_controls" formatted="false">Two questions of the form keep their answers in the same place, so one would be lost. Give each its own name.</string>
+    <string name="errors_duplicate_field" formatted="false">Two questions of the form have the same name. Give each its own.</string>
+    <string name="errors_entity_missing" formatted="false">A question saves its answer to a shared list, but the form does not say to which. Name the list, or take that setting out.</string>
+    <string name="errors_entity_list_missing" formatted="false">The form writes to a shared list, but the name of the list is missing or cannot be used. Write the name of the list.</string>
+    <string name="errors_missing" formatted="false">The form needs this file, but it is not there. Add it, then try again.</string>
+    <string name="errors_version_needed" formatted="false">The form has no version. Write one on the sheet “settings”, such as 2026122601, and add the file again.</string>
+    <string name="errors_version_taken" formatted="false">This version has been published already. Write a new one on the sheet “settings” and add the file again.</string>
+    <string name="errors_file_twice" formatted="false">Two files here have the same name. Remove one of them.</string>
+    <string name="errors_file_or_list" formatted="false">This name needs either a file or a shared list, not both. Choose one of them.</string>
 </resources>

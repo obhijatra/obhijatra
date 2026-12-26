@@ -309,8 +309,10 @@
     <string name="fill_changed" formatted="false">Changed</string>
     <string name="fill_save_correction" formatted="false">Save correction</string>
     <string name="fill_about_correction" formatted="false">Puts the form in the Outbox as a new version.</string>
+    <string name="fill_about_office" formatted="false">Saves the answers as a new version of the record. The answers from before are kept in its history.</string>
     <string name="fill_done_correction" formatted="false">Correction saved</string>
     <string name="fill_after_correction" formatted="false">It is in the Outbox as a new version.</string>
+    <string name="fill_after_office" formatted="false">The record has a new version.</string>
     <string name="fill_not_answered" formatted="false">No answer</string>
     <string name="fill_show_unanswered" formatted="false">Also show questions without an answer</string>
     <string name="fill_open_heading" formatted="false">This form cannot be opened</string>

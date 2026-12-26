@@ -66,6 +66,8 @@
     <string name="errors_dangers_unconfirmed" formatted="false">কিছু বদলের কারণে আগের উত্তর আর কাজে না লাগতে পারে। সেগুলো পড়ুন, তারপর প্রকাশ করতে চান কি না জানান।</string>
     <string name="errors_not_published" formatted="false">এই ফর্ম এখনও প্রকাশ করা হয়নি। আগে প্রকাশ করুন।</string>
     <string name="errors_encryption_fixed" formatted="false">এই ফর্ম দিয়ে রেকর্ড সংগ্রহ হয়ে গেছে, তাই এর এনক্রিপশন আর বদলানো যায় না। নতুন একটি ফর্ম তৈরি করুন।</string>
+    <string name="errors_lists_encrypted" formatted="false">ফর্মটি প্রকল্পের তালিকায় যোগ করে বা বদলায়, আর এন্ড-টু-এন্ড এনক্রিপশনে সার্ভার তা দেখতে পাবে না। ফর্ম থেকে তালিকাগুলো বাদ দিন, অথবা এনক্রিপশন বন্ধ রাখুন।</string>
+    <string name="errors_lists_encrypted_earlier" formatted="false">ফর্মটির আগের একটি সংস্করণ প্রকল্পের তালিকায় যোগ করে বা বদলায়, আর সেই সংস্করণে পূরণ করা রেকর্ড ফোন থেকে এখনও আসতে পারে। এন্ড-টু-এন্ড এনক্রিপশনে সার্ভার সেই বদল দেখতে পাবে না। এনক্রিপ্ট করা রেকর্ডের জন্য নতুন একটি ফর্ম তৈরি করুন।</string>
     <string name="errors_odk_encryption" formatted="false">এই ফর্মে ODK-র পুরোনো এনক্রিপশন আছে। সার্ভার এমন রেকর্ড পড়তে পারে না; শুধু যাঁর কাছে চাবি আছে তিনি পারেন।</string>
     <string name="errors_list_missing" formatted="false">এই নামের তালিকা প্রকল্পে এখনও নেই। ফর্ম পূরণ শুরুর আগে তালিকাটি তৈরি করুন।</string>
     <string name="errors_files_missing" formatted="false">ফর্মটির কিছু ফাইল এখনও দেওয়া হয়নি। নিচে নাম দেওয়া ফাইলগুলো যোগ করুন।</string>
@@ -83,7 +85,7 @@
     <string name="errors_too_slow" formatted="false">সংযোগ খুব ধীর ছিল, তাই সার্ভার আর অপেক্ষা করেনি। ভালো সংযোগে আবার চেষ্টা করুন।</string>
     <string name="errors_interrupted" formatted="false">সব পৌঁছানোর আগেই সংযোগ কেটে গেছে। আবার চেষ্টা করুন।</string>
     <string name="errors_left" formatted="false">উত্তর আসার আগেই অনুরোধটি থেমে গেছে। আবার চেষ্টা করুন।</string>
-    <string name="errors_busy" formatted="false">সার্ভার এখন খুব ব্যস্ত। কয়েক সেকেন্ড পরে আবার চেষ্টা করুন।</string>
+    <string name="errors_busy" formatted="false">সার্ভার এখন খুব ব্যস্ত। কিছু সংরক্ষণ হয়নি। কয়েক সেকেন্ড পরে আবার চেষ্টা করুন।</string>
     <string name="errors_account_disabled" formatted="false">এই ব্যক্তির অ্যাকাউন্ট বন্ধ করা আছে। আগে চালু করুন।</string>
     <string name="errors_after_yours" formatted="false">আপনার নিজের ভূমিকা এই দিনের আগেই শেষ হবে। আরও আগের একটি দিন বেছে নিন।</string>
     <string name="errors_address" formatted="false">পুরো ঠিকানা লিখুন: শুরুতে https:// থাকবে, নামের পরে আর কিছু থাকবে না। যেমন https://survey.example.org।</string>
@@ -97,4 +99,76 @@
     <string name="errors_wrong_offset" formatted="false">একটি ফাইলের কিছু অংশ পৌঁছায়নি। অ্যাপ নিজেই আবার পাঠাবে।</string>
     <string name="errors_offset_invalid" formatted="false">একটি ফাইলের কিছু অংশ ভুল জায়গায় পৌঁছেছে। অ্যাপ নিজেই আবার পাঠাবে।</string>
     <string name="errors_too_long" formatted="false">এই ফাইলের যতটুকু আসার কথা তার বেশি এসেছে। অ্যাপ নিজেই আবার পাঠাবে।</string>
+    <string name="errors_title_invalid" formatted="false">১২০ অক্ষরের মধ্যে এক লাইনে একটি শিরোনাম লিখুন।</string>
+    <string name="errors_label_missing" formatted="false">একটি নাম লিখুন, যাতে মানুষ সারিটি খুঁজে পায়।</string>
+    <string name="errors_label_too_long" formatted="false">নামটি ৫০০ অক্ষরের বেশি। ছোট করুন।</string>
+    <string name="errors_row_too_large" formatted="false">এই সারিতে তালিকায় রাখার সীমার চেয়ে বেশি লেখা আছে। সবচেয়ে বড় মানগুলো ছোট করুন।</string>
+    <string name="errors_too_many_rows" formatted="false">ফাইলে ২,০০,০০০-এর বেশি সারি আছে। কয়েকটি ফাইলে ভাগ করে একে একে আমদানি করুন।</string>
+    <string name="errors_id_invalid" formatted="false">এটি কোনো সারির আইডি নয়। খালি রাখুন, সারিটি নিজে থেকেই একটি আইডি পাবে।</string>
+    <string name="errors_id_taken" formatted="false">এই আইডি অন্য তালিকার একটি সারির। খালি রাখুন, সারিটি নতুন আইডি পাবে।</string>
+    <string name="errors_property_unknown" formatted="false">তালিকায় এই নামে কোনো কলাম নেই। কেউ হয়তো সরিয়েছেন: পাতাটি আবার খুলুন।</string>
+    <string name="errors_too_many_words" formatted="false">একবারে কম শব্দ দিয়ে খুঁজুন।</string>
+    <string name="errors_count" formatted="false">অন্তত একটি বেছে নিন। অনেকগুলো বেছে থাকলে একবারে কম বেছে নিন।</string>
+    <string name="errors_person_invalid" formatted="false">এখানে বেছে নেওয়া কেউ আর দলে নেই। পাতাটি আবার খুলে নতুন করে বেছে নিন।</string>
+    <string name="errors_geometry_missing" formatted="false">এই তালিকায় “geometry” নামে কলাম নেই, তাই মানচিত্রে দেখানো যায় না। CSV বেছে নিন।</string>
+    <string name="errors_file_empty" formatted="false">ফাইলটি খালি। যে ফাইলের প্রথম লাইনে কলামের নাম আছে সেটি বেছে নিন।</string>
+    <string name="errors_file_broken" formatted="false">ফাইলটি পড়া যায় না। CSV UTF-8 হিসেবে সংরক্ষণ করে আবার বেছে নিন।</string>
+    <string name="errors_not_utf8" formatted="false">এই ফাইলের অক্ষর ঠিকভাবে আসবে না। Excel-এ File, Save as, CSV UTF-8 বেছে নিয়ে নতুন ফাইলটি দিন।</string>
+    <string name="errors_not_geojson" formatted="false">এটি ফিচারের তালিকাসহ GeoJSON ফাইল নয়। মানচিত্রের প্রোগ্রাম থেকে আবার রপ্তানি করুন।</string>
+    <string name="errors_column_twice" formatted="false">ফাইলের দুটি কলাম তালিকার একই কলামে যাচ্ছে। একটির জন্য অন্য জায়গা বেছে নিন।</string>
+    <string name="errors_key_column_missing" formatted="false">যে কলাম দেখে সারি চেনা হয়, ফাইলের কোনো কলাম সেখানে যাচ্ছে না। একটি বেছে নিন, অথবা অন্যভাবে সারি চিনুন।</string>
+    <string name="errors_message_length" formatted="false">১ থেকে ২,০০০ অক্ষরের মধ্যে একটি বার্তা লিখুন।</string>
+    <string name="errors_role_empty" formatted="false">এই প্রকল্পে এখন কারও এই ভূমিকা নেই। অন্য ভূমিকা বা ব্যক্তি বেছে নিন।</string>
+    <string name="errors_not_available" formatted="false">এই বিকল্পটি নেই। পাতাটি আবার খুলে নতুন করে বেছে নিন।</string>
+    <string name="errors_record_changed" formatted="false">এর মধ্যে কেউ রেকর্ডটি বদলেছেন। এখন কী আছে তা দেখে আবার সিদ্ধান্ত নিন।</string>
+    <string name="errors_record_held" formatted="false">রেকর্ডটি আলাদা রাখা আছে। আগে এটি গ্রহণ করুন, তারপর যাচাই করুন।</string>
+    <string name="errors_record_not_held" formatted="false">এই রেকর্ড নিয়ে আগেই কেউ সিদ্ধান্ত নিয়েছেন। কী ঠিক করা হয়েছে দেখতে পাতাটি আবার খুলুন।</string>
+    <string name="errors_record_no_conflict" formatted="false">দুটি সংস্করণের মধ্যে একটি আগেই কেউ বেছে নিয়েছেন। ফল দেখতে পাতাটি আবার খুলুন।</string>
+    <string name="errors_record_sealed" formatted="false">রেকর্ডটি এন্ড-টু-এন্ড এনক্রিপ্টেড, তাই এখানে সংশোধন করা যায় না। যিনি সংগ্রহ করেছেন তাঁর কাছে ফেরত পাঠান।</string>
+    <string name="errors_record_leaves_rows" formatted="false">এই সংশোধনের পরে রেকর্ডটি তথ্যের এমন অংশে চলে যাবে যা আপনি দেখতে পারেন না। যিনি সব দেখতে পারেন তাঁকে বদলাতে বলুন।</string>
+    <string name="errors_record_unreadable" formatted="false">সংশোধিত রেকর্ডটি সার্ভার পড়তে পারেনি। পাতাটি আবার খুলে সংশোধনটি আরেকবার করুন।</string>
+    <string name="errors_unknown_field" formatted="false">এখানে ব্যবহার করা একটি প্রশ্ন ফর্মে আর নেই। ওই ফিল্টার বা কলামটি সরিয়ে আবার বেছে নিন।</string>
+    <string name="errors_value" formatted="false">একটি ফিল্টার তার প্রশ্নের সঙ্গে মেলে না। সেটি সরিয়ে আবার দিন।</string>
+    <string name="errors_no_places" formatted="false">এই ফর্মে জায়গা জানতে চাওয়ার কোনো প্রশ্ন নেই, তাই মানচিত্রের ফাইলে রাখার কিছু নেই। অন্য ধরনের ফাইল বেছে নিন।</string>
+    <string name="errors_key_invalid" formatted="false">এটি এনক্রিপশনের চাবির প্রকাশ্য অংশ নয়। সেটি age1 দিয়ে শুরু হয়। শুরু থেকে শেষ পর্যন্ত আবার কপি করুন।</string>
+    <string name="errors_not_in_team" formatted="false">এই ব্যক্তি এর মধ্যে দল ছেড়েছেন। পাতাটি আবার খুলে নতুন করে বেছে নিন।</string>
+    <string name="errors_upload_missing" formatted="false">একটি ফাইল পৌঁছায়নি। ফাইলটি আবার যোগ করুন।</string>
+    <string name="errors_rights_changed" formatted="false">আপনি এখানে কী কী করতে পারেন তা এইমাত্র বদলেছে, তাই কিছু সংরক্ষণ হয়নি। এখন কী আছে দেখতে পাতাটি আবার লোড করুন, তারপর আবার চেষ্টা করুন।</string>
+    <string name="errors_import_stopped" formatted="false">আমদানি মাঝপথে থেমে গেছে। সে পর্যন্ত সংরক্ষণ হওয়া সারিগুলো তালিকায় আছে। সেগুলো দেখে নিন, তারপর শুধু বাকিগুলো আমদানি করুন।</string>
+    <string name="errors_role_already_given" formatted="false">এই ব্যক্তির এখানে এই ভূমিকা আগে থেকেই আছে। মেয়াদ বা সারির সীমা বদলাতে আগে ভূমিকাটি তুলে নিন, তারপর আবার দিন।</string>
+    <string name="errors_person_needs_second_step" formatted="false">ডিভাইস যুক্ত করার আগে এই ব্যক্তির সাইন ইনে দ্বিতীয় ধাপ লাগবে। আগে ওয়েবসাইটে সাইন ইন করে একটি অথেনটিকেটর অ্যাপ যুক্ত করতে তাঁকে বলুন।</string>
+    <string name="errors_https_needed" formatted="false">এই ঠিকানাটি সুরক্ষিত নয়, তাই সার্ভার এখানে কাজ করে না। https:// দিয়ে শুরু হওয়া ঠিকানাটি খুলুন। তা-ই খুলে থাকলে আপনার অ্যাডমিনকে জানান।</string>
+    <string name="errors_person_needed" formatted="false">আপনার ভূমিকায় শুধু কিছু মানুষ পড়েন, তাই সবাইকে একসঙ্গে বার্তা পাঠানো যায় না। যাঁদের পাঠাবেন তাঁদের বেছে নিন।</string>
+    <string name="errors_person_outside" formatted="false">এই ব্যক্তি আপনার ভূমিকার আওতায় পড়েন না। যাঁর রেকর্ড আপনি দেখতে পারেন এমন কাউকে বেছে নিন।</string>
+    <string name="errors_group_and_field" formatted="false">একটি ফিল্টার ব্যবহার করা যাচ্ছে না। সেটি সরিয়ে আবার দিন।</string>
+    <string name="errors_op" formatted="false">একটি ফিল্টার ব্যবহার করা যাচ্ছে না। সেটি সরিয়ে আবার দিন।</string>
+    <string name="errors_shape" formatted="false">একটি ফিল্টার ব্যবহার করা যাচ্ছে না। সেটি সরিয়ে আবার দিন।</string>
+    <string name="errors_values" formatted="false">একটি ফিল্টারে কোনো মান নেই, অথবা অনেক বেশি আছে। মানগুলো আবার বেছে নিন।</string>
+    <string name="errors_in_repeat" formatted="false">একটি রেকর্ডে এই প্রশ্নের একাধিক উত্তর থাকতে পারে, তাই এটি দিয়ে তালিকা সাজানো যায় না। অন্য প্রশ্ন বেছে নিন।</string>
+    <string name="errors_empty" formatted="false">ফাইলটি খালি। অন্য একটি বেছে নিন।</string>
+    <string name="errors_not_used" formatted="false">চাবি শুধু এন্ড-টু-এন্ড এনক্রিপশনের জন্য। চাবিগুলো সরিয়ে দিন, অথবা ওই ধরনের এনক্রিপশন বেছে নিন।</string>
+    <string name="errors_twice" formatted="false">একই চাবি দুবার দেওয়া আছে। একটি সরিয়ে দিন।</string>
+    <string name="errors_not_xml" formatted="false">ফাইলটি নষ্ট বা এটি XForm নয়। যে প্রোগ্রামে তৈরি, সেখান থেকে আবার এক্সপোর্ট করুন।</string>
+    <string name="errors_doctype" formatted="false">ফাইলটিতে DOCTYPE আছে, যা দিয়ে অন্য ফাইল ঢুকতে পারে, তাই নেওয়া হলো না। লাইনটি মুছে আবার দিন।</string>
+    <string name="errors_too_deep" formatted="false">ফর্মটি সার্ভারের সীমার চেয়ে জটিল। সহজ করুন, অথবা দুটি ফর্মে ভাগ করুন।</string>
+    <string name="errors_too_many_elements" formatted="false">ফর্মটি সার্ভারের সীমার চেয়ে জটিল। সহজ করুন, অথবা দুটি ফর্মে ভাগ করুন।</string>
+    <string name="errors_too_many_attributes" formatted="false">ফর্মটি সার্ভারের সীমার চেয়ে জটিল। সহজ করুন, অথবা দুটি ফর্মে ভাগ করুন।</string>
+    <string name="errors_no_instance" formatted="false">এই XForm-এ উত্তর দেওয়ার মতো কিছু নেই। যে প্রোগ্রামে তৈরি, সেখান থেকে আবার এক্সপোর্ট করুন।</string>
+    <string name="errors_no_form_id" formatted="false">এই XForm-এ ফর্ম আইডি নেই। প্রথম instance-এ id থাকতে হবে; যে প্রোগ্রামে ফাইলটি তৈরি তাতে আইডি দিন।</string>
+    <string name="errors_version_too_long" formatted="false">ফর্মের সংস্করণটি খুব লম্বা। ছোট একটি দিন, যেমন আজকের তারিখ।</string>
+    <string name="errors_entities_version" formatted="false">ফর্মটি তালিকা এমনভাবে ব্যবহার করে যা এই সার্ভার জানে না। আপনার ফর্ম তৈরির প্রোগ্রামের নতুন সংস্করণে আবার তৈরি করুন।</string>
+    <string name="errors_path_too_long" formatted="false">একটি প্রশ্ন ও তার চারপাশের গ্রুপগুলোর নাম মিলে খুব লম্বা হয়ে গেছে। নামগুলো ছোট করুন।</string>
+    <string name="errors_too_many_fields" formatted="false">ফর্মটিতে অতিরিক্ত প্রশ্ন আছে। দুটি ফর্মে ভাগ করুন।</string>
+    <string name="errors_too_many_choices" formatted="false">ফর্মটিতে অতিরিক্ত উত্তরের তালিকা আছে। লম্বা তালিকা CSV ফাইলে রেখে select_one_from_file ব্যবহার করুন।</string>
+    <string name="errors_bind_outside" formatted="false">ফর্মে এমন একটি প্রশ্নের নিয়ম আছে যে প্রশ্নটি ফর্মে নেই। যে প্রোগ্রামে তৈরি, সেখান থেকে আবার এক্সপোর্ট করুন।</string>
+    <string name="errors_control_outside" formatted="false">ফর্মের একটি প্রশ্নের উত্তর রাখার কোনো জায়গা নেই। যে প্রোগ্রামে তৈরি, সেখান থেকে আবার এক্সপোর্ট করুন।</string>
+    <string name="errors_two_controls" formatted="false">ফর্মের দুটি প্রশ্নের উত্তর একই জায়গায় জমা হয়, তাই একটি হারিয়ে যাবে। প্রতিটির আলাদা নাম দিন।</string>
+    <string name="errors_duplicate_field" formatted="false">ফর্মের দুটি প্রশ্নের নাম একই। প্রতিটির আলাদা নাম দিন।</string>
+    <string name="errors_entity_missing" formatted="false">একটি প্রশ্নের উত্তর তালিকায় জমা হওয়ার কথা, কিন্তু কোন তালিকায় তা ফর্মে বলা নেই। তালিকার নাম দিন, অথবা ওই সেটিং বাদ দিন।</string>
+    <string name="errors_entity_list_missing" formatted="false">ফর্মটি একটি তালিকায় লেখে, কিন্তু তালিকার নাম নেই বা নামটি ব্যবহার করা যায় না। তালিকার নাম লিখুন।</string>
+    <string name="errors_missing" formatted="false">ফর্মটির এই ফাইল দরকার, কিন্তু ফাইলটি নেই। যোগ করে আবার চেষ্টা করুন।</string>
+    <string name="errors_version_needed" formatted="false">ফর্মের কোনো সংস্করণ দেওয়া নেই। “settings” শিটে একটি লিখুন, যেমন আজকের তারিখ, তারপর ফাইলটি আবার যোগ করুন।</string>
+    <string name="errors_version_taken" formatted="false">এই সংস্করণ আগেই প্রকাশিত হয়েছে। “settings” শিটে নতুন একটি লিখে ফাইলটি আবার যোগ করুন।</string>
+    <string name="errors_file_twice" formatted="false">এখানে দুটি ফাইলের নাম একই। একটি সরিয়ে দিন।</string>
+    <string name="errors_file_or_list" formatted="false">এই নামের জন্য হয় একটি ফাইল, নয়তো একটি তালিকা লাগবে, দুটি একসঙ্গে নয়। একটি বেছে নিন।</string>
 </resources>
