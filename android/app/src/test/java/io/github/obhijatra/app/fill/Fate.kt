@@ -11,8 +11,11 @@ import java.io.ByteArrayOutputStream
 /**
  * What the store meets when the [step]-th thing from now on is about to be written: the end of the app, or a full
  * disk. A full disk still gives what is on it; a dead app does nothing any more.
+ *
+ * @param code null when nothing breaks, and only something begins [elsewhere] at this moment.
  */
-internal class Fate(private val step: Int, private val code: PhoneFault.Code) : (String) -> Unit {
+internal class Fate(private val step: Int, private val code: PhoneFault.Code?, private val elsewhere: () -> Unit = {}) :
+    (String) -> Unit {
     val isDeath = code == PhoneFault.Code.STORAGE_UNAVAILABLE
 
     @Volatile
@@ -24,13 +27,15 @@ internal class Fate(private val step: Int, private val code: PhoneFault.Code) : 
     /** Asked before every statement. What was written counts only when all of it does, at its COMMIT. */
     override fun invoke(sql: String) {
         val isWriting = sql != "COMMIT" && !sql.startsWith("SELECT")
-        if (hasStruck && (isDeath || isWriting)) throw PhoneFault(code)
+        if (hasStruck && code != null && (isDeath || isWriting)) throw PhoneFault(code)
         if (hasStruck) return
         if (isWriting) hasWritten = true
         if (sql != "COMMIT" || !hasWritten) return
         hasWritten = false
         hasStruck = ++steps == step
-        if (hasStruck) throw PhoneFault(code)
+        if (!hasStruck) return
+        elsewhere()
+        if (code != null) throw PhoneFault(code)
     }
 }
 

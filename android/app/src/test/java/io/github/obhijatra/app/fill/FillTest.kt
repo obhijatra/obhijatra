@@ -32,6 +32,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.After
 import org.junit.Before
@@ -138,6 +139,14 @@ internal abstract class FillTest {
     /** This happens to the store when the [step]-th thing from now on is written. */
     protected fun strike(step: Int, code: PhoneFault.Code) {
         fate = Fate(step, code).also { app.phone.databases.fault = it }
+    }
+
+    protected val hasStruck get() = fate?.hasStruck == true
+
+    /** This begins when the [step]-th thing from now on is written. */
+    protected fun meanwhile(step: Int, work: suspend () -> Unit) {
+        val begin = { CoroutineScope(Dispatchers.Main).launch { work() }.let {} }
+        fate = Fate(step, null, begin).also { app.phone.databases.fault = it }
     }
 
     /** The app dies just before the [step]-th thing from now on is stored. */
