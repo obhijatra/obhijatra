@@ -46,7 +46,8 @@ internal suspend fun Vault.answerFiles(record: String): List<AnswerFile> =
 /** Under this name the language is kept in which the person filled in a form last. */
 private fun languageOf(form: String) = "language|$form"
 
-internal suspend fun Vault.languageFor(form: String): String? = library.setting(languageOf(form))
+internal suspend fun Vault.languageFor(form: String): String? =
+    library.setting(languageOf(form))?.takeIf(String::isNotEmpty)
 
 internal suspend fun Vault.setLanguageFor(form: String, language: String) {
     if (languageFor(form) != language) library.setSetting(languageOf(form), language)

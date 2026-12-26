@@ -63,6 +63,8 @@ internal class Hand(val ui: ComposeUiTest, private val test: FillTest) {
 
     fun sees(id: Int, vararg values: Pair<String, Any>) = sees(word(id, *values))
 
+    fun seesPicture(id: Int) = find(hasContentDescription(word(id)), word(id))
+
     fun misses(text: String) = check(!shows(text)) { "$text is there." }
 
     fun misses(id: Int) = misses(word(id))
