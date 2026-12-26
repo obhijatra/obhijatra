@@ -13,7 +13,9 @@ import io.github.obhijatra.app.sync.device.vault.Vault
 import java.io.File
 import java.io.InputStream
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 /**
  * The files of one version of a form, and those of one record, read from the encrypted store in pieces while they are
@@ -37,7 +39,10 @@ internal class StoredFiles(
 
 /** Reads a form as the engine wants it. */
 internal suspend fun FormEngine.load(vault: Vault, version: String, files: RecordFiles, last: String? = null) =
-    load(FormSource(vault.library.xform(version).toByteArray(), files::formFile, last))
+    // Some forms have one and a half million characters.
+    withContext(Dispatchers.Default) {
+        load(FormSource(vault.library.xform(version).toByteArray(), files::formFile, last))
+    }
 
 /** The files of a record that are here, as the engine wants them. */
 internal suspend fun Vault.answerFiles(record: String): List<AnswerFile> =

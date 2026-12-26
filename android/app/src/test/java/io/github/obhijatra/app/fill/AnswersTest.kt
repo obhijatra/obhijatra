@@ -62,10 +62,29 @@ internal class AnswersTest : FillTest() {
             sees("Is it really 12 metres deep?")
             shoot("answers")
         }
-        app.server.review(instance, "approved", """{"note":"Well done."}""")
-        sync()
-        look(read(record)) {
+    }
+
+    @Test
+    fun `what the office writes appears while somebody is reading, and the answers stay when they are cleared away`() {
+        join(publish(change = """{"settings":{"auto_send":true,"keep_sent_days":1,"allow_edit_sent":true}}"""))
+        val instance = sendOne()
+        look(read(finished().single().summary.id)) {
+            sees("Three Palms")
+            review(instance, "Is it really 12 metres deep?")
+            sees(R.string.collect_office_asks)
+            sees("Is it really 12 metres deep?")
+            app.server.review(instance, "approved", """{"note":"Well done."}""")
+            sync()
             sees(R.string.collect_office_wrote)
+            sees("Well done.")
+            // A long day for a reader who never puts the phone down.
+            repeat(150) {
+                later(10 * 60_000)
+                engine.used()
+            }
+            sync()
+            assertTrue(finished().isEmpty())
+            sees("Three Palms")
             sees("Well done.")
         }
     }

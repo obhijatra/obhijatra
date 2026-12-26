@@ -4,6 +4,7 @@
 package io.github.obhijatra.app.fill
 
 import androidx.compose.runtime.Stable
+import io.github.obhijatra.app.engine.api.FormDefinition
 import io.github.obhijatra.app.engine.api.FormEngine
 import io.github.obhijatra.app.engine.api.FormException
 import io.github.obhijatra.app.engine.api.SavedRecord
@@ -12,15 +13,19 @@ import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.SyncEngine
 import io.github.obhijatra.app.sync.device.deviceCode
 import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.vault.RecordSummary
+import io.github.obhijatra.app.sync.device.vault.Topic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /** How far the answers of a record have come that somebody wants to read. */
@@ -43,7 +48,8 @@ sealed interface AnswersStage {
 }
 
 /**
- * Opens the answers of a finished record to be read. They do not change any more, so they are read once.
+ * Opens the answers of a finished record to be read. They do not change any more, so they are read once; what the
+ * office says about them may change at any time.
  *
  * @param scope as for [FillHolder].
  */
@@ -95,14 +101,29 @@ class AnswersHolder(
             ?: definition.languageLike(host.words().resources.configuration.locales[0])
         val saved = SavedRecord(answers.xml, vault.answerFiles(record))
         RecordReader.open(definition, saved, files, scope, language).use { reader ->
-            stages.value = AnswersStage.Open(
-                reader,
-                definition.title,
-                summary.title,
-                summary.note,
-                isAsked = summary.review == "has_issues" && summary.correctedBy.isEmpty()
-            )
-            awaitCancellation()
+            stages.value = opened(reader, definition, summary)
+            var known = summary
+            // Once now as well: opening the form took a moment.
+            merge(flowOf(setOf(Topic.RECORDS)), vault.news).filter { Topic.RECORDS in it }.collect {
+                val next = summaryNow() ?: return@collect
+                if (next != known) stages.value = opened(reader, definition, next)
+                known = next
+            }
         }
     }
+
+    /** Null when the record has been cleared away meanwhile: whoever is reading it may read on. */
+    private suspend fun summaryNow(): RecordSummary? = try {
+        vault.records.open(record).summary
+    } catch (e: DeviceError) {
+        if (e.code == DeviceError.Code.NOT_FOUND) null else throw e
+    }
+
+    private fun opened(reader: RecordReader, definition: FormDefinition, summary: RecordSummary) = AnswersStage.Open(
+        reader,
+        definition.title,
+        summary.title,
+        summary.note,
+        isAsked = summary.review == "has_issues" && summary.correctedBy.isEmpty()
+    )
 }
