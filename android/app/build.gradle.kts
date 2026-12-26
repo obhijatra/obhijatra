@@ -35,7 +35,8 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = 1
-        versionName = "0.0.1-pre-alpha"
+        // Servers name the oldest version that may begin new records; what follows the numbers does not count there.
+        versionName = "0.1.0-pre-alpha"
         // Phones only: 64-bit and 32-bit ARM. CI's emulator is a PC and gets its own processor type with
         // -Pobhijatra.emulator=true; such a build is never released (tools/apkcheck refuses other types).
         ndk {

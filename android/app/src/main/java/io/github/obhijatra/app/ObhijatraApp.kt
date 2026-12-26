@@ -6,6 +6,7 @@ package io.github.obhijatra.app
 import android.app.Application
 import android.content.ComponentCallbacks2
 import io.github.obhijatra.app.background.BackgroundSending
+import io.github.obhijatra.app.core.strings.LanguageChoice
 import io.github.obhijatra.app.fill.forgetCache
 import io.github.obhijatra.app.sync.device.DeviceError
 import kotlinx.coroutines.CancellationException
@@ -74,7 +75,11 @@ open class ObhijatraApp : Application() {
     }
 
     private suspend fun openNow(): Opening = try {
-        withContext(Dispatchers.IO) { forgetCache(cacheDir) }
+        withContext(Dispatchers.IO) {
+            forgetCache(cacheDir)
+            // Android looks for the folder of this file when it is first asked for; the screens ask on the main thread.
+            LanguageChoice.banglaDigits(this@ObhijatraApp)
+        }
         val graph = graph()
         coroutineScope {
             // Meanwhile, so that the first form does not wait for it on the main thread.

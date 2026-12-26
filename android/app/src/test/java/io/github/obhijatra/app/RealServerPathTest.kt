@@ -67,7 +67,7 @@ internal class ObhijatraOnThisComputer : ObhijatraApp() {
 
     override fun makeGraph(): AppGraph {
         val about = AboutDevice("Android 16", "This computer")
-        val device = Device(phone, scope, DeviceOptions("0.1.0", about, { "bn" }, pinCost = cheapCost))
+        val device = Device(phone, scope, DeviceOptions(BuildConfig.VERSION_NAME, about, { "bn" }, pinCost = cheapCost))
         val nobody = object : LastPerson {
             override var id: String? = null
         }
