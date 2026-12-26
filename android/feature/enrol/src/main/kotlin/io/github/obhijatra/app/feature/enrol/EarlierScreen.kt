@@ -62,7 +62,10 @@ data class EarlierState(
     val moved: Moved? = null,
     /** False until the phone has looked. That nothing is left is said only after that. */
     val looked: Boolean = true
-)
+) {
+    /** The person has just entered so many wrong PINs that no PIN opens the store any more. */
+    internal val isLocked get() = wrongPin == "pin_locked"
+}
 
 /** What somebody made on this phone before joining again. [name] is "" when the office had it wiped. */
 data class LeftBehind(
@@ -139,6 +142,11 @@ fun EarlierScreen(state: EarlierState, actions: EarlierActions) {
                     DsNotice(errorWords(state.problem, triesAgain = false), tone = Tone.ERROR)
                 }
 
+                left == null && state.isLocked -> {
+                    Locked()
+                    DsButton(words(R.string.collect_to_forms), actions::later, kind = ButtonKind.FILLED)
+                }
+
                 left == null -> DsEmpty(
                     words(R.string.collect_earlier_none),
                     text = words(R.string.collect_earlier_none_text),
@@ -155,6 +163,10 @@ fun EarlierScreen(state: EarlierState, actions: EarlierActions) {
     }
 }
 
+/** Drafts are lost with the PIN, so nobody may read here that everything is in the app. */
+@Composable
+private fun Locked() = DsNotice(words(R.string.android_earlier_locked), tone = Tone.ERROR)
+
 @Composable
 private fun ColumnScope.Moving(moved: Moved, left: LeftBehind) {
     DsProgress(
@@ -168,6 +180,7 @@ private fun ColumnScope.Moving(moved: Moved, left: LeftBehind) {
 @Composable
 private fun ColumnScope.Left(state: EarlierState, left: LeftBehind, actions: EarlierActions) {
     if (state.problem != null) DsNotice(errorWords(state.problem, triesAgain = false), tone = Tone.ERROR)
+    if (state.isLocked) Locked()
     Text(words(R.string.collect_earlier_intro))
     Facts(left)
     when (state.stage) {
@@ -213,7 +226,8 @@ private fun OldPin(state: EarlierState, actions: EarlierActions) {
         words(R.string.collect_earlier_pin),
         Modifier.focusRequester(focus),
         hint = words(R.string.collect_earlier_pin_hint),
-        error = state.wrongPin?.let { errorWords(it) },
+        // That a store is locked for good is said above. What stands here then is another one.
+        error = state.wrongPin?.takeIf { !state.isLocked }?.let { errorWords(it) },
         enabled = !state.busy,
         digits = true,
         onDone = actions::bring,
