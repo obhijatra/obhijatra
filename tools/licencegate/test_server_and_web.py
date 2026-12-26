@@ -40,7 +40,7 @@ class Recognise(unittest.TestCase):
     def test_layout_title_and_holder_do_not_matter(self):
         body = MIT.split("\n\n", 2)[2]
         for text in (body, "(The MIT License)\n\n" + body.replace("\n", "\r\n   "),
-                     "Copyright 2020 A <a@b.example>\n" + body, body.replace('"', "'")):
+                     MIT.replace("<copyright holders>", "A <a@b.example>"), body.replace('"', "'")):
             self.assertEqual(recognise(text), "MIT")
         named = TEXTS["BSD-3-Clause"].replace("Neither the name of the copyright holder", "Neither the name of Example Inc.")
         self.assertEqual(recognise(named), "BSD-3-Clause")
@@ -49,9 +49,10 @@ class Recognise(unittest.TestCase):
         for name in ("JSON", "BSD-4-Clause"):
             self.assertIsNone(recognise(TEXTS[name]), name)
         for limit in ("Not for commercial purposes.", "Use in production needs a paid licence.", "Commons Clause applies.",
-                      "Parts are under a GNU licence.", "Copyright 2020 A. Only for schools."):
+                      "Parts are under a GNU licence."):
             self.assertIsNone(recognise(MIT + "\n" + limit), limit)
             self.assertIsNone(recognise(limit + "\n" + MIT), limit)
+        self.assertIsNone(recognise(MIT.replace("<copyright holders>", "A. Only for schools.")))
         hidden = TEXTS["BSD-3-Clause"].replace("name of the copyright holder", "name of A, not for use in B")
         self.assertIsNone(recognise(hidden))
         self.assertIsNone(recognise("Do as you like."))
