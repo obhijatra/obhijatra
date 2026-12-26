@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.obhijatra.app.engine.javarosa.ConformanceSuite
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,7 +21,12 @@ import org.junit.runners.Parameterized
 class ConformanceOnAPhoneTest(private val title: String, private val case: ConformanceSuite.Case?) {
     @Test
     fun holds() {
-        assumeTrue(title, case != null)
+        if (case == null) {
+            // Missing cases must never pass as tests that were run.
+            val expected = InstrumentationRegistry.getArguments().getString("formTests")
+            assertEquals(title, "false", expected)
+            assumeTrue(title, false)
+        }
         runBlocking { suite.check(checkNotNull(case)) }
     }
 

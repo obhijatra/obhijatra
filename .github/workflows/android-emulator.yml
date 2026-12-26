@@ -64,7 +64,8 @@ jobs:
         run: |
           side="$GITHUB_WORKSPACE"
           if [ ! -d conformance ]; then
-            side="$RUNNER_TEMP/server-side"
+            # Not in $RUNNER_TEMP: the assets of an app leave out whatever lies below a folder named "_…".
+            side="$HOME/server-side"
             git fetch --quiet --depth 1 origin refs/pull/51/head
             git worktree add --quiet "$side" FETCH_HEAD
           fi

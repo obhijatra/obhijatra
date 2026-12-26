@@ -23,10 +23,10 @@ android {
 
     // The form tests that every app of ours must pass, on Android's own patterns, dates and XML reader. The variable
     // names a folder with newer ones than this branch has.
-    sourceSets.getByName("androidTest").assets.directories.add(
-        providers.environmentVariable("OBHIJATRA_CONFORMANCE")
-            .getOrElse(rootDir.resolveSibling("conformance").path)
-    )
+    val formTests = providers.environmentVariable("OBHIJATRA_CONFORMANCE")
+        .getOrElse(rootDir.resolveSibling("conformance").path)
+    sourceSets.getByName("androidTest").assets.directories.add(formTests)
+    defaultConfig.testInstrumentationRunnerArguments["formTests"] = file(formTests).isDirectory.toString()
 
     buildFeatures {
         compose = true
