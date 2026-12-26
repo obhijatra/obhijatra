@@ -6,7 +6,6 @@ package io.github.obhijatra.app
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -28,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
             val bars = if (colours.dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
             enableEdgeToEdge(bars, bars)
             // Seen for a moment when the phone is turned or the keyboard goes.
-            window.setBackgroundDrawable(ColorDrawable(colours.surface.toArgb()))
+            window.setBackgroundDrawable(colours.surface.toArgb().toDrawable())
             onDispose {}
         }
     }

@@ -5,6 +5,7 @@ package io.github.obhijatra.app
 
 import android.content.Context
 import android.os.Build
+import androidx.core.content.edit
 import io.github.obhijatra.app.core.network.OkHttpHttp
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.core.strings.LanguageChoice
@@ -84,7 +85,7 @@ internal class KeptLastPerson(context: Context) : LastPerson {
 
     override var id: String?
         get() = settings.getString(ID, null)
-        set(value) = settings.edit().putString(ID, value).apply()
+        set(value) = settings.edit { putString(ID, value) }
 
     private companion object {
         const val ID = "last"
