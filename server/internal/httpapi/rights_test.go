@@ -328,6 +328,22 @@ func TestLinksAndDeviceCodesNeedTheRightToReadLists(t *testing.T) {
 		b.link(team + karim.ID + "/link")
 		b.ok("POST", team+karim.ID+"/enrolment", EnrolIn{}, nil)
 
+		// Nor with ready-made roles that are limited to some rows, for a collector with the same limit: it
+		// is about records, and a phone gets the rows of every district.
+		sumon, _ := testkit.Person(t, s, "Sumon Das", "", "")
+		w.lives(sumon.ID, "Dhaka")
+		w.holds(sumon.ID, "collector", p, byDistrict, 0)
+		for _, role := range []string{"project-manager", "supervisor"} {
+			local, _ := testkit.Person(t, s, "Local "+role, "", "")
+			w.lives(local.ID, "Dhaka")
+			limited := w.holds(local.ID, role, p, byDistrict, 0)
+			b := w.signIn(local)
+			refused(b, team+sumon.ID)
+			w.tx(func(tx *store.Tx) error { return tx.DeleteGrant(limited) })
+			w.holds(local.ID, role, p, authz.AllRows, 0)
+			b.ok("POST", team+sumon.ID+"/enrolment", EnrolIn{}, nil)
+		}
+
 		// Someone who manages people and sees the project, but no lists: with a role of their own making,
 		// or with two ready-made ones.
 		var accounts RoleOut

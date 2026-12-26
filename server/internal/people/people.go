@@ -754,12 +754,16 @@ func (s Service) NeedsSecondStep(a store.Account, roles []authz.Grant) bool {
 
 // covers checks that who holds everything these roles give someone with these properties. On a phone that
 // is more than the roles say: whoever fills in forms there gets the rows of the shared lists that the
-// forms use, without holding list.read. It counts wherever someone could act as another person, because
-// whoever is signed in as them can make a device code for "their own" phone.
+// forms use, without holding list.read. The limit of their role is about records, not about those rows, so
+// who must be able to read all of them, even when both have the same limit. It counts wherever someone could
+// act as another person, because whoever is signed in as them can make a device code for "their own" phone.
 func covers(who authz.Principal, gs []authz.Grant, properties map[string]string) error {
 	for _, g := range gs {
 		if slices.Contains(g.Caps, authz.SubmissionCreate) {
-			g.Caps = append(slices.Clone(g.Caps), authz.ListRead)
+			lists := authz.Grant{Project: g.Project, Caps: []authz.Cap{authz.ListRead}, Rows: authz.AllRows, ExpiresAt: g.ExpiresAt}
+			if err := authz.Covers(who, lists, properties); err != nil {
+				return err
+			}
 		}
 		if err := authz.Covers(who, g, properties); err != nil {
 			return err
