@@ -9,6 +9,7 @@ import android.view.Surface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.obhijatra.app.capture.Frame
 import io.github.obhijatra.app.capture.Samples
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -70,6 +71,14 @@ class PhotoTakingTest {
         assertFalse(taking.failed)
         assertTrue(taking.step is PhotoStep.Looking)
         taking.again()
+        assertEquals(PhotoStep.Aiming, taking.step)
+    }
+
+    @Test
+    fun aCameraThatNeverAnswersCanBeAskedAgain() = runBlocking {
+        val taking = PhotoTaking(600, patience = 50.milliseconds)
+        taking.take { awaitCancellation() }
+        assertTrue(taking.failed)
         assertEquals(PhotoStep.Aiming, taking.step)
     }
 

@@ -21,7 +21,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
 
 internal enum class CameraPhase {
     Opening,
@@ -86,7 +89,8 @@ internal class CameraOnScreen : CameraStatus {
             // CameraX has many ways to say that this phone's camera cannot be used now, all with the same meaning here.
             usable = false
         } finally {
-            provider?.unbind(preview, use)
+            // In tests on a phone a coroutine that is cancelled can end on another thread than it began on.
+            withContext(NonCancellable + Dispatchers.Main.immediate) { provider?.unbind(preview, use) }
             camera = null
             light = null
             request = null

@@ -120,5 +120,6 @@ jobs:
             android/*/*/build/reports/androidTests/
             android/*/build/outputs/connected_android_test_additional_output/
             android/build/first-path/
+            android/build/emulator.log
           retention-days: 7
           if-no-files-found: ignore

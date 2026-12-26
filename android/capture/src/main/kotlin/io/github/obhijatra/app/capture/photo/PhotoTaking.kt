@@ -17,9 +17,12 @@ import io.github.obhijatra.app.capture.picture.cleanPicture
 import io.github.obhijatra.app.capture.picture.unpack
 import java.io.IOException
 import java.io.InputStream
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A photo as the camera gives it: a JPEG, and how far it still has to be turned clockwise to stand upright. */
 internal class RawPhoto(val jpeg: ByteArray, val turn: Int)
@@ -33,9 +36,12 @@ internal sealed interface PhotoStep {
     class Looking(val photo: CapturedFile, val picture: Bitmap) : PhotoStep
 }
 
-/** From pressing the button to a photo that can go into a record. */
+/**
+ * From pressing the button to a photo that can go into a record. The cameras of some phones never answer; after
+ * [patience] the person can press again.
+ */
 @Stable
-internal class PhotoTaking(private val maxPixels: Int?) {
+internal class PhotoTaking(private val maxPixels: Int?, private val patience: Duration = 20.seconds) {
     var step by mutableStateOf<PhotoStep>(PhotoStep.Aiming)
         private set
     var failed by mutableStateOf(false)
@@ -47,7 +53,7 @@ internal class PhotoTaking(private val maxPixels: Int?) {
         step = PhotoStep.Developing
         var next: PhotoStep = PhotoStep.Aiming
         try {
-            next = develop(shoot())
+            next = develop(withTimeoutOrNull(patience) { shoot() } ?: throw IOException("the camera did not answer"))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

@@ -28,14 +28,24 @@ hw.lcd.width=720
 hw.lcd.height=1600
 hw.lcd.density=320
 hw.keyboard=yes
-hw.camera.back=virtualscene
+hw.camera.back=emulated
+hw.camera.front=emulated
 hw.gps=yes
 disk.dataPartition.size=4G
 CONFIG
 
-log="${RUNNER_TEMP:-/tmp}/emulator.log"
+# Android keeps a picture of every app that leaves the screen. Without these two the emulator cannot give 17 one,
+# and Android's own server ends ("Assertion failed: !rcEnc->featureInfo()->hasReadColorBufferDma").
+features=()
+case "$image" in
+  *android-29*) ;;
+  *) features=(-feature "GLDirectMem,HasSharedSlotsHostMemoryAllocator") ;;
+esac
+
+log="$(cd "$(dirname "$0")/.." && pwd)/build/emulator.log"
+mkdir -p "$(dirname "$log")"
 nohup "$ANDROID_HOME/emulator/emulator" -avd "$name" -no-window -no-audio -no-boot-anim -no-snapshot \
-  -no-metrics -gpu swiftshader_indirect -accel on > "$log" 2>&1 &
+  -no-metrics -gpu swiftshader_indirect -accel on "${features[@]}" > "$log" 2>&1 &
 
 adb="$ANDROID_HOME/platform-tools/adb"
 wait_until_started() {
@@ -64,3 +74,8 @@ for scale in window_animation_scale transition_animation_scale animator_duration
 done
 "$adb" shell input keyevent 82
 "$adb" shell getprop ro.build.fingerprint
+# Whether Android can take pictures of the screen; the log says more if it cannot.
+if ! "$adb" shell 'screencap -p /data/local/tmp/screen.png && rm /data/local/tmp/screen.png'; then
+  echo "This emulator cannot give Android a picture of the screen."
+  grep -i 'feature\|graphics\|gpu\|vulkan\|error' "$log" | head -40 || true
+fi
