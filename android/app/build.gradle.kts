@@ -81,6 +81,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // What a person does with the app is written down once, for a made-up phone here and for an emulator.
+    for (tests in listOf("test", "androidTest")) {
+        sourceSets.getByName(tests).kotlin.directories.add("src/sharedTest/java")
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -131,6 +136,9 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.kotlinx.coroutines.test)
+    // For the people at the office, who work on the real server. The PC's SQLite stays out of the phone.
+    val office = testFixtures(project(":sync:device")) as ModuleDependency
+    androidTestImplementation(office.exclude(group = "org.xerial"))
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     when (gateTrap) {

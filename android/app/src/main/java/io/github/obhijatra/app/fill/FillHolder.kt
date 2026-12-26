@@ -10,6 +10,7 @@ import io.github.obhijatra.app.engine.api.FormException
 import io.github.obhijatra.app.feature.formentry.Correction
 import io.github.obhijatra.app.feature.formentry.FillState
 import io.github.obhijatra.app.feature.formentry.unsupported
+import io.github.obhijatra.app.feature.work.FormName
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.SyncEngine
 import io.github.obhijatra.app.sync.device.deviceCode
@@ -48,6 +49,7 @@ sealed interface FillStage {
     @Stable
     class Open(
         val form: FillState,
+        val name: FormName,
         /** What the record has been called in lists until now, or "". */
         val title: String,
         val isCorrection: Boolean,
@@ -86,7 +88,7 @@ class FillHolder(
     private val host: FormsHost,
     private var task: Task,
     mark: String,
-    private val forms: FormEngine = FormEngine.find()
+    private val forms: FormEngine
 ) {
     private val vault = engine.vault
     private val visits = Visits(vault, mark)
@@ -205,13 +207,16 @@ class FillHolder(
         val form =
             FillState.open(it.definition, it, own, plan.options.copy(language = language), correction, plan.arrived)
         val undo = vault.beforeLock { withContext(Dispatchers.Main.immediate) { form.keep() } }
+        val memory = host.whenShortOfMemory(form::forgetPictures)
         try {
             val swipes = vault.library.setting(SWIPE) == true.toString()
+            val name = plan.name ?: FormName(it.definition.title)
             stages.value =
-                FillStage.Open(form, plan.title, plan.isCorrection, plan.isSealed, plan.isByHand, swipes)
+                FillStage.Open(form, name, plan.title, plan.isCorrection, plan.isSealed, plan.isByHand, swipes)
             awaitCancellation()
         } finally {
             undo.close()
+            memory.close()
             form.close()
             own.cancel()
         }

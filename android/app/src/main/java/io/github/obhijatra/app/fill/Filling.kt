@@ -189,7 +189,7 @@ internal class Filling private constructor(
             read: Filling? = null
         ): Filling {
             Finishing(engine).settleOld()
-            val planner = Planner(engine, host.device)
+            val planner = Planner(engine, host.device())
             val draft = when (task) {
                 is Task.New -> null
                 is Task.Draft -> task.record

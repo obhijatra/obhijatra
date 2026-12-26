@@ -66,7 +66,7 @@ class BackgroundSendingTest {
     fun aPhoneThatNobodyUsesIsLeftInPeace() {
         open()
         app.background.appLeft()
-        app.scheduler.runCurrent()
+        app.later()
         assertNull(once)
         assertNull(regular)
     }
@@ -102,7 +102,7 @@ class BackgroundSendingTest {
         open()
         val engine = join()
         app.background.appLeft()
-        app.scheduler.runCurrent()
+        app.later()
         assertNull("nothing waits yet", once)
         finishOffline(engine)
         app.until("it is asked for") { once != null }
@@ -125,7 +125,7 @@ class BackgroundSendingTest {
         finishOffline(engine, byHand)
         app.until("it is there") { engine.state.value.progress.values.singleOrNull()?.byHand == true }
         app.background.appLeft()
-        app.scheduler.runCurrent()
+        app.later()
         assertNull(once)
     }
 

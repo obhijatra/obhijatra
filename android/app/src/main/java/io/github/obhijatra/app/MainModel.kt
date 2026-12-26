@@ -14,12 +14,8 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import io.github.obhijatra.app.core.strings.LanguageChoice
 import io.github.obhijatra.app.core.strings.inAppLanguage
-import io.github.obhijatra.app.feature.enrol.EnrolDestination
-import io.github.obhijatra.app.places.Place
 import io.github.obhijatra.app.places.Places
-import io.github.obhijatra.app.sync.device.Now
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,14 +36,17 @@ class MainModel(private val app: ObhijatraApp, saved: SavedStateHandle) : ViewMo
 
     /** True while the screens may not be seen, although nobody has locked them yet. */
     val covered: StateFlow<Boolean> = covering.asStateFlow()
-    private val offered = MutableStateFlow<String?>(null)
 
-    /** A text with a link to a server in it, or without one, that another app has handed over. */
-    val offer: StateFlow<String?> = offered.asStateFlow()
+    /** Came before the app had started. */
+    private var offered: String? = null
     private val asked = Channel<Activity.() -> Unit>(Channel.UNLIMITED)
 
     /** What needs the window itself. It takes each once, as soon as it is on the screen. */
     internal val forWindow: ReceiveChannel<Activity.() -> Unit> = asked
+
+    /** What the screens get from the app. There when [opening] is done. */
+    internal lateinit var hosts: Hosts
+        private set
 
     /** Short messages. They stay when another place is shown meanwhile, also when that is the lock. */
     val messages = SnackbarHostState()
@@ -65,45 +64,26 @@ class MainModel(private val app: ObhijatraApp, saved: SavedStateHandle) : ViewMo
     private suspend fun follow(done: Opening.Done) {
         val session = done.graph.session
         val covers = done.graph.autoLock.covers
+        hosts = Hosts(app, done.graph, this)
+        offered?.let(hosts::offer)
+        offered = null
         merge(session.now, covers).collect {
             // In this order: it stops covering only after somebody was locked out.
             val stillCovers = covers.value
-            goWhereNeeded(session.now.value)
+            hosts.lead()
             covering.value = stillCovers
             state.value = done
         }
     }
 
-    /** Who is working has changed, or who uses this phone. */
-    private fun goWhereNeeded(now: Now) {
-        places.works(now.working?.vault?.person)
-        val at = places.now.value.entry?.place
-        val isOnlyForPeople = at != null && !at.isOpen
-        when {
-            at == null -> places.begin(firstPlace(now))
-            now.people.isEmpty() && isOnlyForPeople -> places.begin(firstPlace(now))
-            now.people.isNotEmpty() && at == NOBODY_YET -> places.begin(Place.Forms)
-        }
-    }
-
-    private fun firstPlace(now: Now): Place = when {
-        // Their code has been used. Without a PIN the place on the server would be lost.
-        now.unfinished != null -> Place.Joining(EnrolDestination.ChoosePin)
-
-        now.people.isNotEmpty() -> Place.Forms
-
-        now.emptied || LanguageChoice.chosen(app) != null -> Place.Joining(EnrolDestination.Join)
-
-        else -> NOBODY_YET
-    }
-
-    /** Takes up a text from another app until [offerTaken]. */
+    /** Takes up a text that another app has handed over, with a link to a server in it or without one. */
     fun offer(text: String) {
-        offered.value = text
+        if (::hosts.isInitialized) hosts.offer(text) else offered = text
     }
 
-    fun offerTaken() {
-        offered.value = null
+    /** The window has been made, for the first time or again. */
+    fun windowIsNew() {
+        if (::hosts.isInitialized) hosts.windowIsNew()
     }
 
     /** For holders, which outlive the window: it is made anew when the phone is turned or the language changes. */
@@ -120,7 +100,6 @@ class MainModel(private val app: ObhijatraApp, saved: SavedStateHandle) : ViewMo
 
     companion object {
         private const val PLACES = "places"
-        private val NOBODY_YET: Place = Place.Joining(EnrolDestination.ChooseLanguage)
 
         val Factory = viewModelFactory {
             initializer { MainModel(this[APPLICATION_KEY] as ObhijatraApp, createSavedStateHandle()) }

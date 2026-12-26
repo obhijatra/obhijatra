@@ -4,11 +4,11 @@
 package io.github.obhijatra.app.fill
 
 import androidx.compose.runtime.Stable
-import io.github.obhijatra.app.engine.api.FormDefinition
 import io.github.obhijatra.app.engine.api.FormEngine
 import io.github.obhijatra.app.engine.api.FormException
 import io.github.obhijatra.app.engine.api.SavedRecord
 import io.github.obhijatra.app.feature.formentry.RecordReader
+import io.github.obhijatra.app.feature.work.FormName
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.SyncEngine
 import io.github.obhijatra.app.sync.device.deviceCode
@@ -37,7 +37,7 @@ sealed interface AnswersStage {
     @Stable
     class Open(
         val reader: RecordReader,
-        val form: String,
+        val form: FormName,
         /** What the record is called in lists. */
         val title: String,
         /** What the office wrote about it, or "". */
@@ -59,7 +59,7 @@ class AnswersHolder(
     private val scope: CoroutineScope,
     private val host: FormsHost,
     private val record: String,
-    private val forms: FormEngine = FormEngine.find()
+    private val forms: FormEngine
 ) {
     private val vault = engine.vault
     private val stages = MutableStateFlow<AnswersStage>(AnswersStage.Opening)
@@ -99,16 +99,21 @@ class AnswersHolder(
         val definition = forms.load(vault, summary.version, files)
         val language = vault.languageFor(summary.form)
             ?: definition.languageLike(host.words().resources.configuration.locales[0])
+        val name = vault.library.form(summary.form)?.called ?: FormName(definition.title)
         val saved = SavedRecord(answers.xml, vault.answerFiles(record))
         RecordReader.open(definition, saved, files, scope, language).use { reader ->
-            stages.value = opened(reader, definition, summary)
-            var known = summary
-            // Once now as well: opening the form took a moment.
-            merge(flowOf(setOf(Topic.RECORDS)), vault.news).filter { Topic.RECORDS in it }.collect {
-                val next = summaryNow() ?: return@collect
-                if (next != known) stages.value = opened(reader, definition, next)
-                known = next
-            }
+            host.whenShortOfMemory(reader::forgetPictures).use { show(reader, name, summary) }
+        }
+    }
+
+    private suspend fun show(reader: RecordReader, name: FormName, summary: RecordSummary) {
+        stages.value = opened(reader, name, summary)
+        var known = summary
+        // Once now as well: opening the form took a moment.
+        merge(flowOf(setOf(Topic.RECORDS)), vault.news).filter { Topic.RECORDS in it }.collect {
+            val next = summaryNow() ?: return@collect
+            if (next != known) stages.value = opened(reader, name, next)
+            known = next
         }
     }
 
@@ -119,9 +124,9 @@ class AnswersHolder(
         if (e.code == DeviceError.Code.NOT_FOUND) null else throw e
     }
 
-    private fun opened(reader: RecordReader, definition: FormDefinition, summary: RecordSummary) = AnswersStage.Open(
+    private fun opened(reader: RecordReader, name: FormName, summary: RecordSummary) = AnswersStage.Open(
         reader,
-        definition.title,
+        name,
         summary.title,
         summary.note,
         isAsked = summary.review == "has_issues" && summary.correctedBy.isEmpty()

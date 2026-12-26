@@ -21,6 +21,7 @@ import io.github.obhijatra.app.feature.formentry.FormNotOpen
 import io.github.obhijatra.app.feature.formentry.FormOpening
 import io.github.obhijatra.app.feature.formentry.RecordView
 import io.github.obhijatra.app.feature.formentry.WayOn
+import io.github.obhijatra.app.feature.work.shown
 
 /** The answers of a finished record, to be read. */
 @Composable
@@ -53,7 +54,7 @@ private fun OpenAnswers(holder: AnswersHolder, open: AnswersStage.Open, modifier
     }
     val list = rememberLazyListState()
     DsScreen(
-        { DsTopBar(open.title, subtitle = open.form, leave = Leave.BACK, onLeave = holder::back) },
+        { DsTopBar(open.title, subtitle = open.form.shown(), leave = Leave.BACK, onLeave = holder::back) },
         modifier,
         scroll = list
     ) {

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,10 +35,19 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsSnackbars
 import io.github.obhijatra.app.core.designsystem.DsTheme
-import io.github.obhijatra.app.core.strings.LanguageChoice
 import io.github.obhijatra.app.core.strings.inAppLanguage
-import io.github.obhijatra.app.feature.enrol.EnrolDestination
-import io.github.obhijatra.app.feature.enrol.LanguageScreen
+import io.github.obhijatra.app.feature.formentry.LocalPhone
+import io.github.obhijatra.app.feature.work.Desk
+import io.github.obhijatra.app.feature.work.LooksPanel
+import io.github.obhijatra.app.feature.work.WorkHolder
+import io.github.obhijatra.app.feature.work.WorkPlace
+import io.github.obhijatra.app.feature.work.WorkScreen
+import io.github.obhijatra.app.feature.work.hold
+import io.github.obhijatra.app.fill.AnswersHolder
+import io.github.obhijatra.app.fill.AnswersScreen
+import io.github.obhijatra.app.fill.FillHolder
+import io.github.obhijatra.app.fill.FillScreen
+import io.github.obhijatra.app.fill.Task
 import io.github.obhijatra.app.lock.NoticesTyping
 import io.github.obhijatra.app.lock.NoticesUse
 import io.github.obhijatra.app.places.Entry
@@ -58,6 +68,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         hideFromOtherApps()
         app.open()
+        model.windowIsNew()
         notices.follow(window)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { for (what in model.forWindow) what(this@MainActivity) }
@@ -185,12 +196,34 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 internal fun Shown(entry: Entry, model: MainModel, graph: AppGraph) {
-    when (entry.place) {
-        Place.Joining(EnrolDestination.ChooseLanguage) -> LanguageScreen { language ->
-            model.places.join(EnrolDestination.Join)
-            model.inWindow { LanguageChoice.choose(this, language) }
-        }
+    val hosts = model.hosts
+    when (val place = entry.place) {
+        is Place.Joining -> entry.keep { Filled(hosts.enrol.open(place.at, it)) }.screen()
 
-        else -> {}
+        is Place.Working -> {
+            // Null for the moment in which the lock is about to appear.
+            val engine = graph.session.now.value.working ?: return
+            when (val at = place.at) {
+                is WorkPlace.NewRecord, is WorkPlace.Draft, is WorkPlace.Correction -> {
+                    val holder = entry.keep { FillHolder(engine, it, hosts, Task.at(at)!!, entry.key, graph.engine) }
+                    CompositionLocalProvider(LocalPhone provides graph.senses) {
+                        FillScreen(holder) { LooksPanel(hosts.looks.collectAsState().value, hosts::change) }
+                    }
+                }
+
+                is WorkPlace.Answers ->
+                    AnswersScreen(entry.keep { AnswersHolder(engine, it, hosts, at.record, graph.engine) })
+
+                else -> {
+                    val desk = model.places.working?.keep { Desk(graph.session, engine, hosts, it) } ?: return
+                    WorkScreen(entry.keep { Held(desk.hold(at, it)!!) }.holder, model.messages)
+                }
+            }
+        }
     }
 }
+
+/** Under one name for [Entry.keep], whatever screen it is. */
+private class Filled(val screen: @Composable () -> Unit)
+
+private class Held(val holder: WorkHolder)

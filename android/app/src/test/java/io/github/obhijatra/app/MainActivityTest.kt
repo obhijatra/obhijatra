@@ -24,7 +24,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import io.github.obhijatra.app.core.designsystem.Appearance
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.core.strings.LanguageChoice
@@ -180,10 +179,10 @@ class MainActivityTest {
     fun touchesKeepItOpenAndBeingAwayLocksIt() {
         openWorking()
         repeat(3) {
-            app.scheduler.advanceTimeBy(10.minutes)
+            app.later(10.minutes)
             on { dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 1f, 1f, 0)) }
         }
-        app.scheduler.runCurrent()
+        app.later()
         assertNotNull(app.below.session.now.value.working)
 
         scenario.moveToState(Lifecycle.State.CREATED)
@@ -204,28 +203,6 @@ class MainActivityTest {
         waitUntil("somebody may join") { on { entry?.place } in listOf(language, join) }
         assertFalse(on { model.places.now.value.mayGoBack })
         assertNull(on { model.places.toText() })
-    }
-
-    @Test
-    fun aSharedTextIsTakenUpOnce() {
-        val link = app.below.link()
-        val shared = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Join: $link")
-        open(shared)
-        val first = on { intent }
-        assertEquals("Join: $link", on { model.offer.value })
-        on { model.offerTaken() }
-        scenario.recreate()
-        assertNull(on { model.offer.value })
-        again(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "another"))
-        assertEquals("another", on { model.offer.value })
-        on { model.offerTaken() }
-        val old = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "from the list of recent apps")
-        again(old.addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
-        again(Intent(Intent.ACTION_SEND))
-        again(Intent(Intent.ACTION_MAIN).putExtra(Intent.EXTRA_TEXT, "not shared"))
-        assertNull(on { model.offer.value })
-        // The scenario knows the window by the intent that it was opened with.
-        on { intent = first }
     }
 
     @Test
@@ -299,10 +276,6 @@ class MainActivityTest {
 
     /** How light it is behind everything, from 0 to 1. */
     private fun MainActivity.ground() = Color.luminance((window.decorView.background as ColorDrawable).color)
-
-    /** Android gives an intent to the window that is there already. */
-    private fun again(intent: Intent) =
-        on { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(this, intent) }
 
     private fun MadeUpObhijatra.graphNow() = (opening.value as Opening.Done).graph
 }

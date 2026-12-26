@@ -45,7 +45,9 @@ internal class AnswersTest : FillTest() {
         val instance = sendOne()
         val record = finished().single().summary.id
         look(read(record)) {
-            sees("Water points")
+            // Called as in the lists, and not as the form calls itself.
+            sees("Household visit")
+            misses("Water points")
             sees("Name of the place")
             sees("Three Palms")
             misses(R.string.collect_office_wrote)

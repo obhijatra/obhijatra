@@ -11,6 +11,7 @@ import io.github.obhijatra.app.engine.api.SessionMode
 import io.github.obhijatra.app.engine.api.SessionOptions
 import io.github.obhijatra.app.engine.api.UserDetails
 import io.github.obhijatra.app.feature.formentry.ArrivedFile
+import io.github.obhijatra.app.feature.work.FormName
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.SyncEngine
 import io.github.obhijatra.app.sync.device.sync.AccountItem
@@ -23,6 +24,8 @@ import io.github.obhijatra.app.sync.device.vault.RecordSummary
 internal class Plan(
     val form: String,
     val version: String,
+    /** As it is called in lists; null when the phone does not have the form any more. */
+    val name: FormName?,
     /** The language may still be missing in it. */
     val options: SessionOptions,
     /** The draft, once there is one. */
@@ -62,7 +65,14 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
         if (now.item.state != "open") throw DeviceError(DeviceError.Code.FORM_CLOSED)
         if (vault.records.appTooOld()) throw DeviceError(DeviceError.Code.UPDATE_NEEDED)
         if (now.question == KeyQuestion.FIRST) throw DeviceError(DeviceError.Code.KEYS_NOT_ACCEPTED)
-        return Plan(form, version, options(SessionMode.NEW), isSealed = now.isSealed, isByHand = now.isByHand)
+        return Plan(
+            form,
+            version,
+            now.called,
+            options(SessionMode.NEW),
+            isSealed = now.isSealed,
+            isByHand = now.isByHand
+        )
     }
 
     /** The draft must be held: nobody else may write to it while it is read. */
@@ -77,6 +87,7 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
         return Plan(
             form = summary.form,
             version = summary.version,
+            name = form?.called,
             options = options(mode).copy(draft = draft),
             record = record,
             isCorrection = mode == SessionMode.EDIT,
@@ -102,6 +113,7 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
         return Plan(
             form = summary.form,
             version = summary.version,
+            name = form?.called,
             options = options(SessionMode.EDIT).copy(record = saved),
             corrects = record,
             isCorrection = true,
@@ -136,5 +148,6 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
 
 private fun AccountItem.property(name: String): String? = properties[name]?.takeIf { it.isNotEmpty() }
 
+internal val FormSummary.called: FormName get() = FormName(item.name, item.titles)
 private val FormSummary?.isSealed: Boolean get() = this?.sealing?.mode == "e2ee"
 private val FormSummary?.isByHand: Boolean get() = this?.item?.settings?.autoSend == false

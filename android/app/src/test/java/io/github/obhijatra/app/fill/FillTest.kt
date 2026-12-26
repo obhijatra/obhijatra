@@ -198,7 +198,6 @@ internal abstract class FillTest {
     protected inner class Shown(private val task: Task, private val mark: String = "place-1") : FormsHost {
         val led = mutableListOf<String>()
         var language = "en"
-        override val device = "phone-1"
         private var scope = newScope()
         var holder = newHolder()
             private set
@@ -222,6 +221,8 @@ internal abstract class FillTest {
 
         fun arrive() = apply { until("The form") { stage !is FillStage.Opening } }
 
+        override suspend fun device() = "phone-1"
+
         override fun words(): Context = inLanguage(language)
 
         override fun back() {
@@ -243,6 +244,8 @@ internal abstract class FillTest {
         override fun answersOnScreen(shown: Boolean) {
             led += if (shown) "answers" else "no answers"
         }
+
+        override fun whenShortOfMemory(forget: () -> Unit) = AutoCloseable {}
 
         fun onScreen(walk: Hand.() -> Unit) = runComposeUiTest {
             setContent {

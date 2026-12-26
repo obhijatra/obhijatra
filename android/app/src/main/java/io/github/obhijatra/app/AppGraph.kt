@@ -11,6 +11,7 @@ import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.core.strings.LanguageChoice
 import io.github.obhijatra.app.core.strings.inAppLanguage
 import io.github.obhijatra.app.engine.api.FormEngine
+import io.github.obhijatra.app.feature.formentry.Phone as PhoneInForms
 import io.github.obhijatra.app.lock.AutoLockWatch
 import io.github.obhijatra.app.sync.android.AndroidPhone
 import io.github.obhijatra.app.sync.device.AboutDevice
@@ -27,8 +28,14 @@ import kotlinx.coroutines.Dispatchers
  * What lives as long as the app does, one of each: the phone, who uses it, and what works on when a screen is left.
  *
  * @property scope ends only with the app.
+ * @property senses the camera and the like, for the questions of a form.
  */
-class AppGraph(val phone: Phone, val session: Session, val scope: CoroutineScope) {
+class AppGraph(
+    val phone: Phone,
+    val session: Session,
+    val scope: CoroutineScope,
+    val senses: PhoneInForms = PhoneInForms()
+) {
     val device: Device get() = session.device
 
     /** As [scope], but on the main thread: for what a screen has begun and what must not stop when it is left. */

@@ -34,7 +34,7 @@ interface FormsHost {
      * The ID under which the server knows this phone, for forms that ask for it. Null leaves that field of the form
      * empty.
      */
-    val device: String?
+    suspend fun device(): String?
 
     /** The language that the app is shown in now; asked for each time it is needed. */
     fun words(): Context
@@ -53,4 +53,7 @@ interface FormsHost {
 
     /** Answers are on the screen from now on, or not any more: keep them out of screenshots and the recent apps. */
     fun answersOnScreen(shown: Boolean)
+
+    /** Calls [forget] when the phone is short of memory, until the result is closed. */
+    fun whenShortOfMemory(forget: () -> Unit): AutoCloseable
 }

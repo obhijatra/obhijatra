@@ -23,6 +23,7 @@ import io.github.obhijatra.app.feature.formentry.FormOpening
 import io.github.obhijatra.app.feature.formentry.WayOn
 import io.github.obhijatra.app.feature.formentry.notYet
 import io.github.obhijatra.app.feature.formentry.openingProblem
+import io.github.obhijatra.app.feature.work.shown
 import io.github.obhijatra.app.sync.device.DeviceError
 
 /**
@@ -58,6 +59,7 @@ fun FillScreen(holder: FillHolder, modifier: Modifier = Modifier, looks: (@Compo
         is FillStage.Open -> FormFiller(
             now.form,
             modifier,
+            title = now.name.shown(),
             subtitle = subtitleOf(now),
             afterFinishing = afterFinishing(holder, now),
             help = { Text(words(R.string.collect_help_drafts), style = DsType.body) },

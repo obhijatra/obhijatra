@@ -6,12 +6,14 @@ package io.github.obhijatra.app
 import android.app.Application
 import android.content.ComponentCallbacks2
 import io.github.obhijatra.app.background.BackgroundSending
+import io.github.obhijatra.app.fill.forgetCache
 import io.github.obhijatra.app.sync.device.DeviceError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,8 +73,13 @@ open class ObhijatraApp : Application() {
     }
 
     private suspend fun openNow(): Opening = try {
+        withContext(Dispatchers.IO) { forgetCache(cacheDir) }
         val graph = graph()
-        graph.session.start()
+        coroutineScope {
+            // Meanwhile, so that the first form does not wait for it on the main thread.
+            launch(Dispatchers.IO) { graph.engine }
+            graph.session.start()
+        }
         val failure = graph.session.now.value.failure
         if (failure == null) background.watch(graph.device)
         failure?.let { Opening.Failed(it.code.key) } ?: Opening.Done(graph)
