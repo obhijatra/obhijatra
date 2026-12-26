@@ -12,8 +12,7 @@ const config = 'tests/fill/vite.config.ts';
 
 export default defineConfig({
     testDir: '.',
-    // Not *.spec.ts: "npm run e2e" collects those, and starts another server for them.
-    testMatch: '*.play.ts',
+    testMatch: '*.spec.ts',
     outputDir: '../../test-results/fill',
     fullyParallel: true,
     workers: 2,

@@ -9,7 +9,7 @@ import { fillIn, type Hand, open, Person, plain, test } from './driver';
  * Fills in every sample form through the screens, by mouse, touch and keyboard, in English and in Bangla, and
  * compares the finished record with one made by the engine alone from the same answers.
  */
-/** The engine refuses this one, because a browser cannot do what it asks for; screens.play.ts opens it. */
+/** The engine refuses this one, because a browser cannot do what it asks for; screens.spec.ts opens it. */
 const REFUSED = ['golden/more_functions'];
 
 const root = new URL('../../../', import.meta.url);

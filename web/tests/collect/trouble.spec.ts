@@ -146,14 +146,14 @@ test('a damaged draft and a damaged name leave everything else as it was', async
     await page.reload();
     await expect(page.getByText('This name cannot be read any more')).toBeVisible();
     await rina.unlock();
-    await expect(page.getByRole('link', { name: /Damaged record/ })).toContainText('Tell your supervisor');
+    await expect(page.getByText('Tell your supervisor before you delete it')).toBeVisible();
     await rina.visit({ name: 'Karim Mia', age: '30' });
     await rina.sendAll();
     expect(await office.records(homes)).toHaveLength(1);
     await rina.go('Drafts');
     await expect(page.getByRole('link', { name: /Damaged record/ })).toBeVisible();
     await page.getByRole('button', { name: /Delete.*Damaged record/ }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Delete draft' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete draft' }).click();
     await expect(page.getByRole('link', { name: /Damaged record/ })).toHaveCount(0);
 });
 

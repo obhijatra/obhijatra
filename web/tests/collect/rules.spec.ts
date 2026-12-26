@@ -104,14 +104,14 @@ test('a form that the person may not fill in is not there', async ({ office, pho
         visitForm.replaceAll('Home visit', 'Boat visit').replace('home-', 'boat-'),
     );
     const settings = { auto_send: true, keep_sent_days: 30, allow_edit_sent: true };
-    await office.call(`PUT /forms/${homes}`, {
+    await office.change(homes, '', {
         name: 'Home visit',
         status: 'open',
         access: 'listed',
         settings,
     });
     const [rina, karim] = [await office.collector('Rina Das'), await office.collector('Karim Mia')];
-    await office.call(`PUT /forms/${homes}/people`, { people: [rina.person] });
+    await office.change(homes, '/people', { people: [rina.person] });
 
     const hers = phone();
     const page = await hers.join(rina.url);
@@ -128,7 +128,7 @@ test('a form that the person may not fill in is not there', async ({ office, pho
     await page.getByRole('link', { name: 'Home visit' }).click();
     await page.getByLabel('Name').fill('Rahima Khatun');
     await page.getByRole('button', { name: 'Save and close' }).click();
-    await office.call(`PUT /forms/${homes}/people`, { people: [] });
+    await office.change(homes, '/people', { people: [] });
     await hers.sendAll();
     await expect(page.getByRole('link', { name: 'Home visit', exact: true })).toHaveCount(0);
     await page.getByRole('link', { name: /Rahima Khatun/ }).click();
@@ -147,7 +147,7 @@ test('records of a form that the office wants sent by hand wait for the person',
     phone,
 }) => {
     const homes = await office.form('Home visit', visitForm);
-    await office.call(`PUT /forms/${homes}`, {
+    await office.change(homes, '', {
         name: 'Home visit',
         status: 'open',
         access: 'project',
@@ -177,7 +177,7 @@ test('the keys of a form are compared before the first record, and when they cha
     const newKey = async () => identityToRecipient(await generateHybridIdentity());
     const [first, second] = [await newKey(), await newKey()];
     const only = (key: string) => ({ mode: 'e2ee', recipients: [key] });
-    await office.call(`PUT /forms/${homes}/encryption`, only(first));
+    await office.change(homes, '/encryption', only(first));
     const { url } = await office.collector('Rina Das');
     const rina = phone();
     const page = await rina.join(url);
@@ -198,7 +198,7 @@ test('the keys of a form are compared before the first record, and when they cha
     // The office has the record, but cannot read it.
     expect((await office.records(homes)).map((r) => r.title)).toEqual(['']);
 
-    await office.call(`PUT /forms/${homes}/encryption`, only(second));
+    await office.change(homes, '/encryption', only(second));
     await rina.sendAll();
     await page.getByRole('link', { name: 'Compare the keys' }).click();
     await expect.poll(shown).toEqual([await fingerprintOf(second), await fingerprintOf(first)]);

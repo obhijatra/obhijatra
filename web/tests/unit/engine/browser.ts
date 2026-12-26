@@ -4,6 +4,7 @@
 /**
  * The form engine needs a browser's own XML documents, which the imitations for Node do not have. Its tests
  * therefore run in a real browser, by default Chromium; set ENGINE_BROWSER to `firefox` or `webkit` for another.
+ * On GitHub, tests/fill/stories.spec.ts tells the stories in all three.
  */
 
 import { chromium, firefox, webkit, type Browser, type Page } from '@playwright/test';
@@ -47,9 +48,11 @@ export interface EngineBrowser {
     readonly close: () => Promise<void>;
 }
 
-export async function openBrowser(): Promise<EngineBrowser> {
-    const kinds = { chromium, firefox, webkit };
-    const name = (process.env.ENGINE_BROWSER ?? 'chromium') as keyof typeof kinds;
+const kinds = { chromium, firefox, webkit };
+
+export async function openBrowser(
+    name = (process.env.ENGINE_BROWSER ?? 'chromium') as keyof typeof kinds,
+): Promise<EngineBrowser> {
     const [script, browser]: [string, Browser] = await Promise.all([bundle(), kinds[name].launch()]);
     const open = async (timezoneId: string): Promise<Page> => {
         const page = await browser.newPage({ timezoneId, locale: 'en-GB' });

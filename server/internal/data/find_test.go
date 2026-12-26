@@ -631,7 +631,7 @@ func TestLongListsMergeQuickly(t *testing.T) {
 	}
 	began := time.Now()
 	sh := data.Merge(all)
-	if took := time.Since(began); took > 5*time.Second {
+	if took := time.Since(began); took > testkit.Allowed(2*time.Second) {
 		t.Errorf("merging took %v", took)
 	}
 	for _, f := range sh.Fields {

@@ -85,9 +85,9 @@ Two appearance words are ours: `bangla` for a date in the Bangla calendar, and `
 ```bash
 npx vitest run tests/fill                     # calendars, reading what is typed, distances, photos, words
 npm run e2e:fill                              # the screens, in Chromium, Firefox and WebKit
-npm run e2e:fill -- --project=chromium forms.play.ts
+npm run e2e:fill -- --project=chromium forms.spec.ts
 ```
 
-`forms.play.ts` fills in every form of `conformance/forms` and `converter/samples` by touch, mouse and keyboard, in English and Bangla, and compares the finished record with one that the engine made from the same answers. `screens.play.ts` and `devices.play.ts` test how the screens behave. `looks.play.ts` shows every type of question in seven looks (one of them in Firefox and WebKit too) and checks each with axe; with `FILL_PICTURES=/some/folder` it also keeps a picture of each. `speed.play.ts` measures a form with 500 questions on a processor made six times slower.
+`forms.spec.ts` fills in every form of `conformance/forms` and `converter/samples` by touch, mouse and keyboard, in English and Bangla, and compares the finished record with one that the engine made from the same answers. `screens.spec.ts` and `devices.spec.ts` test how the screens behave. `looks.spec.ts` shows every type of question in seven looks (one of them in Firefox and WebKit too) and checks each with axe; with `FILL_PICTURES=/some/folder` it also keeps a picture of each. `speed.spec.ts` measures a form with 500 questions on a processor made six times slower.
 
 `NO_MEDIA=1` is for WebKit on a computer without its media libraries, where the first sound or the camera would end the browser. The test of the camera's code reader is then left out.

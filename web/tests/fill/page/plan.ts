@@ -48,6 +48,7 @@ function answersFor(q: Question): readonly unknown[] {
                       'abcdefghij',
                       'ab',
                       '01712345678',
+                      'র',
                   ];
         case 'integer':
             return [12, 3, 1, 30, 100, 0, 2, 5, 7, 45, 1000, -4];
@@ -65,7 +66,7 @@ function answersFor(q: Question): readonly unknown[] {
                 return q.appearance.date === 'month-year' ? `${d.slice(0, 7)}-01` : d;
             });
         case 'time':
-            return ['14:05:00', '08:30:00'];
+            return ['14:05:00', '08:30:00', '16:45:00'];
         case 'datetime':
             return DAYS.map((d) => `${d}T14:05`);
         case 'select_one':

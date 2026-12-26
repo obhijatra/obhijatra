@@ -312,6 +312,12 @@ export class Office {
         return (await this.call(`POST ${path}`, { hours: 24 })) as { code: string; url: string };
     }
 
+    /** Saves a form, or its `encryption` or `people`, over what is there now. */
+    async change(form: string, part: '' | '/encryption' | '/people', body: Json): Promise<void> {
+        const now = await this.call(`GET /forms/${form}${part === '/people' ? part : ''}`);
+        await this.call(`PUT /forms/${form}${part}`, { ...body, revision: now.revision });
+    }
+
     /** Changes some of the rules that every device of the site follows. */
     async rules(policy: Json): Promise<void> {
         const now = await this.call('GET /settings');

@@ -149,7 +149,7 @@ for (const look of LOOKS) {
                 visitForm.replace('Home visit', 'Health of mothers').replace('home-visit', 'mothers'),
             );
             const key = await identityToRecipient(await generateHybridIdentity());
-            await office.call(`PUT /forms/${secret}/encryption`, { mode: 'e2ee', recipients: [key] });
+            await office.change(secret, '/encryption', { mode: 'e2ee', recipients: [key] });
             for (const [title, body] of [
                 ['Welcome to the team', 'Training is on Sunday at nine, in the union hall.'],
                 ['Tomorrow', 'The boat leaves at seven.\nBring the rain cover for the phone.'],

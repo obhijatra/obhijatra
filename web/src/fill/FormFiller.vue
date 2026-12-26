@@ -498,7 +498,8 @@ async function finalise() {
         record.value = result.record;
     } catch (e) {
         if (!(e instanceof DOMException && e.name === 'AbortError')) finishProblem.value = inWords(e);
-        // Being inert has cost the button its focus.
+        // Being inert has cost the button its focus, and as long as it is, it cannot get it back.
+        finishing.value = false;
         void nextTick(() => pressed instanceof HTMLElement && pressed.focus());
     } finally {
         ending = false;

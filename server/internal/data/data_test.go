@@ -493,7 +493,7 @@ func TestHistoryOfVeryLongAnswers(t *testing.T) {
 		w.send(w.collector, rec("uuid:2", "uuid:1", answers("2", "b", "1"+strings.Repeat("2", digits))), "accepted")
 		began := time.Now()
 		r := w.get(sub).Revisions[0]
-		if took := time.Since(began); took > 2*time.Second {
+		if took := time.Since(began); took > testkit.Allowed(time.Second) {
 			w.t.Errorf("opening the record took %v", took)
 		}
 		var got []string

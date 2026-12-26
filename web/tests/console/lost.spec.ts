@@ -11,16 +11,21 @@ const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, n
 const noAnswer = (page: Page) =>
     expect(page.getByText(/^The server cannot be reached/).first()).toBeVisible();
 
-/** The next request to this address arrives, but its answer does not. */
-const loseAnswer = (page: Page, address: string) =>
-    page.route(
-        address,
-        async (route) => {
-            await route.fetch();
-            await route.abort();
-        },
-        { times: 1 },
-    );
+/**
+ * The next request to this address arrives, but its answer does not. It is done within the page, because
+ * Playwright cannot pass on a file that WebKit sends.
+ */
+const loseAnswer = (page: Page, address: RegExp) =>
+    page.evaluate((address) => {
+        const real = window.fetch;
+        window.fetch = async (...asked) => {
+            const answer = await real(...asked);
+            if (!address.test(String(asked[0]))) return answer;
+            await answer.arrayBuffer();
+            window.fetch = real;
+            throw new TypeError('Failed to fetch');
+        };
+    }, address);
 
 test('A message is sent once, however often somebody presses', async ({ open, owner }) => {
     const { id } = await owner.project('Flood warning');
@@ -34,7 +39,7 @@ test('A message is sent once, however often somebody presses', async ({ open, ow
     await owner.person({ name: 'Rina Das', roles }, id);
     const page = await open(owner, `/projects/${id}/messages/new`);
     const text = page.getByRole('textbox', { name: 'Message' });
-    await loseAnswer(page, '**/messages');
+    await loseAnswer(page, /\/messages$/);
     await text.fill('No work tomorrow.');
     await button(page, /^Send to/).click();
     await noAnswer(page);
@@ -45,7 +50,7 @@ test('A message is sent once, however often somebody presses', async ({ open, ow
 
     // Whoever changes the words in between is told that the first ones have arrived.
     await page.goto(`/projects/${id}/messages/new`);
-    await loseAnswer(page, '**/messages');
+    await loseAnswer(page, /\/messages$/);
     await text.fill('Work begins at ten.');
     await button(page, /^Send to/).click();
     await noAnswer(page);
@@ -61,7 +66,7 @@ test('A message is sent once, however often somebody presses', async ({ open, ow
 test('A collector without an e-mail address is added once', async ({ open, owner }) => {
     const { id } = await owner.project('Tube wells');
     const page = await open(owner, `/projects/${id}/team/new`);
-    await loseAnswer(page, '**/team');
+    await loseAnswer(page, /\/team$/);
     await page.getByLabel('Name', { exact: true }).fill('Rina Das');
     await button(page, 'Add the person').click();
     await noAnswer(page);
@@ -91,7 +96,7 @@ test('An import does not double the list', async ({ open, owner }) => {
     const choose = page.locator('input[type=file]');
     const find = page.getByLabel('How to find rows that are there already');
 
-    await loseAnswer(page, '**/import?*dry_run=false*');
+    await loseAnswer(page, /\/import\?.*dry_run=false/);
     await choose.setInputFiles(
         file('Name,Village\nRahima Khatun,Boali\nAbdul Karim,Boali\nSalma Begum,Haldia\n'),
     );
@@ -106,7 +111,7 @@ test('An import does not double the list', async ({ open, owner }) => {
     await button(page, 'Import another file').click();
     await choose.setInputFiles(file('Name,Village\nNoor Jahan,Boali\n'));
     await find.selectOption('');
-    await loseAnswer(page, '**/import?*dry_run=false*');
+    await loseAnswer(page, /\/import\?.*dry_run=false/);
     await button(page, 'Import 1 row').click();
     await noAnswer(page);
     await choose.setInputFiles(file('Name,Village\nNoor Jahan,Haldia\n'));

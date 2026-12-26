@@ -19,7 +19,8 @@ const browsers = (process.env.BROWSERS ?? 'chromium').split(',') as (keyof typeo
 
 export default defineConfig({
     testDir: 'tests',
-    testIgnore: ['ui/**', 'unit/**'],
+    // fill/ starts another server: npm run e2e:fill
+    testIgnore: ['ui/**', 'unit/**', 'fill/**'],
     testMatch: '**/*.spec.ts',
     globalSetup: './tests/console/build.ts',
     outputDir: 'test-results/e2e',

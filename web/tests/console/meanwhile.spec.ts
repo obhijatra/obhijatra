@@ -43,11 +43,13 @@ test('Correcting somebody who was switched off meanwhile does not switch them on
     await expect(page.locator('.c-detail input').nth(1)).toHaveValue('Bogura');
     await save(page);
     await expect(news(page)).toHaveCount(0);
-    expect(await owner.call('GET /api/v1/people/{person}', { path })).toMatchObject({
-        name: 'Kamal Hossain',
-        status: 'disabled',
-        properties: { district: 'Bogura' },
-    });
+    await expect
+        .poll(() => owner.call('GET /api/v1/people/{person}', { path }))
+        .toMatchObject({
+            name: 'Kamal Hossain',
+            status: 'disabled',
+            properties: { district: 'Bogura' },
+        });
 
     // Switching on changes nothing else either.
     await put({ name: 'Kamal Ahmed', status: 'disabled', properties: { district: 'Bogura' } });
@@ -138,10 +140,9 @@ test('Renaming a list lifts no limit that was set meanwhile', async ({ open, own
     await expect(news(page)).toContainText('Add them when somebody has approved the record');
     await button(page, 'Save the rules').click();
     await expect(news(page)).toHaveCount(0);
-    expect(await owner.call('GET /api/v1/lists/{list}', { path })).toMatchObject({
-        title: 'Patients 2027',
-        settings: limited,
-    });
+    await expect
+        .poll(() => owner.call('GET /api/v1/lists/{list}', { path }))
+        .toMatchObject({ title: 'Patients 2027', settings: limited });
 });
 
 test('Changing what a project is about does not take it out of the archive', async ({ open, owner }) => {
@@ -157,10 +158,12 @@ test('Changing what a project is about does not take it out of the archive', asy
     await expect(button(page, 'Bring the project back')).toBeVisible();
     await save(page);
     await expect(news(page)).toHaveCount(0);
-    expect(await owner.call('GET /api/v1/projects/{project}', { path })).toMatchObject({
-        ...body,
-        description: 'Weekly prices at twelve markets',
-    });
+    await expect
+        .poll(() => owner.call('GET /api/v1/projects/{project}', { path }))
+        .toMatchObject({
+            ...body,
+            description: 'Weekly prices at twelve markets',
+        });
 
     // Whoever does not want their change any more gets the present state.
     await owner.put('PUT /api/v1/projects/{project}', { path, body: { ...body, name: 'Prices' } });
@@ -187,11 +190,13 @@ test('Saving the name of the organisation keeps the stricter rules of somebody e
     await expect(news(page)).toContainText('8 hours');
     await save(page);
     await expect(news(page)).toHaveCount(0);
-    expect(await owner.call('GET /api/v1/settings')).toMatchObject({
-        name: 'Test Trust',
-        session_hours: 8,
-        policy: { pin_min: 8 },
-    });
+    await expect
+        .poll(() => owner.call('GET /api/v1/settings'))
+        .toMatchObject({
+            name: 'Test Trust',
+            session_hours: 8,
+            policy: { pin_min: 8 },
+        });
 });
 
 test('Somebody who was taken off a form does not get it again', async ({ open, owner }) => {
@@ -248,7 +253,9 @@ test('A key holder whom somebody else has added stays', async ({ open, owner }) 
     await expect(news(page)).toContainText('Added: Rahima Khatun');
     await button(page, 'Save').click();
     await expect(news(page)).toHaveCount(0);
-    const { encryption } = await owner.call('GET /api/v1/forms/{form}', { path });
-    expect(encryption.recipients!.toSorted()).toEqual([first!, second!, third!].toSorted());
-    expect(encryption.holders).toContain('Rahima Khatun');
+    const encryption = async () => (await owner.call('GET /api/v1/forms/{form}', { path })).encryption;
+    await expect
+        .poll(async () => (await encryption()).recipients!.toSorted())
+        .toEqual([first!, second!, third!].toSorted());
+    expect((await encryption()).holders).toContain('Rahima Khatun');
 });

@@ -35,6 +35,9 @@ func (c *Clock) Now() time.Time { return time.UnixMilli(c.ms.Load()).UTC() }
 // Add moves time on.
 func (c *Clock) Add(d time.Duration) { c.ms.Add(d.Milliseconds()) }
 
+// Allowed is how long something may take that takes at most d in use. The race detector makes it slower.
+func Allowed(d time.Duration) time.Duration { return d * slowness }
+
 // Each runs fn once per database: always SQLite, and PostgreSQL when one is available.
 func Each(t *testing.T, fn func(t *testing.T, s *site.Site, c *Clock)) {
 	t.Helper()
