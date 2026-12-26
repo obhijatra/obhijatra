@@ -68,10 +68,25 @@ func readersFor(asked, processors int) (int, error) {
 	return asked - writers, nil
 }
 
-// inAddress reports whether the operator's address sets a PostgreSQL setting, also through options.
+// inAddress reports whether the operator's address sets a PostgreSQL setting, also through options:
+// "-c name=value", "-cname=value" or "--name=value", in capitals or not. Names are compared as a whole,
+// because deadlock_timeout is not lock_timeout.
 func inAddress(own *pgx.ConnConfig, name string) bool {
-	_, there := own.RuntimeParams[name]
-	return there || strings.Contains(own.RuntimeParams["options"], name)
+	for set := range own.RuntimeParams {
+		if strings.EqualFold(set, name) {
+			return true
+		}
+	}
+	for _, word := range strings.Fields(own.RuntimeParams["options"]) {
+		set, _, _ := strings.Cut(word, "=")
+		if long, found := strings.CutPrefix(set, "--"); found {
+			set = strings.ReplaceAll(long, "-", "_")
+		}
+		if strings.EqualFold(strings.TrimPrefix(set, "-c"), name) {
+			return true
+		}
+	}
+	return false
 }
 
 // connector makes connections and gives each its settings.

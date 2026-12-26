@@ -145,6 +145,8 @@ func TestSettingsOfTheConnections(t *testing.T) {
 	for _, c := range []struct{ name, address, writer, reader string }{
 		{"ours", "", "30 10 3 1min 30s", "30 10 3 0 0"},
 		{"in the address", "&tcp_keepalives_count=7&idle_in_transaction_session_timeout=0&options=-c%20lock_timeout%3D9s%20-c%20tcp_keepalives_idle%3D77", "77 10 7 0 9s", "77 10 7 0 9s"},
+		{"in the address, written in other ways", "&TCP_keepalives_count=7&options=--LOCK-timeout%3D9s%20-cidle_in_transaction_session_timeout%3D8s", "30 10 7 8s 9s", "30 10 7 8s 9s"},
+		{"another with a longer name", "&options=-c%20deadlock_timeout%3D2s", "30 10 3 1min 30s", "30 10 3 0 0"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := openStore(t, store.Config{URL: url + c.address})
