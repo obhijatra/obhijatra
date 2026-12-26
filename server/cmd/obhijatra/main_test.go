@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,6 +25,7 @@ import (
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/httpapi"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
@@ -366,6 +368,33 @@ func TestAnHTTP2ConnectionCarriesFewRequests(t *testing.T) {
 	}
 }
 
+const data, headers, settings, ping, windowUpdate, ack = 0, 1, 4, 6, 8, 1 // kinds of HTTP/2 frames, and a flag
+
+// getPage asks for https://x/. longCookie is "cookie", the length 3900 in seven bits and two more bytes, and
+// the text. It fills the table that both sides keep; from then on "\xbe" means the same.
+const getPage = "\x82\x87\x84\x01\x01x"
+
+var longCookie = "\x60\x7f\xbd\x1d" + strings.Repeat("a", 3900)
+
+// rawHTTP2 opens a connection on which a test sends HTTP/2 frames that no ordinary client would send.
+func rawHTTP2(t *testing.T, srv *httptest.Server, wishes string) (*tls.Conn, func(kind, flags byte, stream uint32, body string)) {
+	t.Helper()
+	conf := srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	conf.NextProtos = []string{"h2"}
+	c, err := tls.Dial("tcp", srv.Listener.Addr().String(), conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	frame := func(kind, flags byte, stream uint32, body string) {
+		head := binary.BigEndian.AppendUint32(nil, uint32(len(body))<<8|uint32(kind))
+		_, _ = io.WriteString(c, string(binary.BigEndian.AppendUint32(append(head, flags), stream))+body)
+	}
+	_, _ = io.WriteString(c, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+	frame(settings, 0, 0, wishes)
+	return c, frame
+}
+
 // In HTTP/2 a header that was sent once costs one byte when it comes again. A visitor who repeats a long
 // one in every request, and takes no answers, must not fill the memory with a few bytes.
 func TestRepeatedHeadersTakeLittleMemory(t *testing.T) {
@@ -387,29 +416,15 @@ func TestRepeatedHeadersTakeLittleMemory(t *testing.T) {
 	srv.StartTLS()
 	defer srv.Close()
 	defer close(done)
-	conf := srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
-	conf.NextProtos = []string{"h2"}
 
 	// ask sends 60 requests on one connection. The first brings a header that fills the table which both
 	// sides keep; each request refers to it this many times. It returns once the server has seen them all.
 	ask := func(times int) {
 		t.Helper()
-		c, err := tls.Dial("tcp", srv.Listener.Addr().String(), conf)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = c.Close() })
-		const headers, settings, ping, ack = 1, 4, 6, 1
-		frame := func(kind, flags byte, stream uint32, body string) {
-			head := binary.BigEndian.AppendUint32(nil, uint32(len(body))<<8|uint32(kind))
-			_, _ = io.WriteString(c, string(binary.BigEndian.AppendUint32(append(head, flags), stream))+body)
-		}
-		_, _ = io.WriteString(c, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
-		frame(settings, 0, 0, "")
-		// "cookie", then the length 3900 in seven bits and two more bytes, then the text.
-		first := "\x60\x7f\xbd\x1d" + strings.Repeat("a", 3900)
+		c, frame := rawHTTP2(t, srv, "")
+		first := longCookie
 		for i := range uint32(60) {
-			frame(headers, 0x5, 2*i+1, "\x82\x87\x84\x01\x01x"+first+strings.Repeat("\xbe", times)) // GET https://x/
+			frame(headers, 0x5, 2*i+1, getPage+first+strings.Repeat("\xbe", times))
 			first = ""
 		}
 		frame(ping, 0, 0, "all sent")
@@ -497,6 +512,80 @@ func TestUnreadBodiesTakeLittleMemory(t *testing.T) {
 	}
 	if n < least || n > 300<<10 {
 		t.Errorf("one connection may leave %d kB unread", n>>10)
+	}
+}
+
+// server/README.md says that one connection can take about 4 MB of memory, so that people can choose a number
+// of connections that fits their computer. That is twice what this test allows to be in use, because Go
+// clears up only when there is as much waste. The visitor here fills everything that is known to wait for
+// someone who reads nothing: answers, headers, bodies, and pings, which ask only for a sign of life.
+func TestOneConnectionTakesTheMemoryThatIsPromised(t *testing.T) {
+	const connections = 8
+	quiet(t)
+	s := open(t, t.TempDir())
+	defer s.Close()
+	file := make([]byte, 1<<20)
+	h := httpapi.New(s).Handler(map[string]http.Handler{"/{$}": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "file", time.Time{}, bytes.NewReader(file))
+	})})
+	var arrived atomic.Int64
+	srv := httptest.NewUnstartedServer(nil)
+	srv.Config = webServer(h, slog.New(slog.DiscardHandler))
+	srv.Listener = counted{limited(srv.Listener, connections, connections), &arrived}
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	defer srv.CloseClientConnections()
+	// settled returns when the server has read all it is going to.
+	settled := func() {
+		for n := int64(-1); n != arrived.Load(); time.Sleep(500 * time.Millisecond) {
+			n = arrived.Load()
+		}
+	}
+	inUse := func() int64 {
+		runtime.GC()
+		runtime.GC() // what is kept for reuse goes the second time
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc + m.StackInuse)
+	}
+	before := inUse()
+	type connection struct {
+		*tls.Conn
+		frame func(kind, flags byte, stream uint32, body string)
+	}
+	var all []connection
+	for range connections {
+		c, frame := rawHTTP2(t, srv, "\x00\x04\x00\x10\x00\x00") // send 1 MB of each answer without waiting for me,
+		frame(windowUpdate, 0, 0, "\x00\xff\x00\x00")            // and 16 MB of all together
+		cookie := longCookie
+		for i := range uint32(16) {
+			frame(headers, 0x4, 2*i+1, getPage+cookie+"\xbe\xbe\xbe")
+			frame(data, 0, 2*i+1, strings.Repeat(" ", 15<<10))
+			cookie = "\xbe"
+		}
+		all = append(all, connection{c, frame})
+	}
+	settled()
+	// The line is full now, so the answers to these have to wait.
+	pings := func(c connection, n int) {
+		for range n {
+			c.frame(ping, 0, 0, "waiting ")
+		}
+	}
+	for _, c := range all {
+		pings(c, 9800)
+	}
+	settled()
+	if each := (inUse() - before) / connections; each < 1200<<10 || each > 2000<<10 {
+		t.Errorf("one connection keeps %d kB in use", each>>10)
+	}
+	// Go closes a connection when more than 10,000 wait. Otherwise it could take more than the README says.
+	pings(all[0], 2000)
+	settled()
+	_ = all[0].SetReadDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.Copy(io.Discard, all[0]); errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Error("more than 10,000 answers to pings may wait now")
 	}
 }
 
