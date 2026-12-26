@@ -63,7 +63,7 @@ class Enrol(
 }
 
 @Composable
-private fun Filled(holder: Any?) {
+internal fun Filled(holder: Any?) {
     when (holder) {
         is LanguageHolder -> LanguageScreen(holder::choose)
         is JoinHolder -> JoinScreen(holder.state.now(), holder)

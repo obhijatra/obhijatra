@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import io.github.obhijatra.app.core.strings.Language
@@ -170,6 +171,14 @@ class JoiningTest {
     fun anAnswerThatDidNotComeCanBeAskedForAgain() =
         check(JoinStage.Unanswered(samples.address, "no_connection"), "askAgain", "stop") {
             press("Try again")
+            goBack()
+        }
+
+    @Test
+    fun aServerWithAnotherKeyIsNotAskedAgain() =
+        check(JoinStage.Unanswered(samples.address, "wrong_site"), "stop", "stop") {
+            assertGone("Try again", "Join")
+            onNodeWithText("Back").performClick()
             goBack()
         }
 

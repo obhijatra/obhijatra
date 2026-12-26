@@ -3,6 +3,9 @@
 
 package io.github.obhijatra.app.feature.enrol
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.sync.device.Now
 import io.github.obhijatra.app.sync.device.Session
@@ -40,7 +43,7 @@ internal class Shell(val below: MadeUpApp, private val scheduler: TestCoroutineS
         private set
 
     /** What fills it. */
-    var holder: Any? = null
+    var holder by mutableStateOf<Any?>(null)
         private set
 
     /** Whose work is open. */

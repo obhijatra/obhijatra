@@ -132,6 +132,9 @@ class LooksTest {
     fun unanswered() = check("check-unanswered") { JoinStage.Unanswered(it.address, "no_connection") }
 
     @Test
+    fun anotherServer() = check("check-wrong-server") { JoinStage.Unanswered(it.address, "wrong_site") }
+
+    @Test
     fun foundByScanning() = check("check-found") { it.found }
 
     @Test
@@ -162,6 +165,9 @@ class LooksTest {
 
     @Test
     fun whyAPin() = pin("pin-why") { this }
+
+    @Test
+    fun stoppingFailed() = pin("pin-why-failed") { copy(problem = "storage_unavailable") }
 
     @Test
     fun stopJoining() = show("pin-stop", { press(R.string.collect_join_stop_yes) }) {
@@ -296,6 +302,19 @@ class LooksTest {
 
     @Test
     fun earlierNothing() = earlier("earlier-nothing") { copy(left = null) }
+
+    @Test
+    fun earlierLocked() = earlier("earlier-locked") { copy(left = null, wrongPin = "pin_locked") }
+
+    @Test
+    fun earlierLockedWithFinishedOnes() = earlier("earlier-locked-finished") {
+        copy(it.left.copy(canOpen = false), EarlierStage.WITHOUT_PIN, wrongPin = "pin_locked")
+    }
+
+    @Test
+    fun earlierUnread() = earlier("earlier-unread") {
+        copy(left = null, problem = "storage_unavailable", looked = false)
+    }
 
     // ---- The first forms ----
 

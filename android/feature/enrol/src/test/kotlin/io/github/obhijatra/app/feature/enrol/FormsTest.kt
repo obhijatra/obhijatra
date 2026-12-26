@@ -100,6 +100,25 @@ class FormsTest {
         onNodeWithText("These records are finished and can still be sent to the office.").assertIsDisplayed()
     }
 
+    @Test
+    fun afterTooManyWrongPinsNobodyReadsThatNothingIsMissing() = earlier(
+        EarlierStage.WITHOUT_PIN,
+        "later",
+        change = { copy(left = null, wrongPin = "pin_locked") }
+    ) {
+        assertGone("Nothing is left from before", "Everything you made on this device is in the app.")
+        onNodeWithText("the drafts from before can no longer be opened", substring = true).assertIsDisplayed()
+        press("Go to the forms")
+    }
+
+    @Test
+    fun beforeThePhoneHasLookedNothingIsClaimed() = earlier(
+        EarlierStage.WITHOUT_PIN,
+        change = { copy(left = null, looked = false) }
+    ) {
+        assertGone("Nothing is left from before", "Go to the forms", "Send the finished records")
+    }
+
     // ---- The first forms ----
 
     private fun firstForms(
@@ -150,6 +169,17 @@ class FormsTest {
             onNodeWithText("Your forms are here").assertIsDisplayed()
             assertGone("Fetched so far", "Look again now")
         }
+
+    @Test
+    fun aFormHasItsNameInTheLanguageOfTheScreen() {
+        val names = mapOf("en" to "Looking after wells", "bn" to "কুয়ার যত্ন")
+        val forms = listOf(ComingForm("Care of wells", ready = true, titles = names), ComingForm("School visit", true))
+        firstForms(coming.copy(forms = forms)) {
+            onNodeWithText("Looking after wells").assertIsDisplayed()
+            onNodeWithText("School visit").assertIsDisplayed()
+            assertGone("Care of wells")
+        }
+    }
 
     @Test
     fun whoeverHasNoFormYetIsToldWhomToAsk() = firstForms(coming.copy(forms = emptyList()), "lookNow") {
