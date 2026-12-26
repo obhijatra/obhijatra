@@ -61,6 +61,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(testFixtures(project(":sync:device")))
+    testImplementation(testFixtures(project(":core:designsystem")))
 }
 
 // Robolectric's copy of Android comes through Gradle, so that dependency verification checks it; the tests
