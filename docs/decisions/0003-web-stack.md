@@ -9,7 +9,7 @@
 
 **Why.** Vue is small, fast on weak phones, stable (long support record) and is what ODK's own web client uses with this engine, so the pairing is proven. Separate entries keep the phone download small.
 
-**Budgets, checked in CI.** Collection app first load, compressed: 600 KB with the form engine, 150 KB without. Live participant page: 90 KB.
+**Budgets, checked in CI.** Collection app first load, compressed: 600 KB with the form engine, 150 KB without. Live participant page: 90 KB. The figures for every page are in `web/size-budgets.json`.
 
 **Turned down.**
 - *React:* larger runtime, and an adapter between it and the engine's reactive state that nobody else maintains.

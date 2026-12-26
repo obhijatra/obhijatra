@@ -49,7 +49,7 @@ Data moves both ways. Down: forms, look-up tables, shared lists (entities), case
 - The phone or browser keeps everything needed to work in an encrypted store: forms, attachments, lists, drafts, finalised records.
 - Answers are saved on every change. A crash or a dead battery loses at most the answer being typed.
 - Finalising a record encrypts and signs it at once and puts it in the outbox.
-- Sending starts only when the connection is judged **stable** (rules and shared test vectors in `contracts/osp-v1.md`), or when the person presses "Send now". Uploads resume where they stopped.
+- Sending starts only when the connection is judged **stable** (rules in `contracts/stability-v1.md`), or when the person presses "Send now". Uploads resume where they stopped.
 - A record leaves the device only after the server returns a **signed receipt** saying that the record and all its files are safely stored.
 
 ## Trust model ("zero trust")
@@ -63,7 +63,7 @@ No network, device or server is trusted because of where it is. In practice:
 | Can someone on the network read or change it? | Traffic uses TLS. Inside that, record contents are encrypted to the server's key before they leave the device, so a proxy or relay sees only sizes and times. |
 | Is this the right server? | The enrolment code carries the fingerprint of the server's signing key. Everything the server sends down is signed with it and checked. |
 | Who may do this? | Every request passes one permission check (`server/internal/authz`). The default answer is no. Rights come from roles the administrator grants, limited to a project and, if wanted, to certain rows. Database functions need the resulting scope, so a missing check does not compile or returns nothing. |
-| What if the server's disk is stolen? | The database, files and backups are encrypted at rest. The key is kept apart from the data. |
+| What if the server's disk is stolen? | Obhijatra encrypts the built-in SQLite database, the stored files and the backups. The key is kept apart from the data. **A PostgreSQL database is not encrypted by Obhijatra**: whoever sets it up must put it on an encrypted disk. |
 | What if even the server must not read the answers? | Per form, *end-to-end encryption* encrypts to the organisation's own key. The server stores what it cannot read. Table, map, review by content and export then happen in the key holder's browser. |
 | What happened, and who did it? | Every sensitive action is written to an audit log whose entries are chained by hash, so a deleted or changed entry shows. |
 
@@ -75,11 +75,11 @@ One static program. `obhijatra serve` runs it; other subcommands set it up, back
 
 ```
 cmd/obhijatra        command line
-internal/store       database access; every query lives here; SQLite and PostgreSQL behind one interface
+internal/store       database access; every query lives here, except those of audit; SQLite and PostgreSQL behind one interface
 internal/blob        encrypted files, named by SHA-256 of their content
 internal/crypto      keys, signatures (ES256), sealing (age), password hashing
 internal/authz       capabilities, roles, the one Decide function, row filters
-internal/audit       hash-chained audit log
+internal/audit       hash-chained audit log, with its own queries (the one exception)
 internal/xform       reads XForms and records: fields, labels, choices, values. No logic.
 internal/forms       drafts, publishing, versions, attachments
 internal/data        submissions, revisions, review, comments, table queries
@@ -94,9 +94,9 @@ internal/httpapi     HTTP routes for the website and API; no business rules
 internal/webui       the built website, embedded
 ```
 
-Rules: `httpapi` and `osp` never touch SQL; only `store` does. Packages below `httpapi` do not import it. Nothing imports `cmd`.
+Rules: `httpapi` and `osp` never touch SQL; only `store` and, for the audit log alone, `audit` do. Packages below `httpapi` do not import it. Nothing imports `cmd`.
 
-**Database.** SQLite (encrypted file) for one office or a small organisation; PostgreSQL for larger ones. The same tests run on both.
+**Database.** SQLite (encrypted file) for one office or a small organisation; PostgreSQL, on an encrypted disk, for larger ones. The same tests run on both.
 
 **Sizes** (targets until measured; measured results go in `progress.md`):
 
@@ -122,4 +122,4 @@ A field-office server can have one parent. It works alone when the internet is d
 
 ## Quality gates
 
-A feature is done when its automated tests pass on GitHub Actions, it has been used end to end on the platform it targets, and a separate review has compared it with the specification. `tracker/features.json` lists every feature per platform. All start as failing; a check in CI refuses a "passing" entry without named evidence.
+A feature is done when its automated tests pass on GitHub Actions, it has been used end to end on the platform it targets, and a separate review has compared it with the specification. `tracker/features.json` lists every feature per platform. All start as failing; a check in CI refuses a "passing" entry unless it names an automated test that exists and is of the right kind for the platform.

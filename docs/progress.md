@@ -13,15 +13,21 @@ Newest first. Facts only: what was built, how it was checked, what is still open
 - Server core in Go: encrypted SQLite or PostgreSQL, key file, encrypted file store, 33 capabilities with ready-made and own roles, sign-in with an optional authenticator app, invitations, projects, tamper-evident audit log.
 - Website project (Vue 3, strict TypeScript) with typed calls to the server; its types are generated from the Go code.
 - Feature tracker: all 909 features, every one starting as failing.
-- GitHub checks for the server (both databases, race detector, known weaknesses, four computer types) and the website (types, tests, build, licences).
+- GitHub checks for the server (both databases, race detector, known weaknesses, four computer types, four packages also on Windows) and the website (types, tests, build, size of each page, licences).
+- Licence check for the server and the website: it reads what is really built in, on every computer type and in the tests; a licence counts only when its text is one we know word for word or have reviewed; code packed inside other packages must be known; Google and Firebase libraries are refused by name.
 
 **Found while testing, and fixed**
 
 - A people manager could have made a password link for someone who can read data, and so read it. Links and device codes now need every right the person has.
 - Many wrong passwords sent at the same moment could have slipped past the lock. They are now counted inside the database transaction.
 - A rule that managers must use an authenticator app was shown but not enforced. The server now enforces it.
+- The feature tracker could not fail on GitHub, because its result was lost, and it took any text in any file as proof. Both are fixed; the workflow rules now refuse the first mistake everywhere.
+- The licence check took a well-known licence with an added limit ("not for commercial purposes") for the well-known one, and did not see libraries used only on Windows or only in tests.
 
 **Open**
 
 - No feature is marked as passing yet: the parts are not joined and no outside review has been done.
+- **Not built yet:** the Android app is an empty screen (the form engine behind it runs in tests only) and the website is a placeholder page. Forms, form conversion, records, review, tables and charts, shared lists and cases, sync, export, backup and restore, links between office and cloud servers, and live sessions do not exist yet, on any platform.
+- Test vectors named in the contracts but not written yet: `content.json`, `age.json` and `stability.json`. None exist yet for the sync messages.
+- The checks on Windows have not run yet, and the licence texts are not yet shown to people who use the product.
 - Nothing has been measured on a Raspberry Pi or a low-end phone.
