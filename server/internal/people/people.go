@@ -453,11 +453,15 @@ func (s Service) StopSecondStep(ctx context.Context, who authz.Principal, accoun
 				return err
 			}
 		}
-		if err := t.SetTOTP(account, nil, 0, nil); err != nil {
-			return err
-		}
-		return audit.Append(t, s.Site.Clock.Ms(), who, audit.Event{Action: "account.second_step_off", ObjectKind: "account", ObjectID: account, IP: from.IP})
+		return s.stopSecondStep(t, who, account, from)
 	})
+}
+
+func (s Service) stopSecondStep(t *store.Tx, who authz.Principal, account string, from Origin) error {
+	if err := t.SetTOTP(account, nil, 0, nil); err != nil {
+		return err
+	}
+	return audit.Append(t, s.Site.Clock.Ms(), who, audit.Event{Action: "account.second_step_off", ObjectKind: "account", ObjectID: account, IP: from.IP})
 }
 
 // ChangePassword lets a person choose a new password. Their other browsers are signed out, and codes
@@ -861,52 +865,62 @@ func changed(old, new map[string]string) []string {
 // Invite makes a single-use link for someone to choose a password ("invite" for the first time,
 // "reset" later).
 func (s Service) Invite(ctx context.Context, who authz.Principal, account string, from Origin) (token, kind string, expires int64, err error) {
-	token = id.Token(24)
 	err = s.write(ctx, &who, from, func(t *store.Tx) error {
 		a, err := t.Account(account)
-		if err != nil {
-			return err
+		if err == nil {
+			token, kind, expires, err = s.invite(t, who, a, from)
 		}
-		kind = "invite"
-		life := 7 * day
-		if a.PasswordHash != "" {
-			kind, life = "reset", day
-		}
-		if err := s.mayMake(t, who, kind, account); err != nil {
-			return err
-		}
-		if a.Status != "active" {
-			return ErrDisabled
-		}
-		if a.Email == "" {
-			return ErrEmail
-		}
-		now := s.Site.Clock.Ms()
-		expires = now + life.Milliseconds()
-		if err := t.CreateCode(store.Code{Hash: s.hash("password", token), Kind: kind, Account: account, CreatedBy: who.Account, CreatedAt: now, ExpiresAt: expires}); err != nil {
-			return err
-		}
-		return audit.Append(t, now, who, audit.Event{Action: "account." + kind + "_link", ObjectKind: "account", ObjectID: account, IP: from.IP})
+		return err
 	})
 	return token, kind, expires, err
 }
 
+func (s Service) invite(t *store.Tx, who authz.Principal, a store.Account, from Origin) (token, kind string, expires int64, err error) {
+	token, kind = id.Token(24), "invite"
+	life := 7 * day
+	if a.PasswordHash != "" {
+		kind, life = "reset", day
+	}
+	if err := s.mayMake(t, who, kind, a.ID); err != nil {
+		return "", "", 0, err
+	}
+	if a.Status != "active" {
+		return "", "", 0, ErrDisabled
+	}
+	if a.Email == "" {
+		return "", "", 0, ErrEmail
+	}
+	now := s.Site.Clock.Ms()
+	expires = now + life.Milliseconds()
+	if err := t.CreateCode(store.Code{Hash: s.hash("password", token), Kind: kind, Account: a.ID, CreatedBy: who.Account, CreatedAt: now, ExpiresAt: expires}); err != nil {
+		return "", "", 0, err
+	}
+	return token, kind, expires, audit.Append(t, now, who, audit.Event{Action: "account." + kind + "_link", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
+}
+
 // ResetLink is Invite for whoever runs the server, on its own machine. It is the way back in for an
-// owner whom nobody else can help.
-func (s Service) ResetLink(ctx context.Context, email string) (token string, expires int64, err error) {
+// owner whom nobody else can help. With dropStep it also switches their second step off, for when the
+// phone with the authenticator app and the recovery codes are both gone. asks reports whether the
+// person has a second step that stays on.
+func (s Service) ResetLink(ctx context.Context, email string, dropStep bool) (token string, expires int64, asks bool, err error) {
 	if email, err = CleanEmail(email); err != nil {
-		return "", 0, err
+		return "", 0, false, err
 	}
-	var a store.Account
-	err = s.Site.DB.Read(ctx, func(t *store.Tx) error {
-		a, err = t.AccountByEmail(email)
-		return err
+	err = s.write(ctx, nil, Origin{}, func(t *store.Tx) error {
+		a, err := t.AccountByEmail(email)
+		if err != nil {
+			return err
+		}
+		if token, _, expires, err = s.invite(t, authz.System, a, Origin{}); err != nil {
+			return err
+		}
+		asks = a.TOTPConfirmed > 0 && !dropStep
+		if !dropStep || a.TOTPConfirmed == 0 {
+			return nil
+		}
+		return s.stopSecondStep(t, authz.System, a.ID, Origin{})
 	})
-	if err != nil {
-		return "", 0, err
-	}
-	token, _, expires, err = s.Invite(ctx, authz.System, a.ID, Origin{})
-	return token, expires, err
+	return token, expires, asks, err
 }
 
 // Invitation tells the holder of a link whose account it is for.

@@ -61,13 +61,17 @@ So the ready-made *people manager* can make accounts, but no device codes for pe
 
 Ten wrong passwords in a row lock an account for 15 minutes, and every five more do so again. From the network they came from, the wait grows to 30 minutes and then an hour, at most. That also meets the person who knows the password, if someone else in the same office or on the same mobile network types wrong ones. Signing in from another network helps then, and a new password ends every wait.
 
-A person with the right to manage them can make a link for a new password on the website. When nobody can, for example because the only owner forgot the password, run this on the server itself, with the same `--data` and `--keys` as `serve`:
+A person with the right to manage them can make a link for a new password on the website. When nobody can, for example because the only owner forgot the password, run this on the server itself, with the same `--data`, `--keys` and `--database` as `serve`:
 
 ```bash
 go run ./cmd/obhijatra reset-link rina@example.org
 ```
 
-It prints a link that works once and writes an entry in the audit log. The link does not switch off the authenticator app.
+It prints a link that works once and writes an entry in the audit log. If it says that there is no data, or that nobody has this address, it looked in another place than the server does: use the same options, and for a service also the same `OBHIJATRA_…` settings and folder.
+
+Whoever uses an authenticator app is still asked for a code, or for one of their recovery codes. If the phone and the codes are both lost, a colleague who manages people and holds all the same rights can switch the app off on the website. For an only owner there is no such colleague. Then use `reset-link --without-second-step rina@example.org`, which also switches the app off and writes that in the audit log.
+
+Give a second person the owner role, so that you rarely need this.
 
 ## Tests
 

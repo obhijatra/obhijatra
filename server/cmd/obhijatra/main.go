@@ -115,6 +115,7 @@ func setupCode(ctx context.Context, out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	s.Log.Info("this code sets up the server that keeps its data here", "data", c.Where())
 	_, err = fmt.Fprintln(out, code[:5]+"-"+code[5:])
 	return err
 }
@@ -123,21 +124,25 @@ func setupCode(ctx context.Context, out io.Writer, args []string) error {
 // nobody else can help them. Whoever can run it on this machine controls the server anyway.
 func resetLink(ctx context.Context, out io.Writer, args []string) error {
 	f, c := siteFlags("reset-link")
+	drop := f.Bool("without-second-step", false, "also switch off this person's authenticator app, when the phone and the recovery codes are lost")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if f.NArg() != 1 {
 		return errors.New("usage: obhijatra reset-link [options] <e-mail>")
 	}
+	if err := c.InUse(); err != nil {
+		return err
+	}
 	s, err := site.Open(ctx, *c)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	token, until, err := people.Service{Site: s}.ResetLink(ctx, f.Arg(0))
+	token, until, asks, err := people.Service{Site: s}.ResetLink(ctx, f.Arg(0), *drop)
 	switch {
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, people.ErrEmail):
-		return fmt.Errorf("nobody on this server has the address %s", f.Arg(0))
+		return fmt.Errorf("nobody has the address %s in %s; if that is not this server's data, use the same --data, --keys and --database as for serve", f.Arg(0), c.Where())
 	case errors.Is(err, people.ErrDisabled):
 		return errors.New("this person is switched off; someone who manages people must switch them on first")
 	case err != nil:
@@ -150,7 +155,14 @@ func resetLink(ctx context.Context, out io.Writer, args []string) error {
 			_, _ = fmt.Fprintln(out, "If the server has another address, put that in place of", address)
 		}()
 	}
-	_, err = fmt.Fprintf(out, "%s/welcome#%s\nThe link works once, until %s.\n", address, token, time.UnixMilli(until).Format("2 January 2006, 15:04"))
+	text := fmt.Sprintf("%s/welcome#%s\nThe link works once, until %s.\n", address, token, time.UnixMilli(until).Format("2 January 2006, 15:04"))
+	switch {
+	case *drop:
+		text += "This person no longer needs their authenticator app to sign in. They can add it again afterwards.\n"
+	case asks:
+		text += "This person will still be asked for a code from their authenticator app, or a recovery code. If both are lost, run this again with --without-second-step.\n"
+	}
+	_, err = io.WriteString(out, text)
 	return err
 }
 

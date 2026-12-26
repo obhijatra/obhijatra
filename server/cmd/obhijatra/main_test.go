@@ -53,10 +53,13 @@ func open(t *testing.T, dir string) *site.Site {
 }
 
 func TestResetLink(t *testing.T) {
-	quiet(t)
+	log := quiet(t)
 	dir := t.TempDir()
 	if out, err := command(t.Context(), dir, "setup-code"); err != nil || len(strings.TrimSpace(out)) != 11 {
 		t.Fatal(out, err)
+	}
+	if !strings.Contains(log.String(), filepath.Join(dir, "data")) {
+		t.Errorf("setup-code does not say which server its code is for: %s", log)
 	}
 	s := open(t, dir)
 	rina, _ := testkit.Person(t, s, "Rina Das", authz.RoleOwner, "")
@@ -99,6 +102,71 @@ func TestResetLink(t *testing.T) {
 	})
 	if err != nil || kind != "system" {
 		t.Errorf("audit log: %q %v", kind, err)
+	}
+}
+
+// The only owner has lost the phone with the authenticator app, and the recovery codes too.
+func TestResetLinkWithoutTheSecondStep(t *testing.T) {
+	quiet(t)
+	dir := t.TempDir()
+	s := open(t, dir)
+	rina, _ := testkit.Person(t, s, "Rina Das", authz.RoleOwner, "")
+	err := s.DB.Write(t.Context(), func(tx *store.Tx) error {
+		return tx.SetTOTP(rina.ID, []byte("a lost phone"), 1, []string{"a lost sheet of paper"})
+	})
+	_ = s.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := command(t.Context(), dir, "reset-link", rina.Email)
+	if err != nil || !strings.Contains(out, "--without-second-step") {
+		t.Fatalf("the way out is not named: %s %v", out, err)
+	}
+	out, err = command(t.Context(), dir, "reset-link", "--without-second-step", rina.Email)
+	link, _, _ := strings.Cut(out, "\n")
+	_, token, _ := strings.Cut(link, "#")
+	if err != nil || strings.Contains(out, "still be asked") {
+		t.Fatal(out, err)
+	}
+
+	s = open(t, dir)
+	defer s.Close()
+	in := false
+	enter := func(*store.Tx, store.Account) error { in = true; return nil }
+	if err := (people.Service{Site: s}).Accept(t.Context(), token, "seven brown jackfruits", people.Origin{}, enter); err != nil || !in {
+		t.Errorf("still kept out: %v", err)
+	}
+	var kind string
+	err = s.DB.Read(t.Context(), func(tx *store.Tx) error {
+		return tx.Row(`SELECT actor_kind FROM audit_log WHERE action = 'account.second_step_off' AND object_id = ?`, []any{rina.ID}, &kind)
+	})
+	if err != nil || kind != "system" {
+		t.Errorf("audit log: %q %v", kind, err)
+	}
+}
+
+// Run in another folder or without the settings of the service, reset-link must not make a new, empty
+// server and then say that nobody has this address.
+func TestResetLinkMakesNoServer(t *testing.T) {
+	quiet(t)
+	dir := t.TempDir()
+	data := filepath.Join(dir, "data")
+	out, err := command(t.Context(), dir, "reset-link", "rina@example.org")
+	if err == nil || !strings.Contains(err.Error(), "no Obhijatra data in "+data) {
+		t.Errorf("the built-in database: %s %v", out, err)
+	}
+	out, err = command(t.Context(), dir, "reset-link", "-database", "postgres://ob:secret@127.0.0.1:1/ob", "rina@example.org")
+	if err == nil || !strings.Contains(err.Error(), "no key file "+filepath.Join(dir, "keys.json")) {
+		t.Errorf("PostgreSQL: %s %v", out, err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) > 0 {
+		t.Errorf("left behind: %v", left)
+	}
+
+	_ = open(t, dir).Close()
+	_, err = command(t.Context(), dir, "reset-link", "rina@example.org")
+	if err == nil || !strings.Contains(err.Error(), "nobody has the address rina@example.org in "+data) {
+		t.Errorf("an address nobody has: %v", err)
 	}
 }
 

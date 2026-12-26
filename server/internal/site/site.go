@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -141,9 +140,7 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err := disk.MkdirAll(c.Data); err != nil {
 		return nil, err
 	}
-	dbPath := filepath.Join(c.Data, "obhijatra.db")
-	_, err := os.Stat(dbPath)
-	hasFile := c.DatabaseURL == "" && !errors.Is(err, fs.ErrNotExist)
+	hasFile := c.DatabaseURL == "" && !missing(c.file())
 
 	keys, err := crypto.LoadKeys(c.KeyFile)
 	fresh := errors.Is(err, fs.ErrNotExist)
@@ -164,7 +161,7 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("key file: %w", err)
 	}
-	db, err := store.Open(ctx, store.Config{URL: c.DatabaseURL, Path: dbPath, Key: keys.Database()})
+	db, err := store.Open(ctx, store.Config{URL: c.DatabaseURL, Path: c.file(), Key: keys.Database()})
 	if errors.Is(err, store.ErrKey) {
 		return nil, wrongKeys(c)
 	}
