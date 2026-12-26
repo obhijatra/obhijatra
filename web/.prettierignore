@@ -1,0 +1,7 @@
+node_modules
+dist
+package-lock.json
+src/lib/api/types.gen.ts
+public/fonts
+test-results
+playwright-report

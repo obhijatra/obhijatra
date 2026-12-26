@@ -37,3 +37,7 @@ keystore.properties
 google-services.json
 service-account*.json
 *credentials*.json
+
+# The built website, made by "npm run build" in web/
+server/internal/webui/dist/*
+!server/internal/webui/dist/.gitkeep
