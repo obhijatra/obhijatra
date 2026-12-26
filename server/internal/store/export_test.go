@@ -10,3 +10,5 @@ func (c Config) WithLimits(slow, busy, start, idle time.Duration) Config {
 	c.limits = limits{slow: slow, busy: busy, start: start, idle: idle}
 	return c
 }
+
+const InProject = inProject

@@ -68,11 +68,15 @@ func (t *Tx) oneAccount(where string, arg any) (Account, error) {
 	return scanAccount(row.Scan)
 }
 
+// inProject picks the people with a grant in a project. With EXISTS in place of IN, SQLite would go
+// through all grants of the project again for each person.
+const inProject = ` WHERE a.id IN (SELECT g.account_id FROM grants g WHERE g.project_id = ?)`
+
 // Accounts lists people, optionally only those with a grant in a project, by name.
 func (t *Tx) Accounts(project string) ([]Account, error) {
 	q, args := `SELECT `+accountCols+` FROM accounts a`, []any(nil)
 	if project != "" {
-		q += ` WHERE EXISTS (SELECT 1 FROM grants g WHERE g.account_id = a.id AND g.project_id = ?)`
+		q += inProject
 		args = []any{project}
 	}
 	out := []Account{}
