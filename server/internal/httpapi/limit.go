@@ -4,49 +4,37 @@
 package httpapi
 
 import (
-	"sync"
-
 	"github.com/obhijatra/obhijatra/server/internal/clock"
+	"github.com/obhijatra/obhijatra/server/internal/recent"
 )
 
-// limiter is a token bucket per key, in memory.
+// maxBuckets bounds the memory of the limiter to a few megabytes. Beyond it the bucket that was not
+// used for longest is dropped.
+const maxBuckets = 20_000
+
+// limiter is a token bucket per key, in memory. Keys that hold a visitor's address must use
+// Origin.Network: one IPv6 connection has more addresses than anyone can count.
 type limiter struct {
-	clock clock.Clock
-	mu    sync.Mutex
-	m     map[string]*bucket
-	swept int64
+	clock   clock.Clock
+	buckets *recent.Map[bucket]
 }
 
 type bucket struct {
-	tokens float64
-	at     int64
+	used float64 // tokens taken and not yet given back
+	at   int64
 }
 
-func newLimiter(c clock.Clock) *limiter { return &limiter{clock: c, m: map[string]*bucket{}} }
+func newLimiter(c clock.Clock) *limiter { return &limiter{c, recent.New[bucket](maxBuckets)} }
 
 // allow takes one token from key's bucket, which holds burst tokens and gains perSecond.
-func (l *limiter) allow(key string, burst, perSecond float64) bool {
+func (l *limiter) allow(key string, burst, perSecond float64) (ok bool) {
 	now := l.clock.Ms()
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if now-l.swept > 60_000 {
-		for k, b := range l.m {
-			if now-b.at > 3_600_000 {
-				delete(l.m, k)
-			}
+	l.buckets.Change(key, func(b *bucket) {
+		b.used = max(0, b.used-float64(now-b.at)/1000*perSecond)
+		b.at = now
+		if ok = b.used+1 <= burst; ok {
+			b.used++
 		}
-		l.swept = now
-	}
-	b := l.m[key]
-	if b == nil {
-		b = &bucket{tokens: burst, at: now}
-		l.m[key] = b
-	}
-	b.tokens = min(burst, b.tokens+float64(now-b.at)/1000*perSecond)
-	b.at = now
-	if b.tokens < 1 {
-		return false
-	}
-	b.tokens--
-	return true
+	})
+	return ok
 }

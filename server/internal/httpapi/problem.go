@@ -4,6 +4,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -75,6 +76,9 @@ func problemFor(err error) Problem {
 		return Problem{Status: 404, Code: "not_found"}
 	case errors.Is(err, authz.ErrDenied):
 		return Problem{Status: 403, Code: "not_allowed"}
+	case errors.Is(err, context.Canceled):
+		// The visitor left. Nobody reads this, and it is no fault of the server.
+		return Problem{Status: 499, Code: "left"}
 	case errors.Is(err, crypto.ErrBusy):
 		return Problem{Status: 503, Code: "busy"}
 	case errors.Is(err, authz.ErrOutlasts):

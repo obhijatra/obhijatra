@@ -137,7 +137,7 @@ func (a *API) accountRoutes() {
 		return Status{s.Name, site.Version, need, s.Languages}, err
 	})
 	route(a, "POST /api/v1/setup", Public(), func(r *Req, in SetupIn) (Me, error) {
-		if !a.limit.allow("code|"+r.Origin.IP, 5, 1.0/20) {
+		if !a.limit.allow("code|"+r.Origin.Network(), 5, 1.0/20) {
 			return Me{}, Problem{Status: 429, Code: "too_fast"}
 		}
 		return a.signIn(r, func(start people.Start) error {
@@ -145,7 +145,7 @@ func (a *API) accountRoutes() {
 		})
 	})
 	route(a, "POST /api/v1/login", Public(), func(r *Req, in LoginIn) (Me, error) {
-		if !a.limit.allow("login|"+r.Origin.IP, 20, 1.0/6) {
+		if !a.limit.allow("login|"+r.Origin.Network(), 20, 1.0/6) {
 			return Me{}, Problem{Status: 429, Code: "too_fast"}
 		}
 		return a.signIn(r, func(start people.Start) error {
@@ -236,14 +236,14 @@ func (a *API) accountRoutes() {
 		})
 	})
 	route(a, "POST /api/v1/invitation", Public(), func(r *Req, in TokenIn) (InvitationOut, error) {
-		if !a.limit.allow("code|"+r.Origin.IP, 10, 1.0/10) {
+		if !a.limit.allow("code|"+r.Origin.Network(), 10, 1.0/10) {
 			return InvitationOut{}, Problem{Status: 429, Code: "too_fast"}
 		}
 		acc, err := a.People.Invitation(r.Ctx(), in.Token)
 		return InvitationOut{acc.Name, acc.Email, a.Site.Settings().Name}, err
 	})
 	route(a, "POST /api/v1/invitation/accept", Public(), func(r *Req, in AcceptIn) (Me, error) {
-		if !a.limit.allow("code|"+r.Origin.IP, 10, 1.0/10) {
+		if !a.limit.allow("code|"+r.Origin.Network(), 10, 1.0/10) {
 			return Me{}, Problem{Status: 429, Code: "too_fast"}
 		}
 		return a.signIn(r, func(start people.Start) error {
