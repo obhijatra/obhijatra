@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { type Ref, onBeforeUnmount, ref, watch } from 'vue';
+import { onResize } from './resize';
 
 /**
  * Whether the content of a dialog is longer than the room for it. It then takes the keyboard, to be
@@ -13,27 +14,15 @@ export function useScrolls(
     sized?: (el: HTMLElement) => void,
 ): Ref<boolean> {
     const scrolls = ref(false);
-    let observer: ResizeObserver | undefined;
-    let frame = 0;
-    const stop = () => {
-        observer?.disconnect();
-        cancelAnimationFrame(frame);
-    };
+    let stop = () => {};
     watch(body, (el) => {
         stop();
         if (!el) return;
-        const measure = () => {
+        stop = onResize([el, ...el.children], () => {
             sized?.(el);
             scrolls.value = el.scrollHeight > el.clientHeight + 1;
-        };
-        // Not right away: what this changes gives the dialog another size, and a browser reports it as
-        // an error when that happens while it tells about sizes.
-        observer = new ResizeObserver(() => {
-            cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(measure);
         });
-        for (const part of [el, ...el.children]) observer.observe(part);
     });
-    onBeforeUnmount(stop);
+    onBeforeUnmount(() => stop());
     return scrolls;
 }

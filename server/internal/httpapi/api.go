@@ -308,7 +308,8 @@ func (a *API) check(r *Req) error {
 			return Problem{Status: http.StatusForbidden, Code: "cross_site"}
 		}
 	}
-	if !a.limit.allow("ip|"+r.Origin.Network(), 60, 20) {
+	// A whole office can share one address, so the tight limit is that of the person.
+	if !a.limit.allow("ip|"+r.Origin.Network(), 600, 200) {
 		return Problem{Status: http.StatusTooManyRequests, Code: "too_fast"}
 	}
 	if r.access.public {
@@ -316,6 +317,9 @@ func (a *API) check(r *Req) error {
 	}
 	if err := a.identify(r); err != nil {
 		return err
+	}
+	if !a.limit.allow("person|"+r.Account.ID, 100, 20) {
+		return Problem{Status: http.StatusTooManyRequests, Code: "too_fast"}
 	}
 	return a.Site.DB.Read(r.Context(), func(t *store.Tx) error { return a.decide(t, r) })
 }

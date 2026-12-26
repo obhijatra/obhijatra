@@ -1,0 +1,150 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package httpapi
+
+import (
+	"strings"
+	"time"
+
+	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/messages"
+	"github.com/obhijatra/obhijatra/server/internal/store"
+)
+
+// WaitingOut is something in a project that needs the signed-in person, for the overview of the website.
+type WaitingOut struct {
+	// Kind is "aside" (records held back), "conflicts" (records changed twice), "devices" (with a
+	// problem), "list" (rows and changes to decide) or "message" (not received after a day).
+	Kind    string `json:"kind"`
+	Project string `json:"project"`
+	// ID and Name are those of the form, list or message. Devices have neither.
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Count int64  `json:"count"`
+}
+
+func (a *API) waitingRoutes() {
+	// One answer for all projects: a person can be in hundreds of them.
+	route(a, "GET /api/v1/waiting", SignedIn(), func(r *Req, _ None) (out []WaitingOut, err error) {
+		out = []WaitingOut{}
+		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
+			ps, err := t.Projects(authz.Projects(r.Who))
+			if err != nil {
+				return err
+			}
+			for _, p := range ps {
+				if p.Status != "active" {
+					continue
+				}
+				add := func(kind, id, name string, n int64) {
+					if n > 0 {
+						out = append(out, WaitingOut{kind, p.ID, id, name, n})
+					}
+				}
+				if err := a.waitingIn(t, r.Who, p.ID, add); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		return out, err
+	})
+}
+
+func (a *API) waitingIn(t *store.Tx, who authz.Principal, project string, add func(kind, id, name string, n int64)) error {
+	now := a.Site.Clock.Ms()
+	// may gives the checks for several rights, and nothing when one of them is missing.
+	may := func(caps ...authz.Cap) (all []authz.Scope) {
+		for _, c := range caps {
+			s, err := authz.Decide(who, c, project)
+			if err != nil {
+				return nil
+			}
+			all = append(all, s)
+		}
+		return all
+	}
+	if s := may(authz.SubmissionRead, authz.SubmissionReview); s != nil {
+		forms, err := t.RecordsWaiting(project, s...)
+		if err != nil {
+			return err
+		}
+		for _, f := range forms {
+			add("aside", f.ID, f.Name, f.Aside)
+			add("conflicts", f.ID, f.Name, f.Conflicts)
+		}
+	}
+	if s := may(authz.DevicesManage); s != nil {
+		n, err := a.troubledDevices(t, s[0])
+		if err != nil {
+			return err
+		}
+		add("devices", "", "", n)
+	}
+	// Whoever sees only some rows is not told how many there are.
+	if s := may(authz.ListRead, authz.ListEdit); s != nil && store.ScopeRows(s[0]).All() && store.ScopeRows(s[1]).All() {
+		lists, err := t.ListsWaiting(project, now)
+		if err != nil {
+			return err
+		}
+		for _, l := range lists {
+			add("list", l.ID, l.Title, l.Count)
+		}
+	}
+	if s := may(authz.MessageSend); s != nil {
+		page, err := t.Messages(s[0], "", messages.PageSize, now)
+		if err != nil {
+			return err
+		}
+		day := (24 * time.Hour).Milliseconds()
+		for _, m := range page {
+			// After two weeks it is no news any more.
+			if m.CreatedBy == who.Account && m.CreatedAt < now-day && m.CreatedAt > now-14*day {
+				add("message", m.ID, titleOf(m), m.People-m.Received)
+			}
+		}
+	}
+	return nil
+}
+
+// titleOf is what stands for a message without a title: its first line, as far as it fits.
+func titleOf(m store.Message) string {
+	if m.Title != "" {
+		return m.Title
+	}
+	line, _, _ := strings.Cut(m.Body, "\n")
+	const most = 60
+	letters := []rune(line)
+	if len(letters) <= most {
+		return line
+	}
+	start := string(letters[:most])
+	if i := strings.LastIndexByte(start, ' '); i > 0 {
+		start = start[:i]
+	}
+	return start + "…"
+}
+
+// troubledDevices counts the active devices with a problem.
+func (a *API) troubledDevices(t *store.Tx, may authz.Scope) (n int64, err error) {
+	for before := ""; ; {
+		ds, err := t.Devices(may, store.DeviceQuery{Status: "active", Before: before, Limit: devicePage})
+		if err != nil {
+			return 0, err
+		}
+		page, err := a.devicesOut(t, ds)
+		if err != nil {
+			return 0, err
+		}
+		for _, d := range page {
+			if len(d.Problems) > 0 {
+				n++
+			}
+		}
+		if len(ds) < devicePage {
+			return n, nil
+		}
+		before = ds[devicePage-1].ID
+	}
+}

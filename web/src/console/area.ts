@@ -4,7 +4,7 @@
 // What an area of the console is. README.md in this folder shows how to add one.
 
 import type { RouteRecordRaw } from 'vue-router';
-import type { Cap, ProjectOut } from '@/lib/api/types.gen';
+import type { Cap, ProjectOut, WaitingOut } from '@/lib/api/types.gen';
 import type { IconShape } from '@/ui/icons/shape';
 
 /** A right, or several of which any one is enough. */
@@ -55,8 +55,8 @@ export interface Area {
     routes?: RouteRecordRaw[];
     place?: Place;
     tab?: ProjectTab;
-    /** What waits in this project; asked for each active project when the overview opens. */
-    waiting?: (project: ProjectOut, signal: AbortSignal) => Promise<Waiting[]>;
+    /** How the kinds of waiting things that belong to this area look on the overview. */
+    waiting?: Partial<Record<string, (item: WaitingOut, project: ProjectOut) => Waiting>>;
 }
 
 export const defineArea = (area: Area): Area => area;

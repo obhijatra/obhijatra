@@ -23,12 +23,17 @@ const projects = useAsync((signal) => call('GET /api/v1/projects', { signal }));
 const active = computed(() => (projects.data ?? []).filter((p) => p.status === 'active'));
 const table = asList(projects, () => active.value);
 
-/** What each area knows to wait for this person. One area that fails must not hide the others. */
+/** What waits for this person in all projects, in the words of the area it belongs to. */
 const waiting = useAsync(
     async (signal) => {
-        const asks = active.value.flatMap((p) => areas.map((a) => a.waiting?.(p, signal) ?? []));
-        const answers = await Promise.allSettled(asks);
-        return answers.flatMap((x) => (x.status === 'fulfilled' ? x.value : []));
+        const items = await call('GET /api/v1/waiting', { signal, background: true });
+        const shown = areas.filter((a) => items.some((x) => a.waiting?.[x.kind]));
+        await Promise.all(shown.map((a) => a.strings.load()));
+        return items.flatMap((x) => {
+            const project = active.value.find((p) => p.id === x.project);
+            const say = shown.map((a) => a.waiting?.[x.kind]).find(Boolean);
+            return project && say ? [say(x, project)] : [];
+        });
     },
     { immediate: false },
 );

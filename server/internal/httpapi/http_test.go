@@ -169,6 +169,30 @@ func TestSpeedLimitPerNetwork(t *testing.T) {
 	}
 }
 
+// TestOneOfficeOneAddress: people who share a connection do not use up each other's requests, and one
+// person who asks without end is stopped.
+func TestOneOfficeOneAddress(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newWorld(t, s, c)
+	passed := func(name string, n int) (passed int) {
+		b := w.as(name, authz.RoleOwner, "")
+		for range n {
+			if b.code("GET", "/api/v1/me", nil) != "too_fast" {
+				passed++
+			}
+		}
+		return passed
+	}
+	for i := range 5 {
+		if n := passed(fmt.Sprint("Person ", i), 80); n != 80 {
+			t.Errorf("person %d: %d of 80 passed", i, n)
+		}
+	}
+	if n := passed("Too Fast", 150); n != 100 {
+		t.Errorf("%d of 150 passed, want 100", n)
+	}
+}
+
 func TestTheLimiterDoesNotGrow(t *testing.T) {
 	_, c := testkit.Open(t, "")
 	l := newLimiter(c.Now)

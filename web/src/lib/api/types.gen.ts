@@ -1048,6 +1048,14 @@ export interface TokenIn {
   token: string;
 }
 
+export interface WaitingOut {
+  kind: string;
+  project: string;
+  id: string;
+  name: string;
+  count: number;
+}
+
 export interface Routes {
   'DELETE /api/v1/devices/{device}': { in: void; out: void };
   'DELETE /api/v1/forms/{form}': { in: void; out: void };
@@ -1099,6 +1107,7 @@ export interface Routes {
   'GET /api/v1/status': { in: void; out: Status };
   'GET /api/v1/submissions/{submission}': { in: void; out: RecordDetail };
   'GET /api/v1/submissions/{submission}/revisions/{revision}': { in: void; out: RecordRevisionData };
+  'GET /api/v1/waiting': { in: void; out: WaitingOut[] };
   'PATCH /api/v1/lists/{list}/rows/{row}': { in: ListRowIn; out: ListRow };
   'PATCH /api/v1/me': { in: MeIn; out: Me };
   'POST /api/v1/audit/check': { in: void; out: AuditCheck };

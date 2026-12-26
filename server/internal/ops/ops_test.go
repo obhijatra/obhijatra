@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -30,20 +31,35 @@ func TestRun(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 		var log bytes.Buffer
+		var mu sync.Mutex // the jobs run beside the test, which looks at what they did in between
 		var did []string
 		busy := false
+		begin := func(what string) {
+			mu.Lock()
+			defer mu.Unlock()
+			if busy {
+				t.Error("two jobs at once")
+			}
+			busy, did = true, append(did, what)
+		}
+		end := func() {
+			mu.Lock()
+			defer mu.Unlock()
+			busy = false
+		}
+		soFar := func() ([]string, bool) {
+			mu.Lock()
+			defer mu.Unlock()
+			return slices.Clone(did), busy
+		}
 		job := func(name string, every time.Duration, takes time.Duration, err error) Job {
 			return Job{name, every, func(ctx context.Context) (int, error) {
-				if busy {
-					t.Error("two jobs at once")
-				}
-				busy = true
-				did = append(did, name+" "+time.Since(start).String())
+				begin(name + " " + time.Since(start).String())
+				defer end()
 				select {
 				case <-ctx.Done():
 				case <-time.After(takes):
 				}
-				busy = false
 				return 0, err
 			}}
 		}
@@ -58,14 +74,14 @@ func TestRun(t *testing.T) {
 		time.Sleep(2*time.Hour + 9*time.Minute)
 		synctest.Wait()
 		want := []string{"a 1m0s", "b 6m0s", "a 1h6m0s", "b 1h36m0s"}
-		if !slices.Equal(did, want) {
+		if did, _ := soFar(); !slices.Equal(did, want) {
 			t.Errorf("%q, want %q", did, want)
 		}
 		time.Sleep(3 * time.Minute) // a runs again, for five minutes
 		stop()
 		<-done
 		// Run returned, so nothing may run any more.
-		if busy || len(did) != len(want)+1 {
+		if did, busy := soFar(); busy || len(did) != len(want)+1 {
 			t.Error("a job goes on after the end", did)
 		}
 		for _, line := range []string{"the disk is full", "a mistake"} {

@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { collect, csv, Desk, excel, file, picture, wells, WELLS, workbook, xform } from './forms-kit';
-import { expect, test } from './site';
+import { expect, Line, test } from './site';
 
 // From a spreadsheet to a published form, and its versions. The converter runs in the browser, so the
 // first conversion of a test takes some seconds, and on a busy machine a minute.
@@ -187,9 +187,11 @@ test('Files that are no form, or two forms, are refused in plain words', async (
 test('After the first time the converter works without internet, and only saving waits for it', async ({
     open,
     owner,
+    site,
 }) => {
     const project = await owner.project('Boat without internet');
-    const page = await open(owner, `/projects/${project.id}/forms/new`);
+    const line = await Line.to(site);
+    const page = await open(owner, `/projects/${project.id}/forms/new`, {}, line);
     const fetched: string[] = [];
     page.on('response', (r) => {
         if (r.url().includes('/tools/converter-') && !r.fromServiceWorker()) fetched.push(r.url());
@@ -203,7 +205,7 @@ test('After the first time the converter works without internet, and only saving
     // Another page and back: the converter was closed and must start again, now without a connection.
     await page.getByRole('link', { name: 'Forms', exact: true }).click();
     await page.getByRole('link', { name: 'Add a form' }).waitFor();
-    await page.context().setOffline(true);
+    line.cut();
     await page.getByRole('link', { name: 'Add a form' }).click();
     await spreadsheet(page).setInputFiles(workbook(wells()));
     const alert = page.getByRole('alert').filter({ hasText: 'The draft has not been saved' });
@@ -213,9 +215,11 @@ test('After the first time the converter works without internet, and only saving
     await page.getByRole('link', { name: 'Forms', exact: true }).click();
     const leave = page.getByRole('alertdialog', { name: 'Leave without saving?' });
     await leave.getByRole('button', { name: 'Cancel' }).click();
-    await page.context().setOffline(false);
+    line.mend();
     await alert.getByRole('button', { name: 'Try again' }).click();
     await expect(heading(page, 'Draft of “Tube wells”')).toBeVisible();
+    await page.context().close();
+    line.close();
 });
 
 test('Fetching the converter can be stopped, and a connection lost on the way costs only the rest', async ({
@@ -485,8 +489,14 @@ test('The keyboard alone is enough, from the empty project to the published form
     const page = await open(owner, `/projects/${project.id}/forms`);
     const press = async (target: ReturnType<Page['getByRole']>, key = 'Enter') => {
         await target.waitFor();
-        for (let i = 0; i < 80 && !(await target.evaluate((el) => el === document.activeElement)); i++)
-            await page.keyboard.press('Tab');
+        const at = () => page.evaluateHandle(() => document.activeElement);
+        // Firefox leaves the page after its last control and does not come back by itself.
+        let tab = 'Tab';
+        for (let i = 0; i < 80 && !(await target.evaluate((el) => el === document.activeElement)); i++) {
+            const before = await at();
+            await page.keyboard.press(tab);
+            if (await before.evaluate((el) => el === document.activeElement)) tab = 'Shift+Tab';
+        }
         await expect(target).toBeFocused();
         await page.keyboard.press(key);
     };

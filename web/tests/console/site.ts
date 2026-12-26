@@ -3,12 +3,15 @@
 
 import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { type AddressInfo, connect, createServer, type Server as TcpServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
     type APIRequestContext,
     type Browser,
     type BrowserContext,
+    type BrowserContextOptions,
+    errors,
     test as base,
     expect,
     type Page,
@@ -206,21 +209,82 @@ const expected = new RegExp(
     ].join('|'),
 );
 
-export async function openPage(browser: Browser, site: Server, who: Someone | null, look: Look = {}) {
+/**
+ * One browser's way to the server, which can be cut. A browser at the end of it keeps the files it has
+ * fetched, as at home. The others are like private windows, and in WebKit those keep nothing.
+ */
+export class Line {
+    private readonly ends = new Set<Socket>();
+    private isCut = false;
+
+    private constructor(
+        private readonly line: TcpServer,
+        /** Where the browser keeps its files. */
+        readonly folder: string,
+    ) {}
+
+    static async to(site: Server): Promise<Line> {
+        const { hostname, port } = new URL(site.url);
+        const line = new Line(
+            createServer((near) => line.join(near, connect(Number(port), hostname))),
+            mkdtempSync(join(tmpdir(), 'obhijatra-browser-')),
+        );
+        await new Promise<void>((done) => line.line.listen(0, '127.0.0.1', done));
+        return line;
+    }
+
+    get url(): string {
+        return `http://127.0.0.1:${(this.line.address() as AddressInfo).port}`;
+    }
+
+    private join(near: Socket, far: Socket): void {
+        for (const [end, other] of [
+            [near, far],
+            [far, near],
+        ] as const) {
+            this.ends.add(end);
+            end.on('error', () => other.destroy());
+            end.on('close', () => this.ends.delete(end) && other.destroy());
+        }
+        if (this.isCut) return void near.destroy();
+        near.pipe(far).pipe(near);
+    }
+
+    cut(): void {
+        this.isCut = true;
+        for (const end of this.ends) end.destroy();
+    }
+
+    mend(): void {
+        this.isCut = false;
+    }
+
+    close(): void {
+        this.cut();
+        this.line.close();
+        rmSync(this.folder, { recursive: true, force: true });
+    }
+}
+
+export async function openPage(browser: Browser, site: Server | Line, who: Someone | null, look: Look = {}) {
     const { size = 'desktop', scheme = 'light', language = 'en', text = 100 } = look;
     const phone = size === 'phone';
     // Firefox cannot pretend to be a phone, and only Chromium asks before a page reads the clipboard.
     const kind = browser.browserType().name();
-    const context = await browser.newContext({
+    const options = {
         baseURL: site.url,
         viewport: SIZES[size],
         isMobile: phone && kind !== 'firefox',
         hasTouch: phone,
-        reducedMotion: 'reduce',
+        reducedMotion: 'reduce' as const,
         permissions: kind === 'chromium' ? ['clipboard-read', 'clipboard-write'] : [],
         extraHTTPHeaders: { 'X-Forwarded-For': address() },
-        ...(who && { storageState: await who.http.storageState() }),
-    });
+    } satisfies BrowserContextOptions;
+    const context =
+        site instanceof Line
+            ? await browser.browserType().launchPersistentContext(site.folder, options)
+            : await browser.newContext(options);
+    if (who) await context.addCookies((await who.http.storageState()).cookies);
     // The language of an account goes before the one a browser remembers.
     if (who && who.me.language !== language) {
         const { name } = who.me;
@@ -274,7 +338,7 @@ function openPatiently(context: BrowserContext): void {
 
 interface Fixtures {
     /** Opens a browser for somebody, or for a stranger. It is closed when the test ends. */
-    open: (who: Someone | null, address: string, look?: Look, on?: Server) => Promise<Page>;
+    open: (who: Someone | null, address: string, look?: Look, on?: Server | Line) => Promise<Page>;
     /** The owner of the server, freshly signed in. */
     owner: Someone;
     /** One more server, for this test alone. Nobody has set it up. */
@@ -308,15 +372,35 @@ export const test = base.extend<Fixtures, { site: Server }>({
     },
     open: async ({ browser, site }, use) => {
         const pages: Page[] = [];
-        await use(async (who, at, look, on) => {
-            const page = await openPage(browser, on ?? site, who, look);
+        const more: Browser[] = [];
+        const webkit = browser.browserType().name() === 'webkit';
+        await use(async (who, at, look, on = site) => {
+            let page = await openPage(browser, on, who, look);
+            try {
+                await page.goto(at, webkit ? { timeout: 30_000 } : {});
+            } catch (e) {
+                // WebKit on Linux now and then never sends the first request of a new tab, about once in
+                // 300 tabs. A server that answers somebody else is not to blame, and another browser goes on.
+                if (!webkit || !(e instanceof errors.TimeoutError)) throw e;
+                const answer = await fetch(new URL(at, on.url), { signal: AbortSignal.timeout(5_000) });
+                if (!answer.ok) throw e;
+                console.log(`WebKit did not ask for ${at}; another one is started`);
+                void page
+                    .context()
+                    .close()
+                    .catch(() => undefined);
+                const another = await browser.browserType().launch();
+                more.push(another);
+                page = await openPage(another, on, who, look);
+                await page.goto(at);
+            }
             pages.push(page);
-            await page.goto(at);
             await page.locator('h1').first().waitFor();
             await page.evaluate(() => document.fonts.ready);
             return page;
         });
         for (const page of pages) await page.context().close();
+        for (const another of more) await another.close();
     },
 });
 

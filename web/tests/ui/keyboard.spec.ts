@@ -131,8 +131,11 @@ test('combobox: 10,000 choices by keyboard, with only those in view drawn', asyn
     const top = () => list.evaluate((el) => el.scrollTop);
     const before = await top();
     await active.hover();
-    await page.mouse.wheel(0, 3000);
-    await expect.poll(top).toBe(before + 3000);
+    // Firefox goes no further than one page at a time.
+    for (let i = 1; i <= 10; i++) {
+        await page.mouse.wheel(0, 300);
+        await expect.poll(top).toBe(before + 300 * i);
+    }
     await expect(list.getByRole('option').nth(10)).toBeInViewport();
     await page.evaluate(() => dispatchEvent(new Event('resize')));
     expect(await top()).toBe(before + 3000);

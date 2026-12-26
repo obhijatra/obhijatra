@@ -80,9 +80,20 @@ export default defineArea({
             },
         ],
     },
-    waiting: async (project, signal) => {
-        if (!project.can.includes('submission.review')) return [];
-        const { waitingIn } = await import('./waiting');
-        return waitingIn(project, signal, iconBallot);
+    waiting: {
+        aside: (x, project) => ({
+            id: `${x.id} aside`,
+            title: d('waits_aside', { n: x.count }),
+            note: `${project.name} · ${x.name}`,
+            to: `/projects/${project.id}/data/${x.id}/aside`,
+            icon: iconBallot,
+        }),
+        conflicts: (x, project) => ({
+            id: `${x.id} conflicts`,
+            title: d('waits_conflicts', { n: x.count }),
+            note: `${project.name} · ${x.name}`,
+            to: `/projects/${project.id}/data/${x.id}?where=@conflict~filled`,
+            icon: iconBallot,
+        }),
     },
 });

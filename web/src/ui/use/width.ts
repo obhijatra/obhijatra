@@ -2,20 +2,21 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { onBeforeUnmount, onMounted, readonly, ref, type Ref, type TemplateRef } from 'vue';
+import { onResize } from './resize';
 
 /** The width of an element in px, kept up to date. 0 until it is on the page. */
 export function useWidth(element: TemplateRef<HTMLElement>): Readonly<Ref<number>> {
     const width = ref(0);
-    let observer: ResizeObserver | undefined;
+    let stop = () => {};
     onMounted(() => {
-        if (!element.value) return;
+        const el = element.value;
+        if (!el) return;
         // Measured once by hand, because the observer reports only after the first paint.
-        width.value = element.value.clientWidth;
-        observer = new ResizeObserver(([entry]) => {
-            if (entry) width.value = Math.round(entry.contentRect.width);
+        width.value = el.clientWidth;
+        stop = onResize([el], ([size]) => {
+            if (size) width.value = Math.round(size.contentRect.width);
         });
-        observer.observe(element.value);
     });
-    onBeforeUnmount(() => observer?.disconnect());
+    onBeforeUnmount(() => stop());
     return readonly(width);
 }

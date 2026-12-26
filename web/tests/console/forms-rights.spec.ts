@@ -28,6 +28,8 @@ test('A form stops taking records, closes and opens again', async ({ open, owner
     expect((await state(owner, form.id)).status).toBe('open');
     await button(page, 'Stop new records').click();
     await dialog.getByRole('button', { name: 'Stop new records' }).click();
+    // The question said the same.
+    await expect(dialog).toBeHidden();
     await expect(page.getByText('Nobody can begin a new record.')).toBeVisible();
     expect((await state(owner, form.id)).status).toBe('closing');
 

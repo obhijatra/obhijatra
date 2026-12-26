@@ -103,7 +103,9 @@ test('a server that was set up again asks whose the records are', async ({ offic
     office.road.open = true;
     await page.getByRole('button', { name: /More about sending/ }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Send now' }).click();
-    await expect(page.getByText('The server no longer knows this device')).toBeVisible();
+    // A request that gets no answer, which happens in WebKit after a cut, is given up after eight
+    // seconds and sent again.
+    await expect(page.getByText('The server no longer knows this device')).toBeVisible({ timeout: 45_000 });
     await page.keyboard.press('Escape');
 
     await joinAgain(rina, page, again);

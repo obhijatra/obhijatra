@@ -38,6 +38,7 @@ var signedInRoutes = []string{
 	"DELETE /api/v1/me/second-step",
 	"GET /api/v1/me/sessions",
 	"DELETE /api/v1/me/sessions/{session}",
+	"GET /api/v1/waiting",
 	"POST /api/v1/me/enrolment",
 	"GET /api/v1/me/devices",
 	"DELETE /api/v1/me/devices/{device}",

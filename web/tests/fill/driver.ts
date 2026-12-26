@@ -134,6 +134,12 @@ export const valueOf = (page: Page, field: string): Promise<unknown> =>
 const BANGLA = '০১২৩৪৫৬৭৮৯';
 export const bangla = (text: string) => text.replace(/\d/g, (d) => BANGLA[Number(d)]!);
 
+/** Two green pictures, made with FFmpeg. WebKit on Linux hangs when it is given a film that is none. */
+const FILM = Buffer.from(
+    'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAHLEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEMTbuMU6uEHFO7a1OsggG17AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEB5AAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgibCBILqBGJqBAhJUw2fQc3PNY8CLY8WIAAAAAAAAAAFnyJhFo4dFTkNPREVSRIeLTGF2YyBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjQwMDAwMDAwMAAfQ7Z1z+eBAKOzgQAAgHACAJ0BKiAAGAAARwiFhYiFhIgCAgJ08sZh/gAA/vsZyjCaSdH/zsH/3o/9Meogo5WBAMgAsQEAARAQABgAGFgv9AAIcAAcU7trkbuPs4EAt4r3gQHxggFh8IED',
+    'base64',
+);
+
 /** A person who fills in forms with one kind of hand, writing digits of one language. */
 export class Person {
     constructor(
@@ -400,16 +406,20 @@ export class Person {
 
     private async file(box: Locator, { type, appearance }: Task): Promise<void> {
         if (appearance.capture === 'draw' || appearance.capture === 'signature') return this.draw(box);
-        const kinds = { image: 'image/png', audio: 'audio/wav', video: 'video/mp4', file: 'application/pdf' };
-        const bytes = await this.page.evaluate(async (kind) => {
-            const blob =
-                kind === 'image'
-                    ? await window.fillTest.picture('photo.png')
-                    : kind === 'audio'
-                      ? window.fillTest.sound()
-                      : new Blob(['%PDF-1.4 invented'], { type: 'application/pdf' });
-            return [...new Uint8Array(await blob.arrayBuffer())];
-        }, type);
+        const kinds = {
+            image: 'image/png',
+            audio: 'audio/wav',
+            video: 'video/webm',
+            file: 'application/pdf',
+        };
+        const made = async (kind: string) =>
+            this.page.evaluate(async (kind) => {
+                const { picture, sound } = window.fillTest;
+                const blob = kind === 'image' ? await picture('photo.png') : sound();
+                return [...new Uint8Array(await blob.arrayBuffer())];
+            }, kind);
+        const bytes =
+            type === 'video' ? FILM : type === 'file' ? Buffer.from('%PDF-1.4 invented') : await made(type);
         // Without a camera in the page, what the camera app gives arrives in a field like this too.
         await box
             .locator('input[type="file"]')

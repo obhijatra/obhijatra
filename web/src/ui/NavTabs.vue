@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue
 import Anchor from './Anchor.vue';
 import Badge from './Badge.vue';
 import './styles/tabs.css';
+import { onResize } from './use/resize';
 
 // Links between the pages of one thing (a project's forms, data, people), drawn as tabs.
 const props = defineProps<{
@@ -25,9 +26,9 @@ function reveal() {
 }
 watch(current, reveal, { flush: 'post' });
 // Letters and numbers that arrive later move the tabs.
-const sizes = new ResizeObserver(reveal);
-onMounted(() => [...strip.value!.children].forEach((tab) => sizes.observe(tab)));
-onBeforeUnmount(() => sizes.disconnect());
+let stop = () => {};
+onMounted(() => (stop = onResize(strip.value!.children, reveal)));
+onBeforeUnmount(() => stop());
 </script>
 
 <template>

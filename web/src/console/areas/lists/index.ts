@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { call } from '@/lib/api/client';
 import { iconListAlt } from '@/ui/icons/icons';
 import { defineArea } from '../../area';
 import { t } from '../../words';
@@ -53,23 +52,13 @@ export default defineArea({
             },
         ],
     },
-    waiting: async (project, signal) => {
-        if (!project.can.includes('list.edit')) return [];
-        const lists = await call('GET /api/v1/projects/{project}/lists', {
-            path: { project: project.id },
-            signal,
-            background: true,
-        });
-        await l.load();
-        return lists
-            .map((x) => ({ list: x, n: (x.conflicts ?? 0) + (x.due ?? 0) }))
-            .filter(({ n }) => n > 0)
-            .map(({ list, n }) => ({
-                id: list.id,
-                title: l('waits_title', { n }),
-                note: `${project.name} · ${list.title}`,
-                to: `/projects/${project.id}/lists/${list.id}/decide`,
-                icon: iconListAlt,
-            }));
+    waiting: {
+        list: (x, project) => ({
+            id: x.id,
+            title: l('waits_title', { n: x.count }),
+            note: `${project.name} · ${x.name}`,
+            to: `/projects/${project.id}/lists/${x.id}/decide`,
+            icon: iconListAlt,
+        }),
     },
 });
