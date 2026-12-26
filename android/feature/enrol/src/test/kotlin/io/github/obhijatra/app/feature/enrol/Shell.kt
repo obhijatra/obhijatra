@@ -6,6 +6,7 @@ package io.github.obhijatra.app.feature.enrol
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.sync.device.Now
 import io.github.obhijatra.app.sync.device.Session
+import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.session.MadeUpApp
 import java.nio.file.Files
 import kotlin.time.Duration.Companion.minutes
@@ -152,6 +153,13 @@ internal class Shell(val below: MadeUpApp, private val scheduler: TestCoroutineS
     suspend fun pass(ms: Long) {
         delay(ms)
         quiet()
+    }
+
+    /** From now on nothing new fits on the phone, or it does again. */
+    fun diskIsFull(full: Boolean) {
+        below.phone.databases.fault = { sql ->
+            if (full && sql.startsWith("INSERT")) throw PhoneFault(PhoneFault.Code.STORAGE_FULL)
+        }
     }
 
     /** What fills the screen that is shown now. */

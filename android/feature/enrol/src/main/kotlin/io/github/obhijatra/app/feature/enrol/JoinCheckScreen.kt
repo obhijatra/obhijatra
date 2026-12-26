@@ -38,7 +38,7 @@ sealed interface JoinStage {
     /**
      * The server is asked who it is. The code has not been sent.
      *
-     * @property slow it takes longer than a person expects, say eight seconds.
+     * @property slow it takes longer than a person expects.
      */
     data class Asking(val address: String, val slow: Boolean = false) : JoinStage
 

@@ -19,8 +19,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** After this time a person begins to wonder whether anything happens at all. */
-internal const val SLOW_AFTER_MS = 8_000L
+/**
+ * After this time a person begins to wonder whether anything happens at all. Asking who a server is ends after eight
+ * seconds without an answer, and sending the code after thirty.
+ */
+internal const val SLOW_AFTER_MS = 4_000L
 
 /**
  * Fills [JoinCheckScreen]: asks the server of the link who it is, and sends it the code once the person has agreed. A
