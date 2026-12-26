@@ -38,11 +38,11 @@ func together(fns ...func() error) []error {
 	return errs
 }
 
-func owners(t *testing.T, s *site.Site) (n int) {
+// active counts the people who are not disabled.
+func active(t *testing.T, s *site.Site) (n int) {
 	t.Helper()
-	err := s.DB.Read(context.Background(), func(tx *store.Tx) (err error) {
-		n, err = tx.ActiveOwners(s.Clock.Ms())
-		return err
+	err := s.DB.Read(context.Background(), func(tx *store.Tx) error {
+		return tx.Row(`SELECT COUNT(*) FROM accounts WHERE status = 'active'`, nil, &n)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestTwoOwnersCannotRemoveEachOther(t *testing.T) {
 				return func() error { return svc.Update(ctx, who, other, people.Origin{}) }
 			}
 			errs := together(disable(asA, b), disable(asB, a))
-			if n := owners(t, s); n != 1 {
+			if n := active(t, s); n != 1 {
 				t.Fatalf("round %d: %d owners left, errors %v", round, n, errs)
 			}
 			// Take the one who is left away as well, so that the next round starts with two.
