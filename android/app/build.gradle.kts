@@ -62,6 +62,11 @@ android {
         }
     }
 
+    androidResources {
+        // Libraries bring their few words in some eighty languages.
+        localeFilters += listOf("en", "bn")
+    }
+
     buildFeatures {
         compose = true
         // BuildConfig lets the unit test check that test builds never carry the real app ID.
@@ -112,6 +117,9 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.roborazzi.core)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(testFixtures(project(":core:designsystem")))
     testImplementation(testFixtures(project(":sync:device")))
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
