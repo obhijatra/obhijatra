@@ -7,22 +7,45 @@ package id
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
-// New returns a UUIDv7 in lower case. IDs made later sort later.
-func New() string { return NewAt(time.Now()) }
+// New returns a UUIDv7 in lower case. IDs made later by this program sort later, also within one
+// millisecond and when the clock is set back.
+func New() string { return v7(made.next(time.Now())) }
 
-// NewAt returns a UUIDv7 for the given time.
+// NewAt returns a UUIDv7 for the given time. Those of one millisecond are in no order.
 func NewAt(t time.Time) string {
+	var r [2]byte
+	mustRead(r[:])
+	return v7(uint64(t.UnixMilli())<<12 | uint64(r[0]&0x0f)<<8 | uint64(r[1]))
+}
+
+// sequence is the newest time given out: milliseconds, then a counter of 12 bits (RFC 9562, section
+// 6.2, method 1). A full counter runs over into the next millisecond.
+type sequence struct{ last atomic.Uint64 }
+
+var made sequence
+
+func (s *sequence) next(t time.Time) uint64 {
+	for {
+		last := s.last.Load()
+		n := max(uint64(t.UnixMilli())<<12, last+1)
+		if s.last.CompareAndSwap(last, n) {
+			return n
+		}
+	}
+}
+
+// v7 puts the time and the 12 bits after it in front of 62 random bits.
+func v7(at uint64) string {
 	var b [16]byte
-	mustRead(b[:])
-	ms := uint64(t.UnixMilli())
-	b[0], b[1], b[2] = byte(ms>>40), byte(ms>>32), byte(ms>>24)
-	b[3], b[4], b[5] = byte(ms>>16), byte(ms>>8), byte(ms)
-	b[6] = b[6]&0x0f | 0x70
+	mustRead(b[8:])
+	binary.BigEndian.PutUint64(b[:], at>>12<<16|0x7000|at&0x0fff)
 	b[8] = b[8]&0x3f | 0x80
 	return format(b)
 }
