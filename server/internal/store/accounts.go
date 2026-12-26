@@ -142,8 +142,13 @@ type Session struct {
 	UserAgent   string
 }
 
-// CreateSession saves a session.
+// CreateSession saves a session, and removes those of the same person whose time is up: most people
+// close the browser without signing out. Sessions that only lie idle stay, because an administrator
+// can allow a longer idle time.
 func (t *Tx) CreateSession(s Session) error {
+	if _, err := t.Exec(`DELETE FROM sessions WHERE account_id = ? AND expires_at <= ?`, s.Account, s.CreatedAt); err != nil {
+		return err
+	}
 	_, err := t.Exec(`INSERT INTO sessions (id_hash, account_id, created_at, last_seen_at, expires_at, confirmed_at, ip, user_agent)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, s.Hash, s.Account, s.CreatedAt, s.LastSeenAt, s.ExpiresAt, s.ConfirmedAt, s.IP, s.UserAgent)
 	return err
@@ -157,11 +162,13 @@ func (t *Tx) Session(hash string) (Session, error) {
 	return s, err
 }
 
-// Sessions lists a person's sessions, newest first.
-func (t *Tx) Sessions(account string) ([]Session, error) {
+// Sessions lists the sessions with which a person is signed in at this moment, newest first. idle is
+// after how many milliseconds without use a session ends.
+func (t *Tx) Sessions(account string, now, idle int64) ([]Session, error) {
 	out := []Session{}
-	err := t.Rows(`SELECT id_hash, created_at, last_seen_at, expires_at, confirmed_at, ip, user_agent FROM sessions WHERE account_id = ? ORDER BY last_seen_at DESC`,
-		[]any{account}, func(scan func(...any) error) error {
+	err := t.Rows(`SELECT id_hash, created_at, last_seen_at, expires_at, confirmed_at, ip, user_agent FROM sessions
+		WHERE account_id = ? AND expires_at > ? AND last_seen_at > ? ORDER BY last_seen_at DESC`,
+		[]any{account, now, now - idle}, func(scan func(...any) error) error {
 			s := Session{Account: account}
 			err := scan(&s.Hash, &s.CreatedAt, &s.LastSeenAt, &s.ExpiresAt, &s.ConfirmedAt, &s.IP, &s.UserAgent)
 			out = append(out, s)

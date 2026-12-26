@@ -338,15 +338,28 @@ func (a *API) identify(r *Req) error {
 	if err != nil {
 		return err
 	}
-	idle := int64(a.Site.Settings().SessionIdleMinutes) * 60_000
-	if r.Session.ExpiresAt <= now || r.Session.LastSeenAt+idle <= now || r.Account.Status != "active" {
-		_ = a.Site.DB.Write(r.Context(), func(t *store.Tx) error { return t.EndSession(r.Session.Hash) })
+	if r.Session.ExpiresAt <= now || r.Session.LastSeenAt+a.idle() <= now || r.Account.Status != "active" {
+		a.note(r, func(t *store.Tx) error { return t.EndSession(r.Session.Hash) })
 		return errNotSignedIn
 	}
 	if now-r.Session.LastSeenAt > 60_000 && r.Header.Get("X-Obhijatra") != "background" {
-		return a.Site.DB.Write(r.Context(), func(t *store.Tx) error { return t.TouchSession(r.Session.Hash, now) })
+		a.note(r, func(t *store.Tx) error { return t.TouchSession(r.Session.Hash, now) })
 	}
 	return nil
+}
+
+// idle is after how many milliseconds without use a session ends.
+func (a *API) idle() int64 { return int64(a.Site.Settings().SessionIdleMinutes) * 60_000 }
+
+// note saves something about the session that the request does not depend on. People must be able to
+// look at their data while the disk is full or changes wait. If the time of last use cannot be saved
+// for long, the person is signed out as if they had been away, which is the safe side.
+func (a *API) note(r *Req, fn func(*store.Tx) error) {
+	ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+	defer cancel()
+	if err := a.Site.DB.Write(ctx, fn); err != nil && r.Context().Err() == nil {
+		a.Site.Log.Warn("the last use of a session could not be saved", "error", err)
+	}
 }
 
 func sessionHash(token string) string {
