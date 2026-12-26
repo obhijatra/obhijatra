@@ -165,7 +165,14 @@ private fun RankRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         PlaceNumber(at, isRanked, words(R.string.fill_rank_place, "label" to name)) { isPlacing = true }
-        Text(name, Modifier.weight(1f).padding(vertical = DsTokens.space8), style = DsType.bodyL)
+        Column(
+            Modifier.weight(1f).padding(vertical = DsTokens.space8).semantics(mergeDescendants = true) {}
+        ) {
+            Text(name, style = DsType.bodyL)
+            if (choice.isGone) {
+                Text(words(R.string.fill_choice_gone), color = colours.muted, style = DsType.caption)
+            }
+        }
         Column {
             DsIconButton(DsIcons.ArrowUpward, up, { onMove(at, at - 1) }, enabled = at > 0)
             DsIconButton(DsIcons.ArrowDownward, down, { onMove(at, at + 1) }, enabled = at < count - 1)

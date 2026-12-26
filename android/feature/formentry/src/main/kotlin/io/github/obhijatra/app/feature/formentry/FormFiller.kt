@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -29,8 +30,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.intl.LocaleList
@@ -44,6 +49,7 @@ import io.github.obhijatra.app.core.designsystem.DsButton
 import io.github.obhijatra.app.core.designsystem.DsDialog
 import io.github.obhijatra.app.core.designsystem.DsIconButton
 import io.github.obhijatra.app.core.designsystem.DsIcons
+import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsProgressLine
 import io.github.obhijatra.app.core.designsystem.DsScreen
 import io.github.obhijatra.app.core.designsystem.DsTopBar
@@ -138,7 +144,12 @@ private fun Form(
                 onLeave = state::leave,
                 actions = {
                     if (!isOver) {
-                        DsIconButton(DsIcons.MoreVert, words(R.string.common_more_options), { panel = Panel.MENU })
+                        DsIconButton(
+                            DsIcons.MoreVert,
+                            words(R.string.common_more_options),
+                            { panel = Panel.MENU },
+                            enabled = !state.isFinishing
+                        )
                     }
                 }
             )
@@ -152,7 +163,10 @@ private fun Form(
                 val far = words(R.string.fill_progress)
                 DsProgressLine(view.screen.progress, Modifier.fillMaxWidth().semantics { contentDescription = far })
             }
-            Box(if (swipes) Modifier.swiped(state) else Modifier) { Stands(state, afterFinishing) }
+            Finishing(state)
+            Box((if (swipes) Modifier.swiped(state) else Modifier).inert(state.isFinishing)) {
+                Stands(state, afterFinishing)
+            }
         }
     }
     Panels(state, title, panel, help, looks) { panel = it }
@@ -221,7 +235,7 @@ private fun FormActions(state: FillState, afterFinishing: AfterFinishing?) = DsA
                 state::next,
                 kind = ButtonKind.FILLED,
                 trailing = DsIcons.ArrowForward,
-                busy = isSlow(state)
+                busy = isSlow(state.isMoving)
             )
         }
     }
@@ -235,12 +249,36 @@ private fun PreviousButton(state: FillState) =
 private fun FinishButton(state: FillState, endings: Endings) =
     DsButton(words(endings.finish), state::finish, kind = ButtonKind.FILLED, busy = state.isFinishing)
 
-/** Most moves are done before anyone could see a sign of work, which would only flicker. */
+/**
+ * What is answered while the record is being stored would be in no record at all. So the form takes no more, and says
+ * why.
+ */
 @Composable
-private fun isSlow(state: FillState): Boolean {
-    val isSlow by produceState(false, state.isMoving) {
+private fun Finishing(state: FillState) {
+    val focus = LocalFocusManager.current
+    LaunchedEffect(state.isFinishing) { if (state.isFinishing) focus.clearFocus() }
+    if (isSlow(state.isFinishing)) {
+        DsNotice(words(R.string.fill_finishing), Modifier.padding(DsTokens.space8))
+    }
+}
+
+/** Nothing in it can be pressed, by a finger or with a screen reader. */
+private fun Modifier.inert(isInert: Boolean): Modifier = if (!isInert) {
+    this
+} else {
+    clearAndSetSemantics { }.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
+}
+
+/** Most work is done before anyone could see a sign of it, which would only flicker. */
+@Composable
+private fun isSlow(isWorking: Boolean): Boolean {
+    val isSlow by produceState(false, isWorking) {
         value = false
-        if (state.isMoving) {
+        if (isWorking) {
             delay(SLOW)
             value = true
         }

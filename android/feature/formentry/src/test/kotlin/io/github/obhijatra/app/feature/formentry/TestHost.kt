@@ -8,6 +8,7 @@ import io.github.obhijatra.app.engine.api.Draft
 import io.github.obhijatra.app.engine.api.FinishedRecord
 import java.io.IOException
 import java.io.InputStream
+import kotlinx.coroutines.CompletableDeferred
 
 /** The app around a form, in memory. */
 internal class TestHost(private val formFiles: Map<String, ByteArray> = emptyMap()) : FillHost {
@@ -24,6 +25,9 @@ internal class TestHost(private val formFiles: Map<String, ByteArray> = emptyMap
     /** Thrown by whatever is asked for next. */
     var failure: Exception? = null
     var agrees = true
+
+    /** Storing a finished record goes on until this is done. */
+    var storing: CompletableDeferred<Unit>? = null
 
     /** The store has been locked: files cannot be read. */
     var isLocked = false
@@ -62,6 +66,7 @@ internal class TestHost(private val formFiles: Map<String, ByteArray> = emptyMap
 
     override suspend fun finish(record: FinishedRecord): Boolean {
         fail()
+        storing?.await()
         if (agrees) finished = record
         return agrees
     }
