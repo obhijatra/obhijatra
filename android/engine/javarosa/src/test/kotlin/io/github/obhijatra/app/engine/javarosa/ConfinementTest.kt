@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
+import io.github.obhijatra.app.engine.api.Answer
+import io.github.obhijatra.app.engine.api.FinaliseResult
+import io.github.obhijatra.app.engine.api.FormSession
+import io.github.obhijatra.app.engine.api.FormSource
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -11,25 +15,18 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** ADR-18 D4: JavaRosa work runs one task at a time, whichever thread asks. */
 class ConfinementTest {
     @Test
     fun engineTasksNeverOverlap() = runBlocking<Unit> {
-        val engine = JavaRosaFormEngine()
-        val sessions = List(CALLERS) { engine.open(TestForms.consent.toByteArray()) }
+        // All sessions share one form, so what they do must not get mixed up either.
+        val form = JavaRosaFormEngine().load(FormSource(TestForms.consent.toByteArray()))
         coroutineScope {
-            sessions.forEach { session ->
-                launch(Dispatchers.IO) {
-                    repeat(ROUNDS) {
-                        session.next()
-                        session.previous()
-                    }
-                }
-            }
+            repeat(CALLERS) { caller -> launch(Dispatchers.IO) { form.open().use { fillIn(it, caller) } } }
         }
-        sessions.forEach { it.close() }
         assertEquals(1, EngineDispatcher.probe.peak)
         val threads = coroutineScope {
             List(200) { async(Dispatchers.IO) { EngineDispatcher.run { Thread.currentThread().name } } }.awaitAll()
@@ -44,6 +41,19 @@ class ConfinementTest {
                     "limits JavaRosa to one task at a time; it does not tie JavaRosa to one thread."
             )
         )
+    }
+
+    private suspend fun fillIn(session: FormSession, caller: Int) {
+        val consent = checkNotNull(session.find("/data/consent")).id
+        val name = checkNotNull(session.find("/data/name")).id
+        session.setAnswer(consent, Answer.One("yes"))
+        repeat(ROUNDS) { round ->
+            session.next()
+            session.setAnswer(name, Answer.Text("caller $caller, round $round"))
+            session.previous()
+        }
+        val record = (session.finalise() as FinaliseResult.Ready).record.xml
+        assertTrue(record, "<name>caller $caller, round ${ROUNDS - 1}</name>" in record)
     }
 
     @Test

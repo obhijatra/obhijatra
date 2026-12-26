@@ -74,7 +74,7 @@ internal object TestForms {
         </h:html>
     """.trimIndent()
 
-    /** An invented form whose calculation calls pulldata(), which JavaRosa alone does not provide. */
+    /** An invented form whose calculation calls a function that neither JavaRosa nor this module has. */
     val unsupportedFunction: String = """
         <?xml version="1.0" encoding="UTF-8"?>
         <h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml">
@@ -87,7 +87,7 @@ internal object TestForms {
                   <name/>
                 </data>
               </instance>
-              <bind nodeset="/data/looked_up" type="string" calculate="pulldata('list', 'label', 'key', 'value')"/>
+              <bind nodeset="/data/looked_up" type="string" calculate="invented-lookup('list', 'value')"/>
               <bind nodeset="/data/name" type="string"/>
             </model>
           </h:head>
