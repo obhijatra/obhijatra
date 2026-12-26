@@ -43,13 +43,9 @@ private fun pageOf(forms: FormsHere, records: RecordsHere) = FormsPage(
     told = forms.told,
     forms = forms.all,
     projects = forms.projects,
-    drafts = records.drafts(forms),
-    corrections = records.all.filter { it.review == TO_CORRECT && it.mayCorrect && !it.isDraft }
-        .map { CorrectionItem(it.id, it.title, forms.nameOf(it.form), it.note) }
+    drafts = records.draftsOf(forms),
+    corrections = records.toCorrect.map { CorrectionItem(it.id, it.title, forms.nameOf(it.form), it.note) }
 )
-
-/** What the office says about a record when the person should correct it. */
-private const val TO_CORRECT = "has_issues"
 
 private fun warningsOf(
     sync: SyncState,
@@ -75,6 +71,6 @@ private fun warningsOf(
 internal val RecordSummary.isDraft: Boolean get() = state == RecordSummary.State.DRAFT
 
 /** What was begun, with the newest first. */
-internal fun RecordsHere.drafts(forms: FormsHere): List<DraftItem> = all.filter { it.isDraft }.map {
+internal fun RecordsHere.draftsOf(forms: FormsHere): List<DraftItem> = drafts.map {
     DraftItem(it.id, it.title, forms.nameOf(it.form), it.updatedAt, correction = it.replaces.isNotEmpty())
 }

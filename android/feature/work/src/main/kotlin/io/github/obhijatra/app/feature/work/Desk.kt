@@ -68,9 +68,18 @@ class Desk(
     internal val name: String get() = session.now.value.person?.name.orEmpty()
 }
 
-/** @property unseen the IDs of those that wait to be sent and that nobody can open here. */
+/**
+ * Looked through once, where it was read: the first screen must not go through 10,000 records on the main thread.
+ *
+ * @property unseen the IDs of those that wait to be sent and that nobody can open here.
+ */
 internal class RecordsHere(val all: List<RecordSummary>, val unseen: Set<String>) {
     val byId: Map<String, RecordSummary> = all.associateBy { it.id }
+
+    val drafts: List<RecordSummary> = all.filter { it.isDraft }
+
+    /** The office asks the person to correct these. */
+    val toCorrect: List<RecordSummary> = all.filter { it.review == TO_CORRECT && it.mayCorrect && !it.isDraft }
 
     /** A finished correction has taken its place. */
     fun isCorrected(record: RecordSummary): Boolean =
@@ -93,6 +102,9 @@ internal class FormsHere(
     /** What the form with this ID is called; null when the person does not have it any more. */
     fun nameOf(form: String): FormName? = names[form]
 }
+
+/** What the office says about a record when the person should correct it. */
+private const val TO_CORRECT = "has_issues"
 
 /** What the organisation asks for, and what the person has set for themselves. */
 internal data class Rules(val policy: Policy, val pinTooShort: Boolean, val wifiOnly: Boolean, val swipe: Boolean)

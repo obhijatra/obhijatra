@@ -15,7 +15,7 @@ internal class DraftsHolder(private val desk: Desk, scope: CoroutineScope) : Mai
 
     val state: StateFlow<DraftsState> =
         desk.state(scope, DraftsState(), desk.records.shown, desk.forms.shown, problem) { records, forms, problem ->
-            DraftsState(both(records, forms) { r, f -> r.drafts(f) }, problem)
+            DraftsState(both(records, forms) { r, f -> r.draftsOf(f) }, problem)
         }
 
     val actions = DraftsActions(::delete) {

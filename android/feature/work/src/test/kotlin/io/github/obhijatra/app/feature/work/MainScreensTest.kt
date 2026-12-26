@@ -87,6 +87,11 @@ class MainScreensTest {
     }
 
     @Test
+    fun formsNotReadAgain() = picture("forms-stale") {
+        FormsScreen(FormsState(person(), page = Loaded.Here(page(), stale = "damaged")), frame(), none)
+    }
+
+    @Test
     fun allDrafts() = picture("drafts", Look.All) {
         DraftsScreen(DraftsState(Loaded.Here(drafts())), frame(WAITING), none, DraftsActions())
     }

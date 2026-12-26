@@ -127,4 +127,10 @@ class RecordScreenTest {
     fun notThere() = picture("record-failed") {
         RecordScreen(RecordScreenState(page = Loaded.Failed("not_found")), RecordActions())
     }
+
+    @Test
+    fun notReadAgain() = picture("record-stale") {
+        val page = Loaded.Here(RecordPage(sent(), "wells"), stale = "damaged")
+        RecordScreen(RecordScreenState(page = page), RecordActions())
+    }
 }
