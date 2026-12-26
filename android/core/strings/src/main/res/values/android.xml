@@ -55,4 +55,24 @@
     <string name="android_capture_place_switch_on" formatted="false">Open the location settings</string>
     <string name="android_capture_scan_ask" formatted="false">Scanning needs the camera</string>
     <string name="android_capture_scan_why" formatted="false">Android will ask you next. Allow it while you use the app. The camera is on only while you scan a code or take a photo.</string>
+    <string name="android_form_leave_ask" formatted="false">Leave this form?</string>
+    <string name="android_form_trouble_slow" formatted="false">A rule of this form takes too long, so your last answer was not taken. Try again. If it happens again, tell the person who manages the form.</string>
+    <string name="android_form_trouble_full" formatted="false">There are already {most} entries here. No more can be added.</string>
+    <string name="android_form_not_yet" formatted="false">This form asks for something the app cannot do yet: {what}.</string>
+    <string name="android_form_not_yet_required" formatted="false">It has to be answered, so this form cannot be finalised with the app. Tell the person who manages the form.</string>
+    <string name="android_form_not_yet_optional" formatted="false">You can leave these questions out.</string>
+    <string name="android_question_not_yet" formatted="false">The app cannot take an answer of this kind yet: {what}.</string>
+    <string name="android_question_new_sound" formatted="false">A new sound recording</string>
+    <string name="android_question_new_film" formatted="false">A new video</string>
+    <string name="android_question_line" formatted="false">A line on a map</string>
+    <string name="android_question_area" formatted="false">An area on a map</string>
+    <string name="android_question_map_not_yet" formatted="false">A point cannot be put on a map here yet. Use your location, or type the coordinates.</string>
+    <string name="android_question_film_not_yet" formatted="false">This question has a video, which the app cannot show yet.</string>
+    <string name="android_question_no_file_window" formatted="false">This phone has no app for choosing files.</string>
+    <string name="android_question_file_unreadable" formatted="false">This file could not be read. Choose it again, or choose another one.</string>
+    <string name="android_time_hour" formatted="false">Hour</string>
+    <string name="android_time_minute" formatted="false">Minute</string>
+    <string name="android_time_other_minutes" formatted="false">For other minutes, type the time.</string>
+    <string name="android_place_go_without" formatted="false">Go on without the location</string>
+    <string name="android_place_height" formatted="false">{n} m</string>
 </resources>

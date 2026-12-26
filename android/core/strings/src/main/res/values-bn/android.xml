@@ -55,4 +55,24 @@
     <string name="android_capture_place_switch_on" formatted="false">লোকেশনের সেটিংস খুলুন</string>
     <string name="android_capture_scan_ask" formatted="false">স্ক্যান করতে ক্যামেরা লাগবে</string>
     <string name="android_capture_scan_why" formatted="false">এবার Android আপনার অনুমতি চাইবে। অ্যাপ ব্যবহারের সময়ের জন্য অনুমতি দিন। শুধু কোড স্ক্যান করা বা ছবি তোলার সময় ক্যামেরা চালু থাকে।</string>
+    <string name="android_form_leave_ask" formatted="false">এই ফর্ম থেকে বের হবেন?</string>
+    <string name="android_form_trouble_slow" formatted="false">এই ফর্মের একটি নিয়ম চালাতে বেশি সময় লাগছে, তাই আপনার শেষ উত্তরটি নেওয়া হয়নি। আবার চেষ্টা করুন। আবারও এমন হলে ফর্মের দায়িত্বে থাকা ব্যক্তিকে জানান।</string>
+    <string name="android_form_trouble_full" formatted="false">এখানে এরই মধ্যে {most}টি ভুক্তি আছে। আর যোগ করা যাবে না।</string>
+    <string name="android_form_not_yet" formatted="false">এই ফর্মে এমন কিছু চাওয়া হয়েছে যা অ্যাপে এখনো করা যায় না: {what}।</string>
+    <string name="android_form_not_yet_required" formatted="false">এর উত্তর দেওয়া আবশ্যক, তাই অ্যাপ দিয়ে এই ফর্ম চূড়ান্ত করা যাবে না। ফর্মের দায়িত্বে থাকা ব্যক্তিকে জানান।</string>
+    <string name="android_form_not_yet_optional" formatted="false">এসব প্রশ্ন বাদ দেওয়া যাবে।</string>
+    <string name="android_question_not_yet" formatted="false">অ্যাপে এ ধরনের উত্তর এখনো দেওয়া যায় না: {what}।</string>
+    <string name="android_question_new_sound" formatted="false">নতুন শব্দ রেকর্ড</string>
+    <string name="android_question_new_film" formatted="false">নতুন ভিডিও</string>
+    <string name="android_question_line" formatted="false">মানচিত্রে একটি রেখা</string>
+    <string name="android_question_area" formatted="false">মানচিত্রে একটি এলাকা</string>
+    <string name="android_question_map_not_yet" formatted="false">এখানে মানচিত্রে বিন্দু বসানো এখনো যায় না। আপনার অবস্থান ব্যবহার করুন, অথবা স্থানাঙ্ক লিখুন।</string>
+    <string name="android_question_film_not_yet" formatted="false">এই প্রশ্নের সঙ্গে একটি ভিডিও আছে, যা অ্যাপে এখনো দেখানো যায় না।</string>
+    <string name="android_question_no_file_window" formatted="false">এই ফোনে ফাইল বেছে নেওয়ার কোনো অ্যাপ নেই।</string>
+    <string name="android_question_file_unreadable" formatted="false">ফাইলটি পড়া যায়নি। আবার বেছে নিন, অথবা অন্য একটি ফাইল বাছুন।</string>
+    <string name="android_time_hour" formatted="false">ঘণ্টা</string>
+    <string name="android_time_minute" formatted="false">মিনিট</string>
+    <string name="android_time_other_minutes" formatted="false">অন্য মিনিটের জন্য সময়টি লিখুন।</string>
+    <string name="android_place_go_without" formatted="false">অবস্থান ছাড়াই এগিয়ে যান</string>
+    <string name="android_place_height" formatted="false">{n} মিটার</string>
 </resources>
