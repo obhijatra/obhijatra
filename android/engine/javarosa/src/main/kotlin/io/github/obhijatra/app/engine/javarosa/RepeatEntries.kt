@@ -1,0 +1,165 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+package io.github.obhijatra.app.engine.javarosa
+
+import io.github.obhijatra.app.engine.api.FormErrorCode
+import io.github.obhijatra.app.engine.api.FormException
+import io.github.obhijatra.app.engine.api.Removal
+import org.javarosa.core.model.instance.TreeElement
+
+/** An entry that a person took out, and where it was. */
+internal class TakenOut(val repeat: LiveRepeat, val entry: LiveEntry, val index: Int) : Removal
+
+/** Adds entries to repeats and takes them out, also by the answer that says how many there are. */
+internal class RepeatEntries(
+    private val model: FormModel,
+    private val tree: LiveTree,
+    private val changes: RecordChanges,
+    private val start: RecordStart
+) {
+    private val hasNeighbours = model.form.rules.any { it.rule.seesOtherEntries }
+
+    /** Counted repeats and what contains them, so that a form without any costs nothing. */
+    private val counted = HashSet<LayoutItem>()
+
+    init {
+        for (item in model.form.layout) collectCounted(item)
+    }
+
+    private fun collectCounted(item: LayoutItem): Boolean {
+        val isInside = item.children.map(::collectCounted).any { it }
+        val isCounted = isInside || (item as? RepeatItem)?.count != null
+        if (isCounted) counted.add(item)
+        return isCounted
+    }
+
+    /** Adds an empty entry at this place, counted from 0. */
+    fun add(repeat: LiveRepeat, index: Int): LiveEntry {
+        mustHaveRoom(repeat)
+        val element = model.addLast(repeat.container, repeat.item.ref)
+        val entry = tree.entryFor(repeat, element)
+        repeat.entries.add(index, entry)
+        if (index < repeat.entries.lastIndex) arrange(repeat) else followNeighbours()
+        start.openEntry(element)
+        changes.changeLayout()
+        return entry
+    }
+
+    private fun mustHaveRoom(repeat: LiveRepeat) {
+        val most = when {
+            repeat.entries.size >= Entries.MOST -> Entries.MOST
+            roomInAll() <= 0 -> Entries.MOST_IN_ALL
+            else -> return
+        }
+        val details = mapOf("field" to repeat.item.field, "most" to most.toString())
+        throw FormException(FormErrorCode.REPEAT_FULL, details)
+    }
+
+    private fun roomInAll(): Int = Entries.MOST_IN_ALL - Entries.countIn(model.root)
+
+    fun takeOut(entry: LiveEntry): TakenOut {
+        val repeat = entry.repeat
+        val index = repeat.entries.indexOf(entry)
+        model.remove(repeat.item.ref, entry.element)
+        repeat.entries.removeAt(index)
+        entry.isTakenOut = true
+        followNeighbours()
+        changes.changeLayout()
+        changes.dropAllMissing()
+        return TakenOut(repeat, entry, index)
+    }
+
+    fun putBack(removal: TakenOut) {
+        mustHaveRoom(removal.repeat)
+        removal.entry.isTakenOut = false
+        removal.repeat.entries.add(minOf(removal.index, removal.repeat.entries.size), removal.entry)
+        arrange(removal.repeat)
+        changes.changeLayout()
+        changes.dropAllMissing()
+    }
+
+    private fun arrange(repeat: LiveRepeat) {
+        Entries.arrange(repeat.container, repeat.item.name, repeat.entries.map { it.element })
+        workOutAll()
+    }
+
+    /** The engine does not work out rules again that look at another entry than their own. */
+    private fun followNeighbours() {
+        if (hasNeighbours) workOutAll()
+    }
+
+    private fun workOutAll() {
+        val watch = model.form.watch
+        watch.keeping = Keeping.CHANCE_AND_TIME
+        try {
+            model.workOutAll()
+        } finally {
+            watch.keeping = Keeping.NOTHING
+        }
+    }
+
+    // ---- Repeats whose number of entries follows an answer ----
+
+    /**
+     * Entries bring questions that other counts can follow, so this goes on until nothing changes. While [isDoubtful],
+     * a number that breaks its own rule, more than a few entries have to wait: 200 people in a household is a slip.
+     */
+    fun followCounts(isDoubtful: () -> Boolean) {
+        if (counted.isEmpty()) return
+        for (round in 0 until MOST_ROUNDS) if (!followCounts(tree.nodes, isDoubtful)) return
+    }
+
+    private fun followCounts(nodes: List<LiveNode>, isDoubtful: () -> Boolean): Boolean {
+        var hasChanged = false
+        for (node in nodes) {
+            if (node !is LiveEntry && node.item !in counted) continue
+            if (node is LiveRepeat && node.item.count != null) hasChanged = follow(node, isDoubtful) || hasChanged
+            hasChanged = followCounts(node.children.toList(), isDoubtful) || hasChanged
+        }
+        return hasChanged
+    }
+
+    private fun follow(repeat: LiveRepeat, isDoubtful: () -> Boolean): Boolean {
+        val count = repeat.item.count
+        if (count == null || !repeat.isRelevant) return false
+        val text = model.value(count, repeat.ref).toString()
+        val asked = if (text.isEmpty()) 0.0 else text.toDoubleOrNull() ?: return false
+        val wanted = asked.toInt().coerceIn(0, Entries.MOST)
+        val lacking = wanted - repeat.entries.size
+        val more = if (lacking > 0) minOf(lacking, maxOf(roomInAll(), 0)) else lacking
+        if (more == 0 || (more > FEW && isDoubtful())) return false
+        if (more < 0) shorten(repeat, wanted) else lengthen(repeat, more)
+        changes.changeLayout()
+        return true
+    }
+
+    private fun shorten(repeat: LiveRepeat, wanted: Int) {
+        val last = repeat.entries.subList(wanted, repeat.entries.size)
+        last.forEach { it.isTakenOut = true }
+        repeat.aside = last + repeat.aside
+        last.clear()
+        arrange(repeat)
+        changes.dropAllMissing()
+    }
+
+    /** Entries that were there before come back with their answers. */
+    private fun lengthen(repeat: LiveRepeat, more: Int) {
+        val back = repeat.aside.take(more)
+        repeat.aside = repeat.aside.drop(more)
+        back.forEach { it.isTakenOut = false }
+        repeat.entries.addAll(back)
+        val new = List(more - back.size) { newEntry(repeat, repeat.entries.size + it) }
+        new.mapTo(repeat.entries) { tree.entryFor(repeat, it) }
+        arrange(repeat)
+        new.forEach(start::openEntry)
+    }
+
+    private fun newEntry(repeat: LiveRepeat, index: Int): TreeElement =
+        Entries.copyOf(checkNotNull(Entries.templateOf(repeat.container, repeat.item.name)), index)
+
+    private companion object {
+        /** Up to this many entries are made at once whatever the answer they come from. */
+        const val FEW = 20
+        const val MOST_ROUNDS = 10
+    }
+}

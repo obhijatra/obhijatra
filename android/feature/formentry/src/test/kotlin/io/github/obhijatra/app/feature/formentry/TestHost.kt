@@ -1,0 +1,67 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package io.github.obhijatra.app.feature.formentry
+
+import io.github.obhijatra.app.engine.api.AnswerFile
+import io.github.obhijatra.app.engine.api.Draft
+import io.github.obhijatra.app.engine.api.FinishedRecord
+import java.io.InputStream
+
+/** The app around a form, in memory. */
+internal class TestHost(private val formFiles: Map<String, ByteArray> = emptyMap()) : FillHost {
+    val files = mutableMapOf<String, ByteArray>()
+    val drafts = mutableListOf<Draft>()
+    var finished: FinishedRecord? = null
+    var hasLeft = false
+    var isDiscarded = false
+    val languages = mutableListOf<String>()
+
+    /** Thrown by whatever is asked for next. */
+    var failure: Exception? = null
+    var agrees = true
+
+    override fun formFile(name: String): InputStream? = formFiles[name]?.inputStream()
+
+    override suspend fun openFile(file: AnswerFile): InputStream? = files[file.name]?.inputStream()
+
+    override suspend fun keepFile(name: String, type: String, content: () -> InputStream): Long {
+        fail()
+        val bytes = content().use { it.readBytes() }
+        files[name] = bytes
+        return bytes.size.toLong()
+    }
+
+    override suspend fun dropFile(name: String) {
+        files -= name
+    }
+
+    override suspend fun saveDraft(draft: Draft) {
+        fail()
+        drafts += draft
+    }
+
+    override suspend fun discard() {
+        fail()
+        isDiscarded = true
+    }
+
+    override suspend fun finish(record: FinishedRecord): Boolean {
+        fail()
+        if (agrees) finished = record
+        return agrees
+    }
+
+    override fun leave() {
+        hasLeft = true
+    }
+
+    override fun languageChosen(name: String) {
+        languages += name
+    }
+
+    private fun fail() = failure?.let {
+        failure = null
+        throw it
+    }
+}

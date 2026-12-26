@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by core/strings/tools/generate.py from strings/common.bn.json. Do not edit. -->
+<resources>
+    <string name="common_save" formatted="false">সংরক্ষণ করুন</string>
+    <string name="common_cancel" formatted="false">বাতিল</string>
+    <string name="common_close" formatted="false">বন্ধ করুন</string>
+    <string name="common_back" formatted="false">ফিরে যান</string>
+    <string name="common_next" formatted="false">পরের</string>
+    <string name="common_previous" formatted="false">আগের</string>
+    <string name="common_continue" formatted="false">চালিয়ে যান</string>
+    <string name="common_done" formatted="false">হয়ে গেছে</string>
+    <string name="common_add" formatted="false">যোগ করুন</string>
+    <string name="common_edit" formatted="false">সম্পাদনা</string>
+    <string name="common_change" formatted="false">বদলান</string>
+    <string name="common_delete" formatted="false">মুছে ফেলুন</string>
+    <string name="common_remove" formatted="false">সরিয়ে দিন</string>
+    <string name="common_undo" formatted="false">ফিরিয়ে আনুন</string>
+    <string name="common_search" formatted="false">খুঁজুন</string>
+    <string name="common_clear" formatted="false">মুছুন</string>
+    <string name="common_copy" formatted="false">কপি করুন</string>
+    <string name="common_download" formatted="false">ডাউনলোড করুন</string>
+    <string name="common_print" formatted="false">প্রিন্ট করুন</string>
+    <string name="common_open" formatted="false">খুলুন</string>
+    <string name="common_show_more" formatted="false">আরও দেখুন</string>
+    <string name="common_try_again" formatted="false">আবার চেষ্টা করুন</string>
+    <string name="common_dismiss" formatted="false">সরান</string>
+    <string name="common_send_now" formatted="false">এখনই পাঠান</string>
+    <string name="common_sign_in" formatted="false">সাইন ইন করুন</string>
+    <string name="common_sign_out" formatted="false">সাইন আউট করুন</string>
+    <string name="common_help" formatted="false">সাহায্য</string>
+    <string name="common_more_options" formatted="false">আরও বিকল্প</string>
+    <string name="common_yes" formatted="false">হ্যাঁ</string>
+    <string name="common_no" formatted="false">না</string>
+    <string name="common_none" formatted="false">কোনোটিই নয়</string>
+    <string name="common_all" formatted="false">সব</string>
+    <string name="common_other" formatted="false">অন্যান্য</string>
+    <string name="common_actions" formatted="false">কাজ</string>
+    <string name="common_product_name" formatted="false">অভিযাত্রা</string>
+    <string name="common_main_navigation" formatted="false">প্রধান মেনু</string>
+    <string name="common_menu" formatted="false">মেনু</string>
+    <string name="common_breadcrumbs" formatted="false">আপনি যেখানে আছেন</string>
+    <string name="common_skip_to_content" formatted="false">মূল অংশে যান</string>
+    <string name="common_settings" formatted="false">সেটিংস</string>
+    <string name="common_required" formatted="false">আবশ্যক</string>
+    <string name="common_optional" formatted="false">ঐচ্ছিক</string>
+    <string name="common_error_prefix" formatted="false">ত্রুটি:</string>
+    <string name="common_fix_problems" formatted="false">{n, plural, one {#টি সমস্যা আছে} other {#টি সমস্যা আছে}}</string>
+    <string name="common_characters_left" formatted="false">আর {n}টি অক্ষর লেখা যাবে</string>
+    <string name="common_characters_over" formatted="false">{n}টি অক্ষর বেশি হয়েছে</string>
+    <string name="common_password_show" formatted="false">পাসওয়ার্ড দেখুন</string>
+    <string name="common_password_hide" formatted="false">পাসওয়ার্ড লুকান</string>
+    <string name="common_caps_lock" formatted="false">ক্যাপস লক চালু আছে।</string>
+    <string name="common_results" formatted="false">{n, plural, =0 {কিছু পাওয়া যায়নি} one {#টি ফলাফল} other {#টি ফলাফল}}</string>
+    <string name="common_no_match" formatted="false">আপনি যা লিখেছেন তার সঙ্গে কিছু মেলেনি।</string>
+    <string name="common_choices_failed" formatted="false">তালিকাটি আনা যায়নি।</string>
+    <string name="common_date_example" formatted="false">যেমন ২৬/১২/২০২৬</string>
+    <string name="common_date_choose" formatted="false">তারিখ বেছে নিন</string>
+    <string name="common_date_unclear" formatted="false">দিন, মাস ও বছর লিখুন, যেমন ২৬/১২/২০২৬।</string>
+    <string name="common_date_early" formatted="false">{date} বা তার পরের কোনো দিন বেছে নিন।</string>
+    <string name="common_date_late" formatted="false">{date} বা তার আগের কোনো দিন বেছে নিন।</string>
+    <string name="common_today" formatted="false">আজ</string>
+    <string name="common_month" formatted="false">মাস</string>
+    <string name="common_year" formatted="false">বছর</string>
+    <string name="common_month_previous" formatted="false">আগের মাস</string>
+    <string name="common_month_next" formatted="false">পরের মাস</string>
+    <string name="common_file_choose" formatted="false">ফাইল বেছে নিন</string>
+    <string name="common_files_choose" formatted="false">ফাইল বেছে নিন</string>
+    <string name="common_file_drop" formatted="false">অথবা ফাইলটি এখানে এনে ছাড়ুন</string>
+    <string name="common_files_drop" formatted="false">অথবা ফাইলগুলো এখানে এনে ছাড়ুন</string>
+    <string name="common_file_one_only" formatted="false">এখানে শুধু একটি ফাইল দেওয়া যায়। একটি বেছে নিন।</string>
+    <string name="common_file_wrong_kind" formatted="false">“{name}” এখানে দেওয়ার মতো ফাইল নয়।</string>
+    <string name="common_file_too_big" formatted="false">“{name}” ফাইলটি বেশি বড়। সর্বোচ্চ {size} দেওয়া যায়।</string>
+    <string name="common_loading" formatted="false">আনা হচ্ছে…</string>
+    <string name="common_working" formatted="false">কাজ চলছে…</string>
+    <string name="common_load_failed" formatted="false">এটি আনা যায়নি</string>
+    <string name="common_stale" formatted="false">আপনি আগের তথ্য দেখছেন।</string>
+    <string name="common_nothing_here" formatted="false">এখানে এখনও কিছু নেই</string>
+    <string name="common_sort" formatted="false">সাজান</string>
+    <string name="common_columns" formatted="false">কলাম</string>
+    <string name="common_selected" formatted="false">{n}টি বাছাই করা হয়েছে</string>
+    <string name="common_selection_clear" formatted="false">বাছাই বাতিল করুন</string>
+    <string name="common_select_all" formatted="false">দেখানো সব সারি বাছাই করুন</string>
+    <string name="common_select_row" formatted="false">{name} বাছাই করুন</string>
+    <string name="common_shown" formatted="false">{n}টি দেখানো হচ্ছে</string>
+    <string name="common_shown_all" formatted="false">মোট {n}টি</string>
+    <string name="common_shown_of" formatted="false">মোট {total}টির মধ্যে {n}টি দেখানো হচ্ছে</string>
+    <string name="common_copy_what" formatted="false">{what} কপি করুন</string>
+    <string name="common_copied" formatted="false">কপি হয়েছে</string>
+    <string name="common_copy_failed" formatted="false">কপি হয়নি। লেখাটি বাছাই করে নিজে কপি করুন।</string>
+    <string name="common_type_to_confirm" formatted="false">নিশ্চিত করতে লিখুন “{text}”</string>
+    <string name="common_type_mismatch" formatted="false">লেখাটি মেলেনি। যেমন দেখানো আছে ঠিক তেমনই লিখুন।</string>
+    <string name="common_answer" formatted="false">উত্তর</string>
+    <string name="common_group" formatted="false">দল</string>
+    <string name="common_share" formatted="false">অংশ</string>
+    <string name="common_total" formatted="false">মোট</string>
+    <string name="common_range" formatted="false">{from} থেকে {to}</string>
+    <string name="common_table_show" formatted="false">টেবিল আকারে দেখুন</string>
+    <string name="common_table_hide" formatted="false">টেবিল লুকান</string>
+    <string name="common_chart_most" formatted="false">সবচেয়ে বেশি {label}: {n}।</string>
+    <string name="common_chart_total" formatted="false">মোট {n}।</string>
+    <string name="common_chart_line" formatted="false">{label}: {start}-এ {from}, {end}-এ {to}।</string>
+    <string name="common_language" formatted="false">ভাষা</string>
+    <string name="common_digits_bengali" formatted="false">সংখ্যা বাংলা অঙ্কে দেখান (০১২)</string>
+    <string name="common_theme" formatted="false">রং</string>
+    <string name="common_theme_system" formatted="false">ডিভাইসের মতো</string>
+    <string name="common_theme_light" formatted="false">হালকা</string>
+    <string name="common_theme_dark" formatted="false">গাঢ়</string>
+    <string name="common_high_visibility" formatted="false">উচ্চ দৃশ্যমানতা</string>
+    <string name="common_high_visibility_hint" formatted="false">কড়া রং ও মোটা দাগ: চড়া রোদে বা চোখে কম দেখলে সুবিধা হয়।</string>
+    <string name="common_text_size" formatted="false">লেখার আকার</string>
+    <string name="common_state_saved" formatted="false">এই ডিভাইসে সংরক্ষিত</string>
+    <string name="common_state_offline" formatted="false">অফলাইন</string>
+    <string name="common_state_waiting" formatted="false">পাঠানোর অপেক্ষায়</string>
+    <string name="common_state_sending" formatted="false">পাঠানো হচ্ছে</string>
+    <string name="common_state_sent" formatted="false">পাঠানো হয়েছে</string>
+    <string name="common_state_headoffice" formatted="false">প্রধান কার্যালয়ে পৌঁছেছে</string>
+    <string name="common_state_attention" formatted="false">মনোযোগ দরকার</string>
+    <string name="common_state_received" formatted="false">যাচাই হয়নি</string>
+    <string name="common_state_has_issues" formatted="false">সমস্যা আছে</string>
+    <string name="common_state_approved" formatted="false">অনুমোদিত</string>
+    <string name="common_state_rejected" formatted="false">বাতিল করা হয়েছে</string>
+</resources>

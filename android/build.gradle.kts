@@ -4,6 +4,8 @@ plugins {
     // plugin here only pins its version to the catalogue's, so it matches the Compose compiler.
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.android.library) apply false
     // Plain Kotlin modules (the form engine in android/engine) and Android's Lint for them.
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.android.lint) apply false

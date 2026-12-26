@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- To exchange forms and records with the organisation's own server. Nothing else is ever contacted. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To see whether there is a connection and whether it costs money by the byte, before sending. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+</manifest>

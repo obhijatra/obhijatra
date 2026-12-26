@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by core/strings/tools/generate.py from strings/common.en.json. Do not edit. -->
+<resources>
+    <string name="common_save" formatted="false">Save</string>
+    <string name="common_cancel" formatted="false">Cancel</string>
+    <string name="common_close" formatted="false">Close</string>
+    <string name="common_back" formatted="false">Back</string>
+    <string name="common_next" formatted="false">Next</string>
+    <string name="common_previous" formatted="false">Previous</string>
+    <string name="common_continue" formatted="false">Continue</string>
+    <string name="common_done" formatted="false">Done</string>
+    <string name="common_add" formatted="false">Add</string>
+    <string name="common_edit" formatted="false">Edit</string>
+    <string name="common_change" formatted="false">Change</string>
+    <string name="common_delete" formatted="false">Delete</string>
+    <string name="common_remove" formatted="false">Remove</string>
+    <string name="common_undo" formatted="false">Undo</string>
+    <string name="common_search" formatted="false">Search</string>
+    <string name="common_clear" formatted="false">Clear</string>
+    <string name="common_copy" formatted="false">Copy</string>
+    <string name="common_download" formatted="false">Download</string>
+    <string name="common_print" formatted="false">Print</string>
+    <string name="common_open" formatted="false">Open</string>
+    <string name="common_show_more" formatted="false">Show more</string>
+    <string name="common_try_again" formatted="false">Try again</string>
+    <string name="common_dismiss" formatted="false">Dismiss</string>
+    <string name="common_send_now" formatted="false">Send now</string>
+    <string name="common_sign_in" formatted="false">Sign in</string>
+    <string name="common_sign_out" formatted="false">Sign out</string>
+    <string name="common_help" formatted="false">Help</string>
+    <string name="common_more_options" formatted="false">More options</string>
+    <string name="common_yes" formatted="false">Yes</string>
+    <string name="common_no" formatted="false">No</string>
+    <string name="common_none" formatted="false">None</string>
+    <string name="common_all" formatted="false">All</string>
+    <string name="common_other" formatted="false">Other</string>
+    <string name="common_actions" formatted="false">Actions</string>
+    <string name="common_product_name" formatted="false">Obhijatra</string>
+    <string name="common_main_navigation" formatted="false">Main navigation</string>
+    <string name="common_menu" formatted="false">Menu</string>
+    <string name="common_breadcrumbs" formatted="false">Where you are</string>
+    <string name="common_skip_to_content" formatted="false">Skip to the main content</string>
+    <string name="common_settings" formatted="false">Settings</string>
+    <string name="common_required" formatted="false">Required</string>
+    <string name="common_optional" formatted="false">Optional</string>
+    <string name="common_error_prefix" formatted="false">Error:</string>
+    <string name="common_fix_problems" formatted="false">{n, plural, one {There is a problem} other {There are # problems}}</string>
+    <string name="common_characters_left" formatted="false">{n, plural, one {# character left} other {# characters left}}</string>
+    <string name="common_characters_over" formatted="false">{n, plural, one {# character too many} other {# characters too many}}</string>
+    <string name="common_password_show" formatted="false">Show password</string>
+    <string name="common_password_hide" formatted="false">Hide password</string>
+    <string name="common_caps_lock" formatted="false">Caps Lock is on.</string>
+    <string name="common_results" formatted="false">{n, plural, =0 {Nothing found} one {# result} other {# results}}</string>
+    <string name="common_no_match" formatted="false">Nothing matches what you typed.</string>
+    <string name="common_choices_failed" formatted="false">The list could not be loaded.</string>
+    <string name="common_date_example" formatted="false">For example 26/12/2026</string>
+    <string name="common_date_choose" formatted="false">Choose a date</string>
+    <string name="common_date_unclear" formatted="false">Write the day, month and year, for example 26/12/2026.</string>
+    <string name="common_date_early" formatted="false">Choose {date} or a later day.</string>
+    <string name="common_date_late" formatted="false">Choose {date} or an earlier day.</string>
+    <string name="common_today" formatted="false">Today</string>
+    <string name="common_month" formatted="false">Month</string>
+    <string name="common_year" formatted="false">Year</string>
+    <string name="common_month_previous" formatted="false">Previous month</string>
+    <string name="common_month_next" formatted="false">Next month</string>
+    <string name="common_file_choose" formatted="false">Choose a file</string>
+    <string name="common_files_choose" formatted="false">Choose files</string>
+    <string name="common_file_drop" formatted="false">or drop it here</string>
+    <string name="common_files_drop" formatted="false">or drop them here</string>
+    <string name="common_file_one_only" formatted="false">Only one file can be added here. Choose one.</string>
+    <string name="common_file_wrong_kind" formatted="false">“{name}” is not the right kind of file for this.</string>
+    <string name="common_file_too_big" formatted="false">“{name}” is too large. The limit is {size}.</string>
+    <string name="common_loading" formatted="false">Loading…</string>
+    <string name="common_working" formatted="false">Working…</string>
+    <string name="common_load_failed" formatted="false">This could not be loaded</string>
+    <string name="common_stale" formatted="false">You are looking at older information.</string>
+    <string name="common_nothing_here" formatted="false">Nothing here yet</string>
+    <string name="common_sort" formatted="false">Sort</string>
+    <string name="common_columns" formatted="false">Columns</string>
+    <string name="common_selected" formatted="false">{n, plural, one {# selected} other {# selected}}</string>
+    <string name="common_selection_clear" formatted="false">Clear selection</string>
+    <string name="common_select_all" formatted="false">Select all rows shown</string>
+    <string name="common_select_row" formatted="false">Select {name}</string>
+    <string name="common_shown" formatted="false">{n, plural, one {# shown} other {# shown}}</string>
+    <string name="common_shown_all" formatted="false">{n, plural, one {# in all} other {# in all}}</string>
+    <string name="common_shown_of" formatted="false">{n} of {total} shown</string>
+    <string name="common_copy_what" formatted="false">Copy {what}</string>
+    <string name="common_copied" formatted="false">Copied</string>
+    <string name="common_copy_failed" formatted="false">Not copied. Select the text and copy it yourself.</string>
+    <string name="common_type_to_confirm" formatted="false">To confirm, type “{text}”</string>
+    <string name="common_type_mismatch" formatted="false">This is not the same text. Type it exactly as shown.</string>
+    <string name="common_answer" formatted="false">Answer</string>
+    <string name="common_group" formatted="false">Group</string>
+    <string name="common_share" formatted="false">Share</string>
+    <string name="common_total" formatted="false">Total</string>
+    <string name="common_range" formatted="false">{from} to {to}</string>
+    <string name="common_table_show" formatted="false">Show as a table</string>
+    <string name="common_table_hide" formatted="false">Hide the table</string>
+    <string name="common_chart_most" formatted="false">The largest is {label}: {n}.</string>
+    <string name="common_chart_total" formatted="false">In all {n}.</string>
+    <string name="common_chart_line" formatted="false">{label}: {from} at {start}, {to} at {end}.</string>
+    <string name="common_language" formatted="false">Language</string>
+    <string name="common_digits_bengali" formatted="false">Show numbers in Bangla digits (০১২)</string>
+    <string name="common_theme" formatted="false">Colours</string>
+    <string name="common_theme_system" formatted="false">Same as device</string>
+    <string name="common_theme_light" formatted="false">Light</string>
+    <string name="common_theme_dark" formatted="false">Dark</string>
+    <string name="common_high_visibility" formatted="false">High visibility</string>
+    <string name="common_high_visibility_hint" formatted="false">Stronger colours and thicker lines, for bright sunlight or weak eyesight.</string>
+    <string name="common_text_size" formatted="false">Text size</string>
+    <string name="common_state_saved" formatted="false">Saved on this device</string>
+    <string name="common_state_offline" formatted="false">Offline</string>
+    <string name="common_state_waiting" formatted="false">Waiting to send</string>
+    <string name="common_state_sending" formatted="false">Sending</string>
+    <string name="common_state_sent" formatted="false">Sent</string>
+    <string name="common_state_headoffice" formatted="false">Received by head office</string>
+    <string name="common_state_attention" formatted="false">Needs attention</string>
+    <string name="common_state_received" formatted="false">Not reviewed</string>
+    <string name="common_state_has_issues" formatted="false">Has issues</string>
+    <string name="common_state_approved" formatted="false">Approved</string>
+    <string name="common_state_rejected" formatted="false">Rejected</string>
+</resources>

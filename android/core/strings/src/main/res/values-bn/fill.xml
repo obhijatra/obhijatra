@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by core/strings/tools/generate.py from strings/fill.bn.json. Do not edit. -->
+<resources>
+    <string name="fill_save_and_close" formatted="false">সংরক্ষণ করে বন্ধ করুন</string>
+    <string name="fill_close_form" formatted="false">ফর্মটি বন্ধ করুন</string>
+    <string name="fill_section_of" formatted="false">অংশ {n}/{of}</string>
+    <string name="fill_question_n" formatted="false">প্রশ্ন {n}</string>
+    <string name="fill_entry_of" formatted="false">{label} {n}/{of}</string>
+    <string name="fill_questions_together" formatted="false">এই পর্দার প্রশ্নগুলো</string>
+    <string name="fill_progress" formatted="false">কতটা এগিয়েছেন</string>
+    <string name="fill_no_label" formatted="false">লেখা ছাড়া প্রশ্ন</string>
+    <string name="fill_guidance" formatted="false">নির্দেশনা দেখুন</string>
+    <string name="fill_contents" formatted="false">সূচি</string>
+    <string name="fill_contents_search" formatted="false">প্রশ্ন খুঁজুন</string>
+    <string name="fill_to_end" formatted="false">ফর্মের শেষে যান</string>
+    <string name="fill_here" formatted="false">আপনি এখানে আছেন</string>
+    <string name="fill_state_answered" formatted="false">উত্তর দেওয়া হয়েছে</string>
+    <string name="fill_state_empty" formatted="false">উত্তর দেওয়া হয়নি</string>
+    <string name="fill_state_missing" formatted="false">উত্তর দিতে হবে</string>
+    <string name="fill_state_problem" formatted="false">সমস্যা আছে</string>
+    <string name="fill_form_language" formatted="false">ফর্মের ভাষা</string>
+    <string name="fill_one_language" formatted="false">একটিই আছে</string>
+    <string name="fill_looks" formatted="false">লেখার আকার ও রং</string>
+    <string name="fill_on" formatted="false">চালু</string>
+    <string name="fill_off" formatted="false">বন্ধ</string>
+    <string name="fill_clear_answer" formatted="false">উত্তর মুছুন</string>
+    <string name="fill_nothing_to_clear" formatted="false">এখনো উত্তর নেই</string>
+    <string name="fill_discard" formatted="false">ফর্মটি বাদ দিন</string>
+    <string name="fill_discard_ask" formatted="false">ফর্মটি বাদ দেবেন?</string>
+    <string name="fill_discard_text" formatted="false">এই ফর্মের সব উত্তর এই ডিভাইস থেকে মুছে যাবে। পরে আর ফিরিয়ে আনা যাবে না।</string>
+    <string name="fill_discard_yes" formatted="false">বাদ দিন</string>
+    <string name="fill_leave_ask" formatted="false">উত্তর না রেখেই চলে যাবেন?</string>
+    <string name="fill_leave_text" formatted="false">আপনার উত্তর পাঠানো হয়নি, আর এই ডিভাইসেও রাখা হয় না।</string>
+    <string name="fill_leave_yes" formatted="false">চলে যান</string>
+    <string name="fill_help_title" formatted="false">ফর্ম পূরণে সাহায্য</string>
+    <string name="fill_help_move" formatted="false">উত্তর দেওয়ার পর “পরের” চাপুন। “আগের” চাপলে পেছনে যাবেন, কোনো উত্তর হারাবে না।</string>
+    <string name="fill_help_saved" formatted="false">আপনার উত্তর শেষ কখন সংরক্ষণ হয়েছে, তা মেনুতে দেখা যায়।</string>
+    <string name="fill_help_contents" formatted="false">মেনুর “সূচি”তে সব প্রশ্ন আছে। যেটিতে যেতে চান, সেটি চাপুন।</string>
+    <string name="fill_help_problem" formatted="false">সঠিক উত্তরও যদি ফর্ম না নেয়, তাহলে প্রশ্নটি লিখে রাখুন এবং যিনি ফর্মটি দিয়েছেন তাঁকে জানান।</string>
+    <string name="fill_saved" formatted="false">সব উত্তর এই ডিভাইসে সংরক্ষিত · {time}</string>
+    <string name="fill_saved_none" formatted="false">এখনো সংরক্ষণ করার কিছু নেই</string>
+    <string name="fill_saved_not" formatted="false">সংরক্ষণ হয়নি</string>
+    <string name="fill_save_failed" formatted="false">আপনার উত্তর সংরক্ষণ করা যায়নি</string>
+    <string name="fill_save_failed_text" formatted="false">অ্যাপ বন্ধ করবেন না, আপনার উত্তর এখানেই আছে। ডিভাইসে কিছু জায়গা খালি করে আবার চেষ্টা করুন।</string>
+    <string name="fill_answer_missing" formatted="false">এগিয়ে যেতে এই প্রশ্নের উত্তর দিন।</string>
+    <string name="fill_answer_not_accepted" formatted="false">ফর্মটি এই উত্তর নিচ্ছে না। আবার দেখে নিন, অথবা আপনার সুপারভাইজারকে জিজ্ঞাসা করুন।</string>
+    <string name="fill_answer_refused" formatted="false">উত্তরটি এই প্রশ্নের সঙ্গে মেলে না। আবার দেখে নিন।</string>
+    <string name="fill_you_entered" formatted="false">আপনি লিখেছেন {value}।</string>
+    <string name="fill_number_letters" formatted="false">শুধু অঙ্ক দিয়ে সংখ্যাটি লিখুন, যেমন ৫।</string>
+    <string name="fill_number_commas" formatted="false">সংখ্যাটির কমাগুলো ঠিক আছে কি না দেখুন।</string>
+    <string name="fill_number_whole" formatted="false">দশমিক ছাড়া পূর্ণ সংখ্যা লিখুন।</string>
+    <string name="fill_number_long" formatted="false">৯ অঙ্ক বা তার কম অঙ্কের সংখ্যা লিখুন।</string>
+    <string name="fill_number_long_decimal" formatted="false">১৫ অঙ্ক বা তার কম অঙ্কের সংখ্যা লিখুন।</string>
+    <string name="fill_date_unclear" formatted="false">দিন, মাস ও বছর লিখুন, যেমন ২৬/১২/২০২৬।</string>
+    <string name="fill_date_half" formatted="false">তারিখের সব ঘর পূরণ করুন।</string>
+    <string name="fill_time_unclear" formatted="false">ঘণ্টা ও মিনিট লিখুন, যেমন ১৪:০৫।</string>
+    <string name="fill_datetime_half" formatted="false">তারিখ ও সময় দুটোই দিন।</string>
+    <string name="fill_place_half" formatted="false">অক্ষাংশ ও দ্রাঘিমাংশ দুটোই দিন।</string>
+    <string name="fill_latitude_wrong" formatted="false">অক্ষাংশ -৯০ থেকে ৯০-এর মধ্যে একটি সংখ্যা, যেমন ২৩.৮১০৩৩।</string>
+    <string name="fill_longitude_wrong" formatted="false">দ্রাঘিমাংশ -১৮০ থেকে ১৮০-এর মধ্যে একটি সংখ্যা, যেমন ৯০.৪১২৫১।</string>
+    <string name="fill_line_short" formatted="false">রেখার জন্য অন্তত দুটি বিন্দু লাগে।</string>
+    <string name="fill_shape_short" formatted="false">এলাকার জন্য অন্তত তিনটি বিন্দু লাগে।</string>
+    <string name="fill_show_typed" formatted="false">যা লেখা হয়েছে তা দেখুন</string>
+    <string name="fill_hide_typed" formatted="false">যা লেখা হয়েছে তা লুকান</string>
+    <string name="fill_open_link" formatted="false">লিংকটি খুলুন</string>
+    <string name="fill_other_app" formatted="false">এই প্রশ্নের উত্তর অন্য একটি অ্যাপ থেকে আসার কথা। এখান থেকে সেই অ্যাপ এখনও খোলা যায় না। উত্তরটি নিজে লিখুন।</string>
+    <string name="fill_printer" formatted="false">এই প্রশ্ন থেকে প্রিন্ট হওয়ার কথা। অ্যাপ এখনও তা করতে পারে না।</string>
+    <string name="fill_reads_as" formatted="false">অভিযাত্রা এটি পড়ছে:</string>
+    <string name="fill_one_less" formatted="false">একটি কমান</string>
+    <string name="fill_one_more" formatted="false">একটি বাড়ান</string>
+    <string name="fill_compass_use" formatted="false">কম্পাস ব্যবহার করুন</string>
+    <string name="fill_compass_none" formatted="false">এই ডিভাইস থেকে দিক জানা যাচ্ছে না। ০ থেকে ৩৬০-এর মধ্যে ডিগ্রি লিখুন।</string>
+    <string name="fill_day" formatted="false">দিন</string>
+    <string name="fill_date" formatted="false">তারিখ</string>
+    <string name="fill_time" formatted="false">সময়</string>
+    <string name="fill_time_example" formatted="false">যেমন ১৪:০৫</string>
+    <string name="fill_time_choose" formatted="false">সময় বেছে নিন</string>
+    <string name="fill_this_month" formatted="false">এই মাস</string>
+    <string name="fill_this_year" formatted="false">এই বছর</string>
+    <string name="fill_ordinary_date" formatted="false">সাধারণ ক্যালেন্ডারে:</string>
+    <string name="fill_month_bangla_1" formatted="false">বৈশাখ</string>
+    <string name="fill_month_bangla_2" formatted="false">জ্যৈষ্ঠ</string>
+    <string name="fill_month_bangla_3" formatted="false">আষাঢ়</string>
+    <string name="fill_month_bangla_4" formatted="false">শ্রাবণ</string>
+    <string name="fill_month_bangla_5" formatted="false">ভাদ্র</string>
+    <string name="fill_month_bangla_6" formatted="false">আশ্বিন</string>
+    <string name="fill_month_bangla_7" formatted="false">কার্তিক</string>
+    <string name="fill_month_bangla_8" formatted="false">অগ্রহায়ণ</string>
+    <string name="fill_month_bangla_9" formatted="false">পৌষ</string>
+    <string name="fill_month_bangla_10" formatted="false">মাঘ</string>
+    <string name="fill_month_bangla_11" formatted="false">ফাল্গুন</string>
+    <string name="fill_month_bangla_12" formatted="false">চৈত্র</string>
+    <string name="fill_month_nepali_1" formatted="false">বৈশাখ</string>
+    <string name="fill_month_nepali_2" formatted="false">জ্যেষ্ঠ</string>
+    <string name="fill_month_nepali_3" formatted="false">আষাঢ়</string>
+    <string name="fill_month_nepali_4" formatted="false">শ্রাবণ</string>
+    <string name="fill_month_nepali_5" formatted="false">ভাদ্র</string>
+    <string name="fill_month_nepali_6" formatted="false">আশ্বিন</string>
+    <string name="fill_month_nepali_7" formatted="false">কার্তিক</string>
+    <string name="fill_month_nepali_8" formatted="false">মংসির</string>
+    <string name="fill_month_nepali_9" formatted="false">পুষ</string>
+    <string name="fill_month_nepali_10" formatted="false">মাঘ</string>
+    <string name="fill_month_nepali_11" formatted="false">ফাল্গুন</string>
+    <string name="fill_month_nepali_12" formatted="false">চৈত্র</string>
+    <string name="fill_month_myanmar_1" formatted="false">তাগু</string>
+    <string name="fill_month_myanmar_2" formatted="false">কাসোন</string>
+    <string name="fill_month_myanmar_3" formatted="false">নায়োন</string>
+    <string name="fill_month_myanmar_4" formatted="false">ওয়াসো</string>
+    <string name="fill_month_myanmar_5" formatted="false">ওয়াগাউং</string>
+    <string name="fill_month_myanmar_6" formatted="false">তোথালিন</string>
+    <string name="fill_month_myanmar_7" formatted="false">থাদিংইয়ুত</string>
+    <string name="fill_month_myanmar_8" formatted="false">তাজাউংমোন</string>
+    <string name="fill_month_myanmar_9" formatted="false">নাদাও</string>
+    <string name="fill_month_myanmar_10" formatted="false">পিয়াথো</string>
+    <string name="fill_month_myanmar_11" formatted="false">তাবোদওয়ে</string>
+    <string name="fill_month_myanmar_12" formatted="false">তাবাউং</string>
+    <string name="fill_month_myanmar_13" formatted="false">প্রথম ওয়াসো</string>
+    <string name="fill_month_myanmar_14" formatted="false">শেষ তাগু</string>
+    <string name="fill_month_myanmar_15" formatted="false">শেষ কাসোন</string>
+    <string name="fill_choose_one" formatted="false">বেছে নিন</string>
+    <string name="fill_choose_some" formatted="false">এক বা একাধিক বেছে নিন</string>
+    <string name="fill_skip_choices" formatted="false">তালিকা পেরিয়ে যান</string>
+    <string name="fill_choice_search" formatted="false">তালিকায় খুঁজুন</string>
+    <string name="fill_chosen" formatted="false">বেছে নেওয়া হয়েছে:</string>
+    <string name="fill_no_choices" formatted="false">বেছে নেওয়ার মতো কিছু নেই। এই তালিকায় কী থাকবে, তা হয়তো আগের কোনো উত্তরের ওপর নির্ভর করে।</string>
+    <string name="fill_image_map_press" formatted="false">ছবির কোনো অংশ চাপুন, অথবা তালিকা থেকে বেছে নিন।</string>
+    <string name="fill_image_map_missing" formatted="false">ছবিটি দেখানো যায়নি। তালিকা থেকে বেছে নিন।</string>
+    <string name="fill_map_of_choices" formatted="false">তালিকার জায়গাগুলোর মানচিত্র</string>
+    <string name="fill_rank_how" formatted="false">এগুলো ক্রমানুসারে সাজান, প্রথমটি সবার ওপরে। টেনে সরান, তীর ব্যবহার করুন, অথবা অবস্থান বেছে নিন।</string>
+    <string name="fill_rank_place" formatted="false">{label}-এর অবস্থান</string>
+    <string name="fill_rank_up" formatted="false">{label} ওপরে তুলুন</string>
+    <string name="fill_rank_down" formatted="false">{label} নিচে নামান</string>
+    <string name="fill_rank_moved" formatted="false">{label} এখন {n}টির মধ্যে {place} নম্বরে।</string>
+    <string name="fill_rank_keep" formatted="false">এই ক্রমই ঠিক</string>
+    <string name="fill_slider_empty" formatted="false">উত্তর দেওয়া হয়নি। টেনে বেছে নিন।</string>
+    <string name="fill_stars" formatted="false">{of}-এর মধ্যে {n}</string>
+    <string name="fill_acknowledge" formatted="false">ঠিক আছে</string>
+    <string name="fill_acknowledged" formatted="false">ঠিক আছে</string>
+    <string name="fill_picture" formatted="false">ছবি</string>
+    <string name="fill_picture_of" formatted="false">{name}-এর ছবি</string>
+    <string name="fill_picture_larger" formatted="false">বড় করে দেখুন</string>
+    <string name="fill_sound_of_question" formatted="false">এই প্রশ্নের অডিও</string>
+    <string name="fill_film_of_question" formatted="false">এই প্রশ্নের ভিডিও</string>
+    <string name="fill_sound_play" formatted="false">{label}-এর অডিও শুনুন</string>
+    <string name="fill_sound_stop" formatted="false">{label}-এর অডিও থামান</string>
+    <string name="fill_sound_failed" formatted="false">{label}-এর অডিও চালানো যায়নি</string>
+    <string name="fill_media_missing" formatted="false">এই প্রশ্নের একটি অডিও বা ভিডিও আনা যায়নি।</string>
+    <string name="fill_file_missing" formatted="false">“{name}” ছবিটি নেই।</string>
+    <string name="fill_place_use" formatted="false">আমার অবস্থান নিন</string>
+    <string name="fill_place_again" formatted="false">আবার অবস্থান নিন</string>
+    <string name="fill_place_looking" formatted="false">আপনার অবস্থান খোঁজা হচ্ছে…</string>
+    <string name="fill_place_better" formatted="false">আরও নিখুঁত অবস্থানের জন্য অপেক্ষা করা হচ্ছে…</string>
+    <string name="fill_place_enough" formatted="false">{n} মিটার বা তার চেয়ে নিখুঁত হলে নিজে থেকেই রাখা হবে। খোলা জায়গায় দাঁড়ালে ভালো হয়।</string>
+    <string name="fill_place_use_now" formatted="false">এখনই এটি নিন</string>
+    <string name="fill_place_recorded" formatted="false">অবস্থান রাখা হয়েছে</string>
+    <string name="fill_place_poor" formatted="false">এই ফর্মের জন্য অবস্থানটি যথেষ্ট নিখুঁত নয়। খোলা জায়গায় গিয়ে আবার নিন।</string>
+    <string name="fill_place_denied" formatted="false">অ্যাপকে আপনার অবস্থান জানার অনুমতি দেওয়া নেই। ফোনের সেটিংসে অনুমতি দিন, অথবা স্থানাঙ্ক লিখুন।</string>
+    <string name="fill_place_failed" formatted="false">এই ডিভাইস থেকে অবস্থান জানা যাচ্ছে না। লোকেশন চালু আছে কি না দেখুন, অথবা স্থানাঙ্ক লিখুন।</string>
+    <string name="fill_place_type" formatted="false">স্থানাঙ্ক লিখুন</string>
+    <string name="fill_accuracy" formatted="false">সূক্ষ্মতা ± {n} মিটার</string>
+    <string name="fill_accuracy_good" formatted="false">ভালো</string>
+    <string name="fill_accuracy_fair" formatted="false">মোটামুটি</string>
+    <string name="fill_accuracy_poor" formatted="false">দুর্বল</string>
+    <string name="fill_latitude" formatted="false">অক্ষাংশ</string>
+    <string name="fill_latitude_hint" formatted="false">যেমন ২৩.৮১০৩৩</string>
+    <string name="fill_longitude" formatted="false">দ্রাঘিমাংশ</string>
+    <string name="fill_longitude_hint" formatted="false">যেমন ৯০.৪১২৫১</string>
+    <string name="fill_altitude" formatted="false">সমুদ্র থেকে উচ্চতা</string>
+    <string name="fill_map" formatted="false">মানচিত্র</string>
+    <string name="fill_map_keys" formatted="false">তীর বোতামে মানচিত্র সরে, প্লাস ও মাইনাসে কাছে বা দূরে যায়, হোম চাপলে সব দেখা যায়।</string>
+    <string name="fill_map_closer" formatted="false">কাছে আনুন</string>
+    <string name="fill_map_further" formatted="false">দূরে নিন</string>
+    <string name="fill_map_here" formatted="false">আমি কোথায় আছি দেখান</string>
+    <string name="fill_map_lost" formatted="false">আপনার অবস্থান জানা যায়নি।</string>
+    <string name="fill_map_fit" formatted="false">সব দেখুন</string>
+    <string name="fill_map_middle" formatted="false">মাঝখান: {lat}, {lon}</string>
+    <string name="fill_map_put" formatted="false">মাঝখানে বিন্দু দিন</string>
+    <string name="fill_points" formatted="false">{n, plural, =0 {এখনো কোনো বিন্দু নেই} one {#টি বিন্দু} other {#টি বিন্দু}}</string>
+    <string name="fill_line_length" formatted="false">দৈর্ঘ্য {length}</string>
+    <string name="fill_shape_area" formatted="false">{area}, চারপাশে {length}</string>
+    <string name="fill_square_metres" formatted="false">{n} বর্গমিটার</string>
+    <string name="fill_hectares" formatted="false">{n} হেক্টর</string>
+    <string name="fill_walk" formatted="false">হেঁটে রেকর্ড করুন</string>
+    <string name="fill_walking" formatted="false">হাঁটার সঙ্গে সঙ্গে রেকর্ড হচ্ছে</string>
+    <string name="fill_walking_hint" formatted="false">শেষ না হওয়া পর্যন্ত এই প্রশ্ন খোলা আর পর্দা চালু রাখুন।</string>
+    <string name="fill_walking_stop" formatted="false">থামুন</string>
+    <string name="fill_corners" formatted="false">প্রতিটি কোণে দাঁড়ান</string>
+    <string name="fill_at_corner" formatted="false">কোণে দাঁড়িয়ে বিন্দুটি যোগ করুন।</string>
+    <string name="fill_point_here" formatted="false">এখানে বিন্দু দিন</string>
+    <string name="fill_point_type" formatted="false">একটি বিন্দুর স্থানাঙ্ক লিখুন</string>
+    <string name="fill_point_add" formatted="false">বিন্দুটি যোগ করুন</string>
+    <string name="fill_point_undo" formatted="false">শেষ বিন্দুটি সরান</string>
+    <string name="fill_points_clear" formatted="false">সব বিন্দু সরান</string>
+    <string name="fill_photo_take" formatted="false">ছবি তুলুন</string>
+    <string name="fill_photo_again" formatted="false">আবার তুলুন</string>
+    <string name="fill_photo_choose" formatted="false">ছবি বেছে নিন</string>
+    <string name="fill_photo_other" formatted="false">অন্য ছবি বেছে নিন</string>
+    <string name="fill_photo_mark" formatted="false">ছবির ওপর আঁকুন</string>
+    <string name="fill_photo_remove" formatted="false">ছবিটি সরান</string>
+    <string name="fill_photo_given" formatted="false">এই উত্তরের ছবি</string>
+    <string name="fill_photo_cleaned" formatted="false">ছবি থেকে লুকানো অবস্থান ও সময় মুছে ফেলা হয়েছে</string>
+    <string name="fill_photo_unknown" formatted="false">এই ছবি এখানে খোলা যাচ্ছে না। ক্যামেরা JPEG-এ দিন, অথবা অন্য ছবি বেছে নিন।</string>
+    <string name="fill_photo_failed" formatted="false">ছবিটি তৈরি করা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="fill_camera_view" formatted="false">ক্যামেরায় যা দেখা যাচ্ছে</string>
+    <string name="fill_camera_denied" formatted="false">অ্যাপকে ক্যামেরা ব্যবহারের অনুমতি দেওয়া নেই। ফোনের সেটিংসে অনুমতি দিন।</string>
+    <string name="fill_camera_none" formatted="false">এখানে কোনো ক্যামেরা ব্যবহার করা যাচ্ছে না।</string>
+    <string name="fill_torch" formatted="false">আলো</string>
+    <string name="fill_draw" formatted="false">আঁকুন</string>
+    <string name="fill_draw_again" formatted="false">আবার আঁকুন</string>
+    <string name="fill_drawing_given" formatted="false">এই উত্তরের আঁকা ছবি</string>
+    <string name="fill_draw_here" formatted="false">আঙুল বা কলম দিয়ে এখানে আঁকুন</string>
+    <string name="fill_sign" formatted="false">স্বাক্ষর করুন</string>
+    <string name="fill_sign_again" formatted="false">আবার স্বাক্ষর করুন</string>
+    <string name="fill_sign_here" formatted="false">আঙুল বা কলম দিয়ে এখানে স্বাক্ষর করুন</string>
+    <string name="fill_sign_typed" formatted="false">অথবা নাম লিখুন</string>
+    <string name="fill_ink" formatted="false">রং</string>
+    <string name="fill_ink_black" formatted="false">কালো</string>
+    <string name="fill_ink_red" formatted="false">লাল</string>
+    <string name="fill_ink_blue" formatted="false">নীল</string>
+    <string name="fill_ink_yellow" formatted="false">হলুদ</string>
+    <string name="fill_stroke_undo" formatted="false">শেষ দাগটি মুছুন</string>
+    <string name="fill_sheet_clear" formatted="false">নতুন করে শুরু করুন</string>
+    <string name="fill_record" formatted="false">অডিও রেকর্ড করুন</string>
+    <string name="fill_record_again" formatted="false">আবার রেকর্ড করুন</string>
+    <string name="fill_recording" formatted="false">রেকর্ড হচ্ছে</string>
+    <string name="fill_recording_stop" formatted="false">রেকর্ড থামান</string>
+    <string name="fill_recording_given" formatted="false">এই উত্তরের অডিও</string>
+    <string name="fill_microphone_denied" formatted="false">অ্যাপকে মাইক্রোফোন ব্যবহারের অনুমতি দেওয়া নেই। ফোনের সেটিংসে অনুমতি দিন।</string>
+    <string name="fill_microphone_none" formatted="false">এখানে কোনো মাইক্রোফোন ব্যবহার করা যাচ্ছে না। বদলে একটি ফাইল বেছে নিন।</string>
+    <string name="fill_film" formatted="false">ভিডিও করুন</string>
+    <string name="fill_film_again" formatted="false">আবার ভিডিও করুন</string>
+    <string name="fill_film_given" formatted="false">এই উত্তরের ভিডিও</string>
+    <string name="fill_file_choose" formatted="false">ফাইল বেছে নিন</string>
+    <string name="fill_file_given" formatted="false">ফাইল: {kind}</string>
+    <string name="fill_file_other" formatted="false">অন্য ফাইল বেছে নিন</string>
+    <string name="fill_file_limit" formatted="false">সর্বোচ্চ {size}।</string>
+    <string name="fill_file_too_large" formatted="false">এটি বেশি বড়। সর্বোচ্চ {size} দেওয়া যায়।</string>
+    <string name="fill_file_empty" formatted="false">ফাইলটি খালি। অন্যটি বেছে নিন।</string>
+    <string name="fill_file_wrong_kind" formatted="false">প্রশ্নে যে ধরনের ফাইল চাওয়া হয়েছে, এটি সেই ধরনের নয়।</string>
+    <string name="fill_file_save" formatted="false">ডাউনলোড করুন ({size})</string>
+    <string name="fill_file_not_here" formatted="false">ফাইলটি এই ডিভাইসে নেই।</string>
+    <string name="fill_a_image" formatted="false">ছবি</string>
+    <string name="fill_a_audio" formatted="false">অডিও</string>
+    <string name="fill_a_video" formatted="false">ভিডিও</string>
+    <string name="fill_a_file" formatted="false">ফাইল</string>
+    <string name="fill_no_background_sound" formatted="false">এই ফর্ম পূরণের সময় নিজে থেকে অডিও রেকর্ড হওয়ার কথা। অ্যাপ এখনও তা পারে না। রেকর্ড দরকার হলে শুরু করার আগে সুপারভাইজারকে জিজ্ঞেস করুন।</string>
+    <string name="fill_scan" formatted="false">কোড স্ক্যান করুন</string>
+    <string name="fill_scan_again" formatted="false">আবার স্ক্যান করুন</string>
+    <string name="fill_scanned" formatted="false">কোডটি পড়া হয়েছে।</string>
+    <string name="fill_scan_hint" formatted="false">কোডটি ফ্রেমের ভেতরে ধরুন। নিজে থেকেই পড়া হবে।</string>
+    <string name="fill_scan_or_type" formatted="false">কোডের লেখা; স্ক্যান করা না গেলে নিজে লিখুন।</string>
+    <string name="fill_scan_photo" formatted="false">কোডের ছবি দিন</string>
+    <string name="fill_scan_type" formatted="false">বদলে লিখে দিন</string>
+    <string name="fill_scanner_failed" formatted="false">এখানে কোড পড়া যাচ্ছে না। বদলে কোডটি লিখুন।</string>
+    <string name="fill_scanner_nothing" formatted="false">এই ছবিতে কোনো কোড পাওয়া যায়নি। আরও স্পষ্ট ছবি দিন।</string>
+    <string name="fill_entry" formatted="false">এন্ট্রি</string>
+    <string name="fill_entry_title" formatted="false">{label} {n}</string>
+    <string name="fill_entries_how" formatted="false">{n, plural, one {এ পর্যন্ত #টি। খুলতে চাপুন। মুছতে তিন-বিন্দু মেনু ব্যবহার করুন।} other {এ পর্যন্ত #টি। খুলতে একটিতে চাপুন। মুছতে তিন-বিন্দু মেনু ব্যবহার করুন।}}</string>
+    <string name="fill_entries_fixed" formatted="false">{n, plural, one {#টি পূরণ করতে হবে।} other {#টি পূরণ করতে হবে।}}</string>
+    <string name="fill_entries_none" formatted="false">এখনো কিছু যোগ করা হয়নি। যোগ করার কিছু না থাকলে “পরের” চাপুন।</string>
+    <string name="fill_entries_none_fixed" formatted="false">এখানে পূরণ করার কিছু নেই।</string>
+    <string name="fill_entries_aside" formatted="false">{n, plural, one {সংখ্যা কমে যাওয়ায় উত্তরসহ #টি এন্ট্রি আলাদা রাখা হয়েছে। সংখ্যা আবার বাড়লে এটি ফিরে আসবে।} other {সংখ্যা কমে যাওয়ায় উত্তরসহ #টি এন্ট্রি আলাদা রাখা হয়েছে। সংখ্যা আবার বাড়লে এগুলো ফিরে আসবে।}}</string>
+    <string name="fill_entry_add" formatted="false">যোগ করুন: {label}</string>
+    <string name="fill_entry_options" formatted="false">{title}-এর বিকল্প</string>
+    <string name="fill_entry_change" formatted="false">উত্তর বদলান</string>
+    <string name="fill_entry_delete" formatted="false">{title} মুছুন</string>
+    <string name="fill_entry_delete_ask" formatted="false">{title} মুছবেন?</string>
+    <string name="fill_entry_delete_text" formatted="false">{n, plural, one {এর সঙ্গে #টি উত্তরও যাবে। কয়েক সেকেন্ডের মধ্যে ফিরিয়ে আনা যাবে।} other {এর সঙ্গে #টি উত্তরও যাবে। কয়েক সেকেন্ডের মধ্যে ফিরিয়ে আনা যাবে।}}</string>
+    <string name="fill_entry_remove" formatted="false">মুছুন</string>
+    <string name="fill_entry_removed" formatted="false">{title} মুছে ফেলা হয়েছে</string>
+    <string name="fill_entry_complete" formatted="false">{n, plural, one {সম্পূর্ণ · #টি উত্তর} other {সম্পূর্ণ · #টি উত্তর}}</string>
+    <string name="fill_entry_unfinished" formatted="false">শেষ হয়নি</string>
+    <string name="fill_entry_problems" formatted="false">{n, plural, one {#টি সমস্যা} other {#টি সমস্যা}}</string>
+    <string name="fill_add_another" formatted="false">আরেকটি যোগ করবেন: {label}?</string>
+    <string name="fill_add_no" formatted="false">যোগ করবেন না</string>
+    <string name="fill_added_so_far" formatted="false">{n, plural, one {এ পর্যন্ত #টি যোগ হয়েছে।} other {এ পর্যন্ত #টি যোগ হয়েছে।}}</string>
+    <string name="fill_end" formatted="false">ফর্মের শেষ</string>
+    <string name="fill_end_check" formatted="false">এগোনোর আগে নিচের সংখ্যাগুলো দেখে নিন।</string>
+    <string name="fill_count_answered" formatted="false">উত্তর দেওয়া</string>
+    <string name="fill_count_skipped" formatted="false">বাদ গেছে</string>
+    <string name="fill_count_problems" formatted="false">সমস্যা</string>
+    <string name="fill_problems_list" formatted="false">সমস্যার তালিকা</string>
+    <string name="fill_no_problems" formatted="false">কোনো সমস্যা পাওয়া যায়নি</string>
+    <string name="fill_no_problems_text" formatted="false">সব আবশ্যক প্রশ্নের উত্তর আছে।</string>
+    <string name="fill_skipped_all" formatted="false">আগের উত্তরের কারণে বাদ যাওয়া প্রশ্নগুলো প্রযোজ্য ছিল না।</string>
+    <string name="fill_skipped_some" formatted="false">{n, plural, one {বাদ যাওয়া প্রশ্নের মধ্যে #টি খালি রাখা হয়েছে; অন্যগুলো প্রযোজ্য ছিল না।} other {বাদ যাওয়া প্রশ্নের মধ্যে #টি খালি রাখা হয়েছে; অন্যগুলো প্রযোজ্য ছিল না।}}</string>
+    <string name="fill_blank_all" formatted="false">{n, plural, one {উত্তর জরুরি নয় এমন #টি প্রশ্ন খালি রাখা হয়েছে।} other {উত্তর জরুরি নয় এমন #টি প্রশ্ন খালি রাখা হয়েছে।}}</string>
+    <string name="fill_save_draft" formatted="false">খসড়া রাখুন</string>
+    <string name="fill_about_draft" formatted="false">এই ডিভাইসেই থাকবে, পরে বদলাতে পারবেন। পাঠানো হবে না।</string>
+    <string name="fill_finalise" formatted="false">চূড়ান্ত করুন</string>
+    <string name="fill_about_finalise" formatted="false">উত্তরগুলো আর বদলানো যাবে না এবং ফর্মটি আউটবক্সে যাবে। ইন্টারনেট পেলে পাঠানো হবে।</string>
+    <string name="fill_send" formatted="false">পাঠান</string>
+    <string name="fill_about_send" formatted="false">আপনার উত্তর পাঠানো হবে। এরপর আর বদলানো যাবে না।</string>
+    <string name="fill_finish_test" formatted="false">পরীক্ষা শেষ করুন</string>
+    <string name="fill_about_test" formatted="false">আসল ফর্মের মতোই যাচাই হবে। কিছু পাঠানো বা রাখা হবে না।</string>
+    <string name="fill_finish_failed" formatted="false">কাজটি হয়নি। আপনার উত্তর এখানেই আছে।</string>
+    <string name="fill_done_collect" formatted="false">ফর্ম চূড়ান্ত হয়েছে</string>
+    <string name="fill_after_collect" formatted="false">এটি আর বদলানো যাবে না; আউটবক্সে পাঠানোর অপেক্ষায় আছে।</string>
+    <string name="fill_done_public" formatted="false">ধন্যবাদ। আপনার উত্তর পেয়েছি।</string>
+    <string name="fill_after_public" formatted="false">আপনি এখন এই পাতা বন্ধ করতে পারেন।</string>
+    <string name="fill_done_test" formatted="false">ফর্মটি শেষ পর্যন্ত কাজ করে</string>
+    <string name="fill_after_test" formatted="false">কিছু পাঠানো বা রাখা হয়নি।</string>
+    <string name="fill_request" formatted="false">সংশোধন চাওয়া হয়েছে</string>
+    <string name="fill_request_by" formatted="false">{name} লিখেছেন</string>
+    <string name="fill_request_all" formatted="false">পুরো ফর্ম দেখুন</string>
+    <string name="fill_request_back" formatted="false">অনুরোধে ফিরে যান</string>
+    <string name="fill_changed" formatted="false">বদলানো হয়েছে</string>
+    <string name="fill_save_correction" formatted="false">সংশোধন রাখুন</string>
+    <string name="fill_about_correction" formatted="false">ফর্মটি নতুন সংস্করণ হিসেবে আউটবক্সে যাবে।</string>
+    <string name="fill_about_office" formatted="false">উত্তরগুলো রেকর্ডের নতুন সংস্করণ হিসেবে সংরক্ষণ হবে। আগের উত্তর ইতিহাসে থাকবে।</string>
+    <string name="fill_done_correction" formatted="false">সংশোধন রাখা হয়েছে</string>
+    <string name="fill_after_correction" formatted="false">এটি নতুন সংস্করণ হিসেবে আউটবক্সে আছে।</string>
+    <string name="fill_after_office" formatted="false">রেকর্ডটির নতুন সংস্করণ তৈরি হয়েছে।</string>
+    <string name="fill_not_answered" formatted="false">উত্তর নেই</string>
+    <string name="fill_show_unanswered" formatted="false">উত্তর ছাড়া প্রশ্নও দেখান</string>
+    <string name="fill_open_heading" formatted="false">ফর্মটি খোলা যাচ্ছে না</string>
+    <string name="fill_open_unsafe" formatted="false">এটি নিরাপত্তা যাচাইয়ে টেকেনি। যিনি ফর্মটি দেখাশোনা করেন, তাঁকে দেখতে বলুন।</string>
+    <string name="fill_open_file" formatted="false">এর “{name}” ফাইলটি নেই বা নষ্ট। ফর্মটি আবার নিন, অথবা যিনি এটি দেখাশোনা করেন তাঁকে জানান।</string>
+    <string name="fill_open_function" formatted="false">এতে এমন কিছু আছে যা অ্যাপ এখনও পারে না: {functions}। যিনি ফর্মটি দেখাশোনা করেন তাঁকে জানান।</string>
+    <string name="fill_open_record" formatted="false">রেকর্ডটি নষ্ট, অথবা অন্য ফর্মের।</string>
+    <string name="fill_open_broken" formatted="false">ফর্মটিতে ভুল আছে। যিনি এটি দেখাশোনা করেন, তাঁকে জানান।</string>
+    <string name="fill_open_failed" formatted="false">অ্যাপের একটি অংশ আনা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।</string>
+    <string name="fill_open_details" formatted="false">সহায়তার জন্য বিস্তারিত</string>
+</resources>

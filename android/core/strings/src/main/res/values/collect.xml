@@ -1,0 +1,394 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by core/strings/tools/generate.py from strings/collect.en.json. Do not edit. -->
+<resources>
+    <string name="collect_forms" formatted="false">Forms</string>
+    <string name="collect_drafts" formatted="false">Drafts</string>
+    <string name="collect_outbox" formatted="false">Outbox</string>
+    <string name="collect_more" formatted="false">More</string>
+    <string name="collect_drafts_count" formatted="false">{n, plural, one {# draft} other {# drafts}}</string>
+    <string name="collect_unsent_count" formatted="false">{n, plural, one {# record not sent yet} other {# records not sent yet}}</string>
+    <string name="collect_unread_count" formatted="false">{n, plural, one {# new message} other {# new messages}}</string>
+    <string name="collect_to_forms" formatted="false">Go to the forms</string>
+    <string name="collect_line_attention" formatted="false">{n, plural, one {# record needs your attention} other {# records need your attention}}</string>
+    <string name="collect_line_sending" formatted="false">{n, plural, one {Sending # record} other {Sending # records}}</string>
+    <string name="collect_line_offline_waiting" formatted="false">{n, plural, one {No connection. # record waits safely on this device} other {No connection. # records wait safely on this device}}</string>
+    <string name="collect_line_waiting" formatted="false">{n, plural, one {# record waiting to be sent} other {# records waiting to be sent}}</string>
+    <string name="collect_line_forms_coming" formatted="false">Forms are being fetched</string>
+    <string name="collect_line_offline" formatted="false">No connection. You can go on working</string>
+    <string name="collect_line_never" formatted="false">Not connected with the server yet</string>
+    <string name="collect_line_sent" formatted="false">Everything is sent</string>
+    <string name="collect_line_contact" formatted="false">Last contact: {when}</string>
+    <string name="collect_sync_more" formatted="false">More about sending</string>
+    <string name="collect_sync_title" formatted="false">Sending</string>
+    <string name="collect_sync_nothing" formatted="false">Nothing is waiting. Finished records are sent by themselves when there is a connection.</string>
+    <string name="collect_sync_done" formatted="false">Everything has been sent, and the forms are up to date.</string>
+    <string name="collect_why_sending" formatted="false">Records are on their way. You can go on working or close the app; it goes on where it stopped.</string>
+    <string name="collect_why_offline" formatted="false">There is no connection. The records are stored safely on this device and are sent when there is one.</string>
+    <string name="collect_why_weak" formatted="false">The connection is weak. Answers go first; photos and other files follow when it is stable.</string>
+    <string name="collect_why_fair" formatted="false">The connection is slow. Answers go at once, large files piece by piece.</string>
+    <string name="collect_why_checking" formatted="false">The app is checking whether the connection is good enough.</string>
+    <string name="collect_why_later" formatted="false">The last try did not get through. The app tries again at {time}.</string>
+    <string name="collect_why_soon" formatted="false">Sending starts in a moment.</string>
+    <string name="collect_why_by_hand" formatted="false">These records are sent only when you press “Send now”.</string>
+    <string name="collect_why_wifi" formatted="false">Large files wait for Wi-Fi. The office sees a record when all of it has arrived.</string>
+    <string name="collect_waiting" formatted="false">Waiting to be sent</string>
+    <string name="collect_need_attention" formatted="false">Need your attention</string>
+    <string name="collect_connection" formatted="false">Connection</string>
+    <string name="collect_connection_checking" formatted="false">Being checked</string>
+    <string name="collect_connection_offline" formatted="false">None</string>
+    <string name="collect_connection_weak" formatted="false">Weak</string>
+    <string name="collect_connection_fair" formatted="false">Good enough</string>
+    <string name="collect_connection_good" formatted="false">Good</string>
+    <string name="collect_last_exchange" formatted="false">Last contact with the server</string>
+    <string name="collect_never" formatted="false">Not yet</string>
+    <string name="collect_without_connection" formatted="false">Works without a connection</string>
+    <string name="collect_offline_no" formatted="false">No. This browser cannot store the app.</string>
+    <string name="collect_offline_coming" formatted="false">Not yet. The app is still being stored on this device; stay connected for a moment.</string>
+    <string name="collect_offline_kept" formatted="false">Yes. The whole app is stored on this device.</string>
+    <string name="collect_send_now" formatted="false">Send now</string>
+    <string name="collect_send_mobile" formatted="false">Send large files over mobile data this time</string>
+    <string name="collect_send_mobile_hint" formatted="false">They usually wait for Wi-Fi. Your operator may charge you for the data.</string>
+    <string name="collect_to_correct" formatted="false">The office asks you to correct</string>
+    <string name="collect_go_on" formatted="false">Go on with</string>
+    <string name="collect_all_drafts" formatted="false">{n, plural, one {Show # draft} other {Show all # drafts}}</string>
+    <string name="collect_forms_search" formatted="false">Search the forms</string>
+    <string name="collect_forms_none_found" formatted="false">No form has this in its name. Try fewer letters.</string>
+    <string name="collect_form_coming" formatted="false">Being fetched, {size} to go</string>
+    <string name="collect_form_coming_list" formatted="false">Being fetched</string>
+    <string name="collect_form_closing" formatted="false">Closed for new records. What you have begun can still be finished and sent.</string>
+    <string name="collect_form_version" formatted="false">Version {version}</string>
+    <string name="collect_form_newer" formatted="false">A newer version is being fetched</string>
+    <string name="collect_form_e2ee" formatted="false">End-to-end encrypted</string>
+    <string name="collect_first_heading" formatted="false">Fetching your forms</string>
+    <string name="collect_first_text" formatted="false">This needs a connection once. Afterwards you can work without one.</string>
+    <string name="collect_forms_none" formatted="false">No forms yet</string>
+    <string name="collect_forms_none_text" formatted="false">Nobody has given {name} a form yet. Ask your supervisor; it then appears here by itself.</string>
+    <string name="collect_look_now" formatted="false">Look again now</string>
+    <string name="collect_drafts_intro" formatted="false">Records you have begun. They stay on this device until you finish them.</string>
+    <string name="collect_drafts_none" formatted="false">No drafts</string>
+    <string name="collect_drafts_none_text" formatted="false">When you leave a form before it is finished, you find it here again.</string>
+    <string name="collect_records_search" formatted="false">Search by name or form</string>
+    <string name="collect_records_none_found" formatted="false">No record has this in its name. Try fewer letters.</string>
+    <string name="collect_order" formatted="false">Order</string>
+    <string name="collect_order_changed" formatted="false">Last changed</string>
+    <string name="collect_order_name" formatted="false">By name</string>
+    <string name="collect_draft_from" formatted="false">{form}, changed {when}</string>
+    <string name="collect_correction_from" formatted="false">Correction · {form}, changed {when}</string>
+    <string name="collect_draft_delete_ask" formatted="false">Delete the draft “{title}”?</string>
+    <string name="collect_draft_delete_text" formatted="false">Its answers and photos are removed from this device. They have not been sent, so nobody can bring them back.</string>
+    <string name="collect_draft_delete" formatted="false">Delete draft</string>
+    <string name="collect_draft_delete_what" formatted="false">Delete the draft {title}</string>
+    <string name="collect_draft_deleted" formatted="false">Draft deleted</string>
+    <string name="collect_untitled" formatted="false">Record of {when}</string>
+    <string name="collect_outbox_intro" formatted="false">Finished records and how far they have come.</string>
+    <string name="collect_outbox_none" formatted="false">Nothing here yet</string>
+    <string name="collect_outbox_none_text" formatted="false">A record that you finish appears here and is sent by itself.</string>
+    <string name="collect_sent" formatted="false">Sent</string>
+    <string name="collect_sent_text" formatted="false">The server has confirmed each of these.</string>
+    <string name="collect_records_more" formatted="false">{n, plural, one {Show # more} other {Show # more}}</string>
+    <string name="collect_record_sent" formatted="false">{form}, sent {when}</string>
+    <string name="collect_record_finished" formatted="false">{form}, finished {when}</string>
+    <string name="collect_state_sent" formatted="false">Sent</string>
+    <string name="collect_state_attention" formatted="false">Needs your attention</string>
+    <string name="collect_state_sending" formatted="false">Sending</string>
+    <string name="collect_state_waiting" formatted="false">Ready to send</string>
+    <string name="collect_state_offline" formatted="false">Waiting for a connection</string>
+    <string name="collect_state_weak" formatted="false">Waiting for a stable connection</string>
+    <string name="collect_state_later" formatted="false">Next try at {time}</string>
+    <string name="collect_state_files" formatted="false">Files are still to be sent</string>
+    <string name="collect_state_wifi" formatted="false">Large files wait for Wi-Fi</string>
+    <string name="collect_state_by_hand" formatted="false">Waits until you press “Send now”</string>
+    <string name="collect_part_of" formatted="false">{part} of {whole}</string>
+    <string name="collect_already_there" formatted="false">{amount} are already there.</string>
+    <string name="collect_review_has_issues" formatted="false">Has issues</string>
+    <string name="collect_review_approved" formatted="false">Approved</string>
+    <string name="collect_review_rejected" formatted="false">Rejected</string>
+    <string name="collect_record" formatted="false">Record</string>
+    <string name="collect_arrived" formatted="false">Arrived at the server</string>
+    <string name="collect_attention_heading" formatted="false">This record needs you</string>
+    <string name="collect_send_again" formatted="false">Send again</string>
+    <string name="collect_office_asks" formatted="false">The office asks you to correct this</string>
+    <string name="collect_office_wrote" formatted="false">The office wrote</string>
+    <string name="collect_correct" formatted="false">Correct this record</string>
+    <string name="collect_correct_go_on" formatted="false">Go on with the correction</string>
+    <string name="collect_correction_see" formatted="false">See the correction</string>
+    <string name="collect_kind" formatted="false">Kind</string>
+    <string name="collect_kind_correction" formatted="false">Correction of an earlier record</string>
+    <string name="collect_finished_at" formatted="false">Finished</string>
+    <string name="collect_sent_at" formatted="false">Sent</string>
+    <string name="collect_files" formatted="false">Photos and files</string>
+    <string name="collect_answers" formatted="false">Answers</string>
+    <string name="collect_filling" formatted="false">Fill in a form</string>
+    <string name="collect_fill_failed" formatted="false">This form cannot be opened</string>
+    <string name="collect_finished" formatted="false">Finished and ready to send</string>
+    <string name="collect_finished_correction" formatted="false">Correction finished and ready to send</string>
+    <string name="collect_finished_text" formatted="false">It is sent by itself. You can see in the Outbox when it has arrived.</string>
+    <string name="collect_finished_offline" formatted="false">There is no connection now. The record is stored safely on this device and is sent by itself later.</string>
+    <string name="collect_finished_by_hand" formatted="false">Records of this form are sent only when you press “Send now” in the Outbox.</string>
+    <string name="collect_fill_another" formatted="false">Fill in another one</string>
+    <string name="collect_help_drafts" formatted="false">Your answers are saved after every change. You can leave at any time and go on later under Drafts.</string>
+    <string name="collect_keys" formatted="false">Who can read the records</string>
+    <string name="collect_keys_intro" formatted="false">Records of this form are encrypted end to end: only people who hold one of these keys can read them. Not even the server can.</string>
+    <string name="collect_keys_new" formatted="false">The server names new keys</string>
+    <string name="collect_keys_new_text" formatted="false">Ring somebody who holds a key and let them read out its letters. Accept the keys only if all of them are the same.</string>
+    <string name="collect_keys_first" formatted="false">Compare the keys before you begin</string>
+    <string name="collect_keys_opened" formatted="false">The server may read the records from now on</string>
+    <string name="collect_keys_opened_text" formatted="false">This is what the server says about the form. Ask somebody who holds a key whether it is intended. Accept it only if it is.</string>
+    <string name="collect_keys_opened_yes" formatted="false">It is intended</string>
+    <string name="collect_keys_opened_no" formatted="false">It is not</string>
+    <string name="collect_keys_none" formatted="false">The server names no key any more</string>
+    <string name="collect_keys_none_text" formatted="false">Tell your administrator. You can go on working; records are still encrypted for the keys you have accepted.</string>
+    <string name="collect_form_keys_first" formatted="false">Compare the keys before the first record</string>
+    <string name="collect_form_keys_none" formatted="false">The server names no key any more. Tell your administrator.</string>
+    <string name="collect_encryption" formatted="false">Encryption</string>
+    <string name="collect_encryption_e2ee" formatted="false">End to end: only the holders of the keys can read it</string>
+    <string name="collect_keys_see" formatted="false">See the keys</string>
+    <string name="collect_keys_used" formatted="false">Keys in use on this device</string>
+    <string name="collect_keys_used_text" formatted="false">Until you accept the new ones, records are encrypted for these.</string>
+    <string name="collect_keys_different_text" formatted="false">Do not accept them. Tell your administrator what you saw.</string>
+    <string name="collect_keys_compare" formatted="false">Compare the keys</string>
+    <string name="collect_keys_changed" formatted="false">The keys of a form have changed</string>
+    <string name="collect_keys_changed_text" formatted="false">Compare them with somebody who holds a key before you use them.</string>
+    <string name="collect_messages" formatted="false">Messages</string>
+    <string name="collect_messages_note" formatted="false">What the office wrote to you</string>
+    <string name="collect_messages_intro" formatted="false">What the office wrote to you or to your team.</string>
+    <string name="collect_messages_none" formatted="false">No messages</string>
+    <string name="collect_messages_none_text" formatted="false">When the office writes to you, you find it here, also without a connection.</string>
+    <string name="collect_message" formatted="false">Message</string>
+    <string name="collect_message_from" formatted="false">{name}, {when}</string>
+    <string name="collect_new" formatted="false">New</string>
+    <string name="collect_lists" formatted="false">Lists</string>
+    <string name="collect_lists_note" formatted="false">Households, people or places that your forms use</string>
+    <string name="collect_lists_intro" formatted="false">Entries that your forms use. They are stored on this device, so you can look something up without a connection.</string>
+    <string name="collect_lists_none" formatted="false">No lists</string>
+    <string name="collect_lists_none_text" formatted="false">None of your forms uses a list.</string>
+    <string name="collect_list" formatted="false">List</string>
+    <string name="collect_list_size" formatted="false">{n, plural, one {# entry} other {# entries}}</string>
+    <string name="collect_list_search" formatted="false">Search by name</string>
+    <string name="collect_list_first" formatted="false">The first {n} of {all} entries. Type a few letters to find one.</string>
+    <string name="collect_list_found" formatted="false">{n, plural, =0 {Nothing found. Try fewer letters.} one {# entry} other {# entries}}</string>
+    <string name="collect_list_more" formatted="false">Show more</string>
+    <string name="collect_entry" formatted="false">Entry</string>
+    <string name="collect_entry_changed_here" formatted="false">A record on this device has changed this entry. The others see it when the record has been sent.</string>
+    <string name="collect_corrected" formatted="false">You have corrected this record</string>
+    <string name="collect_corrected_short" formatted="false">Corrected</string>
+    <string name="collect_corrected_text" formatted="false">The answers here are those from before the correction.</string>
+    <string name="collect_more_intro" formatted="false">{name} at {site}</string>
+    <string name="collect_settings" formatted="false">Settings</string>
+    <string name="collect_settings_note" formatted="false">Language, appearance, text size, Wi-Fi, PIN, storage</string>
+    <string name="collect_about" formatted="false">About this app</string>
+    <string name="collect_about_note" formatted="false">Version, server, licences</string>
+    <string name="collect_this_device" formatted="false">This device</string>
+    <string name="collect_lock_now" formatted="false">Lock now</string>
+    <string name="collect_lock_note" formatted="false">Your PIN is asked for again</string>
+    <string name="collect_lock_or_change" formatted="false">Lock, or let someone else work</string>
+    <string name="collect_lock_or_change_note" formatted="false">Everybody has their own PIN and sees only their own records</string>
+    <string name="collect_add_person" formatted="false">Add a person</string>
+    <string name="collect_add_person_note" formatted="false">Several people can share this device, each with their own code and PIN</string>
+    <string name="collect_leave" formatted="false">Leave this server</string>
+    <string name="collect_leave_note" formatted="false">Removes you and your records from this device</string>
+    <string name="collect_looks" formatted="false">Appearance</string>
+    <string name="collect_language_and_looks" formatted="false">Language and appearance</string>
+    <string name="collect_filling_in" formatted="false">Filling in forms</string>
+    <string name="collect_swipe" formatted="false">Swipe between questions</string>
+    <string name="collect_swipe_hint" formatted="false">Swiping left or right does the same as Next and Previous.</string>
+    <string name="collect_sending" formatted="false">Sending</string>
+    <string name="collect_wifi_only" formatted="false">Large files only over Wi-Fi</string>
+    <string name="collect_wifi_hint" formatted="false">Answers and files up to 1 MB are always sent, also over mobile data. The office sees a record when all its files have arrived.</string>
+    <string name="collect_wifi_forced" formatted="false">Your organisation has decided this. Answers and files up to 1 MB are sent over mobile data too.</string>
+    <string name="collect_wifi_unknown" formatted="false">This browser does not say whether there is Wi-Fi, so large files are sent over any connection.</string>
+    <string name="collect_pin" formatted="false">PIN</string>
+    <string name="collect_lock_after" formatted="false">{n, plural, one {The app locks by itself after # minute without use.} other {The app locks by itself after # minutes without use.}}</string>
+    <string name="collect_storage" formatted="false">Storage</string>
+    <string name="collect_storage_used" formatted="false">Used by the app</string>
+    <string name="collect_storage_free" formatted="false">Still free for the app</string>
+    <string name="collect_storage_kept" formatted="false">What is stored here</string>
+    <string name="collect_storage_safe" formatted="false">Stays until you remove it</string>
+    <string name="collect_storage_unsafe" formatted="false">The browser may delete it when it needs room</string>
+    <string name="collect_install" formatted="false">Put the app on the Home Screen</string>
+    <string name="collect_install_why" formatted="false">It then opens like any other app, also without a connection, and the phone does not delete what is stored in it.</string>
+    <string name="collect_install_how" formatted="false">Show me how</string>
+    <string name="collect_ios_share" formatted="false">Press the Share button of Safari: a square with an arrow pointing up.</string>
+    <string name="collect_ios_add" formatted="false">Choose “Add to Home Screen”, then “Add”.</string>
+    <string name="collect_ios_open" formatted="false">Close Safari and open Obhijatra from the Home Screen.</string>
+    <string name="collect_android_menu" formatted="false">Open the menu of the browser: three dots at the top.</string>
+    <string name="collect_android_add" formatted="false">Choose “Install app” or “Add to Home screen”.</string>
+    <string name="collect_android_open" formatted="false">Close the browser and open Obhijatra from the Home Screen.</string>
+    <string name="collect_computer_menu" formatted="false">Open the menu of the browser and choose “Install” or “Add to Dock”. Firefox on a computer cannot do this; the app works there in a tab.</string>
+    <string name="collect_computer_open" formatted="false">Open Obhijatra from the desktop or the list of programs.</string>
+    <string name="collect_pin_change" formatted="false">Change PIN</string>
+    <string name="collect_pin_change_intro" formatted="false">{n, plural, one {Use at least # digit. Nothing else on this device changes.} other {Use at least # digits. Nothing else on this device changes.}}</string>
+    <string name="collect_pin_now" formatted="false">Your PIN now</string>
+    <string name="collect_pin_new" formatted="false">New PIN</string>
+    <string name="collect_pin_again" formatted="false">The new PIN once more</string>
+    <string name="collect_pin_changed" formatted="false">PIN changed</string>
+    <string name="collect_pin_empty" formatted="false">Enter your PIN.</string>
+    <string name="collect_pin_same_as_old" formatted="false">This is the PIN you have now. Choose another one.</string>
+    <string name="collect_pin_not_same" formatted="false">The two PINs are not the same. Enter this one again.</string>
+    <string name="collect_pin_short" formatted="false">Your PIN is too short</string>
+    <string name="collect_pin_short_text" formatted="false">{n, plural, one {Your organisation asks for at least # digit.} other {Your organisation asks for at least # digits.}}</string>
+    <string name="collect_pin_erase" formatted="false">Erase the last digit</string>
+    <string name="collect_pin_choose" formatted="false">Choose a PIN</string>
+    <string name="collect_pin_why" formatted="false">The PIN protects the answers of the people you visit, also when the phone is lost. You enter it whenever you open the app.</string>
+    <string name="collect_pin_advice_length" formatted="false">{n, plural, one {At least # digit. Longer is safer.} other {At least # digits. Longer is safer.}}</string>
+    <string name="collect_pin_advice_guess" formatted="false">Not a birthday, a telephone number or a row such as 123456.</string>
+    <string name="collect_pin_advice_tell" formatted="false">Tell it to nobody, not even to your supervisor.</string>
+    <string name="collect_pin_no_reset" formatted="false">Nobody can look this PIN up or reset it. If you forget it, the drafts on this device are lost.</string>
+    <string name="collect_pin_save" formatted="false">Save PIN and start</string>
+    <string name="collect_pin_wrong" formatted="false">This PIN is not right. Try again.</string>
+    <string name="collect_pin_wrong_left" formatted="false">{n, plural, =0 {This PIN is not right.} one {This PIN is not right. You have # try left; after that, what is on this device can no longer be opened.} other {This PIN is not right. You have # tries left; after that, what is on this device can no longer be opened.}}</string>
+    <string name="collect_pin_wait_left" formatted="false">There were several wrong tries. You can try again in {time}.</string>
+    <string name="collect_pin_forgotten" formatted="false">I forgot my PIN</string>
+    <string name="collect_pin_lost" formatted="false">Your records here can no longer be opened</string>
+    <string name="collect_pin_lost_text" formatted="false">There were too many wrong PINs. Finished records are still sent. Ask your supervisor for a new code to go on working.</string>
+    <string name="collect_forgotten_nobody" formatted="false">Nobody can look up your PIN, not even your supervisor.</string>
+    <string name="collect_forgotten_what" formatted="false">Ask your supervisor for a new code and choose a new PIN with it. Finished records are still sent from this device.</string>
+    <string name="collect_forgotten_drafts" formatted="false">{n, plural, one {# draft can only be opened with the forgotten PIN.} other {# drafts can only be opened with the forgotten PIN.}}</string>
+    <string name="collect_unlock" formatted="false">Unlock</string>
+    <string name="collect_who" formatted="false">Who is working?</string>
+    <string name="collect_someone_else" formatted="false">Someone else</string>
+    <string name="collect_chosen" formatted="false">Chosen</string>
+    <string name="collect_too_long" formatted="false">Too long without a connection</string>
+    <string name="collect_too_long_text" formatted="false">Your organisation asks this device to report from time to time. Connect it to the internet, then enter your PIN. Nothing is lost.</string>
+    <string name="collect_connect_now" formatted="false">Connect now</string>
+    <string name="collect_locked_sending" formatted="false">Sending goes on while the app is locked.</string>
+    <string name="collect_enter_code" formatted="false">Enter a new code</string>
+    <string name="collect_join" formatted="false">Join a server</string>
+    <string name="collect_join_intro" formatted="false">Your supervisor or administrator gives you a code. With it, this device gets your forms.</string>
+    <string name="collect_join_intro_more" formatted="false">Use the code that the new person was given. The others on this device keep their records and their PIN.</string>
+    <string name="collect_join_scan" formatted="false">Scan the code</string>
+    <string name="collect_join_by_hand" formatted="false">Type the address and code</string>
+    <string name="collect_join_where" formatted="false">If you were sent a link, copy it. Then choose “Type the address and code” and paste it as the address.</string>
+    <string name="collect_join_type" formatted="false">Type the address and code</string>
+    <string name="collect_join_type_intro" formatted="false">Both stand under the picture of the code that the administrator shows you.</string>
+    <string name="collect_server_address" formatted="false">Address of the server</string>
+    <string name="collect_server_address_hint" formatted="false">For example survey.example.org</string>
+    <string name="collect_server_address_wrong" formatted="false">This is not a whole address. Copy it as it is written.</string>
+    <string name="collect_code" formatted="false">Code</string>
+    <string name="collect_code_hint" formatted="false">10 letters and digits. It works once.</string>
+    <string name="collect_join_check" formatted="false">Is this the right server?</string>
+    <string name="collect_join_found" formatted="false">Your code belongs to this server.</string>
+    <string name="collect_join_now" formatted="false">Join</string>
+    <string name="collect_join_asking" formatted="false">Asking the server</string>
+    <string name="collect_join_failed" formatted="false">Joining did not work</string>
+    <string name="collect_compare" formatted="false">Compare these letters</string>
+    <string name="collect_compare_text" formatted="false">They must be the same as on the administrator’s screen. This way you know that nobody has put another server in between.</string>
+    <string name="collect_compare_yes" formatted="false">They are the same</string>
+    <string name="collect_compare_no" formatted="false">They are different</string>
+    <string name="collect_different" formatted="false">Do not go on</string>
+    <string name="collect_different_text" formatted="false">This may not be your organisation’s server. Your code has not been sent. Tell your administrator what you saw.</string>
+    <string name="collect_scan_other" formatted="false">This is not a code for joining a server. Scan the one your supervisor or administrator shows you.</string>
+    <string name="collect_elsewhere" formatted="false">This code belongs to another server</string>
+    <string name="collect_elsewhere_text" formatted="false">It is for {address}. Go on there; the app opens on that server’s own page.</string>
+    <string name="collect_elsewhere_type" formatted="false">You have opened the app of another server. Go to {address} and enter your code there.</string>
+    <string name="collect_elsewhere_open" formatted="false">Go there</string>
+    <string name="collect_install_first" formatted="false">First put the app on the Home Screen of this phone. Only there does the phone keep your records for longer than seven days.</string>
+    <string name="collect_install_first_code" formatted="false">Then open the app from the Home Screen and scan the code there, or type it. Your code has not been used yet.</string>
+    <string name="collect_install_skip" formatted="false">Join in this tab anyway</string>
+    <string name="collect_welcome" formatted="false">Welcome, {name}</string>
+    <string name="collect_join_stop" formatted="false">Stop joining?</string>
+    <string name="collect_join_stop_text" formatted="false">Your code has been used. To join later you need a new one.</string>
+    <string name="collect_join_stop_yes" formatted="false">Stop joining</string>
+    <string name="collect_leave_intro" formatted="false">If you go on, {name} is removed from this device and can no longer work for {site} on it.</string>
+    <string name="collect_leave_drafts" formatted="false">{n, plural, =0 {There are no drafts to lose.} one {# draft is deleted. It has not been sent, so nobody can bring it back.} other {# drafts are deleted. They have not been sent, so nobody can bring them back.}}</string>
+    <string name="collect_leave_sent" formatted="false">{n, plural, =0 {No sent records are on this device.} one {# sent record is removed from this device. The office keeps it.} other {# sent records are removed from this device. The office keeps them.}}</string>
+    <string name="collect_leave_again" formatted="false">To come back you need a new code.</string>
+    <string name="collect_leave_unsent" formatted="false">{n, plural, one {# finished record has not been sent} other {# finished records have not been sent}}</string>
+    <string name="collect_leave_unsent_text" formatted="false">They belong to your organisation. Send them first; you can leave after that.</string>
+    <string name="collect_leave_ask" formatted="false">Remove {name} from this device?</string>
+    <string name="collect_leave_text" formatted="false">{drafts, plural, =0 {No drafts} one {# draft} other {# drafts}} and {sent, plural, =0 {no sent records} one {# sent record} other {# sent records}} are deleted here. This cannot be undone.</string>
+    <string name="collect_leave_yes" formatted="false">Remove from this device</string>
+    <string name="collect_left" formatted="false">{name} has been removed from this device</string>
+    <string name="collect_about_what" formatted="false">Surveys that work without a connection</string>
+    <string name="collect_version" formatted="false">Version</string>
+    <string name="collect_organisation" formatted="false">Organisation</string>
+    <string name="collect_fingerprint" formatted="false">Fingerprint of the server</string>
+    <string name="collect_device_id" formatted="false">ID of this device</string>
+    <string name="collect_update_look" formatted="false">Look for a new version</string>
+    <string name="collect_update_newest" formatted="false">This is the newest version.</string>
+    <string name="collect_update_coming" formatted="false">A new version is being fetched. You can go on working.</string>
+    <string name="collect_update_failed" formatted="false">The server cannot be reached now. The app looks again by itself.</string>
+    <string name="collect_licences" formatted="false">Licences</string>
+    <string name="collect_licences_text" formatted="false">This app uses the work of others. Their licences ask us to show these notices.</string>
+    <string name="collect_licences_show" formatted="false">Show the licences</string>
+    <string name="collect_licences_failed" formatted="false">The licences could not be opened.</string>
+    <string name="collect_notices_more" formatted="false">{n, plural, one {Show # more notice} other {Show # more notices}}</string>
+    <string name="collect_refused_unknown_device" formatted="false">The server no longer knows this device</string>
+    <string name="collect_refused_unknown_device_text" formatted="false">Your records stay here. Ask for a new code, then they can be sent.</string>
+    <string name="collect_refused_device_revoked" formatted="false">This device has been disconnected</string>
+    <string name="collect_refused_device_revoked_text" formatted="false">Finished records are still sent, and the office looks at them. To go on working, ask for a new code.</string>
+    <string name="collect_refused_account_disabled" formatted="false">Your account has been switched off</string>
+    <string name="collect_refused_account_disabled_text" formatted="false">Finished records are still sent, and the office looks at them. Talk to your supervisor.</string>
+    <string name="collect_clock_wrong" formatted="false">The date or time of this device is wrong</string>
+    <string name="collect_clock_wrong_text" formatted="false">Set it to automatic in the settings of the device. Otherwise your records carry the wrong time.</string>
+    <string name="collect_update_needed" formatted="false">Your organisation asks for a newer version</string>
+    <string name="collect_update_needed_text" formatted="false">Install the new version of the app. Until then you cannot begin new records. What you have begun can still be finished and sent.</string>
+    <string name="collect_update_ready" formatted="false">A new version of the app is ready</string>
+    <string name="collect_update_ready_text" formatted="false">It takes a few seconds. Your records stay as they are.</string>
+    <string name="collect_update_now" formatted="false">Update now</string>
+    <string name="collect_update_other_tab" formatted="false">A form is open in another tab. Close it, then try again.</string>
+    <string name="collect_updated" formatted="false">The app is up to date</string>
+    <string name="collect_updated_text" formatted="false">A new version was put in place when the app opened.</string>
+    <string name="collect_offline_long" formatted="false">Connect to the internet soon</string>
+    <string name="collect_offline_long_text" formatted="false">If this device does not reach the server by {date}, it stays closed until it does.</string>
+    <string name="collect_little_room" formatted="false">Little room left</string>
+    <string name="collect_little_room_text" formatted="false">{size} are free for the app. Delete photos or apps you do not need, or send your records, before you take more photos.</string>
+    <string name="collect_private_window" formatted="false">This is a private window</string>
+    <string name="collect_private_window_text" formatted="false">When you close it, the browser deletes every record in it. Open the app in an ordinary window before you begin.</string>
+    <string name="collect_seven_days" formatted="false">Safari may delete your records</string>
+    <string name="collect_seven_days_text" formatted="false">It deletes what is stored here if you do not open the app for seven days. On the Home Screen this does not happen.</string>
+    <string name="collect_may_be_cleared" formatted="false">Put the app on the Home Screen</string>
+    <string name="collect_may_be_cleared_text" formatted="false">Otherwise the browser may delete records when the phone runs out of room.</string>
+    <string name="collect_leftover" formatted="false">Records from before are still being sent</string>
+    <string name="collect_leftover_text" formatted="false">They were finished on this device by somebody who no longer uses it. Leave the app installed.</string>
+    <string name="collect_start_failed" formatted="false">The app cannot start</string>
+    <string name="collect_not_secure" formatted="false">The connection to the server is not secure</string>
+    <string name="collect_not_secure_text" formatted="false">The app works only when its address begins with https. Ask your administrator for the right address.</string>
+    <string name="collect_old_browser" formatted="false">This browser is too old</string>
+    <string name="collect_old_browser_text" formatted="false">Update it, or open this page in a current Chrome, Firefox, Edge or Safari.</string>
+    <string name="collect_storage_blocked" formatted="false">The browser does not let the app store anything</string>
+    <string name="collect_storage_blocked_text" formatted="false">This happens in private windows, when cookies are blocked, and when the device is full. Open the app in an ordinary window, allow cookies for this page, or make room. Then try again.</string>
+    <string name="collect_page_missing" formatted="false">This part of the app is not on the device yet. Connect to the internet and try again.</string>
+    <string name="collect_moved" formatted="false">Your server has a new address</string>
+    <string name="collect_moved_text" formatted="false">From now on it is {address}. What is on this device cannot be taken along: finish your drafts and send everything here first. Then ask for a new code and join there.</string>
+    <string name="collect_moved_ready_text" formatted="false">From now on it is {address}. Everything here has been sent. Ask for a new code and join there.</string>
+    <string name="collect_earlier" formatted="false">Records from before</string>
+    <string name="collect_earlier_note" formatted="false">What you left here before you joined again</string>
+    <string name="collect_earlier_text" formatted="false">This device still has what you made before you joined again.</string>
+    <string name="collect_earlier_look" formatted="false">See what is there</string>
+    <string name="collect_earlier_intro" formatted="false">This device still has what somebody made here before joining again. If it is yours, you can go on with it.</string>
+    <string name="collect_earlier_name" formatted="false">Name</string>
+    <string name="collect_earlier_when" formatted="false">from {from} to {to}</string>
+    <string name="collect_earlier_who" formatted="false">Is this you?</string>
+    <string name="collect_earlier_who_text" formatted="false">The server did not know this device any more and could not tell. If you say yes, the finished records are sent under your name.</string>
+    <string name="collect_earlier_me" formatted="false">Yes, this is me</string>
+    <string name="collect_earlier_not_me" formatted="false">No, somebody else</string>
+    <string name="collect_earlier_pin" formatted="false">The PIN you had then</string>
+    <string name="collect_earlier_pin_hint" formatted="false">It opens the drafts and records from before. Your new PIN stays as it is.</string>
+    <string name="collect_earlier_bring" formatted="false">Bring them here</string>
+    <string name="collect_earlier_moving" formatted="false">Bringing them here</string>
+    <string name="collect_earlier_done" formatted="false">What you had before is here now</string>
+    <string name="collect_earlier_without_pin" formatted="false">Without that PIN only the finished records can be sent. The drafts stay on this device, in case you remember the PIN.</string>
+    <string name="collect_earlier_nothing" formatted="false">Without that PIN nothing here can be opened. It stays on this device, in case you remember the PIN; you find it under More.</string>
+    <string name="collect_earlier_bring_finished" formatted="false">Send the finished records</string>
+    <string name="collect_earlier_leave" formatted="false">Leave it there</string>
+    <string name="collect_earlier_remember" formatted="false">I remember the PIN</string>
+    <string name="collect_earlier_later" formatted="false">Decide later</string>
+    <string name="collect_earlier_none" formatted="false">Nothing is left from before</string>
+    <string name="collect_earlier_none_text" formatted="false">Everything you made on this device is in the app.</string>
+    <string name="collect_send_as" formatted="false">The form is in another project now</string>
+    <string name="collect_send_as_text" formatted="false">The server no longer knows the form of this record, but it has the same form in these projects. Ask your supervisor which one is right, then choose it.</string>
+    <string name="collect_send_as_ask" formatted="false">Send it as “{form}” in {project}?</string>
+    <string name="collect_send_as_ask_text" formatted="false">Everybody who may see the records of that project can then see this one. You cannot take it back.</string>
+    <string name="collect_send_as_yes" formatted="false">Send it there</string>
+    <string name="collect_gone" formatted="false">The server does not have this record any more</string>
+    <string name="collect_gone_text" formatted="false">It was deleted at the office, or lost when the server was set up again. Ask your supervisor what to do. Your copy is still here.</string>
+    <string name="collect_newer_elsewhere" formatted="false">You corrected this record on another device</string>
+    <string name="collect_newer_elsewhere_text" formatted="false">The office has the newer answers. Those here are the ones from this device.</string>
+    <string name="collect_lists_waiting" formatted="false">What this record changes in a list is still being looked at in the office</string>
+    <string name="collect_unseen" formatted="false">{n, plural, one {# finished record from before is being sent too. It can no longer be opened on this device.} other {# finished records from before are being sent too. They can no longer be opened on this device.}}</string>
+    <string name="collect_emptied" formatted="false">The office has removed a person from this device</string>
+    <string name="collect_emptied_text" formatted="false">Whoever worked here last can no longer open their records here. What was finished is still sent. To go on working, ask your supervisor for a new code.</string>
+</resources>

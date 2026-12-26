@@ -1,0 +1,212 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+package io.github.obhijatra.app.engine.javarosa
+
+import org.javarosa.core.model.instance.TreeReference
+import org.javarosa.xpath.XPathConditional
+import org.javarosa.xpath.expr.XPathExpression
+import org.kxml2.kdom.Element
+
+/** Where the choices of a question come from. */
+internal sealed interface ChoiceSource {
+    /** They are written in the form, one by one. */
+    class Written(val items: List<Item>) : ChoiceSource {
+        class Item(val value: String, val label: Phrase?)
+    }
+
+    /** They are rows of a list or entries of a repeat. */
+    class Listed(
+        val nodes: XPathExpression,
+        /** The list is part of the record itself: a repeat that people fill in. */
+        val isFromRecord: Boolean,
+        val value: String,
+        val label: String?,
+        /** The label is not the words themselves, but their ID in the form's translations. */
+        val isTextId: Boolean,
+        val order: Order?,
+        ref: String
+    ) : ChoiceSource {
+        /** Fields of the record that the filter of the list looks at. */
+        val watched: List<TreeReference> =
+            XPathConditional(nodes).getTriggers(Places.refOf(ref)).filter { it.instanceName == null }
+    }
+
+    /** A random order; the same each time when there is a [seed]. */
+    class Order(val seed: GuardedRule?)
+}
+
+/** Reads the choices of a question: written ones, a list, and the two ways that keep a list in a file of its own. */
+internal class ChoiceReader(
+    private val rules: RuleReader,
+    private val phrases: PhraseReader,
+    private val lists: ListSources,
+    private val translations: Translations,
+    private val language: String
+) {
+    fun read(control: Element, ref: String, search: String?): ChoiceSource? {
+        control.attribute("query")?.let { return external(it, ref) }
+        search?.let { return searched(control, ref, it) }
+        val itemset = control.first("itemset")
+        if (itemset != null) return listed(itemset, ref)
+        val items = control.elementsNamed("item").map { item ->
+            ChoiceSource.Written.Item(item.first("value")?.words?.trim().orEmpty(), phrases.inside(item, "label", ref))
+        }
+        return if (items.isEmpty()) null else ChoiceSource.Written(items)
+    }
+
+    private fun listed(itemset: Element, ref: String): ChoiceSource {
+        val source = itemset.setting("nodeset") ?: throw unsupportedChoices(ref, "a list that is not named")
+        val label = itemset.first("label")?.setting("ref")
+        val textId = label?.let { TEXT_ID.find(it)?.groupValues?.get(1)?.trim() }
+        val value = itemset.first("value")?.setting("ref") ?: "name"
+        return listed(source, columnOf(value), (textId ?: label)?.let(::columnOf), textId != null, ref)
+    }
+
+    private fun listed(source: String, value: String, label: String?, isTextId: Boolean, ref: String): ChoiceSource {
+        var nodes = XPath.readOrNull(source)
+        var order: ChoiceSource.Order? = null
+        if (nodes is Expression.Call && nodes.name == "randomize") {
+            val seed = nodes.args.getOrNull(1)?.let(XPath::write)
+            order = ChoiceSource.Order(seed?.let { rules.read(it, ref, RuleKind.SHOWN) })
+            nodes = nodes.args.firstOrNull()
+        }
+        if (nodes != null && nodes !is Expression.Path) throw unsupportedChoices(ref, source)
+        val list = ((nodes as? Expression.Path)?.head as? Expression.Call)?.takeIf { it.name == "instance" }
+        XPath.literal(list?.args?.firstOrNull())?.let { lists.mustHaveColumn(it, value) }
+        val expression = rules.readPlain(nodes?.let(XPath::write) ?: source, ref)
+        return ChoiceSource.Listed(expression, list == null, value, label, isTextId, order, ref)
+    }
+
+    /**
+     * `select_one_external` is written as a text question with a query over the form's `itemsets.csv`, where every
+     * list is told apart by the column `list_name`.
+     */
+    private fun external(query: String, ref: String): ChoiceSource {
+        val (_, list, conditions) = QUERY.find(query)?.groupValues?.drop(1) ?: throw unsupportedChoices(ref, query)
+        if (lists.has(list)) return listed(query.trim(), "name", "label", false, ref)
+        if (!lists.has(EXTERNAL)) lists.add(EXTERNAL, EXTERNAL_FILE) { withOneLabel(lists.table(EXTERNAL_FILE)) }
+        val source = "instance('$EXTERNAL')/root/item[list_name = ${XPath.quote(list)}]$conditions"
+        return listed(source, "name", "label", false, ref)
+    }
+
+    /**
+     * With translations that file has `label::English (en)` and so on instead of `label`: the form's own language
+     * is taken.
+     */
+    private fun withOneLabel(table: ListTable): ListTable {
+        val labels = table.columns.filter { it.startsWith(LABEL_IN) }
+        if (table.has("label") || labels.isEmpty()) return table
+        return table.renamed(labels.firstOrNull { it.removePrefix(LABEL_IN).trim() == language } ?: labels[0], "label")
+    }
+
+    /**
+     * Fills the choices from the file that a `search(…)` appearance names. In such a form the choice with a word as
+     * its value names the columns to use, and those with a whole number are choices of their own, such as "other"
+     * beside a list of villages.
+     */
+    private fun searched(control: Element, ref: String, search: String): ChoiceSource {
+        val call = SearchCall.read(search, ref) ?: throw unsupportedChoices(ref, search)
+        val rows = control.elementsNamed("item").map { Row(fixed(it, "value"), fixed(it, "label")) }
+        val at = rows.indexOfFirst { !it.isOwn }
+        if (at < 0 || rows.count { !it.isOwn } > 1 || !SearchCall.COLUMN.matches(rows[at].value)) {
+            throw unsupportedChoices(ref, search)
+        }
+        val value = rows[at].value
+        val named = rows[at].label.split(SPACES)[0]
+        val label = if (SearchCall.COLUMN.matches(named)) named else value
+        val own = rows.filter(Row::isOwn)
+        val list = if (own.isEmpty()) call.list else "${call.list}+${ref.replace('/', '.')}"
+        if (!lists.has(list)) {
+            lists.add(list, call.file) {
+                fun cells(from: List<Row>) = from.map { mapOf(value to it.value, label to it.label) }
+                lists.table(call.file).between(cells(rows.take(at)), cells(rows.drop(at + 1)))
+            }
+        }
+        val always = own.joinToString(" or ") { "$value = ${XPath.quote(it.value)}" }
+        val filter = when {
+            call.conditions.isEmpty() -> ""
+            always.isEmpty() -> "[${call.conditions}]"
+            else -> "[($always) or (${call.conditions})]"
+        }
+        return listed("instance(${XPath.quote(list)})/root/item$filter", value, label, false, ref)
+    }
+
+    private class Row(val value: String, val label: String) {
+        val isOwn = WHOLE_NUMBER.matches(value)
+    }
+
+    /** The words in the language that the form opens in. */
+    private fun fixed(item: Element, name: String): String = when (val phrase = phrases.inside(item, name, "")) {
+        null -> ""
+        is Phrase.Listed -> translations.fixedWords(phrase.id)
+        is Phrase.Written -> phrase.wording.fixed.orEmpty().trim()
+    }
+
+    private companion object {
+        const val EXTERNAL = "itemsets"
+        const val EXTERNAL_FILE = "itemsets.csv"
+        const val LABEL_IN = "label::"
+        val QUERY = Regex("""^\s*instance\(\s*(['"])(.*?)\1\s*\)/root/item([\s\S]*)$""")
+        val TEXT_ID = Regex("""^\s*jr:itext\((\s*[^)'"\s][^)'"]*)\)\s*$""")
+        val WHOLE_NUMBER = Regex("""-?\d+""")
+        val SPACES = Regex("""[\s,]+""")
+
+        fun columnOf(ref: String): String = XPath.withoutPrefixes(ref.trim()).removePrefix("./")
+    }
+}
+
+/** `search('fruits', 'contains', 'name', /data/typed, 'kind', /data/kind)` */
+internal class SearchCall private constructor(
+    val list: String,
+    /** Which rows, or empty for all of them. */
+    val conditions: String
+) {
+    val file: String get() = csvName(list)
+
+    companion object {
+        val COLUMN = Regex("""[\p{L}_][\p{L}\p{N}\p{M}_.\-]*""")
+        private const val CAPITALS = "'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'"
+
+        /** Null when it is written in a way that is not supported. */
+        fun read(text: String, ref: String): SearchCall? {
+            val call = XPath.readOrNull(text) as? Expression.Call ?: return null
+            val list = XPath.literal(call.args.firstOrNull())?.replace(Regex("(?i)\\.csv$"), "")?.ifEmpty { null }
+            if (call.name != "search" || list == null) return null
+            return conditions(call.args.map { XPath.map(it) { part -> inFull(part, ref) } })?.let {
+                SearchCall(list, it)
+            }
+        }
+
+        /** The paths are moved into the filter of another list, so they cannot stay relative. */
+        private fun inFull(e: Expression, ref: String): Expression =
+            XPath.plainPath(e)?.let { XPath.read(XPath.resolve(ref, it)) } ?: e
+
+        private fun conditions(args: List<Expression>): String? {
+            if (args.size == 1) return ""
+            if (args.size != SHORT && args.size != LONG) return null
+            val kind = XPath.literal(args[1])?.lowercase() ?: return null
+            val columns = XPath.literal(args[2]).orEmpty().split(Regex("""[\s,]+""")).filter(COLUMN::matches)
+            val value = XPath.write(args[3])
+            val rule =
+                columns.map { condition(kind, it, value) ?: return null }.joinToString(" or ").ifEmpty { return null }
+            if (args.size == SHORT) return rule
+            val column = XPath.literal(args[4])?.takeIf(COLUMN::matches) ?: return null
+            return "($rule) and $column = ${XPath.write(args[5])}"
+        }
+
+        /** Capital letters are no different in ODK Collect's search, except for `matches`. */
+        private fun condition(kind: String, column: String, value: String): String? {
+            fun small(text: String) = "translate($text, $CAPITALS)"
+            return when (kind) {
+                "matches" -> "$column = $value"
+                "contains" -> "contains(${small(column)}, ${small(value)})"
+                "startswith" -> "starts-with(${small(column)}, ${small(value)})"
+                "endswith" -> "ends-with(${small(column)}, ${small(value)})"
+                else -> null
+            }
+        }
+
+        private const val SHORT = 4
+        private const val LONG = 6
+    }
+}

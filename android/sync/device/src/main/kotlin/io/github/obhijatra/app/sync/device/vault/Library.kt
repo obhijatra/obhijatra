@@ -1,0 +1,291 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+package io.github.obhijatra.app.sync.device.vault
+
+import io.github.obhijatra.app.core.crypto.asText
+import io.github.obhijatra.app.core.crypto.fingerprintOf
+import io.github.obhijatra.app.core.crypto.text
+import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.DeviceError.Code.FORM_NOT_READY
+import io.github.obhijatra.app.sync.device.DeviceError.Code.KEYS_NOT_ACCEPTED
+import io.github.obhijatra.app.sync.device.DeviceError.Code.NOT_COMPARED
+import io.github.obhijatra.app.sync.device.DeviceError.Code.UPDATE_NEEDED
+import io.github.obhijatra.app.sync.device.sync.FormItem
+import io.github.obhijatra.app.sync.device.sync.ItemKind
+import io.github.obhijatra.app.sync.device.sync.Policy
+import io.github.obhijatra.app.sync.device.sync.readForm
+import java.io.InputStream
+import java.text.Collator
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonObject
+
+data class FormSummary(
+    /** The form as the server describes it now. */
+    val item: FormItem,
+    /**
+     * The newest version that is here in full, which is the one to fill in. Null while the first one is still
+     * being downloaded.
+     */
+    val ready: String?,
+    /** Bytes still to be downloaded for the current version. */
+    val missing: Long,
+    /** Who can open the records of this form that are finished now. */
+    val sealing: Sealing,
+    val question: KeyQuestion,
+    /** What the server asks for, to be given to [Library.acceptSealing]; null if there is nothing to accept. */
+    val sealingChange: Sealing?
+) {
+    /** The form's ID on the server. */
+    val id: String get() = item.id
+}
+
+/** Who can open the records of a form, in words that people can compare. */
+data class Sealing(
+    /** "sealed": the server can. "e2ee": only the holders of the keys can. */
+    val mode: String,
+    /** The fingerprint of every key, as the key holder's page shows it. Empty when the server can. */
+    val keys: List<String>
+)
+
+/** The mode and the keys to seal a record with. */
+internal data class SealFor(val mode: String, val recipients: List<String>)
+
+/** A file that some version of a form needs. */
+internal data class NeededFile(val sha256: String, val size: Long, val type: String, val name: String)
+
+/** What the server has sent: forms with their files, projects, messages; and settings made on this phone. */
+class Library internal constructor(
+    private val c: VaultContext,
+    private val files: Files,
+    private val rows: Rows,
+    internal val trust: Trust,
+    private val siteKeys: suspend () -> List<String>
+) {
+    // ---- Any object ----
+
+    suspend fun <T> all(kind: ItemKind<T>): List<T> = c.off {
+        c.db.read { Tables.objects.all(it, kind.name) }.map { open(kind, it) }
+    }
+
+    suspend fun <T> one(kind: ItemKind<T>, id: String): T? = c.off {
+        c.db.read { Tables.objects.get(it, kind.name, id) }?.let { open(kind, it) }
+    }
+
+    /** What the administrator asks of this app. */
+    suspend fun policy(): Policy = all(ItemKind.SITE).firstOrNull()?.policy ?: Policy()
+
+    internal suspend fun prepare(kind: String, id: String, generation: Long, data: JsonObject): ObjectRow = c.off {
+        ObjectRow(kind, id, generation, box = c.lockJson(OBJECTS, "$kind|$id", JsonObject.serializer(), data))
+    }
+
+    private fun <T> open(kind: ItemKind<T>, row: ObjectRow): T =
+        kind.read(row.id, c.openJson(OBJECTS, "${row.kind}|${row.id}", JsonObject.serializer(), row.box))
+
+    // ---- Messages ----
+
+    /** IDs of messages the person has not opened yet. */
+    suspend fun unread(): Set<String> = c.db.read { tx ->
+        Tables.objects.all(tx, MESSAGE).filter { !it.read }.map { it.id }.toSet()
+    }
+
+    suspend fun markRead(message: String) {
+        c.db.write { tx ->
+            Tables.objects.get(tx, MESSAGE, message)?.let { Tables.objects.put(tx, it.copy(read = true)) }
+        }
+        c.changed(Topic.MESSAGES)
+    }
+
+    // ---- Settings made on this phone ----
+
+    /** A setting that a screen has stored, encrypted like the answers. */
+    suspend fun setting(name: String): String? = c.off {
+        c.db.read { Tables.settings.get(it, name) }?.let { c.openJson(SETTINGS, name, String.serializer(), it.box) }
+    }
+
+    suspend fun setSetting(name: String, value: String) {
+        val row = c.off { SettingRow(name, c.lockJson(SETTINGS, name, String.serializer(), value)) }
+        c.db.write { Tables.settings.put(it, row) }
+        c.changed(Topic.SETTINGS)
+    }
+
+    // ---- Who can open records ----
+
+    /**
+     * The form that decides how a record is sealed now: the one it was filled with, the one that took its place
+     * if the server has deleted it, or else the version it was filled with.
+     */
+    internal suspend fun formNow(form: String, version: String): FormItem? {
+        one(ItemKind.FORM, form)?.let { return it }
+        val filled = version(version) ?: return null
+        // The form of this name in this project, whatever ID the server gives it now.
+        return all(ItemKind.FORM).find { it.project == filled.project && it.xmlFormId == filled.xmlFormId } ?: filled
+    }
+
+    /**
+     * How to seal a record of this form now. Throws KEYS_NOT_ACCEPTED as long as the person has not been asked,
+     * and FORM_NOT_READY when the server names no key.
+     */
+    internal suspend fun sealing(form: FormItem): SealFor {
+        val (accepted, question) = decide(trust.accepted(form), form.encryption)
+        if (accepted != null) return SealFor(E2EE, accepted)
+        if (question == KeyQuestion.FIRST) throw DeviceError(KEYS_NOT_ACCEPTED)
+        if (question != KeyQuestion.NOTHING) throw DeviceError(FORM_NOT_READY)
+        // A later version of the server may know more ways than this app does.
+        if (form.encryption.mode != SEALED) throw DeviceError(UPDATE_NEEDED)
+        return SealFor(SEALED, siteKeys())
+    }
+
+    /**
+     * The person has compared the keys with their holder. Give back the change that was shown: if the server has
+     * named yet other keys meanwhile, this throws NOT_COMPARED.
+     */
+    suspend fun acceptSealing(form: String, shown: Sealing) {
+        val item = one(ItemKind.FORM, form) ?: throw DeviceError(NOT_COMPARED)
+        if (summary(item, emptySet()).sealingChange != shown) throw DeviceError(NOT_COMPARED)
+        trust.accept(item, if (shown.mode == E2EE) recipientsOf(item.encryption) else null)
+        c.changed(Topic.FORMS)
+    }
+
+    // ---- Forms ----
+
+    /** The forms this person may fill in now. */
+    suspend fun forms(): List<FormSummary> = c.off {
+        val have = completeFiles()
+        all(ItemKind.FORM).map { summary(it, have) }.sortedWith(compareBy(Collator.getInstance()) { it.item.name })
+    }
+
+    suspend fun form(id: String): FormSummary? = c.off {
+        one(ItemKind.FORM, id)?.let { summary(it, completeFiles()) }
+    }
+
+    /** What a record needs to be opened again: the version it was filled with, under the ID its form had. */
+    suspend fun version(id: String): FormItem? = c.off { c.db.read { Tables.versions.get(it, id) }?.let(::openVersion) }
+
+    /** The XForm of a version. Throws FORM_NOT_READY until it has been downloaded. */
+    suspend fun xform(version: String): String = c.off {
+        val item = version(version) ?: throw DeviceError(FORM_NOT_READY)
+        text(stored(item.xform.sha256).use { it.readBytes() })
+    }
+
+    /**
+     * An attachment of a form by its name (whatever its case): a stored file, or a list written as CSV from the
+     * rows on this phone. Null if the form has no such attachment. Reading the stream blocks.
+     */
+    suspend fun attachment(version: String, name: String): InputStream? = c.off {
+        val found = version(version)?.attachments?.find { it.name.lowercase() == name.lowercase() }
+        when {
+            found == null -> null
+
+            // Without the list, as after the person lost the form, a draft can still be finished.
+            found.list != null ->
+                rows.csv(found.list, one(ItemKind.LIST, found.list)?.properties.orEmpty())
+
+            else -> stored(found.file?.sha256.orEmpty())
+        }
+    }
+
+    private suspend fun stored(sha256: String): InputStream {
+        val row = files.row(files.idFor(sha256))
+        if (row?.complete != true) throw DeviceError(FORM_NOT_READY)
+        return files.content(row).stream()
+    }
+
+    internal suspend fun prepareVersion(form: String, data: JsonObject, order: Long): VersionRow = c.off {
+        val id = data["version_id"].asText().orEmpty()
+        VersionRow(id, form, order, c.lockJson(VERSIONS, id, JsonObject.serializer(), data))
+    }
+
+    /** Files that forms need and that are not here yet, small ones first. */
+    internal suspend fun missingFiles(): List<NeededFile> = c.off {
+        val have = completeFiles()
+        all(ItemKind.FORM).flatMap(::neededFiles).distinctBy { it.sha256 }
+            .filter { files.idFor(it.sha256) !in have }.sortedBy { it.size }
+    }
+
+    /**
+     * Deletes versions that nobody needs any more, and then files that no version needs. Needed are the newest
+     * version of each form, the one before it until the newest is here in full, and every version that a record on
+     * this phone was filled with.
+     */
+    internal suspend fun tidy() = alone {
+        c.off {
+            val keep = forms().flatMap { listOf(it.item.versionId, it.ready) }.toSet()
+            val kept = c.db.write { tx ->
+                val (needed, old) = Tables.versions.all(tx).partition {
+                    it.id in keep || Tables.records.countBy(tx, "version", it.id) > 0
+                }
+                old.forEach { Tables.versions.delete(tx, it.id) }
+                needed
+            }
+            val needed = kept.flatMap { neededFiles(openVersion(it)) }.map { files.idFor(it.sha256) }.toSet()
+            files.remove(c.db.read { Tables.files.by(it, "owner", LIBRARY) }.map { it.id }.filter { it !in needed })
+        }
+    }
+
+    /** While this runs, no form version comes or goes because of a record. */
+    internal suspend fun <T> alone(work: suspend () -> T): T = c.alone("library", work)
+
+    /**
+     * Takes over the version of a form that a record from another store was filled with, unless it is here.
+     * [order] places it among the versions here: an old one must not count as the newest.
+     */
+    internal suspend fun takeVersion(from: Library, id: String, order: (theirs: Long) -> Long) = c.off {
+        val row = from.c.db.read { Tables.versions.get(it, id) } ?: return@off
+        val data = from.c.openJson(VERSIONS, row.id, JsonObject.serializer(), row.box)
+        val fresh = prepareVersion(row.form, data, order(row.order))
+        c.db.write { tx -> if (!Tables.versions.has(tx, id)) Tables.versions.put(tx, fresh) }
+        for (needed in neededFiles(readForm(row.form, data))) {
+            val theirs = from.files.get(from.files.idFor(needed.sha256))
+            val here = files.idFor(needed.sha256)
+            if (theirs?.complete == true && files.row(here)?.complete != true) {
+                files.take(from.files, theirs, here, LIBRARY)
+            }
+        }
+    }
+
+    private suspend fun summary(item: FormItem, have: Set<String>): FormSummary = c.off {
+        val versions = c.db.read { Tables.versions.by(it, "form", item.id) }.sortedByDescending { it.order }
+        val (accepted, question) = decide(trust.accepted(item), item.encryption)
+        val asked = describe(item.encryption.mode, recipientsOf(item.encryption))
+        FormSummary(
+            item = item,
+            ready = versions.firstOrNull { isReady(openVersion(it), have) }?.id,
+            missing = neededFiles(item).filter { files.idFor(it.sha256) !in have }.sumOf { it.size },
+            sealing = accepted?.let { describe(E2EE, it) } ?: asked,
+            question = question,
+            sealingChange = asked.takeIf {
+                question in setOf(KeyQuestion.FIRST, KeyQuestion.KEYS, KeyQuestion.OPENED)
+            }
+        )
+    }
+
+    private suspend fun isReady(item: FormItem, have: Set<String>): Boolean {
+        if (neededFiles(item).any { files.idFor(it.sha256) !in have }) return false
+        val lists = item.attachments.mapNotNull { it.list }
+        // On a new phone rows arrive over many pages. Until the first complete state is here a list may lack rows,
+        // and a person would think that they do not exist.
+        return lists.isEmpty() || c.db.read { tx ->
+            Meta.pull.get(tx)?.whole == true && lists.all { Tables.objects.has(tx, LIST, it) }
+        }
+    }
+
+    private suspend fun completeFiles(): Set<String> =
+        c.db.read { Tables.files.by(it, "owner", LIBRARY) }.filter { it.complete }.map { it.id }.toSet()
+
+    private fun openVersion(row: VersionRow): FormItem =
+        readForm(row.form, c.openJson(VERSIONS, row.id, JsonObject.serializer(), row.box))
+
+    private companion object {
+        const val OBJECTS = "objects"
+        const val SETTINGS = "settings"
+        const val VERSIONS = "versions"
+        val MESSAGE = ItemKind.MESSAGE.name
+        val LIST = ItemKind.LIST.name
+    }
+}
+
+private fun describe(mode: String, keys: List<String>) = Sealing(mode, keys.map(::fingerprintOf))
+
+private fun neededFiles(item: FormItem): List<NeededFile> =
+    listOf(NeededFile(item.xform.sha256, item.xform.size, "application/xml", "form.xml")) +
+        item.attachments.mapNotNull { a -> a.file?.let { NeededFile(it.sha256, it.size, a.type, a.name) } }

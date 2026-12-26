@@ -1,0 +1,277 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package io.github.obhijatra.app.feature.formentry
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import io.github.obhijatra.app.core.designsystem.ButtonKind
+import io.github.obhijatra.app.core.designsystem.Ds
+import io.github.obhijatra.app.core.designsystem.DsActionArea
+import io.github.obhijatra.app.core.designsystem.DsButton
+import io.github.obhijatra.app.core.designsystem.DsDialog
+import io.github.obhijatra.app.core.designsystem.DsIconButton
+import io.github.obhijatra.app.core.designsystem.DsIcons
+import io.github.obhijatra.app.core.designsystem.DsProgressLine
+import io.github.obhijatra.app.core.designsystem.DsScreen
+import io.github.obhijatra.app.core.designsystem.DsTopBar
+import io.github.obhijatra.app.core.designsystem.Leave
+import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
+import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.core.strings.words
+import io.github.obhijatra.app.engine.api.FinishedRecord
+import kotlinx.coroutines.delay
+
+/**
+ * A form that is being filled in, over the whole screen. Put nothing else beside it.
+ *
+ * @param state made with [FillState.open]; it must outlive the screen, and knows the [FillHost].
+ * @param finished what stands on the last page once the form has been finished, instead of our own words.
+ * @param help whom to call when stuck, above our own advice.
+ * @param looks the settings for the size of the text and the colours. Without them the menu does not offer any.
+ */
+@Composable
+fun FormFiller(
+    state: FillState,
+    modifier: Modifier = Modifier,
+    finished: (@Composable (FinishedRecord) -> Unit)? = null,
+    help: (@Composable () -> Unit)? = null,
+    looks: (@Composable () -> Unit)? = null
+) {
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { state.keepSoon() }
+    DisposableEffect(state) {
+        state.host.answersOnScreen(true)
+        onDispose { state.host.answersOnScreen(false) }
+    }
+    val spoken = languageTagOf(state.definition.languages, state.view.screen.language)
+    CompositionLocalProvider(LocalFormLanguage provides spoken?.let { LocaleList(it) }) {
+        // What is open on the form stays open under what covers it.
+        val form = rememberSaveableStateHolder()
+        Box(modifier) {
+            val cover = state.cover
+            if (cover == null) {
+                form.SaveableStateProvider("form") { Form(state, finished, help, looks) }
+            } else {
+                CoverOver(state, cover)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Form(
+    state: FillState,
+    finished: (@Composable (FinishedRecord) -> Unit)?,
+    help: (@Composable () -> Unit)?,
+    looks: (@Composable () -> Unit)?
+) {
+    val view = state.view
+    var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
+    val snackbars = remember { SnackbarHostState() }
+    val leave = { if (state.hasAnswers) panel = Panel.LEAVE else state.leave() }
+    BackHandler {
+        when {
+            view.stand == Stand.FINISHED -> state.leave()
+            view.stand == Stand.REQUEST -> leave()
+            state.isAnswering -> state.toRequest()
+            view.screen.isFirst && state.request == null -> leave()
+            else -> state.previous()
+        }
+    }
+    DsScreen(
+        {
+            val isOver = view.stand == Stand.FINISHED
+            DsTopBar(
+                state.definition.title,
+                subtitle = state.recordName,
+                leave = if (isOver) null else Leave.CLOSE,
+                leaveLabel = words(if (state.hasAnswers) R.string.fill_save_and_close else R.string.fill_close_form),
+                onLeave = state::leave,
+                actions = {
+                    if (!isOver) {
+                        DsIconButton(DsIcons.MoreVert, words(R.string.common_more_options), { panel = Panel.MENU })
+                    }
+                }
+            )
+        },
+        scroll = view.list,
+        actions = { FormActions(state) },
+        snackbars = snackbars
+    ) {
+        Column {
+            if (view.stand == Stand.PAGE) {
+                val far = words(R.string.fill_progress)
+                DsProgressLine(view.screen.progress, Modifier.fillMaxWidth().semantics { contentDescription = far })
+            }
+            Stands(state, finished)
+        }
+    }
+    Panels(state, panel, help, looks) { panel = it }
+    AddingDialog(state)
+    RemovingDialog(state)
+    UndoBar(state, snackbars)
+    PlaceWithoutAsking(state)
+}
+
+/** The page slides a little in the direction in which the person goes. */
+@Composable
+private fun Stands(state: FillState, finished: (@Composable (FinishedRecord) -> Unit)?) {
+    val shift = if (Ds.still) 0 else with(LocalDensity.current) { DsTokens.motionQuestionShift.roundToPx() }
+    val fade = Ds.fade<Float>()
+    val movement = Ds.movement<IntOffset>(DsTokens.motionEffectsDefault)
+    AnimatedContent(
+        state.view,
+        Modifier.fillMaxSize(),
+        transitionSpec = {
+            val way = if (state.arrival.isForward) shift else -shift
+            (fadeIn(fade) + slideInHorizontally(movement) { way }) togetherWith
+                (fadeOut(fade) + slideOutHorizontally(movement) { -way })
+        },
+        contentKey = { it.key },
+        label = "page"
+    ) { view ->
+        when (view.stand) {
+            Stand.PAGE -> PageView(state, view)
+            Stand.END -> EndPage(state, view)
+            Stand.REQUEST -> RequestPage(state, view)
+            Stand.FINISHED -> FinishedPage(state, view, finished)
+        }
+    }
+}
+
+/** Where a thumb reaches: back and on, and at the end what can be done with the form. */
+@Composable
+private fun FormActions(state: FillState) = DsActionArea {
+    val view = state.view
+    val endings = Endings.of(state)
+    when {
+        view.stand == Stand.FINISHED ->
+            DsButton(words(R.string.common_close), state::leave, kind = ButtonKind.FILLED)
+
+        state.isAnswering -> {
+            if (view.stand != Stand.REQUEST) {
+                DsButton(words(R.string.fill_request_back), state::toRequest, icon = DsIcons.ArrowBack)
+            }
+            FinishButton(state, endings)
+        }
+
+        view.stand == Stand.END -> {
+            if (state.correction == null) {
+                DsButton(words(R.string.fill_save_draft), state::leave, kind = ButtonKind.TONAL)
+            } else {
+                PreviousButton(state)
+            }
+            FinishButton(state, endings)
+        }
+
+        else -> {
+            if (!view.screen.isFirst || state.request != null) PreviousButton(state)
+            DsButton(
+                words(R.string.common_next),
+                state::next,
+                kind = ButtonKind.FILLED,
+                trailing = DsIcons.ArrowForward,
+                busy = isSlow(state)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviousButton(state: FillState) =
+    DsButton(words(R.string.common_previous), state::previous, icon = DsIcons.ArrowBack)
+
+@Composable
+private fun FinishButton(state: FillState, endings: Endings) =
+    DsButton(words(endings.finish), state::finish, kind = ButtonKind.FILLED, busy = state.isFinishing)
+
+/** Most moves are done before anyone could see a sign of work, which would only flicker. */
+@Composable
+private fun isSlow(state: FillState): Boolean {
+    val isSlow by produceState(false, state.isMoving) {
+        value = false
+        if (state.isMoving) {
+            delay(SLOW)
+            value = true
+        }
+    }
+    return isSlow
+}
+
+private const val SLOW = 400L
+
+/** After the last question about one entry: is there another? */
+@Composable
+private fun AddingDialog(state: FillState) {
+    val repeat = state.adding ?: return
+    DsDialog(
+        words(R.string.fill_add_another, "label" to LocalContext.current.entryName(repeat.label)),
+        words(R.string.common_add),
+        { state.answerAdding(true) },
+        state::forgetAdding,
+        text = words(R.string.fill_added_so_far, "n" to repeat.entries),
+        dismiss = null
+    ) {
+        DsButton(words(R.string.fill_add_no), { state.answerAdding(false) }, wide = true)
+    }
+}
+
+@Composable
+private fun RemovingDialog(state: FillState) {
+    val asked = state.entries.asked ?: return
+    val title = LocalContext.current.entryTitle(asked.entry, asked.repeat)
+    DsDialog(
+        words(R.string.fill_entry_delete_ask, "title" to title),
+        words(R.string.fill_entry_remove),
+        { state.entries.answer(true) },
+        { state.entries.answer(false) },
+        text = words(R.string.fill_entry_delete_text, "n" to asked.answers),
+        dangerous = true
+    )
+}
+
+@Composable
+private fun UndoBar(state: FillState, snackbars: SnackbarHostState) {
+    val undo = state.entries.undo ?: return
+    val removed =
+        words(R.string.fill_entry_removed, "title" to LocalContext.current.entryTitle(undo.entry, undo.repeat))
+    val putBack = words(R.string.common_undo)
+    LaunchedEffect(undo) {
+        when (snackbars.showSnackbar(removed, putBack, duration = SnackbarDuration.Long)) {
+            SnackbarResult.ActionPerformed -> state.entries.putBack()
+            SnackbarResult.Dismissed -> state.entries.forgetUndo()
+        }
+    }
+}

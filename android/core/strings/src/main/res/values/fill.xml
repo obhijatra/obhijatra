@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by core/strings/tools/generate.py from strings/fill.en.json. Do not edit. -->
+<resources>
+    <string name="fill_save_and_close" formatted="false">Save and close</string>
+    <string name="fill_close_form" formatted="false">Close this form</string>
+    <string name="fill_section_of" formatted="false">Section {n} of {of}</string>
+    <string name="fill_question_n" formatted="false">Question {n}</string>
+    <string name="fill_entry_of" formatted="false">{label} {n} of {of}</string>
+    <string name="fill_questions_together" formatted="false">Questions on this screen</string>
+    <string name="fill_progress" formatted="false">How far you have come</string>
+    <string name="fill_no_label" formatted="false">Question without words</string>
+    <string name="fill_guidance" formatted="false">Show guidance</string>
+    <string name="fill_contents" formatted="false">Contents</string>
+    <string name="fill_contents_search" formatted="false">Search the questions</string>
+    <string name="fill_to_end" formatted="false">Go to the end of the form</string>
+    <string name="fill_here" formatted="false">You are here</string>
+    <string name="fill_state_answered" formatted="false">Answered</string>
+    <string name="fill_state_empty" formatted="false">Not answered</string>
+    <string name="fill_state_missing" formatted="false">Needs an answer</string>
+    <string name="fill_state_problem" formatted="false">Has a problem</string>
+    <string name="fill_form_language" formatted="false">Language of the form</string>
+    <string name="fill_one_language" formatted="false">Only one</string>
+    <string name="fill_looks" formatted="false">Text size and colours</string>
+    <string name="fill_on" formatted="false">On</string>
+    <string name="fill_off" formatted="false">Off</string>
+    <string name="fill_clear_answer" formatted="false">Clear answer</string>
+    <string name="fill_nothing_to_clear" formatted="false">No answer yet</string>
+    <string name="fill_discard" formatted="false">Discard this form</string>
+    <string name="fill_discard_ask" formatted="false">Discard this form?</string>
+    <string name="fill_discard_text" formatted="false">All answers in this form will be deleted from this device. This cannot be undone.</string>
+    <string name="fill_discard_yes" formatted="false">Discard</string>
+    <string name="fill_leave_ask" formatted="false">Leave without your answers?</string>
+    <string name="fill_leave_text" formatted="false">Your answers have not been sent and are not kept on this device.</string>
+    <string name="fill_leave_yes" formatted="false">Leave</string>
+    <string name="fill_help_title" formatted="false">Help with this form</string>
+    <string name="fill_help_move" formatted="false">Press Next when you have answered. Previous goes back without losing anything.</string>
+    <string name="fill_help_saved" formatted="false">The menu shows when your answers were last saved.</string>
+    <string name="fill_help_contents" formatted="false">Contents in the menu lists every question. Press one to go to it.</string>
+    <string name="fill_help_problem" formatted="false">If the form does not accept a right answer, write down the question and tell the person who gave you the form.</string>
+    <string name="fill_saved" formatted="false">All answers saved on this device · {time}</string>
+    <string name="fill_saved_none" formatted="false">Nothing to save yet</string>
+    <string name="fill_saved_not" formatted="false">Not saved</string>
+    <string name="fill_save_failed" formatted="false">Your answers could not be saved</string>
+    <string name="fill_save_failed_text" formatted="false">Do not close the app: your answers are still here. Make some room on this device, then try again.</string>
+    <string name="fill_answer_missing" formatted="false">Answer this question to continue.</string>
+    <string name="fill_answer_not_accepted" formatted="false">This answer is not accepted by the form. Check it, or ask your supervisor.</string>
+    <string name="fill_answer_refused" formatted="false">This answer does not fit the question. Check it.</string>
+    <string name="fill_you_entered" formatted="false">You entered {value}.</string>
+    <string name="fill_number_letters" formatted="false">Use digits only, for example 5 or ৫.</string>
+    <string name="fill_number_commas" formatted="false">Check the commas in this number.</string>
+    <string name="fill_number_whole" formatted="false">Enter a whole number, without a decimal point.</string>
+    <string name="fill_number_long" formatted="false">Enter a number with 9 digits or fewer.</string>
+    <string name="fill_number_long_decimal" formatted="false">Enter a number with 15 digits or fewer.</string>
+    <string name="fill_date_unclear" formatted="false">Write the day, month and year, for example 26/12/2026.</string>
+    <string name="fill_date_half" formatted="false">Fill in every part of the date.</string>
+    <string name="fill_time_unclear" formatted="false">Write the time in hours and minutes, for example 14:05.</string>
+    <string name="fill_datetime_half" formatted="false">Give both the date and the time.</string>
+    <string name="fill_place_half" formatted="false">Give both the latitude and the longitude.</string>
+    <string name="fill_latitude_wrong" formatted="false">Latitude is a number from -90 to 90, for example 23.81033.</string>
+    <string name="fill_longitude_wrong" formatted="false">Longitude is a number from -180 to 180, for example 90.41251.</string>
+    <string name="fill_line_short" formatted="false">A line needs at least two points.</string>
+    <string name="fill_shape_short" formatted="false">An area needs at least three points.</string>
+    <string name="fill_show_typed" formatted="false">Show what is typed</string>
+    <string name="fill_hide_typed" formatted="false">Hide what is typed</string>
+    <string name="fill_open_link" formatted="false">Open the link</string>
+    <string name="fill_other_app" formatted="false">The answer to this question should come from another app, which cannot be opened from here yet. Type the answer yourself.</string>
+    <string name="fill_printer" formatted="false">This question prints something. The app cannot do that yet.</string>
+    <string name="fill_reads_as" formatted="false">Obhijatra reads this as:</string>
+    <string name="fill_one_less" formatted="false">One less</string>
+    <string name="fill_one_more" formatted="false">One more</string>
+    <string name="fill_compass_use" formatted="false">Use the compass</string>
+    <string name="fill_compass_none" formatted="false">This device gives no direction. Type the degrees, from 0 to 360.</string>
+    <string name="fill_day" formatted="false">Day</string>
+    <string name="fill_date" formatted="false">Date</string>
+    <string name="fill_time" formatted="false">Time</string>
+    <string name="fill_time_example" formatted="false">For example 14:05</string>
+    <string name="fill_time_choose" formatted="false">Choose a time</string>
+    <string name="fill_this_month" formatted="false">This month</string>
+    <string name="fill_this_year" formatted="false">This year</string>
+    <string name="fill_ordinary_date" formatted="false">In the ordinary calendar:</string>
+    <string name="fill_month_bangla_1" formatted="false">Boishakh</string>
+    <string name="fill_month_bangla_2" formatted="false">Joishtho</string>
+    <string name="fill_month_bangla_3" formatted="false">Asharh</string>
+    <string name="fill_month_bangla_4" formatted="false">Srabon</string>
+    <string name="fill_month_bangla_5" formatted="false">Bhadro</string>
+    <string name="fill_month_bangla_6" formatted="false">Ashwin</string>
+    <string name="fill_month_bangla_7" formatted="false">Kartik</string>
+    <string name="fill_month_bangla_8" formatted="false">Ogrohayon</string>
+    <string name="fill_month_bangla_9" formatted="false">Poush</string>
+    <string name="fill_month_bangla_10" formatted="false">Magh</string>
+    <string name="fill_month_bangla_11" formatted="false">Falgun</string>
+    <string name="fill_month_bangla_12" formatted="false">Choitro</string>
+    <string name="fill_month_nepali_1" formatted="false">Baishakh</string>
+    <string name="fill_month_nepali_2" formatted="false">Jestha</string>
+    <string name="fill_month_nepali_3" formatted="false">Asar</string>
+    <string name="fill_month_nepali_4" formatted="false">Shrawan</string>
+    <string name="fill_month_nepali_5" formatted="false">Bhadra</string>
+    <string name="fill_month_nepali_6" formatted="false">Asoj</string>
+    <string name="fill_month_nepali_7" formatted="false">Kartik</string>
+    <string name="fill_month_nepali_8" formatted="false">Mangsir</string>
+    <string name="fill_month_nepali_9" formatted="false">Poush</string>
+    <string name="fill_month_nepali_10" formatted="false">Magh</string>
+    <string name="fill_month_nepali_11" formatted="false">Falgun</string>
+    <string name="fill_month_nepali_12" formatted="false">Chaitra</string>
+    <string name="fill_month_myanmar_1" formatted="false">Tagu</string>
+    <string name="fill_month_myanmar_2" formatted="false">Kason</string>
+    <string name="fill_month_myanmar_3" formatted="false">Nayon</string>
+    <string name="fill_month_myanmar_4" formatted="false">Waso</string>
+    <string name="fill_month_myanmar_5" formatted="false">Wagaung</string>
+    <string name="fill_month_myanmar_6" formatted="false">Tawthalin</string>
+    <string name="fill_month_myanmar_7" formatted="false">Thadingyut</string>
+    <string name="fill_month_myanmar_8" formatted="false">Tazaungmon</string>
+    <string name="fill_month_myanmar_9" formatted="false">Nadaw</string>
+    <string name="fill_month_myanmar_10" formatted="false">Pyatho</string>
+    <string name="fill_month_myanmar_11" formatted="false">Tabodwe</string>
+    <string name="fill_month_myanmar_12" formatted="false">Tabaung</string>
+    <string name="fill_month_myanmar_13" formatted="false">First Waso</string>
+    <string name="fill_month_myanmar_14" formatted="false">Late Tagu</string>
+    <string name="fill_month_myanmar_15" formatted="false">Late Kason</string>
+    <string name="fill_choose_one" formatted="false">Choose</string>
+    <string name="fill_choose_some" formatted="false">Choose one or more</string>
+    <string name="fill_skip_choices" formatted="false">Go past this list</string>
+    <string name="fill_choice_search" formatted="false">Search the choices</string>
+    <string name="fill_chosen" formatted="false">Chosen:</string>
+    <string name="fill_no_choices" formatted="false">There is nothing to choose from. An earlier answer may decide what is in this list.</string>
+    <string name="fill_image_map_press" formatted="false">Press a part of the picture, or choose from the list.</string>
+    <string name="fill_image_map_missing" formatted="false">The picture could not be shown. Choose from the list.</string>
+    <string name="fill_map_of_choices" formatted="false">Map of the choices</string>
+    <string name="fill_rank_how" formatted="false">Put these in order, the first at the top. Drag them, use the arrows, or choose a place.</string>
+    <string name="fill_rank_place" formatted="false">Place of {label}</string>
+    <string name="fill_rank_up" formatted="false">Move {label} up</string>
+    <string name="fill_rank_down" formatted="false">Move {label} down</string>
+    <string name="fill_rank_moved" formatted="false">{label} is now {place} of {n}.</string>
+    <string name="fill_rank_keep" formatted="false">This order is right</string>
+    <string name="fill_slider_empty" formatted="false">Not answered. Slide to choose.</string>
+    <string name="fill_stars" formatted="false">{n} of {of}</string>
+    <string name="fill_acknowledge" formatted="false">OK</string>
+    <string name="fill_acknowledged" formatted="false">OK</string>
+    <string name="fill_picture" formatted="false">Picture</string>
+    <string name="fill_picture_of" formatted="false">Picture of {name}</string>
+    <string name="fill_picture_larger" formatted="false">Show larger</string>
+    <string name="fill_sound_of_question" formatted="false">Sound for this question</string>
+    <string name="fill_film_of_question" formatted="false">Video for this question</string>
+    <string name="fill_sound_play" formatted="false">Play the sound for {label}</string>
+    <string name="fill_sound_stop" formatted="false">Stop the sound for {label}</string>
+    <string name="fill_sound_failed" formatted="false">The sound for {label} could not be played</string>
+    <string name="fill_media_missing" formatted="false">A sound or video of this question could not be loaded.</string>
+    <string name="fill_file_missing" formatted="false">The picture “{name}” is missing.</string>
+    <string name="fill_place_use" formatted="false">Use my location</string>
+    <string name="fill_place_again" formatted="false">Record the location again</string>
+    <string name="fill_place_looking" formatted="false">Looking for your location…</string>
+    <string name="fill_place_better" formatted="false">Waiting for a more exact location…</string>
+    <string name="fill_place_enough" formatted="false">It is recorded by itself at {n} m or better. Standing in the open helps.</string>
+    <string name="fill_place_use_now" formatted="false">Use this now</string>
+    <string name="fill_place_recorded" formatted="false">Location recorded</string>
+    <string name="fill_place_poor" formatted="false">This location is not exact enough for this form. Record it again in the open.</string>
+    <string name="fill_place_denied" formatted="false">The app may not use your location. Allow it in the phone’s settings, or type the coordinates.</string>
+    <string name="fill_place_failed" formatted="false">This device does not give a location. Check that location is switched on, or type the coordinates.</string>
+    <string name="fill_place_type" formatted="false">Type the coordinates</string>
+    <string name="fill_accuracy" formatted="false">Accuracy ± {n} m</string>
+    <string name="fill_accuracy_good" formatted="false">Good</string>
+    <string name="fill_accuracy_fair" formatted="false">Fair</string>
+    <string name="fill_accuracy_poor" formatted="false">Poor</string>
+    <string name="fill_latitude" formatted="false">Latitude</string>
+    <string name="fill_latitude_hint" formatted="false">For example 23.81033</string>
+    <string name="fill_longitude" formatted="false">Longitude</string>
+    <string name="fill_longitude_hint" formatted="false">For example 90.41251</string>
+    <string name="fill_altitude" formatted="false">Height above the sea</string>
+    <string name="fill_map" formatted="false">Map</string>
+    <string name="fill_map_keys" formatted="false">The arrow keys move the map, plus and minus bring it closer or further away, Home shows everything.</string>
+    <string name="fill_map_closer" formatted="false">Closer</string>
+    <string name="fill_map_further" formatted="false">Further away</string>
+    <string name="fill_map_here" formatted="false">Show where I am</string>
+    <string name="fill_map_lost" formatted="false">Your location could not be found.</string>
+    <string name="fill_map_fit" formatted="false">Show everything</string>
+    <string name="fill_map_middle" formatted="false">Middle: {lat}, {lon}</string>
+    <string name="fill_map_put" formatted="false">Put a point in the middle</string>
+    <string name="fill_points" formatted="false">{n, plural, =0 {No points yet} one {# point} other {# points}}</string>
+    <string name="fill_line_length" formatted="false">{length} long</string>
+    <string name="fill_shape_area" formatted="false">{area}, {length} around</string>
+    <string name="fill_square_metres" formatted="false">{n} m²</string>
+    <string name="fill_hectares" formatted="false">{n} ha</string>
+    <string name="fill_walk" formatted="false">Walk along it</string>
+    <string name="fill_walking" formatted="false">Recording as you walk</string>
+    <string name="fill_walking_hint" formatted="false">Keep this question open and the screen on until you are done.</string>
+    <string name="fill_walking_stop" formatted="false">Stop</string>
+    <string name="fill_corners" formatted="false">Stand at each corner</string>
+    <string name="fill_at_corner" formatted="false">Stand at the corner and add the point.</string>
+    <string name="fill_point_here" formatted="false">Add a point here</string>
+    <string name="fill_point_type" formatted="false">Type the coordinates of a point</string>
+    <string name="fill_point_add" formatted="false">Add the point</string>
+    <string name="fill_point_undo" formatted="false">Remove the last point</string>
+    <string name="fill_points_clear" formatted="false">Remove all points</string>
+    <string name="fill_photo_take" formatted="false">Take a photo</string>
+    <string name="fill_photo_again" formatted="false">Take it again</string>
+    <string name="fill_photo_choose" formatted="false">Choose a photo</string>
+    <string name="fill_photo_other" formatted="false">Choose another photo</string>
+    <string name="fill_photo_mark" formatted="false">Draw on the photo</string>
+    <string name="fill_photo_remove" formatted="false">Remove the photo</string>
+    <string name="fill_photo_given" formatted="false">The photo of this answer</string>
+    <string name="fill_photo_cleaned" formatted="false">Hidden location and time taken out of the photo</string>
+    <string name="fill_photo_unknown" formatted="false">This photo cannot be read here. Set the camera to JPEG, or choose another photo.</string>
+    <string name="fill_photo_failed" formatted="false">The photo could not be prepared. Try again.</string>
+    <string name="fill_camera_view" formatted="false">What the camera sees</string>
+    <string name="fill_camera_denied" formatted="false">The app may not use the camera. Allow it in the phone’s settings.</string>
+    <string name="fill_camera_none" formatted="false">No camera can be used here.</string>
+    <string name="fill_torch" formatted="false">Light</string>
+    <string name="fill_draw" formatted="false">Draw</string>
+    <string name="fill_draw_again" formatted="false">Draw it again</string>
+    <string name="fill_drawing_given" formatted="false">The drawing of this answer</string>
+    <string name="fill_draw_here" formatted="false">Draw here with a finger or a pen</string>
+    <string name="fill_sign" formatted="false">Sign</string>
+    <string name="fill_sign_again" formatted="false">Sign again</string>
+    <string name="fill_sign_here" formatted="false">Sign here with a finger or a pen</string>
+    <string name="fill_sign_typed" formatted="false">Or type the name</string>
+    <string name="fill_ink" formatted="false">Colour</string>
+    <string name="fill_ink_black" formatted="false">Black</string>
+    <string name="fill_ink_red" formatted="false">Red</string>
+    <string name="fill_ink_blue" formatted="false">Blue</string>
+    <string name="fill_ink_yellow" formatted="false">Yellow</string>
+    <string name="fill_stroke_undo" formatted="false">Undo the last line</string>
+    <string name="fill_sheet_clear" formatted="false">Start again</string>
+    <string name="fill_record" formatted="false">Record sound</string>
+    <string name="fill_record_again" formatted="false">Record it again</string>
+    <string name="fill_recording" formatted="false">Recording</string>
+    <string name="fill_recording_stop" formatted="false">Stop recording</string>
+    <string name="fill_recording_given" formatted="false">The recording of this answer</string>
+    <string name="fill_microphone_denied" formatted="false">The app may not use the microphone. Allow it in the phone’s settings.</string>
+    <string name="fill_microphone_none" formatted="false">No microphone can be used here. Choose a file instead.</string>
+    <string name="fill_film" formatted="false">Record a video</string>
+    <string name="fill_film_again" formatted="false">Record it again</string>
+    <string name="fill_film_given" formatted="false">The video of this answer</string>
+    <string name="fill_file_choose" formatted="false">Choose a file</string>
+    <string name="fill_file_given" formatted="false">File: {kind}</string>
+    <string name="fill_file_other" formatted="false">Choose another file</string>
+    <string name="fill_file_limit" formatted="false">Up to {size}.</string>
+    <string name="fill_file_too_large" formatted="false">This is too large. The limit is {size}.</string>
+    <string name="fill_file_empty" formatted="false">This file is empty. Choose another one.</string>
+    <string name="fill_file_wrong_kind" formatted="false">This is not the kind of file the question asks for.</string>
+    <string name="fill_file_save" formatted="false">Download ({size})</string>
+    <string name="fill_file_not_here" formatted="false">The file is not on this device.</string>
+    <string name="fill_a_image" formatted="false">Photo</string>
+    <string name="fill_a_audio" formatted="false">Recording</string>
+    <string name="fill_a_video" formatted="false">Video</string>
+    <string name="fill_a_file" formatted="false">File</string>
+    <string name="fill_no_background_sound" formatted="false">This form is made to record sound in the background. The app cannot do that yet. If the recording is needed, ask your supervisor before you begin.</string>
+    <string name="fill_scan" formatted="false">Scan the code</string>
+    <string name="fill_scan_again" formatted="false">Scan again</string>
+    <string name="fill_scanned" formatted="false">The code has been read.</string>
+    <string name="fill_scan_hint" formatted="false">Hold the code inside the frame. It is read by itself.</string>
+    <string name="fill_scan_or_type" formatted="false">The code as text; type it if it cannot be scanned.</string>
+    <string name="fill_scan_photo" formatted="false">Use a photo of the code</string>
+    <string name="fill_scan_type" formatted="false">Type it instead</string>
+    <string name="fill_scanner_failed" formatted="false">Codes cannot be read here. Type the code instead.</string>
+    <string name="fill_scanner_nothing" formatted="false">No code was found in this photo. Try a sharper one.</string>
+    <string name="fill_entry" formatted="false">Entry</string>
+    <string name="fill_entry_title" formatted="false">{label} {n}</string>
+    <string name="fill_entries_how" formatted="false">{n, plural, one {# so far. Press it to open it. To delete it, use its three-dot menu.} other {# so far. Press one to open it. To delete one, use its three-dot menu.}}</string>
+    <string name="fill_entries_fixed" formatted="false">{n, plural, one {There is # to fill in.} other {There are # to fill in.}}</string>
+    <string name="fill_entries_none" formatted="false">Nothing added yet. If there is nothing to add, press Next.</string>
+    <string name="fill_entries_none_fixed" formatted="false">There is nothing to fill in here.</string>
+    <string name="fill_entries_aside" formatted="false">{n, plural, one {# entry with answers was set aside because the number went down. It comes back if the number goes up again.} other {# entries with answers were set aside because the number went down. They come back if the number goes up again.}}</string>
+    <string name="fill_entry_add" formatted="false">Add: {label}</string>
+    <string name="fill_entry_options" formatted="false">Options for {title}</string>
+    <string name="fill_entry_change" formatted="false">Change answers</string>
+    <string name="fill_entry_delete" formatted="false">Delete {title}</string>
+    <string name="fill_entry_delete_ask" formatted="false">Delete {title}?</string>
+    <string name="fill_entry_delete_text" formatted="false">{n, plural, one {# answer goes with it. You can undo this for a few seconds.} other {# answers go with it. You can undo this for a few seconds.}}</string>
+    <string name="fill_entry_remove" formatted="false">Delete</string>
+    <string name="fill_entry_removed" formatted="false">{title} deleted</string>
+    <string name="fill_entry_complete" formatted="false">{n, plural, one {Complete · # answer} other {Complete · # answers}}</string>
+    <string name="fill_entry_unfinished" formatted="false">Not finished</string>
+    <string name="fill_entry_problems" formatted="false">{n, plural, one {# problem} other {# problems}}</string>
+    <string name="fill_add_another" formatted="false">Add another: {label}?</string>
+    <string name="fill_add_no" formatted="false">Don\'t add</string>
+    <string name="fill_added_so_far" formatted="false">{n, plural, one {# added so far.} other {# added so far.}}</string>
+    <string name="fill_end" formatted="false">End of the form</string>
+    <string name="fill_end_check" formatted="false">Check the numbers below before you go on.</string>
+    <string name="fill_count_answered" formatted="false">Answered</string>
+    <string name="fill_count_skipped" formatted="false">Skipped</string>
+    <string name="fill_count_problems" formatted="false">Problems</string>
+    <string name="fill_problems_list" formatted="false">Problems</string>
+    <string name="fill_no_problems" formatted="false">No problems found</string>
+    <string name="fill_no_problems_text" formatted="false">Every required question has an answer.</string>
+    <string name="fill_skipped_all" formatted="false">Skipped questions did not apply, because of earlier answers.</string>
+    <string name="fill_skipped_some" formatted="false">{n, plural, one {Of the skipped questions, # was left blank; the others did not apply.} other {Of the skipped questions, # were left blank; the others did not apply.}}</string>
+    <string name="fill_blank_all" formatted="false">{n, plural, one {# question that needs no answer was left blank.} other {# questions that need no answer were left blank.}}</string>
+    <string name="fill_save_draft" formatted="false">Save as draft</string>
+    <string name="fill_about_draft" formatted="false">Stays on this device so you can change it later. It is not sent.</string>
+    <string name="fill_finalise" formatted="false">Finalise</string>
+    <string name="fill_about_finalise" formatted="false">Locks the answers and puts the form in the Outbox. It is sent when there is an internet connection.</string>
+    <string name="fill_send" formatted="false">Send</string>
+    <string name="fill_about_send" formatted="false">Sends your answers. You cannot change them afterwards.</string>
+    <string name="fill_finish_test" formatted="false">Finish the test</string>
+    <string name="fill_about_test" formatted="false">Checks the form as if it were real. Nothing is sent or kept.</string>
+    <string name="fill_finish_failed" formatted="false">This did not work. Your answers are still here.</string>
+    <string name="fill_done_collect" formatted="false">Form finalised</string>
+    <string name="fill_after_collect" formatted="false">It is locked and waiting in the Outbox.</string>
+    <string name="fill_done_public" formatted="false">Thank you. Your answers have been received.</string>
+    <string name="fill_after_public" formatted="false">You can close this page.</string>
+    <string name="fill_done_test" formatted="false">The form works to the end</string>
+    <string name="fill_after_test" formatted="false">Nothing was sent or kept.</string>
+    <string name="fill_request" formatted="false">Correction requested</string>
+    <string name="fill_request_by" formatted="false">From {name}</string>
+    <string name="fill_request_all" formatted="false">See the whole form</string>
+    <string name="fill_request_back" formatted="false">Back to the request</string>
+    <string name="fill_changed" formatted="false">Changed</string>
+    <string name="fill_save_correction" formatted="false">Save correction</string>
+    <string name="fill_about_correction" formatted="false">Puts the form in the Outbox as a new version.</string>
+    <string name="fill_about_office" formatted="false">Saves the answers as a new version of the record. The answers from before are kept in its history.</string>
+    <string name="fill_done_correction" formatted="false">Correction saved</string>
+    <string name="fill_after_correction" formatted="false">It is in the Outbox as a new version.</string>
+    <string name="fill_after_office" formatted="false">The record has a new version.</string>
+    <string name="fill_not_answered" formatted="false">No answer</string>
+    <string name="fill_show_unanswered" formatted="false">Also show questions without an answer</string>
+    <string name="fill_open_heading" formatted="false">This form cannot be opened</string>
+    <string name="fill_open_unsafe" formatted="false">It did not pass the safety checks. Ask the person who manages it to check it.</string>
+    <string name="fill_open_file" formatted="false">Its file “{name}” is missing or damaged. Get the form again, or ask the person who manages it.</string>
+    <string name="fill_open_function" formatted="false">It uses something the app cannot do yet: {functions}. Tell the person who manages the form.</string>
+    <string name="fill_open_record" formatted="false">The record is damaged or belongs to another form.</string>
+    <string name="fill_open_broken" formatted="false">There is a mistake in the form. Tell the person who manages it.</string>
+    <string name="fill_open_failed" formatted="false">A part of the app could not be loaded. Check the connection and try again.</string>
+    <string name="fill_open_details" formatted="false">Details for support</string>
+</resources>
