@@ -4,6 +4,7 @@
 package crypto
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1" //nolint:gosec // RFC 6238 codes in authenticator apps use HMAC-SHA-1
@@ -13,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/argon2"
@@ -25,51 +27,101 @@ const (
 	argonLanes  = 1
 )
 
-// Two hashes at a time keep memory use low on small machines.
-var hashing = make(chan struct{}, 2)
+// maxWaiting is how many passwords may wait for their turn. Beyond that everyone would wait for
+// seconds, and the line would grow for as long as somebody keeps sending.
+const maxWaiting = 20
 
-// HashPassword returns a self-describing Argon2id hash.
-func HashPassword(password string) (string, error) {
+// Two hashes at a time keep memory use low on small machines.
+var (
+	hashing = make(chan struct{}, 2)
+	waiting atomic.Int32
+)
+
+// ErrBusy means too many passwords are being checked at this moment. It says nothing about the
+// password, so it must never count as a wrong one.
+var ErrBusy = errors.New("too many passwords are being checked")
+
+// HashPassword returns a self-describing Argon2id hash. It waits for its turn, and gives up with an
+// error when ctx ends or with ErrBusy when the line is too long.
+func HashPassword(ctx context.Context, password string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	sum := argon(password, salt, argonPasses, argonMemory, argonLanes)
+	h := argonHash{memory: argonMemory, passes: argonPasses, lanes: argonLanes, salt: salt}
+	sum, err := h.of(ctx, password)
+	if err != nil {
+		return "", err
+	}
 	return fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s", argonMemory, argonPasses, argonLanes,
 		b64.EncodeToString(salt), b64.EncodeToString(sum)), nil
 }
 
-func argon(password string, salt []byte, t, m uint32, p uint8) []byte {
-	hashing <- struct{}{}
+type argonHash struct {
+	memory, passes uint32
+	lanes          uint8
+	salt, sum      []byte
+}
+
+func (h argonHash) of(ctx context.Context, password string) ([]byte, error) {
+	select {
+	case hashing <- struct{}{}:
+	default:
+		if waiting.Add(1) > maxWaiting {
+			waiting.Add(-1)
+			return nil, ErrBusy
+		}
+		var err error
+		select {
+		case hashing <- struct{}{}:
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
+		waiting.Add(-1)
+		if err != nil {
+			return nil, err
+		}
+	}
 	defer func() { <-hashing }()
-	return argon2.IDKey([]byte(norm.NFC.String(password)), salt, t, m, p, 32)
+	return argon2.IDKey([]byte(norm.NFC.String(password)), h.salt, h.passes, h.memory, h.lanes, 32), nil
+}
+
+func parseHash(hash string) (h argonHash, ok bool) {
+	parts := strings.Split(hash, "$")
+	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != "v=19" {
+		return h, false
+	}
+	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &h.memory, &h.passes, &h.lanes); err != nil || h.memory > 1<<20 || h.passes > 16 || h.lanes == 0 {
+		return h, false
+	}
+	var e1, e2 error
+	h.salt, e1 = b64.DecodeString(parts[4])
+	h.sum, e2 = b64.DecodeString(parts[5])
+	return h, errors.Join(e1, e2) == nil
+}
+
+// NeedsRehash reports whether hash was made with weaker settings than new ones get.
+func NeedsRehash(hash string) bool {
+	h, ok := parseHash(hash)
+	return !ok || h.memory < argonMemory || h.passes < argonPasses
 }
 
 // A hash of nothing in particular, so that unknown people take as long as known ones.
 const dummyHash = "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 // CheckPassword reports whether password matches hash. An empty hash takes the same time and fails.
-func CheckPassword(hash, password string) bool {
+// An error means that the password was not checked at all: see HashPassword.
+func CheckPassword(ctx context.Context, hash, password string) (bool, error) {
 	real := hash != ""
 	if !real {
 		hash = dummyHash
 	}
-	var m, t uint32
-	var p uint8
-	parts := strings.Split(hash, "$")
-	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != "v=19" {
-		return false
+	h, ok := parseHash(hash)
+	if !ok {
+		return false, nil
 	}
-	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &m, &t, &p); err != nil || m > 1<<20 || t > 16 || p == 0 {
-		return false
-	}
-	salt, e1 := b64.DecodeString(parts[4])
-	want, e2 := b64.DecodeString(parts[5])
-	if errors.Join(e1, e2) != nil {
-		return false
-	}
-	got := argon(password, salt, t, m, p)
-	return subtle.ConstantTimeCompare(got, want) == 1 && real
+	got, err := h.of(ctx, password)
+	return err == nil && real && subtle.ConstantTimeCompare(got, h.sum) == 1, err
 }
 
 // NewTOTPSecret returns a new secret for an authenticator app.

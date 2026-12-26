@@ -10,6 +10,7 @@ import (
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
+	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -74,6 +75,8 @@ func problemFor(err error) Problem {
 		return Problem{Status: 404, Code: "not_found"}
 	case errors.Is(err, authz.ErrDenied):
 		return Problem{Status: 403, Code: "not_allowed"}
+	case errors.Is(err, crypto.ErrBusy):
+		return Problem{Status: 503, Code: "busy"}
 	case errors.Is(err, authz.ErrOutlasts):
 		return Invalid("expires_at", "after_yours")
 	case errors.Is(err, store.ErrConflict):
@@ -87,8 +90,11 @@ func problemFor(err error) Problem {
 func writeProblem(w http.ResponseWriter, p Problem) {
 	b, _ := json.Marshal(p)
 	w.Header().Set("Content-Type", "application/problem+json")
-	if p.Status == http.StatusTooManyRequests {
+	switch p.Status {
+	case http.StatusTooManyRequests:
 		w.Header().Set("Retry-After", "30")
+	case http.StatusServiceUnavailable:
+		w.Header().Set("Retry-After", "2")
 	}
 	w.WriteHeader(p.Status)
 	_, _ = w.Write(b)

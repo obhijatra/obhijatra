@@ -4,6 +4,7 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -137,21 +139,17 @@ func (a *API) accountRoutes() {
 		if !a.limit.allow("code|"+r.Origin.IP, 5, 1.0/20) {
 			return Me{}, Problem{Status: 429, Code: "too_fast"}
 		}
-		acc, err := a.People.Setup(r.Ctx(), in.Code, in.Organisation, in.Name, in.Email, in.Password, a.language(in.Language), r.Origin)
-		if err != nil {
-			return Me{}, err
-		}
-		return a.startSession(r, acc)
+		return a.signIn(r, func(start people.Start) error {
+			return a.People.Setup(r.Ctx(), in.Code, in.Organisation, in.Name, in.Email, in.Password, a.language(in.Language), r.Origin, start)
+		})
 	})
 	route(a, "POST /api/v1/login", Public(), func(r *Req, in LoginIn) (Me, error) {
 		if !a.limit.allow("login|"+r.Origin.IP, 20, 1.0/6) {
 			return Me{}, Problem{Status: 429, Code: "too_fast"}
 		}
-		acc, err := a.People.Login(r.Ctx(), in.Email, in.Password, in.Code, r.Origin)
-		if err != nil {
-			return Me{}, err
-		}
-		return a.startSession(r, acc)
+		return a.signIn(r, func(start people.Start) error {
+			return a.People.Login(r.Ctx(), in.Email, in.Password, in.Code, r.Origin, start)
+		})
 	})
 	route(a, "POST /api/v1/logout", SignedIn(), func(r *Req, _ None) (None, error) {
 		http.SetCookie(r.W, &http.Cookie{Name: a.cookieName(r.Request), Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure(r.Request), SameSite: http.SameSiteStrictMode})
@@ -175,16 +173,14 @@ func (a *API) accountRoutes() {
 		if !a.limit.allow("password|"+r.Account.ID, 5, 1.0/30) {
 			return None{}, Problem{Status: 429, Code: "too_fast"}
 		}
-		if !crypto.CheckPassword(r.Account.PasswordHash, in.Password) {
+		err := a.People.Confirm(r.Ctx(), r.Account, in.Password, r.Session.Hash, r.Origin)
+		if errors.Is(err, people.ErrPasswordWrong) {
 			return None{}, Invalid("password", "password_wrong")
 		}
-		return None{}, a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error { return t.ConfirmSession(r.Session.Hash, a.Site.Clock.Ms()) })
+		return None{}, err
 	})
 	route(a, "POST /api/v1/me/second-step", SignedIn().Confirmed(), func(r *Req, _ None) (SecondStepStart, error) {
-		if r.Account.TOTPConfirmed > 0 {
-			return SecondStepStart{}, store.ErrConflict
-		}
-		secret, err := a.People.StartSecondStep(r.Ctx(), r.Account.ID)
+		secret, err := a.People.StartSecondStep(r.Ctx(), r.Account.ID, r.Origin)
 		text := crypto.TOTPText(secret)
 		label := escape(a.Site.Settings().Name + ":" + r.Account.Email)
 		return SecondStepStart{text, "otpauth://totp/" + label + "?secret=" + text + "&issuer=" + escape(a.Site.Settings().Name)}, err
@@ -238,31 +234,25 @@ func (a *API) accountRoutes() {
 		if !a.limit.allow("code|"+r.Origin.IP, 10, 1.0/10) {
 			return Me{}, Problem{Status: 429, Code: "too_fast"}
 		}
-		acc, err := a.People.Accept(r.Ctx(), in.Token, in.Password, r.Origin)
-		if err != nil {
-			return Me{}, err
-		}
-		if acc.TOTPConfirmed > 0 {
-			// The link proves the mailbox, not the second step: they sign in normally.
-			return Me{}, Problem{Status: 401, Code: "second_step_needed"}
-		}
-		return a.startSession(r, acc)
+		return a.signIn(r, func(start people.Start) error {
+			return a.People.Accept(r.Ctx(), in.Token, in.Password, r.Origin, start)
+		})
 	})
 }
 
-func (a *API) startSession(r *Req, acc store.Account) (Me, error) {
+// signIn runs prove, which opens the session in the transaction in which it finds out who this is,
+// and then hands the browser its cookie.
+func (a *API) signIn(r *Req, prove func(people.Start) error) (Me, error) {
 	token := id.Token(32)
-	now := a.Site.Clock.Ms()
 	life := time.Duration(a.Site.Settings().SessionHours) * time.Hour
-	s := store.Session{Hash: sessionHash(token), Account: acc.ID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now + life.Milliseconds(), ConfirmedAt: now, IP: r.Origin.IP, UserAgent: r.Origin.UserAgent}
-	err := a.Site.DB.Write(r.Ctx(), func(t *store.Tx) (err error) {
-		if err = t.CreateSession(s); err != nil {
+	err := prove(func(t *store.Tx, acc store.Account) (err error) {
+		now := a.Site.Clock.Ms()
+		err = t.CreateSession(store.Session{Hash: sessionHash(token), Account: acc.ID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now + life.Milliseconds(), ConfirmedAt: now, IP: r.Origin.IP, UserAgent: r.Origin.UserAgent})
+		if err != nil {
 			return err
 		}
-		if r.Account, err = t.Account(acc.ID); err != nil {
-			return err
-		}
-		r.Who, err = t.Principal(r.Account, now)
+		r.Account = acc
+		r.Who, err = t.Principal(acc, now)
 		return err
 	})
 	if err != nil {
