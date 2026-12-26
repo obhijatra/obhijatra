@@ -125,6 +125,7 @@ fun RecordScreen(state: RecordScreenState, actions: RecordActions) {
                 item("page") { WhenHere(state.page, actions.retry) {} }
                 return@RowsPage
             }
+            stale(state.page, actions.retry)
             howFar(page, speaker, speaker.recordLine(page.record, state.sending, now))
             if (state.problem != null) {
                 // The app goes on by itself only with what waits, not with what needs the person.

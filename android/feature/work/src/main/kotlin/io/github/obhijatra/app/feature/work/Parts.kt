@@ -22,6 +22,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,6 +48,8 @@ import io.github.obhijatra.app.core.designsystem.Leave
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /** Up to so many rows are seen at a glance; a longer list can be searched. */
 internal const val MANY = 8
@@ -112,8 +118,26 @@ internal fun SubScreen(
 ) = DsScreen(
     { DsTopBar(title, subtitle = subtitle, leave = Leave.BACK, onLeave = onBack) },
     scroll = scroll,
-    actions = actions
+    actions = actions,
+    snackbars = LocalSnackbars.current
 ) { content() }
+
+/**
+ * What was typed into a search field, for a search that is made elsewhere: [onSearch] hears of it a moment after the
+ * last letter. It hears of the empty field as well when the screen is opened again, because that shows everything.
+ */
+@Composable
+internal fun rememberSearch(onSearch: (String) -> Unit): TextFieldState {
+    val search = remember { TextFieldState() }
+    val tell by rememberUpdatedState(onSearch)
+    LaunchedEffect(search) {
+        snapshotFlow { search.text.toString() }.collectLatest {
+            if (it.isNotEmpty()) delay(200)
+            tell(it)
+        }
+    }
+    return search
+}
 
 /** Looks for records by their own name or that of their form. [none] of them is called that. */
 @Composable

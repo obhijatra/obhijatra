@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -40,36 +39,53 @@ import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.words
 
 /**
+ * The finished records, or those of them that a search has found. Each group is in the order in which it is shown.
+ *
+ * @property all how many finished records there are, found or not.
  * @property unseen records that were finished before the person joined again, or by somebody whose store was
  * emptied: they are sent, but nobody can open them here.
  */
 @Immutable
-data class OutboxPage(val records: List<RecordItem> = emptyList(), val unseen: Int = 0)
+data class OutboxPage(
+    val attention: List<RecordItem> = emptyList(),
+    val waiting: List<RecordItem> = emptyList(),
+    val sent: List<RecordItem> = emptyList(),
+    val all: Int = attention.size + waiting.size + sent.size,
+    val unseen: Int = 0
+) {
+    /** The search has found nothing. */
+    val none: Boolean get() = attention.isEmpty() && waiting.isEmpty() && sent.isEmpty()
+}
 
-/** Everything that is finished: what needs the person, what waits, and what the server has. */
+/**
+ * Everything that is finished: what needs the person, what waits, and what the server has.
+ *
+ * @param onSearch is called with what was typed, a moment after the last letter.
+ */
 @Composable
-fun OutboxScreen(page: Loaded<OutboxPage>, frame: Frame, actions: FrameActions, onRetry: () -> Unit = {}) {
+fun OutboxScreen(
+    page: Loaded<OutboxPage>,
+    frame: Frame,
+    actions: FrameActions,
+    onSearch: (String) -> Unit = {},
+    onRetry: () -> Unit = {}
+) {
     val scroll = rememberLazyListState()
     val now = rememberNow()
     var drawn by rememberSaveable { mutableIntStateOf(30) }
     val here = page.orNull()
-    val search = remember { TextFieldState() }
-    val typed = search.text.toString()
-    val speaker = speaker()
-    val found = remember(here, typed, speaker) {
-        here?.records.orEmpty().filter { speaker.matches(it.title, it.form, typed) }
-    }
-    val sorted = remember(found) { Stage.entries.associateWith { found.at(it) } }
+    val search = rememberSearch(onSearch)
     var asking by rememberSaveable { mutableStateOf(false) }
     // Large files would go on waiting for Wi-Fi without a word, so the person is asked about mobile data first.
     val held = frame.sending.filesHeld && frame.sending.connection != Connection.OFFLINE
     val sendNow = { if (held) asking = true else actions.sendNow(false) }
     MainScreen(WorkPlace.Main.OUTBOX, frame, actions, scroll) {
         RowsPage(scroll) {
+            stale(page, onRetry)
             when {
                 here == null -> item("page") { WhenHere(page, onRetry) {} }
 
-                here.records.isEmpty() && here.unseen == 0 -> part("none") {
+                here.all == 0 && here.unseen == 0 -> part("none") {
                     DsEmpty(
                         words(R.string.collect_outbox_none),
                         text = words(R.string.collect_outbox_none_text),
@@ -80,12 +96,12 @@ fun OutboxScreen(page: Loaded<OutboxPage>, frame: Frame, actions: FrameActions, 
                 }
 
                 else -> {
-                    if (here.records.size > MANY) part("search") { RecordSearch(search, none = found.isEmpty()) }
+                    if (here.all > MANY) part("search") { RecordSearch(search, here.none) }
                     val open = { record: RecordItem -> actions.go(WorkPlace.Record(record.id)) }
                     val more = { drawn += 100 }
-                    attention(sorted.getValue(Stage.ATTENTION), frame.sending, now, drawn, more, open)
-                    waiting(sorted.getValue(Stage.WAITING), frame, now, drawn, more, open, sendNow)
-                    sent(sorted.getValue(Stage.SENT), drawn, more, open)
+                    attention(here.attention, frame.sending, now, drawn, more, open)
+                    waiting(here.waiting, frame, now, drawn, more, open, sendNow)
+                    sent(here.sent, drawn, more, open)
                     if (here.unseen > 0) {
                         part("unseen", above = DsTokens.space8) {
                             Quiet(words(R.string.collect_unseen, "n" to here.unseen))
@@ -96,15 +112,6 @@ fun OutboxScreen(page: Loaded<OutboxPage>, frame: Frame, actions: FrameActions, 
         }
     }
     if (asking) SyncSheet(frame, actions.sendNow, onDismiss = { asking = false })
-}
-
-/** What waits stands in the order in which it is sent, the rest with the newest first. */
-internal fun List<RecordItem>.at(stage: Stage): List<RecordItem> = filter { it.stage == stage }.let { found ->
-    when (stage) {
-        Stage.WAITING -> found.sortedBy { it.finishedAt }
-        Stage.ATTENTION -> found.sortedByDescending { it.finishedAt }
-        Stage.SENT -> found.sortedByDescending { it.sentAt }
-    }
 }
 
 private fun LazyListScope.attention(

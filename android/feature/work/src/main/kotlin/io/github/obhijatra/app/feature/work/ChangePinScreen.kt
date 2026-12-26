@@ -93,7 +93,8 @@ fun ChangePinScreen(state: ChangePinState, actions: ChangePinActions) {
                     busy = state.busy
                 )
             }
-        }
+        },
+        snackbars = LocalSnackbars.current
     ) {
         DsPage(scroll = scroll, gap = DsTokens.space24) {
             Column(verticalArrangement = Arrangement.spacedBy(DsTokens.space12)) {

@@ -126,6 +126,10 @@ internal fun records() = listOf(
     record("h", Stage.SENT, say("Minu’s household", "মিনুর খানা"), review = Review.HAS_ISSUES).copy(corrected = true)
 )
 
+/** The page that shows these records, sorted as the app sorts them. */
+internal fun outbox(records: List<RecordItem>, unseen: Int = 0) =
+    OutboxPage(records.at(Stage.ATTENTION), records.at(Stage.WAITING), records.at(Stage.SENT), unseen = unseen)
+
 internal fun record(
     id: String,
     stage: Stage,

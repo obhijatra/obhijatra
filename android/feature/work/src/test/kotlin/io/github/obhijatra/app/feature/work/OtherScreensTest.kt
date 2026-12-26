@@ -6,6 +6,7 @@ package io.github.obhijatra.app.feature.work
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -195,7 +196,14 @@ class OtherScreensTest {
         val snackbars = remember { SnackbarHostState() }
         val text = say("PIN changed", "পিন বদলানো হয়েছে")
         LaunchedEffect(Unit) { snackbars.showSnackbar(text, duration = SnackbarDuration.Indefinite) }
-        SettingsScreen(settingsHere(), SettingsActions(), snackbars)
+        CompositionLocalProvider(LocalSnackbars provides snackbars) {
+            SettingsScreen(settingsHere(), SettingsActions())
+        }
+    }
+
+    @Test
+    fun settingNotKept() = picture("settings-failed") {
+        SettingsScreen(settingsHere().copy(problem = "storage_full"), SettingsActions())
     }
 
     @Test
@@ -240,8 +248,13 @@ class OtherScreensTest {
 
     @Test
     fun licences() = picture("licences") {
-        val text =
-            listOf("Invented library 1.2", "Permission is granted to anybody to try this out.", "Another one 3.0")
+        val text = listOf(
+            Paragraph("Invented library 1.2", heading = true),
+            Paragraph("Copyright (c) 2026 Nobody at all"),
+            Paragraph("Permission is granted to anybody to try this out."),
+            Paragraph("Another one 3.0", heading = true),
+            Paragraph("The same as above.")
+        )
         LicencesScreen(Loaded.Here(text), back)
     }
 
@@ -256,6 +269,11 @@ class OtherScreensTest {
     @Test
     fun leavingWithUnsentRecords() = picture("leave-unsent") {
         LeaveScreen(LeaveState(person(), site(), sent = 14, unsent = 3), LeaveActions())
+    }
+
+    @Test
+    fun leavingBeforeItIsCounted() = picture("leave-soon") {
+        LeaveScreen(LeaveState(person(), site(), drafts = null, sent = null), LeaveActions())
     }
 
     @Test

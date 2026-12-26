@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -19,14 +18,17 @@ import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.core.designsystem.Appearance
 import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsHeading
+import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsRow
 import io.github.obhijatra.app.core.designsystem.DsScreen
 import io.github.obhijatra.app.core.designsystem.DsSwitch
 import io.github.obhijatra.app.core.designsystem.DsTopBar
 import io.github.obhijatra.app.core.designsystem.Leave
+import io.github.obhijatra.app.core.designsystem.Tone
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.core.strings.errorWords
 import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.words
 
@@ -37,6 +39,7 @@ import io.github.obhijatra.app.core.strings.words
  * @property lockAfterMinutes without use, by the rules of the organisation.
  * @property usedBytes how much the app keeps on this phone, and [freeBytes] how much room is left; null while
  * nobody knows.
+ * @property problem the code of what went wrong when a setting was to be kept or read, or null.
  */
 @Immutable
 data class SettingsState(
@@ -48,7 +51,8 @@ data class SettingsState(
     val wifiForced: Boolean = false,
     val lockAfterMinutes: Int = 15,
     val usedBytes: Long? = null,
-    val freeBytes: Long? = null
+    val freeBytes: Long? = null,
+    val problem: String? = null
 )
 
 /** Every change takes effect at once. */
@@ -65,15 +69,15 @@ class SettingsActions(
 private enum class Choosing { LANGUAGE, COLOURS, TEXT_SIZE }
 
 @Composable
-fun SettingsScreen(state: SettingsState, actions: SettingsActions, snackbars: SnackbarHostState? = null) {
+fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
     val scroll = rememberLazyListState()
     var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
-    DsScreen(
-        { DsTopBar(words(R.string.collect_settings), leave = Leave.BACK, onLeave = actions.back) },
-        scroll = scroll,
-        snackbars = snackbars
-    ) {
+    UpFor(state.problem, scroll)
+    SubScreen(words(R.string.collect_settings), actions.back, scroll) {
         RowsPage(scroll) {
+            if (state.problem != null) {
+                part("problem") { DsNotice(errorWords(state.problem, triesAgain = false), tone = Tone.ERROR) }
+            }
             looks(state, actions) { choosing = it }
             section(R.string.collect_filling_in) {
                 DsSwitch(

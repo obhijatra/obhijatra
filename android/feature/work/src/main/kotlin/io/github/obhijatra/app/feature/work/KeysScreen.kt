@@ -90,6 +90,7 @@ fun KeysScreen(state: KeysState, actions: KeysActions) {
                 item("page") { WhenHere(state.page, actions.retry) {} }
                 return@RowsPage
             }
+            stale(state.page, actions.retry)
             // What the person has just learnt or done wrong comes first, where they look after pressing a button.
             if (refused) {
                 part("refused") {

@@ -113,24 +113,19 @@ private fun facts(state: AboutState): List<Pair<String, String>> {
     ).filter { it.second.isNotEmpty() }
 }
 
-/** @param notices what the licences of others ask to show, one paragraph each: a long text is slow to draw. */
+/** A piece of a long text, which is slow to draw as a whole. @property heading the name of what follows. */
+@Immutable
+data class Paragraph(val text: String, val heading: Boolean = false)
+
+/** @param notices what the licences of others ask to show. */
 @Composable
-fun LicencesScreen(notices: Loaded<List<String>>, actions: PageActions) {
+fun LicencesScreen(notices: Loaded<List<Paragraph>>, actions: PageActions) {
     val scroll = rememberLazyListState()
     SubScreen(words(R.string.android_licences_others), actions.back, scroll) {
         RowsPage(scroll) {
             part("intro") { Quiet(words(R.string.collect_licences_text)) }
             when (notices) {
-                is Loaded.Here -> items(notices.it.size, { it }) { i ->
-                    Text(
-                        notices.it[i],
-                        Modifier
-                            .pageWidth()
-                            .padding(horizontal = DsTokens.spacePage)
-                            .padding(bottom = DsTokens.space12),
-                        style = DsType.caption
-                    )
-                }
+                is Loaded.Here -> items(notices.it.size, { it }) { i -> Notice(notices.it[i]) }
 
                 is Loaded.Failed -> part("failed") {
                     DsNotice(
@@ -144,5 +139,16 @@ fun LicencesScreen(notices: Loaded<List<String>>, actions: PageActions) {
                 Loaded.Soon -> item("soon") { WhenHere(notices, actions.retry) {} }
             }
         }
+    }
+}
+
+@Composable
+private fun Notice(piece: Paragraph) = Column(
+    Modifier.pageWidth().padding(horizontal = DsTokens.spacePage).padding(bottom = DsTokens.space12)
+) {
+    if (piece.heading) {
+        DsHeading(piece.text, Modifier.padding(top = DsTokens.space16))
+    } else {
+        Text(piece.text, style = DsType.caption)
     }
 }

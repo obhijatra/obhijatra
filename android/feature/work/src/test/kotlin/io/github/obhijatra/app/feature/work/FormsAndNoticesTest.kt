@@ -25,7 +25,6 @@ class FormsAndNoticesTest {
     private val calm = Sending(Connection.GOOD, lastSync = NOW)
     private val everything = Warnings(
         refused = "device_revoked",
-        movedTo = "https://new.example.org",
         clockWrong = true,
         appTooOld = true,
         keysChanged = "wells",
@@ -120,7 +119,7 @@ class FormsAndNoticesTest {
     @Test
     fun `the most pressing notice comes first`() {
         val ids = context.notices(everything, calm, NOW).map { it.id }
-        assertEquals(listOf("refused", "moved", "clock", "update", "keys", "pin", "room", "earlier", "leftover"), ids)
+        assertEquals(listOf("refused", "clock", "update", "keys", "pin", "room", "earlier", "leftover"), ids)
         assertTrue(context.notices(Warnings(), calm, NOW).isEmpty())
     }
 
@@ -133,16 +132,6 @@ class FormsAndNoticesTest {
             listOf("refused"),
             context.notices(warnings.copy(refused = "account_disabled"), late, NOW).map { it.id }
         )
-    }
-
-    @Test
-    fun `nobody is sent to the new server before everything has gone to the old one`() {
-        val moved = Warnings(movedTo = "https://new.example.org")
-        assertEquals(WorkPlace.Join, context.notices(moved, calm, NOW).single().place)
-        for (left in listOf(calm.copy(unsent = 1), calm.copy(drafts = 1))) {
-            assertNull(context.notices(moved, left, NOW).single().place)
-            assertNull(context.notices(moved, left, NOW).single().action)
-        }
     }
 
     @Test

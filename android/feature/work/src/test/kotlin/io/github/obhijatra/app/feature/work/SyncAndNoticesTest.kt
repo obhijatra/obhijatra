@@ -80,18 +80,6 @@ class SyncAndNoticesTest {
     }
 
     @Test
-    fun serverMoved() {
-        picture("notice-moved", mayBreak = { "https://" in it }) {
-            val warnings = Warnings(movedTo = "https://survey.example.org")
-            FormsScreen(home(warnings, FormsPage(forms = FORMS)), frame(WAITING), none)
-        }
-        picture("notice-moved-ready", mayBreak = { "https://" in it }) {
-            val warnings = Warnings(movedTo = "https://survey.example.org")
-            FormsScreen(home(warnings, FormsPage(forms = FORMS)), frame(), none)
-        }
-    }
-
-    @Test
     fun clockAndVersion() = notices("notice-clock-update", Warnings(clockWrong = true, appTooOld = true))
 
     @Test

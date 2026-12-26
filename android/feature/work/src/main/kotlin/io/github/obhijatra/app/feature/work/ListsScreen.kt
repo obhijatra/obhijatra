@@ -24,9 +24,6 @@ import io.github.obhijatra.app.core.designsystem.DsSearchField
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 
 /** A list that forms use, such as the households of an area. */
 @Immutable
@@ -76,6 +73,7 @@ fun ListsScreen(lists: Loaded<List<SharedList>>, actions: PageActions) {
     SubScreen(words(R.string.collect_lists), actions.back, scroll) {
         RowsPage(scroll) {
             val all = lists.orNull()
+            stale(lists, actions.retry)
             if (!all.isNullOrEmpty()) part("intro") { Quiet(words(R.string.collect_lists_intro)) }
             when {
                 all == null -> item("page") { WhenHere(lists, actions.retry) {} }
@@ -104,14 +102,7 @@ fun ListsScreen(lists: Loaded<List<SharedList>>, actions: PageActions) {
 @Composable
 fun ListScreen(page: Loaded<ListPage>, actions: ListActions) {
     val scroll = rememberLazyListState()
-    val search = remember { TextFieldState() }
-    val onSearch by rememberUpdatedState(actions.search)
-    LaunchedEffect(search) {
-        snapshotFlow { search.text.toString() }.drop(1).collectLatest {
-            delay(200)
-            onSearch(it)
-        }
-    }
+    val search = rememberSearch(actions.search)
     val list = page.orNull()
     SubScreen(list?.title ?: words(R.string.collect_list), actions.back, scroll) {
         RowsPage(scroll) {
@@ -119,6 +110,7 @@ fun ListScreen(page: Loaded<ListPage>, actions: ListActions) {
                 item("page") { WhenHere(page, actions.retry) {} }
                 return@RowsPage
             }
+            stale(page, actions.retry)
             part("search", below = DsTokens.space8) {
                 DsSearchField(search, words(R.string.collect_list_search))
                 Quiet(howMany(list), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -152,6 +144,7 @@ fun EntryScreen(entry: Loaded<EntryPage>, actions: PageActions) {
                 item("page") { WhenHere(entry, actions.retry) {} }
                 return@RowsPage
             }
+            stale(entry, actions.retry)
             if (here.changedHere) part("changed") { DsNotice(words(R.string.collect_entry_changed_here)) }
             part("facts") { Facts(here.facts.map { (name, value) -> name to value.ifEmpty { "–" } }) }
         }

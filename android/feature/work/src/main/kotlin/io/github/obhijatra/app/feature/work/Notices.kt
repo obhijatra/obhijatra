@@ -27,7 +27,6 @@ import kotlin.math.roundToInt
  * What the person should know before they go on.
  *
  * @property refused why the server does not accept this phone any more ("device_revoked"), or "".
- * @property movedTo the new address of the server, or "".
  * @property clockWrong this phone's clock is wrong by days.
  * @property appTooOld the organisation asks for a newer version of the app.
  * @property keysChanged a form whose keys the server has changed, or null.
@@ -40,7 +39,6 @@ import kotlin.math.roundToInt
 @Immutable
 data class Warnings(
     val refused: String = "",
-    val movedTo: String = "",
     val clockWrong: Boolean = false,
     val appTooOld: Boolean = false,
     val keysChanged: String? = null,
@@ -69,7 +67,6 @@ private const val DAY = 86_400_000L
 /** The most pressing one first. */
 internal fun Context.notices(w: Warnings, s: Sending, now: Long): List<Notice> = listOfNotNull(
     refused(w.refused),
-    moved(w.movedTo, everythingIsSent = s.unsent == 0 && s.drafts == 0),
     Notice(
         "clock",
         Tone.WARNING,
@@ -153,19 +150,6 @@ private fun Context.refused(why: String): Notice? {
         words(text),
         words(R.string.collect_enter_code),
         WorkPlace.Join
-    )
-}
-
-private fun Context.moved(address: String, everythingIsSent: Boolean): Notice? {
-    if (address.isEmpty()) return null
-    val text = if (everythingIsSent) R.string.collect_moved_ready_text else R.string.collect_moved_text
-    return Notice(
-        "moved",
-        Tone.WARNING,
-        words(R.string.collect_moved),
-        words(text, "address" to address),
-        words(R.string.collect_enter_code).takeIf { everythingIsSent },
-        WorkPlace.Join.takeIf { everythingIsSent }
     )
 }
 
