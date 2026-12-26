@@ -92,7 +92,7 @@ func (a *API) siteRoutes() {
 		err := a.Site.SaveSettings(r.Ctx(), func(t *store.Tx, old site.Settings) (site.Settings, error) {
 			return in, audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "site.settings", ObjectKind: "site", ObjectID: a.Site.ID, IP: r.Origin.IP, Details: settingsChange(old, in)})
 		})
-		return a.Site.Settings(), err
+		return in, err
 	})
 	route(a, "GET /api/v1/audit", Site(authz.AuditRead), func(r *Req, _ None) (out AuditPage, err error) {
 		out.Entries = []AuditEntry{}

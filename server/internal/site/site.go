@@ -5,7 +5,6 @@
 package site
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -62,6 +61,10 @@ type Site struct {
 
 	mu       sync.RWMutex
 	settings Settings
+	reading  sync.Mutex // held while the settings are read from the database and put in use
+
+	open  context.Context // ends when the site is closed
+	close context.CancelFunc
 }
 
 // Settings are chosen by an administrator on the website.
@@ -179,11 +182,12 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 		return nil, err
 	}
 	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings()}
+	s.open, s.close = context.WithCancel(context.WithoutCancel(ctx))
 	if s.Blobs, err = blob.Open(filepath.Join(c.Data, "files"), keys); err == nil {
 		err = s.prepare(ctx, fresh && c.DatabaseURL != "")
 	}
 	if err != nil {
-		_ = db.Close()
+		_ = s.Close()
 		switch {
 		case !errors.Is(err, crypto.ErrWrongKey):
 			return nil, err
@@ -207,7 +211,10 @@ func wrongKeys(c Config) error {
 }
 
 // Close closes the database.
-func (s *Site) Close() error { return s.DB.Close() }
+func (s *Site) Close() error {
+	s.close()
+	return s.DB.Close()
+}
 
 // prepare loads what the database holds, or makes it on the first start. With saveKeys it also saves
 // the key file, last of all: a database that already has keys is found out before that.
@@ -361,8 +368,9 @@ func savedSettings(t *store.Tx) (Settings, error) {
 // SaveSettings saves the settings that change returns, in one transaction with whatever else change
 // does, and uses them from then on. change gets the settings as they are saved now.
 func (s *Site) SaveSettings(ctx context.Context, change func(t *store.Tx, old Settings) (Settings, error)) error {
-	touched := false
+	complete := false
 	err := s.DB.Write(ctx, func(t *store.Tx) error {
+		complete = false // this may be a second run
 		old, err := savedSettings(t)
 		if err != nil {
 			return err
@@ -374,25 +382,33 @@ func (s *Site) SaveSettings(ctx context.Context, change func(t *store.Tx, old Se
 		if f, why := n.Check(); f != "" {
 			return errors.New("setting " + f + ": " + why)
 		}
-		touched = true
 		if err := t.PutSetting("site.settings", n, s.Clock.Ms()); err != nil {
 			return err
 		}
-		return t.Changed("site", s.ID, "", "")
+		if err := t.Changed("site", s.ID, "", ""); err != nil {
+			return err
+		}
+		complete = true
+		return nil
 	})
-	if !touched {
+	if !complete {
 		return err
 	}
 	// Also after an error: PostgreSQL may have saved the change when the visitor leaves at that moment.
-	return cmp.Or(err, s.useSaved(ctx))
+	if err != nil || s.useSaved(context.WithoutCancel(ctx)) != nil {
+		go s.useSavedLater(err != nil)
+	}
+	return err
 }
 
-// useSaved makes the settings in the database the ones in use. It does so as a change, because then
-// every earlier change has ended and no later one can come in between.
+// useSaved makes the settings in the database the ones in use. It does not wait for other changes, only
+// for others who do the same: what was read first must not replace what was read after it.
 func (s *Site) useSaved(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	s.reading.Lock()
+	defer s.reading.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	err := s.DB.Write(ctx, func(t *store.Tx) error {
+	return s.DB.Read(ctx, func(t *store.Tx) error {
 		n, err := savedSettings(t)
 		if err != nil {
 			return err
@@ -402,10 +418,32 @@ func (s *Site) useSaved(ctx context.Context) error {
 		s.mu.Unlock()
 		return nil
 	})
-	if err != nil {
-		s.Log.Error("the settings could not be read again; save them once more or restart the server to be sure they are in use", "error", err)
+}
+
+// useSavedLater is useSaved for when the database cannot be read at once, or (underway) when a change may
+// still be on its way into it. The next change gets its turn only when that one has ended, so it waits for
+// a turn first. It does not give up while the site is open: the database could otherwise ask for a second
+// step and the server not.
+func (s *Site) useSavedLater(underway bool) {
+	for wait := time.Second; ; wait = min(2*wait, time.Minute) {
+		var err error
+		if underway {
+			err = s.DB.Write(s.open, func(*store.Tx) error { return nil })
+			underway = err != nil
+		}
+		if err == nil {
+			err = s.useSaved(s.open)
+		}
+		if err == nil || s.open.Err() != nil {
+			return
+		}
+		s.Log.Error("the settings may have changed, but cannot be read again yet; the earlier ones stay in use until that works", "error", err)
+		select {
+		case <-time.After(wait):
+		case <-s.open.Done():
+			return
+		}
 	}
-	return err
 }
 
 // Descriptor is the site's signed description of itself for devices. url is the address the device used.
