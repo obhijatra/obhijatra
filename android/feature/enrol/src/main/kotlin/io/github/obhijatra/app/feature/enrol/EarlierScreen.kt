@@ -181,7 +181,8 @@ private fun ColumnScope.Moving(moved: Moved, left: LeftBehind) {
 private fun ColumnScope.Left(state: EarlierState, left: LeftBehind, actions: EarlierActions) {
     if (state.problem != null) DsNotice(errorWords(state.problem, triesAgain = false), tone = Tone.ERROR)
     if (state.isLocked) Locked()
-    Text(words(R.string.collect_earlier_intro))
+    // With a store that is locked for good nobody can go on.
+    if (!state.isLocked) Text(words(R.string.collect_earlier_intro))
     Facts(left)
     when (state.stage) {
         EarlierStage.WHO -> Column(verticalArrangement = Arrangement.spacedBy(DsTokens.space4)) {
@@ -191,15 +192,12 @@ private fun ColumnScope.Left(state: EarlierState, left: LeftBehind, actions: Ear
 
         EarlierStage.PIN -> OldPin(state, actions)
 
-        EarlierStage.WITHOUT_PIN -> Text(
-            words(
-                when {
-                    left.waiting == 0 -> R.string.collect_earlier_nothing
-                    left.canOpen -> R.string.collect_earlier_without_pin
-                    else -> R.string.android_earlier_only_finished
-                }
-            )
-        )
+        EarlierStage.WITHOUT_PIN -> when {
+            left.canOpen && left.waiting == 0 -> R.string.collect_earlier_nothing
+            left.canOpen -> R.string.collect_earlier_without_pin
+            left.waiting > 0 -> R.string.android_earlier_only_finished
+            else -> null
+        }?.let { Text(words(it)) }
     }
     if (state.stage == EarlierStage.WITHOUT_PIN && left.canOpen) {
         DsButton(words(R.string.collect_earlier_remember), actions::remembered, enabled = !state.busy)
@@ -261,7 +259,13 @@ private fun Buttons(state: EarlierState, left: LeftBehind, actions: EarlierActio
         }
 
         EarlierStage.WITHOUT_PIN -> DsButton(
-            words(if (left.waiting > 0) R.string.collect_earlier_bring_finished else R.string.collect_earlier_leave),
+            words(
+                when {
+                    left.waiting > 0 -> R.string.collect_earlier_bring_finished
+                    left.canOpen -> R.string.collect_earlier_leave
+                    else -> R.string.collect_to_forms
+                }
+            ),
             actions::bringFinished,
             kind = ButtonKind.FILLED,
             busy = state.busy

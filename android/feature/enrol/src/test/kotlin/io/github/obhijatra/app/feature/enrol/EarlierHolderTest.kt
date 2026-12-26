@@ -138,10 +138,13 @@ class EarlierHolderTest {
             brings("999888")
             quiet()
         }
-        // The drafts are lost, and the finished record goes by itself: there is nothing left to ask.
-        assertEquals("pin_locked" to null, shown.wrongPin to shown.left)
+        // The drafts are lost, and the finished record goes by itself. Whoever comes back later reads the same.
+        assertEquals("pin_locked" to EarlierStage.WITHOUT_PIN, shown.wrongPin to shown.stage)
+        assertEquals(Triple(1, 2, false), shown.left?.run { Triple(waiting, drafts, canOpen) })
+        go(EnrolDestination.Earlier)
         assertTrue(shown.isLocked)
-        earlier.later()
+        assertEquals(2, shown.left?.drafts)
+        earlier.bringFinished()
         quiet()
         assertNull(screen)
     }
