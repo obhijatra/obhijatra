@@ -115,6 +115,7 @@ class WorkflowRuleTests(unittest.TestCase):
                           ("check | jq -r '.a | .b; .c' > out", True), ('check | grep "a;b" >> out', True),
                           ("# It's\ncheck | tee out # It's", True), ('echo "a # b"; check | tee out', True),
                           ("echo $'It\\'s' ; check | tee 'out'", True), ("echo \\' ; check | tee 'out'", True),
+                          ("echo $(name)#part | tee out", True), ("echo # (a) | tee out", False),
                           ('x="$(check "$y" | tee out)"', True), ('x="a `check | tee out`"', True),
                           ('echo ")$(basename "$(pwd)")" | tee out', True), ("echo 'It | tee out", True),
                           ('echo "a | tee out', True),

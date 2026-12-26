@@ -30,8 +30,9 @@ SECRET = re.compile(r"\bsecrets\.")
 # A text in quotes that a second shell runs: bash -c '...'.
 SHELL_TEXT = re.compile(r"""(?:(?:sh|su)\b(?:\\\n|[^|;&\n])*\s-\w*c|\beval)\s+(?:'([^']*)'|"((?:\\.|[^"\\])*)")""", re.DOTALL)
 # What a shell reads as one piece: in a script, and between double quotes, where only "$(" and "`" begin a script.
-# "<<" and a word begin a here-text, a text that a script hands to a command: cat <<END ... END.
-IN_SCRIPT = re.compile(r"""\\.|\$'(?:\\.|[^'\\])*'|'[^']*'|(?<![^\s;&|()])#[^\n]*|\$?\(|;;&?|;&|<<<"""
+# "<<" and a word begin a here-text, a text that a script hands to a command: cat <<END ... END. No comment begins
+# in the middle of a word: $(name)#part.
+IN_SCRIPT = re.compile(r"""\\.|\$'(?:\\.|[^'\\])*'|'[^']*'|(?<![^\s;&|(])#[^\n]*|\$?\(|;;&?|;&|<<<"""
                        r"""|<<-?[ \t]*(?:\\.|'[^'\n]*'|"[^"\n]*"|[^\s"'\\|;&<>()])+"""
                        r"""|(?<![^\s;&|()`])(?:case|in|esac|\[\[|\]\])(?![^\s;&|()`])|.""", re.DOTALL)
 IN_QUOTES = re.compile(r"\\.|\$\(|.", re.DOTALL)
