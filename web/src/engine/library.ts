@@ -63,11 +63,18 @@ interface Evaluator {
     evaluateNodes(path: string, options?: { contextNode?: ListQuestion }): { readonly value: Rows | null };
 }
 
+/** What a question holds, as the engine looks at it to say whether it is answered as it has to be. */
+interface Answered {
+    isAttached(): boolean;
+    isBlank(): boolean;
+}
+
 interface EmptyRecord {
     readonly evaluator: Evaluator;
     readonly instanceNode: {
         readonly constructor: new (parent: object, parts: object) => ReturnType<ListTools['make']>;
     };
+    readonly currentState: { readonly children: readonly Answered[] };
 }
 
 async function emptyRecord(): Promise<EmptyRecord> {
@@ -90,6 +97,20 @@ function completeLists({ evaluator, instanceNode }: EmptyRecord): void {
         const rowsOf = (list: string) => evaluateNodes.call(this, list, options).value ?? [];
         const make = (parts: object) => new Row(instanceNode, parts);
         return { ...result, value: offers.complete(question, result.value, { rowsOf, make }) };
+    };
+}
+
+/**
+ * The engine first looks whether a question is answered before the question has its list, and so never sees that an
+ * answer has dropped out of it. Here it looks again when the question takes its place in the record.
+ */
+function lookAgain({ currentState }: EmptyRecord): void {
+    let all = currentState.children[0]!;
+    while (!Object.hasOwn(all, 'isBlank')) all = Object.getPrototypeOf(all) as Answered;
+    const { isBlank } = all;
+    all.isBlank = function (this: Answered) {
+        this.isAttached();
+        return isBlank.call(this);
     };
 }
 
@@ -161,6 +182,7 @@ export function teachEngine(): Promise<void> {
     taught ??= emptyRecord().then((record) => {
         replaceIn(record.evaluator.xpathEvaluator.functions);
         completeLists(record);
+        lookAgain(record);
     });
     return taught;
 }

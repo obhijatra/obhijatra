@@ -124,7 +124,19 @@ async function pack(vault: Vault, record: string, from: RecordRow['state'][], o:
             const box = await vault.records.lockHead(record, { title, replaces, rows });
             const body = first ? await vault.records.lockBody(record, { xml, title }) : undefined;
             await vault.alone('chain', () =>
-                commit(vault, row, { id, parts, mode, form, replaces, from, box, body, changes, kept }),
+                commit(vault, row, {
+                    id,
+                    parts,
+                    mode,
+                    form,
+                    settings: current.settings,
+                    replaces,
+                    from,
+                    box,
+                    body,
+                    changes,
+                    kept,
+                }),
             );
         });
     } catch (e) {
@@ -252,6 +264,8 @@ interface Packed {
     parts: Part[];
     mode: string;
     form: FormItem;
+    /** Those of the form as it is now. The version of the record may have come with others. */
+    settings: FormItem['settings'];
     replaces: string;
     /** States in which the record may be when it becomes a package. */
     from: RecordRow['state'][];
@@ -277,7 +291,7 @@ const commitStores = [
 
 /** The one transaction in which a record becomes a package. Needs the chain lock. */
 async function commit(vault: Vault, record: RecordRow, packed: Packed): Promise<void> {
-    const { id, parts, mode, form, replaces, from, box, body, kept } = packed;
+    const { id, parts, mode, form, settings, replaces, from, box, body, kept } = packed;
     const now = vault.env.now();
     const finalAt = record.finalAt || now;
     const p = await linkPackage(vault, {
@@ -292,7 +306,8 @@ async function commit(vault: Vault, record: RecordRow, packed: Packed): Promise<
         mode,
         about: await vault.lockForm(form),
         parts,
-        auto: form.settings.auto_send !== false,
+        // One that was finished before goes once more because somebody asked for it.
+        auto: record.state !== 'draft' || settings.auto_send !== false,
         createdAt: finalAt,
     });
     const { group, instance } = record;
@@ -330,7 +345,7 @@ async function commit(vault: Vault, record: RecordRow, packed: Packed): Promise<
             sentAt: 0,
             sentBy: '',
             purgeAt: 0,
-            keepDays: form.settings.keep_sent_days,
+            keepDays: settings.keep_sent_days,
             status: '',
             reason: '',
             mode,
@@ -426,10 +441,13 @@ export function packAnew(
         const parts = old.parts.map((part) => ({ ...part, have: 0 }));
         const p = await linkPackage(vault, { ...rest, ...change, id: uuid(), parts, auto: true });
         await vault.db.write(['meta', 'outbox', 'kept', 'records', 'changes'], async (tx) => {
+            const [outbox, kept] = [tx.objectStore('outbox'), tx.objectStore('kept')];
+            // Meanwhile it was sent, or sealed again. The sealed files are gone then.
+            if (!((await outbox.getKey(old.id)) ?? (await kept.getKey(old.id)))) return;
             await advanceChain(tx.objectStore('meta'), p);
-            await tx.objectStore('outbox').delete(old.id);
-            await tx.objectStore('kept').delete(old.id);
-            await tx.objectStore('outbox').put(p.row);
+            await outbox.delete(old.id);
+            await kept.delete(old.id);
+            await outbox.put(p.row);
             await sendsAgain(tx, p.row);
         });
     });

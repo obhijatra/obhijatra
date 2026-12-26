@@ -9,6 +9,16 @@ const LONGEST = 100;
 
 export const isNumber = (text: string): boolean => text.length <= LONGEST && NUMBER.test(text);
 
+/**
+ * Numbers that would not look the same as one, and so are codes: 007, 1.50, +880 and 12E4. Java, which works
+ * out 1.0E7, always writes a point.
+ */
+const CODE = /^(\+.*|-?0\d.*|[^.]*[eE].*|[^eE]*\.[^eE]*0)$/;
+export const isCode = (number: string): boolean => CODE.test(number);
+
+/** Whether the value of a text counts and not how it is written. Codes are not like that, nor long numbers. */
+export const isAmount = (text: string): boolean => text.length <= 15 && isNumber(text) && !isCode(text);
+
 /** Writes a number the way every program reads it, without losing a digit: 1.0E7 as 10000000, .5 as 0.5. */
 export function plain(text: string): string {
     if (!isNumber(text)) return text;

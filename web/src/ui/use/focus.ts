@@ -15,12 +15,15 @@ export function focusable(root: ParentNode): HTMLElement[] {
  * Moves focus to a heading or panel that is not a control, so that screen readers read on from
  * there. Use after a page change or when a step replaces another.
  */
-export async function moveFocusTo(find: () => HTMLElement | null | undefined): Promise<void> {
+export async function moveFocusTo(
+    find: () => HTMLElement | null | undefined,
+    options?: FocusOptions,
+): Promise<void> {
     await nextTick();
     const el = find();
     if (!el) return;
     if (el.tabIndex < 0 && !el.hasAttribute('tabindex')) el.tabIndex = -1;
-    el.focus();
+    el.focus(options);
 }
 
 let locks = 0;

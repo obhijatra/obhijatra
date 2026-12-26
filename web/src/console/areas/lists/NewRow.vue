@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
+import type { Attempt } from '@/lib/api/attempt';
 import { call } from '@/lib/api/client';
 import AsyncView from '@/ui/AsyncView.vue';
 import Combobox from '@/ui/Combobox.vue';
@@ -20,10 +21,11 @@ const { id, list } = useList();
 const team = useTeam();
 const owner = ref<string | null>(null);
 
-async function save(draft: RowDraft) {
+async function save(draft: RowDraft, attempt: Attempt) {
     const row = await call('POST /api/v1/lists/{list}/rows', {
         path: { list: id },
         body: { ...draft, ...(owner.value ? { owner: owner.value } : {}) },
+        attempt,
     });
     await router.replace(at('lists', id, 'rows', row.id));
     showSnack(l('row_added', { name: row.label }));

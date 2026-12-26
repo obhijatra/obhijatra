@@ -71,6 +71,9 @@ test('The audit log is narrowed down, read and checked', async ({ open, owner })
     const dialog = page.getByRole('dialog', { name: 'Gave a role' });
     await expect(dialog).toContainText(OWNER.name);
     await expect(dialog).toContainText('From the address');
+    await expect(dialog).toContainText('All records of the project');
+    await expect(dialog).toContainText('Collector');
+    await expect(dialog).not.toContainText('expires_at');
     await dialog.getByRole('button', { name: 'Close' }).last().click();
 
     // The address keeps the filter, so it can be sent to somebody.

@@ -173,15 +173,18 @@ export class Vault implements Context {
     async offlineTooLong(): Promise<boolean> {
         const rules = await this.db.read(['meta'], (tx) => getMeta(tx.objectStore('meta'), 'rules'));
         const days = rules?.maxOfflineDays ?? defaultPolicy.max_offline_days;
-        if (days === 0) return false;
+        return days !== 0 && this.env.now() - (await this.lastHeard()) > days * day;
+    }
+
+    /** When the server last showed that this person may go on; the limit above counts from then. */
+    async lastHeard(): Promise<number> {
         const me = await this.personRow();
         // A server that lost this device may have given the person another account as well.
         const lost = me.refused === 'unknown_device';
         const mine = (await this.neighbours()).filter(
             (r) => isSamePerson(r, me) || r.id === me.heir || (lost && r.order > me.order),
         );
-        const heard = Math.max(...mine.map((r) => Math.max(r.lastPull, r.createdAt)));
-        return this.env.now() - heard > days * day;
+        return Math.max(...mine.map((r) => Math.max(r.lastPull, r.createdAt)));
     }
 
     /** Notes that the server has just shown that this device may go on. */

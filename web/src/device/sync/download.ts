@@ -14,7 +14,7 @@ import { type Pace, firstChunk, isDue, waitAfter } from './pace';
 export interface DownloadContext {
     vault: Vault;
     client: Client;
-    conditions(): Conditions;
+    conditions(): Promise<Conditions>;
     pace: Pace;
     /** Files that were refused or arrived damaged, by hash, with the time to try them again. */
     troubled: Map<string, { failures: number; nextAt: number }>;
@@ -79,7 +79,7 @@ async function fetchFile(c: DownloadContext, file: NeededFile): Promise<'done' |
         if (file.size === 0) await files.append(id, new Uint8Array(0));
     }
     while (have < file.size) {
-        const rule = allowed(cargoOf(file.size), c.conditions());
+        const rule = allowed(cargoOf(file.size), await c.conditions());
         if (rule === 'no' || c.stopped()) return 'no';
         if (rule === 'trickle') {
             const now = c.vault.env.now();

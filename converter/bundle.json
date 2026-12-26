@@ -20,7 +20,7 @@
       "name": "pyxform",
       "version": "5.0.0",
       "licence": "BSD-2-Clause AND Apache-2.0",
-      "alsoHolds": "eulxml (a pattern in pyxform 5.0.0)",
+      "alsoHolds": ["eulxml (a pattern in pyxform 5.0.0)"],
       "source": "https://github.com/XLSForm/pyxform",
       "url": "https://files.pythonhosted.org/packages/15/7c/7f188027e525a862100df673a8519dcf8853cbc1d086f2fe0fd9317395ce/pyxform-5.0.0-py3-none-any.whl",
       "bytes": 6035316,
@@ -39,6 +39,10 @@
       "name": "openpyxl",
       "version": "3.1.5",
       "licence": "MIT",
+      "alsoHolds": [
+        "Deprecated (a function in openpyxl 3.1.5)",
+        "Excel formula parser by E. W. Bachtal (a file in openpyxl 3.1.5)"
+      ],
       "source": "https://foss.heptapod.net/openpyxl/openpyxl",
       "url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
       "bytes": 250910,
@@ -48,6 +52,7 @@
       "name": "et_xmlfile",
       "version": "2.0.0",
       "licence": "MIT AND PSF-2.0",
+      "alsoHolds": ["ElementTree (a file in et_xmlfile 2.0.0)"],
       "source": "https://foss.heptapod.net/openpyxl/et_xmlfile",
       "url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
       "bytes": 18059,
@@ -67,8 +72,10 @@
     "pyxform/validators/odk_validate/bin/",
     "pyxform/validators/xlsform_spec_test.xml",
     "pyxform/translators/",
+    "pyxform/xform2json.py",
     "lark/tools/",
     "lark/__pyinstaller/",
-    "openpyxl/utils/dataframe.py"
+    "openpyxl/utils/dataframe.py",
+    "openpyxl/compat/singleton.py"
   ]
 }

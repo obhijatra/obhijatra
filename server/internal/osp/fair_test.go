@@ -231,48 +231,64 @@ func TestNothingIsTakenInOnAFullDisk(t *testing.T) {
 	})
 }
 
-// What a device has begun to send and not finished takes room on the disk, so there is an end to it.
+// What a device has begun to send and not finished takes room on the disk, so there is an end to it. The package
+// of which most is here does not count: it can always be finished, and does not hold up the others until then.
 func TestBytesOfUnfinishedPackages(t *testing.T) {
 	each(t, func(t *testing.T, w *world) {
 		c, other := w.device(w.person.ID), w.device(w.person.ID)
-		first, second := w.pack(c, w.record("Rina", photo("a", 50_000))), w.pack(c, w.record("Karim", photo("b", 50_000)))
-		w.offer(c, true, first)
-		w.offer(c, true, second)
-		all := w.count(`SELECT SUM(have) FROM package_blobs WHERE device_id = ?`, c.Device)
-		sha := second.Files[0].SHA
-		b := second.Sealed[sha]
-		// holds makes the server think that so much has arrived of both packages.
-		holds := func(n int64) {
-			w.exec(`UPDATE package_blobs SET have = ? WHERE device_id = ? AND sha256 = ?`, n-all, c.Device, first.Files[0].SHA)
+		begin := func(name, content string) osptest.Package {
+			p := w.pack(c, w.record(name, photo(content, 50_000)))
+			w.offer(c, true, p)
+			return p
 		}
-		refused := func() {
-			t.Helper()
-			_, err := c.Upload(ctx, second.Manifest.Package, sha, 0, b[:10_000])
-			var p osptest.Problem
-			if !errors.As(err, &p) || p.Status != http.StatusTooManyRequests || p.Code != "too_many_open" || p.Header.Get("Retry-After") != "600" {
+		large, second, third := begin("Rina", "a"), begin("Karim", "b"), begin("Mina", "c")
+		// holds makes the server think that so much has arrived of a package, in a film beside its photo.
+		holds := func(p osptest.Package, n int64) {
+			w.exec(`UPDATE package_blobs SET have = 0 WHERE device_id = ? AND package_id = ?`, c.Device, p.Manifest.Package)
+			w.exec(`INSERT INTO package_blobs (device_id, package_id, sha256, size, have) VALUES (?, ?, 'film', ?, ?)
+				ON CONFLICT (device_id, package_id, sha256) DO UPDATE SET have = excluded.have`, c.Device, p.Manifest.Package, 11<<30, n)
+		}
+		// send uploads the beginning of the photo and returns the code of the answer.
+		send := func(p osptest.Package) string {
+			sha := p.Files[0].SHA
+			_, err := c.Upload(ctx, p.Manifest.Package, sha, 0, p.Sealed[sha][:10_000])
+			var refused osptest.Problem
+			if err != nil && !errors.As(err, &refused) {
 				t.Fatal(err)
 			}
+			if refused.Code == "too_many_open" && (refused.Status != http.StatusTooManyRequests || refused.Header.Get("Retry-After") != "600") {
+				t.Fatal(err)
+			}
+			return refused.Code
 		}
-		holds(10 << 30)
-		if r := w.offer(c, true, w.pack(c, w.record("Rina", photo("c", 5000)))); r.State != "failed" || r.Code != "too_many_open" {
+		is := func(what, got, want string) {
+			t.Helper()
+			if got != want {
+				t.Fatalf("%s: %q, want %q", what, got, want)
+			}
+		}
+		for _, most := range []int64{10 << 30, 1 << 30} { // the second for a device that was cut off
+			holds(third, 0)
+			holds(large, most+1)
+			holds(second, most-9_999)
+			is("too much beside the largest", send(third), "too_many_open")
+			is("the largest", send(large), "")
+			holds(second, most-10_000)
+			is("just enough", send(third), "")
+			w.exec(`UPDATE devices SET status = 'revoked' WHERE id = ?`, c.Device)
+		}
+		w.exec(`UPDATE devices SET status = 'active' WHERE id = ?`, c.Device)
+		holds(large, 10<<30+1)
+		holds(second, 10<<30)
+		if r := w.offer(c, true, w.pack(c, w.record("Rina", photo("d", 5000)))); r.State != "failed" || r.Code != "too_many_open" {
 			t.Fatalf("%+v", r)
 		}
-		holds(10<<30 - 9_999)
-		refused()
-		w.push(other, w.pack(other, w.record("Rina", photo("d", 5000))), "accepted")
-		holds(10<<30 - 10_000)
-		if _, err := c.Upload(ctx, second.Manifest.Package, sha, 0, b[:10_000]); err != nil {
-			t.Fatal(err)
-		}
+		w.push(other, w.pack(other, w.record("Rina", photo("e", 5000))), "accepted")
 
-		// A device that was cut off gets much less, and enough for what it had finished.
-		w.exec(`UPDATE package_blobs SET have = 0 WHERE sha256 = ?`, sha)
+		// Behind a long film the other records of a device that was cut off still arrive.
+		holds(second, 0)
 		w.exec(`UPDATE devices SET status = 'revoked' WHERE id = ?`, c.Device)
-		refused()
-		holds(1<<30 - 9_999)
-		refused()
-		holds(1<<30 - 60_000)
-		w.push(c, second, "quarantined device_revoked")
+		w.push(c, w.pack(c, w.record("Tuli", photo("f", 50_000))), "quarantined device_revoked")
 	})
 }
 

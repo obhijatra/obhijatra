@@ -145,6 +145,19 @@ export class Library {
         return form ?? (version && ((await this.sameForm(version)) ?? version));
     }
 
+    /** What the person is told about the sealing of a record, also when the office has taken its form away. */
+    async sealingNow(record: { form: string; version: string }): Promise<Sealing | null> {
+        const form = await this.formNow(record);
+        return form && (await this.howSealed(form)).sealing;
+    }
+
+    /** How records of a form are sealed, what the server asks for, and whether the person has to decide. */
+    private async howSealed(form: FormItem) {
+        const { accepted, question } = await this.trust.decide(form);
+        const asked = await describe(form.encryption.mode, recipientsOf(form.encryption));
+        return { sealing: accepted ? await describe('e2ee', accepted) : asked, asked, question };
+    }
+
     /** The form of this name in this project, whatever ID the server gives it now. */
     private async sameForm({ project, xml_form_id }: FormName): Promise<FormItem | undefined> {
         const all = await this.all<FormItem>('form');
@@ -360,15 +373,13 @@ export class Library {
         const { id, ...rest } = item;
         let missing = 0;
         for (const f of neededFiles(rest)) if (!have.has(await this.files.idFor(f.sha256))) missing += f.size;
-        const { mode } = rest.encryption;
-        const { accepted, question } = await this.trust.decide(rest);
-        const asked = await describe(mode, recipientsOf(rest.encryption));
+        const { sealing, asked, question } = await this.howSealed(rest);
         return {
             id,
             item: rest,
             ready,
             missing,
-            sealing: accepted ? await describe('e2ee', accepted) : asked,
+            sealing,
             sealingQuestion: question,
             sealingChange: ['first', 'keys', 'opened'].includes(question) ? asked : null,
         };

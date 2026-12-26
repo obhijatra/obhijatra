@@ -21,7 +21,7 @@ import { page, say } from './page';
 
 const items = computed(() =>
     [
-        { to: 'home', label: say('Overview', 'সারসংক্ষেপ'), short: say('Overview', 'সারাংশ'), icon: iconHome },
+        { to: 'home', label: say('Overview', 'সারাংশ'), icon: iconHome },
         { to: 'forms', label: say('Forms', 'ফর্ম'), icon: iconDescription },
         {
             to: 'data',
@@ -36,7 +36,7 @@ const items = computed(() =>
             short: say('Live', 'লাইভ'),
             icon: iconBarChart,
         },
-        { to: 'people', label: say('People and roles', 'ব্যবহারকারী ও ভূমিকা'), icon: iconGroup },
+        { to: 'people', label: say('People and roles', 'ব্যক্তি ও ভূমিকা'), icon: iconGroup },
         { to: 'devices', label: say('Devices', 'ডিভাইস'), icon: iconDevices },
         { to: 'settings', label: say('Settings', 'সেটিংস'), icon: iconSettings },
     ].map((i) => ({

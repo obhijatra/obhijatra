@@ -3,8 +3,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
-import type { FormOut, FormPeopleOut, Person, RoleOut } from '@/lib/api/types.gen';
-import { common } from '@/lib/i18n';
+import type { FormPeopleOut, Person, RoleOut } from '@/lib/api/types.gen';
 import { errors } from '@/lib/i18n/errors';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
@@ -18,9 +17,10 @@ import { useSubmit, useUnsaved } from '../../form';
 import { useWhole } from '../../meanwhile';
 import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
 import PageSection from '../../parts/PageSection.vue';
+import SaveChanges from '../../parts/SaveChanges.vue';
 import { useProject } from '../../project';
 import { t } from '../../words';
-import { fetchForm, saveForm, useForm } from './form';
+import { fetchForm, useForm } from './form';
 import { f } from './words';
 
 // Who gets the form on their device: everybody in the team who collects data, or only some of them.
@@ -47,7 +47,7 @@ const state = useAsync(async (signal) => {
             : [],
         seesTeam ? call('GET /api/v1/roles', { signal }) : { roles: [] },
     ]);
-    whole.offer(both(context.form, people));
+    whole.offer(people);
     return team
         .filter((x) => x.status === 'active')
         .map((x): Choice => ({ id: x.id, name: x.name, collects: collects(x, roles.roles) }));
@@ -57,47 +57,30 @@ const access = ref(context.form.access);
 /** Names by ID. */
 const chosen = ref<Record<string, string>>({});
 
-/** Who gets the form is saved in two places, each of which somebody else may have changed. */
-interface Both {
-    form: FormOut;
-    people: FormPeopleOut;
-    revision: string;
-}
-const both = (form: FormOut, people: FormPeopleOut): Both => ({
-    form,
-    people,
-    revision: `${form.revision} ${people.revision}`,
-});
 interface Shown {
     access: string;
     people: Record<string, string>;
 }
-const whole = useWhole<Shown, Both>({
+const whole = useWhole<Shown, FormPeopleOut>({
     parts: () => [
         { label: f('people'), of: (x) => f(x.access === 'listed' ? 'people_listed' : 'people_all') },
         { label: f('people_listed'), of: (x) => Object.values(x.people) },
     ],
-    values: ({ form, people }) => ({
-        access: form.access,
-        people: Object.fromEntries(people.people.map((x) => [x.id, x.name])),
+    values: (x) => ({
+        access: x.access,
+        people: Object.fromEntries(x.people.map(({ id, name }) => [id, name])),
     }),
     read: () => ({ access: access.value, people: chosen.value }),
     write(x) {
         access.value = x.access;
         chosen.value = x.people;
     },
-    fetch: async () =>
-        both(await fetchForm(context), await call('GET /api/v1/forms/{form}/people', { path })),
-    async send(values, { form, people }) {
-        // The list first: otherwise the form is open for a moment to those who were on it before.
-        if (values.access === 'listed')
-            people = await call('PUT /api/v1/forms/{form}/people', {
-                path,
-                body: { people: Object.keys(values.people), revision: people.revision },
-            });
-        if (values.access !== form.access) form = await saveForm(context, form, { access: values.access });
-        return both(form, people);
-    },
+    fetch: () => call('GET /api/v1/forms/{form}/people', { path }),
+    send: ({ access: who, people }, { revision }) =>
+        call('PUT /api/v1/forms/{form}/people', {
+            path,
+            body: { access: who, people: Object.keys(people), revision },
+        }),
 });
 
 /** Somebody chosen earlier may have left the team; without the right to see it, these are all we know. */
@@ -123,6 +106,8 @@ const count = computed(() => Object.keys(chosen.value).length);
 
 const form = useSubmit(['people', 'access'], async () => {
     await whole.save();
+    // Other pages of the form show how many get it. Without this they do so a little later.
+    void fetchForm(context).catch(() => undefined);
     showSnack(t('saved'));
 });
 useUnsaved(() => whole.dirty);
@@ -165,10 +150,7 @@ useUnsaved(() => whole.dirty);
                 <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
                 <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
                 <div class="c-form-actions">
-                    <Button v-if="active" kind="filled" type="submit" :busy="form.busy">{{
-                        common('save')
-                    }}</Button>
-                    <span v-if="whole.dirty" class="ui-caption ui-muted">{{ t('not_saved_yet') }}</span>
+                    <SaveChanges v-if="active" :dirty="whole.dirty" :busy="form.busy" />
                     <Button v-if="seesTeam && !shown.length && !search" kind="text" :to="at('team')">
                         {{ t('first_team_do') }}
                     </Button>

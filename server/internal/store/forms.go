@@ -22,6 +22,8 @@ type FormSummary struct {
 	People  int64
 	Records int64
 	LastAt  int64
+	// Kept counts every record that is still there, also those put aside or in the bin.
+	Kept int64
 }
 
 const formCols = `f.id, f.project_id, f.xml_form_id, f.name, f.status, f.access, COALESCE(f.current_version_id, ''), f.settings, f.encryption,
@@ -83,17 +85,24 @@ func (t *Tx) FormSummary(id string) (FormSummary, error) {
 	return fs[0], nil
 }
 
+// counts says which records s count: neither deleted nor put aside until somebody decides. It is what lists,
+// charts and exports show when nobody asks for more, so every page gives the same number.
+const counts = `s.deleted_at IS NULL AND s.quarantine IS NULL`
+
 func (t *Tx) formSummaries(where string, arg any) ([]FormSummary, error) {
 	out := []FormSummary{}
 	err := t.Rows(`SELECT `+formCols+`, COALESCE(v.version, ''), COALESCE(v.published_at, 0), COALESCE(d.id, ''), COALESCE(d.version, ''), COALESCE(d.updated_at, 0),
 		(SELECT COUNT(*) FROM form_access a WHERE a.form_id = f.id),
-		(SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id AND s.deleted_at IS NULL),
-		(SELECT COALESCE(MAX(s.received_at), 0) FROM submissions s WHERE s.form_id = f.id AND s.deleted_at IS NULL)
+		(SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id AND `+counts+`),
+		(SELECT COALESCE(MAX(s.received_at), 0) FROM submissions s WHERE s.form_id = f.id AND `+counts+`),
+		(SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id AND s.quarantine IS NOT NULL)
+			+ (SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id AND s.deleted_at IS NOT NULL AND s.quarantine IS NULL)
 		FROM forms f LEFT JOIN form_versions v ON v.id = f.current_version_id LEFT JOIN form_versions d ON d.form_id = f.id AND d.state = 'draft'
 		WHERE `+where+` AND `+liveForm+` ORDER BY f.name, f.id`, []any{arg}, func(scan func(...any) error) error {
 		var s FormSummary
 		var err error
-		s.Form, err = scanForm(scan, &s.Version, &s.PublishedAt, &s.Draft, &s.DraftVersion, &s.DraftAt, &s.People, &s.Records, &s.LastAt)
+		s.Form, err = scanForm(scan, &s.Version, &s.PublishedAt, &s.Draft, &s.DraftVersion, &s.DraftAt, &s.People, &s.Records, &s.LastAt, &s.Kept)
+		s.Kept += s.Records
 		out = append(out, s)
 		return err
 	})
@@ -308,6 +317,42 @@ func (t *Tx) FormSchema(version string) (json.RawMessage, error) {
 	var s string
 	err := t.Row(`SELECT schema FROM form_versions WHERE id = ?`, []any{version}, &s)
 	return json.RawMessage(s), err
+}
+
+// LastWithFields finds the last published version of a form that had a field at each of these paths. It
+// returns the paths by version, the newest version first, and leaves out those that no version had. The
+// database looks for them, because reading a schema takes long when it holds a long list of choices.
+func (t *Tx) LastWithFields(form string, paths []string) ([]VersionPaths, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	fields, path, wanted := `json_each(v.schema, '$.fields')`, `f.value ->> '$.path'`, `json_each(?)`
+	if t.kind == Postgres {
+		fields, path, wanted = `jsonb_array_elements(v.schema -> 'fields')`, `f.value ->> 'path'`, `jsonb_array_elements_text(CAST(? AS jsonb))`
+	}
+	var out []VersionPaths
+	found := map[string]bool{}
+	err := t.Rows(`SELECT v.id, `+path+` FROM form_versions v, `+fields+` f WHERE v.form_id = ? AND v.state = 'published'
+		AND `+path+` IN (SELECT w.value FROM `+wanted+` w) ORDER BY v.published_at DESC, v.id DESC`, []any{form, JSON(paths)}, func(scan func(...any) error) error {
+		var id, p string
+		if err := scan(&id, &p); err != nil || found[p] {
+			return err
+		}
+		found[p] = true
+		if len(out) == 0 || out[len(out)-1].Version != id {
+			out = append(out, VersionPaths{Version: id})
+		}
+		last := &out[len(out)-1]
+		last.Paths = append(last.Paths, p)
+		return nil
+	})
+	return out, err
+}
+
+// VersionPaths names some fields of a version of a form.
+type VersionPaths struct {
+	Version string
+	Paths   []string
 }
 
 // FormWorkbook returns the workbook model of a version as it was saved, to the letter, or ErrNotFound

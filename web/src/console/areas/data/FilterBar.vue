@@ -1,10 +1,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { common, formatNumber } from '@/lib/i18n';
 import Chip from '@/ui/Chip.vue';
 import { iconFilterList } from '@/ui/icons/icons';
+import { moveFocusTo } from '@/ui/use/focus';
 import FilterDialog from './FilterDialog.vue';
 import { type AskedAddress, type Part, partText, type State, STATES } from './filters';
 import { useForm } from './form';
@@ -28,7 +29,17 @@ const count = (state: State | null) => {
 };
 const text = (p: Part) => partText(form.shape, p, form.person);
 const shown = computed(() => props.of.asked.value.parts.filter((p) => !props.apart?.includes(p.field)));
-const remove = (part: Part) => props.of.setParts(props.of.asked.value.parts.filter((p) => p !== part));
+const adder = useTemplateRef<{ $el: HTMLElement }>('adder');
+/** The button that took a condition away goes with it. */
+const stay = () => void moveFocusTo(() => adder.value?.$el);
+function remove(part: Part) {
+    props.of.setParts(props.of.asked.value.parts.filter((p) => p !== part));
+    stay();
+}
+function removeSearch() {
+    props.of.search.value = '';
+    stay();
+}
 const searched = computed(() => d('where_search', { text: props.of.asked.value.search }));
 function add(part: Part) {
     adding.value = false;
@@ -52,7 +63,7 @@ function add(part: Part) {
         v-if="of.asked.value.search && !apart?.includes('q')"
         removable
         :remove-label="d('filter_remove', { filter: searched })"
-        @remove="of.search.value = ''"
+        @remove="removeSearch"
     >
         {{ searched }}
     </Chip>
@@ -65,6 +76,8 @@ function add(part: Part) {
     >
         {{ text(p) }}
     </Chip>
-    <Chip :icon="iconFilterList" aria-haspopup="dialog" @click="adding = true">{{ d('filter_add') }}</Chip>
+    <Chip ref="adder" :icon="iconFilterList" aria-haspopup="dialog" @click="adding = true">{{
+        d('filter_add')
+    }}</Chip>
     <FilterDialog v-if="adding" @add="add" @close="adding = false" />
 </template>

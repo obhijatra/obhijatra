@@ -4,6 +4,9 @@
 // How much to send at once, and how long to wait after a failure (contracts/osp-v1.md, section 7, and
 // contracts/stability-v1.md).
 
+import type { Env } from '../env';
+import { DeviceError } from '../errors';
+
 const kib = 1 << 10;
 export const smallestChunk = 64 * kib;
 export const firstChunk = 256 * kib;
@@ -63,4 +66,30 @@ export function waitAfter(failures: number, random: number, atLeastMs = 0): numb
     const wait = Math.min(longestWaitMs, firstWaitMs * 2 ** Math.min(failures - 1, 20));
     const spreadWait = wait * (1 - spread + 2 * spread * random);
     return Math.round(Math.max(spreadWait, Math.min(atLeastMs, longestWaitMs)));
+}
+
+/** One part of the exchange that waits by itself after a fault, longer every time, while the rest goes on. */
+export class Pause {
+    /** Why it waits, or why it did not work last time. */
+    fault: unknown;
+    /** When it may be tried again. */
+    until = 0;
+    private failures = 0;
+
+    begin(env: Env, fault: unknown): void {
+        const waitMs = fault instanceof DeviceError ? fault.facts.waitMs : undefined;
+        this.fault = fault;
+        this.until = env.now() + waitAfter(++this.failures, env.random(), waitMs);
+    }
+
+    /** Lets the next try come at once, as if it were the first. */
+    cut(): void {
+        this.until = this.failures = 0;
+    }
+
+    /** It worked. */
+    end(): void {
+        this.cut();
+        this.fault = undefined;
+    }
 }

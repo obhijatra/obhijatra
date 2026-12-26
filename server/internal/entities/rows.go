@@ -373,7 +373,7 @@ const pageBytes = 4 << 20
 type Query struct {
 	// Text is what the person typed: words from the label or the values, or the ID of a row.
 	Text string
-	// Values are properties and the exact value they must have; empty means no value.
+	// Values are properties and the whole value they must have, however it was typed; empty means no value.
 	Values map[string]string
 	// Owner is an account, or "none" for rows nobody has.
 	Owner    string

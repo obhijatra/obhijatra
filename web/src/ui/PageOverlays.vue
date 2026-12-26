@@ -4,8 +4,11 @@
 import ConfirmDialog from './ConfirmDialog.vue';
 import { asked } from './dialogs';
 import SnackbarHost from './SnackbarHost.vue';
+import { useKeptFocus } from './use/keptFocus';
 
-// Put this once in each part's App.vue; it shows what confirm() and showSnack() ask for.
+// Put this once in each part's App.vue; it shows what confirm() and showSnack() ask for, and looks after
+// the focus of a control that goes away.
+useKeptFocus();
 </script>
 
 <template>

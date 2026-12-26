@@ -136,10 +136,10 @@ func TestPeople(t *testing.T) {
 		everywhere := d.person("Head Office", "owner", "")
 		stranger := d.person("Else Where", "collector", testkit.Project(d.t, d.s, "Schools"))
 		for _, wrong := range []string{stranger.Account, id.New(), "", "x\x00"} {
-			d.invalid(d.f.SetPeople(ctx, f.ID, []string{on.Account, wrong}, d.by), "people", "not_in_team")
+			d.invalid(d.f.SetPeople(ctx, f.ID, forms.AccessListed, []string{on.Account, wrong}, d.by), "people", "not_in_team")
 		}
 		since := d.cursor()
-		if err := d.f.SetPeople(ctx, f.ID, []string{on.Account, everywhere.Account, on.Account}, d.by); err != nil {
+		if err := d.f.SetPeople(ctx, f.ID, forms.AccessListed, []string{on.Account, everywhere.Account, on.Account}, d.by); err != nil {
 			d.t.Fatal(err)
 		}
 		if d.heard(f.ID, since) != "put" {
@@ -154,18 +154,24 @@ func TestPeople(t *testing.T) {
 				return nil
 			})
 		}
-		may(off, true) // the list does not count yet
+		may(off, false)
+		// For a form that everybody gets, the list is neither looked at nor changed.
+		if err := d.f.SetPeople(ctx, f.ID, forms.AccessProject, []string{stranger.Account}, d.by); err != nil {
+			d.t.Fatal(err)
+		}
+		may(off, true)
+		d.invalid(d.f.SetPeople(ctx, f.ID, "all", nil, d.by), "access", "choice")
 		if err := d.f.Update(ctx, f.ID, forms.Change{Name: "W", Status: forms.StatusOpen, Access: forms.AccessListed}, d.by); err != nil {
 			d.t.Fatal(err)
 		}
-		may(on, true)
+		may(on, true) // the list is still there
 		may(off, false)
 		may(everywhere, true)
 		may(stranger, false)
 		link := authz.Principal{Kind: "link", Only: []authz.Cap{authz.SubmissionCreate}, Grants: []authz.Grant{{Project: d.project, Caps: []authz.Cap{authz.SubmissionCreate}, Rows: authz.AllRows}}}
 		may(link, true)
 		viewer := d.person("Only Looks", "viewer", d.project)
-		if err := d.f.SetPeople(ctx, f.ID, []string{viewer.Account}, d.by); err != nil {
+		if err := d.f.SetPeople(ctx, f.ID, forms.AccessListed, []string{viewer.Account}, d.by); err != nil {
 			d.t.Fatal(err)
 		}
 		may(viewer, false) // being on the list gives no rights
@@ -210,7 +216,7 @@ func TestListsMove(t *testing.T) {
 			{"closed", change(func(c *forms.Change) { c.Status = forms.StatusClosed }), true},
 			{"open", change(func(c *forms.Change) { c.Status = forms.StatusOpen }), true},
 			{"listed", change(func(c *forms.Change) { c.Access = forms.AccessListed }), true},
-			{"people", func(form string) error { return d.f.SetPeople(ctx, form, []string{person}, d.by) }, true},
+			{"people", func(form string) error { return d.f.SetPeople(ctx, form, forms.AccessListed, []string{person}, d.by) }, true},
 		} {
 			asked(x.name, plain.ID, false, x.do)
 			asked(x.name, list.ID, x.moves, x.do)
@@ -252,7 +258,7 @@ func TestArchivedProject(t *testing.T) {
 			"save":       d.f.SaveDraft(ctx, f.ID, draft, d.by),
 			"discard":    d.f.DiscardDraft(ctx, f.ID, d.by),
 			"update":     d.f.Update(ctx, f.ID, forms.Change{Name: "W", Status: forms.StatusClosed, Access: forms.AccessProject}, d.by),
-			"people":     d.f.SetPeople(ctx, f.ID, nil, d.by),
+			"people":     d.f.SetPeople(ctx, f.ID, forms.AccessListed, nil, d.by),
 			"encryption": d.f.SetEncryption(ctx, f.ID, store.FormEncryption{Mode: forms.ModeSealed}, d.by),
 			"delete":     d.f.Delete(ctx, f.ID, d.by),
 		} {
@@ -367,7 +373,7 @@ func TestDevices(t *testing.T) {
 		sees(asha, false)
 		update(forms.StatusOpen, forms.AccessListed)
 		sees(asha, false)
-		if err := d.f.SetPeople(ctx, f.ID, []string{asha.Account}, d.by); err != nil {
+		if err := d.f.SetPeople(ctx, f.ID, forms.AccessListed, []string{asha.Account}, d.by); err != nil {
 			d.t.Fatal(err)
 		}
 		sees(asha, true)

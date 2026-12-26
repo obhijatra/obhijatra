@@ -19,7 +19,7 @@ import { asList } from '../../list';
 import PageSection from '../../parts/PageSection.vue';
 import { useProject } from '../../project';
 import { t } from '../../words';
-import { type FormStatus, fetchForm, saveForm, useForm } from './form';
+import { type FormStatus, fetchForm, saveForm, useForm, versionText } from './form';
 import { f } from './words';
 
 // One form: how much came in, whether people can collect with it now, and its versions.
@@ -35,7 +35,13 @@ const mayPublish = can('form.publish') && active;
 const versions = useAsync((signal) => call('GET /api/v1/forms/{form}/versions', { path, signal }));
 const list = asList(versions, (all) => all.filter((v) => v.state !== 'draft'));
 const columns = computed(() => [
-    { key: 'version', label: f('version'), value: (v: FormVersionOut) => v.version, min: '9rem', wrap: true },
+    {
+        key: 'version',
+        label: f('version'),
+        value: (v: FormVersionOut) => versionText(v.version),
+        min: '9rem',
+        wrap: true,
+    },
     { key: 'published', label: f('published'), value: (v: FormVersionOut) => v.published_at },
     { key: 'by', label: f('published_by'), value: (v: FormVersionOut) => v.published_by, minor: true },
     { key: 'notes', label: f('notes'), value: (v: FormVersionOut) => v.notes, wrap: true },
@@ -67,7 +73,7 @@ async function move(status: Collecting) {
     <Banner
         v-if="'published' in route.query && form.version"
         tone="success"
-        :heading="f('is_published', { version: form.version })"
+        :heading="f('is_published', { version: versionText(form.version) })"
         class="c-after-head"
     >
         {{ f('is_published_text') }}
@@ -78,7 +84,9 @@ async function move(status: Collecting) {
     <Banner
         v-if="form.draft && mayEdit"
         tone="info"
-        :heading="f(form.version ? 'draft_there' : 'draft_first', { version: form.draft.version || '–' })"
+        :heading="
+            f(form.version ? 'draft_there' : 'draft_first', { version: versionText(form.draft.version) })
+        "
         class="c-after-head"
     >
         {{ f('draft_there_text', { when: formatRelative(form.draft.saved_at) }) }}
@@ -96,7 +104,7 @@ async function move(status: Collecting) {
             :value="form.last_at ? formatRelative(form.last_at) : form.last_at === null ? '–' : t('none_yet')"
             class="form-last"
         />
-        <Stat :label="f('version_now')" :value="form.version" />
+        <Stat :label="f('version_now')" :value="versionText(form.version)" />
     </dl>
     <PageSection v-if="form.version" :heading="f('collecting')" :text="f('collecting_text')">
         <p>{{ f(`collect_${collecting}_text`) }}</p>
@@ -121,7 +129,7 @@ async function move(status: Collecting) {
             :row-to="(v) => context.at('versions', v.id)"
         >
             <template #cell-version="{ row }">
-                <span class="c-name">{{ row.version }}</span>
+                <span class="c-name">{{ versionText(row.version) }}</span>
                 <StatusChip v-if="row.id === form.version_id" tone="success" :icon="iconCheckCircle">
                     {{ f('in_use') }}
                 </StatusChip>

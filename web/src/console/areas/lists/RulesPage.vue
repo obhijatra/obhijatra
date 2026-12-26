@@ -15,10 +15,11 @@ import RadioGroup from '@/ui/RadioGroup.vue';
 import Select from '@/ui/Select.vue';
 import { showSnack } from '@/ui/snackbar';
 import TextField from '@/ui/TextField.vue';
-import { useSubmit, useUnsaved } from '../../form';
+import { useAttempt, useSubmit, useUnsaved } from '../../form';
 import { useWhole } from '../../meanwhile';
 import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
 import PageSection from '../../parts/PageSection.vue';
+import SaveChanges from '../../parts/SaveChanges.vue';
 import { useProject } from '../../project';
 import ListForms from './ListForms.vue';
 import { DEFAULT_RULES, useList, whole as coversAll } from './list';
@@ -81,11 +82,13 @@ const form = useSubmit(
 );
 
 const column = ref('');
+const attempt = useAttempt(() => list.data);
 const adding = useSubmit(
     ['properties'],
     async () => {
         const name = column.value.trim();
-        list.set(await call('POST /api/v1/lists/{list}/properties', { path, body: { names: [name] } }));
+        const body = { names: [name] };
+        list.set(await call('POST /api/v1/lists/{list}/properties', { path, body, attempt }));
         column.value = '';
         showSnack(l('column_added', { name }));
     },
@@ -226,9 +229,7 @@ async function remove() {
                 <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
                 <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
                 <div class="c-form-actions">
-                    <Button kind="filled" type="submit" :busy="form.busy" :disabled="!whole.dirty">
-                        {{ l('rules_save') }}
-                    </Button>
+                    <SaveChanges :label="l('rules_save')" :dirty="whole.dirty" :busy="form.busy" />
                 </div>
             </PageSection>
         </form>

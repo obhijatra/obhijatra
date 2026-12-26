@@ -16,8 +16,8 @@ import SyncSheet from './SyncSheet.vue';
 const open = ref(false);
 const line = computed(() => sync.value && standing(sync.value));
 const when = computed(() => {
-    const { lastSync = 0 } = sync.value ?? {};
-    return formatRelative(lastSync, Math.max(now.value, lastSync));
+    const { lastContact = 0 } = sync.value ?? {};
+    return formatRelative(lastContact, Math.max(now.value, lastContact));
 });
 </script>
 
@@ -25,7 +25,7 @@ const when = computed(() => {
     <button v-if="sync && line" type="button" class="a-sync ui-press" @click="open = true">
         <span class="a-sync-text">
             <StatusChip :state="line.state">{{ line.text }}</StatusChip>
-            <span v-if="sync.lastSync" class="ui-caption ui-muted">{{
+            <span v-if="sync.lastContact" class="ui-caption ui-muted">{{
                 line.state === 'sent' ? when : t('line_contact', { when })
             }}</span>
         </span>

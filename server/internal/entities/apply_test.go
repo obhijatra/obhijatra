@@ -68,6 +68,7 @@ func TestMerge(t *testing.T) {
 		"own later change stands":     {stored: vals{"a": "3", "b": "1"}, later: []string{"a"}, asked: vals{"a": "2", "b": "5"}, values: vals{"b": "5"}},
 		"changed after own later one": {stored: vals{"a": "9", "b": "1"}, later: []string{"a"}, asked: vals{"a": "2"}, values: vals{}},
 		"own change dropped here":     {stored: vals{"a": "0", "b": "1"}, ours: vals{"a": "0"}, asked: vals{"a": "2", "b": "1"}, values: vals{"a": "2"}},
+		"others set what it showed":   {stored: seen, ours: vals{"a": "0"}, asked: vals{"a": "2", "b": "1"}, values: vals{"a": "2"}},
 		"not known what it showed":    {stored: vals{"a": "1", "c": "7"}, unknown: true, asked: vals{"a": "2", "c": "8", "d": ""}, values: vals{"a": "2", "c": "8"}, clashes: []store.Clash{{Property: "c", Stored: "7", Arrived: "8"}}},
 		"a change before is missing":  {stored: vals{"a": "1", "b": "9", "label": "L"}, ours: vals{"a": "0", "b": "1"}, gap: true, asked: vals{"a": "2", "b": "1"}, values: vals{"a": "2"}, clashes: []store.Clash{{Property: "a", Stored: "1", Arrived: "2"}}},
 	} {
@@ -427,7 +428,7 @@ func TestApproval(t *testing.T) {
 		}
 		review := func(state string) (problems []string) {
 			p.write(func(t *store.Tx) (err error) {
-				problems, err = p.Reviewed(t, sub, state)
+				problems, err = p.Reviewed(t, sub, state, p.manager)
 				return err
 			})
 			return problems
@@ -542,7 +543,7 @@ func TestTwoRecordsApprovedForOneRow(t *testing.T) {
 		}
 		for _, sub := range subs {
 			p.write(func(t *store.Tx) error {
-				problems, err := p.Reviewed(t, sub, "approved")
+				problems, err := p.Reviewed(t, sub, "approved", p.manager)
 				got = append(got, problems)
 				return err
 			})

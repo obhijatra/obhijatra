@@ -31,6 +31,7 @@ With --notices, all licence texts of shipped libraries are written to one file.
 
 import argparse
 import datetime
+import email
 import hashlib
 import io
 import json
@@ -51,7 +52,7 @@ sys.path.insert(0, str(HERE.parent / "designtokens"))
 sys.path.insert(0, str(HERE.parent / "snippetcheck"))
 import notice_check  # noqa: E402
 from licence_texts import recognise  # noqa: E402
-from licencegate import PASSING, Policy  # noqa: E402
+from licencegate import PASSING, Aliases, Policy  # noqa: E402
 from npm_licences import ExpressionError, banned, declared_licence, judge, npm_bans, parse  # noqa: E402
 
 # OSI-approved, not in the GPL family, and met so far in build tools.
@@ -79,6 +80,15 @@ GOOGLE = "Google or Firebase service: never in Obhijatra or its tools (CLAUDE.md
 
 PUBLIC_DOMAIN = "LicenseRef-Public-Domain"
 SCRIPTS = {".js", ".mjs", ".cjs"}
+
+# What a Python package may call its licence, besides the names in licence_aliases.json. A family name fits each of
+# its members, because the fixed list of PyPI has no closer one.
+PYTHON_NAMES = {"psfl": "PSF-2.0", "psf": "PSF-2.0", "python software foundation license": "PSF-2.0",
+                "bsd": "BSD-", "bsd license": "BSD-", "apache software license": "Apache-",
+                "isc license (iscl)": "ISC", "the unlicense (unlicense)": "Unlicense", "zlib/libpng license": "Zlib",
+                "mit no attribution license (mit-0)": "MIT-0", "zero-clause bsd (0bsd)": "0BSD",
+                "boost software license 1.0 (bsl-1.0)": "BSL-1.0"}
+DECLARED = re.compile(r"""^\s*__licen[cs]e__\s*(?::[^=]*)?=\s*["']([^"']+)["']""", re.MULTILINE)
 COMPILED = b"AGFzbQEAAAA"  # how every WebAssembly file begins, when it is written as text inside a script
 LOADED = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*["']((?:@[^/"']+/)?[^/"']+)""")
 # A path that a packing tool leaves in a script, also "node_modules/.pnpm/a@1.0.0/node_modules/a/". Names never
@@ -86,6 +96,7 @@ LOADED = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*["']((?:@[^/"']+/
 PACKED = re.compile(rb"node_modules/((?:@[\w.~-]+/)?[\w~-][\w.~-]*)/")
 SCRIPT_MAP = re.compile(r"\.[cm]?js\.map$")
 REVIEW = "licensing/reviewed-libraries.yaml"
+ALIASES = Aliases(json.loads((HERE / "licence_aliases.json").read_text(encoding="utf-8")))
 
 
 def sha256(data):
@@ -99,8 +110,16 @@ class Reviewed:
         self.files = {(e["library"], e["sha256"]): e["licence"] for e in data.get("licence_files") or []}
         self.libraries = data.get("libraries") or []
         self.questions = data.get("questions_for_the_owner") or []
+        rule = "=" * 80 + "\n"
+        introduction = notices.partition(rule)[0]
         sections = re.findall(r"^={80}\n([^\n]+)\n={80}\n(.*?)(?=^={80}\n|\Z)", notices, re.M | re.S)
-        texts, reviewed = {heading: text.strip() for heading, text in sections}, set()
+        # A heading that is written in another way would hide its section from everything below.
+        if introduction + "".join(rule + heading + "\n" + rule + text for heading, text in sections) != notices:
+            raise SystemExit("THIRD-PARTY-NOTICES.txt: a heading must be one line between two lines of 80 equals signs; "
+                             "there is one that is not, so its section cannot be read")
+        if introduction.strip() and sha256(introduction.strip().encode()) != data.get("introduction_sha256"):
+            raise SystemExit(f"THIRD-PARTY-NOTICES.txt: the text before the first section is not the reviewed one ({REVIEW})")
+        texts, reviewed, self.texts = {heading: text.strip() for heading, text in sections}, set(), []
         for entry in self.libraries + (data.get("own_files") or []):
             if "text" not in entry:
                 if not entry.get("no_text"):
@@ -110,6 +129,7 @@ class Reviewed:
             if sha256(entry["words"].encode()) != entry["sha256"]:
                 raise SystemExit(f"{REVIEW}: the text '{entry['text']}' of {entry['name']} is not the reviewed one")
             reviewed.add(entry["text"])
+            self.texts.append(entry)
         for heading, text in sections:
             if heading not in reviewed or text.strip() != texts[heading]:
                 raise SystemExit(f"THIRD-PARTY-NOTICES.txt: nobody has reviewed the section '{heading}' (see {REVIEW})")
@@ -377,8 +397,63 @@ def judge_npm(policy, policy_data, reviewed, web, site):
     return results
 
 
+def fits(declared, licence):
+    """True if what a Python package calls its licence is what its reviewed entry says."""
+    parts = set(licence.split(" AND "))
+
+    def known(name):
+        name = ALIASES.to_spdx(name, None, parts) or PYTHON_NAMES.get(name.lower(), name)
+        return name in parts or name.endswith("-") and any(part.startswith(name) for part in parts)
+
+    flat = " ".join(declared.split())
+    if known(flat):  # also "The MIT License (MIT)", whose brackets belong to the name
+        return True
+    names = re.split(r"\s+(and|or)\s+", re.sub(r"[()]", " ", flat).strip(), flags=re.IGNORECASE)
+    chosen = any if {word.lower() for word in names[1::2]} == {"or"} else all
+    return chosen(known(name.strip()) for name in names[::2])
+
+
+def declared_by_wheel(archive):
+    """How a Python package names its licence in its METADATA file: a list, which may be empty."""
+    names = []
+    for path in archive.namelist():
+        if re.fullmatch(r"[^/]+\.dist-info/METADATA", path):
+            data = email.message_from_bytes(archive.read(path))
+            # Some packages put the whole text into "License": its first line is the title.
+            names += [line.strip().splitlines()[0] for line in data.get_all("License", [])
+                      if line.strip() not in ("", "UNKNOWN")]
+            names += data.get_all("License-Expression", [])
+            names += [line.rsplit(" :: ", 1)[-1] for line in data.get_all("Classifier", [])
+                      if line.startswith("License ::") and line != "License :: OSI Approved"]
+    return names
+
+
+def refused_words(rules, entry):
+    """What in the text of a reviewed entry speaks of a refused licence, or None.
+
+    A known licence must be the one of the entry. In any other text a refused licence may be named only when "mentions"
+    says why: Python's licence, for example, tells which of its old versions fit the GPL.
+    """
+    name = recognise(entry["words"])
+    if name:
+        return None if name in entry["licence"].split(" AND ") else f"its text is {name}, not {entry['licence']}"
+    if entry.get("mentions"):
+        return None
+    bare = (line for line in entry["words"].splitlines() if notice_check.BARE_LICENCE_LINE.match(line.strip().lower()))
+    found = next(bare, None) or next(iter(notice_check.check_text("LICENSE", entry["words"], rules, {"LICENSE"})), None)
+    return f"its text speaks of a refused licence: {found}" if found else None
+
+
+def judge_notices(rules, reviewed):
+    """Every section of THIRD-PARTY-NOTICES.txt whose text does not go with its entry."""
+    wrong = ((entry, refused_words(rules, entry)) for entry in reviewed.texts)
+    return [(entry["name"], "notices", False, f"{why} (see {REVIEW})", []) for entry, why in wrong if why]
+
+
 def judge_wheel(rules, wheel, entry, left_out, cache):
     """What is wrong with the file of a Python package, or None. What the converter leaves out does not count."""
+    if wrong := refused_words(rules, entry):
+        return wrong
     file = cache / wheel["url"].rsplit("/", 1)[-1]
     if not file.is_file():
         return f"{file.name} is not in {cache.name}: run npm run build in web/ first"
@@ -386,6 +461,14 @@ def judge_wheel(rules, wheel, entry, left_out, cache):
     if not wheel["sha256"] == entry.get("wheel_sha256") == sha256(data):
         return f"{file.name} is not the reviewed file (wheel_sha256 in {REVIEW})"
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        if not any(is_licence_file(pathlib.PurePosixPath(path)) for path in archive.namelist()):
+            return "came without a licence file"
+        names = declared_by_wheel(archive)
+        if not names and not entry.get("declares_nothing"):
+            return f"does not say its own licence: read its files, and note that in {REVIEW} (declares_nothing: true)"
+        for declared in names:
+            if not fits(declared, entry["licence"]):
+                return f"calls its own licence '{declared}', but it is {entry['licence']} in {REVIEW}"
         for path in archive.namelist():
             if path.endswith("/") or path.startswith(tuple(left_out)):
                 continue
@@ -395,6 +478,8 @@ def judge_wheel(rules, wheel, entry, left_out, cache):
             if is_licence_file(pathlib.PurePosixPath(path)):
                 if text.strip() not in entry["words"]:
                     return f"{path} is not part of the reviewed text"
+            elif wrong := next((name for name in DECLARED.findall(text) if not fits(name, entry["licence"])), None):
+                return f"{path} calls its licence '{wrong}', but it is {entry['licence']} in {REVIEW}"
             elif found := notice_check.check_text(path, text, rules, {path}):
                 return str(found[0])
     return None
@@ -414,6 +499,8 @@ def judge_converter(policy, policy_data, reviewed, bundle, cache):
             wrong = f"is {wheel['licence']} in converter/bundle.json, but {entry['licence']} in {REVIEW}"
         elif not accepted(policy, entry["licence"]):
             wrong = f"{entry['licence']} is not allowed"
+        elif sorted(wheel.get("alsoHolds") or []) != sorted(part["text"] for part in reviewed.inside(label) if "text" in part):
+            wrong = f"has other parts under alsoHolds in converter/bundle.json than in {REVIEW}"
         else:
             wrong = judge_wheel(rules, wheel, entry, bundle["leftOut"], cache)
         results.append((label, "website", not wrong, wrong or entry["licence"], [] if wrong else [entry["words"]]))
@@ -441,7 +528,7 @@ def main(argv=None):
     policy = Policy(policy_data, yaml.safe_load((ROOT / "licensing/exceptions.yaml").read_text(encoding="utf-8")))
     reviewed = Reviewed(yaml.safe_load((ROOT / REVIEW).read_text(encoding="utf-8")),
                         (ROOT / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8"))
-    results = []
+    results = judge_notices(notice_check.Policy(policy_data), reviewed)
     if args.server:
         results += judge_go(policy, reviewed, go_modules(ROOT / "server"))
     if args.web:

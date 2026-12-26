@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { Attempt } from '@/lib/api/attempt';
 import { ApiError, call } from '@/lib/api/client';
 import type { Cap, Info, RoleOut } from '@/lib/api/types.gen';
 import { common } from '@/lib/i18n';
@@ -21,6 +22,7 @@ import { useSubmit, useUnsaved } from '../../form';
 import NotFound from '../../frame/NotFound.vue';
 import { useWhole } from '../../meanwhile';
 import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
+import SaveChanges from '../../parts/SaveChanges.vue';
 import { can } from '../../session';
 import { useTitle } from '../../title';
 import { t } from '../../words';
@@ -53,6 +55,7 @@ const copyOf = (r: RoleOut | undefined): RoleOut => ({
     revision: '',
 });
 
+const making = new Attempt();
 /** Rights stand one by one, so that two people can change different ones. */
 interface Shown {
     name: string;
@@ -90,7 +93,7 @@ const whole = useWhole<Shown, RoleOut>({
         const body = { ...values, can: (Object.keys(values.can) as Cap[]).filter((c) => known.has(c)) };
         return id
             ? call('PUT /api/v1/roles/{role}', { path: { role: id }, body: { ...body, revision } })
-            : call('POST /api/v1/roles', { body });
+            : call('POST /api/v1/roles', { body, attempt: making });
     },
 });
 
@@ -232,7 +235,7 @@ async function remove() {
                 <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
                 <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
                 <div class="c-form-actions">
-                    <Button kind="filled" type="submit" :busy="form.busy">{{ common('save') }}</Button>
+                    <SaveChanges :fresh="!id" :dirty="whole.dirty" :busy="form.busy" />
                     <Button kind="text" to="/people/roles">{{ common('cancel') }}</Button>
                     <Button v-if="id" kind="danger-text" class="c-form-end" @click="remove">
                         {{ p('role_delete') }}

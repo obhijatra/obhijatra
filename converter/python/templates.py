@@ -300,7 +300,7 @@ _HOUSEHOLD = [
         "income",
         "How does the household earn money?",
         "পরিবার কীভাবে আয় করে?",
-        hint=("Choose everything that applies.", "যা যা মেলে সব বাছুন।"),
+        hint=("Choose everything that applies.", "যা যা মেলে সব বেছে নিন।"),
         constraint="not(selected(., 'none') and count-selected(.) > 1)",
         message=("“No income” cannot go with another answer.", "“আয় নেই”-এর সঙ্গে অন্য উত্তর হয় না।"),
     ),
@@ -316,7 +316,7 @@ _HOUSEHOLD = [
         "When is the next visit?",
         "পরের সাক্ষাৎ কবে?",
         constraint=". > today()",
-        message=("Choose a day after today.", "আজকের পরের একটি দিন বাছুন।"),
+        message=("Choose a day after today.", "আজকের পরের একটি দিন বেছে নিন।"),
     ),
 ]
 _CHOICES = [

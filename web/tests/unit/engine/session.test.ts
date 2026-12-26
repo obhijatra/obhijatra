@@ -5,7 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { SessionEvent } from '@/engine/types';
+import type { QuestionOf, SessionEvent } from '@/engine/types';
 import { openBrowser, type EngineBrowser } from './browser';
 import { form, input, META, photo } from './form';
 
@@ -74,6 +74,26 @@ describe('reactivity', () => {
             before: ['name', 'photo'],
             after: ['name', 'age', 'photo'],
         });
+    });
+
+    it('tells once what follows from many first answers', async () => {
+        const first = 'event="odk-instance-first-load odk-new-repeat" value="1 + 1"';
+        const xform = form({
+            data: `<n/><v jr:template=""><h/></v><total/>${META}`,
+            binds: '<bind nodeset="/data/n" type="int"/><bind nodeset="/data/total" type="int" calculate="sum(/data/v/h)"/>',
+            body: `${input('n')}${input('total')}<group ref="/data/v"><label>Visit</label>
+                <repeat nodeset="/data/v" jr:count="/data/n">${input('v/h')}<setvalue ref="/data/v/h" ${first}/></repeat></group>`,
+        });
+        const seen = await inBrowser(async (xform) => {
+            const { engine, vue } = globalThis.tools;
+            const session = await engine.createSession(await engine.loadForm({ xform }), { mode: 'new' });
+            const [n, total] = ['n', 'total'].map((field) => session.find(field) as QuestionOf<'integer'>);
+            const log: unknown[] = [];
+            vue.watchEffect(() => log.push(total?.value), { flush: 'sync' });
+            n?.setValue(50);
+            return log;
+        }, xform);
+        expect(seen).toEqual([0, 100]);
     });
 
     it('gives the same objects as long as nothing changes', async () => {
@@ -341,6 +361,30 @@ describe('entries that are set aside', () => {
             back: ['<7> & more', true],
             undo: 'function',
         });
+    });
+
+    it('count only when a person has answered something in them', async () => {
+        const xform = form({
+            data: `<n/><v jr:template=""><what/><day/></v><v><what>x</what><day/></v>${META}`,
+            binds: '<bind nodeset="/data/n" type="int"/><setvalue ref="/data/v/day" event="odk-instance-first-load" value="today()"/>',
+            body: `${input('n')}<group ref="/data/v"><label>Visit</label><repeat nodeset="/data/v" jr:count="/data/n">${input('v/what')}${input('v/day')}<setvalue ref="/data/v/day" event="odk-new-repeat" value="today()"/></repeat></group>`,
+        });
+        const got = await inBrowser(async (xform) => {
+            const { engine } = globalThis.tools;
+            const session = await engine.createSession(await engine.loadForm({ xform }), { mode: 'new' });
+            const give = (path: string, value: unknown) =>
+                (session.find(path) as unknown as { setValue(value: unknown): void }).setValue(value);
+            const counted = (n: number) => {
+                give('/data/n', n);
+                const repeat = session.find('/data/v');
+                return repeat?.kind === 'repeat' && repeat.setAside;
+            };
+            const seen = [counted(0), counted(2), counted(0)];
+            counted(2);
+            give('/data/v[2]/what', 'planted trees');
+            return [...seen, counted(0), counted(1), counted(2), counted(0)];
+        }, xform);
+        expect(got).toEqual([0, 0, 0, 1, 1, 0, 1]);
     });
 
     it('go and come back with the entry that they belong to', async () => {

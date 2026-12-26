@@ -29,7 +29,7 @@ let left: readonly string[] = props.ids;
 
 const submit = useSubmit(
     ['note'],
-    async () => {
+    async (attempt) => {
         let already = 0;
         // One after another: each can change shared lists, and after a failure it goes on from there.
         while (left.length) {
@@ -37,6 +37,7 @@ const submit = useSubmit(
                 await call('POST /api/v1/submissions/{submission}/decision', {
                     path: { submission: left[0]! },
                     body: { accept: props.accept, note: note.value.trim() },
+                    attempt,
                 });
             } catch (e) {
                 // Somebody else decided about it in the meantime.

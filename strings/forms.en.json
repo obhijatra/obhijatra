@@ -188,7 +188,7 @@
   "form_id": "Form ID {id}",
   "parts": "Parts of the form",
   "is_published": "Version {version} is published",
-  "is_published_text": "Devices get it at their next contact with the server. In the app, “Sync now” fetches it at once.",
+  "is_published_text": "Devices get it at their next contact with the server. To fetch it at once, press the line about sending at the top of the app, then “Send now”.",
   "draft_there": "Draft {version} is not published",
   "draft_first": "This form is a draft",
   "draft_there_text": "Saved {when}. Devices do not have it before you publish it.",

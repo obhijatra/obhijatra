@@ -64,6 +64,18 @@ export function write(node: AnyNode, value: string): void {
     (node as unknown as Writable).setEncodedValue(value, true);
 }
 
+/**
+ * What a field holds at this moment, null while it does not apply. `currentState`, which the screens follow, knows
+ * it only when a change is over with all that comes of it.
+ */
+export function valueNow(node: AnyNode): string | null {
+    const { isRelevant, getInstanceValue } = node as unknown as {
+        isRelevant(): boolean;
+        getInstanceValue(): string;
+    };
+    return isRelevant() ? getInstanceValue() : null;
+}
+
 /** Every field in this part of the record that holds a value, in all entries. */
 export function* leavesOf(parent: AnyNode): Generator<EngineLeaf> {
     for (const child of (parent.currentState.children ?? []) as readonly AnyNode[]) {
@@ -72,14 +84,47 @@ export function* leavesOf(parent: AnyNode): Generator<EngineLeaf> {
     }
 }
 
+/** The same with the attributes that a form writes to, such as the ID of a row that an entry makes. */
+export function* fieldsOf(parent: AnyNode): Generator<EngineLeaf> {
+    for (const child of (parent.currentState.children ?? []) as readonly AnyNode[]) {
+        yield* child.currentState.attributes as readonly AnyNode[] as readonly EngineLeaf[];
+        if (isLeaf(child)) yield child;
+        else yield* fieldsOf(child);
+    }
+}
+
+interface Bind {
+    readonly calculate: { readonly expression: string } | null;
+    readonly preload: { readonly event: string; getValue(node: AnyNode): string | undefined } | null;
+}
+
+function bindOf(node: AnyNode): Bind {
+    return (node.definition as unknown as { bind: Bind }).bind;
+}
+
+/** The rule that works this field out, if one does. */
+export function calculationOf(node: AnyNode): string | null {
+    return bindOf(node).calculate?.expression ?? null;
+}
+
+/** What the device puts into this field when a record begins, such as the day or its own ID. */
+export function preloadOf(node: AnyNode): string | null {
+    const { preload } = bindOf(node);
+    return preload?.event === 'odk-instance-first-load' ? (preload.getValue(node) ?? null) : null;
+}
+
+/** A value as a field of this kind writes it, such as 5.0 for the number 5 where there can be decimals. */
+export function decoded(node: AnyNode, text: string): string {
+    return (node as unknown as { decodeInstanceValue(text: string): string }).decodeInstanceValue(text);
+}
+
 /** What a field held when it was made: from the record or draft that was opened, or the form's own value. */
 export function startOf(node: AnyNode): string {
-    const { instanceNode, definition, decodeInstanceValue } = node as unknown as {
+    const { instanceNode, definition } = node as unknown as {
         readonly instanceNode: { readonly value?: string } | null;
         readonly definition: { readonly template?: { readonly value?: string } };
-        decodeInstanceValue(text: string): string;
     };
-    return decodeInstanceValue(instanceNode?.value ?? definition.template?.value ?? '');
+    return decoded(node, instanceNode?.value ?? definition.template?.value ?? '');
 }
 
 /** What the nodes of a session need from it. */

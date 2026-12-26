@@ -345,8 +345,9 @@ type WaitingEdit struct {
 }
 
 // WaitingEdits lists records that began as an edit of this instance and have not been deleted, first those
-// of this person and then by age. Those that count are listed only if they are this person's, and those held
-// back for one of the reasons apart are not.
+// of this person. Among these, one that a person has let count comes before those nobody has decided about, and
+// then age decides. Those that count are listed only if they are this person's, and those held back for one of
+// the reasons apart are not.
 func (t *Tx) WaitingEdits(form, instance, account string, apart []string, limit int) ([]WaitingEdit, error) {
 	var out []WaitingEdit
 	err := t.Rows(`SELECT s.id, CASE WHEN s.quarantine IS NULL THEN 0 ELSE 1 END, COUNT(*), SUM(length(a.content))
@@ -354,7 +355,7 @@ func (t *Tx) WaitingEdits(form, instance, account string, apart []string, limit 
 		WHERE r.form_id = ? AND r.replaces = ? AND r.rev = 1 AND s.deleted_at IS NULL
 			AND (s.quarantine NOT IN (`+In(len(apart))+`) OR s.quarantine IS NULL AND s.account_id = ?)
 		GROUP BY s.id, s.quarantine, s.account_id, s.received_at
-		ORDER BY CASE WHEN s.account_id = ? THEN 0 ELSE 1 END, s.received_at, s.id LIMIT ?`,
+		ORDER BY CASE WHEN s.account_id = ? THEN 0 ELSE 1 END, CASE WHEN s.quarantine IS NULL THEN 0 ELSE 1 END, s.received_at, s.id LIMIT ?`,
 		append(append([]any{form, instance}, Args(apart)...), account, account, limit), func(scan func(...any) error) error {
 			var w WaitingEdit
 			err := scan(&w.ID, &w.Held, &w.Revisions, &w.Size)
@@ -375,13 +376,25 @@ func (t *Tx) KeepApart(form, instance string, except []string, was, reason strin
 // EditsToJoin lists records that began as an edit of a record that is here by now: those that are held back
 // for this reason, and those that count beside a record of the same person that counts too.
 func (t *Tx) EditsToJoin(reason string) ([]string, error) {
+	return t.editsHere(`(s.quarantine = ? OR `+bothCount+`)`, reason)
+}
+
+// EditsBeside lists those of them that count beside this record.
+func (t *Tx) EditsBeside(id string) ([]string, error) {
+	return t.editsHere(`p.id = ? AND `+bothCount, id)
+}
+
+const bothCount = `s.quarantine IS NULL AND p.quarantine IS NULL AND p.deleted_at IS NULL AND p.account_id = s.account_id`
+
+// editsHere lists records s that began as an edit of another record p, first those that count.
+func (t *Tx) editsHere(which string, args ...any) ([]string, error) {
 	var out []string
-	err := t.Rows(`SELECT DISTINCT s.id FROM submission_revisions r JOIN submissions s ON s.id = r.submission_id
+	err := t.Rows(`SELECT s.id FROM submission_revisions r JOIN submissions s ON s.id = r.submission_id
 		JOIN submission_revisions o ON o.form_id = r.form_id AND o.instance_id = r.replaces AND o.submission_id <> r.submission_id
 		JOIN submissions p ON p.id = o.submission_id
-		WHERE r.replaces IS NOT NULL AND r.rev = 1 AND s.deleted_at IS NULL
-			AND (s.quarantine = ? OR s.quarantine IS NULL AND p.quarantine IS NULL AND p.deleted_at IS NULL AND p.account_id = s.account_id)
-		ORDER BY s.id`, []any{reason}, func(scan func(...any) error) error {
+		WHERE r.replaces IS NOT NULL AND r.rev = 1 AND s.deleted_at IS NULL AND `+which+`
+		GROUP BY s.id, s.quarantine, s.received_at
+		ORDER BY CASE WHEN s.quarantine IS NULL THEN 0 ELSE 1 END, s.received_at, s.id`, args, func(scan func(...any) error) error {
 		var id string
 		err := scan(&id)
 		out = append(out, id)

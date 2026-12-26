@@ -210,10 +210,8 @@ test('Somebody who was taken off a form does not get it again', async ({ open, o
     );
     const path = { form: form.id };
     const people = (...ids: string[]) =>
-        owner.put('PUT /api/v1/forms/{form}/people', { path, body: { people: ids } });
+        owner.put('PUT /api/v1/forms/{form}/people', { path, body: { access: 'listed', people: ids } });
     await people(anu!.id, binu!.id);
-    const { name, status, settings } = form;
-    await owner.put('PUT /api/v1/forms/{form}', { path, body: { name, status, settings, access: 'listed' } });
 
     const page = await open(owner, `/projects/${desk.project}/forms/${form.id}/people`);
     await page.getByRole('checkbox', { name: 'Chinu Sen' }).check();
@@ -226,6 +224,51 @@ test('Somebody who was taken off a form does not get it again', async ({ open, o
     await expect(page.getByText('Not saved yet')).toHaveCount(0);
     const now = await owner.call('GET /api/v1/forms/{form}/people', { path });
     expect(now.people.map((x) => x.id)).toEqual([binu!.id, chinu!.id]);
+
+    // Whoever takes somebody off is told when everybody gets the form by now.
+    await page.getByRole('checkbox', { name: 'Binu Roy' }).uncheck();
+    const { name, status, settings } = form;
+    await owner.put('PUT /api/v1/forms/{form}', {
+        path,
+        body: { name, status, settings, access: 'project' },
+    });
+    await save(page);
+    await expect(news(page)).toContainText('Now: Everybody who collects data');
+    await expect(page.getByRole('radio', { name: /^Everybody who collects data/ })).toBeChecked();
+    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await page.getByRole('radio', { name: /^Only chosen people/ }).check();
+    await save(page);
+    await expect(page.getByText('Not saved yet')).toHaveCount(0);
+    expect(await owner.call('GET /api/v1/forms/{form}/people', { path })).toMatchObject({
+        access: 'listed',
+        people: [{ name: 'Chinu Sen' }],
+    });
+});
+
+test('What somebody writes while the first change is being saved stays', async ({ open, owner }) => {
+    const project = await owner.project('Jute mills');
+    const path = { project: project.id };
+    const page = await open(owner, `/projects/${project.id}/settings`);
+    const about = page.getByLabel('What it is about');
+    let arrive = () => {};
+    const typed = new Promise<void>((done) => (arrive = done));
+    await page.route(`**/api/v1/projects/${project.id}`, async (route) => {
+        if (route.request().method() === 'PUT') await typed;
+        await route.continue();
+    });
+    await page.getByLabel('Name', { exact: true }).fill('Jute mills 2027');
+    await save(page);
+    await about.fill('Workers and wages');
+    arrive();
+    await expect(page.getByRole('heading', { level: 1, name: 'Jute mills 2027' })).toBeVisible();
+    await expect(about).toHaveValue('Workers and wages');
+    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await save(page);
+    await expect(page.getByText('Not saved yet')).toHaveCount(0);
+    expect(await owner.call('GET /api/v1/projects/{project}', { path })).toMatchObject({
+        name: 'Jute mills 2027',
+        description: 'Workers and wages',
+    });
 });
 
 test('A key holder whom somebody else has added stays', async ({ open, owner }) => {

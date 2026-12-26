@@ -124,7 +124,7 @@ async function remove() {
         text: d('delete_text', { n: 1 }),
         confirm: d('delete_do', { n: 1 }),
         danger: true,
-        work: () => changeAll('delete', form.form.id, [id]),
+        work: changeAll('delete', form.form.id, [id]),
     });
     if (!ok) return;
     form.recount();

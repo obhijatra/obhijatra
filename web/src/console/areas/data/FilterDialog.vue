@@ -11,7 +11,7 @@ import Dialog from '@/ui/Dialog.vue';
 import SearchField from '@/ui/SearchField.vue';
 import Select from '@/ui/Select.vue';
 import TextField from '@/ui/TextField.vue';
-import { choiceText, fieldSort, type Op, opsFor, type Part, PROPERTIES } from './filters';
+import { choicesOf, choiceText, fieldSort, type Op, opsFor, type Part, PROPERTIES } from './filters';
 import { useForm } from './form';
 import { isNumber } from './numeral';
 import { d } from './words';
@@ -30,18 +30,12 @@ const day = ref<string | null>(null);
 const search = ref('');
 const wrong = ref<'field' | 'value' | null>(null);
 
-const SOURCES = ['device', 'web', 'public', 'openrosa', 'import'];
 /** What can be chosen for a condition of the kind "is one of". */
-const choicesOf = (name: string): string[] => {
-    if (name === '@account') return form.people.map((p) => p.id);
-    if (name === '@version') return form.shape.allVersions.map((v) => v.id);
-    if (name === '@source') return SOURCES;
-    return form.shape.codes(name);
-};
+const listed = (name: string) => choicesOf(form.shape, name, form.people);
 
 const options = computed(() => {
     const own = Object.entries(PROPERTIES)
-        .filter(([name, p]) => p.sort !== 'choice' || choicesOf(name).length > 1)
+        .filter(([name, p]) => p.sort !== 'choice' || listed(name).length > 1)
         .map(([name, p]) => ({ value: name, label: d(p.label), hint: d('about_record') }));
     if (!form.readable) return own;
     const questions = form.shape.fields
@@ -57,7 +51,7 @@ const options = computed(() => {
 const sort = computed(() => (field.value ? fieldSort(form.shape, field.value) : 'text'));
 /** Some things are simply so or not so, such as two versions of one record. */
 const yesNo = computed(() => ['@conflict', '@files_missing', '@flags'].includes(field.value ?? ''));
-const choices = computed(() => (field.value ? choicesOf(field.value) : []));
+const choices = computed(() => (field.value ? listed(field.value) : []));
 const ops = computed<readonly Op[]>(() => {
     if (!field.value) return [];
     // Choices from an attached file are not known here, so their names are typed.

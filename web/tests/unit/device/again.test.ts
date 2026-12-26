@@ -822,6 +822,29 @@ describe('a record of a person who has no role in its project', () => {
         expect(await summary(f, id)).toMatchObject({ state: 'sent', reason: '' });
     });
 
+    it('leaves nothing behind when the person sends it again while the app does', async () => {
+        const { f, id } = await barred();
+        const ids = [id];
+        for (let i = 0; i < 3; i++) ids.push((await f.record({ files: { 'a.jpg': 'photo' } })).id);
+        await f.sync();
+        expect(f.state.attention).toBe(4);
+        f.server.reject = () => undefined;
+        f.server.put('project', 'project-1', project);
+        // The app has read its list of refused records and begins with the first.
+        const { vault } = f;
+        const openForm = vault.openForm.bind(vault);
+        vi.spyOn(vault, 'openForm').mockImplementationOnce(async (about) => {
+            for (const again of ids) await f.engine.retry(again);
+            return openForm(about);
+        });
+        await f.sync();
+        await f.world.pass(minute);
+        expect(await f.states()).toEqual(['sent', 'sent', 'sent', 'sent']);
+        expect(await packagesOf(f)).toEqual([]);
+        expect(f.state).toMatchObject({ unsent: 0, attention: 0, error: null });
+        expect(f.server.stored).toHaveLength(4);
+    });
+
     it('is tried once each time the project comes, not for ever', async () => {
         const { f } = await barred();
         const before = f.server.packages.size;

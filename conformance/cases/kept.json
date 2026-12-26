@@ -117,6 +117,71 @@
       ]
     },
     {
+      "name": "an answer kept from the old list goes when the earlier answer that it depends on changes",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"kept\" version=\"1\"><village>pond</village><household>h1</household><remark/><called/><present>raju mina</present><order/><visit><by/></visit><place/><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        { "set": { "/data/village": "road" } },
+        {
+          "expect": {
+            "/data/household": { "value": null, "choices": ["h3"], "gone": [] },
+            "/data/present": { "value": "raju mina", "gone": ["raju"] }
+          }
+        },
+        { "finalise": "ok", "record": { "/data/village": "road", "/data/household": "" } },
+        { "set": { "/data/village": "pond" } },
+        { "expect": { "/data/household": { "choices": ["h2", "h1"], "gone": ["h1"] } } }
+      ]
+    },
+    {
+      "name": "a value with a space in it is one choice, in a draft and in a record",
+      "steps": [
+        { "set": { "/data/place": "Char Fasson" } },
+        { "reopen": true },
+        {
+          "expect": {
+            "/data/place": { "value": "Char Fasson", "choices": ["Char Fasson", "Bhola"], "gone": [] }
+          }
+        },
+        { "finalise": "ok", "record": { "/data/place": "Char Fasson" } },
+        { "edit": true },
+        { "expect": { "/data/place": { "value": "Char Fasson", "gone": [] } } }
+      ]
+    },
+    {
+      "name": "such a value stays when its choice has left the list",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"kept\" version=\"1\"><village/><household/><remark/><called/><present/><order/><visit><by/></visit><place>Old Ghat</place><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "expect": {
+            "/data/place": {
+              "value": "Old Ghat",
+              "choices": ["Char Fasson", "Bhola", "Old Ghat"],
+              "choiceLabels": ["The island of Char Fasson", "Bhola", "The old landing place"],
+              "gone": ["Old Ghat"]
+            }
+          }
+        },
+        { "set": { "/data/village": "pond" } },
+        { "finalise": "ok", "record": { "/data/place": "Old Ghat" } }
+      ]
+    },
+    {
+      "name": "looking at a record shows such a value as a whole",
+      "start": {
+        "mode": "view",
+        "record": "<data id=\"kept\" version=\"1\"><village/><household/><remark/><called/><present/><order/><visit><by/></visit><place>Char Kukri Mukri</place><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        { "expect": { "/data/place": { "value": "Char Kukri Mukri", "gone": ["Char Kukri Mukri"] } } }
+      ]
+    },
+    {
       "name": "an entry that is taken out and put back keeps such a choice",
       "start": {
         "mode": "edit",

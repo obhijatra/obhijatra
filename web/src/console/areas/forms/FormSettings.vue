@@ -18,6 +18,7 @@ import { useSubmit, useUnsaved } from '../../form';
 import { useWhole } from '../../meanwhile';
 import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
 import PageSection from '../../parts/PageSection.vue';
+import SaveChanges from '../../parts/SaveChanges.vue';
 import { useProject } from '../../project';
 import { t } from '../../words';
 import { fetchForm, saveForm, useForm } from './form';
@@ -70,17 +71,15 @@ const days = computed(() =>
 );
 
 async function remove() {
-    const { name, records } = context.form;
+    const { name, kept } = context.form;
     const done = await confirm({
         title: f('delete_title', { name }),
         // Not everybody may know how many records there are.
         text:
-            records === null
-                ? f('delete_uncounted')
-                : f(records ? 'delete_records' : 'delete_empty', { n: records }),
+            kept === null ? f('delete_uncounted') : f(kept ? 'delete_records' : 'delete_empty', { n: kept }),
         confirm: f('delete'),
         danger: true,
-        ...(records !== 0 && { type: name }),
+        ...(kept !== 0 && { type: name }),
         work: () => call('DELETE /api/v1/forms/{form}', { path }),
     });
     if (!done) return;
@@ -117,11 +116,8 @@ async function remove() {
             <Banner v-if="!active" tone="neutral">{{ errors('project_archived') }}</Banner>
             <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
             <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
-            <div class="c-form-actions">
-                <Button v-if="active" kind="filled" type="submit" :busy="form.busy">{{
-                    common('save')
-                }}</Button>
-                <span v-if="whole.dirty" class="ui-caption ui-muted">{{ t('not_saved_yet') }}</span>
+            <div v-if="active" class="c-form-actions">
+                <SaveChanges :dirty="whole.dirty" :busy="form.busy" />
             </div>
         </PageSection>
     </form>

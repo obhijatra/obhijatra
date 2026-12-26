@@ -5,6 +5,7 @@ import { describe, type Sentence } from '@/converter/sentences';
 import type { Change, Place, Problem } from '@/converter/types';
 import { formatList } from '@/lib/i18n';
 import type { Note } from './bring';
+import { versionText } from './form';
 import { converted, f } from './words';
 
 // What the converter noticed, as sentences and in the groups people read them in.
@@ -28,7 +29,7 @@ export function grouped(notes: readonly (Note | string)[]): { group: Group; line
     for (const note of notes) {
         if (typeof note === 'string') all.get('warning')!.push({ text: note });
         else if ('renumbered' in note)
-            all.get('added')!.push({ text: f('renumbered', { version: note.renumbered }) });
+            all.get('added')!.push({ text: f('renumbered', { version: versionText(note.renumbered) }) });
         else if (isProblem(note)) all.get(note.severity === 'hint' ? 'hint' : 'warning')!.push(line(note));
         else all.get(note.kind)?.push(line(note));
     }

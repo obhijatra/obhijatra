@@ -236,9 +236,11 @@ func TestFindComposedLetters(t *testing.T) {
 			f := data.RecordFilter{Field: "visit/water", Op: "eq", Value: typed}
 			want(w.t, fmt.Sprintf("choice %+q", typed), instances(w.list(w.manager, data.RecordQuery{RecordSelection: data.RecordSelection{Where: &f}})), found)
 		}
-		_, who := datatest.Limited(w.t, w.s, "Limited by a choice", "data-manager", w.project,
-			authz.Rows{Kind: "match", Field: "visit/water", Property: "area"}, map[string]string{"area": one})
-		want(w.t, "rows of a choice", instances(w.list(who, data.RecordQuery{})), "a")
+		for _, typed := range []string{one, two} {
+			_, who := datatest.Limited(w.t, w.s, "Limited by a choice "+typed, "data-manager", w.project,
+				authz.Rows{Kind: "match", Field: "visit/water", Property: "area"}, map[string]string{"area": typed})
+			want(w.t, fmt.Sprintf("rows of the choice %+q", typed), instances(w.list(who, data.RecordQuery{})), "a")
+		}
 	})
 }
 
@@ -253,7 +255,7 @@ func TestFindCalculatedNumbers(t *testing.T) {
 			w.send(w.collector, rec("uuid:"+string(rune('a'+i)), "", `{"worth":"`+worth+`"}`), "accepted")
 		}
 		for _, c := range []struct{ filter, want string }{
-			{`{"op":"eq","value":"10000000"}`, "a"}, {`{"op":"in","values":["5","7"]}`, "bc"}, {`{"op":"ne","value":"5"}`, "acde"}, {`{"op":"gt","value":"9999999"}`, "ad"},
+			{`{"op":"eq","value":"10000000"}`, "a"}, {`{"op":"in","values":["10000000","+5","007"]}`, "abc"}, {`{"op":"ne","value":"10000000"}`, "bcde"}, {`{"op":"gt","value":"9999999"}`, "ad"},
 			{`{"op":"eq","value":"12345678901234568"}`, ""}, {`{"op":"eq","value":"12345678901234567"}`, "d"}, {`{"op":"eq","value":"none"}`, "e"}, {`{"op":"contains","value":"0"}`, "acd"},
 		} {
 			f := data.RecordFilter{}
@@ -262,6 +264,34 @@ func TestFindCalculatedNumbers(t *testing.T) {
 			}
 			f.Field = "worth"
 			want(w.t, c.filter, instances(w.list(w.manager, data.RecordQuery{Sort: "@received", RecordSelection: data.RecordSelection{Where: &f}})), c.want)
+		}
+	})
+}
+
+// A code that happens to be a number, such as village and house 0105, or village 10, block E, house 1, is
+// not the same as another one with that value.
+func TestFindCalculatedCodes(t *testing.T) {
+	each(t, "", func(w *world) {
+		w.schema.Version = "2"
+		w.schema.Fields = append(w.schema.Fields, xform.Field{Path: "worth", Kind: xform.KindValue, Type: "string", Calculated: true})
+		w.version = datatest.Version(w.t, w.s, w.form, w.schema)
+		for i, code := range []string{"12E4", "1E2", "10E1", "100", "007", "7", "0105", "105", "1.50", "1.5", "+880", "880", "1.0E2"} {
+			w.send(w.collector, rec("uuid:"+string(rune('a'+i)), "", `{"worth":"`+code+`"}`), "accepted")
+		}
+		for _, c := range []struct {
+			op     string
+			values []string
+			want   string
+		}{
+			{"eq", []string{"10E1"}, "c"}, {"eq", []string{"007"}, "e"}, {"eq", []string{"0105"}, "g"}, {"eq", []string{"12E4"}, "a"}, {"eq", []string{"120000"}, ""},
+			{"eq", []string{"100"}, "dm"}, {"eq", []string{"7"}, "f"}, {"eq", []string{"1.5"}, "j"}, {"eq", []string{"1.50"}, "i"}, {"eq", []string{"880"}, "l"}, {"eq", []string{".7E1"}, "f"},
+			{"in", []string{"100", "007", "none"}, "dem"}, {"ne", []string{"007"}, "abcdfghijklm"}, {"ne", []string{"100"}, "abcefghijkl"},
+		} {
+			f := data.RecordFilter{Field: "worth", Op: c.op, Value: c.values[0]}
+			if c.op == "in" {
+				f.Value, f.Values = "", c.values
+			}
+			want(w.t, fmt.Sprint(c.op, c.values), instances(w.list(w.manager, data.RecordQuery{Sort: "@received", RecordSelection: data.RecordSelection{Where: &f}})), c.want)
 		}
 	})
 }
@@ -639,13 +669,24 @@ func TestLongListsMergeQuickly(t *testing.T) {
 	}
 }
 
-// People who open a form at the same time wait for one merge instead of making one each.
+// People who open a form at the same time wait for one merge instead of making one each. The list is so
+// long that a merge takes far longer than it takes everybody to ask for it.
 func TestVersionsAreMergedOnce(t *testing.T) {
 	each(t, "", func(w *world) {
+		long := datatest.Household()
+		long.Version = "2"
+		village := xform.Field{Path: "village", Kind: xform.KindValue, Type: "select1"}
+		for i := range 50_000 {
+			village.Choices = append(village.Choices, xform.Choice{Value: fmt.Sprint(i), Label: xform.Text{"": "Village"}})
+		}
+		long.Fields = append(long.Fields, village)
+		datatest.Version(w.t, w.s, w.form, long)
 		got := make([]*data.Shape, 8)
 		var g sync.WaitGroup
+		start := make(chan struct{})
 		for i := range got {
 			g.Go(func() {
+				<-start
 				if err := w.s.DB.Read(ctx, func(t *store.Tx) (err error) {
 					got[i], err = w.svc.Shape(t, w.form.ID)
 					return err
@@ -654,6 +695,7 @@ func TestVersionsAreMergedOnce(t *testing.T) {
 				}
 			})
 		}
+		close(start)
 		g.Wait()
 		if slices.ContainsFunc(got, func(sh *data.Shape) bool { return sh == nil || sh != got[0] }) {
 			w.t.Error("the same versions were merged more than once")

@@ -128,6 +128,12 @@ func (s Service) join(t *store.Tx, id string) (bool, error) {
 	}
 	now := s.Site.Clock.Ms()
 	held := edit.Quarantine != ""
+	if held {
+		// Refused, or out of the bin again after its record came: it waits until somebody accepts it.
+		if stays, err := leftToPerson(t, id, into.ReceivedAt); err != nil || stays {
+			return false, err
+		}
+	}
 	who, err := sender(t, rs[0], now)
 	if err != nil {
 		return false, err
@@ -160,7 +166,8 @@ func (s Service) join(t *store.Tx, id string) (bool, error) {
 }
 
 // takeHeld makes the revisions of an edit that was held back the next ones of a record, one after the
-// other, as if they came only now. What was found out about them when they came still holds.
+// other, as if they came only now. What was found out about them when they came still holds, and so does the
+// choice of a person between them.
 func (s Service) takeHeld(t *store.Tx, form store.Form, edit, into store.SubmissionRow, rs []store.SubmissionRevision, editor bool, now int64) error {
 	st, err := formSettings(form)
 	if err != nil {
@@ -172,17 +179,19 @@ func (s Service) takeHeld(t *store.Tx, form store.Form, edit, into store.Submiss
 	}
 	var count []int64
 	var last store.SubmissionRevision
+	chosen := leadingTo(rs, edit.Rev)
 	for _, r := range rs {
 		lost, err := s.foundFiles(t, r, into.ID, now)
 		if err != nil {
 			return err
 		}
+		aside := !r.Conflict && !chosen[r.Rev]
 		why := objection(reasons[r.Rev], editor, st, into, lost)
-		r.Conflict = why != "" || r.Replaces != into.CurrentInstance
+		r.Conflict = !aside && (why != "" || r.Replaces != into.CurrentInstance)
 		if r, err = s.move(t, r, into.ID, why, now); err != nil {
 			return err
 		}
-		if !r.Conflict {
+		if !r.Conflict && !aside {
 			into.CurrentInstance, into.Review = r.Instance, reviewReceived
 			count, last = append(count, r.Rev), r
 		}
@@ -194,14 +203,32 @@ func (s Service) takeHeld(t *store.Tx, form store.Form, edit, into store.Submiss
 	return s.noteLists(t, into.ID, edit.Account, problems, err, now)
 }
 
+// leadingTo returns the number of a revision and those of the revisions it was made from. Any other one that is
+// not in conflict was set aside when a person chose this one.
+func leadingTo(rs []store.SubmissionRevision, rev int64) map[int64]bool {
+	out := map[int64]bool{}
+	i := slices.IndexFunc(rs, func(r store.SubmissionRevision) bool { return r.Rev == rev })
+	for i >= 0 && !out[rs[i].Rev] {
+		out[rs[i].Rev] = true
+		from := rs[i].Replaces
+		i = slices.IndexFunc(rs, func(r store.SubmissionRevision) bool { return r.Instance == from })
+	}
+	return out
+}
+
 // takeCounting does the same with an edit that somebody has let count. It goes on counting as it is, with
-// its review, unless the record has been changed in another way since.
+// its review, unless the record has been changed in another way since, or counted while the edit was in the
+// bin. Then a person has to choose.
 func (s Service) takeCounting(t *store.Tx, edit, into store.SubmissionRow, rs []store.SubmissionRevision, now int64) error {
-	original, err := t.RevisionOf(into.ID, rs[0].Replaces)
+	waited, err := revisions(t, into.ID, func(r store.SubmissionRevision) bool { return !r.Conflict })
 	if err != nil {
 		return err
 	}
-	fits := rs[0].Replaces == into.CurrentInstance
+	back, err := broughtBack(t, edit.ID, into.ReceivedAt)
+	if err != nil {
+		return err
+	}
+	fits := rs[0].Replaces == into.CurrentInstance && !back
 	last := store.SubmissionRevision{Rev: into.Rev}
 	for _, r := range rs {
 		if _, err := s.foundFiles(t, r, into.ID, now); err != nil {
@@ -216,13 +243,40 @@ func (s Service) takeCounting(t *store.Tx, edit, into store.SubmissionRow, rs []
 			last = r
 		}
 	}
-	if err := s.taken(t, edit, into, last, now); err != nil || original.Conflict {
+	if err := s.taken(t, edit, into, last, now); err != nil {
 		return err
 	}
-	// What the original asks of shared lists has waited until now, so that it does not get in the way of
-	// what the edit has done already.
-	problems, err := s.lists().AcceptLate(t, into.ID, original.Rev, last.Rev)
-	return s.noteLists(t, into.ID, original.Account, problems, err, now)
+	// What the record asks of shared lists has waited until now, so that it does not get in the way of what
+	// the edit has done already.
+	for _, rev := range slices.Backward(waited) {
+		problems, err := s.lists().AcceptLate(t, into.ID, rev, last.Rev)
+		if err := s.noteLists(t, into.ID, into.Account, problems, err, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// leftToPerson reports whether an edit that is held back must not be joined by itself, because of what a person did
+// with it. Its review does not tell: it starts again when the collector sends a further edit.
+func leftToPerson(t *store.Tx, id string, since int64) (bool, error) {
+	es, err := t.SubmissionEvents(id, "", 1<<30)
+	if err != nil {
+		return false, err
+	}
+	i := slices.IndexFunc(es, func(e store.SubmissionEvent) bool { return e.Kind == eventRefused || e.Kind == eventAccepted })
+	if i >= 0 && es[i].Kind == eventRefused {
+		return true, nil
+	}
+	return broughtBack(t, id, since)
+}
+
+// broughtBack reports whether a record was taken out of the bin since then, and nobody has said after that that
+// it counts.
+func broughtBack(t *store.Tx, id string, since int64) (bool, error) {
+	es, err := t.SubmissionEvents(id, "", 1<<30)
+	i := slices.IndexFunc(es, func(e store.SubmissionEvent) bool { return e.Kind == eventRestored || e.Kind == eventAccepted })
+	return i >= 0 && es[i].Kind == eventRestored && es[i].At >= since, err
 }
 
 // taken finishes a join: all revisions of edit are in the record into. last is the one that counts from now

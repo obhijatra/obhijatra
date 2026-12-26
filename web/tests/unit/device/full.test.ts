@@ -86,6 +86,44 @@ describe('news for which there is no room', () => {
     });
 });
 
+describe('an order to wipe', () => {
+    const lost = async () => {
+        const f = await Field.ready();
+        await f.record();
+        await f.sync();
+        await f.draft({ files: { 'a.jpg': 'photo' } });
+        f.server.order('c-1', { type: 'wipe', records: 'drop' });
+        return f;
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it('is obeyed and reported when nothing can be stored before something is deleted', async () => {
+        const f = await lost();
+        let full = true;
+        f.tab.full = () => full;
+        const { clear } = IDBObjectStore.prototype;
+        vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementation(function (this: IDBObjectStore) {
+            this.transaction.addEventListener('complete', () => (full = false));
+            return clear.call(this);
+        });
+        await f.sync();
+        expect(f.vault.unlocked).toBe(false);
+        expect(results(f)).toEqual([{ id: 'c-1', result: 'done' }]);
+        await f.world.pass(minute);
+        expect(await f.do(() => f.device.people())).toEqual([]);
+    });
+
+    it('leaves nothing to read also when no note can be stored afterwards', async () => {
+        const f = await lost();
+        f.tab.full = (store) => ['meta', 'objects'].includes(store);
+        await f.sync();
+        expect(f.vault.unlocked).toBe(false);
+        await f.world.pass(minute);
+        expect(await f.do(() => f.device.people())).toEqual([]);
+        expect((await indexedDB.databases()).map((d) => d.name)).toEqual(['obhijatra']);
+    });
+});
+
 describe('without room for what the app notes about itself', () => {
     it('sends what is finished, and later records as well', async () => {
         const f = await Field.ready();

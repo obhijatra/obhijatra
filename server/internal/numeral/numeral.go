@@ -20,9 +20,17 @@ const (
 	// Max is the most characters a number has. PostgreSQL refuses very long ones, and comparing two takes
 	// time that grows with the square of their length.
 	Max = 100
+	// CodePattern finds the numbers that would not look the same as one, and so are codes: 007, 1.50, +880
+	// and 12E4. Java, which calculates 1.0E7, always writes a point. PostgreSQL takes it as it is too.
+	CodePattern = `^(\+.*|-?0[0-9].*|[^.]*[eE].*|[^eE]*\.[^eE]*0)$`
+	// exact is how many characters surely fit in what computers calculate with.
+	exact = 15
 )
 
-var number = regexp.MustCompile(Pattern)
+var (
+	number = regexp.MustCompile(Pattern)
+	code   = regexp.MustCompile(CodePattern)
+)
 
 // Parse returns the number in a text, if it is one.
 func Parse(text string) (float64, bool) {
@@ -31,6 +39,16 @@ func Parse(text string) (float64, bool) {
 	}
 	n, err := strconv.ParseFloat(text, 64)
 	return n, err == nil
+}
+
+// IsCode reports whether a number is more likely a code. See CodePattern.
+func IsCode(number string) bool { return code.MatchString(number) }
+
+// IsAmount reports whether a text is a number whose value counts and not how it is written, so that
+// 10000000 is the same as 1.0E7. Codes are not, nor are long numbers.
+func IsAmount(text string) bool {
+	_, ok := Parse(text)
+	return ok && len(text) <= exact && !IsCode(text)
 }
 
 // Plain writes a number the way every program reads it, without losing a digit: 1.0E7 as 10000000, .5

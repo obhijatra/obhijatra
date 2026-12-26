@@ -2,15 +2,17 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import type { Attempt } from '@/lib/api/attempt';
 import { ApiError, call } from '@/lib/api/client';
 import type { RecordDetail } from '@/lib/api/types.gen';
 import { errorText, formatDateTime } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
-import { iconBlock, iconCheckCircle, iconFlag, iconUndo } from '@/ui/icons/icons';
 import { showSnack } from '@/ui/snackbar';
 import StatusChip from '@/ui/StatusChip.vue';
+import { useAttempt } from '../../form';
 import { undo } from '../../undo';
+import { DECISIONS } from './decisions';
 import type { State } from './filters';
 import ReviewDialog from './ReviewDialog.vue';
 import { d } from './words';
@@ -30,16 +32,17 @@ const last = computed(() => {
 const busy = ref<State | null>(null);
 const failure = ref<string>();
 const asking = ref<State | null>(null);
+const attempt = useAttempt(() => props.record);
 async function put(to: State) {
     // The note goes with the state: it tells the collector what to correct.
     const [was, note] = [state.value, last.value?.note ?? ''];
     busy.value = to;
     failure.value = undefined;
     try {
-        await send(to);
-        showSnack(d(to === 'approved' ? 'approved_one' : 'reset_one'), {
+        await send(to, '', attempt);
+        showSnack(d(DECISIONS[to].done), {
             label: d('undo'),
-            run: () => void undo(d('undo_failed'), () => send(was, note)),
+            run: () => void undo(d('undo_failed'), (again) => send(was, note, again)),
         });
     } catch (e) {
         failure.value = errorText(e);
@@ -47,12 +50,13 @@ async function put(to: State) {
         busy.value = null;
     }
 }
-async function send(to: State, note = '') {
+async function send(to: State, note: string, attempt: Attempt) {
     const { id, revision } = props.record.record;
     try {
         await call('POST /api/v1/submissions/{submission}/review', {
             path: { submission: id },
             body: { revision, state: to, note },
+            attempt,
         });
         emit('changed');
     } catch (e) {
@@ -85,26 +89,35 @@ function done() {
             <Button
                 v-if="state !== 'approved'"
                 kind="filled"
-                :icon="iconCheckCircle"
+                :icon="DECISIONS.approved.icon"
                 :busy="busy === 'approved'"
                 @click="put('approved')"
             >
-                {{ d('approve') }}
+                {{ d(DECISIONS.approved.act) }}
             </Button>
-            <Button v-if="state !== 'has_issues'" :icon="iconFlag" @click="asking = 'has_issues'">
-                {{ d('send_back') }}
+            <Button
+                v-if="state !== 'has_issues'"
+                :icon="DECISIONS.has_issues.icon"
+                @click="asking = 'has_issues'"
+            >
+                {{ d(DECISIONS.has_issues.act) }}
             </Button>
-            <Button v-if="state !== 'rejected'" kind="text" :icon="iconBlock" @click="asking = 'rejected'">
-                {{ d('reject') }}
+            <Button
+                v-if="state !== 'rejected'"
+                kind="text"
+                :icon="DECISIONS.rejected.icon"
+                @click="asking = 'rejected'"
+            >
+                {{ d(DECISIONS.rejected.act) }}
             </Button>
             <Button
                 v-if="state !== 'received'"
                 kind="text"
-                :icon="iconUndo"
+                :icon="DECISIONS.received.icon"
                 :busy="busy === 'received'"
                 @click="put('received')"
             >
-                {{ d('reset') }}
+                {{ d(DECISIONS.received.act) }}
             </Button>
         </div>
         <ReviewDialog

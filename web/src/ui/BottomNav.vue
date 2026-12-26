@@ -80,11 +80,12 @@ useBottomBar(bar);
 .ui-bottomnav-icon > .ui-badge {
     position: absolute;
     box-shadow: 0 0 0 2px var(--kds-elevation-e2-surface);
-    inset-block-start: -3px;
-    inset-inline-start: 32px;
+    inset-block-start: -6px;
+    inset-inline-start: 38px;
 }
 
-/* The bar keeps its height when letters are made larger: five places must still fit side by side. */
+/* The bar keeps its height when letters are made larger: five places must still fit side by side. A
+   number sits at the corner of its icon and must leave that to be seen, so it is small, too. */
 .ui-bottomnav .ui-icon {
     inline-size: 24px;
     block-size: 24px;
@@ -93,7 +94,8 @@ useBottomBar(bar);
 .ui-bottomnav .ui-badge {
     min-inline-size: 20px;
     block-size: 20px;
-    font-size: min(var(--kds-type-caption-size), 14px);
+    padding-inline: 2px;
+    font-size: min(calc(var(--kds-type-caption-size) - 2px), 14px);
 }
 
 .ui-bottomnav-label {

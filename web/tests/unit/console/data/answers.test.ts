@@ -8,6 +8,7 @@ import { answersTo, say } from '@/console/areas/data/answers';
 import { pairsOf } from '@/console/areas/data/comparing';
 import {
     carried,
+    choicesOf,
     type Part,
     partText,
     readAsked,
@@ -21,7 +22,7 @@ import { fileName, recordTitle } from '@/console/areas/data/titles';
 import { d } from '@/console/areas/data/words';
 import type { RecordRevision } from '@/lib/api/types.gen';
 import { setLocale } from '@/lib/i18n';
-import { household as shape, householdWith, twoShapes, unions, visits } from './household';
+import { household as shape, householdWith, twoShapes, unions, visits, worked } from './household';
 
 beforeAll(async () => {
     await setLocale('en');
@@ -54,9 +55,17 @@ describe('questions', () => {
         expect(readAsked(withPart({}, part)).parts).toEqual([part]);
     });
 
+    it('show a code that a form works out as it is, and a number as people write it', () => {
+        const all = householdWith(worked);
+        const shown = (text: string) => say(all, all.field('worth')!, text);
+        expect('007 0105 12E4 1.50 +880'.split(' ').map(shown)).toEqual('007 0105 12E4 1.50 +880'.split(' '));
+        expect('1.0E7 7 1.5'.split(' ').map(shown)).toEqual(['10000000', '7', '1.5']);
+    });
+
     it('show a code that stands for several things with all of them', () => {
         const all = householdWith(...unions);
         expect(all.codes('union')).toEqual(['1', '2']);
+        expect(choicesOf(all, 'union', [])).toEqual(['1', '2']);
         expect(say(all, all.field('union')!, '1')).toBe('1 (Alpha / Beta)');
         expect(say(all, all.field('union')!, '2')).toBe('Gamma');
         const many = householdWith({
@@ -257,6 +266,31 @@ describe('the history of a record', () => {
             ['Changed', '', 'Mina Roy'],
         ]);
         expect(steps[0]!.differences.map((c) => c.path)).toEqual(['visit/age']);
+    });
+
+    it('has with a correction what shared lists did not take over, row by row', () => {
+        const kept = [
+            ['salma', 'head_name', 'Salma', 'Selina'],
+            ['salma', 'label', 'Salma', 'Selina'],
+            ['tuli', 'age', '', '4'],
+        ].map(([row, property, from, to]) => ({
+            list: 'l',
+            name: 'households',
+            row: row!,
+            label: row === 'salma' ? 'Salma' : '',
+            property: property!,
+            from: from!,
+            to: to!,
+        }));
+        const event = { kind: 'edited', at: 5, account: 'mina', name: 'Mina Roy', data: { rev: 2 } };
+        const steps = historyOf(
+            { revisions: [{ ...revisions[1]!, kept }, revisions[2]!], events: [event] },
+            shape,
+        );
+        expect(steps[0]!.kept.map((r) => [r.name, r.row, r.label, r.changes.length])).toEqual([
+            ['households', 'salma', 'Salma', 2],
+            ['households', 'tuli', '', 1],
+        ]);
     });
 
     it('knows the first answer to a question that was corrected twice', () => {

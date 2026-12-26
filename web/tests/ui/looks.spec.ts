@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { type Look, open, PAGES, sideways, type Size, SIZES } from './gallery';
 
 // Every page of the gallery at three sizes. The pictures are for people to look at, in
@@ -137,6 +137,85 @@ test('choosing a row on a phone moves no row, and the buttons stay in reach', as
     await expect(page.getByRole('button', { name: 'Approve' })).toBeInViewport({ ratio: 1 });
     const { violations } = await new AxeBuilder({ page: page as never }).analyze();
     expect(violations.map((v) => v.id)).toEqual([]);
+    await page.context().close();
+});
+
+/** Which ends of a row fade out, as the page draws it: how far, in px. */
+const fades = (page: Page, row: string) =>
+    page.locator(row).evaluate((el) => {
+        const { maskImage, direction } = getComputedStyle(el);
+        // linear-gradient(to right, transparent, black <start>, black calc(100% - <end>), transparent)
+        const [start = 0, end = 0] = [...maskImage.matchAll(/([\d.]+)px/g)].map((m) => Number(m[1]));
+        const side = maskImage.includes('to left') ? 'rtl' : 'ltr';
+        return { start, end, right: side === direction || start + end === 0 };
+    });
+
+for (const dir of ['ltr', 'rtl'] as const) {
+    test(`tabs and buttons that go on beyond a phone's screen fade at that edge: ${dir}`, async ({
+        browser,
+    }) => {
+        const page = await open(browser, 'data', { size: 'phone' });
+        await page.evaluate((d) => (document.documentElement.dir = d), dir);
+        await page.getByRole('checkbox', { name: 'Select HH-1239' }).click();
+        for (const row of ['nav.ui-tabs', '.ui-table-acts']) {
+            // From the start, before anybody has touched it.
+            await expect.poll(() => fades(page, row), row).toEqual({ start: 0, end: 40, right: true });
+            const to = (part: number) =>
+                page.locator(row).evaluate((el, x) => {
+                    const way = getComputedStyle(el).direction === 'rtl' ? -1 : 1;
+                    el.scrollLeft = way * x * (el.scrollWidth - el.clientWidth);
+                }, part);
+            await to(0.5);
+            await expect.poll(() => fades(page, row), row).toEqual({ start: 40, end: 40, right: true });
+            await to(1);
+            await expect.poll(() => fades(page, row), row).toEqual({ start: 40, end: 0, right: true });
+        }
+        await page.context().close();
+    });
+}
+
+test('a number at a place in the bar leaves the icon to be seen', async ({ browser }) => {
+    for (const language of ['en', 'bn'] as const) {
+        const page = await open(browser, 'collect', { size: 'phone', language });
+        const badges = page.locator('.ui-bottomnav .ui-badge');
+        await expect(badges).toHaveCount(3);
+        const covered = await badges.evaluateAll((all) =>
+            all.map((badge) => {
+                const box = badge.parentElement!.getBoundingClientRect();
+                const at = badge.getBoundingClientRect();
+                const path = badge.parentElement!.querySelector('path')!;
+                const [icon, toScreen] = [path.getBBox(), path.getScreenCTM()!];
+                // The badge is round at its ends, and has a ring of 2 px around it.
+                const r = at.height / 2;
+                const [x, y] = [at.left + r, at.top + r];
+                let [ink, hidden] = [0, 0];
+                for (let i = 0; i < 60; i++)
+                    for (let j = 0; j < 60; j++) {
+                        const p = new DOMPoint(
+                            icon.x + (i * icon.width) / 60,
+                            icon.y + (j * icon.height) / 60,
+                        );
+                        if (!path.isPointInFill(p)) continue;
+                        ink++;
+                        const s = p.matrixTransform(toScreen);
+                        const near = Math.min(Math.max(s.x, x), at.right - r);
+                        if (Math.hypot(s.x - near, s.y - y) < r + 2) hidden++;
+                    }
+                return { part: hidden / ink, inside: at.right <= box.right + 0.5 };
+            }),
+        );
+        for (const { part, inside } of covered) {
+            expect(part, `part of the icon under the number, ${language}`).toBeLessThan(0.06);
+            expect(inside, 'the number ends before the next place').toBe(true);
+        }
+        await page.context().close();
+    }
+});
+
+test('tabs that all fit do not fade', async ({ browser }) => {
+    const page = await open(browser, 'data');
+    await page.waitForTimeout(100);
+    expect(await fades(page, 'nav.ui-tabs')).toEqual({ start: 0, end: 0, right: true });
     await page.context().close();
 });
 

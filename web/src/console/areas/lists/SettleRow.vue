@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import type { Attempt } from '@/lib/api/attempt';
 import type { ListRow, ListRowStep } from '@/lib/api/types.gen';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
@@ -15,11 +16,11 @@ import { l } from './words';
 const props = defineProps<{
     row: ListRow;
     steps: readonly ListRowStep[];
-    save: (chosen: Record<string, string>) => Promise<unknown>;
+    save: (chosen: Record<string, string>, attempt: Attempt) => Promise<unknown>;
 }>();
 const clashes = computed(() => clashesOf(props.row, props.steps));
 const chosen = ref<Record<string, string>>({});
-const form = useSubmit([], () => props.save(chosen.value));
+const form = useSubmit([], (attempt) => props.save(chosen.value, attempt));
 </script>
 
 <template>

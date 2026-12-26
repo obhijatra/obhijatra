@@ -3,7 +3,7 @@
 
 import type { Field } from '@/lib/api/types.gen';
 import { formatDate, formatDateTime, formatList, formatNumber, formatTime, toLocalDigits } from '@/lib/i18n';
-import { isNumber } from './numeral';
+import { isCode, isNumber } from './numeral';
 import { type Shape, sortOf } from './shape';
 import { d } from './words';
 
@@ -86,8 +86,9 @@ export function say(shape: Shape, field: Field, value: unknown, how: Saying = {}
         case 'file':
             return text;
     }
-    // What a form works out is text to it, also when it is a number or a date.
-    if (field.calculated && isNumber(text)) return plainNumber(text);
+    // What a form works out is text to it, also when it is a number or a date. A code stays as it is, or a
+    // filter for what is shown would not find it.
+    if (field.calculated && isNumber(text) && !isCode(text)) return plainNumber(text);
     if (field.calculated && /^\d{4}-\d{2}-\d{2}$/.test(text)) return day(text);
     return text;
 }

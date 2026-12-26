@@ -10,6 +10,9 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
 
+// Known reports whether the schema of a published version is in the cache.
+func Known(version string) bool { return schemas.get(version) != nil }
+
 func TestCache(t *testing.T) {
 	c := &cache{limit: 10, at: map[string]*list.Element{}, order: list.New()}
 	a, b := &xform.Schema{ID: "a"}, &xform.Schema{ID: "b"}

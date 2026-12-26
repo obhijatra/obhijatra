@@ -297,7 +297,7 @@
   "leave_unsent": "{n, plural, one {# finished record has not been sent} other {# finished records have not been sent}}",
   "leave_unsent_text": "They belong to your organisation. Send them first; you can leave after that.",
   "leave_ask": "Remove {name} from this device?",
-  "leave_text": "{drafts, plural, =0 {No drafts} one {# draft} other {# drafts}} and {sent, plural, =0 {no sent records} one {# sent record} other {# sent records}} are deleted here. This cannot be undone.",
+  "leave_text": "{drafts, plural, =0 {{sent, plural, =0 {There are no drafts and no sent records to delete here.} one {# sent record is deleted here.} other {# sent records are deleted here.}}} one {{sent, plural, =0 {{drafts} draft is deleted here.} one {{drafts} draft and # sent record are deleted here.} other {{drafts} draft and # sent records are deleted here.}}} other {{sent, plural, =0 {{drafts} drafts are deleted here.} one {{drafts} drafts and # sent record are deleted here.} other {{drafts} drafts and # sent records are deleted here.}}}} This cannot be undone.",
   "leave_yes": "Remove from this device",
   "left": "{name} has been removed from this device",
   "about_what": "Surveys that work without a connection",

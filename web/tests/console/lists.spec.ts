@@ -245,12 +245,17 @@ test('What two phones changed and what has to wait is decided by a person', asyn
     await expect(nameless).toContainText('The phone that made the row may not have sent it yet.');
     await nameless.getByRole('button', { name: 'Add the row' }).click();
     const naming = page.getByRole('dialog', { name: 'What is this row called?' });
+    await expect(naming.getByLabel('Name', { exact: true })).toBeFocused();
+    await naming.getByRole('button', { name: 'Cancel' }).click();
+    await nameless.getByRole('button', { name: 'Add the row' }).click();
+    await expect(naming.getByLabel('Name', { exact: true })).toBeFocused();
     await naming.getByRole('button', { name: 'Add the row' }).click();
     await expect(naming.getByText('Enter a name, so that people can find the row.')).toBeVisible();
     await naming.getByLabel('Name', { exact: true }).fill('Farida Yasmin');
     await naming.getByRole('button', { name: 'Add the row' }).click();
     await said(page, 'The change is carried out');
     await expect(nameless).toHaveCount(0);
+    await expect(page.locator(':focus')).toHaveText('Abdul Karim');
 
     // A change to a row that was deleted meanwhile.
     const gone = page.getByRole('article', { name: 'Abdul Karim' });

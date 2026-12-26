@@ -22,8 +22,8 @@ watch(open, () => emit('close'));
 const draft = ref<ProjectDraft>({ name: '', description: '', colour: COLOURS[0] });
 const form = useSubmit(
     ['name', 'description'],
-    async () => {
-        const made = await call('POST /api/v1/projects', { body: draft.value });
+    async (attempt) => {
+        const made = await call('POST /api/v1/projects', { body: draft.value, attempt });
         await router.replace(`/projects/${made.id}`);
     },
     () => ({ name: draft.value.name.trim() ? undefined : t('project_name_empty') }),

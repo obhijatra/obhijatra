@@ -44,6 +44,9 @@ describe('codes and links', () => {
         `https://survey.example.org/collect/#e=7KQ2MX4T9.${fingerprint}`,
         `https://survey.example.org/collect/#e=7KQ2MX4T9B.${fingerprint}A`,
         `http://survey.example.org/collect/#e=7KQ2MX4T9B.${fingerprint}`,
+        // Without HTTPS only "localhost" passes, as on the server (contracts/osp-v1.md).
+        `http://127.0.0.1:8080/collect/#e=7KQ2MX4T9B.${fingerprint}`,
+        `http://localhost.example.org/collect/#e=7KQ2MX4T9B.${fingerprint}`,
         `javascript:alert(1)#e=7KQ2MX4T9B.${fingerprint}`,
     ])('refuses %s', (link) => {
         expect(() => readLink(link)).toThrow('bad_link');
@@ -55,6 +58,7 @@ describe('codes and links', () => {
         expect(readTyped(' https://survey.example.org/collect/ ', '7kq2m-x4t9b')).toEqual(wanted);
         expect(readTyped('localhost:8080', '7kq2m-x4t9b').url).toBe('https://localhost:8080');
         expect(() => readTyped('http://survey.example.org', '7kq2m-x4t9b')).toThrow('bad_link');
+        expect(() => readTyped('http://127.0.0.1:8080', '7kq2m-x4t9b')).toThrow('bad_link');
         expect(() => readTyped('not an address', '7kq2m-x4t9b')).toThrow('bad_link');
         expect(() => readTyped('survey.example.org', '123')).toThrow('bad_code');
     });

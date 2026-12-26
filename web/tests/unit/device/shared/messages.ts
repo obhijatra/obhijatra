@@ -12,7 +12,7 @@ import { sha256 } from '@/device/crypto/hash';
 import { parseStrictObject } from '@/device/crypto/json';
 import { type Jwk, publicJwk, signedHash, thumbprint, verify, verifySelfSigned } from '@/device/crypto/jws';
 import { readLink } from '@/device/sync/link';
-import { readDescriptor, readEnrolled, readPolicy } from '@/device/sync/messages';
+import { type PageItem, readDescriptor, readEnrolled, readPolicy } from '@/device/sync/messages';
 import { believePage, believeReceipt } from '@/device/sync/proof';
 
 const { keys, site, device, account, enrolment } = vectors;
@@ -97,6 +97,14 @@ describe('a conversation as the server writes it down', () => {
         expect(page).toMatchObject({ site, device });
         const item = page.items.find((i) => i.kind === 'site');
         if (item) expect(readPolicy(item.data.policy)).toMatchObject(item.data.policy as object);
+    });
+
+    it('names a row of a list in one way in the protocol and in another in forms', () => {
+        const { items } = JSON.parse(vectors.page.body) as { items: PageItem[] };
+        const rows = items.filter((i) => i.kind === 'entity');
+        expect(rows.length).toBeGreaterThan(0);
+        for (const { id, data } of rows)
+            expect([typeof data.uuid, data.uuid === id]).toEqual(['string', false]);
     });
 
     it.each(named(vectors.bad_pages))('does not apply a page: %s', async (_name, v) => {

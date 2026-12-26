@@ -33,8 +33,8 @@ ALTER TABLE lists ADD COLUMN removed {json};
 -- What records ask for in the rows of lists: every change of every revision, whatever became of it.
 -- Later changes from the same device are judged by the earlier ones, also by those that were dropped.
 --
--- state is 'waiting', 'done' (carried out; version is the one it made), 'dropped', or 'passed' (an edit
--- of a record named a row that the record had changed before, so that nothing was done).
+-- state is 'waiting', 'done' (carried out; version is the one it made), 'dropped', or 'passed' (another
+-- revision of the record has changed the row before, so that nothing was done; mostly this is an edit).
 -- reason says why a change waits: 'create' (the row has not arrived), 'earlier' (the change before it
 -- has not arrived), 'approval' (the record must be approved first), 'record' (a person has to decide
 -- about the record or the revision), 'deleted', 'exists' or 'large' (the row was deleted, was there

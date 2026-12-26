@@ -4,7 +4,6 @@
 import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { ProjectIn, ProjectOut } from '@/lib/api/types.gen';
-import { common } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import { confirm } from '@/ui/dialogs';
@@ -13,6 +12,7 @@ import { useSubmit, useUnsaved } from '../../form';
 import { useWhole } from '../../meanwhile';
 import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
 import PageSection from '../../parts/PageSection.vue';
+import SaveChanges from '../../parts/SaveChanges.vue';
 import TabHeader from '../../parts/TabHeader.vue';
 import { useProject } from '../../project';
 import { t } from '../../words';
@@ -98,8 +98,7 @@ async function ask() {
             <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
             <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
             <div class="c-form-actions">
-                <Button kind="filled" type="submit" :busy="form.busy">{{ common('save') }}</Button>
-                <span v-if="whole.dirty" class="ui-caption ui-muted">{{ t('not_saved_yet') }}</span>
+                <SaveChanges :dirty="whole.dirty" :busy="form.busy" />
             </div>
         </form>
     </PageSection>

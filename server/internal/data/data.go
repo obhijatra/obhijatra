@@ -10,6 +10,7 @@ import (
 	"errors"
 	"unicode/utf8"
 
+	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/entities"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/id"
@@ -37,7 +38,7 @@ type Lists interface {
 	AcceptLate(t *store.Tx, submission string, rev, present int64) (problems []string, err error)
 	Refuse(t *store.Tx, submission string) error
 	Settle(t *store.Tx, submission string, rev int64, lost []int64) error
-	Reviewed(t *store.Tx, submission, review string) (problems []string, err error)
+	Reviewed(t *store.Tx, submission, review string, by authz.Principal) (problems []string, err error)
 	Moved(t *store.Tx, from string, rev int64, into string, as int64) error
 	Purge(t *store.Tx, submission string) error
 }

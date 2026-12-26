@@ -4,7 +4,7 @@
 import { computed, watch } from 'vue';
 import { type LocationQuery, useRoute, useRouter } from 'vue-router';
 import type { RecordFilter, RecordSelection } from '@/lib/api/types.gen';
-import { formatDate, formatList, formatNumber } from '@/lib/i18n';
+import { formatDate, formatList, formatNumber, toLocalDigits } from '@/lib/i18n';
 import { addDays, fromIso, toDate, toIso } from '@/ui/use/dates';
 import { useForm } from './form';
 import { keepQuest, questOf } from './opened';
@@ -47,6 +47,16 @@ export function opsFor(sort: Sort): readonly Op[] {
             return ['contains', 'eq', 'filled', 'empty'];
     }
     return ['filled', 'empty'];
+}
+
+const SOURCES = ['device', 'web', 'public', 'openrosa', 'import'] as const;
+
+/** What the answer to a question, or a property such as @account, is chosen from. Each is there once. */
+export function choicesOf(shape: Shape, field: string, people: readonly { id: string }[]): string[] {
+    if (field === '@account') return people.map((p) => p.id);
+    if (field === '@version') return shape.allVersions.map((v) => v.id);
+    if (field === '@source') return [...SOURCES];
+    return shape.codes(field);
 }
 
 /** What can be asked about a record itself. */
@@ -184,12 +194,11 @@ export function choiceText(
     person: (id: string) => string,
 ): string {
     if (field === '@account') return person(value) || d('nobody');
-    if (field === '@version') return shape.version(value) || value;
+    if (field === '@version') return toLocalDigits(shape.version(value) || value);
     if (field === '@source') return sourceText(value);
     return shape.choice(field, value);
 }
 
-const SOURCES = ['device', 'web', 'public', 'openrosa', 'import'] as const;
 export const sourceText = (source: string): string =>
     (SOURCES as readonly string[]).includes(source)
         ? d(`source_${source as (typeof SOURCES)[number]}`)

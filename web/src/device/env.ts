@@ -103,14 +103,19 @@ export function browserEnv(): Env {
             return facts;
         },
         onNetworkChange: (fn) => {
-            const sources: [EventTarget | undefined, string][] = [
-                [window, 'online'],
-                [window, 'offline'],
-                [connection(), 'change'],
-            ];
-            for (const [target, name] of sources) target?.addEventListener(name, fn);
+            const line = connection();
+            let type = line?.type;
+            // Chromium also reports each new guess at the speed of the same network.
+            const changed = () => {
+                if (line?.type === type) return;
+                type = line?.type;
+                fn();
+            };
+            for (const name of ['online', 'offline']) window.addEventListener(name, fn);
+            line?.addEventListener('change', changed);
             return () => {
-                for (const [target, name] of sources) target?.removeEventListener(name, fn);
+                for (const name of ['online', 'offline']) window.removeEventListener(name, fn);
+                line?.removeEventListener('change', changed);
             };
         },
         onActivity: (fn) => {

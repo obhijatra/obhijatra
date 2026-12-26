@@ -348,6 +348,9 @@ func TestDevicesWithinRowLimits(t *testing.T) {
 		sees() // the lead has no area yet
 		set(me.ID, "north")
 		sees(own, a)
+		set(north.ID, "ম\u09dfমনসিংহ")
+		set(me.ID, "ম\u09af\u09bcমনসিংহ") // the same word, typed in another way
+		sees(own, a)
 		lead.fails("DELETE", "/api/v1/projects/"+p+"/devices/"+b, nil, "not_found")
 		lead.ok("DELETE", "/api/v1/projects/"+p+"/devices/"+a, nil, nil)
 	})

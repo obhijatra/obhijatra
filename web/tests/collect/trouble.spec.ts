@@ -272,3 +272,27 @@ test('a record that the server refused says why, and can be sent again', async (
     await page.getByRole('button', { name: 'Send again' }).click();
     await expect.poll(async () => (await office.records(homes)).length, { timeout: 40_000 }).toBe(1);
 });
+
+test('an order to lock comes although the server has no room for records', async ({ office, phone }) => {
+    const homes = await office.form('Home visit', visitForm);
+    const { url } = await office.collector('Rina Das');
+    const rina = phone();
+    const page = await rina.join(url);
+    await page.getByRole('link', { name: 'Home visit' }).waitFor();
+    await office.diskFull(true);
+    await rina.visit({ name: 'Rahima Khatun' });
+    const device = await office.device();
+    await office.call(`POST ${device}/commands`, { type: 'lock' });
+    await page.getByRole('button', { name: /More about sending/ }).click();
+    await page.getByRole('dialog', { name: 'Sending' }).getByRole('button', { name: 'Send now' }).click();
+    await expect(rina.heading('Unlock')).toBeVisible();
+    // The office sees that a record waits on the phone.
+    const told = async () => (await office.call(`GET ${device}`)).report as { unsent: number };
+    await expect.poll(async () => (await told()).unsent).toBe(1);
+    expect(await office.records(homes)).toHaveLength(0);
+
+    await office.diskFull(false);
+    await rina.unlock();
+    await rina.sendAll();
+    expect(await office.records(homes)).toHaveLength(1);
+});

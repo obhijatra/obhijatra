@@ -78,7 +78,7 @@ useUnsaved(() => !done && (title.value.trim() !== '' || !!file.value || typed.va
 
 const form = useSubmit(
     ['title', 'name', 'file', 'naming', 'properties'],
-    async () => {
+    async (attempt) => {
         const fromFile = start.value === 'file';
         const lines = typed.value.split('\n').map((x) => x.trim());
         const list = await call('POST /api/v1/projects/{project}/lists', {
@@ -89,6 +89,7 @@ const form = useSubmit(
                 properties: fromFile ? [...wanted.value.values()] : lines.filter(Boolean),
                 settings: DEFAULT_RULES,
             },
+            attempt,
         });
         done = true;
         if (fromFile) {

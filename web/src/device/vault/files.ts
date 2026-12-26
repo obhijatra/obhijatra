@@ -80,9 +80,10 @@ export class Files {
 
     /**
      * Copies every file of one record to another that is about to be made, and notes from which
-     * instance it comes. Needs the write lock.
+     * instance it comes. What an earlier try has left goes. Needs the write lock.
      */
     async copyAll(from: string, instance: string, to: string): Promise<void> {
+        await this.remove((await this.list(to)).map((f) => f.id));
         for (const f of await this.list(from)) {
             const id = uuid();
             const finish = () => this.markComplete(id);

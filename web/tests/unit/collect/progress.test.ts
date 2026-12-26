@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+// @vitest-environment happy-dom
+
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { RecordProgress, RecordSummary, SyncState } from '@/device';
 import { words as deviceWords } from '@/device/wording';
 import { draftNote, recordLine, standing, titleOf, whyWaiting } from '@/collect/state/progress';
 import { t } from '@/collect/words';
 import { common } from '@/lib/i18n/common';
+import { setLocale } from '@/lib/i18n/strings';
 
 const state = (more: Partial<SyncState> = {}): SyncState => ({
     connection: 'good',
@@ -18,6 +21,7 @@ const state = (more: Partial<SyncState> = {}): SyncState => ({
     progress: new Map(),
     formFilesMissing: 0,
     lastSync: 1,
+    lastContact: 1,
     error: null,
     nextTry: 0,
     clockSkewMs: null,
@@ -114,5 +118,25 @@ describe('a record that cannot be read any more', () => {
         expect(draftNote(record({ damaged: true }), 'Survey, changed today')).toMatch(
             /^Survey, changed today\. It cannot be read .* Tell your supervisor before you delete it\.$/,
         );
+    });
+});
+
+describe('the question before somebody leaves a server', () => {
+    it('names only what there is to lose', () => {
+        const ask = (drafts: number, sent: number) => t('leave_text', { drafts, sent });
+        expect(ask(0, 2)).toBe('2 sent records are deleted here. This cannot be undone.');
+        expect(ask(1, 0)).toBe('1 draft is deleted here. This cannot be undone.');
+        expect(ask(3, 1)).toBe('3 drafts and 1 sent record are deleted here. This cannot be undone.');
+        expect(ask(0, 0)).toMatch(/^There are no drafts and no sent records/);
+    });
+
+    it('does so in Bangla too', async () => {
+        await setLocale('bn');
+        const ask = (drafts: number, sent: number) => t('leave_text', { drafts, sent });
+        expect(ask(0, 2)).toBe('পাঠানো ২টি রেকর্ড এখান থেকে মুছে যাবে। এটি আর ফেরানো যাবে না।');
+        expect(ask(1, 0)).toBe('১টি খসড়া এখান থেকে মুছে যাবে। এটি আর ফেরানো যাবে না।');
+        expect(ask(3, 1)).toBe('৩টি খসড়া ও পাঠানো ১টি রেকর্ড এখান থেকে মুছে যাবে। এটি আর ফেরানো যাবে না।');
+        expect(ask(0, 0)).not.toMatch(/[0-9০-৯]/);
+        await setLocale('en');
     });
 });

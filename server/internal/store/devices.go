@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 )
 
@@ -234,8 +236,8 @@ func (t *Tx) peopleLimit(s authz.Scope) (string, []any) {
 		case "match":
 			if v := s.Who().Properties[r.Property]; v != "" {
 				text, path := t.kind.JSONText("a.properties", r.Property)
-				conds = append(conds, text+" = ?")
-				args = append(args, path, v)
+				conds = append(conds, t.kind.Composed(text)+" = ?")
+				args = append(args, path, norm.NFC.String(v))
 			}
 		}
 	}

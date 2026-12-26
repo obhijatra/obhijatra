@@ -10,15 +10,7 @@ import Chip from '@/ui/Chip.vue';
 import DataTable from '@/ui/DataTable.vue';
 import { confirm } from '@/ui/dialogs';
 import EmptyState from '@/ui/EmptyState.vue';
-import {
-    iconBallot,
-    iconCheckCircle,
-    iconDelete,
-    iconError,
-    iconUndo,
-    iconViewColumn,
-    iconWarning,
-} from '@/ui/icons/icons';
+import { iconBallot, iconDelete, iconViewColumn } from '@/ui/icons/icons';
 import SearchField from '@/ui/SearchField.vue';
 import { showSnack } from '@/ui/snackbar';
 import type { Column, Sort } from '@/ui/table';
@@ -29,6 +21,7 @@ import AnswerCell from './AnswerCell.vue';
 import { say } from './answers';
 import { bringBack, changeAll } from './bulk';
 import ColumnsDialog from './ColumnsDialog.vue';
+import { DECISIONS } from './decisions';
 import FilterBar from './FilterBar.vue';
 import { selectionOf, type State, useAsked } from './filters';
 import { rememberList, useForm } from './form';
@@ -87,6 +80,14 @@ const columns = computed<Column<RecordOut>[]>(() => [
         max: '20rem',
     },
     { key: '@review', label: d('state'), sortable: true },
+    // Before the answers: those are what may run off the edge of a small screen.
+    { key: '@collector', label: d('collected_by'), value: (r) => r.collector, sortable: true, max: '14rem' },
+    {
+        key: '@received',
+        label: d('received'),
+        value: (r) => formatDateTime(r.received_at, 'short'),
+        sortable: true,
+    },
     ...shownPaths.value.map((path): Column<RecordOut> => {
         const field = form.shape.field(path)!;
         const sort = sortOf(field);
@@ -99,13 +100,6 @@ const columns = computed<Column<RecordOut>[]>(() => [
             max: '16rem',
         };
     }),
-    { key: '@collector', label: d('collected_by'), value: (r) => r.collector, sortable: true, max: '14rem' },
-    {
-        key: '@received',
-        label: d('received'),
-        value: (r) => formatDateTime(r.received_at, 'short'),
-        sortable: true,
-    },
 ]);
 
 const sort = computed<Sort | null>({
@@ -178,7 +172,7 @@ async function remove(ids: readonly string[]) {
         text: d('delete_text', { n: ids.length }),
         confirm: d('delete_do', { n: ids.length }),
         danger: true,
-        work: () => changeAll('delete', form.form.id, ids),
+        work: changeAll('delete', form.form.id, ids),
     });
     if (!ok) return;
     reviewed();
@@ -224,16 +218,15 @@ const acts = computed(() => can('submission.review') || can('submission.delete')
         </template>
         <template #selection>
             <template v-if="can('submission.review')">
-                <Button kind="text" :icon="iconCheckCircle" @click="reviewing = 'approved'">
-                    {{ d('approve') }}
+                <Button
+                    v-for="({ icon, act }, state) in DECISIONS"
+                    :key="state"
+                    kind="text"
+                    :icon="icon"
+                    @click="reviewing = state"
+                >
+                    {{ d(act) }}
                 </Button>
-                <Button kind="text" :icon="iconWarning" @click="reviewing = 'has_issues'">
-                    {{ d('send_back') }}
-                </Button>
-                <Button kind="text" :icon="iconError" @click="reviewing = 'rejected'">{{
-                    d('reject')
-                }}</Button>
-                <Button kind="text" :icon="iconUndo" @click="reviewing = 'received'">{{ d('reset') }}</Button>
             </template>
             <Button
                 v-if="can('submission.delete')"

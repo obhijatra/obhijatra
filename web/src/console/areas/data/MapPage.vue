@@ -16,7 +16,7 @@ import { useAsync } from '@/ui/use/async';
 import { comparable } from './charts';
 import type { Dot } from './DataMap.vue';
 import FilterBar from './FilterBar.vue';
-import { andWhere, choiceText, fieldLabel, selectionOf, STATES, useAsked } from './filters';
+import { andWhere, choicesOf, choiceText, fieldLabel, selectionOf, STATES, useAsked } from './filters';
 import { useForm } from './form';
 import MapSign from './MapSign.vue';
 import { d } from './words';
@@ -57,18 +57,15 @@ const state = useAsync(async (signal) => {
     let groups: string[];
     let groupOf: (p: RecordPoint) => number;
     if (asked.by) {
-        const values =
-            asked.by === '@account'
-                ? form.people.map((p) => p.id)
-                : (form.shape.field(asked.by)?.choices?.map((c) => c.value) ?? []);
+        const values = choicesOf(form.shape, asked.by, form.people).slice(0, MOST);
         const of = new Map<string, number>();
-        for (const [i, value] of values.slice(0, MOST).entries()) {
+        for (const [i, value] of values.entries()) {
             const found = await ask(
                 andWhere(selection.value, { field: asked.by, op: 'in', values: [value] }),
             );
             for (const p of found.points) of.set(p.id, i);
         }
-        groups = values.slice(0, MOST).map((v) => choiceText(form.shape, asked.by, v, form.person));
+        groups = values.map((v) => choiceText(form.shape, asked.by, v, form.person));
         groupOf = (p) => of.get(p.id) ?? REST;
     } else {
         groups = STATES.map((s) => common(`state_${s}`));

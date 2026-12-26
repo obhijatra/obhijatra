@@ -8,12 +8,13 @@ import {
     type InstantiableLoadFormResult,
     type RootNode,
 } from '@getodk/xforms-engine';
-import { markRaw, shallowReactive } from 'vue';
+import { markRaw } from 'vue';
+import { Batch } from './batch';
 import { takeAside } from './draft';
 import { FormError, fromEngine } from './errors';
 import { EXTERNAL_LISTS, mixList, withOneLabel } from './itemsets';
 import { teachEngine } from './library';
-import { lostIn, Offers, type Provider } from './offers';
+import { lostIn, Offers, type Gone, type Provider } from './offers';
 import { prepare, type PreparedForm } from './prepare';
 import { Session } from './session';
 import { fileName } from './text';
@@ -125,7 +126,7 @@ async function placeOf({ location }: SessionOptions): Promise<string> {
     return locationText((await location?.().catch(() => null)) ?? null);
 }
 
-function configOf(options: SessionOptions, offers: Offers): FormInstanceConfig {
+function configOf(options: SessionOptions, offers: Offers, batch: Batch): FormInstanceConfig {
     const { user, device, prefill } = options;
     const preload = {
         ...(device === undefined ? {} : { deviceID: device }),
@@ -136,7 +137,7 @@ function configOf(options: SessionOptions, offers: Offers): FormInstanceConfig {
     // The one object that the engine hands on to every question as it is, so it carries the offers as well.
     const provider: Provider = { getLocation: () => placeOf(options), offers };
     return {
-        stateFactory: shallowReactive,
+        stateFactory: batch.stateFactory,
         preloadProperties: preload,
         ...(prefill ? { instanceDefaults: { ...prefill } } : {}),
         geolocationProvider: provider,
@@ -199,13 +200,15 @@ export class LoadedForm implements FormDefinition {
         const result = await engineForm.use();
         try {
             const offers = new Offers(engineForm.form.ownTexts);
+            const batch = new Batch();
             const { xml, aside } = options.draft
                 ? takeAside(options.draft.xml)
                 : { xml: options.record?.xml ?? '', aside: {} };
             return new Session({
                 form: engineForm.form,
-                root: await start(result, options, offers, xml),
+                root: await start(result, configOf(options, offers, batch), options, offers, xml),
                 offers,
+                batch,
                 aside,
                 options,
                 formFile: (name) => this.formFile(name),
@@ -238,12 +241,12 @@ export class LoadedForm implements FormDefinition {
 
 async function start(
     result: InstantiableLoadFormResult,
+    config: FormInstanceConfig,
     options: SessionOptions,
     offers: Offers,
     /** The record to go on with, or "" for a new one. */
     xml: string,
 ): Promise<RootNode> {
-    const config = configOf(options, offers);
     if (xml === '') return result.createInstance(config).root;
     const input = {
         inputType: 'FORM_INSTANCE_INPUT_RESOLVABLE',
@@ -252,7 +255,7 @@ async function start(
         attachments: new Map(),
     } as const;
     const isNewVersion = options.mode === 'edit' && !options.draft;
-    const lost = new Map<string, readonly string[]>();
+    const lost = new Map<string, Gone>();
     offers.take((path) => lost.get(path));
     // Once more for answers that are not in their lists, and again for those that only then have a question.
     for (;;) {
@@ -261,9 +264,9 @@ async function start(
             : result.restoreInstance(input, config));
         const more = Array.from(lostIn(root)).filter(([path]) => !lost.has(path));
         if (more.length === 0) {
-            offers.take(null);
+            offers.settle();
             return root;
         }
-        for (const [path, values] of more) lost.set(path, values);
+        for (const [path, gone] of more) lost.set(path, gone);
     }
 }

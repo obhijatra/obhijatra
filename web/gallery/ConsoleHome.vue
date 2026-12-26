@@ -32,7 +32,7 @@ const days = computed(() =>
 <template>
     <Frame>
         <PageHeader
-            :title="say('Overview', 'সারসংক্ষেপ')"
+            :title="say('Overview', 'সারাংশ')"
             :note="say('Updated ', 'হালনাগাদ ') + formatDateTime(now)"
         />
         <div class="ui-stack-l">

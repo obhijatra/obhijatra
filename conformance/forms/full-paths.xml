@@ -1,0 +1,68 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by hand: full paths within a repeat, also as text, and a day that the form puts in with jr:preload. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa">
+  <h:head>
+    <h:title>Plots of land</h:title>
+    <model>
+      <instance>
+        <data id="full-paths">
+          <farms/>
+          <seen_on/>
+          <day_after/>
+          <plot jr:template="">
+            <region/>
+            <district/>
+            <called/>
+          </plot>
+          <plot>
+            <region/>
+            <district/>
+            <called/>
+          </plot>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="districts">
+        <root>
+          <item><name>d1</name><label>Hill district</label><region>north</region></item>
+          <item><name>d2</name><label>Lake district</label><region>north</region></item>
+          <item><name>d3</name><label>Coast district</label><region>south</region></item>
+        </root>
+      </instance>
+      <bind nodeset="/data/farms" type="string"/>
+      <bind nodeset="/data/seen_on" type="date" jr:preload="date" jr:preloadParams="today" relevant="/data/farms = 'yes'"/>
+      <bind nodeset="/data/day_after" type="date"/>
+      <setvalue ref="/data/day_after" event="odk-instance-first-load" value="/data/seen_on + 1"/>
+      <bind nodeset="/data/plot/region" type="string"/>
+      <bind nodeset="/data/plot/district" type="string"/>
+      <bind nodeset="/data/plot/called" type="string" calculate="jr:choice-name(/data/plot/district, '/data/plot/district')"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/farms"><label>Does the family farm?</label></input>
+    <input ref="/data/seen_on"><label>When did you see the farm?</label></input>
+    <input ref="/data/day_after"><label>The day after</label></input>
+    <group ref="/data/plot">
+      <label>Plot</label>
+      <repeat nodeset="/data/plot">
+        <select1 ref="/data/plot/region">
+          <label>In which region is it?</label>
+          <item><label>North</label><value>north</value></item>
+          <item><label>South</label><value>south</value></item>
+        </select1>
+        <select1 ref="/data/plot/district">
+          <label>In which district is it?</label>
+          <itemset nodeset="instance('districts')/root/item[region = /data/plot/region]">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
@@ -19,10 +20,10 @@ const (
 	maxChangesOfRow = 100
 )
 
-// maxWritten is how many bytes of rows one record may write. The history keeps the whole row with
-// every change, so without a limit a small record that changes a large row many times would fill the
-// disk.
-const maxWritten = 64 << 20
+// maxBytes is how many bytes of rows one record may write, and how many may be read to judge its changes. The
+// history keeps the whole row with every change, so without a limit a small record that names a large row many
+// times would fill the disk, or keep everybody else waiting.
+const maxBytes = 64 << 20
 
 // Apply takes in what a revision of a record asks of the project's lists, in the same transaction that
 // stores the revision. A change that cannot be made (unknown list, missing label) is reported in
@@ -92,7 +93,7 @@ func (s Service) Apply(t *store.Tx, project string, changes []xform.EntityChange
 		if isText(c.Branch) && store.CheckIDs(c.Branch) == nil {
 			h.Branch = c.Branch
 		}
-		if w.written > maxWritten {
+		if w.full() {
 			found.add("too_many_rows", l.Name)
 			break
 		}
@@ -168,7 +169,7 @@ func (s Service) Accept(t *store.Tx, submission string, revs []int64) (problems 
 		if err := s.approveOnly(t, submission, rev); err != nil {
 			return nil, err
 		}
-		more, err := s.carryOutAll(t, submission, func(h store.EntityChange) bool { return h.Reason == forRecord && h.Rev == rev }, nobody)
+		more, err := s.turns(t).carryOutAll(submission, func(h store.EntityChange) bool { return h.Reason == forRecord && h.Rev == rev }, nobody)
 		if err != nil {
 			return nil, err
 		}
@@ -184,7 +185,7 @@ func (s Service) Accept(t *store.Tx, submission string, revs []int64) (problems 
 // AcceptLate is Accept for a revision that came after a correction of it which counts already, present. What
 // the correction has changed in a list, or will change, stays as it is.
 func (s Service) AcceptLate(t *store.Tx, submission string, rev, present int64) (problems []string, err error) {
-	problems, err = s.carryOutAll(t, submission, func(h store.EntityChange) bool { return h.Reason == forRecord && h.Rev == rev }, overtaken)
+	problems, err = s.turns(t).carryOutAll(submission, func(h store.EntityChange) bool { return h.Reason == forRecord && h.Rev == rev }, overtaken)
 	if err != nil {
 		return nil, err
 	}
@@ -237,12 +238,15 @@ func (s Service) approveOnly(t *store.Tx, submission string, rev int64) error {
 
 // Reviewed makes the new rows that waited for the approval of a record. Call it in the transaction that
 // saves a review, with the new state of the record. A record that is rejected keeps its rows waiting, in
-// case it is approved after all. The problems are like those of Apply.
-func (s Service) Reviewed(t *store.Tx, submission, review string) (problems []string, err error) {
+// case it is approved after all. The rows are those of the record as it is now, so where somebody corrected it
+// who may not make them, whoever approved it must be able to. The problems are like those of Apply.
+func (s Service) Reviewed(t *store.Tx, submission, review string, by authz.Principal) (problems []string, err error) {
 	if review != "approved" {
 		return nil, nil
 	}
-	return s.carryOutAll(t, submission, func(h store.EntityChange) bool { return h.Reason == forApproval }, reviewer)
+	w := s.turns(t)
+	w.approver = by
+	return w.carryOutAll(submission, func(h store.EntityChange) bool { return h.Reason == forApproval }, reviewer)
 }
 
 // Purge drops the changes of a record that still wait, and the answers in all that never reached a list,
@@ -254,7 +258,8 @@ func (s Service) Purge(t *store.Tx, submission string) error {
 	return t.ForgetChanges(submission)
 }
 
-func (s Service) carryOutAll(t *store.Tx, submission string, pick func(store.EntityChange) bool, by word) (problems []string, err error) {
+func (w *turns) carryOutAll(submission string, pick func(store.EntityChange) bool, by word) (problems []string, err error) {
+	t := w.t
 	if err := t.LockLists(); err != nil {
 		return nil, err
 	}
@@ -263,7 +268,6 @@ func (s Service) carryOutAll(t *store.Tx, submission string, pick func(store.Ent
 		return nil, err
 	}
 	var found report
-	w := s.turns(t)
 	for _, h := range byRow(all, rowOf) {
 		if !pick(h) {
 			continue
@@ -276,7 +280,7 @@ func (s Service) carryOutAll(t *store.Tx, submission string, pick func(store.Ent
 		switch {
 		case deleted:
 			code = "list_unknown"
-		case w.written > maxWritten:
+		case w.full():
 			code = "too_many_rows"
 		}
 		if code != "" {

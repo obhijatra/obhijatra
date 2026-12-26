@@ -23,8 +23,8 @@ type ProjectOut struct {
 	Status      string `json:"status"`
 	CreatedAt   int64  `json:"created_at"`
 	Forms       int64  `json:"forms"`
-	// Submissions and LastAt are about all records: null for someone who may not see totals, or only
-	// those of some rows.
+	// Submissions and LastAt add up Records and LastAt of the project's forms. They are null for someone
+	// who may not see totals, or only those of some rows.
 	Submissions *int64 `json:"submissions"`
 	LastAt      *int64 `json:"last_at"`
 	// Can lists what the person may do in this project.

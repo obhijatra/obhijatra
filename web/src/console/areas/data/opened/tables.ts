@@ -3,7 +3,7 @@
 
 import type { ExportIn, Field } from '@/lib/api/types.gen';
 import { type Data, entriesOf, isEmpty, walk } from '../answers';
-import { isNumber, plain } from '../numeral';
+import { isCode, isNumber, plain } from '../numeral';
 import { nameOf, type Shape } from '../shape';
 import type { Opened } from './find';
 import { clockSerial, daySerial, momentSerial } from './serial';
@@ -68,8 +68,6 @@ export const plainName = (name: string, otherwise: string): string =>
         .slice(0, 60) || otherwise;
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
-/** What would not look the same as a number: 007, 1.50, +880 and 12E4. Java, which works out 1.0E7, always writes a point. */
-const CODE = /^(\+.*|-?0\d.*|[^.]*[eE].*|[^eE]*\.[^eE]*0)$/;
 /** Leaves out numbers that would not look the same as a number: 007, 1.50, very long ones. */
 const PLAIN = /^(0|-?[1-9]\d{0,14}|-?(0|[1-9]\d{0,7})\.\d{0,6}[1-9])$/;
 
@@ -92,7 +90,7 @@ function numberCell(value: unknown): Cell {
 /** What a form works out is text to it, but mostly a number. */
 function calculatedCell(value: unknown): Cell {
     const [said, number] = [textCell(value), numberCell(value)];
-    return number?.kind === 'number' && keeps(number.text) && !CODE.test(said!.text) ? number : said;
+    return number?.kind === 'number' && keeps(number.text) && !isCode(said!.text) ? number : said;
 }
 const shaped = (value: unknown, kind: Kind, fits: (text: string) => string | null): Cell => {
     const text = written(value);

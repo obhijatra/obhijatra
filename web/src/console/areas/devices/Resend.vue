@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { ref, useId, watch } from 'vue';
+import type { Attempt } from '@/lib/api/attempt';
 import { common } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
@@ -13,7 +14,7 @@ import { useSubmit } from '../../form';
 import { d } from './words';
 
 // Asks the device to send its records once more. Mounted while it is on screen.
-const props = defineProps<{ save: (since: number) => Promise<unknown> }>();
+const props = defineProps<{ save: (since: number, attempt: Attempt) => Promise<unknown> }>();
 const emit = defineEmits<{ close: []; done: [] }>();
 const open = ref(true);
 watch(open, () => emit('close'));
@@ -23,9 +24,9 @@ const all = ref(true);
 const day = ref<string | null>(null);
 const form = useSubmit(
     ['day'],
-    async () => {
+    async (attempt) => {
         // The day begins at midnight where the office is.
-        await props.save(all.value ? 0 : new Date(`${day.value}T00:00`).getTime());
+        await props.save(all.value ? 0 : new Date(`${day.value}T00:00`).getTime(), attempt);
         emit('done');
     },
     () => ({ day: all.value || day.value ? undefined : d('resend_day_needed') }),

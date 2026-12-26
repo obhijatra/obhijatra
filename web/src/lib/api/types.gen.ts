@@ -317,17 +317,20 @@ export interface FormOut {
   draft: FormDraftNote | null;
   records: number | null;
   last_at: number | null;
+  kept: number | null;
   created_at: number;
   updated_at: number;
   revision: string;
 }
 
 export interface FormPeopleIn {
+  access: string;
   people: string[];
   revision: string;
 }
 
 export interface FormPeopleOut {
+  access: string;
   people: FormPersonOut[];
   revision: string;
 }

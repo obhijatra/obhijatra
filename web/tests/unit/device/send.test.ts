@@ -339,6 +339,84 @@ describe('the time of finishing', () => {
     });
 });
 
+describe('a server that takes no records now,', () => {
+    const noRoom = () => async () => answer(503, { code: 'busy' }, { 'Retry-After': '600' });
+
+    it.each([
+        ['no room for them', at('POST', '/packages', noRoom)],
+        ['no room for their files', at('PATCH', '/packages/', noRoom)],
+        ['a fault of its own', at('POST', '/packages', () => async () => answer(500))],
+    ])('because of %s still gives news and orders, and hears what waits', async (_, change) => {
+        const f = await Field.ready();
+        await f.reopen({ unlock: false });
+        await f.world.pass(minute);
+        f.between(change);
+        await f.do(() => f.vault.unlock(goodPin));
+        await f.record({ files: { 'photo.jpg': photo } });
+        f.server.addForm('form-2');
+        forgetLog(f.server);
+        await f.world.pass(minute);
+        const [device] = f.server.devices.values();
+        expect(device?.checkins.at(-1)).toMatchObject({ unsent: 1 });
+        // Faults of the server also make the connection look worse for a while.
+        await f.world.pass(12 * minute);
+        expect(await f.do(() => f.vault.library.forms())).toHaveLength(2);
+        expect(f.state).toMatchObject({ unsent: 1, error: expect.stringMatching(/^(busy|server_error)$/) });
+        expect(f.state.nextTry).toBeGreaterThan(f.world.now);
+
+        f.server.order('c-1', { type: 'wipe', records: 'drop' });
+        await f.world.pass(12 * minute);
+        expect(await f.do(() => f.device.people())).toEqual([]);
+    });
+
+    it('gets them when it can take them again, and the state is that of a success', async () => {
+        const f = await Field.ready();
+        f.between(at('POST', '/packages', times(2, noRoom)));
+        const { instance } = await f.record();
+        await f.world.pass(11 * minute);
+        expect(f.server.records.has(instance)).toBe(false);
+        expect(f.state.error).toBe('busy');
+        const before = f.state.lastSync;
+        await f.world.pass(12 * minute);
+        expect(f.server.records.has(instance)).toBe(true);
+        expect(f.state).toMatchObject({ error: null, unsent: 0, nextTry: 0 });
+        expect(f.state.lastSync).toBeGreaterThan(before);
+    });
+
+    it('for hours is still a server that was reached: the device does not have to stay closed', async () => {
+        const f = await Field.ready();
+        f.between(at('POST', '/packages', noRoom));
+        await f.record();
+        const before = f.state.lastSync;
+        await f.world.pass(3 * 60 * minute);
+        expect(f.state).toMatchObject({ unsent: 1, error: 'busy', lastSync: before });
+        expect(f.state.lastContact - before).toBeGreaterThan(60 * minute);
+    });
+
+    it('but only of one package, gets the files of all the others', async () => {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        const files = { 'photo.jpg': photo };
+        const all = [await f.record({ files }), await f.record({ files }), await f.record({ files })];
+        const [first] = (await outbox(f)).sort((a, b) => a.seq - b.seq);
+        f.direct();
+        const tooMany = () => async () => answer(429, { code: 'too_many_open' }, { 'Retry-After': '600' });
+        f.between(at('PATCH', `/packages/${first?.id}/`, tooMany));
+        await f.sync();
+        expect([...f.server.records.keys()].sort()).toEqual(
+            all
+                .slice(1)
+                .map((r) => r.instance)
+                .sort(),
+        );
+        expect(progress(f, all[0]?.id ?? '')).toMatchObject({ state: 'waiting', reason: 'too_many_open' });
+        expect(f.state).toMatchObject({ unsent: 1, error: 'busy' });
+        f.direct();
+        await f.world.pass(20 * minute);
+        expect(f.server.records.size).toBe(3);
+    }, 20_000);
+});
+
 describe('sending', () => {
     it('sends a record as soon as it is finished', async () => {
         const f = await Field.ready();
@@ -714,6 +792,39 @@ describe('when it is sent', () => {
         expect(f.server.records.size).toBe(1);
     });
 
+    it('goes by what the form says when a record is finished, whatever its version said before', async () => {
+        const f = await Field.ready();
+        const { id } = await f.draft();
+        f.world.now += minute;
+        const settings = { auto_send: false, keep_sent_days: 2, allow_edit_sent: false };
+        f.server.addForm('form-1', { version_id: 'form-1-v2', settings }, '<h:html>the second</h:html>');
+        await f.sync();
+        await f.do(() => f.engine.finalise(id));
+        await f.world.pass(5 * minute);
+        expect([f.server.records.size, progress(f, id)?.byHand]).toEqual([0, true]);
+        await f.sync();
+        expect(await f.states()).toEqual(['sent']);
+        f.world.now += 3 * day;
+        await f.reopen({ unlock: true });
+        await f.world.pass(1000);
+        expect(await f.states()).toEqual([]);
+    });
+
+    it('sends a record again by itself that the server asks for, also of a form that waits for the person', async () => {
+        const settings = { auto_send: false, keep_sent_days: 30, allow_edit_sent: false };
+        const f = await Field.ready((s) => void s.addForm('form-1', { settings }));
+        await f.record();
+        await f.sync();
+        expect(f.server.packages.size).toBe(1);
+        f.server.order('c-1', { type: 'resend', since: 0 });
+        await f.world.pass(20 * minute);
+        await f.do(() => f.vault.unlock(goodPin));
+        f.tab.act('shown');
+        await f.world.pass(minute);
+        expect(f.server.packages.size).toBe(2);
+        expect(await f.states()).toEqual(['sent']);
+    });
+
     it('keeps files over 1 MiB for Wi-Fi when the administrator wants that', async () => {
         const f = await Field.ready((s) => {
             s.addForm('form-1');
@@ -745,6 +856,118 @@ describe('when it is sent', () => {
         await f.world.pass(20 * minute);
         expect(f.server.records.has(instance)).toBe(true);
     }, 20_000);
+
+    it('stops a large file in the middle when the network becomes one that costs money', async () => {
+        const f = await Field.ready((s) => {
+            s.addForm('form-1');
+            s.describe({ media_network: 'wifi' });
+        });
+        f.world.network = noNetwork;
+        f.world.networkChanged({ offline: false, metered: false });
+        const { instance } = await f.record({ files: { 'video.mp4': video } });
+        f.direct();
+        let pieces = 0;
+        f.between(
+            at('PATCH', '/packages/', (next) => (...args) => {
+                if (++pieces === 2) f.world.networkChanged({ offline: false, metered: true });
+                return next(...args);
+            }),
+        );
+        // The person asked for it, but not over mobile data.
+        await f.do(() => f.engine.sendNow());
+        await f.world.pass(30 * minute);
+        expect([pieces, f.server.records.has(instance)]).toEqual([2, false]);
+        f.world.networkChanged({ offline: false, metered: false });
+        await f.world.pass(20 * minute);
+        expect(f.server.records.has(instance)).toBe(true);
+    }, 20_000);
+
+    it('keeps to the rule about Wi-Fi from the moment it comes, or the person makes it', async () => {
+        const f = await Field.ready();
+        f.world.networkChanged({ offline: false, metered: true });
+        const film = () => ({
+            name: 'film.mp4',
+            type: 'video/mp4',
+            ...f.server.addFile(randomBytes(2 << 20)),
+        });
+        const fetched = () => count(f, 'GET /osp/v1/blobs');
+        // It comes with the same news as the form that needs the film.
+        f.server.describe({ media_network: 'wifi' });
+        f.server.addForm('form-1', { attachments: [film()] });
+        forgetLog(f.server);
+        await f.do(() => f.engine.sendNow());
+        expect(fetched()).toBe(0);
+        f.server.describe();
+        await f.do(() => f.engine.sendNow());
+        expect(fetched()).toBeGreaterThan(1);
+
+        f.server.addForm('form-1', { attachments: [film()] });
+        forgetLog(f.server);
+        f.between(
+            at('GET', '/blobs/', (next) => async (...args) => {
+                await f.vault.setWifiOnly(true);
+                return next(...args);
+            }),
+        );
+        await f.do(() => f.engine.sendNow());
+        expect(fetched()).toBe(1);
+    }, 20_000);
+
+    it('does not wait out the failures of one network on another', async () => {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        const { id, instance } = await f.record();
+        f.direct();
+        // Something on the way lets the checks through and breaks everything else.
+        f.between(at('POST', '/packages', () => async () => answer(502)));
+        await f.reopen({ unlock: false });
+        await f.world.pass(100 * minute);
+        expect(f.state.nextTry - f.world.now).toBeGreaterThan(20 * minute);
+        f.direct();
+        // As long as the new network does not work either, nothing is tried.
+        f.between(at('GET', '/hello', () => noNetwork));
+        forgetLog(f.server);
+        f.world.networkChanged();
+        await f.world.pass(minute);
+        expect([f.state.connection, count(f, 'POST')]).toEqual(['offline', 0]);
+        expect(progress(f, id)?.nextAt).toBeGreaterThan(f.world.now);
+        f.direct();
+        f.world.networkChanged();
+        await f.world.pass(minute);
+        expect(f.server.records.has(instance)).toBe(true);
+    }, 20_000);
+
+    it('goes on waiting on the same network while the server is in trouble', async () => {
+        const f = await Field.ready();
+        await f.record();
+        f.between(at('POST', '/packages', () => async () => answer(502)));
+        await f.record();
+        await f.world.pass(60 * minute);
+        forgetLog(f.server);
+        const { nextTry } = f.state;
+        await f.world.pass(nextTry - f.world.now - minute);
+        expect(f.state.connection).toBe('fair');
+        expect(count(f, 'POST')).toBe(0);
+    });
+
+    it('checks the network once more that came in the middle of a check', async () => {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        f.world.networkChanged({ offline: true });
+        const { instance } = await f.record();
+        await f.world.pass(minute);
+        f.direct();
+        let checks = 0;
+        f.between(
+            at('GET', '/hello', (next) => (...args) => {
+                if (++checks === 2) f.world.networkChanged();
+                return next(...args);
+            }),
+        );
+        f.world.networkChanged();
+        await f.world.pass(minute);
+        expect(f.server.records.has(instance)).toBe(true);
+    });
 
     it('works while the store is locked, also after a restart', async () => {
         const f = await Field.ready();
@@ -810,6 +1033,17 @@ describe('keeping and checking in', () => {
         expect(await f.states()).toEqual([]);
         const files = await f.do(() => f.vault.db.read(['chunks'], (tx) => tx.objectStore('chunks').count()));
         expect(files).toBe(1); // the form's own file
+    });
+
+    it('deletes it as soon as it is sent when the form says so', async () => {
+        const f = await Field.ready((s) => {
+            s.addForm('form-1', { settings: { auto_send: true, keep_sent_days: 0, allow_edit_sent: false } });
+        });
+        const { instance } = await f.record({ files: { 'photo.jpg': photo } });
+        await f.world.pass(minute);
+        expect(f.server.records.has(instance)).toBe(true);
+        expect(await f.states()).toEqual([]);
+        expect(f.state).toMatchObject({ unsent: 0, error: null });
     });
 
     it('tells the administrators what is still unsent', async () => {

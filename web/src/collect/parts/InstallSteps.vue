@@ -4,9 +4,9 @@
 import { computed } from 'vue';
 import Button from '@/ui/Button.vue';
 import { iconDownload } from '@/ui/icons/icons';
+import Mark from '@/ui/Mark.vue';
 import { install, platform } from '../state/platform';
 import { t } from '../words';
-import Mark from './Mark.vue';
 
 // How to put the app on the Home Screen, with a drawing for each step. Where the browser lets a page
 // ask for it, one button does it.
@@ -79,7 +79,7 @@ const steps = computed(() =>
     block-size: 44px;
 }
 
-.a-step-picture > svg:not(.a-mark) {
+.a-step-picture > svg:not(.ui-mark) {
     fill: none;
     stroke: var(--kds-color-on-surface);
     stroke-width: 3;

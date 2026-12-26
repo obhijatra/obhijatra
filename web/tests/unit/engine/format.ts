@@ -38,6 +38,8 @@ export interface Step {
     readonly remove?: string;
     readonly undo?: true;
     readonly language?: string;
+    /** Files that take the place of those of the form from the next `reopen` or `edit` on. */
+    readonly lists?: Readonly<Record<string, string>>;
     readonly reopen?: true;
     readonly page?: string;
     readonly pages?: readonly string[];

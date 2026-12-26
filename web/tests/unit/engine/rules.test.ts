@@ -10,6 +10,8 @@ import {
     type FormFacts,
     type Purpose,
 } from '@/engine/functions';
+import { narrowedBy } from '@/engine/itemsets';
+import { isRuledOut } from '@/engine/offers';
 import { parseExpression, quote, relativePath, resolvePath, writeExpression } from '@/engine/xpath';
 
 const round = (text: string) => writeExpression(parseExpression(text));
@@ -95,6 +97,17 @@ describe('rules as the browser engine needs them', () => {
             '/data/hh/name',
             'indexed-repeat(/data/hh/age, /data/hh, 1)',
         ],
+        [
+            "jr:choice-name(/data/hh/age, ' /data/hh/age ')",
+            '/data/hh/name',
+            "jr:choice-name(../age, '../age')",
+        ],
+        [
+            "jr:choice-name(/data/hh/age, '/data/hh/age')",
+            '/data/name',
+            "jr:choice-name(/data/hh/age, '/data/hh/age')",
+        ],
+        ["jr:choice-name(../age, '../age')", '/data/hh/name', "jr:choice-name(../age, '../age')"],
     ])('%s, seen from %s', (text, ref, expected) => expect(at(ref, text)).toBe(expected));
 
     it.each([
@@ -148,5 +161,37 @@ describe('rules as the browser engine needs them', () => {
     it('name the first pattern that cannot be run', () => {
         expect(wrongPattern("regex(., '[a-z]+') and regex(/data/name, concat('a', '('))")).toBeNull();
         expect(wrongPattern("if(regex(., 'a') or regex(., '(b'), 1, 0)")?.pattern).toBe('(b');
+    });
+});
+
+describe('the answers that every choice of a list has to equal', () => {
+    const list = "instance('hh')/root/item";
+    it.each([
+        ["village = /data/village and status = 'open'", ['/data/village']],
+        ["status = 'open' and (kind = 1 and current()/../side = village)", ['current()/../side']],
+        ['substring(code, 1, 2) = /data/hh[1]/area', ['/data/hh[1]/area']],
+        ["/data/village = 'pond'", ['/data/village']],
+        ['village = /data/village or name = /data/other', []],
+        ['not(selected(/data/taken, name))', []],
+        ['selected(/data/areas, area)', []],
+        ['size >= /data/size', []],
+        ['village != /data/village', []],
+        ['village = concat(/data/village)', []],
+        ['/data/a = /data/b', []],
+    ])('in [%s]', (filter, paths) => {
+        expect(narrowedBy(`${list}[${filter}]`)).toEqual(paths);
+        expect(narrowedBy(`randomize(${list}[list_name = 'x'][${filter}], 3)`)).toEqual(paths);
+    });
+
+    it('rule the earlier choices out when one of them is another one', () => {
+        expect(isRuledOut([['pond']], [['road']])).toBe(true);
+        expect(isRuledOut([['pond'], ['a']], [['pond'], ['']])).toBe(true);
+        expect(isRuledOut([['pond']], [['pond']])).toBe(false);
+    });
+
+    it('rule nothing out while that is not certain', () => {
+        expect(isRuledOut([['']], [['road']])).toBe(false);
+        expect(isRuledOut([['h1', 'h2']], [['h2', 'h3']])).toBe(false);
+        expect(isRuledOut([], [['road']])).toBe(false);
     });
 });

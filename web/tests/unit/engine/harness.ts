@@ -73,10 +73,15 @@ class Run {
     private undo: (() => RepeatInstance) | null = null;
     private xml = '';
 
-    constructor(
-        private readonly form: FormDefinition,
+    private constructor(
+        private readonly input: CaseInput,
+        private form: FormDefinition,
         private readonly start: Start,
     ) {}
+
+    static async of(input: CaseInput): Promise<Run> {
+        return new Run(input, await load(input), input.test.start ?? {});
+    }
 
     async open(options: Partial<Parameters<typeof createSession>[1]> = {}): Promise<void> {
         const { language, user, device, prefill, location, record, mode = 'new' } = this.start;
@@ -154,6 +159,7 @@ class Run {
         }
         if (step.undo) this.undo?.();
         if (step.language !== undefined) this.session.setLanguage(step.language);
+        if (step.lists) this.form = await load(this.input, step.lists);
         if (step.reopen) await this.reopen();
         if (step.finalise) await this.finalise(step.finalise);
         if (step.edit) await this.edit();
@@ -288,17 +294,20 @@ class Run {
     }
 }
 
-async function open({ xform, files, test }: CaseInput): Promise<FormDefinition> {
+async function load(
+    { xform, files, test }: CaseInput,
+    newer: CaseInput['files'] = {},
+): Promise<FormDefinition> {
     return loadForm({
         xform,
-        attachments: (name) => Promise.resolve(files[name] ?? null),
+        attachments: (name) => Promise.resolve(newer[name] ?? files[name] ?? null),
         lastSaved: test.start?.lastSaved ?? null,
     });
 }
 
 /** Null when every step came out as written, otherwise what did not. */
 export async function runCase(input: CaseInput): Promise<string | null> {
-    const run = new Run(await open(input), input.test.start ?? {});
+    const run = await Run.of(input);
     let at = 0;
     try {
         await run.open();
@@ -316,7 +325,7 @@ export async function runCase(input: CaseInput): Promise<string | null> {
 /** Why a form is refused, or null when it is not. */
 export async function refusal(input: CaseInput): Promise<{ code: string; message: string } | null> {
     try {
-        await open(input);
+        await load(input);
         return null;
     } catch (e) {
         return e instanceof FormError

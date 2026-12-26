@@ -19,6 +19,7 @@
           <visit>
             <by/>
           </visit>
+          <place/>
           <meta>
             <instanceID/>
           </meta>
@@ -96,6 +97,25 @@
           </item>
         </root>
       </instance>
+      <instance id="place">
+        <root>
+          <item>
+            <name>Char Fasson</name>
+            <label>The island of Char Fasson</label>
+            <status>open</status>
+          </item>
+          <item>
+            <name>Bhola</name>
+            <label>Bhola</label>
+            <status>open</status>
+          </item>
+          <item>
+            <name>Old Ghat</name>
+            <label>The old landing place</label>
+            <status>gone</status>
+          </item>
+        </root>
+      </instance>
       <bind nodeset="/data/village" type="string"/>
       <bind nodeset="/data/household" type="string"/>
       <bind nodeset="/data/remark" type="string" relevant=" /data/household  != ''"/>
@@ -103,6 +123,7 @@
       <bind nodeset="/data/present" type="string"/>
       <bind nodeset="/data/order" type="odk:rank"/>
       <bind nodeset="/data/visit/by" type="string"/>
+      <bind nodeset="/data/place" type="string"/>
       <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
     </model>
   </h:head>
@@ -150,5 +171,12 @@
         </select1>
       </repeat>
     </group>
+    <select1 ref="/data/place">
+      <label>Where was it?</label>
+      <itemset nodeset="instance('place')/root/item[status = 'open']">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
   </h:body>
 </h:html>

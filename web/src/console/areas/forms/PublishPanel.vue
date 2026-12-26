@@ -14,6 +14,7 @@ import { useAsync } from '@/ui/use/async';
 import { useSubmit } from '../../form';
 import { useProject } from '../../project';
 import { faultsOf, tryOpening } from './faults';
+import { versionText } from './form';
 import NoteList from './NoteList.vue';
 import { trialOf } from './trial';
 import { f } from './words';
@@ -47,7 +48,7 @@ const asks = computed(() => danger.value || has('warn') || warnings.value.length
 const blocks = computed(() => [
     ...props.draft.blocks.map((code) => {
         const key = `block_${code}`;
-        const args = { version: version.value.version, n: props.draft.missing.length };
+        const args = { version: versionText(version.value.version), n: props.draft.missing.length };
         return f.has(key) ? f(key, args) : code;
     }),
     ...(opening.data && !opening.data.appOnly ? [opening.data.text] : []),
@@ -57,7 +58,7 @@ const blocks = computed(() => [
 const read = ref(false);
 const submit = useSubmit(
     ['notes'],
-    async () => {
+    async (attempt) => {
         const form = await call('POST /api/v1/forms/{form}/publish', {
             path: { form: props.form.id },
             body: {
@@ -66,6 +67,7 @@ const submit = useSubmit(
                 accept_warnings: read.value,
                 accept_dangers: read.value,
             },
+            attempt,
         });
         emit('published', form);
     },
@@ -90,7 +92,12 @@ const submit = useSubmit(
         <AsyncView v-else-if="opening.data === undefined" :of="opening" />
         <form v-else class="ui-stack-l" novalidate @submit.prevent="submit.submit">
             <p v-if="form.version">
-                {{ f('publish_next', { version: version.version, before: form.version }) }}
+                {{
+                    f('publish_next', {
+                        version: versionText(version.version),
+                        before: versionText(form.version),
+                    })
+                }}
             </p>
             <p v-else>
                 {{
@@ -110,15 +117,13 @@ const submit = useSubmit(
                 v-if="asks"
                 v-model="read"
                 :label="f(danger ? 'read_danger' : 'read_warnings')"
-                :hint="
-                    danger && form.records !== null ? f('read_danger_hint', { n: form.records }) : undefined
-                "
+                :hint="danger && form.kept !== null ? f('read_danger_hint', { n: form.kept }) : undefined"
                 :error="submit.errors['read']"
             />
             <Banner v-if="submit.failure" tone="error">{{ submit.failure }}</Banner>
             <div class="c-form-actions">
                 <Button :kind="danger ? 'danger' : 'filled'" type="submit" :busy="submit.busy">
-                    {{ f('publish_do', { version: version.version }) }}
+                    {{ f('publish_do', { version: versionText(version.version) }) }}
                 </Button>
             </div>
         </form>

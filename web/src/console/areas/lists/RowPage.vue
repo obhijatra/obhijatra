@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
 import { useRoute } from 'vue-router';
+import type { Attempt } from '@/lib/api/attempt';
 import { ApiError, call } from '@/lib/api/client';
 import type { ListRow, ListRowStep } from '@/lib/api/types.gen';
 import { errorText, formatRelative } from '@/lib/i18n';
@@ -14,6 +15,7 @@ import { iconPersonAdd } from '@/ui/icons/icons';
 import PageHeader from '@/ui/PageHeader.vue';
 import { showSnack } from '@/ui/snackbar';
 import { useAsync } from '@/ui/use/async';
+import { useAttempt } from '../../form';
 import PageSection from '../../parts/PageSection.vue';
 import { useProject } from '../../project';
 import { useTitle } from '../../title';
@@ -132,10 +134,11 @@ async function meet(seen: ListRow, draft: Pick<ListRow, 'label' | 'data'>, mine:
     };
 }
 
-async function settle(chosen: Record<string, string>) {
+async function settle(chosen: Record<string, string>, attempt: Attempt) {
     await call('POST /api/v1/lists/{list}/rows/{row}/settle', {
         path,
         body: changeOf(row.value!.version, chosen),
+        attempt,
     });
     await Promise.all([found.run(), list.run()]);
     showSnack(l('clash_done'));
@@ -157,10 +160,14 @@ async function remove() {
 }
 
 const restoring = ref(false);
+const restored = useAttempt(() => row.value);
 async function restore() {
     restoring.value = true;
     try {
-        const { label } = await call('POST /api/v1/lists/{list}/rows/{row}/restore', { path });
+        const { label } = await call('POST /api/v1/lists/{list}/rows/{row}/restore', {
+            path,
+            attempt: restored,
+        });
         await found.run();
         showSnack(l('row_restored', { name: label }));
     } catch (e) {

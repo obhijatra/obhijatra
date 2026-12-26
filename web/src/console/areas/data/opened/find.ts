@@ -3,7 +3,7 @@
 
 import type { Field, RecordFilter, RecordOut, RecordSelection } from '@/lib/api/types.gen';
 import { answersTo, type Data, entriesOf, isEmpty, walk } from '../answers';
-import { isNumber } from '../numeral';
+import { isAmount, isCode, isNumber } from '../numeral';
 import { type Shape, sortOf } from '../shape';
 
 // Filters, sorts and shortens opened records in the browser, with the same meaning as the server's
@@ -88,14 +88,16 @@ function compare(field: Field, value: unknown, op: string, wanted: readonly stri
     const all = Array.isArray(value) ? value.map(String) : [String(value)];
     if (op === 'contains') return all.some((v) => lower(v).includes(lower(wanted[0]!)));
     const same = op === 'eq' || op === 'in';
-    const asNumber =
-        sortOf(field) === 'number' ||
-        // What a form works out is text to it, but mostly a number. Long ones are codes.
-        (!!field.calculated && wanted.every((w) => isNumber(w) && (!same || w.length <= 15)));
+    // What a form works out is text to it, but mostly a number.
+    const worked = !!field.calculated;
+    const asNumber = sortOf(field) === 'number' || (worked && !same && wanted.every(isNumber));
     return all.some((v) =>
         wanted.some((w) => {
             if (asNumber) return isNumber(v) && ordered(Number(v), same ? 'eq' : op, Number(w));
-            if (same) return v === w;
+            if (same)
+                return (
+                    v === w || (worked && isAmount(w) && isNumber(v) && !isCode(v) && Number(v) === Number(w))
+                );
             // "Up to 2026-12-26" includes all of that day.
             return ordered(v.slice(0, w.length), op, w);
         }),

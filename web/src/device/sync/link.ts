@@ -64,11 +64,9 @@ export function safeOrigin(address: string): string | null {
     }
 }
 
-/** Only HTTPS, except to this same computer. */
+/** Only HTTPS, except to this same computer, which has one name here as on the server. */
 function isSafe(u: URL): boolean {
-    return (
-        u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname))
-    );
+    return u.protocol === 'https:' || (u.protocol === 'http:' && u.hostname === 'localhost');
 }
 
 /** The part of a fingerprint that a person compares with the administrator's screen. */

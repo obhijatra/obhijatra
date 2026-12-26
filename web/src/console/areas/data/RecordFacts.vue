@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { RecordDetail } from '@/lib/api/types.gen';
-import { formatDateTime } from '@/lib/i18n';
+import { formatDateTime, toLocalDigits } from '@/lib/i18n';
 import CodeText from '@/ui/CodeText.vue';
 import { type Data, say } from './answers';
 import { sourceText } from './filters';
@@ -21,7 +21,7 @@ const facts = computed(() => {
         [d('source'), sourceText(r.source)],
         [d('device'), [device.model, device.os].filter(Boolean).join(' · ')],
         [d('app_version'), device.app],
-        [d('version'), shape.version(r.version)],
+        [d('version'), toLocalDigits(shape.version(r.version))],
         [d('finished'), r.completed_at ? formatDateTime(r.completed_at, 'short') : ''],
         [d('received'), formatDateTime(r.received_at, 'short')],
         [d('changed'), r.updated_at > r.received_at ? formatDateTime(r.updated_at, 'short') : ''],

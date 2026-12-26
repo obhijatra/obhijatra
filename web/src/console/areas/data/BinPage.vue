@@ -54,11 +54,13 @@ function done() {
     form.recount();
 }
 
+/** For what is ticked; after a failure the button goes on with the same. */
+const bringBack = computed(() => changeAll('restore', form.form.id, [...selected.value]));
 async function restore() {
     busy.value = true;
     failure.value = undefined;
     try {
-        const n = await changeAll('restore', form.form.id, [...selected.value]);
+        const n = await bringBack.value();
         showSnack(d('restored', { n }));
         done();
     } catch (e) {
@@ -70,13 +72,14 @@ async function restore() {
 
 async function purge() {
     const ids = [...selected.value];
+    const change = changeAll('purge', form.form.id, ids);
     const ok = await confirm({
         title: d('purge_title', { n: ids.length }),
         text: d('purge_text', { n: ids.length, form: form.form.name }),
         confirm: d('purge_do', { n: ids.length }),
         danger: true,
         type: form.form.name,
-        work: async () => showSnack(d('purged', { n: await changeAll('purge', form.form.id, ids) })),
+        work: async () => showSnack(d('purged', { n: await change() })),
     });
     if (ok) done();
 }

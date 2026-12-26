@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { nextTick, onMounted, onScopeDispose, reactive } from 'vue';
+import { nextTick, onMounted, onScopeDispose, reactive, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type NavigationGuard } from 'vue-router';
+import { Attempt } from '@/lib/api/attempt';
 import { ApiError } from '@/lib/api/client';
 import { errorText, fieldErrors } from '@/lib/i18n';
 import { confirm } from '@/ui/dialogs';
@@ -23,13 +24,15 @@ export interface Submit {
  * Sending a form: check it here, send it, show what the server refuses beside the fields, and put the
  * keyboard where the first problem is.
  *
- * `known` lists the fields on screen. A refusal of any other one is shown above the button.
+ * `known` lists the fields on screen. A refusal of any other one is shown above the button. `work` gets the
+ * attempt that this form stands for: hand it to the request, so that pressing twice does nothing twice.
  */
 export function useSubmit(
     known: readonly string[],
-    work: () => Promise<unknown>,
+    work: (attempt: Attempt) => Promise<unknown>,
     check: () => Record<string, string | undefined> = () => ({}),
 ): Submit {
+    const attempt = new Attempt();
     const state = reactive({
         busy: false,
         failure: undefined as string | undefined,
@@ -53,7 +56,7 @@ export function useSubmit(
         }
         state.busy = true;
         try {
-            await work();
+            await work(attempt);
             return true;
         } catch (error) {
             const refused = fieldErrors(error);
@@ -71,6 +74,16 @@ export function useSubmit(
         return false;
     }
     return state;
+}
+
+/**
+ * An attempt for a button or a form that stays on the page. Once `of` has been read again, the person sees
+ * whether the last try arrived, and what they press then is about the thing as it is now.
+ */
+export function useAttempt(of: () => unknown): Attempt {
+    const attempt = new Attempt();
+    watch(of, () => attempt.over());
+    return attempt;
 }
 
 async function toProblem(form: HTMLElement | undefined): Promise<void> {

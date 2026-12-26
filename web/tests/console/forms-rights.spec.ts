@@ -129,6 +129,16 @@ test('Deleting a form says what is lost and asks for its name and the password',
     const desk = await Desk.open(owner, 'Deleted');
     const form = await desk.form();
     await collect(desk, form, 2);
+    // The one in the bin would be lost as well.
+    const path = { form: form.id };
+    const { rows } = await owner.call('POST /api/v1/forms/{form}/submissions/query', {
+        path,
+        body: { records: {}, limit: 1 },
+    });
+    await owner.call('POST /api/v1/forms/{form}/submissions/delete', {
+        path,
+        body: { ids: rows.map((r) => r.id) },
+    });
     const empty = await desk.draft('pumps', { name: 'Pumps' });
     const page = await open(owner, `/projects/${desk.project}/forms/${form.id}/settings`);
     await button(page, 'Delete the form').click();

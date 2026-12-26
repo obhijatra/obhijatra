@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/numeral"
 	"github.com/obhijatra/obhijatra/server/internal/xmlname"
 )
 
@@ -87,6 +89,9 @@ type Cond struct {
 	Values []string
 	// Numbers compares as numbers, whatever the kind of the field.
 	Numbers bool
+	// Amounts is for eq, ne and in on text: a number is also found where it is written in another way, as
+	// 10000000 is in 1.0E7. A code is found only as it is: 007 is not 7.
+	Amounts bool
 }
 
 // ErrQuery means a condition does not make sense. Callers should have checked before.
@@ -182,8 +187,8 @@ func (k Kind) visibleRows(who authz.Principal, r authz.Rows) (sqlPart, bool) {
 			return sqlPart{}, false
 		}
 		v := k.text("s.data", path)
-		// Typed answers are stored composed, codes of choices as the form has them.
-		return part(v.sql+" IN (?, ?)", append(v.args, norm.NFC.String(want), want)...), true
+		// Typed answers are stored composed, but codes of choices as the form has them.
+		return part(k.Composed(v.sql)+" = ?", append(v.args, norm.NFC.String(want))...), true
 	}
 	return sqlPart{}, false
 }
@@ -352,7 +357,9 @@ func (k Kind) compare(v sqlPart, c Cond) (sqlPart, error) {
 	case c.Op == OpContains:
 		return with("lower("+v.sql+`) LIKE lower(CAST(? AS TEXT)) ESCAPE '\'`, "%"+likeEscapes.Replace(c.Values[0])+"%"), nil
 	case c.Numbers:
-		return k.compareNumbers(v, c)
+		return k.compareNumbers(part(k.Numeric(v.sql), v.args...), c)
+	case c.Amounts:
+		return k.compareAmounts(v, c.Values)
 	case c.Op == OpIn:
 		return with(v.sql+" IN ("+In(len(c.Values))+")", Args(c.Values)...), nil
 	}
@@ -368,7 +375,18 @@ func (k Kind) compare(v sqlPart, c Cond) (sqlPart, error) {
 	return with(k.order(fmt.Sprintf("substr(%s, 1, %d)", v.sql, len([]rune(c.Values[0]))))+" "+sign+" CAST(? AS TEXT)", c.Values[0]), nil
 }
 
-func (k Kind) compareNumbers(v sqlPart, c Cond) (sqlPart, error) {
+func (k Kind) compareAmounts(v sqlPart, values []string) (sqlPart, error) {
+	same, err := k.compare(v, Cond{Op: OpIn, Values: values})
+	amounts := slices.DeleteFunc(slices.Clone(values), func(text string) bool { return !numeral.IsAmount(text) })
+	if err != nil || len(amounts) == 0 {
+		return same, err
+	}
+	equal, err := k.compareNumbers(part(k.Amount(v.sql), v.args...), Cond{Op: OpIn, Values: amounts})
+	either := join(" OR ", []sqlPart{same, equal})
+	return part("("+either.sql+")", either.args...), err
+}
+
+func (k Kind) compareNumbers(n sqlPart, c Cond) (sqlPart, error) {
 	sign, ok := signs[c.Op]
 	if c.Op == OpIn {
 		sign, ok = "IN", true
@@ -385,7 +403,7 @@ func (k Kind) compareNumbers(v sqlPart, c Cond) (sqlPart, error) {
 		wanted = append(wanted, part(param, n))
 	}
 	w := join(", ", wanted)
-	return part(k.Numeric(v.sql)+" "+sign+" ("+w.sql+")", append(append([]any(nil), v.args...), w.args...)...), nil
+	return part(n.sql+" "+sign+" ("+w.sql+")", append(append([]any(nil), n.args...), w.args...)...), nil
 }
 
 var likeEscapes = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)

@@ -63,7 +63,7 @@ export interface Whole<H> {
     take(now: H): void;
     /** Shows this unless something was typed. */
     offer(now: H): void;
-    /** Sends what was typed. Throws after a refusal of which the person has to know. */
+    /** Sends what was typed by now. Throws after a refusal of which the person has to know. */
     save(): Promise<H>;
 }
 
@@ -90,13 +90,21 @@ export function useWhole<T extends object, H extends { revision: string }>(o: {
         o.write(copy(o.values(now)));
     }
 
+    /** Leaves alone what is on screen already: somebody may be in the middle of a line. */
+    function show(values: T) {
+        if (!same(o.read(), values)) o.write(copy(values));
+    }
+
     async function save(): Promise<H> {
         changes.value = [];
         for (;;) {
             const before = seen.value!;
+            const sent = copy(o.read());
             try {
-                const saved = await o.send(o.read(), before);
-                take(saved);
+                const saved = await o.send(sent, before);
+                seen.value = saved;
+                // What was typed since then stays, and is not saved yet.
+                show(merged(sent, o.read(), o.values(saved)));
                 return saved;
             } catch (e) {
                 if (!(e instanceof ApiError && e.code === 'changed_meanwhile')) throw e;
@@ -104,7 +112,7 @@ export function useWhole<T extends object, H extends { revision: string }>(o: {
                 if (now.revision === before.revision) throw e;
                 const [was, mine, is] = [o.values(before), copy(o.read()), o.values(now)];
                 seen.value = now;
-                o.write(copy(merged(was, mine, is)));
+                show(merged(was, mine, is));
                 changes.value = differences(o.parts(), was, mine, is);
                 if (changes.value.length) throw e;
             }

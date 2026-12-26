@@ -77,8 +77,9 @@ test('answers are there again after the browser was closed in the middle', async
     await page.getByRole('button', { name: 'Delete the draft Rahima Khatun' }).click();
     const sure = page.getByRole('alertdialog').or(page.getByRole('dialog'));
     await expect(sure).toContainText('nobody can bring them back');
-    await sure.getByRole('button', { name: 'Delete draft' }).click();
+    await sure.getByRole('button', { name: 'Delete draft' }).press('Enter');
     await expect(page.getByText('No drafts')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'No drafts' })).toBeFocused();
 });
 
 test('the office asks to correct a record, and gets the correction', async ({ office, phone }) => {

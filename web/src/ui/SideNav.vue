@@ -113,7 +113,15 @@ defineEmits<{ go: [] }>();
         padding-inline: var(--kds-space-4);
     }
 
-    .ui-sidenav-may-rail > .ui-sidenav-head,
+    .ui-sidenav-may-rail > .ui-sidenav-head {
+        padding-inline: 0;
+    }
+
+    .ui-sidenav-may-rail .ui-brand {
+        justify-content: center;
+    }
+
+    .ui-sidenav-may-rail .ui-brand-names,
     .ui-sidenav-may-rail .ui-sidenav-group {
         display: none;
     }

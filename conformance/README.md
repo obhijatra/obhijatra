@@ -7,7 +7,7 @@ Forms, and what must happen when they are filled in. The browser app and the And
 
 | Folder or file | What is in it |
 |---|---|
-| `forms/` | XForms, most of them as pyxform writes them. `legacy.xml` is by hand, the way older converters wrote forms. |
+| `forms/` | XForms, most of them as pyxform writes them. `legacy.xml` and `full-paths.xml` are by hand, the way older converters wrote forms. |
 | `forms/refused/` | Forms that must not open. One of them is damaged on purpose. |
 | `lists/` | Files that come with a form: CSV, GeoJSON and XML. `damaged.xml` is damaged on purpose. |
 | `cases/` | The tests, in JSON: one file for each form. |
@@ -61,6 +61,7 @@ One object can hold several of these. They are carried out in this order, and th
 | `add` | Adds an entry to the repeat at this path, at the end or after the entry in `after`. |
 | `remove` | Takes out the entry at this path. `undo: true` puts back the one last taken out. |
 | `language` | Changes the language of the form. |
+| `lists` | Newer files have come for the form, written like `files` above. The next `reopen` or `edit` opens the form with them (since 26 December 2026). |
 | `reopen` | Keeps the record as a draft, closes it and opens the draft. |
 | `finalise` | Finishes the record: `ok`, or `problems` when it must be held back. |
 | `edit` | Opens the record that was just finished to change it. |
@@ -96,4 +97,4 @@ npx vitest run tests/unit/engine/conformance.test.ts
 
 The form engine needs a real browser, which Playwright starts: install it once with `npx playwright install chromium`. `ENGINE_BROWSER=firefox` or `webkit` runs the same tests in another one. The runner is `web/tests/unit/engine/harness.ts`; the format in TypeScript is `format.ts` beside it.
 
-A new form is written as an XLSForm and converted with pyxform. Put the two licence lines at its top. Where a case is about what a function gives, find out what JavaRosa gives before writing down what is expected; `dates.json` and `patterns.json` (in both time zones) `triggers.json` and `choice-names.json` were compared with JavaRosa 7.0.0 on 26 December 2026.
+A new form is written as an XLSForm and converted with pyxform. Put the two licence lines at its top. Where a case is about what a function gives, find out what JavaRosa gives before writing down what is expected; `dates.json` and `patterns.json` (in both time zones), `triggers.json`, `choice-names.json`, `first-answers.json`, `full-paths.json`, `nested.json`, `refusal.json` and `dropped.json` were compared with JavaRosa 7.0.0 on 26 December 2026.

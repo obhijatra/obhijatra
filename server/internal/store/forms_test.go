@@ -127,6 +127,7 @@ func TestFormLists(t *testing.T) {
 		d := addDraft(t, s, a.ID, "2", hash(1), "")
 		addSubmission(t, s, p, a.ID, v.ID, 100)
 		gone := addSubmission(t, s, p, a.ID, v.ID, 200)
+		aside := addSubmission(t, s, p, a.ID, v.ID, 300)
 		var people []string
 		for i := range 3 {
 			who, _ := testkit.Person(t, s, fmt.Sprintf("Person %d", i), "collector", p)
@@ -136,6 +137,9 @@ func TestFormLists(t *testing.T) {
 			if _, err := tx.Exec(`UPDATE submissions SET deleted_at = 1 WHERE id = ?`, gone); err != nil {
 				return err
 			}
+			if _, err := tx.Exec(`UPDATE submissions SET quarantine = 'revoked' WHERE id = ?`, aside); err != nil {
+				return err
+			}
 			return tx.SetFormPeople(a.ID, people)
 		})
 		write(t, s, func(tx *store.Tx) error {
@@ -143,7 +147,7 @@ func TestFormLists(t *testing.T) {
 			if err != nil || len(fs) != 2 || fs[0].ID != a.ID || fs[1].ID != b.ID {
 				t.Fatalf("%+v %v", fs, err)
 			}
-			if f := fs[0]; f.Version != "1" || f.PublishedAt != 7 || f.Draft != d.ID || f.DraftVersion != "2" || f.People != 3 || f.Records != 1 || f.LastAt != 100 {
+			if f := fs[0]; f.Version != "1" || f.PublishedAt != 7 || f.Draft != d.ID || f.DraftVersion != "2" || f.People != 3 || f.Records != 1 || f.LastAt != 100 || f.Kept != 3 {
 				t.Errorf("%+v", f)
 			}
 			if used, err := tx.FormHasRecords(b.ID); used || err != nil {

@@ -1,0 +1,96 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Houses that leave the list</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="houses" version="1">
+          <village/>
+          <visits/>
+          <visit jr:template="">
+            <house/>
+            <seen/>
+            <side/>
+            <next/>
+          </visit>
+          <visit>
+            <house/>
+            <seen/>
+            <side/>
+            <next/>
+          </visit>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="houses" src="jr://file-csv/houses.csv"/>
+      <instance id="village">
+        <root>
+          <item>
+            <name>pond</name>
+            <label>Pond side</label>
+          </item>
+          <item>
+            <name>road</name>
+            <label>Road side</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/village" type="string"/>
+      <bind nodeset="/data/visits" type="int"/>
+      <bind nodeset="/data/visit/house" type="string"/>
+      <bind nodeset="/data/visit/seen" type="string"/>
+      <bind nodeset="/data/visit/side" type="string"/>
+      <bind nodeset="/data/visit/next" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/village">
+      <label>Village</label>
+      <itemset nodeset="instance('village')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <input ref="/data/visits">
+      <label>How many visits?</label>
+    </input>
+    <group ref="/data/visit">
+      <label>Visit</label>
+      <repeat nodeset="/data/visit" jr:count=" /data/visits ">
+        <select1 ref="/data/visit/house">
+          <label>Which house?</label>
+          <itemset nodeset="instance('houses')/root/item[village =  /data/village  and status = 'open']">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+        <select ref="/data/visit/seen">
+          <label>Which houses did you see?</label>
+          <itemset nodeset="instance('houses')/root/item[status = 'open']">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select>
+        <select1 ref="/data/visit/side">
+          <label>On which side is the next one?</label>
+          <itemset nodeset="instance('village')/root/item">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+        <select1 ref="/data/visit/next">
+          <label>Which is the next one?</label>
+          <itemset nodeset="instance('houses')/root/item[village =  current()/../side  and status = 'open']">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

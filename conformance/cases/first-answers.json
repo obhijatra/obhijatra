@@ -1,0 +1,144 @@
+{
+  "form": "first-answers.xml",
+  "cases": [
+    {
+      "name": "what the form works out at the start is there when its question shows for the first time",
+      "steps": [
+        { "expect": { "/data/talk/day": { "relevant": false }, "/data/talk/code": { "relevant": false } } },
+        { "set": { "/data/consent": "yes" } },
+        {
+          "expect": {
+            "/data/talk/day": { "value": "2026-12-26" },
+            "/data/talk/code": { "value": "A-2" },
+            "/data/talk/guests": { "value": "5" }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": { "/data/talk/day": "2026-12-26", "/data/talk/code": "A-2", "/data/talk/guests": "5" }
+        }
+      ]
+    },
+    {
+      "name": "a first answer can come from another question that does not apply yet either",
+      "steps": [
+        { "set": { "/data/consent": "yes" } },
+        {
+          "expect": {
+            "/data/talk/next": { "value": "2027-01-02" },
+            "/data/talk/from": { "value": "several" },
+            "/data/person[1]/until": { "value": "2026-12-27" }
+          }
+        },
+        { "add": "/data/person" },
+        { "expect": { "/data/person[2]/until": { "value": "2026-12-27" } } }
+      ]
+    },
+    {
+      "name": "a first answer sets triggers off, also where its question does not apply yet",
+      "steps": [
+        { "set": { "/data/consent": "yes" } },
+        { "expect": { "/data/talk/badge": { "value": "Badge A-2" } } }
+      ]
+    },
+    {
+      "name": "a first answer is not worked out again when its question goes away and comes back",
+      "steps": [
+        { "set": { "/data/consent": "yes" } },
+        { "set": { "/data/talk/day": "2026-12-20", "/data/talk/code": null } },
+        { "set": { "/data/consent": "no" } },
+        { "set": { "/data/consent": "yes" } },
+        {
+          "expect": {
+            "/data/talk/day": { "value": "2026-12-20" },
+            "/data/talk/code": { "value": null },
+            "/data/talk/next": { "value": "2027-01-02" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "every entry that makes a row has an ID, also where the repeat does not apply at the start",
+      "steps": [
+        { "set": { "/data/consent": "yes" } },
+        { "set": { "/data/person[1]/name": "Mina" } },
+        { "add": "/data/person" },
+        { "set": { "/data/person[2]/name": "Raju" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/person[1]/since": "2026-12-26",
+            "/data/person[1]/meta/entity/@id": { "matches": "[0-9a-f-]{36}" },
+            "/data/person[1]/meta/entity/@create": "1",
+            "/data/person[1]/meta/entity/label": "Mina",
+            "/data/person[2]/since": "2026-12-26",
+            "/data/person[2]/meta/entity/@id": { "matches": "[0-9a-f-]{36}" },
+            "/data/person[2]/meta/entity/label": "Raju"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a first answer that comes from a calculation takes earlier first answers into account",
+      "steps": [
+        { "set": { "/data/consent": "yes" } },
+        { "expect": { "/data/talk/chairs": { "value": "8" } } },
+        { "set": { "/data/visits": "3" } },
+        {
+          "expect": {
+            "/data/visit[1]/so_far": { "value": "2" },
+            "/data/visit[2]/so_far": { "value": "4" },
+            "/data/visit[3]/so_far": { "value": "6" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "the entries that a number asks for begin with their first answers",
+      "steps": [
+        { "set": { "/data/consent": "yes" } },
+        { "set": { "/data/visits": "3" } },
+        {
+          "expect": {
+            "/data/visit[1]/what": { "value": "visit 1" },
+            "/data/visit[3]/what": { "value": "visit 3" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a draft keeps first answers that nobody has seen yet",
+      "steps": [
+        { "reopen": true },
+        { "set": { "/data/consent": "yes" } },
+        {
+          "expect": {
+            "/data/talk/day": { "value": "2026-12-26" },
+            "/data/talk/next": { "value": "2027-01-02" },
+            "/data/talk/badge": { "value": "Badge A-2" },
+            "/data/person[1]/since": { "value": "2026-12-26" }
+          }
+        },
+        { "set": { "/data/person[1]/name": "Mina" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/person[1]/meta/entity/@id": { "matches": "[0-9a-f-]{36}" },
+            "/data/person[1]/meta/entity/@dataset": "people",
+            "/data/person[1]/meta/entity/@create": "1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a draft keeps first answers whose question went away before it was saved",
+      "steps": [
+        { "expect": { "/data/arrived": { "value": "2026-12-26" }, "/data/greeting": { "value": "Hello" } } },
+        { "set": { "/data/home": "no" } },
+        { "reopen": true },
+        { "set": { "/data/home": "yes" } },
+        { "expect": { "/data/arrived": { "value": "2026-12-26" }, "/data/greeting": { "value": "Hello" } } }
+      ]
+    }
+  ]
+}

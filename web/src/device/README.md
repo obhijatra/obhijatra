@@ -30,6 +30,8 @@ engine.subscribe((state) => …); // what to show about sending, and what the pe
 
 `begin` keeps the version here while the form is open: before the first answer is stored nothing else would, and a newer version may come. For a correction, `library.hold(record.version)` does the same, and keeps the record.
 
+When `create` fails with `storage_unavailable`, nobody can tell whether the draft was stored. Give it an `id` of your own, the same at every try, and there is only one.
+
 Until `finalise` has sealed a record the draft stays as it is, with all its files. Then the finished answers and the files that were named take its place in one step, and saving the draft once more throws `not_a_draft`. If a page saves a draft meanwhile, what was sealed counts.
 
 ## What screens have to deal with
@@ -87,9 +89,11 @@ for (const old of await device.earlier(me)) {
 
 **A record that is damaged.** Storage can spoil a single thing, and that never stops the others. With `reason` `damaged` the sealed copy that was to be sent is lost: `engine.retry(record)` makes a new one from the answers. `RecordSummary.damaged` says that the record itself cannot be read here: it has no title, and `records.open` throws `damaged`. If it is finished it is sent all the same; a draft is lost, and the supervisor should hear of it before the person deletes it. The office sees such records only as unsent. What came from the server and is damaged comes again with the news (forms, lists, messages); until then `library.all` leaves it out, and a list lacks no row silently: it throws `damaged`. A person whose name is damaged has `name` "" and can still open the store.
 
-**A device that is nearly full.** Files leave 20 MiB free, and what is sealed to be sent and news from the server leave 10 MiB, for answers and for what the app has to note. Without room for news or for the files of a form, `error` says `storage_full` and records are sent all the same, since that is what makes room.
+**A device that is nearly full.** Files leave 20 MiB free, and what is sealed to be sent and news from the server leave 10 MiB, for answers and for what the app has to note. Without room for news or for the files of a form, `error` says `storage_full` and records are sent all the same, since that is what makes room. Orders to lock or to wipe are carried out without any room: a wipe then deletes first and makes its notes afterwards.
 
-**Large files.** `vault.setWifiOnly(true)` lets files over 1 MiB wait for a network that is not metered; `vault.wifiOnly()` says what the person chose. The administrator can ask for the same: then it counts whatever the person chose, unless they press "Send now" with `overMobileData`.
+**A server that takes no records now**, for example because its disk is full: `error` says `busy` or `server_error`, `nextTry` says when they are tried again, and news and orders come all the same. With `reason` `too_many_open` only that one record waits, for others of this device that the server has in part.
+
+**Large files.** `vault.setWifiOnly(true)` lets files over 1 MiB wait for a network that is not metered; `vault.wifiOnly()` says what the person chose. The administrator can ask for the same: then it counts whatever the person chose, unless they press "Send now" with `overMobileData`. Both are asked before each piece, so a file also stops in the middle when the network or the rule changes.
 
 **Records that nobody here can read.** Finished records from a store that was wiped, or whose PIN is lost, are in `SyncState.progress` and in `unsent`, but not in `records.list()`. Show how many there are, not what is in them.
 

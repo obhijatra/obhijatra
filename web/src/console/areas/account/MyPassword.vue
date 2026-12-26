@@ -14,8 +14,8 @@ import { t } from '../../words';
 const answers = reactive({ current: '', password: '' });
 const form = useSubmit(
     ['current', 'password'],
-    async () => {
-        await call('POST /api/v1/me/password', { body: { ...answers } });
+    async (attempt) => {
+        await call('POST /api/v1/me/password', { body: { ...answers }, attempt });
         Object.assign(answers, { current: '', password: '' });
         showSnack(t('password_changed'));
     },

@@ -15,23 +15,27 @@ type Attempt struct {
 	Answer  []byte // nil until the work is done
 }
 
-// BeginAttempt notes a in the transaction that begins its work, and returns a. When another request has
-// begun it already, it returns what that one noted.
-func (t *Tx) BeginAttempt(a Attempt, now int64) (Attempt, error) {
-	if t.only {
-		return a, nil // much is read, in parts, and each is checked: that changes nothing
-	}
-	was := a
+// Attempt returns what the request noted that has begun this one.
+func (t *Tx) Attempt(account, id string) (Attempt, error) {
+	a := Attempt{Account: account, ID: id}
 	err := t.Row(`SELECT request, run, answer FROM attempts WHERE account_id = ? AND id = ?`,
-		[]any{a.Account, a.ID}, &was.Request, &was.Run, &was.Answer)
+		[]any{account, id}, &a.Request, &a.Run, &a.Answer)
+	return a, err
+}
+
+// BeginAttempt notes a in the transaction that begins its work. It returns false when another request has
+// begun it already.
+func (t *Tx) BeginAttempt(a Attempt, now int64) (bool, error) {
+	was, err := t.Attempt(a.Account, a.ID)
 	if errors.Is(err, ErrNotFound) {
 		_, err = t.Exec(`INSERT INTO attempts (account_id, id, request, run, at) VALUES (?, ?, ?, ?, ?)`,
 			a.Account, a.ID, a.Request, a.Run, now)
+		return err == nil, err
 	}
-	return was, err
+	return err == nil && was.Run == a.Run, err
 }
 
-// EndAttempt keeps the answer of a. An attempt that had nothing to change was not noted and needs none.
+// EndAttempt keeps the answer of a.
 func (t *Tx) EndAttempt(a Attempt) error {
 	_, err := t.Exec(`UPDATE attempts SET answer = ? WHERE account_id = ? AND id = ? AND run = ?`,
 		a.Answer, a.Account, a.ID, a.Run)

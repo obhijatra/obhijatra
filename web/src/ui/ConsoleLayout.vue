@@ -4,6 +4,7 @@
 import { computed, ref, useTemplateRef } from 'vue';
 import { common } from '@/lib/i18n/common';
 import BottomNav from './BottomNav.vue';
+import Brand from './Brand.vue';
 import Icon from './Icon.vue';
 import { iconMenu } from './icons/icons';
 import Modal from './Modal.vue';
@@ -33,8 +34,7 @@ const first = computed(() => props.items.slice(0, 4));
         <header class="ui-console-side">
             <SideNav :label="common('main_navigation')" :items="items" rail>
                 <template #head>
-                    <p class="ui-title">{{ product }}</p>
-                    <p class="ui-caption ui-muted">{{ site }}</p>
+                    <Brand :product="product" :site="site" />
                 </template>
                 <template v-if="$slots.account" #foot><slot name="account" /></template>
             </SideNav>
@@ -61,8 +61,7 @@ const first = computed(() => props.items.slice(0, 4));
         <Modal v-model:open="drawer" shape="drawer" :label="common('main_navigation')">
             <SideNav :label="common('main_navigation')" :items="items" @go="drawer = false">
                 <template #head>
-                    <p class="ui-title">{{ product }}</p>
-                    <p class="ui-caption ui-muted">{{ site }}</p>
+                    <Brand :product="product" :site="site" />
                 </template>
                 <template v-if="$slots.account" #foot><slot name="account" /></template>
             </SideNav>

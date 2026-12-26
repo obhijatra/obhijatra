@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { DeviceError } from '@/device';
 import { getMeta } from '@/device/vault/context';
 import { vaultName } from '@/device/vault/schema';
 import { Field, answer, at, noNetwork } from './field';
@@ -410,6 +411,61 @@ describe('wiping', () => {
         await f.join(device?.account);
         await f.world.pass(10 * minute);
         expect(f.server.records.get(instance)?.files[0]?.bytes.toString()).toBe('photo');
+    });
+
+    it('says that it cannot send again what only an earlier store could sign, and does not ask without end', async () => {
+        const f = await Field.ready();
+        const [first] = f.server.devices.values();
+        f.server.reject = () => 'not_allowed';
+        await f.record();
+        await f.sync();
+        // Wiped, connected again, and wiped once more: the refused record went along each time.
+        f.server.order('c-1', { type: 'wipe', records: 'send' }, first?.id);
+        await f.sync();
+        await f.world.pass(minute);
+        await f.join(first?.account);
+        await f.world.pass(minute);
+        expect(f.state).toMatchObject({ unsent: 1, attention: 1 });
+        const second = [...f.server.devices.values()].at(-1);
+        f.server.order('c-2', { type: 'wipe', records: 'send' }, second?.id);
+        f.server.order('c-3', { type: 'resend', since: 0 }, second?.id);
+        // The server hears about the wipe only later, so it still asks for the rest.
+        let pulls = 0;
+        f.between(at('POST', '/checkin', () => async () => answer(503)));
+        f.between(
+            at('GET', '/pull', (next) => (...args) => {
+                if (++pulls > 50) f.tab.kill();
+                return next(...args);
+            }),
+        );
+        await f.sync();
+        expect(f.state).toMatchObject({ locked: true, unsent: 1 });
+        await f.world.pass(20 * minute);
+        expect(pulls).toBeLessThan(10);
+        f.direct();
+        await f.sync();
+        expect(results(f.server)).toEqual([
+            { id: 'c-1', result: 'done' },
+            { id: 'c-2', result: 'done' },
+            { id: 'c-3', result: 'failed' },
+        ]);
+    });
+
+    it('leaves no store without a pause that cannot do something without being open', async () => {
+        const f = await Field.ready();
+        await f.reopen({ unlock: false });
+        const heard = vi.spyOn(f.vault, 'heard');
+        // Enough to end the test if it does not rest.
+        heard.mockImplementation(async () => {
+            if (heard.mock.calls.length > 50) f.tab.kill();
+            throw new DeviceError('locked');
+        });
+        await f.world.pass(10 * minute);
+        expect(heard.mock.calls.length).toBeGreaterThan(1);
+        expect(heard.mock.calls.length).toBeLessThan(10);
+        heard.mockRestore();
+        await f.sync();
+        expect(f.state).toMatchObject({ locked: true, error: null });
     });
 
     it('goes on after the app was closed at any step', async () => {

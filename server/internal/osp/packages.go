@@ -24,7 +24,7 @@ const (
 	// maxOpen is how many packages of one device may wait for their files.
 	maxOpen = 5000
 	// maxHeld is how many bytes of its unfinished packages the server keeps for a device, and maxHeldLate
-	// for one that was cut off and hands in what it had finished.
+	// for one that was cut off and hands in what it had finished; see mayHold.
 	maxHeld     = 10 << 30
 	maxHeldLate = 1 << 30
 )
@@ -358,7 +358,7 @@ func (s *Server) announce(r *request, p parcel) (result, error) {
 		return res, err
 	}
 	if save {
-		err := s.Site.DB.Read(r.Context(), func(t *store.Tx) error { return mayHold(t, r, int64(len(p.content))) })
+		err := s.Site.DB.Read(r.Context(), func(t *store.Tx) error { return mayHold(t, r, p.key(), int64(len(p.content))) })
 		if err != nil {
 			return res, err
 		}
@@ -383,14 +383,16 @@ func (s *Server) announce(r *request, p parcel) (result, error) {
 	return res, err
 }
 
-// mayHold checks that a device may send this many bytes more before one of its packages is finished.
-func mayHold(t *store.Tx, r *request, n int64) error {
-	most := int64(maxHeld)
+// mayHold checks that a device may send this many bytes more of a package before one is finished. The package
+// of which most is here does not count and can always go on. Otherwise a long film would hold up every
+// other record, or several of them each other.
+func mayHold(t *store.Tx, r *request, pkg store.PackageKey, n int64) error {
+	limit := int64(maxHeld)
 	if r.cut != "" {
-		most = maxHeldLate
+		limit = maxHeldLate
 	}
-	held, err := t.BytesHeld(r.device.ID)
-	if err == nil && held+n > most {
+	own, most, all, err := t.BytesHeld(pkg)
+	if err == nil && own < most && all-most+n > limit {
 		return errTooManyOpen
 	}
 	return err

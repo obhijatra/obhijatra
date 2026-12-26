@@ -7,6 +7,8 @@ import (
 	"errors"
 	"maps"
 	"slices"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // ErrDenied means the person may not do this.
@@ -227,10 +229,10 @@ func holds(p Principal, c Cap, g Grant, same func(Rows) bool) bool {
 }
 
 // sameRecords reports whether r shows p and someone with these properties the same records. An empty
-// property matches nothing, so it is never the same as anything.
+// property matches nothing, so it is never the same as anything. The database compares composed text as well.
 func sameRecords(p Principal, r Rows, properties map[string]string) bool {
-	v := p.Properties[r.Property]
-	return r.Kind == "match" && v != "" && v == properties[r.Property]
+	v := norm.NFC.String(p.Properties[r.Property])
+	return r.Kind == "match" && v != "" && v == norm.NFC.String(properties[r.Property])
 }
 
 // Lasting returns p with only the roles that end no earlier than until (0 is never).

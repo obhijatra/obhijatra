@@ -79,7 +79,7 @@ func (s Service) setReview(t *store.Tx, sc authz.Scope, sub store.SubmissionRow,
 		return err
 	}
 	// Some lists take new rows only from approved records.
-	problems, err := s.lists().Reviewed(t, sub.ID, state)
+	problems, err := s.lists().Reviewed(t, sub.ID, state, sc.Who())
 	if err := s.noteLists(t, sub.ID, sc.Who().Account, problems, err, now); err != nil {
 		return err
 	}
@@ -206,10 +206,13 @@ func (s Service) Settle(ctx context.Context, sc authz.Scope, id string, rev, new
 		if err != nil {
 			return nil, err
 		}
-		lost, err := revisions(t, id, func(r store.SubmissionRevision) bool { return r.Conflict && r.Rev != rev })
+		all, err := t.Revisions(id, 1<<30)
 		if err != nil {
 			return nil, err
 		}
+		// Also the one that counted until now, if the record is held back: its changes to lists still wait.
+		chosen := leadingTo(all, rev)
+		lost := numbersOf(all, func(r store.SubmissionRevision) bool { return r.Rev != rev && (r.Conflict || !chosen[r.Rev]) })
 		if err := t.SettleRevisions(id); err != nil {
 			return nil, err
 		}
@@ -242,16 +245,19 @@ func (s Service) acceptLists(t *store.Tx, sc authz.Scope, id string, revs []int6
 	return s.noteLists(t, id, sc.Who().Account, problems, err, now)
 }
 
-// revisions returns the numbers of some revisions of a record.
+// revisions returns the numbers of some revisions of a record, the newest first.
 func revisions(t *store.Tx, id string, which func(store.SubmissionRevision) bool) ([]int64, error) {
 	all, err := t.Revisions(id, 1<<30)
-	var out []int64
+	return numbersOf(all, which), err
+}
+
+func numbersOf(all []store.SubmissionRevision, which func(store.SubmissionRevision) bool) (out []int64) {
 	for _, r := range all {
 		if which(r) {
 			out = append(out, r.Rev)
 		}
 	}
-	return out, err
+	return out
 }
 
 // useOld makes a revision that was stored earlier the present state.
@@ -308,6 +314,23 @@ func (s Service) Accept(ctx context.Context, sc authz.Scope, id, note string, fr
 			if err := t.SetReview(id, sub.Review, now); err != nil {
 				return err
 			}
+		}
+		// An edit of it may count already. Then the two become one, and what the edit has done to shared
+		// lists stays.
+		edits, err := t.EditsBeside(id)
+		if err != nil {
+			return err
+		}
+		joined := false
+		for _, e := range edits {
+			done, err := s.join(t, e)
+			if err != nil {
+				return err
+			}
+			joined = joined || done
+		}
+		if joined {
+			return nil
 		}
 		// All that led to the present revision counts, as if the record had never been held back. A
 		// revision in conflict still has to be settled.

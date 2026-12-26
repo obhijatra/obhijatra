@@ -4,6 +4,7 @@
 import { inject, type InjectionKey } from 'vue';
 import { call } from '@/lib/api/client';
 import type { FormIn, FormOut } from '@/lib/api/types.gen';
+import { toLocalDigits } from '@/lib/i18n';
 import type { IconShape } from '@/ui/icons/shape';
 import { iconBlock, iconCheckCircle, iconEdit, iconPause } from '@/ui/icons/icons';
 import type { Tone } from '@/ui/states';
@@ -53,6 +54,9 @@ export async function saveForm({ set }: FormContext, now: FormOut, part: Partial
     set(saved);
     return saved;
 }
+
+/** A version as people read it, in their own digits. What goes to the server or into a file keeps the form's own. */
+export const versionText = (version: string | undefined): string => toLocalDigits(version || '–');
 
 export type FormStatus = 'draft' | 'open' | 'closing' | 'closed';
 

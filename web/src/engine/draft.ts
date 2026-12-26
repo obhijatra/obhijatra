@@ -3,8 +3,20 @@
 
 import type { AnyNode, AttributeNode, RepeatInstanceNode, RootNode } from '@getodk/xforms-engine';
 import { shallowReactive } from 'vue';
-import { isLeaf, isRepeat, startOf, write, type EngineRepeat } from './nodes';
-import type { Offers } from './offers';
+import {
+    calculationOf,
+    decoded,
+    fieldsOf,
+    isLeaf,
+    isRepeat,
+    leavesOf,
+    preloadOf,
+    startOf,
+    valueNow,
+    write,
+    type EngineRepeat,
+} from './nodes';
+import { isFromList, isRuledOut, notOffered, type Narrowing, type Offers } from './offers';
 import { escapeText, firstChild, parseXml, serialiseXml } from './xml';
 
 /**
@@ -14,30 +26,56 @@ import { escapeText, firstChild, parseXml, serialiseXml } from './xml';
  */
 export class HiddenAnswers {
     private readonly kept = new WeakMap<AnyNode, string>();
+    /** What was there before a person came to it. */
+    private readonly first = new WeakMap<AnyNode, string>();
 
     keep(node: AnyNode, value: string): void {
         this.kept.set(node, value);
     }
 
     write(node: AnyNode, value: string): void {
-        this.keep(node, value);
+        this.keep(node, decoded(node, value));
         write(node, value);
     }
 
+    /** What was kept last, also while the question applies or its list does not have it. */
+    keptOf(node: AnyNode): string {
+        return this.kept.get(node) ?? '';
+    }
+
     valueOf(node: AnyNode): string {
-        if (!isLeaf(node)) return '';
-        if (node.currentState.relevant) return node.currentState.instanceValue;
-        return this.kept.get(node) ?? startOf(node);
+        return isLeaf(node) ? (valueNow(node) ?? this.kept.get(node) ?? startOf(node)) : '';
+    }
+
+    /**
+     * For a record or an entry that begins. The engine puts these in only when a record begins, not in an entry that
+     * is added, and tells them only where the question applies.
+     */
+    keepPreloads(parent: AnyNode): void {
+        for (const node of leavesOf(parent)) {
+            const value = this.valueOf(node) === startOf(node) ? preloadOf(node) : null;
+            if (value) this.write(node, value);
+        }
+    }
+
+    /** For a record or an entry that has just begun, or has come back as it began. */
+    keepFirst(parent: AnyNode): void {
+        for (const node of fieldsOf(parent)) {
+            const value = this.valueOf(node);
+            this.keep(node, value);
+            this.first.set(node, value);
+        }
+    }
+
+    /** Whether a person has given this answer, as far as that is known: a draft does not say. */
+    isAnswer(node: AnyNode): boolean {
+        return this.valueOf(node) !== (this.first.get(node) ?? '');
     }
 }
 
 function nameOf(node: AnyNode): string {
     const { qualifiedName } = node.definition as unknown as { qualifiedName: { getPrefixedName(): string } };
     return qualifiedName.getPrefixedName();
-}
-
-function attributesOf(node: AnyNode): string {
-    return node.currentState.attributes.map((a: AttributeNode) => a.instanceState.instanceXML).join('');
 }
 
 /**
@@ -62,7 +100,12 @@ class DraftWriter {
 
     private element(node: AnyNode, inside: string): string {
         const name = nameOf(node);
-        return `<${name}${attributesOf(node)}>${inside}</${name}>`;
+        const attributes = node.currentState.attributes.map((a: AttributeNode) => this.attribute(a));
+        return `<${name}${attributes.join('')}>${inside}</${name}>`;
+    }
+
+    private attribute(node: AttributeNode): string {
+        return ` ${nameOf(node)}="${escapeText(this.hidden.valueOf(node)).replaceAll('"', '&quot;')}"`;
     }
 }
 
@@ -113,6 +156,8 @@ export interface EntryCopy {
     readonly values: Readonly<Record<string, string>>;
     /** What a question from a list offered although the list no longer had it. */
     readonly gone: Readonly<Record<string, readonly string[]>>;
+    /** The answers that narrowed the lists of these questions down. */
+    readonly narrowed: Readonly<Record<string, Narrowing>>;
     readonly repeats: Readonly<Record<string, readonly EntryCopy[]>>;
     readonly aside: Readonly<Record<string, readonly EntryCopy[]>>;
 }
@@ -145,16 +190,16 @@ export function* valuesIn(copies: Iterable<EntryCopy>): Generator<string> {
 }
 
 /** Calculations that give something else each time, so that the earlier result has to be put back as well. */
-const ONE_TIME = /\b(?:once|uuid|random|now|today)\s*\(/;
+export const ONE_TIME = /\b(?:once|uuid|random|now|today)\s*\(/;
 
-function calculationOf(node: AnyNode): string | null {
-    const { bind } = node.definition as unknown as { bind: { calculate: { expression: string } | null } };
-    return bind.calculate?.expression ?? null;
-}
+/** What the form fills in where no person can answer. */
+const NO_ANSWERS = new Set(['model-value', 'note', 'attribute']);
 
+/** Everything in an entry, with the attributes, but not what is within its own repeats. */
 function walk(node: AnyNode, visit: (node: AnyNode) => void): void {
     for (const child of (node.currentState.children ?? []) as readonly AnyNode[]) {
         visit(child);
+        for (const attribute of child.currentState.attributes) visit(attribute);
         if (child.nodeType === 'group') walk(child, visit);
     }
 }
@@ -203,6 +248,7 @@ export class EntryCopies {
     copy(instance: RepeatInstanceNode): EntryCopy {
         const values: Record<string, string> = {};
         const gone: Record<string, readonly string[]> = {};
+        const narrowed: Record<string, Narrowing> = {};
         const repeats: Record<string, readonly EntryCopy[]> = {};
         const aside: Record<string, readonly EntryCopy[]> = {};
         let answered = false;
@@ -215,22 +261,49 @@ export class EntryCopies {
             } else if (isLeaf(node)) {
                 const calculation = calculationOf(node);
                 if (calculation !== null && !ONE_TIME.test(calculation)) return;
-                const value = this.hidden.valueOf(node);
-                values[ref] = value;
+                values[ref] = this.hidden.valueOf(node);
+                answered ||= !NO_ANSWERS.has(node.nodeType) && this.hidden.isAnswer(node);
+                if (!isFromList(node)) return;
                 const offered = this.offers.of(node);
                 if (offered.length > 0) gone[ref] = offered;
-                answered ||= value !== '' && !['model-value', 'note'].includes(node.nodeType);
+                narrowed[ref] = this.offers.narrowingOf(node);
             }
         });
-        return { answered, values, gone, repeats, aside };
+        return { answered, values, gone, narrowed, repeats, aside };
     }
 
     /** Makes an entry like the copy, after the first `at` ones. */
     put(repeat: EngineRepeat, at: number, copy: EntryCopy): void {
-        this.offers.take((_, field) => copy.gone[field]);
+        this.offers.take((_, field) => {
+            const values = copy.gone[field];
+            return values && { values, narrowed: copy.narrowed[field] };
+        });
         repeat.addInstances(at - 1, 1);
-        this.offers.take(null);
-        this.fill(repeat.currentState.children[at] as RepeatInstanceNode, copy);
+        this.offers.settle();
+        const entry = repeat.currentState.children[at] as RepeatInstanceNode;
+        this.fill(entry, copy);
+        const gone = this.goneSince(entry, copy);
+        if (Object.keys(gone).length > 0) {
+            // Only a question that is made anew can offer more than its list has.
+            repeat.removeInstances(at, 1);
+            this.put(repeat, at, { ...copy, gone: { ...copy.gone, ...gone } });
+        } else if (!copy.answered) this.hidden.keepFirst(entry);
+    }
+
+    /** What the copy holds and a list lacks, though no answer rules it out: a newer list may have come. */
+    private goneSince(entry: RepeatInstanceNode, copy: EntryCopy): EntryCopy['gone'] {
+        const gone: Record<string, readonly string[]> = {};
+        walk(entry, (node) => {
+            const ref = node.definition.nodeset;
+            const value = copy.values[ref] ?? '';
+            if (!isFromList(node) || !node.currentState.relevant || this.hidden.valueOf(node) === value)
+                return;
+            if (isRuledOut(copy.narrowed[ref] ?? [], this.offers.narrowingOf(node))) return;
+            const known = copy.gone[ref] ?? [];
+            const more = notOffered(node, value).filter((v) => !known.includes(v));
+            if (more.length > 0) gone[ref] = [...known, ...more];
+        });
+        return gone;
     }
 
     private fill(instance: RepeatInstanceNode, copy: EntryCopy): void {

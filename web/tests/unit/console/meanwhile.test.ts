@@ -92,6 +92,28 @@ test('a refused form can show the present state instead', async () => {
     expect([draft.value.name, whole.dirty, whole.changes]).toEqual(['Assistant', false, []]);
 });
 
+test('what is typed while the form is being saved stays, and is not saved yet', async () => {
+    const { draft, whole, send, now } = page(start);
+    draft.value.name = 'Partner';
+    const real = send.getMockImplementation()!;
+    const typed = Promise.resolve().then(() => {
+        draft.value.name = 'Partners';
+        draft.value.can = { export: true };
+    });
+    send.mockImplementationOnce(async (values, seen) => {
+        await typed;
+        return { ...(await real(values, seen)), can: { read: true, export: true, list: true } };
+    });
+    const saving = whole.save();
+    await saving;
+    expect(now()).toMatchObject({ name: 'Partner' });
+    expect(draft.value).toEqual({ name: 'Partners', can: { export: true, list: true } });
+    expect(whole.dirty).toBe(true);
+    await whole.save();
+    expect(now()).toMatchObject({ name: 'Partners' });
+    expect(whole.dirty).toBe(false);
+});
+
 test('a change that the form does not show stays, without a question', async () => {
     const { draft, whole, now } = page({ ...start, status: 'disabled', revision: '2' });
     draft.value.name = 'Partner';

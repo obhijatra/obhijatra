@@ -58,10 +58,10 @@ func Open(ctx context.Context, c Config) (*DB, error) {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
 	if d.kind == Postgres {
-		var version string
-		err := d.w.QueryRowContext(ctx, `SHOW server_version_num`).Scan(&version)
+		var version, encoding string
+		err := d.w.QueryRowContext(ctx, `SELECT current_setting('server_version_num'), current_setting('server_encoding')`).Scan(&version, &encoding)
 		if err == nil {
-			err = checkPostgres(version)
+			err = checkPostgres(version, encoding)
 		}
 		if err != nil {
 			_ = d.Close()
@@ -78,14 +78,18 @@ func Open(ctx context.Context, c Config) (*DB, error) {
 // oldestPostgres is the oldest PostgreSQL the tests run on.
 const oldestPostgres = 16
 
-// checkPostgres refuses versions the tests do not cover. version is server_version_num: 160016 is 16.16.
-func checkPostgres(version string) error {
+// checkPostgres refuses versions the tests do not cover, and databases that cannot compare Bangla words.
+// version is server_version_num: 160016 is 16.16.
+func checkPostgres(version, encoding string) error {
 	n, err := strconv.Atoi(version)
 	if err != nil {
 		return fmt.Errorf("the database gives its version as %q, which is not a PostgreSQL version", version)
 	}
 	if n/10000 < oldestPostgres {
 		return fmt.Errorf("this database is PostgreSQL %d, and Obhijatra needs PostgreSQL %d or newer; upgrade the database first", n/10000, oldestPostgres)
+	}
+	if encoding != "UTF8" {
+		return fmt.Errorf("this database keeps its text in %s, and Obhijatra needs UTF8; make a new one with CREATE DATABASE name ENCODING 'UTF8' TEMPLATE template0", encoding)
 	}
 	return nil
 }

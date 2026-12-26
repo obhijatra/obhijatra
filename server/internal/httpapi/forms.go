@@ -37,10 +37,14 @@ type FormOut struct {
 	PublishedAt int64  `json:"published_at"`
 	// Draft is the unpublished version, if there is one.
 	Draft *FormDraftNote `json:"draft"`
-	// Records and LastAt are about all records: null for someone who may not see totals, or only
-	// those of some rows. The summary counts what they may see.
-	Records   *int64 `json:"records"`
-	LastAt    *int64 `json:"last_at"`
+	// Records and LastAt leave out what was deleted or put aside, as lists, charts and exports do. They
+	// are null for someone who may not see totals, or only those of some rows. The summary counts what
+	// they may see.
+	Records *int64 `json:"records"`
+	LastAt  *int64 `json:"last_at"`
+	// Kept counts what is there all the same, also put aside or in the bin: what deleting the form costs, and
+	// what stands in the way of turning the encryption off. Null like Records.
+	Kept      *int64 `json:"kept"`
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`
 	Revision  string `json:"revision"`
@@ -160,15 +164,18 @@ type PublishIn struct {
 	AcceptDangers  bool   `json:"accept_dangers"`
 }
 
-// FormPeopleIn is the list of people, by ID, for a form with access "listed". Revision is that of the
-// list that the page saw.
+// FormPeopleIn says who may fill in a form: with access "listed" the people on the list, by ID. With
+// access "project" that is everybody in the team, and the list stays as it is. Revision is that of what
+// the page saw.
 type FormPeopleIn struct {
+	Access   string   `json:"access"`
 	People   []string `json:"people"`
 	Revision string   `json:"revision"`
 }
 
-// FormPeopleOut is that list with names.
+// FormPeopleOut is the same with names.
 type FormPeopleOut struct {
+	Access   string          `json:"access"`
 	People   []FormPersonOut `json:"people"`
 	Revision string          `json:"revision"`
 }
@@ -356,7 +363,7 @@ func (a *API) formManaging(fs forms.Service) {
 			people, err := formPeople(t, r.Path("form"))
 			return people.Revision, err
 		})
-		if err := fs.SetPeople(r.Ctx(), r.Path("form"), in.People, formsBy(r)); err != nil {
+		if err := fs.SetPeople(r.Ctx(), r.Path("form"), in.Access, in.People, formsBy(r)); err != nil {
 			return FormPeopleOut{}, err
 		}
 		return a.formPeople(r)
@@ -503,7 +510,7 @@ func formOut(r *Req, f store.FormSummary) (FormOut, error) {
 		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, Revision: formRevision(f.Form, settings),
 	}
 	if allTotals(r.Who, f.Project) {
-		out.Records, out.LastAt = &f.Records, &f.LastAt
+		out.Records, out.LastAt, out.Kept = &f.Records, &f.LastAt, &f.Kept
 	}
 	if f.Draft != "" {
 		out.Draft = &FormDraftNote{f.Draft, f.DraftVersion, f.DraftAt}
@@ -551,11 +558,15 @@ func (a *API) formPeople(r *Req) (out FormPeopleOut, err error) {
 
 func formPeople(t *store.Tx, form string) (FormPeopleOut, error) {
 	out := FormPeopleOut{People: []FormPersonOut{}}
+	f, err := t.Form(form)
+	if err != nil {
+		return out, err
+	}
 	people, err := t.FormPeople(form)
 	for _, p := range people {
 		out.People = append(out.People, FormPersonOut(p))
 	}
-	out.Revision = peopleRevision(out.People)
+	out.Access, out.Revision = f.Access, peopleRevision(f.Access, out.People)
 	return out, err
 }
 

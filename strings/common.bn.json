@@ -72,7 +72,7 @@
   "working": "কাজ চলছে…",
   "load_failed": "এটি আনা যায়নি",
   "stale": "আপনি আগের তথ্য দেখছেন।",
-  "nothing_here": "এখানে এখনও কিছু নেই",
+  "nothing_here": "এখানে এখনো কিছু নেই",
   "sort": "সাজান",
   "columns": "কলাম",
   "selected": "{n}টি বাছাই করা হয়েছে",
@@ -88,7 +88,7 @@
   "type_to_confirm": "নিশ্চিত করতে লিখুন “{text}”",
   "type_mismatch": "লেখাটি মেলেনি। যেমন দেখানো আছে ঠিক তেমনই লিখুন।",
   "answer": "উত্তর",
-  "group": "দল",
+  "group": "গ্রুপ",
   "share": "অংশ",
   "total": "মোট",
   "range": "{from} থেকে {to}",
@@ -111,10 +111,10 @@
   "state_waiting": "পাঠানোর অপেক্ষায়",
   "state_sending": "পাঠানো হচ্ছে",
   "state_sent": "পাঠানো হয়েছে",
-  "state_headoffice": "প্রধান কার্যালয়ে পৌঁছেছে",
+  "state_headoffice": "প্রধান অফিসে পৌঁছেছে",
   "state_attention": "মনোযোগ দরকার",
   "state_received": "যাচাই হয়নি",
   "state_has_issues": "সমস্যা আছে",
   "state_approved": "অনুমোদিত",
-  "state_rejected": "বাতিল করা হয়েছে"
+  "state_rejected": "প্রত্যাখ্যাত"
 }

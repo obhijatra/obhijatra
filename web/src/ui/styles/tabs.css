@@ -7,11 +7,14 @@
     overflow-x: auto;
     overscroll-behavior-inline: contain;
     border-block-end: 1px solid var(--kds-color-divider);
-    scrollbar-width: none;
 }
 
-.ui-tabs::-webkit-scrollbar {
-    display: none;
+/* On a phone the tabs of a page run out to the edges of the screen. */
+@media (max-width: 52.49em) {
+    nav.ui-tabs {
+        margin-inline: calc(-1 * var(--ui-gutter));
+        padding-inline: var(--ui-gutter);
+    }
 }
 
 .ui-tab {

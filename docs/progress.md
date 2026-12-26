@@ -25,17 +25,24 @@ The parts that were built side by side now work as one: a form goes from a sprea
 
 - The server's tests run on SQLite and on PostgreSQL.
 - The website is tried in a real browser against the real server program: every flow with its errors, people without the right, a lost connection and two people at once. axe-core, a program that looks for barriers for people with disabilities, checks each page in several sizes, colours and languages.
-- 144 small stories about filling in forms, with 604 steps, and 13 forms that must be refused (`conformance/`) say what the browser must do; the Android app has to pass the same ones.
+- Small stories about filling in forms, and forms that must be refused (`conformance/`), say what the browser must do. They are told in Chromium, Firefox and WebKit; the Android app has to pass the same ones.
 - GitHub makes the converter, the website and the server program once for every change, and tries them in Chromium, Firefox and WebKit, the browser engine of Safari. Pictures of what fails are kept for seven days.
 - Everything that is passed on names its authors: `PROVENANCE.csv`, `THIRD-PARTY-NOTICES.txt`, and a licence check that now also covers the Python packages of the converter.
+
+**Found by separate reviews, and corrected**
+
+- People who had not written the code reviewed the server, the website and the checks themselves. A second one confirmed 95 faults, 21 of them serious. The worst: a collector could fetch rows of a shared list outside their own area; an encrypted correction could blank a readable record; answers that depend on dates, times or patterns came out wrong in the browser; a record could be deleted after a wipe although it had never been sent; saving an old page could switch a switched-off account on again; no check stopped a red change to the website or the server.
+- Somebody else then tried every correction on the joined version. That brought smaller faults, among them one where two corrections had met; they are corrected too.
 
 **Open**
 
 - **No outside expert has audited anything.** Do not use it for real data yet.
-- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, drawing a form on the screen instead of in a spreadsheet, a command for backup and restore, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, drawing a form on the screen instead of in a spreadsheet, a command for backup and restore, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
+- A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.
 - The collection app shows the licence texts of the website. Those of the libraries in the server program are collected by the licence check, but no page shows them yet.
+- **Open licence questions**, for the owner to decide: the two Python packages pyxform and openpyxl, which are inside the converter, hold a few short pieces that they credit to a forum answer, a blog, two published recipes and a program whose page is closed. Both packages are published under licences that are allowed here. The licence check names each piece in its report (`licensing/reviewed-libraries.yaml`, at the end).
 - The limits of the design are in `docs/security/limits.md`.
 
 ## 26 December 2026: the server core and the plan for all platforms

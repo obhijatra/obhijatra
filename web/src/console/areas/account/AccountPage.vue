@@ -3,15 +3,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
-import { common } from '@/lib/i18n';
 import AppearanceSettings from '@/ui/AppearanceSettings.vue';
 import Banner from '@/ui/Banner.vue';
-import Button from '@/ui/Button.vue';
 import PageHeader from '@/ui/PageHeader.vue';
 import { showSnack } from '@/ui/snackbar';
 import TextField from '@/ui/TextField.vue';
 import { useSubmit, useUnsaved } from '../../form';
 import PageSection from '../../parts/PageSection.vue';
+import SaveChanges from '../../parts/SaveChanges.vue';
 import { enter, languages, person } from '../../session';
 import { t } from '../../words';
 import MyBrowsers from './MyBrowsers.vue';
@@ -45,10 +44,8 @@ const form = useSubmit(
                 :error="form.errors['name']"
             />
             <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
-            <div>
-                <Button type="submit" :kind="dirty ? 'filled' : 'outlined'" :busy="form.busy">
-                    {{ common('save') }}
-                </Button>
+            <div class="c-form-actions">
+                <SaveChanges :dirty="dirty" :busy="form.busy" />
             </div>
         </form>
     </PageSection>

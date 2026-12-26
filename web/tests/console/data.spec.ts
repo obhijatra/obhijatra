@@ -26,6 +26,10 @@ test('The list of forms leads to a table of records with the columns that somebo
     const table = page.getByRole('table', { name: 'Records of Household visit' });
     await expect(table.getByRole('columnheader', { name: 'District' })).toBeVisible();
     await expect(table.getByText('Gaibandha').first()).toBeVisible();
+    // On a small laptop too, the first thing to see is who collected a record and when it came.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    for (const name of ['Collected by', 'Received'])
+        await expect(table.getByRole('columnheader', { name })).toBeInViewport({ ratio: 1 });
 
     await button(page, 'Columns').click();
     const dialog = page.getByRole('dialog', { name: 'Columns' });
@@ -209,6 +213,10 @@ test('Records are approved, sent back with a note and rejected, one or many', as
     await dialog.getByRole('button', { name: 'Send back' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText('Is there really no tube well?').first()).toBeVisible();
+    await expect(page.getByText('The record is sent back')).toBeVisible();
+    await button(page, 'Reject').click();
+    await dialog.getByRole('button', { name: 'Reject' }).click();
+    await expect(page.getByText('The record is rejected')).toBeVisible();
 
     // Several in the table, with their number and what will happen.
     await page.goto(base);
@@ -229,8 +237,24 @@ test('Records are approved, sent back with a note and rejected, one or many', as
     await expect(dialog.getByText('Nothing is deleted.')).toBeVisible();
     await dialog.getByRole('button', { name: /^Reject/ }).click();
     await expect(page.getByText('2 records changed')).toBeVisible();
+    // With the one from its own page.
     await page.getByRole('button', { name: /^Rejected/ }).click();
-    await expect(rows(page)).toHaveCount(2);
+    await expect(rows(page)).toHaveCount(3);
+});
+
+test('What a reviewer can decide looks the same in the table and on a record', async ({
+    open,
+    owner,
+    field,
+}) => {
+    const page = await open(owner, `/projects/${field.project}/data/${field.form}?state=received`);
+    await page.locator('tbody').getByRole('checkbox').first().check();
+    const names = ['Approve', 'Send back', 'Reject'];
+    const icon = (name: string) => button(page, name).locator('svg path').getAttribute('d');
+    const inTable = await Promise.all(names.map(icon));
+    await page.goto(`/projects/${field.project}/data/${field.form}/${field.records.plain[4]!}`);
+    await expect(page.getByRole('region', { name: 'Review' }).getByText('Not reviewed')).toBeVisible();
+    expect(await Promise.all(names.map(icon))).toEqual(inTable);
 });
 
 test('Undoing an approval brings back what the collector has to correct, on the page and on the phone', async ({
@@ -320,6 +344,52 @@ test('A record is corrected with the form it was made with, and says why', async
     await expect(page.getByText('The correction is saved')).toBeVisible();
     await expect(page.getByRole('region', { name: 'History' })).toContainText('Phoned the family.');
     await expect(page.getByRole('region', { name: 'Answers' })).toContainText('7777');
+});
+
+test('The history says which corrections a shared list did not take over, and leads to the row', async ({
+    open,
+    owner,
+}) => {
+    const village = await Village.found(owner, 'Kept');
+    const karim = await village.collector('Karim Ali');
+    const row = await karim.registers('Salma Khatun', { head: 'Salma Khatun', members: '4' });
+    await karim.sync();
+    const { register: form } = village.forms;
+    const [record] = await find(owner, form, '');
+    await correct(owner, record!.id, 'Phoned the family.', (xml) =>
+        xml.replaceAll('Salma Khatun', 'Selina Khatun').replace('<members>4<', '<members><'),
+    );
+    const at = `/projects/${village.project}/data/${form}/${record!.id}`;
+    const page = await open(owner, at);
+    const history = page.getByRole('region', { name: 'History' });
+    await expect(history).toContainText('Not changed in the shared list');
+    const kept = history
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('link') })
+        .last();
+    await expect(kept).toContainText('List “households”: Salma Khatun');
+    await expect(kept).toContainText('head: Salma Khatun → Selina Khatun');
+    await expect(kept).toContainText('Name: Salma Khatun → Selina Khatun');
+    await expect(kept).toContainText('members: 4 → nothing');
+    await kept.getByRole('link').click();
+    await expect(page).toHaveURL(new RegExp(`/lists/${village.list}/rows/${row}$`));
+
+    // Whoever may read records and not lists sees the same without the way there.
+    const reader = await owner.call('POST /api/v1/roles', {
+        body: {
+            name: 'Reader of records',
+            description: '',
+            scope: 'project',
+            can: ['project.read', 'form.read', 'submission.read'],
+        },
+    });
+    const tuli = await owner.colleague(
+        { name: 'Tuli Sarkar', roles: [{ role: reader.id, rows: everything }] },
+        village.project,
+    );
+    const theirs = await open(tuli, at);
+    await expect(theirs.getByText('List “households”: Salma Khatun')).toBeVisible();
+    await expect(theirs.getByRole('link', { name: /households/ })).toHaveCount(0);
 });
 
 test('Corrections that are not saved are not lost by a click on another page', async ({
@@ -591,6 +661,59 @@ test('Reviewing works with the keyboard alone', async ({ open, owner, field }) =
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(page.getByRole('region', { name: 'Review' })).toContainText('Has issues');
+});
+
+test('A button that goes away once its work is done leaves the keyboard close by', async ({
+    open,
+    owner,
+    field,
+}) => {
+    const id = field.records.plain[5]!;
+    const page = await open(owner, `/projects/${field.project}/data/${field.form}/${id}`);
+    const heading = (name: string) => page.getByRole('heading', { name, exact: true });
+    await button(page, 'Approve').press('Enter');
+    await expect(button(page, 'Approve')).toHaveCount(0);
+    await expect(heading('Review')).toBeFocused();
+    await button(page, 'Undo').press('Enter');
+    await expect(button(page, 'Approve')).toBeVisible();
+    await expect(heading('Review')).toBeFocused();
+    await button(page, 'Send back').press('Enter');
+    await page.getByLabel('What should be corrected?').fill('Is the age right?');
+    await page.getByRole('dialog').getByRole('button', { name: 'Send back' }).press('Enter');
+    await expect(button(page, 'Send back')).toHaveCount(0);
+    await expect(heading('Review')).toBeFocused();
+
+    // Every time, and not only the first time after the page was loaded.
+    for (let i = 0; i < 2; i++) {
+        await button(page, 'Write a comment').press('Enter');
+        await expect(page.getByLabel('Comment', { exact: true })).toBeFocused();
+        await button(page, 'Cancel').press('Enter');
+        await expect(heading('History')).toBeFocused();
+    }
+
+    await page.goto(`/projects/${field.project}/data/${field.form}?where=place/district~in~gaibandha`);
+    await button(page, /^Remove the filter/).press('Enter');
+    await expect(button(page, /^Remove the filter/)).toHaveCount(0);
+    await expect(button(page, 'Add a filter')).toBeFocused();
+});
+
+test('A press with the mouse moves neither the page nor what somebody has gone on to', async ({
+    open,
+    owner,
+    field,
+}) => {
+    const id = field.records.plain[6]!;
+    const page = await open(owner, `/projects/${field.project}/data/${field.form}/${id}`);
+    await button(page, 'Approve').click();
+    await page.setViewportSize({ width: 1440, height: 400 });
+    await button(page, 'Not reviewed').scrollIntoViewIfNeeded();
+    await page.mouse.wheel(0, 40);
+    await page.waitForTimeout(200);
+    const at = await page.evaluate(() => scrollY);
+    await button(page, 'Not reviewed').click();
+    await expect(button(page, 'Not reviewed')).toHaveCount(0);
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => scrollY)).toBe(at);
 });
 
 test('A table of tens of thousands of records stays quick and draws only what is seen', async ({

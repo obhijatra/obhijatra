@@ -40,11 +40,11 @@ The original XML is always kept. Tables, filters and exports use this JSON:
 
 Dates and times stay exactly as written by the form, with their offset; the server adds nothing.
 
-Typed text (type string, and answers that do not fit their type) is stored in the composed form of Unicode, NFC: the letter য় can be typed as one character or as two that look the same, and a filter has to find both. Codes of choices, barcodes and names of files stay letter for letter.
+Typed text (type string, and answers that do not fit their type) is stored in the composed form of Unicode, NFC: the letter য় can be typed as one character or as two that look the same, and a filter has to find both. Codes of choices, barcodes and names of files stay letter for letter, and so do the values that a record gives a row of a shared list. A limit of a role or a list to certain records or rows compares the composed form of both sides.
 
-A number is what XForms takes for one: `41`, `-3.5`, `+5`, `.5`, `5.` and `1.0E7`, which is how JavaRosa writes ten million. It has at most 100 characters and an exponent of at most two digits; anything longer does not fit its type. Filters, sorting, totals and exports all use this one meaning. Coordinates have at most 40 characters.
+A number is what XForms takes for one: `41`, `-3.5`, `+5`, `.5`, `5.` and `1.0E7`, which is how JavaRosa writes ten million. It has at most 100 characters and an exponent of at most two digits; anything longer does not fit its type. Filters, sorting, totals and exports all use this one meaning. What a form calculates is text to XForms, but mostly a number: a filter for exactly `10000000` also finds `1.0E7`. Numbers written as nobody would write an amount, such as `007`, `1.50`, `+880`, `12E4` and very long ones, are taken for codes there: a filter finds them only as they are, and pages and exports show them so. Totals and filters for more or less take the value of these too. Coordinates have at most 40 characters.
 
-A choice is stored as its code. A list may use one code for several things, as area codes do that begin anew in every district; which is meant depends on another answer, which this JSON does not link to it. Pages, tables and exports then show the code with everything it stands for, such as `1 (Alpha / Beta)`, files for statistics programs show the code alone, and a chart has one bar for it.
+A choice is stored as its code. A list may use one code for several things, as area codes do that begin anew in every district; which is meant depends on another answer, which this JSON does not link to it. Pages, tables and exports then show the code with up to five of the things it stands for, such as `1 (Alpha / Beta)`, and `…` after the fifth when there are more; files for statistics programs show the code alone, and a chart has one bar for it.
 
 ## 4. Schema changes between versions
 

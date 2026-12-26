@@ -18,7 +18,7 @@ import PageSection from '../../parts/PageSection.vue';
 import { useTitle } from '../../title';
 import { partOf } from './parts';
 import { iconOf } from './files';
-import { useForm } from './form';
+import { useForm, versionText } from './form';
 import { groupName, grouped } from './notes';
 import NoteList from './NoteList.vue';
 import { kept } from './save';
@@ -32,7 +32,7 @@ const state = useAsync((signal) =>
     call('GET /api/v1/forms/{form}/versions/{version}', { path: { form: form.id, version: id }, signal }),
 );
 const version = computed(() => state.data?.version);
-const title = computed(() => f('version_name', { version: version.value?.version ?? '' }));
+const title = computed(() => f('version_name', { version: versionText(version.value?.version) }));
 useTitle(() => (version.value ? title.value : ''));
 const notes = computed(() => grouped(version.value ? kept(version.value.converter) : []));
 const contents = computed(() => {

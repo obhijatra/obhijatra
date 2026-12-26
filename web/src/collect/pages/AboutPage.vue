@@ -7,7 +7,7 @@ import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import CodeText from '@/ui/CodeText.vue';
 import { iconSystemUpdate } from '@/ui/icons/icons';
-import Mark from '../parts/Mark.vue';
+import Mark from '@/ui/Mark.vue';
 import Screen from '../parts/Screen.vue';
 import { person, sync, version } from '../state/app';
 import { useLive } from '../state/live';
@@ -73,7 +73,7 @@ async function readLicences() {
                 <dd><CodeText :text="page.data.device" :label="t('device_id')" /></dd>
             </template>
             <dt>{{ t('last_exchange') }}</dt>
-            <dd>{{ sync?.lastSync ? formatDateTime(sync.lastSync, 'short') : t('never') }}</dd>
+            <dd>{{ sync?.lastContact ? formatDateTime(sync.lastContact, 'short') : t('never') }}</dd>
         </dl>
         <Banner v-if="update.ready" :heading="t('update_ready')">
             {{ t('update_ready_text') }}

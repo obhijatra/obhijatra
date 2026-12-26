@@ -31,6 +31,8 @@ type example struct {
 	// code is what the answer says although nothing is in the way, for a route that is hard to
 	// satisfy. It must come from inside the transaction that saves.
 	code string
+	// attempt is the name that a page gives to what it wants done; most send none.
+	attempt string
 }
 
 func (e example) sent(t *testing.T) (kind string, body []byte) {
@@ -181,7 +183,7 @@ func (w *everything) formExamples(me store.Account, p string) {
 	at, _ = made("fifth")
 	w.examples["DELETE /api/v1/forms/{form}"] = example{path: at}
 	w.examples["PUT /api/v1/forms/{form}"] = example{path: open, in: FormIn{Name: "Homes", Status: "open", Access: "project"}}
-	w.examples["PUT /api/v1/forms/{form}/people"] = example{path: open + "/people", in: FormPeopleIn{People: []string{w.karim.Account}}}
+	w.examples["PUT /api/v1/forms/{form}/people"] = example{path: open + "/people", in: FormPeopleIn{Access: "listed", People: []string{w.karim.Account}}}
 }
 
 func (w *everything) listExamples(p string) {

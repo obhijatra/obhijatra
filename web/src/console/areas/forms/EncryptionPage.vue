@@ -215,11 +215,11 @@ const LOST = [
             :text="f(on ? 'apply_text' : 'turn_on_text')"
         >
             <form class="ui-stack-l" novalidate @submit.prevent="form.submit">
-                <Banner v-if="!on && context.form.records !== 0" tone="warning">
+                <Banner v-if="!on && context.form.kept !== 0" tone="warning">
                     {{
-                        context.form.records === null
+                        context.form.kept === null
                             ? f('may_have_records')
-                            : f('has_records', { n: context.form.records })
+                            : f('has_records', { n: context.form.kept })
                     }}
                 </Banner>
                 <Checkbox
@@ -259,9 +259,9 @@ const LOST = [
             <PageSection
                 v-if="active"
                 :heading="f('off')"
-                :text="f(context.form.records ? 'off_never' : 'off_text')"
+                :text="f(context.form.kept ? 'off_never' : 'off_text')"
             >
-                <div v-if="!context.form.records">
+                <div v-if="!context.form.kept">
                     <Button kind="danger-text" class="c-flush" @click="switchOff">{{ f('off') }}</Button>
                 </div>
             </PageSection>

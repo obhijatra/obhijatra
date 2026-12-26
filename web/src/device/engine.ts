@@ -10,10 +10,10 @@ import { checkIn } from './sync/checkin';
 import { Client } from './sync/client';
 import { type Order, mustWipe, obey, wipe } from './sync/commands';
 import { download } from './sync/download';
-import { Pace, isDue, waitAfter } from './sync/pace';
+import { Pace, Pause, isDue, waitAfter } from './sync/pace';
 import { type ClientInfo, type PackOptions, finalise, packAgain } from './sync/pack';
 import { type PullContext, lookForOrders, pull } from './sync/pull';
-import { Push, type PushOutcome } from './sync/push';
+import { Push, type PushOutcome, takesNone } from './sync/push';
 import { type FormChoice, formChoices, reform, sendAs } from './sync/reform';
 import { unreadable } from './sync/settle';
 import { isHome, movedTo } from './sync/site';
@@ -59,6 +59,11 @@ export interface SyncState {
     formFilesMissing: number;
     /** When everything was last exchanged without a fault; 0 for never. */
     lastSync: number;
+    /**
+     * When the server last gave news, also if it could not take the records; 0 for never. The limit for time
+     * offline counts from here.
+     */
+    lastContact: number;
     /** What went wrong last time; null after a success. */
     error: DeviceErrorCode | null;
     /** When the next try after a failure is due; 0 if none is planned. */
@@ -116,6 +121,7 @@ export class SyncEngine {
         progress: new Map(),
         formFilesMissing: 0,
         lastSync: 0,
+        lastContact: 0,
         error: null,
         nextTry: 0,
         clockSkewMs: null,
@@ -141,13 +147,15 @@ export class SyncEngine {
 
     /** When the connection is to be checked again. */
     private checkAt = 0;
+    /** This is another network than the one on which it failed, and nothing has been tried on it yet. */
+    private elsewhere = false;
     /** News are wanted: at the start, on another network, after unlocking, when the app is shown. */
     private newsWanted = true;
     private newsAt = 0;
-    /** Why this device could not deal with the news. They wait by themselves, and records do not. */
-    private newsFault: unknown;
-    private newsFailures = 0;
-    private newsResumeAt = 0;
+    /** This device cannot deal with the news now. Records do not wait for that. */
+    private readonly newsPause = new Pause();
+    /** The server takes in no records now. News and orders do not wait for that. */
+    private readonly sendPause = new Pause();
     private purgeAt = 0;
     /** When it was last decided what to do. */
     private turnedAt = 0;
@@ -198,6 +206,7 @@ export class SyncEngine {
             this.vault.subscribe((topics) => this.noticed(topics)),
             env.onNetworkChange(() => {
                 this.monitor.networkChanged();
+                this.elsewhere = true;
                 this.checkAt = 0;
                 this.wantNews();
             }),
@@ -262,7 +271,7 @@ export class SyncEngine {
 
     /** Asks for news at the next chance, for example because records came from another store. */
     askForNews(): void {
-        this.newsAt = this.newsResumeAt = 0;
+        this.newsAt = this.newsPause.until = 0;
         this.wantNews();
     }
 
@@ -277,11 +286,12 @@ export class SyncEngine {
         while (!this.stopping) {
             this.wake = new AbortController();
             const runs = this.manual.splice(0);
+            const wasOpen = this.vault.unlocked;
             let until: number;
             try {
                 until = await this.turn(runs);
             } catch (e) {
-                until = await this.failed(e);
+                until = await this.failed(e, wasOpen);
             }
             this.sending = [];
             this.set({ activity: 'idle' });
@@ -307,7 +317,7 @@ export class SyncEngine {
             // While it was locked, news could not be stored.
             if (this.vault.unlocked) this.newsAt = 0;
             // A locked store only looks for orders, whatever there was no room for.
-            this.newsResumeAt = 0;
+            this.newsPause.until = 0;
             this.wantNews();
         }
         if (topics.includes('outbox')) this.wake.abort();
@@ -339,10 +349,14 @@ export class SyncEngine {
 
         // Checked first, because a connection that turns good ends the wait after failures.
         if (!manual && this.resumeAt > env.now()) return Math.min(this.resumeAt, this.checkAt);
-        const metered = env.network().metered === true && !runs.some((r) => r.overMobileData);
-        const holdFiles = metered && (await this.largeFilesNeedWifi());
-        const conditions = () => ({ connection: this.monitor.connection, manual, holdFiles });
-        if (allowed('data', conditions()) === 'no') return this.checkAt;
+        const overMobileData = runs.some((r) => r.overMobileData);
+        // Asked before each piece: the network and the rule can change in the middle of a file.
+        const conditions = async () => {
+            const wifiOnly = !overMobileData && (await this.largeFilesNeedWifi());
+            const holdFiles = wifiOnly && env.network().metered === true;
+            return { connection: this.monitor.connection, manual, holdFiles };
+        };
+        if (allowed('data', await conditions()) === 'no') return this.checkAt;
 
         const lock = `obhijatra-sync-${this.vault.person}`;
         const outcome = await env.locks.hold(lock, { wait: manual }, async () => {
@@ -359,14 +373,15 @@ export class SyncEngine {
         if (!left.waiting) return never;
         if (this.isNew(left.due)) return env.now();
         if (outcome.trickling) return Math.min(this.pace.trickleAt, left.nextAt);
-        return Math.min(this.checkAt, left.nextAt);
+        const { until } = this.sendPause;
+        return Math.min(this.checkAt, left.nextAt, until > env.now() ? until : never);
     }
 
     /** When the clock was set back, times that were planned before mean nothing any more. */
     private noticeClock(now: number): void {
         if (now < this.turnedAt) {
-            this.checkAt = this.newsAt = this.newsResumeAt = this.resumeAt = this.purgeAt = 0;
-            this.pace.trickleAt = 0;
+            this.checkAt = this.newsAt = this.purgeAt = this.pace.trickleAt = 0;
+            this.resumeAt = this.newsPause.until = this.sendPause.until = 0;
         }
         this.turnedAt = now;
     }
@@ -374,9 +389,11 @@ export class SyncEngine {
     private async check(): Promise<void> {
         this.set({ activity: 'checking' });
         const before = this.monitor.connection;
-        const now = await this.monitor.check();
-        if (now === 'good' && before !== 'good') await this.startAfresh();
+        // Planned first: when the network changes in the middle, the new one is checked at once.
         this.checkAt = this.vault.env.now() + checkEveryMs;
+        const now = await this.monitor.check();
+        const better = now === 'good' ? before !== 'good' : now === 'fair' && this.elsewhere;
+        if (better) await this.startAfresh();
     }
 
     private async look(): Promise<Work> {
@@ -403,10 +420,12 @@ export class SyncEngine {
         return fresh;
     }
 
-    /** Forgets earlier failures: the person asked, or the connection has become good. */
+    /** Forgets earlier failures: the person asked, or the connection has become good or is another one. */
     private async startAfresh(): Promise<void> {
-        this.failures = this.newsFailures = 0;
-        this.resumeAt = this.newsResumeAt = 0;
+        this.elsewhere = false;
+        this.failures = this.resumeAt = 0;
+        this.newsPause.cut();
+        this.sendPause.cut();
         this.troubled.clear();
         const { device } = await this.vault.personRow();
         const again = { attempts: 0, nextAt: 0 };
@@ -421,9 +440,9 @@ export class SyncEngine {
         await ifRoom(forget);
     }
 
-    private async failed(e: unknown): Promise<number> {
+    private async failed(e: unknown, wasOpen: boolean): Promise<number> {
         // The store was locked half-way. What needs it waits for the next unlock.
-        if (isCode(e, 'locked')) return this.vault.env.now();
+        if (wasOpen && isCode(e, 'locked')) return this.vault.env.now();
         const { env } = this.vault;
         const waitMs = e instanceof DeviceError ? e.facts.waitMs : undefined;
         this.failures++;
@@ -433,7 +452,8 @@ export class SyncEngine {
             // If this cannot be stored now, the next refusal tries again.
             await this.noteRefused(e.code as PersonRow['refused']).catch(() => {});
         }
-        return Math.min(this.resumeAt, Math.max(this.checkAt, env.now() + 1));
+        // If no check is planned, it did not come to one: what is wrong is on this device.
+        return this.checkAt > env.now() ? Math.min(this.resumeAt, this.checkAt) : this.resumeAt;
     }
 
     private async noteRefused(refused: PersonRow['refused']): Promise<void> {
@@ -453,9 +473,10 @@ export class SyncEngine {
     /**
      * One exchange with the server. A device that was cut off is still allowed to hand in finished
      * records, and an order to wipe may wait for it, so a refusal of one part does not end the rest.
+     * Nor does a server that has no room for records.
      */
     private async round(
-        conditions: () => Conditions,
+        conditions: () => Promise<Conditions>,
         manual: boolean,
     ): Promise<PushOutcome & { again: boolean }> {
         const { vault, client, pace, troubled } = this;
@@ -478,8 +499,25 @@ export class SyncEngine {
             }
         };
 
+        let sends = this.sendPause.until <= env.now();
+        let turnedAway = false;
+        let paused = false;
+        /** Hands in records for as long as the server takes any. */
+        const hand = async (work: () => Promise<void>) => {
+            if (!sends) return;
+            try {
+                sends = await accepted(work);
+                turnedAway = !sends;
+            } catch (e) {
+                if (!takesNone(e)) throw e;
+                this.sendPause.begin(env, e);
+                sends = false;
+                paused = true;
+            }
+        };
+
         this.set({ activity: 'sending' });
-        const takesRecords = await accepted(() => push.contents());
+        await hand(() => push.contents());
 
         // Records do not wait until the server can tell news again, or until this device can take them in.
         let trouble: DeviceError | undefined;
@@ -491,16 +529,15 @@ export class SyncEngine {
                 if (isCode(e, ...nothingGoes)) throw e;
                 if (isCode(e, 'server_error')) trouble = e;
                 else {
-                    this.newsFault = e;
+                    this.newsPause.begin(env, e);
                     this.newsWanted = true;
-                    this.newsResumeAt = env.now() + waitAfter(++this.newsFailures, env.random());
                 }
             }
         }
         const welcome = !refusal && !(await vault.personRow()).refused;
 
         this.set({ activity: 'sending' });
-        let sent: PushOutcome = takesRecords ? await push.files('small_file') : nothingSent;
+        await hand(() => push.files('small_file'));
         const receive = () => {
             this.set({ activity: 'receiving' });
             return vault.unlocked && welcome ? download(common) : undefined;
@@ -508,22 +545,29 @@ export class SyncEngine {
         // On a fair connection only one large file gets a piece at a time, so both ways take turns.
         let got = pace.trickled === 'up' ? await receive() : undefined;
         this.set({ activity: 'sending' });
-        if (takesRecords) sent = await push.files('large_file');
+        await hand(() => push.files('large_file'));
+        if (sends) this.sendPause.end();
+        const sent = await push.outcome();
         got ??= await receive();
+        // Some forms want no copy of a record kept once it is sent.
+        if (sent.settled > 0) await ifRoom(vault.records.purge());
         // The form that names the file has probably changed since the last page.
         const outdated = got?.outdated === true;
         if (outdated) this.newsWanted = true;
         if (trouble) throw trouble;
 
-        await accepted(() => ifRoom(this.report(manual || sent.settled > 0)));
+        // The office hears of records that have to wait here, too.
+        const toTell = manual || paused || sent.settled > 0;
+        await accepted(() => ifRoom(this.report(toTell)));
         if (refusal) await ifRoom(this.noteRefused(refusal.code as PersonRow['refused']));
         // Nothing is taken from this device at all, so there is no hurry.
-        if (refusal && !takesRecords) throw refusal;
-        if (welcome && !this.newsFault) {
+        if (turnedAway) throw refusal;
+        const fault = this.sendPause.fault ?? this.newsPause.fault;
+        if (welcome && !fault) {
             const now = env.now();
             await ifRoom(vault.db.write(['meta'], (tx) => putMeta(tx.objectStore('meta'), 'lastSync', now)));
         }
-        const error = refusal ?? this.newsFault ?? sent.error ?? got?.error;
+        const error = refusal ?? fault ?? sent.error ?? got?.error;
         this.set({ error: error ? codeOf(error) : null, clockSkewMs: client.clockSkew ?? null });
         return {
             ...sent,
@@ -572,14 +616,13 @@ export class SyncEngine {
 
     private newsAreDue(): boolean {
         const now = this.vault.env.now();
-        return this.newsResumeAt <= now && (this.newsWanted || this.newsAt <= now);
+        return this.newsPause.until <= now && (this.newsWanted || this.newsAt <= now);
     }
 
     private newsAreDone(): void {
         this.newsWanted = false;
         this.newsAt = this.vault.env.now() + checkEveryMs;
-        this.newsFailures = this.newsResumeAt = 0;
-        this.newsFault = undefined;
+        this.newsPause.end();
     }
 
     /** Checks in when there is something to tell, and once an hour. */
@@ -642,6 +685,7 @@ export class SyncEngine {
             }),
         );
         const now = vault.env.now();
+        const resumeAt = Math.max(this.resumeAt, this.sendPause.until);
         const person = await vault.personRow();
         const counted = outbox.filter((p) => !p.recordIn || p.state === 'attention');
         this.set({
@@ -653,7 +697,8 @@ export class SyncEngine {
             drafts,
             progress: new Map(outbox.map((p) => [p.record, progressOf(p, this.sending.includes(p.id))])),
             lastSync,
-            nextTry: this.resumeAt > now ? this.resumeAt : 0,
+            lastContact: person.lastPull && (await vault.lastHeard()),
+            nextTry: resumeAt > now ? resumeAt : 0,
             offlineTooLong: await vault.offlineTooLong(),
             refused: person.refused,
             movedTo: movedTo(person),
@@ -686,8 +731,6 @@ const nothingGoes: DeviceErrorCode[] = [
     'bad_signature',
     'nonce_expired',
 ];
-
-const nothingSent: PushOutcome = { settled: 0, trickling: false, unblocked: false };
 
 const progressOf = (p: PackageRow, sending: boolean): RecordProgress => ({
     state: sending ? 'sending' : p.state === 'attention' ? 'attention' : 'waiting',

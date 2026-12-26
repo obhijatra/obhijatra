@@ -368,6 +368,83 @@ func TestEditOfRecord(t *testing.T) {
 	})
 }
 
+// overtaken sends a record after a correction of it that a person has let count already, as if both had come
+// with these changes. The record has the correction as its second revision then.
+func (p *place) overtaken(correction []xform.EntityChange, meanwhile func(), record ...xform.EntityChange) (sub string) {
+	p.Helper()
+	sub = id.New()
+	early := id.New()
+	p.problems(p.sendRev(Source{Submission: early, Rev: 1, Device: "a", Waits: true}, correction...))
+	p.write(func(t *store.Tx) error { _, err := p.Accept(t, early, []int64{1}); return err })
+	meanwhile()
+	p.problems(p.sendRev(Source{Submission: sub, Rev: 1, Device: "a", Waits: true}, record...))
+	p.write(func(t *store.Tx) error {
+		if err := p.Moved(t, early, 1, sub, 2); err != nil {
+			return err
+		}
+		problems, err := p.AcceptLate(t, sub, 1, 2)
+		p.problems(problems)
+		return err
+	})
+	return sub
+}
+
+// A phone shows what its record has said about a row, not what the correction has made of it. Its next visit
+// goes through at once, and does not undo the correction with values that nobody touched.
+func TestVisitAfterRecordOvertakenByItsCorrection(t *testing.T) {
+	for _, policy := range []string{"newest", "review"} {
+		t.Run(policy, func(t *testing.T) {
+			each(t, func(p *place) {
+				p.set(store.ListSettings{Conflicts: policy})
+				row := p.add("Rina", vals{"size": "1"}, "").ID
+				correction := offline("x", 1, update(row, 1, vals{"size": "2", "phone": "6", "village": "Hat"}))
+				p.overtaken([]xform.EntityChange{correction}, func() {}, offline("x", 1, update(row, 1, vals{"size": "2", "phone": "5", "village": "Hat"})))
+				p.is(row, 2, false, vals{"size": "2", "phone": "6", "village": "Hat"})
+				p.problems(p.send("a", offline("x", 1, update(row, 2, vals{"size": "3", "phone": "5", "village": "Hat"}))))
+				p.waits()
+				// The size is what the phone has shown, so nobody's change gets lost with it.
+				p.is(row, 3, false, vals{"size": "3", "phone": "6", "village": "Hat"})
+				// Here is something to look at: the visit changes what the correction has changed too.
+				p.problems(p.send("a", offline("x", 1, update(row, 3, vals{"size": "3", "phone": "7", "village": "Hat"}))))
+				want := map[string]string{"newest": "7", "review": "6"}[policy]
+				p.is(row, 4, true, vals{"size": "3", "phone": want, "village": "Hat"})
+			})
+		})
+	}
+}
+
+// The same with a row that the record makes.
+func TestVisitToRowOfRecordOvertakenByItsCorrection(t *testing.T) {
+	each(t, func(p *place) {
+		row := id.Random()
+		p.overtaken([]xform.EntityChange{create(row, "Selina", vals{"size": "2"})}, func() {}, create(row, "Salma", vals{"size": "2"}))
+		visit := offline("x", 0, update(row, 1, vals{"size": "3", "phone": "5"}))
+		visit.Label = "Salma"
+		p.problems(p.send("a", visit))
+		p.waits()
+		p.is(row, 2, false, vals{"size": "3", "phone": "5"})
+		if e := p.get(row); e.Label != "Selina" {
+			t.Errorf("the correction was undone: %q", e.Label)
+		}
+	})
+}
+
+// The record changes the row twice and its correction only once. What was made on top of the second change
+// waited for it, and goes on when it turns out that nothing is to be done for it.
+func TestRecordOvertakenByItsCorrectionLetsOthersGoOn(t *testing.T) {
+	each(t, func(p *place) {
+		row, next := p.add("Rina", vals{"size": "1"}, "").ID, id.New()
+		sub := p.overtaken([]xform.EntityChange{offline("x", 1, update(row, 1, vals{"size": "2"}))}, func() {
+			p.sendAll(next, "a", offline("x", 1, update(row, 3, vals{"phone": "7"})))
+			p.waits("earlier")
+		}, offline("x", 1, update(row, 1, vals{"size": "2"})), offline("x", 1, update(row, 2, vals{"size": "2", "phone": "5"})))
+		p.waits()
+		p.is(row, 3, false, vals{"size": "2", "phone": "7"})
+		p.settled(sub, true)
+		p.settled(next, true)
+	})
+}
+
 // Two revisions of one record are in conflict, and both change the same row of a list.
 func TestSettledRecord(t *testing.T) {
 	each(t, func(p *place) {
@@ -402,6 +479,19 @@ func TestSettledRecord(t *testing.T) {
 		p.settled(sub, true)
 		p.settled(next, true)
 		p.waits()
+
+		// People go back to the second after all. The list has moved on, and so does the phone.
+		p.write(func(t *store.Tx) (err error) {
+			if err = p.Settle(t, sub, 2, nil); err != nil {
+				return err
+			}
+			problems, err = p.Accept(t, sub, []int64{2})
+			return err
+		})
+		p.problems(problems, "row_kept:households")
+		p.send("a", offline("x", 1, update(row, 3, vals{"size": "6"})))
+		p.waits()
+		p.is(row, 4, false, vals{"size": "6", "phone": "1", "village": "Hat"})
 	})
 }
 
@@ -421,7 +511,7 @@ func TestApprovalOfCorrectedRecord(t *testing.T) {
 		p.waits("create", "approval")
 		review := func() {
 			p.write(func(t *store.Tx) error {
-				problems, err := p.Reviewed(t, sub, "approved")
+				problems, err := p.Reviewed(t, sub, "approved", p.manager)
 				p.problems(problems)
 				return err
 			})
@@ -450,6 +540,59 @@ func TestApprovalOfCorrectedRecord(t *testing.T) {
 		p.waits("approval")
 		review()
 		p.is(third, 1, false, vals{})
+	})
+}
+
+// Somebody who may not change the list corrects a record whose new rows wait for its approval. They wait on, and
+// whoever approves the record decides about what was corrected, if they may.
+func TestApprovalOfRecordCorrectedWithoutRightsToTheList(t *testing.T) {
+	each(t, func(p *place) {
+		limited := p.person("Rahim", "data-manager", authz.Rows{Kind: "match", Field: "district", Property: "area"}, vals{"area": "Hat"})
+		kamal := p.person("Kamal", "collector", authz.Rows{Kind: "own"}, nil)
+		p.form("visit", "project", "[]", p.list.ID)
+		p.set(store.ListSettings{Approval: true, Access: "owner"})
+		// corrected is a record with two new rows. The correction changes one of them, and names a third.
+		corrected := func() (sub, one, two, more string) {
+			sub, one, two, more = id.New(), id.Random(), id.Random(), id.Random()
+			p.problems(p.sendRev(Source{Submission: sub, Rev: 1, Account: kamal.Account, Device: "phone"}, create(one, "Karin", nil), create(two, "Tuli", vals{"size": "1"})))
+			p.problems(p.from(kamal, "phone", offline("x", 0, update(one, 1, vals{"phone": "5"}))))
+			p.problems(p.sendRev(Source{Submission: sub, Rev: 2, Account: limited.Account}, create(one, "Karim", nil), create(two, "Tuli", vals{"size": "1"}), create(more, "Babu", nil)))
+			p.waits("create", "approval", "approval", "approval")
+			return sub, one, two, more
+		}
+		approve := func(sub string, who authz.Principal, want ...string) {
+			t.Helper()
+			p.write(func(t *store.Tx) error {
+				problems, err := p.Reviewed(t, sub, "approved", who)
+				p.problems(problems, want...)
+				return err
+			})
+		}
+		sub, one, _, more := corrected()
+		approve(sub, p.manager)
+		p.waits()
+		p.is(one, 2, false, vals{"phone": "5"})
+		if e := p.get(one); e.Label != "Karim" {
+			t.Errorf("%+v", e)
+		}
+		// The rows that the phone has registered are its own, also those that the office has corrected.
+		if got := p.deviceSees(kamal, p.list.ID); !slices.Equal(got, []string{"Karim", "Tuli"}) {
+			t.Errorf("the phone gets %q", got)
+		}
+		if e := p.get(more); e.Owner != limited.Account {
+			t.Errorf("%+v", e)
+		}
+
+		// What the correction has left as it was is not its doing.
+		sub, one, two, _ := corrected()
+		approve(sub, limited, "row_outside:households")
+		p.waits("create", "outside", "outside")
+		p.is(two, 1, false, vals{"size": "1"})
+		h := p.held()
+		p.apply(h[1], "")
+		p.apply(h[2], "")
+		p.is(one, 2, false, vals{"phone": "5"})
+		p.waits()
 	})
 }
 

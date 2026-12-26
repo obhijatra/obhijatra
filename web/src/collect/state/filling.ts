@@ -24,7 +24,7 @@ interface Plan {
     version: string;
     source: FormSource;
     options: SessionOptions;
-    /** The draft, once there is one. */
+    /** The draft, once it is known to be stored. */
     record: string;
     corrects?: string | undefined;
     /** The record that is corrected, with what the office wrote. */
@@ -41,6 +41,10 @@ const lastOf = (form: string) => `last|${form}`;
 export class Filling {
     /** What this has to let go of: the version of the form, and the draft. */
     private readonly held: (() => void)[] = [];
+    /** The ID of a draft that this makes: the same at every try, so that it makes only one. */
+    private readonly newDraft = crypto.randomUUID();
+    /** Whether a try to make it has begun. It may exist from then on, also when the try failed. */
+    private begun = false;
     private session: FormSession | null = null;
     private changed = false;
     /** The language in which this form opens next time, as far as this tab has stored it. */
@@ -107,9 +111,8 @@ export class Filling {
             const files = await filesOf(vault, id);
             const { form, version } = summary;
             const source = await sourceOf(vault, version);
-            const now = await library.form(form);
-            const sealed = now?.sealing.mode === 'e2ee';
-            const byHand = now?.item.settings.auto_send === false;
+            const sealed = (await library.sealingNow(summary))?.mode === 'e2ee';
+            const byHand = (await library.formNow(summary))?.settings.auto_send === false;
             if ('corrects' in task) {
                 if (!summary.mayCorrect) throw new DeviceError('edit_not_allowed');
                 const language = await library.setting<string>(languageOf(form));
@@ -187,7 +190,11 @@ export class Filling {
         if (!plan.record) {
             const instance = metaOf(xml, 'instanceID');
             const { form, version, corrects } = plan;
+            // Another tab must not open it before this one knows that it is there.
+            if (!this.begun) this.held.push(await records.hold(this.newDraft));
+            this.begun = true;
             plan.record = await records.create({
+                id: this.newDraft,
                 form,
                 version,
                 instance,
@@ -196,7 +203,6 @@ export class Filling {
                 place,
                 ...(corrects && { corrects }),
             });
-            this.held.push(await records.hold(plan.record));
         }
         const gone = await storeFiles(this.engine.vault, plan.record, files);
         await records.save(plan.record, { xml, title, place }, gone);
@@ -226,7 +232,7 @@ export class Filling {
     }
 
     async discard(): Promise<void> {
-        const { record } = this.plan;
+        const record = this.plan.record || (this.begun ? this.newDraft : '');
         if (record) await this.engine.vault.records.discard(record);
         this.letGo();
     }

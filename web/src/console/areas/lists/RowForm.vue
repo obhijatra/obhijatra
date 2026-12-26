@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import type { Attempt } from '@/lib/api/attempt';
 import type { ListOut, ListRow } from '@/lib/api/types.gen';
 import { common } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
@@ -9,6 +10,7 @@ import Button from '@/ui/Button.vue';
 import TextArea from '@/ui/TextArea.vue';
 import TextField from '@/ui/TextField.vue';
 import { snapshot, useSubmit, useUnsaved } from '../../form';
+import SaveChanges from '../../parts/SaveChanges.vue';
 import { draftOf, type RowDraft } from './draft';
 import { l } from './words';
 
@@ -20,7 +22,7 @@ const props = defineProps<{
     row?: ListRow | undefined;
     button: string;
     cancel?: string | undefined;
-    save: (draft: RowDraft) => Promise<unknown>;
+    save: (draft: RowDraft, attempt: Attempt) => Promise<unknown>;
 }>();
 
 const LONG = 60;
@@ -39,7 +41,7 @@ watch(
 
 const form = useSubmit(
     ['label', 'owner', ...columns.map((c) => `data.${c}`)],
-    () => props.save(draft.value),
+    (attempt) => props.save(draft.value, attempt),
     () => ({ label: draft.value.label.trim() ? undefined : l('name_empty') }),
 );
 useUnsaved(() => dirty.value && !form.busy);
@@ -61,14 +63,7 @@ useUnsaved(() => dirty.value && !form.busy);
         <slot :errors="form.errors" />
         <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
         <div class="c-form-actions">
-            <Button
-                :kind="row ? 'outlined' : 'filled'"
-                type="submit"
-                :busy="form.busy"
-                :disabled="row && !dirty"
-            >
-                {{ button }}
-            </Button>
+            <SaveChanges :label="button" :fresh="!row" :dirty="dirty" :busy="form.busy" />
             <Button v-if="cancel" kind="text" :to="cancel">{{ common('cancel') }}</Button>
         </div>
     </form>

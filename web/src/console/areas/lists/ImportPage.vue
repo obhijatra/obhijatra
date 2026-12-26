@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { Attempt } from '@/lib/api/attempt';
 import { address, ApiError, call, send } from '@/lib/api/client';
 import type { ListImportOut } from '@/lib/api/types.gen';
 import { common, errorText, fieldErrors } from '@/lib/i18n';
@@ -14,7 +15,7 @@ import PageHeader from '@/ui/PageHeader.vue';
 import ProgressBar from '@/ui/ProgressBar.vue';
 import Select from '@/ui/Select.vue';
 import { showSnack } from '@/ui/snackbar';
-import { useUnsaved } from '../../form';
+import { useAttempt, useUnsaved } from '../../form';
 import PageSection from '../../parts/PageSection.vue';
 import { useProject } from '../../project';
 import { columnsOf, type FileColumn, guessUses, ID, isMap, MAX_FILE, takeOver, type Uses } from './file';
@@ -40,6 +41,9 @@ const failure = ref<string>();
 const outdated = ref(false);
 /** An import was sent and no answer came, so the rows may be in the list or not. */
 const doubt = ref(false);
+/** Whether the file was sent only to look at it; trying again asks for the same. */
+const looked = ref(true);
+const attempt = new Attempt();
 const result = useTemplateRef<HTMLElement>('result');
 let running: AbortController | undefined;
 
@@ -57,6 +61,7 @@ async function take(chosen: File, given?: Uses) {
     errors.value = {};
     failure.value = undefined;
     skip.value = false;
+    attempt.over(); // another file is another import
     if (doubt.value) await list.run();
     columns.value = isMap(chosen) ? [] : await columnsOf(chosen);
     if (!isMap(chosen) && !columns.value.length) {
@@ -89,6 +94,7 @@ async function run(dry: boolean): Promise<void> {
     failure.value = undefined;
     errors.value = {};
     outdated.value = false;
+    looked.value = dry;
     try {
         const map = Object.fromEntries(
             columns.value.map((c) => [`map.${c.index}`, uses.value[c.index] ?? '']),
@@ -101,7 +107,8 @@ async function run(dry: boolean): Promise<void> {
             ...map,
         });
         const url = address('POST /api/v1/lists/{list}/import', { path: { list: id } });
-        const res = await send('POST', `${url}?${query}`, { body: file.value!, signal: mine.signal });
+        const init = { body: file.value!, signal: mine.signal };
+        const res = await send('POST', `${url}?${query}`, init, dry ? {} : { attempt });
         const out = (await res.json()) as ListImportOut;
         if (running !== mine) return;
         if (!dry) doubt.value = false;
@@ -124,7 +131,7 @@ async function run(dry: boolean): Promise<void> {
         if (running !== mine) return;
         busy.value = '';
         look.value = undefined;
-        if (!dry) doubt.value = e instanceof ApiError && (e.status === 0 || e.status >= 500);
+        if (!dry) doubt.value ||= e instanceof ApiError && (e.status === 0 || e.status >= 500);
         if (e instanceof ApiError && ['import_stopped', 'arrived_before'].includes(e.code)) {
             // At least a part of the file is in the list now, so it must not be sent once more.
             file.value = undefined;
@@ -158,12 +165,14 @@ function find(by: string | undefined) {
     void run(true);
 }
 
+const adding = useAttempt(() => list.data);
 async function addColumn(column: FileColumn, name: string) {
     try {
         list.set(
             await call('POST /api/v1/lists/{list}/properties', {
                 path: { list: id },
                 body: { names: [name] },
+                attempt: adding,
             }),
         );
         showSnack(l('import_added_column', { name }));
@@ -260,7 +269,7 @@ useUnsaved(() => !!file.value && busy.value === 'import');
                 <Banner v-if="failure" tone="error">
                     {{ failure }}
                     <template v-if="!look" #actions>
-                        <Button @click="run(!doubt)">{{ common('try_again') }}</Button>
+                        <Button @click="run(looked)">{{ common('try_again') }}</Button>
                     </template>
                 </Banner>
                 <template v-if="look">

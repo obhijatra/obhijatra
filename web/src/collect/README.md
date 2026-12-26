@@ -30,7 +30,7 @@ It is the screens and little more: keys, encrypted stores and sending are in [`.
 
 ## The mark
 
-A path between two points, which is what the name of the project means. `parts/Mark.vue` shows it in the pages; `node scripts/build-app-icons.mjs` draws the icons in `public/collect/icons/` and writes the manifest for installing.
+A path between two points, which is what the name of the project means. `../ui/Mark.vue` shows it in the pages of the app and of the website; `node scripts/build-app-icons.mjs` draws the icons in `public/collect/icons/` and writes the manifest for installing.
 
 ## Tests
 

@@ -17,7 +17,7 @@ import { asList } from '../../list';
 import TabHeader from '../../parts/TabHeader.vue';
 import { useProject } from '../../project';
 import { t } from '../../words';
-import { statusLook } from './form';
+import { statusLook, versionText } from './form';
 import { f } from './words';
 
 const { project, can, at } = useProject();
@@ -43,7 +43,12 @@ const columns = computed(() => [
         wrap: true,
     },
     { key: 'status', label: f('state'), value: (x: FormOut) => statusLook(x.status).text, sortable: true },
-    { key: 'version', label: f('version'), value: (x: FormOut) => x.version || null, minor: true },
+    {
+        key: 'version',
+        label: f('version'),
+        value: (x: FormOut) => (x.version ? versionText(x.version) : null),
+        minor: true,
+    },
     {
         key: 'records',
         label: t('records'),
@@ -90,7 +95,7 @@ const columns = computed(() => [
                 {{ statusLook(row.status).text }}
             </StatusChip>
             <span v-if="row.draft && row.version" class="ui-caption ui-muted form-waiting">
-                {{ f('draft_waits', { version: row.draft.version || '–' }) }}
+                {{ f('draft_waits', { version: versionText(row.draft.version) }) }}
             </span>
         </template>
         <template #cell-last="{ row }">

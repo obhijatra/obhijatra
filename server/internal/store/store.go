@@ -101,6 +101,9 @@ type Tx struct {
 	only  bool // for reading
 }
 
+// Reading says that nothing can be saved in this transaction: it is one of Read.
+func (t *Tx) Reading() bool { return t.only }
+
 // After makes Write call fn once the transaction has been saved, and before it returns. It is for work that
 // follows from a change and may fail without undoing it. The context fn gets does not end when the person
 // who asked for the change leaves. If the program ends before fn does, nobody calls it again.

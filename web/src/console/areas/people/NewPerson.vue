@@ -32,7 +32,7 @@ useUnsaved(() => !done && draft.value.name.trim() !== '');
 
 const form = useSubmit(
     ['name', 'email', 'details', 'role', 'expires_at'],
-    async () => {
+    async (attempt) => {
         const role = choices.value.find((r) => r.id === gift.value.role);
         const made = await call('POST /api/v1/people', {
             body: {
@@ -40,6 +40,7 @@ const form = useSubmit(
                 properties: fromLines(lines.value),
                 roles: role ? [giftOut(gift.value, role)] : [],
             },
+            attempt,
         });
         done = true;
         await router.replace(`/people/${made.id}?added`);

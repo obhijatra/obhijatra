@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
+import type { Attempt } from '@/lib/api/attempt';
 import type { Person, RoleIn, RoleOut } from '@/lib/api/types.gen';
 import { common } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
@@ -20,7 +21,7 @@ const props = defineProps<{
     questions?: readonly Question[] | undefined;
     mayAddDetail?: boolean | undefined;
     /** Sends the role, after adding to the person's details what its limit compares with. */
-    give: (role: RoleIn, detail: Record<string, string> | null) => Promise<unknown>;
+    give: (role: RoleIn, detail: Record<string, string> | null, attempt: Attempt) => Promise<unknown>;
 }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -32,11 +33,11 @@ const gift = ref(newGift());
 const role = computed(() => props.roles.find((r) => r.id === gift.value.role));
 const form = useSubmit(
     ['role', 'field', 'value', 'expires_at'],
-    async () => {
+    async (attempt) => {
         const out = giftOut(gift.value, role.value);
         const name = detailFor(gift.value.field);
         const missing = out.rows.kind === 'match' && props.person.properties[name] === undefined;
-        await props.give(out, missing ? { [name]: gift.value.value.trim() } : null);
+        await props.give(out, missing ? { [name]: gift.value.value.trim() } : null, attempt);
         open.value = false;
     },
     () => checkGift(gift.value, role.value),

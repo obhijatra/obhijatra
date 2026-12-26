@@ -18,7 +18,9 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
 )
 
-func (l *lists) Reviewed(*store.Tx, string, string) ([]string, error) { return nil, nil }
+func (l *lists) Reviewed(*store.Tx, string, string, authz.Principal) ([]string, error) {
+	return nil, nil
+}
 
 // What records do to shared lists while people decide about the records, with real forms and lists.
 
@@ -124,6 +126,42 @@ func (h *household) refuse(submission string) {
 func (h *household) settle(submission string, rev, newest int64) {
 	h.t.Helper()
 	h.must(h.svc.Settle(ctx, h.scope(h.manager, authz.SubmissionReview), submission, rev, newest, data.Origin{}))
+}
+
+// approval has the list of people take new rows only from approved records.
+func (h *household) approval() {
+	h.t.Helper()
+	people := ""
+	h.must(h.s.DB.Read(ctx, func(t *store.Tx) error {
+		ls, err := t.Lists([]string{h.project.project}, false)
+		for _, l := range ls {
+			if l.Name == "people" {
+				people = l.ID
+			}
+		}
+		return err
+	}))
+	h.must(h.lists.ChangeList(ctx, h.scope(h.manager, authz.ListManage), people, "People", store.ListSettings{Approval: true}, ""))
+}
+
+// limited is a data manager who sees only some rows.
+func (h *household) limited(name string, rows authz.Rows, properties map[string]string) (who authz.Principal) {
+	h.t.Helper()
+	_, who = testkit.Person(h.t, h.s, name, "", "")
+	h.must(h.s.DB.Write(ctx, func(t *store.Tx) error {
+		err := t.CreateGrant(store.Grant{ID: id.New(), Account: who.Account, Project: h.project.project, Role: "data-manager", Rows: rows, CreatedAt: 1})
+		if err != nil {
+			return err
+		}
+		a, err := t.Account(who.Account)
+		if err != nil {
+			return err
+		}
+		a.Properties = properties
+		who, err = t.Principal(a, h.s.Clock.Ms())
+		return err
+	}))
+	return who
 }
 
 func TestListsWaitForHeldRecord(t *testing.T) {
@@ -360,19 +398,7 @@ func TestRecordAsksForMoreThanItsForm(t *testing.T) {
 // Whoever sees only some rows of a list cannot reach the others by correcting a record of their own.
 func TestCorrectionNamesARowOfOtherPeople(t *testing.T) {
 	households(t, func(h *household) {
-		_, limited := testkit.Person(t, h.s, "Rahim Uddin", "", "")
-		h.must(h.s.DB.Write(ctx, func(t *store.Tx) error {
-			err := t.CreateGrant(store.Grant{ID: id.New(), Account: limited.Account, Project: h.project.project, Role: "data-manager", Rows: authz.Rows{Kind: "own"}, CreatedAt: 1})
-			if err != nil {
-				return err
-			}
-			a, err := t.Account(limited.Account)
-			if err != nil {
-				return err
-			}
-			limited, err = t.Principal(a, h.s.Clock.Ms())
-			return err
-		}))
+		limited := h.limited("Rahim Uddin", authz.Rows{Kind: "own"}, nil)
 		others := h.row
 		var list string
 		h.must(h.s.DB.Read(ctx, func(t *store.Tx) error {
@@ -441,23 +467,54 @@ func TestListsOfRecordAfterItsCorrection(t *testing.T) {
 			want(h.t, "the row was changed by", v.Submission, sub)
 			return err
 		}))
+		// The phone shows Salma, which the next visit sends back untouched.
+		next := h.arrives(h.version, h.change("uuid:next", "", 2, "Salma", id.Random()))
+		h.is("Selina", 3, "people 4")
+		h.dealtWith(next, true)
+	})
+}
+
+// The next visit comes when the correction counts already and its record is still on the phone. The phone shows
+// what the record says, which nobody here knows. So the visit may undo the correction without meaning to, and
+// a person has to look.
+func TestVisitBetweenCorrectionAndItsRecord(t *testing.T) {
+	households(t, func(h *household) {
+		row := func(what string, wanted string, clashes ...store.Clash) {
+			t.Helper()
+			h.must(h.s.DB.Read(ctx, func(tx *store.Tx) error {
+				e, err := h.rowOf(tx, "households", h.row)
+				if err != nil {
+					return err
+				}
+				v, err := tx.EntityVersion(e.Key, e.Version)
+				want(t, what, fmt.Sprint(e.Label, " ", e.Version, " ", e.Conflict, " ", v.Clashes), wanted+" "+fmt.Sprint(clashes))
+				return err
+			}))
+		}
+		h.accept(h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "quarantined original_missing"))
+		h.arrives(h.version, h.change("uuid:next", "", 2, "Salma"))
+		both := []store.Clash{{Property: "head_name", Stored: "Selina", Arrived: "Salma"}, {Property: "label", Stored: "Selina", Arrived: "Salma"}}
+		row("changed row", "Salma 3 true", both...)
+		h.arrives(h.version, h.change("uuid:1", "", 1, "Salma"))
+		row("changed row, once all is here", "Salma 3 true", both...)
+
+		h.row = id.Random()
+		h.accept(h.sends(h.xml("uuid:12", "uuid:11", `create="1" update=""`, "Selina"), "", "quarantined original_missing"))
+		visit := func(instance string, base int, head string) {
+			h.arrives(h.version, h.xml(instance, "", fmt.Sprintf(`create="" update="1" baseVersion="%d" trunkVersion="" branchId="m"`, base), head))
+		}
+		visit("uuid:13", 1, "Salma")
+		row("new row", "Salma 2 true", both...)
+		// Now the phone's own word is known.
+		visit("uuid:14", 2, "Mina")
+		row("new row, changed again", "Mina 3 true")
 	})
 }
 
 // The same where new rows need an approved record: people approve what counts, not what it was before.
 func TestApprovalOfRecordAfterItsCorrection(t *testing.T) {
 	households(t, func(h *household) {
-		people := ""
-		h.must(h.s.DB.Read(ctx, func(tx *store.Tx) error {
-			ls, err := tx.Lists([]string{h.project.project}, false)
-			for _, l := range ls {
-				if l.Name == "people" {
-					people = l.ID
-				}
-			}
-			return err
-		}))
-		h.must(h.lists.ChangeList(ctx, h.scope(h.manager, authz.ListManage), people, "People", store.ListSettings{Approval: true}, ""))
+		h.approval()
 		early := h.sends(h.change("uuid:2", "uuid:1", 1, "Selina", id.Random()), "", "quarantined original_missing")
 		h.accept(early)
 		h.is("Selina", 2, "people 0")
@@ -465,6 +522,25 @@ func TestApprovalOfRecordAfterItsCorrection(t *testing.T) {
 		h.dealtWith(sub, false)
 		h.must(h.svc.Review(ctx, h.scope(h.manager, authz.SubmissionReview), sub, 2, "approved", "", data.Origin{}))
 		h.is("Selina", 2, "people 1")
+		h.dealtWith(sub, true)
+	})
+}
+
+// A data manager who sees the records of one area corrects one, and may not change the list of people, which has
+// no area. The new person comes into the list all the same when the record is approved.
+func TestApprovalOfRecordCorrectedByLimitedPerson(t *testing.T) {
+	households(t, func(h *household) {
+		h.approval()
+		karim := id.Random()
+		sub := h.arrives(h.version, h.change("uuid:1", "", 1, "Salma", karim))
+		limited := h.limited("Rahim Uddin", authz.Rows{Kind: "match", Field: "head", Property: "area"}, map[string]string{"area": "Salma"})
+		_, err := h.svc.Correct(ctx, h.scope(limited, authz.SubmissionEdit), sub, data.Correction{XML: []byte(strings.ReplaceAll(h.change("uuid:2", "uuid:1", 1, "Salma", karim), "Karim", "Karima")), Reason: "Checked"}, data.Origin{})
+		h.must(err)
+		h.is("Salma", 2, "people 0")
+		want(t, "history", h.events(sub), "corrected received")
+		h.dealtWith(sub, false)
+		h.must(h.svc.Review(ctx, h.scope(h.manager, authz.SubmissionReview), sub, 2, "approved", "", data.Origin{}))
+		h.is("Salma", 2, "people 1")
 		h.dealtWith(sub, true)
 	})
 }

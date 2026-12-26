@@ -77,28 +77,64 @@ type DraftWarning struct {
 	About string `json:"about,omitempty"`
 }
 
+// comparison is what the draft of a form changes. It takes long to find out if the form holds a long
+// list of choices, and holds for as long as the draft and the current version are the same.
+type comparison struct {
+	draft   store.FormVersion
+	current string
+	schema  *xform.Schema
+	changes []xform.Change
+}
+
+// compare compares the draft of a form with the current version. A name that this version does not have
+// is compared with the last version that had it: the answers given then are still there, and go by the
+// same path.
+func compare(t *store.Tx, f store.Form) (comparison, error) {
+	out := comparison{current: f.CurrentVersion, changes: []xform.Change{}}
+	var err error
+	if out.draft, err = draftOf(t, f.ID); err != nil {
+		return out, err
+	}
+	if out.schema, _, err = readSchema(t, out.draft.ID); err != nil || f.CurrentVersion == "" {
+		return out, err
+	}
+	current, err := publishedSchema(t, f.CurrentVersion)
+	if err != nil {
+		return out, err
+	}
+	out.changes = xform.Compare(current, out.schema)
+	earlier, err := t.LastWithFields(f.ID, xform.Added(current, out.schema))
+	if err != nil {
+		return out, err
+	}
+	for _, v := range earlier {
+		// Not kept in the cache, where it would push out versions that records need.
+		old, _, err := readSchema(t, v.Version)
+		if err != nil {
+			return out, err
+		}
+		out.changes = append(out.changes, xform.CompareAt(old, out.schema, v.Paths)...)
+	}
+	return out, nil
+}
+
 // Check compares the draft of a form with its published versions and finds what is missing.
 func (s Service) Check(t *store.Tx, f store.Form) (Check, error) {
-	c := Check{Changes: []xform.Change{}, Missing: []NeededFile{}, Warnings: []DraftWarning{}, Blocks: []string{}}
+	d, err := compare(t, f)
+	if err != nil {
+		return Check{}, err
+	}
+	return check(t, f, d)
+}
+
+func check(t *store.Tx, f store.Form, d comparison) (Check, error) {
+	c := Check{Draft: d.draft, Schema: d.schema, Changes: d.changes, Missing: []NeededFile{}, Warnings: []DraftWarning{}, Blocks: []string{}}
 	var err error
-	if c.Draft, err = draftOf(t, f.ID); err != nil {
-		return c, err
-	}
-	if c.Schema, _, err = readSchema(t, c.Draft.ID); err != nil {
-		return c, err
-	}
 	if c.Files, err = t.FormFiles(c.Draft.ID); err != nil {
 		return c, err
 	}
 	if c.HasWorkbook, err = t.HasWorkbook(c.Draft.ID); err != nil {
 		return c, err
-	}
-	if f.CurrentVersion != "" {
-		published, err := publishedSchemas(t, f)
-		if err != nil {
-			return c, err
-		}
-		c.Changes = xform.CompareAll(published, c.Schema)
 	}
 	lists, err := t.ProjectListNames(f.Project)
 	if err != nil {
@@ -133,23 +169,6 @@ func (s Service) Check(t *store.Tx, f store.Form) (Check, error) {
 		c.Blocks = append(c.Blocks, "files_missing")
 	}
 	return c, nil
-}
-
-// publishedSchemas returns the schemas of a form's published versions, the current one first.
-func publishedSchemas(t *store.Tx, f store.Form) ([]*xform.Schema, error) {
-	vs, err := t.SubmissionVersions(f.ID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*xform.Schema, 0, len(vs))
-	for _, v := range vs {
-		s, err := publishedSchema(t, v.ID)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, nil
 }
 
 func (c *Check) missing(lists map[string]string) {
@@ -223,6 +242,23 @@ type Publication struct {
 	AcceptDangers  bool
 }
 
+// compared compares the draft of a form in a transaction of its own. That there is no form or no draft is
+// left for the change to say: it first looks whether the same request was carried out already.
+func (s Service) compared(ctx context.Context, form string) (out comparison, err error) {
+	err = s.Site.DB.Read(ctx, func(t *store.Tx) error {
+		f, err := t.Form(form)
+		if err != nil {
+			return err
+		}
+		out, err = compare(t, f)
+		return err
+	})
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, ErrNoDraft) {
+		err = nil
+	}
+	return out, err
+}
+
 // Publish makes the draft the current version of the form. A form published for the first time opens.
 func (s Service) Publish(ctx context.Context, form string, p Publication, by By) (store.FormVersion, error) {
 	var out store.FormVersion
@@ -230,17 +266,27 @@ func (s Service) Publish(ctx context.Context, form string, p Publication, by By)
 	if utf8.RuneCountInString(p.Notes) > maxNotes {
 		return out, invalid("notes", "length")
 	}
-	err := s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	// Nobody else can save anything during a change, so the slow part comes before it.
+	compared, err := s.compared(ctx, form)
+	if err != nil {
+		return out, err
+	}
+	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		f, err := hold(t, form)
 		if err != nil {
 			return err
 		}
-		c, err := s.Check(t, f)
+		draft, err := draftOf(t, form)
 		if err != nil {
 			return err
 		}
-		if c.Draft.UpdatedAt != p.Draft {
+		same := draft.ID == compared.draft.ID && draft.UpdatedAt == compared.draft.UpdatedAt && f.CurrentVersion == compared.current
+		if !same || draft.UpdatedAt != p.Draft {
 			return ErrDraftChanged
+		}
+		c, err := check(t, f, compared)
+		if err != nil {
+			return err
 		}
 		if err := c.refuse(p); err != nil {
 			return err

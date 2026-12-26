@@ -3,9 +3,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
+import type { Attempt } from '@/lib/api/attempt';
 import { ApiError, call } from '@/lib/api/client';
 import type { Person, PersonRole, RoleIn } from '@/lib/api/types.gen';
-import { common, type Locale } from '@/lib/i18n';
+import type { Locale } from '@/lib/i18n';
 import Anchor from '@/ui/Anchor.vue';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
@@ -22,6 +23,7 @@ import { useWhole } from '../../meanwhile';
 import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
 import DeviceCode from '../../parts/DeviceCode.vue';
 import PageSection from '../../parts/PageSection.vue';
+import SaveChanges from '../../parts/SaveChanges.vue';
 import { can, person as me } from '../../session';
 import { useTitle } from '../../title';
 import { t } from '../../words';
@@ -99,8 +101,8 @@ const inProject = (project: string) =>
         .join(', ');
 
 const giving = ref(false);
-async function give(body: RoleIn) {
-    found.set(await call('POST /api/v1/people/{person}/roles', { path, body }));
+async function give(body: RoleIn, _: unknown, attempt: Attempt) {
+    found.set(await call('POST /api/v1/people/{person}/roles', { path, body, attempt }));
     showSnack(p('role_given'));
 }
 
@@ -113,7 +115,9 @@ async function takeAway(g: PersonRole) {
         danger: true,
         work: () => call('DELETE /api/v1/people/{person}/roles/{grant}', { path: { ...path, grant: g.id } }),
     });
-    if (done) found.set({ ...found.data!, roles: found.data!.roles.filter((x) => x.id !== g.id) });
+    if (!done) return;
+    found.set({ ...found.data!, roles: found.data!.roles.filter((x) => x.id !== g.id) });
+    showSnack(p('role_taken'));
 }
 
 const connecting = ref(false);
@@ -185,10 +189,7 @@ async function turn() {
                 <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
                 <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
                 <div v-if="may" class="c-form-actions">
-                    <Button :kind="whole.dirty ? 'filled' : 'outlined'" type="submit" :busy="form.busy">
-                        {{ common('save') }}
-                    </Button>
-                    <span v-if="whole.dirty" class="ui-caption ui-muted">{{ t('not_saved_yet') }}</span>
+                    <SaveChanges :dirty="whole.dirty" :busy="form.busy" />
                 </div>
             </form>
         </PageSection>

@@ -4,10 +4,9 @@
 import { ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { Settings } from '@/lib/api/types.gen';
-import { common, type Locale, LOCALES } from '@/lib/i18n';
+import { type Locale, LOCALES } from '@/lib/i18n';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
-import Button from '@/ui/Button.vue';
 import Checkbox from '@/ui/Checkbox.vue';
 import CodeText from '@/ui/CodeText.vue';
 import PageHeader from '@/ui/PageHeader.vue';
@@ -20,6 +19,7 @@ import { useSubmit, useUnsaved } from '../../form';
 import { useWhole } from '../../meanwhile';
 import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
 import PageSection from '../../parts/PageSection.vue';
+import SaveChanges from '../../parts/SaveChanges.vue';
 import { person, refresh } from '../../session';
 import { t } from '../../words';
 import { NAMES } from '../people/draft';
@@ -211,8 +211,7 @@ const site = person().site;
                 <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
                 <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
                 <div class="c-form-actions">
-                    <Button kind="filled" type="submit" :busy="form.busy">{{ common('save') }}</Button>
-                    <span v-if="whole.dirty" class="ui-caption ui-muted">{{ t('not_saved_yet') }}</span>
+                    <SaveChanges :dirty="whole.dirty" :busy="form.busy" />
                 </div>
             </div>
         </form>

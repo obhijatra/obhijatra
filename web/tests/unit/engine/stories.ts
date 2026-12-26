@@ -30,12 +30,13 @@ export const stories = readdirSync(`${folder}cases`)
         };
     });
 
+const listsIn = (files: Readonly<Record<string, string>> = {}) =>
+    Object.fromEntries(Object.entries(files).map(([name, path]) => [name, text(`lists/${path}`)]));
+
 const input = (content: CaseFile, test: Case): CaseInput => ({
     xform: text(`forms/${content.form}`),
-    files: Object.fromEntries(
-        Object.entries(content.files ?? {}).map(([name, path]) => [name, text(`lists/${path}`)]),
-    ),
-    test,
+    files: listsIn(content.files),
+    test: { ...test, steps: test.steps.map((s) => (s.lists ? { ...s, lists: listsIn(s.lists) } : s)) },
 });
 
 /** What went otherwise than the story says, or null. */

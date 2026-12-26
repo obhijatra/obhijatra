@@ -422,22 +422,25 @@ func (a *API) recordContentRoutes(records data.Service) {
 		return nil
 	})
 	raw(a, "POST "+base+"/revisions", Project(authz.SubmissionEdit, recordProject), func(r *Req) error {
-		id := r.Path("submission")
-		if err := records.CanCorrect(r.Ctx(), r.Scope, id); err != nil {
-			return err
-		}
-		c, err := readCorrection(r, records)
-		if err == nil {
-			var rev int64
-			if rev, err = records.Correct(r.Ctx(), r.Scope, id, c, recordOrigin(r)); err == nil {
-				return writeJSON(r.W, http.StatusOK, RecordCorrected{rev})
-			}
-		}
-		if err2 := records.Discard(context.WithoutCancel(r.Ctx()), c.Files); err2 != nil {
-			a.Site.Log.Error("files of a refused correction stay on the disk", "error", err2)
-		}
-		return err
+		return a.reply(r, func() (any, error) { return a.correct(r, records) })
 	})
+}
+
+func (a *API) correct(r *Req, records data.Service) (out RecordCorrected, err error) {
+	id := r.Path("submission")
+	if err := records.CanCorrect(r.Ctx(), r.Scope, id); err != nil {
+		return out, err
+	}
+	c, err := readCorrection(r, records)
+	if err == nil {
+		if out.Revision, err = records.Correct(r.Ctx(), r.Scope, id, c, recordOrigin(r)); err == nil {
+			return out, nil
+		}
+	}
+	if err2 := records.Discard(context.WithoutCancel(r.Ctx()), c.Files); err2 != nil {
+		a.Site.Log.Error("files of a refused correction stay on the disk", "error", err2)
+	}
+	return out, err
 }
 
 // revisionNumber reads the number of a revision; nothing means the present one, which is 0.

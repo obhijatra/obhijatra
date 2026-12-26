@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { common, LOCALES, locale, setLocale } from '@/lib/i18n';
+import Brand from '@/ui/Brand.vue';
 import SegmentedControl from '@/ui/SegmentedControl.vue';
 import Notices from './Notices.vue';
 import { languages, siteName, status } from '../session';
@@ -14,10 +15,7 @@ const NAMES = { en: 'English', bn: 'বাংলা' };
 <template>
     <div class="c-plain">
         <header class="c-plain-head">
-            <div>
-                <p class="ui-title-s">{{ common('product_name') }}</p>
-                <p class="ui-caption ui-muted">{{ siteName }}</p>
-            </div>
+            <Brand :product="common('product_name')" :site="siteName" />
             <SegmentedControl
                 v-if="(languages ?? LOCALES).length > 1"
                 :label="common('language')"
@@ -51,8 +49,13 @@ const NAMES = { en: 'English', bn: 'বাংলা' };
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--kds-space-8) var(--kds-space-16);
+    gap: var(--kds-space-8) var(--kds-space-12);
     padding: var(--kds-space-16) var(--ui-gutter);
+}
+
+/* A long name of the site breaks sooner than it sends the languages to a line of their own. */
+.c-plain-head > .ui-brand {
+    flex: 1 1 9.25rem;
 }
 
 .c-plain-main {

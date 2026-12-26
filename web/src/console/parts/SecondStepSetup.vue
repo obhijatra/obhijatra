@@ -33,9 +33,10 @@ const last = useTemplateRef<HTMLElement>('last');
 
 const form = useSubmit(
     ['code'],
-    async () => {
+    async (attempt) => {
         const out = await call('POST /api/v1/me/second-step/confirm', {
             body: { code: toLatinDigits(code.value) },
+            attempt,
         });
         codes.value = out.codes;
         void moveFocusTo(() => last.value);

@@ -150,28 +150,35 @@ const (
 func route[In, Out any](a *API, pattern string, access Access, fn func(*Req, In) (Out, error)) {
 	a.routes = append(a.routes, routeInfo{pattern, access, reflect.TypeFor[In](), reflect.TypeFor[Out]()})
 	a.mux.HandleFunc(pattern, a.wrap(access, func(r *Req) error {
-		out, err := a.once(r, func() ([]byte, error) {
+		return a.reply(r, func() (any, error) {
 			var in In
 			if _, none := any(in).(None); !none {
 				if err := decode(r, &in); err != nil {
 					return nil, err
 				}
 			}
-			out, err := fn(r, in)
-			if _, none := any(out).(None); none || err != nil {
-				return nil, err
-			}
-			return json.Marshal(out)
+			return fn(r, in)
 		})
-		if err != nil {
-			return err
-		}
-		if len(out) == 0 {
-			r.W.WriteHeader(http.StatusNoContent)
-			return nil
-		}
-		return writeJSON(r.W, http.StatusOK, json.RawMessage(out))
 	}))
+}
+
+// reply does the work of a request, unless that was done before, and sends its answer as JSON.
+func (a *API) reply(r *Req, work func() (any, error)) error {
+	out, err := a.once(r, func() ([]byte, error) {
+		out, err := work()
+		if _, none := out.(None); none || err != nil {
+			return nil, err
+		}
+		return json.Marshal(out)
+	})
+	if err != nil {
+		return err
+	}
+	if len(out) == 0 {
+		r.W.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	return writeJSON(r.W, http.StatusOK, json.RawMessage(out))
 }
 
 // raw declares a route that reads or writes something other than JSON, such as a file. A handler that

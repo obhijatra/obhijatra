@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import type { LoadProgress } from '@/converter/types';
+import { Attempt } from '@/lib/api/attempt';
 import { common, formatBytes } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
@@ -26,7 +27,7 @@ const props = defineProps<{
      * Saves the form; others are the files that were chosen together with it. It can give what
      * happens next, such as going to another page: by then nothing here waits to be saved.
      */
-    save: (form: Brought, others: File[]) => Promise<void | (() => unknown)>;
+    save: (form: Brought, others: File[], attempt: Attempt) => Promise<void | (() => unknown)>;
 }>();
 
 const phase = ref<LoadProgress | 'convert' | 'save' | null>(null);
@@ -36,10 +37,12 @@ const name = ref('');
 const chosen = shallowRef<File[]>([]);
 let others: File[] = [];
 let turn = 0;
+const attempt = new Attempt();
 
 async function take(files: File[]) {
     chosen.value = files;
     result.value = null;
+    attempt.over(); // another file is another form
     await go();
 }
 
@@ -61,7 +64,7 @@ async function go() {
         }
         if (result.value.xform === null) return;
         phase.value = 'save';
-        const next = await props.save(result.value, others);
+        const next = await props.save(result.value, others, attempt);
         result.value = null;
         phase.value = null;
         await next?.();

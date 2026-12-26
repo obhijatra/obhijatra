@@ -27,10 +27,11 @@ const who = ref<string | null>(null);
 const options = computed(() => [...people(props.team), { value: NOBODY, label: l('assign_nobody') }]);
 const form = useSubmit(
     ['owner'],
-    async () => {
+    async (attempt) => {
         const { changed } = await call('POST /api/v1/lists/{list}/assign', {
             path: { list: props.list },
             body: { rows: [...props.rows], owner: who.value === NOBODY ? '' : who.value! },
+            attempt,
         });
         emit('done');
         showSnack(l('assigned', { n: changed }));

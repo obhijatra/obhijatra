@@ -17,7 +17,10 @@ import (
 	"sync"
 	"testing"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/numeral"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
@@ -173,6 +176,33 @@ func TestNumericAgrees(t *testing.T) {
 				if say != want {
 					t.Errorf("%.40q: got %q, want %q", text, say, want)
 				}
+				if err := tx.Row(`SELECT `+tx.Kind().Amount("CAST(? AS TEXT)"), []any{text}, &got); err != nil {
+					return err
+				}
+				if number := want != ""; got.Valid != (number && !numeral.IsCode(text)) {
+					t.Errorf("%.40q: an amount %v", text, got.Valid)
+				}
+			}
+			return nil
+		})
+	})
+}
+
+func TestComposedAgrees(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		try(t, s, func(tx *store.Tx) error {
+			for _, text := range []string{"", "Hat", "ম\u09dfমনসিংহ", "ম\u09af\u09bcমনসিংহ", "\u09c7\u09be", "e\u0301", "\u00e9", "ＡＢ", "\U0001f468\u200d\U0001f469"} {
+				var got string
+				if err := tx.Row(`SELECT `+tx.Kind().Composed("CAST(? AS TEXT)"), []any{text}, &got); err != nil {
+					return err
+				}
+				if want := norm.NFC.String(text); got != want {
+					t.Errorf("%+q: got %+q, want %+q", text, got, want)
+				}
+			}
+			var none bool
+			if err := tx.Row(`SELECT `+tx.Kind().Composed("CAST(NULL AS TEXT)")+` IS NULL`, nil, &none); err != nil || !none {
+				t.Errorf("no text: %v %v", none, err)
 			}
 			return nil
 		})

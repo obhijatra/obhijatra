@@ -3,6 +3,7 @@
 
 import type { AnyNode, FormLanguage, RootNode } from '@getodk/xforms-engine';
 import { computed, markRaw } from 'vue';
+import type { Batch } from './batch';
 import {
     draftXml,
     EntryCopies,
@@ -58,6 +59,7 @@ export interface SessionParts {
     readonly form: PreparedForm;
     readonly root: RootNode;
     readonly offers: Offers;
+    readonly batch: Batch;
     /** What the draft had set aside. */
     readonly aside: EntriesAside;
     readonly options: SessionOptions;
@@ -123,7 +125,9 @@ export class Session implements FormSession, NodeHost, TriggerHost {
         this.entries.bringBack(root, parts.aside);
         this.triggers = new TriggerRunner(form.triggers, this);
         if (this.canWrite) {
-            this.triggers.begin(root);
+            const isOld = options.draft !== undefined || options.record !== undefined;
+            if (isOld) this.triggers.begin([root], ['opened']);
+            else this.beginRecord();
             this.settle();
         }
         this.screens = new Screens(this.nodes, options.layout ?? 'screens');
@@ -131,6 +135,18 @@ export class Session implements FormSession, NodeHost, TriggerHost {
         markRaw(this);
         this.tell({ type: 'open', at: this.now(), mode: this.mode });
         this.tellPage();
+    }
+
+    private beginRecord(): void {
+        this.hidden.keepPreloads(this.root);
+        this.triggers.begin([this.root], ['record', 'opened']);
+        this.hidden.keepFirst(this.root);
+    }
+
+    private beginEntries(entries: readonly AnyNode[]): void {
+        this.atOnce(() => entries.forEach((entry) => this.hidden.keepPreloads(entry)));
+        this.triggers.begin(entries, ['entry']);
+        for (const entry of entries) this.hidden.keepFirst(entry);
     }
 
     private returnTo(place: string | null | undefined): void {
@@ -154,6 +170,10 @@ export class Session implements FormSession, NodeHost, TriggerHost {
         return this.parts.place();
     }
 
+    atOnce(work: () => void): void {
+        this.parts.batch.run(this.root, work);
+    }
+
     changed(question: Question, value: string): void {
         const { engineNode } = question as unknown as { engineNode: AnyNode };
         this.hidden.keep(engineNode, value);
@@ -166,7 +186,7 @@ export class Session implements FormSession, NodeHost, TriggerHost {
     addInstance(repeat: RepeatNode, at: number): void {
         this.mustBeOpen();
         repeat.engineRepeat.addInstances(at - 1, 1);
-        this.triggers.begin(repeat.engineRepeat.currentState.children[at] as AnyNode);
+        this.beginEntries(repeat.engineRepeat.currentState.children.slice(at, at + 1));
         this.settle();
         this.tell({ type: 'add', at: this.now(), path: repeat.instances[at]?.path ?? repeat.path });
     }
@@ -244,7 +264,7 @@ export class Session implements FormSession, NodeHost, TriggerHost {
         this.entries.setAside(repeat, copies.slice(back.length));
         const old = have + back.length;
         if (old < wanted) repeat.addInstances(old - 1, wanted - old);
-        for (const entry of repeat.currentState.children.slice(old)) this.triggers.begin(entry);
+        this.beginEntries(repeat.currentState.children.slice(old));
     }
 
     // ---- Languages ----

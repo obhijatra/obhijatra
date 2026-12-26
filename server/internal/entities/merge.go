@@ -29,6 +29,9 @@ type sides struct {
 	// changed them after the gap.
 	gap  bool
 	sure map[string]bool
+	// guess are the properties for which seen is what an edit says whose record is not here. The device goes on
+	// showing what the record says.
+	guess map[string]bool
 	// stored is the row as it is now.
 	stored map[string]string
 	// later are the properties that the same device changed after this change, if that was carried out
@@ -38,11 +41,13 @@ type sides struct {
 
 // merge works out, property by property, which values change. A property counts as changed by the
 // device only if it differs from what the device showed: forms often send back values nobody
-// touched. When somebody else changed it too, that is a clash; keepStored says whose value counts then.
+// touched. When somebody else changed it too, that is a clash; keepStored says whose value counts then. It is
+// none if the row has what the device showed, whoever brought that: nothing gets lost.
 // What a device showed is not always known; then every property counts as touched, and whatever is in the
 // row already as somebody else's. A property that may have changed in a gap counts as touched too, so that what
 // fills the gap later does not undo it; if the change brings the value that the row had before the gap, the
-// row stays as others have left it.
+// row stays as others have left it. And where only an edit is known and not its record, any other value than
+// that of the edit is a clash: the device may have sent back what it showed.
 func merge(s sides, keepStored bool) (values map[string]string, touched []string, clashes []store.Clash) {
 	values = map[string]string{}
 	for _, p := range slices.Sorted(maps.Keys(s.asked)) {
@@ -55,7 +60,7 @@ func merge(s sides, keepStored bool) (values map[string]string, touched []string
 		if s.later[p] || want == now || gap && !s.unknown && want == s.ours[p] {
 			continue
 		}
-		if now != s.ours[p] {
+		if s.guess[p] || now != s.ours[p] && (gap || now != s.seen[p]) {
 			clashes = append(clashes, store.Clash{Property: p, Stored: now, Arrived: want})
 			if keepStored {
 				continue

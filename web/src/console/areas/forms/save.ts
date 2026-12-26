@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+import type { Attempt } from '@/lib/api/attempt';
 import { address, call, send } from '@/lib/api/client';
 import type {
     Converter,
@@ -77,10 +78,12 @@ export const createForm = async (
     project: string,
     brought: Brought,
     files: readonly Attached[],
+    attempt: Attempt,
 ): Promise<FormOut> =>
     call('POST /api/v1/projects/{project}/forms', {
         path: { project },
         body: { name: '', draft: await draftOut(project, brought, files, 0, '') },
+        attempt,
     });
 
 export const saveDraft = async (

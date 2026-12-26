@@ -40,6 +40,7 @@ describe('the wording of this layer', () => {
     it('says why a record waits, and something about a reason that only a later server knows', () => {
         expect(reasonText({ state: 'waiting', reason: '' })).toBe('');
         expect(reasonText({ state: 'waiting', reason: 'busy' })).toBe(en.busy);
+        expect(reasonText({ state: 'waiting', reason: 'too_many_open' })).toBe(en.reason_too_many_open);
         expect(reasonText({ state: 'attention', reason: 'too_large' })).toBe(en.reason_too_large);
         expect(reasonText({ state: 'attention', reason: 'wrong_moon' })).toBe(en.reason_unknown);
     });

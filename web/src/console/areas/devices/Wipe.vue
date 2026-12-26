@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { ref, useId, watch } from 'vue';
+import type { Attempt } from '@/lib/api/attempt';
 import type { DeviceOut } from '@/lib/api/types.gen';
 import { common } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
@@ -14,7 +15,10 @@ import { deviceName } from '../../devices';
 import { d } from './words';
 
 // Orders the device to delete what it keeps, after saying what is lost. Mounted while it is on screen.
-const props = defineProps<{ device: DeviceOut; save: (records: 'send' | 'drop') => Promise<unknown> }>();
+const props = defineProps<{
+    device: DeviceOut;
+    save: (records: 'send' | 'drop', attempt: Attempt) => Promise<unknown>;
+}>();
 const emit = defineEmits<{ close: []; done: [] }>();
 const open = ref(true);
 watch(open, () => emit('close'));
@@ -25,8 +29,8 @@ const typed = ref('');
 const same = () => typed.value.trim().normalize('NFC') === props.device.person_name.trim().normalize('NFC');
 const form = useSubmit(
     ['typed'],
-    async () => {
-        await props.save(records.value);
+    async (attempt) => {
+        await props.save(records.value, attempt);
         emit('done');
     },
     () => ({ typed: same() ? undefined : common('type_mismatch') }),

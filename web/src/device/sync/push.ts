@@ -26,7 +26,7 @@ const mostReads = 3;
 export interface PushContext {
     vault: Vault;
     client: Client;
-    conditions(): Conditions;
+    conditions(): Promise<Conditions>;
     pace: Pace;
     /** Told which packages are on their way now. */
     sending(packages: string[]): void;
@@ -67,8 +67,11 @@ export class Push {
     }
 
     /** Sends the files of one kind of the packages that contents() has announced. */
-    async files(kind: 'small_file' | 'large_file'): Promise<PushOutcome> {
-        await this.parts((i, part) => i > 0 && cargoOf(part.size) === kind);
+    files(kind: 'small_file' | 'large_file'): Promise<void> {
+        return this.parts((i, part) => i > 0 && cargoOf(part.size) === kind);
+    }
+
+    async outcome(): Promise<PushOutcome> {
         const unblocked = this.settled > 0 && (await this.due()).some((p) => !this.announced.has(p.id));
         return {
             settled: this.settled,
@@ -82,7 +85,7 @@ export class Push {
     private async due(): Promise<PackageRow[]> {
         const rows = await this.c.vault.db.read(['outbox'], (tx) => tx.objectStore('outbox').getAll());
         const waiting = new Set(rows.filter((p) => p.state === 'waiting').map((p) => p.instance));
-        const { manual } = this.c.conditions();
+        const { manual } = await this.c.conditions();
         const now = this.c.vault.env.now();
         return (
             rows
@@ -103,7 +106,8 @@ export class Push {
     private async announce(): Promise<void> {
         this.open.clear();
         const queue = await this.due();
-        while (queue.length > 0 && !this.c.stopped() && allowed('data', this.c.conditions()) !== 'no') {
+        const mayGo = async () => allowed('data', await this.c.conditions()) !== 'no';
+        while (queue.length > 0 && !this.c.stopped() && (await mayGo())) {
             const batch: PackageRow[] = [];
             const entries: { manifest: string; content?: string }[] = [];
             // One request should not take longer than one chunk.
@@ -218,7 +222,7 @@ export class Push {
         const part = p.parts[i] as Part;
         const cargo = i === 0 ? 'data' : cargoOf(part.size);
         for (let misses = 0; part.have < part.size;) {
-            const rule = allowed(cargo, this.c.conditions());
+            const rule = allowed(cargo, await this.c.conditions());
             if (rule === 'no' || this.c.stopped()) return false;
             const { env } = this.c.vault;
             if (rule === 'trickle') {
@@ -342,7 +346,7 @@ export class Push {
 
     /** After a fault inside the server these packages go last and alone: one of them may cause it. */
     private async blame(e: unknown, packages: PackageRow[]): Promise<void> {
-        if (!isCode(e, 'server_error') || (e.facts.status ?? 0) < 500) return;
+        if (!isBroken(e)) return;
         for (const p of packages) await this.fail(p, e);
     }
 
@@ -358,9 +362,15 @@ export class Push {
     }
 }
 
+const isBroken = (e: unknown): e is DeviceError => isCode(e, 'server_error') && (e.facts.status ?? 0) >= 500;
+
+/** True while the server cannot take in records. What else it has to say may still come through. */
+export const takesNone = (e: unknown): e is DeviceError => isCode(e, 'busy') || isBroken(e);
+
 /** True for refusals that concern this one request, not the device or the connection. */
 function concernsRequest(e: unknown): e is DeviceError {
     if (!(e instanceof DeviceError)) return false;
-    const status = e.facts.status ?? 0;
-    return isCode(e, 'refused') || (isCode(e, 'server_error') && status >= 400 && status < 500);
+    const { status = 0, reason } = e.facts;
+    if (e.code === 'busy') return reason === 'too_many_open';
+    return e.code === 'refused' || (e.code === 'server_error' && status >= 400 && status < 500);
 }

@@ -70,6 +70,16 @@ func TestProjectCounts(t *testing.T) {
 			if err := errors.Join(addRecords(tx, water, 5, 9, 7, -20), addRecords(tx, water)); err != nil {
 				return err
 			}
+			// Put aside, so in no list until somebody decides, and those of a form that is gone.
+			if err := errors.Join(addRecords(tx, water, 30), addRecords(tx, water, 40)); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE submissions SET quarantine = 'revoked' WHERE received_at = 30`); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE forms SET deleted_at = 1 WHERE id = (SELECT form_id FROM submissions WHERE received_at = 40)`); err != nil {
+				return err
+			}
 			ps, err := tx.Projects(nil, true)
 			if err != nil {
 				return err
@@ -83,7 +93,7 @@ func TestProjectCounts(t *testing.T) {
 			if p := ps[0]; p.Forms != 0 || p.Submissions != 0 || p.LastAt != 0 {
 				t.Errorf("empty project: %+v", p)
 			}
-			if p := ps[1]; p.Forms != 2 || p.Submissions != 3 || p.LastAt != 9 {
+			if p := ps[1]; p.Forms != 3 || p.Submissions != 3 || p.LastAt != 9 {
 				t.Errorf("project with records: %+v", p)
 			}
 			return nil

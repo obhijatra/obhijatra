@@ -1,7 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import type { RecordDetail, RecordDifference, RecordEvent, RecordRevision } from '@/lib/api/types.gen';
+import type {
+    RecordDetail,
+    RecordDifference,
+    RecordEvent,
+    RecordKept,
+    RecordRevision,
+} from '@/lib/api/types.gen';
 import type { Tone } from '@/ui/states';
 import {
     iconArchive,
@@ -10,14 +16,13 @@ import {
     iconCheckCircle,
     iconDelete,
     iconEdit,
-    iconFlag,
     iconInbox,
     iconListAlt,
     iconSmartphone,
     iconSync,
-    iconUndo,
 } from '@/ui/icons/icons';
 import type { IconShape } from '@/ui/icons/shape';
+import { DECISIONS } from './decisions';
 import { type State, STATES } from './filters';
 import type { Shape } from './shape';
 import { d, type DataKey } from './words';
@@ -36,13 +41,19 @@ export interface Step {
     readonly differences: readonly RecordDifference[];
     /** Some differences are not listed. */
     readonly more: boolean;
+    readonly kept: readonly RowKept[];
 }
 
-const REVIEWED: Record<State, readonly [IconShape, Tone, DataKey]> = {
-    approved: [iconCheckCircle, 'success', 'h_approved'],
-    has_issues: [iconFlag, 'warning', 'h_has_issues'],
-    rejected: [iconBlock, 'error', 'h_rejected'],
-    received: [iconUndo, 'neutral', 'h_reset'],
+/** A row of a shared list that a correction has not changed, with what it would have changed. */
+export type RowKept = Pick<RecordKept, 'list' | 'name' | 'row' | 'label'> & {
+    readonly changes: readonly RecordKept[];
+};
+
+const REVIEWED: Record<State, readonly [Tone, DataKey]> = {
+    approved: ['success', 'h_approved'],
+    has_issues: ['warning', 'h_has_issues'],
+    rejected: ['error', 'h_rejected'],
+    received: ['neutral', 'h_reset'],
 };
 
 const SOURCES: Record<string, DataKey> = {
@@ -80,6 +91,15 @@ function noteOf(event: RecordEvent, data: Record<string, unknown>): string {
     return text(data, 'note');
 }
 
+function rowsOf(kept: readonly RecordKept[]): RowKept[] {
+    const rows = new Map<string, RecordKept[]>();
+    for (const k of kept) {
+        const key = `${k.list} ${k.row}`;
+        rows.set(key, [...(rows.get(key) ?? []), k]);
+    }
+    return [...rows.values()].map((changes) => ({ ...changes[0]!, changes }));
+}
+
 /** What the app notes down by itself, such as the end time, changes with every correction. */
 const byApp = (shape: Shape, path: string) => path.startsWith('meta/') || !!shape.field(path)?.meta;
 
@@ -92,7 +112,10 @@ export function historyOf(record: Pick<RecordDetail, 'events' | 'revisions'>, sh
             [icon, title] = [iconSmartphone, SOURCES[text(data, 'source')] ?? 'h_received'];
         } else if (event.kind === 'reviewed') {
             const state = text(data, 'state') as State;
-            if (STATES.includes(state)) [icon, tone, title] = REVIEWED[state];
+            if (STATES.includes(state)) {
+                icon = DECISIONS[state].icon;
+                [tone, title] = REVIEWED[state];
+            }
         }
         const made = ['edited', 'conflict', 'corrected'].includes(event.kind)
             ? revisions.get(Number(data['rev']))
@@ -107,6 +130,7 @@ export function historyOf(record: Pick<RecordDetail, 'events' | 'revisions'>, sh
             note: noteOf(event, data),
             differences: made?.differences.filter((c) => !byApp(shape, c.path)) ?? [],
             more: made?.more ?? false,
+            kept: rowsOf(made?.kept ?? []),
         };
     });
 }

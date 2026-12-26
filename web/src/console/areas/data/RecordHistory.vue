@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import { call } from '@/lib/api/client';
 import type { RecordDetail, RecordDifference } from '@/lib/api/types.gen';
 import { common, formatDateTime } from '@/lib/i18n';
@@ -9,11 +9,12 @@ import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import Icon from '@/ui/Icon.vue';
 import TextArea from '@/ui/TextArea.vue';
-import { useSubmit } from '../../form';
+import { useAttempt, useSubmit } from '../../form';
 import { useProject } from '../../project';
 import { say } from './answers';
 import { useForm } from './form';
 import { historyOf } from './history';
+import RowsKept from './RowsKept.vue';
 import { topic } from './titles';
 import { d } from './words';
 
@@ -37,12 +38,21 @@ const answer = (path: string, value: unknown) => {
 const MOST = 2000;
 const writing = ref(false);
 const comment = ref('');
+const attempt = useAttempt(() => props.record);
+const field = useTemplateRef<{ focus(): void }>('field');
+/** In code, because browsers heed `autofocus` only once for each page they load. */
+async function write() {
+    writing.value = true;
+    await nextTick();
+    field.value?.focus();
+}
 const submit = useSubmit(
     ['note'],
     async () => {
         await call('POST /api/v1/submissions/{submission}/comments', {
             path: { submission: props.record.record.id },
             body: { note: comment.value.trim() },
+            attempt,
         });
         comment.value = '';
         writing.value = false;
@@ -66,15 +76,15 @@ const submit = useSubmit(
                 v-if="can('submission.review') && !writing"
                 kind="text"
                 class="ui-no-print"
-                @click="writing = true"
+                @click="write"
             >
                 {{ d('comment_add') }}
             </Button>
         </div>
         <form v-if="writing" class="ui-stack-s" novalidate @submit.prevent="submit.submit">
             <TextArea
+                ref="field"
                 v-model="comment"
-                autofocus
                 :label="d('comment')"
                 :hint="d('comment_hint')"
                 :limit="MOST"
@@ -115,6 +125,7 @@ const submit = useSubmit(
                         {{ d('changes_all', { n: s.differences.length }) }}
                     </Button>
                     <p v-if="s.more" class="ui-caption ui-muted">{{ d('changes_more') }}</p>
+                    <RowsKept v-if="s.kept.length" :rows="s.kept" />
                 </div>
             </li>
         </ol>

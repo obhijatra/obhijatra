@@ -54,22 +54,26 @@ func Compare(old, new *Schema) []Change {
 	return out
 }
 
-// CompareAll lists what changed from the published versions, newest first, to new. A field that the
-// newest version does not have is also compared with the last version that had it: the answers given
-// then are still there, and go by the same path.
-func CompareAll(published []*Schema, new *Schema) []Change {
-	out := Compare(published[0], new)
-	seen, after := byPath(published[0]), byPath(new)
-	for _, old := range published[1:] {
-		for i := range old.Fields {
-			f := &old.Fields[i]
-			if hidden(f) || seen[f.Path] != nil {
-				continue
-			}
-			seen[f.Path] = f
-			if n := after[f.Path]; n != nil {
-				out = append(out, compareField(f, n, old.DefaultLanguage, new.DefaultLanguage)...)
-			}
+// Added returns the paths in new that old does not have.
+func Added(old, new *Schema) []string {
+	var out []string
+	before := byPath(old)
+	for i := range new.Fields {
+		if f := &new.Fields[i]; !hidden(f) && before[f.Path] == nil {
+			out = append(out, f.Path)
+		}
+	}
+	return out
+}
+
+// CompareAt lists what changed from old to new in the fields at certain paths, in the order of old.
+func CompareAt(old, new *Schema, paths []string) []Change {
+	var out []Change
+	after := byPath(new)
+	for i := range old.Fields {
+		f := &old.Fields[i]
+		if n := after[f.Path]; n != nil && !hidden(f) && slices.Contains(paths, f.Path) {
+			out = append(out, compareField(f, n, old.DefaultLanguage, new.DefaultLanguage)...)
 		}
 	}
 	return out

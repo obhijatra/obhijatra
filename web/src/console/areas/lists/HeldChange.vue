@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue';
+import { Attempt } from '@/lib/api/attempt';
 import { ApiError, call } from '@/lib/api/client';
 import type { ListHeld } from '@/lib/api/types.gen';
 import { common, errorText, formatDateTime, formatRelative } from '@/lib/i18n';
@@ -68,9 +69,11 @@ function over(e: unknown): boolean {
     return true;
 }
 
+const attempt = new Attempt();
 async function apply(called = '') {
     try {
-        await call('POST /api/v1/lists/{list}/held/{held}/apply', { path, body: { label: called } });
+        const body = { label: called };
+        await call('POST /api/v1/lists/{list}/held/{held}/apply', { path, body, attempt });
     } catch (e) {
         if (!over(e)) throw e;
         return;

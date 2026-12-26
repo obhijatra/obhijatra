@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
+	"github.com/obhijatra/obhijatra/server/internal/data/datatest"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
+	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
@@ -177,6 +179,102 @@ safe new added >
 warn new type_wider int>decimal` {
 			d.t.Error(got)
 		}
+	})
+}
+
+// unreadable gives a version a schema that cannot be read, apart from the paths of its fields.
+func unreadable(tx *store.Tx, v store.FormVersion, fields ...xform.Field) error {
+	schema := store.JSON(map[string]any{"id": 5, "fields": fields})
+	return tx.MustChange(`UPDATE form_versions SET schema = `+tx.Kind().JSONParam()+` WHERE id = ?`, schema, v.ID)
+}
+
+// version publishes a version past the service, which therefore does not know its schema yet.
+func (d *desk) version(f store.Form, text string, fields ...xform.Field) store.FormVersion {
+	return datatest.Version(d.t, d.s, f, &xform.Schema{ID: f.XMLFormID, Version: text, Fields: fields})
+}
+
+var (
+	depth = xform.Field{Path: "depth", Kind: xform.KindValue, Type: "int", Label: xform.Text{"": "depth"}}
+	owner = xform.Field{Path: "owner", Kind: xform.KindValue, Type: "string", Label: xform.Text{"": "owner"}}
+)
+
+// TestEarlierVersionsAreReadForNamesThatComeBackOnly makes reading certain versions fail: with a long
+// list of choices and many versions it would take seconds.
+func TestEarlierVersionsAreReadForNamesThatComeBackOnly(t *testing.T) {
+	each(t, func(d *desk) {
+		f := datatest.Form(d.t, d.s, d.project, wells.id, "")
+		first, last, without := d.version(f, "1", depth, owner), d.version(f, "2", depth, owner), d.version(f, "3", depth)
+		d.version(f, "4", depth)
+		d.write(func(tx *store.Tx) error {
+			return errors.Join(unreadable(tx, first, depth, owner), unreadable(tx, without, depth))
+		})
+		changes := func(questions ...string) string {
+			if err := d.save(f.ID, with(wells, "5", questions...)); err != nil {
+				d.t.Fatal(err)
+			}
+			var said []string
+			for _, c := range d.check(f.ID).Changes {
+				said = append(said, c.Level+" "+c.Path+" "+c.Code)
+			}
+			return strings.Join(said, ", ")
+		}
+		if got := changes("depth int"); got != "" {
+			d.t.Error(got)
+		}
+		if got := changes("depth int", "new int"); got != "safe new added" {
+			d.t.Error(got)
+		}
+		if got := changes("depth int", "owner int", "new int"); got != "safe owner added, safe new added, danger owner type" {
+			d.t.Error(got)
+		}
+		if forms.Known(last.ID) {
+			d.t.Error("a version that no record needs takes room in the cache")
+		}
+	})
+}
+
+// TestPublishingComparesFirst: nobody can save anything while a form is being published, so what may take
+// long is done before.
+func TestPublishingComparesFirst(t *testing.T) {
+	each(t, func(d *desk) {
+		publish := func(meanwhile func(*store.Tx, store.Form, store.FormVersion) error) error {
+			f := datatest.Form(d.t, d.s, d.project, id.New(), "")
+			current := d.version(f, "1", depth)
+			form := with(wells, "2", "depth int")
+			form.id = f.XMLFormID
+			if err := d.save(f.ID, form); err != nil {
+				d.t.Fatal(err)
+			}
+			p := forms.Publication{Draft: d.draftAt(f.ID)}
+			done := make(chan error, 1)
+			d.write(func(tx *store.Tx) error {
+				go func() {
+					_, err := d.f.Publish(ctx, f.ID, p, d.by)
+					done <- err
+				}()
+				for until := time.Now().Add(10 * time.Second); !forms.Known(current.ID); time.Sleep(time.Millisecond) {
+					if time.Now().After(until) {
+						d.t.Error("publishing waits for its turn before it compares")
+						return nil
+					}
+				}
+				return meanwhile(tx, f, current)
+			})
+			return <-done
+		}
+		if err := publish(func(tx *store.Tx, f store.Form, current store.FormVersion) error {
+			draft, err := tx.FormDraft(f.ID)
+			if err != nil {
+				return err
+			}
+			return errors.Join(unreadable(tx, current), unreadable(tx, draft))
+		}); err != nil {
+			d.t.Error("a schema was read again:", err)
+		}
+		// What was compared does not count when the form has another version by now.
+		d.is(publish(func(tx *store.Tx, f store.Form, _ store.FormVersion) error {
+			return tx.MustChange(`UPDATE forms SET current_version_id = NULL WHERE id = ?`, f.ID)
+		}), forms.ErrDraftChanged)
 	})
 }
 

@@ -58,13 +58,13 @@ func (b *browser) hold(method string, e example) held {
 		cookie = x.String()
 	}
 	last := len(body) - 1
-	_, _ = fmt.Fprintf(c, "%s %s HTTP/1.1\r\nHost: %s\r\nCookie: %s\r\nX-Obhijatra: 1\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
-		method, e.path, u.Host, cookie, kind, len(body), body[:last])
+	_, _ = fmt.Fprintf(c, "%s %s HTTP/1.1\r\nHost: %s\r\nCookie: %s\r\nX-Obhijatra: 1\r\nX-Obhijatra-Attempt: %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
+		method, e.path, u.Host, cookie, e.attempt, kind, len(body), body[:last])
 	return held{b.t, c, string(body[last:])}
 }
 
-// finish sends the rest and returns the code of the answer, "" for one that worked.
-func (h held) finish() string {
+// answer sends the rest and returns the whole answer.
+func (h held) answer() string {
 	h.t.Helper()
 	_, _ = io.WriteString(h.c, h.rest)
 	_ = h.c.SetReadDeadline(time.Now().Add(10 * time.Second))
@@ -72,10 +72,17 @@ func (h held) finish() string {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	if strings.HasPrefix(string(answer), "HTTP/1.1 2") {
+	return string(answer)
+}
+
+// finish sends the rest and returns the code of the answer, "" for one that worked.
+func (h held) finish() string {
+	h.t.Helper()
+	answer := h.answer()
+	if strings.HasPrefix(answer, "HTTP/1.1 2") {
 		return ""
 	}
-	_, code, ok := strings.Cut(string(answer), `"code":"`)
+	_, code, ok := strings.Cut(answer, `"code":"`)
 	if !ok {
 		h.t.Fatalf("%s", answer)
 	}

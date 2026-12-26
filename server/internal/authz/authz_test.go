@@ -4,9 +4,60 @@
 package authz
 
 import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
+
+// Whoever makes a role must not take a right for a promise: one that no part of the server asks for says so.
+func TestRightsWithoutAFeatureSaySo(t *testing.T) {
+	source, err := os.ReadFile("catalogue.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var used strings.Builder
+	err = filepath.WalkDir("..", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, "catalogue.go") {
+			return err
+		}
+		code, err := os.ReadFile(path)
+		used.Write(code)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[Cap]string{}
+	for _, m := range regexp.MustCompile(`(?m)^\t(\w+)\s+Cap = "([\w.]+)"`).FindAllSubmatch(source, -1) {
+		names[Cap(m[2])] = string(m[1])
+	}
+	for language, note := range map[string]string{"en": "(not available yet)", "bn": "(এখনো চালু হয়নি)"} {
+		file, err := os.ReadFile("../../../strings/people." + language + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wording map[string]string
+		if err := json.Unmarshal(file, &wording); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range Catalogue {
+			name := names[c.ID]
+			if name == "" {
+				t.Fatalf("%s has no constant", c.ID)
+			}
+			text := wording["cap_"+strings.ReplaceAll(string(c.ID), ".", "_")]
+			works := regexp.MustCompile(`\bauthz\.` + name + `\b`).MatchString(used.String())
+			if works == strings.HasSuffix(text, note) {
+				t.Errorf("%s: %q, but the server asks for it: %v", c.ID, text, works)
+			}
+		}
+	}
+}
 
 func with(role, project string, rows Rows) Principal {
 	for _, r := range Builtin {
@@ -163,6 +214,7 @@ func TestLimitsAndEndDatesOfGifts(t *testing.T) {
 		{"same value", dhaka, gift("analyst", "p1", byDistrict, 0), lives("Dhaka"), nil, nil},
 		{"another value", dhaka, gift("analyst", "p1", byDistrict, 0), lives("Sylhet"), ErrDenied, ErrDenied},
 		{"value in other letters", dhaka, gift("analyst", "p1", byDistrict, 0), lives("dhaka"), ErrDenied, ErrDenied},
+		{"same value, typed in another way", with("project-manager", "p1", byDistrict, "ম\u09dfমনসিংহ", 0), gift("analyst", "p1", byDistrict, 0), lives("ম\u09af\u09bcমনসিংহ"), nil, nil},
 		{"no value", dhaka, gift("analyst", "p1", byDistrict, 0), nil, ErrDenied, ErrDenied},
 		{"no value on either side", with("project-manager", "p1", byDistrict, "", 0), gift("analyst", "p1", byDistrict, 0), lives(""), ErrDenied, ErrDenied},
 		{"another rule", dhaka, gift("analyst", "p1", Rows{Kind: "match", Field: "home", Property: "district"}, 0), lives("Dhaka"), ErrDenied, ErrDenied},

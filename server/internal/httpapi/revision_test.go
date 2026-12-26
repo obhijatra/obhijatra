@@ -74,7 +74,7 @@ func (w *world) wholes(b *browser) []whole {
 		}
 	}
 	listed := func(people ...string) func(string) any {
-		return func(r string) any { return FormPeopleIn{people, r} }
+		return func(r string) any { return FormPeopleIn{"listed", people, r} }
 	}
 	first, second := w.keyHolder(), w.keyHolder()
 	keys := func(recipients ...string) func(string) any {
@@ -139,6 +139,29 @@ func TestAPageThatWasOpenedEarlierOverwritesNothing(t *testing.T) {
 				}
 				other.ok("PUT", x.path, x.second(now), nil)
 			})
+		}
+	})
+}
+
+// Somebody takes a name off the list while a colleague opens the form to everybody. A page that said "Saved"
+// now would still show that only those on the list get it.
+func TestTheListOfAFormIsNotSavedPastItsAccess(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		b := w.as("Rina Das", authz.RoleOwner, "")
+		for _, x := range w.wholes(b) {
+			if x.name != "people of a form" {
+				continue
+			}
+			b.ok("PUT", x.path, x.first(b.seen(x)), nil)
+			before := b.seen(x)
+			form := whole{path: strings.TrimSuffix(x.path, "/people")}
+			b.ok("PUT", form.path, FormIn{Name: "Visit", Status: "draft", Access: "project", Revision: b.seen(form)}, nil)
+			b.fails("PUT", x.path, x.second(before), "changed_meanwhile")
+			var now FormPeopleOut
+			if b.ok("GET", x.path, nil, &now); now.Access != "project" || len(now.People) != 1 {
+				t.Errorf("%+v", now)
+			}
 		}
 	})
 }

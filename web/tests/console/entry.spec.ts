@@ -104,7 +104,7 @@ test('A link for a password opens an account, once', async ({ open, owner }) => 
     await hers.getByLabel('Choose a password').fill(PASSWORD);
     await hers.getByRole('button', { name: 'Save the password and sign in' }).click();
     // The language somebody chose for her when she was added is the one she sees.
-    await h1(hers, 'সারসংক্ষেপ');
+    await h1(hers, 'সারাংশ');
     await expect(hers.getByRole('link', { name: 'Goat and cattle count' })).toBeVisible();
 
     const later = await open(null, link);

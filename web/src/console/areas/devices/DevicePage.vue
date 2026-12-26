@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
+import { Attempt } from '@/lib/api/attempt';
 import type { DeviceCommand } from '@/lib/api/types.gen';
 import { formatBytes, formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/i18n';
 import Anchor from '@/ui/Anchor.vue';
@@ -91,11 +92,12 @@ async function done(said: string) {
     await device.run();
 }
 async function lock() {
+    const attempt = new Attempt();
     const yes = await confirm({
         title: d('lock_title', { device: name.value }),
         text: d('lock_text', { name: x.value.person_name }),
         confirm: d('lock'),
-        work: () => place.order(id, { type: 'lock' }),
+        work: () => place.order(id, { type: 'lock' }, attempt),
     });
     if (yes) await done(d('ordered'));
 }
@@ -189,14 +191,14 @@ async function lock() {
         </template>
         <Resend
             v-if="asked === 'resend'"
-            :save="(since) => place.order(id, { type: 'resend', since })"
+            :save="(since, attempt) => place.order(id, { type: 'resend', since }, attempt)"
             @close="asked = undefined"
             @done="done(d('ordered'))"
         />
         <Wipe
             v-if="asked === 'wipe'"
             :device="x"
-            :save="(records) => place.order(id, { type: 'wipe', records })"
+            :save="(records, attempt) => place.order(id, { type: 'wipe', records }, attempt)"
             @close="asked = undefined"
             @done="done(d('ordered'))"
         />

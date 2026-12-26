@@ -26,7 +26,7 @@ import ChangeList from './ChangeList.vue';
 import { draftOf, partOf } from './parts';
 import { match, merged, namedIn, placesOf } from './files';
 import FilesPanel from './FilesPanel.vue';
-import { useForm } from './form';
+import { useForm, versionText } from './form';
 import { groupName, grouped } from './notes';
 import NoteList from './NoteList.vue';
 import PublishPanel from './PublishPanel.vue';
@@ -120,8 +120,8 @@ async function done(now: FormOut) {
 
 async function discard() {
     const yes = await confirm({
-        title: f('discard_title', { version: draft.value!.version.version }),
-        text: f('discard_text', { version: form.value.version }),
+        title: f('discard_title', { version: versionText(draft.value!.version.version) }),
+        text: f('discard_text', { version: versionText(form.value.version) }),
         confirm: f('discard'),
         danger: true,
         work: () => call('DELETE /api/v1/forms/{form}/draft', { path }),
@@ -143,7 +143,7 @@ onMounted(async () => {
     const yes =
         !old ||
         (await confirm({
-            title: f('replace_title', { version: old.version }),
+            title: f('replace_title', { version: versionText(old.version) }),
             text: f('replace_text', { when: formatRelative(old.saved_at) }),
             confirm: f('replace'),
         }));
@@ -158,7 +158,7 @@ onMounted(async () => {
         :note="
             draft &&
             f('draft_note', {
-                version: draft.version.version || '–',
+                version: versionText(draft.version.version),
                 when: formatRelative(draft.version.saved_at),
             })
         "
@@ -217,7 +217,7 @@ onMounted(async () => {
                     :href="partOf(form.id, before.data.version.id, 'source')"
                     download
                 >
-                    {{ f('spreadsheet_now', { version: form.version }) }}
+                    {{ f('spreadsheet_now', { version: versionText(form.version) }) }}
                 </Button>
             </div>
             <BringBox
@@ -252,7 +252,7 @@ onMounted(async () => {
             <PageSection
                 v-if="steps.includes('changes')"
                 :heading="step('changes')"
-                :text="f('step_changes_text', { version: form.version })"
+                :text="f('step_changes_text', { version: versionText(form.version) })"
             >
                 <ChangeList v-if="changes.length" :changes="changes" />
                 <p v-else>{{ f('no_changes') }}</p>
@@ -271,7 +271,7 @@ onMounted(async () => {
             <PageSection
                 v-if="form.version"
                 :heading="f('discard')"
-                :text="f('discard_text', { version: form.version })"
+                :text="f('discard_text', { version: versionText(form.version) })"
             >
                 <div>
                     <Button kind="danger-text" class="c-flush" @click="discard">{{ f('discard') }}</Button>

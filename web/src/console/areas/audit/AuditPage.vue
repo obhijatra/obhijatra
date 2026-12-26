@@ -54,6 +54,7 @@ const people = useAsync((signal) =>
     can('people.read') ? call('GET /api/v1/people', { signal, background: true }) : Promise.resolve([]),
 );
 const projects = useAsync((signal) => call('GET /api/v1/projects', { signal, background: true }));
+const roles = useAsync((signal) => call('GET /api/v1/roles', { signal, background: true }));
 const projectName = (id: string) => projects.data?.find((x) => x.id === id)?.name ?? '';
 
 /** The project in which something happened, unless it is the thing itself that is named already. */
@@ -168,6 +169,7 @@ const shown = ref<AuditEntry>();
         v-if="shown"
         :entry="shown"
         :project="projectName(shown.project)"
+        :roles="roles.data?.roles ?? []"
         @close="shown = undefined"
     />
 </template>

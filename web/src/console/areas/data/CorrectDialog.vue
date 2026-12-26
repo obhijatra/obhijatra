@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import type { Finished, SessionFile } from '@/engine/types';
+import type { Attempt } from '@/lib/api/attempt';
 import { address, ApiError, send } from '@/lib/api/client';
 import { common } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
@@ -18,6 +19,7 @@ const props = defineProps<{
     record: Finished;
     /** Files the record had before; those it still uses are not sent again. */
     kept: readonly SessionFile[];
+    attempt: Attempt;
 }>();
 const emit = defineEmits<{ saved: []; close: [] }>();
 const open = ref(true);
@@ -43,7 +45,8 @@ const submit = useSubmit(
                 body.append('file', new File([await f.blob()], f.name, { type: f.type }));
         const route = 'POST /api/v1/submissions/{submission}/revisions';
         try {
-            await send('POST', address(route, { path: { submission: props.id } }), { body });
+            const to = address(route, { path: { submission: props.id } });
+            await send('POST', to, { body }, { attempt: props.attempt });
         } catch (e) {
             late.value = e instanceof ApiError && e.code === 'record_changed';
             throw e;

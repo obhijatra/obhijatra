@@ -386,9 +386,13 @@ func (t *Tx) PackageBlobs(k PackageKey) ([]PackageBlob, error) {
 	return out, err
 }
 
-// BytesHeld is how much has arrived of the packages of a device that are not finished.
-func (t *Tx) BytesHeld(device string) (n int64, err error) {
-	return n, t.Row(`SELECT CAST(COALESCE(SUM(have), 0) AS BIGINT) FROM package_blobs WHERE device_id = ? AND have > 0`, []any{device}, &n)
+// BytesHeld is how much has arrived of a package that is not finished, of the one of the same device of which
+// most has arrived, and of all that the device has not finished.
+func (t *Tx) BytesHeld(k PackageKey) (own, most, all int64, err error) {
+	err = t.Row(`SELECT CAST(COALESCE(MAX(CASE WHEN package_id = ? THEN here END), 0) AS BIGINT), CAST(COALESCE(MAX(here), 0) AS BIGINT), CAST(COALESCE(SUM(here), 0) AS BIGINT)
+		FROM (SELECT package_id, SUM(have) AS here FROM package_blobs WHERE device_id = ? AND have > 0 GROUP BY package_id) p`,
+		[]any{k.ID, k.Device}, &own, &most, &all)
+	return own, most, all, err
 }
 
 // SetHave notes how much of a file has safely arrived.

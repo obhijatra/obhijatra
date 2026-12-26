@@ -317,9 +317,12 @@ class NpmPackages(Folder):
 class Notices(unittest.TestCase):
     """THIRD-PARTY-NOTICES.txt holds nothing that nobody has reviewed."""
 
-    def read(self, texts, own=(), libraries=()):
-        notices = "What this is.\n" + "".join(f"\n{RULE}\n{name}\n{RULE}\n{text}\n" for name, text in texts)
-        return gate.Reviewed({"own_files": list(own), "libraries": list(libraries)}, notices)
+    START = "What this is.\n"
+
+    def read(self, texts, own=(), libraries=(), change=lambda notices: notices):
+        notices = self.START + "".join(f"\n{RULE}\n{name}\n{RULE}\n{text}\n" for name, text in texts)
+        return gate.Reviewed({"own_files": list(own), "libraries": list(libraries),
+                              "introduction_sha256": sha256(self.START.strip())}, change(notices))
 
     def test_every_section_needs_a_review(self):
         fonts = {"name": "fonts", "licence": "OFL-1.1", "text": "Fonts", "sha256": sha256("Terms of A.")}
@@ -331,6 +334,19 @@ class Notices(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.read(texts, own, libraries)
 
+    def test_trap_a_section_that_the_gate_could_miss(self):
+        """Each of these once passed without a word."""
+        entry = {"name": "b", "version": "1", "licence": "MIT", "text": "B", "sha256": sha256("Terms of B.")}
+        hidden = "GNU GENERAL PUBLIC " + "LICENSE"
+        for more in (f"\n{RULE}\nTwo lines\nof heading\n{RULE}\n{hidden}\n", f"\n{RULE}\nNo second rule\n{hidden}\n",
+                     f"\n{RULE}\n\nEmpty line\n{RULE}\n{hidden}\n", f"\n{RULE}\nSpace\n{RULE} \n{hidden}\n",
+                     f"\n{RULE} \nSpace\n{RULE}\n{hidden}\n", f"\n{RULE}=\nLonger\n{RULE}=\n{hidden}\n"):
+            with self.assertRaises(SystemExit, msg=more):
+                self.read([("B", "Terms of B.")], libraries=[entry], change=lambda notices: notices + more)
+        with self.assertRaises(SystemExit):
+            self.read([("B", "Terms of B.")], libraries=[entry], change=lambda notices: hidden + "\n" + notices)
+        self.read([("B", "Terms of B.")], libraries=[entry])
+
 
 class Converter(Folder):
     def wheel(self, files=(), name="forms", licence="MIT"):
@@ -339,7 +355,8 @@ class Converter(Folder):
         with zipfile.ZipFile(path, "w") as archive:
             archive.writestr(f"{name}/__init__.py", "")
             archive.writestr(f"{name}-1.0.dist-info/licenses/LICENSE", MIT)
-            for file, content in dict(files).items():
+            files = {f"{name}-1.0.dist-info/METADATA": f"Name: {name}\nLicense: MIT\n"} | dict(files)
+            for file, content in files.items():
                 archive.writestr(file, content)
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         both = {"name": name, "version": "1.0", "licence": licence}
@@ -396,9 +413,75 @@ class Converter(Folder):
             both = MIT + "\nDo as you like."
             self.assertTrue(self.judge(line, entry | {"sha256": sha256(both)}, text=both)[0][2])
 
+    def test_trap_a_package_that_gives_itself_another_licence(self):
+        """A new version under another licence, for which somebody changed the fingerprints but not the licence."""
+        about = "forms-1.0.dist-info/METADATA"
+        for content in ("License-Expression: GPL-3.0-only", "License: GPLv3", "License: The MIT License\nLicense: MPL-2.0",
+                        "Classifier: License :: OSI Approved :: GNU General " + "Public License v3 (GPLv3)",
+                        "License-Expression: MIT AND GPL-3.0-only", "License-Expression: Apache-2.0",
+                        "Classifier: License :: Other/Proprietary License"):
+            line, entry = self.wheel({about: f"Name: forms\n{content}\n\nText"})
+            self.assertIn("calls its own licence", self.judge(line, entry)[0][3], content)
+        for content in ("License: MIT", "License-Expression: MIT OR GPL-3.0-only", "License: The MIT License (MIT)",
+                        "License: (MIT or Apache-2.0)", "License: UNKNOWN\nLicense: MIT",
+                        "Classifier: License :: OSI Approved\nClassifier: License :: OSI Approved :: MIT License"):
+            line, entry = self.wheel({about: f"Name: forms\n{content}\n\nLicense: GPLv3"})
+            self.assertTrue(self.judge(line, entry)[0][2], content)
+        for content in ("License: UNKNOWN", "Summary: License: MIT", "Classifier: License :: OSI Approved"):
+            line, entry = self.wheel({about: f"Name: forms\n{content}\n\nLicense: MIT"})
+            self.assertIn("does not say its own licence", self.judge(line, entry)[0][3], content)
+            self.assertTrue(self.judge(line, entry | {"declares_nothing": True})[0][2], content)
+        for name, licence in (("ISC License (ISCL)", "ISC"), ("BSD License", "BSD-3-Clause AND MIT"), ("PSFL", "PSF-2.0"),
+                              ("Boost Software License 1.0 (BSL-1.0)", "BSL-1.0"), ("zlib/libpng License", "Zlib")):
+            self.assertTrue(gate.fits(name, licence), name)
+            self.assertFalse(gate.fits(name, "MIT"), name)
+        line, entry = self.wheel({"forms/about.py": '__license__ = "GPLv3"'})
+        self.assertIn("forms/about.py", self.judge(line, entry)[0][3])
+
+    def test_trap_a_refused_licence_in_the_licence_file(self):
+        """The reviewed text is the same one, because somebody pasted it without reading it."""
+        for words in ("GNU GENERAL PUBLIC " + "LICENSE\nVersion 3", "Mozilla Public " + "License Version 2.0",
+                      "This program is free software: you can redistribute it and/or " + "modify it as you like.",
+                      "Forms is licensed under the GNU General " + "Public License v3.", "GPL-3.0-" + "only"):
+            line, entry = self.wheel({"forms-1.0.dist-info/licenses/LICENSE.txt": words})
+            both = MIT + "\n" + words
+            entry |= {"sha256": sha256(both)}
+            self.assertIn("refused licence", self.judge(line, entry, text=both)[0][3], words)
+            self.assertTrue(self.judge(line, entry | {"mentions": "only a story"}, text=both)[0][2], words)
+
+    def test_trap_a_refused_licence_in_a_section_of_the_notices(self):
+        """Also for a part inside a package, whose text no file of the package holds."""
+        entry = {"name": "b", "version": "1", "licence": "MIT", "text": "B", "inside": ["forms@1.0"]}
+        rules = gate.notice_check.Policy(DATA)
+        for words, passes in ((MIT, True), ("From b.\n\n" + MIT, True), ("GNU GENERAL PUBLIC " + "LICENSE\nVersion 3", False),
+                              ("GPL-3.0-" + "only", False)):
+            notices = f"{RULE}\nB\n{RULE}\n{words}\n"
+            reviewed = gate.Reviewed({"libraries": [entry | {"sha256": sha256(words.strip())}]}, notices)
+            self.assertEqual([result[2] for result in gate.judge_notices(rules, reviewed)], [] if passes else [False], words)
+        reviewed = gate.Reviewed({"libraries": [entry | {"licence": "Zlib", "sha256": sha256(MIT.strip())}]},
+                                 f"{RULE}\nB\n{RULE}\n{MIT}\n")
+        self.assertIn("its text is MIT", gate.judge_notices(rules, reviewed)[0][3], "a known text of another licence")
+
+    def test_the_converter_brings_the_same_notices(self):
+        """converter/build.mjs writes the sections under alsoHolds into the converter's own licence file."""
+        line, entry = self.wheel()
+        part = entry | {"name": "pattern", "text": "pattern", "inside": ["forms@1.0"]}
+        self.assertIn("alsoHolds", self.judge(line, entry, part)[0][3])
+        self.assertIn("alsoHolds", self.judge(line | {"alsoHolds": ["other"]}, entry, part)[0][3])
+        self.assertTrue(self.judge(line | {"alsoHolds": ["pattern"]}, entry, part)[0][2])
+
+    def test_trap_a_package_without_a_licence_file(self):
+        line, entry = self.wheel()
+        path = self.root / "forms-1.0-py3-none-any.whl"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("forms/__init__.py", "")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertIn("without a licence file", self.judge(line | {"sha256": digest}, entry | {"wheel_sha256": digest})[0][3])
+
     def test_parts_of_a_python_package_are_judged_too(self):
         line, entry = self.wheel()
         part = entry | {"name": "pattern", "text": "pattern", "licence": "Apache-2.0", "inside": ["forms@1.0"]}
+        line["alsoHolds"] = ["pattern"]
         self.assertEqual([result[:4] for result in self.judge(line, entry, part)],
                          [("forms@1.0", "website", True, "MIT"),
                           ("pattern 1.0, inside forms@1.0", "website", True, "Apache-2.0")])

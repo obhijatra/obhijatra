@@ -5,8 +5,10 @@ package httpapi
 
 import (
 	"errors"
+	"net"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
@@ -313,7 +315,20 @@ func (a *API) publicURL(r *http.Request) string {
 	if secure(r) {
 		return "https://" + r.Host
 	}
-	return "http://" + r.Host
+	return PlainAddress(r.Host)
+}
+
+// PlainAddress is the address of a server without https. Browsers and the app allow that only to this same
+// computer, and the app only under the name localhost.
+func PlainAddress(host string) string {
+	name, port, err := net.SplitHostPort(host)
+	if err != nil {
+		name = strings.Trim(host, "[]") // no port
+	}
+	if ip := net.ParseIP(name); ip == nil || !ip.IsLoopback() {
+		return "http://" + host
+	}
+	return strings.TrimSuffix("http://localhost:"+port, ":")
 }
 
 func (a *API) language(l string) string {

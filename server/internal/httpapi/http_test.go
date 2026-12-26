@@ -79,6 +79,28 @@ func TestOnlyTheProxysOwnAddressCounts(t *testing.T) {
 	}
 }
 
+// The app takes a link without https only to "localhost", so a link must not say 127.0.0.1.
+func TestAddressInLinks(t *testing.T) {
+	s, _ := testkit.Open(t, "")
+	a := New(s)
+	for host, want := range map[string]string{
+		"127.0.0.1:8080": "http://localhost:8080", "[::1]:8080": "http://localhost:8080", "localhost:8080": "http://localhost:8080",
+		"127.0.0.1": "http://localhost", "[::1]": "http://localhost",
+		"192.0.2.4:8080": "http://192.0.2.4:8080", "office.example.org": "http://office.example.org",
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host = host
+		if got := a.publicURL(r); got != want {
+			t.Errorf("%s: %s, not %s", host, got, want)
+		}
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Host, r.TLS = "127.0.0.1:8443", &tls.ConnectionState{}
+	if got := a.publicURL(r); got != "https://127.0.0.1:8443" {
+		t.Error(got)
+	}
+}
+
 func TestWhoIsBelievedBehindAProxy(t *testing.T) {
 	s, _ := testkit.Open(t, "")
 	a := New(s)

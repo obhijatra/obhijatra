@@ -1,0 +1,203 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms" xmlns:entities="http://www.opendatakit.org/xforms/entities">
+  <h:head>
+    <h:title>Answers that the form works out at the start</h:title>
+    <model odk:xforms-version="1.0.0" entities:entities-version="2025.1.0">
+      <instance>
+        <data id="first-answers" version="1">
+          <consent/>
+          <talk>
+            <day/>
+            <next/>
+            <code/>
+            <badge/>
+            <guests>5</guests>
+            <helpers/>
+            <people/>
+            <chairs/>
+            <from/>
+          </talk>
+          <person jr:template="">
+            <name/>
+            <since/>
+            <until/>
+            <meta>
+              <entity dataset="people" create="1" id="">
+                <label/>
+              </entity>
+            </meta>
+          </person>
+          <person>
+            <name/>
+            <since/>
+            <until/>
+            <meta>
+              <entity dataset="people" create="1" id="">
+                <label/>
+              </entity>
+            </meta>
+          </person>
+          <visits/>
+          <visit jr:template="">
+            <what/>
+            <hours/>
+            <so_far/>
+          </visit>
+          <visit>
+            <what/>
+            <hours/>
+            <so_far/>
+          </visit>
+          <all_hours/>
+          <home/>
+          <arrived/>
+          <greeting>Hello</greeting>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="yesno">
+        <root>
+          <item>
+            <name>yes</name>
+            <label>Yes</label>
+          </item>
+          <item>
+            <name>no</name>
+            <label>No</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/consent" type="string"/>
+      <bind nodeset="/data/talk" relevant=" /data/consent  = 'yes'"/>
+      <bind nodeset="/data/talk/day" type="date"/>
+      <setvalue ref="/data/talk/day" event="odk-instance-first-load" value="today()"/>
+      <bind nodeset="/data/talk/next" type="date"/>
+      <setvalue ref="/data/talk/next" event="odk-instance-first-load" value=" /data/talk/day  + 7"/>
+      <bind nodeset="/data/talk/code" type="string"/>
+      <setvalue ref="/data/talk/code" event="odk-instance-first-load" value="concat('A-', 1 + 1)"/>
+      <bind nodeset="/data/talk/badge" type="string"/>
+      <bind nodeset="/data/talk/guests" type="int"/>
+      <bind nodeset="/data/talk/helpers" type="int"/>
+      <setvalue ref="/data/talk/helpers" event="odk-instance-first-load" value="1 + 1"/>
+      <bind nodeset="/data/talk/people" type="string" calculate=" /data/talk/guests  +  /data/talk/helpers "/>
+      <bind nodeset="/data/talk/chairs" type="int"/>
+      <setvalue ref="/data/talk/chairs" event="odk-instance-first-load" value=" /data/talk/people  + 1"/>
+      <bind nodeset="/data/talk/from" type="string"/>
+      <setvalue ref="/data/talk/from" event="odk-instance-first-load" value="if( /data/talk/guests  &gt; 1, 'several', 'one')"/>
+      <bind nodeset="/data/person" relevant=" /data/consent  = 'yes'"/>
+      <bind nodeset="/data/person/name" type="string"/>
+      <bind nodeset="/data/person/since" type="date"/>
+      <setvalue ref="/data/person/since" event="odk-instance-first-load" value="today()"/>
+      <bind nodeset="/data/person/until" type="date"/>
+      <setvalue ref="/data/person/until" event="odk-instance-first-load" value=" ../since  + 1"/>
+      <bind nodeset="/data/person/meta/entity/@id" readonly="true()" type="string"/>
+      <setvalue ref="/data/person/meta/entity/@id" event="odk-instance-first-load" value="uuid()"/>
+      <bind nodeset="/data/person/meta/entity/label" calculate=" ../../../name " readonly="true()" type="string"/>
+      <bind nodeset="/data/visits" type="int" relevant=" /data/consent  = 'yes'"/>
+      <bind nodeset="/data/visit" relevant=" /data/consent  = 'yes'"/>
+      <bind nodeset="/data/visit/what" type="string"/>
+      <setvalue ref="/data/visit/what" event="odk-instance-first-load" value="concat('visit ', position(..))"/>
+      <bind nodeset="/data/visit/hours" type="int"/>
+      <setvalue ref="/data/visit/hours" event="odk-instance-first-load" value="1 + 1"/>
+      <bind nodeset="/data/visit/so_far" type="int"/>
+      <setvalue ref="/data/visit/so_far" event="odk-instance-first-load" value=" /data/all_hours "/>
+      <bind nodeset="/data/all_hours" type="string" calculate="sum( /data/visit/hours )"/>
+      <bind nodeset="/data/home" type="string"/>
+      <bind nodeset="/data/arrived" type="date" relevant=" /data/home  != 'no'"/>
+      <setvalue ref="/data/arrived" event="odk-instance-first-load" value="today()"/>
+      <bind nodeset="/data/greeting" type="string" relevant=" /data/home  != 'no'"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/consent">
+      <label>May I ask you some questions?</label>
+      <itemset nodeset="instance('yesno')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <group ref="/data/talk">
+      <label>The talk</label>
+      <input ref="/data/talk/day">
+        <label>Day of the talk</label>
+      </input>
+      <input ref="/data/talk/next">
+        <label>Next talk</label>
+      </input>
+      <input ref="/data/talk/code">
+        <label>Code</label>
+        <setvalue ref="/data/talk/badge" event="xforms-value-changed" value="concat('Badge ',  /data/talk/code )"/>
+      </input>
+      <input ref="/data/talk/badge">
+        <label>Badge</label>
+      </input>
+      <input ref="/data/talk/guests">
+        <label>Guests</label>
+      </input>
+      <input ref="/data/talk/helpers">
+        <label>Helpers</label>
+      </input>
+      <input ref="/data/talk/chairs">
+        <label>Chairs to bring</label>
+      </input>
+      <input ref="/data/talk/from">
+        <label>Heard from</label>
+      </input>
+    </group>
+    <group ref="/data/person">
+      <label>Person</label>
+      <repeat nodeset="/data/person">
+        <input ref="/data/person/name">
+          <label>Name</label>
+        </input>
+        <input ref="/data/person/since">
+          <label>Since</label>
+        </input>
+        <input ref="/data/person/until">
+          <label>Until</label>
+        </input>
+        <setvalue ref="/data/person/since" event="odk-new-repeat" value="today()"/>
+        <setvalue ref="/data/person/until" event="odk-new-repeat" value=" ../since  + 1"/>
+        <setvalue ref="/data/person/meta/entity/@id" event="odk-new-repeat" value="uuid()"/>
+      </repeat>
+    </group>
+    <input ref="/data/visits">
+      <label>How many visits?</label>
+    </input>
+    <group ref="/data/visit">
+      <label>Visit</label>
+      <repeat nodeset="/data/visit" jr:count=" /data/visits ">
+        <input ref="/data/visit/what">
+          <label>What was done?</label>
+        </input>
+        <input ref="/data/visit/hours">
+          <label>Hours</label>
+        </input>
+        <input ref="/data/visit/so_far">
+          <label>Hours so far</label>
+        </input>
+        <setvalue ref="/data/visit/what" event="odk-new-repeat" value="concat('visit ', position(..))"/>
+        <setvalue ref="/data/visit/hours" event="odk-new-repeat" value="1 + 1"/>
+        <setvalue ref="/data/visit/so_far" event="odk-new-repeat" value=" /data/all_hours "/>
+      </repeat>
+    </group>
+    <select1 ref="/data/home">
+      <label>Is anybody at home?</label>
+      <itemset nodeset="instance('yesno')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <input ref="/data/arrived">
+      <label>Arrived</label>
+    </input>
+    <input ref="/data/greeting">
+      <label>Greeting</label>
+    </input>
+  </h:body>
+</h:html>

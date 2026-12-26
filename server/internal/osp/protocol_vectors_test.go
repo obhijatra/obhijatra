@@ -183,7 +183,8 @@ func makeOSPVectors(t *testing.T) ospVectors {
 		form      = "0197a000-0000-7000-8000-000000000041"
 		version   = "0197a000-0000-7000-8000-000000000042"
 		list      = "0197a000-0000-7000-8000-000000000051"
-		row       = "0197a000-0000-7000-8000-000000000061"
+		item      = "0197a000-0000-7000-8000-000000000061"
+		row       = "5f0c6a2e-0002-4000-8000-000000000062"
 		record1   = "uuid:0197a000-0000-7000-8000-000000000071"
 		record2   = "uuid:0197a000-0000-7000-8000-000000000072"
 		record3   = "uuid:0197a000-0000-7000-8000-000000000073"
@@ -264,7 +265,7 @@ func makeOSPVectors(t *testing.T) ospVectors {
 		{"kind": "command", "id": "0197a000-0000-7000-8000-000000000091", "op": "put", "data": object{"type": "resend", "since": 0}},
 		{"kind": "project", "id": project, "op": "put", "data": object{"name": "\u09aa\u09be\u09a8\u09bf", "description": "", "colour": "", "capabilities": []string{"submission.create"}}},
 		{"kind": "list", "id": list, "op": "put", "data": object{"project": project, "name": "villages", "title": "Villages", "properties": []string{"district"}}},
-		{"kind": "entity", "id": row, "op": "put", "data": object{"list": list, "uuid": row, "label": "\u09aa\u09c2\u09b0\u09cd\u09ac \u09aa\u09be\u09a1\u09bc\u09be", "version": 3, "owner": "",
+		{"kind": "entity", "id": item, "op": "put", "data": object{"list": list, "uuid": row, "label": "\u09aa\u09c2\u09b0\u09cd\u09ac \u09aa\u09be\u09a1\u09bc\u09be", "version": 3, "owner": "",
 			"data": object{"district": "Test"}}},
 		{"kind": "form", "id": form, "op": "delete"},
 	}})
@@ -477,8 +478,20 @@ func (v ospVectors) checkEnrolment(t *testing.T, c *osptest.Client) {
 
 func (v ospVectors) checkPages(t *testing.T, c *osptest.Client) {
 	t.Helper()
-	if p, err := c.ReadPage(v.Page.Header, []byte(v.Page.Body), v.Page.J); err != nil || !p.Reset || len(p.Items) != 5 {
+	p, err := c.ReadPage(v.Page.Header, []byte(v.Page.Body), v.Page.J)
+	if err != nil || !p.Reset || len(p.Items) != 5 {
 		t.Errorf("the page: %+v %v", p, err)
+	}
+	for _, item := range p.Items {
+		var row struct {
+			UUID string `json:"uuid"`
+		}
+		if item.Kind != "entity" {
+			continue
+		}
+		if err := json.Unmarshal(item.Data, &row); err != nil || row.UUID == "" || row.UUID == item.ID {
+			t.Errorf("a row of a list is named %s in the protocol and %q in forms %v", item.ID, row.UUID, err)
+		}
 	}
 	for _, b := range v.BadPages {
 		if _, err := c.ReadPage(b.Header, []byte(b.Body), b.J); err == nil {

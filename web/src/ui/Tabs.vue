@@ -4,6 +4,7 @@
 import { nextTick, useId, useTemplateRef } from 'vue';
 import Badge from './Badge.vue';
 import './styles/tabs.css';
+import { useEdges } from './use/edges';
 
 // Parts of one page, of which one shows. The panel is the slot with the tab's id. For parts that have
 // an address of their own use NavTabs.
@@ -14,6 +15,7 @@ const props = defineProps<{
 const model = defineModel<T>({ required: true });
 const id = useId();
 const list = useTemplateRef<HTMLElement>('list');
+const edges = useEdges(list);
 
 function key(e: KeyboardEvent) {
     const at = props.tabs.findIndex((t) => t.id === model.value);
@@ -29,7 +31,7 @@ function key(e: KeyboardEvent) {
 
 <template>
     <div class="ui-tabbed">
-        <div ref="list" class="ui-tabs" role="tablist" :aria-label="label" @keydown="key">
+        <div ref="list" :class="['ui-tabs', edges]" role="tablist" :aria-label="label" @keydown="key">
             <button
                 v-for="tab in tabs"
                 :id="`${id}-${tab.id}`"

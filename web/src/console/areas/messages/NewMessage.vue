@@ -79,7 +79,7 @@ let sent = false;
 useUnsaved(() => !sent && !!(title.value.trim() || body.value.trim()));
 const form = useSubmit(
     ['role', 'people', 'title', 'body'],
-    async () => {
+    async (attempt) => {
         const made = await call('POST /api/v1/projects/{project}/messages', {
             path,
             body: {
@@ -89,6 +89,7 @@ const form = useSubmit(
                 title: title.value,
                 body: body.value,
             },
+            attempt,
         });
         sent = true;
         showSnack(m('is_sent'));

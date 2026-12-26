@@ -122,16 +122,7 @@ const it = test.extend<object, { town: Town }>({
                 );
             await owner.put('PUT /api/v1/forms/{form}/people', {
                 path: { form: visit.id },
-                body: { people: [team[0]!.id, team[2]!.id] },
-            });
-            await owner.put('PUT /api/v1/forms/{form}', {
-                path: { form: visit.id },
-                body: {
-                    name: visit.name,
-                    status: visit.status,
-                    access: 'listed',
-                    settings: visit.settings,
-                },
+                body: { access: 'listed', people: [team[0]!.id, team[2]!.id] },
             });
             const health = await desk.form('mothers-health', { name: 'Health of mothers' });
             const keys = [await makeKey(), await makeKey()];

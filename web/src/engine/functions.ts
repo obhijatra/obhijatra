@@ -130,7 +130,8 @@ interface Place {
  *
  * - names of some functions;
  * - `/data/person/age`, written within an entry of `person`, is that same entry's age in Collect. For the engine
- *   it is the age of everyone, so it is written here as `../age`;
+ *   it is the age of everyone, so it is written here as `../age`. The same holds for a path that is given as a
+ *   text, to `jr:choice-name()`;
  * - a field on its own as a yes-or-no question is "yes" in Collect when something is in it. For the engine it is
  *   "yes" whenever the field exists, even when it is empty or holds 0;
  * - what a rule writes into a field takes the form that a record has there: 1 for yes, a date for a number of days.
@@ -251,7 +252,17 @@ export class RuleWriter {
     private readArgument(call: Call, a: Expression, at: number, yesOrNo: boolean, place: Place): Expression {
         // `indexed-repeat(name, person, 2)` names fields and repeats as a whole, then which entry of them.
         const namesAll = call.name === 'indexed-repeat' && (at === 0 || at % 2 === 1);
-        return namesAll ? a : this.read(a, asksYesOrNo(call, at, yesOrNo), place);
+        if (namesAll) return a;
+        const named = call.name === 'jr:choice-name' && at === 1 ? this.namedIn(a, place) : null;
+        return named ?? this.read(a, asksYesOrNo(call, at, yesOrNo), place);
+    }
+
+    /** The question in `jr:choice-name(…, '/data/person/village')`, as the text that names it from here. */
+    private namedIn(e: Expression, place: Place): Expression | null {
+        const path = e.kind === 'constant' ? e.text.slice(1, -1).trim() : '';
+        if (!/^\/[^/'"[]+(?:\/[^/'"[]+)*$/.test(path)) return null;
+        const near = this.localised(parseExpression(path) as Path, { at: place.at, inPredicate: false });
+        return constant(quote(writeExpression(near)));
     }
 
     private readBinary(e: Extract<Expression, { kind: 'binary' }>, place: Place): Expression {

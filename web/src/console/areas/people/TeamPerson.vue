@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import type { Attempt } from '@/lib/api/attempt';
 import { call } from '@/lib/api/client';
 import type { Person, PersonRole, RoleIn } from '@/lib/api/types.gen';
 import Anchor from '@/ui/Anchor.vue';
@@ -57,9 +58,9 @@ const collector = computed(() => !!person.value && collects(person.value, roles.
 const path = { project: project.id, person: id };
 const take = (x: Person) => found.set({ person: x, roles: roles.value });
 
-async function give(body: RoleIn, detail: Record<string, string> | null) {
+async function give(body: RoleIn, detail: Record<string, string> | null, attempt: Attempt) {
     if (detail) await addDetails(id, detail);
-    take(await call('POST /api/v1/projects/{project}/team/{person}/roles', { path, body }));
+    take(await call('POST /api/v1/projects/{project}/team/{person}/roles', { path, body, attempt }));
     showSnack(p('role_given'));
 }
 
@@ -77,7 +78,9 @@ async function takeAway(g: PersonRole) {
         danger: true,
         work: () => drop(g),
     });
-    if (done) await found.run();
+    if (!done) return;
+    showSnack(p('role_taken'));
+    await found.run();
 }
 
 async function leave() {

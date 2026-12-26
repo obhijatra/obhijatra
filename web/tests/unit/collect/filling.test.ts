@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 // One record on its way from the first answer to the outbox, as the page for filling in takes it.
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Filling, type Task } from '@/collect/state/filling';
 import { t } from '@/collect/words';
+import { DeviceError } from '@/device';
 import type { Draft, Finished } from '@/engine/types';
 import type { OpenedForm } from '@/fill';
 import { Field, noNetwork } from '../device/field';
@@ -142,6 +143,64 @@ describe('saving', () => {
     });
 });
 
+describe('the first answers, when the browser loses its storage while they are being stored,', () => {
+    /** The first write that makes a record is stored or not, and the app does not hear which. */
+    function loseAnswer(f: Field, stored: boolean): void {
+        const { db } = f.vault;
+        const write = db.write.bind(db);
+        const spy = vi.spyOn(db, 'write');
+        spy.mockImplementation(async (stores, ...more) => {
+            if (!stores.includes('versions' as never)) return write(stores, ...more);
+            spy.mockRestore();
+            if (stored) await write(stores, ...more);
+            throw new DeviceError('storage_unavailable');
+        });
+    }
+    const drafts = (f: Field) => f.do(() => f.vault.records.list('draft'));
+
+    it.each([true, false])(
+        'are one draft after the next save, had they been stored or not (%s)',
+        async (was) => {
+            const f = await Field.ready();
+            const page = await Page.open(f);
+            loseAnswer(f, was);
+            await expect(page.save()).rejects.toMatchObject({ code: 'storage_unavailable' });
+            expect(await drafts(f)).toHaveLength(was ? 1 : 0);
+            await page.save();
+            expect((await drafts(f)).map((r) => r.id)).toEqual([page.filling.plan.record]);
+            await page.finalise();
+            await f.sync();
+            expect(await f.states()).toEqual(['sent']);
+            expect(f.server.stored).toHaveLength(1);
+        },
+    );
+
+    it('belong to the tab in which they were typed, and can be discarded there', async () => {
+        const f = await Field.ready();
+        const page = await Page.open(f);
+        loseAnswer(f, true);
+        await expect(page.save()).rejects.toMatchObject({ code: 'storage_unavailable' });
+        const [draft] = (await drafts(f)).map((r) => r.id);
+        await expect(Page.open(f, { draft: draft ?? '' })).rejects.toMatchObject({ code: 'open_elsewhere' });
+        await f.do(() => page.filling.discard());
+        expect(await drafts(f)).toEqual([]);
+    });
+
+    it.each([true, false])('are one correction with each photo once (%s)', async (was) => {
+        const settings = { auto_send: true, keep_sent_days: 30, allow_edit_sent: true };
+        const f = await Field.ready((s) => void s.addForm('form-1', { settings }));
+        const { id } = await f.record({ files: { 'child.jpg': 'child', 'house.jpg': 'house' } });
+        await f.sync();
+        const page = await Page.open(f, { corrects: id });
+        loseAnswer(f, was);
+        await expect(page.save()).rejects.toMatchObject({ code: 'storage_unavailable' });
+        const house = { ...photo, name: 'house.jpg' };
+        await f.do(() => page.filling.save({ ...page.draft, files: [photo, house] }));
+        expect(await drafts(f)).toHaveLength(1);
+        expect(await page.stored()).toMatchObject({ state: 'draft', files: ['child.jpg', 'house.jpg'] });
+    });
+});
+
 describe('a form that is open and not answered yet', () => {
     const versions = (f: Field) =>
         f.do(() => f.vault.db.read(['versions'], (tx) => tx.objectStore('versions').getAllKeys()));
@@ -164,6 +223,33 @@ describe('a form that is open and not answered yet', () => {
         other.filling.letGo();
         await f.sync();
         expect(await versions(f)).toEqual(['form-1-v2']);
+    });
+
+    it('says that the person has to send it, also when the office has taken the form away', async () => {
+        const settings = { auto_send: false, keep_sent_days: 30, allow_edit_sent: false };
+        const f = await Field.ready((s) => void s.addForm('form-1', { settings }));
+        const { id } = await f.draft();
+        const byHand = async () => (await Page.open(f, { draft: id })).filling.plan.byHand;
+        expect(await byHand()).toBe(true);
+        f.server.delete('form', 'form-1');
+        await f.sync();
+        expect(await f.do(() => f.vault.library.forms())).toEqual([]);
+        await f.reopen({ unlock: true });
+        expect(await byHand()).toBe(true);
+    });
+
+    it('says that a draft is end-to-end encrypted, also when the office has taken the form away', async () => {
+        const f = await Field.ready(
+            (s) => void s.addForm('form-1', { encryption: { mode: 'e2ee', recipients: [s.recipient] } }),
+        );
+        await f.accept('form-1');
+        const { id } = await f.draft();
+        const sealed = async () => (await Page.open(f, { draft: id })).filling.plan.sealed;
+        expect(await sealed()).toBe(true);
+        f.server.delete('form', 'form-1');
+        await f.sync();
+        await f.reopen({ unlock: true });
+        expect(await sealed()).toBe(true);
     });
 
     it('keeps the record that it corrects, although the time of that record is over', async () => {

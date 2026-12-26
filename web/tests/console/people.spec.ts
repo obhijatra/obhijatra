@@ -94,8 +94,10 @@ test('Roles are given and taken away; the last one ends the membership', async (
     await expect(page.getByText('Checks, corrects and exports data and manages lists.')).toBeVisible();
 
     await page.getByRole('button', { name: 'Remove the role Collector' }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Take the role away' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Take the role away' }).press('Enter');
     await expect(page.getByRole('button', { name: 'Remove the role Collector' })).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'The role is taken away' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Roles in this project' })).toBeFocused();
 
     await page.getByRole('button', { name: 'Remove the role Data manager' }).click();
     const leaving = page.getByRole('alertdialog', { name: 'Remove Amina Begum from “School meals”?' });

@@ -4,7 +4,8 @@
 import { each } from '../each';
 import { DeviceError, ifRoom, isCode } from '../errors';
 import { getMeta, putMeta } from '../vault/context';
-import { type PackageRow, type RecordRow, type WipeState, under } from '../vault/schema';
+import type { Transaction } from '../vault/database';
+import { type PackageRow, type RecordRow, type VaultSchema, type WipeState, under } from '../vault/schema';
 import type { Vault } from '../vault/vault';
 import type { CommandItem } from './messages';
 import { type PackOptions, packAgain, packAnew, sendsAgain } from './pack';
@@ -79,7 +80,9 @@ async function resend(vault: Vault, order: Order, o: PackOptions): Promise<strin
     const sealed = new Map(kept.map((p) => [p.record, p]));
     if (!vault.unlocked && sent.some((r) => r.mode !== 'e2ee' && !sealed.has(r.id))) return null;
     let result = 'done';
-    for (const p of outbox.filter((x) => asked(x.createdAt, x.device))) await sendSame(vault, p);
+    for (const p of outbox.filter((x) => asked(x.createdAt, x.device))) {
+        if (!(await sendSame(vault, p))) result = 'failed';
+    }
     const begun = await beganAt(vault, order.id);
     const left = sent.filter((r) => !(r.sentAt >= begun && r.sentAt <= vault.env.now()));
     left.sort((a, b) => a.finalAt - b.finalAt);
@@ -130,10 +133,10 @@ export async function sendOnceMore(
     o: PackOptions,
 ): Promise<boolean> {
     try {
-        if (sealed) await sendSame(vault, sealed);
+        if (sealed) return await sendSame(vault, sealed);
         // Sealed again it would be another record, which the server could not compare.
-        else if (record.mode === 'e2ee') return false;
-        else await packAgain(vault, record.id, o);
+        if (record.mode === 'e2ee') return false;
+        await packAgain(vault, record.id, o);
         return true;
     } catch (e) {
         // Without the key or the space this must be tried again; other faults will not go away.
@@ -142,11 +145,18 @@ export async function sendOnceMore(
     }
 }
 
-/** Lets sealed files that are still here go at the next chance, under the manifest they have. */
-async function sendSame(vault: Vault, p: PackageRow): Promise<void> {
-    if (p.state === 'done' && p.recordIn) return;
+/**
+ * Lets sealed files that are still here go at the next chance, under the manifest they have. False if
+ * nobody can sign the new one that they need.
+ */
+async function sendSame(vault: Vault, p: PackageRow): Promise<boolean> {
+    if (p.state === 'done' && p.recordIn) return true;
+    const { device, recordKey } = await vault.personRow();
     // Only the device that signed a manifest can send it.
-    if (p.device !== (await vault.personRow()).device) return packAnew(vault, p);
+    if (p.device !== device) {
+        if (recordKey) await packAnew(vault, p);
+        return recordKey !== null;
+    }
     await vault.db.write(['outbox', 'kept', 'records', 'changes'], async (tx) => {
         const row = (await tx.objectStore('outbox').get(p.id)) ?? (await tx.objectStore('kept').get(p.id));
         if (!row) return;
@@ -154,6 +164,7 @@ async function sendSame(vault: Vault, p: PackageRow): Promise<void> {
         await tx.objectStore('outbox').put({ ...row, ...afresh });
         await sendsAgain(tx, row);
     });
+    return true;
 }
 
 /** What makes a package go at the next chance, whatever happened to it before. */
@@ -177,14 +188,20 @@ async function noteResult(meta: Meta, r: { id: string; result: string }): Promis
 
 /**
  * Remembers an order to wipe before anything else is done with the page that brought it: if the tab
- * closes now, the wipe goes on at the next start. True if there is one.
+ * closes now, the wipe goes on at the next start. Without room for that it is carried out at once: the
+ * order comes again until it is reported. True if there is one.
  */
 export async function noteWipe(vault: Vault, orders: Order[]): Promise<boolean> {
     const [order] = (await outstanding(vault, orders)).filter((x) => x.data.type === 'wipe');
     if (!order) return false;
     const records = order.data.records === 'drop' ? 'drop' : 'send';
     const wipe: WipeState = { command: order.id, records };
-    await vault.db.write(['meta'], (tx) => putMeta(tx.objectStore('meta'), 'wipe', wipe));
+    try {
+        await vault.db.write(['meta'], (tx) => putMeta(tx.objectStore('meta'), 'wipe', wipe));
+    } catch (e) {
+        if (!isCode(e, 'storage_full')) throw e;
+        await strip(vault, wipe);
+    }
     return true;
 }
 
@@ -206,6 +223,9 @@ const contents = [
     'bodies',
 ] as const;
 
+const stripped = ['meta', 'outbox', 'kept', 'sealed', ...contents] as const;
+type Emptying = Transaction<VaultSchema, (typeof stripped)[number], 'readwrite'>;
+
 /**
  * Makes everything on this device that belongs to this person unreadable, then deletes it. Finished
  * records stay, if the order says so: nobody can read them here, and they go on being sent. This may
@@ -222,29 +242,23 @@ export async function wipe(vault: Vault): Promise<void> {
  */
 export async function strip(vault: Vault, order?: WipeState): Promise<void> {
     // Without these, nothing that was encrypted can ever be opened again.
-    await vault.changePerson((row) => ({
-        ...row,
-        factor: null,
-        wrapping: null,
-        recordKey: null,
-        names: new Uint8Array(0),
-    }));
+    const forgetKeys = () =>
+        vault.changePerson((row) => ({
+            ...row,
+            factor: null,
+            wrapping: null,
+            recordKey: null,
+            names: new Uint8Array(0),
+        }));
+    await makingRoom(vault, order, forgetKeys);
     vault.lockNow();
     await vault.lockEverywhere();
     await vault.forgetTrust();
-    await vault.db.write(['meta', 'outbox', 'kept', 'sealed', ...contents], async (tx) => {
-        for (const store of contents) await tx.objectStore(store).clear();
-        const sealed = tx.objectStore('sealed');
-        for (const p of await tx.objectStore('kept').getAll()) await sealed.delete(under(p.bytes));
-        await tx.objectStore('kept').clear();
+    const leaveOutbox = async (tx: Emptying) => {
+        await empty(tx, order);
         const outbox = tx.objectStore('outbox');
         for (const p of await outbox.getAll()) {
-            // The server refused this one for good, and there is nobody left who could change it.
-            const lost = p.state === 'attention' && isFinal(p.reason) && !p.recordIn;
-            if (lost || order?.records === 'drop') {
-                await outbox.delete(p.id);
-                await sealed.delete(under(p.bytes));
-            } else if (p.state === 'waiting') await outbox.put({ ...p, ...afresh });
+            if (p.state === 'waiting') await outbox.put({ ...p, ...afresh });
         }
         const meta = tx.objectStore('meta');
         const kept = {
@@ -259,6 +273,38 @@ export async function strip(vault: Vault, order?: WipeState): Promise<void> {
         if (kept.rules) await putMeta(meta, 'rules', kept.rules);
         if (kept.wifiOnly) await putMeta(meta, 'wifiOnly', true);
         if (order) await noteResult(meta, { id: order.command, result: 'done' });
-    });
+    };
+    await makingRoom(vault, order, () => vault.db.write([...stripped], leaveOutbox));
     vault.changed('people', 'records', 'outbox', 'forms', 'rows', 'messages', 'settings');
+}
+
+/** Does one step of strip(). Without room for it, what has to go in any case goes first. */
+async function makingRoom(
+    vault: Vault,
+    order: WipeState | undefined,
+    step: () => Promise<void>,
+): Promise<void> {
+    try {
+        await step();
+    } catch (e) {
+        if (!isCode(e, 'storage_full')) throw e;
+        await vault.db.write([...stripped], (tx) => empty(tx, order));
+        await step();
+    }
+}
+
+/** Deletes everything that strip() does not leave, and writes nothing. */
+async function empty(tx: Emptying, order?: WipeState): Promise<void> {
+    for (const store of contents) await tx.objectStore(store).clear();
+    const sealed = tx.objectStore('sealed');
+    for (const p of await tx.objectStore('kept').getAll()) await sealed.delete(under(p.bytes));
+    await tx.objectStore('kept').clear();
+    const outbox = tx.objectStore('outbox');
+    for (const p of await outbox.getAll()) {
+        // The server refused this one for good, and there is nobody left who could change it.
+        const lost = p.state === 'attention' && isFinal(p.reason) && !p.recordIn;
+        if (!lost && order?.records !== 'drop') continue;
+        await outbox.delete(p.id);
+        await sealed.delete(under(p.bytes));
+    }
 }

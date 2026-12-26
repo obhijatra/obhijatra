@@ -164,6 +164,7 @@ export class Office {
     project = '';
 
     private run!: ChildProcess;
+    private keepFree: string[] = [];
 
     private constructor(
         private readonly bin: string,
@@ -193,7 +194,8 @@ export class Office {
         const files = ['--data', at('data'), '--keys', at('keys.json')];
         const where = ['serve', '--listen', '127.0.0.1:0', '--url', this.road.url];
         this.log = '';
-        this.run = spawn(this.bin, [...where, ...files], { stdio: ['ignore', 'ignore', 'pipe'] });
+        const args = [...where, ...files, ...this.keepFree];
+        this.run = spawn(this.bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
         this.run.stderr?.setEncoding('utf8').on('data', (text: string) => (this.log += text));
         this.road.server = await this.said(/ready address=(\S+)/);
     }
@@ -218,6 +220,13 @@ export class Office {
     async close(): Promise<void> {
         await this.stop();
         this.road.stop();
+    }
+
+    /** Starts the server again as if its disk were full, or with room as before. */
+    async diskFull(full: boolean): Promise<void> {
+        await this.stop();
+        this.keepFree = full ? ['--keep-free', '1000000000'] : [];
+        await this.start();
     }
 
     /** Copies everything the server has. */

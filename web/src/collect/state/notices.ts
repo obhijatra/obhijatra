@@ -58,10 +58,10 @@ const put = ref(new Set<string>());
 export const putAway = (id: string): void => void put.value.add(id);
 
 /** Days left before the store stays closed until the server has been reached; null while far off. */
-export function daysLeft(lastSync: number, mostDays: number, at: number): number | null {
+export function daysLeft(lastContact: number, mostDays: number, at: number): number | null {
     // Nought means that the organisation sets no limit.
-    if (lastSync === 0 || mostDays === 0) return null;
-    const left = Math.ceil((lastSync + mostDays * day - at) / day);
+    if (lastContact === 0 || mostDays === 0) return null;
+    const left = Math.ceil((lastContact + mostDays * day - at) / day);
     // A fifth of the time, but not less than a day's notice.
     return left <= Math.max(1, Math.round(mostDays / 5)) ? Math.max(0, left) : null;
 }
@@ -117,9 +117,9 @@ export const notices = computed((): Notice[] => {
             }),
         );
     }
-    const left = s && policy.value && daysLeft(s.lastSync, policy.value.max_offline_days, now.value);
+    const left = s && policy.value && daysLeft(s.lastContact, policy.value.max_offline_days, now.value);
     if (s && policy.value && left !== null && !s.refused) {
-        const last = s.lastSync + policy.value.max_offline_days * day;
+        const last = s.lastContact + policy.value.max_offline_days * day;
         out.push({
             id: 'offline_long',
             tone: 'warning',

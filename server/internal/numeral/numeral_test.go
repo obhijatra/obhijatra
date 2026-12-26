@@ -29,6 +29,17 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestIsAmount(t *testing.T) {
+	for text, want := range map[string]bool{
+		"0": true, "7": true, "-3.5": true, ".5": true, "5.": true, "0.5": true, "100": true, "1.0E7": true, "5.0E-4": true, "-0": true, "123456789012345": true,
+		"007": false, "-05": false, "00": false, "1.50": false, "7.0": false, "+5": false, "12E4": false, "1e7": false, "1234567890123456": false, "": false, "many": false,
+	} {
+		if IsAmount(text) != want {
+			t.Errorf("%q: %v", text, !want)
+		}
+	}
+}
+
 func TestPlain(t *testing.T) {
 	for text, want := range map[string]string{
 		"1.0E7": "10000000", "1.23456785E7": "12345678.5", "5.0E-4": "0.0005", "-5.0e-4": "-0.0005", ".5": "0.5", "5.": "5", "+6000000.50": "6000000.50", "7": "7", "1.2E1": "12", "1.20": "1.20",

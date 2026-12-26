@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { describe, expect, it, test } from 'vitest';
-import { isNumber, plain } from '@/console/areas/data/numeral';
+import { isAmount, isNumber, plain } from '@/console/areas/data/numeral';
 
 // The same examples as the server's (package numeral).
 describe('a number', () => {
@@ -16,6 +16,16 @@ describe('a number', () => {
             .split(' ')
             .concat('', ' 1', '1 ', '1\n', '9'.repeat(101), `1.${'0'.repeat(17_000)}`),
     )('is not %j', (text) => expect(isNumber(text)).toBe(false));
+});
+
+describe('an amount', () => {
+    it.each('0 7 -3.5 .5 5. 0.5 100 1.0E7 5.0E-4 -0 123456789012345'.split(' '))('is %s', (text) =>
+        expect(isAmount(text)).toBe(true),
+    );
+    it.each('007 -05 00 1.50 7.0 +5 12E4 1e7 1234567890123456 many'.split(' ').concat(''))(
+        'is not %j',
+        (text) => expect(isAmount(text)).toBe(false),
+    );
 });
 
 test.each([

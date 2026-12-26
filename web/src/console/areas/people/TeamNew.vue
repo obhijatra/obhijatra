@@ -64,7 +64,7 @@ useUnsaved(() => !done && (draft.value.name.trim() !== '' || chosen.value !== nu
 
 const form = useSubmit(
     ['name', 'email', 'person', 'details', 'role', 'field', 'value', 'expires_at'],
-    async () => {
+    async (attempt) => {
         const out = giftOut(gift.value, role.value);
         const name = detailFor(gift.value.field);
         const missing =
@@ -77,11 +77,13 @@ const form = useSubmit(
             await call('POST /api/v1/projects/{project}/team/{person}/roles', {
                 path: { project: project.id, person: id },
                 body: out,
+                attempt,
             });
         } else {
             const made = await call('POST /api/v1/projects/{project}/team', {
                 path: { project: project.id },
                 body: { ...draft.value, properties: { ...details.value, ...missing }, roles: [out] },
+                attempt,
             });
             id = made.id;
         }

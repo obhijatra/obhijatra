@@ -11,6 +11,8 @@ import { Field, at, noNetwork } from './field';
 import type { FakeServer } from './server';
 import { goodPin } from './shared/place';
 
+const minute = 60_000;
+
 type Row = { box: Uint8Array<ArrayBuffer> };
 
 /** Changes one byte of every row that is chosen. Returns how many there were. */
@@ -315,4 +317,30 @@ describe('records in the store of an earlier enrolment', () => {
         expect((await f.do(() => f.vault.records.list('draft'))).map((r) => r.id)).toEqual([draft.id]);
         expect(await f.do(() => f.device.earlier(f.person))).toMatchObject([{ drafts: 1, canOpen: true }]);
     });
+});
+
+it('lets the device rest while nothing at all can be read', async () => {
+    const f = await Field.ready();
+    const { getAll } = IDBObjectStore.prototype;
+    let reads = 0;
+    const read = vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (
+        this: IDBObjectStore,
+        ...args
+    ) {
+        if (this.name !== 'outbox') return getAll.apply(this, args);
+        reads++;
+        throw new DOMException('', 'UnknownError');
+    });
+    try {
+        // The app has just been opened, so not even the connection has been looked at.
+        await f.reopen({ unlock: false });
+        reads = 0;
+        await f.world.pass(100);
+        expect(reads).toBeLessThan(10);
+        await f.world.pass(minute);
+        expect(reads).toBeGreaterThan(0);
+        expect(reads).toBeLessThan(20);
+    } finally {
+        read.mockRestore();
+    }
 });

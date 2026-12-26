@@ -5,10 +5,14 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
+	"mime"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/id"
@@ -34,6 +38,13 @@ func (b *browser) again(attempt, route, kind, body string) (int, string) {
 
 const asJSON = "application/json"
 
+// unnamed are the routes that take no notice of an attempt, because it does no harm to ask them again.
+var unnamed = []string{
+	"POST /api/v1/logout",
+	"POST /api/v1/projects/{project}/uploads", // the same content is the same file
+	"GET /api/v1/lists/{list}/export",         // changes nothing; its example is there for the audit log
+}
+
 // The answer to the first try was lost on the way, so the page asks again. That holds for every route,
 // except where the thing is gone after the first time, and with it the way to who may do this.
 func TestAskingAgainChangesNothingAndGetsTheLostAnswer(t *testing.T) {
@@ -44,7 +55,7 @@ func TestAskingAgainChangesNothingAndGetsTheLostAnswer(t *testing.T) {
 		for _, r := range w.api.routes {
 			e, has := w.examples[r.pattern]
 			method, _, _ := strings.Cut(r.pattern, " ")
-			if !has || e.code != "" || r.in == nil || method == http.MethodDelete || r.pattern == "POST /api/v1/logout" {
+			if !has || e.code != "" || method == http.MethodDelete || slices.Contains(unnamed, r.pattern) {
 				continue
 			}
 			c.Add(1e9) // keeps the speed limit out of the way
@@ -57,16 +68,21 @@ func TestAskingAgainChangesNothingAndGetsTheLostAnswer(t *testing.T) {
 			if got := codeOf(status, []byte(first)); got != "" {
 				t.Errorf("%s: %q", r.pattern, got)
 			}
-			if r.pattern == "POST /api/v1/me/password" {
-				w.tx(func(t *store.Tx) error { return t.SetPassword(rina.ID, rina.PasswordHash) })
-			}
 			before := w.content()
+			// The browser divides the parts of a form in another way each time.
+			if _, about, _ := mime.ParseMediaType(kind); about["boundary"] != "" {
+				other := strings.NewReplacer(about["boundary"], "--another--"+id.New())
+				kind, body = other.Replace(kind), []byte(other.Replace(string(body)))
+			}
 			again, second := b.again(attempt, method+" "+e.path, kind, string(body))
 			if again != status || second != first {
 				t.Errorf("%s: first %d %s, then %d %s", r.pattern, status, first, again, second)
 			}
 			if w.content() != before {
 				t.Errorf("%s: the second try changed something", r.pattern)
+			}
+			if r.pattern == "POST /api/v1/me/password" {
+				w.tx(func(t *store.Tx) error { return t.SetPassword(rina.ID, rina.PasswordHash) })
 			}
 		}
 	})
@@ -164,5 +180,127 @@ func TestAnImportThatIsTriedAgainDoesNotDoubleTheList(t *testing.T) {
 		if b.ok("GET", "/api/v1/lists/"+l.ID, nil, &l); *l.Rows != 3 {
 			t.Errorf("%d rows", *l.Rows)
 		}
+	})
+}
+
+// The second try would find nothing left to do, or say that somebody has changed the rows since.
+func TestAnImportThatChangedRowsGetsItsLostAnswer(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		project := testkit.Project(t, s, "Mine")
+		b := w.as("Mita Roy", "data-manager", project)
+		var l ListOut
+		b.ok("POST", "/api/v1/projects/"+project+"/lists", ListNew{Name: "households", Title: "Households", Properties: []string{"village"}}, &l)
+		at := "/api/v1/lists/" + l.ID
+		var row ListRow
+		b.ok("POST", at+"/rows", ListRowNew{Label: "Rahima"}, &row)
+		again := func(query, file, want string) {
+			t.Helper()
+			attempt := id.New()
+			_, first := b.again(attempt, "POST "+at+"/import?format=csv"+query, "text/csv", file)
+			status, second := b.again(attempt, "POST "+at+"/import?format=csv"+query, "text/csv", file)
+			if status != http.StatusOK || second != first || !strings.Contains(second, want) {
+				t.Errorf("first %s, then %d %s", first, status, second)
+			}
+		}
+		again("&key=label", "label,village\nRahima,Boali\nKarim,Haldia\n", `"created":1,"updated":1`)
+		again("", "__id,__version,label,village\n"+row.ID+",2,Rahima,Haldia\n", `"created":0,"updated":1`)
+	})
+}
+
+// The connection broke while the first try was at work, and the second one is on its way before that is done.
+func TestATryThatOverlapsTheFirstGetsItsAnswer(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		project := testkit.Project(t, s, "Mine")
+		b := w.as("Mita Roy", "data-manager", project)
+		var l ListOut
+		b.ok("POST", "/api/v1/projects/"+project+"/lists", ListNew{Name: "households", Title: "Households"}, &l)
+		file := example{path: "/api/v1/lists/" + l.ID + "/import?format=csv&key=label", kind: "text/csv", body: []byte("label\nRahima\n"), attempt: id.New()}
+		before := w.read.Load()
+		second := b.hold(http.MethodPost, file)
+		w.untilRead(before, 1)
+		status, first := b.again(file.attempt, "POST "+file.path, file.kind, string(file.body))
+		if out := second.answer(); status != http.StatusOK || !strings.Contains(first, `"created":1`) || !strings.Contains(out, first) {
+			t.Errorf("first %d %s, then %s", status, first, out)
+		}
+	})
+}
+
+// An answer can hold what somebody may no longer see.
+func TestALostAnswerIsNotForSomebodyWhoIsSignedOut(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		rina, _ := testkit.Person(t, s, "Rina Roy", authz.RoleOwner, "")
+		b := w.signIn(rina)
+		project := example{path: "/api/v1/projects", in: ProjectNew{Name: "Mine"}, attempt: id.New()}
+		_, body := project.sent(t)
+		if status, out := b.again(project.attempt, "POST "+project.path, asJSON, string(body)); status != http.StatusOK {
+			t.Fatalf("%d %s", status, out)
+		}
+		before := w.read.Load()
+		second := b.hold(http.MethodPost, project)
+		w.untilRead(before, 1)
+		w.tx(func(t *store.Tx) error { return t.EndSessions(rina.ID, "") })
+		if got := second.finish(); got != "sign_in" {
+			t.Errorf("%q", got)
+		}
+	})
+}
+
+// A form comes in pieces of any size, and the text between its parts is another one each time.
+func TestTheSameFormHasTheSameFingerprint(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newWorld(t, s, c)
+	of := func(boundary, content string, piece int) string {
+		r := w.request(http.MethodPost, "/x", "")
+		r.Header.Set("Content-Type", "multipart/form-data; boundary="+boundary)
+		f := w.api.fingerprint(&Req{Request: r})
+		body := []byte("--" + boundary + "\r\n\r\n" + content + "\r\n--" + boundary + "--\r\n")
+		for part := range slices.Chunk(body, piece) {
+			_, _ = f.Write(part)
+		}
+		return f.String()
+	}
+	want := of("----abcabd", "ab abc abcab", 1000)
+	for _, boundary := range []string{"----abcabd", "x", "----WebKitFormBoundary7MA4YWxkTrZu0gW"} {
+		for piece := 1; piece < 60; piece++ {
+			if of(boundary, "ab abc abcab", piece) != want {
+				t.Errorf("%q in pieces of %d is another request", boundary, piece)
+			}
+		}
+	}
+	if of("----abcabd", "ab abc abcac", 7) == want {
+		t.Error("another content is the same request")
+	}
+}
+
+// Whoever only looks at records does not wait until a long change is saved.
+func TestWhatOnlyReadsDoesNotWaitForAChange(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		rina, _ := testkit.Person(t, s, "Rina Roy", authz.RoleOwner, "")
+		w := newRecords(t, s, c)
+		b := w.signIn(rina)
+		w.tx(func(*store.Tx) error {
+			for what, in := range map[string]any{
+				"query":   RecordQueryIn{},
+				"summary": RecordSummaryIn{TimeZone: "UTC"},
+			} {
+				_, body := example{in: in}.sent(t)
+				r := w.request(http.MethodPost, w.of("/submissions/"+what), string(body))
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				r = r.WithContext(ctx)
+				r.Header.Set("Content-Type", asJSON)
+				r.Header.Set("X-Obhijatra-Attempt", id.New())
+				res, err := b.c.Do(r)
+				if err != nil {
+					t.Errorf("%s: %v", what, err)
+				} else if _ = res.Body.Close(); res.StatusCode != http.StatusOK {
+					t.Errorf("%s: %d", what, res.StatusCode)
+				}
+				cancel()
+			}
+			return nil
+		})
 	})
 }

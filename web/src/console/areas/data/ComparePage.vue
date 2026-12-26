@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { Attempt } from '@/lib/api/attempt';
 import { ApiError, call } from '@/lib/api/client';
 import type { RecordDetail, RecordRevision } from '@/lib/api/types.gen';
 import { formatDateTime } from '@/lib/i18n';
@@ -56,6 +57,7 @@ const nameOf = (r: RecordRevision) => `${wayOf(r)} · ${madeBy(r)}`;
 
 async function choose(detail: RecordDetail, r: RecordRevision) {
     const newest = Math.max(...detail.revisions.map((x) => x.revision));
+    const attempt = new Attempt();
     const done = await confirm({
         title: d('settle_title'),
         text: `${nameOf(r)}. ${d('settle_text')}`,
@@ -65,6 +67,7 @@ async function choose(detail: RecordDetail, r: RecordRevision) {
                 await call('POST /api/v1/submissions/{submission}/settle', {
                     path: { submission: id },
                     body: { revision: r.revision, newest },
+                    attempt,
                 });
             } catch (e) {
                 if (e instanceof ApiError && e.status === 409) void found.run();

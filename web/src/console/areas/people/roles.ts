@@ -28,7 +28,7 @@ export const groupName = (group: string): string =>
     p.has(key('group', group)) ? p(key('group', group)) : group;
 
 /** Which records a role covers for this person, in words. */
-export function rowsText({ rows }: PersonRole, properties: Record<string, string>): string {
+export function rowsText({ rows }: Pick<PersonRole, 'rows'>, properties: Record<string, string>): string {
     if (rows.kind === 'own') return p('rows_own');
     if (rows.kind !== 'match') return p('rows_all');
     const field = rows.field ?? '';

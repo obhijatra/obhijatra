@@ -144,11 +144,37 @@ describe('finding opened records as the server finds the others', () => {
         const worth = (filter: RecordFilter) =>
             ids(all.filter((r) => fits(shape, r, { where: { field: 'worth', ...filter } })));
         expect(worth({ op: 'eq', value: '10000000' })).toBe('a');
-        expect(worth({ op: 'in', values: ['5', '7'] })).toBe('bc');
-        expect(worth({ op: 'ne', value: '5' })).toBe('acde');
+        expect(worth({ op: 'in', values: ['10000000', '+5', '007'] })).toBe('abc');
+        expect(worth({ op: 'ne', value: '10000000' })).toBe('bcde');
         expect(worth({ op: 'eq', value: '12345678901234568' })).toBe('');
         expect(worth({ op: 'eq', value: '12345678901234567' })).toBe('d');
         expect(worth({ op: 'eq', value: 'none' })).toBe('e');
+    });
+
+    it('tells apart two codes that have the same value as numbers', () => {
+        const codes = '12E4 1E2 10E1 100 007 7 0105 105 1.50 1.5 +880 880 1.0E2'.split(' ');
+        const all = codes.map((worth, i) => opened(String.fromCharCode(97 + i), { worth }));
+        const shape = householdWith(worked);
+        const worth = (op: string, ...values: string[]) =>
+            ids(
+                all.filter((r) =>
+                    fits(shape, r, { where: { field: 'worth', op, value: values[0]!, values } }),
+                ),
+            );
+        expect(worth('eq', '10E1')).toBe('c');
+        expect(worth('eq', '007')).toBe('e');
+        expect(worth('eq', '0105')).toBe('g');
+        expect(worth('eq', '12E4')).toBe('a');
+        expect(worth('eq', '120000')).toBe('');
+        expect(worth('eq', '100')).toBe('dm');
+        expect(worth('eq', '7')).toBe('f');
+        expect(worth('eq', '1.5')).toBe('j');
+        expect(worth('eq', '1.50')).toBe('i');
+        expect(worth('eq', '880')).toBe('l');
+        expect(worth('eq', '.7E1')).toBe('f');
+        expect(worth('in', '100', '007', 'none')).toBe('dem');
+        expect(worth('ne', '007')).toBe('abcdfghijklm');
+        expect(worth('ne', '100')).toBe('abcefghijkl');
     });
 
     it('gives a table the values that it needs, and only the beginning of a long text', () => {

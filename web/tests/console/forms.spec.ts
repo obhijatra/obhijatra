@@ -611,8 +611,33 @@ test('The whole way in Bangla', async ({ open, owner }) => {
     // The form opens in the language of the reader.
     await expect(page.locator('.try-screen').getByText('নলকূপটি কার?')).toBeVisible();
     await page.goBack();
-    await button(page, /^সংস্করণ \d+ প্রকাশ করুন$/).click();
-    await expect(page.getByText(/^সংস্করণ \d+ প্রকাশিত হয়েছে$/)).toBeVisible();
+    await button(page, /^সংস্করণ [০-৯]+ প্রকাশ করুন$/).click();
+    await expect(page.getByText(/^সংস্করণ [০-৯]+ প্রকাশিত হয়েছে$/)).toBeVisible();
+});
+
+test('In Bangla a version is in Bangla digits wherever it is named', async ({ open, owner }) => {
+    const desk = await Desk.open(owner, 'গাইবান্ধার নলকূপ');
+    const form = await desk.form();
+    await collect(desk, form, 1);
+    await desk.next(form.id, 'tube-wells', { version: '2' });
+    const forms = `/projects/${desk.project}/forms`;
+    const page = await open(owner, forms, { language: 'bn' });
+    const main = page.getByRole('main');
+    await expect(main).toContainText('খসড়া ২');
+    await page.goto(`${forms}/${form.id}?published=1`);
+    await expect(main).toContainText('সংস্করণ ১ প্রকাশিত হয়েছে');
+    await expect(page.locator('.form-facts')).toContainText('১');
+    await expect(page.locator('tbody .c-name')).toHaveText('১');
+    await expect(main).not.toContainText(/[0-9]/);
+    await page.locator('tbody').getByRole('link').first().click();
+    await expect(heading(page, 'সংস্করণ ১')).toBeVisible();
+    await page.goto(`${forms}/${form.id}/draft`);
+    await expect(main).toContainText('এখন চালু সংস্করণ ১-এর সঙ্গে তুলনা');
+    await expect(button(page, 'সংস্করণ ২ প্রকাশ করুন')).toBeVisible();
+    await page.goto(`/projects/${desk.project}/data/${form.id}`);
+    await page.locator('tbody').getByRole('link').first().click();
+    const version = page.locator('.d-facts > div').filter({ hasText: 'ফর্মের সংস্করণ' });
+    await expect(version.locator('dd')).toHaveText('১');
 });
 
 test('The guide shows every type of question, and its examples work', async ({ open, owner }) => {

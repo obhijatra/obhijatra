@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/data"
+	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
 )
@@ -164,5 +166,205 @@ func TestTakenInAndNotTheSameRecord(t *testing.T) {
 		w.accept(held)
 		w.join()
 		want(w.t, "both taken in", say(w.story(held), w.counting()), "1=uuid:11 2=uuid:12 now uuid:12 3")
+	})
+}
+
+// bin puts a record in the bin, or takes it out.
+func (w *world) bin(id string, in bool) {
+	w.t.Helper()
+	do := w.svc.Restore
+	if in {
+		do = w.svc.Delete
+	}
+	out, err := do(ctx, w.scope(w.manager, authz.SubmissionDelete), w.form.ID, []string{id}, data.Origin{})
+	if err != nil || out.Changed != 1 {
+		w.t.Fatalf("%+v, %v", out, err)
+	}
+	w.clk.Add(time.Second)
+}
+
+func (w *world) review(id string, rev int64, state string) {
+	w.t.Helper()
+	if err := w.svc.Review(ctx, w.scope(w.manager, authz.SubmissionReview), id, rev, state, "", data.Origin{}); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) refuse(id string) {
+	w.t.Helper()
+	if err := w.svc.Refuse(ctx, w.scope(w.manager, authz.SubmissionReview), id, "", data.Origin{}); err != nil {
+		w.t.Fatal(err)
+	}
+	w.clk.Add(time.Second)
+}
+
+// TestRefusedCorrectionOutOfTheBin: taking a correction out of the bin that a person has refused, perhaps only to
+// look at it, does not make it count. For that somebody has to accept it.
+func TestRefusedCorrectionOutOfTheBin(t *testing.T) {
+	each(t, editable, func(w *world) {
+		edit := w.send(w.collector, rec("uuid:2", "uuid:1", `{"name":"B"}`), "quarantined original_missing")
+		w.refuse(edit)
+		one := w.send(w.collector, rec("uuid:1", "", `{"name":"A"}`), "accepted")
+		w.review(one, 1, "approved")
+		w.bin(edit, false)
+		w.join()
+		want(w.t, "the record", say(w.story(one), w.get(one).Review, w.get(one).Conflict), "1=uuid:1 now uuid:1 approved false")
+		want(w.t, "the correction", say(w.story(edit), w.get(edit).Review), "1=uuid:2 now uuid:2 original_missing rejected")
+		w.accept(edit)
+		w.join()
+		want(w.t, "accepted after all", say(w.story(one), w.get(one).Review), "1=uuid:1 2=uuid:2 now uuid:2 received")
+
+		// The same when it is out of the bin before its record comes.
+		edit = w.send(w.collector, rec("uuid:12", "uuid:11", `{}`), "quarantined original_missing")
+		w.refuse(edit)
+		w.bin(edit, false)
+		one = w.send(w.collector, rec("uuid:11", "", `{}`), "accepted")
+		w.join()
+		want(w.t, "before its record", w.story(one)+" / "+w.story(edit), "1=uuid:11 now uuid:11 / 1=uuid:12 now uuid:12 original_missing")
+	})
+}
+
+// TestDeletedCorrectionOutOfTheBin: somebody only deletes a correction that waits, instead of refusing it. Its record
+// comes and is approved. Out of the bin again, the correction must not replace approved answers by itself.
+func TestDeletedCorrectionOutOfTheBin(t *testing.T) {
+	each(t, editable, func(w *world) {
+		edit := w.send(w.collector, rec("uuid:2", "uuid:1", `{"name":"B"}`), "quarantined original_missing")
+		w.bin(edit, true)
+		one := w.send(w.collector, rec("uuid:1", "", `{"name":"A"}`), "accepted")
+		w.review(one, 1, "approved")
+		w.bin(edit, false)
+		w.join()
+		want(w.t, "the record", say(w.story(one), w.get(one).Review, w.get(one).Conflict), "1=uuid:1 now uuid:1 approved false")
+		want(w.t, "the correction", w.story(edit), "1=uuid:2 now uuid:2 original_missing")
+		w.accept(edit)
+		w.join()
+		want(w.t, "accepted after all", say(w.story(one), w.get(one).Review), "1=uuid:1 2=uuid:2 now uuid:2 received")
+	})
+}
+
+// TestFurtherEditOfRefusedCorrection: a further edit from the phone starts the review of the correction again. It
+// does not undo that a person has refused it.
+func TestFurtherEditOfRefusedCorrection(t *testing.T) {
+	each(t, editable, func(w *world) {
+		edit := w.send(w.collector, rec("uuid:2", "uuid:1", `{"name":"B"}`), "quarantined original_missing")
+		w.refuse(edit)
+		one := w.send(w.collector, rec("uuid:1", "", `{"name":"A"}`), "accepted")
+		w.review(one, 1, "approved")
+		w.bin(edit, false)
+		w.receive(w.collector, w.incoming(w.collector, rec("uuid:3", "uuid:2", `{"name":"C"}`)))
+		w.join()
+		want(w.t, "the record", say(w.story(one), w.get(one).Review, w.get(one).Conflict), "1=uuid:1 now uuid:1 approved false")
+		want(w.t, "the correction", w.story(edit), "1=uuid:2 2=uuid:3 now uuid:3 original_missing")
+	})
+}
+
+// TestDecidedBeforeUndecided: two corrections wait for the same record, and a person has accepted and approved the
+// later one. When the record comes, the one that nobody has looked at must not push it aside.
+func TestDecidedBeforeUndecided(t *testing.T) {
+	each(t, editable, func(w *world) {
+		w.send(w.collector, rec("uuid:2", "uuid:1", `{"name":"B"}`), "quarantined original_missing")
+		chosen := w.send(w.collector, rec("uuid:3", "uuid:1", `{"name":"C"}`), "quarantined original_missing")
+		w.accept(chosen)
+		w.review(chosen, 1, "approved")
+		one := w.send(w.collector, rec("uuid:1", "", `{"name":"A"}`), "accepted")
+		want(w.t, "together", say(w.story(one), w.get(one).Review, w.get(one).Conflict), "1=uuid:1 2=uuid:3 3=uuid:2! now uuid:3 approved true")
+	})
+}
+
+// TestAcceptedCorrectionOutOfTheBin: the correction counted once, was deleted, and its record came and counts by
+// itself. When the correction comes back, the visit must not count twice, and nobody has said yet which of the
+// two is right.
+func TestAcceptedCorrectionOutOfTheBin(t *testing.T) {
+	each(t, "", func(w *world) {
+		edit := w.send(w.collector, rec("uuid:2", "uuid:1", `{"name":"B"}`), "quarantined original_missing")
+		w.accept(edit)
+		w.bin(edit, true)
+		one := w.send(w.collector, rec("uuid:1", "", `{"name":"A"}`), "accepted")
+		w.review(one, 1, "approved")
+		w.bin(edit, false)
+		w.join()
+		want(w.t, "together", say(w.story(one), w.get(one).Review, w.get(one).Conflict), "1=uuid:1 2=uuid:2! now uuid:1 approved true")
+		want(w.t, "records that count", w.counting(), 1)
+
+		// It came back before its record did, so it is what counts.
+		edit = w.send(w.collector, rec("uuid:12", "uuid:11", `{}`), "quarantined original_missing")
+		w.accept(edit)
+		w.bin(edit, true)
+		w.bin(edit, false)
+		one = w.send(w.collector, rec("uuid:11", "", `{}`), "accepted")
+		want(w.t, "before its record", say(w.story(one), w.get(one).Conflict), "1=uuid:11 2=uuid:12 now uuid:12 false")
+	})
+}
+
+// TestChosenBeforeTheRecordCame: a person has chosen between corrections that waited together. That still holds when
+// their record comes.
+func TestChosenBeforeTheRecordCame(t *testing.T) {
+	each(t, editable, func(w *world) {
+		choose := func(id string, rev, newest int64) {
+			w.t.Helper()
+			if err := w.svc.Settle(ctx, w.scope(w.manager, authz.SubmissionReview), id, rev, newest, data.Origin{}); err != nil {
+				w.t.Fatal(err)
+			}
+		}
+		// waiting sends three corrections; the second and the third both change the first.
+		waiting := func(n int) string {
+			w.t.Helper()
+			i := func(k int) string { return fmt.Sprint("uuid:", 10*n+k) }
+			id := w.send(w.collector, rec(i(2), i(1), `{"name":"B"}`), "quarantined original_missing")
+			w.send(w.collector, rec(i(3), i(2), `{"name":"C"}`), "quarantined original_missing")
+			w.send(w.collector, rec(i(4), i(2), `{"name":"D"}`), "accepted conflict")
+			return id
+		}
+		choose(waiting(0), 3, 3)
+		one := w.send(w.collector, rec("uuid:1", "", `{"name":"A"}`), "accepted")
+		want(w.t, "the third", say(w.story(one), w.get(one).Conflict), "1=uuid:1 2=uuid:2 3=uuid:3 4=uuid:4 now uuid:4 false")
+		want(w.t, "title", w.get(one).Title, "Visit uuid:4")
+
+		choose(waiting(1), 1, 3)
+		one = w.send(w.collector, rec("uuid:11", "", `{}`), "accepted")
+		want(w.t, "the first", say(w.story(one), w.get(one).Conflict), "1=uuid:11 2=uuid:12 3=uuid:13 4=uuid:14 now uuid:12 false")
+
+		// What came after the choice, for one that was not chosen, still has to be decided.
+		choose(waiting(2), 3, 3)
+		w.send(w.collector, rec("uuid:25", "uuid:23", `{}`), "accepted conflict")
+		one = w.send(w.collector, rec("uuid:21", "", `{}`), "accepted")
+		want(w.t, "a later one", say(w.story(one), w.get(one).Conflict), "1=uuid:21 2=uuid:22 3=uuid:23 4=uuid:24 5=uuid:25! now uuid:24 true")
+
+		// Nobody has chosen.
+		waiting(3)
+		one = w.send(w.collector, rec("uuid:31", "", `{}`), "accepted")
+		want(w.t, "not chosen", say(w.story(one), w.get(one).Conflict), "1=uuid:31 2=uuid:32 3=uuid:33 4=uuid:34! now uuid:33 true")
+	})
+}
+
+// The same for shared lists: only the correction that was chosen adds its rows.
+func TestListsOfChoiceBeforeTheRecordCame(t *testing.T) {
+	households(t, func(h *household) {
+		early := h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "quarantined original_missing")
+		h.sends(h.change("uuid:3", "uuid:2", 1, "Selina", id.Random(), id.Random()), "", "quarantined original_missing")
+		h.sends(h.change("uuid:4", "uuid:2", 1, "Selina", id.Random()), "", "accepted conflict")
+		h.settle(early, 3, 3)
+		sub := h.arrives(h.version, h.change("uuid:1", "", 1, "Salma"))
+		h.is("Salma", 2, "people 1")
+		h.dealtWith(sub, true)
+	})
+}
+
+// A person let the correction count, and its record comes from a phone that was cut off. When somebody accepts it
+// too, the list keeps what the correction says, as the record does.
+func TestListsOfRecordAcceptedAfterItsCorrection(t *testing.T) {
+	households(t, func(h *household) {
+		karim, tuli := id.Random(), id.Random()
+		h.accept(h.sends(h.change("uuid:3", "uuid:2", 1, "Selina", karim), "", "quarantined original_missing"))
+		h.is("Selina", 2, "people 1")
+		sub := h.sends(h.change("uuid:1", "", 1, "Salma", karim, tuli), "device_revoked", "quarantined device_revoked")
+		want(t, "of the same record", h.sends(h.change("uuid:2", "uuid:1", 1, "Mina", karim), "", "quarantined device_revoked"), sub)
+		h.is("Selina", 2, "people 1")
+		h.accept(sub)
+		h.is("Selina", 2, "people 2")
+		h.dealtWith(sub, true)
+		rec, err := h.svc.Get(ctx, h.scope(h.manager, authz.SubmissionRead), sub)
+		h.must(err)
+		want(t, "counts", say(rec.CurrentInstance, len(rec.Revisions), rec.Conflict), "uuid:3 3 false")
 	})
 }

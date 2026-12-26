@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -34,10 +35,12 @@ func (noLists) Apply(*store.Tx, string, []xform.EntityChange, entities.Source) (
 	return nil, nil
 }
 
-func (noLists) Accept(*store.Tx, string, []int64) ([]string, error)          { return nil, nil }
-func (noLists) Refuse(*store.Tx, string) error                               { return nil }
-func (noLists) Settle(*store.Tx, string, int64, []int64) error               { return nil }
-func (noLists) Reviewed(*store.Tx, string, string) ([]string, error)         { return nil, nil }
+func (noLists) Accept(*store.Tx, string, []int64) ([]string, error) { return nil, nil }
+func (noLists) Refuse(*store.Tx, string) error                      { return nil }
+func (noLists) Settle(*store.Tx, string, int64, []int64) error      { return nil }
+func (noLists) Reviewed(*store.Tx, string, string, authz.Principal) ([]string, error) {
+	return nil, nil
+}
 func (noLists) Purge(*store.Tx, string) error                                { return nil }
 func (noLists) Moved(*store.Tx, string, int64, string, int64) error          { return nil }
 func (noLists) AcceptLate(*store.Tx, string, int64, int64) ([]string, error) { return nil, nil }
@@ -260,7 +263,7 @@ func TestCountsAreForThoseWhoMaySeeThem(t *testing.T) {
 				form, forms := FormOut{}, []FormOut{}
 				tc.b.ok("GET", w.of(""), nil, &form)
 				tc.b.ok("GET", "/api/v1/projects/"+w.project+"/forms", nil, &forms)
-				said = append(said, [2]*int64{form.Records, form.LastAt}, [2]*int64{forms[0].Records, forms[0].LastAt})
+				said = append(said, [2]*int64{form.Records, form.LastAt}, [2]*int64{forms[0].Kept, forms[0].LastAt})
 			}
 			want := "[null,null]"
 			if tc.sees {
@@ -272,6 +275,36 @@ func TestCountsAreForThoseWhoMaySeeThem(t *testing.T) {
 				}
 			}
 		}
+	})
+}
+
+// TestOneNumberOfRecordsEverywhere: what was deleted or put aside counts neither in the table, the charts and
+// the export nor in what is said of the form and of the project.
+func TestOneNumberOfRecordsEverywhere(t *testing.T) {
+	eachRecords(t, func(w *records) {
+		for i, change := range []string{"deleted_at = 1", "quarantine = 'revoked'"} {
+			extra := w.send(w.karim, fmt.Sprintf("extra%d", i), `{"name":"মিনা"}`)
+			err := w.s.DB.Write(context.Background(), func(t *store.Tx) error {
+				return t.MustChange(`UPDATE submissions SET `+change+` WHERE id = ?`, extra)
+			})
+			if err != nil {
+				w.t.Fatal(err)
+			}
+		}
+		b := w.as("Mina Roy", "data-manager", w.project)
+		project, projects, form, forms := ProjectOut{}, []ProjectOut{}, FormOut{}, []FormOut{}
+		b.ok("GET", "/api/v1/projects/"+w.project, nil, &project)
+		b.ok("GET", "/api/v1/projects", nil, &projects)
+		b.ok("GET", w.of(""), nil, &form)
+		b.ok("GET", "/api/v1/projects/"+w.project+"/forms", nil, &forms)
+		page, summary, export := RecordPage{}, RecordSummary{}, ExportOut{}
+		b.ok("POST", w.of("/submissions/query"), RecordQueryIn{Count: true}, &page)
+		b.ok("POST", w.of("/submissions/summary"), RecordSummaryIn{}, &summary)
+		b.ok("POST", w.of("/exports"), ExportIn{Format: "csv", Fields: []string{"name"}}, &export)
+		_, file := b.get(w.of("/exports/"+export.ID), nil)
+		got := []int64{*project.Submissions, *projects[0].Submissions, *form.Records, *forms[0].Records, int64(page.Total), summary.Total, int64(strings.Count(file, "\n") - 1)}
+		same(w.t, "project, projects, form, forms, table, charts, export", got, []int64{2, 2, 2, 2, 2, 2, 2})
+		same(w.t, "kept", []int64{*form.Kept, *forms[0].Kept}, []int64{4, 4})
 	})
 }
 

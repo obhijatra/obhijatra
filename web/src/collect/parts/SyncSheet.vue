@@ -57,7 +57,7 @@ const done = computed(() => asked.value && !busy.value && !props.sync.error && w
             <dt>{{ t('connection') }}</dt>
             <dd>{{ t(`connection_${sync.connection}`) }}</dd>
             <dt>{{ t('last_exchange') }}</dt>
-            <dd>{{ sync.lastSync ? formatDateTime(sync.lastSync, 'short') : t('never') }}</dd>
+            <dd>{{ sync.lastContact ? formatDateTime(sync.lastContact, 'short') : t('never') }}</dd>
             <dt>{{ t('without_connection') }}</dt>
             <dd>{{ t(`offline_${update.offline}`) }}</dd>
         </dl>

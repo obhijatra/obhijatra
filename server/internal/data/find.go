@@ -233,9 +233,8 @@ func (sh *Shape) fieldCond(path string, c store.Cond) (store.Cond, error) {
 	case c.Field.Kind == store.FieldList && ordering(c.Op):
 		return c, BadQuery{path, "op"}
 	case !ordering(c.Op):
-		// Calculated answers are text to XForms, but people mostly calculate numbers. Long ones are codes,
-		// and SQLite would round them.
-		c.Numbers = f.Calculated && c.Op != store.OpContains && each(c.Values, func(v string) bool { return len(v) <= 15 && isNumber(v) })
+		// Calculated answers are text to XForms, but people mostly calculate numbers.
+		c.Amounts = f.Calculated && c.Op != store.OpContains
 	case f.Type == "date" || f.Type == "dateTime":
 		if !each(c.Values, dateText.MatchString) {
 			return c, BadQuery{path, "value"}

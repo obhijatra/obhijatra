@@ -255,6 +255,50 @@ func TestListChangesDuringAnImportByKey(t *testing.T) {
 	})
 }
 
+// While a long import is going on, one row gives a key of the file away and another gets it, in either order
+// and not at the same time. The line with the key is for the row that has it when its turn comes.
+func TestKeyGoesToAnotherRowDuringAnImport(t *testing.T) {
+	each(t, func(p *place) {
+		loses, gives := p.add("Loses", vals{"phone": "a"}, ""), p.add("Gives", vals{"phone": "b"}, "")
+		one, other := p.add("One", vals{"phone": "c"}, ""), p.add("Other", vals{"phone": "c"}, "")
+		gains, gets := id.Random(), id.Random()
+		// Everything before the last lines fills two portions.
+		portions := 0
+		ctx := store.Checked(ctx, func(t *store.Tx) (err error) {
+			phone := func(e store.Entity, number string) {
+				if err == nil {
+					e.Data["phone"] = number
+					_, err = p.step(t, p.list, e, store.EntityVersion{Action: "update"})
+				}
+			}
+			switch portions++; portions {
+			case 2:
+				phone(loses, "7")
+				phone(store.Entity{ID: gets, Label: "Gets", Data: vals{}}, "b")
+			case 3:
+				phone(store.Entity{ID: gains, Label: "Gains", Data: vals{}}, "a")
+				phone(gives, "8")
+				phone(other, "9")
+			}
+			return err
+		})
+		file := strings.Builder{}
+		file.WriteString("phone,label,size\n")
+		for i := range 2 * portionRows {
+			fmt.Fprintf(&file, "new %d,New,1\n", i)
+		}
+		file.WriteString("a,A,5\nb,B,5\nc,C,5\n")
+		res, err := p.Import(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, strings.NewReader(file.String()), ImportOptions{Format: "csv", Key: "phone", SkipRefused: true}, "")
+		p.must(err)
+		if got := count(res); got != "2003: 2000+ 3~ 0= 0!" || portions != 3 {
+			t.Errorf("%s in %d portions, %v", got, portions, res.Problems)
+		}
+		p.is(gains, 2, false, vals{"phone": "a", "size": "5"})
+		p.is(gets, 2, false, vals{"phone": "b", "size": "5"})
+		p.is(one.ID, 2, false, vals{"phone": "c", "size": "5"})
+	})
+}
+
 func TestTwoImportsOfOneFileByKey(t *testing.T) {
 	each(t, func(p *place) {
 		const rows = 2500

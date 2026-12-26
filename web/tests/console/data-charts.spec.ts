@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Page } from '@playwright/test';
+import type { RecordForm } from '@/lib/api/types.gen';
 import { test } from './fieldwork';
 import { expect } from './site';
 
@@ -147,6 +148,23 @@ test('The map groups places that are close, and lists what is in view', async ({
     const name = await first.innerText();
     await first.press('Enter');
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+});
+
+test('A code that stands for several things takes one sign of the map', async ({ open, owner, field }) => {
+    const page = await open(owner, '/projects');
+    // Area codes often begin anew in every district; here the first one does so again and again.
+    await page.route(`**/forms/${field.form}/submissions/fields`, async (route) => {
+        const answer = await route.fetch();
+        const form = (await answer.json()) as RecordForm;
+        const { choices } = form.fields.find((f) => f.path === 'place/district')!;
+        choices!.unshift(...Array.from({ length: 6 }, () => choices![0]!));
+        await route.fulfill({ response: answer, json: form });
+    });
+    await page.goto(`/projects/${field.project}/data/${field.form}/map?colour=place/district`);
+    const signs = page.getByRole('list', { name: 'What the signs mean' });
+    await expect(signs.getByText('Gaibandha')).toBeVisible();
+    await expect(signs.getByText('Kurigram')).toBeVisible();
+    await expect(signs.getByText('Other')).toBeHidden();
 });
 
 test('Records that were quick, equal or far away are found', async ({ open, owner, field }) => {

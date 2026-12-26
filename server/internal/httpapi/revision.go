@@ -64,11 +64,11 @@ func formRevision(f store.Form, s forms.Settings) string {
 	return revisionOf(f.Name, f.Status, f.Access, s, f.Encryption)
 }
 
-func peopleRevision(people []FormPersonOut) string {
+func peopleRevision(access string, people []FormPersonOut) string {
 	ids := make([]string, len(people))
 	for i, p := range people {
 		ids[i] = p.ID
 	}
 	slices.Sort(ids) // they come in the order of their names
-	return revisionOf(ids)
+	return revisionOf(access, ids)
 }

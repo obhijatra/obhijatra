@@ -158,7 +158,7 @@ type importer struct {
 	o    ImportOptions
 	ip   string
 	file *spooled
-	// first holds the keys or IDs in the file: where each comes first, and its row in the list. The keys
+	// first holds the keys or IDs in the file: where each comes first, and its rows in the list. The keys
 	// are those of the list as it was after the change number seen.
 	first   map[string]*match
 	seen    int64
@@ -171,8 +171,8 @@ type importer struct {
 
 type match struct {
 	line int
-	row  string
-	many bool // several rows of the list have this key
+	rows []string // of the list that have this key
+	more bool     // there are, or were, others that are not among rows
 }
 
 func (im *importer) open() (table, error) {
@@ -236,8 +236,9 @@ func (im *importer) findKeys(ctx context.Context) error {
 		}
 		return t.EachEntityValue(im.l.ID, im.o.Key, func(row, value string) error {
 			if m := im.first[value]; m != nil {
-				m.many = m.row != ""
-				m.row = row
+				if m.more = len(m.rows) == 2; !m.more { // that is enough to know that it is not clear which is meant
+					m.rows = append(m.rows, row)
+				}
 			}
 			return nil
 		})
@@ -248,17 +249,21 @@ func (im *importer) findKeys(ctx context.Context) error {
 // so that a row which got a key meanwhile is changed and not made a second time.
 func (im *importer) refreshKeys(t *store.Tx) error {
 	now, err := t.ValuesSince(im.l.ID, im.o.Key, im.seen)
-	for row, value := range now {
-		m := im.first[value]
-		if m == nil || m.row == row {
-			continue
-		}
-		if other, changed := now[m.row]; m.row != "" && (!changed || other == value) {
-			m.many = true
-		}
-		m.row = row
+	if err != nil || len(now) == 0 {
+		return err
 	}
-	return err
+	for key, m := range im.first {
+		m.rows = slices.DeleteFunc(m.rows, func(row string) bool {
+			value, changed := now[row]
+			return changed && value != key
+		})
+	}
+	for row, value := range now {
+		if m := im.first[value]; m != nil && !slices.Contains(m.rows, row) {
+			m.rows = append(m.rows, row)
+		}
+	}
+	return nil
 }
 
 // run goes through the file once, and writes when write is set.
@@ -385,7 +390,7 @@ func (im *importer) plan(t *store.Tx, rows []record) (writes []store.EntityWrite
 		if im.o.Key == "" {
 			ids = append(ids, k)
 		} else if m := im.first[k]; m != nil {
-			ids = append(ids, m.row)
+			ids = append(ids, m.rows...)
 		}
 	}
 	ids = slices.DeleteFunc(ids, func(id string) bool { return id == "" })
@@ -503,17 +508,17 @@ func (im *importer) find(r record, have map[string]store.Entity) (row store.Enti
 	if k != "" {
 		m := im.first[k]
 		if m == nil {
-			m = &match{line: r.line, row: k}
+			m = &match{line: r.line, rows: []string{k}}
 			im.first[k] = m
 		}
 		if m.line != r.line {
 			return row, "twice_in_file", column
 		}
-		if m.many {
+		if m.more || len(m.rows) > 1 {
 			return row, "key_ambiguous", column
 		}
-		if row.ID = m.row; im.o.Key != "" && !im.isStill(have[m.row], k) {
-			row.ID = ""
+		if len(m.rows) == 1 && (im.o.Key == "" || im.isStill(have[m.rows[0]], k)) {
+			row.ID = m.rows[0]
 		}
 	}
 	if e, known := have[row.ID]; known {

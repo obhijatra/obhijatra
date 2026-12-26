@@ -348,6 +348,35 @@ test('A project is made with the keyboard alone', async ({ open, owner }) => {
     await expect(page.getByRole('button', { name: 'New project' })).toBeFocused();
 });
 
+test('The website has the mark of the product in the tab and beside its name', async ({ open, owner }) => {
+    const page = await open(owner, '/');
+    const icon = await page.locator('link[rel=icon]').getAttribute('href');
+    const file = await page.request.get(icon!);
+    expect(file.headers()['content-type']).toContain('image/svg+xml');
+    expect(await file.text()).toContain('<svg');
+
+    const brand = page.locator('.ui-brand').filter({ visible: true });
+    await expect(brand).toContainText('Obhijatra');
+    await expect(brand.locator('svg')).toBeVisible();
+    // Where the navigation is a narrow column there is room for the mark alone.
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await expect(brand.locator('svg')).toBeVisible();
+    await expect(brand.getByText('Obhijatra')).toBeHidden();
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(page.getByRole('dialog').locator('.ui-brand svg')).toBeVisible();
+
+    await page.context().clearCookies();
+    await page.goto('/sign-in');
+    await expect(h1(page, 'Sign in')).toBeVisible();
+    await expect(brand).toContainText('Obhijatra');
+    await expect(brand.locator('svg')).toBeVisible();
+    // The page is as narrow as a phone here: the languages still stand beside the name.
+    const languages = page.getByRole('radiogroup', { name: 'Language' });
+    const [name, choice] = await Promise.all([brand.boundingBox(), languages.boundingBox()]);
+    expect(choice!.x).toBeGreaterThanOrEqual(name!.x + name!.width);
+});
+
 test('Every page names its language and what may be read aloud', async ({ open, owner }) => {
     const page = await open(owner, '/', { language: 'bn' });
     await expect(page.locator('html')).toHaveAttribute('lang', 'bn-BD');

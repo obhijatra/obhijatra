@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+import type { Attempt } from './attempt';
 import type { Routes } from './types.gen';
 
 /** An answer from the server that is not a success. `code` is what the wording is chosen by. */
@@ -20,8 +21,23 @@ type Names<P extends string> = P extends `${string}{${infer N}}${infer R}` ? N |
 type Params<K extends string> = [Names<K>] extends [never] ? object : { path: Record<Names<K>, string> };
 type Body<K extends keyof Routes> = Routes[K]['in'] extends void ? object : { body: Routes[K]['in'] };
 
+/**
+ * Asked with POST, but it does no harm to ask twice: these only look, or make something that nobody has
+ * when the answer is lost, such as a code for a phone, or are for people who are not signed in yet.
+ */
+type Harmless =
+    | `POST /api/v1/forms/{form}/${'submissions/query' | 'submissions/points' | 'submissions/summary' | 'exports'}`
+    | 'POST /api/v1/audit/check'
+    | `POST /api/v1/${'me' | 'people/{person}' | 'projects/{project}/team/{person}'}/enrolment`
+    | `POST /api/v1/${'people/{person}' | 'projects/{project}/team/{person}'}/link`
+    | `POST /api/v1/me/${'confirm' | 'second-step'}`
+    | `POST /api/v1/${'setup' | 'login' | 'logout' | 'invitation' | 'invitation/accept'}`;
+/** Everything else that is asked with POST would be there twice. */
+type Once<K> = K extends Harmless ? object : K extends `POST ${string}` ? { attempt: Attempt } : object;
+
 export type CallOptions<K extends keyof Routes> = Params<K> &
-    Body<K> & {
+    Body<K> &
+    Once<K> & {
         query?: Record<string, string | number | boolean | undefined>;
         signal?: AbortSignal;
         /** Set for calls the person did not cause, so that they do not keep a session alive. */
@@ -34,6 +50,7 @@ type Loose = {
     query?: Record<string, string | number | boolean | undefined>;
     signal?: AbortSignal;
     background?: boolean;
+    attempt?: Attempt;
 };
 
 export function address(route: string, o: Pick<Loose, 'path' | 'query'> = {}): string {
@@ -84,50 +101,33 @@ export function sendAs(person: typeof whose): void {
     whose = person;
 }
 
-/** Attempts of which nobody knows whether they arrived, by where they were sent. */
-const unsure = new Map<string, string>();
-
-/** crypto.randomUUID() is missing where the website is opened without https. */
-function randomName(): string {
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
-}
-
-/**
- * Sends any request to the server's API and returns the raw response; throws ApiError.
- *
- * On a weak connection something can be done while the answer gets lost, and the person tries again. So
- * each request that makes something has a name, and the next one to the same place has the same name
- * until there is an answer. The server does nothing twice under one name: it answers as it did before,
- * or with `arrived_before` when something else is asked for now.
- */
+/** Sends any request to the server's API and returns the raw response; throws ApiError. */
 export function send(
     method: string,
     url: string,
     init: RequestInit = {},
-    background = false,
+    { background = false, attempt }: Pick<Loose, 'background' | 'attempt'> = {},
 ): Promise<Response> {
     const headers = new Headers(init.headers);
     headers.set('X-Obhijatra', background ? 'background' : '1');
-    const place = `${method} ${url}`;
-    const attempt = method === 'POST' ? (unsure.get(place) ?? randomName()) : null;
-    unsure.delete(place);
-    if (attempt) headers.set('X-Obhijatra-Attempt', attempt);
     const go = async () => {
         const person = whose();
         if (person) headers.set('X-Obhijatra-Person', person);
+        if (attempt) headers.set('X-Obhijatra-Attempt', attempt.name);
         let res: Response;
         try {
             res = await fetch(url, { ...init, method, headers, credentials: 'same-origin' });
+            // The connection can break in the middle of an answer too, and then it is lost.
+            if (attempt) await res.clone().arrayBuffer();
         } catch (e) {
-            if (attempt) unsure.set(place, attempt);
             if (e instanceof DOMException && e.name === 'AbortError') throw e;
             throw new ApiError(0, 'no_connection');
         }
-        // From 500 on it can be a proxy that did not wait for the server.
-        if (attempt && res.status >= 500) unsure.set(place, attempt);
-        if (!res.ok) throw await problem(res);
+        const refusal = res.ok ? null : await problem(res);
+        // Any other refusal says nothing about an earlier try: the server may have asked for the password
+        // before it looked. And what is refused was not done, so it can be done under the same name.
+        if (!refusal || refusal.code === 'arrived_before') attempt?.over();
+        if (refusal) throw refusal;
         return res;
     };
     const heavy = init.body !== undefined && init.body !== null && typeof init.body !== 'string';
@@ -146,6 +146,6 @@ export async function call<K extends keyof Routes>(
         init.body = JSON.stringify(o.body);
         init.headers = { 'Content-Type': 'application/json' };
     }
-    const res = await send(route.slice(0, route.indexOf(' ')), address(route, o), init, o.background);
+    const res = await send(route.slice(0, route.indexOf(' ')), address(route, o), init, o);
     return (res.status === 204 ? undefined : await res.json()) as Routes[K]['out'];
 }

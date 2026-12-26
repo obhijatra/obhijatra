@@ -6,7 +6,7 @@
 </script>
 
 <template>
-    <svg class="a-mark" viewBox="80 80 352 352" aria-hidden="true">
+    <svg class="ui-mark" viewBox="80 80 352 352" aria-hidden="true">
         <g fill="none" stroke="currentColor" stroke-width="36">
             <path d="M144 324C144 236 368 276 368 184" />
             <circle cx="144" cy="364" r="42" />
@@ -16,7 +16,7 @@
 </template>
 
 <style>
-.a-mark {
+.ui-mark {
     inline-size: 3rem;
     block-size: 3rem;
     color: var(--kds-color-primary);

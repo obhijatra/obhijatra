@@ -409,7 +409,7 @@ func serve(ctx context.Context, args []string) error {
 		s.Log.Info("ready", "address", "https://"+l.Addr().String())
 	default:
 		go func() { errs <- srv.Serve(l) }()
-		s.Log.Info("ready", "address", "http://"+l.Addr().String())
+		s.Log.Info("ready", "address", httpapi.PlainAddress(l.Addr().String()))
 	}
 	select {
 	case err := <-errs:

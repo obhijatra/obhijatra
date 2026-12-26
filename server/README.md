@@ -8,7 +8,7 @@ The Obhijatra server: one Go program that holds the data, talks to phones and ca
 ```bash
 (cd web && npm ci --ignore-scripts && npm run build)   # the website, built into the program
 cd server
-go run ./cmd/obhijatra serve                           # http://127.0.0.1:8080; prints a set-up code
+go run ./cmd/obhijatra serve                           # http://localhost:8080; prints a set-up code
 go run ./cmd/obhijatra help                            # every command and option
 ```
 
@@ -93,16 +93,25 @@ There is no command for this yet, so make backups by hand, for example every eve
 
 Keep several backups of different days, at least one of them in another building.
 
-**Try a backup out** now and then, on another computer or with another port. Use a copy of the backup, because the server writes into the folder it is given:
+**Try a backup out** now and then, on another computer or with another port. Use a copy of the backup, because the server writes into the folder it is given. If you use PostgreSQL, skip these commands and take those after them:
 
 ```bash
 cp -a /media/backup/obhijatra-2026-12-26 /tmp/try-out
 go run ./cmd/obhijatra serve --data /tmp/try-out --keys /path/to/the/copy/of/keys.json --listen 127.0.0.1:8090
 ```
 
-Open http://127.0.0.1:8090, sign in, and look for your newest records and a photo. Then stop this server and delete `/tmp/try-out`.
+**With PostgreSQL**, make a new, empty database for the trial as well, fill it with the copy of the database, and give the trial server its address with `--database`. Never leave `--database` out here: the trial server would then start as an empty new one or, where `OBHIJATRA_DATABASE` is set, open your live data. Look at the address once more before you press Enter: it must end in the name of the trial database.
 
-**To put a backup back**, stop the server, move the old data folder aside instead of deleting it, copy the backup to its place, and put the key file back if it is gone. With PostgreSQL, make a new, empty database, fill it with `pg_restore --no-owner --dbname=postgres://user:password@host:5432/new_name obhijatra-2026-12-26.dump`, and start the server with that address. Then go on with the next section.
+```bash
+cp -a /media/backup/obhijatra-2026-12-26 /tmp/try-out
+createdb --host=host --username=user --encoding=UTF8 --locale=C.UTF-8 --template=template0 try_out
+pg_restore --no-owner --dbname=postgres://user:password@host:5432/try_out /media/backup/obhijatra-2026-12-26.dump
+go run ./cmd/obhijatra serve --data /tmp/try-out --keys /path/to/the/copy/of/keys.json --listen 127.0.0.1:8090 --database postgres://user:password@host:5432/try_out
+```
+
+Then open http://localhost:8090, sign in, and look for your newest records and a photo. Afterwards stop this server and delete `/tmp/try-out`, and with PostgreSQL also the trial database: `dropdb --host=host --username=user try_out`.
+
+**To put a backup back**, stop the server, move the old data folder aside instead of deleting it, copy the backup to its place, and put the key file back if it is gone. With PostgreSQL, make a new, empty database with the `createdb` command above and another name, fill it with `pg_restore --no-owner --dbname=postgres://user:password@host:5432/new_name obhijatra-2026-12-26.dump`, and start the server with that address. Then go on with the next section.
 
 ## After a backup was put back
 
@@ -142,7 +151,7 @@ The server keeps 2 GB of the disk with its data free, so that the database can a
 
 ## With PostgreSQL
 
-`--database postgres://user:password@host:5432/obhijatra` keeps the data in PostgreSQL 16 or newer instead of the built-in database. The disk under it must be encrypted, because Obhijatra does not encrypt a PostgreSQL database.
+`--database postgres://user:password@host:5432/obhijatra` keeps the data in PostgreSQL 16 or newer instead of the built-in database. The PostgreSQL database must have the encoding UTF8, as new ones usually do. The disk under it must be encrypted, because Obhijatra does not encrypt a PostgreSQL database.
 
 - **Capital letters.** Searches ignore capitals. For letters other than A to Z that depends on the database: its encoding has to be UTF-8 and its locale one that knows them, such as `C.UTF-8` or `en_US.UTF-8`. With the locale `C`, a search for `élodie` does not find `Élodie`. `createdb --encoding=UTF8 --locale=C.UTF-8 --template=template0 obhijatra` makes a suitable one. The built-in database knows the letters of every language.
 - **Number of connections.** The server opens at most 18, and fewer on a computer with one, two or three processors. If PostgreSQL allows fewer, the log shows `SQLSTATE 53300` (too many connections); then set a lower number, 3 or more, with `--database-connections`. Requests that do not get a connection at once wait for one, 30 seconds at most.

@@ -190,11 +190,52 @@ function picksList(step: string | Expression): boolean {
     return typeof step === 'object' && /^list_name\s*=/.test(writeExpression(step));
 }
 
-/** The list of a question without what narrows it down: `randomize(instance('a')/root/item[b = 1])`. */
-export function wholeList(nodeset: string): string {
+/** `instance('a')/root/item[b = 1]` in `randomize(instance('a')/root/item[b = 1])`. */
+function listIn(nodeset: string): Extract<Expression, { kind: 'path' }> | null {
     const expression = parseExpression(nodeset);
     const list = expression.kind === 'call' ? expression.args[0] : expression;
-    if (list?.kind !== 'path') return nodeset;
+    return list?.kind === 'path' ? list : null;
+}
+
+/** The conditions of a filter that have to hold all together. */
+function allOf(e: Expression): Expression[] {
+    if (e.kind === 'brackets') return allOf(e.inside);
+    return e.kind === 'binary' && e.operator === 'and' ? [...allOf(e.left), ...allOf(e.right)] : [e];
+}
+
+/** Whether this is an answer in the record, and not a column of the list. */
+function isAnswer(e: Expression): boolean {
+    if (e.kind !== 'path') return false;
+    return e.head ? e.head.kind === 'call' && e.head.name === 'current' : e.steps[0] === '/';
+}
+
+function readsAnswer(e: Expression): boolean {
+    let reads = false;
+    mapExpression(e, (part) => {
+        reads ||= isAnswer(part);
+        return part;
+    });
+    return reads;
+}
+
+/**
+ * The paths of the answers that every choice of a list has to equal, as in `village = /data/village`. When such an
+ * answer becomes another one, no earlier choice is right any longer. Other filters do not say so for certain: what
+ * is "not chosen yet in another entry" changes with the choice itself.
+ */
+export function narrowedBy(nodeset: string): string[] {
+    const filters = (listIn(nodeset)?.steps ?? []).filter((s) => typeof s !== 'string');
+    return filters.flatMap(allOf).flatMap((e) => {
+        if (e.kind !== 'binary' || e.operator !== '=') return [];
+        const [answer, other] = isAnswer(e.left) ? [e.left, e.right] : [e.right, e.left];
+        return isAnswer(answer) && !readsAnswer(other) ? [writeExpression(answer)] : [];
+    });
+}
+
+/** The list of a question without what narrows it down. */
+export function wholeList(nodeset: string): string {
+    const list = listIn(nodeset);
+    if (!list) return nodeset;
     return writeExpression({
         ...list,
         steps: list.steps.filter((s) => typeof s === 'string' || picksList(s)),

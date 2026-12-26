@@ -45,7 +45,7 @@ func TestRowAccessAgrees(t *testing.T) {
 		me, _ := testkit.Person(t, s, "Rina", "", "")
 		other, _ := testkit.Person(t, s, "Kamal", "", "")
 		long := strings.Repeat("ক", 250)
-		values := []string{"", "Hat", "hat", "Hat ", "%", `\`, "H_t", long, long + "x", strings.Repeat("য় ", 1000)}
+		values := []string{"", "Hat", "hat", "Hat ", "%", `\`, "H_t", long, long + "x", strings.Repeat("\u09df ", 1000), "ম\u09dfমনসিংহ", "ম\u09af\u09bcমনসিংহ", strings.Repeat("\u09af\u09bc ", 1000)}
 		settings := []store.ListSettings{{Access: "all"}, {Access: "match", Property: "village", PersonProperty: "area"}}
 		for _, set := range settings {
 			l := store.List{ID: id.New(), Project: project, Name: "x" + set.Property, Title: "X", Properties: []string{"village", "area"}, Settings: json.RawMessage(store.JSON(set)), CreatedAt: 1}

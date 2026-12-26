@@ -166,11 +166,11 @@ func TestFormPeopleAndKeys(t *testing.T) {
 		if people.People == nil || len(people.People) != 0 {
 			t.Errorf("%+v", people)
 		}
-		b.ok("PUT", at+"/people", FormPeopleIn{People: []string{asha.ID}}, &people)
-		if len(people.People) != 1 || people.People[0].Name != "Asha Roy" {
+		b.ok("PUT", at+"/people", FormPeopleIn{Access: "listed", People: []string{asha.ID}}, &people)
+		if people.Access != "listed" || len(people.People) != 1 || people.People[0].Name != "Asha Roy" {
 			t.Errorf("%+v", people)
 		}
-		b.fails("PUT", at+"/people", FormPeopleIn{People: []string{id.New()}}, "people:not_in_team")
+		b.fails("PUT", at+"/people", FormPeopleIn{Access: "listed", People: []string{id.New()}}, "people:not_in_team")
 
 		key, err := crypto.NewSealer()
 		if err != nil {

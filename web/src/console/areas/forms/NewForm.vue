@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { onMounted, ref, useTemplateRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import type { Attempt } from '@/lib/api/attempt';
 import { ApiError, call } from '@/lib/api/client';
 import type { FormOut } from '@/lib/api/types.gen';
 import Button from '@/ui/Button.vue';
@@ -24,12 +25,12 @@ const route = useRoute();
 const router = useRouter();
 const box = useTemplateRef('box');
 
-async function add(form: Brought, others: File[]) {
+async function add(form: Brought, others: File[], attempt: Attempt) {
     twin.value = null;
     try {
         const files = match(others, namedIn(form.xform!));
         const rest = files.others.map((file) => ({ name: file.name, file }));
-        const made = await createForm(project.id, form, [...files.fits, ...rest]);
+        const made = await createForm(project.id, form, [...files.fits, ...rest], attempt);
         void reload();
         return () => router.replace(at('forms', made.id, 'draft'));
     } catch (e) {

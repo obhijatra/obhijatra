@@ -24,6 +24,7 @@ import {
 import Menu from './Menu.vue';
 import Skeleton from './Skeleton.vue';
 import type { Column, Sort } from './table';
+import { useEdges } from './use/edges';
 import type { ListSource } from './use/keyset';
 import { isPlainClick, useLinkHost } from './use/link';
 import { useWidth } from './use/width';
@@ -152,6 +153,7 @@ function chooseAll(on: boolean) {
 // or the rows would move away from under the finger that is choosing.
 const tools = useTemplateRef<HTMLElement>('tools');
 const toolsHeight = ref('');
+const actsEdges = useEdges(useTemplateRef<HTMLElement>('acts'));
 watch(
     () => selected.value.size > 0,
     (on) => {
@@ -265,7 +267,9 @@ const first = computed(() => (props.list.loading ?? false) && rows.value.length 
         >
             <IconButton small :icon="iconClose" :label="common('selection_clear')" @click="chooseNone" />
             <span class="ui-strong" aria-hidden="true">{{ common('selected', { n: selected.size }) }}</span>
-            <div class="ui-table-acts"><slot name="selection" :selected="selected" /></div>
+            <div ref="acts" :class="['ui-table-acts', actsEdges]">
+                <slot name="selection" :selected="selected" />
+            </div>
         </div>
         <div
             v-else-if="
@@ -554,11 +558,6 @@ const first = computed(() => (props.list.loading ?? false) && rows.value.length 
     margin-inline-end: calc(-1 * var(--ui-gutter));
     padding-inline-end: var(--ui-gutter);
     overflow-x: auto;
-    scrollbar-width: none;
-}
-
-.ui-table-acts::-webkit-scrollbar {
-    display: none;
 }
 
 .ui-table-acts > * {

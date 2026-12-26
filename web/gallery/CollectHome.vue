@@ -29,7 +29,14 @@ const sheet = ref(false);
 const look = ref(false);
 const items = computed(() => [
     { to: 'collect', label: say('Forms', 'ফর্ম'), icon: iconDescription, current: true },
-    { to: 'drafts', label: say('Drafts', 'খসড়া'), icon: iconEditNote, current: false },
+    {
+        to: 'drafts',
+        label: say('Drafts', 'খসড়া'),
+        icon: iconEditNote,
+        current: false,
+        count: 14,
+        countLabel: say('14 drafts', '১৪টি খসড়া'),
+    },
     {
         to: 'outbox',
         label: say('Outbox', 'আউটবক্স'),
@@ -38,7 +45,14 @@ const items = computed(() => [
         count: 3,
         countLabel: say('3 not sent', '৩টি পাঠানো হয়নি'),
     },
-    { to: 'more', label: say('More', 'আরও'), icon: iconMoreHoriz, current: false },
+    {
+        to: 'more',
+        label: say('More', 'আরও'),
+        icon: iconMoreHoriz,
+        current: false,
+        count: 2,
+        countLabel: say('2 new messages', '২টি নতুন বার্তা'),
+    },
 ]);
 </script>
 

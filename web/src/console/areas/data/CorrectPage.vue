@@ -5,6 +5,7 @@ import { computed, ref, useTemplateRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Finished, FormSession, SessionFile, SessionOptions } from '@/engine/types';
 import { OpenForm, type OpenedForm } from '@/fill';
+import { Attempt } from '@/lib/api/attempt';
 import { ApiError, call } from '@/lib/api/client';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
@@ -71,6 +72,8 @@ function leave() {
     void router.push(back());
 }
 
+/** The same correction, also when the person has looked at the answers again before trying once more. */
+const attempt = new Attempt();
 /** The corrected record, while the person says why; answered by the dialog. */
 const finished = ref<{ record: Finished; end: (error?: unknown) => void } | null>(null);
 function finalise(record: Finished): Promise<void> {
@@ -143,6 +146,7 @@ function saved() {
                 :id="id"
                 :record="finished.record"
                 :kept="data.files"
+                :attempt="attempt"
                 @saved="saved"
                 @close="notYet"
             />

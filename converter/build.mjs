@@ -191,7 +191,7 @@ import pathlib
         parts.push(
             `${wheel.name} ${wheel.version} (${wheel.licence}), compiled from the published files.\n` +
                 `Source: ${wheel.source}\n\n${texts}` +
-                (wheel.alsoHolds ? `\nIt also holds ${noticeOf(notices, wheel.alsoHolds)}\n` : ''),
+                (wheel.alsoHolds ?? []).map((part) => `\nIt also holds ${noticeOf(notices, part)}\n`).join(''),
         );
     }
     return parts.join(`\n${'-'.repeat(80)}\n\n`);

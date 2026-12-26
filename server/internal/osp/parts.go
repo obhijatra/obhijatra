@@ -187,7 +187,7 @@ func (s *Server) place(r *request, pkg store.PackageKey, sha string, offset, n i
 			return err
 		}
 		if blobs, err = t.PackageBlobs(pkg); err == nil && old.State == "incomplete" && n > 0 {
-			most = mayHold(t, r, n)
+			most = mayHold(t, r, pkg, n)
 		}
 		return err
 	})

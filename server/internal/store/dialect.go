@@ -71,6 +71,15 @@ func (k Kind) JSONText(column string, path ...string) (string, any) {
 	return "CAST(json_extract(" + column + ", ?) AS TEXT)", sqlitePath(path)
 }
 
+// jsonSize returns an SQL expression for how many bytes a JSON column takes, more or less. Neither database
+// reads the value for it.
+func (k Kind) jsonSize(column string) string {
+	if k == Postgres {
+		return "pg_column_size(" + column + ")"
+	}
+	return "octet_length(" + column + ")"
+}
+
 // JSONListHas returns an SQL condition that is true when the list at path holds the text value, and
 // the arguments it needs. A single text counts as a list of one. It is never NULL.
 func (k Kind) JSONListHas(column string, path []string, value string) (string, []any) {
@@ -102,6 +111,16 @@ func pgTextArray(path []string) string {
 	return "{" + strings.Join(q, ",") + "}"
 }
 
+// Composed returns an SQL expression for a text expression in the composed form of Unicode (NFC). The same
+// word can be typed in two ways that look alike, and in this form they are equal. It needs the arguments of
+// expr once.
+func (k Kind) Composed(expr string) string {
+	if k == Postgres {
+		return "normalize(" + expr + ", NFC)"
+	}
+	return "composed(" + expr + ")"
+}
+
 // JSONParam returns the placeholder to use when writing JSON text into a JSON column.
 func (k Kind) JSONParam() string {
 	if k == Postgres {
@@ -117,7 +136,19 @@ func (k Kind) Numeric(expr string) string {
 	if k == SQLite {
 		return "answer_number(" + expr + ")"
 	}
-	return fmt.Sprintf("(SELECT CASE WHEN length(v) <= %d AND v ~ '%s' THEN CAST(v AS numeric) END FROM (SELECT %s AS v) q)", numeral.Max, numeral.Pattern, expr)
+	return pgNumber(expr, "")
+}
+
+// Amount is Numeric, but NULL also for codes such as 007.
+func (k Kind) Amount(expr string) string {
+	if k == SQLite {
+		return "answer_amount(" + expr + ")"
+	}
+	return pgNumber(expr, " AND v !~ '"+numeral.CodePattern+"'")
+}
+
+func pgNumber(expr, and string) string {
+	return fmt.Sprintf("(SELECT CASE WHEN length(v) <= %d AND v ~ '%s'%s THEN CAST(v AS numeric) END FROM (SELECT %s AS v) q)", numeral.Max, numeral.Pattern, and, expr)
 }
 
 // numberParam returns the placeholder and the argument for the number in a text.

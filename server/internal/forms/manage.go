@@ -90,34 +90,50 @@ func (s Service) edit(ctx context.Context, form string, fn func(*store.Tx, *stor
 // maxPeople is more than the largest organisation this server is meant for.
 const maxPeople = 10_000
 
-// SetPeople replaces the list of people who may fill in a form with access "listed". Everyone on it
-// must have a role in the project or on the whole site.
-func (s Service) SetPeople(ctx context.Context, form string, people []string, by By) error {
-	people = slices.Clone(people)
-	slices.Sort(people)
-	people = slices.Compact(people)
-	if len(people) > maxPeople {
-		return invalid("people", "too_many")
+// SetPeople says who may fill in a form: everybody in the team, or with access "listed" only these people.
+// Everyone on the list must have a role in the project or on the whole site. A form that is opened to
+// everybody keeps the list that it had.
+func (s Service) SetPeople(ctx context.Context, form, access string, people []string, by By) error {
+	listed := access == AccessListed
+	if !listed && access != AccessProject {
+		return invalid("access", "choice")
 	}
-	if slices.ContainsFunc(people, func(p string) bool { return !id.Valid(p) }) {
-		return invalid("people", "not_in_team")
-	}
-	return s.edit(ctx, form, func(t *store.Tx, f *store.Form) error {
-		n, err := t.CountTeam(f.Project, people)
-		if err != nil {
-			return err
+	details := map[string]any{"access": access}
+	if listed {
+		people = slices.Clone(people)
+		slices.Sort(people)
+		people = slices.Compact(people)
+		if len(people) > maxPeople {
+			return invalid("people", "too_many")
 		}
-		if n != len(people) {
+		if slices.ContainsFunc(people, func(p string) bool { return !id.Valid(p) }) {
 			return invalid("people", "not_in_team")
 		}
-		if err := t.SetFormPeople(form, people); err != nil {
-			return err
+		details["people"] = len(people)
+	}
+	return s.edit(ctx, form, func(t *store.Tx, f *store.Form) error {
+		f.Access = access
+		if listed {
+			if err := setList(t, *f, people); err != nil {
+				return err
+			}
 		}
 		if err := listsMoved(t, *f); err != nil {
 			return err
 		}
-		return s.log(t, by, *f, "form.people", map[string]any{"people": len(people)})
+		return s.log(t, by, *f, "form.people", details)
 	})
+}
+
+func setList(t *store.Tx, f store.Form, people []string) error {
+	n, err := t.CountTeam(f.Project, people)
+	if err != nil {
+		return err
+	}
+	if n != len(people) {
+		return invalid("people", "not_in_team")
+	}
+	return t.SetFormPeople(f.ID, people)
 }
 
 // SetEncryption chooses who can read new records of a form: this server, or only the holders of the

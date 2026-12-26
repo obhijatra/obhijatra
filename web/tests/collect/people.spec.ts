@@ -136,7 +136,7 @@ test('leaving the server removes a person, but not records that have not arrived
     expect((await office.records(homes)).length).toBe(1);
     await remove.click();
     const sure = page.getByRole('alertdialog').or(page.getByRole('dialog'));
-    await expect(sure).toContainText('No drafts and 1 sent record are deleted here');
+    await expect(sure).toContainText('1 sent record is deleted here. This cannot be undone.');
     await sure.getByRole('button', { name: 'Remove from this device' }).click();
     await expect(rina.heading('Join a server')).toBeVisible();
     await expect(page.getByText('Rina Das has been removed from this device')).toBeVisible();

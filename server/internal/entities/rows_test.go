@@ -259,6 +259,57 @@ func TestLimitedRolesSeeTheirRows(t *testing.T) {
 	})
 }
 
+// The letter য় can be typed as one character or as two, and nobody sees the difference. A list keeps what it
+// was given, which can be a code that a form compares with; whoever asks for the word finds it either way.
+func TestOneWordTypedInTwoWaysLimitsToTheSameRows(t *testing.T) {
+	const one, two = "ম\u09dfমনসিংহ", "ম\u09af\u09bcমনসিংহ"
+	each(t, func(p *place) {
+		p.form("visit", "project", "[]", p.list.ID)
+		p.add("One", vals{"village": one}, "")
+		moves := p.add("Two", vals{"village": two}, "")
+		p.add("Elsewhere", vals{"village": "রংপুর"}, "")
+		want := []string{"One", "Two"}
+		for _, typed := range []string{one, two} {
+			if got := p.rows(p.manager, Query{Values: vals{"village": typed}}); !slices.Equal(got, want) {
+				t.Errorf("the filter for %+q finds %q", typed, got)
+			}
+			limited := p.person("Limited", "data-manager", authz.Rows{Kind: "match", Field: "village", Property: "area"}, vals{"area": typed})
+			if got := p.rows(limited, Query{}); !slices.Equal(got, want) {
+				t.Errorf("a role for %+q shows %q", typed, got)
+			}
+			if got := p.deviceSees(limited, p.list.ID); !slices.Equal(got, want) {
+				t.Errorf("a phone with a role for %+q gets %q", typed, got)
+			}
+		}
+
+		p.set(store.ListSettings{Access: "match", Property: "village", PersonProperty: "area"})
+		for _, typed := range []string{one, two} {
+			who := p.person("Collector", "collector", authz.Rows{Kind: "own"}, vals{"area": typed})
+			if got := p.deviceSees(who, p.list.ID); !slices.Equal(got, want) {
+				t.Errorf("a phone of %+q gets %q from the list", typed, got)
+			}
+			if got := p.rows(p.manager, Query{Values: vals{"village": typed}}); !slices.Equal(got, want) {
+				t.Errorf("the filter for %+q finds %q in the column that decides", typed, got)
+			}
+		}
+		if got := p.get(moves.ID).Data["village"]; got != two {
+			t.Errorf("the list changed a value to %+q", got)
+		}
+
+		// A phone that had the row hears that it is gone.
+		who := p.person("Collector", "collector", authz.Rows{Kind: "own"}, vals{"area": one})
+		_, err := p.ChangeRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, moves.ID, RowChange{Version: 1, Data: vals{"village": "রংপুর"}}, "")
+		p.must(err)
+		p.read(func(t *store.Tx) error {
+			got, err := p.RowsForDevice(t, who, []string{moves.Key})
+			if item, told := got[moves.Key]; !told || item != nil {
+				p.Errorf("the phone hears %s, %v", item, told)
+			}
+			return err
+		})
+	})
+}
+
 func TestAssigning(t *testing.T) {
 	each(t, func(p *place) {
 		edit := p.may(p.manager, authz.ListEdit)

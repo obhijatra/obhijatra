@@ -69,6 +69,11 @@ export interface Answers {
 }
 
 export interface NewDraft extends Answers {
+    /**
+     * An ID for the draft, when create() may be called again after a fault: nobody can tell then whether
+     * the draft was stored. Left out: a new one.
+     */
+    id?: string;
     form: string;
     version: string;
     instance: string;
@@ -162,6 +167,8 @@ export class Records {
      * would not take.
      */
     async create(d: NewDraft): Promise<string> {
+        const { id = uuid() } = d;
+        if (await this.row(id)) return id;
         const old = d.corrects === undefined ? undefined : await this.row(d.corrects);
         if (d.corrects !== undefined) {
             if (!old || old.state === 'draft') throw new DeviceError('not_found');
@@ -174,7 +181,6 @@ export class Records {
         // Nobody should fill in a long form and only then learn that it cannot be sealed.
         const form = await this.library.formNow(d);
         if (form) await this.library.sealing(form);
-        const id = uuid();
         const now = this.c.env.now();
         const { rows = [] } = old ? await this.head(old) : {};
         const head: Head = { title: d.title, replaces: old?.instance ?? '', rows };

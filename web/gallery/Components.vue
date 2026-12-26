@@ -177,7 +177,7 @@ const ages = Array.from({ length: 400 }, (_, i) =>
                 <IconButton :icon="icons.iconEdit" :label="common('edit')" />
                 <IconButton
                     :icon="icons.iconStar"
-                    :label="say('Keep at the top', 'উপরে রাখুন')"
+                    :label="say('Keep at the top', 'ওপরে রাখুন')"
                     :pressed="chip"
                     @click="chip = !chip"
                 />
@@ -226,10 +226,10 @@ const ages = Array.from({ length: 400 }, (_, i) =>
                 <Select
                     v-model="role"
                     :label="say('Role', 'ভূমিকা')"
-                    :placeholder="say('Choose a role', 'একটি ভূমিকা বাছুন')"
+                    :placeholder="say('Choose a role', 'একটি ভূমিকা বেছে নিন')"
                     :options="[
                         { value: 'collector', label: say('Collector', 'সংগ্রহকারী') },
-                        { value: 'supervisor', label: say('Supervisor', 'তত্ত্বাবধায়ক') },
+                        { value: 'supervisor', label: say('Supervisor', 'সুপারভাইজার') },
                         { value: 'analyst', label: say('Analyst', 'বিশ্লেষক') },
                     ]"
                 />
@@ -279,7 +279,7 @@ const ages = Array.from({ length: 400 }, (_, i) =>
                             )
                         "
                         :hint="
-                            say('Until a supervisor has approved them', 'তত্ত্বাবধায়ক অনুমোদন করার আগে পর্যন্ত')
+                            say('Until a supervisor has approved them', 'সুপারভাইজার অনুমোদন করার আগে পর্যন্ত')
                         "
                     />
                     <Checkbox v-model="some" some :label="say('All unions', 'সব ইউনিয়ন')" />
@@ -475,7 +475,7 @@ const ages = Array.from({ length: 400 }, (_, i) =>
                 <EmptyState
                     :level="3"
                     :icon="icons.iconDescription"
-                    :heading="say('No forms yet', 'এখনও কোনো ফর্ম নেই')"
+                    :heading="say('No forms yet', 'এখনো কোনো ফর্ম নেই')"
                     :text="
                         say(
                             'Upload an XLSForm, or build one here question by question.',

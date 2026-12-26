@@ -88,9 +88,6 @@ func textCell(s string) cell {
 
 var (
 	isNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
-	// isCode finds what numeral takes for a number too, but would not look the same as one: 007, 1.50,
-	// +880 and 12E4. Java, which calculates 1.0E7, always writes a point.
-	isCode = regexp.MustCompile(`^(\+.*|-?0[0-9].*|[^.]*[eE].*|[^eE]*\.[^eE]*0)$`)
 	// isPlain leaves out numbers that would not look the same as a number: 007, 1.50, very long ones.
 	isPlain = regexp.MustCompile(`^(0|-?[1-9][0-9]{0,14}|-?(0|[1-9][0-9]{0,7})\.[0-9]{0,6}[1-9])$`)
 )
@@ -215,7 +212,7 @@ func (j *Job) fieldColumns(f xform.Field, within string) []*column {
 			col.numeric = true
 			col.value = func(r *row) cell {
 				said := anyCell(get(r))
-				if c := numberCell(get(r)); c.kind == number && fits(c.text) && !isCode.MatchString(said.text) {
+				if c := numberCell(get(r)); c.kind == number && fits(c.text) && !numeral.IsCode(said.text) {
 					return c
 				}
 				return said

@@ -17,7 +17,7 @@ import Select from '@/ui/Select.vue';
 import { useAsync } from '@/ui/use/async';
 import { useProject } from '../../project';
 import { faultsOf, noteFaults } from './faults';
-import { useForm } from './form';
+import { useForm, versionText } from './form';
 import { draftOf } from './parts';
 import { languageFor } from './schema';
 import { trialOf } from './trial';
@@ -86,7 +86,7 @@ function again() {
         :above="[
             ...above(),
             {
-                label: draft ? f('draft') : f('version_name', { version: version?.version ?? '' }),
+                label: draft ? f('draft') : f('version_name', { version: versionText(version?.version) }),
                 to: back,
             },
         ]"
