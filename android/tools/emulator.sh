@@ -38,12 +38,26 @@ nohup "$ANDROID_HOME/emulator/emulator" -avd "$name" -no-window -no-audio -no-bo
   -no-metrics -gpu swiftshader_indirect -accel on > "$log" 2>&1 &
 
 adb="$ANDROID_HOME/platform-tools/adb"
-if ! timeout 300 "$adb" wait-for-device shell \
-  'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'; then
-  cat "$log"
-  echo "::error::the emulator did not start within five minutes"
-  exit 1
-fi
+wait_until_started() {
+  if ! timeout 300 "$adb" wait-for-device shell \
+    'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'; then
+    cat "$log"
+    echo "::error::the emulator did not start within five minutes"
+    exit 1
+  fi
+}
+wait_until_started
+
+# What a cheap phone gives one app. The emulator sets this while Android starts, and now and then too late: then
+# every app has only 16 MB. So it is said here, and Android's own programs start once more with it.
+"$adb" root > /dev/null
+sleep 3
+"$adb" wait-for-device shell 'setprop dalvik.vm.heapgrowthlimit 128m && setprop dalvik.vm.heapsize 256m &&
+  setprop sys.boot_completed 0 && stop && start'
+wait_until_started
+"$adb" unroot > /dev/null
+sleep 3
+"$adb" wait-for-device shell getprop dalvik.vm.heapgrowthlimit
 # Tests wait for what the app does, not for the system's animations.
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   "$adb" shell settings put global "$scale" 0

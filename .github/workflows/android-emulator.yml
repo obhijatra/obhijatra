@@ -63,7 +63,7 @@ jobs:
         # Its sync service and the form tests that both apps share come with pull request 51.
         run: |
           side="$GITHUB_WORKSPACE"
-          if [ ! -d conformance ]; then
+          if [ ! -d conformance/cases ]; then
             # Not in $RUNNER_TEMP: the assets of an app leave out whatever lies below a folder named "_…".
             side="$HOME/server-side"
             git fetch --quiet --depth 1 origin refs/pull/51/head
