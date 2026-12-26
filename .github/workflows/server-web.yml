@@ -66,7 +66,7 @@ jobs:
       - name: Tests with a lot of data, which the step before leaves out, on both databases
         working-directory: server
         run: >-
-          go test -timeout 10m -run '^(TestLongListOnManyPhones|TestLongListsAreFast|TestLargeRows)$'
+          go test -timeout 10m -run '^(TestLongListOnManyPhones|TestLongListsAreFast|TestLargeRows|TestLargeRowsThatARecordMayNotChange)$'
           ./internal/osp ./internal/httpapi ./internal/entities
       - name: Known weaknesses in the libraries (govulncheck)
         working-directory: server
