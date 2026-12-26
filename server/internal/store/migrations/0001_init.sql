@@ -287,7 +287,7 @@ CREATE INDEX submission_events_submission ON submission_events (submission_id, a
 
 -- Signed packages from devices, kept as proof with their receipts.
 CREATE TABLE packages (
-  id TEXT PRIMARY KEY,
+  id TEXT NOT NULL,
   device_id TEXT NOT NULL,
   account_id TEXT NOT NULL,
   form_id TEXT NOT NULL,
@@ -297,18 +297,22 @@ CREATE TABLE packages (
   state TEXT NOT NULL CHECK (state IN ('incomplete', 'complete', 'rejected')),
   receipt TEXT,
   created_at {int} NOT NULL,
-  updated_at {int} NOT NULL
+  updated_at {int} NOT NULL,
+  -- The device chooses the ID, so it counts only together with the device.
+  PRIMARY KEY (device_id, id)
 );
 CREATE INDEX packages_device ON packages (device_id, created_at);
 CREATE INDEX packages_state ON packages (state, updated_at);
 
 CREATE TABLE package_blobs (
-  package_id TEXT NOT NULL REFERENCES packages (id),
+  device_id TEXT NOT NULL,
+  package_id TEXT NOT NULL,
   sha256 TEXT NOT NULL,
   size {int} NOT NULL,
   have {int} NOT NULL DEFAULT 0,
   is_content {int} NOT NULL DEFAULT 0,
-  PRIMARY KEY (package_id, sha256)
+  PRIMARY KEY (device_id, package_id, sha256),
+  FOREIGN KEY (device_id, package_id) REFERENCES packages (device_id, id)
 );
 CREATE INDEX package_blobs_sha ON package_blobs (sha256);
 

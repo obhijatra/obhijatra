@@ -10,7 +10,7 @@ Obhijatra sends by itself only over a connection that has shown it works. "Conne
 - `now`
 - `os_offline`: the operating system says there is no network
 - `previous`: the last result
-- `probes`: `{at, ok, rtt}`; one is a `GET /osp/v1/hello` that returned the pinned site's fingerprint within 8 seconds. A login page of a public Wi-Fi therefore fails.
+- `probes`: `{at, ok, rtt}`; one is a `GET /osp/v1/hello` that returned, within 8 seconds, the fingerprint of a key the device trusts for this site. A login page of a public Wi-Fi therefore fails.
 - `requests`: `{at, ok}`; every other sync request. A signed refusal counts as ok, because the connection worked.
 - `transfers`: `{at, bytes, ms}`; completed transfers of at least 64 KiB in either direction.
 
