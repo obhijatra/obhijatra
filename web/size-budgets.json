@@ -1,0 +1,9 @@
+{
+  "about": "Largest first load of each page of the website, in kB (1000 bytes) after gzip: the page itself and every script and style it asks for before any code runs. withFormEngine adds the form engine, which a page fetches when a form is opened. Checked by scripts/size.ts; the figures for collect and live are in docs/decisions/0003-web-stack.md.",
+  "pages": {
+    "index.html": { "firstLoad": 250 },
+    "collect/index.html": { "firstLoad": 150, "withFormEngine": 600 },
+    "f/index.html": { "firstLoad": 200, "withFormEngine": 600 },
+    "live/index.html": { "firstLoad": 90 }
+  }
+}

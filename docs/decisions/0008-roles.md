@@ -5,7 +5,7 @@
 
 26 December 2026. Accepted.
 
-**Decision.** About fifty named capabilities (such as `submission.review`). A role is a named set of them. Ready-made roles cover common jobs; administrators can make their own. A person receives a role for the whole server or for one project, optionally limited to certain rows: only their own records, or records where a field equals a property of the person (for example district). One package decides (`authz.Decide`, `authz.Filter`); the default is no. Store functions take the resulting scope as an argument.
+**Decision.** Named capabilities (such as `submission.review`); the full list is `authz.Catalogue`. A role is a named set of them. Ready-made roles cover common jobs; administrators can make their own. A person receives a role for the whole server or for one project, optionally limited to certain rows: only their own records, or records where a field equals a property of the person (for example district). One package decides (`authz.Decide`, `authz.Filter`); the default is no. Store functions take the resulting scope as an argument.
 
 **No one can give away what they do not have.** Granting a role needs every capability in it. No one can change their own grants. The last owner cannot be removed.
 

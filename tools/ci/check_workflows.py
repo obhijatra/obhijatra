@@ -8,6 +8,8 @@ Plain English: fails if a GitHub Actions workflow
 - uses a privileged trigger (pull_request_target, workflow_run, issue_comment);
 - has no top-level `permissions:` block, or asks for `write-all`;
 - puts a `${{ ... }}` expression inside a `run:` script (values must pass through `env:`);
+- sends a command's output to `tee` without `set -o pipefail` before it: GitHub's shell then looks only at
+  `tee`, so a check that fails would still show as passed;
 - reads any secret (S-18-0 has none; signing secrets come later only in the release workflow).
 """
 
@@ -22,6 +24,8 @@ PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
 BANNED_TRIGGERS = ("pull_request_target", "workflow_run", "issue_comment")
 EXPRESSION = re.compile(r"\$\{\{")
 SECRET = re.compile(r"\bsecrets\.")
+TEE = re.compile(r"\|&?\s*tee\b")
+PIPEFAIL = re.compile(r"^\s*set -\w*o pipefail\b", re.MULTILINE)
 
 
 def triggers(document):
@@ -47,6 +51,11 @@ def walk_steps(document):
                 yield job_name, step
 
 
+def loses_a_result(script):
+    tee, pipefail = TEE.search(script), PIPEFAIL.search(script)
+    return bool(tee) and (not pipefail or pipefail.start() > tee.start())
+
+
 def check_text(name, text):
     problems = []
     document = yaml.safe_load(text) or {}
@@ -67,6 +76,9 @@ def check_text(name, text):
         run = step.get("run")
         if isinstance(run, str) and EXPRESSION.search(run):
             problems.append(f"{name}: job '{job_name}' has '${{{{' inside a run: script; pass it through env:")
+        if isinstance(run, str) and loses_a_result(run):
+            problems.append(f"{name}: job '{job_name}' pipes into tee without 'set -o pipefail' before it, "
+                            "so a failure would be lost")
     if SECRET.search(text):
         problems.append(f"{name}: reads a secret; no workflow may use secrets yet")
     return problems

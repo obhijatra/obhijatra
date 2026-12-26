@@ -87,4 +87,4 @@ Platform code may differ; the properties may not.
 
 ## 6. Test vectors
 
-`vectors/jws.json` (valid messages and at least 20 that must be refused), `vectors/content.json`, `vectors/age.json` (sealed files with their test identity). All keys in vectors are test keys and appear nowhere else.
+`vectors/jws.json` (valid messages and at least 20 that must be refused). `vectors/content.json` and `vectors/age.json` (sealed files with their test identity) are not written yet. All keys in vectors are test keys and appear nowhere else.
