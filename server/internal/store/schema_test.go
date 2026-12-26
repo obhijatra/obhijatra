@@ -6,6 +6,8 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -125,11 +127,24 @@ func TestRequestsDoNotReadRecords(t *testing.T) {
 
 func TestIndexesForLargeTables(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		projects := make([]string, 10)
+		for i := range projects {
+			projects[i] = testkit.Project(t, s, fmt.Sprintf("Water %d", i))
+		}
 		try(t, s, func(tx *store.Tx) error {
+			// Enough records of several projects that the database has a reason to choose an index.
+			for _, p := range projects {
+				if err := addRecords(tx, p, slices.Repeat([]int64{5}, 100)...); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Exec(`ANALYZE`); err != nil {
+				return err
+			}
 			explain := "EXPLAIN QUERY PLAN "
 			if tx.Kind() == store.Postgres {
 				explain = "EXPLAIN "
-				// With no rows PostgreSQL would read the table whatever indexes there are.
+				// PostgreSQL reads a small table whole whatever indexes there are.
 				if _, err := tx.Exec(`SET LOCAL enable_seqscan = off`); err != nil {
 					return err
 				}
