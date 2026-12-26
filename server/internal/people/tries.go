@@ -23,13 +23,14 @@ type tries struct{ n, until int64 }
 var wrongTries = recent.New[tries](20_000)
 
 // waitAfter returns how long to wait after the nth wrong try in a row: 15 minutes after the tenth and
-// after every five more. For one network that grows to twice as long each time, at most a day.
+// after every five more. For one network that grows to 30 minutes and then an hour, but no further: a
+// whole office or mobile network can stand behind one address.
 func waitAfter(n int64, grows bool) time.Duration {
 	switch {
 	case n < loginTries || n%5 != 0:
 		return 0
 	case grows:
-		return min(loginLock<<min((n-loginTries)/5, 7), day)
+		return loginLock << min((n-loginTries)/5, 2)
 	}
 	return loginLock
 }

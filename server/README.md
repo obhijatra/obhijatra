@@ -59,7 +59,9 @@ So the ready-made *people manager* can make accounts, but no device codes for pe
 
 ## Someone is locked out
 
-Ten wrong passwords lock an account for 15 minutes. A person with the right to manage them can make a link for a new password on the website. When nobody can, for example because the only owner forgot the password, run this on the server itself, with the same `--data` and `--keys` as `serve`:
+Ten wrong passwords in a row lock an account for 15 minutes, and every five more do so again. From the network they came from, the wait grows to 30 minutes and then an hour, at most. That also meets the person who knows the password, if someone else in the same office or on the same mobile network types wrong ones. Signing in from another network helps then, and a new password ends every wait.
+
+A person with the right to manage them can make a link for a new password on the website. When nobody can, for example because the only owner forgot the password, run this on the server itself, with the same `--data` and `--keys` as `serve`:
 
 ```bash
 go run ./cmd/obhijatra reset-link rina@example.org
