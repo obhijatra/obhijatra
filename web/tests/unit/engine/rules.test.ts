@@ -1,0 +1,110 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+import { describe, expect, it } from 'vitest';
+import { RuleWriter, unknownFunctions, type FormFacts } from '@/engine/functions';
+import { parseExpression, quote, relativePath, resolvePath, writeExpression } from '@/engine/xpath';
+
+const round = (text: string) => writeExpression(parseExpression(text));
+
+describe('reading and writing XPath', () => {
+    it.each([
+        '/data/hh/name',
+        '../../age',
+        '.',
+        'current()/../name',
+        "instance('list')/root/item[kind = current()/../kind and @id != '']/label",
+        '-(1 - 2) * -3 div 4 mod 5',
+        '/data/div div /data/mod mod 2',
+        "jr:choice-name(/data/x, '/data/x')",
+        '//hh[position() = last()]//name',
+        'child::hh/ancestor::*',
+        '/data/hh/text()',
+        '/data/নাম = "আশা"',
+        `concat("it's", '"')`,
+        '/data/*[1]/@id',
+        '.5 + 5.',
+    ])('gives %s back', (text) => expect(round(text)).toBe(text));
+
+    it('keeps names with a dash apart from a minus sign', () => {
+        expect(round('/data/a-1 -1')).toBe('/data/a-1 - 1');
+    });
+
+    it.each(['', '1 +', '/data/a =', 'f(1', '(1', '/data/[1]', 'a b', "'open", '1 = = 2', '/data/a]'])(
+        'refuses %s',
+        (text) => expect(() => parseExpression(text)).toThrow(SyntaxError),
+    );
+
+    it('follows and makes relative paths', () => {
+        expect(resolvePath('/data/hh/name', '../age')).toBe('/data/hh/age');
+        expect(resolvePath('/data/hh/name', '.')).toBe('/data/hh/name');
+        expect(resolvePath('/data/hh/name', '/data/x')).toBe('/data/x');
+        expect(relativePath('/data/hh/name', '/data/hh/age')).toBe('../age');
+        expect(relativePath('/data/hh/cow/tag', '/data/hh')).toBe('../..');
+        expect(relativePath('/data/a', '/data/a')).toBe('.');
+    });
+
+    it('quotes any text', () => {
+        expect(quote("it's")).toBe('"it\'s"');
+        expect(quote('plain')).toBe("'plain'");
+        expect(quote(`'"`)).toBe(`concat('', "'", '"')`);
+    });
+});
+
+describe('rules as the browser engine needs them', () => {
+    const facts: FormFacts = {
+        repeats: new Set(['/data/hh', '/data/hh/cow']),
+        fields: new Map([
+            ['/data/name', 'text'],
+            ['/data/total', 'number'],
+            ['/data/is_big', 'yes-no'],
+            ['/data/hh/age', 'number'],
+            ['/data/hh/cow/tag', 'text'],
+        ] as const),
+        version: '7',
+    };
+    const at = (ref: string, text: string, yesOrNo = false) =>
+        new RuleWriter(facts, ref).rewrite(text, yesOrNo);
+
+    it.each([
+        ['/data/hh/age', '/data/hh/name', '../age'],
+        ['/data/hh/cow/tag', '/data/hh/name', '../cow/tag'],
+        ['/data/hh/age', '/data/hh/cow/tag', '../../age'],
+        ['/data/hh/age', '/data/name', '/data/hh/age'],
+        ['/data/name', '/data/hh/name', '/data/name'],
+        ['count(/data/hh)', '/data/hh/name', 'count(/data/hh)'],
+        ['count(/data/hh[/data/hh/age > 5])', '/data/name', 'count(/data/hh[age > 5])'],
+        [
+            "instance('l')/root/item[a = /data/hh/age]",
+            '/data/hh/name',
+            "instance('l')/root/item[a = current()/../age]",
+        ],
+        [
+            'indexed-repeat(/data/hh/age, /data/hh, 1)',
+            '/data/hh/name',
+            'indexed-repeat(/data/hh/age, /data/hh, 1)',
+        ],
+    ])('%s, seen from %s', (text, ref, expected) => expect(at(ref, text)).toBe(expected));
+
+    it.each([
+        ['/data/name', '(string-length(/data/name) > 0)'],
+        ['/data/total', '(string-length(/data/total) > 0 and /data/total != 0)'],
+        ['not(/data/name)', 'not((string-length(/data/name) > 0))'],
+        ["/data/is_big = 'true'", "/data/is_big = '1'"],
+        ['false() != /data/is_big', "'0' != /data/is_big"],
+        ["/data/name = 'true'", "/data/name = 'true'"],
+        ['/data/total > 5', '/data/total > 5'],
+    ])('%s decides', (text, expected) => expect(at('/data/x', text, true)).toBe(expected));
+
+    it('are left alone where a field is only a value', () => {
+        expect(at('/data/x', 'concat(/data/name, /data/total)')).toBe('concat(/data/name, /data/total)');
+    });
+
+    it('name what the engine does not know', () => {
+        expect(unknownFunctions("shout(whisper(1)) + round(2) - format-date(today(), '%d %A')")).toEqual([
+            'whisper()',
+            'shout()',
+            'format-date(… %A …)',
+        ]);
+    });
+});

@@ -1,0 +1,244 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+// @vitest-environment happy-dom
+
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { answersTo, say } from '@/console/areas/data/answers';
+import { pairsOf } from '@/console/areas/data/comparing';
+import {
+    carried,
+    type Part,
+    partText,
+    readAsked,
+    selectionOf,
+    toFilter,
+    withPart,
+} from '@/console/areas/data/filters';
+import { historyOf } from '@/console/areas/data/history';
+import { firstAnswers } from '@/console/areas/data/shown';
+import { fileName, recordTitle } from '@/console/areas/data/titles';
+import { d } from '@/console/areas/data/words';
+import type { RecordRevision } from '@/lib/api/types.gen';
+import { setLocale } from '@/lib/i18n';
+import { household as shape, visits } from './household';
+
+beforeAll(async () => {
+    await setLocale('en');
+    await d.load();
+});
+afterEach(() => setLocale('en'));
+
+const field = (path: string) => shape.field(path)!;
+const nobody = () => '';
+
+describe('questions', () => {
+    it('are called by the language of the page, with what they stand in', async () => {
+        expect(shape.label('visit/water')).toBe('Safe water?');
+        expect(shape.fullLabel('member/age')).toBe("Member › Member's age");
+        expect(shape.labelAt('member/age', 'member[2]/age')).toBe("Member 2 › Member's age");
+        expect(shape.label('start')).toBe('Form opened');
+        await setLocale('bn');
+        expect(shape.label('visit/water')).toBe('নিরাপদ পানি?');
+        expect(shape.label('visit/water', 'English (en)')).toBe('Safe water?');
+        expect(shape.labelAt('member/age', 'member[2]/age')).toBe('সদস্য ২ › সদস্যের বয়স');
+    });
+
+    it('that a table can hold are those with one answer in each record', () => {
+        expect(shape.columns.map((f) => f.path)).toEqual([
+            'start',
+            'name',
+            'district',
+            'visit/date',
+            'visit/age',
+            'visit/income',
+            'visit/water',
+            'visit/crops',
+            'place',
+            'photo',
+            'member',
+            'meta/instanceID',
+            'meta/instanceName',
+        ]);
+        expect(shape.firstColumns).toEqual(['name', 'district', 'visit/date', 'visit/age']);
+    });
+});
+
+describe('answers', () => {
+    it('are said in words, or as codes', async () => {
+        expect(say(shape, field('visit/water'), 'yes')).toBe('Yes');
+        expect(say(shape, field('visit/water'), 'yes', { codes: true })).toBe('yes');
+        expect(say(shape, field('visit/water'), 'gone')).toBe('gone');
+        expect(say(shape, field('visit/crops'), ['rice', 'jute'])).toBe('Rice and Jute');
+        expect(say(shape, field('visit/date'), '2026-12-20')).toBe('20 Dec 2026');
+        expect(say(shape, field('visit/income'), '10.50')).toBe('10.5');
+        expect(say(shape, field('visit/income'), '12345678901234567890.5')).toBe('12345678901234567890.5');
+        expect(say(shape, field('place'), { lat: 25.75, lon: 89.25 })).toBe('25.75000, 89.25000');
+        expect(say(shape, field('member'), 0)).toBe('None');
+        expect(say(shape, field('name'), '')).toBeNull();
+        await setLocale('bn');
+        expect(say(shape, field('visit/crops'), ['rice', 'jute'])).toBe('ধান এবং পাট');
+        expect(say(shape, field('visit/age'), 41)).toBe('৪১');
+        // A telephone number is text and stays as it was typed.
+        expect(say(shape, field('name'), '01700')).toBe('01700');
+    });
+
+    it('in a repeat are found in every entry', () => {
+        expect(answersTo(shape, visits[0]!.data!, 'member/age')).toEqual([3, 70]);
+        expect(answersTo(shape, visits[2]!.data!, 'member/age')).toEqual([]);
+        expect(answersTo(shape, visits[2]!.data!, 'visit/age')).toEqual([41]);
+    });
+});
+
+describe('filters', () => {
+    const part = (field: string, op: Part['op'], value = ''): Part => ({ field, op, value });
+
+    it('can be kept in an address and read from it', () => {
+        const query = withPart(
+            withPart({ q: 'rina', state: 'approved', sort: 'name' }, part('name', 'contains', 'a~b')),
+            part('@conflict', 'filled'),
+        );
+        expect(readAsked(query)).toEqual({
+            search: 'rina',
+            state: 'approved',
+            parts: [part('name', 'contains', 'a~b'), part('@conflict', 'filled')],
+        });
+        expect(Object.keys(carried(query))).toEqual(['q', 'state', 'where']);
+        expect(readAsked({ state: 'nonsense', where: ['', 'name', 'name~like~x'] })).toEqual({
+            search: '',
+            state: null,
+            parts: [],
+        });
+    });
+
+    it('become what the server takes', () => {
+        expect(selectionOf(shape, { search: '', state: null, parts: [] })).toEqual({});
+        expect(
+            selectionOf(shape, {
+                search: 'x',
+                state: 'received',
+                parts: [part('visit/water', 'in', 'yes no'), part('nowhere', 'eq', '1')],
+            }),
+        ).toEqual({
+            search: 'x',
+            where: {
+                all: [
+                    { field: '@review', op: 'eq', value: 'received' },
+                    { field: 'visit/water', op: 'in', values: ['yes', 'no'] },
+                ],
+            },
+        });
+        // Until a day takes in all of it; days about the record begin at midnight where the person is.
+        expect(toFilter(shape, part('visit/date', 'lte', '2026-12-31'))).toEqual({
+            field: 'visit/date',
+            op: 'lt',
+            value: '2027-01-01',
+        });
+        expect(toFilter(shape, part('@received', 'gte', '2026-12-26'))).toEqual({
+            field: '@received',
+            op: 'gte',
+            value: String(new Date(2026, 11, 26).getTime()),
+        });
+        expect(toFilter(shape, part('visit/date', 'gte', 'soon'))).toBeNull();
+        expect(toFilter(shape, part('visit/age', 'contains', '4'))).toBeNull();
+    });
+
+    it('are said in words', () => {
+        const says = (p: Part) => partText(shape, p, (id) => (id === 'karim' ? 'Karim Ali' : ''));
+        expect(says(part('visit/water', 'in', 'yes no'))).toBe('Safe water: Yes or No');
+        expect(says(part('visit/age', 'gte', '1000'))).toBe('Age: at least 1,000');
+        expect(says(part('visit/date', 'lte', '2026-12-26'))).toBe('Date: until 26 Dec 2026');
+        expect(says(part('@account', 'in', 'karim'))).toBe('Collected by: Karim Ali');
+        expect(says(part('@files_missing', 'filled'))).toBe('Files are missing');
+        expect(says(part('photo', 'empty'))).toBe('Photo: not answered');
+        expect(partText(shape, part('@account', 'in', 'x'), nobody)).toBe('Collected by: Nobody known');
+    });
+});
+
+describe('two versions of a record', () => {
+    it('are compared answer by answer, also where an entry was added', () => {
+        const before = {
+            name: 'Rina',
+            visit: { age: 41, income: '10.50', crops: ['rice'] },
+            member: [{ name: 'Tuli', age: 3 }],
+        };
+        const after = {
+            name: 'Rina',
+            visit: { age: 14, income: '10.5', crops: ['rice', 'fish'] },
+            member: [{ name: 'Tuli', age: 3 }, { name: 'Babu' }],
+        };
+        const pairs = pairsOf(shape, before, after);
+        expect(pairs.filter((p) => !p.same).map((p) => [p.at, p.a, p.b])).toEqual([
+            ['visit/age', 41, 14],
+            ['visit/crops', ['rice'], ['rice', 'fish']],
+            ['member[2]/name', undefined, 'Babu'],
+        ]);
+        // 10.50 and 10.5 are one number.
+        expect(pairs.find((p) => p.at === 'visit/income')!.same).toBe(true);
+    });
+});
+
+describe('the history of a record', () => {
+    const revision = (n: number, base: number, from: unknown, to: unknown): RecordRevision => ({
+        revision: n,
+        base,
+        instance: `uuid:${n}`,
+        source: 'web',
+        account: 'mina',
+        name: 'Mina Roy',
+        note: '',
+        conflict: false,
+        version: 'v1',
+        at: n,
+        differences:
+            n === 1
+                ? []
+                : [
+                      { path: 'visit/age', at: 'visit/age', from, to },
+                      { path: 'start', at: 'start', from: '', to: 'x' },
+                      { path: 'meta/instanceID', at: 'meta/instanceID', from: '', to: 'x' },
+                  ],
+        more: false,
+        kept: [],
+    });
+    const revisions = [revision(3, 2, 14, 15), revision(2, 1, 41, 14), revision(1, 0, null, null)];
+
+    it('tells who did what and what changed, without what the app notes by itself', () => {
+        const event = (kind: string, data: object) => ({
+            kind,
+            at: 5,
+            account: 'mina',
+            name: 'Mina Roy',
+            data,
+        });
+        const steps = historyOf(
+            {
+                revisions,
+                events: [
+                    event('corrected', { rev: 2, reason: 'Phoned the family' }),
+                    event('reviewed', { state: 'has_issues', note: 'Is the age right?' }),
+                    event('received', { source: 'device' }),
+                    event('something_new', {}),
+                ],
+            },
+            shape,
+        );
+        expect(steps.map((s) => [s.title, s.note, s.who])).toEqual([
+            ['Corrected on this website', 'Phoned the family', 'Mina Roy'],
+            ['Sent back for correction', 'Is the age right?', 'Mina Roy'],
+            ['Received from a device', '', 'Mina Roy'],
+            ['Changed', '', 'Mina Roy'],
+        ]);
+        expect(steps[0]!.differences.map((c) => c.path)).toEqual(['visit/age']);
+    });
+
+    it('knows the first answer to a question that was corrected twice', () => {
+        expect(firstAnswers(revisions, 3).get('visit/age')).toEqual({ value: 41 });
+        expect(firstAnswers(revisions, 1).size).toBe(0);
+    });
+});
+
+it('names records and files so that people and every system can read them', () => {
+    expect(recordTitle({ title: '', instance: 'uuid:00e1-188d053a1045' })).toBe('Record …3a1045');
+    expect(fileName('রিনা: "বাড়ি"/১', 'xml')).toBe('রিনা বাড়ি ১.xml');
+});

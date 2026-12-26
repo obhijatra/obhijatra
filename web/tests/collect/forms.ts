@@ -1,0 +1,68 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+/** A short form in two languages, with a photo. */
+export const visitForm = `<?xml version="1.0"?>
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"
+    xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms">
+    <h:head><h:title>Home visit</h:title><model>
+        <itext>
+            <translation lang="English (en)" default="true()">
+                <text id="name"><value>Name</value></text>
+                <text id="age"><value>Age</value></text>
+                <text id="photo"><value>Photo of the house</value></text>
+            </translation>
+            <translation lang="বাংলা (bn)">
+                <text id="name"><value>নাম</value></text>
+                <text id="age"><value>বয়স</value></text>
+                <text id="photo"><value>বাড়ির ছবি</value></text>
+            </translation>
+        </itext>
+        <instance><data id="home-visit" version="1"><name/><age/><photo/>
+            <meta><instanceID/><instanceName/></meta></data></instance>
+        <bind nodeset="/data/name" type="string" required="true()"/>
+        <bind nodeset="/data/age" type="int"/>
+        <bind nodeset="/data/photo" type="binary"/>
+        <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+        <bind nodeset="/data/meta/instanceName" type="string" calculate=" /data/name "/>
+    </model></h:head>
+    <h:body>
+        <input ref="/data/name"><label ref="jr:itext('name')"/></input>
+        <input ref="/data/age"><label ref="jr:itext('age')"/></input>
+        <upload ref="/data/photo" mediatype="image/*"><label ref="jr:itext('photo')"/></upload>
+    </h:body>
+</h:html>`;
+
+/** The same form, which begins with the name of the record before. */
+export const followingForm = visitForm
+    .replace(
+        '<bind nodeset="/data/name"',
+        `<instance id="__last-saved" src="jr://instance/last-saved"/>
+        <setvalue event="odk-instance-first-load" ref="/data/name"
+            value=" instance('__last-saved')/data/name "/>
+        <bind nodeset="/data/name"`,
+    )
+    .replaceAll('Home visit', 'Next of the family');
+
+/** A form with a picture, and with villages from a table that comes with it. */
+export const villageForm = `<?xml version="1.0"?>
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"
+    xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms">
+    <h:head><h:title>Village visit</h:title><model>
+        <itext>
+            <translation lang="English (en)" default="true()">
+                <text id="village"><value>Which village?</value>
+                    <value form="image">jr://images/map.png</value></text>
+            </translation>
+        </itext>
+        <instance><data id="village-visit" version="1"><village/><meta><instanceID/></meta></data></instance>
+        <instance id="villages" src="jr://file-csv/villages.csv"/>
+        <bind nodeset="/data/village" type="string"/>
+        <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model></h:head>
+    <h:body>
+        <select1 ref="/data/village"><label ref="jr:itext('village')"/>
+            <itemset nodeset="instance('villages')/root/item"><value ref="name"/><label ref="label"/></itemset>
+        </select1>
+    </h:body>
+</h:html>`;
