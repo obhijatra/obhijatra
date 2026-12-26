@@ -4,10 +4,15 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/site"
+	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
 )
 
@@ -26,4 +31,19 @@ func TestTextTheDatabaseCannotHoldIsNotAServerFault(t *testing.T) {
 			t.Errorf("User-Agent %q would stop the person from signing in", got)
 		}
 	})
+}
+
+func TestErrorsOfTheDatabaseThatAreNoFaults(t *testing.T) {
+	for _, c := range []struct {
+		err    error
+		status int
+	}{
+		{fmt.Errorf("wait to write: %w", store.ErrBusy), http.StatusServiceUnavailable},
+		{fmt.Errorf("%w: %w", context.Canceled, errors.New("interrupted")), 499},
+		{fmt.Errorf("%w: %w", context.Canceled, store.ErrNotFound), http.StatusNotFound},
+	} {
+		if p := problemFor(c.err); p.Status != c.status {
+			t.Errorf("%v: %d, want %d", c.err, p.Status, c.status)
+		}
+	}
 }

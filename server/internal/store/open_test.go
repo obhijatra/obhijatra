@@ -23,3 +23,11 @@ func TestOldPostgresIsRefused(t *testing.T) {
 		t.Errorf("the message does not say what to do: %v", err)
 	}
 }
+
+func TestNumberOfReaders(t *testing.T) {
+	for _, c := range []struct{ asked, processors, want int }{{0, 1, 4}, {0, 4, 16}, {0, 64, 16}, {3, 64, 1}, {40, 2, 38}} {
+		if n, err := readersFor(c.asked, c.processors); n != c.want || err != nil {
+			t.Errorf("asked for %d on %d processors: %d %v, want %d", c.asked, c.processors, n, err, c.want)
+		}
+	}
+}

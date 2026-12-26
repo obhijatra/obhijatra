@@ -128,6 +128,8 @@ func wrap(err error) error {
 		return fmt.Errorf("%w: %w", ErrConflict, err)
 	case isText(err):
 		return fmt.Errorf("%w: %w", ErrText, err)
+	case isBusy(err):
+		return fmt.Errorf("%w: %w", ErrBusy, err)
 	default:
 		return err
 	}
@@ -145,6 +147,16 @@ func isUnique(err error) bool {
 func isText(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && (pg.Code == "22021" || pg.Code == "22P05")
+}
+
+// isBusy finds a lock that did not come free in time: PostgreSQL's lock_timeout and SQLite's
+// busy_timeout.
+func isBusy(err error) bool {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		return pg.Code == "55P03"
+	}
+	return errors.Is(err, sqlite3.BUSY)
 }
 
 func retryable(err error) bool {
