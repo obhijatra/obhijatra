@@ -36,7 +36,7 @@ func (a *API) TypeScript() string {
 	}
 	sort.Strings(names)
 	var b strings.Builder
-	b.WriteString("// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)\n// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial\n")
+	b.WriteString(tsHeader)
 	b.WriteString("// Generated from server/internal/httpapi. Do not edit: change the Go types, then run\n// go test ./internal/httpapi -run TestTypeScript -update\n\n")
 	b.WriteString("export type Cap =\n  | " + strings.Join(caps, "\n  | ") + ";\n\n")
 	for _, n := range names {
@@ -45,6 +45,10 @@ func (a *API) TypeScript() string {
 	b.WriteString("export interface Routes {\n" + strings.Join(routes, "") + "}\n")
 	return b.String()
 }
+
+const tsHeader = `// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+`
 
 var pathParam = regexp.MustCompile(`\{(\w+)(\.\.\.)?\}`)
 

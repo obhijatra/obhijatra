@@ -1,12 +1,12 @@
 # Obhijatra (অভিযাত্রা)
 
-Obhijatra is a survey and data-collection app that is being built to work **offline first**: people fill in forms on an Android phone with no internet, and the answers are sent to their organisation's own server when a stable connection is available. It takes its ideas from ODK, KoboToolbox, SurveyCTO and Slido.
+Obhijatra is a survey and data-collection app that is being built to work **offline first**: people fill in forms on a phone or in a browser with no internet, and the answers are sent to their organisation's own server when a stable connection is available. It takes its ideas from ODK, KoboToolbox, SurveyCTO and Slido.
 
 ## Status: pre-alpha, not ready for use
 
-- **Nothing here is usable yet.** The app is an empty screen while the building blocks (automatic builds, checks and phone tests) are set up.
+- **Nothing here is ready for use yet.** What works, and what does not, is in [docs/progress.md](docs/progress.md) and [tracker/](tracker/).
 - **Not yet independently audited.** No outside security review has been done. Do not use any build from this repository for real or personal data.
-- **Android first.** The first version is a native Android app for Android 10 and newer, designed to run well on low-cost phones such as the Samsung Galaxy A03s. A browser version and an iPhone app may follow later, one platform at a time.
+- **Three platforms.** A native Android app for Android 10 and newer, designed for low-cost phones such as the Samsung Galaxy A03s; a web app that works offline and can be installed on an iPhone from Safari; and a server with an admin website that an organisation runs itself. How they fit together: [docs/architecture.md](docs/architecture.md). Known limits: [docs/security/limits.md](docs/security/limits.md).
 
 ## Licence
 
@@ -32,10 +32,14 @@ An earlier Obhijatra project with a different design (Flutter and Go) lives at [
 | Folder | What it holds |
 |---|---|
 | `android/` | The Android app (Kotlin and Jetpack Compose), built with Gradle |
+| `server/` | The server (Go) and its admin API |
+| `web/` | The admin website, web collection app, public forms and live sessions (TypeScript and Vue) |
+| `contracts/` | The exact formats between phones, browsers and servers, with test vectors |
+| `tracker/` | Every feature and whether it passes on each platform |
 | `licensing/` | The licence-check rules |
 | `tools/` | Small checking scripts used by the automatic builds |
 | `docs/` | Guides and results notes |
-| `register/`, `server/`, `converter/`, `contracts/`, `conformance/`, `design-tokens/`, `strings/`, `spikes/` | `register/` holds the platform register ("what works where": one row per feature with its Android status); the others are placeholders for later steps. Each has a short README |
+| `register/`, `design-tokens/`, `strings/`, `converter/`, `conformance/`, `spikes/` | The feature register, colours and sizes, wording in English and Bangla, the spreadsheet converter, test forms that every platform must run the same way, and early experiments. Each has a short README |
 
 ## Reporting problems
 

@@ -61,3 +61,13 @@
 /ENGINE-TOUCHPOINTS.md               @GRU953
 /conformance/                       @GRU953
 *.lockfile                          @GRU953
+# Added 26 December 2026: the website's parts that hold keys, encrypt, sync or convert forms; what it is
+# built from; and the feature tracker's check
+/web/package.json                   @GRU953
+/web/package-lock.json              @GRU953
+/web/vite.config.ts                 @GRU953
+/web/scripts/                       @GRU953
+/web/src/device/                    @GRU953
+/web/src/engine/                    @GRU953
+/web/src/converter/                 @GRU953
+/tracker/check.py                   @GRU953

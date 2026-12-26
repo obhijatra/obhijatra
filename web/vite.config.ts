@@ -4,12 +4,14 @@
 import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
+import { shippedPackages } from './scripts/shipped.ts';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 // The website has four parts that never load each other's code. The Go server embeds the output.
 export default defineConfig({
-    plugins: [vue()],
+    plugins: [vue(), shippedPackages(here('./shipped.json'))],
+    worker: { format: 'es', plugins: () => [shippedPackages(here('./shipped-workers.json'))] },
     resolve: { alias: { '@': here('./src') } },
     build: {
         outDir: '../server/internal/webui/dist',
@@ -25,7 +27,6 @@ export default defineConfig({
             },
         },
     },
-    worker: { format: 'es' },
     server: { proxy: { '/api': 'http://127.0.0.1:8080', '/osp': 'http://127.0.0.1:8080' } },
     test: { environment: 'node', include: ['src/**/*.test.ts', 'tests/unit/**/*.test.ts'] },
 });
