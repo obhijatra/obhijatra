@@ -42,7 +42,10 @@ dependencies {
     // Argon2id, through Bouncy Castle's lightweight classes only: its provider is never registered, because
     // Android has an old one of its own under the same name.
     implementation(libs.bouncycastle.prov)
-    implementation(libs.kage)
+    implementation(libs.kage) {
+        // Its published file asks for JUnit's version list, by mistake: test tools do not belong in the app.
+        exclude(group = "org.junit", module = "junit-bom")
+    }
 
     testImplementation(libs.junit)
 }
