@@ -223,9 +223,10 @@ async function sealPart(
             return next.done ? null : next.value;
         },
         async (piece) => {
+            const n = written++;
             await vault.db.write(
                 ['sealed'],
-                (tx) => tx.objectStore('sealed').put(piece, [id, part, written++]),
+                (tx) => tx.objectStore('sealed').put(piece, [id, part, n]),
                 'relaxed',
             );
         },

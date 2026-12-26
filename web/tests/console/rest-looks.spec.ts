@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import type { Page } from '@playwright/test';
+import { type Page, expect } from '@playwright/test';
 import { type Collector, Village } from './collector';
 import { inspect, LOOKS, words } from './looks';
 import { OWNER, Someone, test } from './site';
@@ -29,6 +29,10 @@ interface Town {
     /** This one was deleted. */
     gone: string;
 }
+
+/** WebKit, asked to scroll to the row and press at once, was seen to lose the press. */
+const tickRahima = (page: Page) =>
+    expect(() => page.getByRole('checkbox', { name: /Rahima/ }).check()).toPass();
 
 const it = test.extend<object, { town: Town }>({
     town: [
@@ -167,12 +171,12 @@ const SCENES: Record<string, Scene> = {
     'list-rows': { at: list('') },
     'list-rows-chosen': {
         at: list(''),
-        act: (page) => page.getByRole('checkbox', { name: /Rahima/ }).check(),
+        act: tickRahima,
     },
     'list-rows-give': {
         at: list(''),
         act: async (page, say) => {
-            await page.getByRole('checkbox', { name: /Rahima/ }).check();
+            await tickRahima(page);
             await button(page, say('assign')).click();
             await page.locator('dialog[open]').waitFor();
         },

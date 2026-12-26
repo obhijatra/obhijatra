@@ -363,8 +363,9 @@ test.describe('codes', () => {
             const page = await open(own, everything, { more: { baseURL: baseURL! } });
             await show(page, 'code');
             await press(page, 'Scan the code');
-            await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
-            expect(await valueOf(page, 'code')).toBe(TEXT);
+            // Not the dialog first: before it has opened it is not there either.
+            await expect.poll(() => valueOf(page, 'code'), { timeout: 30_000 }).toBe(TEXT);
+            await expect(page.getByRole('dialog')).toHaveCount(0);
 
             await show(page, 'house_photo');
             await press(page, 'Take a photo');

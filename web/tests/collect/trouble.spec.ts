@@ -97,7 +97,7 @@ test('a private window is named before anybody joins', async ({ office, playwrig
             await page.addInitScript(() => {
                 navigator.storage.getDirectory = () => Promise.reject(new DOMException('', 'UnknownError'));
             });
-        await page.goto(url);
+        await page.goto(url, { waitUntil: 'commit' });
         await expect(page.getByText('This is a private window')).toBeVisible();
         await expect(page.getByText('Open the app in an ordinary window')).toBeVisible();
     } finally {
@@ -118,7 +118,8 @@ test('a browser that stores nothing is told apart from a broken app', async ({
                 throw new DOMException('', 'SecurityError');
             };
         });
-        await page.goto(`${office.road.url}/collect/`);
+        // Firefox was seen to show the page and never say that it had loaded.
+        await page.goto(`${office.road.url}/collect/`, { waitUntil: 'commit' });
         await expect(page.getByRole('alert')).toContainText(
             'The browser does not let the app store anything',
         );

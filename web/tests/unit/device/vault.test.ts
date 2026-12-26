@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { deleteDB } from 'idb';
+import { type IDBPTransaction, deleteDB, unwrap } from 'idb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SiteItem } from '@/device/sync/messages';
 import { AutoLock } from '@/device/vault/autolock';
@@ -326,6 +326,68 @@ describe('the layout of the store', () => {
             code: 'not_found',
         });
         expect((await indexedDB.databases()).map((d) => d.name)).toEqual([]);
+    });
+});
+
+describe('a browser that loses its databases in the middle', () => {
+    interface One extends RegistrySchema {
+        extra: { key: string; value: string };
+    }
+    const make = () => new Database<One>('lost', [(db) => void db.createObjectStore('extra')]);
+    /** What Safari does with every open transaction when it stops its storage process. */
+    const lose = (tx: unknown) => {
+        const raw: unknown = unwrap(tx as IDBPTransaction);
+        (raw as { _abort(reason: string): void })._abort('UnknownError');
+    };
+    const stored = (db: Database<One>) => db.read(['extra'], (tx) => tx.objectStore('extra').getAll());
+
+    it('does the work once more, and stores it once', async () => {
+        new World();
+        await deleteDB('lost');
+        const db = make();
+        let runs = 0;
+        await db.write(['extra'], async (tx) => {
+            const n = (await tx.objectStore('extra').getAllKeys()).length;
+            await tx.objectStore('extra').add('new', `row ${n}`);
+            if (++runs === 1) lose(tx);
+            await tx.objectStore('extra').add('new', `row ${n + 1}`);
+        });
+        expect(runs).toBe(2);
+        expect(await stored(db)).toEqual(['new', 'new']);
+    });
+
+    it('says so when it happens again', async () => {
+        new World();
+        const db = make();
+        let runs = 0;
+        const work = db.write(['extra'], async (tx) => {
+            runs++;
+            lose(tx);
+            await tx.objectStore('extra').put('never', 'x');
+        });
+        await expect(work).rejects.toMatchObject({ code: 'storage_unavailable' });
+        expect(runs).toBe(2);
+        expect(await stored(db)).not.toContain('never');
+    });
+
+    it('does not write twice what may have been stored already', async () => {
+        new World();
+        const db = make();
+        let runs = 0;
+        const work = db.write(['extra'], async (tx) => {
+            runs++;
+            await tx.objectStore('extra').put('perhaps', 'x');
+            lose(tx);
+        });
+        await expect(work).rejects.toMatchObject({ code: 'storage_unavailable' });
+        expect(runs).toBe(1);
+        // Reading changes nothing, so it is tried again at any time.
+        let reads = 0;
+        await db.read(['extra'], async (tx) => {
+            await tx.objectStore('extra').get('x');
+            if (++reads === 1) lose(tx);
+        });
+        expect(reads).toBe(2);
     });
 });
 
