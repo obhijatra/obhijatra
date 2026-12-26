@@ -49,12 +49,26 @@ class ZxingReaderTest {
             for (x in 0 until picture.width) light.put(y * stride + x, Color.red(picture.getPixel(x, y)).toByte())
         }
         val plane = stand<ImageProxy.PlaneProxy>("getBuffer" to light, "getRowStride" to stride, "getPixelStride" to 1)
-        return stand(
-            "getFormat" to ImageFormat.YUV_420_888,
-            "getPlanes" to arrayOf(plane),
-            "getCropRect" to Rect(0, 0, picture.width, picture.height),
-            "getImageInfo" to stand<ImageInfo>("getRotationDegrees" to turn)
-        )
+        return Frame(Rect(0, 0, picture.width, picture.height), stand("getRotationDegrees" to turn), plane)
+    }
+
+    /** Written out, because Android 10 cannot stand in for an interface that names a class of a later Android. */
+    private class Frame(private val size: Rect, private val info: ImageInfo, private val plane: ImageProxy.PlaneProxy) :
+        ImageProxy {
+        override val format = ImageFormat.YUV_420_888
+        override val width = size.width()
+        override val height = size.height()
+        override val cropRect = size
+
+        override fun setCropRect(rect: Rect?) = error("not asked for")
+
+        override fun getPlanes() = arrayOf(plane)
+
+        override fun getImageInfo() = info
+
+        override fun getImage() = null
+
+        override fun close() = Unit
     }
 
     private inline fun <reified T> stand(vararg answers: Pair<String, Any>): T {

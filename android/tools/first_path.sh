@@ -19,7 +19,8 @@ mkdir -p "$out"
 "$adb" shell am start -W -n "$app/io.github.obhijatra.app.MainActivity" > "$out/start.txt"
 cat "$out/start.txt"
 sleep 5
-"$adb" exec-out screencap -p > "$out/start.png"
+# From outside: on Android 17 the emulator's own screencap stops at its simple graphics.
+"$adb" emu screenrecord screenshot "$out/start.png"
 "$adb" logcat -d > "$out/logcat.txt"
 if [ -z "$("$adb" shell pidof "$app")" ]; then
   grep -A 40 'FATAL EXCEPTION' "$out/logcat.txt" || tail -50 "$out/logcat.txt"
