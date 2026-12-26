@@ -60,10 +60,8 @@ it('lists the packages of the pages and of every worker', async () => {
 /** Builds a page with these files, and gives the packages in it. */
 async function packagesOfStyles(files: Record<string, string>): Promise<string[]> {
     put('index.html', '<script type="module" src="/main.js"></script>');
-    put(
-        'main.js',
-        `import 'from-script/style.css'; ${Object.keys(files).map((file) => `import '${file}';`)}`,
-    );
+    const imported = Object.keys(files).filter((file) => !file.endsWith('.html'));
+    put('main.js', `import 'from-script/style.css'; ${imported.map((file) => `import '${file}';`)}`);
     for (const [file, text] of Object.entries(files)) put(file, text);
     await build({
         root,
@@ -78,8 +76,9 @@ async function packagesOfStyles(files: Record<string, string>): Promise<string[]
 it('lists a package whose styles a script imports, and refuses one that a style sheet brings in', async () => {
     for (const name of ['from-script', 'from-css']) library(name);
     put('node_modules/from-css/style.css', '.a { color: red }');
-    put('node_modules/from-script/style.css', `@import './more.css';`);
+    put('node_modules/from-script/style.css', `@import './more.css'; @import "beside.css";`);
     put('node_modules/from-script/more.css', '.b { color: red }');
+    put('node_modules/from-script/beside.css', '.b { color: blue }');
     put('part.css', '.c { color: red }');
     put('nested.css', `@import 'from-css/style.css';`);
 
@@ -133,4 +132,46 @@ it.each([
     put('node_modules/from-script/style.css', '');
     put('node_modules/icons/a.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
     expect(await packagesOfStyles({ [file]: text })).toEqual(['from-script', 'icons']);
+});
+
+it.each([
+    ['./own.css', '.a { background: url(icons/a.svg?inline) }', '"?inline"'],
+    ['./own.css', '.a { background: image-set("./node_modules/icons/a.svg?x&inline" 1x) }', '"?inline"'],
+    ['./own.js', `console.log(new URL('icons/a.svg?inline', import.meta.url).href)`, '"?inline"'],
+    ['./index.html', '<img src="./node_modules/icons/a.svg?inline" />', '"?inline"'],
+    ['./o.module.css', `@value p: 'icons/a.css'; @value x from p; .q { color: x }`, 'a variable'],
+    ['./o.module.css', `@value p: 'icons/a.css'; .q { composes: a from p }`, 'a variable'],
+    ['./o.module.css', `:import('icons/a.css') { x: a } .q { color: x }`, ':import()'],
+])('refuses a package that would get into the website unseen: %s with %s', async (file, text, reason) => {
+    for (const name of ['from-script', 'icons']) library(name);
+    put('node_modules/from-script/style.css', '');
+    put('node_modules/icons/a.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    put('node_modules/icons/a.css', '.a { color: red }');
+    await expect(packagesOfStyles({ [file]: text })).rejects.toThrow(reason);
+});
+
+it.each([
+    ['./own.css', '.a { background: url(mine.svg?inline), url(https://example.org/a.svg?inline) }'],
+    ['./own.js', `console.log(new URL('./mine.svg?inline', import.meta.url).href)`],
+    [
+        './o.module.css',
+        `@value x from './mine.css'; .a { composes: b from global; color: rgb(from x r g b) }`,
+    ],
+])('accepts files of our own in %s with %s', async (file, text) => {
+    library('from-script');
+    put('node_modules/from-script/style.css', '');
+    put('mine.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    put('mine.css', '@value x: red;');
+    expect(await packagesOfStyles({ [file]: text })).toEqual(['from-script']);
+});
+
+it('lists a package whose picture a script imports into its own text', async () => {
+    for (const name of ['from-script', 'icons']) library(name);
+    put('node_modules/from-script/style.css', '');
+    put('node_modules/icons/a.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    const byName =
+        'console.log(new URL(`./node_modules/icons/${document.title}.svg?inline`, import.meta.url))';
+    for (const text of [`import a from 'icons/a.svg?inline'; console.log(a)`, byName]) {
+        expect(await packagesOfStyles({ './own.js': text }), text).toEqual(['from-script', 'icons']);
+    }
 });
