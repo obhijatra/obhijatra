@@ -53,7 +53,7 @@ The *hash of a signed message* (`prev` in a manifest, `manifest` in a receipt) i
 
 ## 3. Sealing
 
-Content that leaves a device, the request that connects a device, and backups use the age v1 file format (<https://age-encryption.org/v1>). Recipients are hybrid post-quantum (`age1pq1…`). Senders use exactly the recipients the site names for the form, with the check on changed recipients in OSP section 4; a server refuses a file it cannot open when the manifest's `mode` is `sealed`. With `mode` `e2ee` it stores the file as received, also when the form is no longer end-to-end encrypted (OSP section 5).
+Content that leaves a device, the request that connects a device, and backups use the age v1 file format (<https://age-encryption.org/v1>). Recipients are hybrid post-quantum (`age1pq1…`). Senders seal to the keys that OSP section 4 gives: the site's `seal` keys for a `sealed` form, the recipients the person has accepted for an `e2ee` form; a server refuses a file it cannot open when the manifest's `mode` is `sealed`. With `mode` `e2ee` it stores the file as received, also when the form is no longer end-to-end encrypted (OSP section 5).
 
 Each file is sealed separately. Hashes and sizes in a manifest are those of the **sealed** bytes.
 
@@ -89,7 +89,7 @@ Platform code may differ; the properties may not.
 - Records and file chunks: AES-256-GCM, a fresh random 96-bit nonce, and additional data naming the store, table, row and format version, so a value cannot be moved to another place.
 - Files are encrypted in chunks of 1 MiB. The additional data holds the file ID, the chunk number and whether it is the last.
 - After 10 wrong PINs in a row the store locks and only a new enrolment code opens the account again. Drafts can then no longer be opened; the app says so before the last three tries.
-- The outbox (signed manifests, sealed files, upload progress) is not encrypted a second time with the data key. Sending, check-in and a `wipe` therefore work while the app is locked, and finished records survive a forgotten PIN. A pull waits until the app is unlocked, except to look for commands.
+- The outbox (signed manifests, sealed files, upload progress) is not encrypted a second time with the data key. Sending, check-in and a `wipe` therefore work while the app is locked, and finished records survive a forgotten PIN. A pull waits until the app is unlocked, except to look for commands: it then carries out the commands only, and stores neither items nor cursor.
 - What can be read without the PIN is limited to random IDs, states, counts, sizes and times.
 
 ## 5. Server at rest
