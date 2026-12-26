@@ -205,4 +205,22 @@ class PersonTest {
             pieces.drop(1).map { p -> p.text.lines().size.takeIf { p.text.startsWith("line") } ?: p.text }
         )
     }
+
+    @Test
+    fun `a licence that was broken for paper flows on a phone, and what has a line of its own keeps it`() {
+        val text = """
+            |   Copyright 2024 Somebody
+            |   Copyright 2025 Somebody else
+            |
+            |   Permission is hereby granted, free of charge, to any person who
+            |   obtains a copy.
+        """.trimMargin()
+        assertEquals(
+            listOf(
+                "Copyright 2024 Somebody\nCopyright 2025 Somebody else",
+                "Permission is hereby granted, free of charge, to any person who obtains a copy."
+            ),
+            paragraphs(StringReader(text)).map { it.text }
+        )
+    }
 }

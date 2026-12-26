@@ -42,6 +42,9 @@ internal class LicencesHolder(desk: Desk, scope: CoroutineScope) : WorkHolder {
 /** A long licence is drawn in pieces of so many lines, so that scrolling stays smooth. */
 private const val PIECE = 20
 
+/** A line this long was broken because the sheet of paper ended there, which a phone does in other places. */
+private const val FULL_LINE = 50
+
 /**
  * Cuts a text at its empty lines. A name between two lines of "=" is a heading; other lines that are only drawn say
  * nothing on a phone.
@@ -52,7 +55,7 @@ internal fun paragraphs(text: Reader): List<Paragraph> {
     var ruled = false
 
     fun end(heading: Boolean = false) {
-        lines.chunked(PIECE).mapTo(all) { Paragraph(it.joinToString("\n"), heading) }
+        lines.chunked(PIECE).mapTo(all) { Paragraph(it.flowing(), heading) }
         lines.clear()
     }
     text.forEachLine { line ->
@@ -68,7 +71,7 @@ internal fun paragraphs(text: Reader): List<Paragraph> {
                 ruled = false
             }
 
-            else -> lines += line.trimEnd()
+            else -> lines += line.trim()
         }
     }
     end()
@@ -76,3 +79,7 @@ internal fun paragraphs(text: Reader): List<Paragraph> {
 }
 
 private const val RULE = "========"
+
+private fun List<String>.flowing() = reduceIndexed { i, text, line ->
+    text + (if (this[i - 1].length < FULL_LINE) "\n" else " ") + line
+}
