@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/id"
@@ -40,6 +41,42 @@ var signedInRoutes = []string{
 	"POST /api/v1/me/enrolment",
 	"GET /api/v1/projects",
 	"GET /api/v1/roles",
+}
+
+// Routes that ask for the password again when it was last entered more than ten minutes ago, because
+// they give access, take away protection or make a role stronger: a stolen session must not be enough.
+// The two routes that make a device code for someone else ask only when that person does more than
+// fill in forms (TestConfirmBeforeADeviceCode).
+var confirmedRoutes = []string{
+	"POST /api/v1/me/second-step",
+	"DELETE /api/v1/me/second-step",
+	"POST /api/v1/me/enrolment",
+	"POST /api/v1/people",
+	"PUT /api/v1/people/{person}",
+	"POST /api/v1/people/{person}/link",
+	"DELETE /api/v1/people/{person}/second-step",
+	"POST /api/v1/people/{person}/roles",
+	"POST /api/v1/projects/{project}/team",
+	"POST /api/v1/projects/{project}/team/{person}/roles",
+	"POST /api/v1/projects/{project}/team/{person}/link",
+	"POST /api/v1/roles",
+	"PUT /api/v1/roles/{role}",
+	"PUT /api/v1/settings",
+}
+
+// Routes for someone who must add a second step and has not yet: only what it takes to do that, and
+// to look after the own account. Nothing here may show other data or connect a device.
+var beforeSecondStep = []string{
+	"POST /api/v1/logout",
+	"GET /api/v1/me",
+	"PATCH /api/v1/me",
+	"POST /api/v1/me/password",
+	"POST /api/v1/me/confirm",
+	"POST /api/v1/me/second-step",
+	"POST /api/v1/me/second-step/confirm",
+	"DELETE /api/v1/me/second-step",
+	"GET /api/v1/me/sessions",
+	"DELETE /api/v1/me/sessions/{session}",
 }
 
 var pathPart = regexp.MustCompile(`\{\w+(\.\.\.)?\}`)
@@ -84,6 +121,55 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 					t.Errorf("%s as %s: %d %s", r.pattern, who, status, out)
 				}
 			}
+		}
+	})
+}
+
+// each calls fn with every route that needs a signed-in person, logging out last.
+func (w *world) each(project string, fn func(r routeInfo, method, path string, body any)) {
+	out := slices.IndexFunc(w.api.routes, func(r routeInfo) bool { return r.pattern == "POST /api/v1/logout" })
+	rs := append(slices.Delete(slices.Clone(w.api.routes), out, out+1), w.api.routes[out])
+	for _, r := range rs {
+		if r.access.public {
+			continue
+		}
+		w.clk.Add(time.Second) // keeps the speed limit out of the way
+		method, path, _ := strings.Cut(r.pattern, " ")
+		path = pathPart.ReplaceAllString(strings.ReplaceAll(path, "{project}", project), id.New())
+		var body any
+		if method == "POST" || method == "PUT" || method == "PATCH" {
+			body = map[string]any{}
+		}
+		fn(r, method, path, body)
+	}
+}
+
+func TestRoutesThatAskForThePasswordAgain(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newWorld(t, s, c)
+	p := testkit.Project(t, s, "Water")
+	b := w.as("Rina Das", authz.RoleOwner, "")
+	c.Add(11 * time.Minute)
+	w.each(p, func(r routeInfo, method, path string, body any) {
+		asks, listed := b.code(method, path, body) == "confirm_password", slices.Contains(confirmedRoutes, r.pattern)
+		if asks != listed {
+			t.Errorf("%s: asks for the password again: %v; on the list: %v", r.pattern, asks, listed)
+		}
+	})
+}
+
+func TestRoutesOpenBeforeTheSecondStep(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newWorld(t, s, c)
+	p := testkit.Project(t, s, "Water")
+	b := w.as("Rina Das", authz.RoleOwner, "")
+	st := s.Settings()
+	st.SecondStep = "everyone"
+	s.Applied(st)
+	w.each(p, func(r routeInfo, method, path string, body any) {
+		open, listed := b.code(method, path, body) != "second_step_required", slices.Contains(beforeSecondStep, r.pattern)
+		if open != listed {
+			t.Errorf("%s: open: %v; on the list: %v", r.pattern, open, listed)
 		}
 	})
 }

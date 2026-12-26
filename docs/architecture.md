@@ -61,7 +61,7 @@ No network, device or server is trusted because of where it is. In practice:
 | Who is this device? | It holds a private key that cannot be exported. Every sync request is signed with it, so there is no password or token to steal. |
 | Did this person really send this record? | The record's manifest is signed by the device. The server checks the signature, the account, the form grant and the hashes before accepting it. Relay servers pass it on unchanged. |
 | Can someone on the network read or change it? | Traffic uses TLS. Inside that, record contents are encrypted to the server's key before they leave the device, so a proxy or relay sees only sizes and times. |
-| Is this the right server? | The enrolment code carries the fingerprint of the server's signing key. Everything the server sends down is signed with it and checked. |
+| Is this the right server? | The enrolment code carries the fingerprint of the server's signing key. The device checks it before it sends the code, and sends the code encrypted to that server. Everything the server sends down is signed and checked. |
 | Who may do this? | Every request passes one permission check (`server/internal/authz`). The default answer is no. Rights come from roles the administrator grants, limited to a project and, if wanted, to certain rows. Database functions need the resulting scope, so a missing check does not compile or returns nothing. |
 | What if the server's disk is stolen? | Obhijatra encrypts the built-in SQLite database, the stored files and the backups. The key is kept apart from the data. **A PostgreSQL database is not encrypted by Obhijatra**: whoever sets it up must put it on an encrypted disk. |
 | What if even the server must not read the answers? | Per form, *end-to-end encryption* encrypts to the organisation's own key. The server stores what it cannot read. Table, map, review by content and export then happen in the key holder's browser. |
@@ -77,6 +77,7 @@ One static program. `obhijatra serve` runs it; other subcommands set it up, back
 cmd/obhijatra        command line
 internal/store       database access; every query lives here, except those of audit; SQLite and PostgreSQL behind one interface
 internal/blob        encrypted files, named by SHA-256 of their content
+internal/disk        folders and files that survive a power cut
 internal/crypto      keys, signatures (ES256), sealing (age), password hashing
 internal/authz       capabilities, roles, the one Decide function, row filters
 internal/audit       hash-chained audit log, with its own queries (the one exception)
@@ -96,7 +97,7 @@ internal/webui       the built website, embedded
 
 Rules: `httpapi` and `osp` never touch SQL; only `store` and, for the audit log alone, `audit` do. Packages below `httpapi` do not import it. Nothing imports `cmd`.
 
-**Database.** SQLite (encrypted file) for one office or a small organisation; PostgreSQL, on an encrypted disk, for larger ones. The same tests run on both.
+**Database.** SQLite (encrypted file) for one office or a small organisation; PostgreSQL, on an encrypted disk, for larger ones. The same tests run on both. On both, changes are written one after another, so a rule that reads before it writes cannot be beaten by two requests at the same moment.
 
 **Sizes** (targets until measured; measured results go in `progress.md`):
 

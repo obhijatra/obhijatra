@@ -22,6 +22,8 @@ type browser struct {
 	t    *testing.T
 	base string
 	c    *http.Client
+	// ip is the address a proxy in front reports. It counts only when the API trusts its proxy.
+	ip string
 }
 
 type world struct {
@@ -35,14 +37,23 @@ type world struct {
 func newWorld(t *testing.T, s *site.Site, c *testkit.Clock) *world {
 	t.Helper()
 	a := New(s)
-	srv := httptest.NewServer(a.Handler(nil))
-	t.Cleanup(srv.Close)
-	return &world{t, s, a, c, srv}
+	w := &world{t: t, s: s, api: a, clk: c}
+	w.srv = httptest.NewServer(w.audited(a.Handler(nil)))
+	t.Cleanup(w.srv.Close)
+	return w
 }
 
 func (w *world) browser() *browser {
 	jar, _ := cookiejar.New(nil)
-	return &browser{w.t, w.srv.URL, &http.Client{Jar: jar}}
+	return &browser{t: w.t, base: w.srv.URL, c: &http.Client{Jar: jar}}
+}
+
+// from is browser at another address.
+func (w *world) from(ip string) *browser {
+	w.api.TrustProxy = true
+	b := w.browser()
+	b.ip = ip
+	return b
 }
 
 // as signs a new browser in as a person with one role.
@@ -69,6 +80,9 @@ func (b *browser) do(method, path string, in any) (int, []byte) {
 		b.t.Fatal(err)
 	}
 	r.Header.Set("X-Obhijatra", "1")
+	if b.ip != "" {
+		r.Header.Set("X-Forwarded-For", b.ip)
+	}
 	if in != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
@@ -97,19 +111,26 @@ func (b *browser) ok(method, path string, in, out any) {
 	}
 }
 
-// fails checks that a call is refused with this code, or with this field code for "invalid".
-func (b *browser) fails(method, path string, in any, code string) {
+// code returns what a call answers: "" when it worked, else the problem's code, or for "invalid" the
+// field with its code.
+func (b *browser) code(method, path string, in any) string {
 	b.t.Helper()
 	status, body := b.do(method, path, in)
+	if status < 400 {
+		return ""
+	}
 	var p Problem
 	_ = json.Unmarshal(body, &p)
-	got := p.Code
-	if got == "invalid" {
-		for f, c := range p.Fields {
-			got = f + ":" + c
-		}
+	for f, c := range p.Fields {
+		return f + ":" + c
 	}
-	if status < 400 || got != code {
-		b.t.Errorf("%s %s: %d %s, want %s", method, path, status, body, code)
+	return p.Code
+}
+
+// fails checks that a call is refused with this code.
+func (b *browser) fails(method, path string, in any, code string) {
+	b.t.Helper()
+	if got := b.code(method, path, in); got != code {
+		b.t.Errorf("%s %s: got %q, want %q", method, path, got, code)
 	}
 }

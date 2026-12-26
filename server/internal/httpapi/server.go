@@ -26,6 +26,7 @@ func (a *API) Handler(more map[string]http.Handler) http.Handler {
 			r.Header.Del("X-Forwarded-For")
 			r.Header.Del("X-Forwarded-Proto")
 		}
+		limitBody(w, r, a.patience)
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")

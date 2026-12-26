@@ -231,6 +231,12 @@ func (t *Tx) PeekCode(hash, kind string, now int64) (Code, error) {
 	return c, err
 }
 
+// DeleteCodes cancels a person's unused codes and links of every kind.
+func (t *Tx) DeleteCodes(account string) error {
+	_, err := t.Exec(`DELETE FROM one_time_codes WHERE account_id = ? AND used_at IS NULL`, account)
+	return err
+}
+
 // Role is a named set of capabilities.
 type Role struct {
 	ID          string
@@ -321,6 +327,11 @@ type Grant struct {
 	Caps []authz.Cap
 }
 
+// Gives returns the grant as the permission check sees it.
+func (g Grant) Gives() authz.Grant {
+	return authz.Grant{Project: g.Project, Role: g.Role, Caps: g.Caps, Rows: g.Rows, ExpiresAt: g.ExpiresAt}
+}
+
 // CreateGrant gives a role. Giving the same role twice in the same place is ErrConflict.
 func (t *Tx) CreateGrant(g Grant) error {
 	_, err := t.Exec(`INSERT INTO grants (id, account_id, project_id, role_id, row_scope, expires_at, created_at, created_by)
@@ -379,13 +390,20 @@ func (t *Tx) DeleteGrant(id string) error {
 	return t.MustChange(`DELETE FROM grants WHERE id = ?`, id)
 }
 
-// ActiveOwners counts the people who hold the owner role and can sign in.
-func (t *Tx) ActiveOwners(now int64) (int, error) {
+// ActiveOwners counts the people who can sign in and hold the owner role without an end date.
+func (t *Tx) ActiveOwners() (int, error) {
 	var n int
 	err := t.Row(`SELECT COUNT(DISTINCT a.id) FROM accounts a JOIN grants g ON g.account_id = a.id
-		WHERE g.role_id = ? AND g.project_id IS NULL AND a.status = 'active' AND a.password_hash IS NOT NULL
-		AND (g.expires_at IS NULL OR g.expires_at > ?)`, []any{authz.RoleOwner, now}, &n)
+		WHERE g.role_id = ? AND g.project_id IS NULL AND g.expires_at IS NULL
+		AND a.status = 'active' AND a.password_hash IS NOT NULL AND a.email IS NOT NULL`, []any{authz.RoleOwner}, &n)
 	return n, err
+}
+
+// AnyAccount reports whether anyone has ever had an account here. Accounts are never deleted.
+func (t *Tx) AnyAccount() (bool, error) {
+	var n int
+	err := t.Row(`SELECT COUNT(*) FROM (SELECT 1 FROM accounts LIMIT 1) one`, nil, &n)
+	return n > 0, err
 }
 
 // Principal builds the permission view of a person from their grants.
@@ -396,7 +414,7 @@ func (t *Tx) Principal(a Account, now int64) (authz.Principal, error) {
 	}
 	gs, err := t.Grants(a.ID, now)
 	for _, g := range gs {
-		p.Grants = append(p.Grants, authz.Grant{Project: g.Project, Role: g.Role, Caps: g.Caps, Rows: g.Rows})
+		p.Grants = append(p.Grants, g.Gives())
 	}
 	return p, err
 }

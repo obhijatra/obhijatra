@@ -7,7 +7,7 @@
 
 **Decision.** Two operations over HTTPS. *Pull*: "give me everything I may see that changed after this point." *Push*: "here is a signed package; tell me which files you still need", then resumable file uploads, then a signed receipt. Definition: `contracts/osp-v1.md`. The ODK OpenRosa interface is offered as well, for other apps.
 
-**Why.** Records are written once by one device and never edited in place, so no general merge engine is needed. The parts where two people can change the same thing (shared lists) have a small explicit conflict rule. A protocol this small can be tested completely, on every platform, with the same vectors.
+**Why.** Records are written once by one device and never edited in place, so no general merge engine is needed. The parts where two people can change the same thing (shared lists) have a small explicit conflict rule (section "Shared lists" of the contract). A protocol this small can be tested completely, on every platform, with the same vectors.
 
 **Turned down.**
 - *OpenRosa only:* no resumable uploads, no signed receipts, no way to send lists, reviews or messages down.

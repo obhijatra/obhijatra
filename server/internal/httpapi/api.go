@@ -10,6 +10,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,10 +20,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"reflect"
 	"runtime/debug"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/people"
@@ -40,11 +43,13 @@ type API struct {
 	limit  *limiter
 	// TrustProxy takes the visitor's address from X-Forwarded-For. Only for servers behind a proxy.
 	TrustProxy bool
+	// patience is how long a request's body may keep the server waiting.
+	patience time.Duration
 }
 
 // New sets up all routes.
 func New(s *site.Site) *API {
-	a := &API{Site: s, People: people.Service{Site: s}, mux: http.NewServeMux(), limit: newLimiter(s.Clock)}
+	a := &API{Site: s, People: people.Service{Site: s}, mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience}
 	a.accountRoutes()
 	a.peopleRoutes()
 	a.projectRoutes()
@@ -87,6 +92,7 @@ type Access struct {
 	cap     authz.Cap
 	project func(t *store.Tx, r *http.Request) (string, error)
 	confirm bool
+	early   bool
 }
 
 // Public lets anyone in. The handler must do its own checks.
@@ -105,6 +111,10 @@ func Project(c authz.Cap, find func(t *store.Tx, r *http.Request) (string, error
 
 // Confirmed also needs the person to have entered their password in the last 10 minutes.
 func (a Access) Confirmed() Access { a.confirm = true; return a }
+
+// BeforeSecondStep also lets in people who must add a second step and have not yet. Only for what they
+// need to do that and to look after their own account.
+func (a Access) BeforeSecondStep() Access { a.early = true; return a }
 
 // InPath finds the project in the {project} part of the address.
 func InPath(_ *store.Tx, r *http.Request) (string, error) { return r.PathValue("project"), nil }
@@ -146,7 +156,19 @@ func decode(r *Req, out any) error {
 	if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		return Problem{Status: http.StatusUnsupportedMediaType, Code: "json_needed"}
 	}
-	d := json.NewDecoder(http.MaxBytesReader(r.W, r.Body, maxJSON))
+	body, err := io.ReadAll(http.MaxBytesReader(r.W, r.Body, maxJSON))
+	var tooBig *http.MaxBytesError
+	var known Problem
+	switch {
+	case errors.As(err, &tooBig), errors.As(err, &known):
+		return err
+	case err != nil:
+		return Problem{Status: http.StatusBadRequest, Code: "json_invalid", Detail: err.Error()}
+	}
+	if !utf8.Valid(body) || hasNUL(body) {
+		return Problem{Status: http.StatusBadRequest, Code: "json_invalid", Detail: "text that cannot be stored"}
+	}
+	d := json.NewDecoder(bytes.NewReader(body))
 	d.DisallowUnknownFields()
 	if err := d.Decode(out); err != nil {
 		return Problem{Status: http.StatusBadRequest, Code: "json_invalid", Detail: err.Error()}
@@ -155,6 +177,35 @@ func decode(r *Req, out any) error {
 		return Problem{Status: http.StatusBadRequest, Code: "json_invalid"}
 	}
 	return nil
+}
+
+// hasNUL reports whether any text in body, at any depth, holds the character U+0000. PostgreSQL
+// cannot store it, and nobody types it.
+func hasNUL(body []byte) bool {
+	if !bytes.Contains(body, []byte(`\u0000`)) {
+		return false // the only way to write it in JSON
+	}
+	d := json.NewDecoder(bytes.NewReader(body))
+	for {
+		tok, err := d.Token()
+		if err != nil {
+			return false // the end, or not JSON at all, which the caller will find out
+		}
+		if s, ok := tok.(string); ok && strings.ContainsRune(s, 0) {
+			return true
+		}
+	}
+}
+
+// goodAddress reports whether the path and the query hold only text that can be looked up.
+func goodAddress(u *url.URL) bool {
+	good := func(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
+	for k, vs := range u.Query() {
+		if !good(k) || !good(strings.Join(vs, "")) {
+			return false
+		}
+	}
+	return good(u.Path)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) error {
@@ -178,7 +229,10 @@ func (a *API) wrap(access Access, fn func(*Req) error) http.HandlerFunc {
 			}
 		}()
 		r := &Req{Request: hr, W: w, Origin: people.Origin{IP: a.ip(hr), UserAgent: truncate(hr.UserAgent(), 300)}}
-		err := a.check(r, access)
+		err := error(Problem{Status: http.StatusBadRequest, Code: "text_invalid"})
+		if goodAddress(hr.URL) {
+			err = a.check(r, access)
+		}
 		if err == nil {
 			err = fn(r)
 		}
@@ -186,7 +240,7 @@ func (a *API) wrap(access Access, fn func(*Req) error) http.HandlerFunc {
 			return
 		}
 		p := problemFor(err)
-		if p.Status >= 500 {
+		if p.Status >= 500 && p.Status != http.StatusServiceUnavailable {
 			a.Site.Log.Error("request failed", "method", hr.Method, "path", hr.URL.Path, "error", err)
 		}
 		writeProblem(w, p)
@@ -205,7 +259,7 @@ func (a *API) check(r *Req, access Access) error {
 			return Problem{Status: http.StatusForbidden, Code: "cross_site"}
 		}
 	}
-	if !a.limit.allow("ip|"+r.Origin.IP, 60, 20) {
+	if !a.limit.allow("ip|"+r.Origin.Network(), 60, 20) {
 		return Problem{Status: http.StatusTooManyRequests, Code: "too_fast"}
 	}
 	if access.public {
@@ -214,14 +268,16 @@ func (a *API) check(r *Req, access Access) error {
 	if err := a.identify(r); err != nil {
 		return err
 	}
-	if access.confirm && r.Who.Kind == "account" && a.Site.Clock.Ms()-r.Session.ConfirmedAt > confirmWindow.Milliseconds() {
-		return Problem{Status: http.StatusForbidden, Code: "confirm_password"}
+	if !access.early && r.Who.Kind == "account" && a.mustAddSecondStep(r) {
+		return Problem{Status: http.StatusForbidden, Code: "second_step_required"}
+	}
+	if access.confirm {
+		if err := a.confirmed(r); err != nil {
+			return err
+		}
 	}
 	if access.cap == "" {
 		return nil
-	}
-	if r.Who.Kind == "account" && a.mustAddSecondStep(r) {
-		return Problem{Status: http.StatusForbidden, Code: "second_step_required"}
 	}
 	if access.project != nil {
 		err := a.Site.DB.Read(r.Context(), func(t *store.Tx) (err error) {
@@ -244,6 +300,14 @@ func (a *API) check(r *Req, access Access) error {
 		return err
 	}
 	r.Scope = s
+	return nil
+}
+
+// confirmed asks for the password when it was last entered too long ago.
+func (a *API) confirmed(r *Req) error {
+	if r.Who.Kind == "account" && a.Site.Clock.Ms()-r.Session.ConfirmedAt > confirmWindow.Milliseconds() {
+		return Problem{Status: http.StatusForbidden, Code: "confirm_password"}
+	}
 	return nil
 }
 
@@ -291,7 +355,15 @@ func sessionHash(token string) string {
 }
 
 func secure(r *http.Request) bool {
-	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+	return r.TLS != nil || lastOf(r, "X-Forwarded-Proto") == "https"
+}
+
+// lastOf returns the last entry of a header that every proxy on the way adds to. Only that one is
+// from our own proxy; the ones before can be made up by the visitor. Some proxies add a line of their
+// own instead of adding to the line that is there.
+func lastOf(r *http.Request, header string) string {
+	all := strings.Split(strings.Join(r.Header.Values(header), ","), ",")
+	return strings.TrimSpace(all[len(all)-1])
 }
 
 func (a *API) cookieName(r *http.Request) string {
@@ -307,19 +379,17 @@ func (a *API) ip(r *http.Request) string {
 		host = r.RemoteAddr
 	}
 	if a.TrustProxy {
-		// The last entry is the one our own proxy added; earlier ones can be made up by the visitor.
-		if f := r.Header.Get("X-Forwarded-For"); f != "" {
-			parts := strings.Split(f, ",")
-			if ip := strings.TrimSpace(parts[len(parts)-1]); net.ParseIP(ip) != nil {
-				return ip
-			}
+		if ip := lastOf(r, "X-Forwarded-For"); net.ParseIP(ip) != nil {
+			return ip
 		}
 	}
 	return host
 }
 
-// truncate cuts s to n bytes and leaves out what is not UTF-8, which the database would refuse.
-func truncate(s string, n int) string { return strings.ToValidUTF8(s[:min(n, len(s))], "") }
+// truncate cuts a header to n bytes of text that can be stored.
+func truncate(s string, n int) string {
+	return strings.ToValidUTF8(s[:min(len(s), n)], "")
+}
 
 // Ctx is a shorthand used by handlers.
 func (r *Req) Ctx() context.Context { return r.Context() }

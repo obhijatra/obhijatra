@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,8 +95,8 @@ func (s Settings) Check() (field, reason string) {
 	switch {
 	case strings.TrimSpace(s.Name) == "" || len([]rune(s.Name)) > 100:
 		return "name", "length"
-	case s.URL != "" && !strings.HasPrefix(s.URL, "https://") && !strings.HasPrefix(s.URL, "http://localhost"):
-		return "url", "https"
+	case s.URL != "" && !validAddress(s.URL):
+		return "url", "address"
 	case len(s.Languages) == 0:
 		return "languages", "required"
 	case s.SecondStep != "nobody" && s.SecondStep != "managers" && s.SecondStep != "everyone":
@@ -114,6 +115,16 @@ func (s Settings) Check() (field, reason string) {
 		return "policy.media_network", "choice"
 	}
 	return "", ""
+}
+
+// validAddress says whether text can be the server's address: https (or http on this computer), a
+// host and perhaps a port. Devices sign the path of every request, so there is no path before it.
+func validAddress(text string) bool {
+	u, err := url.Parse(text)
+	if err != nil || u.Host == "" || u.User != nil || strings.TrimSuffix(text, "/") != u.Scheme+"://"+u.Host {
+		return false
+	}
+	return u.Scheme == "https" || u.Scheme == "http" && u.Hostname() == "localhost"
 }
 
 // Version is the program's version, set when a release is built.

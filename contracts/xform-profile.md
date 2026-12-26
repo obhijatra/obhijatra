@@ -7,7 +7,7 @@ The format is the ODK XForms specification (<https://getodk.github.io/xforms-spe
 
 ## 1. Accepting a form
 
-Refused outright: a document type declaration or entity definition; more than 20 MiB; nesting deeper than 100; not well formed; no primary instance; an instance root without `id`; a `bind` that points outside the primary instance; two bodies for one node.
+Refused outright: a document type declaration or entity definition; more than 20 MiB; nesting deeper than 100; not well formed; no primary instance; an instance root without `id`; a `bind` that points outside the primary instance; two bodies for one node; an ID, version or shared-list name longer than 255 characters.
 
 Read from the form:
 
@@ -19,7 +19,7 @@ Field paths are written without the root name: `group/name`. A field called `met
 
 ## 2. Accepting a record
 
-The record's root must have the form's `id` and the version named by its package, and `meta/instanceID`. Nodes the form does not have are kept in the original XML and listed as *unknown fields*; they do not cause refusal. Values that do not fit their type (a word in an integer field) are kept as text and flagged.
+The record's root must have the form's `id` and the version named by its package, and `meta/instanceID` with at most 255 characters. Nodes the form does not have are kept in the original XML and listed as *unknown fields*; they do not cause refusal. Values that do not fit their type (a word in an integer field) are kept as text and flagged.
 
 ## 3. Record as JSON
 

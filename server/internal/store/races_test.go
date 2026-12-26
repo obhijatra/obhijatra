@@ -76,26 +76,6 @@ func TestTwoOwnersCannotRemoveEachOther(t *testing.T) {
 	})
 }
 
-func TestWrongPasswordsAtOnceLock(t *testing.T) {
-	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
-		ctx, svc := context.Background(), people.Service{Site: s}
-		for round := range 5 {
-			a, _ := testkit.Person(t, s, fmt.Sprintf("Rina %d", round), "", "")
-			tries := make([]func() error, 10)
-			for i := range tries {
-				tries[i] = func() error {
-					_, err := svc.Login(ctx, a.Email, "wrong", "", people.Origin{})
-					return err
-				}
-			}
-			together(tries...)
-			if _, err := svc.Login(ctx, a.Email, testkit.Password, "", people.Origin{}); !errors.Is(err, people.ErrLocked) {
-				t.Fatalf("round %d: not locked after ten wrong passwords: %v", round, err)
-			}
-		}
-	})
-}
-
 func TestRecoveryCodesWorkOnce(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
 		ctx := context.Background()

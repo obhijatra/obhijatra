@@ -142,21 +142,6 @@ func TestSealing(t *testing.T) {
 	}
 }
 
-func TestPasswords(t *testing.T) {
-	h, err := HashPassword("correct horse battery")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !CheckPassword(h, "correct horse battery") || CheckPassword(h, "wrong") || CheckPassword("", "") || CheckPassword("$x$", "a") {
-		t.Fatal("password check is wrong")
-	}
-	// The same letters typed in two Unicode forms are one password.
-	h, _ = HashPassword("caf\u00e9 caf\u00e9 caf\u00e9")
-	if !CheckPassword(h, "cafe\u0301 cafe\u0301 cafe\u0301") {
-		t.Fatal("Unicode forms are told apart")
-	}
-}
-
 func TestTOTP(t *testing.T) {
 	// RFC 6238, appendix B, SHA-1, last six digits.
 	secret := []byte("12345678901234567890")

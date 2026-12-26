@@ -112,13 +112,13 @@ func (a *API) peopleRoutes() {
 	route(a, "GET /api/v1/people", Site(authz.PeopleRead), func(r *Req, _ None) ([]Person, error) {
 		return a.persons(r, "")
 	})
-	route(a, "POST /api/v1/people", Site(authz.PeopleManage), func(r *Req, in PersonNew) (Person, error) {
+	route(a, "POST /api/v1/people", Site(authz.PeopleManage).Confirmed(), func(r *Req, in PersonNew) (Person, error) {
 		return a.addPerson(r, in, "")
 	})
 	route(a, "GET /api/v1/people/{person}", Site(authz.PeopleRead), func(r *Req, _ None) (Person, error) {
 		return a.person(r, r.Path("person"), "")
 	})
-	route(a, "PUT /api/v1/people/{person}", Site(authz.PeopleManage), func(r *Req, in PersonIn) (Person, error) {
+	route(a, "PUT /api/v1/people/{person}", Site(authz.PeopleManage).Confirmed(), func(r *Req, in PersonIn) (Person, error) {
 		if in.Status != "active" && in.Status != "disabled" {
 			return Person{}, Invalid("status", "choice")
 		}
@@ -128,13 +128,13 @@ func (a *API) peopleRoutes() {
 		}
 		return a.person(r, r.Path("person"), "")
 	})
-	route(a, "POST /api/v1/people/{person}/link", Site(authz.PeopleManage), func(r *Req, _ None) (LinkOut, error) {
+	route(a, "POST /api/v1/people/{person}/link", Site(authz.PeopleManage).Confirmed(), func(r *Req, _ None) (LinkOut, error) {
 		return a.passwordLink(r)
 	})
 	route(a, "DELETE /api/v1/people/{person}/second-step", Site(authz.PeopleManage).Confirmed(), func(r *Req, _ None) (None, error) {
 		return None{}, a.People.StopSecondStep(r.Ctx(), r.Who, r.Path("person"), r.Origin)
 	})
-	route(a, "POST /api/v1/people/{person}/roles", Site(authz.PeopleManage), func(r *Req, in RoleIn) (Person, error) {
+	route(a, "POST /api/v1/people/{person}/roles", Site(authz.PeopleManage).Confirmed(), func(r *Req, in RoleIn) (Person, error) {
 		return a.giveRole(r, in, "")
 	})
 	route(a, "DELETE /api/v1/people/{person}/roles/{grant}", Site(authz.PeopleManage), func(r *Req, _ None) (None, error) {
@@ -143,26 +143,26 @@ func (a *API) peopleRoutes() {
 	route(a, "POST /api/v1/people/{person}/enrolment", Site(authz.PeopleManage), func(r *Req, in EnrolIn) (EnrolOut, error) {
 		return a.enrolCode(r, r.Path("person"), "", in)
 	})
-	route(a, "POST /api/v1/me/enrolment", SignedIn(), func(r *Req, in EnrolIn) (EnrolOut, error) {
+	route(a, "POST /api/v1/me/enrolment", SignedIn().Confirmed(), func(r *Req, in EnrolIn) (EnrolOut, error) {
 		return a.enrolCode(r, r.Account.ID, "", in)
 	})
 
 	route(a, "GET /api/v1/projects/{project}/team", Project(authz.TeamRead, InPath), func(r *Req, _ None) ([]Person, error) {
 		return a.persons(r, r.Project)
 	})
-	route(a, "POST /api/v1/projects/{project}/team", Project(authz.TeamManage, InPath), func(r *Req, in PersonNew) (Person, error) {
+	route(a, "POST /api/v1/projects/{project}/team", Project(authz.TeamManage, InPath).Confirmed(), func(r *Req, in PersonNew) (Person, error) {
 		if len(in.Roles) == 0 {
 			return Person{}, Invalid("roles", "required")
 		}
 		return a.addPerson(r, in, r.Project)
 	})
-	route(a, "POST /api/v1/projects/{project}/team/{person}/roles", Project(authz.TeamManage, InPath), func(r *Req, in RoleIn) (Person, error) {
+	route(a, "POST /api/v1/projects/{project}/team/{person}/roles", Project(authz.TeamManage, InPath).Confirmed(), func(r *Req, in RoleIn) (Person, error) {
 		return a.giveRole(r, in, r.Project)
 	})
 	route(a, "DELETE /api/v1/projects/{project}/team/{person}/roles/{grant}", Project(authz.TeamManage, InPath), func(r *Req, _ None) (None, error) {
 		return None{}, a.takeRole(r, r.Project)
 	})
-	route(a, "POST /api/v1/projects/{project}/team/{person}/link", Project(authz.TeamManage, InPath), func(r *Req, _ None) (LinkOut, error) {
+	route(a, "POST /api/v1/projects/{project}/team/{person}/link", Project(authz.TeamManage, InPath).Confirmed(), func(r *Req, _ None) (LinkOut, error) {
 		if _, err := a.person(r, r.Path("person"), r.Project); err != nil {
 			return LinkOut{}, err
 		}
@@ -186,11 +186,11 @@ func (a *API) peopleRoutes() {
 		})
 		return out, err
 	})
-	route(a, "POST /api/v1/roles", Site(authz.RolesManage), func(r *Req, in RoleSave) (RoleOut, error) {
+	route(a, "POST /api/v1/roles", Site(authz.RolesManage).Confirmed(), func(r *Req, in RoleSave) (RoleOut, error) {
 		s, err := a.People.SaveRole(r.Ctx(), r.Who, store.Role{Scope: in.Scope, Name: in.Name, Description: in.Description, Caps: in.Can}, r.Origin)
 		return roleOut(s), err
 	})
-	route(a, "PUT /api/v1/roles/{role}", Site(authz.RolesManage), func(r *Req, in RoleSave) (RoleOut, error) {
+	route(a, "PUT /api/v1/roles/{role}", Site(authz.RolesManage).Confirmed(), func(r *Req, in RoleSave) (RoleOut, error) {
 		s, err := a.People.SaveRole(r.Ctx(), r.Who, store.Role{ID: r.Path("role"), Scope: in.Scope, Name: in.Name, Description: in.Description, Caps: in.Can}, r.Origin)
 		return roleOut(s), err
 	})
@@ -312,6 +312,15 @@ func (a *API) enrolCode(r *Req, person, project string, in EnrolIn) (EnrolOut, e
 	}
 	if in.Hours < 1 || in.Hours > 168 {
 		return EnrolOut{}, Invalid("hours", "range")
+	}
+	// A connected device is as good as a sign-in, so a stolen session must not be enough to make a
+	// code. Supervisors connect collectors' phones all day, though, and those show very little.
+	if plain, err := a.People.OnlyCollects(r.Ctx(), person); err != nil {
+		return EnrolOut{}, err
+	} else if !plain {
+		if err := a.confirmed(r); err != nil {
+			return EnrolOut{}, err
+		}
 	}
 	code, until, err := a.People.EnrolCode(r.Ctx(), r.Who, person, project, time.Duration(in.Hours)*time.Hour, r.Origin)
 	if err != nil {

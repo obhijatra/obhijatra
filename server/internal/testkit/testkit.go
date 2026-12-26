@@ -101,7 +101,7 @@ func Postgres(t testing.TB) string {
 const Password = "correct horse battery"
 
 var passwordHash = func() string {
-	h, err := crypto.HashPassword(Password)
+	h, err := crypto.HashPassword(context.Background(), Password)
 	if err != nil {
 		panic(err)
 	}

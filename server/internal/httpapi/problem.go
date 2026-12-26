@@ -4,12 +4,14 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
+	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -40,6 +42,7 @@ var peopleProblems = map[error]Problem{
 	people.ErrLastOwner:     {Status: 409, Code: "last_owner"},
 	people.ErrOwnGrant:      {Status: 409, Code: "own_grant"},
 	people.ErrRoleInUse:     {Status: 409, Code: "role_in_use"},
+	people.ErrDisabled:      {Status: 409, Code: "account_disabled"},
 	people.ErrPasswordShort: Invalid("password", "password_short"),
 	people.ErrPasswordWeak:  Invalid("password", "password_common"),
 	people.ErrPasswordWrong: Invalid("current", "password_wrong"),
@@ -73,6 +76,13 @@ func problemFor(err error) Problem {
 		return Problem{Status: 404, Code: "not_found"}
 	case errors.Is(err, authz.ErrDenied):
 		return Problem{Status: 403, Code: "not_allowed"}
+	case errors.Is(err, context.Canceled):
+		// The visitor left. Nobody reads this, and it is no fault of the server.
+		return Problem{Status: 499, Code: "left"}
+	case errors.Is(err, crypto.ErrBusy):
+		return Problem{Status: 503, Code: "busy"}
+	case errors.Is(err, authz.ErrOutlasts):
+		return Invalid("expires_at", "after_yours")
 	case errors.Is(err, store.ErrConflict):
 		return Problem{Status: 409, Code: "conflict"}
 	case errors.Is(err, store.ErrText):
@@ -88,8 +98,11 @@ func problemFor(err error) Problem {
 func writeProblem(w http.ResponseWriter, p Problem) {
 	b, _ := json.Marshal(p)
 	w.Header().Set("Content-Type", "application/problem+json")
-	if p.Status == http.StatusTooManyRequests {
+	switch p.Status {
+	case http.StatusTooManyRequests:
 		w.Header().Set("Retry-After", "30")
+	case http.StatusServiceUnavailable:
+		w.Header().Set("Retry-After", "2")
 	}
 	w.WriteHeader(p.Status)
 	_, _ = w.Write(b)

@@ -119,6 +119,9 @@ func Known(c Cap, scope string) bool {
 	return ok && (scope == "site" || i.Scope == "project")
 }
 
+// Sensitive reports whether c reveals or destroys data, or changes who has access.
+func Sensitive(c Cap) bool { return byID[c].Sensitive }
+
 // Role is a ready-made role. Its name in the website is strings key "role.<id>".
 type Role struct {
 	ID    string

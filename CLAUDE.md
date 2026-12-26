@@ -37,13 +37,14 @@ Obhijatra (অভিযাত্রা) is an offline-first survey and data-coll
 - **Licence gate** (`tools/licencegate`, rules in `licensing/policy.yaml` and `licensing/exceptions.yaml`): allows MIT, BSD, Apache-2.0, ISC and the other listed permissive licences; MPL needs the owner's approval; GPL, AGPL, LGPL, SSPL, BUSL, FSL, noncommercial and unlicensed code are refused. Its seeded traps must keep failing.
 - **APK checks** (`tools/apkcheck`): 16 KB page alignment of every native library, the size budget (25 MB or less per ABI), and no `android:largeHeap` in the manifest (ADR-18 D20), with a seeded trap on the real manifests.
 - **Workflow rules** (`tools/ci/check_workflows.py`): every third-party action pinned to a full commit ID; least-privilege `permissions`; no `pull_request_target`, `workflow_run` or `issue_comment` triggers; no `${{ }}` inside `run:` scripts; no secrets.
-- Weakening any of these, or changing `licensing/policy.yaml`, needs the owner's written yes.
+- **Server and website gates**: the licence gate (`tools/licencegate/server_and_web.py`, reviewed texts in `licensing/reviewed-libraries.yaml`) judges every library on every computer type, in tests, and packed inside other packages, and refuses Google and Firebase packages by name; the size of each page (`web/scripts/size.ts`, budgets in `web/size-budgets.json`).
+- Weakening any of these, or changing `licensing/policy.yaml` or `licensing/exceptions.yaml`, needs the owner's written yes.
 
 ## How changes reach `main`
 
 - Only through pull requests; `main` is protected by a ruleset (pull request and passing checks required; no force-push or deletion).
 - Claude may merge its own ordinary pull requests once every check is green.
-- A pull request that touches a **protected path** (listed in `.github/CODEOWNERS`): the owner decided on 26 December 2026 that Claude merges these too, once every check is green **and a separate review is clean**. The pull request still carries a plain-English summary of what changed, why, what could go wrong and which tests prove it. Releases, keys, spending, and weakening any gate or `licensing/policy.yaml` still need the owner's yes.
+- A pull request that touches a **protected path** (listed in `.github/CODEOWNERS`): the owner decided on 26 December 2026 that Claude merges these too, once every check is green **and a separate review is clean**. The pull request still carries a plain-English summary of what changed, why, what could go wrong and which tests prove it. Releases, keys, spending, and weakening any gate, `licensing/policy.yaml` or `licensing/exceptions.yaml` still need the owner's yes.
 - Commits use the existing Git identity (`Aninda`, GitHub no-reply address) and end with the attribution line given for the session.
 - Merges made on GitHub (`gh pr merge`) do NOT use that identity: GitHub stamps them with the merging account's profile name and e-mail. On 16 December 2026 this put the owner's private details on 4 public commits. On 17 December 2026 the owner hid his public e-mail and chose to keep his GitHub profile name public on merges, but a private test merge still carried a personal e-mail address. So squash-merge only, always with the author e-mail set explicitly: `gh pr merge <n> --squash --author-email 225374119+GRU953@users.noreply.github.com` (never GitHub's Merge, "Update branch" or "Resolve conflicts" buttons, and never a rebase merge, which stamps the merging account as committer). After every merge, check the newest commit's author and committer with `gh api repos/obhijatra/obhijatra/commits --jq '.[0].commit|[.author,.committer]'`: the author e-mail must be the no-reply address and the committer `GitHub <noreply@github.com>`; stop if not.
 
@@ -60,7 +61,7 @@ Obhijatra (অভিযাত্রা) is an offline-first survey and data-coll
 - Read `docs/architecture.md`, `docs/decisions/` and `contracts/` before changing how parts fit together. What works is in `docs/progress.md` and `tracker/features.json`; a feature becomes `passing` only with a named test (`python3 tracker/check.py`).
 - Commands are in `server/README.md` and `web/README.md`. Before a commit: `go vet ./... && go test ./...` in `server/`; `npm run check && npm test` in `web/`; `python3 tools/ci/check_workflows.py` after touching a workflow.
 - After changing API types in Go: `go test ./internal/httpapi -run TestTypeScript -update`.
-- SQL lives only in `server/internal/store`, runs on SQLite and PostgreSQL, and uses `?`. PostgreSQL reads a bare `? = 0` as a 32-bit number, so never compare a millisecond time that way.
+- SQL lives only in `server/internal/store` (and, for the audit log alone, `server/internal/audit`), runs on SQLite and PostgreSQL, and uses `?`. PostgreSQL reads a bare `? = 0` as a 32-bit number, so never compare a millisecond time that way.
 - Every HTTP route says who may use it; `access_test.go` calls each one as a stranger, as someone without roles and as a neighbour. Every change by a person goes into the audit log in the same transaction, without answers in it.
 - The server never evaluates form logic and never converts spreadsheets.
 - Migrations are only added, never edited once merged.

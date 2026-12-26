@@ -5,11 +5,13 @@
 package people
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"errors"
 	"maps"
 	"net/mail"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -41,22 +43,41 @@ var (
 	ErrEmailTaken    = errors.New("email_taken")
 	ErrRole          = errors.New("role_invalid")
 	ErrRoleInUse     = errors.New("role_in_use")
+	ErrDisabled      = errors.New("account_disabled")
 )
 
 // PasswordMin is the shortest password accepted. Length matters more than symbols.
 const PasswordMin = 10
 
-const (
-	loginTries = 10
-	loginLock  = 15 * time.Minute
-	day        = 24 * time.Hour
-)
+const day = 24 * time.Hour
 
 // Service applies the rules.
 type Service struct{ Site *site.Site }
 
 // Origin says where a request came from, for the sign-in history and audit log.
 type Origin struct{ IP, UserAgent string }
+
+// Network is the part of the address that a visitor cannot change at will, for counting tries: a
+// whole IPv4 address, or the /64 network of an IPv6 one, which is what a single connection gets.
+func (o Origin) Network() string {
+	a, err := netip.ParseAddr(o.IP)
+	if err != nil {
+		return o.IP
+	}
+	a = a.Unmap().WithZone("")
+	if a.Is4() {
+		return a.String()
+	}
+	n, err := a.Prefix(64)
+	if err != nil {
+		return o.IP
+	}
+	return n.String()
+}
+
+// Start opens a session for the person who proved who they are, inside the same transaction. If it
+// fails, nothing of the sign-in is kept.
+type Start func(t *store.Tx, a store.Account) error
 
 func (s Service) hash(kind, code string) string {
 	// Codes are short, so the hash is keyed: a copy of the database alone does not let anyone guess them.
@@ -105,14 +126,15 @@ func checkPassword(p string, about ...string) error {
 	return nil
 }
 
-// SetupNeeded reports whether the server still has no owner.
+// SetupNeeded reports whether the server is new: nobody has ever had an account on it. A server that
+// lost its owners is not new; the reset-link command is the way back in.
 func (s Service) SetupNeeded(ctx context.Context) (bool, error) {
-	n := 0
+	used := false
 	err := s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
-		n, err = t.ActiveOwners(s.Site.Clock.Ms())
+		used, err = t.AnyAccount()
 		return err
 	})
-	return n == 0, err
+	return !used, err
 }
 
 // SetupCode makes the code that lets the first owner in. Only someone who can see the server's own
@@ -126,153 +148,239 @@ func (s Service) SetupCode(ctx context.Context) (string, error) {
 }
 
 // Setup makes the first owner and names the organisation.
-func (s Service) Setup(ctx context.Context, code, organisation, name, email, password, language string, from Origin) (store.Account, error) {
-	a := store.Account{ID: id.New(), Language: language, Status: "active", CreatedAt: s.Site.Clock.Ms()}
+func (s Service) Setup(ctx context.Context, code, organisation, name, email, password, language string, from Origin, start Start) error {
+	now := s.Site.Clock.Ms()
+	a := store.Account{ID: id.New(), Language: language, Status: "active", CreatedAt: now}
 	var err error
 	if a.Name, err = cleanName(name); err != nil {
-		return a, err
+		return err
 	}
 	if a.Email, err = CleanEmail(email); err != nil {
-		return a, err
+		return err
 	}
 	if err := checkPassword(password, email, organisation); err != nil {
-		return a, err
-	}
-	if a.PasswordHash, err = crypto.HashPassword(password); err != nil {
-		return a, err
+		return err
 	}
 	st := s.Site.Settings()
 	if st.Name, err = cleanName(organisation); err != nil {
-		return a, err
+		return err
 	}
-	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
-		if n, err := t.ActiveOwners(a.CreatedAt); err != nil {
+	code = s.hash("setup", id.NormaliseCode(code))
+	open := func(t *store.Tx) error {
+		if used, err := t.AnyAccount(); err != nil {
 			return err
-		} else if n > 0 {
+		} else if used {
 			return ErrAlreadySetUp
 		}
-		if _, err := t.UseCode(s.hash("setup", id.NormaliseCode(code)), "setup", a.CreatedAt); err != nil {
+		_, err := t.PeekCode(code, "setup", now)
+		return codeErr(err)
+	}
+	// First without the password: strangers without a code must not make the server work.
+	if err := s.Site.DB.Read(ctx, open); err != nil {
+		return err
+	}
+	if a.PasswordHash, err = crypto.HashPassword(ctx, password); err != nil {
+		return err
+	}
+	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
+		if err := open(t); err != nil {
+			return err
+		}
+		if _, err := t.UseCode(code, "setup", now); err != nil {
 			return codeErr(err)
 		}
 		if err := t.CreateAccount(a); err != nil {
 			return taken(err)
 		}
-		if err := t.CreateGrant(store.Grant{ID: id.New(), Account: a.ID, Role: authz.RoleOwner, Rows: authz.AllRows, CreatedAt: a.CreatedAt}); err != nil {
+		if err := t.CreateGrant(store.Grant{ID: id.New(), Account: a.ID, Role: authz.RoleOwner, Rows: authz.AllRows, CreatedAt: now}); err != nil {
 			return err
 		}
 		if err := s.Site.SaveSettings(t, st); err != nil {
 			return err
 		}
-		return audit.Append(t, a.CreatedAt, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "site.setup", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
+		if err := audit.Append(t, now, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "site.setup", ObjectKind: "account", ObjectID: a.ID, IP: from.IP}); err != nil {
+			return err
+		}
+		return start(t, a)
 	})
 	if err == nil {
 		s.Site.Applied(st)
 	}
-	return a, err
+	return err
 }
 
 // Login checks an e-mail address, password and, when switched on, a code from an authenticator app
-// or a recovery code. The same error covers an unknown address and a wrong password.
-func (s Service) Login(ctx context.Context, email, password, code string, from Origin) (store.Account, error) {
-	now := s.Site.Clock.Ms()
+// or a recovery code, and opens a session with start. The same errors cover an unknown address and a
+// wrong password, also after many tries.
+func (s Service) Login(ctx context.Context, email, password, code string, from Origin, start Start) error {
+	email = strings.ToLower(strings.TrimSpace(email))
 	var a store.Account
 	err := s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
-		a, err = t.AccountByEmail(strings.ToLower(strings.TrimSpace(email)))
+		a, err = t.AccountByEmail(email)
 		return err
 	})
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return a, err
+		return err
 	}
-	known := err == nil && a.Status == "active"
-	if known && a.LockedUntil > now {
-		return a, ErrLocked
+	if a.Status != "active" {
+		a = store.Account{} // someone switched off is as unknown as someone who never was
 	}
-	if !known {
-		a.PasswordHash = ""
+	everywhere, here := s.hash("login", email), s.hash("login-from", email+"|"+from.Network()+"|"+a.PasswordHash)
+	now := s.Site.Clock.Ms()
+	if a.LockedUntil > now || wrongTries.Get(here).until > now || a.ID == "" && wrongTries.Get(everywhere).until > now {
+		return ErrLocked
 	}
-	if !crypto.CheckPassword(a.PasswordHash, password) || !known {
-		if known {
-			err := s.failed(ctx, a, now, from)
-			return a, errors.Join(ErrLogin, err)
-		}
-		return a, ErrLogin
+	ok, err := crypto.CheckPassword(ctx, a.PasswordHash, password)
+	if err != nil {
+		return err // not checked, so not counted
 	}
-	if a.TOTPConfirmed > 0 {
-		if strings.TrimSpace(code) == "" {
-			return a, ErrCodeNeeded
-		}
-		if err := s.secondStep(ctx, a, code); err != nil {
-			if errors.Is(err, ErrCodeWrong) {
-				err = errors.Join(err, s.failed(ctx, a, now, from))
-			}
-			return a, err
-		}
+	better := ""
+	if ok && crypto.NeedsRehash(a.PasswordHash) {
+		// If there is no time for it now, there will be at the next sign-in.
+		better, _ = crypto.HashPassword(ctx, password)
 	}
-	return a, s.Site.DB.Write(ctx, func(t *store.Tx) error {
-		if err := t.LoginOK(a.ID, now); err != nil {
-			return err
-		}
-		return audit.Append(t, now, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "session.login", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
-	})
-}
 
-func (s Service) failed(ctx context.Context, a store.Account, now int64, from Origin) error {
-	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
-		// Counted here, not from the copy read earlier: many tries at once must not slip past the lock.
+	// The password had to wait for its turn, and many tries can wait together. What counts is how
+	// things stand now, so everything is read again. Whoever is locked out learns nothing.
+	now = s.Site.Clock.Ms()
+	if ok && wrongTries.Get(here).until > now || !ok && !countWrong(here, now, true) {
+		return ErrLocked
+	}
+	if a.ID == "" {
+		if !countWrong(everywhere, now, false) {
+			return ErrLocked
+		}
+		return ErrLogin
+	}
+	var wrong error
+	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
+		wrong = nil
 		cur, err := t.Account(a.ID)
 		if err != nil {
 			return err
 		}
-		until := int64(0)
-		if n := cur.FailedLogins + 1; n >= loginTries && n%5 == 0 {
-			// 15 minutes, then twice as long after every five more wrong tries, at most a day.
-			until = now + min(loginLock<<min((n-loginTries)/5, 7), day).Milliseconds()
+		switch {
+		case cur.LockedUntil > now:
+			return ErrLocked
+		case cur.Status != "active" || cur.PasswordHash != a.PasswordHash:
+			return ErrLogin
+		case !ok:
+			wrong = ErrLogin
+		case cur.TOTPConfirmed > 0 && strings.TrimSpace(code) == "":
+			return ErrCodeNeeded
+		case cur.TOTPConfirmed > 0:
+			if wrong = s.secondStep(t, cur, code, from); wrong != nil && !errors.Is(wrong, ErrCodeWrong) {
+				return wrong
+			}
 		}
-		if err := t.LoginFailed(a.ID, max(until, cur.LockedUntil)); err != nil {
+		if wrong != nil {
+			return s.failed(t, cur, now, from)
+		}
+		if better != "" {
+			if err := t.SetPassword(a.ID, better); err != nil {
+				return err
+			}
+		}
+		if err := t.LoginOK(a.ID, now); err != nil {
 			return err
 		}
-		return audit.Append(t, now, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "session.login_failed", ObjectKind: "account", ObjectID: a.ID, IP: from.IP, Details: map[string]any{"locked": until > 0}})
+		if err := audit.Append(t, now, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "session.login", ObjectKind: "account", ObjectID: a.ID, IP: from.IP}); err != nil {
+			return err
+		}
+		return start(t, cur)
 	})
+	switch {
+	case err != nil:
+		return err
+	case errors.Is(wrong, ErrCodeWrong):
+		countWrong(here, now, true)
+	case wrong == nil:
+		wrongTries.Forget(here)
+	}
+	return wrong
 }
 
-func (s Service) secondStep(ctx context.Context, a store.Account, code string) error {
+// failed counts a wrong password or code for the whole account, and locks it for a short while after
+// too many. The lock never grows: a stranger who knows the address could otherwise keep the person out.
+func (s Service) failed(t *store.Tx, a store.Account, now int64, from Origin) error {
+	wait := waitAfter(a.FailedLogins+1, false)
+	until := int64(0)
+	if wait > 0 {
+		until = now + wait.Milliseconds()
+	}
+	if err := t.LoginFailed(a.ID, until); err != nil {
+		return err
+	}
+	return audit.Append(t, now, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "session.login_failed", ObjectKind: "account", ObjectID: a.ID, IP: from.IP, Details: map[string]any{"locked": wait > 0}})
+}
+
+func (s Service) secondStep(t *store.Tx, a store.Account, code string, from Origin) error {
 	secret, err := s.Site.Keys.DecryptSecret("accounts|totp_secret|"+a.ID, a.TOTPSecret)
 	if err != nil {
 		return err
 	}
 	if step, ok := crypto.CheckTOTP(secret, code, s.Site.Clock(), a.TOTPLastStep); ok {
-		err := s.Site.DB.Write(ctx, func(t *store.Tx) error { return t.SetTOTPStep(a.ID, step) })
-		if errors.Is(err, store.ErrNotFound) {
-			return ErrCodeWrong
-		}
+		return t.SetTOTPStep(a.ID, step)
+	}
+	i := slices.Index(a.Recovery, s.hash("recovery|"+a.ID, id.NormaliseCode(code)))
+	if i < 0 {
+		return ErrCodeWrong
+	}
+	left := slices.Delete(a.Recovery, i, i+1)
+	if err := t.SetRecovery(a.ID, left); err != nil {
 		return err
 	}
-	h := s.hash("recovery|"+a.ID, id.NormaliseCode(code))
+	return audit.Append(t, s.Site.Clock.Ms(), authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "account.recovery_code_used", ObjectKind: "account", ObjectID: a.ID, IP: from.IP, Details: map[string]any{"left": len(left)}})
+}
+
+// Confirm checks the password of someone who is signed in, before something that a stolen session
+// alone must not be enough for.
+func (s Service) Confirm(ctx context.Context, a store.Account, password, session string, from Origin) error {
+	if err := s.samePassword(ctx, a, password, from); err != nil {
+		return err
+	}
 	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
-		cur, err := t.Account(a.ID)
-		if err != nil {
+		now := s.Site.Clock.Ms()
+		if err := t.ConfirmSession(session, now); err != nil {
 			return err
 		}
-		i := slices.Index(cur.Recovery, h)
-		if i < 0 {
-			return ErrCodeWrong
-		}
-		if err := audit.Append(t, s.Site.Clock.Ms(), authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "account.recovery_code_used", ObjectKind: "account", ObjectID: a.ID, Details: map[string]any{"left": len(cur.Recovery) - 1}}); err != nil {
-			return err
-		}
-		return t.SetRecovery(a.ID, slices.Delete(cur.Recovery, i, i+1))
+		return audit.Append(t, now, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "session.confirmed", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
 	})
 }
 
+// samePassword checks a signed-in person's password and records a wrong one.
+func (s Service) samePassword(ctx context.Context, a store.Account, password string, from Origin) error {
+	ok, err := crypto.CheckPassword(ctx, a.PasswordHash, password)
+	if ok || err != nil {
+		return err
+	}
+	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
+		return audit.Append(t, s.Site.Clock.Ms(), authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "session.confirm_failed", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
+	})
+	return cmp.Or(err, ErrPasswordWrong)
+}
+
 // StartSecondStep makes a new authenticator secret for the person. It counts only after a code from
-// the app has been confirmed.
-func (s Service) StartSecondStep(ctx context.Context, account string) (secret []byte, err error) {
+// the app has been confirmed. Someone who already has a second step must switch that off first.
+func (s Service) StartSecondStep(ctx context.Context, account string, from Origin) (secret []byte, err error) {
 	secret = crypto.NewTOTPSecret()
 	enc, err := s.Site.Keys.EncryptSecret("accounts|totp_secret|"+account, secret)
 	if err != nil {
 		return nil, err
 	}
-	return secret, s.Site.DB.Write(ctx, func(t *store.Tx) error { return t.SetTOTP(account, enc, 0, nil) })
+	return secret, s.Site.DB.Write(ctx, func(t *store.Tx) error {
+		a, err := t.Account(account)
+		if err != nil {
+			return err
+		}
+		if a.TOTPConfirmed > 0 {
+			return store.ErrConflict
+		}
+		if err := t.SetTOTP(account, enc, 0, nil); err != nil {
+			return err
+		}
+		return audit.Append(t, s.Site.Clock.Ms(), authz.Principal{Kind: "account", Account: account}, audit.Event{Action: "account.second_step_started", ObjectKind: "account", ObjectID: account, IP: from.IP})
+	})
 }
 
 // ConfirmSecondStep switches the second step on and returns ten recovery codes, shown once.
@@ -327,23 +435,32 @@ func (s Service) StopSecondStep(ctx context.Context, who authz.Principal, accoun
 	})
 }
 
-// ChangePassword lets a person choose a new password. Their other browsers are signed out.
+// ChangePassword lets a person choose a new password. Their other browsers are signed out, and codes
+// and links for their account stop working.
 func (s Service) ChangePassword(ctx context.Context, a store.Account, old, new, session string, from Origin) error {
-	if !crypto.CheckPassword(a.PasswordHash, old) {
-		return ErrPasswordWrong
+	if err := s.samePassword(ctx, a, old, from); err != nil {
+		return err
 	}
 	if err := checkPassword(new, a.Email, a.Name); err != nil {
 		return err
 	}
-	h, err := crypto.HashPassword(new)
+	h, err := crypto.HashPassword(ctx, new)
 	if err != nil {
 		return err
 	}
 	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
+		if cur, err := t.Account(a.ID); err != nil {
+			return err
+		} else if cur.PasswordHash != a.PasswordHash {
+			return ErrPasswordWrong // changed elsewhere in the meantime
+		}
 		if err := t.SetPassword(a.ID, h); err != nil {
 			return err
 		}
 		if err := t.EndSessions(a.ID, session); err != nil {
+			return err
+		}
+		if err := t.DeleteCodes(a.ID); err != nil {
 			return err
 		}
 		return audit.Append(t, s.Site.Clock.Ms(), authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "account.password_changed", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
@@ -415,24 +532,36 @@ func (s Service) give(t *store.Tx, who authz.Principal, account string, g RoleGi
 			return out, err
 		}
 	}
-	if _, err := t.Account(account); err != nil {
-		return out, err
-	}
-	if err := authz.MayGrant(who, g.Project, r.Caps, g.Rows); err != nil {
+	a, err := t.Account(account)
+	if err != nil {
 		return out, err
 	}
 	out.Caps = r.Caps
-	if err := t.CreateGrant(out); err != nil {
+	if err := authz.MayGrant(who, out.Gives(), a.Properties); err != nil {
 		return out, err
 	}
-	if err := s.rightsChanged(t, account); err != nil {
-		return out, err
+	return out, s.saveGrant(t, who, out, from)
+}
+
+func (s Service) saveGrant(t *store.Tx, who authz.Principal, g store.Grant, from Origin) error {
+	if err := t.CreateGrant(g); err != nil {
+		return err
 	}
-	return out, audit.Append(t, now, who, audit.Event{Action: "role.given", ObjectKind: "account", ObjectID: account, Project: g.Project, IP: from.IP,
+	if err := s.rightsChanged(t, g.Account); err != nil {
+		return err
+	}
+	return audit.Append(t, g.CreatedAt, who, audit.Event{Action: "role.given", ObjectKind: "account", ObjectID: g.Account, Project: g.Project, IP: from.IP,
 		Details: map[string]any{"role": g.Role, "rows": g.Rows, "expires_at": g.ExpiresAt}})
 }
 
-// Take takes a role away. Only someone who could give the role may take it.
+// Starts makes whoever starts a project its manager, even if their site role covers no projects, for
+// as long as they may start projects.
+func (s Service) Starts(t *store.Tx, who authz.Principal, project string, from Origin) error {
+	return s.saveGrant(t, who, store.Grant{ID: id.New(), Account: who.Account, Project: project, Role: "project-manager", Rows: authz.AllRows,
+		ExpiresAt: authz.Until(who, authz.ProjectsCreate), CreatedAt: s.Site.Clock.Ms(), CreatedBy: who.Account}, from)
+}
+
+// Take takes a role away. Only someone who could give the role may take it, for however short a time.
 func (s Service) Take(ctx context.Context, who authz.Principal, grant string, from Origin) error {
 	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		g, err := t.Grant(grant)
@@ -442,13 +571,14 @@ func (s Service) Take(ctx context.Context, who authz.Principal, grant string, fr
 		if g.Account == who.Account {
 			return ErrOwnGrant
 		}
-		if err := authz.MayGrant(who, g.Project, g.Caps, g.Rows); err != nil {
+		a, err := t.Account(g.Account)
+		if err != nil {
 			return err
 		}
-		if err := t.DeleteGrant(grant); err != nil {
+		if err := authz.MayGrant(who, s.now(g), a.Properties); err != nil {
 			return err
 		}
-		if err := s.keepOwner(t); err != nil {
+		if err := s.keepOwner(t, func() error { return t.DeleteGrant(grant) }); err != nil {
 			return err
 		}
 		if err := s.rightsChanged(t, g.Account); err != nil {
@@ -458,9 +588,23 @@ func (s Service) Take(ctx context.Context, who authz.Principal, grant string, fr
 	})
 }
 
-func (s Service) keepOwner(t *store.Tx) error {
-	n, err := t.ActiveOwners(s.Site.Clock.Ms())
-	if err == nil && n == 0 {
+// now is a grant as if it ended at this moment, for questions where its end date does not matter.
+func (s Service) now(g store.Grant) authz.Grant {
+	g.ExpiresAt = s.Site.Clock.Ms()
+	return g.Gives()
+}
+
+// keepOwner refuses a change that would leave the server without an owner who stays.
+func (s Service) keepOwner(t *store.Tx, change func() error) error {
+	before, err := t.ActiveOwners()
+	if err != nil {
+		return err
+	}
+	if err := change(); err != nil {
+		return err
+	}
+	after, err := t.ActiveOwners()
+	if err == nil && before > 0 && after == 0 {
 		return ErrLastOwner
 	}
 	return err
@@ -473,19 +617,19 @@ func (s Service) rightsChanged(t *store.Tx, account string) error {
 	return t.Changed("account", account, "", account)
 }
 
-// MayManage reports whether who may change this person's account: they manage people, and hold
-// everything the person holds.
+// MayManage reports whether who may change this person's name, language and status: they manage
+// people, and hold every site-wide right the person holds.
 func (s Service) MayManage(t *store.Tx, who authz.Principal, account string) error {
 	if _, err := authz.Decide(who, authz.PeopleManage, ""); err != nil {
 		return err
 	}
-	gs, err := t.Grants(account, s.Site.Clock.Ms())
+	a, gs, err := s.rights(t, account)
 	if err != nil {
 		return err
 	}
 	for _, g := range gs {
 		if g.Project == "" {
-			if err := authz.MayGrant(who, "", g.Caps, g.Rows); err != nil {
+			if err := authz.MayGrant(who, s.now(g), a.Properties); err != nil {
 				return err
 			}
 		}
@@ -493,23 +637,80 @@ func (s Service) MayManage(t *store.Tx, who authz.Principal, account string) err
 	return nil
 }
 
-// MayActAs reports whether who may make a password link or a device code for this person, which
-// amounts to signing in as them: who must already hold everything that would show.
-func (s Service) MayActAs(t *store.Tx, who authz.Principal, account string) error {
+func (s Service) rights(t *store.Tx, account string) (store.Account, []store.Grant, error) {
+	a, err := t.Account(account)
+	if err != nil {
+		return a, nil, err
+	}
 	gs, err := t.Grants(account, s.Site.Clock.Ms())
+	return a, gs, err
+}
+
+// MayActAs reports whether who may make a password link for this person, which amounts to signing in
+// as them: who must already hold everything that would show, for as long as the person does.
+func (s Service) MayActAs(t *store.Tx, who authz.Principal, account string) error {
+	a, gs, err := s.rights(t, account)
 	if err != nil {
 		return err
 	}
+	return covers(who, gs, a.Properties)
+}
+
+// MayEnrol reports whether who may connect a device to this person's account. That is MayActAs, and
+// also for people managers when the person only fills in forms: setting up phones is their job.
+func (s Service) MayEnrol(t *store.Tx, who authz.Principal, account string) error {
+	a, gs, err := s.rights(t, account)
+	if err != nil {
+		return err
+	}
+	if onlyCollects(gs) && authz.Can(who, authz.PeopleManage, "") {
+		return nil
+	}
+	return covers(who, gs, a.Properties)
+}
+
+// OnlyCollects reports whether a person's rights are no more than filling in and sending forms.
+func (s Service) OnlyCollects(ctx context.Context, account string) (yes bool, err error) {
+	err = s.Site.DB.Read(ctx, func(t *store.Tx) error {
+		_, gs, err := s.rights(t, account)
+		yes = onlyCollects(gs)
+		return err
+	})
+	return yes, err
+}
+
+func covers(who authz.Principal, gs []store.Grant, properties map[string]string) error {
 	for _, g := range gs {
-		if err := authz.Covers(who, g.Project, g.Caps, g.Rows); err != nil {
+		if err := authz.Covers(who, g.Gives(), properties); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+func onlyCollects(gs []store.Grant) bool {
+	return !slices.ContainsFunc(gs, func(g store.Grant) bool { return !authz.OnlyCollects(g.Caps) })
+}
+
+// mayMove checks a change of address or properties. The address is where a new password would go, and
+// properties decide which records a limited role shows, so both need more than managing people. The
+// properties of someone who only fills in forms show nobody anything.
+func (s Service) mayMove(t *store.Tx, who authz.Principal, old, new store.Account) error {
+	gs, err := t.Grants(old.ID, s.Site.Clock.Ms())
+	if err != nil {
+		return err
+	}
+	if new.Email == old.Email && (maps.Equal(new.Properties, old.Properties) || onlyCollects(gs)) {
+		return nil
+	}
+	if err := covers(who, gs, old.Properties); err != nil {
+		return err
+	}
+	return covers(who, gs, new.Properties)
+}
+
 // Update changes a person's name, address, language, status or properties. Disabling someone signs
-// them out everywhere at once.
+// them out everywhere at once and cancels their codes and links.
 func (s Service) Update(ctx context.Context, who authz.Principal, n store.Account, from Origin) error {
 	var err error
 	if n.Name, err = cleanName(n.Name); err != nil {
@@ -528,17 +729,22 @@ func (s Service) Update(ctx context.Context, who authz.Principal, n store.Accoun
 		if who.Account == n.ID {
 			// People may change their own name and language, nothing that gives rights.
 			n.Status, n.Properties, n.Email = old.Status, old.Properties, old.Email
-		} else if err := s.MayManage(t, who, n.ID); err != nil {
-			return err
+		} else {
+			if err := s.MayManage(t, who, n.ID); err != nil {
+				return err
+			}
+			if err := s.mayMove(t, who, old, n); err != nil {
+				return err
+			}
 		}
-		if err := t.UpdateAccount(n); err != nil {
-			return taken(err)
-		}
-		if err := s.keepOwner(t); err != nil {
+		if err := s.keepOwner(t, func() error { return taken(t.UpdateAccount(n)) }); err != nil {
 			return err
 		}
 		if n.Status != "active" {
 			if err := t.EndSessions(n.ID, ""); err != nil {
+				return err
+			}
+			if err := t.DeleteCodes(n.ID); err != nil {
 				return err
 			}
 		}
@@ -546,8 +752,25 @@ func (s Service) Update(ctx context.Context, who authz.Principal, n store.Accoun
 			return err
 		}
 		return audit.Append(t, s.Site.Clock.Ms(), who, audit.Event{Action: "account.updated", ObjectKind: "account", ObjectID: n.ID, IP: from.IP,
-			Details: map[string]any{"status": n.Status, "email_changed": n.Email != old.Email, "properties_changed": !maps.Equal(n.Properties, old.Properties)}})
+			Details: map[string]any{"status": n.Status, "email_changed": n.Email != old.Email, "properties_changed": changed(old.Properties, n.Properties)}})
 	})
+}
+
+// changed names the properties that differ, without their values.
+func changed(old, new map[string]string) []string {
+	names := []string{}
+	for k, v := range new {
+		if w, had := old[k]; !had || v != w {
+			names = append(names, k)
+		}
+	}
+	for k := range old {
+		if _, has := new[k]; !has {
+			names = append(names, k)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // Invite makes a single-use link for someone to choose a password ("invite" for the first time,
@@ -562,6 +785,9 @@ func (s Service) Invite(ctx context.Context, who authz.Principal, account string
 		}
 		if err := s.MayActAs(t, who, account); err != nil {
 			return err
+		}
+		if a.Status != "active" {
+			return ErrDisabled
 		}
 		if a.Email == "" {
 			return ErrEmail
@@ -581,6 +807,24 @@ func (s Service) Invite(ctx context.Context, who authz.Principal, account string
 	return token, kind, expires, err
 }
 
+// ResetLink is Invite for whoever runs the server, on its own machine. It is the way back in for an
+// owner whom nobody else can help.
+func (s Service) ResetLink(ctx context.Context, email string) (token string, expires int64, err error) {
+	if email, err = CleanEmail(email); err != nil {
+		return "", 0, err
+	}
+	var a store.Account
+	err = s.Site.DB.Read(ctx, func(t *store.Tx) error {
+		a, err = t.AccountByEmail(email)
+		return err
+	})
+	if err != nil {
+		return "", 0, err
+	}
+	token, _, expires, err = s.Invite(ctx, authz.System, a.ID, Origin{})
+	return token, expires, err
+}
+
 // Invitation tells the holder of a link whose account it is for.
 func (s Service) Invitation(ctx context.Context, token string) (a store.Account, err error) {
 	err = s.Site.DB.Read(ctx, func(t *store.Tx) error {
@@ -592,42 +836,99 @@ func (s Service) Invitation(ctx context.Context, token string) (a store.Account,
 		if err != nil {
 			return codeErr(err)
 		}
-		a, err = t.Account(c.Account)
+		a, err = s.holder(t, c)
 		return err
 	})
 	return a, err
 }
 
-// Accept uses a link to set a password. Every other browser of that person is signed out.
-func (s Service) Accept(ctx context.Context, token, password string, from Origin) (store.Account, error) {
-	a, err := s.Invitation(ctx, token)
-	if err != nil {
-		return a, err
-	}
-	if err := checkPassword(password, a.Email, a.Name); err != nil {
-		return a, err
-	}
-	h, err := crypto.HashPassword(password)
-	if err != nil {
-		return a, err
-	}
-	return a, s.Site.DB.Write(ctx, func(t *store.Tx) error {
-		now := s.Site.Clock.Ms()
-		c, err := t.UseCode(s.hash("password", token), "invite", now)
+// spend uses up a code and returns whose it is.
+func (s Service) spend(t *store.Tx, hash string, kinds ...string) (store.Account, error) {
+	for _, kind := range kinds {
+		c, err := t.UseCode(hash, kind, s.Site.Clock.Ms())
 		if errors.Is(err, store.ErrNotFound) {
-			c, err = t.UseCode(s.hash("password", token), "reset", now)
+			continue
 		}
 		if err != nil {
-			return codeErr(err)
+			return store.Account{}, err
 		}
-		if err := t.SetPassword(c.Account, h); err != nil {
+		return s.holder(t, c)
+	}
+	return store.Account{}, ErrCodeInvalid
+}
+
+// holder returns whose account a code opens. A code waits for days, so everything that allowed it is
+// checked again: the person is active, and so is whoever made it, who may still act as them. A code
+// without a maker was made on the server's own machine.
+func (s Service) holder(t *store.Tx, c store.Code) (store.Account, error) {
+	a, err := t.Account(c.Account)
+	if err != nil {
+		return a, err
+	}
+	if a.Status != "active" {
+		return a, ErrCodeInvalid
+	}
+	if c.CreatedBy == "" || c.CreatedBy == a.ID {
+		return a, nil
+	}
+	m, err := t.Account(c.CreatedBy)
+	if err != nil {
+		return a, err
+	}
+	who, err := t.Principal(m, s.Site.Clock.Ms())
+	if err != nil {
+		return a, err
+	}
+	may := s.MayActAs
+	if c.Kind == "enrol" {
+		may = s.MayEnrol
+	}
+	err = may(t, who, a.ID)
+	if m.Status != "active" || errors.Is(err, authz.ErrDenied) {
+		return a, ErrCodeInvalid
+	}
+	return a, err
+}
+
+// Accept uses a link to set a password. Every other browser of that person is signed out, and other
+// codes and links for their account stop working. The link proves the mailbox, not the second step:
+// people who have one get ErrCodeNeeded and sign in normally with the new password.
+func (s Service) Accept(ctx context.Context, token, password string, from Origin, start Start) error {
+	a, err := s.Invitation(ctx, token)
+	if err != nil {
+		return err
+	}
+	if err := checkPassword(password, a.Email, a.Name); err != nil {
+		return err
+	}
+	h, err := crypto.HashPassword(ctx, password)
+	if err != nil {
+		return err
+	}
+	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
+		a, err = s.spend(t, s.hash("password", token), "invite", "reset")
+		if err != nil {
 			return err
 		}
-		if err := t.EndSessions(c.Account, ""); err != nil {
+		if err := t.SetPassword(a.ID, h); err != nil {
 			return err
 		}
-		return audit.Append(t, now, authz.Principal{Kind: "account", Account: c.Account}, audit.Event{Action: "account.password_set", ObjectKind: "account", ObjectID: c.Account, IP: from.IP})
+		if err := t.EndSessions(a.ID, ""); err != nil {
+			return err
+		}
+		if err := t.DeleteCodes(a.ID); err != nil {
+			return err
+		}
+		err := audit.Append(t, s.Site.Clock.Ms(), authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "account.password_set", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
+		if err != nil || a.TOTPConfirmed > 0 {
+			return err
+		}
+		return start(t, a)
 	})
+	if err == nil && a.TOTPConfirmed > 0 {
+		return ErrCodeNeeded
+	}
+	return err
 }
 
 // EnrolCode makes a single-use code that connects one device to a person's account. The caller must
@@ -642,10 +943,10 @@ func (s Service) EnrolCode(ctx context.Context, who authz.Principal, account, pr
 			return err
 		}
 		if a.Status != "active" {
-			return ErrRole
+			return ErrDisabled
 		}
 		if who.Account != account {
-			if err := s.MayActAs(t, who, account); err != nil {
+			if err := s.MayEnrol(t, who, account); err != nil {
 				return err
 			}
 		}
@@ -658,6 +959,12 @@ func (s Service) EnrolCode(ctx context.Context, who authz.Principal, account, pr
 
 // EnrolHash is the stored form of an enrolment code.
 func (s Service) EnrolHash(code string) string { return s.hash("enrol", id.NormaliseCode(code)) }
+
+// UseEnrolCode spends an enrolment code and returns whose device it connects. It is the only way to
+// spend one, because it checks again that the code may still be used.
+func (s Service) UseEnrolCode(t *store.Tx, code string) (store.Account, error) {
+	return s.spend(t, s.EnrolHash(code), "enrol")
+}
 
 // SaveRole creates or changes a role made by an administrator.
 func (s Service) SaveRole(ctx context.Context, who authz.Principal, r store.Role, from Origin) (store.Role, error) {
@@ -675,14 +982,17 @@ func (s Service) SaveRole(ctx context.Context, who authz.Principal, r store.Role
 			return r, ErrRole
 		}
 	}
+	now := s.Site.Clock.Ms()
+	isNew := r.ID == ""
+	if isNew {
+		r.ID, r.CreatedAt = id.New(), now
+	}
 	return r, s.Site.DB.Write(ctx, func(t *store.Tx) error {
-		now := s.Site.Clock.Ms()
 		check := append([]authz.Cap{}, r.Caps...)
-		if r.ID == "" {
-			r.ID, r.CreatedAt = id.New(), now
-		} else {
-			old, err := t.Role(r.ID)
-			if err != nil {
+		var old store.Role
+		if !isNew {
+			var err error
+			if old, err = t.Role(r.ID); err != nil {
 				return err
 			}
 			if old.Builtin || old.Scope != r.Scope {
@@ -705,6 +1015,15 @@ func (s Service) SaveRole(ctx context.Context, who authz.Principal, r store.Role
 		}
 		if slices.Contains(holders, who.Account) {
 			return ErrOwnGrant
+		}
+		if len(holders) > 0 {
+			// They may hold the role for ever, so what is new and sensitive must be held for ever too.
+			lasting := authz.Lasting(who, 0)
+			for _, c := range r.Caps {
+				if authz.Sensitive(c) && !slices.Contains(old.Caps, c) && !siteHolds(lasting, c) {
+					return authz.ErrDenied
+				}
+			}
 		}
 		for _, a := range holders {
 			if err := s.rightsChanged(t, a); err != nil {
