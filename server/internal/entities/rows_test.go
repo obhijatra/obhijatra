@@ -4,6 +4,7 @@
 package entities
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -259,17 +260,31 @@ func TestLimitedRolesSeeTheirRows(t *testing.T) {
 	})
 }
 
-// The letter য় can be typed as one character or as two, and nobody sees the difference. A list keeps what it
-// was given, which can be a code that a form compares with; whoever asks for the word finds it either way.
+// The letter য় can be typed as one character or as two, and nobody sees the difference.
+const (
+	oneSign  = "ম\u09dfমনসিংহ"
+	twoSigns = "ম\u09af\u09bcমনসিংহ"
+)
+
+// old puts a row into the list as a server did that kept text the way it was typed.
+func (p *place) old(label string, data vals) store.Entity {
+	p.Helper()
+	row := id.New()
+	p.write(func(t *store.Tx) error {
+		return t.SaveEntities(p.list, []store.EntityWrite{p.next(0, store.Entity{ID: row, Label: label, Data: data}, store.EntityVersion{Action: "create", Source: "person"})})
+	})
+	return p.get(row)
+}
+
+// Whoever asks for a word, or whose role is limited to it, gets the rows with it, also those from before
+// the server brought text into one spelling.
 func TestOneWordTypedInTwoWaysLimitsToTheSameRows(t *testing.T) {
-	const one, two = "ম\u09dfমনসিংহ", "ম\u09af\u09bcমনসিংহ"
 	each(t, func(p *place) {
 		p.form("visit", "project", "[]", p.list.ID)
-		p.add("One", vals{"village": one}, "")
-		moves := p.add("Two", vals{"village": two}, "")
+		moves := []store.Entity{p.old("One", vals{"village": oneSign}), p.old("Two", vals{"village": twoSigns})}
 		p.add("Elsewhere", vals{"village": "রংপুর"}, "")
 		want := []string{"One", "Two"}
-		for _, typed := range []string{one, two} {
+		for _, typed := range []string{oneSign, twoSigns} {
 			if got := p.rows(p.manager, Query{Values: vals{"village": typed}}); !slices.Equal(got, want) {
 				t.Errorf("the filter for %+q finds %q", typed, got)
 			}
@@ -283,7 +298,7 @@ func TestOneWordTypedInTwoWaysLimitsToTheSameRows(t *testing.T) {
 		}
 
 		p.set(store.ListSettings{Access: "match", Property: "village", PersonProperty: "area"})
-		for _, typed := range []string{one, two} {
+		for _, typed := range []string{oneSign, twoSigns} {
 			who := p.person("Collector", "collector", authz.Rows{Kind: "own"}, vals{"area": typed})
 			if got := p.deviceSees(who, p.list.ID); !slices.Equal(got, want) {
 				t.Errorf("a phone of %+q gets %q from the list", typed, got)
@@ -292,21 +307,92 @@ func TestOneWordTypedInTwoWaysLimitsToTheSameRows(t *testing.T) {
 				t.Errorf("the filter for %+q finds %q in the column that decides", typed, got)
 			}
 		}
-		if got := p.get(moves.ID).Data["village"]; got != two {
-			t.Errorf("the list changed a value to %+q", got)
-		}
 
-		// A phone that had the row hears that it is gone.
-		who := p.person("Collector", "collector", authz.Rows{Kind: "own"}, vals{"area": one})
-		_, err := p.ChangeRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, moves.ID, RowChange{Version: 1, Data: vals{"village": "রংপুর"}}, "")
-		p.must(err)
-		p.read(func(t *store.Tx) error {
-			got, err := p.RowsForDevice(t, who, []string{moves.Key})
-			if item, told := got[moves.Key]; !told || item != nil {
-				p.Errorf("the phone hears %s, %v", item, told)
-			}
+		// A phone that had the rows hears that they are gone.
+		who := p.person("Collector", "collector", authz.Rows{Kind: "own"}, vals{"area": oneSign})
+		for _, row := range moves {
+			_, err := p.ChangeRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, row.ID, RowChange{Version: 1, Data: vals{"village": "রংপুর"}}, "")
+			p.must(err)
+			p.read(func(t *store.Tx) error {
+				got, err := p.RowsForDevice(t, who, []string{row.Key})
+				if item, told := got[row.Key]; !told || item != nil {
+					p.Errorf("the phone hears %s, %v of %s", item, told, row.Label)
+				}
+				return err
+			})
+		}
+	})
+}
+
+// Forms compare letter for letter, so a list holds one spelling, whoever writes to it and however they type.
+func TestRowsHoldOneSpelling(t *testing.T) {
+	const property, typedProperty = "এলাকা\u09af\u09bc", "এলাকা\u09df"
+	each(t, func(p *place) {
+		edit, manage := p.may(p.manager, authz.ListEdit), p.may(p.manager, authz.ListManage)
+		p.list = p.newList("গ্রাম\u09df", store.ListSettings{Access: "match", Property: typedProperty, PersonProperty: typedProperty}, typedProperty, "geometry")
+		p.must(p.AddProperties(ctx, manage, p.list.ID, []string{"size", typedProperty}, ""))
+		p.read(func(t *store.Tx) (err error) {
+			p.list, err = t.List(p.list.ID)
 			return err
 		})
+		if rules, err := p.list.Rules(); err != nil || p.list.Name != "গ্রাম\u09af\u09bc" || !slices.Equal(p.list.Properties, []string{property, "geometry", "size"}) || rules.Property != property || rules.PersonProperty != property {
+			t.Errorf("the list is %+q, %+q, %+v, %v", p.list.Name, p.list.Properties, rules, err)
+		}
+
+		typed, want := vals{typedProperty: oneSign}, vals{property: twoSigns}
+		holds := func(how, row string, want vals) {
+			t.Helper()
+			if e := p.get(row); e.Label != twoSigns || !maps.Equal(e.Data, want) {
+				t.Errorf("%s: %+q, %+q", how, e.Label, e.Data)
+			}
+		}
+		holds("typed", p.add(oneSign, typed, "").ID, want)
+		label, row := oneSign, p.add("Rina", nil, "")
+		_, err := p.ChangeRow(ctx, edit, p.list.ID, row.ID, RowChange{Version: 1, Label: &label, Data: typed}, "")
+		p.must(err)
+		holds("changed", row.ID, want)
+
+		csv, geo := id.Random(), id.Random()
+		p.imports("__id,label,"+typedProperty+"\n"+csv+","+oneSign+","+oneSign+"\n", ImportOptions{}, "1: 1+ 0~ 0= 0!")
+		holds("from a table", csv, want)
+		p.imports("__id,who,where\n"+csv+","+oneSign+","+oneSign+"\n", ImportOptions{Columns: map[int]string{1: "label", 2: typedProperty}}, "1: 0+ 0~ 1= 0!")
+		p.imports(`{"features":[{"id":"`+geo+`","properties":{"label":"`+oneSign+`","`+typedProperty+`":"`+oneSign+`"}}]}`, ImportOptions{Format: "geojson"}, "1: 1+ 0~ 0= 0!")
+		holds("from a map", geo, want)
+
+		made := create(id.Random(), oneSign, vals{property: oneSign})
+		made.List = p.list.Name
+		p.problems(p.send("phone", made))
+		holds("from a record", made.ID, want)
+		changes := update(made.ID, 1, vals{property: "রংপুর", "size": oneSign})
+		changes.List = p.list.Name
+		p.problems(p.send("phone", changes))
+		holds("from another record", made.ID, vals{property: "রংপুর", "size": twoSigns})
+
+		waits := update(id.Random(), 1, vals{property: oneSign})
+		waits.List = p.list.Name
+		p.problems(p.send("phone", waits))
+		_, err = p.ApplyHeld(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, p.held()[0].ID, oneSign, "")
+		p.must(err)
+		holds("named by a person", waits.ID, want)
+
+		if got := p.rows(p.manager, Query{Values: vals{typedProperty: oneSign}}); len(got) != 5 {
+			t.Errorf("the filter finds %+q", got)
+		}
+		p.set(store.ListSettings{})
+		p.must(p.RemoveProperty(ctx, manage, p.list.ID, typedProperty, true, ""))
+	})
+}
+
+// A form sends back what the phone showed. That is no change, however the row was written before.
+func TestARecordComparesHoweverAWordWasTyped(t *testing.T) {
+	each(t, func(p *place) {
+		row := p.old(oneSign, vals{"village": oneSign})
+		_, err := p.ChangeRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, row.ID, RowChange{Version: 1, Data: vals{"village": "রংপুর"}}, "")
+		p.must(err)
+		visit := update(row.ID, 1, vals{"village": oneSign, "size": "5"})
+		visit.Label = oneSign
+		p.problems(p.send("phone", visit))
+		p.is(row.ID, 3, false, vals{"village": "রংপুর", "size": "5"})
 	})
 }
 

@@ -82,6 +82,31 @@ test('answers are there again after the browser was closed in the middle', async
     await expect(page.getByRole('heading', { name: 'No drafts' })).toBeFocused();
 });
 
+test('the page of a record says that it was sent when the form keeps no copy', async ({ office, phone }) => {
+    const homes = await office.form('Home visit', visitForm);
+    const settings = { auto_send: true, keep_sent_days: 0, allow_edit_sent: false };
+    const more = { name: 'Home visit', status: 'open', access: 'project' };
+    await office.change(homes, '', { ...more, settings });
+    const { url } = await office.collector('Rina Das');
+    const rina = phone();
+    const page = await rina.join(url);
+    await page.getByRole('link', { name: 'Home visit' }).waitFor();
+    office.road.open = false;
+    await rina.visit({ name: 'Rahima Khatun', age: '41' });
+    await rina.go('Outbox');
+    await page.getByRole('link', { name: 'Rahima Khatun' }).click();
+    await expect(page.getByText('41', { exact: true })).toBeVisible();
+
+    office.road.open = true;
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.getByRole('heading', { name: 'This record has been sent' })).toBeVisible();
+    await expect(page.getByText('older information')).toHaveCount(0);
+    await expect(page.getByText('41', { exact: true })).toHaveCount(0);
+    expect(await office.records(homes)).toHaveLength(1);
+    await page.getByRole('link', { name: 'Go to the outbox' }).click();
+    await expect(page.getByRole('link', { name: 'Rahima Khatun' })).toHaveCount(0);
+});
+
 test('the office asks to correct a record, and gets the correction', async ({ office, phone }) => {
     const homes = await office.form('Home visit', visitForm);
     const { url } = await office.collector('Rina Das');

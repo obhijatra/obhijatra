@@ -21,6 +21,8 @@ const mostItems = 1000;
 export interface PullContext {
     vault: Vault;
     client: Client;
+    /** Told whenever something new has been stored. */
+    progress(): void;
     stopped(): boolean;
 }
 
@@ -73,6 +75,7 @@ export async function pull(c: PullContext): Promise<Order[] | null> {
             await begin(c.vault);
             continue;
         }
+        if (page.items.length > orders.length) c.progress();
         if (!page.more) return orders;
         limit = Math.min(mostItems, limit * 2);
     }

@@ -13,6 +13,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
 	"github.com/obhijatra/obhijatra/server/internal/id"
@@ -59,7 +61,7 @@ type File struct {
 
 // Create adds a form with its first draft. Without a name it gets the form's title.
 func (s Service) Create(ctx context.Context, project, name string, d Draft, by By) (store.Form, error) {
-	v, files, err := s.prepare(ctx, project, d)
+	v, files, err := s.prepare(ctx, project, d, by)
 	if err != nil {
 		return store.Form{}, err
 	}
@@ -103,7 +105,7 @@ func (s Service) SaveDraft(ctx context.Context, form string, d Draft, by By) err
 	if err != nil {
 		return err
 	}
-	v, files, err := s.prepare(ctx, project, d)
+	v, files, err := s.prepare(ctx, project, d, by)
 	if err != nil {
 		return err
 	}
@@ -195,12 +197,18 @@ type prepared struct {
 
 // prepare checks a draft before the transaction that saves it, because reading a long form takes a
 // while and other changes should not have to wait for it.
-func (s Service) prepare(ctx context.Context, project string, d Draft) (prepared, []store.FormFile, error) {
+func (s Service) prepare(ctx context.Context, project string, d Draft, by By) (prepared, []store.FormFile, error) {
 	files, err := s.uploads(ctx, project, &d)
 	if err != nil {
 		return prepared{}, nil, err
 	}
 	var v prepared
+	if err := s.compose(ctx, project, files, by); err != nil {
+		return v, nil, err
+	}
+	if d.XForm, _, err = s.composed(ctx, project, d.XForm, 0, by); err != nil {
+		return v, nil, err
+	}
 	form, err := s.read(d.XForm, "xform", xform.MaxBytes)
 	if err != nil {
 		return v, nil, err
@@ -248,7 +256,11 @@ func (s Service) uploads(ctx context.Context, project string, d *Draft) ([]store
 		return nil, invalid("files", "too_many")
 	}
 	seen := map[string]bool{}
-	for _, f := range d.Files {
+	d.Files = slices.Clone(d.Files)
+	for i, f := range d.Files {
+		// The form names its files, and is composed itself.
+		f.Name = norm.NFC.String(f.Name)
+		d.Files[i] = f
 		switch {
 		case !fileName(f.Name):
 			return nil, invalid("files", "file_name")

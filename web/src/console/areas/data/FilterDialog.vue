@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { common, toLatinDigits } from '@/lib/i18n';
+import { composed, matches } from '@/lib/search';
 import Button from '@/ui/Button.vue';
 import Checkbox from '@/ui/Checkbox.vue';
 import Combobox from '@/ui/Combobox.vue';
@@ -80,20 +81,19 @@ const opName = (o: Op) => {
         );
     return d(`op_${o}`);
 };
-const visible = computed(() => {
-    const words = search.value.toLocaleLowerCase();
-    return choices.value
+const visible = computed(() =>
+    choices.value
         .map((v) => ({ value: v, label: choiceText(form.shape, field.value!, v, form.person) }))
-        .filter((c) => c.label.toLocaleLowerCase().includes(words))
-        .slice(0, 200);
-});
+        .filter((c) => matches(c.label, search.value))
+        .slice(0, 200),
+);
 const toggle = (v: string, on: boolean) =>
     (picked.value = on ? [...picked.value, v] : picked.value.filter((x) => x !== v));
 
 function read(): string | null {
     if (op.value === 'filled' || op.value === 'empty') return '';
     if (op.value === 'in')
-        return (choices.value.length ? picked.value.join(' ') : value.value.trim()) || null;
+        return (choices.value.length ? picked.value.join(' ') : composed(value.value.trim())) || null;
     if (sort.value === 'date' || sort.value === 'moment') return day.value;
     const text = value.value.trim();
     if (sort.value !== 'number') return text || null;

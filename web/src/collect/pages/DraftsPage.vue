@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue';
 import type { RecordSummary } from '@/device';
 import { formatRelative } from '@/lib/i18n';
+import { matches } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import { confirm } from '@/ui/dialogs';
 import EmptyState from '@/ui/EmptyState.vue';
@@ -17,7 +18,7 @@ import { showSnack } from '@/ui/snackbar';
 import Screen from '../parts/Screen.vue';
 import { vault } from '../state/app';
 import { now } from '../state/clock';
-import { many, matches, namesOfForms } from '../state/forms';
+import { many, namesOfForms } from '../state/forms';
 import { useLive } from '../state/live';
 import { draftNote, titleOf } from '../state/progress';
 import { t } from '../words';

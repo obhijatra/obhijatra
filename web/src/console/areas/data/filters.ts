@@ -4,9 +4,10 @@
 import { computed, watch } from 'vue';
 import { type LocationQuery, useRoute, useRouter } from 'vue-router';
 import type { RecordFilter, RecordSelection } from '@/lib/api/types.gen';
-import { formatDate, formatList, formatNumber, toLocalDigits } from '@/lib/i18n';
+import { formatDate, formatList, formatNumber, toLatinDigits, toLocalDigits } from '@/lib/i18n';
 import { addDays, fromIso, toDate, toIso } from '@/ui/use/dates';
 import { useForm } from './form';
+import { isNumber } from './numeral';
 import { keepQuest, questOf } from './opened';
 import { type Shape, type Sort, sortOf } from './shape';
 import { topic } from './titles';
@@ -138,6 +139,7 @@ export function toFilter(shape: Shape, { field, op, value }: Part): RecordFilter
     if (op === 'filled' || op === 'empty') return { field, op };
     if (!value) return null;
     if (op === 'in') return { field, op, values: value.split(' ').filter(Boolean) };
+    if (sort === 'text' && shape.field(field)?.calculated) return ofWorked({ field, op, value });
     if (sort !== 'date' && sort !== 'moment') return { field, op, value };
     if (!fromIso(value)) return null;
     // "Until the 26th" takes in the whole day, also where the time of day is stored with it.
@@ -145,6 +147,13 @@ export function toFilter(shape: Shape, { field, op, value }: Part): RecordFilter
     const from = upTo ? dayAfter(value) : value;
     if (own) return { field, op: upTo ? 'lt' : 'gte', value: String(startOf(from)) };
     return { field, op: upTo ? 'lt' : 'gte', value: from };
+}
+
+/** A form works out numbers in 0-9, but a page may show them in Bangla digits, and so people type them. */
+function ofWorked(filter: RecordFilter & { value: string }): RecordFilter {
+    const number = toLatinDigits(filter.value);
+    if (number === filter.value || !isNumber(number)) return filter;
+    return { any: [filter, { ...filter, value: number }] };
 }
 
 export function selectionOf(shape: Shape, { search, state, parts }: Asked): RecordSelection {

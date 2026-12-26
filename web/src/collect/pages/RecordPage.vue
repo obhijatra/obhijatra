@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { FormChoice, SyncEngine } from '@/device';
+import { type FormChoice, type SyncEngine, isCode } from '@/device';
 import type { SessionOptions } from '@/engine/types';
 import { OpenForm, type OpenedForm } from '@/fill';
 import { errorText, formatDateTime, formatNumber, toLocalDigits } from '@/lib/i18n';
@@ -10,8 +10,9 @@ import Anchor from '@/ui/Anchor.vue';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
+import EmptyState from '@/ui/EmptyState.vue';
 import { confirm } from '@/ui/dialogs';
-import { iconDescription, iconEditNote, iconFlag, iconSend } from '@/ui/icons/icons';
+import { iconCloudDone, iconDescription, iconEditNote, iconFlag, iconSend } from '@/ui/icons/icons';
 import ListRow from '@/ui/ListRow.vue';
 import ProgressBar from '@/ui/ProgressBar.vue';
 import StatusChip from '@/ui/StatusChip.vue';
@@ -32,6 +33,8 @@ const page = useLive(['records', 'outbox', 'forms'], async ({ records, library, 
     return { summary, form, files: (await files.list(props.record)).length };
 });
 const r = computed(() => page.data?.summary);
+/** It was here a moment ago. A finished record leaves the device only when the server has it. */
+const handedIn = computed(() => !!r.value && isCode(page.error, 'not_found'));
 const line = computed(
     () => r.value && sync.value && recordLine(r.value, sync.value.progress.get(props.record), sync.value),
 );
@@ -100,7 +103,18 @@ const asks = computed(() => r.value?.review === 'has_issues' && !corrected.value
         :note="page.data?.form ? formName(page.data.form) : undefined"
         back="/outbox"
     >
-        <AsyncView v-slot="{ data }" :of="page">
+        <EmptyState
+            v-if="handedIn"
+            :icon="iconCloudDone"
+            :heading="t('handed_in')"
+            :text="t('handed_in_text')"
+            role="status"
+        >
+            <template #actions>
+                <Button kind="tonal" to="/outbox">{{ t('handed_in_back') }}</Button>
+            </template>
+        </EmptyState>
+        <AsyncView v-else v-slot="{ data }" :of="page">
             <div v-if="r && line" class="a-page">
                 <div class="ui-stack-s">
                     <div>

@@ -486,10 +486,20 @@ type RoleGift struct {
 	ExpiresAt int64
 }
 
+// composed writes what is known about a person in one spelling, as the names of questions and the rows of
+// shared lists are, which it is compared with. Of two names that become one, the last in order counts.
+func composed(properties map[string]string) map[string]string {
+	out := make(map[string]string, len(properties))
+	for _, name := range slices.Sorted(maps.Keys(properties)) {
+		out[norm.NFC.String(name)] = norm.NFC.String(properties[name])
+	}
+	return out
+}
+
 // Add creates a person, optionally with roles. With an e-mail address they can later be invited to
 // sign in to the website.
 func (s Service) Add(ctx context.Context, who authz.Principal, name, email, language string, properties map[string]string, roles []RoleGift, from Origin) (store.Account, error) {
-	a := store.Account{ID: id.New(), Language: language, Status: "active", Properties: properties, CreatedAt: s.Site.Clock.Ms(), CreatedBy: who.Account}
+	a := store.Account{ID: id.New(), Language: language, Status: "active", Properties: composed(properties), CreatedAt: s.Site.Clock.Ms(), CreatedBy: who.Account}
 	var err error
 	if a.Name, err = cleanName(name); err != nil {
 		return a, err
@@ -531,6 +541,7 @@ func (s Service) Give(ctx context.Context, who authz.Principal, account string, 
 
 func (s Service) give(t *store.Tx, who authz.Principal, account string, g RoleGift, from Origin) (store.Grant, error) {
 	now := s.Site.Clock.Ms()
+	g.Rows.Field, g.Rows.Property = norm.NFC.String(g.Rows.Field), norm.NFC.String(g.Rows.Property)
 	out := store.Grant{ID: id.New(), Account: account, Project: g.Project, Role: g.Role, Rows: g.Rows, ExpiresAt: g.ExpiresAt, CreatedAt: now, CreatedBy: who.Account}
 	if account == who.Account && who.Kind != "system" {
 		return out, ErrOwnGrant
@@ -786,6 +797,7 @@ func (s Service) Update(ctx context.Context, who authz.Principal, n store.Accoun
 			return err
 		}
 	}
+	n.Properties = composed(n.Properties)
 	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		old, err := t.Account(n.ID)
 		if err != nil {

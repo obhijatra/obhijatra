@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/site"
@@ -93,6 +95,7 @@ func CheckPropertyName(s string) error {
 func addProperties(have, more []string) ([]string, error) {
 	out := append([]string{}, have...)
 	for _, p := range more {
+		p = composed(p)
 		if err := CheckPropertyName(p); err != nil {
 			return nil, err
 		}
@@ -114,9 +117,14 @@ func addProperties(have, more []string) ([]string, error) {
 // isText reports whether a value can be stored: PostgreSQL has no place for the character NUL.
 func isText(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
 
+// composed brings text into the one spelling that everything inside has, because the same word can be typed
+// in two ways that look alike (contracts/xform-profile.md, section 3). It belongs wherever names, labels and
+// values come in. What is there from before may be spelled as it was typed, so comparing needs it too.
+func composed(s string) string { return norm.NFC.String(s) }
+
 // cleanTitle puts a person's wording on one line.
 func cleanTitle(s string) (string, error) {
-	s = strings.Join(strings.Fields(s), " ")
+	s = composed(strings.Join(strings.Fields(s), " "))
 	if s == "" || utf8.RuneCountInString(s) > MaxTitle || !isText(s) {
 		return "", Refused{"title", "title_invalid"}
 	}
@@ -124,7 +132,7 @@ func cleanTitle(s string) (string, error) {
 }
 
 func cleanLabel(s string) (string, error) {
-	s = strings.TrimSpace(s)
+	s = composed(strings.TrimSpace(s))
 	switch {
 	case s == "":
 		return "", Refused{"label", "label_missing"}

@@ -1,0 +1,230 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+// How long something waits after a failure (contracts/osp-v1.md, section 8): never for hours while the
+// line works, and longer and longer while the server is in trouble.
+import { randomBytes } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { Field, type Net, answer, at, loseAnswer, noNetwork } from './field';
+import { goodPin } from './shared/place';
+import type { Tab } from './world';
+
+const minute = 60_000;
+const hour = 60 * minute;
+
+const uploads = (f: Field) => f.server.log.filter((l) => /^(POST|PATCH) .*\/packages/.test(l)).length;
+
+/** Requests are broken in this way. */
+type Break = (next: Net) => Net;
+const cut: Break = () => noNetwork;
+const proxyFault: Break = () => async () => answer(502, 'Bad Gateway');
+const tooSlow: Break = () => async () => answer(408, { code: 'too_slow' });
+
+const bytesPerMs = 7.5; // 60 kbit/s
+const slowBody = (tab: Tab, bytes: Uint8Array) => {
+    let at = 0;
+    const pull = async (c: ReadableStreamDefaultController) => {
+        const piece = bytes.subarray(at, (at += 1 << 16));
+        if (piece.length === 0) return c.close();
+        await tab.sleep(piece.length / bytesPerMs);
+        c.enqueue(piece);
+    };
+    return new ReadableStream({ pull }, { highWaterMark: 0 });
+};
+
+/** A line that takes its time for everything, and on which every so many-th exchange of files breaks. */
+function poorLine(f: Field, how: Break, every: number): void {
+    f.between((next) => async (tab, url, init) => {
+        if (url.endsWith('/hello')) return next(tab, url, init);
+        await f.world.slowly(tab, ((init.body as Uint8Array | null)?.length ?? 0) / bytesPerMs);
+        const given = await next(tab, url, init);
+        const body = new Uint8Array(await given.arrayBuffer());
+        return new Response(body.length > 0 ? slowBody(tab, body) : null, given);
+    });
+    let asked = 0;
+    f.between((next) => (tab, url, init) => {
+        const files = /\/(packages|blobs)/.test(url);
+        return (files && ++asked % every === 0 ? how(next) : next)(tab, url, init);
+    });
+}
+
+/** Lets time pass until it is so, and says how much of it did. */
+async function timeUntil(f: Field, isSo: () => boolean | Promise<boolean>): Promise<number> {
+    const start = f.world.now;
+    while (!(await isSo()) && f.world.now - start < 6 * hour) {
+        f.tab.act('used'); // or the store is locked
+        await f.world.pass(5 * minute);
+    }
+    return f.world.now - start;
+}
+
+describe('on a slow line that breaks now and then', () => {
+    it.each([
+        ['the connection is cut', cut],
+        ['answers get lost', loseAnswer],
+        ['something on the way fails', proxyFault],
+        ['a request takes too long', tooSlow],
+    ])(
+        'no record waits for hours when %s',
+        async (_, how) => {
+            const f = await Field.ready();
+            f.world.network = noNetwork;
+            for (let i = 0; i < 16; i++) await f.record({ files: { 'photo.jpg': randomBytes(150_000) } });
+            f.direct();
+            poorLine(f, how, 5);
+            await f.reopen({ unlock: true });
+            expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThan(2 * hour);
+            expect(f.server.records.size).toBe(16);
+        },
+        120_000,
+    );
+
+    it('neither does a record with one large file, whose pieces fail on the way', async () => {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        await f.record({ files: { 'video.mp4': randomBytes(6 << 20) } });
+        f.direct();
+        poorLine(f, proxyFault, 4);
+        await f.reopen({ unlock: true });
+        expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThan(3 * hour);
+    }, 60_000);
+
+    it.each([
+        ['the connection is cut', cut],
+        ['something on the way fails', proxyFault],
+    ])(
+        'neither do the files of forms, nor records behind them, when %s',
+        async (_, how) => {
+            const f = await Field.ready();
+            const files = Array.from({ length: 8 }, () => f.server.addFile(randomBytes(250_000)));
+            const attachments = files.map((x, i) => ({ name: `${i}.jpg`, type: 'image/jpeg', ...x }));
+            f.server.addForm('form-2', { attachments });
+            poorLine(f, how, 3);
+            await f.reopen({ unlock: true });
+            const ready = async () =>
+                (await f.do(() => f.vault.library.form('form-2')))?.ready === 'form-2-v1';
+            expect(await timeUntil(f, ready)).toBeLessThan(2 * hour);
+        },
+        60_000,
+    );
+});
+
+describe('a server in trouble is asked less and less', () => {
+    it('when it takes no files, although everything else works', async () => {
+        const f = await Field.ready();
+        let tries = 0;
+        f.between(
+            at('PATCH', '/packages/', () => async () => {
+                tries++;
+                return answer(503, { code: 'busy' });
+            }),
+        );
+        await f.record({ files: { 'photo.jpg': randomBytes(300_000) } });
+        // News come all the time, and are no reason to try the file again.
+        for (let i = 1; i <= 48; i++) {
+            if (i % 6 === 0) f.server.addForm(`news-${i}`);
+            f.tab.act('used'); // or the store is locked, and no news come
+            await f.world.pass(5 * minute);
+        }
+        expect(f.state).toMatchObject({ unsent: 1, error: 'busy' });
+        expect((await f.do(() => f.vault.library.forms())).length).toBe(9);
+        expect(tries).toBeGreaterThan(4);
+        expect(tries).toBeLessThan(12);
+    }, 60_000);
+
+    it('when it throws a file away each time it is complete', async () => {
+        const f = await Field.ready();
+        const size = 400_000;
+        let thrownAway = 0;
+        f.between(
+            at('PATCH', '/packages/', () => async (_tab, _url, init) => {
+                const from = Number(new Headers(init.headers).get('Upload-Offset'));
+                const have = from + (init.body as Uint8Array).length;
+                if (have < size) return answer(200, { have, state: 'incomplete' });
+                thrownAway++;
+                return answer(200, { have: 0, state: 'incomplete' });
+            }),
+        );
+        await f.record({ files: { 'photo.jpg': randomBytes(size) } });
+        await f.world.pass(4 * hour);
+        expect(f.state.unsent).toBe(1);
+        expect(thrownAway).toBeGreaterThan(4);
+        expect(thrownAway).toBeLessThan(12);
+    }, 60_000);
+});
+
+describe('a long wait ends', () => {
+    /** For hours the checks get through and nothing else does. */
+    const longWait = async () => {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        const { instance } = await f.record();
+        f.direct();
+        f.between(at('POST', '/packages', proxyFault));
+        await f.reopen({ unlock: true });
+        await f.world.pass(100 * minute);
+        expect(f.state.nextTry - f.world.now).toBeGreaterThan(20 * minute);
+        return { f, arrived: () => f.server.records.has(instance) };
+    };
+
+    it('when the app is opened on a network that works', async () => {
+        const { f, arrived } = await longWait();
+        f.direct();
+        await f.reopen({ unlock: true });
+        await f.world.pass(minute);
+        expect(f.state.connection).toBe('fair');
+        expect(arrived()).toBe(true);
+    }, 20_000);
+
+    it('when checks get through again, although nobody reports another network', async () => {
+        const { f, arrived } = await longWait();
+        f.world.network = noNetwork;
+        await f.world.pass(6 * minute);
+        expect(f.state.connection).toBe('offline');
+        expect(f.state.nextTry - f.world.now).toBeGreaterThan(16 * minute);
+        f.direct();
+        // What failed before counts for 10 minutes.
+        await f.world.pass(15 * minute);
+        expect(arrived()).toBe(true);
+    }, 20_000);
+
+    it('but not because the uploads themselves made the connection look bad', async () => {
+        const { f, arrived } = await longWait();
+        const before = uploads(f);
+        const { nextTry } = f.state;
+        await f.world.pass(nextTry - f.world.now - minute);
+        expect([uploads(f), arrived()]).toEqual([before, false]);
+    }, 20_000);
+});
+
+it('goes on checking the connection while it waits after a long exchange that broke', async () => {
+    const f = await Field.ready();
+    await f.reopen({ unlock: false });
+    await f.world.pass(minute);
+    // News come in drop by drop for longer than the time between two checks, and never to an end.
+    f.between(
+        at('GET', '/pull', () => async (tab) => {
+            let drops = 0;
+            const pull = async (c: ReadableStreamDefaultController) => {
+                await tab.sleep(20_000);
+                if (++drops > 20) c.error(new TypeError('connection reset'));
+                else c.enqueue(new Uint8Array(1));
+            };
+            return new Response(new ReadableStream({ pull }, { highWaterMark: 0 }));
+        }),
+    );
+    let checks = 0;
+    f.between(
+        at('GET', '/hello', (next) => (...args) => {
+            checks++;
+            return next(...args);
+        }),
+    );
+    await f.do(() => f.vault.unlock(goodPin));
+    const waits = () => f.state.activity === 'idle' && f.state.nextTry - f.world.now > 14 * minute;
+    while (!waits()) await f.world.pass(minute);
+    checks = 0;
+    await f.world.pass(13 * minute);
+    expect(checks).toBeGreaterThanOrEqual(6);
+    expect(f.state).toMatchObject({ connection: 'fair', error: 'no_connection', activity: 'idle' });
+}, 30_000);

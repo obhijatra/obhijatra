@@ -541,7 +541,7 @@ type RowAccess struct {
 }
 
 // rowLimit is rows of one owner, or rows with a value in a property. An empty value allows nothing. value is
-// composed; what rows hold is as it came, because it can be a code that forms compare with.
+// composed; what rows hold is so too, but not in versions from before that was the rule.
 type rowLimit struct{ owner, property, value string }
 
 // EveryRow is no limit.

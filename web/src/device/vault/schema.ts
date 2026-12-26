@@ -356,7 +356,12 @@ export interface PackageRow {
     triedRole?: string;
     /** False for forms that are sent only when the person asks. */
     auto: boolean;
+    /** Failures in a row. A piece that arrives ends the row. */
     attempts: number;
+    /** How often the server threw away a file of it that was complete. */
+    thrownAway?: number;
+    /** A request with it and others failed. It goes in one of its own until the server has answered for it. */
+    alone?: boolean;
     nextAt: number;
     /** When the record was finished. */
     createdAt: number;

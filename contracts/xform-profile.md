@@ -40,7 +40,16 @@ The original XML is always kept. Tables, filters and exports use this JSON:
 
 Dates and times stay exactly as written by the form, with their offset; the server adds nothing.
 
-Typed text (type string, and answers that do not fit their type) is stored in the composed form of Unicode, NFC: the letter য় can be typed as one character or as two that look the same, and a filter has to find both. Codes of choices, barcodes and names of files stay letter for letter, and so do the values that a record gives a row of a shared list. A limit of a role or a list to certain records or rows compares the composed form of both sides.
+Typed text (type string, and answers that do not fit their type) is stored in the composed form of Unicode, NFC: the letter য় can be typed as one character or as two that look the same, and a filter has to find both. Codes of choices, barcodes and names of files are written as they stand in the record.
+
+**Everything that is compared is composed.** Text is brought into this form where it comes in, so that whatever compares it later may do so letter for letter:
+
+- *Answers.* The app composes what a person types or scans before it keeps it, compares it or writes it into the record; the Android app has to do this as the web app does. A village that is typed in a form then finds its rows in a shared list, and both apps offer the same choices (`types.json` and `search.json` in `conformance/cases/`).
+- *Forms.* When a draft is saved, the server composes the whole XForm, its CSV, XML and GeoJSON files and the names of all files. `sha256` and `size` are those of the composed file. A file that is not valid UTF-8 stays as it is, and so does a letter that is written as a number, such as `&#x9DF;` in XML or `\u09df` in GeoJSON. The converter in the browser composes the text of a spreadsheet as well, so a form that is tried out behaves like the one that phones get.
+- *Shared lists.* Names of lists and of their properties, and the labels and values of rows that people type or import. So are the details of people, and the limits of roles and lists that are compared with them. Two rows of a file whose keys become the same are reported like any other key that is there twice.
+- *Records* are never changed: they are signed, and may be end-to-end encrypted. What a record gives a row of a shared list is composed when the row is written, and is compared composed with what the row holds.
+
+Filters and limits on the server compare the composed form of both sides all the same.
 
 A number is what XForms takes for one: `41`, `-3.5`, `+5`, `.5`, `5.` and `1.0E7`, which is how JavaRosa writes ten million. It has at most 100 characters and an exponent of at most two digits; anything longer does not fit its type. Filters, sorting, totals and exports all use this one meaning. What a form calculates is text to XForms, but mostly a number: a filter for exactly `10000000` also finds `1.0E7`. Numbers written as nobody would write an amount, such as `007`, `1.50`, `+880`, `12E4` and very long ones, are taken for codes there: a filter finds them only as they are, and pages and exports show them so. Totals and filters for more or less take the value of these too. Coordinates have at most 40 characters.
 

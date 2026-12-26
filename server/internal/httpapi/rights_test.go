@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -97,6 +98,32 @@ func TestRowLimitsAreComparedWithValues(t *testing.T) {
 		w.lives(mina.ID, "")
 		w.lives(sima.ID, "")
 		manager.fails("POST", team+"/"+sima.ID+"/link", nil, "not_allowed")
+	})
+}
+
+// "এলাকায়" can be typed with one sign for its last letter, U+09DF, or with two that look the same.
+func TestDetailsAndLimitsAreKeptInOneSpelling(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		const one, two = "\u098f\u09b2\u09be\u0995\u09be\u09df", "\u098f\u09b2\u09be\u0995\u09be\u09af\u09bc"
+		w := newWorld(t, s, c)
+		p := testkit.Project(t, s, "Water")
+		owner := w.as("Rina Das", authz.RoleOwner, "")
+		limit := authz.Rows{Kind: "match", Field: one, Property: one}
+		in := PersonNew{Name: "Karim Ali", Properties: map[string]string{one: one}, Roles: []RoleIn{{Role: "collector", Rows: limit}}}
+		want := map[string]string{two: two}
+		var karim Person
+		owner.ok("POST", "/api/v1/projects/"+p+"/team", in, &karim)
+		if !maps.Equal(karim.Properties, want) {
+			t.Errorf("made with %+q", karim.Properties)
+		}
+		if r := karim.Roles[0].Rows; r.Field != two || r.Property != two {
+			t.Errorf("the role is limited by %+q", r)
+		}
+		var now Person
+		owner.ok("PUT", "/api/v1/people/"+karim.ID, PersonIn{Name: karim.Name, Status: "active", Properties: in.Properties}, &now)
+		if !maps.Equal(now.Properties, want) {
+			t.Errorf("changed to %+q", now.Properties)
+		}
 	})
 }
 

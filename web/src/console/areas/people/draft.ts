@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Locale } from '@/lib/i18n';
+import { composed } from '@/lib/search';
 import { p } from './words';
 
 /** Languages by the name they have themselves. */
@@ -25,7 +26,7 @@ export const toLines = (details: Record<string, string>): Detail[] =>
 
 const filled = (lines: readonly Detail[]) =>
     lines
-        .map((d) => ({ name: d.name.trim(), value: d.value.trim() }))
+        .map((d) => ({ name: composed(d.name.trim()), value: composed(d.value.trim()) }))
         .filter((d) => d.name !== '' || d.value !== '');
 
 export const fromLines = (lines: readonly Detail[]): Record<string, string> =>

@@ -43,7 +43,7 @@ What `@getodk/xforms-engine` 1.2.0 (browser) and JavaRosa (Android; its source w
 | A date in a calculation without a type: `${day}`, `today()`, `date()` | `2026-12-26` in the browser; `2026-12-26T00:00:00.000+06:00` in JavaRosa | `2026-12-26` | `dates.json`, `functions.json` |
 | A pattern in `regex()` that is not a pattern | the browser engine leaves the rule out and takes every answer; JavaRosa stops when it comes to the question | the form is refused when it is opened, with the question and the pattern | `refused-pattern.json` |
 | A function nobody knows | the browser engine leaves the field empty; JavaRosa stops when it comes to the question | the form is refused when it is opened, with the names of the functions | `refused-function.json` |
-| Typed text | kept as typed | stored as composed Unicode (NFC), without characters XML cannot hold | `types.json`, `household.json` |
+| Typed text | kept as typed | stored as composed Unicode (NFC), without characters XML cannot hold; forms, their files and the rows of shared lists come composed (`contracts/xform-profile.md`, section 3), so a comparison letter by letter is enough | `types.json`, `household.json`, `search.json` |
 
 ## Left as they are
 

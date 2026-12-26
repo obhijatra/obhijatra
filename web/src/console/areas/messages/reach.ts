@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Me, Person, RoleOut } from '@/lib/api/types.gen';
+import { composed } from '@/lib/search';
 
 /**
  * Whom somebody may write to: the whole team, or with a role that covers only certain rows the people
@@ -19,11 +20,13 @@ export function reach(
         .map((g) => g.rows);
     if (me.can.includes('message.send') || !mine || rows.some((r) => r.kind === 'all'))
         return { limited: false, people: [...team] };
+    // As on the server, a detail counts however its letters were typed, but capitals do matter.
+    const detail = (x: Person, name = '') => composed(x.properties[name] ?? '');
     const covers = (x: Person) =>
-        rows.some(({ kind, property = '' }) =>
+        rows.some(({ kind, property }) =>
             kind === 'own'
                 ? x.id === me.id
-                : !!mine.properties[property] && x.properties[property] === mine.properties[property],
+                : detail(mine, property) !== '' && detail(x, property) === detail(mine, property),
         );
     return { limited: true, people: team.filter(covers) };
 }

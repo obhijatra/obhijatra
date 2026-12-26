@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { Person } from '@/lib/api/types.gen';
 import { formatRelative } from '@/lib/i18n';
+import { matches } from '@/lib/search';
 import Button from '@/ui/Button.vue';
 import Chip from '@/ui/Chip.vue';
 import DataTable from '@/ui/DataTable.vue';
@@ -33,11 +34,10 @@ const search = ref('');
 const off = ref(false);
 const someOff = computed(() => (people.data ?? []).some((x) => x.status !== 'active'));
 const list = asList(people, (all) => {
-    const words = search.value.trim().toLocaleLowerCase();
     return all.filter(
         (x) =>
             (!off.value || x.status !== 'active') &&
-            `${x.name} ${x.email} ${siteRoles(x)}`.toLocaleLowerCase().includes(words),
+            matches(`${x.name} ${x.email} ${siteRoles(x)}`, search.value),
     );
 });
 

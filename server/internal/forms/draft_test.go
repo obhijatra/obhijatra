@@ -6,6 +6,7 @@ package forms_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -148,6 +149,69 @@ func TestTwoDesigners(t *testing.T) {
 		_, err := d.f.Publish(ctx, f.ID, forms.Publication{Draft: base}, d.by)
 		d.is(err, forms.ErrDraftChanged)
 		d.is(d.f.SaveDraft(ctx, "00000000-0000-7000-8000-000000000000", first, d.by), store.ErrNotFound)
+	})
+}
+
+// The letter য় can be typed as one sign or as two that look alike. Whatever made the form, everything in it
+// has one spelling when it is kept: apps compare its rules, its lists and the answers letter for letter.
+func TestFormsAreKeptInOneSpelling(t *testing.T) {
+	const one, two = "ম\u09dfমনসিংহ", "ম\u09af\u09bcমনসিংহ"
+	each(t, func(d *desk) {
+		typed := xf{id: one, version: "1", questions: []string{one + " string"}, files: []string{one + ".csv"}, list: one}
+		kept := func(sha, want string) {
+			d.t.Helper()
+			got, err := d.s.Blobs.Read(sha)
+			if err != nil || string(got) != want {
+				d.t.Errorf("%+q, want %+q, %v", got, want, err)
+			}
+		}
+		texts := map[string]string{one + ".csv": "name,label\n%s,A\n", "b.xml": "<root><item><name>%s</name></item></root>", "c.GeoJSON": `{"features":[{"id":"%s"}]}`}
+		others := map[string]string{"d.csv": one + "\xff", "e.png": one, "f.txt": one}
+		var files []forms.File
+		for name, text := range texts {
+			files = append(files, forms.File{Name: name, SHA: d.upload(fmt.Sprintf(text, one))})
+		}
+		for name, text := range others {
+			files = append(files, forms.File{Name: name, SHA: d.upload(text)})
+		}
+		f, err := d.f.Create(ctx, d.project, "", forms.Draft{XForm: d.upload(typed.String()), Workbook: d.upload(`{"n":1}`), Files: files}, d.by)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		c, form := d.check(f.ID), strings.ReplaceAll(typed.String(), one, two)
+		kept(c.Draft.XFormSHA, form)
+		if f.XMLFormID != two || c.Schema.Fields[0].Path != two || c.Draft.XFormSize != int64(len(form)) || len(c.Missing) > 0 {
+			d.t.Errorf("%+q, %+q, %d bytes, without %v", f.XMLFormID, c.Schema.Fields[0].Path, c.Draft.XFormSize, c.Missing)
+		}
+		for _, a := range c.Files {
+			want, plain := others[a.Name], true
+			for name, text := range texts {
+				if a.Name == strings.ReplaceAll(name, one, two) {
+					want, plain = fmt.Sprintf(text, two), false
+				}
+			}
+			if kept(a.SHA, want); a.Size != int64(len(want)) || plain && want == "" {
+				d.t.Errorf("%+q has %d bytes, want %d", a.Name, a.Size, len(want))
+			}
+		}
+
+		// The same form again, with a file of the draft: nothing of it is new.
+		if err := d.save(f.ID, typed, forms.File{Name: one + ".csv", SHA: c.Files[0].SHA}); err != nil {
+			d.t.Fatal(err)
+		}
+		if again := d.check(f.ID); again.Draft.XFormSHA != c.Draft.XFormSHA || !again.HasWorkbook {
+			d.t.Error("the form is another one, or has lost its workbook")
+		}
+		if err := d.save(f.ID, typed, forms.File{Name: one + ".csv", SHA: files[0].SHA}, forms.File{Name: two + ".csv", SHA: files[0].SHA}); err == nil {
+			d.t.Error("two files have the same name")
+		}
+		d.publish(f.ID)
+		d.read(func(tx *store.Tx) error {
+			if lists, err := tx.Lists([]string{d.project}, false); err != nil || len(lists) != 1 || lists[0].Name != two {
+				d.t.Errorf("%+v, %v", lists, err)
+			}
+			return nil
+		})
 	})
 }
 

@@ -10,6 +10,7 @@ with its cell, so that a person can put the whole sheet right in one go.
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from unicodedata import category
 
 from pyxform import aliases, constants
 from pyxform.parsing.expression import is_xml_tag
@@ -285,7 +286,9 @@ def check_name(name: str, at: Place, report: Report) -> None:
 
 def tidy_name(name: str) -> str:
     """A valid name that looks like the one the person typed, or "" when nothing useful is left."""
-    tidy = re.sub(r"[^\w.-]+", "_", name.strip()).strip("_.-")
+    # A mark, such as a Bangla vowel sign, is no letter to Python but part of the word.
+    kept = (c if c in "_.-" or category(c)[0] in "LMN" else " " for c in name)
+    tidy = "_".join("".join(kept).split()).strip("_.-")
     if not tidy:
         return ""
     return tidy if is_xml_tag(tidy) else f"_{tidy}" if is_xml_tag(f"_{tidy}") else ""

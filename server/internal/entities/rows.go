@@ -255,8 +255,8 @@ const labelField = "label"
 
 // setValues puts new values into data and returns the names of the properties that changed.
 func setValues(l store.List, data, values map[string]string) (changed []string, err error) {
-	for _, p := range slices.Sorted(maps.Keys(values)) {
-		v := values[p]
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		p, v := composed(name), composed(values[name])
 		switch {
 		case !slices.Contains(l.Properties, p):
 			return nil, Refused{"data." + p, "property_unknown"}
@@ -389,7 +389,7 @@ type Query struct {
 const maxWords = 8
 
 func (q Query) check(l store.List) (store.EntityQuery, error) {
-	out := store.EntityQuery{Values: q.Values, Owner: q.Owner, Conflict: q.Conflict, Deleted: q.Deleted, Newest: q.Newest, Limit: q.Limit}
+	out := store.EntityQuery{Values: map[string]string{}, Owner: q.Owner, Conflict: q.Conflict, Deleted: q.Deleted, Newest: q.Newest, Limit: q.Limit}
 	if len(q.Text) > 200 || !isText(q.Text) {
 		return out, Refused{"q", "text_invalid"}
 	}
@@ -397,13 +397,15 @@ func (q Query) check(l store.List) (store.EntityQuery, error) {
 	if len(out.Words) > maxWords {
 		return out, Refused{"q", "too_many_words"}
 	}
-	for p, v := range q.Values {
+	for name, v := range q.Values {
+		p := composed(name)
 		if !slices.Contains(l.Properties, p) {
 			return out, Refused{"p." + p, "property_unknown"}
 		}
 		if !isText(v) {
 			return out, Refused{"p." + p, "text_invalid"}
 		}
+		out.Values[p] = v
 	}
 	if !isText(q.Owner) {
 		return out, Refused{"owner", "text_invalid"}

@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { RecordSummary } from '@/device';
+import { matches } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import Button from '@/ui/Button.vue';
 import EmptyState from '@/ui/EmptyState.vue';
@@ -11,7 +12,7 @@ import SearchField from '@/ui/SearchField.vue';
 import RecordRow from '../parts/RecordRow.vue';
 import Screen from '../parts/Screen.vue';
 import { engine, sync } from '../state/app';
-import { formName, many, matches } from '../state/forms';
+import { formName, many } from '../state/forms';
 import { useLive } from '../state/live';
 import { titleOf, whyWaiting } from '../state/progress';
 import { t } from '../words';

@@ -3,6 +3,7 @@
 
 import { ApiError, call } from '@/lib/api/client';
 import type { Person, PersonIn } from '@/lib/api/types.gen';
+import { composed } from '@/lib/search';
 
 export const fetchPerson = (id: string): Promise<Person> =>
     call('GET /api/v1/people/{person}', { path: { person: id } });
@@ -19,7 +20,7 @@ export function savePerson(now: Person, part: Partial<PersonIn>): Promise<Person
 /** Adds details that were missing when the page was opened. Somebody may have entered others since. */
 export async function addDetails(id: string, added: Record<string, string>): Promise<void> {
     const now = await fetchPerson(id);
-    const missing = Object.entries(added).filter(([name, value]) => now.properties[name] !== value);
+    const missing = Object.entries(added).filter(([name, value]) => now.properties[name] !== composed(value));
     if (!missing.length) return;
     if (missing.some(([name]) => now.properties[name] !== undefined))
         throw new ApiError(409, 'changed_meanwhile');

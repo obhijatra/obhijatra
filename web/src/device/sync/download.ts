@@ -18,6 +18,8 @@ export interface DownloadContext {
     pace: Pace;
     /** Files that were refused or arrived damaged, by hash, with the time to try them again. */
     troubled: Map<string, { failures: number; nextAt: number }>;
+    /** Told whenever something new has been stored. */
+    progress(): void;
     stopped(): boolean;
 }
 
@@ -41,8 +43,13 @@ export async function download(c: DownloadContext): Promise<DownloadOutcome> {
     for (const file of wanted) {
         const trouble = c.troubled.get(file.sha256);
         if (trouble && !isDue(trouble.nextAt, env.now())) continue;
+        let further = false;
+        const progress = () => {
+            further = true;
+            c.progress();
+        };
         try {
-            const end = await fetchFile(c, file);
+            const end = await fetchFile({ ...c, progress }, file);
             if (end === 'done') out.missing--;
             else if (end === 'trickling') {
                 out.trickling = true;
@@ -55,7 +62,9 @@ export async function download(c: DownloadContext): Promise<DownloadOutcome> {
             out.error = e;
             // What is here of it cannot be gone on with.
             if (e.code === 'damaged') await files.remove([await files.idFor(file.sha256)]);
-            const failures = (trouble?.failures ?? 0) + 1;
+            // That more of it came does not count when all of it has to come again.
+            const inARow = further && !isCode(e, 'damaged', 'file_damaged') ? 0 : trouble?.failures;
+            const failures = (inARow ?? 0) + 1;
             if (e.facts.status === 404 && failures === 1) out.outdated = true;
             c.troubled.set(file.sha256, { failures, nextAt: env.now() + waitAfter(failures, env.random()) });
             // The server itself may be in trouble. The other files have their turn next time. When this one
@@ -121,7 +130,9 @@ async function fetchPart(
         }
         waiting = [];
         size = 0;
-        if (all.length > 0) have = await c.vault.files.append(id, all);
+        if (all.length === 0) return;
+        have = await c.vault.files.append(id, all);
+        c.progress();
     };
     try {
         for await (const piece of answer.pieces()) {

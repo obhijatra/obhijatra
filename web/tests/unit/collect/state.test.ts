@@ -5,7 +5,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import type { FormSummary } from '@/device';
-import { byProject, matches } from '@/collect/state/forms';
+import { byProject } from '@/collect/state/forms';
 import { daysLeft } from '@/collect/state/notices';
 import { platformOf } from '@/collect/state/platform';
 
@@ -57,11 +57,5 @@ describe('the list of forms', () => {
             ['Health', 'New survey', 'Old survey'],
             ['Water', 'Well'],
         ]);
-    });
-
-    it('is searched without regard to capitals and to how a letter is put together', () => {
-        expect(matches('Household survey', 'SURV')).toBe(true);
-        expect(matches('বড় বাড়ি', 'বড়'.normalize('NFD'))).toBe(true);
-        expect(matches('Well', 'boat')).toBe(false);
     });
 });

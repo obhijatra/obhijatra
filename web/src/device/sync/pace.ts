@@ -68,13 +68,18 @@ export function waitAfter(failures: number, random: number, atLeastMs = 0): numb
     return Math.round(Math.max(spreadWait, Math.min(atLeastMs, longestWaitMs)));
 }
 
-/** One part of the exchange that waits by itself after a fault, longer every time, while the rest goes on. */
+/** The wait of the exchange, or of one part of it while the rest goes on: longer after every fault in a row. */
 export class Pause {
     /** Why it waits, or why it did not work last time. */
     fault: unknown;
     /** When it may be tried again. */
     until = 0;
     private failures = 0;
+
+    /** Something got through, so the next fault is the first of a new row. */
+    progress(): void {
+        this.failures = 0;
+    }
 
     begin(env: Env, fault: unknown): void {
         const waitMs = fault instanceof DeviceError ? fault.facts.waitMs : undefined;

@@ -4,7 +4,7 @@
 // @vitest-environment happy-dom
 
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { newest, type Note, sortFiles } from '@/console/areas/forms/bring';
+import { bring, newest, type Note, sortFiles } from '@/console/areas/forms/bring';
 import { readCsv, sheetOf, workbookOf } from '@/console/areas/forms/csv';
 import { match, merged, namedIn, placesOf } from '@/console/areas/forms/files';
 import { grouped, line } from '@/console/areas/forms/notes';
@@ -81,6 +81,17 @@ test('The form is found among the files that go with it', async () => {
     await expect(sortFiles([file('survey.csv'), file('b_survey.csv')])).rejects.toMatchObject({
         code: 'two_forms',
     });
+});
+
+test('An XForm has the letters that the server will keep, however they were typed', async () => {
+    const xform = (word: string) =>
+        `<h:html xmlns:h="http://www.w3.org/1999/xhtml" xmlns="http://www.w3.org/2002/xforms"><h:head><model>` +
+        `<instance><data id="${word}"/></instance><instance id="p" src="jr://file-csv/${word}.csv"/>` +
+        `</model></h:head></h:html>`;
+    const file = new File([xform('হ\u09df')], 'survey.xml');
+    const brought = await bring({ kind: 'xform', file }, { versions: [] }, () => {});
+    expect(brought.xform).toBe(xform('হ\u09af\u09bc'));
+    expect(namedIn(brought.xform!)).toEqual(['হ\u09af\u09bc.csv']);
 });
 
 test('A new version is counted from the highest one', () => {

@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { call } from '@/lib/api/client';
 import type { ReceiverOut } from '@/lib/api/types.gen';
 import { formatDateTime, formatRelative } from '@/lib/i18n';
+import { matches } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import Button from '@/ui/Button.vue';
 import Chip from '@/ui/Chip.vue';
@@ -44,12 +45,11 @@ const hidden = computed(() => {
     return Math.max(0, message.people - seen.length);
 });
 /** Who lacks it stands first. */
-const receivers = computed(() => {
-    const words = search.value.trim().toLocaleLowerCase();
-    return (detail.data?.receivers ?? [])
-        .filter((x) => x.name.toLocaleLowerCase().includes(words) && !(waiting.value && x.received_at))
-        .sort((a, b) => Number(!!a.received_at) - Number(!!b.received_at));
-});
+const receivers = computed(() =>
+    (detail.data?.receivers ?? [])
+        .filter((x) => matches(x.name, search.value) && !(waiting.value && x.received_at))
+        .sort((a, b) => Number(!!a.received_at) - Number(!!b.received_at)),
+);
 const stateOf = (x: ReceiverOut) =>
     x.received_at
         ? { icon: iconCheck, note: m('state_received', { when: formatRelative(x.received_at) }) }

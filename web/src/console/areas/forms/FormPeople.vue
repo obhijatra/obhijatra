@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { FormPeopleOut, Person, RoleOut } from '@/lib/api/types.gen';
 import { errors } from '@/lib/i18n/errors';
+import { matches } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
@@ -92,10 +93,9 @@ const known = computed(() => {
 
 const search = ref('');
 const shown = computed(() => {
-    const words = search.value.trim().toLocaleLowerCase();
     // Those who cannot collect are of no use here, unless they were chosen already.
     return known.value
-        .filter((x) => (x.collects || x.id in chosen.value) && x.name.toLocaleLowerCase().includes(words))
+        .filter((x) => (x.collects || x.id in chosen.value) && matches(x.name, search.value))
         .sort((a, b) => a.name.localeCompare(b.name));
 });
 const toggle = ({ id, name }: Choice, on: boolean) => {

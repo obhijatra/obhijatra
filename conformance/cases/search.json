@@ -29,6 +29,16 @@
       ]
     },
     {
+      "name": "rows with a letter that can be typed as one sign or as two, whichever was typed",
+      "steps": [
+        { "lists": { "plants.csv": "plants-bangla.csv" }, "reopen": true },
+        { "set": { "/data/typed": "পে\u09dfারা" } },
+        { "expect": { "/data/found": { "choices": ["guava"] } } },
+        { "set": { "/data/typed": "পে\u09af\u09bcারা" } },
+        { "expect": { "/data/found": { "choices": ["guava"] } } }
+      ]
+    },
+    {
       "name": "rows that match, between choices written in the form",
       "steps": [
         {

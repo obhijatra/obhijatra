@@ -221,6 +221,42 @@ func TestImportByKey(t *testing.T) {
 	})
 }
 
+// A key is the same word however it is typed: the row is changed and not made a second time.
+func TestImportByAKeyTypedAnotherWay(t *testing.T) {
+	each(t, func(p *place) {
+		rows := []store.Entity{p.add("New", vals{"village": oneSign}, ""), p.old("Old", vals{"village": "নীলফামার\u09dc"})}
+		file := "village,label,size\n%s,New,2\n%s,Old,3\n"
+		p.imports(fmt.Sprintf(file, twoSigns, "নীলফামার\u09a1\u09bc"), ImportOptions{Key: "village"}, "2: 0+ 2~ 0= 0!")
+		p.imports(fmt.Sprintf(file, oneSign, "নীলফামার\u09dc"), ImportOptions{Key: "village"}, "2: 0+ 0~ 2= 0!")
+		p.is(rows[0].ID, 2, false, vals{"village": twoSigns, "size": "2"})
+		p.is(rows[1].ID, 2, false, vals{"village": "নীলফামার\u09a1\u09bc", "size": "3"})
+
+		res := p.imports("village,label\n"+oneSign+",A\n"+twoSigns+",B\n", ImportOptions{Key: "village", SkipRefused: true}, "2: 0+ 1~ 0= 1!")
+		if want := []ImportProblem{{3, "twice_in_file", "village"}}; !slices.Equal(res.Problems, want) {
+			t.Error(res.Problems)
+		}
+	})
+}
+
+// While an import is going on, a row from before gets another spelling of its key.
+func TestAKeyTypedAnotherWayDuringAnImport(t *testing.T) {
+	each(t, func(p *place) {
+		row := p.old("Old", vals{"village": oneSign})
+		portions := 0
+		ctx := store.Checked(ctx, func(t *store.Tx) (err error) {
+			if portions++; portions == 1 {
+				e := row
+				e.Data = vals{"village": oneSign, "phone": "1"}
+				_, err = p.step(t, p.list, e, store.EntityVersion{Action: "update"})
+			}
+			return err
+		})
+		_, err := p.Import(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, strings.NewReader("village,label\n"+twoSigns+",Same\n"), ImportOptions{Format: "csv", Key: "village"}, "")
+		p.must(err)
+		p.is(row.ID, 3, false, vals{"village": twoSigns, "phone": "1"})
+	})
+}
+
 // While an import is going on, phones and colleagues add rows, give rows a key, take it away, and delete
 // rows. None of it may lead to a second row with a key of the file.
 func TestListChangesDuringAnImportByKey(t *testing.T) {

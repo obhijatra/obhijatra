@@ -33,9 +33,12 @@ export interface Look {
     text?: number;
 }
 
-/** Said in the console because a test cuts the connection, or because this machine is slow. */
+/**
+ * Said in the console because a test cuts the connection, or because this machine is slow. The last one is
+ * how Firefox names a font that a page was still loading when somebody left it.
+ */
 const expected =
-    /Failed to load resource|NetworkError|Load failed|network connection|due to access control checks|Could not connect|WebSocket|cannot be loaded|blocked at the network|Couldn't load preload/i;
+    /Failed to load resource|NetworkError|Load failed|network connection|due to access control checks|Could not connect|WebSocket|cannot be loaded|blocked at the network|Couldn't load preload|\.woff2’\. A ServiceWorker intercepted the request/i;
 
 interface Answers {
     name?: string;

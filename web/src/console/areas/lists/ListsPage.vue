@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { ListOut } from '@/lib/api/types.gen';
+import { matches } from '@/lib/search';
 import Button from '@/ui/Button.vue';
 import DataTable from '@/ui/DataTable.vue';
 import { iconAdd } from '@/ui/icons/icons';
@@ -22,10 +23,7 @@ const lists = useAsync((signal) =>
     call('GET /api/v1/projects/{project}/lists', { path: { project: project.id }, signal }),
 );
 const search = ref('');
-const list = asList(lists, (all) => {
-    const words = search.value.trim().toLocaleLowerCase();
-    return all.filter((x) => `${x.title} ${x.name}`.toLocaleLowerCase().includes(words));
-});
+const list = asList(lists, (all) => all.filter((x) => matches(`${x.title} ${x.name}`, search.value)));
 
 const columns = computed(() => [
     {

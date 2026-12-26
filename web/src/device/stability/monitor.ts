@@ -13,6 +13,8 @@ export type ProbeServer = () => Promise<boolean>;
 
 /** Collects what is known about the connection to one server and says what it is good for. */
 export class Monitor {
+    /** At least two of the three probes of the last check came back. Whatever else was sent says nothing here. */
+    gotThrough = false;
     private result: Connection = 'checking';
     private samples: Pick<Samples, 'probes' | 'requests' | 'transfers'> = empty();
     private running: Promise<Connection> | undefined;
@@ -66,6 +68,7 @@ export class Monitor {
     }
 
     private async sendProbes(): Promise<Connection> {
+        let back = 0;
         for (let i = 0; i < probesAtOnce; i++) {
             if (this.env.network().offline) break;
             if (i > 0) await this.env.sleep(betweenProbesMs);
@@ -73,8 +76,11 @@ export class Monitor {
             const right = await this.probe().catch(() => false);
             const rtt = this.env.elapsed() - start;
             // An answer that takes longer proves nothing, however right it is.
-            this.samples.probes.push({ at: this.env.now(), ok: right && rtt <= slowestProbeMs, rtt });
+            const ok = right && rtt <= slowestProbeMs;
+            if (ok) back++;
+            this.samples.probes.push({ at: this.env.now(), ok, rtt });
         }
+        this.gotThrough = back >= 2;
         return this.refresh();
     }
 

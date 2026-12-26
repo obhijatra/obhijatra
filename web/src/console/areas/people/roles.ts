@@ -3,6 +3,7 @@
 
 import type { Cap, Person, PersonRole, RoleIn, RoleOut } from '@/lib/api/types.gen';
 import { formatDate } from '@/lib/i18n';
+import { composed } from '@/lib/search';
 import { p } from './words';
 
 // Names of things the server knows by an ID, and the fields with which a role is given.
@@ -74,7 +75,7 @@ export const newGift = (role: string | null = null): Gift => ({
  * The detail of a person that is compared with the answers. It has the name of the question, because
  * that is what people look for when they fill in the details of the next person.
  */
-export const detailFor = (field: string): string => field.trim().split('/').pop() ?? '';
+export const detailFor = (field: string): string => composed(field.trim()).split('/').pop() ?? '';
 
 export function checkGift(gift: Gift, role: RoleOut | undefined): Record<string, string | undefined> {
     const match = gift.rows === 'match' && showsRecords(role);

@@ -10,7 +10,7 @@ import { checkIn } from './sync/checkin';
 import { Client } from './sync/client';
 import { type Order, mustWipe, obey, wipe } from './sync/commands';
 import { download } from './sync/download';
-import { Pace, Pause, isDue, waitAfter } from './sync/pace';
+import { Pace, Pause, isDue } from './sync/pace';
 import { type ClientInfo, type PackOptions, finalise, packAgain } from './sync/pack';
 import { type PullContext, lookForOrders, pull } from './sync/pull';
 import { Push, type PushOutcome, takesNone } from './sync/push';
@@ -147,8 +147,11 @@ export class SyncEngine {
 
     /** When the connection is to be checked again. */
     private checkAt = 0;
-    /** This is another network than the one on which it failed, and nothing has been tried on it yet. */
-    private elsewhere = false;
+    /**
+     * Nothing has been tried on this connection since the app was opened, since the system reported
+     * another network, or since a check did not get through.
+     */
+    private untried = true;
     /** News are wanted: at the start, on another network, after unlocking, when the app is shown. */
     private newsWanted = true;
     private newsAt = 0;
@@ -159,8 +162,8 @@ export class SyncEngine {
     private purgeAt = 0;
     /** When it was last decided what to do. */
     private turnedAt = 0;
-    private failures = 0;
-    private resumeAt = 0;
+    /** Nothing at all is exchanged now. */
+    private readonly pause = new Pause();
     /** Packages that were due when we last looked, to tell new ones. */
     private seen = new Set<string>();
     private sending: string[] = [];
@@ -206,7 +209,7 @@ export class SyncEngine {
             this.vault.subscribe((topics) => this.noticed(topics)),
             env.onNetworkChange(() => {
                 this.monitor.networkChanged();
-                this.elsewhere = true;
+                this.untried = true;
                 this.checkAt = 0;
                 this.wantNews();
             }),
@@ -348,7 +351,7 @@ export class SyncEngine {
         else this.monitor.refresh();
 
         // Checked first, because a connection that turns good ends the wait after failures.
-        if (!manual && this.resumeAt > env.now()) return Math.min(this.resumeAt, this.checkAt);
+        if (!manual && this.pause.until > env.now()) return Math.min(this.pause.until, this.checkAt);
         const overMobileData = runs.some((r) => r.overMobileData);
         // Asked before each piece: the network and the rule can change in the middle of a file.
         const conditions = async () => {
@@ -366,8 +369,7 @@ export class SyncEngine {
         });
         // Another tab is at it, and hears about new records by itself.
         if (!outcome) return this.checkAt;
-        this.failures = 0;
-        this.resumeAt = 0;
+        this.pause.end();
         if (await this.isOver()) return env.now();
         const left = await this.look();
         if (!left.waiting) return never;
@@ -381,7 +383,7 @@ export class SyncEngine {
     private noticeClock(now: number): void {
         if (now < this.turnedAt) {
             this.checkAt = this.newsAt = this.purgeAt = this.pace.trickleAt = 0;
-            this.resumeAt = this.newsPause.until = this.sendPause.until = 0;
+            this.pause.until = this.newsPause.until = this.sendPause.until = 0;
         }
         this.turnedAt = now;
     }
@@ -392,7 +394,8 @@ export class SyncEngine {
         // Planned first: when the network changes in the middle, the new one is checked at once.
         this.checkAt = this.vault.env.now() + checkEveryMs;
         const now = await this.monitor.check();
-        const better = now === 'good' ? before !== 'good' : now === 'fair' && this.elsewhere;
+        if (!this.monitor.gotThrough) this.untried = true;
+        const better = now === 'good' ? before !== 'good' : now === 'fair' && this.untried;
         if (better) await this.startAfresh();
     }
 
@@ -420,12 +423,10 @@ export class SyncEngine {
         return fresh;
     }
 
-    /** Forgets earlier failures: the person asked, or the connection has become good or is another one. */
+    /** Forgets earlier failures: the person asked, or the connection has become good or is untried. */
     private async startAfresh(): Promise<void> {
-        this.elsewhere = false;
-        this.failures = this.resumeAt = 0;
-        this.newsPause.cut();
-        this.sendPause.cut();
+        this.untried = false;
+        for (const p of [this.pause, this.newsPause, this.sendPause]) p.cut();
         this.troubled.clear();
         const { device } = await this.vault.personRow();
         const again = { attempts: 0, nextAt: 0 };
@@ -443,17 +444,16 @@ export class SyncEngine {
     private async failed(e: unknown, wasOpen: boolean): Promise<number> {
         // The store was locked half-way. What needs it waits for the next unlock.
         if (wasOpen && isCode(e, 'locked')) return this.vault.env.now();
-        const { env } = this.vault;
-        const waitMs = e instanceof DeviceError ? e.facts.waitMs : undefined;
-        this.failures++;
-        this.resumeAt = env.now() + waitAfter(this.failures, env.random(), waitMs);
+        this.pause.begin(this.vault.env, e);
         this.set({ error: codeOf(e) });
         if (isCode(e, ...cutOff)) {
             // If this cannot be stored now, the next refusal tries again.
             await this.noteRefused(e.code as PersonRow['refused']).catch(() => {});
         }
-        // If no check is planned, it did not come to one: what is wrong is on this device.
-        return this.checkAt > env.now() ? Math.min(this.resumeAt, this.checkAt) : this.resumeAt;
+        // Checks go on during the wait, and one that became due meanwhile is made now. Without a plan it
+        // did not come to one: what is wrong is on this device.
+        const planned = this.checkAt > this.turnedAt;
+        return planned ? Math.min(this.pause.until, this.checkAt) : this.pause.until;
     }
 
     private async noteRefused(refused: PersonRow['refused']): Promise<void> {
@@ -481,12 +481,20 @@ export class SyncEngine {
     ): Promise<PushOutcome & { again: boolean }> {
         const { vault, client, pace, troubled } = this;
         const { env } = vault;
-        const common = { vault, client, pace, troubled, conditions, stopped: () => this.stopping };
-        const sending = (packages: string[]) => {
-            this.sending = packages;
-            void this.refresh();
-        };
-        const push = new Push({ ...common, sending });
+        const progress = () => this.pause.progress();
+        const common = { vault, client, pace, troubled, conditions, progress, stopped: () => this.stopping };
+        const push = new Push({
+            ...common,
+            sending: (packages) => {
+                this.sending = packages;
+                void this.refresh();
+            },
+            // News that get through say nothing about whether the server takes records.
+            progress: () => {
+                progress();
+                this.sendPause.progress();
+            },
+        });
         let refusal: DeviceError | undefined;
         const accepted = async (work: () => Promise<unknown>) => {
             try {
@@ -685,7 +693,7 @@ export class SyncEngine {
             }),
         );
         const now = vault.env.now();
-        const resumeAt = Math.max(this.resumeAt, this.sendPause.until);
+        const resumeAt = Math.max(this.pause.until, this.sendPause.until);
         const person = await vault.personRow();
         const counted = outbox.filter((p) => !p.recordIn || p.state === 'attention');
         this.set({

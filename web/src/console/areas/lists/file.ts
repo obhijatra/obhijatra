@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { ListOut } from '@/lib/api/types.gen';
+import { composed } from '@/lib/search';
 import { LABEL } from './list';
 
 // Files with rows, as far as the browser looks into them: only the names of the columns and a first
@@ -67,7 +68,7 @@ export async function columnsOf(file: File): Promise<FileColumn[]> {
     const rows = records(text);
     const header = rows.next();
     if (header.done) return [];
-    const columns = header.value.map((name, index) => ({ index, name: name.trim(), example: '' }));
+    const columns = header.value.map((name, index) => ({ index, name: composed(name.trim()), example: '' }));
     for (let n = 0; n < 20 && columns.some((c) => !c.example); n++) {
         const row = rows.next();
         if (row.done) break;

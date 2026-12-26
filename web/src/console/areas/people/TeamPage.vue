@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { Person } from '@/lib/api/types.gen';
 import { formatRelative } from '@/lib/i18n';
+import { matches } from '@/lib/search';
 import Button from '@/ui/Button.vue';
 import DataTable from '@/ui/DataTable.vue';
 import { iconBlock, iconPersonAdd } from '@/ui/icons/icons';
@@ -26,10 +27,9 @@ const roles = useAsync((signal) => call('GET /api/v1/roles', { signal }));
 const role = (id: string) => roles.data?.roles.find((r) => r.id === id);
 
 const search = ref('');
-const list = asList(team, (all) => {
-    const words = search.value.trim().toLocaleLowerCase();
-    return all.filter((x) => `${x.name} ${x.email} ${roleNames(x)}`.toLocaleLowerCase().includes(words));
-});
+const list = asList(team, (all) =>
+    all.filter((x) => matches(`${x.name} ${x.email} ${roleNames(x)}`, search.value)),
+);
 const roleNames = (x: Person) => x.roles.map((g) => roleName(role(g.role))).join(', ');
 const limits = (x: Person) =>
     x.roles

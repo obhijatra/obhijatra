@@ -91,13 +91,18 @@ test('a private window is named before anybody joins', async ({ office, playwrig
     const { url } = await office.collector('Rina Das');
     const browser = await playwright[browserName].launch();
     try {
-        const page = await browser.newPage();
+        const context = await browser.newContext();
         if (browserName !== 'webkit')
             // As Safari answers in a private window; the test browser of WebKit does so by itself.
-            await page.addInitScript(() => {
+            await context.addInitScript(() => {
                 navigator.storage.getDirectory = () => Promise.reject(new DOMException('', 'UnknownError'));
             });
-        await page.goto(url, { waitUntil: 'commit' });
+        let page!: Page;
+        await expect(async () => {
+            // Playwright now and then misses that the first page of a new tab in Firefox has arrived.
+            page = await context.newPage();
+            await page.goto(url, { waitUntil: 'commit', timeout: 10_000 });
+        }).toPass({ timeout: 60_000 });
         await expect(page.getByText('This is a private window')).toBeVisible();
         await expect(page.getByText('Open the app in an ordinary window')).toBeVisible();
     } finally {

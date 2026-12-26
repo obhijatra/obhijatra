@@ -3,6 +3,7 @@
 <script setup lang="ts" generic="T extends string | number">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { common } from '@/lib/i18n/common';
+import { plain } from '@/lib/search';
 import Field from './Field.vue';
 import type { FieldProps } from './field';
 import Icon from './Icon.vue';
@@ -58,8 +59,6 @@ const text = computed(
     () => query.value ?? chosen.value?.label ?? (model.value === null ? '' : (props.chosenLabel ?? '')),
 );
 
-// The same letter can be stored in two ways (য় is one or two code points); both must match.
-const plain = (s: string) => s.normalize('NFC').toLocaleLowerCase();
 const indexed = computed(() =>
     typeof props.options === 'function'
         ? []

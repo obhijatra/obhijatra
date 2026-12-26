@@ -154,9 +154,9 @@ func useColumns(header []string, l store.List, chosen map[int]string) ([]ImportC
 	}
 	taken := map[string]bool{}
 	for i, name := range header {
-		c := ImportColumn{Index: i, Name: strings.TrimSpace(name)}
+		c := ImportColumn{Index: i, Name: composed(strings.TrimSpace(name))}
 		use, ok := chosen[i]
-		if !ok {
+		if use = composed(use); !ok {
 			use = guessUse(c.Name, l)
 		} else if use != "" && use != useLabel && use != useID && use != useVersion && !slices.Contains(l.Properties, use) {
 			return nil, Refused{"map." + strconv.Itoa(i), "property_unknown"}
@@ -217,6 +217,7 @@ func (t *csvTable) next() (record, error) {
 
 // set puts a value where it belongs and notes when it cannot be stored.
 func (r *record) set(use, column, v string) {
+	v = composed(v)
 	if use != "" && !isText(v) {
 		r.problem, r.column = "text_invalid", column
 	}
@@ -307,12 +308,12 @@ func (t *geoTable) next() (record, error) {
 	names := slices.Sorted(maps.Keys(f.Properties))
 	labelled := slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, useLabel) })
 	for _, name := range names {
-		use := guessUse(name, t.list)
+		use := guessUse(composed(name), t.list)
 		if use == "" && name == "title" && !labelled {
 			use = useLabel // ODK's name for the label in GeoJSON
 		}
 		if use == "" {
-			t.names[name] = true
+			t.names[composed(name)] = true
 			continue
 		}
 		if _, exact := f.Properties[use]; exact && use != name {

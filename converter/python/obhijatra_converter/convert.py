@@ -17,7 +17,7 @@ from pyxform.xls2json_backends import get_xlsform
 from . import check_cells, check_circles, check_sheets, dialects, pyxform_messages, vocabulary, xform
 from .check_survey import check_name, check_survey, tidy_name, uses_external_choices
 from .report import Report
-from .source import Row, Source
+from .source import Row, Source, composed
 
 _OPTIONAL_SHEETS = ("choices", "settings", "external_choices", "entities")
 # Mistakes that would make pyxform run out of memory or fail in ways that say nothing.
@@ -102,7 +102,7 @@ def _settings(workbook: dict[str, Any], source: Source, options: dict[str, Any],
         report.warning("settings_second_row", table.at(later))
     if not table.value(row, "form_id"):
         stem = re.sub(r"\.[A-Za-z]{3,4}$", "", options.get("fileName") or workbook.get("fileName") or "")
-        form_id = tidy_name(stem) or "form"
+        form_id = tidy_name(composed(stem)) or "form"
         table.put(row, "form_id", form_id)
         report.change("added", "form_id", None, value=form_id)
     if not table.value(row, "form_title"):
@@ -185,7 +185,7 @@ def _build(source: Source, options: dict[str, Any], report: Report, result: dict
     result["languages"] = xform.languages_of(root)
     result["expectedFiles"] = xform.expected_files(root, source, bool(itemsets))
     if options.get("files") is not None:
-        xform.check_files(result["expectedFiles"], [str(f) for f in options["files"]], report)
+        xform.check_files(result["expectedFiles"], [composed(str(f)) for f in options["files"]], report)
 
 
 def _run_pyxform(source: Source, pretty_print: bool, messages: list[str]) -> tuple[str, str | None]:

@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { Person } from '@/lib/api/types.gen';
+import { matches } from '@/lib/search';
 import Checkbox from '@/ui/Checkbox.vue';
 import SearchField from '@/ui/SearchField.vue';
 import { t } from '../words';
@@ -12,10 +13,7 @@ const props = defineProps<{ people: readonly Person[]; label: string; hint?: (x:
 const chosen = defineModel<Set<string>>({ required: true });
 
 const search = ref('');
-const found = computed(() => {
-    const words = search.value.trim().toLocaleLowerCase();
-    return props.people.filter((x) => `${x.name} ${x.email}`.toLocaleLowerCase().includes(words));
-});
+const found = computed(() => props.people.filter((x) => matches(`${x.name} ${x.email}`, search.value)));
 function choose(id: string, yes: boolean) {
     const next = new Set(chosen.value);
     if (yes) next.add(id);

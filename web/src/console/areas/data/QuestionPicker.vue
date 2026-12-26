@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue';
 import type { Field } from '@/lib/api/types.gen';
 import { common } from '@/lib/i18n';
+import { matches } from '@/lib/search';
 import Checkbox from '@/ui/Checkbox.vue';
 import SearchField from '@/ui/SearchField.vue';
 import { useForm } from './form';
@@ -16,10 +17,9 @@ const { shape } = useForm();
 const search = ref('');
 
 const groups = computed(() => {
-    const text = search.value.toLocaleLowerCase();
     const all: { name: string; fields: Field[] }[] = [];
     for (const f of props.fields) {
-        if (!`${shape.label(f.path)} ${f.path}`.toLocaleLowerCase().includes(text)) continue;
+        if (!matches(`${shape.label(f.path)} ${f.path}`, search.value)) continue;
         const name = shape.groupLabel(f.path) || (f.meta ? d('recorded_by_app') : '');
         if (all.at(-1)?.name === name) all.at(-1)!.fields.push(f);
         else all.push({ name, fields: [f] });

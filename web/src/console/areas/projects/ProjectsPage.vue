@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { call } from '@/lib/api/client';
+import { matches } from '@/lib/search';
 import Button from '@/ui/Button.vue';
 import Chip from '@/ui/Chip.vue';
 import { iconAdd } from '@/ui/icons/icons';
@@ -23,14 +24,13 @@ const projects = useAsync((signal) => call('GET /api/v1/projects', { signal }));
 const search = ref('');
 const archived = ref(false);
 const some = computed(() => (projects.data ?? []).some((p) => p.status === 'archived'));
-const table = asList(projects, (all) => {
-    const words = search.value.trim().toLocaleLowerCase();
-    return all.filter(
+const table = asList(projects, (all) =>
+    all.filter(
         (p) =>
             (p.status === 'archived') === (archived.value && some.value) &&
-            `${p.name} ${p.description}`.toLocaleLowerCase().includes(words),
-    );
-});
+            matches(`${p.name} ${p.description}`, search.value),
+    ),
+);
 
 // "?new" opens the dialogue, so that other pages can lead straight to it.
 const adding = computed(() => 'new' in route.query && can('projects.create'));

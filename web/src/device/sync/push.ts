@@ -30,6 +30,8 @@ export interface PushContext {
     pace: Pace;
     /** Told which packages are on their way now. */
     sending(packages: string[]): void;
+    /** Told whenever the server has more of the records than before. */
+    progress(): void;
     stopped(): boolean;
 }
 
@@ -120,7 +122,7 @@ export class Push {
                     continue;
                 }
                 const more = entry.manifest.length + (entry.content?.length ?? 0) + perPackage;
-                const alone = queue[0].attempts > 0 || (batch[0]?.attempts ?? 0) > 0;
+                const alone = queue[0].alone || batch[0]?.alone;
                 if (batch.length > 0 && (alone || size + more > most)) break;
                 size += more;
                 entries.push(entry);
@@ -172,9 +174,9 @@ export class Push {
             results = readResults(await answer.json(4 << 20));
         } catch (e) {
             if (isCode(e, 'no_connection')) this.c.pace.failed(body.length);
-            await this.blame(e, batch);
+            await this.blame(e, batch, { alone: true });
             if (!concernsRequest(e)) throw e;
-            if (batch.length === 1) return this.fail(batch[0] as PackageRow, e);
+            if (batch.length === 1) return this.fail(batch[0] as PackageRow, e, { alone: true });
             // One of them is the trouble. Alone, the others still get through.
             for (const [i, p] of batch.entries()) await this.post([p], [packages[i] as object]);
             return;
@@ -186,6 +188,7 @@ export class Push {
     }
 
     private async learn(p: PackageRow, r: PackageResult): Promise<void> {
+        if (p.alone) await this.update(p, { alone: false });
         if (r.state === 'complete') return this.settle(p, r.receipt);
         // The server could not deal with this one now. Nothing is wrong with it, nor with the others.
         if (r.state === 'failed') {
@@ -193,12 +196,13 @@ export class Push {
         }
         if (r.state !== 'incomplete') return this.fail(p, new DeviceError('server_error', { status: 200 }));
         const have = new Map(r.missing.map((m) => [m.sha256, m.have]));
-        await this.update(p, {
-            parts: p.parts.map((part) => ({
-                ...part,
-                have: Math.min(part.size, have.get(part.sha256) ?? part.size),
-            })),
-        });
+        const parts = p.parts.map((part) => ({
+            ...part,
+            have: Math.min(part.size, have.get(part.sha256) ?? part.size),
+        }));
+        // The answer to a piece may have been lost, but not the piece.
+        const further = parts.some((part, i) => part.have > (p.parts[i] as Part).have);
+        await this.update(p, { parts, ...(further && this.further()) });
         if (r.missing.length > 0) this.open.set(p.id, p);
         // Nothing is missing and still there is no receipt: ask again later.
         else await this.fail(p, new DeviceError('busy', { status: 200 }));
@@ -239,10 +243,13 @@ export class Push {
                 return false;
             }
             part.have = Math.min(part.size, answer.have);
-            await this.update(p, { parts: p.parts, ...(part.have > before && { reason: '' }) });
+            await this.update(p, { parts: p.parts, ...(part.have > before && this.further()) });
             if (part.have <= before && (!answer.corrected || ++misses > 3)) {
                 // The server threw the part away because its hash was wrong, or keeps changing its mind.
-                await this.fail(p, new DeviceError('server_error', { status: 409 }));
+                // That all of it arrived is no reason to send all of it again soon, every time.
+                const thrownAway = (p.thrownAway ?? 0) + 1;
+                const error = new DeviceError('server_error', { status: 409 });
+                await this.fail(p, error, { thrownAway, attempts: thrownAway });
                 return false;
             }
             if (rule === 'trickle') return false;
@@ -295,6 +302,12 @@ export class Push {
 
     // ---- Outcomes ----
 
+    /** The server has more than before. Says what that changes about a package. */
+    private further(): Partial<PackageRow> {
+        this.c.progress();
+        return { attempts: 0, reason: '' };
+    }
+
     /**
      * Acts on a receipt that the site signed for exactly this manifest. Any other is as good as none.
      */
@@ -317,19 +330,21 @@ export class Push {
             return;
         }
         this.settled++;
+        this.c.progress();
         vault.changed('records', 'rows');
         // The record is in another store of this person, which has to hear about it.
         if (p.recordIn) vault.changed('people');
     }
 
     /** Lets one package wait, longer after every failure, without holding up the others. */
-    private async fail(p: PackageRow, error: DeviceError): Promise<void> {
+    private async fail(p: PackageRow, error: DeviceError, more: Partial<PackageRow> = {}): Promise<void> {
+        const attempts = more.attempts ?? p.attempts + 1;
         this.error = error;
         this.open.delete(p.id);
         this.c.sending([]);
-        const attempts = p.attempts + 1;
         const { env } = this.c.vault;
         await this.update(p, {
+            ...more,
             attempts,
             nextAt: env.now() + waitAfter(attempts, env.random(), error.facts.waitMs),
             reason: error.facts.reason ?? error.code,
@@ -344,10 +359,10 @@ export class Push {
         await this.update(p, { state: 'attention', reason: unreadable });
     }
 
-    /** After a fault inside the server these packages go last and alone: one of them may cause it. */
-    private async blame(e: unknown, packages: PackageRow[]): Promise<void> {
+    /** After a fault inside the server these packages go last: one of them may cause it. */
+    private async blame(e: unknown, packages: PackageRow[], more?: Partial<PackageRow>): Promise<void> {
         if (!isBroken(e)) return;
-        for (const p of packages) await this.fail(p, e);
+        for (const p of packages) await this.fail(p, e, more);
     }
 
     private async update(p: PackageRow, change: Partial<PackageRow>): Promise<void> {

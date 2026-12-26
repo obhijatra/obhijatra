@@ -137,10 +137,10 @@ func (r *report) add(code, list string) {
 	}
 }
 
-// tidy copies the label and the values that can be stored, and reports the others. The answers
-// themselves are safe in the record.
+// tidy copies the label and the values that can be stored, in one spelling, and reports the others. The
+// answers themselves are safe in the record.
 func tidy(l store.List, c xform.EntityChange, h *store.EntityChange) (problems []string) {
-	h.Label = strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(c.Label, "\x00", ""), ""))
+	h.Label = composed(strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(c.Label, "\x00", ""), "")))
 	if r := []rune(h.Label); len(r) > MaxLabel {
 		h.Label = strings.TrimSpace(string(r[:MaxLabel]))
 		problems = append(problems, "label_too_long")
@@ -153,7 +153,7 @@ func tidy(l store.List, c xform.EntityChange, h *store.EntityChange) (problems [
 		case !isText(v):
 			problems = append(problems, "text_invalid")
 		default:
-			h.Data[p] = v
+			h.Data[p] = composed(v)
 		}
 	}
 	return problems

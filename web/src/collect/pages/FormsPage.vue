@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue';
 import type { FormSummary, ProjectItem, RecordSummary } from '@/device';
 import { formatBytes, formatRelative, toLocalDigits } from '@/lib/i18n';
+import { matches } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import Button from '@/ui/Button.vue';
 import EmptyState from '@/ui/EmptyState.vue';
@@ -14,7 +15,7 @@ import Notices from '../parts/Notices.vue';
 import Screen from '../parts/Screen.vue';
 import { engine, person } from '../state/app';
 import { now } from '../state/clock';
-import { byProject, formName, many, matches } from '../state/forms';
+import { byProject, formName, many } from '../state/forms';
 import { useLive } from '../state/live';
 import { draftNote, titleOf } from '../state/progress';
 import { t } from '../words';

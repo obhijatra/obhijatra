@@ -179,9 +179,10 @@ test('a number at a place in the bar leaves the icon to be seen', async ({ brows
         const page = await open(browser, 'collect', { size: 'phone', language });
         const badges = page.locator('.ui-bottomnav .ui-badge');
         await expect(badges).toHaveCount(3);
+        await page.evaluate(() => document.fonts.ready);
         const covered = await badges.evaluateAll((all) =>
             all.map((badge) => {
-                const box = badge.parentElement!.getBoundingClientRect();
+                const place = badge.closest('.ui-bottomnav-item')!.getBoundingClientRect();
                 const at = badge.getBoundingClientRect();
                 const path = badge.parentElement!.querySelector('path')!;
                 const [icon, toScreen] = [path.getBBox(), path.getScreenCTM()!];
@@ -201,7 +202,7 @@ test('a number at a place in the bar leaves the icon to be seen', async ({ brows
                         const near = Math.min(Math.max(s.x, x), at.right - r);
                         if (Math.hypot(s.x - near, s.y - y) < r + 2) hidden++;
                     }
-                return { part: hidden / ink, inside: at.right <= box.right + 0.5 };
+                return { part: hidden / ink, inside: at.right <= place.right };
             }),
         );
         for (const { part, inside } of covered) {

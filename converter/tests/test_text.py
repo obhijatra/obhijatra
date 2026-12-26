@@ -3,16 +3,20 @@
 
 """The small parts: number formats, formulas, names, versions and message limits."""
 
+import copy
 import datetime
 import json
 import unittest
+from typing import Any
 
 from obhijatra_converter import api, expressions, limits
 from obhijatra_converter.check_survey import tidy_name
-from obhijatra_converter.convert import next_version
+from obhijatra_converter.convert import convert, next_version
 from obhijatra_converter.numfmt import shown_date, shown_number
+from obhijatra_converter.read import read_workbook
 from obhijatra_converter.report import Report
 from obhijatra_converter.vocabulary import FUNCTIONS, nearest
+from samples.sample import Sample, spreadsheet
 
 
 class NumberFormats(unittest.TestCase):
@@ -44,6 +48,56 @@ class NumberFormats(unittest.TestCase):
         ):
             with self.subTest(number_format):
                 self.assertEqual(shown_date(value, number_format), shown)
+
+
+class Spelling(unittest.TestCase):
+    """The last letter of "হয়" can be typed as one sign, U+09DF, or as two that look the same."""
+
+    ONE = "হ\u09df"
+    TWO = "হ\u09af\u09bc"
+
+    def test_a_form_is_the_same_however_its_letters_were_typed(self) -> None:
+        def form(word: str) -> dict[str, str]:
+            return {
+                "survey": f"""
+type                  | name     | label
+select_one {word}     | {word}   | {word}
+image                 | picture  | Picture
+note                  | n        | ${{{word}}}""",
+                "choices": f"list_name | name | label::Bangla (bn) {word} | image\n{word} | {word} | {word} | {word}.png",
+            }
+
+        files = [f"{self.TWO}.png"]
+        results = [_convert(form(word), f"{word}.xlsx", files) for word in (self.ONE, self.TWO)]
+        self.assertTrue(results[0]["ok"], results[0]["problems"])
+        self.assertEqual(results[0], results[1])
+        self.assertNotIn("\u09df", results[0]["xform"])
+        self.assertEqual(results[0]["settings"]["formId"], self.TWO)
+        self.assertNotIn("media_file_missing", [w["code"] for w in results[0]["warnings"]])
+
+    def test_a_question_is_found_whichever_way_its_name_was_typed(self) -> None:
+        survey = f"type | name | label | relevant\ntext | {self.ONE} | A |\ntext | b | B | ${{{self.TWO}}} = 'x'"
+        result = _convert({"survey": survey})
+        self.assertTrue(result["ok"], result["problems"])
+
+    def test_choices_that_only_look_different_to_a_program_are_the_same(self) -> None:
+        survey = "type | name | label\nselect_one a | q | Q"
+        choices = f"list_name | name | label\na | {self.ONE} | One\na | {self.TWO} | Two"
+        result = _convert({"survey": survey, "choices": choices})
+        self.assertIn("choice_duplicate", [p["code"] for p in result["problems"]])
+
+    def test_the_workbook_and_a_file_keep_what_was_typed(self) -> None:
+        survey = f"type | name | label\ntext | a | {self.ONE}"
+        workbook = read_workbook(spreadsheet(Sample("typed", {"survey": survey})), f"{self.ONE}.xlsx")
+        before = copy.deepcopy(workbook)
+        convert(workbook, {"files": [f"{self.ONE}.png"]})
+        self.assertEqual(workbook, before)
+        self.assertIn(self.ONE, json.dumps(workbook, ensure_ascii=False))
+
+
+def _convert(sheets: dict[str, str], name: str = "form.xlsx", files: list[str] | None = None) -> dict[str, Any]:
+    workbook = read_workbook(spreadsheet(Sample("form", sheets), sheets), name)
+    return convert(workbook, {"today": "2026-12-26", "files": files or []})
 
 
 class Expressions(unittest.TestCase):
@@ -111,6 +165,7 @@ class Names(unittest.TestCase):
         self.assertEqual(tidy_name("first name"), "first_name")
         self.assertEqual(tidy_name("2nd"), "_2nd")
         self.assertEqual(tidy_name("???"), "")
+        self.assertEqual(tidy_name(" গ্রামের জরিপ (১) - নতুন "), "গ্রামের_জরিপ_১_-_নতুন")
 
     def test_nearest(self) -> None:
         self.assertEqual(nearest("agee", ["age", "name"]), "age")

@@ -3,6 +3,7 @@
 
 import type { XlsFormConverter } from '@/converter';
 import type { Change, ConvertResult, LoadProgress, Problem, Workbook } from '@/converter/types';
+import { composed } from '@/lib/search';
 import { sheetOf, workbookOf } from './csv';
 
 // From the files somebody chooses to a form that can be saved: a spreadsheet is converted here in the
@@ -99,7 +100,8 @@ export async function bring(
     onProgress: (p: LoadProgress | 'convert') => void,
 ): Promise<Brought> {
     if (form.kind === 'xform') {
-        const xform = await textOf(form.file);
+        // As the server will keep it, so that its ID and the files it names can be compared.
+        const xform = composed(await textOf(form.file));
         return { ...NOTHING, xform, formId: formIdIn(xform) };
     }
     const input = form.kind === 'workbook' ? form.file : await joined(form.book, form.files);

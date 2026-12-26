@@ -88,7 +88,8 @@ type FormNew struct {
 }
 
 // FormDraftIn saves a draft. Files are uploaded first and named here by their hash; files of an
-// earlier draft or version can be named again.
+// earlier draft or version can be named again. The XForm and its CSV, XML and GeoJSON files are kept
+// with their text composed (contracts/xform-profile.md, section 3), and then have another hash.
 type FormDraftIn struct {
 	// Base is the saved_at of the draft that was changed, or 0 when there was none.
 	Base       int64  `json:"base"`

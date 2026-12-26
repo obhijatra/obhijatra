@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { FormOut } from '@/lib/api/types.gen';
 import { formatRelative } from '@/lib/i18n';
+import { matches } from '@/lib/search';
 import Button from '@/ui/Button.vue';
 import DataTable from '@/ui/DataTable.vue';
 import { iconAdd, iconDescription, iconLock } from '@/ui/icons/icons';
@@ -27,10 +28,7 @@ const forms = useAsync((signal) =>
 const may = computed(() => can('form.edit') && project.status !== 'archived');
 
 const search = ref('');
-const list = asList(forms, (all) => {
-    const words = search.value.trim().toLocaleLowerCase();
-    return all.filter((x) => `${x.name} ${x.xml_form_id}`.toLocaleLowerCase().includes(words));
-});
+const list = asList(forms, (all) => all.filter((x) => matches(`${x.name} ${x.xml_form_id}`, search.value)));
 
 const sort = ref<Sort | null>(null);
 const columns = computed(() => [

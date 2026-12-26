@@ -36,10 +36,6 @@ export function byProject(
 /** Up to this many rows are seen at a glance; a longer list can be searched. */
 export const many = 8;
 
-/** Whether a name holds what somebody typed. Capitals do not matter. */
-export const matches = (name: string, search: string): boolean => fold(name).includes(fold(search));
-const fold = (text: string) => text.normalize('NFC').toLocaleLowerCase();
-
 /** The names of all forms by their ID, also of those a record on this device was filled in with. */
 export async function namesOfForms({ library }: Vault): Promise<Map<string, string>> {
     return new Map((await library.forms()).map((f) => [f.id, formName(f)]));

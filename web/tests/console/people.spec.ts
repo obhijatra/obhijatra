@@ -77,6 +77,27 @@ test('Somebody who has an account already joins another team', async ({ open, ow
     await expect(page.getByRole('link', { name: 'Fish markets' })).toBeVisible();
 });
 
+test('A name is found whether a letter was typed as one sign or as two that look the same', async ({
+    open,
+    owner,
+}) => {
+    const project = await owner.project('Six for one search');
+    const collector = [{ role: 'collector', rows: everything }];
+    for (const name of ['জয়া বড়ুয়া', 'Ali', 'Bela', 'Chitra', 'Dipu', 'Emon'])
+        await owner.person({ name, roles: collector }, project.id);
+    const page = await open(owner, `/projects/${project.id}/team`);
+    // U+09DF and U+09DC, as most keyboards write them, and the composed form of the same letters.
+    const typed = ['জ\u09dfা ব\u09dcু', 'জ\u09af\u09bcা ব\u09a1\u09bcু'];
+    for (const at of ['', '/people']) {
+        if (at) await page.goto(at);
+        for (const words of typed) {
+            await page.getByRole('searchbox').fill(words);
+            await expect(page.getByRole('row', { name: /বড়ুয়া/ })).toBeVisible();
+            await expect(page.getByRole('row', { name: /Bela/ })).toHaveCount(0);
+        }
+    }
+});
+
 test('Roles are given and taken away; the last one ends the membership', async ({ open, owner }) => {
     const project = await owner.project('School meals');
     const amina = await owner.person(

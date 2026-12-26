@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { FormOut } from '@/lib/api/types.gen';
 import { formatRelative } from '@/lib/i18n';
+import { matches } from '@/lib/search';
 import Button from '@/ui/Button.vue';
 import DataTable from '@/ui/DataTable.vue';
 import { iconLock } from '@/ui/icons/icons';
@@ -24,11 +25,10 @@ const forms = useAsync((signal) =>
     call('GET /api/v1/projects/{project}/forms', { path: { project: project.id }, signal }),
 );
 const search = ref('');
-const list = asList(forms, (all) => {
-    const words = search.value.trim().toLocaleLowerCase();
+const list = asList(forms, (all) =>
     // A form that was never published cannot have records.
-    return all.filter((f) => f.version_id && f.name.toLocaleLowerCase().includes(words));
-});
+    all.filter((f) => f.version_id && matches(f.name, search.value)),
+);
 const sort = ref<Sort | null>({ key: 'last', descending: true });
 const columns = computed(() => [
     {

@@ -83,3 +83,14 @@ test('browsers are named by their maker and their system', () => {
     expect(names).toEqual(['Edge on Windows', 'Chrome on Android', 'Safari on iOS', 'Firefox on Linux']);
     expect(browserName('something else')).not.toBe('');
 });
+
+test('details and limits are kept in one spelling, so that a name typed twice is noticed', () => {
+    const [one, two] = ['এলাকা\u09df', 'এলাকা\u09af\u09bc'];
+    const lines = [
+        { name: one, value: one },
+        { name: two, value: '' },
+    ];
+    expect(checkLines(lines)).toBe(p('detail_twice', { name: two }));
+    expect(fromLines(lines.slice(0, 1))).toEqual({ [two]: two });
+    expect(detailFor(`home/${one}`)).toBe(two);
+});

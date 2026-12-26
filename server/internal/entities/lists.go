@@ -37,6 +37,7 @@ func (s Service) List(t *store.Tx, may authz.Scope, list string) (store.List, er
 
 // CreateList makes an empty list.
 func (s Service) CreateList(ctx context.Context, may authz.Scope, in ListNew, ip string) (store.List, error) {
+	in.Name = composed(in.Name)
 	l := store.List{ID: id.New(), Project: may.Project(), Name: in.Name, CreatedAt: s.Site.Clock.Ms(), CreatedBy: may.Who().Account}
 	err := everyRow(may)
 	if err != nil {
@@ -191,6 +192,7 @@ func (s Service) bringBack(t *store.Tx, l store.List) error {
 // person must have confirmed. The values stay in the history of the rows, and come back if a
 // property with this name is added again.
 func (s Service) RemoveProperty(ctx context.Context, may authz.Scope, list, name string, confirmed bool, ip string) error {
+	name = composed(name)
 	return s.manage(ctx, may, list, func(t *store.Tx, l store.List) error {
 		i := slices.Index(l.Properties, name)
 		if i < 0 {
@@ -332,10 +334,11 @@ func checkSettings(l store.List, in store.ListSettings) (json.RawMessage, error)
 	}
 	switch in.Access {
 	case "match":
+		in.Property = composed(in.Property)
 		if !slices.Contains(l.Properties, in.Property) {
 			return nil, Refused{"property", "property_unknown"}
 		}
-		in.PersonProperty = strings.TrimSpace(in.PersonProperty)
+		in.PersonProperty = composed(strings.TrimSpace(in.PersonProperty))
 		if in.PersonProperty == "" || utf8.RuneCountInString(in.PersonProperty) > MaxName || !isText(in.PersonProperty) {
 			return nil, Refused{"person_property", "required"}
 		}

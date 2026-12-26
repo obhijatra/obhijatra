@@ -62,6 +62,13 @@ describe('questions', () => {
         expect('1.0E7 7 1.5'.split(' ').map(shown)).toEqual(['10000000', '7', '1.5']);
     });
 
+    it('show a number that a form works out in Bangla digits, but a code or a very long one as it is', async () => {
+        const all = householdWith(worked);
+        await setLocale('bn');
+        const shown = '105 1.0E7 0105 1.50 12345678901234567'.split(' ').map((x) => say(all, worked, x));
+        expect(shown).toEqual(['১০৫', '১০০০০০০০', '0105', '1.50', '12345678901234567']);
+    });
+
     it('show a code that stands for several things with all of them', () => {
         const all = householdWith(...unions);
         expect(all.codes('union')).toEqual(['1', '2']);
@@ -177,6 +184,21 @@ describe('filters', () => {
         });
         expect(toFilter(shape, part('visit/date', 'gte', 'soon'))).toBeNull();
         expect(toFilter(shape, part('visit/age', 'contains', '4'))).toBeNull();
+    });
+
+    it('find a number that a form worked out by the Bangla digits it is shown in', () => {
+        const all = householdWith(worked);
+        const both = (op: Part['op'], ...values: string[]) => ({
+            any: values.map((value) => ({ field: 'worth', op, value })),
+        });
+        expect(toFilter(all, part('worth', 'eq', '১০৫'))).toEqual(both('eq', '১০৫', '105'));
+        expect(toFilter(all, part('worth', 'contains', '১.৫'))).toEqual(both('contains', '১.৫', '1.5'));
+        expect(toFilter(all, part('worth', 'eq', '105'))).toEqual({ field: 'worth', op: 'eq', value: '105' });
+        // Words stay as they were typed, and so does what people answered.
+        const words = part('worth', 'contains', 'ওয়ার্ড ৫');
+        expect(toFilter(all, words)).toEqual(words);
+        expect(toFilter(all, part('name', 'eq', '১০৫'))).toEqual(part('name', 'eq', '১০৫'));
+        expect(partText(all, part('worth', 'eq', '১০৫'), nobody)).toContain('১০৫');
     });
 
     it('are said in words', () => {

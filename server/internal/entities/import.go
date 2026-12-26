@@ -98,6 +98,7 @@ func (s Service) Import(ctx context.Context, may authz.Scope, list string, file 
 	if err := everyRow(may); err != nil {
 		return ImportResult{}, err
 	}
+	o.Key = composed(o.Key)
 	im := importer{s: s, may: may, o: o, ip: ip, first: map[string]*match{}}
 	err := s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
 		im.l, err = s.List(t, may, list)
@@ -235,7 +236,7 @@ func (im *importer) findKeys(ctx context.Context) error {
 			return err
 		}
 		return t.EachEntityValue(im.l.ID, im.o.Key, func(row, value string) error {
-			if m := im.first[value]; m != nil {
+			if m := im.first[composed(value)]; m != nil {
 				if m.more = len(m.rows) == 2; !m.more { // that is enough to know that it is not clear which is meant
 					m.rows = append(m.rows, row)
 				}
@@ -255,11 +256,11 @@ func (im *importer) refreshKeys(t *store.Tx) error {
 	for key, m := range im.first {
 		m.rows = slices.DeleteFunc(m.rows, func(row string) bool {
 			value, changed := now[row]
-			return changed && value != key
+			return changed && composed(value) != key
 		})
 	}
 	for row, value := range now {
-		if m := im.first[value]; m != nil && !slices.Contains(m.rows, row) {
+		if m := im.first[composed(value)]; m != nil && !slices.Contains(m.rows, row) {
 			m.rows = append(m.rows, row)
 		}
 	}
@@ -483,7 +484,7 @@ func (im *importer) isStill(e store.Entity, key string) bool {
 	if im.o.Key == useLabel {
 		value = e.Label
 	}
-	return e.DeletedAt == 0 && value == key
+	return e.DeletedAt == 0 && composed(value) == key
 }
 
 // find returns the row of the list that a row of the file is about, or a new one with version 0.

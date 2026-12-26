@@ -10,6 +10,7 @@ remove rows, so a message about row 7 of what pyxform saw must still point to th
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
+from unicodedata import normalize
 
 from pyxform import aliases, constants
 from pyxform.parsing.sheet_headers import process_header, to_snake_case
@@ -320,7 +321,17 @@ def _double_colon(header: str, table: Table, index: int, report: Report) -> str:
 
 
 def clean(text: str) -> str:
-    """The text of a cell as pyxform reads it: no spaces around it, no non-breaking spaces."""
+    """The text of a cell as pyxform reads it: no spaces around it, no non-breaking spaces. And composed."""
     if not text or text.isspace():
         return ""
-    return text.strip().replace("\xa0", " ")
+    return composed(text.strip().replace("\xa0", " "))
+
+
+def composed(text: str) -> str:
+    """
+    Text in the composed form of Unicode, NFC, as the server keeps forms (contracts/xform-profile.md).
+
+    The Bangla letters য়, ড় and ঢ় can be typed as one sign or as two that look the same. Names, codes
+    and answers would differ without anybody seeing it.
+    """
+    return normalize("NFC", text)

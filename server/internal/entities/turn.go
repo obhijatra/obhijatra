@@ -604,12 +604,12 @@ func asked(h store.EntityChange) map[string]string {
 	return out
 }
 
-// fields is a row as one map, with its label beside its properties.
+// fields is a row as one map to compare with others, with its label beside its properties.
 func fields(label string, data map[string]string) map[string]string {
-	out := maps.Clone(data)
-	if out == nil {
-		out = map[string]string{}
+	out := make(map[string]string, len(data)+1)
+	for p, v := range data {
+		out[p] = composed(v)
 	}
-	out[labelField] = label
+	out[labelField] = composed(label)
 	return out
 }

@@ -5,12 +5,20 @@ package forms
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"io"
 	"path"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/transform"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/store"
@@ -41,6 +49,43 @@ func (s Service) Upload(ctx context.Context, project string, body io.Reader, by 
 		}
 		return audit.Append(t, s.Site.Clock.Ms(), by.Who, audit.Event{Action: "form.file_uploaded", ObjectKind: "file", ObjectID: sha, Project: project, IP: by.IP, Details: map[string]any{"size": size}})
 	})
+}
+
+// compose brings the text of the attachments into the one spelling that everything inside has.
+func (s Service) compose(ctx context.Context, project string, files []store.FormFile, by By) (err error) {
+	for i, f := range files {
+		if f.List != "" || !slices.Contains([]string{"text/csv", "application/xml", "application/geo+json"}, f.Type) {
+			continue
+		}
+		if files[i].SHA, files[i].Size, err = s.composed(ctx, project, f.SHA, f.Size, by); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// composed returns the hash and the size of an uploaded file with its text in the composed form of Unicode
+// (contracts/xform-profile.md, section 3). If that is another file, it is stored as if it had been uploaded
+// so. A file that is not UTF-8 stays as it is.
+func (s Service) composed(ctx context.Context, project, sha string, size int64, by By) (string, int64, error) {
+	f, err := s.Site.Blobs.Open(sha)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	text := func() io.Reader { return norm.NFC.Reader(transform.NewReader(f, encoding.UTF8Validator)) }
+	h := sha256.New()
+	_, err = io.Copy(h, text())
+	if errors.Is(err, encoding.ErrInvalidUTF8) || err == nil && hex.EncodeToString(h.Sum(nil)) == sha {
+		return sha, size, nil
+	}
+	if err == nil {
+		_, err = f.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	return s.Upload(ctx, project, text(), by)
 }
 
 // CleanUploads removes uploaded files that no form has used for a day. Run it now and then.
