@@ -92,7 +92,9 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
     implementation(project(":core:strings"))
-    implementation(project(":engine:javarosa"))
+    implementation(project(":engine:api"))
+    // Only there while the app runs: the app asks the facade for an engine and never sees which one it is.
+    runtimeOnly(project(":engine:javarosa"))
     implementation(project(":feature:enrol"))
     implementation(project(":feature:formentry"))
     implementation(project(":feature:work"))

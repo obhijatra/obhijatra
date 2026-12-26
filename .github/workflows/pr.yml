@@ -58,12 +58,19 @@ jobs:
       - name: Gate seeded traps (made-up build type; JavaRosa boundary and pin; Bouncy Castle; desugaring; included build)
         # Before the real build, so the real run writes its own reports.
         run: PYTHON="$RUNNER_TEMP/venv/bin/python" tools/ci/gate_traps.sh
+      - name: Wording (the app's texts are exactly those in strings/)
+        run: |
+          python3 -I android/core/strings/tools/test_generate.py
+          python3 -I android/core/strings/tools/generate.py --check
       - name: Supply-chain gates (every project and build variant), unit tests, Lint, debug and release APKs
         working-directory: android
+        # Every module's tests, except the engine's: those run below, once for each version of JavaRosa.
+        # Lint for the app also reads the modules that the app is made of.
         run: >-
           ./gradlew
           obhijatraGates
-          :app:testDebugUnitTest
+          :core:crypto:test :core:network:test :sync:device:test
+          testDebugUnitTest
           :app:lintDebug
           :app:assembleDebug :app:assembleRelease
       - name: Licence gate (every library inside the app)
@@ -178,6 +185,20 @@ jobs:
             android/engine/api/build/reports/
             android/engine/javarosa/build/reports/
             android/engine/javarosa/build/test-results/
+            android/core/*/build/reports/
+            android/sync/*/build/reports/
+            android/capture/build/reports/
+            android/feature/*/build/reports/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Keep the screenshots (7 days)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-screenshots
+          path: |
+            android/core/designsystem/build/outputs/roborazzi/
+            android/feature/*/build/outputs/roborazzi/
           retention-days: 7
           if-no-files-found: ignore
 
