@@ -98,7 +98,10 @@ jobs:
           :capture:connectedDebugAndroidTest
           :feature:formentry:connectedDebugAndroidTest
       - name: How long the store took
-        run: '"$ANDROID_HOME/platform-tools/adb" logcat -d -s StoreOnAPhoneTest:I | tee -a "$GITHUB_STEP_SUMMARY"'
+        run: |
+          mkdir -p android/build/first-path
+          "$ANDROID_HOME/platform-tools/adb" logcat -d -s StoreOnAPhoneTest:I > android/build/first-path/store.txt
+          cat android/build/first-path/store.txt
       - name: The app, against the real server
         env:
           OBHIJATRA_BIN: ${{ runner.temp }}/obhijatra
