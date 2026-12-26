@@ -1,0 +1,260 @@
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { ApiError, call } from '@/lib/api/client';
+import type { ListOut, ListSettings } from '@/lib/api/types.gen';
+import AsyncView from '@/ui/AsyncView.vue';
+import Banner from '@/ui/Banner.vue';
+import Button from '@/ui/Button.vue';
+import { confirm } from '@/ui/dialogs';
+import IconButton from '@/ui/IconButton.vue';
+import { iconAdd, iconClose } from '@/ui/icons/icons';
+import RadioGroup from '@/ui/RadioGroup.vue';
+import Select from '@/ui/Select.vue';
+import { showSnack } from '@/ui/snackbar';
+import TextField from '@/ui/TextField.vue';
+import { snapshot, useSubmit, useUnsaved } from '../../form';
+import PageSection from '../../parts/PageSection.vue';
+import { useProject } from '../../project';
+import ListForms from './ListForms.vue';
+import { DEFAULT_RULES, useList, whole } from './list';
+import ListHead from './ListHead.vue';
+import { l } from './words';
+
+const { can, at } = useProject();
+const { id, list } = useList();
+const router = useRouter();
+const path = { list: id };
+const may = computed(() => can('list.manage') && !!list.data && whole(list.data));
+
+const title = ref('');
+const rules = ref<ListSettings>({ ...DEFAULT_RULES });
+const saved = ref('');
+const now = () => snapshot([title.value, rules.value]);
+const dirty = computed(() => saved.value !== '' && now() !== saved.value);
+function take(x: ListOut) {
+    title.value = x.title;
+    rules.value = { ...x.settings };
+    saved.value = now();
+}
+watch(
+    () => list.data,
+    (x, old) => {
+        // Adding a column answers with the whole list; what somebody has changed here meanwhile stays.
+        if (x && (!old || !dirty.value)) take(x);
+    },
+    { immediate: true },
+);
+useUnsaved(() => dirty.value);
+
+const form = useSubmit(
+    ['title', 'access', 'property', 'person_property', 'conflicts'],
+    async () => {
+        const out = await call('PUT /api/v1/lists/{list}', {
+            path,
+            body: { title: title.value, settings: rules.value },
+        });
+        take(out);
+        list.set({ ...out, forms: out.forms });
+        showSnack(l('rules_saved'));
+    },
+    () =>
+        rules.value.access === 'match'
+            ? {
+                  property: rules.value.property ? undefined : l('access_column_needed'),
+                  person_property: rules.value.person_property.trim() ? undefined : l('access_detail_needed'),
+              }
+            : {},
+);
+
+const column = ref('');
+const adding = useSubmit(
+    ['properties'],
+    async () => {
+        const name = column.value.trim();
+        list.set(await call('POST /api/v1/lists/{list}/properties', { path, body: { names: [name] } }));
+        column.value = '';
+        showSnack(l('column_added', { name }));
+    },
+    () => ({ properties: column.value.trim() ? undefined : l('column_name_needed') }),
+);
+
+async function removeColumn(name: string) {
+    const drop = (sure: boolean) =>
+        call('DELETE /api/v1/lists/{list}/properties/{property}', {
+            path: { ...path, property: name },
+            query: sure ? { confirm: true } : {},
+        });
+    const ask = (text: string, sure: boolean, work: () => Promise<unknown>) =>
+        confirm({
+            title: l('column_remove_title', { name }),
+            text,
+            confirm: l('column_remove_do'),
+            danger: true,
+            type: sure ? name : undefined,
+            work,
+        });
+    // The server knows whether anything is in the column. If so, the person hears it and types the name.
+    let used = false;
+    let done = await ask(l('column_remove_text'), false, async () => {
+        try {
+            await drop(false);
+        } catch (e) {
+            used = e instanceof ApiError && e.code === 'property_in_use';
+            if (!used) throw e;
+        }
+    });
+    if (done && used) done = await ask(l('column_remove_used'), true, () => drop(true));
+    if (!done) return;
+    await list.run();
+    showSnack(l('column_removed', { name }));
+}
+
+async function remove() {
+    const { title: name, rows } = list.data!;
+    const done = await confirm({
+        title: l('list_delete_title', { name }),
+        text: l('list_delete_ask', { n: rows ?? 0 }),
+        confirm: l('list_delete'),
+        danger: true,
+        type: rows ? name : undefined,
+        work: () => call('DELETE /api/v1/lists/{list}', { path }),
+    });
+    if (!done) return;
+    saved.value = '';
+    await router.replace(at('lists'));
+    showSnack(l('list_deleted', { name }));
+}
+</script>
+
+<template>
+    <AsyncView v-slot="{ data }" :of="list">
+        <ListHead :list="data" />
+        <Banner v-if="!may" class="c-after-head" tone="neutral">{{ l('setup_read') }}</Banner>
+        <PageSection :heading="l('columns')" :text="l('setup_columns_text')">
+            <ul v-if="data.properties.length" class="c-column-list">
+                <li v-for="p in data.properties" :key="p">
+                    <span>{{ p }}</span>
+                    <IconButton
+                        v-if="may"
+                        small
+                        :icon="iconClose"
+                        :label="l('column_remove', { name: p })"
+                        @click="removeColumn(p)"
+                    />
+                </li>
+            </ul>
+            <p v-else class="ui-muted">{{ l('column_none') }}</p>
+            <form v-if="may" class="c-column-new" novalidate @submit.prevent="adding.submit">
+                <TextField
+                    v-model="column"
+                    :label="l('column_new')"
+                    :hint="l('column_new_hint')"
+                    :error="adding.errors['properties'] ?? adding.failure"
+                />
+                <Button type="submit" :icon="iconAdd" :busy="adding.busy">{{ l('column_add') }}</Button>
+            </form>
+        </PageSection>
+        <PageSection v-if="can('form.read')" :heading="l('forms')" :text="l('forms_text')">
+            <ListForms :list="data" />
+        </PageSection>
+        <form v-if="may" class="c-sections" novalidate @submit.prevent="form.submit">
+            <PageSection :heading="l('setup_title')" :text="l('setup_title_text', { name: data.name })">
+                <TextField v-model="title" :label="l('title')" :error="form.errors['title']" />
+            </PageSection>
+            <PageSection :heading="l('access')" :text="l('access_text')">
+                <RadioGroup
+                    v-model="rules.access"
+                    hide-label
+                    :label="l('access')"
+                    :options="[
+                        { value: 'all', label: l('access_all') },
+                        { value: 'owner', label: l('access_owner'), hint: l('access_owner_hint') },
+                        { value: 'match', label: l('access_match'), hint: l('access_match_hint') },
+                    ]"
+                />
+                <template v-if="rules.access === 'match'">
+                    <Select
+                        v-model="rules.property"
+                        :label="l('access_column')"
+                        :placeholder="l('column_choose')"
+                        :options="data.properties.map((p) => ({ value: p, label: p }))"
+                        :error="form.errors['property']"
+                    />
+                    <TextField
+                        v-model="rules.person_property"
+                        :label="l('access_detail')"
+                        :hint="l('access_detail_hint')"
+                        :error="form.errors['person_property']"
+                    />
+                </template>
+            </PageSection>
+            <PageSection :heading="l('approval')" :text="l('approval_text')">
+                <RadioGroup
+                    v-model="rules.approval"
+                    hide-label
+                    :label="l('approval')"
+                    :options="[
+                        { value: false, label: l('approval_no') },
+                        { value: true, label: l('approval_yes') },
+                    ]"
+                />
+            </PageSection>
+            <PageSection :heading="l('meets')" :text="l('meets_text')">
+                <RadioGroup
+                    v-model="rules.conflicts"
+                    hide-label
+                    :label="l('meets')"
+                    :options="[
+                        { value: 'newest', label: l('meets_newest') },
+                        { value: 'review', label: l('meets_review') },
+                    ]"
+                />
+                <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
+                <div class="c-form-actions">
+                    <Button kind="filled" type="submit" :busy="form.busy" :disabled="!dirty">
+                        {{ l('rules_save') }}
+                    </Button>
+                </div>
+            </PageSection>
+        </form>
+        <PageSection v-else :heading="l('access')" :text="l('access_text')">
+            <p>{{ l(`access_${data.settings.access as 'all' | 'owner' | 'match'}`) }}</p>
+        </PageSection>
+        <PageSection v-if="may" :heading="l('list_delete')" :text="l('list_delete_text')">
+            <div>
+                <Button kind="danger-text" class="c-flush" @click="remove">{{ l('list_delete') }}</Button>
+            </div>
+        </PageSection>
+    </AsyncView>
+</template>
+
+<style>
+.c-column-list {
+    padding: 0;
+    list-style: none;
+}
+
+.c-column-list > li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kds-space-8);
+    min-block-size: 44px;
+    border-block-end: 1px solid var(--kds-color-divider);
+    overflow-wrap: anywhere;
+}
+
+.c-column-new {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--kds-space-12);
+}
+
+.c-column-new > .ui-field {
+    inline-size: 100%;
+}
+</style>

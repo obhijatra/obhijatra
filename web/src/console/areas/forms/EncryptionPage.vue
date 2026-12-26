@@ -1,0 +1,259 @@
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useAsync } from '@/ui/use/async';
+import { call } from '@/lib/api/client';
+import type { FormEncryption } from '@/lib/api/types.gen';
+import { common } from '@/lib/i18n';
+import { fingerprintOf } from '@/lib/fingerprint';
+import Banner from '@/ui/Banner.vue';
+import Button from '@/ui/Button.vue';
+import Checkbox from '@/ui/Checkbox.vue';
+import { confirm } from '@/ui/dialogs';
+import { iconKey, iconLock, iconPersonAdd } from '@/ui/icons/icons';
+import ListRow from '@/ui/ListRow.vue';
+import { showSnack } from '@/ui/snackbar';
+import { snapshot, useSubmit, useUnsaved } from '../../form';
+import KeyMaker from '../../parts/KeyMaker.vue';
+import { k } from '../../parts/keys';
+import PageSection from '../../parts/PageSection.vue';
+import { useProject } from '../../project';
+import { person } from '../../session';
+import AddHolder from './AddHolder.vue';
+import { useForm } from './form';
+import { f } from './words';
+
+// Who can read the answers of a form: this server as well, or only the people who hold a key.
+const context = useForm();
+const { project } = useProject();
+const path = { form: context.form.id };
+const on = computed(() => context.form.encryption.mode === 'e2ee');
+const active = project.status !== 'archived';
+
+/** The most keys a form can have (contracts/osp-v1.md). */
+const MOST = 9;
+
+interface Holder {
+    recipient: string;
+    name: string;
+    fingerprint: string;
+}
+
+const held = ({ recipients = [], holders = [] }: FormEncryption) =>
+    Promise.all(
+        recipients.map(async (recipient, i) => ({
+            recipient,
+            name: holders[i] ?? '',
+            fingerprint: isSecureContext ? await fingerprintOf(recipient) : '',
+        })),
+    );
+
+const holders = ref<Holder[]>([]);
+const saved = ref('[]');
+async function take() {
+    holders.value = on.value ? await held(context.form.encryption) : [];
+    saved.value = snapshot(holders.value);
+}
+void take();
+const dirty = computed(() => snapshot(holders.value) !== saved.value);
+
+/** A form that changes shared lists cannot be encrypted like this: the server could not read them. */
+const version = useAsync(async (signal) =>
+    context.form.version_id
+        ? call('GET /api/v1/forms/{form}/versions/{version}', {
+              path: { ...path, version: context.form.version_id },
+              signal,
+          })
+        : null,
+);
+const writesLists = computed(() => [...new Set((version.data?.schema?.entities ?? []).map((e) => e.list))]);
+
+const adding = ref<'make' | 'known' | null>(null);
+const failure = ref<string>();
+function add(key: Holder) {
+    adding.value = null;
+    failure.value = undefined;
+    if (holders.value.some((h) => h.recipient === key.recipient)) failure.value = k('twice');
+    else holders.value = [...holders.value, key];
+}
+
+const send = async (mode: string, of: Holder[]) => {
+    context.set(
+        await call('PUT /api/v1/forms/{form}/encryption', {
+            path,
+            body: {
+                mode,
+                ...(of.length && { recipients: of.map((h) => h.recipient), holders: of.map((h) => h.name) }),
+            },
+        }),
+    );
+    await take();
+};
+
+const read = ref(false);
+const form = useSubmit(
+    [],
+    async () => {
+        await send('e2ee', holders.value);
+        showSnack(f('encryption_saved'));
+    },
+    () => ({
+        holders: holders.value.length ? undefined : f('holders_none'),
+        read: on.value || read.value ? undefined : f('read_first'),
+    }),
+);
+useUnsaved(() => dirty.value);
+
+const drop = (h: Holder) => {
+    holders.value = holders.value.filter((x) => x !== h);
+};
+
+async function switchOff() {
+    const done = await confirm({
+        title: f('off_title'),
+        text: f('off_text'),
+        confirm: f('off'),
+        danger: true,
+        work: () => send('sealed', []),
+    });
+    if (done) showSnack(f('off_done'));
+}
+
+const LOST = [
+    'lost_tables',
+    'lost_export',
+    'lost_correct',
+    'lost_lists',
+    'lost_rows',
+    'lost_programs',
+] as const;
+</script>
+
+<template>
+    <Banner v-if="on" tone="success" :icon="iconLock" :heading="f('is_on')" class="c-after-head">
+        {{ f('is_on_text') }}
+    </Banner>
+    <Banner v-else tone="info" :heading="f('is_off')" class="c-after-head">{{ f('is_off_text') }}</Banner>
+    <Banner v-if="writesLists.length" tone="warning" :heading="f('writes_lists')" class="c-after-head">
+        {{ f('writes_lists_text', { lists: writesLists.join(', ') }) }}
+    </Banner>
+    <template v-else>
+        <PageSection v-if="!on" :heading="f('lost')" :text="f('lost_text')">
+            <ul class="form-points">
+                <li v-for="x in LOST" :key="x">{{ f(x) }}</li>
+            </ul>
+            <p class="ui-muted">{{ f('still_seen') }}</p>
+        </PageSection>
+        <PageSection :heading="f('holders')" :text="f('holders_text', { most: MOST })">
+            <ul v-if="holders.length" class="ui-list" :aria-label="f('holders')">
+                <ListRow
+                    v-for="h in holders"
+                    :key="h.recipient"
+                    :icon="iconKey"
+                    :title="h.name || f('holder_unnamed')"
+                >
+                    <template #note>
+                        <code class="form-fingerprint" translate="no">{{ h.fingerprint }}</code>
+                    </template>
+                    <template v-if="active && (holders.length > 1 || !on)" #end>
+                        <Button kind="text" :aria-label="f('holder_drop', { name: h.name })" @click="drop(h)">
+                            {{ common('remove') }}
+                        </Button>
+                    </template>
+                </ListRow>
+            </ul>
+            <p v-else class="ui-muted">{{ f('holders_empty') }}</p>
+            <Banner v-if="holders.length === 1" tone="warning">{{ f('holders_one') }}</Banner>
+            <template v-if="active && holders.length < MOST">
+                <div v-if="!adding" class="ui-cluster">
+                    <Button
+                        :kind="holders.length ? 'outlined' : 'tonal'"
+                        :icon="iconKey"
+                        @click="adding = 'make'"
+                    >
+                        {{ k('make') }}
+                    </Button>
+                    <Button :icon="iconPersonAdd" @click="adding = 'known'">{{ f('holder_known') }}</Button>
+                </div>
+                <div v-else class="form-adding">
+                    <KeyMaker
+                        v-if="adding === 'make'"
+                        :holder="holders.length ? '' : person().name"
+                        :use="f('holder_add')"
+                        @made="({ holder, ...key }) => add({ ...key, name: holder })"
+                        @stop="adding = null"
+                    />
+                    <AddHolder v-else @add="add" @stop="adding = null" />
+                </div>
+            </template>
+            <Banner v-if="failure" tone="error">{{ failure }}</Banner>
+        </PageSection>
+        <PageSection
+            v-if="active && (!on || dirty)"
+            :heading="f(on ? 'apply' : 'turn_on')"
+            :text="f(on ? 'apply_text' : 'turn_on_text')"
+        >
+            <form class="ui-stack-l" novalidate @submit.prevent="form.submit">
+                <Banner v-if="!on && context.form.records !== 0" tone="warning">
+                    {{
+                        context.form.records === null
+                            ? f('may_have_records')
+                            : f('has_records', { n: context.form.records })
+                    }}
+                </Banner>
+                <Checkbox
+                    v-if="!on"
+                    v-model="read"
+                    :label="f('turn_on_read')"
+                    :hint="f('turn_on_read_hint')"
+                    :error="form.errors['read']"
+                />
+                <p v-if="form.errors['holders']" class="c-error" role="alert">{{ form.errors['holders'] }}</p>
+                <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
+                <div class="c-form-actions">
+                    <Button kind="filled" type="submit" :icon="iconLock" :busy="form.busy">
+                        {{ f(on ? 'apply_do' : 'turn_on_do') }}
+                    </Button>
+                    <Button v-if="on" kind="text" @click="take">{{ common('cancel') }}</Button>
+                </div>
+            </form>
+        </PageSection>
+        <template v-if="on && !dirty">
+            <PageSection :heading="f('compare')" :text="f('compare_text')">
+                <p>{{ f('compare_how') }}</p>
+            </PageSection>
+            <PageSection :heading="f('reading')" :text="f('reading_text')">
+                <ol class="c-steps">
+                    <li>{{ f('reading_open') }}</li>
+                    <li>{{ f('reading_key') }}</li>
+                    <li>{{ f('reading_close') }}</li>
+                </ol>
+                <div>
+                    <Button kind="text" class="c-flush" to="/keys">{{ f('keys_check') }}</Button>
+                </div>
+            </PageSection>
+            <PageSection
+                v-if="active"
+                :heading="f('off')"
+                :text="f(context.form.records ? 'off_never' : 'off_text')"
+            >
+                <div v-if="!context.form.records">
+                    <Button kind="danger-text" class="c-flush" @click="switchOff">{{ f('off') }}</Button>
+                </div>
+            </PageSection>
+        </template>
+    </template>
+</template>
+
+<style>
+.form-fingerprint {
+    font-size: var(--kds-type-label-size);
+}
+
+.form-adding {
+    padding: var(--kds-space-16);
+    border: 1px solid var(--kds-color-outline-variant);
+    border-radius: var(--kds-radius-m);
+}
+</style>
