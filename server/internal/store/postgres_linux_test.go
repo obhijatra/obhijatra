@@ -6,8 +6,7 @@ package store_test
 import (
 	"context"
 	"errors"
-	"net"
-	"syscall"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,24 +14,12 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
 )
 
-// forget makes the connections there are lose everything that is sent, as when a firewall forgot them:
-// not even the system on the other side acknowledges it any more. After cut it still does.
-func (l *line) forget(t *testing.T) {
-	t.Helper()
-	nothing := []syscall.SockFilter{*syscall.LsfStmt(syscall.BPF_RET|syscall.BPF_K, 0)}
-	for _, c := range l.all() {
-		raw, err := c.(*net.TCPConn).SyscallConn()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if gone := raw.Control(func(fd uintptr) { err = syscall.AttachLsf(int(fd), nothing) }); gone != nil || err != nil {
-			t.Fatal(gone, err)
-		}
-	}
-}
-
 // The connections die while a page is in the middle, and its visitor stays. Here it has the only one for
 // reading, so everybody else waits for that page to give it back.
+//
+// Only an administrator can make this computer stop acknowledging what arrives. So the other side takes
+// nothing any more instead, and the page asks for more than fits in between: for the system that is the
+// same as a question nobody acknowledges, and the same limit ends both.
 func TestPageOnAConnectionThatDied(t *testing.T) {
 	address := testkit.Postgres(t)
 	if address == "" {
@@ -46,8 +33,12 @@ func TestPageOnAConnectionThatDied(t *testing.T) {
 	next := make(chan error, 1)
 	err := d.Read(soon, func(tx *store.Tx) error {
 		go func() { next <- d.Read(soon, one) }()
-		way.forget(t)
-		return one(tx)
+		const length = `SELECT length(?)`
+		if err := tx.Row(length, []any{"known from now on, so that the next one is sent at once"}, new(int)); err != nil {
+			t.Error(err)
+		}
+		way.cut()
+		return tx.Row(length, []any{strings.Repeat("x", 64<<20)}, new(int))
 	})
 	if err == nil || errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("the page in the middle: %v", err)

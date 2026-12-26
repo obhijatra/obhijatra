@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -212,8 +211,6 @@ type line struct {
 	cut func()
 	// deaf is true while new connections are accepted and get no answer.
 	deaf atomic.Bool
-	// all gives the connections made so far, with their other halves to PostgreSQL.
-	all func() []net.Conn
 }
 
 func relay(t *testing.T, address string) *line {
@@ -281,11 +278,6 @@ func relay(t *testing.T, address string) *line {
 	})
 	u.Host = l.Addr().String()
 	way.address = u.String()
-	way.all = func() []net.Conn {
-		mu.Lock()
-		defer mu.Unlock()
-		return slices.Clone(all)
-	}
 	way.cut = func() {
 		mu.Lock()
 		defer mu.Unlock()
