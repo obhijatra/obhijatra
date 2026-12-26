@@ -6,6 +6,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -222,6 +223,41 @@ func TestTemporaryRolesStayTemporary(t *testing.T) {
 		b2.ok("GET", "/api/v1/projects/"+made.ID, nil, nil)
 		c.Add(2 * time.Minute)
 		b2.fails("GET", "/api/v1/projects/"+made.ID, nil, "not_found")
+	})
+}
+
+func TestAnEndedRoleCanBeGivenAgain(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		p, other := testkit.Project(t, s, "Water"), testkit.Project(t, s, "Schools")
+		owner := w.as("Rina Das", authz.RoleOwner, "")
+		karim, _ := testkit.Person(t, s, "Karim Ali", "", "")
+		soon := c.Now().Add(5 * time.Minute).UnixMilli()
+		w.holds(karim.ID, "analyst", p, authz.AllRows, soon)
+		w.holds(karim.ID, "analyst", other, authz.AllRows, soon)
+		w.holds(karim.ID, "viewer", p, authz.AllRows, 0)
+		path := "/api/v1/projects/" + p + "/team/" + karim.ID + "/roles"
+		month := RoleIn{Role: "analyst", ExpiresAt: c.Now().Add(30 * 24 * time.Hour).UnixMilli()}
+
+		// While it runs, giving it once more would quietly change its end.
+		owner.fails("POST", path, month, "role_already_given")
+		owner.fails("POST", path, RoleIn{Role: "viewer"}, "role_already_given")
+
+		c.Add(5 * time.Minute)
+		owner.ok("POST", path, month, nil)
+		var got Person
+		owner.ok("GET", "/api/v1/people/"+karim.ID, nil, &got)
+		ends := map[string]int64{}
+		for _, r := range got.Roles {
+			ends[r.Role+" "+r.Project] = r.ExpiresAt
+		}
+		if len(got.Roles) != 3 || ends["analyst "+p] != month.ExpiresAt || ends["analyst "+other] != soon {
+			t.Errorf("roles now: %+v", got.Roles)
+		}
+		if e := string(owner.logged("role.given").Details); !strings.Contains(e, fmt.Sprintf(`"replaces_ended":%d`, soon)) {
+			t.Errorf("the audit log says %s", e)
+		}
+		owner.fails("POST", path, month, "role_already_given")
 	})
 }
 

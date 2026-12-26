@@ -43,6 +43,7 @@ var (
 	ErrEmailTaken    = errors.New("email_taken")
 	ErrRole          = errors.New("role_invalid")
 	ErrRoleInUse     = errors.New("role_in_use")
+	ErrRoleGiven     = errors.New("role_already_given")
 	ErrDisabled      = errors.New("account_disabled")
 	ErrSecondStep    = errors.New("second_step_required")
 )
@@ -567,7 +568,26 @@ func (s Service) give(t *store.Tx, who authz.Principal, account string, g RoleGi
 	return out, s.saveGrant(t, who, out, from)
 }
 
+// saveGrant stores a role. A person has each role once in each place, so one that has ended makes room.
+// One that still runs is not changed here: taking it away first is a decision of its own.
 func (s Service) saveGrant(t *store.Tx, who authz.Principal, g store.Grant, from Origin) error {
+	details := map[string]any{"role": g.Role, "rows": g.Rows, "expires_at": g.ExpiresAt}
+	gs, err := t.Grants(g.Account, 0)
+	if err != nil {
+		return err
+	}
+	for _, old := range gs {
+		if old.Role != g.Role || old.Project != g.Project {
+			continue
+		}
+		if old.ExpiresAt == 0 || old.ExpiresAt > g.CreatedAt {
+			return ErrRoleGiven
+		}
+		details["replaces_ended"] = old.ExpiresAt
+		if err := t.DeleteGrant(old.ID); err != nil {
+			return err
+		}
+	}
 	if err := t.CreateGrant(g); err != nil {
 		return err
 	}
@@ -575,7 +595,7 @@ func (s Service) saveGrant(t *store.Tx, who authz.Principal, g store.Grant, from
 		return err
 	}
 	return audit.Append(t, g.CreatedAt, who, audit.Event{Action: "role.given", ObjectKind: "account", ObjectID: g.Account, Project: g.Project, IP: from.IP,
-		Details: map[string]any{"role": g.Role, "rows": g.Rows, "expires_at": g.ExpiresAt}})
+		Details: details})
 }
 
 // Starts makes whoever starts a project its manager, even if their site role covers no projects, for
