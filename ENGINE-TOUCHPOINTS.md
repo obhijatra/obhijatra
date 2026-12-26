@@ -57,7 +57,7 @@ ADR-18 D2.2 allows these without further review; anything else must be listed in
 | `org.javarosa.core.model.instance.DataInstance` | Named in the methods of the rules and filters that this module implements | Full engine, December 2026 |
 | `org.javarosa.core.model.instance.FormInstance` | The record, and each list as a second one beside it | Full engine, December 2026 |
 | `org.javarosa.core.model.instance.InstanceInitializationFactory` | Passed to `FormDef.initialize` | Wave 1 step 1 |
-| `org.javarosa.core.model.instance.TreeElement` | A node of the record or a list; extended by `TableRoot` and `RowElement`, so that a long list is not kept as one node for each cell | Full engine, December 2026 |
+| `org.javarosa.core.model.instance.TreeElement` | A node of the record or a list; extended by `TableRoot` and `RowElement`, so that a long list is not kept as one node for each cell. Entries that a smaller number took out are nodes too: `setParent` says where they belong, but the record does not hold them | Full engine, December 2026 |
 | `org.javarosa.core.model.instance.TreeReference` | The place of a node in the record | Wave 1 step 1 |
 | `org.javarosa.core.model.utils.DateUtils` | `parseDate`, `parseDateTime` | Full engine, December 2026 |
 | `org.javarosa.core.services.IPropertyManager` | Implemented by `NoDeviceProperties`: `property()` gives a form nothing about the phone. The `jr:preload` values are filled in by this module, with what the app hands in | Wave 1 step 1 |

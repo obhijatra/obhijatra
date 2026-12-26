@@ -28,17 +28,22 @@ internal enum class RuleKind(val fallback: Any) {
 
 /** What went wrong in the rules of one record, by the place of the field. */
 internal class RuleErrors {
-    private val found = LinkedHashMap<String, CalculationError>()
+    private class Found(val at: TreeReference, val reason: String)
 
-    fun put(place: String, error: CalculationError) {
-        found[place] = error
+    private val found = LinkedHashMap<String, Found>()
+
+    fun put(place: String, at: TreeReference, error: RuntimeException) {
+        found[place] = Found(at, error.message ?: error.javaClass.simpleName)
     }
 
     fun clear(place: () -> String) {
         if (found.isNotEmpty()) found.remove(place())
     }
 
-    fun all(): List<CalculationError> = found.values.toList()
+    /** Those in the record as it is now: an entry that was taken out took its mistakes with it. */
+    fun of(model: FormModel): List<CalculationError> = found.values
+        .filter { model.nodeAt(it.at) != null }
+        .map { CalculationError(model.form.watch.places.path(it.at), it.reason) }
 }
 
 /** Some calculations give something else each time. */
@@ -122,10 +127,7 @@ internal class GuardedRule(
         } catch (e: RuntimeException) {
             if (e.isTooSlow) throw RuleTooSlow()
             // What goes wrong in a text shows on the screen; it is not in the record.
-            if (kind != RuleKind.SHOWN) {
-                val reason = e.message ?: e.javaClass.simpleName
-                watch.errors.put(placeOf(at), CalculationError(watch.places.path(at), reason))
-            }
+            if (kind != RuleKind.SHOWN) watch.errors.put(placeOf(at), at, e)
             kind.fallback
         }
     }

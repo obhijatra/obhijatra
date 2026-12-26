@@ -3,6 +3,7 @@
 package io.github.obhijatra.app.engine.javarosa
 
 import io.github.obhijatra.app.engine.api.Answer
+import io.github.obhijatra.app.engine.api.CalculationError
 import io.github.obhijatra.app.engine.api.FormErrorCode
 import io.github.obhijatra.app.engine.api.FormFiles
 import io.github.obhijatra.app.engine.api.RepeatNode
@@ -161,6 +162,46 @@ class HostileFormsTest {
             val error = session.finished().errors.single()
             assertEquals("/data/text", error.path)
             assertTrue(error.reason, "regex()" in error.reason)
+            assertEquals(listOf(error), session.ruleErrors())
+            session.answer("pattern", Answer.Text("a+"))
+            assertEquals(emptyList<CalculationError>(), session.ruleErrors())
+        }
+    }
+
+    @Test
+    fun aListThatCouldNotBeFilteredIsAMistakeUntilItCan() = runBlocking<Unit> {
+        val xml = SmallForm.xml(
+            "<pattern/><who/>",
+            SmallForm.input("pattern") + "<select1 ref=\"/data/who\"><label>who</label>" +
+                "<itemset nodeset=\"instance('all')/root/item[regex(name, /data/pattern)]\">" +
+                "<value ref=\"name\"/><label ref=\"name\"/></itemset></select1>",
+            model = "<instance id=\"all\"><root><item><name>a</name></item><item><name>b</name></item></root>" +
+                "</instance>"
+        )
+        SmallForm.load(xml).open().use { session ->
+            session.answer("pattern", Answer.Text("(a"))
+            assertEquals(0, session.question("who").choices.size)
+            assertEquals(listOf("/data/who"), session.ruleErrors().map { it.path })
+            session.answer("pattern", Answer.Text("a"))
+            assertEquals(1, session.question("who").choices.size)
+            assertEquals(emptyList<CalculationError>(), session.ruleErrors())
+        }
+    }
+
+    @Test
+    fun aRuleThatFailedInAnEntryIsForgottenWithTheEntry() = runBlocking<Unit> {
+        val xml = SmallForm.xml(
+            "<p><pattern/><text/></p>",
+            SmallForm.repeat("p", SmallForm.input("p/pattern")),
+            SmallForm.bind("p/text", "type=\"string\" calculate=\"regex('x', ../pattern)\"")
+        )
+        SmallForm.load(xml).open().use { session ->
+            val repeat = session.find("/data/p") as RepeatNode
+            session.addEntry(repeat.id)
+            session.answer("/data/p[2]/pattern", Answer.Text("(x"))
+            assertEquals(listOf("/data/p[2]/text"), session.ruleErrors().map { it.path })
+            session.removeEntry((session.find("/data/p") as RepeatNode).entries[1].id)
+            assertEquals(emptyList<CalculationError>(), session.ruleErrors())
         }
     }
 

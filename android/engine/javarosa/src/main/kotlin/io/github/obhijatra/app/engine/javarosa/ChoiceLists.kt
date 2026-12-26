@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
-import io.github.obhijatra.app.engine.api.CalculationError
 import io.github.obhijatra.app.engine.api.Choice
 import io.github.obhijatra.app.engine.api.Media
 import io.github.obhijatra.app.engine.api.Text
@@ -186,14 +185,14 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
         return try {
             watch.deadline.startRule()
             val found = nodes.eval(model.instance, context) as? XPathNodeset
+            watch.errors.clear { "choices $at" }
             found?.references.orEmpty().mapNotNull { ref ->
                 val node: AbstractTreeElement<*>? = context.resolveReference(ref)
                 node as? TreeElement
             }
         } catch (e: RuntimeException) {
             if (e.isTooSlow) throw RuleTooSlow()
-            val path = watch.places.path(at)
-            watch.errors.put("choices $path", CalculationError(path, e.message ?: e.javaClass.simpleName))
+            watch.errors.put("choices $at", at, e)
             emptyList()
         }
     }

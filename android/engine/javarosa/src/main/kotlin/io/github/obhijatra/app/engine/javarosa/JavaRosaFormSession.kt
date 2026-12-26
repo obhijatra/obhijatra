@@ -4,6 +4,7 @@ package io.github.obhijatra.app.engine.javarosa
 
 import io.github.obhijatra.app.engine.api.Answer
 import io.github.obhijatra.app.engine.api.AnswerFile
+import io.github.obhijatra.app.engine.api.CalculationError
 import io.github.obhijatra.app.engine.api.Draft
 import io.github.obhijatra.app.engine.api.EntryAdded
 import io.github.obhijatra.app.engine.api.EntryRemoved
@@ -317,6 +318,12 @@ internal class JavaRosaFormSession(
 
     override suspend fun problems(): List<FieldProblem> = engine(isWholeForm = true) { overview.problems() }
 
+    override suspend fun ruleErrors(): List<CalculationError> = engine(isWholeForm = true) {
+        // What an answer must be is looked at only when somebody asks.
+        overview.problems()
+        errors.of(model)
+    }
+
     // ---- The record ----
 
     override suspend fun save(): Draft = engine(isWholeForm = true) {
@@ -341,7 +348,7 @@ internal class JavaRosaFormSession(
             instanceName = start.meta("instanceName"),
             files = here.mapNotNull(files::own),
             missingFiles = missing,
-            errors = errors.all()
+            errors = errors.of(model)
         )
         tell(SessionEvent.Finalised(options.now()))
         FinaliseResult.Ready(record)
