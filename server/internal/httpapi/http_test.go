@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +57,7 @@ func TestOnlyTheProxysOwnAddressCounts(t *testing.T) {
 		r := w.request("POST", "/api/v1/login", `{"email":"nobody@example.org","password":"x"}`)
 		r.Header.Add("X-Forwarded-For", fmt.Sprintf("192.0.2.%d", i)) // made up by the visitor
 		r.Header.Add("X-Forwarded-For", "203.0.113.9")                // added by the proxy
+		r.Header.Add("X-Forwarded-Proto", "https")
 		if _, body, _ := w.browser().send(r); strings.Contains(body, "too_fast") {
 			refused++
 		}
@@ -73,6 +75,67 @@ func TestOnlyTheProxysOwnAddressCounts(t *testing.T) {
 	r.Header.Set("X-Forwarded-Proto", "http, https")
 	if !secure(r) {
 		t.Error("the proxy's own word is last, also on one line")
+	}
+}
+
+func TestWhoIsBelievedBehindAProxy(t *testing.T) {
+	s, _ := testkit.Open(t, "")
+	a := New(s)
+	a.TrustProxy = true
+	seen, answered := "", false
+	h := a.Handler(map[string]http.Handler{"/osp/": http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		seen, answered = a.ip(r), true
+	})})
+	named := []netip.Prefix{netip.MustParsePrefix("10.1.0.0/16"), netip.MustParsePrefix("2001:db8::7/128")}
+	const refused = "refused"
+	for _, x := range []struct {
+		name    string
+		proxies []netip.Prefix
+		from    string
+		tls     bool
+		visitor string // X-Forwarded-For
+		proto   string // X-Forwarded-Proto
+		want    string
+	}{
+		{"a browser on this computer", Loopback, "127.0.0.1", false, "", "", "127.0.0.1"},
+		{"a proxy on this computer", Loopback, "::1", false, "203.0.113.9", "https", "203.0.113.9"},
+		{"its visitor without https", Loopback, "127.0.0.1", false, "203.0.113.9", "http", refused},
+		{"it does not say how the visitor came", Loopback, "127.0.0.1", false, "203.0.113.9", "", refused},
+		{"it says so in a way we do not know", Loopback, "127.0.0.1", false, "unknown", "", refused},
+		{"it brings somebody on this computer", Loopback, "127.0.0.1", false, "127.0.0.1", "http", "127.0.0.1"},
+		{"a visitor who goes round the proxy", Loopback, "192.0.2.4", false, "", "", refused},
+		{"and makes up both headers", Loopback, "192.0.2.4", false, "8.8.8.8", "https", refused},
+		{"and makes up both headers, encrypted", Loopback, "192.0.2.4", true, "8.8.8.8", "http", "192.0.2.4"},
+		{"a proxy on another computer", named, "10.1.2.3", false, "203.0.113.9", "https", "203.0.113.9"},
+		{"with a port in the address", named, "10.1.2.3", false, "203.0.113.9:4711", "https", "203.0.113.9"},
+		{"the same as IPv6", named, "::ffff:10.1.2.3", false, "2001:db8:1::5", "https", "2001:db8:1::5"},
+		{"another one", named, "2001:db8::7", false, "203.0.113.9", "https", "203.0.113.9"},
+		{"encrypted up to us, but not before", named, "10.1.2.3", true, "203.0.113.9", "http", refused},
+		{"a proxy that was not named", named, "127.0.0.1", false, "203.0.113.9", "https", refused},
+		{"a neighbour of the proxy", named, "10.2.2.3", false, "203.0.113.9", "https", refused},
+	} {
+		for _, path := range []string{"/osp/v1/hello", "/healthz", "/", "/api/v1/status"} {
+			a.Proxies, seen, answered = x.proxies, "", false
+			r := httptest.NewRequest("GET", path, nil)
+			r.RemoteAddr = net.JoinHostPort(x.from, "5000")
+			if x.tls {
+				r.TLS = &tls.ConnectionState{}
+			}
+			if x.visitor != "" {
+				r.Header.Set("X-Forwarded-For", x.visitor)
+			}
+			if x.proto != "" {
+				r.Header.Set("X-Forwarded-Proto", x.proto)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if no := strings.Contains(w.Body.String(), `"https_needed"`); no != (x.want == refused) || no && (w.Code != 403 || answered) {
+				t.Errorf("%s, %s: %d %s", x.name, path, w.Code, w.Body)
+			}
+			if answered && seen != x.want {
+				t.Errorf("%s: the address is %q, want %q", x.name, seen, x.want)
+			}
+		}
 	}
 }
 

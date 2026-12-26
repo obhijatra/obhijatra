@@ -20,6 +20,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"runtime/debug"
@@ -41,15 +42,17 @@ type API struct {
 	mux    *http.ServeMux
 	routes []routeInfo
 	limit  *limiter
-	// TrustProxy takes the visitor's address from X-Forwarded-For. Only for servers behind a proxy.
+	// TrustProxy says that a proxy in front encrypts. The visitor's address, and whether they came over
+	// https, are then taken from X-Forwarded-For and X-Forwarded-Proto, but only in requests from Proxies.
 	TrustProxy bool
+	Proxies    []netip.Prefix
 	// patience is how long a request's body may keep the server waiting.
 	patience time.Duration
 }
 
 // New sets up all routes.
 func New(s *site.Site) *API {
-	a := &API{Site: s, People: people.Service{Site: s}, mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience}
+	a := &API{Site: s, People: people.Service{Site: s}, mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, Proxies: Loopback}
 	a.accountRoutes()
 	a.peopleRoutes()
 	a.projectRoutes()
@@ -404,8 +407,13 @@ func sessionHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// secure reports whether the visitor's browser speaks https. A proxy that is believed knows best: the
+// connection between it and this server may be encrypted when the visitor's is not, and the reverse.
 func secure(r *http.Request) bool {
-	return r.TLS != nil || lastOf(r, "X-Forwarded-Proto") == "https"
+	if p := lastOf(r, "X-Forwarded-Proto"); p != "" {
+		return p == "https"
+	}
+	return r.TLS != nil
 }
 
 // lastOf returns the last entry of a header that every proxy on the way adds to. Only that one is
@@ -429,8 +437,8 @@ func (a *API) ip(r *http.Request) string {
 		host = r.RemoteAddr
 	}
 	if a.TrustProxy {
-		if ip := lastOf(r, "X-Forwarded-For"); net.ParseIP(ip) != nil {
-			return ip
+		if ip := address(lastOf(r, "X-Forwarded-For")); ip.IsValid() {
+			return ip.String()
 		}
 	}
 	return host

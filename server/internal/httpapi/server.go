@@ -21,11 +21,7 @@ func (a *API) Handler(more map[string]http.Handler) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.Handle("/", webui.Handler())
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !a.TrustProxy {
-			// Without a proxy in front, only a visitor could have set these.
-			r.Header.Del("X-Forwarded-For")
-			r.Header.Del("X-Forwarded-Proto")
-		}
+		refused := a.admit(r)
 		limitBody(w, r, a.patience)
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -38,7 +34,11 @@ func (a *API) Handler(more map[string]http.Handler) http.Handler {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		answer := limitAnswer(w, r, a.patience)
-		mux.ServeHTTP(answer, r)
+		if refused != nil {
+			writeProblem(answer, problemFor(refused))
+		} else {
+			mux.ServeHTTP(answer, r)
+		}
 		// The server sends the last piece after this function.
 		answer.start()
 	})

@@ -21,7 +21,7 @@ Without options the server answers only on the computer it runs on. It refuses t
 | Situation | Start with |
 |---|---|
 | A server on the internet with its own domain name | `--domain survey.example.org`: gets a free certificate and renews it |
-| A web server such as nginx, Caddy or HAProxy in front | `--behind-proxy`: that server encrypts, and tells this one the visitor's address |
+| A web server such as nginx, Caddy or HAProxy in front | `--behind-proxy`: that server encrypts, and tells this one who the visitor is (see below) |
 | An office without internet, or a certificate of your own | `--listen 0.0.0.0:8443 --tls-cert server.crt --tls-key server.key` |
 | A closed test network | `--listen 0.0.0.0:8080 --insecure-http`: nothing is encrypted |
 
@@ -38,7 +38,18 @@ A *certificate* is a small file that proves to a browser that it talks to the ri
 
   Install `ca.crt` as a trusted certificate on every phone and computer. Keep `ca.key` offline: whoever has it can pretend to be any website to those devices. Make a new server certificate every year.
 
-At most 4,096 connections are open at the same time (`--max-connections`), and at most a quarter of them from one address, so that one computer cannot use them all up. Each carries at most 50 requests at once, and an answer that nobody reads is dropped after a minute. Raise the number for a large audience behind one address. Lower it on a small computer: a connection that someone uses to do harm can take about 0.7 MB of memory, so 1,024 are enough for a Raspberry Pi with 2 GB.
+**Behind a proxy.** A *proxy* is a web server that takes the visitors' requests and passes them on. It must send two headers with every request: `X-Forwarded-For` with the visitor's address added at the end, and `X-Forwarded-Proto` with `https`. Caddy does so by itself; nginx needs these lines:
+
+```nginx
+proxy_pass http://127.0.0.1:8080;
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+These headers are believed only when they come from the server's own computer. If the proxy runs on another one, name it: `--listen 0.0.0.0:8080 --behind-proxy --proxy-address 192.0.2.7` (or a network, `10.0.0.0/8`; several with commas), and let the firewall admit nobody but the proxy to that port. Every request that does not come from the server's own computer and did not reach the proxy over https is refused with `https_needed`. That includes the proxy's own checks of `/healthz`, unless it sends `X-Forwarded-Proto: https` with them.
+
+At most 4,096 connections are open at the same time (`--max-connections`), and at most a quarter of them from one address (a proxy is not counted), so that one computer cannot use them all up. Each carries at most 50 requests at once, and an answer that nobody reads is dropped after a minute. Raise the number for a large audience behind one address. Lower it on a small computer: a connection that someone uses to do harm can take about 0.7 MB of memory, so 1,024 are enough for a Raspberry Pi with 2 GB.
 
 ## Someone is locked out
 

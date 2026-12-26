@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -133,6 +134,43 @@ func TestNoPasswordsInTheClear(t *testing.T) {
 	}
 }
 
+func TestProxyAddress(t *testing.T) {
+	log := quiet(t)
+	dir := t.TempDir()
+	start := func(args ...string) error {
+		log.Reset()
+		ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+		defer cancel()
+		_, err := command(ctx, dir, "serve", args...)
+		return err
+	}
+	const everyone, here = "0.0.0.0:0", "127.0.0.1:0"
+	for _, x := range []struct {
+		args []string
+		warn bool
+	}{
+		{[]string{"-listen", everyone, "-behind-proxy"}, true},
+		{[]string{"-listen", here, "-behind-proxy"}, false},
+		{[]string{"-listen", everyone, "-behind-proxy", "-proxy-address", "192.0.2.7, 10.0.0.0/8", "-proxy-address", "2001:db8::7"}, false},
+	} {
+		if err := start(x.args...); err != nil {
+			t.Errorf("%v: %v", x.args, err)
+		}
+		if warned := strings.Contains(log.String(), "--proxy-address"); warned != x.warn {
+			t.Errorf("%v: warned: %v", x.args, warned)
+		}
+	}
+	for _, bad := range [][]string{{"-proxy-address", "192.0.2.7"}, {"-behind-proxy", "-proxy-address", "proxy.example.org"}} {
+		if err := start(append([]string{"-listen", here}, bad...)...); err == nil {
+			t.Errorf("%v: started", bad)
+		}
+	}
+	t.Setenv("OBHIJATRA_PROXY_ADDRESS", "192.0.2.7")
+	if err := start("-listen", everyone, "-behind-proxy"); err != nil || strings.Contains(log.String(), "--proxy-address") {
+		t.Errorf("from the environment: %v\n%s", err, log)
+	}
+}
+
 // addressed makes connections look as if they came from somewhere else.
 type addressed struct {
 	net.Listener
@@ -161,7 +199,7 @@ func TestOneComputerCannotTakeAllConnections(t *testing.T) {
 	}
 	next := make(chan string, 1)
 	srv := &http.Server{ReadHeaderTimeout: time.Minute, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "hello") })}
-	go func() { _ = srv.Serve(limited(addressed{l, next}, 6, 2)) }()
+	go func() { _ = srv.Serve(limited(addressed{l, next}, 9, 2, netip.MustParsePrefix("10.0.0.7/32"))) }()
 	defer srv.Close()
 
 	// dial opens a connection and reports whether the server answers on it.
@@ -185,6 +223,7 @@ func TestOneComputerCannotTakeAllConnections(t *testing.T) {
 	}{
 		{"203.0.113.9", true}, {"203.0.113.9", true}, {"203.0.113.9", false},
 		{"2001:db8::1", true}, {"2001:db8::2", true}, {"2001:db8::3", false}, // one network
+		{"10.0.0.7", true}, {"10.0.0.7", true}, {"10.0.0.7", true}, // a proxy, which brings many people
 		{"198.51.100.1", true}, {"198.51.100.2", true}, {"198.51.100.3", false}, // full
 	} {
 		c, ok := dial(x.ip)

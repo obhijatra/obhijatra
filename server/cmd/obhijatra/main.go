@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -159,7 +160,9 @@ func serve(ctx context.Context, args []string) error {
 	domain := f.String("domain", os.Getenv("OBHIJATRA_DOMAIN"), "domain name; gets a free certificate and serves https on port 443 (OBHIJATRA_DOMAIN)")
 	cert := f.String("tls-cert", os.Getenv("OBHIJATRA_TLS_CERT"), "certificate file, if you have your own (OBHIJATRA_TLS_CERT)")
 	key := f.String("tls-key", os.Getenv("OBHIJATRA_TLS_KEY"), "key file of that certificate (OBHIJATRA_TLS_KEY)")
-	proxy := f.Bool("behind-proxy", os.Getenv("OBHIJATRA_BEHIND_PROXY") == "1", "trust X-Forwarded-For and X-Forwarded-Proto from a proxy in front (OBHIJATRA_BEHIND_PROXY=1)")
+	proxy := f.Bool("behind-proxy", os.Getenv("OBHIJATRA_BEHIND_PROXY") == "1", "a proxy in front encrypts, and sends X-Forwarded-For and X-Forwarded-Proto (OBHIJATRA_BEHIND_PROXY=1)")
+	proxies := addresses{}
+	f.Var(&proxies, "proxy-address", "address or network of that proxy, if it is on another computer; several with commas or by repeating the option (OBHIJATRA_PROXY_ADDRESS)")
 	insecure := f.Bool("insecure-http", os.Getenv("OBHIJATRA_INSECURE_HTTP") == "1", "let other computers connect without encryption; anyone on the network can then read passwords and answers (OBHIJATRA_INSECURE_HTTP=1)")
 	most := f.Int("max-connections", 4096, "connections open at the same time; one address gets at most a quarter of them")
 	if err := f.Parse(args); err != nil {
@@ -167,6 +170,14 @@ func serve(ctx context.Context, args []string) error {
 	}
 	if *most < 16 {
 		return errors.New("-max-connections must be at least 16")
+	}
+	if e := os.Getenv("OBHIJATRA_PROXY_ADDRESS"); len(proxies) == 0 && e != "" {
+		if err := proxies.Set(e); err != nil {
+			return fmt.Errorf("OBHIJATRA_PROXY_ADDRESS: %w", err)
+		}
+	}
+	if len(proxies) > 0 && !*proxy {
+		return errors.New("--proxy-address only means something together with --behind-proxy")
 	}
 	address := *listen
 	if *domain != "" {
@@ -182,10 +193,11 @@ func serve(ctx context.Context, args []string) error {
 	defer l.Close()
 	// Ask the listener, not the option: names and ":8080" show only here whom they let in.
 	at, _ := l.Addr().(*net.TCPAddr)
-	open := *domain == "" && *cert == "" && !*proxy && (at == nil || !at.IP.IsLoopback())
+	reachable := at == nil || !at.IP.IsLoopback()
+	open := *domain == "" && *cert == "" && !*proxy && reachable
 	if open && !*insecure {
 		return fmt.Errorf("other computers can reach %s, and without encryption anyone on the network can read passwords and answers. "+
-			"Use --domain, --tls-cert or --behind-proxy (server/README.md says how), or accept the risk with --insecure-http", *listen)
+			"Use --domain or --tls-cert, or --behind-proxy if a web server in front encrypts (server/README.md says how), or accept the risk with --insecure-http", *listen)
 	}
 	s, err := site.Open(ctx, *c)
 	if err != nil {
@@ -195,17 +207,21 @@ func serve(ctx context.Context, args []string) error {
 	if open {
 		s.Log.Warn("connections are not encrypted: anyone on the network can read passwords and answers", "option", "--insecure-http")
 	}
-	h := buildHandler(s, *proxy)
+	if *proxy && len(proxies) == 0 {
+		proxies = httpapi.Loopback
+		if reachable {
+			s.Log.Warn("other computers can reach this port, but only a proxy on this computer is believed; everyone else must come over https. "+
+				"If the proxy is on another computer, name it, and let nobody but the proxy reach the port", "option", "--proxy-address")
+		}
+	}
+	h := buildHandler(s, *proxy, proxies)
 	if err := announceSetup(ctx, s); err != nil {
 		return err
 	}
 
 	srv := webServer(h, s.Log)
 	each := *most / 4
-	if *proxy {
-		each = 0
-	}
-	l = limited(l, *most, each)
+	l = limited(l, *most, each, proxies...)
 	errs := make(chan error, 2)
 	var extra *http.Server
 	switch {
@@ -244,9 +260,9 @@ func serve(ctx context.Context, args []string) error {
 }
 
 // buildHandler joins the parts of the server.
-func buildHandler(s *site.Site, behindProxy bool) http.Handler {
+func buildHandler(s *site.Site, behindProxy bool, proxies []netip.Prefix) http.Handler {
 	api := httpapi.New(s)
-	api.TrustProxy = behindProxy
+	api.TrustProxy, api.Proxies = behindProxy, proxies
 	return api.Handler(map[string]http.Handler{})
 }
 

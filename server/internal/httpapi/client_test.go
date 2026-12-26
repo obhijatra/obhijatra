@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/obhijatra/obhijatra/server/internal/site"
@@ -22,8 +23,6 @@ type browser struct {
 	t    *testing.T
 	base string
 	c    *http.Client
-	// ip is the address a proxy in front reports. It counts only when the API trusts its proxy.
-	ip string
 }
 
 type world struct {
@@ -48,12 +47,23 @@ func (w *world) browser() *browser {
 	return &browser{t: w.t, base: w.srv.URL, c: &http.Client{Jar: jar}}
 }
 
-// from is browser at another address.
+// from is browser at another address. It speaks https with a proxy in front of the server.
 func (w *world) from(ip string) *browser {
 	w.api.TrustProxy = true
 	b := w.browser()
-	b.ip = ip
+	b.base = "https" + strings.TrimPrefix(b.base, "http")
+	b.c.Transport = proxy(ip)
 	return b
+}
+
+type proxy string
+
+func (ip proxy) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.URL.Scheme = "http"
+	r.Header.Add("X-Forwarded-For", string(ip))
+	r.Header.Add("X-Forwarded-Proto", "https")
+	return http.DefaultTransport.RoundTrip(r)
 }
 
 // as signs a new browser in as a person with one role.
@@ -80,9 +90,6 @@ func (b *browser) do(method, path string, in any) (int, []byte) {
 		b.t.Fatal(err)
 	}
 	r.Header.Set("X-Obhijatra", "1")
-	if b.ip != "" {
-		r.Header.Set("X-Forwarded-For", b.ip)
-	}
 	if in != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
