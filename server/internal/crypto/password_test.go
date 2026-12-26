@@ -70,10 +70,12 @@ func TestTheLineForPasswordsIsShort(t *testing.T) {
 	for waiting.Load() < maxWaiting {
 		time.Sleep(time.Millisecond)
 	}
-	if _, err := CheckPassword(t.Context(), "", "x"); !errors.Is(err, ErrBusy) {
+	soon, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	if _, err := CheckPassword(soon, "", "x"); !errors.Is(err, ErrBusy) {
 		t.Errorf("one more: %v", err)
 	}
-	if _, err := HashPassword(t.Context(), "x"); !errors.Is(err, ErrBusy) {
+	if _, err := HashPassword(soon, "x"); !errors.Is(err, ErrBusy) {
 		t.Errorf("a new hash: %v", err)
 	}
 	// Whoever leaves gives up their place.
