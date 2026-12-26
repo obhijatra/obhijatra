@@ -17,12 +17,15 @@ because nothing of them is shipped (policy, scope.build_only).
   package with compiled code (WebAssembly, which nobody can read) fail until licensing/reviewed-libraries.yaml
   describes them. What this cannot see: a library packed into scripts without a source map and without such paths,
   when the package does not say that it depends on it.
+- A part of Pyodide under a licence that the policy does not allow by itself waits for the owner's answer
+  (waiting_for_owner). It passes only while no file of Pyodide is in the built website.
 - Google and Firebase libraries are refused by name, in tools and tests too.
 
 With --notices, all licence texts of shipped libraries are written to one file.
 """
 
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -108,6 +111,23 @@ def accepted(policy, licence):
     """
     return all(part == PUBLIC_DOMAIN or policy.classify(part.partition(" WITH ")[0]) in PASSING
                for part in licence.split(" AND "))
+
+
+def judge_waiting(policy, entry, in_site):
+    """Judges a part whose licence needs the owner's answer: (passed, licence and why).
+
+    A licence on the list "deny" of policy.yaml never passes, whatever is written in the entry.
+    """
+    licence, answer = entry["licence"], entry.get("owner_answer") or {}
+    if any(policy.classify(part) == "DENY" for part in licence.split(" AND ")):
+        return False, f"{licence} is not allowed"
+    if answer.get("status") == "approved" and isinstance(answer.get("date"), datetime.date) and answer.get("record"):
+        if "text" in entry:
+            return True, f"{licence}, approved by the owner on {answer['date']}"
+        missing = "its text is not in THIRD-PARTY-NOTICES.txt"
+    else:
+        missing = "the owner has not approved it"
+    return not in_site, f"{licence}, but {missing}"
 
 
 def files_in(folder):
@@ -218,6 +238,15 @@ def has_compiled_code(folder):
     return any(f.suffix == ".wasm" or f.suffix in SCRIPTS and COMPILED in f.read_bytes() for f in files_in(folder))
 
 
+def in_built_website(name, folder, site):
+    """True if a file of a package is in the built website, under its own name or under another."""
+    if not (site / "index.html").is_file():
+        raise SystemExit(f"{site} holds no website: run npm run build in web/ first")
+    ours = {hashlib.sha256(file.read_bytes()).digest() for file in files_in(folder) if file.stat().st_size}
+    return any(name in file.relative_to(site).as_posix().lower() or hashlib.sha256(file.read_bytes()).digest() in ours
+               for file in files_in(site))
+
+
 def approved_to_ship(policy_data, name, licence):
     """True for a package that the owner approved to ship unmodified, as separate files."""
     rulings = (policy_data.get("owner_rulings") or {}).get("review_b_shipped") or []
@@ -225,8 +254,11 @@ def approved_to_ship(policy_data, name, licence):
                and re.match(rf"{re.escape(name)}\b", str(r.get("component", "")), re.IGNORECASE) for r in rulings)
 
 
-def judge_contents(policy, reviewed, label, folder, dependencies, locked):
-    """Judges what is packed inside a shipped package: (results, names of packages that are in the lock file)."""
+def judge_contents(policy, reviewed, label, folder, dependencies, locked, in_site):
+    """Judges what is packed inside a shipped package: (results, names of packages that are in the lock file).
+
+    in_site is False only for a package that will be copied next to the website, but is not there yet.
+    """
     results, entries = [], reviewed.inside(label)
     own = reviewed.own(label) or {}
     known = {name for e in entries for name in [e["name"], *e.get("seen_as", [])]} | set(own.get("seen_as", []))
@@ -238,6 +270,8 @@ def judge_contents(policy, reviewed, label, folder, dependencies, locked):
     for e in entries:
         passed = accepted(policy, e["licence"])
         why = e["licence"] if passed else f"{e['licence']} is not allowed"
+        if e.get("waiting_for_owner"):
+            passed, why = judge_waiting(policy, e, in_site)
         if GOOGLE_NPM.search(e["name"].lower()):
             passed, why = False, GOOGLE
         name = f"{e['name']} {e['version']}, inside {label}"
@@ -268,7 +302,7 @@ def judge_declared(policy, policy_data, name, entry, folder, use):
     return licence, None if passed else why
 
 
-def judge_npm(policy, policy_data, reviewed, web):
+def judge_npm(policy, policy_data, reviewed, web, site):
     packages = json.loads((web / "package-lock.json").read_text(encoding="utf-8"))["packages"]
     places = {}
     for path, entry in packages.items():
@@ -277,7 +311,8 @@ def judge_npm(policy, policy_data, reviewed, web):
     results = []
 
     # A shipped package can carry others, which then are shipped too, and so on.
-    shipped, waiting = set(), shipped_packages(web) | SHIPPED_APART & set(places)
+    bundled = shipped_packages(web)
+    shipped, waiting = set(), bundled | SHIPPED_APART & set(places)
     while waiting:
         name = min(waiting)
         waiting.remove(name)
@@ -286,8 +321,9 @@ def judge_npm(policy, policy_data, reviewed, web):
             results.append((name, "website", False, "shipped, but not in the lock file", []))
         for path in places.get(name, []):
             entry = packages[path]
+            in_site = name not in SHIPPED_APART - bundled or in_built_website(name, web / path, site)
             more, names = judge_contents(policy, reviewed, f"{name}@{entry.get('version', '?')}", web / path,
-                                         entry.get("dependencies") or {}, set(places))
+                                         entry.get("dependencies") or {}, set(places), in_site)
             results += more
             waiting |= names - shipped
 
@@ -333,7 +369,7 @@ def main(argv=None):
     if args.server:
         results += judge_go(policy, reviewed, go_modules(ROOT / "server"))
     if args.web:
-        results += judge_npm(policy, policy_data, reviewed, ROOT / "web")
+        results += judge_npm(policy, policy_data, reviewed, ROOT / "web", ROOT / "server/internal/webui/dist")
     failed = [r for r in results if not r[2]]
     lines = ["## Licences of the server and the website", "", "| Used in | Libraries | Fail |", "|---|---|---|"]
     for use in sorted({r[1] for r in results}):

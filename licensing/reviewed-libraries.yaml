@@ -5,7 +5,8 @@
 #
 # tools/licencegate/server_and_web.py passes a library by itself only when it brings a licence file that is word for
 # word a known text. It fails for everything else until the library is described here. Nothing here can allow a
-# licence that licensing/policy.yaml refuses: each licence below is judged by that file too.
+# licence that licensing/policy.yaml refuses: each licence below is judged by that file too. The one way past it is
+# the owner's own answer, and never for a licence on its list "deny" (see "waiting_for_owner").
 #
 # HOW TO ADD AN ENTRY (changing this file needs a separate review: .github/CODEOWNERS)
 #
@@ -20,6 +21,10 @@
 #      Without a text, "no_text" says why none is needed.
 #   3. "inside" lists the packages (name@version) that carry it; leave it out for a package of its own.
 #      "seen_as" gives the name that the source map uses when it is not the package name.
+#   4. "waiting_for_owner: true" marks a part of Pyodide whose licence the policy does not allow by itself. The gate
+#      passes it only while no file of Pyodide is in the built website. After that it needs "text" and the answer:
+#      owner_answer: {date: 2027-01-31, status: approved, record: "where the owner's words are kept"}
+#      Only the owner gives this answer. With any other status, or without a date or a record, the gate fails.
 #   A new version of the carrying package needs a fresh look, so the version is part of the entry.
 #
 # "questions_for_the_owner" are printed by the gate on every run until they are answered and removed.
@@ -44,7 +49,7 @@ libraries:
     licence: "Apache-2.0"
     text: "ODK Web Forms (getodk/central-frontend 2026.4.1)"
     sha256: 283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b
-    evidence: "https://github.com/getodk/central-frontend/blob/2026.4.1/LICENSE"
+    evidence: "https://github.com/getodk/central-frontend/blob/v2026.4.1/LICENSE"
     checked: 2026-12-26
   - name: "@getodk/xpath"
     version: "1.1.0"
@@ -53,7 +58,7 @@ libraries:
     seen_as: ["../xpath"]
     text: "ODK Web Forms (getodk/central-frontend 2026.4.1)"
     sha256: 283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b
-    evidence: "https://github.com/getodk/central-frontend/blob/2026.4.1/packages/xpath/package.json"
+    evidence: "https://github.com/getodk/central-frontend/blob/v2026.4.1/packages/xpath/package.json"
     checked: 2026-12-26
   - name: "@getodk/common"
     version: "1.1.1"
@@ -62,7 +67,7 @@ libraries:
     seen_as: ["../common"]
     text: "ODK Web Forms (getodk/central-frontend 2026.4.1)"
     sha256: 283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b
-    evidence: "https://github.com/getodk/central-frontend/blob/2026.4.1/packages/common/package.json"
+    evidence: "https://github.com/getodk/central-frontend/blob/v2026.4.1/LICENSE"
     checked: 2026-12-26
   - name: "@getodk/tree-sitter-xpath"
     version: "0.2.2"
@@ -147,8 +152,35 @@ libraries:
     inside: ["pyodide@314.0.8"]
     text: "Software inside Python 3.14.2"
     sha256: 556e206140c2ee6825a799b3d4ca49ede74e3ae4b2f95e0b381056d361e9e8e8
-    note: "Python's own list. It also names parts left out here (OpenSSL) and a few old Python files with HPND-style notices"
+    note: "Python's own list. It also names parts left out here (OpenSSL) and the old Python files of the next entry"
     evidence: "https://github.com/python/cpython/blob/v3.14.2/Doc/license.rst"
+    checked: 2026-12-26
+  - name: "Old Python files (http/cookies.py, trace.py, xmlrpc/client.py, encodings/uu_codec.py)"
+    version: "3.14.2"
+    licence: "HPND"
+    inside: ["pyodide@314.0.8"]
+    waiting_for_owner: true
+    text: "Software inside Python 3.14.2"
+    sha256: 556e206140c2ee6825a799b3d4ca49ede74e3ae4b2f95e0b381056d361e9e8e8
+    note: "Permissive notices in the style of HPND, each with other names; they are in Python's own list"
+    evidence: "https://github.com/python/cpython/blob/v3.14.2/Doc/license.rst"
+    checked: 2026-12-26
+  - name: "hiwire"
+    version: "6a1e672"
+    licence: "MPL-2.0"
+    inside: ["pyodide@314.0.8"]
+    waiting_for_owner: true
+    no_text: "Its licence and the address of its source go into THIRD-PARTY-NOTICES.txt before Pyodide ships"
+    note: "By the makers of Pyodide; the version is the one in cpython/Makefile"
+    evidence: "https://github.com/pyodide/hiwire/blob/6a1e67280a15d929ebeceee54a6358c9c8d5f697/LICENSE"
+    checked: 2026-12-26
+  - name: "bzip2"
+    version: "1.0.6"
+    licence: "bzip2-1.0.6"
+    inside: ["pyodide@314.0.8"]
+    waiting_for_owner: true
+    no_text: "Its licence goes into THIRD-PARTY-NOTICES.txt before Pyodide ships"
+    evidence: "https://github.com/emscripten-ports/bzip2/blob/1.0.6/LICENSE"
     checked: 2026-12-26
   - name: "HACL*"
     version: "in Python 3.14.2"
@@ -248,4 +280,5 @@ questions_for_the_owner:
   - >-
     Pyodide 314.0.8 was approved as a whole. It has parts inside whose licences the policy does not allow by
     themselves: hiwire (MPL-2.0, by the makers of Pyodide), bzip2 1.0.6 (its own short, permissive licence) and a few
-    old Python files (HPND, permissive). Does the approval cover them? Pyodide is not in the website yet.
+    old Python files (HPND, permissive). Does the approval cover them? Pyodide is not in the website yet. As soon as it
+    is, this check fails until the answer is written down.

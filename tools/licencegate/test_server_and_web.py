@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 """Tests of the licence gate for the server and the website, with invented packages."""
 
+import datetime
 import hashlib
 import json
 import pathlib
@@ -174,7 +175,8 @@ class NpmPackages(Folder):
     def judge(self, shipped, reviewed=NOTHING):
         """What fails, and what counts as part of the website."""
         self.put("shipped.json", {"assets/a.js": {"packages": shipped, "imports": []}})
-        results = gate.judge_npm(POLICY, DATA, reviewed, self.root)
+        self.put("site/index.html", "<!doctype html>")
+        results = gate.judge_npm(POLICY, DATA, reviewed, self.root, self.root / "site")
         return {r[0]: r[3] for r in results if not r[2]}, {r[0] for r in results if r[1] == "website"}
 
     def passes(self, name, licence, shipped):
@@ -257,6 +259,31 @@ class NpmPackages(Folder):
             self.assertEqual(self.judge(["a"], gate.Reviewed({"libraries": [entry]}, ""))[0], {})
             (self.root / "node_modules/a/dist" / file.replace("__", ".")).unlink()
 
+    def test_a_part_that_waits_for_the_owner(self):
+        self.package("pyodide", licence="MPL-2.0", core__wasm="compiled")
+        part = {"name": "p", "version": "1", "licence": "MPL-2.0", "inside": ["pyodide@1.0.0"], "waiting_for_owner": True,
+                "text": "P", "sha256": sha256("Terms of P.")}
+        answer = {"date": datetime.date(2027, 1, 3), "status": "approved", "record": "Decision 1"}
+        no_text = {key: part[key] for key in part.keys() - {"text", "sha256"}} | {"no_text": "later"}
+
+        def refused(entry, shipped="other"):
+            reviewed = gate.Reviewed({"libraries": [entry]}, "=" * 80 + "\nP\n" + "=" * 80 + "\nTerms of P.\n")
+            return self.judge([shipped, "a"], reviewed)[0].get("p 1, inside pyodide@1.0.0")
+
+        self.package("a")
+        self.package("other")
+        for licence in ("MPL-2.0", "bzip2-1.0.6 AND HPND"):
+            self.assertIsNone(refused(part | {"licence": licence}))
+        self.assertTrue(refused(part, shipped="pyodide"), "packed into a script of the website")
+        for file, text in (("assets/x-1234.bin", "compiled"), ("tools/Pyodide/core.js", "changed")):
+            self.put(f"site/{file}", text)
+            self.assertIsNone(refused(part | {"owner_answer": answer}), file)
+            for entry in (part, part | {"owner_answer": answer | {"status": "refused"}}, no_text | {"owner_answer": answer},
+                          *(part | {"owner_answer": answer | {key: None}} for key in answer)):
+                self.assertTrue(refused(entry), (file, entry))
+            (self.root / "site" / file).unlink()
+        self.assertTrue(refused(part | {"licence": "GPL-3.0-only", "owner_answer": answer}))
+
     def test_google_services_are_refused_by_name(self):
         names = ["firebase", "@firebase/app", "firebase-admin", "@react-native-firebase/app", "@google-analytics/data",
                  "googleapis", "@google-cloud/storage", "vue-gtag", "react-ga4", "@types/google.maps"]
@@ -267,12 +294,12 @@ class NpmPackages(Folder):
 
 class Repository(unittest.TestCase):
     def test_reviewed_libraries(self):
-        """The list can be read, every stored text is the reviewed one, and every licence is allowed."""
+        """The list can be read, every stored text is the reviewed one, and every licence is allowed or waits."""
         data = yaml.safe_load((ROOT / gate.REVIEW).read_text(encoding="utf-8"))
         reviewed = gate.Reviewed(data, (ROOT / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8"))
         for entry in reviewed.libraries:
             allowed = gate.accepted(POLICY, entry["licence"]) or gate.approved_to_ship(DATA, entry["name"], entry["licence"])
-            self.assertTrue(allowed, entry["name"])
+            self.assertNotEqual(allowed, bool(entry.get("waiting_for_owner")), entry["name"])
             self.assertTrue(entry["evidence"].startswith("https://"), entry["name"])
 
     def test_no_library_is_from_google_today(self):
