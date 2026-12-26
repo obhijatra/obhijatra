@@ -32,7 +32,7 @@ SECRET = re.compile(r"\bsecrets\.")
 SHELL_TEXT = re.compile(r"""(?:(?:sh|su)\b(?:\\\n|[^|;&\n])*\s-\w*c|\beval)\s+(?:'([^']*)'|"((?:\\.|[^"\\])*)")""", re.DOTALL)
 # What a shell reads as one piece: in a script, in ${ ... }, and between double quotes, where only "$(", "${" and "`"
 # open something. "<<" and a word begin a here-text, a text that a script hands to a command: cat <<END ... END.
-IN_SCRIPT = re.compile(r"""\\.|\$'(?:\\.|[^'\\])*'|'[^']*'|#[^\n]*|[$<>=]?\(|\$\{|;;&?|;&|<<<"""
+IN_SCRIPT = re.compile(r"""\\.|\$'(?:\\.|[^'\\])*'|'[^']*'|#[^\n]*|[$<>=@!?*+]?\(|\$\{|;;&?|;&|<<<"""
                        r"""|<<-?[ \t]*(?:\\.|'[^'\n]*'|"[^"\n]*"|[^\s"'\\|;&<>()])+"""
                        r"""|(?<![^\s;&|()`])(?:case|in|esac|\[\[|\]\])(?![^\s;&|()`])|.""", re.DOTALL)
 IN_BRACES = re.compile(r"\\.|\$?'[^'}\n]*'|\$[({]|.", re.DOTALL)
@@ -41,7 +41,7 @@ IN_QUOTES = re.compile(r"\\.|\$[({]|.", re.DOTALL)
 # something that is part of a word: $(name)#part, <(name)#part, list=(a b)#part.
 PATTERN, OF_A_WORD = "a|b)", "$()"
 OPENS = {"(": [")"], "`": ["`"], '"': ['"'], "${": ["}"], "[[": ["]]"], "case": ["esac", PATTERN, "in"],
-         **dict.fromkeys(("$(", "<(", ">(", "=("), [OF_A_WORD])}
+         **dict.fromkeys(("$(", "<(", ">(", "=(", "@(", "!(", "?(", "*(", "+("), [OF_A_WORD])}
 # In `...` a shell first takes away these "\\", and only then reads the script.
 READ_TWICE = re.compile(r"\\[\\`$\"]|#[^\n`]*\\`")
 # The end of a script after which a command begins; elsewhere "case", "esac" and "[[" are words like any other.
@@ -92,7 +92,9 @@ def as_a_shell_reads_it(script):
         if "`" in ends and READ_TWICE.match(piece) or ends[-1] == "}" and piece == "'":
             return None, []
         if piece[0] == "#" and pieces is IN_SCRIPT:
-            if len(result) != word and result[-1:] in " \t\n;&|()`":
+            # In a pattern a bracket is part of the word, as in [[ $x =~ ^(#|$) ]].
+            before = " \t\n;&|`" if ends[-1] in ("]]", PATTERN) else " \t\n;&|()`"
+            if len(result) != word and result[-1:] in before:
                 place += len(piece.split("`")[0] if "`" in ends else piece)
                 continue
             piece = "#"  # no comment begins in the middle of a word
@@ -107,7 +109,7 @@ def as_a_shell_reads_it(script):
         only_signs = ends[-1] in ('"', "}", "]]", PATTERN)
         if piece == (")" if ends[-1] in (PATTERN, OF_A_WORD) else ends[-1]):
             word = len(result) + 1 if ends.pop() in (OF_A_WORD, "`") else word
-        elif piece in OPENS and not (only_signs and piece in ("(", "<(", ">(", "=(")):
+        elif piece in OPENS and not (only_signs and piece[-1] == "(" and piece != "$("):
             ends += OPENS[piece]
         elif piece == "\n" and pieces is IN_SCRIPT:
             for start in starts:

@@ -105,6 +105,12 @@ class WorkflowRuleTests(unittest.TestCase):
                           ('[[ "$REF" =~ ^(main|cat)$ ]]', False), ("[[ $x =~ ^[[:space:]]+(a|cat)$ || $x > a ]]", False),
                           ("[[ $x =~ (a|b) ]] && check | tee out", True), ('[[ "$(check | tee out)" =~ (a|b) ]]', True),
                           ("echo [[ a | tee out ]]", True),
+                          # A "#" behind a bracket of a pattern begins no comment.
+                          ("[[ $x =~ ^(.*)#(.*)$ ]]\ncheck | tee out\ntrue && [[ $x == a ]]", True),
+                          ("[[ $x =~ ^(#|$) ]]\ncheck | tee out\ntrue && [[ $x == a ]]", True),
+                          ("set -o pipefail\n[[ $x =~ ^(#|$) ]]\ncheck | tee out", False),
+                          ("[[ $x =~ ^(.*)#(.*)$ ]]\ncheck | sort", False),
+                          ("shopt -s extglob\necho @(a|b)#x | tee out", True),
                           # A second shell runs the text, without the pipefail of the first.
                           ("set -o pipefail\nsudo bash <<'END'\ncheck | tee out\nEND", True),
                           ("bash <<'END'\nset -o pipefail\ncheck | tee out\nEND", False),
