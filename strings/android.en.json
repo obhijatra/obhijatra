@@ -107,5 +107,9 @@
   "time_other_minutes": "For other minutes, type the time.",
   "place_go_without": "Go on without the location",
   "place_height": "{n} m",
-  "earlier_locked": "There were too many wrong PINs, so the drafts from before can no longer be opened. Finished records can still be sent."
+  "earlier_locked": "There were too many wrong PINs, so the drafts from before can no longer be opened. Finished records can still be sent.",
+  "form_file_waits": "Not saved yet: {question}",
+  "form_file_waits_text": "Until it is saved, it is lost if the app closes.",
+  "form_file_forget": "Go on without it",
+  "form_not_yet_heading": "Some questions cannot be answered here"
 }

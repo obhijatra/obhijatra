@@ -15,11 +15,6 @@ import io.github.obhijatra.app.engine.api.EntryNode
 import io.github.obhijatra.app.engine.api.Heading
 import io.github.obhijatra.app.engine.api.Page
 import io.github.obhijatra.app.engine.api.SavedRecord
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -27,7 +22,6 @@ import org.robolectric.annotation.Config
 /** Finished records, to read. */
 @Config(sdk = [36])
 internal class RecordViewTest : FormTest() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val form = TestForm("Household survey").named("/data/head")
         .ask("head", "Name of the head of the household", "খানার প্রধানের নাম")
         .ask("visit", "Date of the visit", "পরিদর্শনের তারিখ", "date")
@@ -48,9 +42,6 @@ internal class RecordViewTest : FormTest() {
             "<meta><instanceID>uuid:1</instanceID><instanceName>Rahima Khatun</instanceName></meta></data>",
         emptyList()
     )
-
-    @After
-    fun stop() = scope.cancel()
 
     private fun read(language: String? = null): RecordReader =
         wait { RecordReader.open(form.load(), record, host, scope, language) }

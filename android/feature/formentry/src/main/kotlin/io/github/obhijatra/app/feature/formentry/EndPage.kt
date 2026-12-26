@@ -41,7 +41,6 @@ import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.words
-import io.github.obhijatra.app.engine.api.FinishedRecord
 
 /** The words at the end of the form, which differ when a record is being corrected. */
 internal enum class Endings(
@@ -194,18 +193,17 @@ private fun WhatHappens(state: FillState) = Column(
 
 /** The form is locked and stored. */
 @Composable
-internal fun FinishedPage(state: FillState, view: View, finished: (@Composable (FinishedRecord) -> Unit)?) {
-    val record = state.finished ?: return
+internal fun FinishedPage(state: FillState, view: View, after: AfterFinishing?) {
+    if (state.finished == null) return
     Arriving(state, view) { 0 }
     Lines(view) {
         item {
             EndLine {
-                if (finished != null) return@EndLine finished(record)
                 val endings = Endings.of(state)
                 DsIcon(DsIcons.CheckCircle, size = 48.dp, colour = Ds.colours.success)
-                EndHeading(words(endings.done), view.focuses)
+                EndHeading(after?.heading ?: words(endings.done), view.focuses)
                 state.recordName?.let { Text(it, style = DsType.titleS) }
-                Text(words(endings.after), color = Ds.colours.muted, style = DsType.body)
+                Text(after?.text ?: words(endings.after), color = Ds.colours.muted, style = DsType.body)
             }
         }
     }

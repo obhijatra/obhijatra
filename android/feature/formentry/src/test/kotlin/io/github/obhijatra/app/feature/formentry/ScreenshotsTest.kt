@@ -245,6 +245,13 @@ internal class ScreenshotsTest : FormTest() {
             later(1_000)
             await { state.save.failure != null }
         }
+        scene("photo-waits", phone = TestPhone.with()) {
+            goTo("photo")
+            press(R.string.fill_photo_take)
+            host.failure = HostProblem("storage_full")
+            press("Click")
+            sees(R.string.android_form_file_forget)
+        }
         scene("not-yet", form = TestForm().ask("way", "Walk along the field", "জমির ধার ধরে হাঁটুন", "geoshape")) {}
     }
 

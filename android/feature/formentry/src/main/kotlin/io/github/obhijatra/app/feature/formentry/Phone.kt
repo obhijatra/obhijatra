@@ -45,8 +45,11 @@ import io.github.obhijatra.app.engine.api.CaptureStyle
 import io.github.obhijatra.app.engine.api.QuestionNode
 import kotlinx.coroutines.flow.Flow
 
-/** What the controls use of the phone. Tests put something else in its place, as they have no camera. */
-internal class Phone(
+/**
+ * What the controls use of the phone. Tests, also those of the whole app, put something else in its place, as they
+ * have no camera.
+ */
+class Phone(
     val places: (Context) -> Flow<PlaceState> = { Whereabouts(it).watch() },
     val camera: @Composable (front: Boolean, maxPixels: Int?, onPhoto: (CapturedFile) -> Unit) -> Unit =
         { front, maxPixels, onPhoto -> PhotoCamera(onPhoto, Modifier.fillMaxSize(), maxPixels, front) },
@@ -54,7 +57,7 @@ internal class Phone(
         { front, onCode -> CodeScanner({ onCode(it.text) }, Modifier.fillMaxSize(), front = front) }
 )
 
-internal val LocalPhone = staticCompositionLocalOf { Phone() }
+val LocalPhone = staticCompositionLocalOf { Phone() }
 
 /** The screens of the camera and the questions for a permission, in the parts of the design system. */
 internal val FormCaptureLook = CaptureLook(

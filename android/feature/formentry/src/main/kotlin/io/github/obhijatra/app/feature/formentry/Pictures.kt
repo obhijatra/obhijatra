@@ -34,17 +34,15 @@ internal class Pictures(private val files: RecordFiles) {
 
     fun known(key: String): ImageBitmap? = cache[key]
 
-    /** Null when it is missing or is no picture. */
+    /** Null when it is missing, cannot be read now or is no picture. */
     suspend fun ofForm(name: String, side: Int): ImageBitmap? = load(keyOf(name, side), side) { files.formFile(name) }
 
     suspend fun ofRecord(file: AnswerFile, side: Int): ImageBitmap? {
         if (file.origin == FileOrigin.FORM) return ofForm(file.name, side)
-        cache[keyOf(file, side)]?.let { return it }
-        val stream = files.openFile(file) ?: return null
-        return load(keyOf(file, side), side) { stream }
+        return load(keyOf(file, side), side) { files.openFile(file) }
     }
 
-    private suspend fun load(key: String, side: Int, open: () -> InputStream?): ImageBitmap? {
+    private suspend fun load(key: String, side: Int, open: suspend () -> InputStream?): ImageBitmap? {
         cache[key]?.let { return it }
         val picture = withContext(Dispatchers.IO) {
             try {

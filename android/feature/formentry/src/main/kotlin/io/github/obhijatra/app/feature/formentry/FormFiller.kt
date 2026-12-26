@@ -51,24 +51,27 @@ import io.github.obhijatra.app.core.designsystem.Leave
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
-import io.github.obhijatra.app.engine.api.FinishedRecord
 import kotlinx.coroutines.delay
 
 /**
  * A form that is being filled in, over the whole screen. Put nothing else beside it.
  *
  * @param state made with [FillState.open]; it must outlive the screen, and knows the [FillHost].
- * @param finished what stands on the last page once the form has been finished, instead of our own words.
+ * @param subtitle stands under the name of the form, to tell this record from others.
+ * @param afterFinishing what the last page says once the form has been finished, instead of our own words.
  * @param help whom to call when stuck, above our own advice.
  * @param looks the settings for the size of the text and the colours. Without them the menu does not offer any.
+ * @param swipes a finger that moves across a page leads to the next question or back, besides the buttons.
  */
 @Composable
 fun FormFiller(
     state: FillState,
     modifier: Modifier = Modifier,
-    finished: (@Composable (FinishedRecord) -> Unit)? = null,
+    subtitle: String? = state.recordName,
+    afterFinishing: AfterFinishing? = null,
     help: (@Composable () -> Unit)? = null,
-    looks: (@Composable () -> Unit)? = null
+    looks: (@Composable () -> Unit)? = null,
+    swipes: Boolean = false
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { state.keepSoon() }
     DisposableEffect(state) {
@@ -82,7 +85,7 @@ fun FormFiller(
         Box(modifier) {
             val cover = state.cover
             if (cover == null) {
-                form.SaveableStateProvider("form") { Form(state, finished, help, looks) }
+                form.SaveableStateProvider("form") { Form(state, subtitle, afterFinishing, help, looks, swipes) }
             } else {
                 CoverOver(state, cover)
             }
@@ -90,12 +93,23 @@ fun FormFiller(
     }
 }
 
+/** The last page, when the app around the form knows more about what comes now. */
+class AfterFinishing(
+    val heading: String,
+    /** What happens to the record from here on. */
+    val text: String,
+    /** One or two buttons, each with a way on or out. */
+    val actions: @Composable () -> Unit
+)
+
 @Composable
 private fun Form(
     state: FillState,
-    finished: (@Composable (FinishedRecord) -> Unit)?,
+    subtitle: String?,
+    afterFinishing: AfterFinishing?,
     help: (@Composable () -> Unit)?,
-    looks: (@Composable () -> Unit)?
+    looks: (@Composable () -> Unit)?,
+    swipes: Boolean
 ) {
     val view = state.view
     var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
@@ -115,7 +129,7 @@ private fun Form(
             val isOver = view.stand == Stand.FINISHED
             DsTopBar(
                 state.definition.title,
-                subtitle = state.recordName,
+                subtitle = subtitle,
                 leave = if (isOver) null else Leave.CLOSE,
                 leaveLabel = words(if (state.hasAnswers) R.string.fill_save_and_close else R.string.fill_close_form),
                 onLeave = state::leave,
@@ -127,7 +141,7 @@ private fun Form(
             )
         },
         scroll = view.list,
-        actions = { FormActions(state) },
+        actions = { FormActions(state, afterFinishing) },
         snackbars = snackbars
     ) {
         Column {
@@ -135,7 +149,7 @@ private fun Form(
                 val far = words(R.string.fill_progress)
                 DsProgressLine(view.screen.progress, Modifier.fillMaxWidth().semantics { contentDescription = far })
             }
-            Stands(state, finished)
+            Box(if (swipes) Modifier.swiped(state) else Modifier) { Stands(state, afterFinishing) }
         }
     }
     Panels(state, panel, help, looks) { panel = it }
@@ -147,7 +161,7 @@ private fun Form(
 
 /** The page slides a little in the direction in which the person goes. */
 @Composable
-private fun Stands(state: FillState, finished: (@Composable (FinishedRecord) -> Unit)?) {
+private fun Stands(state: FillState, afterFinishing: AfterFinishing?) {
     val shift = if (Ds.still) 0 else with(LocalDensity.current) { DsTokens.motionQuestionShift.roundToPx() }
     val fade = Ds.fade<Float>()
     val movement = Ds.movement<IntOffset>(DsTokens.motionEffectsDefault)
@@ -166,19 +180,20 @@ private fun Stands(state: FillState, finished: (@Composable (FinishedRecord) -> 
             Stand.PAGE -> PageView(state, view)
             Stand.END -> EndPage(state, view)
             Stand.REQUEST -> RequestPage(state, view)
-            Stand.FINISHED -> FinishedPage(state, view, finished)
+            Stand.FINISHED -> FinishedPage(state, view, afterFinishing)
         }
     }
 }
 
 /** Where a thumb reaches: back and on, and at the end what can be done with the form. */
 @Composable
-private fun FormActions(state: FillState) = DsActionArea {
+private fun FormActions(state: FillState, afterFinishing: AfterFinishing?) = DsActionArea {
     val view = state.view
     val endings = Endings.of(state)
     when {
         view.stand == Stand.FINISHED ->
-            DsButton(words(R.string.common_close), state::leave, kind = ButtonKind.FILLED)
+            afterFinishing?.actions?.invoke()
+                ?: DsButton(words(R.string.common_close), state::leave, kind = ButtonKind.FILLED)
 
         state.isAnswering -> {
             if (view.stand != Stand.REQUEST) {

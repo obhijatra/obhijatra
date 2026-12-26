@@ -76,4 +76,8 @@
     <string name="android_place_go_without" formatted="false">Go on without the location</string>
     <string name="android_place_height" formatted="false">{n} m</string>
     <string name="android_earlier_locked" formatted="false">There were too many wrong PINs, so the drafts from before can no longer be opened. Finished records can still be sent.</string>
+    <string name="android_form_file_waits" formatted="false">Not saved yet: {question}</string>
+    <string name="android_form_file_waits_text" formatted="false">Until it is saved, it is lost if the app closes.</string>
+    <string name="android_form_file_forget" formatted="false">Go on without it</string>
+    <string name="android_form_not_yet_heading" formatted="false">Some questions cannot be answered here</string>
 </resources>
