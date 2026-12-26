@@ -9,8 +9,13 @@ import io.github.obhijatra.app.sync.device.phone.Database
 import io.github.obhijatra.app.sync.device.phone.Databases
 import io.github.obhijatra.app.sync.device.phone.Reader
 import io.github.obhijatra.app.sync.device.phone.Writer
+import java.util.concurrent.CopyOnWriteArraySet
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * One change of layout. Migrations are numbered by their place in the list and never edited once released; a
@@ -26,6 +31,10 @@ internal typealias Migration = (Writer) -> Unit
 internal class Store(private val databases: Databases, val name: String, private val migrations: List<Migration>) {
     private val opening = Mutex()
 
+    /** Held by one writer at a time, until everyone in [copies] has heard what is stored. */
+    private val turn = Mutex()
+    private val copies = CopyOnWriteArraySet<LiveCopy<*, *>>()
+
     @Volatile
     private var database: Database? = null
 
@@ -34,12 +43,44 @@ internal class Store(private val databases: Databases, val name: String, private
 
     suspend fun <T> read(work: (Reader) -> T): T = ready().read(work)
 
-    /** Returns when the data has reached the disk. */
-    suspend fun <T> write(work: (Writer) -> T): T = ready().write(work)
+    /**
+     * Returns when the data has reached the disk. What has begun goes on to its end even if the caller is cancelled:
+     * otherwise nobody here would know whether it was stored.
+     */
+    suspend fun <T> write(work: (Writer) -> T): T = turn.withLock {
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) {
+            val edits = Edits()
+            val result = try {
+                ready().write { work(NotedWriter(it, edits)) }
+            } catch (e: Throwable) {
+                if (!edits.isEmpty) copies.forEach { it.forget() }
+                throw e
+            }
+            if (!edits.isEmpty) copies.forEach { it.hear(edits) }
+            result
+        }
+    }
+
+    /** Reads at a moment when nobody writes, and calls [then] in the same moment. */
+    suspend fun <T> still(work: (Reader) -> T, then: () -> Unit): T = turn.withLock {
+        ready().read(work).also { then() }
+    }
+
+    /** From now on this [copy] hears of every change, until [forget] is called. */
+    fun follow(copy: LiveCopy<*, *>) {
+        copies += copy
+    }
+
+    fun forget(copy: LiveCopy<*, *>) {
+        copies -= copy
+        copy.forget()
+    }
 
     suspend fun close() = opening.withLock {
         database?.close()
         database = null
+        copies.forEach { it.forget() }
     }
 
     /** Deletes the database for good. Blocks for a moment, so never call it on the main thread. */

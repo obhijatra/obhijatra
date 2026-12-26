@@ -198,7 +198,7 @@ private fun store(tx: Writer, vault: Vault, ready: Prepared, gone: List<PageItem
 
 /** Removes what a complete state did not mention. */
 private fun dropOlder(tx: Writer, vault: Vault, generation: Long) {
-    tx.execute("DELETE FROM objects WHERE generation < ?", generation)
+    Tables.objects.deleteBelow(tx, "generation", generation)
     vault.rows.dropOlder(tx, generation)
 }
 

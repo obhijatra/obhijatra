@@ -34,7 +34,8 @@ internal object Tables {
         ObjectRow.serializer(),
         listOf(Column("kind"), Column("id")),
         listOf(Column("generation", whole = true)),
-        box({ it.box }) { row, box -> row.copy(box = box) }
+        box({ it.box }) { row, box -> row.copy(box = box) },
+        copied = true
     )
     val versions = Table(
         "versions",
@@ -47,7 +48,8 @@ internal object Tables {
         "changes",
         ChangeRow.serializer(),
         listOf(Column("record"), Column("n", whole = true)),
-        boxes = box({ it.box }) { row, box -> row.copy(box = box) }
+        boxes = box({ it.box }) { row, box -> row.copy(box = box) },
+        copied = true
     )
 
     /** What is in them is in [blockIndexes] and [blockBodies]: too much of a long list to be read at once. */
@@ -72,7 +74,8 @@ internal object Tables {
         RecordRow.serializer(),
         listOf(Column("id")),
         listOf(Column("state"), Column("version")),
-        box({ it.box }) { row, box -> row.copy(box = box) }
+        box({ it.box }) { row, box -> row.copy(box = box) },
+        copied = true
     )
     val bodies = Table(
         "bodies",
@@ -80,7 +83,7 @@ internal object Tables {
         listOf(Column("id")),
         boxes = box({ it.box }) { row, box -> row.copy(box = box) }
     )
-    val outbox = packages("outbox")
+    val outbox = packages("outbox", copied = true)
 
     /**
      * Packages of end-to-end encrypted records that the server has. Sealed again they would be other records,
@@ -91,12 +94,13 @@ internal object Tables {
     /** Sealed bytes: their name, number of the part, number of the piece. */
     val sealed = Pieces("sealed", "name", "part", "piece")
 
-    private fun packages(name: String) = Table(
+    private fun packages(name: String, copied: Boolean = false) = Table(
         name,
         PackageRow.serializer(),
         listOf(Column("id")),
         listOf(Column("record")),
-        Boxes(listOf("about"), { listOf(it.about) }) { row, (about) -> row.copy(about = checkNotNull(about)) }
+        Boxes(listOf("about"), { listOf(it.about) }) { row, (about) -> row.copy(about = checkNotNull(about)) },
+        copied
     )
 
     private fun <T> box(of: (T) -> ByteArray, put: (T, ByteArray) -> T) =
