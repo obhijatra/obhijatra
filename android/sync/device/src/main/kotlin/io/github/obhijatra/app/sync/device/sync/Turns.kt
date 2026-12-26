@@ -73,6 +73,9 @@ internal class Turns(
     private var failures = 0
     private var resumeAt = 0L
 
+    /** The network on which we were when we last heard of one. */
+    private var network = phone.network.facts.value.id
+
     /** The last of them was the fault of the connection. */
     private var lineBroke = false
 
@@ -89,6 +92,9 @@ internal class Turns(
     fun moved() {
         monitor.refresh()
         checkAt = 0
+        val here = phone.network.facts.value.id
+        if (here != network) pace.startAgain()
+        network = here
         if (!lineBroke) return
         failures = 0
         resumeAt = askedToWait

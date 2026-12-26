@@ -109,8 +109,8 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
         var next = nextOf(queue)
         while (next != null && allowed(Cargo.DATA, x.conditions()) != Leave.NO) {
             val batch = mutableListOf<Entry>()
-            // One request should not take longer than one chunk.
-            val most = minOf(LARGEST_REQUEST, maxOf(FIRST_CHUNK, x.pace.chunk))
+            // A line that breaks early would never carry more than one chunk at a time.
+            val most = mostAtOnce()
             while (next != null && batch.size < MOST_PACKAGES) {
                 val alone = next.row.attempts > 0 || batch.any { it.row.attempts > 0 }
                 if (batch.isNotEmpty() && (alone || batch.sumOf { it.size } + next.size > most)) break
@@ -123,6 +123,8 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
         }
     }
 
+    private fun mostAtOnce() = minOf(LARGEST_REQUEST, x.pace.chunk)
+
     /** The next one that still waits. Only what goes with the next request is in memory. */
     private suspend fun nextOf(queue: ArrayDeque<PackageBrief>): Entry? {
         while (true) {
@@ -134,9 +136,10 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
 
     private suspend fun entry(p: PackageRow): Entry {
         val content = p.parts.first()
-        // After a failure the content goes up in pieces that can be resumed.
-        val inline = content.size <= minOf(LARGEST_INLINE, x.pace.chunk) && p.attempts == 0
-        if (!inline || content.have == content.size) return Entry(p, null)
+        // After a failure the content goes up in pieces that can be resumed, and so does what would be too much for
+        // one request.
+        val fits = content.size <= LARGEST_INLINE && p.manifest.length + textSize(content.size) <= mostAtOnce()
+        if (!fits || p.attempts > 0 || content.have == content.size) return Entry(p, null)
         val bytes = try {
             vault.outbox.read(p, 0, 0, content.size.toInt())
         } catch (e: DeviceError) {
@@ -216,7 +219,7 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
                 if (x.pace.trickleWait > 0) return false
                 x.pace.trickle(Way.UP)
             }
-            val chunk = if (leave == Leave.TRICKLE) FIRST_CHUNK else x.pace.chunk
+            val chunk = if (leave == Leave.TRICKLE) x.pace.trickle else x.pace.chunk
             val stored = patch(p, i, minOf(part.size - part.have, chunk)) ?: return false
             if (stored.receipt != null) {
                 settle(p, stored.receipt)
@@ -259,7 +262,7 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
             )
             x.client.send(request) { answer ->
                 val said = answer.json(MOST_ANSWER)
-                x.pace.passed()
+                x.pace.passed(length)
                 val receipt = said["receipt"].asText()
                 if (said["state"].asText() == "complete" && receipt != null) {
                     Stored(part.size, corrected = false, receipt)
@@ -329,6 +332,9 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
         const val WRONG_OFFSET = 409
     }
 }
+
+/** The size of so many bytes when they are written as text. */
+private fun textSize(bytes: Long) = (bytes * 4 + 2) / 3
 
 /** True for refusals that concern this one request, not the device or the connection. */
 private fun concernsRequest(e: DeviceError): Boolean =

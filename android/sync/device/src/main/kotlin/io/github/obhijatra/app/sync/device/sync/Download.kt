@@ -103,7 +103,7 @@ private suspend fun fetchFile(x: Exchange, file: NeededFile): End {
             if (x.pace.trickleWait > 0) return End.TRICKLING
             x.pace.trickle(Way.DOWN)
         }
-        val length = minOf(file.size - have, if (leave == Leave.TRICKLE) FIRST_CHUNK else x.pace.chunk)
+        val length = minOf(file.size - have, if (leave == Leave.TRICKLE) x.pace.trickle else x.pace.chunk)
         have = fetchPart(x, id, file, have, length)
         if (leave == Leave.TRICKLE && have < file.size) return End.TRICKLING
     }
@@ -141,7 +141,7 @@ private suspend fun fetchPart(x: Exchange, id: String, file: NeededFile, from: L
             throw e
         }
         store()
-        x.pace.passed()
+        x.pace.passed(have - from)
         if (have == from) throw DeviceError(REFUSED, ErrorFacts(status = answer.status))
         have
     }
