@@ -94,6 +94,8 @@ def as_a_shell_reads_it(script):
         if piece[0] == "#" and pieces is IN_SCRIPT:
             # In a pattern a bracket is part of the word, as in [[ $x =~ ^(#|$) ]].
             before = " \t\n;&|`" if ends[-1] in ("]]", PATTERN) else " \t\n;&|()`"
+            if ends[-1] == "]]" and result[-1:] == ")" and re.search("[\"'`]", piece):
+                return None, []  # a comment behind "( $x == a )", or part of a pattern: ^(a)#
             if len(result) != word and result[-1:] in before:
                 place += len(piece.split("`")[0] if "`" in ends else piece)
                 continue
@@ -109,6 +111,8 @@ def as_a_shell_reads_it(script):
         only_signs = ends[-1] in ('"', "}", "]]", PATTERN)
         if piece == (")" if ends[-1] in (PATTERN, OF_A_WORD) else ends[-1]):
             word = len(result) + 1 if ends.pop() in (OF_A_WORD, "`") else word
+        elif piece in ("@(", "!(", "?(", "*(", "+(") and ends[-1] == PATTERN:
+            ends.append(PATTERN)  # @(a|b) in a pattern of "case"
         elif piece in OPENS and not (only_signs and piece[-1] == "(" and piece != "$("):
             ends += OPENS[piece]
         elif piece == "\n" and pieces is IN_SCRIPT:

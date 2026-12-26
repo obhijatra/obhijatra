@@ -64,5 +64,5 @@ Obhijatra (অভিযাত্রা) is an offline-first survey and data-coll
 - SQL lives only in `server/internal/store` (and, for the audit log alone, `server/internal/audit`), runs on SQLite and PostgreSQL, and uses `?`. PostgreSQL reads a bare `? = 0` as a 32-bit number, so never compare a millisecond time that way.
 - Every HTTP route says who may use it; `access_test.go` calls each one as a stranger, as someone without roles and as a neighbour. Every change by a person goes into the audit log in the same transaction, without answers in it.
 - The server never evaluates form logic and never converts spreadsheets.
-- Migrations are only added, never edited once merged.
+- Migrations are only added, never edited once a release contains them. Until the first release, `0001_init.sql` may still change.
 - Wording is in `strings/`, never in components; colours and sizes come from `design-tokens/`.

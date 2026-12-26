@@ -50,7 +50,7 @@ Data moves both ways. Down: forms, look-up tables, shared lists (entities), case
 - Answers are saved on every change. A crash or a dead battery loses at most the answer being typed.
 - Finalising a record encrypts and signs it at once and puts it in the outbox.
 - Sending starts only when the connection is judged **stable** (rules in `contracts/stability-v1.md`), or when the person presses "Send now". Uploads resume where they stopped.
-- A record leaves the device only after the server returns a **signed receipt** saying that the record and all its files are safely stored. The one exception is a signed order to wipe a stolen device together with its records.
+- A record leaves the device only after the server returns a **signed receipt** saying that the record and all its files are safely stored. There are two exceptions, both after a signed order to wipe a device: when the order says that a stolen device's records go too, and when the server has refused a record for good.
 
 ## Trust model ("zero trust")
 

@@ -90,7 +90,7 @@ Platform code may differ; the properties may not.
 - Files are encrypted in chunks of 1 MiB. The additional data holds the file ID, the chunk number and whether it is the last.
 - After 10 wrong PINs in a row the store locks and only a new enrolment code opens the account again. Drafts can then no longer be opened; the app says so before the last three tries.
 - The outbox (signed manifests, sealed files, upload progress) is not encrypted a second time with the data key. Sending, check-in and a `wipe` therefore work while the app is locked, and finished records survive a forgotten PIN. A pull waits until the app is unlocked, except to look for commands: it then carries out the commands only, and stores neither items nor cursor.
-- What can be read without the PIN is limited to random IDs, states, counts, sizes and times.
+- What can be read without the PIN is limited to random IDs, states, counts, sizes and times. The app itself can also read, without the PIN, the project, `xml_form_id` and `version` of each record in the outbox, which it needs to find the form again on a restored server (`osp-v1.md`, section 2). They are encrypted with a key that the platform does not export.
 
 ## 5. Server at rest
 
@@ -98,7 +98,7 @@ Platform code may differ; the properties may not.
 - PostgreSQL is not encrypted by Obhijatra. The operator must use an encrypted disk.
 - Stored files: age v1 to the storage key; named by the SHA-256 of their plain content (for sealed end-to-end files, of the sealed content).
 - Secrets inside the database (site keys, TOTP seeds, webhook secrets, mail password): AES-256-GCM, key from HKDF info `obhijatra/secrets/v1`, additional data `table|column|row id`.
-- Codes and session keys are stored only as HMAC-SHA-256, key from HKDF info `obhijatra/mac/v1/<purpose>`.
+- Codes are stored only as HMAC-SHA-256, key from HKDF info `obhijatra/mac/v1/<purpose>`. Session keys are 256 random bits and are stored only as SHA-256.
 - The private keys of the certificate that `--domain` fetches: AES-256-GCM like the secrets, additional data `certificates|<entry>`.
 - Passwords: Argon2id, 19 MiB, 2 passes, 1 lane or stronger; parameters are stored with the hash and raised at the next sign-in.
 

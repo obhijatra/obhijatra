@@ -111,6 +111,9 @@ class WorkflowRuleTests(unittest.TestCase):
                           ("set -o pipefail\n[[ $x =~ ^(#|$) ]]\ncheck | tee out", False),
                           ("[[ $x =~ ^(.*)#(.*)$ ]]\ncheck | sort", False),
                           ("shopt -s extglob\necho @(a|b)#x | tee out", True),
+                          ("shopt -s extglob\ncase $x in\n  @(a|b)#x) check | tee out ;;\nesac", True),
+                          ("case $x in @(a|b)|cat) check ;; esac", False),
+                          ("[[ ( $x == a )# it's\n]]\ncheck | tee out\necho 'x'; true && [[ $x == a ]]", True),
                           # A second shell runs the text, without the pipefail of the first.
                           ("set -o pipefail\nsudo bash <<'END'\ncheck | tee out\nEND", True),
                           ("bash <<'END'\nset -o pipefail\ncheck | tee out\nEND", False),
