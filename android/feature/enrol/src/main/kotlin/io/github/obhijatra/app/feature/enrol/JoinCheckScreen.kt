@@ -98,8 +98,13 @@ fun JoinCheckScreen(state: JoinCheckState, actions: JoinCheckActions) {
             actions::stop,
             {
                 DsActionArea {
-                    DsButton(words(R.string.common_back), actions::stop)
-                    DsButton(words(R.string.common_try_again), actions::askAgain, kind = ButtonKind.FILLED)
+                    if (stage.problem == "wrong_site") {
+                        // The words say not to go on, and the same address would only give the same answer.
+                        DsButton(words(R.string.common_back), actions::stop, kind = ButtonKind.FILLED)
+                    } else {
+                        DsButton(words(R.string.common_back), actions::stop)
+                        DsButton(words(R.string.common_try_again), actions::askAgain, kind = ButtonKind.FILLED)
+                    }
                 }
             }
         ) {

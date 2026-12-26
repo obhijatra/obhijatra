@@ -1,0 +1,148 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package io.github.obhijatra.app.feature.enrol
+
+import androidx.compose.foundation.text.input.clearText
+import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.FoundSite
+import io.github.obhijatra.app.sync.device.Session
+import io.github.obhijatra.app.sync.device.sync.EnrolmentLink
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** After this time a person begins to wonder whether anything happens at all. */
+internal const val SLOW_AFTER_MS = 8_000L
+
+/**
+ * Fills [JoinCheckScreen]: asks the server of the link who it is, and sends it the code once the person has agreed. A
+ * link that is opened meanwhile takes the place of the one before.
+ */
+class JoinCheckHolder(
+    private val session: Session,
+    private val joining: Joining,
+    private val scope: CoroutineScope,
+    private val host: EnrolHost
+) : JoinCheckActions {
+    private val step = stepOf(1, session.now.value)
+    private val stage = MutableStateFlow(known())
+    val state: StateFlow<JoinCheckState> = stage.map { JoinCheckState(step, it) }
+        .stateIn(scope, SharingStarted.Eagerly, JoinCheckState(step, stage.value))
+
+    /** There is one question to a server at a time. */
+    private var asking: Job? = null
+
+    init {
+        scope.launch {
+            joining.follow()
+            // The app was closed meanwhile, or what somebody opened was no link.
+            if (joining.link.value == null) host.go(EnrolDestination.Join)
+            joining.link.collect { if (it != null) look(it) }
+        }
+    }
+
+    /** What is known of the server of this link. */
+    private fun known(): JoinStage = joining.found?.let(::found) ?: JoinStage.Asking(joining.link.value?.url.orEmpty())
+
+    /** A link from a code holds the server's fingerprint, and the app compares it. Otherwise the person has to. */
+    private fun found(site: FoundSite) = JoinStage.Found(
+        name = site.name,
+        address = site.url,
+        fingerprint = site.fingerprint.takeIf { joining.link.value?.fingerprint.isNullOrEmpty() }
+    )
+
+    private fun look(link: EnrolmentLink) {
+        joining.follow()
+        asking?.cancel()
+        stage.value = known()
+        if (joining.found == null) {
+            ask {
+                val problem = problemOf { session.device.findSite(link).let { joining.found = it } }
+                stage.value =
+                    if (problem == null) known() else JoinStage.Unanswered(link.url, problem.code.key)
+            }
+        }
+    }
+
+    /** Waits for an answer, and says so when that takes longer than a person expects. */
+    private fun ask(question: suspend () -> Unit) {
+        asking?.cancel()
+        asking = scope.launch {
+            val patience = launch {
+                delay(SLOW_AFTER_MS)
+                stage.update { it.slowly() }
+            }
+            question()
+            patience.cancel()
+        }
+    }
+
+    private fun JoinStage.slowly(): JoinStage = when (this) {
+        is JoinStage.Asking -> copy(slow = true)
+        is JoinStage.Found -> copy(slow = this.joining)
+        else -> this
+    }
+
+    override fun askAgain() {
+        joining.link.value?.let(::look)
+    }
+
+    override fun join() {
+        val before = stage.value as? JoinStage.Found ?: return
+        val link = joining.found?.link ?: return
+        if (before.joining) return
+        val asked = before.copy(joining = true, problem = null)
+        stage.value = asked
+        ask {
+            val problem = problemOf {
+                joining.enrolment = session.device.enrol(link)
+                session.read()
+            }
+            if (problem == null) {
+                host.go(EnrolDestination.ChoosePin)
+            } else {
+                stage.value = asked.copy(joining = false, problem = problem.code.key)
+            }
+        }
+    }
+
+    /** The store keeps the two keys of this attempt, and with them the same code works again. */
+    override fun stopWaiting() {
+        asking?.cancel()
+        stage.update { if (it is JoinStage.Found) it.copy(joining = false, slow = false) else it }
+    }
+
+    override fun different() {
+        asking?.cancel()
+        stage.value = JoinStage.Different
+    }
+
+    override fun stop() {
+        asking?.cancel()
+        val now = stage.value
+        val codeIsSpent = (now as? JoinStage.Found)?.problem == Code.CODE_INVALID.key
+        when {
+            // Perhaps there is only a slip in what was typed, so it is still there.
+            joining.typed && now is JoinStage.Unanswered -> host.go(EnrolDestination.TypeCode)
+
+            joining.typed && codeIsSpent -> {
+                if (holdsCode(joining.address.text)) joining.address.clearText()
+                joining.code.clearText()
+                host.go(EnrolDestination.TypeCode)
+            }
+
+            else -> {
+                joining.forget()
+                host.go(EnrolDestination.Join)
+            }
+        }
+    }
+}

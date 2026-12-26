@@ -6,7 +6,6 @@ package io.github.obhijatra.app.feature.enrol
 import androidx.compose.foundation.text.input.TextFieldState
 import io.github.obhijatra.app.core.designsystem.RecordState
 import io.github.obhijatra.app.core.designsystem.testing.Look
-import io.github.obhijatra.app.core.strings.Language
 import java.lang.reflect.Proxy
 
 /** Made-up people and places, in the language of the screen. Nobody and nothing has these names. */
@@ -21,14 +20,13 @@ internal class Samples(bangla: Boolean) {
         if (bangla) "শ্রাবণী আকাশলীনা মেঘমালা" else "Srabani Akashlina Meghmala",
         if (bangla) "উত্তর বিলের পানি ও স্বাস্থ্য গবেষণা" else "Northern Lakes Water and Health Research"
     )
-    val language = if (bangla) Language.BANGLA else Language.ENGLISH
     val forms = if (bangla) {
         listOf("কুয়ার যত্ন", "বাজারদর, সাপ্তাহিক", "বিদ্যালয় পরিদর্শন")
     } else {
         listOf("Care of wells", "Market prices, weekly", "School visit")
     }
 
-    val unlock = UnlockState(bela, listOf(bela), language)
+    val unlock = UnlockState(bela, listOf(bela))
     val unsent = Unsent(3, RecordState.WAITING)
     val found = JoinStage.Found(organisation, address)
 

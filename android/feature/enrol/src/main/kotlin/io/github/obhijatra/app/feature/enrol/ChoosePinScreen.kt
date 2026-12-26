@@ -100,7 +100,11 @@ fun ChoosePinScreen(state: ChoosePinState, actions: ChoosePinActions) {
         DsDialog(
             words(R.string.collect_join_stop),
             words(R.string.collect_join_stop_yes),
-            actions::stopJoining,
+            {
+                // Closed first: if it does not work, the page says why.
+                asksToStop = false
+                actions.stopJoining()
+            },
             { asksToStop = false },
             text = words(R.string.collect_join_stop_text),
             dangerous = true
@@ -123,6 +127,7 @@ private fun WhyPin(state: ChoosePinState, onBegin: () -> Unit, onStop: () -> Uni
             }
         }
     ) {
+        if (state.problem != null) DsNotice(errorWords(state.problem, triesAgain = false), tone = Tone.ERROR)
         Text(words(R.string.collect_pin_why))
         Column(verticalArrangement = Arrangement.spacedBy(DsTokens.space12)) {
             Advice(words(R.string.collect_pin_advice_length, "n" to state.least))

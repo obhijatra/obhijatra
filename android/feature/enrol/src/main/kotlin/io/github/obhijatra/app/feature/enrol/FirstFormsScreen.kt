@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.core.designsystem.ButtonKind
 import io.github.obhijatra.app.core.designsystem.Ds
@@ -42,8 +43,16 @@ data class FirstFormsState(
     val problem: String? = null
 )
 
-/** @property missing bytes still to come; 0 when the form is ready to be filled in. */
-data class ComingForm(val name: String, val ready: Boolean, val missing: Long = 0)
+/**
+ * @property missing bytes still to come; 0 when the form is ready to be filled in.
+ * @property titles what the form is called in languages for which it has a name of its own, by their code ("bn").
+ */
+data class ComingForm(
+    val name: String,
+    val ready: Boolean,
+    val missing: Long = 0,
+    val titles: Map<String, String> = emptyMap()
+)
 
 interface FirstFormsActions {
     fun goToForms()
@@ -130,8 +139,9 @@ private fun Fetched(part: Long, whole: Long) {
 @Composable
 private fun FormRow(form: ComingForm, offline: Boolean) {
     val missing = formats().bytes(form.missing)
+    val language = LocalConfiguration.current.locales[0].language
     DsRow(
-        form.name,
+        form.titles[language]?.takeIf { it.isNotEmpty() } ?: form.name,
         supporting = when {
             form.ready -> null
             offline -> words(R.string.collect_state_offline)

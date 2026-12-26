@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -35,6 +36,7 @@ import io.github.obhijatra.app.core.designsystem.RecordState
 import io.github.obhijatra.app.core.designsystem.Tone
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.Language
+import io.github.obhijatra.app.core.strings.LanguageChoice
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.errorWords
 import io.github.obhijatra.app.core.strings.formats
@@ -47,7 +49,6 @@ data class UnlockState(
      * have a newer one on this phone, do not belong here.
      */
     val people: List<PersonName>,
-    val language: Language,
     val entered: Int = 0,
     /** The store is being opened, which takes about a second. */
     val busy: Boolean = false,
@@ -141,7 +142,7 @@ fun UnlockScreen(state: UnlockState, actions: UnlockActions) {
     }
     val close = { sheet = null }
     when (sheet) {
-        UnlockSheet.LANGUAGE -> LanguageSheet(state.language, {
+        UnlockSheet.LANGUAGE -> LanguageSheet(LanguageChoice.shown(LocalContext.current), {
             // Closed first, because Android builds the screen again in the other language, sheet included.
             close()
             actions.language(it)

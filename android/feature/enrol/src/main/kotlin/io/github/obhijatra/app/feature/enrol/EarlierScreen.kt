@@ -59,7 +59,9 @@ data class EarlierState(
     val problem: String? = null,
     val busy: Boolean = false,
     /** How much has been brought over; null while nothing is being moved. */
-    val moved: Moved? = null
+    val moved: Moved? = null,
+    /** False until the phone has looked. That nothing is left is said only after that. */
+    val looked: Boolean = true
 )
 
 /** What somebody made on this phone before joining again. [name] is "" when the office had it wiped. */
@@ -133,6 +135,10 @@ fun EarlierScreen(state: EarlierState, actions: EarlierActions) {
     ) {
         DsPage(scroll = scroll) {
             when {
+                !state.looked -> if (state.problem != null) {
+                    DsNotice(errorWords(state.problem, triesAgain = false), tone = Tone.ERROR)
+                }
+
                 left == null -> DsEmpty(
                     words(R.string.collect_earlier_none),
                     text = words(R.string.collect_earlier_none_text),
@@ -287,4 +293,5 @@ internal val OnlyDigits = InputTransformation {
     if (digits != typed) replace(0, length, digits)
 }
 
-private const val MOST_DIGITS = 64
+/** Longer than anybody types; it only keeps a stuck key from filling the memory. */
+internal const val MOST_DIGITS = 64
