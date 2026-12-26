@@ -119,6 +119,26 @@ class WorkflowRuleTests(unittest.TestCase):
                           ('x="$(check "$y" | tee out)"', True), ('x="a `check | tee out`"', True),
                           ('echo ")$(basename "$(pwd)")" | tee out', True), ("echo 'It | tee out", True),
                           ('echo "a | tee out', True),
+                          # A comment can begin directly behind a bracket, but not behind one that is part of a word.
+                          ("(true)# it's\ncheck | tee out\necho 'x'", True), ("(true)# a | tee out", False),
+                          ("case $x in\n  a)# it's\n    check | tee out ;;\n  *) echo 'x' ;;\nesac", True),
+                          ("f()# it's\n{ check | tee out; }\necho 'x'", True), ("((1))# it's\ncheck | tee out\necho 'x'", True),
+                          ("echo <(name)#part | tee out", True), ("list=(a b)#part; check | tee out", True),
+                          ("echo $((1 + 2))#part | tee out", True), ("echo `name`#part | tee out", True),
+                          ("echo a\\ #b | tee out", True), ("echo a\\)#b | tee out", True),
+                          ("echo a\\\n#b | tee out", True), ("echo a \\\n# | tee out", False),
+                          # In `...` a comment ends with the script, and a shell reads the text twice.
+                          ("echo `a # b` | tee out\necho `a # b`", True), ("x=`# it's\ncheck | tee out`\necho 'x'", True),
+                          ("x=\"`echo \\\"it's\\\"`\"\ncheck | tee out\necho 'x'", True),
+                          ("echo `a # \\` it's`\ncheck | tee out\necho 'x'", True),
+                          # In ${ ... } no comment begins, and a double quote opens a text also between double quotes.
+                          ("name=\"${name//\"'\"/}\"\ncheck | tee out\necho 'x'", True), ("echo ${x// #/} | tee out", True),
+                          ("name=\"${name%\"'\"}\"\ncheck | tee out\necho 'x'", True),
+                          ("name=\"${name:-\"it's\"}\"\ncheck | tee out\necho 'x'", True),
+                          ("name=\"${name//'\"'/}\"\necho '| a > b'", False), ("name=${name//'\"'/}\necho '| a > b'", False),
+                          ("echo ${x//|/ > } # | tee out", False), ('echo "${x:-$(check | tee out)}"', True),
+                          # Two shells do not agree on this apostrophe: such a script may have no pipe.
+                          ("echo \"${x:-it's}\"\ncheck | sed 's/;/,/' >> out\necho 'x'", True), ("echo \"${x:-it's}\"", False),
                           # Several commands after a pipe.
                           ('check | while read -r l; do echo "$l"; done >> out', True), ("check | (tee out)", True),
                           ("check |\n  { read -r l; echo $l; }", True), ("check | if-tool", False),
