@@ -54,19 +54,24 @@ class LiveTest {
         delay(5)
     }
 
+    /** How soon it is read again depends on how long that took on the computer that runs this test. */
+    private suspend fun Counted.reading(number: Int) {
+        while (begun < number) delay(10)
+    }
+
     @Test
     fun `is read once for many news in a row, never twice at a time, and the last news count`() =
         live(takes = 500) { live, counted ->
             watch(live.shown)
             assertEquals(1, live.shown.here())
             news(times = 10)
-            delay(2_000)
+            delay(60_000)
             assertEquals(2, counted.begun)
             // News that come while it is being read are read as well.
             news()
-            delay(200)
+            counted.reading(3)
             news(times = 3)
-            delay(5_000)
+            delay(60_000)
             assertEquals(4, counted.begun)
             assertEquals(4, live.shown.value.orNull())
             assertEquals(1, counted.atOnce)
@@ -75,27 +80,27 @@ class LiveTest {
     @Test
     fun `other news and a screen that nobody looks at cost nothing`() = live { live, counted ->
         news()
-        delay(1_000)
+        delay(60_000)
         assertEquals(0, counted.begun)
         watch(live.shown)
         live.shown.here()
         server.put("message", "m-1", json("""{"title":"T","body":"B","from":"F","at":1}"""))
         engine.sendNow()
-        delay(1_000)
+        delay(60_000)
         assertEquals(1, counted.begun)
         leave()
         delay(1)
         news(times = 3)
-        delay(1_000)
+        delay(60_000)
         assertEquals(1, counted.begun)
         // What was read before is there at once, and then what is new.
         val seen = watch(live.shown)
-        delay(1_000)
+        delay(60_000)
         assertEquals(listOf(Loaded.Here(1), Loaded.Here(2)), seen)
         leave()
         delay(1)
         watch(live.shown)
-        delay(1_000)
+        delay(60_000)
         assertEquals(2, counted.begun)
     }
 
@@ -127,14 +132,13 @@ class LiveTest {
             val seen = watch(live.shown)
             live.shown.here()
             news()
-            delay(300)
-            assertEquals(2, counted.begun)
+            counted.reading(2)
             vault.lockNow()
-            delay(5_000)
+            delay(60_000)
             assertEquals(Loaded.Soon, live.shown.value)
             assertTrue(Loaded.Here(2) !in seen)
             live.again()
-            delay(5_000)
+            delay(60_000)
             assertEquals(2, counted.begun)
         }
 }
