@@ -43,8 +43,8 @@ TITLE = re.compile(r"^\W*(the\s+)?(mit(\s+no\s+attribution)?|isc|zlib|((new|simp
                    r"\s+licen[cs]e\W*(\((mit|isc)\)\W*)?$|^\W*mit\s+no\s+attribution\W*$", re.IGNORECASE)
 COPYRIGHT = re.compile(r"^\W*(copyright\W*(\(c\)|©|\d{4})|\(c\)\s|©|all\s+rights\s+reserved\W*$)", re.IGNORECASE)
 # A line or a name with one of these words does more than name a holder, so it stays in the text.
-LIMIT = re.compile(r"\b(not?|non|only|must|may|shall|use[ds]?|licen[cs]\w*|permi\w*|commercial\w*|prohibit\w*"
-                   r"|restrict\w*|except\w*|terms|conditions?)\b", re.IGNORECASE)
+LIMIT = re.compile(r"\b(not?|non|only|for|purposes?|if|unless|must|may|shall|use[ds]?|licen[cs]\w*|permi\w*"
+                   r"|commercial\w*|prohibit\w*|restrict\w*|except\w*|terms|conditions?)\b", re.IGNORECASE)
 HOLDER = r"(?:copyright (?:holders?|owners?)|authors?|regents)"
 
 

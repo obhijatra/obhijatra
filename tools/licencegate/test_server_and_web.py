@@ -52,7 +52,8 @@ class Recognise(unittest.TestCase):
                       "Parts are under a GNU licence."):
             self.assertIsNone(recognise(MIT + "\n" + limit), limit)
             self.assertIsNone(recognise(limit + "\n" + MIT), limit)
-        self.assertIsNone(recognise(MIT.replace("<copyright holders>", "A. Only for schools.")))
+        for holder in ("A. Only in schools.", "A. For schools.", "A, unless you sell it"):
+            self.assertIsNone(recognise(MIT.replace("<copyright holders>", holder)), holder)
         hidden = TEXTS["BSD-3-Clause"].replace("name of the copyright holder", "name of A, not for use in B")
         self.assertIsNone(recognise(hidden))
         self.assertIsNone(recognise("Do as you like."))
@@ -119,10 +120,10 @@ class GoModules(Folder):
         names = {"everywhere": "main.go", "onwindows": "only_windows.go", "onarm": "only_arm64.go",
                  "onmac": "only_darwin.go", "intests": "main_test.go", "inwindowstests": "win_windows_test.go"}
         requires = "".join(f"require example.org/{name} v0.0.0\nreplace example.org/{name} => ./{name}\n" for name in names)
-        self.put("go.mod", "module example.org/server\n\ngo 1.27\n\n" + requires)
+        self.put("go.mod", "module example.org/server\n\ngo 1.21\n\n" + requires)
         self.put("cmd/server/main.go", "package main\n\nfunc main() {}\n")
         for name, file in names.items():
-            self.put(f"{name}/go.mod", f"module example.org/{name}\n\ngo 1.27\n")
+            self.put(f"{name}/go.mod", f"module example.org/{name}\n\ngo 1.21\n")
             self.put(f"{name}/{name}.go", f"package {name}\n")
             part = "import _ \"example.org/" + name + "\"\n"
             path = f"cmd/server/{file}"
