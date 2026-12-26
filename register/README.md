@@ -2,7 +2,9 @@
 
 **In plain English:** one row for each of the 909 features in the project's feature list (KES-0001 to KES-0909). Each row says how well the feature works in the Android app (Full, a stated fallback, Not possible, or not applicable), which release tier it belongs to, whether ADR-18 moved it (its `phase`), and what the app must tell the user when it is not Full, in English and Bangla.
 
-**Tier is not the same as the version 1.0 scope.** ADR-17 tied the Core tier to version 1.0. ADR-18 (Android first) moves 12 Core rows: 7 browser-only rows are paused with the browser app (5 web-form rows, the web form interface languages row and the no-app live participant row), and 5 visual-builder rows move to the first update after version 1.0. These rows carry a `phase` (`paused` or `after-v1.0`) with its reason; every other row follows its tier. The owner's version 1.0 decision also adds some rows that are not Core; the exact version 1.0 list is confirmed by the owner at gate G2 and is not in this folder. A small program builds the register from text files and refuses to finish if any rule is broken. First version: spike S-17-1 (results in [`docs/spikes/S-17-1.md`](../docs/spikes/S-17-1.md)).
+**Tier is not the same as the version 1.0 scope.** ADR-17 tied the Core tier to version 1.0. ADR-18 (Android first) moves 12 Core rows: 7 browser-only rows are `paused`, because they are not in the Android app (5 web-form rows, the web form interface languages row and the no-app live participant row), and 5 visual-builder rows move to the first update after version 1.0. These rows carry a `phase` (`paused` or `after-v1.0`) with its reason; every other row follows its tier. The owner's version 1.0 decision also adds some rows that are not Core; the exact version 1.0 list is confirmed by the owner at gate G2 and is not in this folder. A small program builds the register from text files and refuses to finish if any rule is broken. First version: spike S-17-1 (results in [`docs/spikes/S-17-1.md`](../docs/spikes/S-17-1.md)).
+
+**The pause of the browser app is over.** The browser app and the iPhone web app resumed on 26 December 2026 ([decision 0001](../docs/decisions/0001-platforms.md)); what works there is in [`tracker/features.json`](../tracker/features.json). In this folder `paused` now only means "not in the Android app", also where a reason quotes ADR-18. A native iPhone app (KES-0398) still waits for a paid Apple account.
 
 ## Files
 
@@ -58,4 +60,4 @@ Overrides are applied in this order; a later layer wins.
 - `E_COUNT`: the published counts are reproduced exactly.
 - `E_STALE`: the generated files match the sources (nobody edited them by hand).
 
-Only the Android column is active. The iPhone web app, iPhone browser-tab, web and native-iPhone columns of ADR-17 are paused by ADR-18 and are not generated.
+Only the Android column is generated. ADR-18 stopped the iPhone web app, iPhone browser-tab, web and native-iPhone columns of ADR-17, and they have not come back: `tracker/features.json` says what works on those platforms.
