@@ -308,7 +308,7 @@ class LooksTest {
 
     @Test
     fun earlierLockedWithFinishedOnes() = earlier("earlier-locked-finished") {
-        copy(it.left.copy(canOpen = false), EarlierStage.WITHOUT_PIN, wrongPin = "pin_locked")
+        copy(it.left.copy(canOpen = false), EarlierStage.WITHOUT_PIN)
     }
 
     @Test

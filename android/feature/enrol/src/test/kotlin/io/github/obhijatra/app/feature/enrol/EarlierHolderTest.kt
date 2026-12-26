@@ -212,6 +212,26 @@ class EarlierHolderTest {
         assertEquals(2, now.people.size)
     }
 
+    @Test
+    fun `several old stores are asked for one after the other, the newest first`() = joinedAgain {
+        earlier.later()
+        pass(10_000)
+        working.vault.newDraft(version = "form-1-v1", title = "Third draft")
+        go(EnrolDestination.Join)
+        joins(below.link("Asim Pahar", server.devices.values.first().account), "602917")
+        go(EnrolDestination.Earlier)
+        assertEquals(1, shown.left?.drafts)
+        // Each has the PIN of its time. What was typed for one does not stand there for the next.
+        brings(OTHER_PIN)
+        quiet()
+        assertEquals("" to 2, shown.pin.text.toString() to shown.left?.drafts)
+        assertEquals(null to null, shown.wrongPin to shown.problem)
+        brings(NEW_PIN)
+        quiet()
+        assertNull(screen)
+        assertEquals(listOf("Finished", "First draft", "Second draft", "Third draft"), records())
+    }
+
     // ---- Broken off ----
 
     /** Does something when the second record is about to be written into the new store. */

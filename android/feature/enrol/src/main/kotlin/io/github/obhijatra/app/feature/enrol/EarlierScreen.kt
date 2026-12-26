@@ -63,8 +63,8 @@ data class EarlierState(
     /** False until the phone has looked. That nothing is left is said only after that. */
     val looked: Boolean = true
 ) {
-    /** The person has just entered so many wrong PINs that no PIN opens the store any more. */
-    internal val isLocked get() = wrongPin == "pin_locked"
+    /** After too many wrong PINs, just now or long ago, no PIN opens the drafts any more. */
+    internal val isLocked get() = wrongPin == "pin_locked" || (left != null && !left.canOpen && left.drafts > 0)
 }
 
 /** What somebody made on this phone before joining again. [name] is "" when the office had it wiped. */
@@ -195,7 +195,7 @@ private fun ColumnScope.Left(state: EarlierState, left: LeftBehind, actions: Ear
             words(
                 when {
                     left.waiting == 0 -> R.string.collect_earlier_nothing
-                    left.canOpen || left.drafts > 0 -> R.string.collect_earlier_without_pin
+                    left.canOpen -> R.string.collect_earlier_without_pin
                     else -> R.string.android_earlier_only_finished
                 }
             )

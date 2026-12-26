@@ -112,6 +112,17 @@ class FormsTest {
     }
 
     @Test
+    fun draftsThatNoPinOpensAreNotKeptForAnybody() = earlier(
+        EarlierStage.WITHOUT_PIN,
+        "bringFinished",
+        change = { copy(left = samples.left.copy(canOpen = false)) }
+    ) {
+        onNodeWithText("the drafts from before can no longer be opened", substring = true).assertIsDisplayed()
+        onNodeWithText("in case you remember the PIN", substring = true).assertDoesNotExist()
+        press("Send the finished records")
+    }
+
+    @Test
     fun beforeThePhoneHasLookedNothingIsClaimed() = earlier(
         EarlierStage.WITHOUT_PIN,
         change = { copy(left = null, looked = false) }

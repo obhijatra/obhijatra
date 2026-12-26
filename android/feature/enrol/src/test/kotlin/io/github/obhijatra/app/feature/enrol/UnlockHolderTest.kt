@@ -12,6 +12,7 @@ import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.stability.Connection
 import io.github.obhijatra.app.sync.device.sync.noNetwork
 import io.github.obhijatra.app.sync.device.vault.newDraft
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -216,6 +217,26 @@ class UnlockHolderTest {
         unlocks()
         assertEquals("Asim Pahar", now.person?.name)
         assertNotNull(now.working)
+    }
+
+    @Test
+    fun `also when the right PIN is being checked at that moment`() = locked {
+        val engine = session.device.engine(checkNotNull(now.person).id)
+        server.order("c-1", """{"type":"wipe","records":"send"}""", server.devices.values.single().id)
+        enter(NEW_PIN, lock::digit)
+        // The order is obeyed in the middle of opening the store.
+        var isObeyed = false
+        below.phone.databases.fault = {
+            if (!isObeyed) {
+                isObeyed = true
+                below.scope.launch { engine.sendNow() }
+            }
+        }
+        lock.unlock()
+        pass(10 * 60_000)
+        assertTrue(isObeyed)
+        assertTrue(at<JoinHolder>().state.value.emptied)
+        assertNull(now.working)
     }
 
     @Test
