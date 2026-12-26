@@ -126,6 +126,7 @@ func InPath(_ *store.Tx, r *http.Request) (string, error) { return r.PathValue("
 
 const (
 	maxJSON       = 1 << 20
+	maxPublicJSON = 16 << 10 // enough for a password; strangers must not make the server keep more
 	confirmWindow = 10 * time.Minute
 )
 
@@ -165,7 +166,11 @@ func decode(r *Req, out any) error {
 	if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		return Problem{Status: http.StatusUnsupportedMediaType, Code: "json_needed"}
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(r.W, r.Body, maxJSON))
+	limit := int64(maxJSON)
+	if r.access.public {
+		limit = maxPublicJSON
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(r.W, r.Body, limit))
 	var tooBig *http.MaxBytesError
 	var known Problem
 	switch {

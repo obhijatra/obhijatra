@@ -11,12 +11,15 @@ import (
 	"time"
 )
 
-// A body may take defaultPatience, and a second more for every slowest bytes that have arrived. Neither
-// a body nor an answer may pause for longer than maxPauses times defaultPatience.
+// A body may take defaultPatience, and a second more for every slowest bytes that have arrived, but it
+// may never pause for longer than maxPauses times defaultPatience. How long an answer may pause depends
+// on whether it shares its connection: see limitAnswer.
 const (
 	defaultPatience = 15 * time.Second
 	slowest         = 1024
 	maxPauses       = 4
+	sharedPauses    = 8
+	alonePauses     = 60
 )
 
 // limitBody gives the body of a request a deadline that moves forward only while enough of it
@@ -77,10 +80,18 @@ type patientWriter struct {
 	pause time.Duration
 }
 
-const piece = 32 << 10
+// Over HTTP/2 every answer on a connection waits for one piece of each of the others. On a slow line
+// that must not take as long as a pause may.
+const piece = 8 << 10
 
-func limitAnswer(w http.ResponseWriter, r *http.Request, patience time.Duration) *patientWriter {
-	p := &patientWriter{w, http.NewResponseController(w), maxPauses * patience}
+// limitAnswer sets how long an answer may pause. alone says that it has a connection of its own, or
+// comes through a proxy. Then a pause holds up little, and does not mean that nobody reads: a proxy takes
+// a megabyte or more at once, and nothing more until a visitor on a slow line has all of that.
+func limitAnswer(w http.ResponseWriter, r *http.Request, patience time.Duration, alone bool) *patientWriter {
+	p := &patientWriter{w, http.NewResponseController(w), sharedPauses * patience}
+	if alone {
+		p.pause = alonePauses * patience
+	}
 	if r.ProtoMajor == 1 {
 		// The deadline of the last request is still there. A new one also covers what the server sends
 		// before the answer ("100 Continue"). In HTTP/2 it would cut off work that takes longer.
@@ -101,6 +112,12 @@ func (w *patientWriter) Write(p []byte) (n int, err error) {
 			return n, err
 		}
 	}
+}
+
+// ReadFrom is what io.Copy calls. Its own buffer is larger, and stays for as long as a visitor keeps the
+// answer waiting.
+func (w *patientWriter) ReadFrom(from io.Reader) (int64, error) {
+	return io.CopyBuffer(struct{ io.Writer }{w}, from, make([]byte, piece))
 }
 
 // FlushError is what http.ResponseController calls.

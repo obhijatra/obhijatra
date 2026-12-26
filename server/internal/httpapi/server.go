@@ -33,7 +33,7 @@ func (a *API) Handler(more map[string]http.Handler) http.Handler {
 		if secure(r) {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		answer := limitAnswer(w, r, a.patience)
+		answer := limitAnswer(w, r, a.patience, r.ProtoMajor == 1 || a.proxied(r))
 		if refused != nil {
 			writeProblem(answer, problemFor(refused))
 		} else {

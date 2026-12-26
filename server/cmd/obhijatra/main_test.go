@@ -6,6 +6,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"encoding/binary"
 	"errors"
 	"io"
 	"log/slog"
@@ -17,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -358,7 +361,121 @@ func TestAnHTTP2ConnectionCarriesFewRequests(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if most > 50 {
+	if most > 16 {
 		t.Errorf("%d requests at once", most)
+	}
+}
+
+// In HTTP/2 a header that was sent once costs one byte when it comes again. A visitor who repeats a long
+// one in every request, and takes no answers, must not fill the memory with a few bytes.
+func TestRepeatedHeadersTakeLittleMemory(t *testing.T) {
+	var held atomic.Int64
+	done := make(chan struct{})
+	srv := httptest.NewUnstartedServer(nil)
+	srv.Config = webServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		size := 0
+		for name, values := range r.Header {
+			for _, v := range values {
+				size += len(name) + len(v) + 32
+			}
+		}
+		held.Add(int64(size))
+		<-done
+		held.Add(-int64(size))
+	}), slog.New(slog.DiscardHandler))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	defer close(done)
+	conf := srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	conf.NextProtos = []string{"h2"}
+
+	// ask sends 60 requests on one connection. The first brings a header that fills the table which both
+	// sides keep; each request refers to it this many times. It returns once the server has seen them all.
+	ask := func(times int) {
+		t.Helper()
+		c, err := tls.Dial("tcp", srv.Listener.Addr().String(), conf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+		const headers, settings, ping, ack = 1, 4, 6, 1
+		frame := func(kind, flags byte, stream uint32, body string) {
+			head := binary.BigEndian.AppendUint32(nil, uint32(len(body))<<8|uint32(kind))
+			_, _ = io.WriteString(c, string(binary.BigEndian.AppendUint32(append(head, flags), stream))+body)
+		}
+		_, _ = io.WriteString(c, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+		frame(settings, 0, 0, "")
+		// "cookie", then the length 3900 in seven bits and two more bytes, then the text.
+		first := "\x60\x7f\xbd\x1d" + strings.Repeat("a", 3900)
+		for i := range uint32(60) {
+			frame(headers, 0x5, 2*i+1, "\x82\x87\x84\x01\x01x"+first+strings.Repeat("\xbe", times)) // GET https://x/
+			first = ""
+		}
+		frame(ping, 0, 0, "all sent")
+		_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+		for head := make([]byte, 9); head[3] != ping || head[4] != ack; {
+			if _, err := io.ReadFull(c, head); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.CopyN(io.Discard, c, int64(binary.BigEndian.Uint32(head)>>8)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	most := int64(0)
+	for times := range 17 {
+		before := held.Load()
+		ask(times)
+		most = max(most, held.Load()-before)
+	}
+	if most < 100<<10 || most > 300<<10 {
+		t.Errorf("one connection holds %d kB of headers", most>>10)
+	}
+}
+
+// The system tells the server that there is room again only when a share of the buffer is free. On a slow
+// line that must not take so long that a visitor who does read looks like one who does not.
+func TestASlowReaderIsNoticed(t *testing.T) {
+	inner, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := limited(inner, 1, 1)
+	defer l.Close()
+	reader, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	_ = reader.(*net.TCPConn).SetReadBuffer(16 << 10)
+	server, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	var sent atomic.Int64
+	go func() {
+		for {
+			n, err := server.Write(make([]byte, 8<<10))
+			if sent.Add(int64(n)); err != nil {
+				return
+			}
+		}
+	}()
+	// waits returns how much has gone out when nothing more does.
+	waits := func() (n int64) {
+		for n = -1; n != sent.Load(); time.Sleep(300 * time.Millisecond) {
+			n = sent.Load()
+		}
+		return n
+	}
+	before := waits()
+	if _, err := io.CopyN(io.Discard, reader, 256<<10); err != nil {
+		t.Fatal(err)
+	}
+	if waits() == before {
+		t.Error("the visitor has read 256 kB, and the server has not noticed")
 	}
 }

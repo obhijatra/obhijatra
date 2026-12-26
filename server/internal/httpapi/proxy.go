@@ -28,6 +28,9 @@ func Within(networks []netip.Prefix, at string) bool {
 	return slices.ContainsFunc(networks, func(n netip.Prefix) bool { return n.Contains(address(at)) })
 }
 
+// proxied reports whether a request comes from a proxy that is believed.
+func (a *API) proxied(r *http.Request) bool { return a.TrustProxy && Within(a.Proxies, r.RemoteAddr) }
+
 // admit removes what only a proxy may say from requests that do not come from one. Behind a proxy it
 // also refuses whoever did not come over https, unless they sit at this computer: passwords would
 // cross the network for anyone to read.
@@ -36,7 +39,7 @@ func (a *API) admit(r *http.Request) error {
 	if v := r.Header.Values("X-Forwarded-For"); len(v) > 0 && !address(lastOf(r, "X-Forwarded-For")).IsLoopback() {
 		here = false // a proxy on this computer brings somebody else
 	}
-	if !a.TrustProxy || !Within(a.Proxies, r.RemoteAddr) {
+	if !a.proxied(r) {
 		r.Header.Del("X-Forwarded-For")
 		r.Header.Del("X-Forwarded-Proto")
 	}

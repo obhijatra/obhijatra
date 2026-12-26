@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -199,6 +200,7 @@ func TestBadTextIsRefused(t *testing.T) {
 			"not UTF-8":                    {"POST", "/api/v1/projects", "{\"name\":\"Caf\xe9\"}", "400 json_invalid"},
 			"a backslash is only text":     {"POST", "/api/v1/projects", `{"name":"C:\\u0000"}`, "200 "},
 			"too large":                    {"POST", "/api/v1/projects", `{"name":"` + strings.Repeat("x", maxJSON) + `"}`, "413 too_large"},
+			"too large for a stranger":     {"POST", "/api/v1/login", `{"email":"` + strings.Repeat("x", maxPublicJSON) + `"}`, "413 too_large"},
 			"query that is not UTF-8":      {"GET", "/api/v1/audit?action=%ff", "", "400 text_invalid"},
 			"query with NUL":               {"GET", "/api/v1/audit?action=%00", "", "400 text_invalid"},
 			"name of a query with NUL":     {"GET", "/api/v1/audit?a%00=1", "", "400 text_invalid"},
@@ -374,6 +376,45 @@ func TestAnswersThatNobodyReadsAreLetGo(t *testing.T) {
 			}
 		case <-time.After(10 * time.Second):
 			t.Errorf("%s: still held after 10 seconds", version)
+		}
+		_ = res.Body.Close()
+		srv.Close()
+	}
+}
+
+// A proxy takes a large piece at once, and nothing more until a visitor on a slow line has all of it.
+// That is not the same as nobody reading. Over HTTP/1.1 an answer holds up no others anyway.
+func TestAnswersMayPauseForAProxy(t *testing.T) {
+	s, _ := testkit.Open(t, "")
+	a := New(s)
+	a.TrustProxy, a.patience = true, 50*time.Millisecond
+	const size = 32 << 20 // more than the system keeps on the way
+	h := a.Handler(map[string]http.Handler{"/large": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(make([]byte, size))
+	})})
+	for _, version := range []string{"HTTP/1.1", "HTTP/2.0"} {
+		srv := httptest.NewUnstartedServer(h)
+		srv.EnableHTTP2 = version == "HTTP/2.0"
+		srv.StartTLS()
+		r, err := http.NewRequestWithContext(t.Context(), "GET", srv.URL+"/large", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("X-Forwarded-For", "203.0.113.9")
+		r.Header.Set("X-Forwarded-Proto", "https")
+		res, err := srv.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := int64(0)
+		for err == nil {
+			time.Sleep(2 * sharedPauses * a.patience)
+			var m int64
+			m, err = io.CopyN(io.Discard, res.Body, size/3)
+			n += m
+		}
+		if n != size || !errors.Is(err, io.EOF) || res.Proto != version {
+			t.Errorf("%s: %d bytes of %d arrived: %v", res.Proto, n, size, err)
 		}
 		_ = res.Body.Close()
 		srv.Close()

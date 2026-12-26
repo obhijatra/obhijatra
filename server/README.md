@@ -51,7 +51,9 @@ These headers are believed only when they come from the server's own computer. I
 
 **The server's address.** With `--behind-proxy`, and with a certificate of your own, also name the address that people use, with `--url` or in the server's settings (`--domain` does it by itself). Links and QR codes then always show this address, and phones follow when it changes. Without it, links show the address that whoever makes them is using, and phones stay with the one they were connected to: the server never tells them an address that it only knows from a visitor's request, because a network that opens https could have put its own there.
 
-At most 4,096 connections are open at the same time (`--max-connections`), and at most a quarter of them from one address (a proxy is not counted), so that one computer cannot use them all up. Each carries at most 50 requests at once, and an answer that nobody reads is dropped after a minute. Raise the number for a large audience behind one address. Lower it on a small computer: a connection that someone uses to do harm can take about 0.7 MB of memory, so 1,024 are enough for a Raspberry Pi with 2 GB.
+At most 4,096 connections are open at the same time (`--max-connections`), and at most a quarter of them from one address (a proxy is not counted), so that one computer cannot use them all up. Raise the number for a large audience behind one address. Lower it on a small computer: someone who asks for a lot and reads nothing can make one connection take 1.2 to 1.5 MB of memory. With the usual number, one address can therefore take about 1.2 GB (measured with 1,000 connections). For a Raspberry Pi with 2 GB, `--max-connections 512` keeps that at about 0.2 GB for one address and 0.8 GB for all together.
+
+Each connection carries at most 16 requests at once, with headers (the lines before the content, such as cookies) of at most 16 kB each. An answer is dropped when nothing more of it can be sent for two minutes, or for 15 minutes when it comes through a proxy or has a connection of its own (HTTP/1.1). A download on a slow line goes on for as long as about 3 kB get through every second.
 
 ## Connecting phones
 

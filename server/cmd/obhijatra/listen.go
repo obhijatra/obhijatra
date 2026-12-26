@@ -20,11 +20,13 @@ import (
 // webServer sets the limits of one connection. How long bodies and answers may take is in httpapi.
 func webServer(h http.Handler, log *slog.Logger) *http.Server {
 	return &http.Server{
-		Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10,
-		// Over HTTP/2 every connection carries many requests, and each one that waits takes about 14 kB.
-		// Browsers send what is over the limit when others are done.
-		HTTP2:    &http.HTTP2Config{MaxConcurrentStreams: 50, WriteByteTimeout: time.Minute},
+		Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug),
+		// Over HTTP/2 a visitor sends a long header once and then refers to it in one byte, but every
+		// request that waits for its answer holds a copy. So what counts is the product of these three.
+		// Browsers send what is over the limit when others are done.
+		MaxHeaderBytes: 16 << 10, MaxHeaderValueCount: 100,
+		HTTP2: &http.HTTP2Config{MaxConcurrentStreams: 16, WriteByteTimeout: 2 * time.Minute},
 	}
 }
 
@@ -50,6 +52,11 @@ func (a *addresses) Set(s string) error {
 	}
 	return nil
 }
+
+// sendBuffer is how much of its answers the system holds for one connection. Left alone it takes up to
+// 4 MB, and lets the server go on only when a third of that has gone out. On a slow line that takes
+// minutes, in which nothing tells a visitor who reads from one who does not.
+const sendBuffer = 256 << 10
 
 // limited accepts at most total connections at once, and at most each from one network, so that a
 // single computer cannot use them all up. For proxies only the total counts: they bring everybody.
@@ -79,6 +86,9 @@ func (l *limitedListener) Accept() (net.Conn, error) {
 			network = "" // no limit
 		}
 		if l.enter(network) {
+			if t, ok := c.(interface{ SetWriteBuffer(bytes int) error }); ok {
+				_ = t.SetWriteBuffer(sendBuffer)
+			}
 			return &countedConn{Conn: c, leave: sync.OnceFunc(func() { l.leave(network) })}, nil
 		}
 		_ = c.Close()
