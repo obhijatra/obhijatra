@@ -1,0 +1,91 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>House</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="repeats" version="1">
+          <house/>
+          <person jr:template="">
+            <name/>
+            <age/>
+            <place/>
+            <animal jr:template="">
+              <kind/>
+              <number>1</number>
+            </animal>
+            <animal>
+              <kind/>
+              <number>1</number>
+            </animal>
+            <herd/>
+          </person>
+          <person>
+            <name/>
+            <age/>
+            <place/>
+            <animal>
+              <kind/>
+              <number>1</number>
+            </animal>
+            <herd/>
+          </person>
+          <people/>
+          <adults/>
+          <oldest/>
+          <first/>
+          <total/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/house" type="string"/>
+      <bind nodeset="/data/person/name" type="string" required="true()"/>
+      <bind nodeset="/data/person/age" type="int" constraint=". &lt; 120"/>
+      <bind nodeset="/data/person/place" type="string" calculate="position(..)"/>
+      <bind nodeset="/data/person/animal" relevant=" ../age  &gt; 10"/>
+      <bind nodeset="/data/person/animal/kind" type="string"/>
+      <bind nodeset="/data/person/animal/number" type="int"/>
+      <bind nodeset="/data/person/herd" type="string" calculate="sum( ../animal/number )"/>
+      <bind nodeset="/data/people" type="string" calculate="count( /data/person )"/>
+      <bind nodeset="/data/adults" type="string" calculate="count( /data/person [ /data/person/age  &gt;= 18])"/>
+      <bind nodeset="/data/oldest" type="string" calculate="max( /data/person/age )"/>
+      <bind nodeset="/data/first" type="string" calculate="indexed-repeat( /data/person/name ,  /data/person , 1)"/>
+      <bind nodeset="/data/total" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/house">
+      <label>Name of the house</label>
+    </input>
+    <group ref="/data/person">
+      <label>Person <output value=" /data/person/name "/></label>
+      <repeat nodeset="/data/person">
+        <input ref="/data/person/name">
+          <label>Name</label>
+        </input>
+        <input ref="/data/person/age">
+          <label>Age of <output value=" ../name "/></label>
+        </input>
+        <group ref="/data/person/animal">
+          <label>Animal</label>
+          <repeat nodeset="/data/person/animal">
+            <input ref="/data/person/animal/kind">
+              <label>What animal does <output value=" ../../name "/> keep?</label>
+            </input>
+            <input ref="/data/person/animal/number">
+              <label>How many?</label>
+            </input>
+          </repeat>
+        </group>
+      </repeat>
+    </group>
+    <input ref="/data/total">
+      <label><output value=" /data/people "/> people live in <output value=" /data/house "/>.</label>
+    </input>
+  </h:body>
+</h:html>

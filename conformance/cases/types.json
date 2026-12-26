@@ -1,0 +1,324 @@
+{
+  "form": "types.xml",
+  "cases": [
+    {
+      "name": "starts at the first question with nothing answered",
+      "steps": [
+        {
+          "page": "/data/name",
+          "expect": {
+            "/data/name": {
+              "value": null,
+              "label": "Name of the pond",
+              "hint": "As the village says it",
+              "required": false,
+              "readonly": false,
+              "problem": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "text keeps spaces, lines and Bangla joining characters",
+      "steps": [
+        { "set": { "/data/name": "  কর্‌ম পুকুর ", "/data/story": "one\ntwo & <three>" } },
+        {
+          "expect": {
+            "/data/name": { "value": "  কর্‌ম পুকুর " },
+            "/data/story": { "value": "one\ntwo & <three>" }
+          }
+        },
+        { "finalise": "ok", "record": { "/data/name": "  কর্‌ম পুকুর ", "/data/story": "one\ntwo & <three>" } }
+      ]
+    },
+    {
+      "name": "text is stored as composed letters",
+      "steps": [
+        { "set": { "/data/name": "Cafe\u0301" } },
+        { "expect": { "/data/name": { "value": "Caf\u00e9" } } }
+      ]
+    },
+    {
+      "name": "an emptied answer is no answer",
+      "steps": [
+        { "set": { "/data/name": "Big" } },
+        { "set": { "/data/name": null } },
+        { "expect": { "/data/name": { "value": null } } },
+        { "finalise": "ok", "record": { "/data/name": "" } }
+      ]
+    },
+    {
+      "name": "whole numbers",
+      "steps": [
+        { "set": { "/data/fish": "2500" } },
+        { "expect": { "/data/fish": { "value": "2500", "problem": null } } },
+        { "set": { "/data/fish": "-1" } },
+        {
+          "expect": {
+            "/data/fish": {
+              "value": "-1",
+              "problem": "constraint",
+              "message": "Give a number from 0 to 5,000."
+            }
+          }
+        },
+        { "set": { "/data/fish": "0" } },
+        { "expect": { "/data/fish": { "value": "0", "problem": null } } }
+      ]
+    },
+    {
+      "name": "a whole number has no decimals and fits in 32 bits",
+      "steps": [
+        { "set": { "/data/fish": "12" } },
+        { "refuse": { "/data/fish": "1.5" } },
+        { "refuse": { "/data/fish": "9999999999" } },
+        { "expect": { "/data/fish": { "value": "12" } } }
+      ]
+    },
+    {
+      "name": "decimal numbers",
+      "steps": [
+        { "set": { "/data/depth": "1.25" } },
+        { "expect": { "/data/depth": { "value": "1.25" } } },
+        { "set": { "/data/depth": "0.001" } },
+        { "finalise": "ok", "record": { "/data/depth": "0.001" } }
+      ]
+    },
+    {
+      "name": "dates",
+      "steps": [
+        { "set": { "/data/cleaned": "2026-02-28" } },
+        { "expect": { "/data/cleaned": { "value": "2026-02-28", "problem": null } } },
+        { "refuse": { "/data/cleaned": "2026-02-30" } },
+        { "refuse": { "/data/cleaned": "28/02/2026" } },
+        { "set": { "/data/cleaned": "2026-12-27" } },
+        {
+          "expect": { "/data/cleaned": { "problem": "constraint", "message": "That day is still to come." } }
+        },
+        { "set": { "/data/cleaned": "2026-12-26" } },
+        { "finalise": "ok", "record": { "/data/cleaned": "2026-12-26" } }
+      ]
+    },
+    {
+      "name": "a leap day is a date only in a leap year",
+      "steps": [
+        { "set": { "/data/built": "2024-02-29" } },
+        { "refuse": { "/data/built": "2023-02-29" } },
+        { "expect": { "/data/built": { "value": "2024-02-29" } } }
+      ]
+    },
+    {
+      "name": "times",
+      "steps": [
+        { "set": { "/data/fed": "06:30" } },
+        { "refuse": { "/data/fed": "25:00" } },
+        { "finalise": "ok", "record": { "/data/fed": { "matches": "06:30:00.*" } } }
+      ]
+    },
+    {
+      "name": "a date with a time keeps the offset it was given in",
+      "steps": [
+        { "set": { "/data/visit": "2026-12-01T09:15:00.000+06:00" } },
+        { "refuse": { "/data/visit": "2026-12-01" } },
+        { "finalise": "ok", "record": { "/data/visit": "2026-12-01T09:15:00.000+06:00" } }
+      ]
+    },
+    {
+      "name": "one choice",
+      "steps": [
+        {
+          "expect": {
+            "/data/owner": {
+              "choices": ["family", "village", "leased"],
+              "choiceLabels": ["A family", "The village", "Leased"]
+            }
+          }
+        },
+        { "set": { "/data/owner": "village" } },
+        { "set": { "/data/owner": "leased" } },
+        { "refuse": { "/data/owner": "nobody" } },
+        { "finalise": "ok", "record": { "/data/owner": "leased" } }
+      ]
+    },
+    {
+      "name": "several choices are kept in the order of the list",
+      "steps": [
+        { "set": { "/data/uses": "crops fish" } },
+        { "expect": { "/data/uses": { "value": "fish crops" } } },
+        { "refuse": { "/data/uses": "fish oil" } },
+        { "set": { "/data/uses": null } },
+        { "expect": { "/data/uses": { "value": null } } }
+      ]
+    },
+    {
+      "name": "a rule over several choices",
+      "steps": [
+        { "set": { "/data/uses": "fish none" } },
+        {
+          "expect": {
+            "/data/uses": { "problem": "constraint", "message": "\"Nothing\" cannot go with another use." }
+          }
+        },
+        { "set": { "/data/uses": "none" } },
+        { "expect": { "/data/uses": { "problem": null } } }
+      ]
+    },
+    {
+      "name": "a ranking holds every choice once",
+      "steps": [
+        { "set": { "/data/order": "none crops fish wash" } },
+        { "refuse": { "/data/order": "none crops" } },
+        { "refuse": { "/data/order": "none none fish wash" } },
+        { "finalise": "ok", "record": { "/data/order": "none crops fish wash" } }
+      ]
+    },
+    {
+      "name": "a scale of whole numbers",
+      "steps": [
+        { "set": { "/data/clean": "3" } },
+        { "refuse": { "/data/clean": "6" } },
+        { "refuse": { "/data/clean": "2.5" } },
+        { "finalise": "ok", "record": { "/data/clean": "3" } }
+      ]
+    },
+    {
+      "name": "a scale with parts of numbers",
+      "steps": [
+        { "set": { "/data/level": "0.75" } },
+        { "refuse": { "/data/level": "0.3" } },
+        { "refuse": { "/data/level": "-0.25" } },
+        { "finalise": "ok", "record": { "/data/level": "0.75" } }
+      ]
+    },
+    {
+      "name": "a place",
+      "steps": [
+        { "set": { "/data/place": "23.8103 90.4125 8 4.5" } },
+        { "refuse": { "/data/place": "91 90 0 0" } },
+        { "refuse": { "/data/place": "23 181 0 0" } },
+        { "finalise": "ok", "record": { "/data/place": "23.8103 90.4125 8.0 4.5" } }
+      ]
+    },
+    {
+      "name": "a line has two points or more",
+      "steps": [
+        { "set": { "/data/path": "23.1 90.1 0 0;23.2 90.2 0 0" } },
+        { "refuse": { "/data/path": "23.1 90.1 0 0" } },
+        {
+          "finalise": "ok",
+          "record": { "/data/path": { "matches": "23\\.1 90\\.1 0\\.0 0\\.0; ?23\\.2 90\\.2 0\\.0 0\\.0" } }
+        }
+      ]
+    },
+    {
+      "name": "a shape is closed",
+      "steps": [
+        { "set": { "/data/edge": "23.1 90.1 0 0;23.2 90.1 0 0;23.2 90.2 0 0" } },
+        { "refuse": { "/data/edge": "23.1 90.1 0 0;23.2 90.1 0 0" } },
+        {
+          "finalise": "ok",
+          "record": { "/data/edge": { "matches": "23\\.1 90\\.1 .*; ?23\\.1 90\\.1 0\\.0 0\\.0" } }
+        }
+      ]
+    },
+    {
+      "name": "files are named safely and put in the record",
+      "steps": [
+        {
+          "file": {
+            "/data/photo": "image/jpeg",
+            "/data/sign": "image/png",
+            "/data/sound": "audio/mp4",
+            "/data/film": "video/mp4",
+            "/data/paper": "application/pdf"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/photo": { "matches": "[a-z0-9-]+\\.jpg" },
+            "/data/sign": { "matches": "[a-z0-9-]+\\.png" },
+            "/data/sound": { "matches": "[a-z0-9-]+\\.m4a" },
+            "/data/film": { "matches": "[a-z0-9-]+\\.mp4" },
+            "/data/paper": { "matches": "[a-z0-9-]+\\.pdf" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a file can be taken out again",
+      "steps": [
+        { "file": { "/data/photo": "image/jpeg" } },
+        { "file": { "/data/photo": null } },
+        { "finalise": "ok", "record": { "/data/photo": "" } }
+      ]
+    },
+    {
+      "name": "a bar code and an acknowledgement",
+      "steps": [
+        { "set": { "/data/tag": "8901234567894", "/data/agree": "OK" } },
+        { "finalise": "ok", "record": { "/data/tag": "8901234567894", "/data/agree": "OK" } }
+      ]
+    },
+    {
+      "name": "every answer comes back from a draft",
+      "steps": [
+        {
+          "set": {
+            "/data/name": "Big",
+            "/data/story": "a\nb",
+            "/data/fish": "7",
+            "/data/depth": "1.5",
+            "/data/cleaned": "2026-01-02",
+            "/data/fed": "06:30:00",
+            "/data/visit": "2026-12-01T09:15:00.000+06:00",
+            "/data/owner": "family",
+            "/data/uses": "fish wash",
+            "/data/order": "none crops fish wash",
+            "/data/clean": "2",
+            "/data/level": "0.5",
+            "/data/place": "23.8 90.4 8 4.5",
+            "/data/path": "23.1 90.1 0 0;23.2 90.2 0 0",
+            "/data/edge": "23.1 90.1 0 0;23.2 90.1 0 0;23.2 90.2 0 0;23.1 90.1 0 0",
+            "/data/tag": "890",
+            "/data/agree": "OK"
+          }
+        },
+        { "file": { "/data/photo": "image/jpeg" } },
+        { "reopen": true },
+        {
+          "expect": {
+            "/data/name": { "value": "Big" },
+            "/data/story": { "value": "a\nb" },
+            "/data/fish": { "value": "7" },
+            "/data/depth": { "value": "1.5" },
+            "/data/cleaned": { "value": "2026-01-02" },
+            "/data/fed": { "value": { "matches": "06:30:00.*" } },
+            "/data/visit": { "value": "2026-12-01T09:15:00.000+06:00" },
+            "/data/owner": { "value": "family" },
+            "/data/uses": { "value": "fish wash" },
+            "/data/order": { "value": "none crops fish wash" },
+            "/data/clean": { "value": "2" },
+            "/data/level": { "value": "0.5" },
+            "/data/place": { "value": "23.8 90.4 8.0 4.5" },
+            "/data/photo": { "value": { "matches": ".+\\.jpg" } },
+            "/data/tag": { "value": "890" },
+            "/data/agree": { "value": "OK" }
+          }
+        },
+        { "finalise": "ok" }
+      ]
+    },
+    {
+      "name": "the whole record",
+      "steps": [
+        { "set": { "/data/name": "Big" } },
+        {
+          "finalise": "ok",
+          "xml": "<data id=\"types\" version=\"2026122601\"><name>Big</name><story/><fish/><depth/><cleaned/><built/><fed/><visit/><owner/><uses/><order/><clean/><level/><place/><path/><edge/><photo/><sign/><sound/><film/><paper/><tag/><agree/><meta><instanceID>uuid:*</instanceID></meta></data>"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Goats</h:title>
+    <model odk:xforms-version="1.0.0">
+      <itext>
+        <translation lang="English (en)">
+          <text id="yesno-0">
+            <value>Yes</value>
+          </text>
+          <text id="yesno-1">
+            <value>No</value>
+          </text>
+          <text id="/data/goats:jr:constraintMsg">
+            <value>Fewer than 100.</value>
+          </text>
+          <text id="/data/goats:jr:requiredMsg">
+            <value>Please answer.</value>
+          </text>
+          <text id="/data/goats:label">
+            <value>How many **goats** do you have?</value>
+            <value form="image">jr://images/goat.png</value>
+            <value form="big-image">jr://images/goat-large.png</value>
+          </text>
+          <text id="/data/goats:hint">
+            <value>Count the kids too.</value>
+            <value form="guidance">Do not count goats kept for others.</value>
+          </text>
+          <text id="/data/milk:label">
+            <value>Do they give milk?</value>
+          </text>
+          <text id="/data/thanks:label">
+            <value>Thank you for <output value=" /data/goats "/> goats.</value>
+          </text>
+        </translation>
+        <translation lang="বাংলা (bn)" default="true()">
+          <text id="yesno-0">
+            <value>হ্যাঁ</value>
+          </text>
+          <text id="yesno-1">
+            <value>না</value>
+          </text>
+          <text id="/data/goats:jr:constraintMsg">
+            <value>১০০-এর কম লিখুন।</value>
+          </text>
+          <text id="/data/goats:jr:requiredMsg">
+            <value>উত্তর দিন।</value>
+          </text>
+          <text id="/data/goats:label">
+            <value>আপনার কয়টি **ছাগল** আছে?</value>
+            <value form="audio">jr://audio/goat.mp3</value>
+          </text>
+          <text id="/data/goats:hint">
+            <value>বাচ্চাও গুনুন।</value>
+            <value form="guidance">-</value>
+          </text>
+          <text id="/data/milk:label">
+            <value>দুধ দেয়?</value>
+          </text>
+          <text id="/data/thanks:label">
+            <value><output value=" /data/goats "/>টি ছাগলের জন্য ধন্যবাদ।</value>
+          </text>
+        </translation>
+      </itext>
+      <instance>
+        <data id="languages" version="1">
+          <goats/>
+          <milk/>
+          <thanks/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="yesno">
+        <root>
+          <item>
+            <itextId>yesno-0</itextId>
+            <name>yes</name>
+          </item>
+          <item>
+            <itextId>yesno-1</itextId>
+            <name>no</name>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/goats" type="int" constraint=". &lt; 100" jr:constraintMsg="jr:itext('/data/goats:jr:constraintMsg')" required="true()" jr:requiredMsg="jr:itext('/data/goats:jr:requiredMsg')"/>
+      <bind nodeset="/data/milk" type="string"/>
+      <bind nodeset="/data/thanks" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/goats">
+      <label ref="jr:itext('/data/goats:label')"/>
+      <hint ref="jr:itext('/data/goats:hint')"/>
+    </input>
+    <select1 ref="/data/milk">
+      <label ref="jr:itext('/data/milk:label')"/>
+      <itemset nodeset="instance('yesno')/root/item">
+        <value ref="name"/>
+        <label ref="jr:itext(itextId)"/>
+      </itemset>
+    </select1>
+    <input ref="/data/thanks">
+      <label ref="jr:itext('/data/thanks:label')"/>
+    </input>
+  </h:body>
+</h:html>

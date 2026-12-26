@@ -1,0 +1,127 @@
+{
+  "form": "counted.xml",
+  "cases": [
+    {
+      "name": "the number of entries follows the answer",
+      "steps": [
+        { "expect": { "/data/child": { "entries": 0 } } },
+        { "pages": ["/data/children", "/data/season", "/data/season[1]", "/data/season[2]", "/data/rest"] },
+        { "set": { "/data/children": "2" } },
+        { "expect": { "/data/child": { "entries": 2 } } },
+        {
+          "pages": [
+            "/data/children",
+            "/data/child",
+            "/data/child[1]/called",
+            "/data/child[1]/teeth",
+            "/data/child[2]/called",
+            "/data/child[2]/teeth",
+            "/data/season",
+            "/data/season[1]",
+            "/data/season[2]",
+            "/data/rest"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a counted repeat never asks to add another",
+      "steps": [
+        { "set": { "/data/children": "1" } },
+        { "set": { "/data/child[1]/called": "Tuli" } },
+        { "go": "/data/child[1]/teeth" },
+        { "next": "moved", "page": "/data/season" }
+      ]
+    },
+    {
+      "name": "a smaller number takes the last entries out of the record",
+      "steps": [
+        { "set": { "/data/children": "3" } },
+        {
+          "set": {
+            "/data/child[1]/called": "A",
+            "/data/child[1]/teeth": "1",
+            "/data/child[2]/called": "B",
+            "/data/child[2]/teeth": "2",
+            "/data/child[3]/called": "C",
+            "/data/child[3]/teeth": "4"
+          }
+        },
+        { "set": { "/data/children": "1" } },
+        { "expect": { "/data/child": { "entries": 1 } } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/child[1]/called": "A",
+            "/data/child[2]": null,
+            "/data/listed": "1",
+            "/data/bites": "1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "entries that were taken out come back with their answers",
+      "steps": [
+        { "set": { "/data/children": "3" } },
+        {
+          "set": { "/data/child[1]/called": "A", "/data/child[2]/called": "B", "/data/child[3]/called": "C" }
+        },
+        { "set": { "/data/children": "1" } },
+        { "set": { "/data/children": "2" } },
+        { "expect": { "/data/child[2]/called": { "value": "B" } } },
+        { "set": { "/data/children": "4" } },
+        {
+          "expect": { "/data/child[3]/called": { "value": "C" }, "/data/child[4]/called": { "value": null } }
+        }
+      ]
+    },
+    {
+      "name": "no number is no entries",
+      "steps": [
+        { "set": { "/data/children": "2" } },
+        { "set": { "/data/children": null } },
+        { "expect": { "/data/child": { "entries": 0 } } },
+        { "set": { "/data/children": "-2" } },
+        { "expect": { "/data/child": { "entries": 0 } } }
+      ]
+    },
+    {
+      "name": "a number that breaks its rule does not make hundreds of entries",
+      "steps": [
+        { "set": { "/data/children": "500" } },
+        { "expect": { "/data/child": { "entries": 0 }, "/data/children": { "problem": "constraint" } } },
+        { "set": { "/data/children": "25" } },
+        { "expect": { "/data/child": { "entries": 25 } } }
+      ]
+    },
+    {
+      "name": "a fixed number of entries",
+      "steps": [
+        {
+          "expect": {
+            "/data/season": { "entries": 2 },
+            "/data/season[2]/grown": { "label": "What did you grow in season 2?" }
+          }
+        },
+        { "set": { "/data/children": "0" } },
+        { "finalise": "ok", "record": { "/data/season[2]/nth": "2", "/data/season[3]": null } }
+      ]
+    },
+    {
+      "name": "a draft keeps the entries",
+      "steps": [
+        { "set": { "/data/children": "2" } },
+        { "set": { "/data/child[2]/called": "B" } },
+        { "reopen": true },
+        {
+          "expect": {
+            "/data/child": { "entries": 2 },
+            "/data/child[2]/called": { "value": "B" },
+            "/data/season": { "entries": 2 }
+          }
+        }
+      ]
+    }
+  ]
+}

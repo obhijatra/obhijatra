@@ -1,0 +1,90 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Choices from a file by search</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="search" version="1">
+          <typed/>
+          <any/>
+          <found/>
+          <kind/>
+          <one/>
+          <both/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="kinds">
+        <root>
+          <item>
+            <name>fruit</name>
+            <label>Fruit</label>
+          </item>
+          <item>
+            <name>wood</name>
+            <label>Wood</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/typed" type="string"/>
+      <bind nodeset="/data/any" type="string"/>
+      <bind nodeset="/data/found" type="string"/>
+      <bind nodeset="/data/kind" type="string"/>
+      <bind nodeset="/data/one" type="string"/>
+      <bind nodeset="/data/both" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/typed">
+      <label>Part of the name</label>
+    </input>
+    <select1 ref="/data/any" appearance="search('plants')">
+      <label>Any plant</label>
+      <item>
+        <label>title</label>
+        <value>code</value>
+      </item>
+    </select1>
+    <select1 ref="/data/found" appearance="search('plants', 'contains', 'title',  /data/typed )">
+      <label>Plants with that in the name</label>
+      <item>
+        <label>title</label>
+        <value>code</value>
+      </item>
+    </select1>
+    <select1 ref="/data/kind">
+      <label>Kind</label>
+      <itemset nodeset="instance('kinds')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <select1 ref="/data/one" appearance="minimal search('plants', 'matches', 'kind',  /data/kind )">
+      <label>A plant of that kind</label>
+      <item>
+        <label>No plant</label>
+        <value>-1</value>
+      </item>
+      <item>
+        <label>title</label>
+        <value>code</value>
+      </item>
+      <item>
+        <label>Another plant</label>
+        <value>99</value>
+      </item>
+    </select1>
+    <select ref="/data/both" appearance="search('plants', 'startswith', 'title',  /data/typed , 'kind',  /data/kind )">
+      <label>Plants of that kind that start so</label>
+      <item>
+        <label>title</label>
+        <value>code</value>
+      </item>
+    </select>
+  </h:body>
+</h:html>

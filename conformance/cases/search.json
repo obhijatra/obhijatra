@@ -1,0 +1,64 @@
+{
+  "form": "search.xml",
+  "files": { "plants.csv": "plants.csv" },
+  "cases": [
+    {
+      "name": "every row of the file",
+      "steps": [
+        {
+          "expect": {
+            "/data/any": {
+              "choices": ["mango", "mahogany", "guava", "lemon", "teak"],
+              "choiceLabels": ["Mango", "Mahogany", "Guava", "Lemon, \"sour\"", "Teak"]
+            }
+          }
+        },
+        { "set": { "/data/any": "lemon" } },
+        { "finalise": "ok", "record": { "/data/any": "lemon" } }
+      ]
+    },
+    {
+      "name": "rows that contain what was typed, in capitals or not",
+      "steps": [
+        { "set": { "/data/typed": "MA" } },
+        { "expect": { "/data/found": { "choices": ["mango", "mahogany"] } } },
+        { "set": { "/data/typed": "guav" } },
+        { "expect": { "/data/found": { "choices": ["guava"] } } },
+        { "set": { "/data/typed": "xyz" } },
+        { "expect": { "/data/found": { "choices": [] } } }
+      ]
+    },
+    {
+      "name": "rows that match, between choices written in the form",
+      "steps": [
+        {
+          "expect": {
+            "/data/one": { "choices": ["-1", "99"], "choiceLabels": ["No plant", "Another plant"] }
+          }
+        },
+        { "set": { "/data/kind": "wood" } },
+        {
+          "expect": {
+            "/data/one": {
+              "choices": ["-1", "mahogany", "teak", "99"],
+              "choiceLabels": ["No plant", "Mahogany", "Teak", "Another plant"]
+            }
+          }
+        },
+        { "set": { "/data/one": "99" } },
+        { "finalise": "ok", "record": { "/data/one": "99" } }
+      ]
+    },
+    {
+      "name": "two conditions at once",
+      "steps": [
+        { "set": { "/data/typed": "m", "/data/kind": "fruit" } },
+        { "expect": { "/data/both": { "choices": ["mango"] } } },
+        { "set": { "/data/typed": "" } },
+        { "expect": { "/data/both": { "choices": ["mango", "guava", "lemon"] } } },
+        { "set": { "/data/both": "guava lemon" } },
+        { "finalise": "ok", "record": { "/data/both": "guava lemon" } }
+      ]
+    }
+  ]
+}

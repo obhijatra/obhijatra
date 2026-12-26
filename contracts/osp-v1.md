@@ -50,7 +50,7 @@ Drafts, records already sent and list changes still shown move to the new device
 
 The restored server may not know a form either. A record refused with `unknown_form` is kept. When the device has pulled a form with the same `xml_form_id` and the same `version` in the same project, it makes a new manifest for the record in the same way, with that form's `id` and `version_id`. If the project had to be made again too, the app shows the forms with that `xml_form_id` and `version`, each with its project, and the person chooses.
 
-Nor may it know that the account had a role in the project. A record refused with `not_allowed` is kept too. When the form is in what the device pulls again, because somebody gave the role once more, the app makes a new manifest for the record in the same way.
+Nor may it know that the account had a role in the project. A record refused with `not_allowed` is kept too. When the project of its form is in what the device pulls again, because somebody gave the role once more, the app makes a new manifest for the record in the same way.
 
 Nothing else allows a new manifest, except `resend` (section 6). The outbox of a revoked device is handed in under its old ID, as above.
 
@@ -138,6 +138,8 @@ When the answer is lost, the device sends the same code with the same two keys a
 | `message` | `{title, body, from, at}`; a complete state holds those of the last 90 days |
 | `command` | `{type, …}`: an order to this device, see section 6 |
 
+A message counts as received once a device of its reader pulls with a cursor from after it: by then the device has saved the page that brought it. The office sees this for each person; nothing tells it whether somebody has read the message.
+
 The server sends a `submission` item for every record of this account from its receipt on, also a quarantined one, and in every complete state. So the person's other devices know a new record too. Deleting a form does not take the state of its records away. The device finds its record by any instance ID it has sent for it.
 
 - `instance` is the revision that counts if this person sent it, and otherwise the newest one that they sent for the record. `revision` counts the record's revisions on the server, from 1.
@@ -210,7 +212,7 @@ The `id` of an `entity` item names the row in this protocol only. `uuid` is the 
 The device shows its own changes on top of the version of the row they were made on. A newer version that arrives meanwhile is stored but not shown yet. The own changes to one row are dropped together, and the newest pulled version is shown (or the row disappears, if there is none). This happens at the end of a pull (`more` is false) when every record or edit that holds one of them is dealt with, which means one of these:
 
 - it had its receipt before that pull began, and the `submission` item of its record says `lists` `done`;
-- it had its receipt before that pull began, and the server no longer has the record: its item was deleted, or a complete state has ended without it;
+- it had a receipt other than `rejected` before that pull began, and the server no longer has the record: its item was deleted, or a complete state has ended without it;
 - it was `rejected` for a reason other than `unknown_form` or `not_allowed`.
 
 A complete state that holds the item with `waiting` drops nothing.
@@ -315,7 +317,7 @@ Reasons with `quarantined`:
 | `record_deleted` | An edit of a record that lies in the bin of this server |
 | `edit_not_allowed` | An edit of a record this account may not, or no longer, edit |
 | `file_missing` | An edit names a file of an earlier revision that the server does not have |
-| `same_instance` | Another record with this `instance` is here. It came from another account, or both are end-to-end encrypted and the server cannot compare them |
+| `same_instance` | Another record with this `instance` is here. It came from another account, or at least one of the two is end-to-end encrypted and the server cannot compare them |
 
 If more than one is true, the receipt names one, in this order: about the record itself (`bad_record`, `unexpected_encryption`, `not_encrypted`), about the sender (`device_revoked`, `account_disabled`, `form_deleted`, `access_lost`), and then the rest.
 
@@ -358,7 +360,7 @@ A command is on every page of a pull, on top of `limit`, until the device has re
 | Type | The device |
 |---|---|
 | `lock` | Locks the app at once. The PIN opens it again. An app that is locked already reports `done` |
-| `wipe` | `{"type":"wipe","records":"send"}` or `{"type":"wipe","records":"drop"}`. At once deletes what belongs to this device ID: the data key, forms, lists, drafts and records already sent. With `send` it keeps the outbox and what is needed to hand it in: the request key, the server's address and the trusted signing key. With `drop` it deletes the outbox too, and keeps the request key only until its report was answered with `204`. Then it reports `done`, and the server revokes the device. What is left are finished records, sealed so that the device itself cannot read them. It goes on sending them as a revoked device (section 2), and deletes each one when it has a trusted receipt for it, also a `rejected` one, except with the reasons `unknown_form` and `not_allowed` ("Keeps it" in section 5 does not count for the others after a wipe). A `401` deletes nothing here either. While records are left it asks for commands at every sync, so a later `wipe` with `drop` still reaches it. When the outbox is empty, the keys go too |
+| `wipe` | `{"type":"wipe","records":"send"}` or `{"type":"wipe","records":"drop"}`. At once deletes what belongs to this device ID: the data key, forms, lists, drafts and records already sent. With `send` it keeps the outbox and what is needed to hand it in: the request key, the server's address, the trusted signing key, and the key for the project, `xml_form_id` and `version` of each record (`crypto-v1.md`, section 4). With `drop` it deletes the outbox too, and keeps the request key only until its report was answered with `204`. Then it reports `done`, and the server revokes the device. What is left are finished records, sealed so that the device itself cannot read them. It goes on sending them as a revoked device (section 2), and deletes each one when it has a trusted receipt for it, also a `rejected` one, except with the reasons `unknown_form` and `not_allowed` ("Keeps it" in section 5 does not count for the others after a wipe). A `401` deletes nothing here either. While records are left it asks for commands at every sync, so a later `wipe` with `drop` still reaches it. When the outbox is empty, the keys go too |
 | `resend` | Sends every record it still holds that was finished after `since` (milliseconds, 0 for all) once more: the very same package where it still has it and it was made under the present device ID, otherwise a new one (section 2). What the server already has comes back with its old receipt or as `duplicate`. An end-to-end encrypted record is never sealed again, since that gives other bytes: it is sent as the same package, or after a new enrolment with a new manifest around the same sealed files (section 2) |
 
 A new command takes the place of one of the same type that was not reported on.

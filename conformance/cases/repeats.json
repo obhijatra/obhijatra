@@ -1,0 +1,259 @@
+{
+  "form": "repeats.xml",
+  "cases": [
+    {
+      "name": "a repeat has an overview and then its entries",
+      "steps": [
+        {
+          "pages": [
+            "/data/house",
+            "/data/person",
+            "/data/person[1]/name",
+            "/data/person[1]/age",
+            "/data/total"
+          ]
+        },
+        { "expect": { "/data/person": { "entries": 1 } } }
+      ]
+    },
+    {
+      "name": "Next after the last entry asks whether to add another",
+      "steps": [
+        { "next": "moved" },
+        { "next": "moved", "page": "/data/person[1]/name" },
+        { "set": { "/data/person[1]/name": "Asha" } },
+        { "next": "moved", "page": "/data/person[1]/age" },
+        { "next": "add_another", "page": "/data/person[1]/age" },
+        { "next": "moved", "leave": "/data/person", "page": "/data/total" }
+      ]
+    },
+    {
+      "name": "adding an entry and going to it",
+      "steps": [
+        { "set": { "/data/person[1]/name": "Asha" } },
+        { "go": "/data/person[1]/age" },
+        { "next": "add_another" },
+        { "add": "/data/person" },
+        { "go": "/data/person[2]", "page": "/data/person[2]/name" },
+        { "set": { "/data/person[2]/name": "Bimal" } },
+        { "back": true, "page": "/data/person[1]/age" },
+        { "next": "moved", "page": "/data/person[2]/name" }
+      ]
+    },
+    {
+      "name": "labels and numbers belong to their own entry",
+      "steps": [
+        { "add": "/data/person" },
+        {
+          "set": {
+            "/data/person[1]/name": "Asha",
+            "/data/person[2]/name": "Bimal",
+            "/data/person[2]/age": "40"
+          }
+        },
+        {
+          "expect": {
+            "/data/person[1]/age": { "label": "Age of Asha" },
+            "/data/person[2]/age": { "label": "Age of Bimal" },
+            "/data/person[1]": { "label": "Person Asha" }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/person[1]/place": "1",
+            "/data/person[2]/place": "2",
+            "/data/people": "2",
+            "/data/adults": "1",
+            "/data/oldest": "40",
+            "/data/first": "Asha"
+          }
+        }
+      ]
+    },
+    {
+      "name": "removing an entry moves the later ones up",
+      "steps": [
+        { "add": "/data/person" },
+        { "add": "/data/person" },
+        {
+          "set": {
+            "/data/person[1]/name": "Asha",
+            "/data/person[2]/name": "Bimal",
+            "/data/person[3]/name": "Chitra"
+          }
+        },
+        { "remove": "/data/person[2]" },
+        { "expect": { "/data/person": { "entries": 2 }, "/data/person[2]/name": { "value": "Chitra" } } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/person[2]/name": "Chitra",
+            "/data/person[2]/place": "2",
+            "/data/person[3]/name": null,
+            "/data/people": "2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a removed entry comes back in its place with everything in it",
+      "steps": [
+        { "add": "/data/person" },
+        {
+          "set": {
+            "/data/person[1]/name": "Asha",
+            "/data/person[1]/age": "50",
+            "/data/person[2]/name": "Bimal"
+          }
+        },
+        { "set": { "/data/person[1]/animal[1]/kind": "cow", "/data/person[1]/animal[1]/number": "3" } },
+        { "add": "/data/person[1]/animal" },
+        { "set": { "/data/person[1]/animal[2]/kind": "hen", "/data/person[1]/animal[2]/number": "9" } },
+        { "remove": "/data/person[1]" },
+        { "expect": { "/data/person[1]/name": { "value": "Bimal" } } },
+        { "undo": true },
+        {
+          "expect": {
+            "/data/person[1]/name": { "value": "Asha" },
+            "/data/person[2]/name": { "value": "Bimal" },
+            "/data/person[1]/animal": { "entries": 2 },
+            "/data/person[1]/animal[2]/kind": { "value": "hen" }
+          }
+        },
+        { "finalise": "ok", "record": { "/data/person[1]/herd": "12", "/data/person[1]/age": "50" } }
+      ]
+    },
+    {
+      "name": "every entry can be removed",
+      "steps": [
+        { "remove": "/data/person[1]" },
+        { "pages": ["/data/house", "/data/person", "/data/total"] },
+        { "go": "/data/person" },
+        { "next": "moved", "page": "/data/total" },
+        { "finalise": "ok", "record": { "/data/person[1]": null, "/data/people": "0" } },
+        { "reopen": true },
+        { "expect": { "/data/person": { "entries": 0 } } }
+      ]
+    },
+    {
+      "name": "removing the entry one is in leads to the overview",
+      "steps": [
+        { "add": "/data/person" },
+        { "go": "/data/person[2]/name" },
+        { "remove": "/data/person[2]", "page": "/data/person" }
+      ]
+    },
+    {
+      "name": "a repeat within a repeat",
+      "steps": [
+        { "set": { "/data/person[1]/name": "Asha" } },
+        { "expect": { "/data/person[1]/animal": { "relevant": false } } },
+        { "set": { "/data/person[1]/age": "11" } },
+        {
+          "pages": [
+            "/data/house",
+            "/data/person",
+            "/data/person[1]/name",
+            "/data/person[1]/age",
+            "/data/person[1]/animal",
+            "/data/person[1]/animal[1]/kind",
+            "/data/person[1]/animal[1]/number",
+            "/data/total"
+          ]
+        },
+        { "expect": { "/data/person[1]/animal[1]/kind": { "label": "What animal does Asha keep?" } } },
+        { "go": "/data/person[1]/animal[1]/number" },
+        { "next": "add_another" },
+        { "next": "add_another", "leave": "/data/person[1]/animal" },
+        { "next": "moved", "leave": "/data/person", "page": "/data/total" }
+      ]
+    },
+    {
+      "name": "a new entry starts with the form's own first answers",
+      "steps": [
+        { "set": { "/data/person[1]/name": "Asha", "/data/person[1]/age": "11" } },
+        { "add": "/data/person[1]/animal" },
+        {
+          "expect": {
+            "/data/person[1]/animal[2]/number": { "value": "1" },
+            "/data/person[1]/animal[2]/kind": { "value": null }
+          }
+        },
+        { "finalise": "ok", "record": { "/data/person[1]/herd": "2" } }
+      ]
+    },
+    {
+      "name": "an entry can be added after another",
+      "steps": [
+        { "add": "/data/person" },
+        { "set": { "/data/person[1]/name": "Asha", "/data/person[2]/name": "Chitra" } },
+        { "add": "/data/person", "after": "/data/person[1]" },
+        { "set": { "/data/person[2]/name": "Bimal" } },
+        { "expect": { "/data/person[3]/name": { "value": "Chitra" } } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/person[1]/name": "Asha",
+            "/data/person[2]/name": "Bimal",
+            "/data/person[3]/name": "Chitra"
+          }
+        }
+      ]
+    },
+    {
+      "name": "entries come back from a draft",
+      "steps": [
+        { "add": "/data/person" },
+        {
+          "set": {
+            "/data/person[1]/name": "Asha",
+            "/data/person[1]/age": "11",
+            "/data/person[2]/name": "Bimal"
+          }
+        },
+        { "add": "/data/person[1]/animal" },
+        { "go": "/data/person[2]/age" },
+        { "reopen": true, "page": "/data/person[2]/age" },
+        {
+          "expect": {
+            "/data/person": { "entries": 2 },
+            "/data/person[1]/animal": { "entries": 2 },
+            "/data/person[2]/name": { "value": "Bimal" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a problem in an entry is found at the end",
+      "steps": [
+        { "add": "/data/person" },
+        { "set": { "/data/person[1]/name": "Asha", "/data/person[2]/age": "130" } },
+        {
+          "finalise": "problems",
+          "problems": { "/data/person[2]/name": "required", "/data/person[2]/age": "constraint" }
+        }
+      ]
+    },
+    {
+      "name": "adding an entry is not held up by problems elsewhere",
+      "steps": [
+        { "next": "moved" },
+        { "next": "moved" },
+        { "next": "problems" },
+        { "add": "/data/person" },
+        { "expect": { "/data/person": { "entries": 2 } } }
+      ]
+    },
+    {
+      "name": "the whole record",
+      "steps": [
+        { "set": { "/data/house": "Blue", "/data/person[1]/name": "Asha", "/data/person[1]/age": "50" } },
+        {
+          "finalise": "ok",
+          "xml": "<data id=\"repeats\" version=\"1\"><house>Blue</house><person><name>Asha</name><age>50</age><place>1</place><animal><kind/><number>1</number></animal><herd>1</herd></person><people>1</people><adults>1</adults><oldest>50</oldest><first>Asha</first><total/><meta><instanceID>uuid:*</instanceID></meta></data>"
+        }
+      ]
+    }
+  ]
+}

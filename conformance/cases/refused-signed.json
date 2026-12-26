@@ -1,0 +1,9 @@
+{
+  "form": "refused/signed.xml",
+  "refused": {
+    "code": "form_function_missing",
+    "mentions": "extract-signed()",
+    "only": ["web"]
+  },
+  "cases": []
+}

@@ -1,0 +1,7 @@
+{
+  "form": "refused/not-xml.xml",
+  "refused": {
+    "code": "form_not_xml"
+  },
+  "cases": []
+}

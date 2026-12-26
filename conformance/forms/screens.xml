@@ -1,0 +1,143 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Screens</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="screens" version="1">
+          <hello/>
+          <where>
+            <village/>
+            <road>
+              <street/>
+              <house/>
+              <extra>
+                <gate/>
+                <gate_colour/>
+              </extra>
+            </road>
+          </where>
+          <visit jr:template="">
+            <day/>
+            <who/>
+          </visit>
+          <visit>
+            <day/>
+            <who/>
+          </visit>
+          <empty>
+            <east/>
+          </empty>
+          <board>
+            <title/>
+            <line jr:template="">
+              <words/>
+            </line>
+            <line>
+              <words/>
+            </line>
+          </board>
+          <last/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="yesno">
+        <root>
+          <item>
+            <name>yes</name>
+            <label>Yes</label>
+          </item>
+          <item>
+            <name>no</name>
+            <label>No</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/hello" readonly="true()" type="string"/>
+      <bind nodeset="/data/where/village" type="string"/>
+      <bind nodeset="/data/where/road/street" type="string"/>
+      <bind nodeset="/data/where/road/house" type="int" required="true()" constraint=". &gt; 0"/>
+      <bind nodeset="/data/where/road/extra/gate" type="string"/>
+      <bind nodeset="/data/where/road/extra/gate_colour" type="string" relevant=" /data/where/road/extra/gate  = 'yes'" required="true()"/>
+      <bind nodeset="/data/visit/day" type="date"/>
+      <bind nodeset="/data/visit/who" type="string"/>
+      <bind nodeset="/data/empty" relevant=" /data/where/village  = 'East'"/>
+      <bind nodeset="/data/empty/east" type="string"/>
+      <bind nodeset="/data/board/title" type="string"/>
+      <bind nodeset="/data/board/line/words" type="string" required="true()"/>
+      <bind nodeset="/data/last" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body class="pages theme-grid">
+    <input ref="/data/hello">
+      <label>Welcome.</label>
+    </input>
+    <group ref="/data/where">
+      <label>Where</label>
+      <input ref="/data/where/village">
+        <label>Village</label>
+      </input>
+      <group appearance="field-list" ref="/data/where/road">
+        <label>Road</label>
+        <input ref="/data/where/road/street">
+          <label>Street</label>
+        </input>
+        <input ref="/data/where/road/house">
+          <label>House number</label>
+        </input>
+        <group ref="/data/where/road/extra">
+          <label>More about the house</label>
+          <select1 ref="/data/where/road/extra/gate">
+            <label>Is there a gate?</label>
+            <itemset nodeset="instance('yesno')/root/item">
+              <value ref="name"/>
+              <label ref="label"/>
+            </itemset>
+          </select1>
+          <input ref="/data/where/road/extra/gate_colour">
+            <label>What colour is it?</label>
+          </input>
+        </group>
+      </group>
+    </group>
+    <group ref="/data/visit">
+      <label>Visit</label>
+      <repeat nodeset="/data/visit" appearance="field-list">
+        <input ref="/data/visit/day">
+          <label>Day</label>
+        </input>
+        <input ref="/data/visit/who">
+          <label>Who came?</label>
+        </input>
+      </repeat>
+    </group>
+    <group ref="/data/empty">
+      <label>Hidden part</label>
+      <input ref="/data/empty/east">
+        <label>Only in the east</label>
+      </input>
+    </group>
+    <group appearance="field-list" ref="/data/board">
+      <label>Board</label>
+      <input ref="/data/board/title">
+        <label>Title</label>
+      </input>
+      <group ref="/data/board/line">
+        <label>Line</label>
+        <repeat nodeset="/data/board/line">
+          <input ref="/data/board/line/words">
+            <label>Words</label>
+          </input>
+        </repeat>
+      </group>
+    </group>
+    <input ref="/data/last">
+      <label>Last words</label>
+    </input>
+  </h:body>
+</h:html>

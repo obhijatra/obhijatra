@@ -1,0 +1,227 @@
+{
+  "form": "logic.xml",
+  "cases": [
+    {
+      "name": "questions appear and disappear with earlier answers",
+      "steps": [
+        { "expect": { "/data/school": { "relevant": false }, "/data/work/paid": { "relevant": false } } },
+        { "set": { "/data/age": "10" } },
+        {
+          "expect": {
+            "/data/school": { "relevant": true, "required": true },
+            "/data/class": { "relevant": false },
+            "/data/work/paid": { "relevant": false }
+          }
+        },
+        { "set": { "/data/school": "yes" } },
+        { "expect": { "/data/class": { "relevant": true } } },
+        { "set": { "/data/age": "30" } },
+        {
+          "expect": {
+            "/data/school": { "relevant": false },
+            "/data/class": { "relevant": false },
+            "/data/work/paid": { "relevant": true }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Next passes over questions that do not apply",
+      "steps": [
+        { "set": { "/data/age": "3" } },
+        { "next": "moved", "page": "/data/country" },
+        { "back": true, "page": "/data/age" },
+        { "set": { "/data/age": "10" } },
+        { "next": "moved", "page": "/data/school" }
+      ]
+    },
+    {
+      "name": "a required question holds Next back, with the form's message",
+      "steps": [
+        {
+          "next": "problems",
+          "page": "/data/age",
+          "expect": {
+            "/data/age": { "problem": "required", "message": "Everyone has an age.", "shown": true }
+          }
+        },
+        { "set": { "/data/age": "3" } },
+        { "expect": { "/data/age": { "problem": null, "shown": false } } },
+        { "next": "moved" }
+      ]
+    },
+    {
+      "name": "a problem is known at once but not shown before Next",
+      "steps": [
+        { "set": { "/data/age": "130" } },
+        {
+          "expect": {
+            "/data/age": { "problem": "constraint", "message": "An age is from 0 to 120.", "shown": false }
+          }
+        },
+        { "next": "problems" },
+        { "expect": { "/data/age": { "shown": true, "value": "130" } } },
+        { "set": { "/data/age": "140" } },
+        { "expect": { "/data/age": { "shown": true } } },
+        { "set": { "/data/age": "40" } },
+        { "expect": { "/data/age": { "shown": false } } },
+        { "set": { "/data/age": "150" } },
+        { "expect": { "/data/age": { "problem": "constraint", "shown": false } } }
+      ]
+    },
+    {
+      "name": "going back never checks",
+      "steps": [
+        { "set": { "/data/age": "3" } },
+        { "next": "moved" },
+        { "go": "/data/code" },
+        { "set": { "/data/code": "x" } },
+        { "back": true, "page": "/data/locked" },
+        { "expect": { "/data/code": { "value": "x", "problem": "constraint", "shown": false } } }
+      ]
+    },
+    {
+      "name": "an answer that no longer applies is not in the record but is remembered",
+      "steps": [
+        { "set": { "/data/age": "10" } },
+        { "set": { "/data/school": "yes" } },
+        { "set": { "/data/class": "Five" } },
+        { "set": { "/data/age": "3" } },
+        { "expect": { "/data/class": { "relevant": false, "value": null } } },
+        { "finalise": "ok", "record": { "/data/school": null, "/data/class": null, "/data/age": "3" } },
+        { "set": { "/data/age": "11" } },
+        {
+          "expect": {
+            "/data/school": { "value": "yes" },
+            "/data/class": { "relevant": true, "value": "Five" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a draft remembers answers that do not apply",
+      "steps": [
+        { "set": { "/data/age": "10" } },
+        { "set": { "/data/school": "yes" } },
+        { "set": { "/data/class": "Five" } },
+        { "set": { "/data/age": "3" } },
+        { "reopen": true },
+        { "reopen": true },
+        { "set": { "/data/age": "11" } },
+        { "expect": { "/data/school": { "value": "yes" }, "/data/class": { "value": "Five" } } }
+      ]
+    },
+    {
+      "name": "a rule may decide whether an answer is needed",
+      "steps": [
+        { "set": { "/data/age": "30" } },
+        { "expect": { "/data/work/days": { "relevant": false } } },
+        { "set": { "/data/work/paid": "yes" } },
+        {
+          "expect": {
+            "/data/work/days": {
+              "relevant": true,
+              "required": true,
+              "problem": "required",
+              "message": "Say how many days."
+            }
+          }
+        },
+        { "set": { "/data/work/paid": "no" } },
+        { "finalise": "ok", "record": { "/data/work/paid": "no", "/data/work/days": null } }
+      ]
+    },
+    {
+      "name": "calculations follow the answers and show in a label",
+      "steps": [
+        { "set": { "/data/age": "30" } },
+        { "set": { "/data/work/paid": "yes" } },
+        { "set": { "/data/work/days": "5", "/data/work/wage": "400" } },
+        { "expect": { "/data/work/says": { "relevant": true, "label": "You earn 2000 a week." } } },
+        { "set": { "/data/work/days": "6" } },
+        { "expect": { "/data/work/says": { "label": "You earn 2400 a week." } } },
+        { "set": { "/data/work/wage": null } },
+        { "expect": { "/data/work/says": { "relevant": false } } }
+      ]
+    },
+    {
+      "name": "first answers, fixed and worked out",
+      "steps": [
+        {
+          "expect": { "/data/country": { "value": "Bangladesh" }, "/data/asked": { "value": "2026-12-26" } }
+        },
+        { "set": { "/data/country": "Nepal" } },
+        { "reopen": true },
+        { "expect": { "/data/country": { "value": "Nepal" }, "/data/asked": { "value": "2026-12-26" } } }
+      ]
+    },
+    {
+      "name": "a worked-out first answer stays when the draft is opened another day",
+      "steps": [
+        { "set": { "/data/asked": "2026-01-01" } },
+        { "reopen": true },
+        { "expect": { "/data/asked": { "value": "2026-01-01" } } }
+      ]
+    },
+    {
+      "name": "read-only questions cannot be answered",
+      "steps": [
+        { "set": { "/data/age": "30" } },
+        {
+          "expect": {
+            "/data/shown": { "value": "Age 30" },
+            "/data/locked": { "readonly": false, "value": "none" }
+          }
+        },
+        { "set": { "/data/locked": "mine" } },
+        { "set": { "/data/age": "61" } },
+        { "expect": { "/data/locked": { "readonly": true, "value": "mine" } } },
+        { "refuse": { "/data/locked": "yours" } }
+      ]
+    },
+    {
+      "name": "a pattern",
+      "steps": [
+        { "set": { "/data/code": "AB12" } },
+        {
+          "expect": {
+            "/data/code": {
+              "problem": "constraint",
+              "message": "Two capitals and three digits, such as AB123."
+            }
+          }
+        },
+        { "set": { "/data/code": "AB123" } },
+        { "expect": { "/data/code": { "problem": null } } }
+      ]
+    },
+    {
+      "name": "a calculation set off by an answer",
+      "steps": [
+        { "set": { "/data/age": "3" } },
+        { "finalise": "ok", "record": { "/data/changed": "" } },
+        { "set": { "/data/code": "AB123" } },
+        { "finalise": "ok", "record": { "/data/changed": { "matches": "2026-12-26T10:00:00.*" } } }
+      ]
+    },
+    {
+      "name": "finalising shows every problem and changes nothing",
+      "steps": [
+        { "set": { "/data/age": "30", "/data/code": "x" } },
+        { "finalise": "problems", "problems": { "/data/work/paid": "required", "/data/code": "constraint" } },
+        { "expect": { "/data/work/paid": { "shown": true }, "/data/code": { "shown": true, "value": "x" } } },
+        { "set": { "/data/work/paid": "no", "/data/code": null } },
+        { "finalise": "ok" }
+      ]
+    },
+    {
+      "name": "one can go past a problem by choosing another question",
+      "steps": [
+        { "go": "/data/country", "page": "/data/country" },
+        { "problems": { "/data/age": "required" } },
+        { "go": "end", "page": "end" },
+        { "back": true, "page": "/data/code" }
+      ]
+    }
+  ]
+}

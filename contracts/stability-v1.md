@@ -3,7 +3,7 @@
 
 # When is a connection stable? Version 1
 
-Obhijatra sends by itself only over a connection that has shown it works. "Connected to Wi-Fi" is not enough: many field networks are connected and carry nothing. This file defines one pure function, the same on every platform. Its vectors, `vectors/stability.json`, are not written yet.
+Obhijatra sends by itself only over a connection that has shown it works. "Connected to Wi-Fi" is not enough: many field networks are connected and carry nothing. This file defines one pure function, the same on every platform. Its vectors are in `vectors/stability.json`; every platform runs them.
 
 ## Input
 

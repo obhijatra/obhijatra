@@ -1,0 +1,77 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- The way older converters wrote forms, which are still in use: names with a prefix, full paths within repeats,
+     a counted repeat with a relative count, groups without a node, a secret, and no instanceID. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa">
+  <h:head>
+    <h:title>As older converters wrote it</h:title>
+    <model>
+      <instance>
+        <old_form id="legacy">
+          <agree/>
+          <children/>
+          <is_big/>
+          <pin/>
+          <reason/>
+          <plots/>
+          <visit>
+            <plot>
+              <crop/>
+              <size/>
+              <is_large/>
+              <why_large/>
+            </plot>
+          </visit>
+          <largest/>
+          <remark/>
+        </old_form>
+      </instance>
+      <itext>
+        <translation lang="English" default="true()">
+          <text id="about"><value>About the family</value></text>
+          <text id="children"><value>How many children?</value></text>
+        </translation>
+        <translation lang="Bangla">
+          <text id="about"><value>পরিবার সম্পর্কে</value></text>
+          <text id="children"><value>সন্তান কয়জন?</value></text>
+        </translation>
+      </itext>
+      <bind nodeset="/old_form/agree" type="select1"/>
+      <bind nodeset="/old_form/children" type="xsd:integer" required="true()"/>
+      <bind nodeset="/old_form/is_big" type="xsd:string" calculate="/old_form/children &gt; 4"/>
+      <bind nodeset="/old_form/pin" type="xsd:string"/>
+      <bind nodeset="/old_form/reason" type="xsd:string" relevant="/old_form/is_big = 'true'"/>
+      <bind nodeset="/old_form/plots" type="xsd:int" relevant="/old_form/children"/>
+      <bind nodeset="/old_form/visit/plot/crop" type="xsd:string"/>
+      <bind nodeset="/old_form/visit/plot/size" type="xsd:double" relevant="/old_form/visit/plot/crop != ''"/>
+      <bind nodeset="/old_form/visit/plot/is_large" type="xsd:string" calculate="/old_form/visit/plot/size &gt;= 10"/>
+      <bind nodeset="/old_form/visit/plot/why_large" type="xsd:string" relevant="/old_form/visit/plot/is_large = true()"/>
+      <bind nodeset="/old_form/largest" type="xsd:string" calculate="max(/old_form/visit/plot/size)"/>
+      <bind nodeset="/old_form/remark" type="xsd:string" relevant="/old_form/agree = 1 or /old_form/children &gt; 2"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group>
+      <label ref="jr:itext('about')"/>
+      <select1 ref="/old_form/agree">
+        <label>Do they agree?</label>
+        <item><label>Yes</label><value>1</value></item>
+        <item><label>No</label><value>0</value></item>
+      </select1>
+      <input ref="/old_form/children"><label ref="jr:itext('children')"/></input>
+      <secret ref="/old_form/pin"><label>PIN of the household card</label></secret>
+    </group>
+    <input ref="/old_form/reason"><label>Why is the family so big?</label></input>
+    <input ref="/old_form/plots"><label>How many plots of land?</label></input>
+    <group>
+      <label>Plots</label>
+      <repeat nodeset="/old_form/visit/plot" jr:count="../../plots" jr:noAddRemove="true()">
+        <input ref="/old_form/visit/plot/crop"><label>What grows there?</label></input>
+        <input ref="/old_form/visit/plot/size"><label>Size in decimals of land</label></input>
+        <input ref="/old_form/visit/plot/why_large"><label>Who works on such a large plot?</label></input>
+      </repeat>
+    </group>
+    <input ref="/old_form/remark"><label>Remarks</label></input>
+  </h:body>
+</h:html>

@@ -74,7 +74,7 @@ The plaintext of a package's `content` file is JSON:
 
 `files` lists every attachment the record refers to; it is empty when there is none, never absent. `client` may be absent. `type` is a media type without parameters; an empty one stands for `application/octet-stream`. `size` and `sha256` are those of the plain file.
 
-In an edit of a record that was sent before, an entry may have `"from":"<instance of an earlier revision>"` instead of `blob`, so that photos and videos are not sent again. The server takes the file with this name and plain hash from that revision of the same record. If it does not have it, the edit is quarantined with `file_missing`. This is not possible for end-to-end encrypted records, which send their files again.
+In an edit of a record that was sent before, an entry may have `"from":"<instance of an earlier revision>"` instead of `blob`, so that photos and videos are not sent again. The server takes the file with this name and plain hash from that revision of the same record. If it does not have it, the edit is quarantined with `file_missing`. This is not possible for end-to-end encrypted records, which send their files again. In a record that is no edit, `from` breaks this section.
 
 A receiver checks that each `blob` is in the manifest, that each opened file has the plain hash and size given, and that no two names are equal after lower-casing. Names have 1 to 200 characters (Unicode code points) and contain no `/`, `\`, control characters or leading dot.
 
@@ -86,7 +86,7 @@ Platform code may differ; the properties may not.
 
 - One random 256-bit data key per person and device.
 - The data key is stored only wrapped. Unwrapping needs both the PIN (Argon2id, at least 19 MiB, 2 passes, 1 lane, 16-byte salt) and a key the platform will not export (Android Keystore; a non-extractable WebCrypto key in browsers).
-- Records and file chunks: AES-256-GCM, a fresh random 96-bit nonce, and additional data naming the store, table, row and format version, so a value cannot be moved to another place.
+- Records and file chunks: AES-256-GCM, a fresh random 96-bit nonce, and additional data naming the store, table, row and format version, so a value cannot be moved to another place. An app may keep records in a SQLCipher database opened with the data key instead: the whole file is encrypted with AES-256, and each page carries an HMAC that covers its number. File chunks are kept as described here in every case.
 - Files are encrypted in chunks of 1 MiB. The additional data holds the file ID, the chunk number and whether it is the last.
 - After 10 wrong PINs in a row the store locks and only a new enrolment code opens the account again. Drafts can then no longer be opened; the app says so before the last three tries.
 - The outbox (signed manifests, sealed files, upload progress) is not encrypted a second time with the data key. Sending, check-in and a `wipe` therefore work while the app is locked, and finished records survive a forgotten PIN. A pull waits until the app is unlocked, except to look for commands: it then carries out the commands only, and stores neither items nor cursor.
@@ -104,7 +104,15 @@ Platform code may differ; the properties may not.
 
 ## 6. Test vectors
 
-All keys in vectors are test keys and appear nowhere else. Every platform's tests run through all of them. A vector may carry its own `jwk`, which is then used instead of the common one.
+All keys in vectors are test keys and appear nowhere else. A vector may carry its own `jwk`, which is then used instead of the common one. Every platform's tests run through all of them.
 
-- `vectors/jws.json`: signed messages, valid ones with their payload and at least 30 that must be refused.
-- Content documents (`vectors/content.json`) and sealed files (`vectors/age.json`) are not written yet.
+| File | Holds |
+|---|---|
+| `vectors/jws.json` | Signed messages: valid ones with their payload, and at least 20 that must be refused |
+| `vectors/content.json` | Content documents of section 3 with the `sealed` files of their manifest: good ones with the `instance` and `files` a reader must find, and at least 15 that must be refused. `content` is the document as text; `content_base64` is used where it is not text |
+| `vectors/age.json` | Sealed files in base64url with the test identity that opens them. The plain content of a good one is `text`, written `times` times. The others must give an error, some of them only at their end |
+
+| `vectors/osp.json` | One conversation of a device with a server. `keys` holds the private keys as JWK, and the key pair for sealing. `descriptor` is the site descriptor; `hashes` are hashes of signed messages; `requests` are signed requests. `enrolment` holds the plain body, the request with that body sealed, the server's answer, and `bad_answers` that must not connect the device. `page` is a pull page with its header, `bad_pages` must be refused. `packages` is a chain of three manifests with their content and files, sealed and plain, both base64url and text; the last is an edit that uses `from`. `receipts` belong to the second package; `bad_receipts` must be ignored |
+| `vectors/web.json` | What the web app sends, written by its own tests |
+
+All but the last are written by the server's tests: `go test ./internal/crypto ./internal/osp -run Vectors -update`.

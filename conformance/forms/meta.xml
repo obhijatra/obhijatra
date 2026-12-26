@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>About the record</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="meta" version="7">
+          <start/>
+          <end/>
+          <today/>
+          <device/>
+          <who/>
+          <mail/>
+          <phone/>
+          <where/>
+          <sound/>
+          <farmer/>
+          <village/>
+          <spot/>
+          <visits/>
+          <started/>
+          <meta>
+            <audit/>
+            <instanceID/>
+            <instanceName/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="__last-saved" src="jr://instance/last-saved"/>
+      <bind nodeset="/data/start" jr:preload="timestamp" type="dateTime" jr:preloadParams="start"/>
+      <bind nodeset="/data/end" jr:preload="timestamp" type="dateTime" jr:preloadParams="end"/>
+      <bind nodeset="/data/today" jr:preload="date" type="date" jr:preloadParams="today"/>
+      <bind nodeset="/data/device" jr:preload="property" type="string" jr:preloadParams="deviceid"/>
+      <bind nodeset="/data/who" jr:preload="property" type="string" jr:preloadParams="username"/>
+      <bind nodeset="/data/mail" jr:preload="property" type="string" jr:preloadParams="email"/>
+      <bind nodeset="/data/phone" jr:preload="property" type="string" jr:preloadParams="phonenumber"/>
+      <bind nodeset="/data/where" type="geopoint"/>
+      <odk:setgeopoint ref="/data/where" event="odk-instance-first-load"/>
+      <bind nodeset="/data/sound" type="binary"/>
+      <odk:recordaudio ref="/data/sound" event="odk-instance-load" odk:quality="voice-only"/>
+      <bind nodeset="/data/farmer" type="string"/>
+      <bind nodeset="/data/village" type="string"/>
+      <setvalue ref="/data/village" event="odk-instance-first-load" value=" instance('__last-saved')/data/village "/>
+      <bind nodeset="/data/spot" type="geopoint"/>
+      <bind nodeset="/data/visits" type="int"/>
+      <bind nodeset="/data/started" type="string" calculate="once(now())"/>
+      <bind nodeset="/data/meta/audit" type="binary" odk:track-changes="true" odk:location-max-age="120" odk:location-min-interval="60" odk:location-priority="balanced"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+      <bind nodeset="/data/meta/instanceName" type="string" calculate="concat( /data/farmer , ' - ',  /data/village )"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/farmer">
+      <label>Name of the farmer</label>
+      <odk:setgeopoint ref="/data/spot" event="xforms-value-changed"/>
+    </input>
+    <input ref="/data/village">
+      <label>Village</label>
+    </input>
+    <input ref="/data/visits">
+      <label>Visits so far</label>
+    </input>
+  </h:body>
+</h:html>

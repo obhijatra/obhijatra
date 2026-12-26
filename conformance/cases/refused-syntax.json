@@ -1,0 +1,8 @@
+{
+  "form": "refused/syntax.xml",
+  "refused": {
+    "code": "form_expression",
+    "mentions": "/data/name ="
+  },
+  "cases": []
+}

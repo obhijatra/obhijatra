@@ -1,0 +1,103 @@
+{
+  "form": "legacy.xml",
+  "cases": [
+    {
+      "name": "a group without a node has its label, in every language",
+      "steps": [
+        { "pages": ["/old_form/agree", "/old_form/children", "/old_form/pin"] },
+        { "language": "Bangla", "expect": { "/old_form/children": { "label": "সন্তান কয়জন?" } } }
+      ]
+    },
+    {
+      "name": "a field on its own as a rule means that it is filled in",
+      "steps": [
+        { "expect": { "/old_form/plots": { "relevant": false } } },
+        { "set": { "/old_form/children": "3" } },
+        { "expect": { "/old_form/plots": { "relevant": true } } },
+        { "set": { "/old_form/children": "0" } },
+        { "expect": { "/old_form/plots": { "relevant": false } } },
+        { "set": { "/old_form/children": null } },
+        { "expect": { "/old_form/plots": { "relevant": false } } }
+      ]
+    },
+    {
+      "name": "a yes or no compared with the word true",
+      "steps": [
+        { "set": { "/old_form/children": "4" } },
+        { "expect": { "/old_form/reason": { "relevant": false } } },
+        { "set": { "/old_form/children": "5" } },
+        { "expect": { "/old_form/reason": { "relevant": true } } },
+        { "finalise": "ok", "record": { "/old_form/is_big": "1" } }
+      ]
+    },
+    {
+      "name": "full paths within an entry mean that entry",
+      "steps": [
+        { "set": { "/old_form/children": "1", "/old_form/plots": "2" } },
+        { "expect": { "/old_form/visit/plot": { "entries": 2 } } },
+        { "set": { "/old_form/visit/plot[1]/crop": "rice", "/old_form/visit/plot[1]/size": "12.5" } },
+        {
+          "expect": {
+            "/old_form/visit/plot[2]/size": { "relevant": false },
+            "/old_form/visit/plot[1]/why_large": { "relevant": true },
+            "/old_form/visit/plot[2]/why_large": { "relevant": false }
+          }
+        },
+        { "set": { "/old_form/visit/plot[2]/crop": "jute", "/old_form/visit/plot[2]/size": "3" } },
+        {
+          "expect": {
+            "/old_form/visit/plot[1]/why_large": { "relevant": true },
+            "/old_form/visit/plot[2]/why_large": { "relevant": false }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/old_form/largest": "12.5",
+            "/old_form/visit/plot[1]/is_large": "1",
+            "/old_form/visit/plot[2]/is_large": "0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a form without an ID field for its records still gives each an ID",
+      "steps": [
+        { "set": { "/old_form/children": "0" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/old_form/@id": "legacy",
+            "/old_form/meta/instanceID": { "matches": "uuid:[0-9a-f-]{36}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a password is an ordinary text in the record",
+      "steps": [
+        { "set": { "/old_form/children": "0", "/old_form/pin": "0420" } },
+        { "reopen": true },
+        { "expect": { "/old_form/pin": { "value": "0420" } } },
+        { "finalise": "ok", "record": { "/old_form/pin": "0420" } }
+      ]
+    },
+    {
+      "name": "rules hold as well when a finished record is only looked at",
+      "start": {
+        "mode": "view",
+        "record": "<old_form id=\"legacy\"><agree>0</agree><children>5</children><is_big>1</is_big><reason>A big house</reason><plots>1</plots><visit><plot><crop>rice</crop><size>2</size><is_large>0</is_large></plot></visit></old_form>"
+      },
+      "steps": [
+        {
+          "expect": {
+            "/old_form/reason": { "relevant": true, "value": "A big house", "readonly": true },
+            "/old_form/remark": { "relevant": true },
+            "/old_form/visit/plot[1]/size": { "relevant": true },
+            "/old_form/visit/plot[1]/why_large": { "relevant": false }
+          }
+        }
+      ]
+    }
+  ]
+}

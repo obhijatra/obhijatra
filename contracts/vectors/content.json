@@ -1,0 +1,312 @@
+{
+  "about": "The plain content of a package: documents every reader must accept or refuse. contracts/crypto-v1.md, section 3.",
+  "sealed": [
+    {
+      "sha256": "bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06",
+      "size": 2000
+    },
+    {
+      "sha256": "c206185f661a378d7ffa74d88e5c8942ce9c2b96399e2aade0a8064761194794",
+      "size": 3000
+    }
+  ],
+  "good": [
+    {
+      "name": "no files",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}",
+      "instance": "<data id=\"visit\" version=\"1\"><name>Rina</name></data>"
+    },
+    {
+      "name": "two files",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"},{\"name\":\"2.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"c206185f661a378d7ffa74d88e5c8942ce9c2b96399e2aade0a8064761194794\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}",
+      "instance": "<data id=\"visit\" version=\"1\"><name>Rina</name></data>",
+      "files": [
+        {
+          "name": "1.jpg",
+          "type": "image/jpeg",
+          "size": 900,
+          "sha256": "a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475",
+          "blob": "bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06"
+        },
+        {
+          "name": "2.jpg",
+          "type": "image/jpeg",
+          "size": 900,
+          "sha256": "a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475",
+          "blob": "c206185f661a378d7ffa74d88e5c8942ce9c2b96399e2aade0a8064761194794"
+        }
+      ]
+    },
+    {
+      "name": "Bangla file name",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"ছবি ১.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}",
+      "instance": "<data id=\"visit\" version=\"1\"><name>Rina</name></data>",
+      "files": [
+        {
+          "name": "ছবি ১.jpg",
+          "type": "image/jpeg",
+          "size": 900,
+          "sha256": "a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475",
+          "blob": "bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06"
+        }
+      ]
+    },
+    {
+      "name": "file name of 200 characters",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"কককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককক\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}",
+      "instance": "<data id=\"visit\" version=\"1\"><name>Rina</name></data>",
+      "files": [
+        {
+          "name": "কককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককককক",
+          "type": "image/jpeg",
+          "size": 900,
+          "sha256": "a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475",
+          "blob": "bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06"
+        }
+      ]
+    },
+    {
+      "name": "empty type",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}",
+      "instance": "<data id=\"visit\" version=\"1\"><name>Rina</name></data>",
+      "files": [
+        {
+          "name": "1.jpg",
+          "type": "application/octet-stream",
+          "size": 900,
+          "sha256": "a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475",
+          "blob": "bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06"
+        }
+      ]
+    },
+    {
+      "name": "empty file",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":0,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}",
+      "instance": "<data id=\"visit\" version=\"1\"><name>Rina</name></data>",
+      "files": [
+        {
+          "name": "1.jpg",
+          "type": "image/jpeg",
+          "size": 0,
+          "sha256": "a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475",
+          "blob": "bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06"
+        }
+      ]
+    },
+    {
+      "name": "file of an earlier revision",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"0.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"from\":\"uuid:0197a000-0000-7000-8000-000000000071\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}",
+      "instance": "<data id=\"visit\" version=\"1\"><name>Rina</name></data>",
+      "files": [
+        {
+          "name": "0.jpg",
+          "type": "image/jpeg",
+          "size": 900,
+          "sha256": "a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475",
+          "from": "uuid:0197a000-0000-7000-8000-000000000071"
+        }
+      ]
+    },
+    {
+      "name": "file of an earlier revision and a new one",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"0.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"from\":\"uuid:0197a000-0000-7000-8000-000000000071\"},{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}",
+      "instance": "<data id=\"visit\" version=\"1\"><name>Rina</name></data>",
+      "files": [
+        {
+          "name": "0.jpg",
+          "type": "image/jpeg",
+          "size": 900,
+          "sha256": "a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475",
+          "from": "uuid:0197a000-0000-7000-8000-000000000071"
+        },
+        {
+          "name": "1.jpg",
+          "type": "image/jpeg",
+          "size": 900,
+          "sha256": "a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475",
+          "blob": "bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06"
+        }
+      ]
+    },
+    {
+      "name": "unknown fields and no client",
+      "content": "{\"later\":{\"a\":[1]},\"files\":[],\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"format\":\"obhijatra-content/1\"}",
+      "instance": "<data id=\"visit\" version=\"1\"><name>Rina</name></data>"
+    },
+    {
+      "name": "spaces and escapes",
+      "content": " {\n\t\"format\" : \"obhijatra-content\\/1\", \"instance\" : \"<a>\\u0995</a>\", \"files\" : [ ] }\n",
+      "instance": "<a>ক</a>"
+    }
+  ],
+  "bad": [
+    {
+      "name": "empty",
+      "content": " "
+    },
+    {
+      "name": "not JSON",
+      "content": "<data id=\"visit\" version=\"1\"><name>Rina</name></data>"
+    },
+    {
+      "name": "a list",
+      "content": "[{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}]"
+    },
+    {
+      "name": "null",
+      "content": "null"
+    },
+    {
+      "name": "two documents",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "cut short",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\""
+    },
+    {
+      "name": "not Unicode",
+      "content_base64": "eyJmb3JtYXQiOiJvYmhpamF0cmEtY29udGVudC8xIiwiaW5zdGFuY2UiOiJcdTAwM2NkYXRhIGlkPVwidmlzaXRcIiB2ZXJzaW9uPVwiMVwiXHUwMDNlXHUwMDNjbmFtZVx1MDAzZf_-XHUwMDNjL25hbWVcdTAwM2VcdTAwM2MvZGF0YVx1MDAzZSIsImZpbGVzIjpbXSwiY2xpZW50Ijp7ImFwcCI6IndlYiIsInZlcnNpb24iOiIwLjEuMCJ9fQ"
+    },
+    {
+      "name": "half a character",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003e\\ud83d\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "another format",
+      "content": "{\"format\":\"obhijatra-content/2\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "no format",
+      "content": "{\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "field name in capitals",
+      "content": "{\"Format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "field twice",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[],\"files\":[],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "file field twice",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"size\":901,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "no record",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\",\"files\":[],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "record is not text",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":{},\"files\":[],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "no list of files",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "files is null",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":null,\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "file name twice",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"},{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"c206185f661a378d7ffa74d88e5c8942ce9c2b96399e2aade0a8064761194794\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "file name twice but for capitals",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"},{\"name\":\"1.JPG\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"c206185f661a378d7ffa74d88e5c8942ce9c2b96399e2aade0a8064761194794\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "file without a name",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "file name of 201 characters",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "slash in a file name",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"a/1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "backslash in a file name",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"a\\\\1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "parent folder as a file name",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"..\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "hidden file",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\".htaccess\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "line break in a file name",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1\\n.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "zero character in a file name",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\\u0000\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "type is not a media type",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "header smuggled into a type",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\\r\\nX: 1\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "type with parameters",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"text/html; charset=utf-8\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "sealed file is not in the manifest",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"d9298a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "hash too short",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f9047\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "hash in capitals",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"A116C9ED46D6207734A43317D30FD88F52AC8634C37D904BBF4E41D865F90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "negative size",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":-1,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "size is not a whole number",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900.5,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "size is text",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":\"900\",\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "file larger than its sealed form",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":2000,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "neither a sealed file nor an earlier revision",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "both a sealed file and an earlier revision",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"0.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\",\"from\":\"uuid:0197a000-0000-7000-8000-000000000071\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "earlier revision without a name",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"0.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"from\":\"\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "file of an earlier revision with the name of a new one",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"1.JPG\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"from\":\"uuid:0197a000-0000-7000-8000-000000000071\"},{\"name\":\"1.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475\",\"blob\":\"bd237caf1f43310ae10dbfd809eae21d23457f49ad5c0818c8884fc853879d06\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    },
+    {
+      "name": "file of an earlier revision without a hash",
+      "content": "{\"format\":\"obhijatra-content/1\",\"instance\":\"\\u003cdata id=\\\"visit\\\" version=\\\"1\\\"\\u003e\\u003cname\\u003eRina\\u003c/name\\u003e\\u003c/data\\u003e\",\"files\":[{\"name\":\"0.jpg\",\"type\":\"image/jpeg\",\"size\":900,\"sha256\":\"\",\"from\":\"uuid:0197a000-0000-7000-8000-000000000071\"}],\"client\":{\"app\":\"web\",\"version\":\"0.1.0\"}}"
+    }
+  ]
+}

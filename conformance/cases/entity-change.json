@@ -1,0 +1,39 @@
+{
+  "form": "entity-change.xml",
+  "files": { "trees.csv": "trees.csv" },
+  "cases": [
+    {
+      "name": "a change to an entry carries the version it started from",
+      "steps": [
+        { "set": { "/data/tree": "5f0c6a2e-0001-4000-8000-000000000001", "/data/height": "13" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/meta/entity/@dataset": "trees",
+            "/data/meta/entity/@update": "1",
+            "/data/meta/entity/@id": "5f0c6a2e-0001-4000-8000-000000000001",
+            "/data/meta/entity/@baseVersion": "3",
+            "/data/meta/entity/@trunkVersion": "2",
+            "/data/meta/entity/@branchId": "8d1b1c9e-0002-4000-8000-000000000002"
+          }
+        }
+      ]
+    },
+    {
+      "name": "choosing another entry changes the version",
+      "steps": [
+        { "set": { "/data/tree": "5f0c6a2e-0001-4000-8000-000000000001" } },
+        { "set": { "/data/tree": "5f0c6a2e-0003-4000-8000-000000000003" } },
+        { "expect": { "/data/tree": { "choiceLabels": ["Old mango", "Young neem"] } } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/meta/entity/@id": "5f0c6a2e-0003-4000-8000-000000000003",
+            "/data/meta/entity/@baseVersion": "1",
+            "/data/meta/entity/@branchId": ""
+          }
+        }
+      ]
+    }
+  ]
+}
