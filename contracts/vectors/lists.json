@@ -1,0 +1,694 @@
+{
+  "about": "A shared list on a device without internet, and what the server makes of its records. rows are what the device has from the server. records are what its forms then save, in this order; change is what each asks of the list \"trees\". file is what the next form gets for trees.csv, one text for each line; the lines end with CR LF, and * stands for a branch that the device makes up. meanwhile is what somebody else saves on the server before the records arrive. Whatever the order of arrival, the list is then as in result, ordered by ID and without empty properties; conflict marks a row that a person has to look at. The forms are in conformance/forms. contracts/osp-v1.md, \"Shared lists\".",
+  "properties": [
+    "tree_name",
+    "height"
+  ],
+  "cases": [
+    {
+      "name": "a row that the device made and then changed twice",
+      "rows": [],
+      "records": [
+        {
+          "form": "entity-new.xml",
+          "xml": "<data id=\"entity-new\" version=\"1\"><name>Palm</name><height>3</height><keep>yes</keep><meta><entity dataset=\"trees\" create=\"1\" id=\"5f0c6a2e-0001-4000-8000-00000000000b\"><label>Palm 3 m</label></entity><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000001</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000b",
+            "create": true,
+            "update": false,
+            "label": "Palm 3 m",
+            "values": {
+              "tree_name": "Palm",
+              "height": "3"
+            },
+            "base": 0,
+            "trunk": 0,
+            "branch": ""
+          }
+        },
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000b</tree><height>4</height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"1\" trunkVersion=\"\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000b\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000002</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000b",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": "4"
+            },
+            "base": 1,
+            "trunk": 0,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        },
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000b</tree><height>5</height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"2\" trunkVersion=\"\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000b\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000003</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000b",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": "5"
+            },
+            "base": 2,
+            "trunk": 0,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        }
+      ],
+      "file": [
+        "name,label,__version,__trunkVersion,__branchId,tree_name,height",
+        "5f0c6a2e-0001-4000-8000-00000000000b,Palm 3 m,3,,8d1b1c9e-0001-4000-8000-000000000001,Palm,5"
+      ],
+      "meanwhile": [],
+      "orders": [
+        [
+          0,
+          1,
+          2
+        ],
+        [
+          0,
+          2,
+          1
+        ],
+        [
+          1,
+          0,
+          2
+        ],
+        [
+          1,
+          2,
+          0
+        ],
+        [
+          2,
+          0,
+          1
+        ],
+        [
+          2,
+          1,
+          0
+        ]
+      ],
+      "result": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000b",
+          "label": "Palm 3 m",
+          "version": 3,
+          "data": {
+            "tree_name": "Palm",
+            "height": "5"
+          },
+          "conflict": false
+        }
+      ]
+    },
+    {
+      "name": "two changes of a row from the server, and a row with a comma and quotes in its label that nobody touched",
+      "rows": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "version": 1,
+          "data": {
+            "tree_name": "Oak",
+            "height": "12"
+          }
+        },
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000b",
+          "label": "Palm, \"old\"",
+          "version": 2,
+          "data": {
+            "tree_name": "Palm",
+            "height": "3"
+          }
+        }
+      ],
+      "records": [
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000a</tree><height>13</height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"1\" trunkVersion=\"1\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000a\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000004</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000a",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": "13"
+            },
+            "base": 1,
+            "trunk": 1,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        },
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000a</tree><height>14</height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"2\" trunkVersion=\"1\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000a\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000005</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000a",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": "14"
+            },
+            "base": 2,
+            "trunk": 1,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        }
+      ],
+      "file": [
+        "name,label,__version,__trunkVersion,__branchId,tree_name,height",
+        "5f0c6a2e-0001-4000-8000-00000000000a,Oak,3,1,8d1b1c9e-0001-4000-8000-000000000001,Oak,14",
+        "5f0c6a2e-0001-4000-8000-00000000000b,\"Palm, \"\"old\"\"\",2,2,*,Palm,3"
+      ],
+      "meanwhile": [],
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "result": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "version": 3,
+          "data": {
+            "tree_name": "Oak",
+            "height": "14"
+          },
+          "conflict": false
+        },
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000b",
+          "label": "Palm, \"old\"",
+          "version": 2,
+          "data": {
+            "tree_name": "Palm",
+            "height": "3"
+          },
+          "conflict": false
+        }
+      ]
+    },
+    {
+      "name": "two records that were begun side by side are one step for the device; the server compares both with what the form showed",
+      "rows": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "version": 1,
+          "data": {
+            "tree_name": "Oak",
+            "height": "12"
+          }
+        }
+      ],
+      "records": [
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000a</tree><height>13</height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"1\" trunkVersion=\"1\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000a\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000006</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000a",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": "13"
+            },
+            "base": 1,
+            "trunk": 1,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        },
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000a</tree><height>14</height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"1\" trunkVersion=\"1\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000a\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000007</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000a",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": "14"
+            },
+            "base": 1,
+            "trunk": 1,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        },
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000a</tree><height>15</height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"2\" trunkVersion=\"1\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000a\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000008</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000a",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": "15"
+            },
+            "base": 2,
+            "trunk": 1,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        }
+      ],
+      "file": [
+        "name,label,__version,__trunkVersion,__branchId,tree_name,height",
+        "5f0c6a2e-0001-4000-8000-00000000000a,Oak,3,1,8d1b1c9e-0001-4000-8000-000000000001,Oak,15"
+      ],
+      "meanwhile": [],
+      "orders": [
+        [
+          0,
+          1,
+          2
+        ]
+      ],
+      "result": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "version": 4,
+          "data": {
+            "tree_name": "Oak",
+            "height": "15"
+          },
+          "conflict": true
+        }
+      ]
+    },
+    {
+      "name": "somebody else changed another property meanwhile",
+      "rows": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "version": 1,
+          "data": {
+            "tree_name": "Oak",
+            "height": "12"
+          }
+        }
+      ],
+      "records": [
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000a</tree><height>13</height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"1\" trunkVersion=\"1\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000a\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000009</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000a",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": "13"
+            },
+            "base": 1,
+            "trunk": 1,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        },
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000a</tree><height>14</height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"2\" trunkVersion=\"1\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000a\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000010</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000a",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": "14"
+            },
+            "base": 2,
+            "trunk": 1,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        }
+      ],
+      "file": [
+        "name,label,__version,__trunkVersion,__branchId,tree_name,height",
+        "5f0c6a2e-0001-4000-8000-00000000000a,Oak,3,1,8d1b1c9e-0001-4000-8000-000000000001,Oak,14"
+      ],
+      "meanwhile": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Old oak",
+          "data": {
+            "tree_name": "Oak",
+            "height": "12"
+          }
+        }
+      ],
+      "orders": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "result": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Old oak",
+          "version": 4,
+          "data": {
+            "tree_name": "Oak",
+            "height": "14"
+          },
+          "conflict": false
+        }
+      ]
+    },
+    {
+      "name": "somebody else changed the same property meanwhile",
+      "rows": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "version": 1,
+          "data": {
+            "tree_name": "Oak",
+            "height": "12"
+          }
+        }
+      ],
+      "records": [
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000a</tree><height>13</height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"1\" trunkVersion=\"1\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000a\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000011</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000a",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": "13"
+            },
+            "base": 1,
+            "trunk": 1,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        }
+      ],
+      "file": [
+        "name,label,__version,__trunkVersion,__branchId,tree_name,height",
+        "5f0c6a2e-0001-4000-8000-00000000000a,Oak,2,1,8d1b1c9e-0001-4000-8000-000000000001,Oak,13"
+      ],
+      "meanwhile": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "data": {
+            "tree_name": "Oak",
+            "height": "20"
+          }
+        }
+      ],
+      "orders": [
+        [
+          0
+        ]
+      ],
+      "result": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "version": 3,
+          "data": {
+            "tree_name": "Oak",
+            "height": "13"
+          },
+          "conflict": true
+        }
+      ]
+    },
+    {
+      "name": "a value that the form showed and sends back unchanged is no change",
+      "rows": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "version": 1,
+          "data": {
+            "tree_name": "Oak",
+            "height": "12"
+          }
+        }
+      ],
+      "records": [
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000a</tree><height>12</height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"1\" trunkVersion=\"1\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000a\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000012</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000a",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": "12"
+            },
+            "base": 1,
+            "trunk": 1,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        }
+      ],
+      "file": [
+        "name,label,__version,__trunkVersion,__branchId,tree_name,height",
+        "5f0c6a2e-0001-4000-8000-00000000000a,Oak,2,1,8d1b1c9e-0001-4000-8000-000000000001,Oak,12"
+      ],
+      "meanwhile": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "data": {
+            "tree_name": "Oak",
+            "height": "20"
+          }
+        }
+      ],
+      "orders": [
+        [
+          0
+        ]
+      ],
+      "result": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "version": 3,
+          "data": {
+            "tree_name": "Oak",
+            "height": "20"
+          },
+          "conflict": false
+        }
+      ]
+    },
+    {
+      "name": "an answer that was emptied empties the property",
+      "rows": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "version": 1,
+          "data": {
+            "tree_name": "Oak",
+            "height": "12"
+          }
+        }
+      ],
+      "records": [
+        {
+          "form": "entity-change.xml",
+          "xml": "<data id=\"entity-change\" version=\"1\"><tree>5f0c6a2e-0001-4000-8000-00000000000a</tree><height></height><meta><entity dataset=\"trees\" update=\"1\" baseVersion=\"1\" trunkVersion=\"1\" branchId=\"8d1b1c9e-0001-4000-8000-000000000001\" id=\"5f0c6a2e-0001-4000-8000-00000000000a\"/><instanceID>uuid:7a4e0c11-0000-4000-8000-000000000013</instanceID></meta></data>",
+          "change": {
+            "row": "5f0c6a2e-0001-4000-8000-00000000000a",
+            "create": false,
+            "update": true,
+            "label": "",
+            "values": {
+              "height": ""
+            },
+            "base": 1,
+            "trunk": 1,
+            "branch": "8d1b1c9e-0001-4000-8000-000000000001"
+          }
+        }
+      ],
+      "file": [
+        "name,label,__version,__trunkVersion,__branchId,tree_name,height",
+        "5f0c6a2e-0001-4000-8000-00000000000a,Oak,2,1,8d1b1c9e-0001-4000-8000-000000000001,Oak,"
+      ],
+      "meanwhile": [],
+      "orders": [
+        [
+          0
+        ]
+      ],
+      "result": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "Oak",
+          "version": 2,
+          "data": {
+            "tree_name": "Oak"
+          },
+          "conflict": false
+        }
+      ]
+    },
+    {
+      "name": "rows are ordered by label and then by ID, both by code point",
+      "rows": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000b",
+          "label": "বট",
+          "version": 1,
+          "data": {
+            "tree_name": "Banyan",
+            "height": "9"
+          }
+        },
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "বট",
+          "version": 1,
+          "data": {
+            "tree_name": "Banyan",
+            "height": "8"
+          }
+        },
+        {
+          "uuid": "9e2c7d10-0004-4000-8000-000000000004",
+          "label": "a tree",
+          "version": 1,
+          "data": {
+            "tree_name": "x",
+            "height": "1"
+          }
+        },
+        {
+          "uuid": "9e2c7d10-0003-4000-8000-000000000003",
+          "label": "Z tree",
+          "version": 1,
+          "data": {
+            "tree_name": "y",
+            "height": "2"
+          }
+        },
+        {
+          "uuid": "9e2c7d10-0001-4000-8000-000000000001",
+          "label": "𐐷",
+          "version": 1,
+          "data": {
+            "tree_name": "z",
+            "height": "3"
+          }
+        },
+        {
+          "uuid": "9e2c7d10-0002-4000-8000-000000000002",
+          "label": "ﬁ",
+          "version": 1,
+          "data": {
+            "tree_name": "z",
+            "height": "4"
+          }
+        }
+      ],
+      "records": [],
+      "file": [
+        "name,label,__version,__trunkVersion,__branchId,tree_name,height",
+        "9e2c7d10-0003-4000-8000-000000000003,Z tree,1,1,*,y,2",
+        "9e2c7d10-0004-4000-8000-000000000004,a tree,1,1,*,x,1",
+        "5f0c6a2e-0001-4000-8000-00000000000a,বট,1,1,*,Banyan,8",
+        "5f0c6a2e-0001-4000-8000-00000000000b,বট,1,1,*,Banyan,9",
+        "9e2c7d10-0002-4000-8000-000000000002,ﬁ,1,1,*,z,4",
+        "9e2c7d10-0001-4000-8000-000000000001,𐐷,1,1,*,z,3"
+      ],
+      "meanwhile": [],
+      "orders": [
+        []
+      ],
+      "result": [
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000a",
+          "label": "বট",
+          "version": 1,
+          "data": {
+            "tree_name": "Banyan",
+            "height": "8"
+          },
+          "conflict": false
+        },
+        {
+          "uuid": "5f0c6a2e-0001-4000-8000-00000000000b",
+          "label": "বট",
+          "version": 1,
+          "data": {
+            "tree_name": "Banyan",
+            "height": "9"
+          },
+          "conflict": false
+        },
+        {
+          "uuid": "9e2c7d10-0001-4000-8000-000000000001",
+          "label": "𐐷",
+          "version": 1,
+          "data": {
+            "tree_name": "z",
+            "height": "3"
+          },
+          "conflict": false
+        },
+        {
+          "uuid": "9e2c7d10-0002-4000-8000-000000000002",
+          "label": "ﬁ",
+          "version": 1,
+          "data": {
+            "tree_name": "z",
+            "height": "4"
+          },
+          "conflict": false
+        },
+        {
+          "uuid": "9e2c7d10-0003-4000-8000-000000000003",
+          "label": "Z tree",
+          "version": 1,
+          "data": {
+            "tree_name": "y",
+            "height": "2"
+          },
+          "conflict": false
+        },
+        {
+          "uuid": "9e2c7d10-0004-4000-8000-000000000004",
+          "label": "a tree",
+          "version": 1,
+          "data": {
+            "tree_name": "x",
+            "height": "1"
+          },
+          "conflict": false
+        }
+      ]
+    }
+  ]
+}

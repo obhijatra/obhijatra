@@ -7,11 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/data/datatest"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
@@ -196,10 +198,10 @@ func TestTemporaryRolesStayTemporary(t *testing.T) {
 
 		// Nor by way of a role that someone already holds.
 		var own RoleOut
-		admin.ok("POST", "/api/v1/roles", RoleSave{"project", "Mine", "", []authz.Cap{authz.FormRead}}, &own)
+		admin.ok("POST", "/api/v1/roles", RoleSave{Scope: "project", Name: "Mine", Can: []authz.Cap{authz.FormRead}}, &own)
 		admin.ok("POST", team+"/"+kid.ID+"/roles", RoleIn{Role: own.ID}, nil)
-		admin.fails("PUT", "/api/v1/roles/"+own.ID, RoleSave{"project", "Mine", "", []authz.Cap{authz.SubmissionExport}}, "not_allowed")
-		admin.ok("PUT", "/api/v1/roles/"+own.ID, RoleSave{"project", "Mine", "", []authz.Cap{authz.FormEdit}}, nil)
+		admin.fails("PUT", "/api/v1/roles/"+own.ID, RoleSave{Scope: "project", Name: "Mine", Can: []authz.Cap{authz.SubmissionExport}}, "not_allowed")
+		admin.ok("PUT", "/api/v1/roles/"+own.ID, RoleSave{Scope: "project", Name: "Mine", Can: []authz.Cap{authz.FormEdit}}, nil)
 
 		// Nor by signing in as someone whose role stays. Their own device code would be the next step.
 		helped, _ := testkit.Person(t, s, "Sima Sen", "collector", p)
@@ -220,7 +222,7 @@ func TestTemporaryRolesStayTemporary(t *testing.T) {
 		w.holds(starter.ID, "project-creator", "", authz.AllRows, hour)
 		b2 := w.signIn(starter)
 		var made ProjectOut
-		b2.ok("POST", "/api/v1/projects", ProjectIn{Name: "Quick"}, &made)
+		b2.ok("POST", "/api/v1/projects", ProjectNew{Name: "Quick"}, &made)
 		b2.ok("GET", "/api/v1/projects/"+made.ID, nil, nil)
 		c.Add(59 * time.Minute)
 		b2.ok("GET", "/api/v1/projects/"+made.ID, nil, nil)
@@ -303,8 +305,8 @@ func TestLinksAndDeviceCodesNeedTheRightToReadLists(t *testing.T) {
 		team := "/api/v1/projects/" + p + "/team/"
 
 		var phones, lists RoleOut
-		owner.ok("POST", "/api/v1/roles", RoleSave{"project", "Phones", "", []authz.Cap{authz.DevicesManage, authz.TeamManage, authz.FormRead, authz.SubmissionSummary}}, &phones)
-		owner.ok("POST", "/api/v1/roles", RoleSave{"project", "Lists", "", []authz.Cap{authz.ListRead}}, &lists)
+		owner.ok("POST", "/api/v1/roles", RoleSave{Scope: "project", Name: "Phones", Can: []authz.Cap{authz.DevicesManage, authz.TeamManage, authz.FormRead, authz.SubmissionSummary}}, &phones)
+		owner.ok("POST", "/api/v1/roles", RoleSave{Scope: "project", Name: "Lists", Can: []authz.Cap{authz.ListRead}}, &lists)
 		mina, _ := testkit.Person(t, s, "Mina Roy", phones.ID, p)
 		refused := func(b *browser, person string) {
 			t.Helper()
@@ -347,7 +349,7 @@ func TestLinksAndDeviceCodesNeedTheRightToReadLists(t *testing.T) {
 		// Someone who manages people and sees the project, but no lists: with a role of their own making,
 		// or with two ready-made ones.
 		var accounts RoleOut
-		owner.ok("POST", "/api/v1/roles", RoleSave{"site", "Accounts", "", []authz.Cap{authz.PeopleManage, authz.ProjectRead}}, &accounts)
+		owner.ok("POST", "/api/v1/roles", RoleSave{Scope: "site", Name: "Accounts", Can: []authz.Cap{authz.PeopleManage, authz.ProjectRead}}, &accounts)
 		both, _ := testkit.Person(t, s, "Front Office", "people-manager", "")
 		w.holds(both.ID, "viewer", p, authz.AllRows, 0)
 		person := "/api/v1/people/" + karim.ID
@@ -567,5 +569,85 @@ func TestCodesEndWithThePasswordOrThePerson(t *testing.T) {
 		if n := open(); n != 0 {
 			t.Errorf("%d codes survive a password chosen with a link", n)
 		}
+	})
+}
+
+// TestDeletingAFormNeedsEveryRecord: with a form its records go out of everybody's sight, so someone
+// who sees only some of them cannot take it away.
+func TestDeletingAFormNeedsEveryRecord(t *testing.T) {
+	eachRecords(t, func(w *records) {
+		limited := w.limited("Mina Roy", "project-manager")
+		empty := datatest.Form(w.t, w.s, w.project, "empty", "")
+		limited.fails("DELETE", w.of(""), nil, "not_allowed")
+		limited.ok("DELETE", "/api/v1/forms/"+empty.ID, nil, nil)
+		w.as("Rina Roy", "project-manager", w.project).ok("DELETE", w.of(""), nil, nil)
+	})
+}
+
+// TestOrdersForPhones: a supervisor locks, wipes and cuts off only the phones of people they cover, as
+// long as their own role lasts, and never the phone of someone who may do more than they.
+func TestOrdersForPhones(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		water, schools := testkit.Project(t, s, "Water"), testkit.Project(t, s, "Schools")
+		phone := func(name, district, role, project string) (store.Account, string) {
+			a, _ := testkit.Person(t, s, name, role, project)
+			w.lives(a.ID, district)
+			return a, w.addDevice(a.ID, name)
+		}
+		_, near := phone("Karim", "Dhaka", "collector", water)
+		_, far := phone("Nila", "Sylhet", "collector", water)
+		both, two := phone("Tuli", "Dhaka", "collector", water)
+		w.holds(both.ID, "project-manager", schools, authz.AllRows, 0)
+		_, manager := phone("Mina", "Dhaka", "project-manager", water)
+		checker, auditor := phone("Abdul", "Dhaka", "collector", water)
+		w.holds(checker.ID, "auditor", "", authz.AllRows, 0)
+		_, stranger := phone("Rafi", "Dhaka", "collector", schools)
+		gone, left := phone("Babu", "Dhaka", "", "")
+		w.holds(gone.ID, "collector", water, authz.AllRows, 1) // the role ended long ago
+
+		soon := c.Now().Add(9 * time.Minute).UnixMilli()
+		moved, elsewhere := phone("Sima", "Dhaka", "", "")
+		w.holds(moved.ID, "collector", water, authz.AllRows, 1)
+		w.holds(moved.ID, "collector", schools, authz.AllRows, soon) // by now the phone holds records of that project only
+		lead, _ := testkit.Person(t, s, "Lead", "", "")
+		w.lives(lead.ID, "Dhaka")
+		w.holds(lead.ID, "supervisor", water, byDistrict, 0)
+		guest, _ := testkit.Person(t, s, "Guest", "", "")
+		w.holds(guest.ID, "supervisor", water, authz.AllRows, soon)
+		limited, short := w.signIn(lead), w.signIn(guest)
+
+		try := func(who string, b *browser, device, want string) {
+			t.Helper()
+			at := "/api/v1/projects/" + water + "/devices/" + device
+			for _, kind := range []string{"lock", "resend", "wipe"} {
+				if got := b.code("POST", at+"/commands", CommandIn{Type: kind}); got != want {
+					t.Errorf("%s, %s: %q, want %q", who, kind, got, want)
+				}
+			}
+			if got := b.code("DELETE", at+"?refuse_records=true", nil); got != want {
+				t.Errorf("%s, cutting off: %q, want %q", who, got, want)
+			}
+		}
+		try("limited, own people", limited, near, "")
+		try("limited, other district", limited, far, "not_found")
+		try("limited, someone who left", limited, left, "")
+		for who, b := range map[string]*browser{"limited": limited, "short": short} {
+			try(who+", the manager", b, manager, "not_allowed")
+			try(who+", someone with a role for the whole site", b, auditor, "not_allowed")
+			try(who+", another project", b, stranger, "not_found")
+			try(who+", someone who left for another project", b, elsewhere, "not_found")
+			var page DevicePage
+			b.ok("GET", "/api/v1/projects/"+water+"/devices", nil, &page)
+			if slices.ContainsFunc(page.Devices, func(d DeviceOut) bool { return d.ID == elsewhere }) {
+				t.Errorf("%s sees the phone of someone who left for another project", who)
+			}
+		}
+		// What somebody does elsewhere does not protect their phone: it works for all of their projects.
+		try("short, a manager of another project", short, two, "")
+		try("short, other district", short, far, "")
+		c.Add(9 * time.Minute)
+		try("short, after their role ended", short, far, "not_found")
+		try("limited, someone who left the other project too", limited, elsewhere, "")
 	})
 }

@@ -1,0 +1,148 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Answers in the words of choices</h:title>
+    <model odk:xforms-version="1.0.0">
+      <itext>
+        <translation lang="default" default="true()">
+          <text id="tie-0">
+            <value><output value=" /data/person/name "/> alone</value>
+          </text>
+          <text id="tie-1">
+            <value>Somebody of <output value=" /data/village "/> who knows <output value=" /data/person/name "/></value>
+          </text>
+          <text id="tie-2">
+            <value>Nobody</value>
+          </text>
+          <text id="use-0">
+            <value>Milk of <output value=" /data/person/cow/tag "/> for <output value=" /data/person/name "/></value>
+          </text>
+          <text id="use-1">
+            <value>For sale</value>
+          </text>
+        </translation>
+      </itext>
+      <instance>
+        <data id="choice-names" version="1">
+          <village/>
+          <person jr:template="">
+            <name/>
+            <tie/>
+            <tie_label/>
+            <others/>
+            <cow jr:template="">
+              <tag/>
+              <use/>
+            </cow>
+            <cow>
+              <tag/>
+              <use/>
+            </cow>
+          </person>
+          <person>
+            <name/>
+            <tie/>
+            <tie_label/>
+            <others/>
+            <cow>
+              <tag/>
+              <use/>
+            </cow>
+          </person>
+          <head/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="tie">
+        <root>
+          <item>
+            <itextId>tie-0</itextId>
+            <name>self</name>
+          </item>
+          <item>
+            <itextId>tie-1</itextId>
+            <name>kin</name>
+          </item>
+          <item>
+            <itextId>tie-2</itextId>
+            <name>none</name>
+          </item>
+        </root>
+      </instance>
+      <instance id="use">
+        <root>
+          <item>
+            <itextId>use-0</itextId>
+            <name>milk</name>
+          </item>
+          <item>
+            <itextId>use-1</itextId>
+            <name>sale</name>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/village" type="string"/>
+      <bind nodeset="/data/person/name" type="string"/>
+      <bind nodeset="/data/person/tie" type="string"/>
+      <bind nodeset="/data/person/tie_label" type="string" calculate="jr:choice-name( ../tie , ' ../tie ')"/>
+      <bind nodeset="/data/person/others" type="string"/>
+      <bind nodeset="/data/person/cow/tag" type="string"/>
+      <bind nodeset="/data/person/cow/use" type="string"/>
+      <bind nodeset="/data/head" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/village">
+      <label>Village</label>
+    </input>
+    <group ref="/data/person">
+      <label>Person</label>
+      <repeat nodeset="/data/person">
+        <input ref="/data/person/name">
+          <label>Name</label>
+        </input>
+        <select1 ref="/data/person/tie">
+          <label>Who looks after <output value=" ../name "/>?</label>
+          <itemset nodeset="instance('tie')/root/item">
+            <value ref="name"/>
+            <label ref="jr:itext(itextId)"/>
+          </itemset>
+        </select1>
+        <select ref="/data/person/others">
+          <label>Who else?</label>
+          <itemset nodeset="instance('tie')/root/item[name !=  current()/../tie ]">
+            <value ref="name"/>
+            <label ref="jr:itext(itextId)"/>
+          </itemset>
+        </select>
+        <group ref="/data/person/cow">
+          <label>Cow</label>
+          <repeat nodeset="/data/person/cow">
+            <input ref="/data/person/cow/tag">
+              <label>Number of the tag</label>
+            </input>
+            <select1 ref="/data/person/cow/use">
+              <label>What is it kept for?</label>
+              <itemset nodeset="instance('use')/root/item">
+                <value ref="name"/>
+                <label ref="jr:itext(itextId)"/>
+              </itemset>
+            </select1>
+          </repeat>
+        </group>
+      </repeat>
+    </group>
+    <select1 ref="/data/head">
+      <label>And for the whole house?</label>
+      <itemset nodeset="instance('tie')/root/item">
+        <value ref="name"/>
+        <label ref="jr:itext(itextId)"/>
+      </itemset>
+    </select1>
+  </h:body>
+</h:html>

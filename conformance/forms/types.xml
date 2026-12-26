@@ -1,0 +1,184 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Pond survey</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="types" version="2026122601">
+          <name/>
+          <story/>
+          <fish/>
+          <depth/>
+          <cleaned/>
+          <built/>
+          <fed/>
+          <visit/>
+          <owner/>
+          <uses/>
+          <order/>
+          <clean/>
+          <level/>
+          <place/>
+          <path/>
+          <edge/>
+          <photo/>
+          <sign/>
+          <sound/>
+          <film/>
+          <paper/>
+          <tag/>
+          <agree/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="owner">
+        <root>
+          <item>
+            <name>family</name>
+            <label>A family</label>
+          </item>
+          <item>
+            <name>village</name>
+            <label>The village</label>
+          </item>
+          <item>
+            <name>leased</name>
+            <label>Leased</label>
+          </item>
+        </root>
+      </instance>
+      <instance id="uses">
+        <root>
+          <item>
+            <name>fish</name>
+            <label>Fish</label>
+          </item>
+          <item>
+            <name>wash</name>
+            <label>Washing</label>
+          </item>
+          <item>
+            <name>crops</name>
+            <label>Watering crops</label>
+          </item>
+          <item>
+            <name>none</name>
+            <label>Nothing</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/name" type="string"/>
+      <bind nodeset="/data/story" type="string"/>
+      <bind nodeset="/data/fish" type="int" constraint=". &gt;= 0 and . &lt;= 5000" jr:constraintMsg="Give a number from 0 to 5,000."/>
+      <bind nodeset="/data/depth" type="decimal" constraint=". &gt; 0"/>
+      <bind nodeset="/data/cleaned" type="date" constraint=". &lt;= today()" jr:constraintMsg="That day is still to come."/>
+      <bind nodeset="/data/built" type="date"/>
+      <bind nodeset="/data/fed" type="time"/>
+      <bind nodeset="/data/visit" type="dateTime"/>
+      <bind nodeset="/data/owner" type="string"/>
+      <bind nodeset="/data/uses" type="string" constraint="not(selected(., 'none') and count-selected(.) &gt; 1)" jr:constraintMsg="&quot;Nothing&quot; cannot go with another use."/>
+      <bind nodeset="/data/order" type="odk:rank"/>
+      <bind nodeset="/data/clean" type="int"/>
+      <bind nodeset="/data/level" type="decimal"/>
+      <bind nodeset="/data/place" type="geopoint" odk:allow-mock-accuracy="true"/>
+      <bind nodeset="/data/path" type="geotrace"/>
+      <bind nodeset="/data/edge" type="geoshape"/>
+      <bind nodeset="/data/photo" type="binary" orx:max-pixels="1024"/>
+      <bind nodeset="/data/sign" type="binary"/>
+      <bind nodeset="/data/sound" type="binary" odk:quality="voice-only"/>
+      <bind nodeset="/data/film" type="binary"/>
+      <bind nodeset="/data/paper" type="binary"/>
+      <bind nodeset="/data/tag" type="barcode"/>
+      <bind nodeset="/data/agree" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/name">
+      <label>Name of the pond</label>
+      <hint>As the village says it</hint>
+    </input>
+    <input ref="/data/story" appearance="multiline" rows="5">
+      <label>What happened last year?</label>
+    </input>
+    <input ref="/data/fish" appearance="thousands-sep">
+      <label>How many fish were put in?</label>
+    </input>
+    <input ref="/data/depth">
+      <label>How deep is the pond, in metres?</label>
+    </input>
+    <input ref="/data/cleaned">
+      <label>When was it last cleaned?</label>
+    </input>
+    <input ref="/data/built" appearance="month-year">
+      <label>In which month was it made?</label>
+    </input>
+    <input ref="/data/fed">
+      <label>At what time are the fish fed?</label>
+    </input>
+    <input ref="/data/visit">
+      <label>When did the vet come?</label>
+    </input>
+    <select1 ref="/data/owner">
+      <label>Whose pond is it?</label>
+      <itemset nodeset="instance('owner')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <select ref="/data/uses" appearance="columns-2">
+      <label>What is the water used for?</label>
+      <itemset nodeset="instance('uses')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select>
+    <odk:rank ref="/data/order">
+      <label>Put the uses in order, the most important first.</label>
+      <itemset nodeset="instance('uses')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </odk:rank>
+    <range ref="/data/clean" appearance="rating" start="1" end="5" step="1">
+      <label>How clear is the water, from 1 to 5?</label>
+    </range>
+    <range ref="/data/level" appearance="vertical" start="0" end="1" step="0.25">
+      <label>How full is the pond?</label>
+    </range>
+    <input ref="/data/place" appearance="placement-map" accuracyThreshold="10" unacceptableAccuracyThreshold="50">
+      <label>Where is the pond?</label>
+    </input>
+    <input ref="/data/path">
+      <label>Walk along the canal.</label>
+    </input>
+    <input ref="/data/edge">
+      <label>Walk around the pond.</label>
+    </input>
+    <upload ref="/data/photo" mediatype="image/*" appearance="new-front">
+      <label>Take a picture of the pond.</label>
+    </upload>
+    <upload ref="/data/sign" mediatype="image/*" appearance="signature">
+      <label>The owner signs here.</label>
+    </upload>
+    <upload ref="/data/sound" mediatype="audio/*">
+      <label>Record the owner's words.</label>
+    </upload>
+    <upload ref="/data/film" mediatype="video/*">
+      <label>Film the water gate.</label>
+    </upload>
+    <upload ref="/data/paper" mediatype="application/*" accept="application/pdf">
+      <label>Add the lease.</label>
+    </upload>
+    <input ref="/data/tag">
+      <label>Scan the tag on the net.</label>
+    </input>
+    <trigger ref="/data/agree">
+      <label>The owner agrees to be visited again.</label>
+    </trigger>
+  </h:body>
+</h:html>

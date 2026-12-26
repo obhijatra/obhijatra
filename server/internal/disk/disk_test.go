@@ -43,3 +43,14 @@ func TestNewFoldersAreSynced(t *testing.T) {
 		t.Error("synced a folder that is not there")
 	}
 }
+
+func TestFree(t *testing.T) {
+	dir := t.TempDir()
+	free, err := Free(dir)
+	if err != nil || free <= 0 {
+		t.Fatal(free, err)
+	}
+	if _, err := Free(filepath.Join(dir, "missing")); err == nil {
+		t.Error("room in a folder that is not there")
+	}
+}

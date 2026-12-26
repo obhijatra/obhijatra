@@ -29,6 +29,7 @@ type Person struct {
 	Devices     int               `json:"devices"`
 	CreatedAt   int64             `json:"created_at"`
 	LastLoginAt int64             `json:"last_login_at"`
+	Revision    string            `json:"revision"`
 }
 
 // PersonRole is a role a person holds. Project is empty for the whole site.
@@ -56,13 +57,14 @@ type PersonNew struct {
 	Roles      []RoleIn          `json:"roles"`
 }
 
-// PersonIn changes a person.
+// PersonIn changes a person who still is as the page saw them.
 type PersonIn struct {
 	Name       string            `json:"name"`
 	Email      string            `json:"email"`
 	Language   string            `json:"language"`
 	Status     string            `json:"status"`
 	Properties map[string]string `json:"properties"`
+	Revision   string            `json:"revision"`
 }
 
 // LinkOut is a single-use link to choose a password.
@@ -92,14 +94,16 @@ type RoleOut struct {
 	Description string      `json:"description"`
 	Can         []authz.Cap `json:"can"`
 	Builtin     bool        `json:"builtin"`
+	Revision    string      `json:"revision"`
 }
 
-// RoleSave creates or changes a role.
+// RoleSave creates a role, or changes the one that the page saw at Revision.
 type RoleSave struct {
 	Scope       string      `json:"scope"`
 	Name        string      `json:"name"`
 	Description string      `json:"description"`
 	Can         []authz.Cap `json:"can"`
+	Revision    string      `json:"revision,omitempty"`
 }
 
 // RolesOut lists roles and everything a role can hold.
@@ -122,6 +126,10 @@ func (a *API) peopleRoutes() {
 		if in.Status != "active" && in.Status != "disabled" {
 			return Person{}, Invalid("status", "choice")
 		}
+		r.saw(in.Revision, func(t *store.Tx) (string, error) {
+			acc, err := t.Account(r.Path("person"))
+			return personRevision(acc), err
+		})
 		err := a.People.Update(r.Ctx(), r.Who, store.Account{ID: r.Path("person"), Name: in.Name, Email: in.Email, Language: a.language(in.Language), Status: in.Status, Properties: in.Properties}, r.Origin)
 		if err != nil {
 			return Person{}, err
@@ -191,6 +199,10 @@ func (a *API) peopleRoutes() {
 		return roleOut(s), err
 	})
 	route(a, "PUT /api/v1/roles/{role}", Site(authz.RolesManage).Confirmed(), func(r *Req, in RoleSave) (RoleOut, error) {
+		r.saw(in.Revision, func(t *store.Tx) (string, error) {
+			role, err := t.Role(r.Path("role"))
+			return roleRevision(role), err
+		})
 		s, err := a.People.SaveRole(r.Ctx(), r.Who, store.Role{ID: r.Path("role"), Scope: in.Scope, Name: in.Name, Description: in.Description, Caps: in.Can}, r.Origin)
 		return roleOut(s), err
 	})
@@ -200,7 +212,7 @@ func (a *API) peopleRoutes() {
 }
 
 func roleOut(r store.Role) RoleOut {
-	return RoleOut{r.ID, r.Scope, r.Name, r.Description, r.Caps, r.Builtin}
+	return RoleOut{r.ID, r.Scope, r.Name, r.Description, r.Caps, r.Builtin, roleRevision(r)}
 }
 
 func (a *API) persons(r *Req, project string) (out []Person, err error) {
@@ -224,7 +236,8 @@ func (a *API) persons(r *Req, project string) (out []Person, err error) {
 
 func personOut(t *store.Tx, acc store.Account, project string) (Person, error) {
 	p := Person{ID: acc.ID, Name: acc.Name, Email: acc.Email, Language: acc.Language, Status: acc.Status, CanSignIn: acc.PasswordHash != "",
-		SecondStep: acc.TOTPConfirmed > 0, Properties: acc.Properties, Roles: []PersonRole{}, CreatedAt: acc.CreatedAt, LastLoginAt: acc.LastLoginAt}
+		SecondStep: acc.TOTPConfirmed > 0, Properties: acc.Properties, Roles: []PersonRole{}, CreatedAt: acc.CreatedAt, LastLoginAt: acc.LastLoginAt,
+		Revision: personRevision(acc)}
 	gs, err := t.Grants(acc.ID, 0)
 	if err != nil {
 		return p, err
@@ -317,7 +330,12 @@ func (a *API) enrolCode(r *Req, person, project string, in EnrolIn) (EnrolOut, e
 	if err != nil {
 		return EnrolOut{}, err
 	}
-	return EnrolOut{code[:5] + "-" + code[5:], a.publicURL(r.Request) + "/collect/#e=" + code + "." + a.Site.Signer().KID(), until}, nil
+	// Read after the code was made: if the key changes in between, that cancels the code.
+	keys, err := a.Site.ReadSignKeys(r.Ctx())
+	if err != nil {
+		return EnrolOut{}, err
+	}
+	return EnrolOut{code[:5] + "-" + code[5:], a.publicURL(r.Request) + "/collect/#e=" + code + "." + keys.Current.KID(), until}, nil
 }
 
 func (a *API) identifyKey(_ *Req, _ string) error {

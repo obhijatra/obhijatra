@@ -1,0 +1,67 @@
+{
+  "form": "patterns.xml",
+  "cases": [
+    {
+      "name": "the whole answer must fit a pattern",
+      "steps": [
+        { "set": { "/data/phone": "01712345678", "/data/house": "12" } },
+        {
+          "expect": { "/data/phone": { "problem": null }, "/data/house": { "problem": null } }
+        },
+        { "set": { "/data/phone": "01712345678999", "/data/house": "abc1def" } },
+        {
+          "expect": {
+            "/data/phone": {
+              "problem": "constraint",
+              "message": "Eleven digits that begin with 01."
+            },
+            "/data/house": { "problem": "constraint" }
+          }
+        },
+        { "set": { "/data/phone": "x01712345678" } },
+        { "expect": { "/data/phone": { "problem": "constraint" } } },
+        { "finalise": "problems" }
+      ]
+    },
+    {
+      "name": "letters of every script",
+      "steps": [
+        { "set": { "/data/initial": "A", "/data/name": "Rahima Khatun" } },
+        { "expect": { "/data/initial": { "problem": null }, "/data/name": { "problem": null } } },
+        { "set": { "/data/initial": "র", "/data/name": "মো. রহিম-উদ্দিন" } },
+        { "expect": { "/data/initial": { "problem": null }, "/data/name": { "problem": null } } },
+        { "set": { "/data/initial": "AB", "/data/name": "Rahima 2" } },
+        {
+          "expect": {
+            "/data/initial": { "problem": "constraint" },
+            "/data/name": { "problem": "constraint" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "capitals that make no difference, and characters after a backslash",
+      "steps": [
+        { "set": { "/data/code": "AbC", "/data/mail": "a.b-c@example.com.bd" } },
+        { "expect": { "/data/code": { "problem": null }, "/data/mail": { "problem": null } } },
+        { "set": { "/data/code": "123", "/data/mail": "a b@example.com" } },
+        {
+          "expect": {
+            "/data/code": { "problem": "constraint" },
+            "/data/mail": { "problem": "constraint" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "patterns in conditions and calculations",
+      "steps": [
+        { "set": { "/data/name": "Isla Grande", "/data/house": "21" } },
+        { "expect": { "/data/which": { "relevant": true } } },
+        { "set": { "/data/name": "La Isla", "/data/house": "1" } },
+        { "expect": { "/data/which": { "relevant": false } } },
+        { "finalise": "ok", "record": { "/data/has_number": "no number" } }
+      ]
+    }
+  ]
+}

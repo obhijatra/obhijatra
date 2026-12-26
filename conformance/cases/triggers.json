@@ -1,0 +1,115 @@
+{
+  "form": "triggers.xml",
+  "cases": [
+    {
+      "name": "a trigger fires when an answer is given, not when its question goes away and comes back",
+      "steps": [
+        { "set": { "/data/home": "yes", "/data/household": "1" } },
+        { "expect": { "/data/phone": { "value": "01700000001" } } },
+        { "set": { "/data/phone": "01700000099" } },
+        { "set": { "/data/home": "no" } },
+        { "expect": { "/data/phone": { "value": "01700000099" } } },
+        { "set": { "/data/home": "yes" } },
+        { "expect": { "/data/household": { "value": "1" }, "/data/phone": { "value": "01700000099" } } },
+        {
+          "finalise": "ok",
+          "record": { "/data/household": "1", "/data/phone": "01700000099", "/data/chosen": "1" }
+        }
+      ]
+    },
+    {
+      "name": "a trigger fires for each new answer, and not for the same one again",
+      "steps": [
+        { "set": { "/data/home": "yes", "/data/household": "1" } },
+        { "set": { "/data/household": "1" } },
+        { "set": { "/data/household": "2" } },
+        { "set": { "/data/household": null } },
+        { "finalise": "ok", "record": { "/data/phone": "0170000000", "/data/chosen": "3" } }
+      ]
+    },
+    {
+      "name": "what a trigger fills in fires the triggers of that question in turn",
+      "steps": [
+        { "set": { "/data/home": "yes", "/data/household": "2" } },
+        { "finalise": "ok", "record": { "/data/phone": "01700000002", "/data/noted": "noted 01700000002" } }
+      ]
+    },
+    {
+      "name": "two questions that fill in each other come to rest",
+      "steps": [
+        { "set": { "/data/kg": "10" } },
+        { "expect": { "/data/kg": { "value": "10" }, "/data/lb": { "value": "22" } } },
+        { "set": { "/data/lb": "40" } },
+        { "expect": { "/data/kg": { "value": "18" }, "/data/lb": { "value": "40" } } }
+      ]
+    },
+    {
+      "name": "within a repeat a trigger fills in the same entry",
+      "steps": [
+        { "set": { "/data/person[1]/name": "Mina" } },
+        { "expect": { "/data/person[1]/badge": { "value": "Dear Mina" } } },
+        { "set": { "/data/person[1]/badge": "Mina, elder sister" } },
+        { "add": "/data/person" },
+        { "set": { "/data/person[2]/name": "Raju" } },
+        {
+          "expect": {
+            "/data/person[1]/badge": { "value": "Mina, elder sister" },
+            "/data/person[2]/badge": { "value": "Dear Raju" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "bringing back an entry or a draft fires no trigger",
+      "steps": [
+        { "set": { "/data/person[1]/name": "Mina" } },
+        { "set": { "/data/person[1]/badge": "Mina, elder sister" } },
+        { "remove": "/data/person[1]" },
+        { "undo": true },
+        { "expect": { "/data/person[1]/badge": { "value": "Mina, elder sister" } } },
+        { "set": { "/data/home": "yes", "/data/household": "1" } },
+        { "set": { "/data/phone": "01700000099" } },
+        { "set": { "/data/home": "no" } },
+        { "reopen": true },
+        { "set": { "/data/home": "yes" } },
+        {
+          "expect": {
+            "/data/phone": { "value": "01700000099" },
+            "/data/person[1]/badge": { "value": "Mina, elder sister" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "what the form itself fills in when a record or an entry begins fires triggers too",
+      "steps": [
+        { "expect": { "/data/class": { "value": "3" }, "/data/person[1]/seat": { "value": "11" } } },
+        { "add": "/data/person" },
+        { "set": { "/data/person[1]/seat": "5" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/fee": "300",
+            "/data/person[1]/ticket": "T5",
+            "/data/person[2]/ticket": "T12"
+          }
+        }
+      ]
+    },
+    {
+      "name": "opening a draft or a finished record again fires no trigger",
+      "steps": [
+        { "set": { "/data/class": "5" } },
+        { "set": { "/data/home": "yes", "/data/household": "1" } },
+        { "set": { "/data/phone": "01700000099" } },
+        { "reopen": true },
+        { "finalise": "ok", "record": { "/data/fee": "500", "/data/chosen": "1" } },
+        { "edit": true },
+        {
+          "finalise": "ok",
+          "record": { "/data/fee": "500", "/data/chosen": "1", "/data/phone": "01700000099" }
+        }
+      ]
+    }
+  ]
+}

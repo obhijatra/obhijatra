@@ -1,0 +1,43 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+.ui-bars {
+    display: grid;
+    gap: var(--kds-space-12);
+}
+
+.ui-bars-label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--kds-space-16);
+    margin-block-end: 3px;
+    font-size: var(--kds-type-label-size);
+    line-height: 1.45;
+}
+
+.ui-bars svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 14px;
+}
+
+.ui-bars-track {
+    fill: var(--kds-color-surface-container);
+    print-color-adjust: exact;
+}
+
+.ui-bars-share {
+    display: inline-block;
+    min-inline-size: 3.2em;
+    color: var(--kds-color-on-surface-variant);
+    text-align: end;
+}
+
+[dir='rtl'] .ui-bars svg {
+    transform: scaleX(-1);
+}
+
+.ui-bars > li:hover .ui-bars-over {
+    filter: brightness(1.08);
+}

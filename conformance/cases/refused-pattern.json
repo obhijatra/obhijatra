@@ -1,0 +1,8 @@
+{
+  "form": "refused/pattern.xml",
+  "refused": {
+    "code": "form_pattern",
+    "mentions": "\"phone\" has a pattern that does not work in the browser: [0-9{11}"
+  },
+  "cases": []
+}

@@ -14,6 +14,8 @@ go run ./cmd/obhijatra help                            # every command and optio
 
 The program makes a key file on first start (`obhijatra/keys.json` in your configuration folder). **Without it the data cannot be read by anyone.** Keep a copy somewhere safe, apart from the data.
 
+There has been no release yet. Until the first one, a newer version can need an empty database, and it does not say so.
+
 ## Who can connect
 
 Without options the server answers only on the computer it runs on. It refuses to serve other computers without encryption, because anyone on the same network could then read passwords and answers. There are three ways to encrypt, and one to go without.
@@ -69,10 +71,80 @@ A collector needs no password: someone makes a *device code* for them, which wor
 
 A link for a new password gives the same: whoever opens it is signed in as that person, and can connect a phone. So both need the right to read the shared lists, with all their rows, of the projects where the person fills in forms, for at least as long as the person's role lasts. The ready-made *people manager* can make accounts, but neither links nor device codes for people who work in projects. Administrators and project managers make both, supervisors device codes. A project manager or supervisor who is limited to some rows can make neither for people who fill in forms. The server asks for their password again when they last entered it more than ten minutes ago. If the settings ask a person to use an authenticator app, that person must add it before anyone can make a code for them; people who only fill in forms are left out of this rule.
 
+## Making a backup
+
+There is no command for this yet, so make backups by hand, for example every evening and before every new version of the program. Phones and browsers go on working while the server is stopped, and send later.
+
+1. **Stop the server** (Ctrl+C in its window, or stop the service) and wait until the program has ended. Do not copy while it runs: it keeps the newest changes in a second file beside the database for a while, and a copy of the database file alone can then even be empty.
+2. **Copy the whole data folder.** It is `obhijatra-data` in the folder where the server was started, unless you chose another with `--data` (or `OBHIJATRA_DATA`). It holds the database, the photos and other files, and the certificates. For example:
+
+   ```bash
+   cp -a obhijatra-data /media/backup/obhijatra-2026-12-26
+   ```
+
+3. **With PostgreSQL, also copy the database**, while the server is still stopped. This copy is not encrypted, so put it on an encrypted disk:
+
+   ```bash
+   pg_dump --format=custom --file=/media/backup/obhijatra-2026-12-26.dump postgres://user:password@host:5432/obhijatra
+   ```
+
+4. **Start the server again.**
+5. **Keep the key file somewhere else**, not with the backups. It is `obhijatra/keys.json` in your configuration folder, unless you chose another place with `--keys` (or `OBHIJATRA_KEYS`). One copy is enough, because the file never changes. Without it nobody can open a backup, and whoever has both can read everything.
+
+Keep several backups of different days, at least one of them in another building.
+
+**Try a backup out** now and then, on another computer or with another port. Use a copy of the backup, because the server writes into the folder it is given:
+
+```bash
+cp -a /media/backup/obhijatra-2026-12-26 /tmp/try-out
+go run ./cmd/obhijatra serve --data /tmp/try-out --keys /path/to/the/copy/of/keys.json --listen 127.0.0.1:8090
+```
+
+Open http://127.0.0.1:8090, sign in, and look for your newest records and a photo. Then stop this server and delete `/tmp/try-out`.
+
+**To put a backup back**, stop the server, move the old data folder aside instead of deleting it, copy the backup to its place, and put the key file back if it is gone. With PostgreSQL, make a new, empty database, fill it with `pg_restore --no-owner --dbname=postgres://user:password@host:5432/new_name obhijatra-2026-12-26.dump`, and start the server with that address. Then go on with the next section.
+
+## After a backup was put back
+
+A server that was put back from a backup knows nothing of what happened after the backup was made. Phones and browsers do: they have fetched changes that are gone, and have receipts for records that are gone. So run this once on the server itself, before or after you start `serve` again, with the same `--data`, `--keys` and `--database`:
+
+```bash
+go run ./cmd/obhijatra after-restore
+```
+
+Every phone and browser then fetches everything again when it is next in contact, and sends once more the records it still has. By default that is what was sent in the last 30 days; each form has its own number. The rows of shared lists get version numbers that no device has seen. Everyone has to sign in again, and unused links and device codes are cancelled.
+
+The rest is for you, and the command prints it as a list: people who were switched off, roles that were taken away, and devices that were disconnected after the backup was made are as they were before. A phone that was connected after the backup is not known any more and needs a new device code. So does every phone and browser if the server's signing key was changed after the backup was made. A backup from during such a change, made before every phone had heard of the new key, is no problem: each phone shows the server which key it knows. Only do not change the key again, and do not connect such a phone with a new device code, before it has been in contact; what waits on it would arrive without the phone learning of it.
+
+If you forget the command, the server does the same by itself when the first phone or browser comes with something that the server does not know. It then writes `put back from a backup` in its log and makes an entry in the audit log. Until then a phone can miss changes, so do not wait for that.
+
+Never let two servers run on the same data at the same time.
+
+## The server's signing key
+
+The server signs what it sends to phones and browsers, so that nobody can pass for it. The *fingerprint* is the short form of that key; people compare its first 12 characters when they type a device code by hand.
+
+To change the key, run this on the server itself, also while `serve` is running, with the same `--data`, `--keys` and `--database`:
+
+```bash
+go run ./cmd/obhijatra change-signing-key
+```
+
+Phones and browsers learn of the new key by themselves, each when it is next in contact, and nobody has to do anything on them. The server keeps an old key for as long as some device has not heard of the new one. Device codes that were not used yet stop working, because the link holds the old fingerprint; the command names the people who need a new one. Make a backup afterwards, since an older one has only the old key.
+
+If someone else may have the key, for example after a break-in, use `change-signing-key --stolen`. The old key then counts for nothing from that moment, and every phone and browser has to be connected again with a new code. What people have finished stays on their devices and is sent after that.
+
+## Room on the disk
+
+The server keeps 2 GB of the disk with its data free, so that the database can always save. When less is left, it takes in no more records and files from phones, no uploads and no imports of lists. Phones keep what they have and try again by themselves. Signing in, reviewing and everything else go on. The log then says `nearly full`. The overview of the website warns whoever may change the server's settings earlier, when 4 GB are left.
+
+`--keep-free 5000` (or `OBHIJATRA_KEEP_FREE=5000`) keeps another amount free, in megabytes, and warns at twice that; 0 turns both off. While a record is taken in, each of its files is on the disk twice for a moment. With PostgreSQL the server looks only at the disk with `--data`; watch the disk of the database yourself.
+
 ## With PostgreSQL
 
 `--database postgres://user:password@host:5432/obhijatra` keeps the data in PostgreSQL 16 or newer instead of the built-in database. The disk under it must be encrypted, because Obhijatra does not encrypt a PostgreSQL database.
 
+- **Capital letters.** Searches ignore capitals. For letters other than A to Z that depends on the database: its encoding has to be UTF-8 and its locale one that knows them, such as `C.UTF-8` or `en_US.UTF-8`. With the locale `C`, a search for `élodie` does not find `Élodie`. `createdb --encoding=UTF8 --locale=C.UTF-8 --template=template0 obhijatra` makes a suitable one. The built-in database knows the letters of every language.
 - **Number of connections.** The server opens at most 18, and fewer on a computer with one, two or three processors. If PostgreSQL allows fewer, the log shows `SQLSTATE 53300` (too many connections); then set a lower number, 3 or more, with `--database-connections`. Requests that do not get a connection at once wait for one, 30 seconds at most.
 - **A lost connection.** Changes are made one at a time. If this program loses its power or its network in the middle of one, PostgreSQL ends that change after at most a minute, and only then can the next one start. Until then `serve` waits, also when it starts, and the log says `changes to the database wait for one that has not ended`, with the number (`pid`), program and address of the connection they wait for. A change that waits longer than 30 seconds is refused as busy and can be tried again; a start gives up after two minutes.
 - **Dead connections.** When a firewall forgets the connections, or the database moves to another computer, they look open but nothing arrives any more. The server asks a connection that was not used for a second whether it still works, and replaces it when there is no answer within 5 seconds. Whoever gets a dead one that was in use a moment before is refused as busy after 30 seconds, and can try again. A new connection gets 10 seconds; `serve` also gives up after that when the database does not answer at all. A page or change that was in the middle at that moment fails after about a minute, and the visitor has to load it again. Until then it keeps its connection. The others go on with new ones, but if such pages have all the connections, which is likely when there are only a few (`--database-connections`), everyone else is refused as busy for that minute. The minute is for a server on Linux; on Windows and macOS the system decides, and it can take many minutes unless the visitor leaves. When changes wait for a dead connection, the log says `this program's own connection to the database seems not to answer`. If it says `this server could not find out for what` instead, no connection for reading was free and answered in time: either they are all in use, or they are dead too.
@@ -102,3 +174,11 @@ OBHIJATRA_TEST_POSTGRES='postgres://user:password@127.0.0.1:5432/postgres' go te
 go test ./internal/httpapi -run TestTypeScript -update                                     # after changing API types
 go test ./internal/crypto -run Vectors -update                                             # new test vectors
 ```
+
+Some tests go through every route by themselves. A new route fails them until it has what it needs:
+
+- in `internal/httpapi/access_test.go`, a place in a list if it is public, needs no capability, or asks for the password again;
+- if it changes something, a request that works in `internal/httpapi/examples_test.go`. The tests hold that request back while its rights end, and see that nothing is saved;
+- if it changes something, an entry in the audit log.
+
+A code in an answer needs a text in `strings/errors.*.json`, and an action in the audit log needs one in `strings/people.*.json`, both as `web/scripts/check-strings.mjs` finds them in the code and as these tests meet them.

@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/ncruces/go-sqlite3"
+
+	"github.com/obhijatra/obhijatra/server/internal/numeral"
 )
 
 // Kind is the database product.
@@ -109,13 +111,25 @@ func (k Kind) JSONParam() string {
 }
 
 // Numeric returns an SQL expression that is the number in a text expression, or NULL if the text is
-// not one, such as a date or a phone number. It needs the arguments of expr once.
+// not one, such as a date or a phone number. It needs the arguments of expr once. What a number is, is
+// decided in package numeral, for both databases and for the rest of the program.
 func (k Kind) Numeric(expr string) string {
-	test, number := `v ~ '^-?[0-9]+(\.[0-9]+)?$'`, "numeric"
 	if k == SQLite {
-		test, number = "(v GLOB '[0-9]*' OR v GLOB '-[0-9]*') AND substr(v, 2) NOT GLOB '*[^0-9.]*' AND v GLOB '*[0-9]' AND v NOT GLOB '*.*.*'", "REAL"
+		return "answer_number(" + expr + ")"
 	}
-	return "(SELECT CASE WHEN " + test + " THEN CAST(v AS " + number + ") END FROM (SELECT " + expr + " AS v) q)"
+	return fmt.Sprintf("(SELECT CASE WHEN length(v) <= %d AND v ~ '%s' THEN CAST(v AS numeric) END FROM (SELECT %s AS v) q)", numeral.Max, numeral.Pattern, expr)
+}
+
+// numberParam returns the placeholder and the argument for the number in a text.
+func (k Kind) numberParam(text string) (string, any, error) {
+	n, ok := numeral.Parse(text)
+	switch {
+	case !ok:
+		return "", nil, fmt.Errorf("%w: %q is not a number", ErrQuery, text)
+	case k == Postgres:
+		return "CAST(? AS numeric)", text, nil
+	}
+	return "?", n, nil
 }
 
 func wrap(err error) error {

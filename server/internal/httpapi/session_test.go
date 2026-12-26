@@ -46,6 +46,36 @@ func TestLookingWhileNothingCanBeSaved(t *testing.T) {
 	})
 }
 
+// Two people share a computer. In one tab the pages of the first one are still open when the second one
+// signs in in another, and both tabs send the same cookie.
+func TestAPageOfOnePersonDoesNothingAsAnother(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		selina, _ := testkit.Person(t, s, "Selina Das", authz.RoleOwner, "")
+		rina, _ := testkit.Person(t, s, "Rina Das", authz.RoleOwner, "")
+		b := w.signIn(selina)
+		b.person = selina.ID
+		b.ok("GET", "/api/v1/projects", nil, nil)
+		b.ok("POST", "/api/v1/login", LoginIn{Email: rina.Email, Password: testkit.Password}, nil)
+		for _, route := range []string{"GET /api/v1/projects", "GET /api/v1/me", "PATCH /api/v1/me", "POST /api/v1/projects", "POST /api/v1/logout"} {
+			method, path, _ := strings.Cut(route, " ")
+			var in any
+			if method != "GET" && path != "/api/v1/logout" {
+				in = map[string]any{"name": "Selina's"}
+			}
+			b.fails(method, path, in, "other_person")
+		}
+		b.person = rina.ID
+		var me Me
+		b.ok("GET", "/api/v1/me", nil, &me)
+		if me.Name != "Rina Das" {
+			t.Errorf("%q", me.Name)
+		}
+		b.ok("POST", "/api/v1/logout", nil, nil)
+		b.fails("GET", "/api/v1/me", nil, "sign_in")
+	})
+}
+
 func TestOnlyOpenSessionsAreListed(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
 		w := newWorld(t, s, c)

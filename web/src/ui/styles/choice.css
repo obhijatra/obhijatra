@@ -1,0 +1,150 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+.ui-check-label {
+    position: relative;
+    display: inline-flex;
+    align-items: flex-start;
+    gap: var(--kds-space-12);
+    min-block-size: var(--ui-control);
+    padding-block: calc((var(--ui-control) - 1.6rem) / 2);
+    cursor: pointer;
+}
+
+.ui-check-off > .ui-check-label {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+/* Checkboxes, radio buttons, switches and segments: the real control lies unseen over the whole of its
+   label, so that a screen reader on a phone finds it where the finger is, and the drawn one follows its
+   state. */
+.ui-check-input {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+}
+
+/* A link in the label must stay above it. */
+.ui-check-label a {
+    position: relative;
+    z-index: 2;
+}
+
+.ui-check-box {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin-block-start: 0.175rem;
+    border: 2px solid var(--kds-color-outline);
+    border-radius: var(--kds-radius-xs);
+    background: var(--kds-color-surface);
+    transition: background-color var(--kds-motion-effects-fast) linear;
+}
+
+.ui-check-box > svg {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    fill: none;
+    stroke: var(--kds-color-on-primary);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    max-inline-size: none;
+    opacity: 0;
+}
+
+.ui-check-input:is(:checked, :indeterminate) + .ui-check-box {
+    border-color: var(--kds-color-primary);
+    background: var(--kds-color-primary);
+}
+
+.ui-check-input:is(:checked, :indeterminate) + .ui-check-box > svg {
+    opacity: 1;
+}
+
+.ui-check-input:focus-visible + .ui-check-box {
+    outline: var(--kds-size-focus-ring) solid var(--kds-color-focus-ring);
+    outline-offset: var(--kds-size-focus-offset);
+}
+
+.ui-check-input[aria-invalid='true'] + .ui-check-box {
+    border-color: var(--kds-color-error);
+}
+
+@media (hover: hover) {
+    .ui-check-label:hover > .ui-check-input:not(:checked, :indeterminate, :disabled) + .ui-check-box {
+        border-color: var(--kds-color-on-surface);
+    }
+}
+
+.ui-check-hint {
+    display: block;
+    color: var(--kds-color-on-surface-variant);
+    font-size: var(--kds-type-caption-size);
+    line-height: var(--kds-type-caption-line);
+}
+
+.ui-check-bare {
+    display: grid;
+}
+
+.ui-check-bare > .ui-check-label {
+    display: grid;
+    place-items: center;
+    inline-size: var(--ui-control);
+    padding: 0;
+}
+
+.ui-check-bare .ui-check-box {
+    margin: 0;
+}
+
+/* A whole-row answer, shared with RadioGroup. */
+.ui-check-row > .ui-check-label {
+    display: flex;
+    align-items: center;
+    inline-size: 100%;
+    min-block-size: var(--kds-size-row-1);
+    padding: var(--kds-space-12) var(--kds-space-16);
+    border: var(--kds-size-border) solid var(--kds-color-outline);
+    border-radius: var(--kds-radius-m);
+    font-size: var(--kds-type-body-l-size);
+    font-weight: var(--kds-weight-hv-label);
+    line-height: 1.45;
+}
+
+.ui-check-row .ui-check-box,
+.ui-check-row .ui-radio-dot {
+    margin-block-start: 0;
+}
+
+/* Not every browser we support has :has(), so the chosen look is drawn by the text after the control
+   and stretched over the row. */
+.ui-check-row > .ui-check-label {
+    isolation: isolate;
+}
+
+.ui-check-row .ui-check-input:checked ~ .ui-check-text::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--kds-size-border));
+    z-index: -1;
+    border: 2px solid var(--kds-color-primary);
+    border-radius: var(--kds-radius-m);
+    background: var(--kds-color-tint-selected);
+}
+
+@media (forced-colors: active) {
+    .ui-check-box > svg {
+        stroke: CanvasText;
+    }
+}

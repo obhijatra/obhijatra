@@ -1,0 +1,560 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- An invented form with every question type of XLSForm in two languages, as pyxform 5.0.0 writes it. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Household</h:title>
+    <model odk:xforms-version="1.0.0">
+      <itext>
+        <translation lang="English (en)" default="true()">
+          <text id="yesno-0">
+            <value>Yes</value>
+          </text>
+          <text id="yesno-1">
+            <value>No</value>
+          </text>
+          <text id="crops-0">
+            <value>Rice</value>
+          </text>
+          <text id="crops-1">
+            <value>Jute</value>
+          </text>
+          <text id="villages-0">
+            <value>One</value>
+          </text>
+          <text id="villages-1">
+            <value>Two</value>
+          </text>
+          <text id="/data/name:label">
+            <value>Your name</value>
+            <value form="image">jr://images/card.png</value>
+          </text>
+          <text id="/data/name:hint">
+            <value>As on the card</value>
+          </text>
+          <text id="/data/age:label">
+            <value>Age of <output value=" /data/name "/></value>
+          </text>
+          <text id="/data/weight:label">
+            <value>Weight</value>
+          </text>
+          <text id="/data/n1:label">
+            <value>Hello **<output value=" /data/name "/>**</value>
+          </text>
+          <text id="/data/dob:label">
+            <value>Birth</value>
+          </text>
+          <text id="/data/tm:label">
+            <value>Time</value>
+          </text>
+          <text id="/data/dt:label">
+            <value>Moment</value>
+          </text>
+          <text id="/data/gp:label">
+            <value>Place</value>
+          </text>
+          <text id="/data/gt:label">
+            <value>Path</value>
+          </text>
+          <text id="/data/gs:label">
+            <value>Field</value>
+          </text>
+          <text id="/data/bc:label">
+            <value>Code</value>
+          </text>
+          <text id="/data/photo:label">
+            <value>Photo</value>
+          </text>
+          <text id="/data/sound:label">
+            <value>Sound</value>
+          </text>
+          <text id="/data/clip:label">
+            <value>Clip</value>
+          </text>
+          <text id="/data/doc:label">
+            <value>File</value>
+          </text>
+          <text id="/data/score:label">
+            <value>Score</value>
+          </text>
+          <text id="/data/level:label">
+            <value>Level</value>
+          </text>
+          <text id="/data/ok:label">
+            <value>I agree</value>
+          </text>
+          <text id="/data/married:label">
+            <value>Married</value>
+          </text>
+          <text id="/data/crops:label">
+            <value>Crops</value>
+          </text>
+          <text id="/data/village:label">
+            <value>Village</value>
+          </text>
+          <text id="/data/ranked:label">
+            <value>Rank</value>
+          </text>
+          <text id="/data/town:label">
+            <value>Town</value>
+          </text>
+          <text id="/data/places:label">
+            <value>Places</value>
+          </text>
+          <text id="/data/code2:label">
+            <value>Code2</value>
+          </text>
+          <text id="/data/lastname:label">
+            <value>Last</value>
+          </text>
+          <text id="/data/home:label">
+            <value>Home</value>
+          </text>
+          <text id="/data/home/road:label">
+            <value>Road</value>
+          </text>
+          <text id="/data/member:label">
+            <value>Member</value>
+          </text>
+          <text id="/data/member/mname:label">
+            <value>Member name</value>
+          </text>
+          <text id="/data/member/head:label">
+            <value>Head</value>
+          </text>
+          <text id="/data/member/visit:label">
+            <value>Visit</value>
+          </text>
+          <text id="/data/member/visit/on:label">
+            <value>On</value>
+          </text>
+        </translation>
+        <translation lang="বাংলা (bn)">
+          <text id="yesno-0">
+            <value>হ্যাঁ</value>
+          </text>
+          <text id="yesno-1">
+            <value>না</value>
+          </text>
+          <text id="crops-0">
+            <value>ধান</value>
+          </text>
+          <text id="crops-1">
+            <value>পাট</value>
+          </text>
+          <text id="villages-0">
+            <value>এক</value>
+          </text>
+          <text id="villages-1">
+            <value>দুই</value>
+          </text>
+          <text id="/data/name:label">
+            <value>আপনার নাম</value>
+          </text>
+          <text id="/data/age:label">
+            <value><output value=" /data/name "/> এর বয়স</value>
+          </text>
+          <text id="/data/weight:label">
+            <value>ওজন</value>
+          </text>
+          <text id="/data/n1:label">
+            <value>ওহে **<output value=" /data/name "/>**</value>
+          </text>
+          <text id="/data/dob:label">
+            <value>জন্ম</value>
+          </text>
+          <text id="/data/tm:label">
+            <value>সময়</value>
+          </text>
+          <text id="/data/dt:label">
+            <value>মুহূর্ত</value>
+          </text>
+          <text id="/data/gp:label">
+            <value>স্থান</value>
+          </text>
+          <text id="/data/gt:label">
+            <value>পথ</value>
+          </text>
+          <text id="/data/gs:label">
+            <value>মাঠ</value>
+          </text>
+          <text id="/data/bc:label">
+            <value>কোড</value>
+          </text>
+          <text id="/data/photo:label">
+            <value>ছবি</value>
+          </text>
+          <text id="/data/sound:label">
+            <value>শব্দ</value>
+          </text>
+          <text id="/data/clip:label">
+            <value>ভিডিও</value>
+          </text>
+          <text id="/data/doc:label">
+            <value>ফাইল</value>
+          </text>
+          <text id="/data/score:label">
+            <value>স্কোর</value>
+          </text>
+          <text id="/data/level:label">
+            <value>স্তর</value>
+          </text>
+          <text id="/data/ok:label">
+            <value>আমি রাজি</value>
+          </text>
+          <text id="/data/married:label">
+            <value>বিবাহিত</value>
+          </text>
+          <text id="/data/crops:label">
+            <value>ফসল</value>
+          </text>
+          <text id="/data/village:label">
+            <value>গ্রাম</value>
+          </text>
+          <text id="/data/ranked:label">
+            <value>ক্রম</value>
+          </text>
+          <text id="/data/town:label">
+            <value>শহর</value>
+          </text>
+          <text id="/data/places:label">
+            <value>স্থানসমূহ</value>
+          </text>
+          <text id="/data/code2:label">
+            <value>কোড২</value>
+          </text>
+          <text id="/data/lastname:label">
+            <value>শেষ</value>
+          </text>
+          <text id="/data/home:label">
+            <value>বাড়ি</value>
+          </text>
+          <text id="/data/home/road:label">
+            <value>রাস্তা</value>
+          </text>
+          <text id="/data/member:label">
+            <value>সদস্য</value>
+          </text>
+          <text id="/data/member/mname:label">
+            <value>সদস্যের নাম</value>
+          </text>
+          <text id="/data/member/head:label">
+            <value>প্রধান</value>
+          </text>
+          <text id="/data/member/visit:label">
+            <value>সফর</value>
+          </text>
+          <text id="/data/member/visit/on:label">
+            <value>তারিখ</value>
+          </text>
+          <text id="/data/name:hint">
+            <value>-</value>
+          </text>
+        </translation>
+      </itext>
+      <instance>
+        <data id="household" version="2026122601">
+          <start/>
+          <end/>
+          <today/>
+          <deviceid/>
+          <phonenumber/>
+          <username/>
+          <email/>
+          <here/>
+          <name/>
+          <age/>
+          <weight/>
+          <n1/>
+          <dob/>
+          <tm/>
+          <dt/>
+          <gp/>
+          <gt/>
+          <gs/>
+          <bc/>
+          <photo/>
+          <sound/>
+          <clip/>
+          <doc/>
+          <bg/>
+          <score/>
+          <level/>
+          <ok/>
+          <calc/>
+          <hid>x</hid>
+          <married/>
+          <crops/>
+          <village/>
+          <ranked/>
+          <town/>
+          <places/>
+          <code2/>
+          <lastname/>
+          <when/>
+          <home>
+            <road/>
+          </home>
+          <member jr:template="">
+            <mname/>
+            <head/>
+            <visit_count/>
+            <visit jr:template="">
+              <on/>
+            </visit>
+            <visit>
+              <on/>
+            </visit>
+          </member>
+          <member>
+            <mname/>
+            <head/>
+            <visit_count/>
+            <visit>
+              <on/>
+            </visit>
+          </member>
+          <meta>
+            <audit/>
+            <instanceID/>
+            <instanceName/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="towns" src="jr://file-csv/towns.csv"/>
+      <instance id="places" src="jr://file/places.geojson"/>
+      <instance id="codes" src="jr://file/codes.xml"/>
+      <instance id="lookup" src="jr://file-csv/lookup.csv"/>
+      <instance id="lookx" src="jr://file/lookx.xml"/>
+      <instance id="__last-saved" src="jr://instance/last-saved"/>
+      <instance id="yesno">
+        <root>
+          <item>
+            <itextId>yesno-0</itextId>
+            <name>yes</name>
+          </item>
+          <item>
+            <itextId>yesno-1</itextId>
+            <name>no</name>
+          </item>
+        </root>
+      </instance>
+      <instance id="crops">
+        <root>
+          <item>
+            <itextId>crops-0</itextId>
+            <name>rice</name>
+          </item>
+          <item>
+            <itextId>crops-1</itextId>
+            <name>jute</name>
+          </item>
+        </root>
+      </instance>
+      <instance id="villages">
+        <root>
+          <item>
+            <itextId>villages-0</itextId>
+            <name>v1</name>
+            <district>a</district>
+          </item>
+          <item>
+            <itextId>villages-1</itextId>
+            <name>v2</name>
+            <district>b</district>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/start" jr:preload="timestamp" type="dateTime" jr:preloadParams="start"/>
+      <bind nodeset="/data/end" jr:preload="timestamp" type="dateTime" jr:preloadParams="end"/>
+      <bind nodeset="/data/today" jr:preload="date" type="date" jr:preloadParams="today"/>
+      <bind nodeset="/data/deviceid" jr:preload="property" type="string" jr:preloadParams="deviceid"/>
+      <bind nodeset="/data/phonenumber" jr:preload="property" type="string" jr:preloadParams="phonenumber"/>
+      <bind nodeset="/data/username" jr:preload="property" type="string" jr:preloadParams="username"/>
+      <bind nodeset="/data/email" jr:preload="property" type="string" jr:preloadParams="email"/>
+      <bind nodeset="/data/here" type="geopoint"/>
+      <odk:setgeopoint ref="/data/here" event="odk-instance-first-load"/>
+      <bind nodeset="/data/name" type="string" required="true()"/>
+      <bind nodeset="/data/age" type="int" required=" /data/name  != ''"/>
+      <bind nodeset="/data/weight" type="decimal"/>
+      <bind nodeset="/data/n1" readonly="true()" type="string"/>
+      <bind nodeset="/data/dob" type="date"/>
+      <setvalue ref="/data/dob" event="odk-instance-first-load" value="today()"/>
+      <bind nodeset="/data/tm" type="time"/>
+      <bind nodeset="/data/dt" type="dateTime"/>
+      <bind nodeset="/data/gp" type="geopoint"/>
+      <bind nodeset="/data/gt" type="geotrace"/>
+      <bind nodeset="/data/gs" type="geoshape"/>
+      <bind nodeset="/data/bc" type="barcode"/>
+      <bind nodeset="/data/photo" type="binary" orx:max-pixels="1024"/>
+      <bind nodeset="/data/sound" type="binary" odk:quality="voice-only"/>
+      <bind nodeset="/data/clip" type="binary"/>
+      <bind nodeset="/data/doc" type="binary"/>
+      <bind nodeset="/data/bg" type="binary"/>
+      <odk:recordaudio ref="/data/bg" event="odk-instance-load"/>
+      <bind nodeset="/data/score" type="int"/>
+      <bind nodeset="/data/level" type="decimal"/>
+      <bind nodeset="/data/ok" type="string" required="true()"/>
+      <bind nodeset="/data/calc" type="string" calculate=" /data/age  * 2"/>
+      <bind nodeset="/data/hid" type="string"/>
+      <bind nodeset="/data/married" type="string"/>
+      <bind nodeset="/data/crops" type="string"/>
+      <bind nodeset="/data/village" type="string"/>
+      <bind nodeset="/data/ranked" type="odk:rank"/>
+      <bind nodeset="/data/town" type="string"/>
+      <bind nodeset="/data/places" type="string"/>
+      <bind nodeset="/data/code2" type="string"/>
+      <bind nodeset="/data/lastname" type="string"/>
+      <setvalue ref="/data/lastname" event="odk-instance-first-load" value=" instance('__last-saved')/data/name "/>
+      <bind nodeset="/data/when" type="string"/>
+      <bind nodeset="/data/home/road" type="string" readonly="true()"/>
+      <bind nodeset="/data/member/mname" type="string"/>
+      <bind nodeset="/data/member/head" type="string"/>
+      <bind nodeset="/data/member/visit_count" type="string" readonly="true()" calculate="2"/>
+      <bind nodeset="/data/member/visit/on" type="date"/>
+      <bind nodeset="/data/meta/audit" type="binary"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+      <bind nodeset="/data/meta/instanceName" type="string" calculate="concat( /data/name , ' ',  /data/age )"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/name">
+      <label ref="jr:itext('/data/name:label')"/>
+      <hint ref="jr:itext('/data/name:hint')"/>
+      <setvalue ref="/data/when" event="xforms-value-changed" value="now()"/>
+    </input>
+    <input ref="/data/age">
+      <label ref="jr:itext('/data/age:label')"/>
+    </input>
+    <input ref="/data/weight">
+      <label ref="jr:itext('/data/weight:label')"/>
+    </input>
+    <input ref="/data/n1">
+      <label ref="jr:itext('/data/n1:label')"/>
+    </input>
+    <input ref="/data/dob">
+      <label ref="jr:itext('/data/dob:label')"/>
+    </input>
+    <input ref="/data/tm">
+      <label ref="jr:itext('/data/tm:label')"/>
+    </input>
+    <input ref="/data/dt">
+      <label ref="jr:itext('/data/dt:label')"/>
+    </input>
+    <input ref="/data/gp">
+      <label ref="jr:itext('/data/gp:label')"/>
+    </input>
+    <input ref="/data/gt">
+      <label ref="jr:itext('/data/gt:label')"/>
+    </input>
+    <input ref="/data/gs">
+      <label ref="jr:itext('/data/gs:label')"/>
+    </input>
+    <input ref="/data/bc">
+      <label ref="jr:itext('/data/bc:label')"/>
+    </input>
+    <upload ref="/data/photo" mediatype="image/*">
+      <label ref="jr:itext('/data/photo:label')"/>
+    </upload>
+    <upload ref="/data/sound" mediatype="audio/*">
+      <label ref="jr:itext('/data/sound:label')"/>
+    </upload>
+    <upload ref="/data/clip" mediatype="video/*">
+      <label ref="jr:itext('/data/clip:label')"/>
+    </upload>
+    <upload ref="/data/doc" mediatype="application/*">
+      <label ref="jr:itext('/data/doc:label')"/>
+    </upload>
+    <range ref="/data/score" start="0" end="10" step="1">
+      <label ref="jr:itext('/data/score:label')"/>
+    </range>
+    <range ref="/data/level" start="0" end="1" step="0.1">
+      <label ref="jr:itext('/data/level:label')"/>
+    </range>
+    <trigger ref="/data/ok">
+      <label ref="jr:itext('/data/ok:label')"/>
+    </trigger>
+    <select1 ref="/data/married" appearance="minimal">
+      <label ref="jr:itext('/data/married:label')"/>
+      <itemset nodeset="instance('yesno')/root/item">
+        <value ref="name"/>
+        <label ref="jr:itext(itextId)"/>
+      </itemset>
+    </select1>
+    <select ref="/data/crops">
+      <label ref="jr:itext('/data/crops:label')"/>
+      <itemset nodeset="instance('crops')/root/item">
+        <value ref="name"/>
+        <label ref="jr:itext(itextId)"/>
+      </itemset>
+    </select>
+    <select1 ref="/data/village">
+      <label ref="jr:itext('/data/village:label')"/>
+      <itemset nodeset="instance('villages')/root/item[district= /data/name ]">
+        <value ref="name"/>
+        <label ref="jr:itext(itextId)"/>
+      </itemset>
+    </select1>
+    <odk:rank ref="/data/ranked">
+      <label ref="jr:itext('/data/ranked:label')"/>
+      <itemset nodeset="instance('crops')/root/item">
+        <value ref="name"/>
+        <label ref="jr:itext(itextId)"/>
+      </itemset>
+    </odk:rank>
+    <select1 ref="/data/town">
+      <label ref="jr:itext('/data/town:label')"/>
+      <itemset nodeset="instance('towns')/root/item">
+        <value ref="code"/>
+        <label ref="title"/>
+      </itemset>
+    </select1>
+    <select ref="/data/places" appearance="map">
+      <label ref="jr:itext('/data/places:label')"/>
+      <itemset nodeset="instance('places')/root/item">
+        <value ref="id"/>
+        <label ref="title"/>
+      </itemset>
+    </select>
+    <select1 ref="/data/code2">
+      <label ref="jr:itext('/data/code2:label')"/>
+      <itemset nodeset="instance('codes')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <input ref="/data/lastname">
+      <label ref="jr:itext('/data/lastname:label')"/>
+    </input>
+    <group appearance="field-list" ref="/data/home">
+      <label ref="jr:itext('/data/home:label')"/>
+      <input ref="/data/home/road">
+        <label ref="jr:itext('/data/home/road:label')"/>
+      </input>
+    </group>
+    <group ref="/data/member">
+      <label ref="jr:itext('/data/member:label')"/>
+      <repeat nodeset="/data/member">
+        <input ref="/data/member/mname">
+          <label ref="jr:itext('/data/member/mname:label')"/>
+        </input>
+        <select1 ref="/data/member/head">
+          <label ref="jr:itext('/data/member/head:label')"/>
+          <itemset nodeset="../../member[./mname != '']">
+            <value ref="mname"/>
+            <label ref="mname"/>
+          </itemset>
+        </select1>
+        <group ref="/data/member/visit">
+          <label ref="jr:itext('/data/member/visit:label')"/>
+          <repeat nodeset="/data/member/visit" jr:count=" ../visit_count ">
+            <input ref="/data/member/visit/on">
+              <label ref="jr:itext('/data/member/visit/on:label')"/>
+            </input>
+          </repeat>
+        </group>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

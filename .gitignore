@@ -41,6 +41,7 @@ service-account*.json
 # The server's data folder, key file and program, when it is run from this folder
 obhijatra-data/
 keys.json
+/obhijatra
 /server/obhijatra
 /server/obhijatra.exe
 

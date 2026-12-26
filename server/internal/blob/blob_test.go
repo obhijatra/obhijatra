@@ -245,3 +245,22 @@ func TestLeftOverUploadsAreRemoved(t *testing.T) {
 		t.Fatal(left, err)
 	}
 }
+
+// The disk can become full while a large file is being written. What was written then goes again.
+func TestPutStopsWhenTheDiskGetsFull(t *testing.T) {
+	s, dir := newStore(t)
+	full, asked := errors.New("full"), 0
+	s.Room = func() error {
+		if asked++; asked > 2 {
+			return full
+		}
+		return nil
+	}
+	content := bytes.Repeat([]byte("0123456789abcdef"), 40<<20/16)
+	if _, _, err := s.Put(t.Context(), bytes.NewReader(content), 100<<20); !errors.Is(err, full) || asked != 3 {
+		t.Fatal(asked, err)
+	}
+	if left, err := os.ReadDir(s.Incoming()); err != nil || len(left) != 0 || s.Has(crypto.Hex(content)) {
+		t.Fatal(dir, left, err)
+	}
+}

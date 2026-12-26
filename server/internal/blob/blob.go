@@ -35,6 +35,11 @@ var ErrDamaged = errors.New("stored file is damaged")
 
 // Store keeps files under one folder.
 type Store struct {
+	// Now is the clock that files get their time from. DeleteUnused measures their age with it.
+	Now func() time.Time
+	// Room gives an error when the disk is too full for more. Put asks it now and then; nil means always.
+	Room func() error
+
 	dir    string
 	keys   *crypto.Keys
 	mu     sync.Mutex                  // held while a file gets or loses its place
@@ -43,7 +48,7 @@ type Store struct {
 
 // Open prepares the folder.
 func Open(dir string, keys *crypto.Keys) (*Store, error) {
-	s := &Store{dir: dir, keys: keys, rename: os.Rename}
+	s := &Store{Now: time.Now, dir: dir, keys: keys, rename: os.Rename}
 	if err := disk.MkdirAll(s.Incoming()); err != nil {
 		return nil, err
 	}
@@ -65,6 +70,9 @@ func Open(dir string, keys *crypto.Keys) (*Store, error) {
 // after the content is safely on disk. Storing the same content again replaces the copy that is
 // there, which may have been damaged, and makes the file new again for DeleteUnused.
 func (s *Store) Put(ctx context.Context, r io.Reader, limit int64) (sha string, size int64, err error) {
+	if err := s.room(); err != nil {
+		return "", 0, err
+	}
 	tmp, err := os.CreateTemp(filepath.Join(s.dir, "incoming"), "put-*")
 	if err != nil {
 		return "", 0, err
@@ -78,7 +86,7 @@ func (s *Store) Put(ctx context.Context, r io.Reader, limit int64) (sha string, 
 		return "", 0, err
 	}
 	h := sha256.New()
-	size, err = io.Copy(io.MultiWriter(w, h), io.LimitReader(ctxReader{ctx, r}, limit+1))
+	size, err = io.Copy(io.MultiWriter(w, h), io.LimitReader(&roomReader{room: s.room, r: ctxReader{ctx, r}}, limit+1))
 	if err != nil {
 		return "", 0, err
 	}
@@ -89,11 +97,22 @@ func (s *Store) Put(ctx context.Context, r io.Reader, limit int64) (sha string, 
 	if err := errors.Join(w.Close(), tmp.Sync(), tmp.Close()); err != nil {
 		return "", 0, err
 	}
+	now := s.Now()
+	if err := os.Chtimes(tmp.Name(), now, now); err != nil {
+		return "", 0, err
+	}
 	sha = hex.EncodeToString(h.Sum(nil))
 	if err := s.keep(tmp.Name(), sha); err != nil {
 		return "", 0, err
 	}
 	return sha, size, nil
+}
+
+func (s *Store) room() error {
+	if s.Room == nil {
+		return nil
+	}
+	return s.Room()
 }
 
 // keep moves a finished file to its place.
@@ -107,7 +126,7 @@ func (s *Store) keep(tmp, sha string) error {
 	there := false
 	if err != nil {
 		// Windows does not replace a file that someone is reading. That copy will do if it is whole.
-		now := time.Now()
+		now := s.Now()
 		there = os.Chtimes(path, now, now) == nil
 	}
 	s.mu.Unlock()
@@ -231,7 +250,7 @@ func (s *Store) DeleteUnused(sha string, olderThan time.Duration) (gone bool, er
 	defer s.mu.Unlock()
 	st, err := os.Stat(s.path(sha))
 	if err == nil {
-		if time.Since(st.ModTime()) < olderThan {
+		if s.Now().Sub(st.ModTime()) < olderThan {
 			return false, nil
 		}
 		err = os.Remove(s.path(sha))
@@ -262,4 +281,25 @@ func (c ctxReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return c.r.Read(p)
+}
+
+// roomReader asks for room each time this much was read. Others write at the same time.
+const roomEvery = 16 << 20
+
+type roomReader struct {
+	room func() error
+	r    io.Reader
+	n    int
+}
+
+func (c *roomReader) Read(p []byte) (int, error) {
+	if c.n >= roomEvery {
+		if err := c.room(); err != nil {
+			return 0, err
+		}
+		c.n = 0
+	}
+	n, err := c.r.Read(p)
+	c.n += n
+	return n, err
 }

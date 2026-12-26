@@ -1,0 +1,158 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>পরিবার জরিপ</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="household" version="2026-12">
+          <jogajog>
+            <nam/>
+            <phone/>
+            <zila/>
+            <upazila/>
+          </jogajog>
+          <sadasya_talika>
+            <mot/>
+            <mot_bola/>
+          </sadasya_talika>
+          <sadasya jr:template="">
+            <s_nam/>
+            <boyosh/>
+            <school/>
+          </sadasya>
+          <sadasya>
+            <s_nam/>
+            <boyosh/>
+            <school/>
+          </sadasya>
+          <shishu/>
+          <shesh/>
+          <montobbo/>
+          <meta>
+            <instanceID/>
+            <instanceName/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="zila">
+        <root>
+          <item>
+            <name>uttar</name>
+            <label>উত্তরপুর</label>
+          </item>
+          <item>
+            <name>dokkhin</name>
+            <label>দক্ষিণপুর</label>
+          </item>
+        </root>
+      </instance>
+      <instance id="upazila">
+        <root>
+          <item>
+            <name>nodi</name>
+            <label>নদীপাড়</label>
+            <zila>uttar</zila>
+          </item>
+          <item>
+            <name>haor</name>
+            <label>হাওর</label>
+            <zila>uttar</zila>
+          </item>
+          <item>
+            <name>char</name>
+            <label>চরভাঙা</label>
+            <zila>dokkhin</zila>
+          </item>
+        </root>
+      </instance>
+      <instance id="hyana">
+        <root>
+          <item>
+            <name>hya</name>
+            <label>হ্যাঁ</label>
+          </item>
+          <item>
+            <name>na</name>
+            <label>না</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/jogajog/nam" type="string" constraint="string-length(.) &gt;= 2" jr:constraintMsg="নামটি খুব ছোট" required="true()" jr:requiredMsg="নাম ছাড়া এগোনো যাবে না"/>
+      <bind nodeset="/data/jogajog/phone" type="string" constraint="regex(., '^01[3-9][0-9]{8}$')" jr:constraintMsg="নম্বরটি ঠিক নয়"/>
+      <bind nodeset="/data/jogajog/zila" type="string" required="true()"/>
+      <bind nodeset="/data/jogajog/upazila" type="string" relevant=" /data/jogajog/zila  != ''"/>
+      <bind nodeset="/data/sadasya_talika/mot" type="int" constraint=". &gt;= 1 and . &lt;= 30" jr:constraintMsg="১ থেকে ৩০ এর মধ্যে লিখুন" required="true()"/>
+      <bind nodeset="/data/sadasya_talika/mot_bola" readonly="true()" type="string" relevant=" /data/sadasya_talika/mot  &gt; 0"/>
+      <bind nodeset="/data/sadasya/s_nam" type="string" required="true()"/>
+      <bind nodeset="/data/sadasya/boyosh" type="int" constraint=". &gt;= 0 and . &lt; 120" jr:constraintMsg="বয়স ঠিক নয়" required="true()"/>
+      <bind nodeset="/data/sadasya/school" type="string" relevant=" ../boyosh  &gt;= 5 and  ../boyosh  &lt; 18"/>
+      <bind nodeset="/data/shishu" type="string" calculate="count( /data/sadasya [ /data/sadasya/boyosh  &lt; 18])"/>
+      <bind nodeset="/data/shesh" readonly="true()" type="string"/>
+      <bind nodeset="/data/montobbo" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+      <bind nodeset="/data/meta/instanceName" type="string" calculate="concat( /data/jogajog/nam , ' (', jr:choice-name( /data/jogajog/zila , ' /data/jogajog/zila '), ')')"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/jogajog">
+      <label>যোগাযোগ</label>
+      <input ref="/data/jogajog/nam">
+        <label>পরিবারের প্রধানের নাম কী?</label>
+        <hint>পুরো নাম লিখুন</hint>
+      </input>
+      <input ref="/data/jogajog/phone" appearance="numbers">
+        <label>মোবাইল নম্বর</label>
+        <hint>১১ সংখ্যা, 01 দিয়ে শুরু</hint>
+      </input>
+      <select1 ref="/data/jogajog/zila" appearance="minimal">
+        <label>জেলা</label>
+        <itemset nodeset="instance('zila')/root/item">
+          <value ref="name"/>
+          <label ref="label"/>
+        </itemset>
+      </select1>
+      <select1 ref="/data/jogajog/upazila">
+        <label>উপজেলা</label>
+        <itemset nodeset="instance('upazila')/root/item[zila =  /data/jogajog/zila ]">
+          <value ref="name"/>
+          <label ref="label"/>
+        </itemset>
+      </select1>
+    </group>
+    <group appearance="field-list" ref="/data/sadasya_talika">
+      <label>সদস্যদের তালিকা</label>
+      <input ref="/data/sadasya_talika/mot">
+        <label>মোট সদস্য কতজন?</label>
+      </input>
+      <input ref="/data/sadasya_talika/mot_bola">
+        <label>আপনি <output value=" /data/sadasya_talika/mot "/> জনের কথা বলেছেন।</label>
+      </input>
+    </group>
+    <group ref="/data/sadasya">
+      <label>সদস্য</label>
+      <repeat nodeset="/data/sadasya">
+        <input ref="/data/sadasya/s_nam">
+          <label>সদস্যের নাম</label>
+        </input>
+        <input ref="/data/sadasya/boyosh">
+          <label>বয়স</label>
+        </input>
+        <select1 ref="/data/sadasya/school">
+          <label><output value=" ../s_nam "/> কি স্কুলে যায়?</label>
+          <itemset nodeset="instance('hyana')/root/item">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+      </repeat>
+    </group>
+    <input ref="/data/shesh">
+      <label><output value=" /data/jogajog/nam "/>, আপনার পরিবারে <output value=" /data/shishu "/> জন শিশু আছে।</label>
+    </input>
+    <input ref="/data/montobbo" appearance="multiline">
+      <label>মন্তব্য</label>
+    </input>
+  </h:body>
+</h:html>

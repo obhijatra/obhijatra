@@ -1,0 +1,73 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+/* What several pages of the collection app share. */
+
+.a-starting {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--kds-space-12);
+    min-block-size: 60vh;
+}
+
+/* A page is a pile of sections; the sentence that says what it is for comes first. */
+.a-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--kds-space-24);
+}
+
+.a-page > .a-intro {
+    margin-block-end: calc(-1 * var(--kds-space-8));
+    color: var(--kds-color-on-surface-variant);
+}
+
+.a-section > h2 {
+    margin-block-end: var(--kds-space-4);
+}
+
+/* Names and values, one under the other where there is little room. */
+.a-facts {
+    display: grid;
+    grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
+    gap: var(--kds-space-12) var(--kds-space-24);
+}
+
+.a-facts > dt {
+    color: var(--kds-color-on-surface-variant);
+}
+
+.a-facts > dd {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 24em) {
+    .a-facts {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+    }
+
+    .a-facts > dd {
+        margin-block-end: var(--kds-space-12);
+    }
+}
+
+.a-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--kds-space-12);
+}
+
+@media (max-width: 37.49em) {
+    .a-actions > .ui-button {
+        flex: 1 1 auto;
+    }
+}
+
+ul.a-advice {
+    display: grid;
+    gap: var(--kds-space-4);
+    padding-inline-start: 1.25rem;
+    list-style: disc;
+}

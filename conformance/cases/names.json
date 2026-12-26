@@ -1,0 +1,75 @@
+{
+  "form": "names.xml",
+  "cases": [
+    {
+      "name": "some of the entries, by a rule",
+      "steps": [
+        {
+          "set": {
+            "/data/member[1]/called": "Asha",
+            "/data/member[1]/age": "40",
+            "/data/member[1]/skills": "sew weave"
+          }
+        },
+        { "add": "/data/member" },
+        { "set": { "/data/member[2]/called": "Babul", "/data/member[2]/age": "7" } },
+        { "add": "/data/member" },
+        { "set": { "/data/member[3]/called": "Champa", "/data/member[3]/age": "19" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/adults": "2",
+            "/data/adult_years": "59",
+            "/data/youngest": "7",
+            "/data/oldest": "40",
+            "/data/adult_names": "Asha, Champa",
+            "/data/member[1]/number": "1",
+            "/data/member[3]/number": "3",
+            "/data/member[1]/sews": "yes",
+            "/data/member[2]/sews": "no"
+          }
+        },
+        { "remove": "/data/member[1]" },
+        {
+          "finalise": "ok",
+          "record": { "/data/member[2]/number": "2", "/data/adult_names": "Champa", "/data/oldest": "19" }
+        }
+      ]
+    },
+    {
+      "name": "text and lists in text",
+      "steps": [
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/edition": "3",
+            "/data/nameless": "yes",
+            "/data/parts": "0",
+            "/data/two_lines": "one\ntwo"
+          }
+        },
+        { "set": { "/data/place": "rice,tea,salt" } },
+        { "finalise": "ok", "record": { "/data/nameless": "no", "/data/parts": "3", "/data/has_tea": "1" } },
+        { "set": { "/data/place": "rice,teak" } },
+        { "finalise": "ok", "record": { "/data/parts": "2", "/data/has_tea": "0" } }
+      ]
+    },
+    {
+      "name": "places and choices",
+      "steps": [
+        {
+          "set": {
+            "/data/corner": "23.7 90.4 0 0",
+            "/data/gate": "23.7 90.401 0 0",
+            "/data/field": "23.7 90.4 0 0;23.7 90.401 0 0;23.701 90.401 0 0;23.701 90.4 0 0;23.7 90.4 0 0",
+            "/data/member[1]/skills": "weave"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": { "/data/apart": "102", "/data/size": "11347", "/data/first_skill": "Weaving" }
+        }
+      ]
+    }
+  ]
+}

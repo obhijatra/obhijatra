@@ -1,0 +1,70 @@
+{
+  "form": "languages.xml",
+  "cases": [
+    {
+      "name": "opens in the form's own language",
+      "steps": [
+        {
+          "expect": {
+            "/data/goats": {
+              "label": "আপনার কয়টি ছাগল আছে?",
+              "hint": "বাচ্চাও গুনুন।",
+              "guidance": null,
+              "image": null
+            }
+          }
+        },
+        { "set": { "/data/goats": "120" } },
+        { "expect": { "/data/goats": { "message": "১০০-এর কম লিখুন।" } } },
+        { "set": { "/data/goats": null } },
+        { "expect": { "/data/goats": { "message": "উত্তর দিন।" } } }
+      ]
+    },
+    {
+      "name": "opens in the language that is asked for, by its tag",
+      "start": { "language": "en" },
+      "steps": [
+        {
+          "expect": {
+            "/data/goats": {
+              "label": "How many goats do you have?",
+              "hint": "Count the kids too.",
+              "guidance": "Do not count goats kept for others.",
+              "image": "goat.png"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "changing the language keeps the page and the answers",
+      "steps": [
+        { "set": { "/data/goats": "4" } },
+        { "next": "moved", "page": "/data/milk" },
+        { "set": { "/data/milk": "yes" } },
+        { "expect": { "/data/milk": { "choiceLabels": ["হ্যাঁ", "না"] } } },
+        { "language": "English (en)", "page": "/data/milk" },
+        {
+          "expect": {
+            "/data/milk": { "choiceLabels": ["Yes", "No"], "value": "yes" },
+            "/data/thanks": { "label": "Thank you for 4 goats." }
+          }
+        },
+        { "language": "বাংলা (bn)" },
+        { "expect": { "/data/thanks": { "label": "4টি ছাগলের জন্য ধন্যবাদ।" } } }
+      ]
+    },
+    {
+      "name": "an unknown language changes nothing",
+      "steps": [{ "language": "French" }, { "expect": { "/data/milk": { "label": "দুধ দেয়?" } } }]
+    },
+    {
+      "name": "a draft opens in the language it was left in",
+      "steps": [
+        { "language": "English (en)" },
+        { "reopen": true },
+        { "expect": { "/data/milk": { "label": "Do they give milk?" } } }
+      ]
+    }
+  ]
+}

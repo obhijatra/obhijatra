@@ -48,6 +48,31 @@ func command(ctx context.Context, dir, name string, args ...string) (string, err
 	return out.String(), err
 }
 
+// startOnce starts the server on the data in dir and stops it as soon as it says that it is ready. A busy
+// machine may take a minute for that.
+func startOnce(t *testing.T, log *bytes.Buffer, dir string, args ...string) error {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	old := slog.Default()
+	defer slog.SetDefault(old)
+	slog.SetDefault(slog.New(slog.NewTextHandler(whenReady{log, cancel}, nil)))
+	_, err := command(ctx, dir, "serve", args...)
+	return err
+}
+
+type whenReady struct {
+	log  *bytes.Buffer
+	stop func()
+}
+
+func (w whenReady) Write(line []byte) (int, error) {
+	if bytes.Contains(line, []byte("msg=ready")) {
+		w.stop()
+	}
+	return w.log.Write(line)
+}
+
 func open(t *testing.T, dir string) *site.Site {
 	t.Helper()
 	s, err := site.Open(t.Context(), site.Config{Data: filepath.Join(dir, "data"), KeyFile: filepath.Join(dir, "keys.json")})
@@ -175,6 +200,103 @@ func TestResetLinkMakesNoServer(t *testing.T) {
 	}
 }
 
+func TestChangeSigningKey(t *testing.T) {
+	quiet(t)
+	dir := t.TempDir()
+	if _, err := command(t.Context(), dir, "change-signing-key"); err == nil || !strings.Contains(err.Error(), "no Obhijatra data") {
+		t.Fatal("a key for a server that does not exist", err)
+	}
+	s := open(t, dir)
+	defer s.Close()
+	print := func() string {
+		t.Helper()
+		keys, err := s.ReadSignKeys(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return keys.Current.KID()
+	}
+	was := print()
+	rina, who := testkit.Person(t, s, "Rina Das", authz.RoleOwner, "")
+	if _, _, err := (people.Service{Site: s}).EnrolCode(t.Context(), who, rina.ID, "", time.Hour, people.Origin{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		option string
+		says   []string
+	}{
+		{"", []string{"by themselves", "Rina Das", "Make a backup now"}},
+		{"-stolen", []string{"connected again with a new code", "Make a backup now"}},
+	} {
+		out, err := command(t.Context(), dir, "change-signing-key", strings.Fields(c.option)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The server that runs beside the command uses the new key.
+		now := print()
+		for _, text := range append(c.says, now[:12], filepath.Join(dir, "data")) {
+			if !strings.Contains(out, text) {
+				t.Errorf("%s: %q is missing in %s", c.option, text, out)
+			}
+		}
+		if now == was {
+			t.Error("the key is still the same")
+		}
+		was = now
+	}
+	if _, err := command(t.Context(), dir, "change-signing-key", "stolen"); err == nil || !strings.Contains(err.Error(), "usage") {
+		t.Error("a word without a dash was passed over:", err)
+	}
+}
+
+func TestAfterRestore(t *testing.T) {
+	quiet(t)
+	dir := t.TempDir()
+	if _, err := command(t.Context(), dir, "after-restore"); err == nil || !strings.Contains(err.Error(), "no Obhijatra data") {
+		t.Fatal("a server that does not exist", err)
+	}
+	s := open(t, dir)
+	defer s.Close()
+	rina, _ := testkit.Person(t, s, "Rina Das", authz.RoleOwner, "")
+	count := func(what string) (n int) {
+		t.Helper()
+		if err := s.DB.Read(t.Context(), func(tx *store.Tx) error { return tx.Row(`SELECT COUNT(*) FROM `+what, nil, &n) }); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	err := s.DB.Write(t.Context(), func(tx *store.Tx) error {
+		return errors.Join(
+			tx.CreateDevice(store.Device{ID: "d", Account: rina.ID, SignKID: s.Signer().KID(), RequestKID: "r", RequestJWK: []byte("{}"), RecordKID: "s", RecordJWK: []byte("{}")}),
+			tx.CreateSession(store.Session{Hash: "h", Account: rina.ID, ExpiresAt: 1 << 50}))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := command(t.Context(), dir, "after-restore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{filepath.Join(dir, "data"), "knows (1)", "sign in again", "switch off again", "disconnect again", "new device code"} {
+		if !strings.Contains(out, text) {
+			t.Errorf("%q is missing in %s", text, out)
+		}
+	}
+	if count("sessions") != 0 || count("device_commands WHERE type = 'resend'") != 1 || count("audit_log WHERE action = 'site.restored'") != 1 {
+		t.Error("not done")
+	}
+	during := "1 of the phones and browsers had not heard of the new key"
+	if strings.Contains(out, during) {
+		t.Error("the key was never changed:", out)
+	}
+	if _, err := s.ChangeSigningKey(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := command(t.Context(), dir, "after-restore"); err != nil || !strings.Contains(out, during) {
+		t.Error(err, out)
+	}
+}
+
 func TestNumberOfDatabaseConnections(t *testing.T) {
 	quiet(t)
 	const nobody = "postgres://nobody@127.0.0.1:1/none?connect_timeout=1"
@@ -196,13 +318,32 @@ func TestNumberOfDatabaseConnections(t *testing.T) {
 	}
 }
 
+func TestRoomKeptFreeOnTheDisk(t *testing.T) {
+	quiet(t)
+	f, c := siteFlags("serve")
+	if c.KeepFree != 2_000_000_000 {
+		t.Errorf("without the option: %d bytes", c.KeepFree)
+	}
+	if err := f.Parse([]string{"-keep-free", "500"}); err != nil || c.KeepFree != 500_000_000 {
+		t.Errorf("-keep-free 500: %d bytes, %v", c.KeepFree, err)
+	}
+	if err := f.Parse([]string{"-keep-free", "0"}); err != nil || c.KeepFree != 0 {
+		t.Errorf("-keep-free 0: %d bytes, %v", c.KeepFree, err)
+	}
+	for value, bad := range map[string]bool{"300": false, "-1": true, "2GB": true, "99999999999999999": true} {
+		t.Setenv("OBHIJATRA_KEEP_FREE", value)
+		_, err := command(t.Context(), t.TempDir(), "setup-code")
+		if refused := err != nil && strings.Contains(err.Error(), "-keep-free"); refused != bad {
+			t.Errorf("OBHIJATRA_KEEP_FREE=%s: %v", value, err)
+		}
+	}
+}
+
 func TestNoPasswordsInTheClear(t *testing.T) {
 	log := quiet(t)
 	dir := t.TempDir()
 	for _, listen := range []string{"0.0.0.0:0", ":0", "[::]:0"} {
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		_, err := command(ctx, dir, "serve", "-listen", listen)
-		cancel()
+		err := startOnce(t, log, dir, "-listen", listen)
 		if err == nil || !strings.Contains(err.Error(), "-insecure-http") {
 			t.Errorf("%s: %v", listen, err)
 		}
@@ -216,9 +357,7 @@ func TestNoPasswordsInTheClear(t *testing.T) {
 		"asked for":          {"-listen", "0.0.0.0:0", "-insecure-http"},
 	} {
 		log.Reset()
-		ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
-		_, err := command(ctx, filepath.Join(dir, name), "serve", args...)
-		cancel()
+		err := startOnce(t, log, filepath.Join(dir, name), args...)
 		if err != nil || !strings.Contains(log.String(), "ready") {
 			t.Errorf("%s: %v\n%s", name, err, log)
 		}
@@ -228,15 +367,35 @@ func TestNoPasswordsInTheClear(t *testing.T) {
 	}
 }
 
+func TestAddressOfTheServer(t *testing.T) {
+	log := quiet(t)
+	dir := t.TempDir()
+	for _, x := range []struct {
+		url  string
+		args []string
+		ok   bool
+	}{
+		{"https://survey.example.org", nil, true}, {"https://survey.example.org:8443/", nil, true}, {"http://localhost:8080", nil, true},
+		{"https://example.org/survey", nil, false}, {"https://example.org?x", nil, false}, {"https://rina@example.org", nil, false},
+		{"survey.example.org", nil, false}, {"ftp://example.org", nil, false}, {"http://192.0.2.1:8080", nil, false},
+		{"http://192.0.2.1:8080", []string{"-insecure-http"}, true}, {"http://192.0.2.1/x", []string{"-insecure-http"}, false},
+	} {
+		err := startOnce(t, log, dir, append([]string{"-listen", "127.0.0.1:0", "-url", x.url}, x.args...)...)
+		if (err == nil) != x.ok || err != nil && !strings.Contains(err.Error(), "-url") {
+			t.Errorf("%s %v: %v", x.url, x.args, err)
+		}
+	}
+	if out, err := command(t.Context(), dir, "reset-link", "-url", "https://example.org/survey", "rina.das@example.org"); err == nil || !strings.Contains(err.Error(), "-url") {
+		t.Errorf("%s %v", out, err)
+	}
+}
+
 func TestProxyAddress(t *testing.T) {
 	log := quiet(t)
 	dir := t.TempDir()
 	start := func(args ...string) error {
 		log.Reset()
-		ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
-		defer cancel()
-		_, err := command(ctx, dir, "serve", args...)
-		return err
+		return startOnce(t, log, dir, args...)
 	}
 	const everyone, here = "0.0.0.0:0", "127.0.0.1:0"
 	for _, x := range []struct {
@@ -389,7 +548,7 @@ func TestAnHTTP2ConnectionCarriesFewRequests(t *testing.T) {
 	}
 }
 
-const data, headers, settings, ping, windowUpdate, ack = 0, 1, 4, 6, 8, 1 // kinds of HTTP/2 frames, and a flag
+const body, headers, settings, ping, windowUpdate, ack = 0, 1, 4, 6, 8, 1 // kinds of HTTP/2 frames, and a flag
 
 // getPage asks for https://x/. longCookie is "cookie", the length 3900 in seven bits and two more bytes, and
 // the text. It fills the table that both sides keep; from then on "\xbe" means the same.
@@ -582,7 +741,7 @@ func TestOneConnectionTakesTheMemoryThatIsPromised(t *testing.T) {
 		cookie := longCookie
 		for i := range uint32(16) {
 			frame(headers, 0x4, 2*i+1, getPage+cookie+"\xbe\xbe\xbe")
-			frame(data, 0, 2*i+1, strings.Repeat(" ", 15<<10))
+			frame(body, 0, 2*i+1, strings.Repeat(" ", 15<<10))
 			cookie = "\xbe"
 		}
 		all = append(all, connection{c, frame})

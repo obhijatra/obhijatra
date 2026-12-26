@@ -1,0 +1,74 @@
+{
+  "about": "Exact versions and fingerprints of everything the converter ships. converter/build.mjs refuses any file that differs.",
+  "pyodide": {
+    "version": "314.0.8",
+    "from": "npm package pyodide, pinned in web/package-lock.json",
+    "licence": "MPL-2.0",
+    "source": "https://github.com/pyodide/pyodide/tree/314.0.8",
+    "python": "3.14.2",
+    "platform": "emscripten_5_0_3",
+    "abi": "2026_0",
+    "files": {
+      "pyodide.mjs": "1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70",
+      "pyodide.asm.mjs": "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972",
+      "pyodide.asm.wasm": "e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329",
+      "python_stdlib.zip": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28"
+    }
+  },
+  "wheels": [
+    {
+      "name": "pyxform",
+      "version": "5.0.0",
+      "licence": "BSD-2-Clause AND Apache-2.0",
+      "alsoHolds": "eulxml (a pattern in pyxform 5.0.0)",
+      "source": "https://github.com/XLSForm/pyxform",
+      "url": "https://files.pythonhosted.org/packages/15/7c/7f188027e525a862100df673a8519dcf8853cbc1d086f2fe0fd9317395ce/pyxform-5.0.0-py3-none-any.whl",
+      "bytes": 6035316,
+      "sha256": "92e469b3dc528a408554502faa3efcda23cd19a122e3136fe34d0f2efb787395"
+    },
+    {
+      "name": "lark",
+      "version": "1.3.1",
+      "licence": "MIT",
+      "source": "https://github.com/lark-parser/lark",
+      "url": "https://files.pythonhosted.org/packages/82/3d/14ce75ef66813643812f3093ab17e46d3a206942ce7376d31ec2d36229e7/lark-1.3.1-py3-none-any.whl",
+      "bytes": 113151,
+      "sha256": "c629b661023a014c37da873b4ff58a817398d12635d3bbb2c5a03be7fe5d1e12"
+    },
+    {
+      "name": "openpyxl",
+      "version": "3.1.5",
+      "licence": "MIT",
+      "source": "https://foss.heptapod.net/openpyxl/openpyxl",
+      "url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+      "bytes": 250910,
+      "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2"
+    },
+    {
+      "name": "et_xmlfile",
+      "version": "2.0.0",
+      "licence": "MIT AND PSF-2.0",
+      "source": "https://foss.heptapod.net/openpyxl/et_xmlfile",
+      "url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+      "bytes": 18059,
+      "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa"
+    },
+    {
+      "name": "defusedxml",
+      "version": "0.7.1",
+      "licence": "PSF-2.0",
+      "source": "https://github.com/tiran/defusedxml",
+      "url": "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl",
+      "bytes": 25604,
+      "sha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61"
+    }
+  ],
+  "leftOut": [
+    "pyxform/validators/odk_validate/bin/",
+    "pyxform/validators/xlsform_spec_test.xml",
+    "pyxform/translators/",
+    "lark/tools/",
+    "lark/__pyinstaller/",
+    "openpyxl/utils/dataframe.py"
+  ]
+}

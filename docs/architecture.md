@@ -3,9 +3,9 @@
 
 # Obhijatra architecture
 
-Obhijatra (অভিযাত্রা) collects data with forms, on phones and in browsers, mostly without internet, and keeps that data in step with a server the organisation runs itself. It also runs live polls, quizzes and audience questions.
+Obhijatra (অভিযাত্রা) collects data with forms, on phones and in browsers, mostly without internet, and keeps that data in step with a server the organisation runs itself. It will also run live polls, quizzes and audience questions *(not built yet)*.
 
-This file says how the parts fit together. The reasons are in [`decisions/`](decisions/). The exact formats between the parts are in [`../contracts/`](../contracts/). What works today is in [`progress.md`](progress.md) and [`../tracker/`](../tracker/).
+This file says how the parts fit together, also those that are still to come: they are marked *(not built yet)*, and nobody should plan on them today. What works, and how it was checked, is in [`progress.md`](progress.md) and [`../tracker/`](../tracker/). The reasons are in [`decisions/`](decisions/). The exact formats between the parts are in [`../contracts/`](../contracts/).
 
 ## The parts
 
@@ -14,19 +14,19 @@ This file says how the parts fit together. The reasons are in [`decisions/`](dec
 | Server | `server/` | Go, one program with the website inside | Laptop, office PC, Raspberry Pi (64-bit), cloud machine |
 | Admin website | `web/src/console/` | TypeScript, Vue 3 | Any current browser on a computer; usable on a phone |
 | Web collection app | `web/src/collect/` | TypeScript, Vue 3, ODK's `@getodk/xforms-engine` | Browsers; installable on iPhone and iPad from Safari |
-| Public form page | `web/src/publicform/` | Same engine as above | Any current browser, no account |
-| Live sessions | `web/src/live/`, `server/internal/live/` | TypeScript, Go | Any current browser, no app needed |
+| Public form page *(not built yet)* | `web/src/publicform/` | Same engine as above | Any current browser, no account |
+| Live sessions *(not built yet)* | `web/src/live/`, `server/internal/live/` | TypeScript, Go | Any current browser, no app needed |
 | Form converter | `converter/`, `web/src/converter/` | ODK's pyxform in Pyodide (Python inside the browser) | The form designer's browser |
-| Android app | `android/` | Kotlin, Compose, unmodified JavaRosa | Android 10 and newer |
+| Android app *(not built yet: it opens an empty screen)* | `android/` | Kotlin, Compose, unmodified JavaRosa | Android 10 and newer |
 
-One server holds one organisation. An organisation can run several servers: field offices send to a parent server (see "Office and cloud servers").
+One server holds one organisation. Later an organisation can run several that work together: field offices send to a parent server *(not built yet; see "Office and cloud servers")*.
 
 ## The rule that shapes everything: forms
 
-1. A form designer writes an XLSForm spreadsheet, or uses the visual builder. Both edit the same lossless *workbook model*.
+1. A form designer writes an XLSForm spreadsheet, or uses the visual builder *(not built yet)*. Both edit the same lossless *workbook model*.
 2. The designer's browser converts the workbook into an **XForm** (the open XML form format ODK defines) with pyxform. The server stores the original file, the workbook model and the XForm, and never converts anything itself.
 3. A published XForm never changes. A change makes a new version. Every record names the version it was filled with.
-4. Phones and browsers run the XForm with an ODK engine: JavaRosa on Android, `@getodk/xforms-engine` in browsers. The same test forms run through both, and any difference fails the build.
+4. Phones and browsers run the XForm with an ODK engine: JavaRosa on Android, `@getodk/xforms-engine` in browsers. The browser runs the test forms in [`../conformance/`](../conformance/README.md) for every change today, and a wrong answer fails the build. The Android app has to pass the same forms before it is released; nothing runs them there yet.
 5. **The server never evaluates form logic.** It checks who sent a record, that it is intact, that it matches a published version and that its fields exist. It flags problems; it does not silently change answers.
 
 ## Data flow
@@ -39,7 +39,7 @@ One server holds one organisation. An organisation can run several servers: fiel
  reviewer's browser ◀── table, map, charts, review, corrections, export
                                           │
                                           ▼
-                                    parent server (office → cloud)
+                                    parent server (office → cloud; not built yet)
 ```
 
 Data moves both ways. Down: forms, look-up tables, shared lists (entities), cases, assignments, review results, messages, settings and commands. Up: submissions, media, edits, list changes and receipts of commands.
@@ -59,11 +59,11 @@ No network, device or server is trusted because of where it is. In practice:
 | Question | Answer |
 |---|---|
 | Who is this device? | It holds a private key that cannot be exported. Every sync request is signed with it, so there is no password or token to steal. |
-| Did this person really send this record? | The record's manifest is signed by the device. The server checks the signature, the account, the form grant and the hashes before accepting it. Relay servers pass it on unchanged. |
+| Did this person really send this record? | The record's manifest is signed by the device. The server checks the signature, the account, the form grant and the hashes before accepting it. An office server in between *(not built yet)* will pass it on unchanged. |
 | Can someone on the network read or change it? | Traffic uses TLS. Inside that, the contents of records and their files are also encrypted to the server's key before they leave the device, so a proxy or relay sees only their sizes and times, and the IDs of the device, person, form and record they belong to. What the server sends down (forms, shared lists, review notes, messages) is signed, so nobody can change it, but **not encrypted a second time**: a proxy that opens TLS can read it. |
 | Is this the right server? | The enrolment code carries the fingerprint of the server's signing key. The device checks it before it sends the code, and sends the code encrypted to that server. Everything the server sends down is signed and checked. |
-| Who may do this? | Every request passes one permission check (`server/internal/authz`). The default answer is no. Rights come from roles the administrator grants, limited to a project and, if wanted, to certain rows. Database functions need the resulting scope, so a missing check does not compile or returns nothing. |
-| What if the server's disk is stolen? | Obhijatra encrypts the built-in SQLite database, the stored files and the backups. The key is kept apart from the data. **A PostgreSQL database is not encrypted by Obhijatra**: whoever sets it up must put it on an encrypted disk. |
+| Who may do this? | Every request passes one permission check (`server/internal/authz`). The default answer is no. Rights come from roles the administrator grants, limited to a project and, if wanted, to certain rows. Database functions need the resulting scope, so a missing check does not compile or returns nothing. The same check runs again inside every transaction that saves something, so a right that has ended a moment ago no longer changes anything ([0008](decisions/0008-roles.md)). |
+| What if the server's disk is stolen? | Obhijatra encrypts the built-in SQLite database and the stored files, so a copy of the data folder is encrypted too. The key is kept apart from the data. **A PostgreSQL database is not encrypted by Obhijatra**: whoever sets it up must put it, and its backups, on an encrypted disk. |
 | What if even the server must not read the answers? | Per form, *end-to-end encryption* encrypts to the organisation's own key. The server stores what it cannot read. Table, map, review by content and export then happen in the key holder's browser. |
 | What happened, and who did it? | Every sensitive action is written to an audit log whose entries are chained by hash, so a deleted or changed entry shows. |
 
@@ -71,7 +71,7 @@ What this does not protect against is listed in [`security/limits.md`](security/
 
 ## Server
 
-One static program. `obhijatra serve` runs it; other subcommands set it up, back it up, restore it and check it.
+One static program. `obhijatra serve` runs it. Its other commands give a new code for the first set-up, make a link for someone who is locked out, put devices and people right after a backup was put back, and change the server's signing key. Commands that make a backup, put it back and check the data are *not built yet*; [`../server/README.md`](../server/README.md) says how to make one by hand.
 
 ```
 cmd/obhijatra        command line
@@ -81,18 +81,28 @@ internal/disk        folders and files that survive a power cut
 internal/crypto      keys, signatures (ES256), sealing (age), password hashing
 internal/authz       capabilities, roles, the one Decide function, row filters
 internal/audit       hash-chained audit log, with its own queries (the one exception)
+internal/xmlname     which names XML allows, for forms, lists and columns
 internal/xform       reads XForms and records: fields, labels, choices, values. No logic.
 internal/forms       drafts, publishing, versions, attachments
 internal/data        submissions, revisions, review, comments, table queries
 internal/entities    shared lists, cases, conflict rules
+internal/people      accounts, signing in, invitations, roles
+internal/messages    notes from the office to the people of a project
 internal/export      CSV, XLSX, GeoJSON, KML, SPSS and Stata syntax, media ZIP
-internal/osp         the sync protocol with devices and child servers
-internal/openrosa    ODK-compatible endpoints, so ODK Collect can be used too
-internal/live        polls, quizzes, questions, present mode
-internal/relay       office server to parent server
-internal/ops         backup, restore, doctor, jobs, webhooks, e-mail
+internal/osp         the sync protocol with devices
+internal/ops         small jobs that clear up now and then
+internal/site        opens what one server needs: database, files, keys and settings
 internal/httpapi     HTTP routes for the website and API; no business rules
 internal/webui       the built website, embedded
+```
+
+Not built yet, so that none of it can be used today:
+
+```
+internal/openrosa    ODK-compatible endpoints, so that the app ODK Collect can be used too
+internal/live        polls, quizzes, questions, present mode
+internal/relay       office server to parent server, with the same sync protocol
+in internal/ops      backup, restore, a check of the data, webhooks (telling other programs), e-mail
 ```
 
 Rules: `httpapi` and `osp` never touch SQL; only `store` and, for the audit log alone, `audit` do. Packages below `httpapi` do not import it. Nothing imports `cmd`.
@@ -111,7 +121,7 @@ Rules: `httpapi` and `osp` never touch SQL; only `store` and, for the audit log 
 
 **Web.** One Vite project builds four separate entries (console, collect, public form, live), so a phone filling in a form never downloads the admin website. The collection app works offline through a service worker and keeps its data in IndexedDB, encrypted with a key that needs both the person's PIN and a key held by the browser.
 
-**Android.** Native Kotlin and Compose with JavaRosa, SQLCipher and the Android Keystore. It speaks the same sync protocol. No Google Play services.
+**Android** *(not built yet)*. Native Kotlin and Compose with JavaRosa, SQLCipher and the Android Keystore. It will speak the same sync protocol. No Google Play services.
 
 **iPhone and iPad.** The web collection app, installed to the Home Screen. A native app needs a paid Apple account and comes later.
 
@@ -119,7 +129,7 @@ Rules: `httpapi` and `osp` never touch SQL; only `store` and, for the audit log 
 
 ## Office and cloud servers
 
-A field-office server can have one parent. It works alone when the internet is down. When the connection is stable it sends its devices' packages up unchanged, still signed by the device that made them, and pulls forms, lists, people and settings down. Every hop removes duplicates by record ID and content hash.
+*Not built yet: today every server stands alone, and phones and browsers send to one server only.* The plan: a field-office server can have one parent. It works alone when the internet is down. When the connection is stable it sends its devices' packages up unchanged, still signed by the device that made them, and pulls forms, lists, people and settings down. Every hop removes duplicates by record ID and content hash.
 
 ## Quality gates
 

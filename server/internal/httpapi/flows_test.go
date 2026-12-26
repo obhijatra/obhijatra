@@ -5,6 +5,7 @@ package httpapi
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -141,7 +142,7 @@ func TestSecondStepCanBeRequired(t *testing.T) {
 	b := w.as("Rina Das", authz.RoleOwner, "")
 	p := testkit.Project(t, s, "Water")
 	collector := w.as("Karim", "collector", p)
-	st := s.Settings()
+	st := Settings{Settings: s.Settings()}
 	st.Name, st.SecondStep = "Test Trust", "managers"
 	b.ok("PUT", "/api/v1/settings", st, nil)
 	b.fails("GET", "/api/v1/people", nil, "second_step_required")
@@ -186,6 +187,15 @@ func TestPeopleAndRoles(t *testing.T) {
 		}
 		karim.fails("GET", "/api/v1/projects/"+p2, nil, "not_found")
 
+		var team []Person
+		manager.ok("GET", "/api/v1/projects/"+p1+"/team", nil, &team)
+		if i := slices.IndexFunc(team, func(p Person) bool { return p.ID == kid.ID }); i < 0 || team[i].LastLoginAt != c.Now().UnixMilli() {
+			t.Errorf("the project does not see that Karim has signed in: %+v", team)
+		}
+		if e := owner.logged("account.created"); e.ObjectID != kid.ID || e.Project != p1 {
+			t.Errorf("the log of the project does not show who added Karim: %+v", e)
+		}
+
 		// Karim can read data, so someone who cannot must not be able to become Karim.
 		helper.fails("POST", "/api/v1/people/"+kid.ID+"/link", nil, "not_allowed")
 		helper.fails("POST", "/api/v1/people/"+kid.ID+"/enrolment", EnrolIn{}, "not_allowed")
@@ -209,6 +219,11 @@ func TestPeopleAndRoles(t *testing.T) {
 			}
 			t.Fatal(name)
 			return Person{}
+		}
+		// A letter that can be typed as one character or as two is kept as two, so that a search finds it.
+		var typed Person
+		if owner.ok("POST", "/api/v1/people", PersonNew{Name: "ম\u09dfনা"}, &typed); typed.Name != "ম\u09af\u09bcনা" {
+			t.Errorf("name %+q", typed.Name)
 		}
 		rina := find("Rina Das")
 		helper.fails("POST", "/api/v1/people/"+rina.ID+"/link", nil, "not_allowed")
@@ -242,13 +257,13 @@ func TestOwnRoles(t *testing.T) {
 		owner := w.as("Rina Das", authz.RoleOwner, "")
 		admin := w.as("Ad Min", "administrator", "")
 		var r RoleOut
-		admin.ok("POST", "/api/v1/roles", RoleSave{"project", "Checker", "", []authz.Cap{authz.SubmissionReview}}, &r)
+		admin.ok("POST", "/api/v1/roles", RoleSave{Scope: "project", Name: "Checker", Can: []authz.Cap{authz.SubmissionReview}}, &r)
 		if len(r.Can) != 4 { // project.read, form.read, submission.read come along
 			t.Fatal(r.Can)
 		}
-		admin.fails("POST", "/api/v1/roles", RoleSave{"site", "Super", "", []authz.Cap{authz.SiteManage}}, "not_allowed")
-		admin.fails("POST", "/api/v1/roles", RoleSave{"project", "Odd", "", []authz.Cap{authz.SiteManage}}, "role:role_invalid")
-		admin.fails("PUT", "/api/v1/roles/analyst", RoleSave{"project", "Analyst", "", []authz.Cap{authz.ProjectRead}}, "role:role_invalid")
+		admin.fails("POST", "/api/v1/roles", RoleSave{Scope: "site", Name: "Super", Can: []authz.Cap{authz.SiteManage}}, "not_allowed")
+		admin.fails("POST", "/api/v1/roles", RoleSave{Scope: "project", Name: "Odd", Can: []authz.Cap{authz.SiteManage}}, "role:role_invalid")
+		admin.fails("PUT", "/api/v1/roles/analyst", RoleSave{Scope: "project", Name: "Analyst", Can: []authz.Cap{authz.ProjectRead}}, "role:role_invalid")
 		var kid Person
 		owner.ok("POST", "/api/v1/projects/"+p+"/team", PersonNew{Name: "Karim", Roles: []RoleIn{{Role: r.ID}}}, &kid)
 		admin.fails("DELETE", "/api/v1/roles/"+r.ID, nil, "role_in_use")

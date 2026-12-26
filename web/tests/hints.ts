@@ -1,0 +1,20 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+/**
+ * What browsers write in their console about speed or about a test itself. Everything else that they
+ * write there counts as a fault of a page. In order: WebKit and Chromium about a script that was fetched
+ * ahead and not needed yet, or fetched again because the app that works without internet took over in
+ * between; Firefox about its own driver, which looks at a page before all of it is there, and about lists
+ * that draw only the rows in view.
+ */
+const HINTS = new RegExp(
+    [
+        'was preloaded using link preload but not used',
+        'cross-world service worker resource mismatch',
+        'Layout was forced before the page was fully loaded',
+        'use a scroll-linked positioning effect',
+    ].join('|'),
+);
+
+export const isHint = (text: string): boolean => HINTS.test(text);

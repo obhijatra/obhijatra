@@ -1,0 +1,62 @@
+{
+  "form": "choice-names.xml",
+  "cases": [
+    {
+      "name": "an answer in the words of a choice is that of the entry in which the question stands",
+      "steps": [
+        { "set": { "/data/village": "Pond side", "/data/person[1]/name": "Mina" } },
+        { "add": "/data/person" },
+        { "set": { "/data/person[2]/name": "Raju" } },
+        {
+          "expect": {
+            "/data/person[1]/tie": {
+              "choiceLabels": ["Mina alone", "Somebody of Pond side who knows Mina", "Nobody"]
+            },
+            "/data/person[2]/tie": {
+              "label": "Who looks after Raju?",
+              "choices": ["self", "kin", "none"],
+              "choiceLabels": ["Raju alone", "Somebody of Pond side who knows Raju", "Nobody"]
+            }
+          }
+        },
+        { "set": { "/data/person[2]/name": "Rina", "/data/person[2]/tie": "self" } },
+        {
+          "expect": {
+            "/data/person[2]/tie": {
+              "value": "self",
+              "choiceLabels": ["Rina alone", "Somebody of Pond side who knows Rina", "Nobody"]
+            },
+            "/data/person[2]/others": { "choiceLabels": ["Somebody of Pond side who knows Rina", "Nobody"] }
+          }
+        },
+        { "finalise": "ok", "record": { "/data/person[2]/tie_label": "Rina alone" } }
+      ]
+    },
+    {
+      "name": "also in a repeat within a repeat, and after an entry is taken out",
+      "only": ["web"],
+      "steps": [
+        { "set": { "/data/person[1]/name": "Mina" } },
+        { "add": "/data/person" },
+        { "set": { "/data/person[2]/name": "Raju", "/data/person[2]/cow[1]/tag": "7" } },
+        { "add": "/data/person[2]/cow" },
+        { "set": { "/data/person[2]/cow[2]/tag": "8" } },
+        {
+          "expect": {
+            "/data/person[2]/cow[1]/use": { "choiceLabels": ["Milk of 7 for Raju", "For sale"] },
+            "/data/person[2]/cow[2]/use": { "choiceLabels": ["Milk of 8 for Raju", "For sale"] }
+          }
+        },
+        { "remove": "/data/person[1]" },
+        {
+          "expect": {
+            "/data/person[1]/tie": {
+              "choiceLabels": ["Raju alone", "Somebody of  who knows Raju", "Nobody"]
+            },
+            "/data/person[1]/cow[2]/use": { "choiceLabels": ["Milk of 8 for Raju", "For sale"] }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/blob"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/people"
+	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
 
@@ -81,6 +82,8 @@ func problemFor(err error) Problem {
 	case errors.Is(err, context.Canceled):
 		// The visitor left. Nobody reads this, and it is no fault of the server.
 		return Problem{Status: 499, Code: "left"}
+	case errors.Is(err, site.ErrFull):
+		return Problem{Status: 503, Code: "disk_full"}
 	case errors.Is(err, crypto.ErrBusy), errors.Is(err, store.ErrBusy):
 		return Problem{Status: 503, Code: "busy"}
 	case errors.Is(err, authz.ErrOutlasts):
@@ -99,12 +102,19 @@ func problemFor(err error) Problem {
 
 func writeProblem(w http.ResponseWriter, p Problem) {
 	b, _ := json.Marshal(p)
+	for _, about := range []string{"Content-Disposition", "Content-Length", "Content-Range", "Accept-Ranges", "ETag"} {
+		w.Header().Del(about) // of the file that is not sent after all
+	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	switch p.Status {
 	case http.StatusTooManyRequests:
 		w.Header().Set("Retry-After", "30")
 	case http.StatusServiceUnavailable:
-		w.Header().Set("Retry-After", "2")
+		wait := "2"
+		if p.Code == "disk_full" {
+			wait = "600"
+		}
+		w.Header().Set("Retry-After", wait)
 	}
 	w.WriteHeader(p.Status)
 	_, _ = w.Write(b)

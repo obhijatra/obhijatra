@@ -21,7 +21,20 @@ type Schema struct {
 	Files    []string     `json:"files"`
 	Entities []EntityRule `json:"entities"`
 	// EncryptionKey is set when the form asks for ODK's own encryption.
-	EncryptionKey string `json:"encryption_key,omitempty"`
+	EncryptionKey string  `json:"encryption_key,omitempty"`
+	Sending       Sending `json:"sending"`
+
+	index *index
+}
+
+// Sending holds what a form says about sending. A form's settings on this server go before it.
+type Sending struct {
+	URL string `json:"url,omitempty"`
+	// AutoSend and AutoDelete are "true", "false" or empty.
+	AutoSend   string `json:"auto_send,omitempty"`
+	AutoDelete string `json:"auto_delete,omitempty"`
+	// Editable is set when the form lets people change records they have finalised.
+	Editable bool `json:"editable,omitempty"`
 }
 
 // Kinds of field.
@@ -53,6 +66,8 @@ type Field struct {
 	Choices []Choice `json:"choices,omitempty"`
 	// ChoicesFrom names the attachment or list that holds the choices, when they are not in the form.
 	ChoicesFrom string `json:"choices_from,omitempty"`
+	// ChoicesCut is set when the choices were left out to keep an answer to the website small.
+	ChoicesCut bool `json:"choices_cut,omitempty"`
 }
 
 // Choice is one answer of a list.
@@ -68,8 +83,10 @@ type EntityRule struct {
 	At string `json:"at"`
 	// SaveTo maps properties of the list to field paths.
 	SaveTo map[string]string `json:"save_to"`
-	Create bool              `json:"create"`
-	Update bool              `json:"update"`
+	// Create and Update say what a record may ask for at all. Whether it does is for the record to say,
+	// because a form can make it depend on answers.
+	Create bool `json:"create"`
+	Update bool `json:"update"`
 }
 
 // Record is one filled-in form.
@@ -104,8 +121,15 @@ type EntityChange struct {
 	ID     string
 	Create bool
 	Update bool
-	// Base is the version of the row the device had when the record was made.
+	// Undeclared means that the record also asks to create or update a row where its form never does. That
+	// part is left out above.
+	Undeclared bool
+	// Base is the version of the row the device had when the record was made. A device that changes a
+	// row more than once before it can send counts its own changes too: Trunk is then the version it
+	// last had from the server, 0 for a row it made itself, and Branch names its run of changes.
 	Base   int64
+	Trunk  int64
+	Branch string
 	Label  string
 	Values map[string]string
 }

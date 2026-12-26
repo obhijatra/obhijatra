@@ -4,17 +4,18 @@
 package httpapi
 
 import (
-	"encoding/json"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"net"
 	"net/url"
-	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
@@ -30,12 +31,19 @@ type held struct {
 	rest string
 }
 
-func (b *browser) hold(route string, in any) held {
+// hold sends a request and waits until the server has checked who sends it.
+func (w *world) hold(b *browser, route string, in any) held {
+	w.t.Helper()
+	method, path, _ := strings.Cut(route, " ")
+	before := w.read.Load()
+	h := b.hold(method, example{path: path, in: in})
+	w.untilRead(before, 1)
+	return h
+}
+
+func (b *browser) hold(method string, e example) held {
 	b.t.Helper()
-	body, err := json.Marshal(in)
-	if err != nil {
-		b.t.Fatal(err)
-	}
+	kind, body := e.sent(b.t)
 	u, err := url.Parse(b.base)
 	if err != nil {
 		b.t.Fatal(err)
@@ -49,9 +57,10 @@ func (b *browser) hold(route string, in any) held {
 	for _, x := range b.c.Jar.Cookies(u) {
 		cookie = x.String()
 	}
-	_, _ = fmt.Fprintf(c, "%s HTTP/1.1\r\nHost: %s\r\nCookie: %s\r\nX-Obhijatra: 1\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
-		route, u.Host, cookie, len(body), body[:1])
-	return held{b.t, c, string(body[1:])}
+	last := len(body) - 1
+	_, _ = fmt.Fprintf(c, "%s %s HTTP/1.1\r\nHost: %s\r\nCookie: %s\r\nX-Obhijatra: 1\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
+		method, e.path, u.Host, cookie, kind, len(body), body[:last])
+	return held{b.t, c, string(body[last:])}
 }
 
 // finish sends the rest and returns the code of the answer, "" for one that worked.
@@ -74,8 +83,28 @@ func (h held) finish() string {
 	return code
 }
 
-// pass is long enough for a request that was just sent to go as far as it can.
-func pass() { time.Sleep(200 * time.Millisecond) }
+// until waits for something that will happen soon, also on a very busy machine.
+func until(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	for end := time.Now().Add(time.Minute); !done(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("waited too long until " + what)
+		}
+	}
+}
+
+// untilRead waits until the server reads the bodies of n more requests than at the time before. It does
+// so only after it has checked who sends them.
+func (w *world) untilRead(before int32, n int) {
+	w.t.Helper()
+	until(w.t, "requests are read", func() bool { return w.read.Load() >= before+int32(n) })
+}
+
+// waiting returns how many changes wait while another one is being saved.
+func waiting() int {
+	stacks := make([]byte, 16<<20)
+	return strings.Count(string(stacks[:runtime.Stack(stacks, true)]), "store.(*DB).write(") - 1
+}
 
 func TestAHeldRequestIsCheckedAgain(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
@@ -85,8 +114,7 @@ func TestAHeldRequestIsCheckedAgain(t *testing.T) {
 
 		// Someone about to be dismissed makes themselves a second account.
 		ad, _ := testkit.Person(t, s, "Ad Min", "administrator", "")
-		ghost := w.signIn(ad).hold("POST /api/v1/people", PersonNew{Name: "Ghost", Email: "ghost@example.org", Roles: []RoleIn{{Role: "administrator"}}})
-		pass()
+		ghost := w.hold(w.signIn(ad), "POST /api/v1/people", PersonNew{Name: "Ghost", Email: "ghost@example.org", Roles: []RoleIn{{Role: "administrator"}}})
 		owner.ok("PUT", "/api/v1/people/"+ad.ID, PersonIn{Name: "Ad Min", Email: ad.Email, Status: "disabled"}, nil)
 		if got := ghost.finish(); got != "sign_in" {
 			t.Errorf("a person added by someone who was switched off: %q", got)
@@ -94,8 +122,7 @@ func TestAHeldRequestIsCheckedAgain(t *testing.T) {
 
 		// Someone with a stolen session wants to outlive the new password.
 		mina, _ := testkit.Person(t, s, "Mina Roy", "", "")
-		code := w.signIn(mina).hold("POST /api/v1/me/enrolment", EnrolIn{Hours: 168})
-		pass()
+		code := w.hold(w.signIn(mina), "POST /api/v1/me/enrolment", EnrolIn{Hours: 168})
 		w.signIn(mina).ok("POST", "/api/v1/me/password", PasswordIn{testkit.Password, goodPassword}, nil)
 		if got := code.finish(); got != "sign_in" {
 			t.Errorf("a device code from a session that was ended: %q", got)
@@ -104,8 +131,7 @@ func TestAHeldRequestIsCheckedAgain(t *testing.T) {
 		// A role that ends in the middle.
 		temp, _ := testkit.Person(t, s, "Temp Orary", "", "")
 		w.holds(temp.ID, "administrator", "", authz.AllRows, c.Now().Add(time.Minute).UnixMilli())
-		change := w.signIn(temp).hold("PUT /api/v1/people/"+karim.ID, PersonIn{Name: "Karim", Email: "thief@example.org", Status: "active"})
-		pass()
+		change := w.hold(w.signIn(temp), "PUT /api/v1/people/"+karim.ID, PersonIn{Name: "Karim", Email: "thief@example.org", Status: "active"})
 		c.Add(5 * time.Minute)
 		if got := change.finish(); got != "not_allowed" {
 			t.Errorf("a change after the end of the role: %q", got)
@@ -113,87 +139,119 @@ func TestAHeldRequestIsCheckedAgain(t *testing.T) {
 	})
 }
 
-// The same for every route with a body, also those that are added later.
+// The same for every route with a body: see TestEveryChangingRouteHasAnExample for those that are added
+// later.
 func TestEveryHeldRequestIsCheckedAgain(t *testing.T) {
-	s, c := testkit.Open(t, "")
-	w := newWorld(t, s, c)
-	p := testkit.Project(t, s, "Water")
-	b := w.as("Rina Das", authz.RoleOwner, "")
-	waiting := map[string]held{}
-	w.each(p, func(r routeInfo, method, path string, body any) {
-		if body != nil && r.in != reflect.TypeFor[None]() {
-			waiting[r.pattern] = b.hold(method+" "+path, body)
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		rina, _ := testkit.Person(t, s, "Rina Roy", authz.RoleOwner, "")
+		w := newEverything(t, s, c, rina)
+		b := w.signIn(rina)
+		sent, before := map[string]held{}, w.read.Load()
+		for route, e := range w.examples {
+			if _, body := e.sent(t); len(body) > 0 {
+				c.Add(time.Second) // keeps the speed limit out of the way
+				method, _, _ := strings.Cut(route, " ")
+				sent[route] = b.hold(method, e)
+			}
+		}
+		w.untilRead(before, len(sent))
+		w.tx(func(tx *store.Tx) error { return tx.EndSessions(rina.ID, "") })
+		entries := w.entries()
+		for route, h := range sent {
+			if got := h.finish(); got != "sign_in" {
+				t.Errorf("%s: %q", route, got)
+			}
+		}
+		if n := w.entries(); n != entries {
+			t.Errorf("%d changes were saved", n-entries)
+		}
+		// Files that came with a request that was refused do not stay for ever.
+		c.Add(25 * time.Hour)
+		if _, err := s.CleanFiles(t.Context()); err != nil {
+			t.Error(err)
+		}
+		for _, content := range []string{"a picture", "a new picture"} {
+			if s.Blobs.Has(fmt.Sprintf("%x", sha256.Sum256([]byte(content)))) {
+				t.Errorf("%s is still there", content)
+			}
 		}
 	})
-	pass()
-	w.tx(func(tx *store.Tx) error {
-		a, err := tx.AccountByEmail("rina.das@example.org")
-		if err != nil {
-			return err
+}
+
+// entries counts the audit log, where every change is.
+func (w *world) entries() (n int) {
+	w.t.Helper()
+	w.tx(func(t *store.Tx) error { return t.Row(`SELECT COUNT(*) FROM audit_log`, nil, &n) })
+	return n
+}
+
+// late sends examples while other changes are being saved, does something to the sender's rights just
+// before it is their turn, and checks what each of them is told.
+func (w *everything) late(b *browser, routes []string, want string, change func(*store.Tx) error) {
+	w.t.Helper()
+	before := w.entries()
+	type told struct{ route, code string }
+	answers := make(chan told, len(routes))
+	w.tx(func(t *store.Tx) error {
+		for i, route := range routes {
+			method, _, _ := strings.Cut(route, " ")
+			go func() { answers <- told{route, b.try(method, w.examples[route])} }()
+			if i%20 == 19 || i == len(routes)-1 {
+				until(w.t, "changes wait", func() bool { return waiting() > i || len(answers) > 0 })
+				w.clk.Add(time.Second) // keeps the speed limit out of the way
+			}
 		}
-		return tx.EndSessions(a.ID, "")
+		return change(t)
 	})
-	checked := 0
-	for route, h := range waiting {
-		switch got := h.finish(); got {
-		case "sign_in":
-			checked++
-		case "not_found": // before the body was read, because the test makes up the IDs in the address
-		default:
-			t.Errorf("%s: %q", route, got)
+	for range routes {
+		if got := <-answers; got.code != want {
+			w.t.Errorf("%s: %q, want %q", got.route, got.code, want)
 		}
 	}
-	if checked < 10 {
-		t.Errorf("only %d routes were checked", checked)
+	if n := w.entries(); n != before {
+		w.t.Errorf("%d changes were saved", n-before)
 	}
 }
 
-// Changes are saved one after another. This one has passed every check and waits for its turn while the
+// Changes are saved one after another. These have passed every check and wait for their turn while the
 // person is signed out.
 func TestARequestThatWaitsToWriteIsCheckedAgain(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
-		w := newWorld(t, s, c)
-		p := testkit.Project(t, s, "Water")
-		rina, _ := testkit.Person(t, s, "Rina Das", authz.RoleOwner, "")
-		b := w.signIn(rina)
-		karim, _ := testkit.Person(t, s, "Karim Ali", "", "")
-		grant := w.holds(karim.ID, "auditor", "", authz.AllRows, 0)
-		one := "/api/v1/people/" + karim.ID
-		settings := s.Settings()
-		settings.Name, settings.SecondStep = "Ghost Trust", "nobody"
-		changes := map[string]any{
-			"POST /api/v1/people":               PersonNew{Name: "Ghost"},
-			"PUT " + one:                        PersonIn{Name: "Karim", Status: "active"},
-			"POST " + one + "/link":             nil,
-			"DELETE " + one + "/second-step":    nil,
-			"POST " + one + "/roles":            RoleIn{Role: "people-manager"},
-			"DELETE " + one + "/roles/" + grant: nil,
-			"POST " + one + "/enrolment":        EnrolIn{},
-			"POST /api/v1/me/enrolment":         EnrolIn{},
-			"POST /api/v1/roles":                RoleSave{"project", "Mine", "", []authz.Cap{authz.FormRead}},
-			"POST /api/v1/projects":             ProjectIn{Name: "Schools"},
-			"PUT /api/v1/projects/" + p:         ProjectIn{Name: "Fire"},
-			"PUT /api/v1/settings":              settings,
-			"PATCH /api/v1/me":                  MeIn{"Someone Else", "en"},
-			"POST /api/v1/me/confirm":           ConfirmIn{testkit.Password},
-			"POST /api/v1/me/password":          PasswordIn{testkit.Password, goodPassword},
-			"POST /api/v1/me/second-step":       nil,
-			"DELETE /api/v1/me/second-step":     nil,
-			"DELETE /api/v1/me/sessions/others": nil,
-		}
-		answers := make(chan string, len(changes))
-		w.tx(func(tx *store.Tx) error {
-			for route, in := range changes {
-				method, path, _ := strings.Cut(route, " ")
-				go func() { answers <- route + ": " + b.code(method, path, in) }()
-			}
-			time.Sleep(time.Second) // two passwords have to be checked
-			return tx.EndSessions(rina.ID, "")
-		})
-		for range changes {
-			if got := <-answers; !strings.HasSuffix(got, ": sign_in") {
-				t.Error(got)
+		rina, _ := testkit.Person(t, s, "Rina Roy", authz.RoleOwner, "")
+		w := newEverything(t, s, c, rina)
+		w.late(w.signIn(rina), w.inOrder(), "sign_in", func(tx *store.Tx) error { return tx.EndSessions(rina.ID, "") })
+	})
+}
+
+// The person may still do the same, but no longer to every record. What the services were told about
+// their rights must not outlive that.
+func TestAChangeIsSavedWithTheRightsOfThatMoment(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		rina, _ := testkit.Person(t, s, "Rina Roy", authz.RoleOwner, "")
+		w := newEverything(t, s, c, rina)
+		mina, _ := testkit.Person(t, s, "Mina Roy", "", "")
+		w.lives(mina.ID, "Rangpur")
+		w.holds(mina.ID, "project-manager", w.project, authz.AllRows, 0)
+		var routes []string
+		for _, route := range w.inOrder() {
+			if w.access(route).project != nil {
+				routes = append(routes, route)
 			}
 		}
+		if len(routes) < 40 {
+			t.Errorf("only %d routes", len(routes))
+		}
+		b := w.signIn(mina)
+		change := func(role string, rows authz.Rows) func(*store.Tx) error {
+			return func(tx *store.Tx) error {
+				if err := tx.MustChange(`DELETE FROM grants WHERE account_id = ?`, mina.ID); err != nil {
+					return err
+				}
+				return tx.CreateGrant(store.Grant{ID: id.New(), Account: mina.ID, Project: w.project, Role: role, Rows: rows, CreatedAt: 1})
+			}
+		}
+		w.late(b, routes, "rights_changed", change("project-manager", byDistrict))
+		w.tx(change("project-manager", authz.AllRows))
+		w.late(b, routes, "not_allowed", change("collector", authz.AllRows))
 	})
 }

@@ -5,3 +5,5 @@ playwright-report/
 .vite/
 shipped.json
 shipped-workers.json
+# The form converter, made by "npm run converter"
+public/tools/

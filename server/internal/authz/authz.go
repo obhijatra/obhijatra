@@ -5,6 +5,7 @@ package authz
 
 import (
 	"errors"
+	"maps"
 	"slices"
 )
 
@@ -272,6 +273,19 @@ func OnlyCollects(caps []Cap) bool {
 		}
 	}
 	return true
+}
+
+// SameRights reports whether two looks at who is asking, at different moments, found the same person with
+// the same rights. With a project, only the roles that count there matter: in it, and on the whole site.
+func SameRights(a, b Principal, project string) bool {
+	here := func(p Principal) []Grant {
+		return slices.DeleteFunc(slices.Clone(p.Grants), func(g Grant) bool { return project != "" && g.Project != "" && g.Project != project })
+	}
+	return a.Kind == b.Kind && a.Account == b.Account && a.Device == b.Device && a.OnlyProject == b.OnlyProject &&
+		(a.Only == nil) == (b.Only == nil) && slices.Equal(a.Only, b.Only) && maps.Equal(a.Properties, b.Properties) &&
+		slices.EqualFunc(here(a), here(b), func(x, y Grant) bool {
+			return x.Project == y.Project && x.Role == y.Role && x.Rows == y.Rows && x.ExpiresAt == y.ExpiresAt && slices.Equal(x.Caps, y.Caps)
+		})
 }
 
 func siteWide(p Principal, c Cap) bool {

@@ -1,0 +1,233 @@
+{
+  "form": "functions.xml",
+  "cases": [
+    {
+      "name": "sums and remainders",
+      "steps": [
+        { "set": { "/data/a": "7", "/data/b": "2.5" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/f_plus": "9.5",
+            "/data/f_minus": "4.5",
+            "/data/f_times": "17.5",
+            "/data/f_div": "2.8",
+            "/data/f_mod": "3"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a sum with an empty field is empty",
+      "steps": [
+        { "set": { "/data/a": "7" } },
+        { "finalise": "ok", "record": { "/data/f_plus": "", "/data/f_times": "", "/data/f_mod": "3" } }
+      ]
+    },
+    {
+      "name": "comparing and joining conditions",
+      "steps": [
+        { "set": { "/data/a": "7", "/data/b": "2.5" } },
+        { "finalise": "ok", "record": { "/data/f_compare": "more" } },
+        { "set": { "/data/b": "8" } },
+        { "finalise": "ok", "record": { "/data/f_compare": "less" } }
+      ]
+    },
+    {
+      "name": "rounding and powers",
+      "steps": [
+        { "set": { "/data/a": "9", "/data/b": "2.46" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/f_round": "2.5",
+            "/data/f_int": "2",
+            "/data/f_abs": "9",
+            "/data/f_pow": "81",
+            "/data/f_sqrt": "3"
+          }
+        }
+      ]
+    },
+    {
+      "name": "logarithms and angles",
+      "steps": [{ "finalise": "ok", "record": { "/data/f_logs": "15", "/data/f_trig": "3.571" } }]
+    },
+    {
+      "name": "yes and no are written 1 and 0",
+      "steps": [
+        { "set": { "/data/a": "7" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/f_not": "0",
+            "/data/f_check": "1",
+            "/data/f_weighted": "1",
+            "/data/f_bool": "1",
+            "/data/f_empty": "1"
+          }
+        },
+        { "set": { "/data/a": "8", "/data/t": "x" } },
+        { "finalise": "ok", "record": { "/data/f_not": "1", "/data/f_empty": "0" } }
+      ]
+    },
+    {
+      "name": "text functions with Bangla",
+      "steps": [
+        { "set": { "/data/t": "আম বাগান 12 ab" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/f_length": "14",
+            "/data/f_substr": "ম ",
+            "/data/f_before": "আম",
+            "/data/f_after": "বাগান 12 ab",
+            "/data/f_contains": "1",
+            "/data/f_starts": "1",
+            "/data/f_ends": "0",
+            "/data/f_translate": "আম বাগান 12 xy",
+            "/data/f_normal": "আম বাগান 12 ab end",
+            "/data/f_regex": "1",
+            "/data/f_coalesce": "আম বাগান 12 ab"
+          }
+        }
+      ]
+    },
+    {
+      "name": "text functions without text",
+      "steps": [
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/f_length": "0",
+            "/data/f_coalesce": "nothing",
+            "/data/f_contains": "0",
+            "/data/f_normal": "end"
+          }
+        }
+      ]
+    },
+    {
+      "name": "digests and decoding",
+      "steps": [
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/f_digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "/data/f_base64": "Obhijatra",
+            "/data/f_number": "12.5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "choices in calculations",
+      "steps": [
+        { "set": { "/data/m": "rice lentil" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/f_selected": "1",
+            "/data/f_countsel": "2",
+            "/data/f_at": "lentil",
+            "/data/f_choice": "Rice"
+          }
+        },
+        { "set": { "/data/m": "jute" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/f_selected": "0",
+            "/data/f_countsel": "1",
+            "/data/f_at": "",
+            "/data/f_choice": "Jute"
+          }
+        }
+      ]
+    },
+    {
+      "name": "dates in calculations",
+      "steps": [
+        { "set": { "/data/d": "2024-01-31" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/f_date": "31/01/2024",
+            "/data/f_month": "31 Jan 24",
+            "/data/f_days": { "matches": "19752\\.75|19753" },
+            "/data/f_later": "2024-03-01"
+          }
+        }
+      ]
+    },
+    {
+      "name": "today and now",
+      "steps": [
+        {
+          "finalise": "ok",
+          "record": { "/data/f_today": "2026-12-26", "/data/f_clock": "2026-12-26 10:00:00" }
+        }
+      ]
+    },
+    {
+      "name": "today is the day where the person is",
+      "start": { "now": "2026-12-26T01:30:00+06:00" },
+      "steps": [
+        {
+          "finalise": "ok",
+          "record": { "/data/f_today": "2026-12-26", "/data/f_clock": "2026-12-26 01:30:00" }
+        }
+      ]
+    },
+    {
+      "name": "places",
+      "steps": [
+        {
+          "set": {
+            "/data/p": "23.0005 90.0005 0 0",
+            "/data/q": "24 90.0005 0 0",
+            "/data/s": "23 90 0 0;23.001 90 0 0;23.001 90.001 0 0;23 90.001 0 0"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/f_distance": { "matches": "111[12]\\d\\d" },
+            "/data/f_area": { "matches": "11[34]\\d\\d" },
+            "/data/f_inside": "1"
+          }
+        },
+        { "set": { "/data/p": "25 90 0 0" } },
+        { "finalise": "ok", "record": { "/data/f_inside": "0" } }
+      ]
+    },
+    {
+      "name": "over the entries of a repeat",
+      "steps": [
+        { "set": { "/data/row[1]/n": "5", "/data/row[1]/w": "one" } },
+        { "add": "/data/row" },
+        { "set": { "/data/row[2]/n": "15", "/data/row[2]/w": "two" } },
+        { "add": "/data/row" },
+        { "set": { "/data/row[3]/n": "25" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/f_sum": "45",
+            "/data/f_count": "3",
+            "/data/f_max": "25",
+            "/data/f_min": "5",
+            "/data/f_filled": "2",
+            "/data/f_second": "two",
+            "/data/f_big": "2",
+            "/data/f_join": { "matches": "one, two(, )?" }
+          }
+        },
+        { "remove": "/data/row[2]" },
+        {
+          "finalise": "ok",
+          "record": { "/data/f_sum": "30", "/data/f_count": "2", "/data/f_second": "", "/data/f_big": "1" }
+        }
+      ]
+    }
+  ]
+}

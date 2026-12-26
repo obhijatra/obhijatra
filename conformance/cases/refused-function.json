@@ -1,0 +1,8 @@
+{
+  "form": "refused/function.xml",
+  "refused": {
+    "code": "form_function_missing",
+    "mentions": "shout()"
+  },
+  "cases": []
+}

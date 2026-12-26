@@ -1,0 +1,75 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Children</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="counted" version="1">
+          <children/>
+          <child jr:template="">
+            <called/>
+            <teeth/>
+          </child>
+          <child>
+            <called/>
+            <teeth/>
+          </child>
+          <listed/>
+          <bites/>
+          <season_count/>
+          <season jr:template="">
+            <nth/>
+            <grown/>
+          </season>
+          <season>
+            <nth/>
+            <grown/>
+          </season>
+          <rest/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/children" type="int" required="true()" constraint=". &lt;= 30"/>
+      <bind nodeset="/data/child/called" type="string" required="true()"/>
+      <bind nodeset="/data/child/teeth" type="int"/>
+      <bind nodeset="/data/listed" type="string" calculate="count( /data/child )"/>
+      <bind nodeset="/data/bites" type="string" calculate="sum( /data/child/teeth )"/>
+      <bind nodeset="/data/season_count" type="string" readonly="true()" calculate="2"/>
+      <bind nodeset="/data/season/nth" type="string" calculate="position(..)"/>
+      <bind nodeset="/data/season/grown" type="string"/>
+      <bind nodeset="/data/rest" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/children">
+      <label>How many children do you have?</label>
+    </input>
+    <group ref="/data/child">
+      <label>Child</label>
+      <repeat nodeset="/data/child" jr:count=" /data/children ">
+        <input ref="/data/child/called">
+          <label>What is the child called?</label>
+        </input>
+        <input ref="/data/child/teeth">
+          <label>How many teeth?</label>
+        </input>
+      </repeat>
+    </group>
+    <group ref="/data/season">
+      <label>Season</label>
+      <repeat nodeset="/data/season" jr:count=" /data/season_count " appearance="field-list">
+        <input ref="/data/season/grown">
+          <label>What did you grow in season <output value=" ../nth "/>?</label>
+        </input>
+      </repeat>
+    </group>
+    <input ref="/data/rest">
+      <label>Anything else?</label>
+    </input>
+  </h:body>
+</h:html>

@@ -1,0 +1,160 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Lists</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="lists" version="1">
+          <division/>
+          <district/>
+          <village/>
+          <people/>
+          <well/>
+          <depth/>
+          <crops/>
+          <school/>
+          <child jr:template="">
+            <called/>
+            <born/>
+          </child>
+          <child>
+            <called/>
+            <born/>
+          </child>
+          <eldest/>
+          <mixed/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="village" src="jr://file-csv/village.csv"/>
+      <instance id="wells" src="jr://file/wells.geojson"/>
+      <instance id="crops" src="jr://file/crops.xml"/>
+      <instance id="division">
+        <root>
+          <item>
+            <name>north</name>
+            <label>North</label>
+          </item>
+          <item>
+            <name>south</name>
+            <label>South</label>
+          </item>
+          <item>
+            <name>east</name>
+            <label>East</label>
+          </item>
+        </root>
+      </instance>
+      <instance id="district">
+        <root>
+          <item>
+            <name>hill</name>
+            <label>Hill</label>
+            <division>north</division>
+          </item>
+          <item>
+            <name>lake</name>
+            <label>Lake</label>
+            <division>north</division>
+          </item>
+          <item>
+            <name>coast</name>
+            <label>Coast</label>
+            <division>south</division>
+          </item>
+          <item>
+            <name>dune</name>
+            <label>Dune</label>
+            <division>south</division>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/division" type="string"/>
+      <bind nodeset="/data/district" type="string"/>
+      <bind nodeset="/data/village" type="string"/>
+      <bind nodeset="/data/people" type="string" calculate="pulldata('village', 'people', 'name',  /data/village )"/>
+      <bind nodeset="/data/well" type="string"/>
+      <bind nodeset="/data/depth" type="string" calculate="instance('wells')/root/item[id =  /data/well ]/depth"/>
+      <bind nodeset="/data/crops" type="string"/>
+      <bind nodeset="/data/school" type="string"/>
+      <bind nodeset="/data/child/called" type="string"/>
+      <bind nodeset="/data/child/born" type="string"/>
+      <bind nodeset="/data/eldest" type="string"/>
+      <bind nodeset="/data/mixed" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/division">
+      <label>Division</label>
+      <itemset nodeset="instance('division')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <select1 ref="/data/district" appearance="minimal">
+      <label>District</label>
+      <itemset nodeset="instance('district')/root/item[division =  /data/division ]">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <select1 ref="/data/village" appearance="autocomplete">
+      <label>Village</label>
+      <itemset nodeset="instance('village')/root/item[district =  /data/district ]">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <select1 ref="/data/well" appearance="map">
+      <label>Which well?</label>
+      <itemset nodeset="instance('wells')/root/item">
+        <value ref="id"/>
+        <label ref="title"/>
+      </itemset>
+    </select1>
+    <select ref="/data/crops">
+      <label>Which crops?</label>
+      <itemset nodeset="instance('crops')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select>
+    <input ref="/data/school" query="instance('school')/root/item[district =  /data/district ]">
+      <label>School</label>
+    </input>
+    <group ref="/data/child">
+      <label>Child</label>
+      <repeat nodeset="/data/child">
+        <input ref="/data/child/called">
+          <label>Name</label>
+        </input>
+        <select1 ref="/data/child/born">
+          <label>Born in which district of the same division?</label>
+          <itemset nodeset="instance('district')/root/item[division =  /data/division ]">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+      </repeat>
+    </group>
+    <select1 ref="/data/eldest">
+      <label>Who is the eldest?</label>
+      <itemset nodeset="/data/child[./called != '']">
+        <value ref="called"/>
+        <label ref="called"/>
+      </itemset>
+    </select1>
+    <select1 ref="/data/mixed">
+      <label>In any order</label>
+      <itemset nodeset="randomize(instance('division')/root/item, 7)">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+  </h:body>
+</h:html>

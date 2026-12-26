@@ -1,0 +1,33 @@
+{
+    "id": "/collect/",
+    "name": "Obhijatra",
+    "short_name": "Obhijatra",
+    "start_url": "/collect/",
+    "scope": "/collect/",
+    "display": "standalone",
+    "background_color": "#f6fafe",
+    "theme_color": "#f6fafe",
+    "icons": [
+        {
+            "src": "/collect/icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "/collect/icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "/collect/icons/maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "/collect/icons/icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml"
+        }
+    ]
+}

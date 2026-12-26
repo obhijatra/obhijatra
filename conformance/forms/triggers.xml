@@ -1,0 +1,129 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Triggers</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="triggers" version="1">
+          <home/>
+          <household/>
+          <phone/>
+          <chosen>0</chosen>
+          <noted/>
+          <kg/>
+          <lb/>
+          <class/>
+          <fee/>
+          <person jr:template="">
+            <name/>
+            <badge/>
+            <seat/>
+            <ticket/>
+          </person>
+          <person>
+            <name/>
+            <badge/>
+            <seat/>
+            <ticket/>
+          </person>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="yn">
+        <root>
+          <item>
+            <name>yes</name>
+            <label>Yes</label>
+          </item>
+          <item>
+            <name>no</name>
+            <label>No</label>
+          </item>
+        </root>
+      </instance>
+      <instance id="hh">
+        <root>
+          <item>
+            <name>1</name>
+            <label>House by the pond</label>
+          </item>
+          <item>
+            <name>2</name>
+            <label>House by the road</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/home" type="string"/>
+      <bind nodeset="/data/household" type="string" relevant=" /data/home  = 'yes'"/>
+      <bind nodeset="/data/phone" type="string"/>
+      <bind nodeset="/data/chosen" type="string"/>
+      <bind nodeset="/data/noted" type="string"/>
+      <bind nodeset="/data/kg" type="int"/>
+      <bind nodeset="/data/lb" type="int"/>
+      <bind nodeset="/data/class" type="int"/>
+      <setvalue ref="/data/class" event="odk-instance-first-load" value="1 + 2"/>
+      <bind nodeset="/data/fee" type="string"/>
+      <bind nodeset="/data/person/name" type="string"/>
+      <bind nodeset="/data/person/badge" type="string"/>
+      <bind nodeset="/data/person/seat" type="int"/>
+      <setvalue ref="/data/person/seat" event="odk-instance-first-load" value="position(..) + 10"/>
+      <bind nodeset="/data/person/ticket" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/home">
+      <label>Is anybody at home?</label>
+      <itemset nodeset="instance('yn')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <select1 ref="/data/household">
+      <label>Which household?</label>
+      <itemset nodeset="instance('hh')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+      <setvalue ref="/data/phone" event="xforms-value-changed" value="concat('0170000000',  /data/household )"/>
+      <setvalue ref="/data/chosen" event="xforms-value-changed" value=" /data/chosen  + 1"/>
+    </select1>
+    <input ref="/data/phone">
+      <label>Telephone number</label>
+      <setvalue ref="/data/noted" event="xforms-value-changed" value="concat('noted ',  /data/phone )"/>
+    </input>
+    <input ref="/data/kg">
+      <label>Kilograms</label>
+      <setvalue ref="/data/lb" event="xforms-value-changed" value="round( /data/kg  * 2.2, 0)"/>
+    </input>
+    <input ref="/data/lb">
+      <label>Pounds</label>
+      <setvalue ref="/data/kg" event="xforms-value-changed" value="round( /data/lb  * 0.45, 0)"/>
+    </input>
+    <input ref="/data/class">
+      <label>Class</label>
+      <setvalue ref="/data/fee" event="xforms-value-changed" value=" /data/class  * 100"/>
+    </input>
+    <group ref="/data/person">
+      <label>Person</label>
+      <repeat nodeset="/data/person">
+        <input ref="/data/person/name">
+          <label>Name</label>
+          <setvalue ref="/data/person/badge" event="xforms-value-changed" value="concat('Dear ',  ../name )"/>
+        </input>
+        <input ref="/data/person/badge">
+          <label>Text on the badge</label>
+        </input>
+        <input ref="/data/person/seat">
+          <label>Number of the seat</label>
+          <setvalue ref="/data/person/ticket" event="xforms-value-changed" value="concat('T',  ../seat )"/>
+        </input>
+        <setvalue ref="/data/person/seat" event="odk-new-repeat" value="position(..) + 10"/>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

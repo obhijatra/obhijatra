@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
@@ -59,9 +61,6 @@ type Service struct{ Site *site.Site }
 // Origin says where a request came from, for the sign-in history and audit log.
 type Origin struct {
 	IP, UserAgent string
-	// Again, if set, repeats the permission check of the request and returns who is asking, as things
-	// stand at that moment.
-	Again func(*store.Tx) (authz.Principal, error)
 }
 
 // Network is the part of the address that a visitor cannot change at will, for counting tries: a
@@ -86,24 +85,6 @@ func (o Origin) Network() string {
 // fails, nothing of the sign-in is kept.
 type Start func(t *store.Tx, a store.Account) error
 
-// write is DB.Write for something a person asked for. Writers wait for each other, and in that time the
-// person may have been switched off or lost a role. So the check runs again here, where nothing can
-// change any more before fn is saved, and who (which may be nil) becomes what it finds.
-func (s Service) write(ctx context.Context, who *authz.Principal, from Origin, fn func(*store.Tx) error) error {
-	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
-		if from.Again != nil {
-			now, err := from.Again(t)
-			if err != nil {
-				return err
-			}
-			if who != nil {
-				*who = now
-			}
-		}
-		return fn(t)
-	})
-}
-
 func (s Service) hash(kind, code string) string {
 	// Codes are short, so the hash is keyed: a copy of the database alone does not let anyone guess them.
 	return hex.EncodeToString(mac(s.Site.Keys.MAC("codes"), kind+"|"+code))
@@ -120,7 +101,8 @@ func CleanEmail(e string) (string, error) {
 }
 
 func cleanName(n string) (string, error) {
-	n = strings.Join(strings.Fields(n), " ")
+	// The same letter can be typed in two ways that look alike, and a search must find both.
+	n = norm.NFC.String(strings.Join(strings.Fields(n), " "))
 	if n == "" || utf8.RuneCountInString(n) > 120 || !utf8.ValidString(n) {
 		return "", ErrName
 	}
@@ -220,6 +202,9 @@ func (s Service) Setup(ctx context.Context, code, organisation, name, email, pas
 			return err
 		}
 		if err := audit.Append(t, now, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "site.setup", ObjectKind: "account", ObjectID: a.ID, IP: from.IP}); err != nil {
+			return err
+		}
+		if err := t.LoginOK(a.ID, now); err != nil {
 			return err
 		}
 		return start(t, a)
@@ -360,7 +345,7 @@ func (s Service) Confirm(ctx context.Context, a store.Account, password, session
 	if err := s.samePassword(ctx, a, password, from); err != nil {
 		return err
 	}
-	return s.write(ctx, nil, from, func(t *store.Tx) error {
+	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		now := s.Site.Clock.Ms()
 		if err := t.ConfirmSession(session, now); err != nil {
 			return err
@@ -375,7 +360,8 @@ func (s Service) samePassword(ctx context.Context, a store.Account, password str
 	if ok || err != nil {
 		return err
 	}
-	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	// Also when the session has just ended: that someone tried is what the log is for.
+	err = s.Site.DB.Write(store.Unchecked(ctx), func(t *store.Tx) error {
 		return audit.Append(t, s.Site.Clock.Ms(), authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "session.confirm_failed", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
 	})
 	return cmp.Or(err, ErrPasswordWrong)
@@ -389,7 +375,7 @@ func (s Service) StartSecondStep(ctx context.Context, account string, from Origi
 	if err != nil {
 		return nil, err
 	}
-	return secret, s.write(ctx, nil, from, func(t *store.Tx) error {
+	return secret, s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		a, err := t.Account(account)
 		if err != nil {
 			return err
@@ -411,7 +397,7 @@ func (s Service) ConfirmSecondStep(ctx context.Context, account, code string, fr
 		c := id.Code(10)
 		codes[i], hashes[i] = c[:5]+"-"+c[5:], s.hash("recovery|"+account, c)
 	}
-	return codes, s.write(ctx, nil, from, func(t *store.Tx) error {
+	return codes, s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		a, err := t.Account(account)
 		if err != nil {
 			return err
@@ -440,7 +426,7 @@ func (s Service) ConfirmSecondStep(ctx context.Context, account, code string, fr
 
 // StopSecondStep switches the second step off.
 func (s Service) StopSecondStep(ctx context.Context, who authz.Principal, account string, from Origin) error {
-	return s.write(ctx, &who, from, func(t *store.Tx) error {
+	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		if who.Account != account {
 			if _, err := t.Account(account); err != nil {
 				return err
@@ -473,7 +459,7 @@ func (s Service) ChangePassword(ctx context.Context, a store.Account, old, new, 
 	if err != nil {
 		return err
 	}
-	return s.write(ctx, nil, from, func(t *store.Tx) error {
+	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		if cur, err := t.Account(a.ID); err != nil {
 			return err
 		} else if cur.PasswordHash != a.PasswordHash {
@@ -513,11 +499,15 @@ func (s Service) Add(ctx context.Context, who authz.Principal, name, email, lang
 			return a, err
 		}
 	}
-	return a, s.write(ctx, &who, from, func(t *store.Tx) error {
+	return a, s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		if err := t.CreateAccount(a); err != nil {
 			return taken(err)
 		}
-		err := audit.Append(t, a.CreatedAt, who, audit.Event{Action: "account.created", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
+		created := audit.Event{Action: "account.created", ObjectKind: "account", ObjectID: a.ID, IP: from.IP}
+		if len(roles) > 0 && !slices.ContainsFunc(roles, func(g RoleGift) bool { return g.Project != roles[0].Project }) {
+			created.Project = roles[0].Project // whoever manages only that project sees it in their log
+		}
+		err := audit.Append(t, a.CreatedAt, who, created)
 		if err != nil {
 			return err
 		}
@@ -532,7 +522,7 @@ func (s Service) Add(ctx context.Context, who authz.Principal, name, email, lang
 
 // Give gives a person a role.
 func (s Service) Give(ctx context.Context, who authz.Principal, account string, g RoleGift, from Origin) (out store.Grant, err error) {
-	err = s.write(ctx, &who, from, func(t *store.Tx) error {
+	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		out, err = s.give(t, who, account, g, from)
 		return err
 	})
@@ -607,7 +597,7 @@ func (s Service) Starts(t *store.Tx, who authz.Principal, project string, from O
 
 // Take takes a role away. Only someone who could give the role may take it, for however short a time.
 func (s Service) Take(ctx context.Context, who authz.Principal, grant string, from Origin) error {
-	return s.write(ctx, &who, from, func(t *store.Tx) error {
+	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		g, err := t.Grant(grant)
 		if err != nil {
 			return err
@@ -796,7 +786,7 @@ func (s Service) Update(ctx context.Context, who authz.Principal, n store.Accoun
 			return err
 		}
 	}
-	return s.write(ctx, &who, from, func(t *store.Tx) error {
+	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		old, err := t.Account(n.ID)
 		if err != nil {
 			return err
@@ -851,7 +841,7 @@ func changed(old, new map[string]string) []string {
 // Invite makes a single-use link for someone to choose a password ("invite" for the first time,
 // "reset" later).
 func (s Service) Invite(ctx context.Context, who authz.Principal, account string, from Origin) (token, kind string, expires int64, err error) {
-	err = s.write(ctx, &who, from, func(t *store.Tx) error {
+	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		a, err := t.Account(account)
 		if err == nil {
 			token, kind, expires, err = s.invite(t, who, a, from)
@@ -892,7 +882,7 @@ func (s Service) ResetLink(ctx context.Context, email string, dropStep bool) (to
 	if email, err = CleanEmail(email); err != nil {
 		return "", 0, false, err
 	}
-	err = s.write(ctx, nil, Origin{}, func(t *store.Tx) error {
+	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		a, err := t.AccountByEmail(email)
 		if err != nil {
 			return err
@@ -997,8 +987,12 @@ func (s Service) Accept(ctx context.Context, token, password string, from Origin
 		if err := t.DeleteCodes(a.ID); err != nil {
 			return err
 		}
-		err := audit.Append(t, s.Site.Clock.Ms(), authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "account.password_set", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
+		now := s.Site.Clock.Ms()
+		err := audit.Append(t, now, authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "account.password_set", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
 		if err != nil || a.TOTPConfirmed > 0 {
+			return err
+		}
+		if err := t.LoginOK(a.ID, now); err != nil {
 			return err
 		}
 		return start(t, a)
@@ -1015,7 +1009,7 @@ func (s Service) EnrolCode(ctx context.Context, who authz.Principal, account, pr
 	code = id.Code(10)
 	now := s.Site.Clock.Ms()
 	expires = now + life.Milliseconds()
-	return code, expires, s.write(ctx, &who, from, func(t *store.Tx) error {
+	return code, expires, s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		a, err := t.Account(account)
 		if err != nil {
 			return err
@@ -1063,7 +1057,7 @@ func (s Service) SaveRole(ctx context.Context, who authz.Principal, r store.Role
 	if isNew {
 		r.ID, r.CreatedAt = id.New(), now
 	}
-	return r, s.write(ctx, &who, from, func(t *store.Tx) error {
+	return r, s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		check := append([]authz.Cap{}, r.Caps...)
 		var old store.Role
 		if !isNew {
@@ -1112,7 +1106,7 @@ func (s Service) SaveRole(ctx context.Context, who authz.Principal, r store.Role
 
 // DeleteRole removes a role that nobody holds.
 func (s Service) DeleteRole(ctx context.Context, who authz.Principal, role string, from Origin) error {
-	return s.write(ctx, &who, from, func(t *store.Tx) error {
+	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		holders, err := t.RoleHolders(role)
 		if err != nil {
 			return err

@@ -1,0 +1,207 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Calculations</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="functions" version="1">
+          <a/>
+          <b/>
+          <t/>
+          <m/>
+          <d/>
+          <p/>
+          <q/>
+          <s/>
+          <row jr:template="">
+            <n/>
+            <w/>
+          </row>
+          <row>
+            <n/>
+            <w/>
+          </row>
+          <f_plus/>
+          <f_minus/>
+          <f_times/>
+          <f_div/>
+          <f_mod/>
+          <f_compare/>
+          <f_round/>
+          <f_int/>
+          <f_abs/>
+          <f_pow/>
+          <f_sqrt/>
+          <f_logs/>
+          <f_trig/>
+          <f_length/>
+          <f_substr/>
+          <f_before/>
+          <f_after/>
+          <f_contains/>
+          <f_starts/>
+          <f_ends/>
+          <f_translate/>
+          <f_normal/>
+          <f_regex/>
+          <f_coalesce/>
+          <f_digest/>
+          <f_base64/>
+          <f_selected/>
+          <f_countsel/>
+          <f_at/>
+          <f_choice/>
+          <f_date/>
+          <f_month/>
+          <f_days/>
+          <f_later/>
+          <f_today/>
+          <f_clock/>
+          <f_distance/>
+          <f_area/>
+          <f_inside/>
+          <f_sum/>
+          <f_count/>
+          <f_max/>
+          <f_min/>
+          <f_join/>
+          <f_filled/>
+          <f_second/>
+          <f_big/>
+          <f_check/>
+          <f_weighted/>
+          <f_bool/>
+          <f_not/>
+          <f_number/>
+          <f_empty/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="crops">
+        <root>
+          <item>
+            <name>rice</name>
+            <label>Rice</label>
+          </item>
+          <item>
+            <name>jute</name>
+            <label>Jute</label>
+          </item>
+          <item>
+            <name>lentil</name>
+            <label>Lentils</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/a" type="int"/>
+      <bind nodeset="/data/b" type="decimal"/>
+      <bind nodeset="/data/t" type="string"/>
+      <bind nodeset="/data/m" type="string"/>
+      <bind nodeset="/data/d" type="date"/>
+      <bind nodeset="/data/p" type="geopoint"/>
+      <bind nodeset="/data/q" type="geopoint"/>
+      <bind nodeset="/data/s" type="geoshape"/>
+      <bind nodeset="/data/row/n" type="int"/>
+      <bind nodeset="/data/row/w" type="string"/>
+      <bind nodeset="/data/f_plus" type="string" calculate=" /data/a  +  /data/b "/>
+      <bind nodeset="/data/f_minus" type="string" calculate=" /data/a  -  /data/b "/>
+      <bind nodeset="/data/f_times" type="string" calculate=" /data/a  *  /data/b "/>
+      <bind nodeset="/data/f_div" type="string" calculate=" /data/a  div  /data/b "/>
+      <bind nodeset="/data/f_mod" type="string" calculate=" /data/a  mod 4"/>
+      <bind nodeset="/data/f_compare" type="string" calculate="if( /data/a  &gt;  /data/b  and  /data/a  != 0 or false(), 'more', 'less')"/>
+      <bind nodeset="/data/f_round" type="string" calculate="round( /data/b , 1)"/>
+      <bind nodeset="/data/f_int" type="string" calculate="int( /data/b )"/>
+      <bind nodeset="/data/f_abs" type="string" calculate="abs(0 -  /data/a )"/>
+      <bind nodeset="/data/f_pow" type="string" calculate="pow( /data/a , 2)"/>
+      <bind nodeset="/data/f_sqrt" type="string" calculate="sqrt( /data/a )"/>
+      <bind nodeset="/data/f_logs" type="string" calculate="round(log10(1000) + log(exp(2)) + exp10(1), 3)"/>
+      <bind nodeset="/data/f_trig" type="string" calculate="round(sin(pi() div 2) + cos(0) + tan(0) + asin(1) + acos(1) + atan(0) + atan2(0, 1), 3)"/>
+      <bind nodeset="/data/f_length" type="string" calculate="string-length( /data/t )"/>
+      <bind nodeset="/data/f_substr" type="string" calculate="substr( /data/t , 1, 3)"/>
+      <bind nodeset="/data/f_before" type="string" calculate="substring-before( /data/t , ' ')"/>
+      <bind nodeset="/data/f_after" type="string" calculate="substring-after( /data/t , ' ')"/>
+      <bind nodeset="/data/f_contains" type="string" calculate="contains( /data/t , 'বা')"/>
+      <bind nodeset="/data/f_starts" type="string" calculate="starts-with( /data/t , 'আ')"/>
+      <bind nodeset="/data/f_ends" type="string" calculate="ends-with( /data/t , 'a')"/>
+      <bind nodeset="/data/f_translate" type="string" calculate="translate( /data/t , 'ab', 'xy')"/>
+      <bind nodeset="/data/f_normal" type="string" calculate="normalize-space(concat(' ',  /data/t , ' end '))"/>
+      <bind nodeset="/data/f_regex" type="string" calculate="regex( /data/t , '.*[0-9]+.*')"/>
+      <bind nodeset="/data/f_coalesce" type="string" calculate="coalesce( /data/t , 'nothing')"/>
+      <bind nodeset="/data/f_digest" type="string" calculate="digest('abc', 'SHA-256', 'hex')"/>
+      <bind nodeset="/data/f_base64" type="string" calculate="base64-decode('T2JoaWphdHJh')"/>
+      <bind nodeset="/data/f_selected" type="string" calculate="selected( /data/m , 'rice')"/>
+      <bind nodeset="/data/f_countsel" type="string" calculate="count-selected( /data/m )"/>
+      <bind nodeset="/data/f_at" type="string" calculate="selected-at( /data/m , 1)"/>
+      <bind nodeset="/data/f_choice" type="string" calculate="jr:choice-name(selected-at( /data/m , 0), ' /data/m ')"/>
+      <bind nodeset="/data/f_date" type="string" calculate="format-date( /data/d , '%d/%m/%Y')"/>
+      <bind nodeset="/data/f_month" type="string" calculate="format-date( /data/d , '%e %b %y')"/>
+      <bind nodeset="/data/f_days" type="string" calculate="decimal-date-time( /data/d )"/>
+      <bind nodeset="/data/f_later" type="string" calculate="format-date(date(decimal-date-time( /data/d ) + 30), '%Y-%m-%d')"/>
+      <bind nodeset="/data/f_today" type="string" calculate="today()"/>
+      <bind nodeset="/data/f_clock" type="string" calculate="format-date-time(now(), '%Y-%n-%d %H:%M:%S')"/>
+      <bind nodeset="/data/f_distance" type="string" calculate="round(distance( /data/p ,  /data/q ), 0)"/>
+      <bind nodeset="/data/f_area" type="string" calculate="round(area( /data/s ), 0)"/>
+      <bind nodeset="/data/f_inside" type="string" calculate="geofence( /data/p ,  /data/s )"/>
+      <bind nodeset="/data/f_sum" type="string" calculate="sum( /data/row/n )"/>
+      <bind nodeset="/data/f_count" type="string" calculate="count( /data/row )"/>
+      <bind nodeset="/data/f_max" type="string" calculate="max( /data/row/n )"/>
+      <bind nodeset="/data/f_min" type="string" calculate="min( /data/row/n )"/>
+      <bind nodeset="/data/f_join" type="string" calculate="join(', ',  /data/row/w )"/>
+      <bind nodeset="/data/f_filled" type="string" calculate="count-non-empty( /data/row/w )"/>
+      <bind nodeset="/data/f_second" type="string" calculate="indexed-repeat( /data/row/w ,  /data/row , 2)"/>
+      <bind nodeset="/data/f_big" type="string" calculate="count( /data/row [ /data/row/n  &gt; 10])"/>
+      <bind nodeset="/data/f_check" type="string" calculate="checklist(1, 2, true(), true(), false())"/>
+      <bind nodeset="/data/f_weighted" type="string" calculate="weighted-checklist(5, 9, true(), 5, true(), 2, false(), 9)"/>
+      <bind nodeset="/data/f_bool" type="string" calculate="boolean-from-string('1')"/>
+      <bind nodeset="/data/f_not" type="string" calculate="not( /data/a  = 7)"/>
+      <bind nodeset="/data/f_number" type="string" calculate="number('12.50')"/>
+      <bind nodeset="/data/f_empty" type="string" calculate="string-length( /data/t ) = 0"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/a">
+      <label>First number</label>
+    </input>
+    <input ref="/data/b">
+      <label>Second number</label>
+    </input>
+    <input ref="/data/t">
+      <label>Some text</label>
+    </input>
+    <select ref="/data/m">
+      <label>Crops</label>
+      <itemset nodeset="instance('crops')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select>
+    <input ref="/data/d">
+      <label>A day</label>
+    </input>
+    <input ref="/data/p">
+      <label>A place</label>
+    </input>
+    <input ref="/data/q">
+      <label>Another place</label>
+    </input>
+    <input ref="/data/s">
+      <label>A field</label>
+    </input>
+    <group ref="/data/row">
+      <label>Row</label>
+      <repeat nodeset="/data/row">
+        <input ref="/data/row/n">
+          <label>Number</label>
+        </input>
+        <input ref="/data/row/w">
+          <label>Word</label>
+        </input>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

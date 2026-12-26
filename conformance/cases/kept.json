@@ -1,0 +1,140 @@
+{
+  "form": "kept.xml",
+  "cases": [
+    {
+      "name": "a choice that has left the list is not offered in a new record",
+      "steps": [
+        { "set": { "/data/village": "pond" } },
+        { "expect": { "/data/household": { "choices": ["h2"], "gone": [] } } },
+        { "refuse": { "/data/household": "h1", "/data/present": "raju" } }
+      ]
+    },
+    {
+      "name": "correcting one answer keeps the others, also where the choice has left the list",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"kept\" version=\"1\"><village>pond</village><household>h1</household><remark>Mango</remark><called>House with the mango tree</called><present>raju mina</present><order>road school water</order><visit><by>mina</by></visit><visit><by>raju</by></visit><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "expect": {
+            "/data/household": {
+              "value": "h1",
+              "choices": ["h2", "h1"],
+              "choiceLabels": ["House with the well", "House with the mango tree"],
+              "gone": ["h1"]
+            },
+            "/data/remark": { "relevant": true, "value": "Mango" },
+            "/data/present": { "value": "raju mina", "choices": ["mina", "rina", "raju"], "gone": ["raju"] },
+            "/data/order": { "value": "road school water", "gone": ["road"] },
+            "/data/visit[1]/by": { "choices": ["mina", "rina"], "gone": [] },
+            "/data/visit[2]/by": { "value": "raju", "gone": ["raju"] }
+          }
+        },
+        { "set": { "/data/remark": "Mango tree" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/household": "h1",
+            "/data/remark": "Mango tree",
+            "/data/called": "House with the mango tree",
+            "/data/present": "raju mina",
+            "/data/order": "road school water",
+            "/data/visit[2]/by": "raju"
+          }
+        }
+      ]
+    },
+    {
+      "name": "such a choice stays until the person takes another, and can be taken back",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"kept\" version=\"1\"><village>pond</village><household>h1</household><remark/><called/><present>raju mina</present><order/><visit><by/></visit><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        { "reopen": true },
+        { "expect": { "/data/household": { "value": "h1", "gone": ["h1"] } } },
+        { "set": { "/data/household": "h2" } },
+        { "expect": { "/data/household": { "value": "h2", "choices": ["h2", "h1"] } } },
+        { "set": { "/data/household": "h1" } },
+        { "set": { "/data/present": "mina" } },
+        {
+          "finalise": "ok",
+          "record": { "/data/household": "h1", "/data/present": "mina", "/data/order": "" }
+        }
+      ]
+    },
+    {
+      "name": "a choice whose row is gone altogether is shown by its code",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"kept\" version=\"1\"><village>pond</village><household>h9</household><remark/><called/><present>mina zoya</present><order/><visit><by/></visit><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "expect": {
+            "/data/household": {
+              "value": "h9",
+              "choiceLabels": ["House with the well", "h9"],
+              "gone": ["h9"]
+            }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": { "/data/household": "h9", "/data/called": "h9", "/data/present": "mina zoya" }
+        }
+      ]
+    },
+    {
+      "name": "looking at a record shows what it holds",
+      "start": {
+        "mode": "view",
+        "record": "<data id=\"kept\" version=\"1\"><village>pond</village><household>h1</household><remark>Mango</remark><called>House with the mango tree</called><present>raju zoya</present><order>road school water</order><visit><by>raju</by></visit><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "expect": {
+            "/data/household": {
+              "value": "h1",
+              "choiceLabels": ["House with the well", "House with the mango tree"]
+            },
+            "/data/remark": { "relevant": true, "value": "Mango" },
+            "/data/present": { "value": "raju zoya", "choiceLabels": ["Mina", "Rina", "Raju", "zoya"] },
+            "/data/order": { "value": "road school water" },
+            "/data/visit[1]/by": { "value": "raju" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "an answer that leaves the list because an earlier answer changes is taken out as ever",
+      "steps": [
+        { "set": { "/data/village": "pond" } },
+        { "set": { "/data/household": "h2" } },
+        { "set": { "/data/village": "road" } },
+        { "expect": { "/data/household": { "value": null, "choices": ["h3"], "gone": [] } } }
+      ]
+    },
+    {
+      "name": "an entry that is taken out and put back keeps such a choice",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"kept\" version=\"1\"><village/><household/><remark/><called/><present/><order/><visit><by>raju</by></visit><visit><by>mina</by></visit><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        { "remove": "/data/visit[1]" },
+        { "expect": { "/data/visit[1]/by": { "value": "mina", "gone": [] } } },
+        { "undo": true },
+        {
+          "expect": {
+            "/data/visit[1]/by": { "value": "raju", "gone": ["raju"] },
+            "/data/visit[2]/by": { "value": "mina", "gone": [] }
+          }
+        },
+        { "add": "/data/visit" },
+        { "expect": { "/data/visit[3]/by": { "choices": ["mina", "rina"], "gone": [] } } }
+      ]
+    }
+  ]
+}

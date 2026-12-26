@@ -1,0 +1,7 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    { "type": "Feature", "geometry": { "type": "Point", "coordinates": [90.41, 23.81] }, "properties": { "id": "w1", "title": "Market well", "depth": 60 } },
+    { "type": "Feature", "geometry": { "type": "Point", "coordinates": [90.42, 23.82] }, "properties": { "id": "w2", "title": "School well", "depth": 45 } }
+  ]
+}

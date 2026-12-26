@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -17,12 +18,19 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"golang.org/x/crypto/acme/autocert"
 
+	"github.com/obhijatra/obhijatra/server/internal/data"
+	"github.com/obhijatra/obhijatra/server/internal/entities"
+	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/httpapi"
+	"github.com/obhijatra/obhijatra/server/internal/ops"
+	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
@@ -33,10 +41,12 @@ const usage = `Obhijatra server
 Usage: obhijatra <command> [options]
 
 Commands:
-  serve       run the server
-  setup-code  show a new code for setting up the first owner
-  reset-link  make a link with which someone chooses a new password
-  version     show the version
+  serve               run the server
+  setup-code          show a new code for setting up the first owner
+  reset-link          make a link with which someone chooses a new password
+  after-restore       put devices and people right after the data was put back from a backup
+  change-signing-key  give the server a new key to sign messages for phones and browsers with
+  version             show the version
 
 Run "obhijatra <command> -h" for the options of a command.
 `
@@ -62,6 +72,10 @@ func run(ctx context.Context, out io.Writer, args []string) error {
 		return setupCode(ctx, out, args[1:])
 	case "reset-link":
 		return resetLink(ctx, out, args[1:])
+	case "after-restore":
+		return afterRestore(ctx, out, args[1:])
+	case "change-signing-key":
+		return changeSigningKey(ctx, out, args[1:])
 	case "version", "--version", "-v":
 		_, err := fmt.Fprintln(out, "obhijatra", site.Version)
 		return err
@@ -95,8 +109,41 @@ func siteFlags(name string) (*flag.FlagSet, *site.Config) {
 		most = -1 // no number, which opening the database refuses with a message
 	}
 	f.IntVar(&c.DatabaseConnections, "database-connections", most, "most connections to a postgres:// address, 3 or more; 0 chooses by the number of processors, 18 at most (OBHIJATRA_DATABASE_CONNECTIONS)")
+	keep := (*megabytes)(&c.KeepFree)
+	if keep.Set(env("OBHIJATRA_KEEP_FREE", "2000")) != nil {
+		c.KeepFree = -1 // refused with a message, as above
+	}
+	f.Var(keep, "keep-free", "megabytes of the disk with the data that stay free for the database; when less is left, records, files, uploads and imports have to wait. 0 turns this off (OBHIJATRA_KEEP_FREE)")
 	f.StringVar(&c.PublicURL, "url", os.Getenv("OBHIJATRA_URL"), "address people use, for example https://survey.example.org (OBHIJATRA_URL)")
 	return f, c
+}
+
+// megabytes is an option in megabytes that is kept in bytes.
+type megabytes int64
+
+func (m *megabytes) String() string { return strconv.FormatInt(int64(*m)/1_000_000, 10) }
+
+// Set reads the option.
+func (m *megabytes) Set(text string) error {
+	n, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || n < 0 || n > math.MaxInt64/1_000_000 {
+		return errors.New("not a number of megabytes")
+	}
+	*m = megabytes(n * 1_000_000)
+	return nil
+}
+
+// checkURL refuses an address that devices or links could not use, such as one with a path. plain
+// allows http, which only makes sense where someone has accepted that risk.
+func checkURL(address string, plain bool) error {
+	secure := address
+	if host, ok := strings.CutPrefix(address, "http://"); ok && plain {
+		secure = "https://" + host
+	}
+	if address != "" && !site.ValidAddress(secure) {
+		return fmt.Errorf("-url (OBHIJATRA_URL) %q is not a server's address; it looks like https://survey.example.org, with nothing after the name except perhaps a port", address)
+	}
+	return nil
 }
 
 func setupCode(ctx context.Context, out io.Writer, args []string) error {
@@ -135,6 +182,9 @@ func resetLink(ctx context.Context, out io.Writer, args []string) error {
 	if f.NArg() != 1 {
 		return errors.New("usage: obhijatra reset-link [options] <e-mail>")
 	}
+	if err := checkURL(c.PublicURL, true); err != nil {
+		return err
+	}
 	if err := c.InUse(); err != nil {
 		return err
 	}
@@ -170,6 +220,92 @@ func resetLink(ctx context.Context, out io.Writer, args []string) error {
 	return err
 }
 
+// afterRestore can run before serve is started again, or beside it.
+func afterRestore(ctx context.Context, out io.Writer, args []string) error {
+	f, c := siteFlags("after-restore")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 {
+		return errors.New("usage: obhijatra after-restore [options]")
+	}
+	if err := c.InUse(); err != nil {
+		return err
+	}
+	s, err := site.Open(ctx, *c)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	var done osp.Restored
+	err = s.DB.Write(ctx, func(t *store.Tx) (err error) {
+		done, err = osp.AfterRestore(t, s)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	text := fmt.Sprintf(`The data in %s is ready for use again.
+
+Done:
+- Each phone and browser this server knows (%d) fetches everything again when it is next in contact, and sends again the records it still has.
+- Everyone has to sign in again. Links and device codes that were not used yet do not work any more.
+
+For you to do on the website, because the backup knows nothing of what happened after it was made:
+1. People: switch off again whoever was switched off since then, and take away roles that were taken away. Go through the API keys too.
+2. Devices: disconnect again every device that was disconnected since then.
+3. People who connected a device since then see on it that it is not known here. Give each a new device code. When they have typed their old PIN, tell the device on the website to send its records again.
+4. If the server's signing key was changed after the backup was made, the backup has only the old key. Every phone and browser then needs a new device code, as in 3.
+`, c.Where(), done.Devices)
+	if done.OnOldKey > 0 {
+		text += fmt.Sprintf(`
+The backup was made during a change of the server's signing key: %d of the phones and browsers had not heard of the new key yet. This needs nothing from you. But before they have been in contact, do not change the key again, and do not connect them with a new device code: what waits on them would arrive here without them learning of it.
+`, done.OnOldKey)
+	}
+	_, err = io.WriteString(out, text)
+	return err
+}
+
+// changeSigningKey can run beside serve, which uses the new key from the next request on.
+func changeSigningKey(ctx context.Context, out io.Writer, args []string) error {
+	f, c := siteFlags("change-signing-key")
+	stolen := f.Bool("stolen", false, "someone else may have the present key: stop using it at once. Every phone and browser must then be connected again with a new code")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 {
+		return errors.New("usage: obhijatra change-signing-key [options]")
+	}
+	if err := c.InUse(); err != nil {
+		return err
+	}
+	s, err := site.Open(ctx, *c)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	change, err := s.ChangeSigningKey(ctx, *stolen)
+	if errors.Is(err, site.ErrManyKeys) {
+		return fmt.Errorf("%w, because they were not heard from since. Wait until some of them have connected. If the present key may be in other hands, use --stolen", err)
+	}
+	if err != nil {
+		return err
+	}
+	text := fmt.Sprintf("The server %s has a new key. Its fingerprint begins with %s.\n", c.Where(), change.New[:12])
+	if *stolen {
+		text += fmt.Sprintf("The old key counts for nothing any more. Phones and browsers that are connected (%d) do not accept this server until they are connected again with a new code. "+
+			"Make a code for each person on the website. What they have finished stays on the device, and is sent after that.\n", change.Devices)
+	} else {
+		text += fmt.Sprintf("Phones and browsers that are connected (%d) learn of it by themselves the next times they send or fetch something, also after a long time. Nobody has to do anything on them.\n", change.Devices)
+	}
+	if len(change.Codes) > 0 {
+		text += "Codes for connecting a device that were not used yet do not work any more. Make new ones for: " + strings.Join(change.Codes, ", ") + ".\n"
+	}
+	text += "Make a backup now. An older one has only the old key: if you ever had to go back to it, devices that know the new key would have to be connected again.\n"
+	_, err = io.WriteString(out, text)
+	return err
+}
+
 func serve(ctx context.Context, args []string) error {
 	f, c := siteFlags("serve")
 	listen := f.String("listen", env("OBHIJATRA_LISTEN", "127.0.0.1:8080"), "address to listen on (OBHIJATRA_LISTEN)")
@@ -186,6 +322,9 @@ func serve(ctx context.Context, args []string) error {
 	}
 	if *most < 16 {
 		return errors.New("-max-connections must be at least 16")
+	}
+	if err := checkURL(c.PublicURL, *insecure); err != nil {
+		return err
 	}
 	if e := os.Getenv("OBHIJATRA_PROXY_ADDRESS"); len(proxies) == 0 && e != "" {
 		if err := proxies.Set(e); err != nil {
@@ -220,6 +359,7 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	defer s.Close()
+	_ = s.Room() // the log tells the operator if there is too little
 	if open {
 		s.Log.Warn("connections are not encrypted: anyone on the network can read passwords and answers", "option", "--insecure-http")
 	}
@@ -230,10 +370,21 @@ func serve(ctx context.Context, args []string) error {
 				"If the proxy is on another computer, name it, and let nobody but the proxy reach the port", "option", "--proxy-address")
 		}
 	}
-	h := buildHandler(s, *proxy, proxies)
+	devices := osp.New(s, forms.Service{Site: s}, data.New(s), entities.Service{Site: s})
+	if err := devices.Start(ctx); err != nil {
+		return err
+	}
+	h := buildHandler(s, devices, *proxy, proxies)
 	if err := announceSetup(ctx, s); err != nil {
 		return err
 	}
+
+	ctx, stopCleaning := context.WithCancel(ctx)
+	var cleaning sync.WaitGroup
+	cleaning.Go(func() { ops.New(s.Clock, s.Log, ops.Jobs(s, devices.Clean)).Run(ctx) })
+	// Before the database is closed.
+	defer cleaning.Wait()
+	defer stopCleaning()
 
 	srv := webServer(h, s.Log)
 	each := *most / 4
@@ -276,10 +427,11 @@ func serve(ctx context.Context, args []string) error {
 }
 
 // buildHandler joins the parts of the server.
-func buildHandler(s *site.Site, behindProxy bool, proxies []netip.Prefix) http.Handler {
+func buildHandler(s *site.Site, devices *osp.Server, behindProxy bool, proxies []netip.Prefix) http.Handler {
 	api := httpapi.New(s)
 	api.TrustProxy, api.Proxies = behindProxy, proxies
-	return api.Handler(map[string]http.Handler{})
+	devices.TrustProxy = behindProxy
+	return api.Handler(map[string]http.Handler{"/osp/": devices})
 }
 
 func announceSetup(ctx context.Context, s *site.Site) error {

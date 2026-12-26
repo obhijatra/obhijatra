@@ -1,0 +1,219 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+/* What the pages of the console share beyond the components of src/ui. Classes start with c-. */
+
+/* The colours of projects. The design tokens have none for this purpose yet; they are only marks
+   beside a name. */
+:root {
+    --c-teal: #0f8a80;
+    --c-blue: #2f6fd0;
+    --c-violet: #7a55c7;
+    --c-rose: #c2416b;
+    --c-amber: #b26a00;
+    --c-green: #3c8527;
+    --c-slate: #5b6b7b;
+}
+
+[data-kds-scheme^='dark'] {
+    --c-teal: #4fc4b8;
+    --c-blue: #8ab4f8;
+    --c-violet: #b9a0f0;
+    --c-rose: #f08ba8;
+    --c-amber: #eeb04e;
+    --c-green: #8fcb7a;
+    --c-slate: #a9b8c6;
+}
+
+.c-mark {
+    display: inline-block;
+    flex: none;
+    inline-size: 0.7em;
+    block-size: 0.7em;
+    margin-inline-end: 0.55em;
+    border-radius: 0.2em;
+    background: var(--c-slate);
+}
+
+.c-mark-teal {
+    background: var(--c-teal);
+}
+
+.c-mark-blue {
+    background: var(--c-blue);
+}
+
+.c-mark-violet {
+    background: var(--c-violet);
+}
+
+.c-mark-rose {
+    background: var(--c-rose);
+}
+
+.c-mark-amber {
+    background: var(--c-amber);
+}
+
+.c-mark-green {
+    background: var(--c-green);
+}
+
+/* A thin line at the top while the next page is on its way, and only when that takes a moment. */
+.c-travelling {
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline: 0;
+    z-index: 70;
+    block-size: 3px;
+    background: var(--kds-color-primary);
+    transform-origin: left;
+    animation: c-travel 8s 300ms cubic-bezier(0.1, 0.7, 0.2, 1) both;
+}
+
+@keyframes c-travel {
+    from {
+        transform: scaleX(0);
+    }
+
+    to {
+        transform: scaleX(0.9);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .c-travelling {
+        animation-timing-function: step-end;
+    }
+}
+
+.c-failed {
+    max-inline-size: 40rem;
+    padding: var(--kds-space-48) var(--ui-gutter);
+}
+
+.c-way-on {
+    margin-block-start: var(--kds-space-24);
+}
+
+/* A form on a page of its own is no wider than its longest useful line. */
+.c-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kds-space-24);
+    max-inline-size: 36rem;
+}
+
+.c-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kds-space-12);
+}
+
+/* Sections of a page: the heading and what it is about on the left, the controls on the right, and
+   one above the other where there is no room. */
+.c-section {
+    display: grid;
+    grid-template-columns: minmax(0, 20rem) minmax(0, 36rem);
+    gap: var(--kds-space-12) var(--kds-space-48);
+    padding-block: var(--kds-space-32);
+    border-block-start: 1px solid var(--kds-color-divider);
+}
+
+:not(.c-section) + .c-section,
+.c-section:first-child {
+    padding-block-start: var(--kds-space-8);
+    border-block-start: 0;
+}
+
+/* A form around some of the sections does not interrupt the page. */
+.c-section + .c-sections > .c-section:first-child,
+.c-sections + .c-section.c-section {
+    padding-block-start: var(--kds-space-32);
+    border-block-start: 1px solid var(--kds-color-divider);
+}
+
+/* A notice that belongs right below the page's title. */
+.c-after-head {
+    margin-block-end: var(--kds-space-24);
+}
+
+.c-line {
+    inline-size: 100%;
+    margin: 0;
+    border: 0;
+    border-block-start: 1px solid var(--kds-color-divider);
+}
+
+.c-section-head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kds-space-4);
+}
+
+.c-section-head > p {
+    color: var(--kds-color-on-surface-variant);
+    font-size: var(--kds-type-label-size);
+    line-height: 1.5;
+}
+
+@media (max-width: 74.99em) {
+    .c-section {
+        grid-template-columns: minmax(0, 36rem);
+        gap: var(--kds-space-16);
+    }
+}
+
+/* What is wrong with a group of controls; single ones say it themselves. */
+.c-error {
+    color: var(--kds-color-error);
+    font-size: var(--kds-type-label-size);
+    line-height: var(--kds-type-label-line);
+}
+
+/* Steps to follow, with their numbers. */
+ol.c-steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kds-space-24);
+    padding-inline-start: 1.75rem;
+    list-style: decimal;
+}
+
+[data-bangla-digits] ol.c-steps {
+    list-style-type: bengali;
+}
+
+.c-steps > li {
+    padding-inline-start: var(--kds-space-4);
+}
+
+.c-steps > li::marker {
+    font-weight: var(--kds-weight-strong);
+}
+
+/* A button without an outline that stands alone: its words line up with the text above it. */
+.c-flush.ui-button {
+    margin-inline-start: calc(var(--kds-space-12) * -1);
+}
+
+/* A time in words, such as "yesterday", at the start of a cell. */
+.c-first-upper {
+    display: inline-block;
+}
+
+.c-first-upper::first-letter {
+    text-transform: uppercase;
+}
+
+/* A name in a table with a state beside it, or below it where there is no room. */
+.c-name:not(:last-child) {
+    margin-inline-end: var(--kds-space-12);
+}
+
+/* The state is not part of the link, so it does not look like one. */
+.c-name + .ui-status {
+    color: var(--kds-color-on-surface-variant);
+    font-weight: var(--kds-weight-regular);
+}

@@ -1,0 +1,148 @@
+{
+  "form": "lists.xml",
+  "files": {
+    "village.csv": "village.csv",
+    "wells.geojson": "wells.geojson",
+    "crops.xml": "crops.xml",
+    "itemsets.csv": "itemsets.csv"
+  },
+  "cases": [
+    {
+      "name": "choices follow an earlier choice",
+      "steps": [
+        { "expect": { "/data/district": { "choices": [] } } },
+        { "set": { "/data/division": "north" } },
+        { "expect": { "/data/district": { "choices": ["hill", "lake"] } } },
+        { "set": { "/data/division": "south" } },
+        {
+          "expect": { "/data/district": { "choices": ["coast", "dune"], "choiceLabels": ["Coast", "Dune"] } }
+        }
+      ]
+    },
+    {
+      "name": "an answer that is no longer among the choices is taken out",
+      "steps": [
+        { "set": { "/data/division": "north" } },
+        { "set": { "/data/district": "hill" } },
+        { "set": { "/data/division": "south" } },
+        { "expect": { "/data/district": { "value": null } } },
+        { "finalise": "ok", "record": { "/data/district": "" } }
+      ]
+    },
+    {
+      "name": "a list from a CSV file, three steps deep",
+      "steps": [
+        { "set": { "/data/division": "north" } },
+        { "set": { "/data/district": "hill" } },
+        {
+          "expect": {
+            "/data/village": { "choices": ["upper", "lower"], "choiceLabels": ["Upper Hill", "Lower Hill"] }
+          }
+        },
+        { "set": { "/data/village": "lower" } },
+        { "finalise": "ok", "record": { "/data/village": "lower", "/data/people": "85" } }
+      ]
+    },
+    {
+      "name": "Bangla names in a CSV file",
+      "steps": [
+        { "set": { "/data/division": "south" } },
+        { "set": { "/data/district": "dune" } },
+        { "set": { "/data/village": "পলাশ" } },
+        { "expect": { "/data/village": { "choiceLabels": ["পলাশপুর"] } } },
+        { "finalise": "ok", "record": { "/data/village": "পলাশ", "/data/people": "310" } }
+      ]
+    },
+    {
+      "name": "looking up what is not there gives nothing",
+      "steps": [{ "finalise": "ok", "record": { "/data/people": "", "/data/depth": "" } }]
+    },
+    {
+      "name": "a list from a GeoJSON file",
+      "steps": [
+        {
+          "expect": {
+            "/data/well": { "choices": ["w1", "w2"], "choiceLabels": ["Market well", "School well"] }
+          }
+        },
+        { "set": { "/data/well": "w2" } },
+        { "finalise": "ok", "record": { "/data/well": "w2", "/data/depth": "45" } }
+      ]
+    },
+    {
+      "name": "a list from an XML file",
+      "steps": [
+        { "expect": { "/data/crops": { "choiceLabels": ["Rice", "Jute", "Onions"] } } },
+        { "set": { "/data/crops": "onion rice" } },
+        { "finalise": "ok", "record": { "/data/crops": "rice onion" } }
+      ]
+    },
+    {
+      "name": "a list from the form's external choices",
+      "steps": [
+        { "expect": { "/data/school": { "choices": [] } } },
+        { "set": { "/data/division": "north" } },
+        { "set": { "/data/district": "lake" } },
+        {
+          "expect": {
+            "/data/school": {
+              "choices": ["s2", "s3"],
+              "choiceLabels": ["Lake school", "Lake \"old\" school"]
+            }
+          }
+        },
+        { "set": { "/data/school": "s3" } },
+        { "finalise": "ok", "record": { "/data/school": "s3" } }
+      ]
+    },
+    {
+      "name": "choices within a repeat",
+      "steps": [
+        { "set": { "/data/division": "south" } },
+        { "add": "/data/child" },
+        { "expect": { "/data/child[2]/born": { "choices": ["coast", "dune"] } } },
+        { "set": { "/data/child[2]/born": "dune" } },
+        { "finalise": "ok", "record": { "/data/child[1]/born": "", "/data/child[2]/born": "dune" } }
+      ]
+    },
+    {
+      "name": "choices made of the answers in a repeat",
+      "steps": [
+        { "add": "/data/child" },
+        { "expect": { "/data/eldest": { "choices": [] } } },
+        { "set": { "/data/child[1]/called": "Asha", "/data/child[2]/called": "Bimal" } },
+        { "expect": { "/data/eldest": { "choices": ["Asha", "Bimal"] } } },
+        { "set": { "/data/eldest": "Bimal" } },
+        { "remove": "/data/child[1]" },
+        { "expect": { "/data/eldest": { "choices": ["Bimal"], "value": "Bimal" } } }
+      ]
+    },
+    {
+      "name": "a seed always gives the same order",
+      "steps": [
+        { "expect": { "/data/mixed": { "choices": ["east", "south", "north"] } } },
+        { "reopen": true },
+        { "expect": { "/data/mixed": { "choices": ["east", "south", "north"] } } }
+      ]
+    },
+    {
+      "name": "a draft with chosen lists",
+      "steps": [
+        { "set": { "/data/division": "north" } },
+        { "set": { "/data/district": "lake" } },
+        { "set": { "/data/village": "reed", "/data/school": "s2", "/data/well": "w1" } },
+        { "reopen": true },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/district": "lake",
+            "/data/village": "reed",
+            "/data/school": "s2",
+            "/data/people": "240",
+            "/data/depth": "60"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -162,3 +162,10 @@ func TestTOTP(t *testing.T) {
 		t.Fatal("secret text is not what authenticator apps expect")
 	}
 }
+
+// The website and the apps show the same text for a key: web/tests/unit/console/keyfile.test.ts.
+func TestFingerprint(t *testing.T) {
+	if got := Fingerprint("age1pq1example"); got != "rqmh rwxf 4msl pdvj bbn5" {
+		t.Error(got)
+	}
+}

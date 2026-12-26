@@ -1,0 +1,138 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>More calculations</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="functions-more" version="1">
+          <at/>
+          <word/>
+          <moment/>
+          <part/>
+          <piece/>
+          <text/>
+          <chance/>
+          <short_id/>
+          <long_id/>
+          <first_id/>
+          <md5/>
+          <sha1/>
+          <sha384/>
+          <sha512/>
+          <clock/>
+          <moment_day/>
+          <seconds/>
+          <half/>
+          <cents/>
+          <tens/>
+          <nothing/>
+          <not_a_number/>
+          <long_word/>
+          <said_first/>
+          <said_once/>
+          <said_no/>
+          <compared/>
+          <trip jr:template="">
+            <how/>
+            <where/>
+          </trip>
+          <trip>
+            <how/>
+            <where/>
+          </trip>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="mode">
+        <root>
+          <item>
+            <name>bus</name>
+            <label>Bus</label>
+          </item>
+          <item>
+            <name>boat</name>
+            <label>Boat</label>
+          </item>
+        </root>
+      </instance>
+      <instance id="stop">
+        <root>
+          <item>
+            <name>road</name>
+            <label>Road</label>
+            <mode>bus</mode>
+          </item>
+          <item>
+            <name>jetty</name>
+            <label>Jetty</label>
+            <mode>boat</mode>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/at" type="time"/>
+      <bind nodeset="/data/word" type="string"/>
+      <bind nodeset="/data/moment" type="dateTime"/>
+      <bind nodeset="/data/part" type="string" calculate="round(decimal-time( /data/at ), 4)"/>
+      <bind nodeset="/data/piece" type="string" calculate="substr( /data/word , 2)"/>
+      <bind nodeset="/data/text" type="string" calculate="string(1 div 4)"/>
+      <bind nodeset="/data/chance" type="string" calculate="random()"/>
+      <bind nodeset="/data/short_id" type="string" calculate="uuid(12)"/>
+      <bind nodeset="/data/long_id" type="string" calculate="uuid()"/>
+      <bind nodeset="/data/first_id" type="string" calculate="once(uuid())"/>
+      <bind nodeset="/data/md5" type="string" calculate="digest('abc', 'MD5', 'hex')"/>
+      <bind nodeset="/data/sha1" type="string" calculate="digest('abc', 'SHA-1')"/>
+      <bind nodeset="/data/sha384" type="string" calculate="digest('abc', 'SHA-384', 'hex')"/>
+      <bind nodeset="/data/sha512" type="string" calculate="digest('abc', 'SHA-512', 'base64')"/>
+      <bind nodeset="/data/clock" type="string" calculate="format-date-time( /data/moment , '%y %m %d %a %h %3')"/>
+      <bind nodeset="/data/moment_day" type="string" calculate="format-date( /data/moment , '%Y-%m-%d')"/>
+      <bind nodeset="/data/seconds" type="string" calculate="round(decimal-date-time( /data/moment ) * 86400, 0)"/>
+      <bind nodeset="/data/half" type="string" calculate="concat(round(2.5), ' ', round(-2.5), ' ', round(0.5 - 1), ' ', round(7))"/>
+      <bind nodeset="/data/cents" type="string" calculate="concat(round(1.005, 2), ' ', round(-1.255, 2), ' ', round(12.344, 2), ' ', round(1234567.891, 1))"/>
+      <bind nodeset="/data/tens" type="string" calculate="concat(round(1250, -2), ' ', round(19901234567890120))"/>
+      <bind nodeset="/data/nothing" type="string" calculate="1 div 0"/>
+      <bind nodeset="/data/not_a_number" type="string" calculate="number('x')"/>
+      <bind nodeset="/data/long_word" type="string" calculate="if(string-length( /data/word ) &gt; 3, true(), '')"/>
+      <bind nodeset="/data/said_first" type="string" calculate="coalesce( /data/word  = 'x', 'nothing')"/>
+      <bind nodeset="/data/said_once" type="string" calculate="once(true())"/>
+      <bind nodeset="/data/said_no" type="string" calculate="if( /data/word  = '', 'empty', (if( /data/word  = 'x', true(), false())))"/>
+      <bind nodeset="/data/compared" type="string" calculate="if( /data/long_word  = 'true', 'long', 'short')"/>
+      <bind nodeset="/data/trip/how" type="string"/>
+      <bind nodeset="/data/trip/where" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/at">
+      <label>At what time?</label>
+    </input>
+    <input ref="/data/word">
+      <label>A word</label>
+    </input>
+    <input ref="/data/moment">
+      <label>When was it?</label>
+    </input>
+    <group ref="/data/trip">
+      <label>Trip</label>
+      <repeat nodeset="/data/trip">
+        <select1 ref="/data/trip/how">
+          <label>How?</label>
+          <itemset nodeset="instance('mode')/root/item">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+        <select1 ref="/data/trip/where">
+          <label>Which stop?</label>
+          <itemset nodeset="instance('stop')/root/item[mode =  current()/../how ]">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

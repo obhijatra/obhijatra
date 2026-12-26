@@ -169,6 +169,30 @@ func TestSpeedLimitPerNetwork(t *testing.T) {
 	}
 }
 
+// TestOneOfficeOneAddress: people who share a connection do not use up each other's requests, and one
+// person who asks without end is stopped.
+func TestOneOfficeOneAddress(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newWorld(t, s, c)
+	passed := func(name string, n int) (passed int) {
+		b := w.as(name, authz.RoleOwner, "")
+		for range n {
+			if b.code("GET", "/api/v1/me", nil) != "too_fast" {
+				passed++
+			}
+		}
+		return passed
+	}
+	for i := range 5 {
+		if n := passed(fmt.Sprint("Person ", i), 80); n != 80 {
+			t.Errorf("person %d: %d of 80 passed", i, n)
+		}
+	}
+	if n := passed("Too Fast", 150); n != 100 {
+		t.Errorf("%d of 150 passed, want 100", n)
+	}
+}
+
 func TestTheLimiterDoesNotGrow(t *testing.T) {
 	_, c := testkit.Open(t, "")
 	l := newLimiter(c.Now)
@@ -249,6 +273,22 @@ func TestUnfinishedRequestsAreLetGo(t *testing.T) {
 	}
 }
 
+// A body that is too large is refused before it has been sent, with the real reason.
+func TestTooLargeIsSaidAtOnce(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newWorld(t, s, c)
+	conn, err := net.Dial("tcp", w.srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_, _ = fmt.Fprint(conn, "POST /api/v1/login HTTP/1.1\r\nHost: x\r\nX-Obhijatra: 1\r\nContent-Type: application/json\r\nContent-Length: 5000000\r\n\r\n{")
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if answer, err := io.ReadAll(conn); err != nil || !strings.Contains(string(answer), "too_large") {
+		t.Errorf("%s %v", answer, err)
+	}
+}
+
 func TestPatienceIsOnlyForTheBody(t *testing.T) {
 	s, _ := testkit.Open(t, "")
 	a := New(s)
@@ -258,6 +298,11 @@ func TestPatienceIsOnlyForTheBody(t *testing.T) {
 		"/upload": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			n, err := io.Copy(io.Discard, r.Body)
 			read <- fmt.Sprint(n > 1000, " ", err)
+		}),
+		"/busy": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			time.Sleep(3 * a.patience)
+			n, err := io.Copy(io.Discard, r.Body)
+			read <- fmt.Sprint(n, " ", err)
 		}),
 		"/slow": http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			_, _ = io.Copy(io.Discard, r.Body)
@@ -310,6 +355,10 @@ func TestPatienceIsOnlyForTheBody(t *testing.T) {
 		}
 		if got := post("/slow", nil); got != "<nil>" {
 			t.Errorf("%s: a long answer to a request without a body: %s", version, got)
+		}
+		// Nor is it the visitor's fault when the server is busy before it looks at the body.
+		if got := post("/busy", strings.NewReader(strings.Repeat("x", 100_000))); got != "100000 <nil>" {
+			t.Errorf("%s: a busy server: %s", version, got)
 		}
 		// A trickle of single bytes is not progress.
 		if got := post("/upload", pieces(500, 1, a.patience/10)); got != "false too_slow: " {
