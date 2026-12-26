@@ -80,7 +80,31 @@ class WorkflowRuleTests(unittest.TestCase):
                           ("set -o pipefail\ncheck | cat >> out", False), ("check > >(tee -a out)", False),
                           ("check >> out", False), ("cat list | check", False), ("check | grep x 2>/dev/null >&2", False),
                           ("echo x | sha256sum -c - > /dev/null", False), ("check || { cat out; exit 1; }", False),
-                          ("check | grep x && cat out > copy", False), ("set +e\ncheck", False)):
+                          ("check | grep x && cat out > copy", False), ("set +e\ncheck", False),
+                          # Signs in quotes, comments and here-texts are not pipes, and do not end one.
+                          ('echo "| Name | Size > 3 |" >> out', False), ('printf "| %s | %s |\\n" a b >> out', False),
+                          ("check | grep -E 'dog|cat' file", False), ("check | grep dog\\|cat", False),
+                          ("echo 'a\n| cat'", False), ("check # | tee out\ntrue", False), ('echo "(a) | cat"', False),
+                          ("cat <<'END' >> out\nIt's | tee |\nEND\ncheck", False),
+                          ("cat <<'END' >> out\nIt's\nEND\ncheck | tee out", True),
+                          # A second shell runs the text, without the pipefail of the first.
+                          ("set -o pipefail\nsudo bash <<'END'\ncheck | tee out\nEND", True),
+                          ("bash <<'END'\nset -o pipefail\ncheck | tee out\nEND", False),
+                          ("set -o pipefail\nsudo sh -ec 'check | tee out'", True), ('bash \\\n -c "check | cat"', True),
+                          ("bash -c '\nset -o pipefail'\ncheck | tee out", True), ('eval "check | tee out"', True),
+                          ("bash -c 'check > out'", False), ("python3 -c 'print(1 | 2 > 3)'", False),
+                          ("check | sed 's/;/,/' >> out", True), ("check | awk '{print; n++}' >> out", True),
+                          ("check | jq -r '.a | .b; .c' > out", True), ('check | grep "a;b" >> out', True),
+                          ("# It's\ncheck | tee out # It's", True), ('echo "a # b"; check | tee out', True),
+                          ("echo $'It\\'s' ; check | tee 'out'", True), ("echo \\' ; check | tee 'out'", True),
+                          ('x="$(check "$y" | tee out)"', True), ('x="a `check | tee out`"', True),
+                          ('echo ")$(basename "$(pwd)")" | tee out', True), ("echo 'It | tee out", True),
+                          ('echo "a | tee out', True),
+                          # Several commands after a pipe.
+                          ('check | while read -r l; do echo "$l"; done >> out', True), ("check | (tee out)", True),
+                          ("check |\n  { read -r l; echo $l; }", True), ("check | if-tool", False),
+                          ("check || if true; then exit 1; fi", False),
+                          ("set -o pipefail\ncheck | while read -r l; do echo; done", False)):
             text = GOOD.replace('run: echo "$REF"', "run: |\n" + "".join(f"          {line}\n" for line in run.split("\n")))
             self.assertEqual(any("would be lost" in item for item in self.problems(text)), lost, run)
 

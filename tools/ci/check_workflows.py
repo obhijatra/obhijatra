@@ -8,9 +8,11 @@ Plain English: fails if a GitHub Actions workflow
 - uses a privileged trigger (pull_request_target, workflow_run, issue_comment);
 - has no top-level `permissions:` block, or asks for `write-all`;
 - puts a `${{ ... }}` expression inside a `run:` script (values must pass through `env:`);
-- pipes a command into `tee` or `cat`, or through a pipe that writes to a file, without `set -o pipefail`
-  before it, or switches that option off again: the shell then looks only at the last command of the pipe, so
-  a check that fails would still show as passed. Other pipes are not judged (`check | sort`);
+- pipes a command into `tee` or `cat`, into a loop or a group (`while`, `if`, `(`, `{`), or into a command
+  whose output goes to a file, without `set -o pipefail` before it, or switches that option off again: the shell
+  then looks only at the last command of the pipe, so a check that fails would still show as passed. Signs in
+  comments and quotes are not pipes, unless a second shell runs them (`bash -c "..."`). Other pipes are not
+  judged (`check | sort`, `check | sort -o out`);
 - reads any secret (S-18-0 has none; signing secrets come later only in the release workflow).
 """
 
@@ -25,10 +27,19 @@ PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
 BANNED_TRIGGERS = ("pull_request_target", "workflow_run", "issue_comment")
 EXPRESSION = re.compile(r"\$\{\{")
 SECRET = re.compile(r"\bsecrets\.")
+# A text that a script hands to a command: cat <<END ... END.
+HERE_TEXT = re.compile(r"""^([^\n]*(?<!<)<<-?\s*(["']?)(\w+)\2[^\n]*)\n(.*?)^\s*\3$""", re.DOTALL | re.MULTILINE)
+# A text in quotes that a second shell runs: bash -c '...'.
+SHELL_TEXT = re.compile(r"""(?:(?:sh|su)\b(?:\\\n|[^|;&\n])*\s-\w*c|\beval)\s+(?:'([^']*)'|"((?:\\.|[^"\\])*)")""", re.DOTALL)
+# What a shell reads as one piece: in a script, and between double quotes, where only "$(" and "`" begin a script.
+IN_SCRIPT = re.compile(r"""\\.|\$'(?:\\.|[^'\\])*'|'[^']*'|(?<![^\s;&|()])#[^\n]*|\$?\(|.""", re.DOTALL)
+IN_QUOTES = re.compile(r"\\.|\$\(|.", re.DOTALL)
+OPENS = {"(": ")", "$(": ")", "`": "`", '"': '"'}
 # One pipe (or two: "check || tee out" loses a result as well) and the command after it, also on the next line.
 PIPE = re.compile(r"(\|\|?)&?[\s\\]*((?:\\\n|&(?!&)|[^|;&\n])*)")
-TEE = re.compile(r"(?:^|[\s/\"'])tee\b")
-CAT = re.compile(r"(?:^|[\s/\"'])cat\b")
+TEE = re.compile(r"(?:^|[\s/\"'(])tee\b")
+CAT = re.compile(r"(?:^|[\s/\"'(])cat\b")
+SEVERAL = re.compile(r"[({]|(?:while|until|for|if|case|select)(?![\w-])")
 # ">" or ">>" and a file; not 2>, >&2, >(...) or /dev/null.
 TO_FILE = re.compile(r"(?<![2>])>>?(?![>&(]|\s*/dev/null)")
 PIPEFAIL = re.compile(r"^\s*set -\w*o pipefail\b", re.MULTILINE)
@@ -58,11 +69,37 @@ def walk_steps(document):
                 yield job_name, step
 
 
+def without_quoted_signs(script):
+    """The script without comments and here-texts, and with "_" for each sign or line end that stands in quotes."""
+    result, place, ends = "", 0, [""]  # ends: what closes each script or quoted text that we are in
+    script = HERE_TEXT.sub(r"\1", script)
+    while place < len(script):
+        quoted = ends[-1] == '"'
+        piece = (IN_QUOTES if quoted else IN_SCRIPT).match(script, place)[0]
+        place += len(piece)
+        if piece == ends[-1]:
+            ends.pop()
+        elif piece in OPENS and not (quoted and piece == "("):
+            ends.append(OPENS[piece])
+        elif piece[0] == "#" and len(piece) > 1:
+            continue
+        elif quoted or len(piece) > 1 and piece != "\\\n":
+            piece = re.sub(r"[|;&<>\n]", "_", piece)
+        result += piece
+    return result if ends == [""] else script  # brackets or quotes that we cannot follow: judge all of it
+
+
 def loses_a_result(script):
+    second = [one or other for one, other in SHELL_TEXT.findall(script)]
+    second += [text for line, _, _, text in HERE_TEXT.findall(script) if re.search(r"sh\b", line)]
+    if any(loses_a_result(text) for text in second):
+        return True
+    script = without_quoted_signs(script)
     pipefail = PIPEFAIL.search(script)
     unsafe = script[:pipefail.start()] if pipefail else script
     return bool(PIPEFAIL_OFF.search(script)) or any(
-        TEE.search(command) or pipe == "|" and (CAT.search(command) or TO_FILE.search(command))
+        TEE.search(command)
+        or pipe == "|" and (CAT.search(command) or SEVERAL.match(command) or TO_FILE.search(command))
         for pipe, command in PIPE.findall(unsafe))
 
 
@@ -87,8 +124,8 @@ def check_text(name, text):
         if isinstance(run, str) and EXPRESSION.search(run):
             problems.append(f"{name}: job '{job_name}' has '${{{{' inside a run: script; pass it through env:")
         if isinstance(run, str) and loses_a_result(run):
-            problems.append(f"{name}: job '{job_name}' pipes into tee, cat or a file without 'set -o pipefail' before "
-                            "it, or switches pipefail off, so a failure would be lost")
+            problems.append(f"{name}: job '{job_name}' pipes into tee, cat, a loop, a group or a file without 'set -o "
+                            "pipefail' before it, or switches pipefail off, so a failure would be lost")
     if SECRET.search(text):
         problems.append(f"{name}: reads a secret; no workflow may use secrets yet")
     return problems

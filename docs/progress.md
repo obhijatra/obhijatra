@@ -22,7 +22,7 @@ Newest first. Facts only: what was built, how it was checked, what is still open
 - Many wrong passwords sent at the same moment could have slipped past the lock. Each try is now checked against the lock again in the database transaction that decides it.
 - A rule that managers must use an authenticator app was shown but not enforced. The server now enforces it. "Managers" are all people with a sensitive right, also in only one project.
 - **A separate review** by four reviewers, each checked by a second one, confirmed 84 faults in the first version of this work before it reached `main`. The serious ones: a limit to certain rows could be escaped by changing a person's properties; on PostgreSQL two requests at the same moment could remove the last owner or slip past the lock; a network that opens HTTPS could have put its own keys in place of a new device's. All are fixed with a test each, or written into the contracts where the code does not exist yet.
-- The feature tracker could not fail on GitHub, because its result was lost, and it took any text in any file as proof. Both are fixed. The workflow rules now refuse a check whose result is lost because it is piped into `tee`, `cat` or a file; they do not judge other pipes.
+- The feature tracker could not fail on GitHub, because its result was lost, and it took any text in any file as proof. Both are fixed. The workflow rules now refuse a check whose result is lost because it is piped into `tee`, `cat`, a loop, a group of commands or a file; they do not judge other pipes.
 - The licence check took a well-known licence with an added limit ("not for commercial purposes") for the well-known one, and did not see libraries used only on Windows or only in tests.
 
 **Open**
