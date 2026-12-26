@@ -113,9 +113,11 @@ class Office private constructor(private val address: String) {
             }
         }.id
         if (holders.isNotEmpty()) {
+            val seen = get("/forms/$id")["revision"].asText()
             call("PUT", "/forms/$id/encryption") {
                 put("mode", "e2ee")
                 texts("recipients", holders)
+                put("revision", seen)
             }
         }
         val saved = get("/forms/$id/draft").getValue("draft").jsonObject.getValue("version").jsonObject

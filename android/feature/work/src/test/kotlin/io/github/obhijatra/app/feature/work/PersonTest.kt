@@ -209,15 +209,15 @@ class PersonTest {
     @Test
     fun `a licence that was broken for paper flows on a phone, and what has a line of its own keeps it`() {
         val text = """
-            |   Copyright 2024 Somebody
-            |   Copyright 2025 Somebody else
+            |   Made in 2024 by somebody
+            |   Made in 2025 by somebody else
             |
             |   Permission is hereby granted, free of charge, to any person who
             |   obtains a copy.
         """.trimMargin()
         assertEquals(
             listOf(
-                "Copyright 2024 Somebody\nCopyright 2025 Somebody else",
+                "Made in 2024 by somebody\nMade in 2025 by somebody else",
                 "Permission is hereby granted, free of charge, to any person who obtains a copy."
             ),
             paragraphs(StringReader(text)).map { it.text }

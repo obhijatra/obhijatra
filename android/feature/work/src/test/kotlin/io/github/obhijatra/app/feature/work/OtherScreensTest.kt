@@ -250,7 +250,7 @@ class OtherScreensTest {
     fun licences() = picture("licences") {
         val text = listOf(
             Paragraph("Invented library 1.2", heading = true),
-            Paragraph("Copyright (c) 2026 Nobody at all"),
+            Paragraph("Made by nobody at all in 2026"),
             Paragraph("Permission is granted to anybody to try this out."),
             Paragraph("Another one 3.0", heading = true),
             Paragraph("The same as above.")
