@@ -1,0 +1,492 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+import { lockJson, openJson } from '../crypto/box';
+import type { Bytes } from '../crypto/encoding';
+import { uuid } from '../crypto/random';
+import { DeviceError } from '../errors';
+import type { FormItem, ProjectItem, SubmissionItem } from '../sync/messages';
+import { type Changes, isGone } from './changes';
+import { type Context, getMeta, place, writeLock } from './context';
+import type { Files } from './files';
+import type { Known, Library } from './library';
+import { type PackageRow, type RecordRow, type RecordState, under } from './schema';
+
+/** What a list of records shows. */
+export interface RecordSummary {
+    id: string;
+    /**
+     * - draft: being filled in;
+     * - waiting: finished, sealed, and waiting to be sent;
+     * - attention: the server refused it for good (reason says why); a person must decide;
+     * - sent: the server has it, with every file.
+     */
+    state: 'draft' | 'waiting' | 'attention' | 'sent';
+    title: string;
+    form: string;
+    version: string;
+    instance: string;
+    /** The instance that this record corrects, or "". */
+    replaces: string;
+    createdAt: number;
+    updatedAt: number;
+    finalAt: number;
+    sentAt: number;
+    /** Why it needs attention, waits longer, or was put aside by the server; "" if nothing is wrong. */
+    reason: string;
+    /** Bytes the server has, and bytes in all; both 0 for drafts. */
+    sent: number;
+    size: number;
+    /** What the office decided: received, has_issues, approved or rejected; "" while it is not known. */
+    review: string;
+    /** What to correct, while review is has_issues. */
+    note: string;
+    /** "waiting" while its changes of shared lists have not been dealt with; "" while it is not known. */
+    lists: string;
+    /** The newest record on this device that corrects this one, finished or not; "" if there is none. */
+    correctedBy: string;
+    /** The person has sent a newer revision of it from another device. */
+    elsewhere: boolean;
+    /** The server does not have it any more: it was deleted, or lost with a backup. */
+    gone: boolean;
+    /** True if the person may begin a correction now. */
+    mayCorrect: boolean;
+}
+
+/** What the form pages put in and get back. */
+export interface Answers {
+    /** The record as XML, exactly as the form engine wrote it. */
+    xml: string;
+    /** What to call the record in lists; may contain answers, so it is encrypted like them. */
+    title: string;
+    /** Where the person was in the form. Kept as given. */
+    place?: unknown;
+}
+
+export interface NewDraft extends Answers {
+    form: string;
+    version: string;
+    instance: string;
+    /** The record that this one corrects; see mayCorrect. Its files are copied. */
+    corrects?: string;
+}
+
+export interface Head {
+    title: string;
+    replaces: string;
+    /** The rows of lists that this record and its earlier revisions make or change. */
+    rows?: string[];
+}
+
+interface Body {
+    xml: string;
+    place: unknown;
+}
+
+interface Around {
+    records: { row: RecordRow; head: Head }[];
+    /** By the instance that is corrected: the records that do it, oldest first. */
+    corrections: Map<string, RecordRow[]>;
+    /** By record: what the server says about it. */
+    items: Map<string, Told>;
+    /** By the first of a row of corrections: how many of them the server has from this device. */
+    sent: Map<string, number>;
+    forms: Map<string, FormItem>;
+    /** Projects in which the person may correct any record. */
+    editor: Set<string>;
+}
+
+type Item = Known<SubmissionItem>;
+
+/** What the server says about a record on this device. */
+interface Told {
+    item: Item;
+    /** This is the revision that the item is about, or the newest here if that one is not here. */
+    about: boolean;
+    /** The revision that the item is about came from another device. */
+    elsewhere: boolean;
+}
+
+/**
+ * Finds the item of each record. It names one revision, and it tells about all of them: revisions
+ * that corrected each other here are one record on the server.
+ */
+function tell(rows: RecordRow[], items: Item[]): Map<string, Told> {
+    const byInstance = new Map(items.map((i) => [i.instance, i]));
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const groups = new Map<string, RecordRow[]>();
+    for (const row of rows) groups.set(row.group, [...(groups.get(row.group) ?? []), row]);
+    const out = new Map<string, Told>();
+    for (const group of groups.values()) {
+        const ofGroup = group.map((r) => byInstance.get(r.instance) ?? byId.get(r.item)).find((i) => i);
+        const newest = group.filter((r) => r.state === 'sent').sort((a, b) => b.finalAt - a.finalAt)[0];
+        for (const row of group) {
+            const item = byInstance.get(row.instance) ?? byId.get(row.item) ?? ofGroup;
+            if (!item) continue;
+            const elsewhere = !group.some((r) => r.instance === item.instance);
+            const about = item.instance === row.instance || (elsewhere && row === newest);
+            out.set(row.id, { item, about, elsewhere: elsewhere && about });
+        }
+    }
+    return out;
+}
+
+/** The review state in which a person has something to correct. */
+const toCorrect = 'has_issues';
+
+/** Compares versions such as 0.10.2, number by number. */
+export function isOlder(version: string, least: string): boolean {
+    const [a, b] = [version, least].map((v) => (v.match(/\d+/g) ?? []).map(Number)) as [number[], number[]];
+    const at = b.findIndex((n, i) => n !== (a[i] ?? 0));
+    return at !== -1 && (a[at] ?? 0) < (b[at] as number);
+}
+
+export class Records {
+    constructor(
+        private readonly c: Context,
+        private readonly files: Files,
+        private readonly library: Library,
+        private readonly changes: Changes,
+    ) {}
+
+    /**
+     * Starts a record. Throws 'form_closed' when the form takes no new ones, 'update_needed' when this
+     * version of the app is too old for new ones, 'keys_not_accepted' while the person has not accepted
+     * the keys of an end-to-end encrypted form, and 'edit_not_allowed' for a correction that the server
+     * would not take.
+     */
+    async create(d: NewDraft): Promise<string> {
+        const old = d.corrects === undefined ? undefined : await this.row(d.corrects);
+        if (d.corrects !== undefined) {
+            if (!old || old.state === 'draft') throw new DeviceError('not_found');
+            if (!(await this.open(old.id)).summary.mayCorrect) throw new DeviceError('edit_not_allowed');
+        } else {
+            const form = await this.library.one<FormItem>('form', d.form);
+            if (form?.state !== 'open') throw new DeviceError('form_closed');
+            if (await this.appTooOld()) throw new DeviceError('update_needed');
+        }
+        // Nobody should fill in a long form and only then learn that it cannot be sealed.
+        const form = await this.library.formNow(d);
+        if (form) await this.library.sealing(form);
+        const id = uuid();
+        const now = this.c.env.now();
+        const { rows = [] } = old ? await this.head(old) : {};
+        const head: Head = { title: d.title, replaces: old?.instance ?? '', rows };
+        const row: RecordRow = {
+            id,
+            state: 'draft',
+            form: d.form,
+            version: d.version,
+            instance: d.instance,
+            createdAt: now,
+            updatedAt: now,
+            finalAt: 0,
+            sentAt: 0,
+            purgeAt: 0,
+            keepDays: 0,
+            status: '',
+            reason: '',
+            review: '',
+            mode: '',
+            group: old?.group ?? id,
+            item: '',
+            receivedIn: 0,
+            gone: false,
+            box: await this.lockHead(id, head),
+        };
+        const body = await this.lockBody(id, d);
+        // The files come first: a draft that lacks some of the photos of the record it corrects must
+        // never be seen. If the tab closes in between, the copies are swept up as litter.
+        await this.c.env.locks.hold(writeLock(this.c.person), { shared: true, wait: true }, async () => {
+            if (old) await this.files.copyAll(old.id, old.instance, id);
+            await this.c.db.write(['records', 'bodies', 'versions'], async (tx) => {
+                if (!(await tx.objectStore('versions').getKey(d.version))) {
+                    throw new DeviceError('form_not_ready');
+                }
+                await tx.objectStore('records').add(row);
+                await tx.objectStore('bodies').put({ id, box: body });
+            });
+        });
+        this.c.changed('records');
+        return id;
+    }
+
+    /** True when the administrator wants a newer app for new records. */
+    async appTooOld(): Promise<boolean> {
+        return isOlder(this.c.app, (await this.c.policy()).min_app);
+    }
+
+    /** Saves a draft as it is now. Resolves when it is on the disk. */
+    async save(id: string, a: Answers): Promise<void> {
+        const row = await this.draft(id);
+        const box = await this.lockHead(id, { ...(await this.head(row)), title: a.title });
+        const body = await this.lockBody(id, a);
+        await this.c.db.write(['records', 'bodies'], async (tx) => {
+            const now = await tx.objectStore('records').get(id);
+            if (now?.state !== 'draft') throw new DeviceError('not_a_draft');
+            await tx.objectStore('records').put({ ...now, updatedAt: this.c.env.now(), box });
+            await tx.objectStore('bodies').put({ id, box: body });
+        });
+        this.c.changed('records');
+    }
+
+    /** The answers of any record that is still on this device. */
+    async open(id: string): Promise<Required<Answers> & { summary: RecordSummary }> {
+        const { row, outbox } = await this.c.db.read(['records', 'outbox'], async (tx) => ({
+            row: await tx.objectStore('records').get(id),
+            outbox: await tx.objectStore('outbox').index('record').get(id),
+        }));
+        if (!row) throw new DeviceError('not_found');
+        const { xml, place: where } = await this.body(id);
+        const summary = this.summary(row, await this.head(row), outbox, await this.around());
+        return { xml, title: summary.title, place: where, summary };
+    }
+
+    private async body(id: string): Promise<Body> {
+        const row = await this.c.db.read(['bodies'], (tx) => tx.objectStore('bodies').get(id));
+        if (!row) throw new DeviceError('not_found');
+        return openJson(this.c.keys().data, place(this.c, 'bodies', id), row.box);
+    }
+
+    /** Records in the given states, newest first. */
+    async list(...states: RecordState[]): Promise<RecordSummary[]> {
+        const outbox = await this.c.db.read(['outbox'], (tx) => tx.objectStore('outbox').getAll());
+        const packages = new Map(outbox.map((p) => [p.record, p]));
+        const around = await this.around();
+        return around.records
+            .filter(({ row }) => states.includes(row.state))
+            .map(({ row, head }) => this.summary(row, head, packages.get(row.id), around))
+            .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : -1));
+    }
+
+    /** Deletes a draft with its files. Finished records cannot be deleted by hand. */
+    async discard(id: string): Promise<void> {
+        await this.c.db.write(['records', 'bodies', 'files', 'chunks'], async (tx) => {
+            const row = await tx.objectStore('records').get(id);
+            if (!row) return;
+            if (row.state !== 'draft') throw new DeviceError('not_a_draft');
+            for (const file of await tx.objectStore('files').index('owner').getAllKeys(id)) {
+                await tx.objectStore('files').delete(file);
+                await tx.objectStore('chunks').delete(under(file));
+            }
+            await tx.objectStore('bodies').delete(id);
+            await tx.objectStore('records').delete(id);
+        });
+        this.c.changed('records');
+    }
+
+    /**
+     * Lets one tab at a time work on a draft. Returns a function that lets go of it, or throws
+     * 'open_elsewhere'.
+     */
+    async hold(id: string): Promise<() => void> {
+        return new Promise((resolve, reject) => {
+            const held = this.c.env.locks.hold(`obhijatra-draft-${id}`, { wait: false }, () => {
+                return new Promise<true>((release) => resolve(() => release(true)));
+            });
+            held.then((ran) => {
+                if (ran === undefined) reject(new DeviceError('open_elsewhere'));
+            }, reject);
+        });
+    }
+
+    /**
+     * Notes what the newest pull said about sent records, readable without the key: what the office
+     * decided, so that purge() can leave alone what the person still has to correct, and what the
+     * server does not have any more. Also drops the changes of lists that it has dealt with.
+     */
+    async noteReviews(): Promise<void> {
+        const items = await this.library.all<SubmissionItem>('submission');
+        await this.c.db.write(['meta', 'records', 'changes'], async (tx) => {
+            const pull = await getMeta(tx.objectStore('meta'), 'pull');
+            if (!pull || pull.open) return;
+            const records = tx.objectStore('records');
+            const rows = await records.getAll();
+            const told = tell(rows, items);
+            const groups = new Map<string, string>();
+            for (const row of rows.filter((r) => r.state !== 'draft')) {
+                const { item, about } = told.get(row.id) ?? {};
+                if (item) groups.set(row.group, item.id);
+                const news = {
+                    review: about ? (item?.state ?? '') : '',
+                    item: item?.id ?? row.item,
+                    gone: !item && row.state === 'sent' && isGone(row, pull),
+                };
+                const known = { review: row.review, item: row.item, gone: row.gone };
+                if (JSON.stringify(news) !== JSON.stringify(known)) await records.put({ ...row, ...news });
+            }
+            // A record may be deleted here before its changes have been dealt with.
+            const byInstance = new Map(items.map((i) => [i.instance, i.id]));
+            for (const row of await tx.objectStore('changes').getAll()) {
+                const item = byInstance.get(row.instance) ?? groups.get(row.group) ?? row.item;
+                if (item !== row.item) await tx.objectStore('changes').put({ ...row, item });
+            }
+        });
+        await this.changes.drop(new Map(items.map((i) => [i.id, i.lists === 'done'])));
+    }
+
+    /** Deletes the copies of sent records whose time has come. Works while the store is locked. */
+    async purge(): Promise<void> {
+        const now = this.c.env.now();
+        const due = await this.c.db.read(['records'], async (tx) => {
+            const sent = await tx.objectStore('records').index('state').getAll('sent');
+            return sent.filter((r) => r.purgeAt <= now && r.review !== toCorrect).map((r) => r.id);
+        });
+        if (due.length === 0) return;
+        await this.drop(due);
+        this.c.changed('records');
+    }
+
+    /**
+     * Takes over a record from another store of the same person, with its files and the form version it
+     * was filled with. What is here already stays as it is. Needs the write lock.
+     */
+    async take(
+        from: Records,
+        row: RecordRow,
+        change: Partial<RecordRow>,
+        order: (theirs: number) => number,
+    ): Promise<void> {
+        const { id } = row;
+        const known = (await this.row(id)) !== undefined;
+        const files = known ? [] : await from.files.list(id);
+        for (const file of files) await this.files.take(from.files, file, file.id, id);
+        const box = await this.lockHead(id, await from.head(row));
+        const { xml, place: where } = await from.body(id);
+        const body = await this.lockBody(id, { xml, title: '', place: where });
+        await this.library.alone(async () => {
+            await this.library.takeVersion(from.library, row.version, order);
+            await this.c.db.write(['records', 'bodies'], async (tx) => {
+                if (await tx.objectStore('records').getKey(id)) return;
+                await tx.objectStore('records').put({ ...row, ...change, box });
+                await tx.objectStore('bodies').put({ id, box: body });
+            });
+        });
+    }
+
+    /** Deletes records with everything that belongs to them, but for packages that wait to be sent. */
+    async drop(ids: string[]): Promise<void> {
+        await this.c.db.write(['records', 'bodies', 'files', 'chunks', 'kept', 'sealed'], async (tx) => {
+            for (const id of ids) {
+                for (const p of await tx.objectStore('kept').index('record').getAll(id)) {
+                    await tx.objectStore('kept').delete(p.id);
+                    await tx.objectStore('sealed').delete(under(p.bytes));
+                }
+                for (const file of await tx.objectStore('files').index('owner').getAllKeys(id)) {
+                    await tx.objectStore('files').delete(file);
+                    await tx.objectStore('chunks').delete(under(file));
+                }
+                await tx.objectStore('bodies').delete(id);
+                await tx.objectStore('records').delete(id);
+            }
+        });
+    }
+
+    async formOf(id: string): Promise<FormItem> {
+        const row = await this.row(id);
+        const version = row && (await this.library.version(row.version));
+        if (!version) throw new DeviceError('form_not_ready');
+        return version;
+    }
+
+    async draft(id: string): Promise<RecordRow> {
+        const row = await this.row(id);
+        if (row?.state !== 'draft') throw new DeviceError(row ? 'not_a_draft' : 'not_found');
+        return row;
+    }
+
+    row(id: string): Promise<RecordRow | undefined> {
+        return this.c.db.read(['records'], (tx) => tx.objectStore('records').get(id));
+    }
+
+    head(row: RecordRow): Promise<Head> {
+        return openJson(this.c.keys().data, place(this.c, 'records', row.id), row.box);
+    }
+
+    /** What has to be known besides a record itself to say how it stands. */
+    private async around(): Promise<Around> {
+        const rows = await this.c.db.read(['records'], (tx) => tx.objectStore('records').getAll());
+        const records = await Promise.all(rows.map(async (row) => ({ row, head: await this.head(row) })));
+        const [reviews, forms, projects] = await Promise.all([
+            this.library.all<SubmissionItem>('submission'),
+            this.library.all<FormItem>('form'),
+            this.library.all<ProjectItem>('project'),
+        ]);
+        const sent = new Map<string, number>();
+        for (const { group, state } of rows) {
+            if (state === 'sent') sent.set(group, (sent.get(group) ?? 0) + 1);
+        }
+        const corrections = new Map<string, RecordRow[]>();
+        for (const { row, head } of [...records].sort((x, y) => x.row.createdAt - y.row.createdAt)) {
+            if (!head.replaces) continue;
+            corrections.set(head.replaces, [...(corrections.get(head.replaces) ?? []), row]);
+        }
+        return {
+            records,
+            corrections,
+            items: tell(rows, reviews),
+            sent,
+            forms: new Map(forms.map((f) => [f.id, f])),
+            editor: new Set(
+                projects.filter((p) => p.capabilities?.includes('submission.edit')).map((p) => p.id),
+            ),
+        };
+    }
+
+    private summary(
+        row: RecordRow,
+        { title, replaces }: Head,
+        p: PackageRow | undefined,
+        a: Around,
+    ): RecordSummary {
+        const parts = p?.parts ?? [];
+        const state = row.state !== 'final' ? row.state : p?.state === 'attention' ? 'attention' : 'waiting';
+        const told = a.items.get(row.id);
+        const review = told?.about ? told.item : undefined;
+        const form = a.forms.get(row.form);
+        const corrections = a.corrections.get(row.instance) ?? [];
+        // One that the server put aside changed nothing, so the office may ask for another.
+        const open = corrections.some((c) => c.status !== 'quarantined' || review?.may_edit !== true);
+        // The rules by which the server takes a correction or puts it aside. What it has more than this
+        // device has sent is somebody else's, and nobody should correct what they cannot see.
+        const editor = form !== undefined && a.editor.has(form.project);
+        const own = (review?.revision ?? 0) <= (a.sent.get(row.group) ?? 0);
+        const allowed = review
+            ? review.may_edit === true || (editor && own)
+            : editor || form?.settings.allow_edit_sent === true;
+        const { elsewhere = false } = told ?? {};
+        const lost = row.gone && !told;
+        return {
+            id: row.id,
+            state,
+            title,
+            form: row.form,
+            version: row.version,
+            instance: row.instance,
+            replaces,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+            finalAt: row.finalAt,
+            sentAt: row.sentAt,
+            reason: p?.reason || row.reason,
+            sent: parts.reduce((n, part) => n + part.have, 0),
+            size: parts.reduce((n, part) => n + part.size, 0),
+            review: review?.state ?? '',
+            note: review?.note ?? '',
+            lists: told?.item.lists ?? '',
+            correctedBy: corrections.at(-1)?.id ?? '',
+            elsewhere,
+            gone: lost,
+            mayCorrect: allowed && !open && !elsewhere && !lost && (state === 'waiting' || state === 'sent'),
+        };
+    }
+
+    lockHead(id: string, head: Head): Promise<Bytes> {
+        return lockJson(this.c.keys().data, place(this.c, 'records', id), head);
+    }
+
+    private lockBody(id: string, a: Answers) {
+        const body: Body = { xml: a.xml, place: a.place ?? null };
+        return lockJson(this.c.keys().data, place(this.c, 'bodies', id), body);
+    }
+}

@@ -1,0 +1,71 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+import { noteChanges } from '../vault/changes';
+import { getMeta } from '../vault/context';
+import type { Transaction } from '../vault/database';
+import { type Outcome, type VaultSchema, type VaultStore, under } from '../vault/schema';
+
+// What happens to a package and its record when the server has signed a receipt for it. Needs no key.
+
+type Write = Transaction<VaultSchema, VaultStore, 'readwrite'>;
+
+const day = 24 * 3_600_000;
+
+/** The one reason of a refusal that can pass by itself: the form may come back. */
+export const unknownForm = 'unknown_form';
+
+export const settleStores = ['meta', 'outbox', 'kept', 'sealed', 'records', 'changes'] as const;
+
+/**
+ * Acts on a trusted receipt. This is the only place where a package leaves the outbox because the
+ * server has it. outboxOnly says that nobody can look after the package here any more.
+ */
+export async function settlePackage(
+    tx: Write,
+    id: string,
+    outcome: Outcome,
+    outboxOnly: boolean,
+): Promise<void> {
+    const outbox = tx.objectStore('outbox');
+    const p = await outbox.get(id);
+    // The record was packed again meanwhile; the new package will get its own receipt.
+    if (!p) return;
+    const { reason } = outcome;
+    if (outcome.status === 'rejected') {
+        if (outboxOnly && !p.recordIn && reason !== unknownForm) {
+            await outbox.delete(id);
+            await tx.objectStore('sealed').delete(under(p.bytes));
+            return;
+        }
+        await outbox.put({ ...p, state: 'attention', reason });
+        if (reason !== unknownForm) await noteChanges(tx, p.record, { refused: true });
+        return;
+    }
+    if (p.recordIn) return void (await outbox.put({ ...p, state: 'done', reason: '', outcome }));
+    await outbox.delete(id);
+    const known = await receive(tx, p.record, outcome);
+    if (known && p.mode === 'e2ee') await tx.objectStore('kept').put({ ...p, state: 'done', reason: '' });
+    else await tx.objectStore('sealed').delete(under(p.bytes));
+}
+
+/** Notes on a record of this store that the server has it. False if the record is not here. */
+export async function receive(tx: Write, record: string, outcome: Outcome): Promise<boolean> {
+    const { status, reason, at } = outcome;
+    const pull = await getMeta(tx.objectStore('meta'), 'pull');
+    const receivedIn = (pull?.number ?? 0) + 1;
+    await noteChanges(tx, record, { receivedIn, refused: false });
+    const row = await tx.objectStore('records').get(record);
+    if (!row) return false;
+    await tx.objectStore('records').put({
+        ...row,
+        state: 'sent',
+        sentAt: at,
+        purgeAt: at + row.keepDays * day,
+        status,
+        reason,
+        receivedIn,
+        gone: false,
+    });
+    return true;
+}

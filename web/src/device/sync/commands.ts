@@ -1,0 +1,208 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+import { DeviceError, isCode } from '../errors';
+import { getMeta, putMeta } from '../vault/context';
+import { type PackageRow, type WipeState, under } from '../vault/schema';
+import type { Vault } from '../vault/vault';
+import type { CommandItem } from './messages';
+import { type PackOptions, packAgain, packAnew, sendsAgain } from './pack';
+import { unknownForm } from './settle';
+
+// Orders from the administrators (contracts/osp-v1.md, section 6). They are on every page of a pull
+// until this device has reported on them, so none has to be stored. Each is carried out once.
+
+export interface Order {
+    id: string;
+    data: CommandItem;
+}
+
+/** How many carried-out commands are remembered. */
+const remembered = 200;
+
+/**
+ * Carries out the orders of a signed page. One that needs the open store waits, without a report,
+ * until the person unlocks it.
+ */
+export async function obey(vault: Vault, orders: Order[], o: PackOptions): Promise<void> {
+    for (const { id, data } of await outstanding(vault, orders)) {
+        if (data.type === 'wipe') continue; // see noteWipe()
+        if (data.type === 'lock') {
+            // Noted first: whoever unlocks the app must not find it locked again by the same order.
+            await note(vault, id, 'done');
+            await vault.lockEverywhere();
+        } else if (data.type === 'resend') {
+            const result = await resend(vault, data.since ?? 0, o);
+            if (result) await note(vault, id, result);
+        } else await note(vault, id, 'unknown');
+    }
+}
+
+/** The orders that have not been carried out yet. For others the report was lost: it goes once more. */
+async function outstanding(vault: Vault, orders: Order[]): Promise<Order[]> {
+    if (orders.length === 0) return [];
+    return vault.db.write(['meta'], async (tx) => {
+        const meta = tx.objectStore('meta');
+        const done = new Map(((await getMeta(meta, 'commands')) ?? []).map((r) => [r.id, r]));
+        const reports = (await getMeta(meta, 'reports')) ?? [];
+        const told = new Set(reports.map((r) => r.id));
+        const lost = orders.flatMap(({ id }) => (told.has(id) ? [] : (done.get(id) ?? [])));
+        if (lost.length > 0) await putMeta(meta, 'reports', [...reports, ...lost]);
+        return orders.filter(({ id }) => !done.has(id));
+    });
+}
+
+/**
+ * Lets every record go again that was finished after a time and is still here: the same package where
+ * it is, otherwise a new one. The server recognises what it has. Returns the result to report, or null
+ * when some records can only be packed once the store is open.
+ */
+async function resend(vault: Vault, since: number, o: PackOptions): Promise<string | null> {
+    const { records, outbox, kept } = await vault.db.read(['records', 'outbox', 'kept'], async (tx) => ({
+        records: await tx.objectStore('records').getAll(),
+        outbox: await tx.objectStore('outbox').getAll(),
+        kept: await tx.objectStore('kept').getAll(),
+    }));
+    const waiting = new Set(outbox.map((p) => p.record));
+    const sent = records.filter((r) => r.state === 'sent' && r.finalAt > since && !waiting.has(r.id));
+    const sealed = new Map(kept.map((p) => [p.record, p]));
+    if (!vault.unlocked && sent.some((r) => r.mode !== 'e2ee' && !sealed.has(r.id))) return null;
+    let result = 'done';
+    for (const p of outbox.filter((x) => x.createdAt > since)) await sendSame(vault, p);
+    for (const r of sent.sort((a, b) => a.finalAt - b.finalAt)) {
+        const p = sealed.get(r.id);
+        try {
+            if (p) await sendSame(vault, p);
+            // Sealed again it would be another record, which the server could not compare.
+            else if (r.mode === 'e2ee') result = 'failed';
+            else await packAgain(vault, r.id, o);
+        } catch (e) {
+            // Without the key or the space this must be tried again; other faults will not go away.
+            if (isCode(e, 'locked', 'storage_full') || !(e instanceof DeviceError)) throw e;
+            result = 'failed';
+        }
+    }
+    vault.changed('records', 'outbox');
+    return result;
+}
+
+/** Lets sealed files that are still here go at the next chance, under the manifest they have. */
+async function sendSame(vault: Vault, p: PackageRow): Promise<void> {
+    if (p.state === 'done' && p.recordIn) return;
+    // Only the device that signed a manifest can send it.
+    if (p.device !== (await vault.personRow()).device) return packAnew(vault, p);
+    await vault.db.write(['outbox', 'kept', 'records', 'changes'], async (tx) => {
+        const row = (await tx.objectStore('outbox').get(p.id)) ?? (await tx.objectStore('kept').get(p.id));
+        if (!row) return;
+        await tx.objectStore('kept').delete(p.id);
+        await tx.objectStore('outbox').put({ ...row, ...afresh });
+        await sendsAgain(tx, row);
+    });
+}
+
+/** What makes a package go at the next chance, whatever happened to it before. */
+const afresh = { state: 'waiting', reason: '', auto: true, attempts: 0, nextAt: 0 } as const;
+
+/** Remembers the result of an order, for the server and for this device. */
+async function note(vault: Vault, id: string, result: string): Promise<void> {
+    await vault.db.write(['meta'], (tx) => noteResult(tx.objectStore('meta'), { id, result }));
+}
+
+type Meta = { get(k: string): Promise<unknown>; put(v: unknown, k: string): Promise<unknown> };
+
+async function noteResult(meta: Meta, r: { id: string; result: string }): Promise<void> {
+    const add = <T extends { id: string }>(all: T[] | undefined, one: T) => [
+        ...(all ?? []).filter((x) => x.id !== one.id),
+        one,
+    ];
+    await putMeta(meta, 'commands', add(await getMeta(meta, 'commands'), r).slice(-remembered));
+    await putMeta(meta, 'reports', add(await getMeta(meta, 'reports'), r));
+}
+
+/**
+ * Remembers an order to wipe before anything else is done with the page that brought it: if the tab
+ * closes now, the wipe goes on at the next start. True if there is one.
+ */
+export async function noteWipe(vault: Vault, orders: Order[]): Promise<boolean> {
+    const [order] = (await outstanding(vault, orders)).filter((x) => x.data.type === 'wipe');
+    if (!order) return false;
+    const records = order.data.records === 'drop' ? 'drop' : 'send';
+    const wipe: WipeState = { command: order.id, records };
+    await vault.db.write(['meta'], (tx) => putMeta(tx.objectStore('meta'), 'wipe', wipe));
+    return true;
+}
+
+/** True while an order to wipe has come and has not been carried out. */
+export async function mustWipe(vault: Vault): Promise<boolean> {
+    return (await vault.db.read(['meta'], (tx) => getMeta(tx.objectStore('meta'), 'wipe'))) !== undefined;
+}
+
+/** Everything in a store but the outbox. */
+const contents = [
+    'objects',
+    'versions',
+    'changes',
+    'blocks',
+    'blockBodies',
+    'files',
+    'chunks',
+    'records',
+    'bodies',
+] as const;
+
+/**
+ * Makes everything on this device that belongs to this person unreadable, then deletes it. Finished
+ * records stay, if the order says so: nobody can read them here, and they go on being sent. This may
+ * be broken off at any point and is then done again.
+ */
+export async function wipe(vault: Vault): Promise<void> {
+    const order = await vault.db.read(['meta'], (tx) => getMeta(tx.objectStore('meta'), 'wipe'));
+    await strip(vault, order);
+}
+
+/**
+ * Leaves only the outbox, and what is needed to hand it in: the address and the keys of the server, and
+ * the key for requests.
+ */
+export async function strip(vault: Vault, order?: WipeState): Promise<void> {
+    // Without these, nothing that was encrypted can ever be opened again.
+    await vault.changePerson((row) => ({
+        ...row,
+        factor: null,
+        wrapping: null,
+        recordKey: null,
+        names: new Uint8Array(0),
+    }));
+    vault.lockNow();
+    await vault.lockEverywhere();
+    await vault.forgetTrust();
+    await vault.db.write(['meta', 'outbox', 'kept', 'sealed', ...contents], async (tx) => {
+        for (const store of contents) await tx.objectStore(store).clear();
+        const sealed = tx.objectStore('sealed');
+        for (const p of await tx.objectStore('kept').getAll()) await sealed.delete(under(p.bytes));
+        await tx.objectStore('kept').clear();
+        const outbox = tx.objectStore('outbox');
+        for (const p of await outbox.getAll()) {
+            // The server refused this one for good, and there is nobody left who could change it.
+            const lost = p.state === 'attention' && p.reason !== unknownForm && !p.recordIn;
+            if (lost || order?.records === 'drop') {
+                await outbox.delete(p.id);
+                await sealed.delete(under(p.bytes));
+            } else if (p.state === 'waiting') await outbox.put({ ...p, ...afresh });
+        }
+        const meta = tx.objectStore('meta');
+        const kept = {
+            commands: (await getMeta(meta, 'commands')) ?? [],
+            reports: (await getMeta(meta, 'reports')) ?? [],
+            rules: await getMeta(meta, 'rules'),
+            wifiOnly: await getMeta(meta, 'wifiOnly'),
+        };
+        await meta.clear();
+        await putMeta(meta, 'commands', kept.commands);
+        await putMeta(meta, 'reports', kept.reports);
+        if (kept.rules) await putMeta(meta, 'rules', kept.rules);
+        if (kept.wifiOnly) await putMeta(meta, 'wifiOnly', true);
+        if (order) await noteResult(meta, { id: order.command, result: 'done' });
+    });
+    vault.changed('people', 'records', 'outbox', 'forms', 'rows', 'messages', 'settings');
+}

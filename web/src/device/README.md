@@ -1,0 +1,102 @@
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+
+# web/src/device
+
+Everything below the screens of the collection app: who uses this device, their encrypted stores, and sending and receiving. The rules are in [`contracts/osp-v1.md`](../../../contracts/osp-v1.md), [`crypto-v1.md`](../../../contracts/crypto-v1.md) and [`stability-v1.md`](../../../contracts/stability-v1.md).
+
+Screens import only from `@/device` and, for the words of an error or a reason, from `@/device/wording`.
+
+```ts
+const device = new Device({ version, language: () => 'bn' });
+await device.start(); // once, when the app opens: everyone's finished records are sent
+
+// Joining. A QR code: enrol(readLink(text)). A typed address and code: show found.fingerprint first.
+const found = await device.findSite(readTyped(address, code));
+const { id } = await device.enrol(found.link); // after the person has compared it
+const engine = await device.createVault(id, pin);
+
+// Every day.
+const engine = await device.engine(person.id);
+await engine.vault.unlock(pin);
+const forms = await engine.vault.library.forms(); // fill in the version that is `ready`
+const id = await engine.vault.records.create({ form, version, instance, xml, title });
+await engine.vault.files.add(id, name, type, blob);
+await engine.finalise(id, { files }); // sealed, signed, in the outbox; sent by itself
+engine.subscribe((state) => …); // what to show about sending, and what the person should know
+```
+
+## What screens have to deal with
+
+Everything here is told by `subscribe` of the device, the engine or the vault. Nothing has to be asked for again and again.
+
+**`SyncState`**, from `engine.subscribe`:
+
+| Field            | What to do                                                                                                                                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attention`      | So many records need a person. `RecordSummary.reason` says why. `engine.retry(record)` sends one again                                                                                         |
+| `refused`        | This device or account was cut off. Finished records are still sent. A new code connects the person again                                                                                      |
+| `offlineTooLong` | The store does not open before there are news from the server: offer `engine.sendNow()`                                                                                                        |
+| `updateNeeded`   | This app is too old to begin new records                                                                                                                                                       |
+| `keysChanged`    | Forms whose keys changed, see below                                                                                                                                                            |
+| `movedTo`        | The office has a new address. This app cannot take its records along: once nothing is unsent and no draft is left, the person opens the app there and connects again. `""` while there is none |
+
+**End-to-end encrypted forms.** `FormSummary.sealing` says who can open the records that are finished now; show its `mode` on the form and at the start of every record. `sealingQuestion` says what the person has to be asked:
+
+| Value         | Meaning                                                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `''`          | Nothing                                                                                                                                                             |
+| `'first'`     | Nobody has accepted the keys yet. Until then `records.create` and `engine.finalise` throw `keys_not_accepted`                                                       |
+| `'keys'`      | The server names other keys. Records go on being sealed for the accepted ones                                                                                       |
+| `'opened'`    | The server says that it may read the records from now on. Records go on being sealed for the accepted keys. The person asks the key holder whether this is intended |
+| `'none_left'` | The server names no key any more. The accepted ones stay in use. Nothing to accept, only to report                                                                  |
+
+`sealingChange` is what the server asks for, with the fingerprint of every key (`k7qd 2m4x p3ab 6wzt n5hc`, as the key holder's page shows it). After the person has compared them: `library.acceptSealing(form.id, form.sealingChange)`. The answer is remembered for the account on this device, also when the form is deleted and comes back.
+
+**Corrections.** A record with `mayCorrect` can be corrected: `records.create({ …, corrects: id })`. Its other fields for this: `review` and `note` (what the office said), `correctedBy`, `lists` (`'waiting'` while its changes to shared lists have not been dealt with), `elsewhere` (a newer revision was sent from another device of this person) and `gone` (the server does not have it any more).
+
+**A person who joined again.** The device keeps the store of an earlier enrolment until everything in it is dealt with. `Person.newer` is the ID of a newer store of the same person, or `""`: leave the old one out of the list of names. After `createVault`, and after `unlock`, ask for what is left:
+
+```ts
+const me = engine.vault.person; // the ID of the person whose store this is
+for (const old of await device.earlier(me)) {
+    if (old.agreed) continue; // answered before, only the PIN was missing: offer it in the settings
+    // old.account === 'other': the server does not know the old device, and gave the person a new account.
+    // Show old.name and ask "Is this you?". No: device.notSame(old.id, me).
+    // old.canOpen: ask for the old PIN. Throws like unlock().
+    await device.openEarlier(old.id, pin);
+    // Brings over drafts, sent records and changes of lists; then the old store goes.
+    await device.bringOver(old.id, me, { onProgress: (done, total) => … });
+}
+```
+
+- Without a yes nothing moves, and nothing is lost by asking later.
+- If the PIN is forgotten, or `canOpen` is false, show `waiting` and `finishedFrom` to `finishedTo` instead. After a yes: `bringOver(…, { withoutPin: true })`. Only finished records come along. Drafts stay in the old store, in case the PIN is found again; then `earlier()` goes on listing it, with `agreed`.
+- `bringOver` throws `open_elsewhere` when a draft is open in another tab. Everything else has moved by then; call it again once that tab is closed. The same helps after any interruption.
+- Finished records need none of this when the account is the same: they are sent in any case.
+
+**A record of a form that the server does not know** (`reason` `unknown_form`), because the server was restored from a backup. When the form comes back in the same project, the record is sent by itself. Otherwise show `engine.formChoices(record)`, each with its project, and call `engine.sendAs(record, choice.form)` with the one the person chose. An empty list means that there is nothing to choose yet.
+
+**Large files.** `vault.setWifiOnly(true)` lets files over 1 MiB wait for a network that is not metered; `vault.wifiOnly()` says what the person chose. The administrator can ask for the same: then it counts whatever the person chose, unless they press "Send now" with `overMobileData`.
+
+**Records that nobody here can read.** Finished records from a store that was wiped, or whose PIN is lost, are in `SyncState.progress` and in `unsent`, but not in `records.list()`. Show how many there are, not what is in them.
+
+**Orders from the office** need no screen of their own. After a lock the store is closed (`locked`). After a wipe `Person.leftover` is true and the name is gone; the store disappears once it has handed in its finished records.
+
+| Folder       | What is in it                                                                    |
+| ------------ | -------------------------------------------------------------------------------- |
+| `crypto/`    | Signing, sealing, boxes, the PIN; slow work runs in a worker                     |
+| `vault/`     | One person's store: records, files, forms, shared lists with this device's edits |
+| `sync/`      | The messages, joining, pulling, packing, pushing, and orders from the server     |
+| `stability/` | How good the connection is, and what may be sent over it                         |
+
+## Tests
+
+```bash
+npx vitest run tests/unit/device                                              # in Node, with a made-up world
+npx playwright test --config tests/unit/device/browser/playwright.config.ts   # keys and store in three browsers
+npx playwright test --config tests/e2e/playwright.config.ts                   # with the real server
+UPDATE_VECTORS=1 npx vitest run tests/unit/device/vectors.test.ts             # writes contracts/vectors/web.json
+```
+
+The last but one builds the server from `server/`, or uses the program that `OBHIJATRA_BIN` names. `BROWSERS=chromium` runs only one browser.
