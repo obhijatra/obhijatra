@@ -76,6 +76,9 @@
     <string name="collect_order_name" formatted="false">By name</string>
     <string name="collect_draft_from" formatted="false">{form}, changed {when}</string>
     <string name="collect_correction_from" formatted="false">Correction · {form}, changed {when}</string>
+    <string name="collect_damaged_record" formatted="false">Damaged record</string>
+    <string name="collect_damaged_draft" formatted="false">{about}. It cannot be read any more. Tell your supervisor before you delete it.</string>
+    <string name="collect_damaged_name" formatted="false">This name cannot be read any more</string>
     <string name="collect_draft_delete_ask" formatted="false">Delete the draft “{title}”?</string>
     <string name="collect_draft_delete_text" formatted="false">Its answers and photos are removed from this device. They have not been sent, so nobody can bring them back.</string>
     <string name="collect_draft_delete" formatted="false">Delete draft</string>

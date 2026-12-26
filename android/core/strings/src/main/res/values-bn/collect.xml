@@ -76,6 +76,9 @@
     <string name="collect_order_name" formatted="false">নাম অনুযায়ী</string>
     <string name="collect_draft_from" formatted="false">{form}, বদলেছেন {when}</string>
     <string name="collect_correction_from" formatted="false">সংশোধন · {form}, বদলেছেন {when}</string>
+    <string name="collect_damaged_record" formatted="false">নষ্ট রেকর্ড</string>
+    <string name="collect_damaged_draft" formatted="false">{about}। এটি আর পড়া যাচ্ছে না। মুছে ফেলার আগে সুপারভাইজারকে জানান।</string>
+    <string name="collect_damaged_name" formatted="false">এই নামটি আর পড়া যাচ্ছে না</string>
     <string name="collect_draft_delete_ask" formatted="false">“{title}” খসড়াটি মুছবেন?</string>
     <string name="collect_draft_delete_text" formatted="false">এর উত্তর ও ছবি এই ডিভাইস থেকে মুছে যাবে। এগুলো পাঠানো হয়নি, তাই আর ফিরে পাওয়া যাবে না।</string>
     <string name="collect_draft_delete" formatted="false">খসড়া মুছুন</string>

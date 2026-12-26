@@ -68,9 +68,10 @@
     <string name="device_reason_bad_manifest" formatted="false">The server could not use what the app sent with this record. Send it again; if that does not help, tell your administrator.</string>
     <string name="device_reason_too_large" formatted="false">This record, or one of its files, is larger than the server takes. Tell your administrator.</string>
     <string name="device_reason_unknown_form" formatted="false">The server does not know this form now. The record stays on this device and is sent by itself when the form is back. Tell your administrator.</string>
-    <string name="device_reason_not_allowed" formatted="false">You may not fill in this form. Tell your supervisor, then send the record again.</string>
+    <string name="device_reason_not_allowed" formatted="false">You may not fill in this form. Tell your supervisor. The record stays on this device and is sent by itself when you may again.</string>
     <string name="device_reason_cannot_open" formatted="false">The server could not open this record. Send it again; if that does not help, tell your administrator.</string>
     <string name="device_reason_bad_content" formatted="false">The record did not arrive as it was written. Send it again; if that does not help, tell your administrator.</string>
+    <string name="device_reason_damaged" formatted="false">The copy of this record that was to be sent cannot be read any more. Press “Send again” to make a new one from your answers. If that does not work, tell your supervisor, and do not remove the app.</string>
     <string name="device_reason_hash_conflict" formatted="false">The server has a different record with the same ID. Tell your administrator.</string>
     <string name="device_reason_unknown" formatted="false">This record needs attention. Tell your supervisor.</string>
 </resources>

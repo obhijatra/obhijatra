@@ -68,9 +68,10 @@
     <string name="device_reason_bad_manifest" formatted="false">রেকর্ডের সঙ্গে অ্যাপ যা পাঠিয়েছে সার্ভার তা ব্যবহার করতে পারেনি। আবার পাঠান; কাজ না হলে অ্যাডমিনকে জানান।</string>
     <string name="device_reason_too_large" formatted="false">রেকর্ডটি বা এর কোনো ফাইল সার্ভার যত বড় নেয় তার চেয়ে বড়। অ্যাডমিনকে জানান।</string>
     <string name="device_reason_unknown_form" formatted="false">সার্ভার এখন এই ফর্মটি চেনে না। রেকর্ডটি ডিভাইসে থাকছে, ফর্মটি ফিরে এলে নিজেই পাঠানো হবে। অ্যাডমিনকে জানান।</string>
-    <string name="device_reason_not_allowed" formatted="false">এই ফর্ম পূরণের অনুমতি আপনার নেই। সুপারভাইজারকে জানান, তারপর রেকর্ডটি আবার পাঠান।</string>
+    <string name="device_reason_not_allowed" formatted="false">এই ফর্ম পূরণের অনুমতি আপনার নেই। সুপারভাইজারকে জানান। রেকর্ডটি ডিভাইসে থাকছে, অনুমতি ফিরে পেলে নিজেই পাঠানো হবে।</string>
     <string name="device_reason_cannot_open" formatted="false">সার্ভার রেকর্ডটি খুলতে পারেনি। আবার পাঠান; কাজ না হলে অ্যাডমিনকে জানান।</string>
     <string name="device_reason_bad_content" formatted="false">রেকর্ডটি যেমন লেখা হয়েছিল তেমন পৌঁছায়নি। আবার পাঠান; কাজ না হলে অ্যাডমিনকে জানান।</string>
+    <string name="device_reason_damaged" formatted="false">এই রেকর্ডের যে কপি পাঠানোর কথা, সেটি আর পড়া যাচ্ছে না। আপনার উত্তর থেকে নতুন কপি বানাতে “আবার পাঠান” চাপুন। কাজ না হলে সুপারভাইজারকে জানান, আর অ্যাপটি মুছবেন না।</string>
     <string name="device_reason_hash_conflict" formatted="false">একই আইডির ভিন্ন একটি রেকর্ড সার্ভারে আছে। অ্যাডমিনকে জানান।</string>
     <string name="device_reason_unknown" formatted="false">রেকর্ডটির দিকে নজর দেওয়া দরকার। সুপারভাইজারকে জানান।</string>
 </resources>

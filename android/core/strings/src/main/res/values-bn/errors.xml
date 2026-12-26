@@ -15,6 +15,8 @@
     <string name="errors_not_allowed" formatted="false">আপনার ভূমিকায় এই কাজের অনুমতি নেই। দরকার হলে অ্যাডমিনকে বলুন।</string>
     <string name="errors_not_found" formatted="false">এটি আর নেই, অথবা এটি দেখার অনুমতি আপনার নেই। ফিরে গিয়ে তালিকাটি আবার লোড করুন।</string>
     <string name="errors_conflict" formatted="false">এর মধ্যে অন্য কেউ এটি বদলেছেন। ফিরে গিয়ে আবার খুলে বদলটি দেখুন, তারপর আপনারটি করুন।</string>
+    <string name="errors_changed_meanwhile" formatted="false">এর মধ্যে অন্য কেউ এটি বদলেছেন, তাই কিছু সংরক্ষণ হয়নি। পাতাটি আবার লোড করে বদলটি দেখুন, তারপর আপনারটি করুন।</string>
+    <string name="errors_arrived_before" formatted="false">আপনার প্রথম চেষ্টাটি পৌঁছেছিল, শুধু উত্তরটি হারিয়ে গেছে। আবার চেষ্টা করার আগে এখন কী আছে দেখে নিন।</string>
     <string name="errors_project_archived" formatted="false">প্রকল্পটি আর্কাইভ করা আছে, তাই এর ফর্ম বদলানো যায় না। আগে প্রকল্পটি ফিরিয়ে আনুন।</string>
     <string name="errors_list_new" formatted="false">এই নামের তালিকা প্রকল্পে এখনও নেই। ফর্মটি প্রকাশ করলে তালিকাটি তৈরি হবে।</string>
     <string name="errors_lists_unfit" formatted="false">ফর্মটি যেভাবে তালিকায় লেখে তা কাজ করবে না। নিচে নাম দেওয়া বিষয়গুলো স্প্রেডশিটে ঠিক করুন, তারপর আবার আপলোড করুন।</string>
@@ -86,6 +88,7 @@
     <string name="errors_interrupted" formatted="false">সব পৌঁছানোর আগেই সংযোগ কেটে গেছে। আবার চেষ্টা করুন।</string>
     <string name="errors_left" formatted="false">উত্তর আসার আগেই অনুরোধটি থেমে গেছে। আবার চেষ্টা করুন।</string>
     <string name="errors_busy" formatted="false">সার্ভার এখন খুব ব্যস্ত। কিছু সংরক্ষণ হয়নি। কয়েক সেকেন্ড পরে আবার চেষ্টা করুন।</string>
+    <string name="errors_disk_full" formatted="false">সার্ভারের ডিস্ক প্রায় ভরে গেছে, তাই আর কিছু আপলোড করা যাচ্ছে না। কিছু সংরক্ষণ হয়নি। আপনার অ্যাডমিনকে জানান এবং পরে আবার চেষ্টা করুন।</string>
     <string name="errors_account_disabled" formatted="false">এই ব্যক্তির অ্যাকাউন্ট বন্ধ করা আছে। আগে চালু করুন।</string>
     <string name="errors_after_yours" formatted="false">আপনার নিজের ভূমিকা এই দিনের আগেই শেষ হবে। আরও আগের একটি দিন বেছে নিন।</string>
     <string name="errors_address" formatted="false">পুরো ঠিকানা লিখুন: শুরুতে https:// থাকবে, নামের পরে আর কিছু থাকবে না। যেমন https://survey.example.org।</string>
@@ -105,7 +108,6 @@
     <string name="errors_row_too_large" formatted="false">এই সারিতে তালিকায় রাখার সীমার চেয়ে বেশি লেখা আছে। সবচেয়ে বড় মানগুলো ছোট করুন।</string>
     <string name="errors_too_many_rows" formatted="false">ফাইলে ২,০০,০০০-এর বেশি সারি আছে। কয়েকটি ফাইলে ভাগ করে একে একে আমদানি করুন।</string>
     <string name="errors_id_invalid" formatted="false">এটি কোনো সারির আইডি নয়। খালি রাখুন, সারিটি নিজে থেকেই একটি আইডি পাবে।</string>
-    <string name="errors_id_taken" formatted="false">এই আইডি অন্য তালিকার একটি সারির। খালি রাখুন, সারিটি নতুন আইডি পাবে।</string>
     <string name="errors_property_unknown" formatted="false">তালিকায় এই নামে কোনো কলাম নেই। কেউ হয়তো সরিয়েছেন: পাতাটি আবার খুলুন।</string>
     <string name="errors_too_many_words" formatted="false">একবারে কম শব্দ দিয়ে খুঁজুন।</string>
     <string name="errors_count" formatted="false">অন্তত একটি বেছে নিন। অনেকগুলো বেছে থাকলে একবারে কম বেছে নিন।</string>
@@ -124,7 +126,7 @@
     <string name="errors_record_held" formatted="false">রেকর্ডটি আলাদা রাখা আছে। আগে এটি গ্রহণ করুন, তারপর যাচাই করুন।</string>
     <string name="errors_record_not_held" formatted="false">এই রেকর্ড নিয়ে আগেই কেউ সিদ্ধান্ত নিয়েছেন। কী ঠিক করা হয়েছে দেখতে পাতাটি আবার খুলুন।</string>
     <string name="errors_record_no_conflict" formatted="false">দুটি সংস্করণের মধ্যে একটি আগেই কেউ বেছে নিয়েছেন। ফল দেখতে পাতাটি আবার খুলুন।</string>
-    <string name="errors_record_sealed" formatted="false">রেকর্ডটি এন্ড-টু-এন্ড এনক্রিপ্টেড, তাই এখানে সংশোধন করা যায় না। যিনি সংগ্রহ করেছেন তাঁর কাছে ফেরত পাঠান।</string>
+    <string name="errors_record_sealed" formatted="false">এই ফর্মের উত্তর এন্ড-টু-এন্ড এনক্রিপ্টেড, তাই এখানে সংশোধন করা যায় না। রেকর্ডটি যিনি সংগ্রহ করেছেন তাঁর কাছে ফেরত পাঠান।</string>
     <string name="errors_record_leaves_rows" formatted="false">এই সংশোধনের পরে রেকর্ডটি তথ্যের এমন অংশে চলে যাবে যা আপনি দেখতে পারেন না। যিনি সব দেখতে পারেন তাঁকে বদলাতে বলুন।</string>
     <string name="errors_record_unreadable" formatted="false">সংশোধিত রেকর্ডটি সার্ভার পড়তে পারেনি। পাতাটি আবার খুলে সংশোধনটি আরেকবার করুন।</string>
     <string name="errors_unknown_field" formatted="false">এখানে ব্যবহার করা একটি প্রশ্ন ফর্মে আর নেই। ওই ফিল্টার বা কলামটি সরিয়ে আবার বেছে নিন।</string>
@@ -134,6 +136,7 @@
     <string name="errors_not_in_team" formatted="false">এই ব্যক্তি এর মধ্যে দল ছেড়েছেন। পাতাটি আবার খুলে নতুন করে বেছে নিন।</string>
     <string name="errors_upload_missing" formatted="false">একটি ফাইল পৌঁছায়নি। ফাইলটি আবার যোগ করুন।</string>
     <string name="errors_rights_changed" formatted="false">আপনি এখানে কী কী করতে পারেন তা এইমাত্র বদলেছে, তাই কিছু সংরক্ষণ হয়নি। এখন কী আছে দেখতে পাতাটি আবার লোড করুন, তারপর আবার চেষ্টা করুন।</string>
+    <string name="errors_other_person" formatted="false">এই ব্রাউজারে অন্য কেউ সাইন ইন করেছেন, তাই কিছু করা হয়নি। ওয়েবসাইটটি তাঁর জন্য আবার লোড হচ্ছে।</string>
     <string name="errors_import_stopped" formatted="false">আমদানি মাঝপথে থেমে গেছে। সে পর্যন্ত সংরক্ষণ হওয়া সারিগুলো তালিকায় আছে। সেগুলো দেখে নিন, তারপর শুধু বাকিগুলো আমদানি করুন।</string>
     <string name="errors_role_already_given" formatted="false">এই ব্যক্তির এখানে এই ভূমিকা আগে থেকেই আছে। মেয়াদ বা সারির সীমা বদলাতে আগে ভূমিকাটি তুলে নিন, তারপর আবার দিন।</string>
     <string name="errors_person_needs_second_step" formatted="false">ডিভাইস যুক্ত করার আগে এই ব্যক্তির সাইন ইনে দ্বিতীয় ধাপ লাগবে। আগে ওয়েবসাইটে সাইন ইন করে একটি অথেনটিকেটর অ্যাপ যুক্ত করতে তাঁকে বলুন।</string>
