@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"runtime"
 	"strconv"
@@ -103,15 +104,33 @@ func (c *connector) setting(own *pgx.ConnConfig, name, value string) {
 
 // Connect implements driver.Connector.
 func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
-	conn, err := c.Connector.Connect(ctx)
-	if err != nil || len(c.set) == 0 {
-		return conn, err
+	made, err := c.Connector.Connect(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if _, err := conn.(driver.ExecerContext).ExecContext(ctx, strings.Join(c.set, "; "), nil); err != nil {
-		_ = conn.Close()
-		return nil, fmt.Errorf("settings of the connection: %w", err)
+	conn := connection{made.(*stdlib.Conn)}
+	if len(c.set) > 0 {
+		if _, err := conn.ExecContext(ctx, strings.Join(c.set, "; "), nil); err != nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("settings of the connection: %w", err)
+		}
 	}
 	return conn, nil
+}
+
+// silence is how long PostgreSQL may take to say that a connection still works.
+const silence = 5 * time.Second
+
+// connection is one that is replaced when it is dead.
+type connection struct{ *stdlib.Conn }
+
+// ResetSession implements driver.SessionResetter. It runs before a connection is used again, and pgx
+// then asks one that was idle for a second for a sign of life. When the network has forgotten the
+// connection there is no answer, and the system gives up only after a quarter of an hour.
+func (c connection) ResetSession(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, silence)
+	defer cancel()
+	return c.Conn.ResetSession(ctx)
 }
 
 // lockNumber is the number of the PostgreSQL lock that every writer takes: "obhi" in ASCII.
@@ -149,10 +168,10 @@ func (l writeLock) take(t *Tx, wait time.Duration) error {
 }
 
 // lockHolder describes the connection that holds the lock, for the log.
-func (d *DB) lockHolder() (about []any) {
+func (d *DB) lockHolder() (about []any, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err := d.Read(ctx, func(t *Tx) error {
+	err = d.Read(ctx, func(t *Tx) error {
 		var pid, seconds int64
 		var program, from, state string
 		err := t.Row(`SELECT a.pid, COALESCE(a.application_name, ''), COALESCE(host(a.client_addr), ''), COALESCE(a.state, ''),
@@ -164,8 +183,8 @@ func (d *DB) lockHolder() (about []any) {
 		about = []any{"pid", pid, "program", program, "from", from, "state", state, "for", time.Duration(seconds) * time.Second}
 		return err
 	})
-	if err != nil {
-		return []any{"error", err}
+	if errors.Is(err, ErrNotFound) {
+		err = errors.New("no change is being made")
 	}
-	return about
+	return about, err
 }

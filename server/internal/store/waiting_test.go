@@ -5,9 +5,12 @@ package store_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
+	"net"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -133,6 +136,123 @@ func TestStartAfterAProgramThatFellSilent(t *testing.T) {
 	}
 	if err := end(); err == nil {
 		t.Error("the change that fell silent was saved all the same")
+	}
+}
+
+// relay returns the address of PostgreSQL by way of this test, and a function that makes the connections
+// there are then fall silent. Neither side hears of it, as with a firewall that forgot them. New ones work.
+func relay(t *testing.T, address string) (through string, cut func()) {
+	t.Helper()
+	u, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), "5432"))
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var all []net.Conn
+	cable := &atomic.Bool{} // true once it is cut
+	pass := func(from, to net.Conn, cable *atomic.Bool) {
+		b := make([]byte, 32<<10)
+		for {
+			n, err := from.Read(b)
+			if cable.Load() {
+				return
+			}
+			if err == nil {
+				_, err = to.Write(b[:n])
+			}
+			if err != nil {
+				_, _ = from.Close(), to.Close()
+				return
+			}
+		}
+	}
+	go func() {
+		for {
+			a, err := l.Accept()
+			if err != nil {
+				return
+			}
+			b, err := net.Dial("tcp", to)
+			if err != nil {
+				_ = a.Close()
+				continue
+			}
+			mu.Lock()
+			all = append(all, a, b)
+			go pass(a, b, cable)
+			go pass(b, a, cable)
+			mu.Unlock()
+		}
+	}()
+	t.Cleanup(func() {
+		_ = l.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range all {
+			_ = c.Close()
+		}
+	})
+	u.Host = l.Addr().String()
+	return u.String(), func() {
+		mu.Lock()
+		defer mu.Unlock()
+		cable.Store(true)
+		cable = &atomic.Bool{}
+	}
+}
+
+// The program keeps running, but the network has forgotten its connections. It hears nothing of that.
+func TestConnectionsThatDied(t *testing.T) {
+	address := testkit.Postgres(t)
+	if address == "" {
+		t.Skip("no PostgreSQL to test with")
+	}
+	for name, c := range map[string]struct {
+		idle, busy time.Duration
+		want       error
+	}{
+		// Such a connection is used without a question, so whoever gets it can only give up.
+		"in use a moment ago": {0, 2 * time.Second, store.ErrBusy},
+		// This one is first asked for a sign of life, and replaced when there is none.
+		"idle for a while": {1200 * time.Millisecond, 25 * time.Second, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			address, cut := relay(t, address)
+			var log notes
+			d := openStore(t, store.Config{URL: address, Log: log.logger()}.WithLimits(200*time.Millisecond, c.busy, time.Minute, time.Minute))
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			change := func() error { return d.Write(ctx, count) }
+			read := func() error {
+				return d.Read(ctx, func(tx *store.Tx) error { return tx.Row(`SELECT 1`, nil, new(int)) })
+			}
+			for range 2 {
+				if err := errors.Join(together(change, change, read)...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			time.Sleep(c.idle)
+			cut()
+			for _, err := range together(change, change, read) {
+				if !errors.Is(err, c.want) || errors.Is(err, context.Canceled) {
+					t.Errorf("on a dead connection: %v, want %v", err, c.want)
+				}
+			}
+			if err := errors.Join(together(change, change, read)...); err != nil {
+				t.Error("after that:", err)
+			}
+			for !strings.Contains(log.String(), "own connection to the database seems not to answer") {
+				if ctx.Err() != nil {
+					t.Fatalf("the log does not name the cause: %s", log.String())
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		})
 	}
 }
 
