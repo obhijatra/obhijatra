@@ -77,11 +77,14 @@ type limits struct {
 	// connect is the time until a new connection that gets no answer is given up. Without it the places
 	// of the readers stay taken after the network is back.
 	connect time.Duration
+	// dead is the time until a connection is given up over which something was sent and nothing at all
+	// is heard, not even from the system on the other side. A slow answer is not that. Only on Linux.
+	dead time.Duration
 }
 
 // start is longer than idle: a program that starts again after its machine lost power waits until
 // PostgreSQL has ended the change that was being saved.
-var defaultLimits = limits{slow: 5 * time.Second, busy: 30 * time.Second, start: 2 * time.Minute, idle: time.Minute, connect: 10 * time.Second}
+var defaultLimits = limits{slow: 5 * time.Second, busy: 30 * time.Second, start: 2 * time.Minute, idle: time.Minute, connect: 10 * time.Second, dead: time.Minute}
 
 // Kind returns which database this is.
 func (d *DB) Kind() Kind { return d.kind }
@@ -120,12 +123,20 @@ func (d *DB) Write(ctx context.Context, fn func(*Tx) error) error {
 	return d.write(ctx, d.limits.busy, fn)
 }
 
+// What has become of a change that slow looks for the cause of.
+const (
+	waits  int32 = iota
+	turned       // it has had its turn
+	left         // it ended without one, for example because its visitor left
+)
+
 func (d *DB) write(ctx context.Context, wait time.Duration, fn func(*Tx) error) error {
 	const attempts = 5
 	until := time.Now().Add(wait)
-	var turned atomic.Bool // true once this change has had its turn
-	slow := time.AfterFunc(d.limits.slow, func() { d.slow(&turned) })
+	var asker atomic.Int32
+	slow := time.AfterFunc(d.limits.slow, func() { d.slow(&asker) })
 	defer slow.Stop()
+	defer asker.CompareAndSwap(waits, left) // slow may be asking the database at this moment
 	select {
 	case d.turns <- struct{}{}:
 		defer func() { <-d.turns }()
@@ -140,7 +151,7 @@ func (d *DB) write(ctx context.Context, wait time.Duration, fn func(*Tx) error) 
 				return fmt.Errorf("wait to write: %w", err)
 			}
 		}
-		turned.Store(true)
+		asker.Store(turned)
 		slow.Stop()
 		return nil
 	}
@@ -154,9 +165,9 @@ func (d *DB) write(ctx context.Context, wait time.Duration, fn func(*Tx) error) 
 	return err
 }
 
-// slow says in the log why changes wait, at most once a minute however many there are. turned becomes
-// true when the change that asks has had its turn.
-func (d *DB) slow(turned *atomic.Bool) {
+// slow says in the log why changes wait, at most once a minute however many there are. asker is what has
+// become of the change that asks: that nobody holds the lock means a dead connection only while it waits.
+func (d *DB) slow(asker *atomic.Int32) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if time.Since(d.said) < time.Minute {
@@ -168,18 +179,23 @@ func (d *DB) slow(turned *atomic.Bool) {
 	if d.kind == Postgres {
 		var err error
 		about, err = d.lockHolder()
-		for again := 0; errors.Is(err, ErrNotFound) && !turned.Load() && again < 2; again++ {
+		for again := 0; errors.Is(err, ErrNotFound) && asker.Load() == waits && again < 2; again++ {
 			// In a long queue there is none for a moment between two changes.
 			time.Sleep(d.limits.slow / 10)
 			about, err = d.lockHolder()
 		}
+		const unknown = "changes to the database wait, and this server could not find out for what"
+		became := asker.Load()
 		switch {
-		case errors.Is(err, ErrNotFound) && turned.Load():
-			why, about = "changes to the database waited for one that has ended by now", nil
-		case errors.Is(err, ErrNotFound):
+		case err == nil:
+		case !errors.Is(err, ErrNotFound):
+			why, about = unknown, []any{"error", err}
+		case became == waits:
 			why, about = "changes to the database wait, but not for another change; this program's own connection to the database seems not to answer", nil
-		case err != nil:
-			why, about = "changes to the database wait, and this server could not find out for what", []any{"error", err}
+		case became == turned:
+			why, about = "changes to the database waited for one that has ended by now", nil
+		default:
+			why, about = unknown, []any{"error", "the change that waited was given up before PostgreSQL answered"}
 		}
 	}
 	d.log.Warn(why, about...)

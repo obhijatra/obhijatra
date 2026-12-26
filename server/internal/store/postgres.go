@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
+	"net"
 	"runtime"
 	"strconv"
 	"strings"
@@ -42,6 +43,17 @@ func openPostgres(c Config) (*DB, error) {
 	// connect_timeout in the address wins, except 0: that means to wait without end.
 	if own.ConnectTimeout == 0 {
 		own.ConnectTimeout = c.limits.connect
+	}
+	// The settings below are for PostgreSQL's side of a dead connection. Without a limit on this side too,
+	// a page that was in the middle can keep its place among the readers for a quarter of an hour. It is
+	// set after connecting, which has the limit above.
+	dial := own.DialFunc
+	own.DialFunc = func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := dial(ctx, network, address)
+		if tcp, ok := conn.(*net.TCPConn); ok && err == nil {
+			giveUpAfter(tcp, c.limits.dead)
+		}
+		return conn, err
 	}
 	// Sent after connecting: some connection poolers refuse such settings while connecting.
 	watched := connector{Connector: stdlib.GetConnector(*own), limit: own.ConnectTimeout}

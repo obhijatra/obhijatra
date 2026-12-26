@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -147,26 +148,41 @@ func TestStartAfterAProgramThatFellSilent(t *testing.T) {
 	}
 }
 
-// All connections for reading are in use, so the server cannot ask what a change waits for. It must not
-// say then that there is nothing to wait for: that sends the operator to look for dead connections.
+// All connections for reading are in use, so the server cannot ask in time what a change waits for. It
+// must not say then that there is nothing to wait for: that sends the operator to look for dead
+// connections.
 func TestLogWhenItCannotAskWhatChangesWaitFor(t *testing.T) {
 	url := testkit.Postgres(t)
 	if url == "" {
 		t.Skip("no PostgreSQL to test with")
 	}
 	for name, want := range map[string]string{
-		"while the change waits": "could not find out for what",
-		"until it has its turn":  "waited for one that has ended by now",
+		"while the change waits":   "no connection for reading was free",
+		"until it has its turn":    "waited for one that has ended by now",
+		"until its visitor leaves": "given up before PostgreSQL answered",
 	} {
 		t.Run(name, func(t *testing.T) {
 			var log notes
 			d := openStore(t, store.Config{URL: url, Connections: 3, Log: log.logger()}.WithLimits(100*time.Millisecond, time.Minute, time.Minute, time.Minute))
 			page, change := held(t, d.Read, one), silent(t, d)
+			visitor, leave := context.WithCancel(t.Context())
+			defer leave()
 			next := make(chan error, 1)
-			go func() { next <- d.Write(t.Context(), count) }()
-			if name == "until it has its turn" {
+			go func() { next <- d.Write(visitor, count) }()
+			switch name {
+			case "until it has its turn":
 				time.Sleep(time.Second)
 				if err := errors.Join(change(), <-next, page()); err != nil {
+					t.Error(err)
+				}
+				next <- nil
+			case "until its visitor leaves":
+				time.Sleep(time.Second)
+				leave()
+				if err := <-next; !errors.Is(err, context.Canceled) {
+					t.Errorf("a visitor who left: %v", err)
+				}
+				if err := errors.Join(change(), page()); err != nil {
 					t.Error(err)
 				}
 				next <- nil
@@ -194,6 +210,8 @@ type line struct {
 	cut func()
 	// deaf is true while new connections are accepted and get no answer.
 	deaf atomic.Bool
+	// all gives the connections made so far, with their other halves to PostgreSQL.
+	all func() []net.Conn
 }
 
 func relay(t *testing.T, address string) *line {
@@ -261,6 +279,11 @@ func relay(t *testing.T, address string) *line {
 	})
 	u.Host = l.Addr().String()
 	way.address = u.String()
+	way.all = func() []net.Conn {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(all)
+	}
 	way.cut = func() {
 		mu.Lock()
 		defer mu.Unlock()
@@ -280,8 +303,9 @@ func TestConnectionsThatDied(t *testing.T) {
 		idle, busy time.Duration
 		want       error
 	}{
-		// Such a connection is used without a question, so whoever gets it can only give up.
-		"in use a moment ago": {0, 2 * time.Second, store.ErrBusy},
+		// Such a connection is used without a question, so whoever gets it can only give up. That must be
+		// later than the log looks for the cause.
+		"in use a moment ago": {0, 5 * time.Second, store.ErrBusy},
 		// This one is first asked for a sign of life, and replaced when there is none.
 		"idle for a while": {1200 * time.Millisecond, 25 * time.Second, nil},
 	} {
