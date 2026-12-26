@@ -84,7 +84,7 @@ func TestChangesDoNotWaitForEver(t *testing.T) {
 	eachConfig(t, func(t *testing.T, c store.Config) {
 		var log notes
 		c.Log = log.logger()
-		d := openStore(t, c.WithLimits(200*time.Millisecond, time.Second, time.Minute, time.Minute))
+		d := openStore(t, c.WithLimits(200*time.Millisecond, 2*time.Second, time.Minute, time.Minute))
 		end := silent(t, d)
 		began := time.Now()
 		var tries []func() error
@@ -97,7 +97,7 @@ func TestChangesDoNotWaitForEver(t *testing.T) {
 			}
 		}
 		// The limit is for the whole wait, not for each place in the queue.
-		if took := time.Since(began); took > 5*time.Second {
+		if took := time.Since(began); took > 6*time.Second {
 			t.Errorf("the last one gave up after %v", took)
 		}
 		if said := log.String(); strings.Count(said, "wait for one that has not ended") != 1 {

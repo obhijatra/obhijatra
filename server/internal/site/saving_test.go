@@ -40,7 +40,7 @@ func TestSettingsSavedForSomeoneWhoLeft(t *testing.T) {
 	testkit.Settings(t, s, func(*site.Settings) {})
 	err := s.DB.Write(t.Context(), func(tx *store.Tx) error {
 		_, err := tx.Exec(`CREATE FUNCTION slowly() RETURNS trigger LANGUAGE plpgsql AS $$
-			BEGIN PERFORM pg_sleep(1); RETURN NULL; EXCEPTION WHEN query_canceled THEN RETURN NULL; END $$`)
+			BEGIN PERFORM pg_sleep(10); RETURN NULL; EXCEPTION WHEN query_canceled THEN RETURN NULL; END $$`)
 		if err == nil {
 			_, err = tx.Exec(`CREATE CONSTRAINT TRIGGER slow_commit AFTER UPDATE ON settings DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION slowly()`)
 		}
@@ -52,7 +52,7 @@ func TestSettingsSavedForSomeoneWhoLeft(t *testing.T) {
 	ctx, leave := context.WithCancel(t.Context())
 	defer leave()
 	err = s.SaveSettings(ctx, func(_ *store.Tx, n site.Settings) (site.Settings, error) {
-		time.AfterFunc(300*time.Millisecond, leave)
+		time.AfterFunc(time.Second, leave)
 		n.SecondStep = "everyone"
 		return n, nil
 	})
