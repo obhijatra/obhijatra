@@ -62,7 +62,7 @@ No network, device or server is trusted because of where it is. In practice:
 | Did this person really send this record? | The record's manifest is signed by the device. The server checks the signature, the account, the form grant and the hashes before accepting it. Relay servers pass it on unchanged. |
 | Can someone on the network read or change it? | Traffic uses TLS. Inside that, the contents of records and their files are also encrypted to the server's key before they leave the device, so a proxy or relay sees only their sizes and times, and the IDs of the device, person, form and record they belong to. What the server sends down (forms, shared lists, review notes, messages) is signed, so nobody can change it, but **not encrypted a second time**: a proxy that opens TLS can read it. |
 | Is this the right server? | The enrolment code carries the fingerprint of the server's signing key. The device checks it before it sends the code, and sends the code encrypted to that server. Everything the server sends down is signed and checked. |
-| Who may do this? | Every request passes one permission check (`server/internal/authz`). The default answer is no. Rights come from roles the administrator grants, limited to a project and, if wanted, to certain rows. Database functions need the resulting scope, so a missing check does not compile or returns nothing. |
+| Who may do this? | Every request passes one permission check (`server/internal/authz`). The default answer is no. Rights come from roles the administrator grants, limited to a project and, if wanted, to certain rows. Database functions need the resulting scope, so a missing check does not compile or returns nothing. The same check runs again inside every transaction that saves something, so a right that has ended a moment ago no longer changes anything ([0008](decisions/0008-roles.md)). |
 | What if the server's disk is stolen? | Obhijatra encrypts the built-in SQLite database, the stored files and the backups. The key is kept apart from the data. **A PostgreSQL database is not encrypted by Obhijatra**: whoever sets it up must put it on an encrypted disk. |
 | What if even the server must not read the answers? | Per form, *end-to-end encryption* encrypts to the organisation's own key. The server stores what it cannot read. Table, map, review by content and export then happen in the key holder's browser. |
 | What happened, and who did it? | Every sensitive action is written to an audit log whose entries are chained by hash, so a deleted or changed entry shows. |
@@ -81,6 +81,7 @@ internal/disk        folders and files that survive a power cut
 internal/crypto      keys, signatures (ES256), sealing (age), password hashing
 internal/authz       capabilities, roles, the one Decide function, row filters
 internal/audit       hash-chained audit log, with its own queries (the one exception)
+internal/xmlname     which names XML allows, for forms, lists and columns
 internal/xform       reads XForms and records: fields, labels, choices, values. No logic.
 internal/forms       drafts, publishing, versions, attachments
 internal/data        submissions, revisions, review, comments, table queries
