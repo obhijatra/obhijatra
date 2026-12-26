@@ -35,7 +35,10 @@ class Recognise(unittest.TestCase):
     def test_known_texts(self):
         for name in ("MIT", "BSD-2-Clause", "BSD-3-Clause"):
             self.assertEqual(recognise(TEXTS[name]), name)
-        self.assertEqual(recognise((ROOT / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")), None)
+        notices = (ROOT / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
+        self.assertIsNone(recognise(notices))
+        mozilla = re.search(r"^Mozilla Public License.*?(?=\n={80}\n)", notices, re.MULTILINE | re.DOTALL).group(0)
+        self.assertEqual(recognise(mozilla), "MPL-2.0")
 
     def test_layout_title_and_holder_do_not_matter(self):
         body = MIT.split("\n\n", 2)[2]
@@ -56,7 +59,26 @@ class Recognise(unittest.TestCase):
             self.assertIsNone(recognise(MIT.replace("<copyright holders>", holder)), holder)
         hidden = TEXTS["BSD-3-Clause"].replace("name of the copyright holder", "name of A, not for use in B")
         self.assertIsNone(recognise(hidden))
+        self.assertIsNone(recognise(TEXTS["BSD-3-Clause"].replace("name of the copyright holder", "name of A, 禁止商业使用")))
         self.assertIsNone(recognise("Do as you like."))
+
+    def test_a_limit_in_any_script_makes_it_another_licence(self):
+        for limit in ("禁止商业使用。", "Коммерческое использование запрещено.", "বাণিজ্যিক ব্যবহার নিষিদ্ধ।", "يمنع الاستخدام التجاري"):
+            self.assertIsNone(recognise(MIT + "\n" + limit), limit)
+            self.assertIsNone(recognise(MIT.replace("<copyright holders>", "Example Ltd. " + limit)), limit)
+        unreadable = "Коммерческое использование запрещено".encode("cp1251").decode("utf-8", errors="replace")
+        self.assertIsNone(recognise(MIT + "\n" + unreadable))
+
+    def test_a_copyright_line_only_names_the_holder(self):
+        for line in ("Copyright (c) 2024 ACME, redistribution forbidden", "Copyright (c) 2024 ACME. Redistribution Forbidden.",
+                     "Copyright (c) 2024 ACME. Evaluation copy, production usage requires a paid subscription",
+                     "Copyright (c) 2024 ACME, companies with over 10 employees need a paid agreement",
+                     "Copyright (c) 2024 ACME, nutzbar in Schulen", "(c) under an agreement with ACME", "© ACME 10 seats"):
+            self.assertIsNone(recognise(line + "\n" + MIT), line)
+        for line in ("Copyright (c) 2014-present Zoë D’Arc <zoe@a.example> (https://a.example/~zoe) and other contributors",
+                     "© 2009, 2011 The Example Authors. All rights reserved.", "Copyright (C) 2012 by various contributors (see AUTHORS)",
+                     "Copyright 2024 - present, handle, @other & Example-Works, Inc.", "Copyright (c) 2023 [these people](https://a.example)"):
+            self.assertEqual(recognise(line + "\n" + MIT), "MIT", line)
 
 
 class Folder(unittest.TestCase):

@@ -4,10 +4,14 @@
 """Recognises a licence file only when it is, word for word, a text the project knows.
 
 Plain English: a sentence added to a well-known licence ("not for commercial purposes") makes it another
-licence, so looking for a few typical phrases is not enough. Here copyright lines, the title line, white space
-and punctuation are taken out, the names of the holders are replaced, and the words that remain must have the
-fingerprint (SHA-256) of a known text. Anything else needs a reviewed entry in
+licence, so looking for a few typical phrases is not enough. Here the title line, white space, punctuation and
+the copyright lines are taken out, the names of the holders are replaced, and the words that remain, in any
+script, must have the fingerprint (SHA-256) of a known text. A copyright line is taken out only when it has the
+plain form: the mark, years, names and addresses. Anything else needs a reviewed entry in
 licensing/reviewed-libraries.yaml.
+
+What this cannot see: a limit written like a name, on a copyright line, in words with capital letters that LIMIT
+does not list.
 
   python3 tools/licencegate/licence_texts.py FILE...    print each file's licence, fingerprint and SHA-256
 """
@@ -35,31 +39,57 @@ KNOWN = {
     "96bdc7f63190fb4bd1ae584b890300ed7517d858b34c945642a3b9b2f1612a5f": "CC0-1.0",
     # As Mozilla publishes it (https://www.mozilla.org/media/MPL/2.0/index.txt), and its older form, whose only
     # difference is http in place of https.
-    "3dacd2c104719e7227969cbdcc7d581518827199e830b9379627eec0a32f8ab7": "MPL-2.0",
-    "95f6a0d094cf3da6a140310541c7b576789031b600469b70877b34f97918e4c9": "MPL-2.0",
+    "9eab7902f21bef0326dee4ed0cae1402c781cbf1f8e3dbeed6fbe176d641bb13": "MPL-2.0",
+    "f82071285728ca3ec7685ee9bc4acdae0b8267142a4d20b8f1805eabedb4a98a": "MPL-2.0",
 }
 
 TITLE = re.compile(r"^\W*(the\s+)?(mit(\s+no\s+attribution)?|isc|zlib|((new|simplified)\s+)?bsd([\s-]+[23][\s-]+clause)?)"
                    r"\s+licen[cs]e\W*(\((mit|isc)\)\W*)?$|^\W*mit\s+no\s+attribution\W*$", re.IGNORECASE)
 COPYRIGHT = re.compile(r"^\W*(copyright\W*(\(c\)|©|\d{4})|\(c\)\s|©|all\s+rights\s+reserved\W*$)", re.IGNORECASE)
 # A line or a name with one of these words does more than name a holder, so it stays in the text.
-LIMIT = re.compile(r"\b(not?|non|only|for|purposes?|if|unless|must|may|shall|use[ds]?|licen[cs]\w*|permi\w*"
-                   r"|commercial\w*|prohibit\w*|restrict\w*|except\w*|terms|conditions?)\b", re.IGNORECASE)
+LIMIT = re.compile(r"\b(not?|non|only|for|purposes?|if|unless|must|may|shall|use[ds]?|usage|licen[cs]\w*|permi\w*"
+                   r"|commercial\w*|prohibit\w*|restrict\w*|except\w*|terms|conditions?|forbid\w*|banned"
+                   r"|(re)?distribut\w*|evaluat\w*|trial|production|paid|pay\w*|fees?|requir\w*|agreements?)\b",
+                   re.IGNORECASE)
+# The plain form of a copyright line: its beginning, addresses, names, and the small words around names.
+YEARS = re.compile(r"(19|20)\d\d([-–](\d{2,4}|present))?", re.IGNORECASE)
+BEFORE = {"copyright", "c", "the", "by", "and", "later", "present"}
+ADDRESS = re.compile(r"(https?://|mailto:)[^\s<>()]+|[\w.+-]*@[\w./-]+|\b[\w-]+(\.[\w-]+)*\.[a-z]{2,}(/[\w./-]*)?", re.ASCII)
+NAME = re.compile(r"[A-ZÀ-ÖØ-ÞĀ-ſ][A-Za-zÀ-ÖØ-öø-ɏ0-9.'’-]*")
+HANDLE = re.compile(r"[a-z][a-z0-9-]*")
+AROUND = set("affiliates al and authors by contributors copyright de der et file holder holders its la of other "
+             "others owner owners people project see team the these van various von".split())
 HOLDER = r"(?:copyright (?:holders?|owners?)|authors?|regents)"
+
+
+def only_names(text):
+    """True if a text only says who holds the copyright. One name may be in small letters, if it comes first."""
+    if LIMIT.search(text):
+        return False
+    text = ADDRESS.sub(" ", re.sub(r"\ball rights reserved\W*$", "", text, flags=re.IGNORECASE))
+    found = [word.strip(".-–'’") for word in re.split(r"[\s,;:&/|*#\"“”()<>\[\]©]+", text)]
+    found = [word for word in found if word]
+    while found and (YEARS.fullmatch(found[0]) or found[0].lower() in BEFORE):
+        del found[0]
+    if found and HANDLE.fullmatch(found[0]):
+        del found[0]
+    return all(NAME.fullmatch(word) or YEARS.fullmatch(word) or word in AROUND for word in found)
 
 
 def words(text):
     """The words of a licence text without its title, copyright lines, white space and punctuation."""
     lines = [line for line in text.splitlines()
-             if not TITLE.match(line) and (LIMIT.search(line) or not COPYRIGHT.match(line))]
-    flat = " ".join(" ".join(lines).lower().split())
+             if not TITLE.match(line) and not (COPYRIGHT.match(line) and only_names(line))]
+    flat = " ".join(" ".join(lines).split())
+    flat = re.sub(r"neither the names? of (.{1,80}?) nor the names of (?:its|their) contributors",
+                  lambda m: "neither holder nor contributors" if only_names(m.group(1)) else m.group(0), flat,
+                  flags=re.IGNORECASE).lower()
     # "1.", "2." or "*" before the conditions of the BSD licences.
     flat = re.sub(r"(?<!\w)\(?[123][.)] (?=redistributions|neither)", "", flat)
-    flat = re.sub(r"neither the names? of (.{1,80}?) nor the names of (?:its|their) contributors",
-                  lambda m: m.group(0) if LIMIT.search(m.group(1)) else "neither holder nor contributors", flat)
     flat = re.sub(rf"\b(?:the )?{HOLDER} (and|or) contributors", r"holder \1 contributors", flat)
     flat = re.sub(r"\b(?:isc|the authors?) (disclaims?|be liable)", r"holder \1", flat)
-    return " ".join(re.findall(r"[a-z0-9]+", flat))
+    # U+FFFD stands for letters in an old encoding that could not be read: they are words too.
+    return " ".join(re.findall(r"[^\W_]+|\ufffd", flat))
 
 
 def fingerprint(text):
