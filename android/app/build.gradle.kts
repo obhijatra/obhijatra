@@ -332,4 +332,10 @@ tasks.withType<Test>().configureEach {
     systemProperty("robolectric.graphicsMode", "NATIVE")
     systemProperty("robolectric.pixelCopyRenderMode", "hardware")
     maxHeapSize = "2g"
+    // The server program for RealServerPathTest; without it that test is skipped.
+    val server = providers.environmentVariable("OBHIJATRA_BIN").orNull
+    server?.let {
+        systemProperty("OBHIJATRA_BIN", it)
+        inputs.file(it).withPathSensitivity(PathSensitivity.NONE)
+    }
 }

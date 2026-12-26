@@ -35,6 +35,11 @@ if [ -z "$("$adb" shell pidof "$app")" ]; then
   echo "::error::the app did not stay alive"
   exit 1
 fi
+# Test builds write down where the main thread waited for the disk or the network. FirstPathTest counts that as a
+# fault from the first screen on; what happens while the app starts can only be read here.
+"$adb" logcat -d -v raw -s StrictMode > "$out/main-thread.txt"
+echo "The main thread waited $(grep -c 'StrictMode policy violation' "$out/main-thread.txt" || true) times" \
+  "for the disk or the network in three starts (main-thread.txt)"
 "$adb" shell dumpsys meminfo "$app" > "$out/memory.txt"
 grep -m1 'TOTAL PSS' "$out/memory.txt" || true
 
