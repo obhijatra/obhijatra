@@ -3,11 +3,16 @@
 
 package io.github.obhijatra.app
 
+import android.app.Activity
+import android.app.usage.StorageStats
+import android.app.usage.StorageStatsManager
 import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.os.Parcel
+import android.os.Process
 import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.compose.ui.test.hasText
@@ -23,6 +28,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.obhijatra.app.core.designsystem.Appearance
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.core.strings.LanguageChoice
+import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.feature.enrol.EnrolDestination
 import io.github.obhijatra.app.feature.work.WorkPlace
 import io.github.obhijatra.app.places.Entry
@@ -41,8 +47,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.util.ReflectionHelpers
 
 /** The window of the app as Android starts, turns, hides and ends it. */
 @RunWith(AndroidJUnit4::class)
@@ -247,6 +255,46 @@ class MainActivityTest {
         cache.close()
         app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
         assertEquals(1, emptied)
+    }
+
+    @Test
+    fun whatNeedsTheWindowWaitsForItAndIsDoneOnce() {
+        open()
+        waitForPlace(language)
+        val windows = mutableListOf<Activity>()
+        scenario.moveToState(Lifecycle.State.CREATED)
+        on { model.inWindow { windows += this } }
+        assertEquals(emptyList<Activity>(), windows)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        assertEquals(1, windows.size)
+        scenario.recreate()
+        assertEquals("the next window does not do it again", 1, windows.size)
+        on { model.inWindow { windows += this } }
+        assertSame(on { this }, windows.last())
+    }
+
+    @Test
+    fun aMessageIsSeenInTheLanguageOfTheAppAlsoAfterItHasLocked() {
+        openWorking()
+        app.getSharedPreferences("obhijatra.language", 0).edit().putString("language", "bn").apply()
+        on { model.say { getString(R.string.common_close) } }
+        on { model.say { getString(R.string.common_try_again) } }
+        app.run { app.below.session.lock() }
+        waitForPlace(Place.Lock)
+        compose.onNodeWithText("আবার চেষ্টা করুন").assertExists()
+        compose.onNodeWithText("বন্ধ করুন").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(10_000)
+        compose.onNodeWithText("আবার চেষ্টা করুন").assertDoesNotExist()
+    }
+
+    @Test
+    fun theSpaceThatTheAppTakesIsWhatAndroidCounts() {
+        val counted = StorageStats.CREATOR.createFromParcel(Parcel.obtain())
+        ReflectionHelpers.setField(counted, "dataBytes", 123_456L)
+        shadowOf(app.getSystemService(StorageStatsManager::class.java))
+            .addStorageStats(app.applicationInfo.storageUuid, app.packageName, Process.myUserHandle(), counted)
+        assertEquals(123_456L, app.keptBytes())
     }
 
     /** How light it is behind everything, from 0 to 1. */

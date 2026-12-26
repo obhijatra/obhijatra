@@ -20,6 +20,7 @@ import io.github.obhijatra.app.sync.device.Session
 import io.github.obhijatra.app.sync.device.phone.Phone
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 /**
  * What lives as long as the app does, one of each: the phone, who uses it, and what works on when a screen is left.
@@ -28,6 +29,9 @@ import kotlinx.coroutines.CoroutineScope
  */
 class AppGraph(val phone: Phone, val session: Session, val scope: CoroutineScope) {
     val device: Device get() = session.device
+
+    /** As [scope], but on the main thread: for what a screen has begun and what must not stop when it is left. */
+    val lasting = CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate)
 
     /** Reads files of the app when it is asked for the first time, so not on the main thread. */
     val engine: FormEngine by lazy(FormEngine::find)

@@ -32,7 +32,8 @@ class Stay internal constructor(context: CoroutineContext) {
 /**
  * A place that somebody has come to and not left yet.
  *
- * @property key names it in what Android keeps for its screen, such as how far a list was moved.
+ * @property key is its own: no other visit ever gets it, also not after the app has started anew. It stays the same
+ * while the app is locked and when Android has ended it, so whatever has to be found again then is kept under it.
  */
 class Entry internal constructor(val key: String, val place: Place, val stay: Stay) {
     /** The holder of this place's screen, made when it is asked for the first time. */

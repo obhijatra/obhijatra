@@ -179,16 +179,6 @@ class PlacesOnScreenTest {
     }
 
     @Test
-    fun aNewRecordThatBecomesADraftStaysOnTheScreen() {
-        act { works("a") }
-        go(WorkPlace.NewRecord("f"))
-        moveListTo(40)
-        act { became(now.value.entry!!, Place.Working(WorkPlace.Draft("d"))) }
-        assertAt(Place.Working(WorkPlace.Draft("d")))
-        compose.onNodeWithText("row 40").assertIsDisplayed()
-    }
-
-    @Test
     fun joiningStandsInFrontOfTheLock() {
         act { begin(Place.Forms) }
         assertAt(Place.Lock)

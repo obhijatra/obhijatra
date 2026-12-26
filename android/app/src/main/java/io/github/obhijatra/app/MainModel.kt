@@ -3,7 +3,10 @@
 
 package io.github.obhijatra.app
 
+import android.app.Activity
+import android.content.Context
 import android.os.Bundle
+import androidx.compose.material3.SnackbarHostState
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -12,10 +15,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.obhijatra.app.core.strings.LanguageChoice
+import io.github.obhijatra.app.core.strings.inAppLanguage
 import io.github.obhijatra.app.feature.enrol.EnrolDestination
 import io.github.obhijatra.app.places.Place
 import io.github.obhijatra.app.places.Places
 import io.github.obhijatra.app.sync.device.Now
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +44,13 @@ class MainModel(private val app: ObhijatraApp, saved: SavedStateHandle) : ViewMo
 
     /** A text with a link to a server in it, or without one, that another app has handed over. */
     val offer: StateFlow<String?> = offered.asStateFlow()
+    private val asked = Channel<Activity.() -> Unit>(Channel.UNLIMITED)
+
+    /** What needs the window itself. It takes each once, as soon as it is on the screen. */
+    internal val forWindow: ReceiveChannel<Activity.() -> Unit> = asked
+
+    /** Short messages. They stay when another place is shown meanwhile, also when that is the lock. */
+    val messages = SnackbarHostState()
 
     init {
         // Asked only when Android stops the activity, and then only for IDs.
@@ -91,6 +104,18 @@ class MainModel(private val app: ObhijatraApp, saved: SavedStateHandle) : ViewMo
 
     fun offerTaken() {
         offered.value = null
+    }
+
+    /** For holders, which outlive the window: it is made anew when the phone is turned or the language changes. */
+    fun inWindow(what: Activity.() -> Unit) {
+        asked.trySend(what)
+    }
+
+    /** Shows a short message, in place of the one before. [words] gets the language of the app. */
+    fun say(words: Context.() -> String) {
+        val text = app.inAppLanguage().words()
+        messages.currentSnackbarData?.dismiss()
+        viewModelScope.launch { messages.showSnackbar(text) }
     }
 
     companion object {

@@ -5,6 +5,7 @@ package io.github.obhijatra.app.places
 
 import io.github.obhijatra.app.feature.enrol.EnrolDestination
 import io.github.obhijatra.app.feature.work.WorkPlace.Main
+import java.util.UUID
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,15 +40,15 @@ class Places(private val context: CoroutineContext, saved: String? = null) {
     /** False as long as nobody uses this phone: then there is nothing below [above], not even the lock. */
     private var isUsed = false
 
-    /** Whose places these are: the ID of their store. Null also when nobody has entered a PIN yet. */
-    private var person: String? = null
+    /** Whose places these are, also behind the lock: the ID of their store. Null when nobody has worked here yet. */
+    var person: String? = null
+        private set
     private var tab = Main.FORMS
     private val tabs = HashMap<Main, Entry>()
 
     /** In the order in which the person went there. */
     private var above = emptyList<Entry>()
     private var lock: Entry? = null
-    private var count = 0
 
     private val state = MutableStateFlow(Now())
     val now: StateFlow<Now> = state.asStateFlow()
@@ -133,7 +134,8 @@ class Places(private val context: CoroutineContext, saved: String? = null) {
 
     /**
      * Shows a screen of joining: in place of the one that is shown, or in front of everything else, which stays as it
-     * is. Those screens know themselves which of them "back" leads to.
+     * is. Those screens know themselves which of them "back" leads to. For one that is not [open][Place.isOpen]
+     * [works] has to say first who is working: what is not theirs goes.
      */
     fun join(at: EnrolDestination) {
         val to = Place.Joining(at)
@@ -146,12 +148,14 @@ class Places(private val context: CoroutineContext, saved: String? = null) {
     }
 
     /**
-     * Goes on from [from] to a place that takes its place, always as a new one: from a record that is finished to the
-     * next of the same form. Does nothing if the person has left [from] already.
+     * Goes on from [from] to a place that takes its place, so that "back" does not lead to [from] again. Does nothing
+     * if the person has left it already.
      */
     fun instead(from: Entry, to: Place) {
         val at = above.indexOfFirst { it.key == from.key }
         if (at < 0) return
+        // The four at the foot are never above anything.
+        if (to.tab != null) return go(to)
         end(above.drop(at))
         above = above.take(at) + entry(to)
         show(isForward = true)
@@ -176,16 +180,7 @@ class Places(private val context: CoroutineContext, saved: String? = null) {
     /** What the "back" of the phone does. */
     fun back(): Boolean = now.value.entry?.let(::leave) ?: false
 
-    /**
-     * Gives the place another name without leaving it. A form that is filled in anew becomes a draft with its first
-     * answer; without this it would be begun once more after the app was locked or ended.
-     */
-    fun became(entry: Entry, place: Place) {
-        above = above.map { if (it.key == entry.key) Entry(it.key, place, it.stay) else it }
-        show(state.value.isForward)
-    }
-
-    private fun entry(place: Place) = Entry("${++count}", place, Stay(context))
+    private fun entry(place: Place) = Entry("${UUID.randomUUID()}", place, Stay(context))
 
     private fun Entry.anew(): Entry {
         stay.end()
@@ -222,16 +217,14 @@ class Places(private val context: CoroutineContext, saved: String? = null) {
     fun toText(): String? {
         val who = person ?: return null
         val lines = above.mapNotNull { entry -> entry.place.toLine()?.let { "${entry.key} $it" } }
-        return (listOf(who, Place.Working(tab).toLine(), "$count") + lines).joinToString("\n")
+        return (listOf(who, Place.Working(tab).toLine()) + lines).joinToString("\n")
     }
 
     private fun read(text: String) {
         val lines = text.lines()
-        val entries = lines.drop(3).map { line ->
+        val entries = lines.drop(2).map { line ->
             Entry(line.substringBefore(' '), placeOf(line.substringAfter(' ')) ?: return, Stay(context))
         }
-        // Android has kept something for the keys of places that are not come back to as well.
-        count = lines.getOrNull(2)?.toIntOrNull() ?: return
         tab = lines.getOrNull(1)?.let(::placeOf)?.tab ?: return
         above = entries
         person = lines.first()

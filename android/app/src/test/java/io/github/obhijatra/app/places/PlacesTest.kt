@@ -292,18 +292,39 @@ class PlacesTest {
     }
 
     @Test
-    fun aNewRecordBecomesADraftWithoutBeginningAnew() {
+    fun oneOfTheFourInPlaceOfAnotherLeavesEverythingAboveThem() {
         places.works("a")
-        places.go(work(WorkPlace.NewRecord("f")))
-        val entry = now.entry!!
-        val holder = entry.keep { Holder(it) }
-        places.became(entry, work(WorkPlace.Draft("d")))
-        assertEquals(work(WorkPlace.Draft("d")), at)
-        assertSame(holder, now.entry!!.keep { Holder(it) })
-        assertEquals("the screen stays as it is", entry.stay, now.entry!!.stay)
+        places.go(work(Main.MORE))
+        places.go(work(WorkPlace.Lists))
+        places.go(work(WorkPlace.Keys("f")))
+        places.instead(now.entry!!, Place.Forms)
+        assertEquals(Place.Forms, at)
+        assertFalse(now.mayGoBack)
+    }
+
+    @Test
+    fun saysWhosePlacesTheseAreAlsoBehindTheLock() {
+        assertNull(places.person)
+        places.works("a")
         places.works(null)
-        places.works("a")
-        assertEquals(work(WorkPlace.Draft("d")), at)
+        assertEquals("a", places.person)
+        places.join(EnrolDestination.ChoosePin)
+        places.works("b")
+        assertEquals("b", places.person)
+        places.works(null)
+        places.begin(join(EnrolDestination.Join))
+        assertNull(places.person)
+    }
+
+    @Test
+    fun aVisitIsNeverMistakenForAnEarlierOne() {
+        fun visit() = placesOf().run {
+            works("a")
+            go(work(WorkPlace.NewRecord("f")))
+            now.value.entry!!.key
+        }
+        // The app was closed for good in between, and has forgotten where the person was.
+        assertNotEquals(visit(), visit())
     }
 
     @Test
@@ -351,20 +372,19 @@ class PlacesTest {
     fun whatCannotBeReadIsNoPlaceToBe() {
         places.works("a")
         places.go(work(WorkPlace.Settings))
-        val good = places.toText()!!
-        assertEquals("a\nmain/FORMS\n1\n1 settings", good)
+        val key = now.entry!!.key
+        assertEquals("a\nmain/FORMS\n$key settings", places.toText())
+        assertEquals(Place.Lock, placesOf("a\nmain/FORMS\n1 settings").now.value.entry?.place)
         val broken = listOf(
             "",
             "a",
             "a\n",
             "a\nsettings",
-            "a\nmain/FORMS",
-            "a\nmain/GARDEN\n1",
-            "a\nmain/FORMS\nx\n1 settings",
-            "a\nmain/FORMS\n1\n1 garden",
-            "a\nmain/FORMS\n1\n1 entry/list",
-            "a\nmain/FORMS\n1\n1 draft/%",
-            "a\nmain/FORMS\n1\n1"
+            "a\nmain/GARDEN",
+            "a\nmain/FORMS\n1 garden",
+            "a\nmain/FORMS\n1 entry/list",
+            "a\nmain/FORMS\n1 draft/%",
+            "a\nmain/FORMS\n1"
         )
         for (text in broken) assertNull("\"$text\"", placesOf(text).now.value.entry)
     }
@@ -379,9 +399,7 @@ class PlacesTest {
         )
         val lines = all.map { place -> work(place).toLine()!!.also { assertEquals(work(place), placeOf(it)) } }
         assertEquals(all.size, lines.toSet().size)
-        for (at in listOf(EnrolDestination.Earlier, EnrolDestination.FirstForms)) {
-            assertEquals(join(at), placeOf(join(at).toLine()!!))
-        }
+        assertNull("what joining was about is gone by then", join(EnrolDestination.FirstForms).toLine())
     }
 
     @Test
