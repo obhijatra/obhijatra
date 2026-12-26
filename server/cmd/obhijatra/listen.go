@@ -26,7 +26,13 @@ func webServer(h http.Handler, log *slog.Logger) *http.Server {
 		// request that waits for its answer holds a copy. So what counts is the product of these three.
 		// Browsers send what is over the limit when others are done.
 		MaxHeaderBytes: 16 << 10, MaxHeaderValueCount: 100,
-		HTTP2: &http.HTTP2Config{MaxConcurrentStreams: 16, WriteByteTimeout: 2 * time.Minute},
+		HTTP2: &http.HTTP2Config{
+			MaxConcurrentStreams: 16, WriteByteTimeout: 2 * time.Minute,
+			// This much of all the bodies on a connection may wait to be read. Nobody reads a body that comes
+			// with a request for a page, so it stays until the answer has gone. Less would slow uploads
+			// down: no more than this is on its way at once, which is 7 Mbit/s if a round trip takes 0.3 s.
+			MaxReceiveBufferPerConnection: 256 << 10,
+		},
 	}
 }
 

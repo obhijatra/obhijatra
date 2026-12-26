@@ -435,6 +435,71 @@ func TestRepeatedHeadersTakeLittleMemory(t *testing.T) {
 	}
 }
 
+// counted counts what arrives on all connections.
+type counted struct {
+	net.Listener
+	n *atomic.Int64
+}
+
+func (l counted) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	return countedReads{c, l.n}, err
+}
+
+type countedReads struct {
+	net.Conn
+	n *atomic.Int64
+}
+
+func (c countedReads) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.n.Add(int64(n))
+	return n, err
+}
+
+type endless struct{}
+
+func (endless) Read(p []byte) (int, error) { return len(p), nil }
+
+// The website never reads what comes with a request for a page. Over HTTP/2 that is kept until the answer
+// has gone, so a visitor who takes no answers must not be able to send much of it.
+func TestUnreadBodiesTakeLittleMemory(t *testing.T) {
+	var arrived atomic.Int64
+	done := make(chan struct{})
+	srv := httptest.NewUnstartedServer(nil)
+	srv.Config = webServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-done }), slog.New(slog.DiscardHandler))
+	srv.Listener = counted{srv.Listener, &arrived}
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	defer close(done)
+	ctx, stop := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer stop()
+	for range 16 {
+		wg.Go(func() {
+			r, err := http.NewRequestWithContext(ctx, "GET", srv.URL, endless{})
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if res, err := srv.Client().Do(r); err == nil {
+				_ = res.Body.Close()
+			}
+		})
+	}
+	// Much less than this would slow down uploads.
+	const least = 200 << 10
+	n := int64(0)
+	for deadline := time.Now().Add(10 * time.Second); (n < least || n != arrived.Load()) && time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+		n = arrived.Load()
+	}
+	if n < least || n > 300<<10 {
+		t.Errorf("one connection may leave %d kB unread", n>>10)
+	}
+}
+
 // The system tells the server that there is room again only when a share of the buffer is free. On a slow
 // line that must not take so long that a visitor who does read looks like one who does not.
 func TestASlowReaderIsNoticed(t *testing.T) {
