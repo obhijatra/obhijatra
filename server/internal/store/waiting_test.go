@@ -182,7 +182,9 @@ func TestLogWhenItCannotAskWhatChangesWaitFor(t *testing.T) {
 				if err := <-next; !errors.Is(err, context.Canceled) {
 					t.Errorf("a visitor who left: %v", err)
 				}
-				if err := errors.Join(change(), page()); err != nil {
+				// PostgreSQL hears a moment later that the visitor left, and may give the lock to that connection
+				// until then. One more change has its turn only when that is over.
+				if err := errors.Join(change(), d.Write(t.Context(), count), page()); err != nil {
 					t.Error(err)
 				}
 				next <- nil
