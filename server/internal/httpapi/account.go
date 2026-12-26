@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
@@ -291,12 +290,11 @@ func (a *API) mustAddSecondStep(r *Req) bool {
 	return a.People.NeedsSecondStep(r.Account, r.Who.Grants)
 }
 
+// publicURL is the address for links shown to the person who sent r. Where none is set, that is the one
+// they are using. Never sign it: see Descriptor.
 func (a *API) publicURL(r *http.Request) string {
-	if u := a.Site.Settings().URL; u != "" {
-		return strings.TrimRight(u, "/")
-	}
-	if u := a.Site.Config.PublicURL; u != "" {
-		return strings.TrimRight(u, "/")
+	if u := a.Site.Address(); u != "" {
+		return u
 	}
 	if secure(r) {
 		return "https://" + r.Host

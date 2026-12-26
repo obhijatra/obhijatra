@@ -5,7 +5,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -17,7 +16,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -148,7 +146,7 @@ func resetLink(ctx context.Context, out io.Writer, args []string) error {
 	case err != nil:
 		return err
 	}
-	address := strings.TrimRight(cmp.Or(s.Settings().URL, c.PublicURL), "/")
+	address := s.Address()
 	if address == "" {
 		address = "http://localhost:8080"
 		defer func() {
