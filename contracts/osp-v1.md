@@ -40,6 +40,8 @@ Failures are `401` with a problem document whose `code` is `nonce_expired` (retr
 
 **A revoked device, or a device of a disabled account, may still hand in finished work.** `POST /packages`, `PATCH …/blobs/…` and `POST /checkin` go on working for it; its records are stored as `quarantined` with the reason `device_revoked` or `account_disabled`, for a person to decide. Everything else is answered with the `401` codes above, with one exception: while a `wipe` for the device is open, `GET /pull` answers with a page that holds only that command. When revoking a device, the administrator can choose that its records are refused too (a stolen phone); then only the pull of an open `wipe` and the check-in that reports it are answered. The app keeps the old keys of a revoked device as long as records are waiting, also after the person has connected the device again under a new ID.
 
+**A device the server does not know**, for example because the server was restored from a backup older than the device, must be connected again with a new code. If the new enrolment is for the same site and the same account, the app then makes a new manifest for every record that is still waiting, around the same sealed content and the same sealed files: new package ID, the new device ID, the next `seq` and `prev` of the new chain, signed with the new record key. Nothing is sealed again, so this needs no PIN and works for end-to-end encrypted records too. Only `unknown_device` allows this; the outbox of a revoked device is handed in under its old ID, as above.
+
 `429` `too_fast` and `503` `busy` carry `Retry-After` and say nothing about the request itself.
 
 ## 3. Enrolment
@@ -118,9 +120,9 @@ When the answer is lost, the device sends the same code with the same two keys a
 | `account` | `{id, name, capabilities, properties}` of the person using the device; `capabilities` are those on the whole site, `properties` are texts by name |
 | `project` | `{name, description, colour, capabilities}`; `capabilities` are the person's in this project |
 | `form` | see below |
-| `list` | `{project, name, title, properties:[…]}` |
+| `list` | `{project, name, title, properties:[…]}`; `properties` are the names of the columns, as texts, in their order |
 | `entity` | `{list, uuid, label, version, owner, data:{…}}`: a row of a shared list, see "Shared lists" below |
-| `submission` | `{instance, form, state, note, revision, may_edit}`: review results for this account's own records |
+| `submission` | `{instance, newest, form, state, note, revision, may_edit}`: review results for this account's own records. `instance` is the instance ID of the record's first revision, `newest` that of its newest one, which an edit names in `replaces`; `revision` is the number of the newest one, from 1. The device finds its record by any instance ID it has sent for it |
 | `message` | `{title, body, from, at}`; a complete state holds those of the last 90 days |
 | `command` | `{type, …}`: an order to this device, see section 6 |
 
@@ -144,7 +146,15 @@ An attachment with `list` has no file: the device builds it from the rows it hol
 
 **A new version replaces the old one on the device only when it is complete.** The form item says what the device should have. The device keeps using the newest version whose files are all present and checked. Files still missing are kept as a list on the device and asked for at every sync until they are there, whatever the cursor says. `404` for such a file means: pull first, it may have been replaced.
 
-`encryption.mode` is `sealed` (the server can open the record) or `e2ee` (only the keys in `recipients` can). **The device remembers both for every form.** If `e2ee` becomes `sealed`, or a recipient is added or replaced, the app says so and goes on sealing to the old recipients until the person has accepted the change after comparing the new key's fingerprint (the first 12 hex characters of the SHA-256 of the recipient text) with the key holder. A server that somebody has taken over could otherwise name a key of its own.
+`encryption.mode` is `sealed` (the server can open the record) or `e2ee` (only the keys in `recipients` can). For a `sealed` form the recipients are the `seal` keys of the newest descriptor, and a new one is used at once without asking. A form item whose recipients are not among them is not used, and the app reports it.
+
+**For an `e2ee` form the person decides which keys to trust, not the server.** A server that somebody has taken over could otherwise name a key of its own.
+
+- Before the first record of such a form, the app shows the fingerprint of every recipient and goes on only after the person has said that they are those of the organisation's key holder. It remembers the accepted recipients.
+- If a recipient is added or replaced, or `e2ee` becomes `sealed`, the app says so and goes on sealing to the accepted recipients until the person has accepted the change in the same way.
+- What was accepted is remembered per site, project and `xml_form_id`. It outlasts a `delete`, a `reset` and a new `id` of the form.
+
+The *fingerprint of a recipient* is made from the SHA-256 of the recipient text (`age1pq1…`, in ASCII): its base32 form (RFC 4648, lower case), of which the first 20 characters are shown in groups of four, for example `k7qd 2m4x p3ab 6wzt n5hc`. The key holder's page shows the same text.
 
 `policy`:
 
@@ -154,14 +164,18 @@ An attachment with `list` has no file: the device builds it from the rows it hol
 | `lock_after_s` | Seconds without use until the app locks |
 | `max_offline_days` | After so many days without a successful pull the store opens only once a pull has succeeded. Finished records can still be sent |
 | `media_network` | `any`, or `wifi`: files over 1 MiB wait for a network that is not metered |
-| `max_file_bytes` | Largest file a record may hold, measured on the plain file; at most 500 MiB. The app refuses a larger one when it is added |
+| `max_file_bytes` | Largest file a record may hold, measured on the plain file; at most 499 MiB, so that it stays within the 500 MiB of section 8 once it is sealed. The app refuses a larger one when it is added |
 | `min_app` | Oldest app version that may begin new records. An older one says that an update is needed and still sends what it has |
+
+A number that is missing or 0 means that the administrator set no limit; the fixed limits of section 8 always count. Without `pin_min` it is 6.
 
 ### The site item, and changing keys or address
 
-`descriptor` is signed by the pinned key; one whose `iat` is older than the stored one is ignored. Records are sealed to the newest `seal` keys of the forms they belong to; the server keeps opening records sealed to earlier keys.
+`descriptor` is signed by the pinned key; one whose `iat` is older than the stored one is ignored. Records of `sealed` forms are sealed to its `seal` keys; the server keeps opening records sealed to earlier ones.
 
-To change the server's signing key, the server first sends a descriptor signed by the old key that also holds `next_jwk`. The device then trusts both. After the first page signed by the new key it forgets the old one. A new `url` is used once `/hello` there returns a trusted fingerprint. If a signing key was stolen or lost, devices must be connected again with new codes.
+To change the server's signing key, the server first sends a descriptor signed by the old key that also holds `next_jwk`. The device then trusts both. After the first page signed by the new key it forgets the old one. For each device the server goes on signing with the old key until that device has asked for the page after the one that brought `next_jwk`, however long that takes. Receipts are always signed with the key that counts for the device at that moment. If a signing key was stolen or lost, devices must be connected again with new codes.
+
+`url` is in the descriptor only when the administrator has set an address. It is never taken from a request: a network that opens TLS could otherwise have its own address signed. Without `url` the device keeps the address it has. A new `url` is used once `/hello` there returns a trusted fingerprint. A web collection app cannot move, because browsers tie its keys and records to the address it was opened from. The old address therefore stays reachable until no browser reports unsent records at a check-in; people then open the app at the new address and connect again.
 
 ### Shared lists
 
@@ -169,9 +183,11 @@ The `id` of an `entity` item names the row in this protocol only. `uuid` is the 
 
 **The file for a form.** For an attachment with `list`, the device builds a table with the columns `name` (= `uuid`), `label`, `__version`, `__trunkVersion`, `__branchId`, and then the list's `properties` in their order. A property a row does not have is empty. Rows are ordered by label, then `uuid`, both compared by code point.
 
-**Changes made offline.** A form that makes or changes rows carries them in the record's XML, as the ODK entities specification says: `baseVersion` is the version the form was filled in with, `trunkVersion` the newest version from the server that the device had seen, and `branchId` a UUID for this device's own run of changes since then. The device shows its own unsent and unanswered changes on top of the pulled rows, and drops each one when the row arrives with a version made after the receipt for its record.
+**Changes made offline.** A form that makes or changes rows carries them in the record's XML, as the ODK entities specification says: `baseVersion` is the version the form was filled in with, `trunkVersion` the newest version from the server that the device had seen, and `branchId` a UUID for this device's own run of changes since then. The device shows its own unsent and unanswered changes on top of the pulled rows, and drops each one when the row arrives with a version made after the receipt for its record, or once a complete state that began after that receipt has ended.
 
-**Two people changed the same row.** The server compares property by property. A property counts as changed only if its value differs from what the device showed. Different properties: both changes are kept. The same property: the change that arrives later counts, unless the list says that the stored value stays; either way both values are kept and the row is marked for a person to look at. Nothing is lost, and no record is refused because of it.
+**Changes that arrive in the wrong order.** Records can overtake each other: the one that makes a row may wait for a large video while a later one that updates the row is here already. A change to a row that is not here yet, or that follows an earlier change of the same `branchId` that is not here yet, is kept and carried out as soon as that one has arrived. After 5 days without it, the change is shown to a person, who carries it out or drops it. The changes in a quarantined record wait until a person accepts the record. The record itself is never held back.
+
+**Two people changed the same row.** The server compares property by property. A property counts as changed only if its value differs from what the device showed: the server's version `trunkVersion` with the earlier changes of the same `branchId` on top. Different properties: both changes are kept. The same property: the change that arrives later counts, unless the list says that the stored value stays; either way both values are kept and the row is marked for a person to look at. Nothing is lost, and no record is refused because of it.
 
 ### Files
 
@@ -218,7 +234,7 @@ At most 50 packages and 2 MiB per request. Sealed content up to 512 KiB may be s
 ]}
 ```
 
-`failed` means that the server could not deal with this package now. Nothing is wrong with it, the others are not affected, and it is sent again later. Inline content that does not have the hash in the manifest is passed over and stays `missing`.
+There are no other states. `complete` means only that there is a receipt, whatever its `status`, also `rejected`; the device decides by the receipt alone. `failed` means that the server could not deal with this package now. Nothing is wrong with it, the others are not affected, and it is sent again later. Inline content that does not have the hash in the manifest is passed over and stays `missing`.
 
 Sending the same package again is always safe and returns its present state. That is also how a device asks "did it arrive?".
 
@@ -229,10 +245,10 @@ Sending the same package again is always safe and returns its present state. Tha
 JWS kind `receipt`:
 
 ```json
-{"v":1,"site":"…","package":"…","manifest":"<hash of the manifest>","status":"accepted","reason":"","instance":"uuid:…","at":1798262400000}
+{"v":1,"site":"…","device":"…","package":"…","manifest":"<hash of the manifest>","status":"accepted","reason":"","instance":"uuid:…","at":1798262400000}
 ```
 
-The device acts on a receipt only when it is signed by a trusted key of the pinned site, `v` is 1, `site` is that site, `package` is the package it asked about, and `manifest` is the hash of the manifest it sent. Anything else is ignored, and the package stays in the outbox.
+The device acts on a receipt only when it is signed by a trusted key of the pinned site, `v` is 1, `site` is that site, `device` is its own ID, `package` is the package it asked about, and `manifest` is the hash of the manifest it sent. Anything else is ignored, and the package stays in the outbox. `device` names the device whose signed request is answered, so nobody can have a colleague's package refused and pass that refusal on.
 
 | Status | Meaning | Device then |
 |---|---|---|
@@ -269,7 +285,7 @@ Reasons with `rejected`:
 | `bad_content` | The sealed content breaks `crypto-v1.md`, section 3, or a file is not the one it names |
 | `hash_conflict` | The `instance`, or the package ID, was already used for something else |
 
-More reasons can be added; an app shows one it does not know as "Needs attention". A receipt is handed out only after the database commit and file sync have finished, and asking again gives the very same receipt. (Only `bad_signature`, `bad_manifest`, `too_large` and a package ID used before are answered anew each time, since nothing is stored under a name that is not certain.) Only a signed `rejected` receipt is final; any other failure is tried again.
+More reasons can be added; an app shows one it does not know as "Needs attention". A receipt is handed out only after the database commit and file sync have finished, and asking again gives a receipt with the same content, signed anew if the server's key has changed. (Only `bad_signature`, `bad_manifest`, `too_large` and a package ID used before are answered anew each time, since nothing is stored under a name that is not certain.) Only a signed `rejected` receipt is final; any other failure is tried again.
 
 ### Rules on the server
 
@@ -293,8 +309,8 @@ A command is on every page of a pull, on top of `limit`, until the device has re
 | Type | The device |
 |---|---|
 | `lock` | Locks the app at once. The PIN opens it again |
-| `wipe` | First sends the finished records it still holds; they are sealed and need no PIN. Then deletes everything of this account, and last reports `done`. The server then revokes the device. If records cannot be sent, it keeps those and tries again |
-| `resend` | Sends every record it still holds that was finished after `since` (milliseconds, 0 for all) once more: the very same package where it still has it, otherwise a new one. What the server already has comes back with its old receipt or as `duplicate`. An end-to-end encrypted record is sent only as the same package, since sealing it again gives other bytes |
+| `wipe` | At once deletes everything that belongs to this device ID except the outbox: the data key, forms, lists, drafts and records already sent. Then reports `done`, and the server revokes the device. What is left are finished records, sealed so that the device itself cannot read them. It goes on sending them as a revoked device (section 2), and deletes each one when it has a receipt, also a `rejected` one, or when `POST /packages` is answered with `device_revoked` |
+| `resend` | Sends every record it still holds that was finished after `since` (milliseconds, 0 for all) once more: the very same package where it still has it, otherwise a new one. What the server already has comes back with its old receipt or as `duplicate`. An end-to-end encrypted record is never sealed again, since that gives other bytes: it is sent as the same package, or after a new enrolment with a new manifest around the same sealed files (section 2) |
 
 A new command takes the place of one of the same type that was not reported on.
 
@@ -304,6 +320,7 @@ A new command takes the place of one of the same type that was not reported on.
 |---|---|
 | `kind` of a package | `submission` |
 | `mode` | `sealed`, `e2ee` |
+| `state` in the answer about a package | `complete`, `incomplete`, `failed` |
 | `state` of a `submission` item | `received`, `has_issues` (the person should correct it), `approved`, `rejected` |
 | `capabilities` | the names in `server/internal/authz/catalogue.go`; an app needs only `submission.create` and `submission.edit` |
 | `media_network` | `any`, `wifi` |

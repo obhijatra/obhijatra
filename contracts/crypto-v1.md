@@ -53,7 +53,7 @@ The *hash of a signed message* (`prev` in a manifest, `manifest` in a receipt) i
 
 ## 3. Sealing
 
-Content that leaves a device, the request that connects a device, and backups use the age v1 file format (<https://age-encryption.org/v1>). Recipients are hybrid post-quantum (`age1pq1…`). Senders use exactly the recipients the site names for the form, with the check on changed recipients in OSP section 4; a server refuses a file it cannot open unless the form is end-to-end encrypted.
+Content that leaves a device, the request that connects a device, and backups use the age v1 file format (<https://age-encryption.org/v1>). Recipients are hybrid post-quantum (`age1pq1…`). Senders use exactly the recipients the site names for the form, with the check on changed recipients in OSP section 4; a server refuses a file it cannot open when the manifest's `mode` is `sealed`. With `mode` `e2ee` it stores the file as received, also when the form is no longer end-to-end encrypted (OSP section 5).
 
 Each file is sealed separately. Hashes and sizes in a manifest are those of the **sealed** bytes.
 
