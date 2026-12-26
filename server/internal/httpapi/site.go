@@ -12,6 +12,7 @@ import (
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -90,11 +91,11 @@ func (a *API) siteRoutes() {
 			return in, Invalid(f, why)
 		}
 		err := a.Site.SaveSettings(r.Ctx(), func(t *store.Tx, old site.Settings) (site.Settings, error) {
-			if _, err := a.now(t, r); err != nil {
-				return in, err
-			}
 			return in, audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "site.settings", ObjectKind: "site", ObjectID: a.Site.ID, IP: r.Origin.IP, Details: settingsChange(old, in)})
 		})
+		if err == nil {
+			osp.TellOfOldAddress(r.Ctx(), a.Site)
+		}
 		return in, err
 	})
 	route(a, "GET /api/v1/audit", Site(authz.AuditRead), func(r *Req, _ None) (out AuditPage, err error) {

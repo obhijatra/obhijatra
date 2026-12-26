@@ -3,6 +3,13 @@
 
 package httpapi
 
+import "github.com/obhijatra/obhijatra/server/internal/data"
+
 // featureRoutes adds the routes of each feature. Every feature has its own file with one function.
-func (a *API) featureRoutes() {
+func (a *API) featureRoutes(records data.Service) {
+	a.formRoutes()
+	a.recordRoutes(records)
+	a.listRoutes()
+	a.messageRoutes()
+	a.deviceRoutes()
 }

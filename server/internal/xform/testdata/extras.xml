@@ -1,0 +1,181 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- An invented form with the less common parts of XLSForm, as pyxform 5.0.0 writes it. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Water points</h:title>
+    <model odk:xforms-version="1.0.0">
+      <submission action="https://collect.example.org/submission" method="post" base64RsaPublicKey="bm90IGEgcmVhbCBrZXk=" orx:auto-send="true" odk:client-editable="true"/>
+      <itext>
+        <translation lang="default" default="true()">
+          <text id="source-0">
+            <value>Tube well</value>
+            <value form="image">jr://images/well.png</value>
+          </text>
+          <text id="source-1">
+            <value>Pond</value>
+          </text>
+          <text id="source-2">
+            <value>Other</value>
+          </text>
+          <text id="/data/source:label">
+            <value>Main water source</value>
+            <value form="big-image">jr://images/pump-large.png</value>
+            <value form="image">jr://images/pump.png</value>
+          </text>
+          <text id="/data/source:hint">
+            <value>One only</value>
+            <value form="guidance">Ask to see it</value>
+          </text>
+        </translation>
+      </itext>
+      <instance>
+        <data id="water" version="7">
+          <source note="checked"/>
+          <source_other/>
+          <second/>
+          <union/>
+          <ward/>
+          <place/>
+          <taste/>
+          <tests>
+            <generated_table_list_label_9/>
+            <reserved_name_for_field_list_labels_10/>
+            <salt/>
+            <iron/>
+          </tests>
+          <meter>
+            <flow/>
+          </meter>
+          <price/>
+          <summary/>
+          <meta>
+            <audit/>
+            <instanceID/>
+            <instanceName/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="prices" src="jr://file-csv/prices.csv"/>
+      <instance id="source">
+        <root>
+          <item>
+            <itextId>source-0</itextId>
+            <name>well</name>
+          </item>
+          <item>
+            <itextId>source-1</itextId>
+            <name>pond</name>
+          </item>
+          <item>
+            <itextId>source-2</itextId>
+            <name>other</name>
+          </item>
+        </root>
+      </instance>
+      <instance id="result">
+        <root>
+          <item>
+            <name>low</name>
+            <label>Low</label>
+          </item>
+          <item>
+            <name>high</name>
+            <label>High</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/source" type="string" constraint=". != 'no'" jr:constraintMsg="Choose another" odk:length="20"/>
+      <bind nodeset="/data/source_other" type="string" relevant="selected(../source, 'other')"/>
+      <bind nodeset="/data/second" type="string"/>
+      <bind nodeset="/data/union" type="string"/>
+      <bind nodeset="/data/ward" type="string"/>
+      <bind nodeset="/data/place" type="geopoint"/>
+      <bind nodeset="/data/taste" type="int"/>
+      <bind nodeset="/data/tests/generated_table_list_label_9" readonly="true()" type="string"/>
+      <bind nodeset="/data/tests/reserved_name_for_field_list_labels_10" type="string"/>
+      <bind nodeset="/data/tests/salt" type="string"/>
+      <bind nodeset="/data/tests/iron" type="string"/>
+      <bind nodeset="/data/meter/flow" type="decimal"/>
+      <bind nodeset="/data/price" type="string" calculate="pulldata('prices','cost','source', /data/source )"/>
+      <bind nodeset="/data/summary" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/audit" type="binary" odk:location-max-age="120" odk:location-min-interval="60" odk:location-priority="balanced"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+      <bind nodeset="/data/meta/instanceName" type="string" calculate=" /data/source "/>
+    </model>
+  </h:head>
+  <h:body class="pages">
+    <select1 ref="/data/source">
+      <label ref="jr:itext('/data/source:label')"/>
+      <hint ref="jr:itext('/data/source:hint')"/>
+      <itemset nodeset="instance('source')/root/item">
+        <value ref="name"/>
+        <label ref="jr:itext(itextId)"/>
+      </itemset>
+      <odk:setgeopoint ref="/data/place" event="xforms-value-changed"/>
+    </select1>
+    <input ref="/data/source_other">
+      <label>Specify other.</label>
+    </input>
+    <select1 ref="/data/second">
+      <label>Second source</label>
+      <itemset nodeset="randomize(instance('source')/root/item, 42)">
+        <value ref="name"/>
+        <label ref="jr:itext(itextId)"/>
+      </itemset>
+    </select1>
+    <select1 ref="/data/union" appearance="minimal search('unions', 'matches', 'zone', 'north')">
+      <label>Union</label>
+      <item>
+        <label>label</label>
+        <value>code</value>
+      </item>
+      <item>
+        <label>None of these</label>
+        <value>99</value>
+      </item>
+    </select1>
+    <input ref="/data/ward" query="instance('ward')/root/item[source= /data/source ]">
+      <label>Ward</label>
+    </input>
+    <range ref="/data/taste" start="1" end="5" step="1" odk:tick-interval="2" odk:placeholder="3">
+      <label>Taste</label>
+    </range>
+    <group appearance="field-list" ref="/data/tests">
+      <input ref="/data/tests/generated_table_list_label_9">
+        <label>Tests</label>
+      </input>
+      <select1 ref="/data/tests/reserved_name_for_field_list_labels_10" appearance="label">
+        <label/>
+        <itemset nodeset="instance('result')/root/item">
+          <value ref="name"/>
+          <label ref="label"/>
+        </itemset>
+      </select1>
+      <select1 ref="/data/tests/salt" appearance="list-nolabel">
+        <label>Salt</label>
+        <itemset nodeset="instance('result')/root/item">
+          <value ref="name"/>
+          <label ref="label"/>
+        </itemset>
+      </select1>
+      <select1 ref="/data/tests/iron" appearance="list-nolabel">
+        <label>Iron</label>
+        <itemset nodeset="instance('result')/root/item">
+          <value ref="name"/>
+          <label ref="label"/>
+        </itemset>
+      </select1>
+    </group>
+    <group intent="ex:org.example.meter(unit='l')" ref="/data/meter">
+      <label>Meter</label>
+      <input ref="/data/meter/flow">
+        <label>Flow after <output value=" /data/taste "/></label>
+      </input>
+    </group>
+    <input ref="/data/summary">
+      <label>You chose <output value=" jr:choice-name(/data/source, '/data/source') "/>, cost <output value=" round(/data/price * 2, 1) "/></label>
+    </input>
+  </h:body>
+</h:html>

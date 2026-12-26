@@ -10,6 +10,7 @@ import (
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base32"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"filippo.io/age"
 
@@ -236,6 +238,14 @@ func Seal(b []byte, recipients ...string) ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// Fingerprint is the short text by which people compare a public sealing key (contracts/osp-v1.md,
+// section 4), for example "k7qd 2m4x p3ab 6wzt n5hc".
+func Fingerprint(recipient string) string {
+	sum := sha256.Sum256([]byte(recipient))
+	text := strings.ToLower(base32.StdEncoding.EncodeToString(sum[:]))
+	return strings.Join([]string{text[:4], text[4:8], text[8:12], text[12:16], text[16:20]}, " ")
 }
 
 // ValidRecipient reports whether s is a public sealing key.

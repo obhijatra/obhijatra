@@ -252,6 +252,44 @@ func (t *Tx) DeleteCodes(account string) error {
 	return err
 }
 
+// CancelEnrolCodes cancels every unused code for connecting a device, and returns the names of the people
+// whose code could still have been used.
+func (t *Tx) CancelEnrolCodes(now int64) ([]string, error) {
+	var names []string
+	err := t.Rows(`SELECT a.name FROM one_time_codes c JOIN accounts a ON a.id = c.account_id
+		WHERE c.kind = 'enrol' AND c.used_at IS NULL AND c.expires_at > ? ORDER BY a.name, a.id`, []any{now}, func(scan func(...any) error) error {
+		var name string
+		err := scan(&name)
+		names = append(names, name)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	_, err = t.Exec(`DELETE FROM one_time_codes WHERE kind = 'enrol' AND used_at IS NULL`)
+	return names, err
+}
+
+// EndAccess signs everyone out and cancels every code and link that was not used.
+func (t *Tx) EndAccess() error {
+	if _, err := t.Exec(`DELETE FROM sessions`); err != nil {
+		return err
+	}
+	_, err := t.Exec(`DELETE FROM one_time_codes WHERE used_at IS NULL`)
+	return err
+}
+
+// CleanAccess removes sessions that have ended or were last used before a time, and codes that were
+// spent or are too old. None of them lets anyone in any more. It returns how many there were.
+func (t *Tx) CleanAccess(now, idleSince int64) (int64, error) {
+	sessions, err := t.Exec(`DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?`, now, idleSince)
+	if err != nil {
+		return 0, err
+	}
+	codes, err := t.Exec(`DELETE FROM one_time_codes WHERE expires_at <= ? OR used_at IS NOT NULL`, now)
+	return sessions + codes, err
+}
+
 // Role is a named set of capabilities.
 type Role struct {
 	ID          string

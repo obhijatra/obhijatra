@@ -5,6 +5,15 @@ package store
 
 import "time"
 
+// BlobRefs returns the columns that are known to name stored files, as "table.column".
+func BlobRefs() []string {
+	var out []string
+	for _, r := range blobRefs {
+		out = append(out, r.table+"."+r.column)
+	}
+	return out
+}
+
 // WithLimits is c with short waits, so that a test does not take minutes.
 func (c Config) WithLimits(slow, busy, start, idle time.Duration) Config {
 	c.limits = limits{slow: slow, busy: busy, start: start, idle: idle, connect: defaultLimits.connect, dead: defaultLimits.dead}

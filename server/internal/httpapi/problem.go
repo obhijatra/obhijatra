@@ -99,6 +99,9 @@ func problemFor(err error) Problem {
 
 func writeProblem(w http.ResponseWriter, p Problem) {
 	b, _ := json.Marshal(p)
+	for _, about := range []string{"Content-Disposition", "Content-Length", "Content-Range", "Accept-Ranges", "ETag"} {
+		w.Header().Del(about) // of the file that is not sent after all
+	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	switch p.Status {
 	case http.StatusTooManyRequests:

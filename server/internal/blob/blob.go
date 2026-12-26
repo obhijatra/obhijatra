@@ -35,6 +35,9 @@ var ErrDamaged = errors.New("stored file is damaged")
 
 // Store keeps files under one folder.
 type Store struct {
+	// Now is the clock that files get their time from. DeleteUnused measures their age with it.
+	Now func() time.Time
+
 	dir    string
 	keys   *crypto.Keys
 	mu     sync.Mutex                  // held while a file gets or loses its place
@@ -43,7 +46,7 @@ type Store struct {
 
 // Open prepares the folder.
 func Open(dir string, keys *crypto.Keys) (*Store, error) {
-	s := &Store{dir: dir, keys: keys, rename: os.Rename}
+	s := &Store{Now: time.Now, dir: dir, keys: keys, rename: os.Rename}
 	if err := disk.MkdirAll(s.Incoming()); err != nil {
 		return nil, err
 	}
@@ -89,6 +92,10 @@ func (s *Store) Put(ctx context.Context, r io.Reader, limit int64) (sha string, 
 	if err := errors.Join(w.Close(), tmp.Sync(), tmp.Close()); err != nil {
 		return "", 0, err
 	}
+	now := s.Now()
+	if err := os.Chtimes(tmp.Name(), now, now); err != nil {
+		return "", 0, err
+	}
 	sha = hex.EncodeToString(h.Sum(nil))
 	if err := s.keep(tmp.Name(), sha); err != nil {
 		return "", 0, err
@@ -107,7 +114,7 @@ func (s *Store) keep(tmp, sha string) error {
 	there := false
 	if err != nil {
 		// Windows does not replace a file that someone is reading. That copy will do if it is whole.
-		now := time.Now()
+		now := s.Now()
 		there = os.Chtimes(path, now, now) == nil
 	}
 	s.mu.Unlock()
@@ -231,7 +238,7 @@ func (s *Store) DeleteUnused(sha string, olderThan time.Duration) (gone bool, er
 	defer s.mu.Unlock()
 	st, err := os.Stat(s.path(sha))
 	if err == nil {
-		if time.Since(st.ModTime()) < olderThan {
+		if s.Now().Sub(st.ModTime()) < olderThan {
 			return false, nil
 		}
 		err = os.Remove(s.path(sha))

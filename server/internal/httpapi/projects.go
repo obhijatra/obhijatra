@@ -9,6 +9,7 @@ import (
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -22,8 +23,10 @@ type ProjectOut struct {
 	Status      string `json:"status"`
 	CreatedAt   int64  `json:"created_at"`
 	Forms       int64  `json:"forms"`
-	Submissions int64  `json:"submissions"`
-	LastAt      int64  `json:"last_at"`
+	// Submissions and LastAt are about all records: null for someone who may not see totals, or only
+	// those of some rows.
+	Submissions *int64 `json:"submissions"`
+	LastAt      *int64 `json:"last_at"`
 	// Can lists what the person may do in this project.
 	Can []authz.Cap `json:"can"`
 }
@@ -81,7 +84,7 @@ func (a *API) projectRoutes() {
 		}
 		p := store.Project{ID: id.New(), Name: in.Name, Description: in.Description, Colour: in.Colour, CreatedAt: a.Site.Clock.Ms(), CreatedBy: r.Who.Account}
 		var who authz.Principal
-		err := a.write(r, func(t *store.Tx) error {
+		err := a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
 			who = r.Who
 			if err := t.CreateProject(p); err != nil {
 				return err
@@ -113,17 +116,23 @@ func (a *API) projectRoutes() {
 		if err := in.check(); err != nil {
 			return ProjectOut{}, err
 		}
-		err := a.write(r, func(t *store.Tx) error {
+		err := a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
 			p, err := t.Project(r.Project)
 			if err != nil {
 				return err
 			}
+			was := p.Status
 			p.Name, p.Description, p.Colour, p.Status = in.Name, in.Description, in.Colour, in.Status
 			if err := t.UpdateProject(p); err != nil {
 				return err
 			}
 			if err := t.Changed("project", p.ID, p.ID, ""); err != nil {
 				return err
+			}
+			if p.Status != was {
+				if err := (forms.Service{Site: a.Site}).ProjectChanged(t, p.ID); err != nil {
+					return err
+				}
 			}
 			return audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "project.updated", ObjectKind: "project", ObjectID: p.ID, Project: p.ID, IP: r.Origin.IP, Details: map[string]any{"status": p.Status}})
 		})
@@ -135,7 +144,18 @@ func (a *API) projectRoutes() {
 }
 
 func projectOut(r *Req, p store.Project) ProjectOut {
-	return ProjectOut{p.ID, p.Name, p.Description, p.Colour, p.Status, p.CreatedAt, p.Forms, p.Submissions, p.LastAt, authz.Caps(r.Who, p.ID)}
+	out := ProjectOut{p.ID, p.Name, p.Description, p.Colour, p.Status, p.CreatedAt, p.Forms, nil, nil, authz.Caps(r.Who, p.ID)}
+	if allTotals(r.Who, p.ID) {
+		out.Submissions, out.LastAt = &p.Submissions, &p.LastAt
+	}
+	return out
+}
+
+// allTotals reports whether someone may know how many records a project has, without a limit to
+// certain rows.
+func allTotals(who authz.Principal, project string) bool {
+	s, err := authz.Decide(who, authz.SubmissionSummary, project)
+	return err == nil && len(s.Rows()) == 0
 }
 
 func (a *API) oneProject(r *Req, project string) (out ProjectOut, err error) {

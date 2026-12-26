@@ -8,6 +8,22 @@ import (
 	"testing"
 )
 
+// TestMigrationsHaveTheirOwnNumbers: of two files with one number, the second would never run.
+func TestMigrationsHaveTheirOwnNumbers(t *testing.T) {
+	files, err := migrationFiles.ReadDir("migrations")
+	if err != nil || len(files) == 0 {
+		t.Fatal(files, err)
+	}
+	seen := map[string]string{}
+	for _, f := range files {
+		n, _, _ := strings.Cut(f.Name(), "_")
+		if seen[n] != "" || len(n) != 4 {
+			t.Errorf("%s and %s", f.Name(), seen[n])
+		}
+		seen[n] = f.Name()
+	}
+}
+
 func TestOldPostgresIsRefused(t *testing.T) {
 	for _, v := range []string{"160000", "160016", "170002", "180000"} {
 		if err := checkPostgres(v); err != nil {

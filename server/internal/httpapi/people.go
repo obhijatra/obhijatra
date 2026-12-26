@@ -317,7 +317,12 @@ func (a *API) enrolCode(r *Req, person, project string, in EnrolIn) (EnrolOut, e
 	if err != nil {
 		return EnrolOut{}, err
 	}
-	return EnrolOut{code[:5] + "-" + code[5:], a.publicURL(r.Request) + "/collect/#e=" + code + "." + a.Site.Signer().KID(), until}, nil
+	// Read after the code was made: if the key changes in between, that cancels the code.
+	keys, err := a.Site.ReadSignKeys(r.Ctx())
+	if err != nil {
+		return EnrolOut{}, err
+	}
+	return EnrolOut{code[:5] + "-" + code[5:], a.publicURL(r.Request) + "/collect/#e=" + code + "." + keys.Current.KID(), until}, nil
 }
 
 func (a *API) identifyKey(_ *Req, _ string) error {

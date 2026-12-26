@@ -29,6 +29,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/blob"
+	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
@@ -48,16 +50,21 @@ type API struct {
 	Proxies    []netip.Prefix
 	// patience is how long a request's body may keep the server waiting.
 	patience time.Duration
+	// look is how often the check runs again while a body arrives or an answer is sent; see guard.
+	look time.Duration
 }
 
 // New sets up all routes.
-func New(s *site.Site) *API {
-	a := &API{Site: s, People: people.Service{Site: s}, mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, Proxies: Loopback}
+func New(s *site.Site) *API { return newAPI(s, data.New(s)) }
+
+// newAPI is New with a record service of the caller's own, for tests.
+func newAPI(s *site.Site, records data.Service) *API {
+	a := &API{Site: s, People: people.Service{Site: s}, mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, look: defaultLook, Proxies: Loopback}
 	a.accountRoutes()
 	a.peopleRoutes()
 	a.projectRoutes()
 	a.siteRoutes()
-	a.featureRoutes()
+	a.featureRoutes(records)
 	return a
 }
 
@@ -87,6 +94,15 @@ type Req struct {
 
 // Path returns a path parameter.
 func (r *Req) Path(name string) string { return r.PathValue(name) }
+
+// atMost limits the body to n bytes. A body that says it is longer is refused before any of it is read.
+func (r *Req) atMost(n int64) error {
+	if r.ContentLength > n {
+		return blob.ErrTooLarge
+	}
+	r.Body = http.MaxBytesReader(r.W, r.Body, n)
+	return nil
+}
 
 // None is the type of routes that take or return nothing.
 type None struct{}
@@ -130,16 +146,13 @@ const (
 	confirmWindow = 10 * time.Minute
 )
 
-// route declares a JSON route.
+// route declares a JSON route. What fn may rely on, and what it must do, is said at guard.
 func route[In, Out any](a *API, pattern string, access Access, fn func(*Req, In) (Out, error)) {
 	a.routes = append(a.routes, routeInfo{pattern, access, reflect.TypeFor[In](), reflect.TypeFor[Out]()})
 	a.mux.HandleFunc(pattern, a.wrap(access, func(r *Req) error {
 		var in In
 		if _, none := any(in).(None); !none {
 			if err := decode(r, &in); err != nil {
-				return err
-			}
-			if err := a.again(r); err != nil {
 				return err
 			}
 		}
@@ -156,7 +169,7 @@ func route[In, Out any](a *API, pattern string, access Access, fn func(*Req, In)
 }
 
 // raw declares a route that reads or writes something other than JSON, such as a file. A handler that
-// reads the body calls again when all of it is there, before it does anything with it.
+// reads the body reads it to its end before it does anything with it: see guard.
 func raw(a *API, pattern string, access Access, fn func(*Req) error) {
 	a.routes = append(a.routes, routeInfo{pattern, access, nil, nil})
 	a.mux.HandleFunc(pattern, a.wrap(access, fn))
@@ -170,7 +183,10 @@ func decode(r *Req, out any) error {
 	if r.access.public {
 		limit = maxPublicJSON
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(r.W, r.Body, limit))
+	if err := r.atMost(limit); err != nil {
+		return err
+	}
+	body, err := io.ReadAll(r.Body)
 	var tooBig *http.MaxBytesError
 	var known Problem
 	switch {
@@ -237,27 +253,39 @@ func (a *API) wrap(access Access, fn func(*Req) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, hr *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		defer func() {
-			if p := recover(); p != nil && p != http.ErrAbortHandler { //nolint:errorlint // sentinel by contract
-				a.Site.Log.Error("panic", "path", hr.URL.Path, "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
-				writeProblem(w, Problem{Status: 500, Code: "internal"})
+			p := recover()
+			if p == nil {
+				return
 			}
+			if p == http.ErrAbortHandler { //nolint:errorlint // sentinel by contract
+				panic(p) // a handler breaks off an answer it has begun; the server ends the connection
+			}
+			a.Site.Log.Error("panic", "path", hr.URL.Path, "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+			writeProblem(w, Problem{Status: 500, Code: "internal"})
 		}()
-		r := &Req{Request: hr, W: w, Origin: people.Origin{IP: a.ip(hr), UserAgent: truncate(hr.UserAgent(), 300)}, access: access}
-		if !access.public {
-			r.Origin.Again = func(t *store.Tx) (authz.Principal, error) {
-				now, err := a.now(t, r)
-				return now.Who, err
-			}
-		}
+		out := &answer{ResponseWriter: w}
+		r := &Req{Request: hr, W: out, Origin: people.Origin{IP: a.ip(hr), UserAgent: truncate(hr.UserAgent(), 300)}, access: access}
 		err := error(Problem{Status: http.StatusBadRequest, Code: "text_invalid"})
 		if goodAddress(hr.URL) {
 			err = a.check(r)
 		}
 		if err == nil {
+			a.guard(r, out)
 			err = fn(r)
+		}
+		if out.ended != nil {
+			err = out.ended // some handlers do not notice that nothing more was sent
 		}
 		if err == nil {
 			return
+		}
+		if out.begun {
+			// Without the proper end of an answer the browser reports a failed download, instead of
+			// keeping half a file.
+			if hr.Context().Err() == nil {
+				a.Site.Log.Warn("an answer broke off", "path", hr.URL.Path, "error", err)
+			}
+			panic(http.ErrAbortHandler)
 		}
 		p := problemFor(err)
 		if p.Status >= 500 && p.Status != http.StatusServiceUnavailable {
@@ -267,7 +295,8 @@ func (a *API) wrap(access Access, fn func(*Req) error) http.HandlerFunc {
 	}
 }
 
-// check identifies the person, then decides. It is the only way to a handler.
+// check identifies the person, then decides. It is the only way to a handler. What it finds in r is what
+// guard holds on to.
 func (a *API) check(r *Req) error {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		// Browsers send this header only from our own pages: another site cannot add it without
@@ -282,12 +311,6 @@ func (a *API) check(r *Req) error {
 	if !a.limit.allow("ip|"+r.Origin.Network(), 60, 20) {
 		return Problem{Status: http.StatusTooManyRequests, Code: "too_fast"}
 	}
-	return a.again(r)
-}
-
-// again is the permission check itself. It runs before the body is read and once more when all of it is
-// there: a body can take many minutes, and the person may be switched off or signed out meanwhile.
-func (a *API) again(r *Req) error {
 	if r.access.public {
 		return nil
 	}
@@ -297,33 +320,152 @@ func (a *API) again(r *Req) error {
 	return a.Site.DB.Read(r.Context(), func(t *store.Tx) error { return a.decide(t, r) })
 }
 
-// now is again inside a transaction, for one that saves something: writers wait for each other, and
-// here nothing can change any more before the change is saved. It returns the request as it stands now.
-func (a *API) now(t *store.Tx, r *Req) (Req, error) {
-	n := *r
-	if h := n.Header.Get("Authorization"); h != "" {
-		return n, a.identifyKey(&n, h)
-	}
-	if err := a.load(t, &n); err != nil {
-		return n, err
-	}
-	if a.over(&n) {
-		return n, errNotSignedIn
-	}
-	return n, a.decide(t, &n)
-}
+// errRightsChanged is for someone who may still use the route, but not in the same way as when the
+// request came: for other records, for example.
+var errRightsChanged = Problem{Status: http.StatusConflict, Code: "rights_changed"}
 
-// write is DB.Write for a handler. The permission check runs again in the same transaction.
-func (a *API) write(r *Req, fn func(*store.Tx) error) error {
-	return a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
-		n, err := a.now(t, r)
-		if err != nil {
+// still is the permission check once more, for a request that check let in as given. Everything a
+// handler was told about the person must hold too, or its answer is an error.
+func (a *API) still(t *store.Tx, given Req) error {
+	n := given
+	if h := n.Header.Get("Authorization"); h != "" {
+		if err := a.identifyKey(&n, h); err != nil {
 			return err
 		}
-		*r = n
-		return fn(t)
-	})
+	} else if err := a.load(t, &n); err != nil {
+		return err
+	}
+	// That the session was not used lately does not count: this request uses it, and a large file or
+	// an export can take longer than people may be away.
+	if a.over(&n) {
+		return errNotSignedIn
+	}
+	if err := a.decide(t, &n); err != nil {
+		return err
+	}
+	project := ""
+	if n.Method == http.MethodGet || n.Method == http.MethodHead {
+		// Who only looks at one project may finish that when their role in another one changes. Changes
+		// can be about people with roles elsewhere, so for them everything counts.
+		project = n.Project
+	}
+	if !authz.SameRights(given.Who, n.Who, project) {
+		return errRightsChanged
+	}
+	return nil
 }
+
+// guard makes sure that the rights with which a handler begins hold until it is done: between the start
+// of a request and what it does, time passes. A body arrives slowly, changes wait for each other, and an
+// answer can take hours. In that time the person may be switched off, signed out or lose a role. So the
+// check runs again
+//   - now and then while the body arrives, and when its end is read: a handler never sees the end of a
+//     body that it may not use;
+//   - in every transaction that saves something, before anything else (store.Checked);
+//   - now and then while the answer is made and sent, if it shows something.
+//
+// This is for all routes alike and needs nothing from them, except that they pass on r.Ctx() to whatever
+// saves, and return the errors they get.
+func (a *API) guard(r *Req, out *answer) {
+	if r.access.public {
+		return
+	}
+	given := *r
+	r.Request = r.WithContext(store.Checked(r.Context(), func(t *store.Tx) error { return a.still(t, given) }))
+	ctx := r.Context()
+	w := &watch{every: a.look, last: time.Now(), check: func() error {
+		if err := a.Site.DB.Read(ctx, (*store.Tx).Check); err != nil {
+			// As a Problem, because whoever reads a body takes other errors for a broken line.
+			return fmt.Errorf("%w (%w)", problemFor(err), err)
+		}
+		a.seen(&given)
+		return nil
+	}}
+	if r.Body != nil && r.Body != http.NoBody {
+		r.Body = &watchedBody{r.Body, w}
+	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		// Not for changes: when they are saved, the answer must say so.
+		out.watch = w
+	}
+}
+
+// defaultLook is short enough that whoever lost a right gets only a little more of a long answer, and
+// long enough that the check costs nothing.
+const defaultLook = 5 * time.Second
+
+// watch runs a check now and then. Once it fails, it stays that way.
+type watch struct {
+	check  func() error
+	every  time.Duration
+	last   time.Time
+	failed error
+}
+
+func (w *watch) now() error {
+	if w.failed == nil {
+		w.failed, w.last = w.check(), time.Now()
+	}
+	return w.failed
+}
+
+// due is now, unless the last time was only a moment ago.
+func (w *watch) due() error {
+	if time.Since(w.last) < w.every {
+		return w.failed
+	}
+	return w.now()
+}
+
+type watchedBody struct {
+	io.ReadCloser
+	watch *watch
+}
+
+func (b *watchedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	look := b.watch.due
+	if errors.Is(err, io.EOF) {
+		look = b.watch.now
+	}
+	if gone := look(); gone != nil {
+		return n, gone
+	}
+	return n, err
+}
+
+// answer is the way of an answer to the visitor. It knows whether anything was sent.
+type answer struct {
+	http.ResponseWriter
+	watch *watch // nil for routes that anyone may use, and for changes
+	begun bool
+	ended error // why nothing more is sent
+}
+
+func (w *answer) allowed() bool {
+	if w.watch != nil && w.ended == nil {
+		w.ended = w.watch.due()
+	}
+	return w.ended == nil
+}
+
+func (w *answer) WriteHeader(status int) {
+	if w.allowed() {
+		w.begun = true
+		w.ResponseWriter.WriteHeader(status)
+	}
+}
+
+func (w *answer) Write(p []byte) (int, error) {
+	if !w.allowed() {
+		return 0, w.ended
+	}
+	w.begun = true
+	return w.ResponseWriter.Write(p)
+}
+
+// Unwrap lets http.ResponseController reach what this writer does not do itself.
+func (w *answer) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // decide says whether the person in r may use its route.
 func (a *API) decide(t *store.Tx, r *Req) (err error) {
@@ -373,14 +515,21 @@ func (a *API) identify(r *Req) error {
 		return err
 	}
 	now := a.Site.Clock.Ms()
-	if a.over(r) {
+	if a.over(r) || r.Session.LastSeenAt+a.idle() <= now {
 		a.note(r, func(t *store.Tx) error { return t.EndSession(r.Session.Hash) })
 		return errNotSignedIn
 	}
+	a.seen(r)
+	return nil
+}
+
+// seen notes that the session is in use, at most once a minute.
+func (a *API) seen(r *Req) {
+	now := a.Site.Clock.Ms()
 	if now-r.Session.LastSeenAt > 60_000 && r.Header.Get("X-Obhijatra") != "background" {
 		a.note(r, func(t *store.Tx) error { return t.TouchSession(r.Session.Hash, now) })
+		r.Session.LastSeenAt = now
 	}
-	return nil
 }
 
 // load looks up the session of the request's cookie, and whose it is.
@@ -403,8 +552,7 @@ func (a *API) load(t *store.Tx, r *Req) error {
 
 // over reports whether the session has ended or its person was switched off.
 func (a *API) over(r *Req) bool {
-	now, idle := a.Site.Clock.Ms(), int64(a.Site.Settings().SessionIdleMinutes)*60_000
-	return r.Session.ExpiresAt <= now || r.Session.LastSeenAt+idle <= now || r.Account.Status != "active"
+	return r.Session.ExpiresAt <= a.Site.Clock.Ms() || r.Account.Status != "active"
 }
 
 func sessionHash(token string) string {

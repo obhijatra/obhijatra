@@ -200,3 +200,35 @@ func TestLimitsAndEndDatesOfGifts(t *testing.T) {
 		t.Error("Until is wrong")
 	}
 }
+
+func TestSameRights(t *testing.T) {
+	p := with("analyst", "p1", AllRows)
+	p.Properties = map[string]string{"district": "Dhaka"}
+	change := func(fn func(*Principal)) Principal {
+		q := with("analyst", "p1", AllRows)
+		q.Properties = map[string]string{"district": "Dhaka"}
+		fn(&q)
+		return q
+	}
+	elsewhere := with("viewer", "p2", AllRows).Grants[0]
+	for name, c := range map[string]struct {
+		now        Principal
+		here, site bool
+	}{
+		"nothing":               {change(func(*Principal) {}), true, true},
+		"their name":            {change(func(q *Principal) { q.Name = "Karim" }), true, true},
+		"another person":        {change(func(q *Principal) { q.Account = "you" }), false, false},
+		"their district":        {change(func(q *Principal) { q.Properties["district"] = "Sylhet" }), false, false},
+		"fewer records":         {change(func(q *Principal) { q.Grants[0].Rows = Rows{Kind: "own"} }), false, false},
+		"what the role can do":  {change(func(q *Principal) { q.Grants[0].Caps = q.Grants[0].Caps[1:] }), false, false},
+		"how long it lasts":     {change(func(q *Principal) { q.Grants[0].ExpiresAt = 1 }), false, false},
+		"no role any more":      {change(func(q *Principal) { q.Grants = nil }), false, false},
+		"a role for the site":   {change(func(q *Principal) { q.Grants = append(q.Grants, with("auditor", "", AllRows).Grants...) }), false, false},
+		"a role elsewhere":      {change(func(q *Principal) { q.Grants = append(q.Grants, elsewhere) }), true, false},
+		"only some of it (key)": {change(func(q *Principal) { q.Only = []Cap{} }), false, false},
+	} {
+		if SameRights(p, c.now, "p1") != c.here || SameRights(p, c.now, "") != c.site {
+			t.Errorf("%s changed: the same in the project %v, everywhere %v", name, SameRights(p, c.now, "p1"), SameRights(p, c.now, ""))
+		}
+	}
+}

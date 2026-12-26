@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/data/datatest"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
@@ -567,5 +568,75 @@ func TestCodesEndWithThePasswordOrThePerson(t *testing.T) {
 		if n := open(); n != 0 {
 			t.Errorf("%d codes survive a password chosen with a link", n)
 		}
+	})
+}
+
+// TestDeletingAFormNeedsEveryRecord: with a form its records go out of everybody's sight, so someone
+// who sees only some of them cannot take it away.
+func TestDeletingAFormNeedsEveryRecord(t *testing.T) {
+	eachRecords(t, func(w *records) {
+		limited := w.limited("Mina Roy", "project-manager")
+		empty := datatest.Form(w.t, w.s, w.project, "empty", "")
+		limited.fails("DELETE", w.of(""), nil, "not_allowed")
+		limited.ok("DELETE", "/api/v1/forms/"+empty.ID, nil, nil)
+		w.as("Rina Roy", "project-manager", w.project).ok("DELETE", w.of(""), nil, nil)
+	})
+}
+
+// TestOrdersForPhones: a supervisor locks, wipes and cuts off only the phones of people they cover, as
+// long as their own role lasts, and never the phone of someone who may do more than they.
+func TestOrdersForPhones(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		water, schools := testkit.Project(t, s, "Water"), testkit.Project(t, s, "Schools")
+		phone := func(name, district, role, project string) (store.Account, string) {
+			a, _ := testkit.Person(t, s, name, role, project)
+			w.lives(a.ID, district)
+			return a, w.addDevice(a.ID, name)
+		}
+		_, near := phone("Karim", "Dhaka", "collector", water)
+		_, far := phone("Nila", "Sylhet", "collector", water)
+		both, two := phone("Tuli", "Dhaka", "collector", water)
+		w.holds(both.ID, "project-manager", schools, authz.AllRows, 0)
+		_, manager := phone("Mina", "Dhaka", "project-manager", water)
+		checker, auditor := phone("Abdul", "Dhaka", "collector", water)
+		w.holds(checker.ID, "auditor", "", authz.AllRows, 0)
+		_, stranger := phone("Rafi", "Dhaka", "collector", schools)
+		gone, left := phone("Babu", "Dhaka", "", "")
+		w.holds(gone.ID, "collector", water, authz.AllRows, 1) // the role ended long ago
+
+		soon := c.Now().Add(9 * time.Minute).UnixMilli()
+		lead, _ := testkit.Person(t, s, "Lead", "", "")
+		w.lives(lead.ID, "Dhaka")
+		w.holds(lead.ID, "supervisor", water, byDistrict, 0)
+		guest, _ := testkit.Person(t, s, "Guest", "", "")
+		w.holds(guest.ID, "supervisor", water, authz.AllRows, soon)
+		limited, short := w.signIn(lead), w.signIn(guest)
+
+		try := func(who string, b *browser, device, want string) {
+			t.Helper()
+			at := "/api/v1/projects/" + water + "/devices/" + device
+			for _, kind := range []string{"lock", "resend", "wipe"} {
+				if got := b.code("POST", at+"/commands", CommandIn{Type: kind}); got != want {
+					t.Errorf("%s, %s: %q, want %q", who, kind, got, want)
+				}
+			}
+			if got := b.code("DELETE", at+"?refuse_records=true", nil); got != want {
+				t.Errorf("%s, cutting off: %q, want %q", who, got, want)
+			}
+		}
+		try("limited, own people", limited, near, "")
+		try("limited, other district", limited, far, "not_found")
+		try("limited, someone who left", limited, left, "")
+		for who, b := range map[string]*browser{"limited": limited, "short": short} {
+			try(who+", the manager", b, manager, "not_allowed")
+			try(who+", someone with a role for the whole site", b, auditor, "not_allowed")
+			try(who+", another project", b, stranger, "not_found")
+		}
+		// What somebody does elsewhere does not protect their phone: it works for all of their projects.
+		try("short, a manager of another project", short, two, "")
+		try("short, other district", short, far, "")
+		c.Add(9 * time.Minute)
+		try("short, after their role ended", short, far, "not_found")
 	})
 }

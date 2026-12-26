@@ -18,6 +18,8 @@ import (
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
+	"github.com/obhijatra/obhijatra/server/internal/data"
+	"github.com/obhijatra/obhijatra/server/internal/data/datatest"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
@@ -27,6 +29,24 @@ import (
 var changeNothing = []string{
 	"POST /api/v1/invitation",
 	"POST /api/v1/audit/check",
+	"POST /api/v1/forms/{form}/submissions/query",
+	"POST /api/v1/forms/{form}/submissions/points",
+	"POST /api/v1/forms/{form}/submissions/summary",
+	"POST /api/v1/forms/{form}/exports", // the download has the entry; see TestExportOverHTTP
+}
+
+// Routes that may find nothing to do: a row that is not deleted can be restored, an import can be a
+// trial. Then no entry is needed, but only if really nothing in the database has changed.
+var mayChangeNothing = []string{
+	"POST /api/v1/lists/{list}/import",
+	"PATCH /api/v1/lists/{list}/rows/{row}",
+	"POST /api/v1/lists/{list}/rows/{row}/settle",
+	"POST /api/v1/lists/{list}/rows/{row}/restore",
+	"POST /api/v1/lists/{list}/assign",
+	"POST /api/v1/forms/{form}/submissions/review",
+	"POST /api/v1/forms/{form}/submissions/delete",
+	"POST /api/v1/forms/{form}/submissions/restore",
+	"POST /api/v1/forms/{form}/submissions/purge",
 }
 
 // Every change by a person goes into the audit log. All tests in this package help to check that:
@@ -67,18 +87,73 @@ func (w *world) audited(h http.Handler) http.Handler {
 			h.ServeHTTP(rw, r)
 			return
 		}
+		_, pattern := w.api.mux.Handler(r)
+		trial := slices.Contains(mayChangeNothing, pattern)
+		content := ""
+		if trial {
+			content = w.content()
+		}
 		before, out := entries(), &statusWriter{rw, http.StatusOK}
 		h.ServeHTTP(out, r)
 		if out.status >= 300 || slices.Contains(changeNothing, r.Pattern) {
 			return
 		}
+		if entries() == before {
+			if !trial || w.content() != content {
+				w.t.Errorf("%s worked and left nothing in the audit log", r.Pattern)
+			}
+			return
+		}
 		worked.Lock()
 		worked.seen[r.Pattern] = true
 		worked.Unlock()
-		if entries() == before {
-			w.t.Errorf("%s worked and left nothing in the audit log", r.Pattern)
-		}
 	})
+}
+
+// content returns everything in the database, except when people were last seen.
+func (w *world) content() string {
+	var tables []string
+	var b strings.Builder
+	column, tableNames := "quote(%s)", `SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`
+	columnNames := `SELECT name FROM pragma_table_info(?) ORDER BY name`
+	if w.s.DB.Kind() == store.Postgres {
+		column, tableNames = "COALESCE(CAST(%s AS text), '-')", `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name`
+		columnNames = `SELECT column_name FROM information_schema.columns WHERE table_name = ? ORDER BY column_name`
+	}
+	err := w.s.DB.Read(context.Background(), func(t *store.Tx) error {
+		read := func(into *[]string, query string, args ...any) error {
+			return t.Rows(query, args, func(scan func(...any) error) error {
+				var s string
+				err := scan(&s)
+				*into = append(*into, s)
+				return err
+			})
+		}
+		if err := read(&tables, tableNames); err != nil {
+			return err
+		}
+		for _, table := range tables {
+			if table == "sessions" {
+				continue
+			}
+			var columns, rows []string
+			if err := read(&columns, columnNames, table); err != nil {
+				return err
+			}
+			for i, c := range columns {
+				columns[i] = fmt.Sprintf(column, c)
+			}
+			if err := read(&rows, `SELECT `+strings.Join(columns, ` || ' ' || `)+` FROM `+table+` ORDER BY 1`); err != nil {
+				return err
+			}
+			b.WriteString(table + "\n" + strings.Join(rows, "\n") + "\n")
+		}
+		return nil
+	})
+	if err != nil || len(tables) == 0 {
+		w.t.Error("cannot read the database", err)
+	}
+	return b.String()
 }
 
 func TestMain(m *testing.M) {
@@ -309,4 +384,40 @@ func TestWhoMustAddASecondStep(t *testing.T) {
 			}
 		}
 	})
+}
+
+// More changing routes, so that every one of them is seen to work.
+func TestDecisionsAboutRecords(t *testing.T) {
+	eachRecords(t, func(w *records) {
+		b := w.as("Mina Roy", "data-manager", w.project)
+		b.ok("POST", w.of("/submissions/delete"), RecordIDsIn{IDs: []string{w.b}}, nil)
+		b.ok("POST", w.of("/submissions/restore"), RecordIDsIn{IDs: []string{w.b}}, nil)
+		b.ok("GET", recordAt(w.b, ""), nil, nil)
+
+		held := datatest.Incoming(w.karim, w.form, w.version, w.schema, datatest.Record("uuid:held", "", `{"name":"Late"}`))
+		held.Quarantine = "access_lost"
+		out := datatest.Receive(w.t, w.svc, w.karim, held)
+		b.ok("POST", recordAt(out.Submission, "/decision"), RecordDecisionIn{Accept: true, Note: "He told us."}, nil)
+		b.fails("POST", recordAt(out.Submission, "/decision"), RecordDecisionIn{Accept: true}, "record_not_held")
+
+		// Two devices corrected the same revision.
+		_, editor := testkit.Person(w.t, w.s, "Abdul Khan", "data-manager", w.project)
+		for _, name := range []string{"a2", "a3"} {
+			w.clk.Add(time.Minute)
+			out = datatest.Receive(w.t, w.svc, editor, datatest.Incoming(editor, w.form, w.version, w.schema, datatest.Record("uuid:"+name, "uuid:a", `{"name":"`+name+`"}`)))
+		}
+		if out.Reason != data.ReasonConflict {
+			w.t.Fatalf("%+v", out)
+		}
+		b.ok("POST", recordAt(w.a, "/settle"), RecordSettleIn{Revision: 2, Newest: 3}, nil)
+		b.fails("POST", recordAt(w.a, "/settle"), RecordSettleIn{Revision: 2, Newest: 3}, "record_no_conflict")
+	})
+}
+
+func TestDisconnectingADevice(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newWorld(t, s, c)
+	owner := w.as("Rina Das", authz.RoleOwner, "")
+	karim, _ := testkit.Person(t, s, "Karim Ali", "collector", testkit.Project(t, s, "Water"))
+	owner.ok("DELETE", "/api/v1/devices/"+w.addDevice(karim.ID, "Phone"), nil, nil)
 }

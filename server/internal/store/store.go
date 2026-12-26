@@ -120,7 +120,40 @@ func (d *DB) Read(ctx context.Context, fn func(*Tx) error) error {
 // outside the transaction that a second run would trip over. A change that does not get its turn
 // within half a minute ends with ErrBusy, whether others were before it or the connection is dead.
 func (d *DB) Write(ctx context.Context, fn func(*Tx) error) error {
-	return d.write(ctx, d.limits.busy, fn)
+	return d.write(ctx, d.limits.busy, func(t *Tx) error {
+		if err := t.Check(); err != nil {
+			return err
+		}
+		return fn(t)
+	})
+}
+
+// checkKey finds the check that Checked put into a context.
+type checkKey struct{}
+
+// Checked returns a context for what one person asked for; check says, as an error, that they may no
+// longer do it. Changes wait for each other, and in that time the person may be switched off or lose a
+// role. So under this context Write runs check first in every transaction, where nothing can change any
+// more before the change is saved. No service has to remember that: it only passes on its context.
+func Checked(ctx context.Context, check func(*Tx) error) context.Context {
+	return context.WithValue(ctx, checkKey{}, check)
+}
+
+// Unchecked is ctx without the check. It is for what the server does on its own account and must also do
+// when the rights of the person have just ended: clearing up, and noting what happened. Say why at each
+// call; a test knows them all.
+func Unchecked(ctx context.Context) context.Context {
+	return context.WithValue(ctx, checkKey{}, nil)
+}
+
+// Check runs the check of Checked, if there is one. Write does so by itself. Call it in Read when much is
+// read for one person in many parts, so that they do not get the rest after they lost the right to it.
+func (t *Tx) Check() error {
+	check, ok := t.ctx.Value(checkKey{}).(func(*Tx) error)
+	if !ok {
+		return nil
+	}
+	return check(t)
 }
 
 // What has become of a change that slow looks for the cause of.

@@ -1,0 +1,140 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package store_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/site"
+	"github.com/obhijatra/obhijatra/server/internal/store"
+	"github.com/obhijatra/obhijatra/server/internal/testkit"
+)
+
+func TestFold(t *testing.T) {
+	for in, want := range map[string]string{
+		"  Rina   DAS ":       "rina das",
+		"১২৩":                 "123",
+		"ক\u200dষ":            "কষ",
+		"\u09df \u09af\u09bc": "\u09af\u09bc \u09af\u09bc", // one letter, written in two ways
+		"\u09c7\u09be \u09cb": "\u09cb \u09cb",
+		"ｆｕｌｌ\u00a0width":     "full width",
+	} {
+		if got := store.Fold(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func newRow(l store.List, label, owner string, data map[string]string) store.EntityWrite {
+	return store.EntityWrite{Row: store.Entity{ID: id.New(), List: l.ID, Label: label, Version: 1, Data: data, Owner: owner, CreatedAt: 1, UpdatedAt: 1},
+		Step: store.EntityVersion{Action: "create", Source: "person", At: 1}}
+}
+
+// What a query lets through and what the check of a single row lets through must be the same.
+func TestRowAccessAgrees(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		project := testkit.Project(t, s, "Test")
+		me, _ := testkit.Person(t, s, "Rina", "", "")
+		other, _ := testkit.Person(t, s, "Kamal", "", "")
+		long := strings.Repeat("ক", 250)
+		values := []string{"", "Hat", "hat", "Hat ", "%", `\`, "H_t", long, long + "x", strings.Repeat("য় ", 1000)}
+		settings := []store.ListSettings{{Access: "all"}, {Access: "match", Property: "village", PersonProperty: "area"}}
+		for _, set := range settings {
+			l := store.List{ID: id.New(), Project: project, Name: "x" + set.Property, Title: "X", Properties: []string{"village", "area"}, Settings: json.RawMessage(store.JSON(set)), CreatedAt: 1}
+			var writes []store.EntityWrite
+			for i, v := range values {
+				for _, owner := range []string{"", me.ID, other.ID} {
+					data := map[string]string{"gone": "Hat"}
+					if v != "" {
+						data["village"], data["area"] = v, values[len(values)-1-i]
+					}
+					writes = append(writes, newRow(l, "Row", owner, data))
+				}
+			}
+			err := s.DB.Write(context.Background(), func(tx *store.Tx) error {
+				if err := tx.LockLists(); err != nil {
+					return err
+				}
+				return errors.Join(tx.CreateList(l), tx.SaveEntities(l, writes))
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			check := func(name string, may store.RowAccess) {
+				t.Helper()
+				var want, got, ids []string
+				for _, w := range writes {
+					if may.Allows(l, w.Row) {
+						want = append(want, w.Row.ID)
+					}
+				}
+				err := s.DB.Read(context.Background(), func(tx *store.Tx) (err error) {
+					if ids, err = tx.EntityIDs(l, may, "", 1000); err != nil {
+						return err
+					}
+					return tx.EachEntity(l, may, store.EntityQuery{}, func(e store.Entity, _ store.EntityCursor) error {
+						got = append(got, e.ID)
+						return nil
+					})
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				slices.Sort(want)
+				slices.Sort(got)
+				if !slices.Equal(got, want) || !slices.Equal(ids, want) {
+					t.Errorf("%s: %d and %d rows, want %d", name, len(got), len(ids), len(want))
+				}
+			}
+			for _, v := range values {
+				check("match "+v, store.MatchingRows("village", v))
+				grants := []authz.Grant{
+					{Project: project, Caps: []authz.Cap{authz.ListRead}, Rows: authz.Rows{Kind: "own"}},
+					{Project: project, Caps: []authz.Cap{authz.ListRead}, Rows: authz.Rows{Kind: "match", Field: "area", Property: "area"}},
+				}
+				scope, err := authz.Decide(authz.Principal{Account: me.ID, Properties: map[string]string{"area": v}, Grants: grants}, authz.ListRead, project)
+				if err != nil {
+					t.Fatal(err)
+				}
+				check("own or match "+v, store.ScopeRows(scope))
+			}
+			check("all", store.EveryRow())
+			check("own", store.OwnRows(me.ID))
+			check("nobody's", store.OwnRows(""))
+			check("a removed property", store.MatchingRows("gone", "Hat"))
+			check("none", store.RowAccess{})
+			check("no scope", store.ScopeRows(authz.Scope{}))
+		}
+	})
+}
+
+func TestSaveEntitiesInTheWrongOrder(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		l := store.List{ID: id.New(), Project: testkit.Project(t, s, "Test"), Name: "x", Title: "X", Properties: []string{}, Settings: json.RawMessage(`{}`), CreatedAt: 1}
+		row := newRow(l, "Row", "", nil)
+		save := func(w store.EntityWrite) error {
+			return s.DB.Write(context.Background(), func(tx *store.Tx) error { return tx.SaveEntities(l, []store.EntityWrite{w}) })
+		}
+		if err := s.DB.Write(context.Background(), func(tx *store.Tx) error {
+			return errors.Join(tx.CreateList(l), tx.SaveEntities(l, []store.EntityWrite{row}))
+		}); err != nil {
+			t.Fatal(err)
+		}
+		row.Row.Version, row.Was = 3, 2
+		if err := save(row); !errors.Is(err, store.ErrConflict) {
+			t.Errorf("a version was left out: %v", err)
+		}
+		row.Row.Version, row.Was = 1, 0
+		if err := save(row); !errors.Is(err, store.ErrConflict) {
+			t.Errorf("a row was made twice: %v", err)
+		}
+	})
+}

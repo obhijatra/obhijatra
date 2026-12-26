@@ -153,20 +153,20 @@ func (a *API) accountRoutes() {
 	})
 	route(a, "POST /api/v1/logout", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (None, error) {
 		http.SetCookie(r.W, &http.Cookie{Name: a.cookieName(r.Request), Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure(r.Request), SameSite: http.SameSiteStrictMode})
-		return None{}, a.write(r, func(t *store.Tx) error {
+		return None{}, a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
 			if err := t.EndSession(r.Session.Hash); err != nil {
 				return err
 			}
 			return a.logSelf(t, r, "session.logout", nil)
 		})
 	})
-	route(a, "GET /api/v1/me", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (Me, error) { return a.me(r), nil })
+	route(a, "GET /api/v1/me", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (Me, error) { return a.me(r) })
 	route(a, "PATCH /api/v1/me", SignedIn().BeforeSecondStep(), func(r *Req, in MeIn) (Me, error) {
 		r.Account.Name, r.Account.Language = in.Name, a.language(in.Language)
 		if err := a.People.Update(r.Ctx(), r.Who, r.Account, r.Origin); err != nil {
 			return Me{}, err
 		}
-		return a.me(r), nil
+		return a.me(r)
 	})
 	route(a, "POST /api/v1/me/password", SignedIn().BeforeSecondStep(), func(r *Req, in PasswordIn) (None, error) {
 		if !a.limit.allow("password|"+r.Account.ID, 5, 1.0/30) {
@@ -212,7 +212,7 @@ func (a *API) accountRoutes() {
 		return out, err
 	})
 	route(a, "DELETE /api/v1/me/sessions/{session}", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (None, error) {
-		return None{}, a.write(r, func(t *store.Tx) error {
+		return None{}, a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
 			if r.Path("session") == "others" {
 				if err := t.EndSessions(r.Account.ID, r.Session.Hash); err != nil {
 					return err
@@ -275,13 +275,17 @@ func (a *API) signIn(r *Req, prove func(people.Start) error) (Me, error) {
 		return Me{}, err
 	}
 	http.SetCookie(r.W, &http.Cookie{Name: a.cookieName(r.Request), Value: token, Path: "/", MaxAge: int(life.Seconds()), HttpOnly: true, Secure: secure(r.Request), SameSite: http.SameSiteStrictMode})
-	return a.me(r), nil
+	return a.me(r)
 }
 
-func (a *API) me(r *Req) Me {
+func (a *API) me(r *Req) (Me, error) {
+	keys, err := a.Site.ReadSignKeys(r.Ctx())
+	if err != nil {
+		return Me{}, err
+	}
 	st := a.Site.Settings()
 	return Me{r.Account.ID, r.Account.Name, r.Account.Email, r.Account.Language, r.Account.TOTPConfirmed > 0, a.mustAddSecondStep(r), authz.Caps(r.Who, ""),
-		MeSite{a.Site.ID, st.Name, a.publicURL(r.Request), a.Site.Signer().KID(), site.Version, st.Languages}}
+		MeSite{a.Site.ID, st.Name, a.publicURL(r.Request), keys.Current.KID(), site.Version, st.Languages}}, nil
 }
 
 // mustAddSecondStep is true for a person whom the settings ask to use an authenticator app and who

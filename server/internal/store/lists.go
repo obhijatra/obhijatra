@@ -1,0 +1,1128 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/obhijatra/obhijatra/server/internal/authz"
+)
+
+// ListSettings are a list's own settings.
+type ListSettings struct {
+	// Access says which rows people get who fill in forms but may not read lists: "all", "owner"
+	// (rows assigned to them) or "match" (rows whose Property equals the person's PersonProperty).
+	Access         string `json:"access"`
+	Property       string `json:"property"`
+	PersonProperty string `json:"person_property"`
+	// Approval makes the new rows of a record wait until the record is approved.
+	Approval bool `json:"approval"`
+	// Conflicts says which value counts when two people changed the same property without seeing each
+	// other's change: "newest" (the one that arrived last) or "review" (the stored one, until a
+	// person decides). The row is marked in both cases.
+	Conflicts string `json:"conflicts"`
+}
+
+// DefaultListSettings are the settings of a new list.
+func DefaultListSettings() ListSettings { return ListSettings{Access: "all", Conflicts: "newest"} }
+
+// Rules returns the list's settings, with the usual value for anything never saved.
+func (l List) Rules() (ListSettings, error) {
+	s := DefaultListSettings()
+	if len(l.Settings) == 0 {
+		return s, nil
+	}
+	return s, json.Unmarshal(l.Settings, &s)
+}
+
+const listCols = `l.id, l.project_id, l.name, l.title, l.properties, l.settings, l.created_at, COALESCE(l.created_by, '')`
+
+func scanList(scan func(...any) error) (List, error) {
+	var l List
+	var props, settings string
+	if err := scan(&l.ID, &l.Project, &l.Name, &l.Title, &props, &settings, &l.CreatedAt, &l.CreatedBy); err != nil {
+		return l, wrap(err)
+	}
+	l.Settings = json.RawMessage(settings)
+	return l, json.Unmarshal([]byte(props), &l.Properties)
+}
+
+// LockLists makes this transaction the only one that changes lists and rows until it ends, so that
+// what it reads next stays true. It holds the same lock as Changed, to which every such
+// transaction comes in the end; taking it first means two of them can never wait for each other.
+func (t *Tx) LockLists() error {
+	_, err := t.Exec(`INSERT INTO counters (name, value) VALUES ('change', 0) ON CONFLICT (name) DO UPDATE SET value = counters.value`)
+	return err
+}
+
+// CreateList adds a list. A taken name gives ErrConflict.
+func (t *Tx) CreateList(l List) error {
+	if err := CheckIDs(l.Name); err != nil {
+		return err
+	}
+	_, err := t.Exec(`INSERT INTO lists (id, project_id, name, title, properties, settings, created_at, created_by)
+		VALUES (?, ?, ?, ?, `+t.kind.JSONParam()+`, `+t.kind.JSONParam()+`, ?, ?)`,
+		l.ID, l.Project, l.Name, l.Title, JSON(l.Properties), string(l.Settings), l.CreatedAt, null(l.CreatedBy))
+	return err
+}
+
+// List returns one list.
+func (t *Tx) List(id string) (List, error) {
+	row := t.tx.QueryRowContext(t.ctx, t.kind.rebind(`SELECT `+listCols+` FROM lists l WHERE l.id = ? AND l.deleted_at IS NULL`), id)
+	return scanList(row.Scan)
+}
+
+// AnyList returns one list, also a deleted one, and says whether it is.
+func (t *Tx) AnyList(id string) (l List, deleted bool, err error) {
+	row := t.tx.QueryRowContext(t.ctx, t.kind.rebind(`SELECT `+listCols+`, CASE WHEN l.deleted_at IS NULL THEN 0 ELSE 1 END FROM lists l WHERE l.id = ?`), id)
+	l, err = scanList(func(into ...any) error { return row.Scan(append(into, &deleted)...) })
+	return l, deleted, err
+}
+
+// Lists returns the lists of the given projects, or of every project, by title.
+func (t *Tx) Lists(projects []string, all bool) ([]List, error) {
+	out := []List{}
+	q, args := `SELECT `+listCols+` FROM lists l JOIN projects p ON p.id = l.project_id WHERE l.deleted_at IS NULL AND p.deleted_at IS NULL`, []any(nil)
+	if !all {
+		if len(projects) == 0 {
+			return out, nil
+		}
+		q += ` AND l.project_id IN (` + In(len(projects)) + `)`
+		args = Args(projects)
+	}
+	err := t.Rows(q+` ORDER BY l.title, l.id`, args, func(scan func(...any) error) error {
+		l, err := scanList(scan)
+		out = append(out, l)
+		return err
+	})
+	return out, err
+}
+
+// UpdateList saves a list's title, properties and settings.
+func (t *Tx) UpdateList(l List) error {
+	return t.MustChange(`UPDATE lists SET title = ?, properties = `+t.kind.JSONParam()+`, settings = `+t.kind.JSONParam()+` WHERE id = ? AND deleted_at IS NULL`,
+		l.Title, JSON(l.Properties), string(l.Settings), l.ID)
+}
+
+// RemovedProperties returns the properties that were taken away while rows had values in them.
+func (t *Tx) RemovedProperties(list string) (names []string, err error) {
+	var v string
+	if err := t.Row(`SELECT COALESCE(l.removed, '[]') FROM lists l WHERE l.id = ?`, []any{list}, &v); err != nil {
+		return nil, err
+	}
+	return names, json.Unmarshal([]byte(v), &names)
+}
+
+// SetRemovedProperties replaces what RemovedProperties returns.
+func (t *Tx) SetRemovedProperties(list string, names []string) error {
+	return t.MustChange(`UPDATE lists SET removed = `+t.kind.JSONParam()+` WHERE id = ?`, JSON(names), list)
+}
+
+// DeleteList takes a list away. Its rows and their history stay in the database.
+func (t *Tx) DeleteList(id string, now int64) error {
+	return t.MustChange(`UPDATE lists SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, now, id)
+}
+
+// ListCounts says how much a list holds.
+type ListCounts struct {
+	Rows, Conflicts, Held int64
+	// Due are the waiting changes for which waiting is over, so that a person has to decide.
+	Due int64
+}
+
+// ListCounts counts the rows, rows in conflict and waiting changes of the given lists.
+func (t *Tx) ListCounts(lists []string, now int64) (map[string]ListCounts, error) {
+	out := map[string]ListCounts{}
+	if len(lists) == 0 {
+		return out, nil
+	}
+	count := func(q string, set func(*ListCounts, int64), more ...any) error {
+		return t.Rows(q, append(Args(lists), more...), func(scan func(...any) error) error {
+			var id string
+			var n int64
+			err := scan(&id, &n)
+			c := out[id]
+			set(&c, n)
+			out[id] = c
+			return err
+		})
+	}
+	in := ` IN (` + In(len(lists)) + `)`
+	return out, errors.Join(
+		count(`SELECT e.list_id, COUNT(*) FROM entities e WHERE e.list_id`+in+` AND e.deleted_at IS NULL GROUP BY e.list_id`,
+			func(c *ListCounts, n int64) { c.Rows = n }),
+		count(`SELECT e.list_id, COUNT(*) FROM entities e WHERE e.list_id`+in+` AND e.conflict = 1 AND e.deleted_at IS NULL GROUP BY e.list_id`,
+			func(c *ListCounts, n int64) { c.Conflicts = n }),
+		count(`SELECT h.list_id, COUNT(*) FROM entity_changes h WHERE h.list_id`+in+` AND `+heldShown+` GROUP BY h.list_id`,
+			func(c *ListCounts, n int64) { c.Held = n }),
+		count(`SELECT h.list_id, COUNT(*) FROM entity_changes h WHERE h.list_id`+in+` AND `+heldShown+` AND `+heldUntil+` <= ? GROUP BY h.list_id`,
+			func(c *ListCounts, n int64) { c.Due = n }, now),
+	)
+}
+
+// FormLists says which lists one version of a form reads (its attachments) and writes.
+type FormLists struct {
+	Form   string
+	Name   string
+	Reads  []string        // list IDs
+	Writes json.RawMessage // the entity rules of the form's schema, or null
+}
+
+// FormLists describes the current and draft versions of a project's forms.
+func (t *Tx) FormLists(project string) ([]FormLists, error) {
+	rules, arg := t.kind.JSONText("v.schema", "entities")
+	from := ` FROM forms f JOIN form_versions v ON v.form_id = f.id AND (v.id = f.current_version_id OR v.state = 'draft') `
+	where := ` WHERE f.project_id = ? AND f.deleted_at IS NULL `
+	var out []FormLists
+	at := map[string]int{}
+	err := t.Rows(`SELECT v.id, f.id, f.name, COALESCE(`+rules+`, 'null')`+from+where+` ORDER BY f.name, v.id`, []any{arg, project},
+		func(scan func(...any) error) error {
+			var version, writes string
+			var f FormLists
+			err := scan(&version, &f.Form, &f.Name, &writes)
+			f.Writes = json.RawMessage(writes)
+			at[version] = len(out)
+			out = append(out, f)
+			return err
+		})
+	if err != nil {
+		return nil, err
+	}
+	return out, t.Rows(`SELECT ff.version_id, ff.list_id`+from+` JOIN form_files ff ON ff.version_id = v.id`+where+` AND ff.list_id IS NOT NULL`, []any{project},
+		func(scan func(...any) error) error {
+			var version, list string
+			err := scan(&version, &list)
+			if i, ok := at[version]; ok {
+				out[i].Reads = append(out[i].Reads, list)
+			}
+			return err
+		})
+}
+
+// ListsOfForms returns the lists that the current versions of these forms have as attachments.
+func (t *Tx) ListsOfForms(forms []string) ([]string, error) {
+	var out []string
+	for chunk := range slices.Chunk(forms, 500) {
+		err := t.Rows(`SELECT DISTINCT ff.list_id FROM forms f JOIN form_files ff ON ff.version_id = f.current_version_id
+			JOIN lists l ON l.id = ff.list_id WHERE f.id IN (`+In(len(chunk))+`) AND l.deleted_at IS NULL`, Args(chunk),
+			func(scan func(...any) error) error {
+				var id string
+				err := scan(&id)
+				out = append(out, id)
+				return err
+			})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// ListInOpenForm reports whether this person could fill in a form that uses the list, provided they
+// may send records in its project.
+func (t *Tx) ListInOpenForm(list, account string) (bool, error) {
+	var n int
+	err := t.Row(`SELECT COUNT(*) FROM form_files ff JOIN forms f ON f.current_version_id = ff.version_id JOIN projects p ON p.id = f.project_id
+		WHERE ff.list_id = ? AND f.deleted_at IS NULL AND f.status IN ('open', 'closing') AND p.status = 'active'
+		AND (f.access = 'project' OR EXISTS (SELECT 1 FROM form_access a WHERE a.form_id = f.id AND a.account_id = ?))`, []any{list, account}, &n)
+	return n > 0, err
+}
+
+// ProjectRightsChanged makes the devices of everyone with a role in a project, or on the whole site,
+// ask again for everything they may see.
+func (t *Tx) ProjectRightsChanged(project string) error {
+	_, err := t.Exec(`UPDATE accounts SET perm_version = perm_version + 1
+		WHERE id IN (SELECT g.account_id FROM grants g WHERE g.project_id = ? OR g.project_id IS NULL)`, project)
+	return err
+}
+
+// Entity is a row of a list. Properties without a value are left out of Data.
+type Entity struct {
+	ID        string
+	List      string
+	Label     string
+	Version   int64
+	Data      map[string]string
+	Conflict  bool
+	Owner     string
+	OwnerName string // filled when reading
+	CreatedAt int64
+	CreatedBy string
+	UpdatedAt int64
+	DeletedAt int64
+}
+
+// Clash is one property that two people changed without seeing each other's change.
+type Clash struct {
+	Property string `json:"property"`
+	Stored   string `json:"stored"`
+	Arrived  string `json:"arrived"`
+}
+
+// EntityVersion is one step in the history of a row: how it was afterwards, and why.
+type EntityVersion struct {
+	Version int64
+	// Action is create, update, assign, settle, delete or restore.
+	Action string
+	// Base is the version the change was made to; Trunk the newest version from this server that
+	// whoever made it had seen. Trunk is older when a device made several changes in a row offline;
+	// Branch is then the ID it gave them.
+	Base       int64
+	Trunk      int64
+	Branch     string
+	Label      string
+	Data       map[string]string
+	Changed    []string
+	Clashes    []Clash
+	Conflict   bool
+	Source     string // record, person or import
+	Submission string
+	Account    string
+	Name       string // of Account, filled when reading
+	Device     string
+	Owner      string
+	OwnerName  string // filled when reading
+	At         int64
+	// Parallel means that there are versions between Trunk and this one that do not belong to Branch.
+	// It is filled when reading.
+	Parallel bool
+}
+
+// EntityWrite is a row's new state with the history entry that explains it.
+type EntityWrite struct {
+	Row  Entity
+	Step EntityVersion
+	// Was is the version that the row had before; 0 for a new row.
+	Was int64
+}
+
+// VersionAfter is the version that follows one, with what VersionFloor returned.
+func VersionAfter(version, floor int64) int64 {
+	if version < floor {
+		return floor + 1
+	}
+	return version + 1
+}
+
+// Rows per statement. SQLite takes at most 32,766 parameters.
+const writeBatch = 200
+
+// SaveEntities writes rows of one list, adds to their history and lets devices know. Each row may
+// appear once. The caller must have read the rows after LockLists.
+func (t *Tx) SaveEntities(l List, writes []EntityWrite) error {
+	rules, err := l.Rules()
+	if err != nil {
+		return err
+	}
+	for chunk := range slices.Chunk(writes, writeBatch) {
+		if err := t.insertEntities(l, rules, chunk); err != nil {
+			return err
+		}
+		if err := t.insertEntityVersions(chunk); err != nil {
+			return err
+		}
+		var put, gone []string
+		for _, w := range chunk {
+			if w.Row.DeletedAt > 0 {
+				gone = append(gone, w.Row.ID)
+			} else {
+				put = append(put, w.Row.ID)
+			}
+		}
+		if err := errors.Join(t.changeMany("entity", put, l.Project, "put"), t.changeMany("entity", gone, l.Project, "delete")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *Tx) insertEntities(l List, rules ListSettings, writes []EntityWrite) error {
+	var values []string
+	var args []any
+	for _, w := range writes {
+		r := w.Row
+		if err := CheckIDs(r.ID); err != nil {
+			return err
+		}
+		f := findable(l, rules, r)
+		if w.Was > 0 {
+			err := t.MustChange(`UPDATE entities SET label = ?, version = ?, data = `+t.kind.JSONParam()+`, conflict = ?, owner_id = ?, updated_at = ?, deleted_at = ?, sort = ?, search = ?, search_cut = ?, search_full = ?, match_value = ? WHERE id = ? AND version = ?`,
+				r.Label, r.Version, JSON(orEmpty(r.Data)), flag(r.Conflict), null(r.Owner), r.UpdatedAt, nullInt(r.DeletedAt), f.sort, f.search, flag(f.full != ""), null(f.full), null(f.match), r.ID, w.Was)
+			if errors.Is(err, ErrNotFound) {
+				return ErrConflict
+			}
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		values = append(values, `(?, ?, ?, ?, ?, `+t.kind.JSONParam()+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		args = append(args, r.ID, l.ID, r.ID, r.Label, r.Version, JSON(orEmpty(r.Data)), flag(r.Conflict), null(r.Owner), r.CreatedAt, null(r.CreatedBy), r.UpdatedAt,
+			f.sort, f.search, flag(f.full != ""), null(f.full), null(f.match))
+	}
+	if len(values) == 0 {
+		return nil
+	}
+	_, err := t.Exec(`INSERT INTO entities (id, list_id, entity_id, label, version, data, conflict, owner_id, created_at, created_by, updated_at, sort, search, search_cut, search_full, match_value)
+		VALUES `+strings.Join(values, ", "), args...)
+	return err
+}
+
+func (t *Tx) insertEntityVersions(writes []EntityWrite) error {
+	var values []string
+	var args []any
+	for _, w := range writes {
+		v := w.Step
+		var clashes any
+		if len(v.Clashes) > 0 {
+			clashes = JSON(v.Clashes)
+		}
+		values = append(values, `(?, ?, ?, ?, ?, ?, ?, `+t.kind.JSONParam()+`, `+t.kind.JSONParam()+`, `+t.kind.JSONParam()+`, ?, ?, ?, ?, ?, ?, ?)`)
+		args = append(args, w.Row.ID, w.Row.Version, v.Action, v.Base, v.Trunk, null(v.Branch), w.Row.Label, JSON(orEmpty(w.Row.Data)), JSON(v.Changed), clashes,
+			flag(w.Row.Conflict), v.Source, null(v.Submission), null(v.Account), null(v.Device), null(w.Row.Owner), v.At)
+	}
+	_, err := t.Exec(`INSERT INTO entity_versions (entity, version, action, base_version, trunk_version, branch_id, label, data, changed, clashes, conflict, source, submission_id, account_id, device_id, owner_id, at)
+		VALUES `+strings.Join(values, ", "), args...)
+	return err
+}
+
+// changeMany is Changed or Removed for many objects at once.
+func (t *Tx) changeMany(kind string, objects []string, project, op string) error {
+	if len(objects) == 0 {
+		return nil
+	}
+	var last int64
+	err := t.Row(`INSERT INTO counters (name, value) VALUES ('change', ?)
+		ON CONFLICT (name) DO UPDATE SET value = counters.value + excluded.value RETURNING value`, []any{len(objects)}, &last)
+	if err != nil {
+		return err
+	}
+	var args []any
+	for i, o := range objects {
+		args = append(args, kind, o, project, op, last-int64(len(objects)-1-i))
+	}
+	_, err = t.Exec(`INSERT INTO changes (kind, object_id, project_id, op, seq) VALUES `+strings.TrimSuffix(strings.Repeat("(?, ?, ?, ?, ?), ", len(objects)), ", ")+`
+		ON CONFLICT (kind, object_id) DO UPDATE SET project_id = excluded.project_id, account_id = excluded.account_id, op = excluded.op, seq = excluded.seq`, args...)
+	return err
+}
+
+// PostgreSQL takes at most 2,704 bytes in an entry of an index.
+const (
+	sortLetters  = 100
+	matchLetters = 200
+	searchBytes  = 1800
+)
+
+// finding is what is kept with a row to find it by.
+type finding struct {
+	sort, search string
+	full         string // empty unless search was cut
+	match        string
+}
+
+func findable(l List, rules ListSettings, e Entity) finding {
+	label := Fold(e.Label)
+	var b strings.Builder
+	b.WriteString(label)
+	for _, p := range l.Properties {
+		if v := e.Data[p]; v != "" {
+			b.WriteByte('\n')
+			b.WriteString(Fold(v))
+		}
+	}
+	f := finding{sort: firstLetters(label, sortLetters), search: b.String(), match: firstLetters(e.Data[rules.Property], matchLetters)}
+	if len(f.search) > searchBytes {
+		f.full = f.search
+		f.search = strings.ToValidUTF8(f.full[:searchBytes], "")
+	}
+	return f
+}
+
+func firstLetters(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}
+
+// Fold brings text into the form it is searched in: small letters, one spelling for each character,
+// European digits for Bangla ones, single spaces, and no invisible joiners.
+func Fold(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r >= '\u200b' && r <= '\u200d', r == '\u00ad', r == '\ufeff':
+			return -1
+		case r >= '\u09e6' && r <= '\u09ef':
+			return '0' + r - '\u09e6'
+		}
+		return r
+	}, norm.NFKC.String(s))
+	return strings.Join(strings.Fields(strings.ToLower(s)), " ")
+}
+
+// RefreshRows brings what is kept to find rows by up to date after the list's properties or settings
+// changed.
+func (t *Tx) RefreshRows(l List) error {
+	rules, err := l.Rules()
+	if err != nil {
+		return err
+	}
+	after := ""
+	for {
+		var last string
+		stale := map[string]finding{}
+		err := t.Rows(`SELECT e.id, e.label, e.data, e.search, COALESCE(e.search_full, ''), COALESCE(e.match_value, '')
+			FROM entities e WHERE e.list_id = ? AND e.entity_id > ? ORDER BY e.entity_id LIMIT 1000`, []any{l.ID, after},
+			func(scan func(...any) error) error {
+				var e Entity
+				var data string
+				var have finding
+				if err := scan(&last, &e.Label, &data, &have.search, &have.full, &have.match); err != nil {
+					return err
+				}
+				if err := json.Unmarshal([]byte(data), &e.Data); err != nil {
+					return err
+				}
+				want := findable(l, rules, e)
+				have.sort = want.sort // depends on the label alone
+				if want != have {
+					stale[last] = want
+				}
+				return nil
+			})
+		if err != nil || last == "" {
+			return err
+		}
+		for id, f := range stale {
+			err := t.MustChange(`UPDATE entities SET search = ?, search_cut = ?, search_full = ?, match_value = ? WHERE id = ?`,
+				f.search, flag(f.full != ""), null(f.full), null(f.match), id)
+			if err != nil {
+				return err
+			}
+		}
+		after = last
+	}
+}
+
+// RowAccess says which rows of a list someone may see. The zero value means none.
+type RowAccess struct {
+	ok     bool
+	limits []rowLimit // any one is enough; none means every row
+}
+
+// rowLimit is rows of one owner, or rows with a value in a property. An empty value allows nothing.
+type rowLimit struct{ owner, property, value string }
+
+// EveryRow is no limit.
+func EveryRow() RowAccess { return RowAccess{ok: true} }
+
+// OwnRows is the rows assigned to a person.
+func OwnRows(account string) RowAccess {
+	return RowAccess{ok: true, limits: []rowLimit{{owner: account}}}
+}
+
+// MatchingRows is the rows with this value in a property.
+func MatchingRows(property, value string) RowAccess {
+	return RowAccess{ok: true, limits: []rowLimit{{property: property, value: value}}}
+}
+
+// ScopeRows turns the outcome of a permission check into the rows it allows.
+func ScopeRows(s authz.Scope) RowAccess {
+	a := RowAccess{ok: s.OK()}
+	for _, r := range s.Rows() {
+		switch r.Kind {
+		case "own":
+			a.limits = append(a.limits, rowLimit{owner: s.Who().Account})
+		case "match":
+			a.limits = append(a.limits, rowLimit{property: r.Field, value: s.Who().Properties[r.Property]})
+		default:
+			a.limits = append(a.limits, rowLimit{})
+		}
+	}
+	return a
+}
+
+// All reports whether every row is allowed.
+func (a RowAccess) All() bool { return a.ok && len(a.limits) == 0 }
+
+// Allows reports whether a row of a list is allowed.
+func (a RowAccess) Allows(l List, e Entity) bool {
+	if a.All() {
+		return true
+	}
+	return a.ok && slices.ContainsFunc(a.limits, func(m rowLimit) bool {
+		return m.owner != "" && m.owner == e.Owner || m.value != "" && m.value == e.Data[m.property] && slices.Contains(l.Properties, m.property)
+	})
+}
+
+func (a RowAccess) add(w *where, k Kind, l List, rules ListSettings) {
+	if a.All() {
+		return
+	}
+	or := where{}
+	for _, m := range a.limits {
+		switch {
+		case !a.ok:
+		case m.owner != "":
+			or.add(`e.owner_id = ?`, m.owner)
+		case m.value != "" && slices.Contains(l.Properties, m.property):
+			or.addValue(k, rules, m.property, m.value)
+		}
+	}
+	if len(or.conds) == 0 {
+		w.add(`1 = 0`)
+		return
+	}
+	w.add(`(`+strings.Join(or.conds, ` OR `)+`)`, or.args...)
+}
+
+type where struct {
+	conds []string
+	args  []any
+}
+
+func (w *where) add(cond string, args ...any) {
+	w.conds = append(w.conds, cond)
+	w.args = append(w.args, args...)
+}
+
+// addValue asks for a value in a property. What it asks first can be answered from an index, so that
+// few rows need to be opened to look at the value itself.
+func (w *where) addValue(k Kind, rules ListSettings, property, value string) {
+	text, path := k.JSONText("e.data", property)
+	switch {
+	case value == "":
+		w.add(text+` IS NULL`, path)
+	case property == rules.Property:
+		w.add(`(e.match_value = ? AND `+text+` = ?)`, firstLetters(value, matchLetters), path, value)
+	default:
+		w.add(`((e.search_cut = 1 OR e.search LIKE ? ESCAPE '\') AND `+text+` = ?)`, likeText(firstLetters(Fold(value), matchLetters)), path, value)
+	}
+}
+
+// addWord asks for a folded word in the label or the values.
+func (w *where) addWord(word string) {
+	like := likeText(word)
+	w.add(`(e.search LIKE ? ESCAPE '\' OR (e.search_cut = 1 AND e.search_full LIKE ? ESCAPE '\'))`, like, like)
+}
+
+var likeSigns = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func likeText(s string) string { return `%` + likeSigns.Replace(s) + `%` }
+
+func (w *where) String() string { return strings.Join(w.conds, ` AND `) }
+
+// EntityQuery chooses rows of a list for display or export.
+type EntityQuery struct {
+	// Words must all appear in the label or the values, in any order. They must be folded.
+	Words []string
+	// Values are properties and the exact value they must have.
+	Values map[string]string
+	// Owner is an account ID, or "none" for rows nobody has.
+	Owner    string
+	Conflict bool
+	Deleted  bool
+	// Newest puts the newest change first; otherwise rows come in the order of their labels.
+	Newest bool
+	After  EntityCursor
+	// Limit 0 means every row.
+	Limit int
+}
+
+// EntityCursor is the place in the order after which a page starts.
+type EntityCursor struct {
+	ID   string `json:"i"`
+	Sort string `json:"s,omitempty"`
+	At   int64  `json:"t,omitempty"`
+}
+
+const entityCols = `e.id, e.list_id, e.label, e.version, e.data, e.conflict, COALESCE(e.owner_id, ''), COALESCE(o.name, ''), e.created_at, COALESCE(e.created_by, ''), e.updated_at, COALESCE(e.deleted_at, 0), e.sort`
+
+const entityFrom = ` FROM entities e LEFT JOIN accounts o ON o.id = e.owner_id `
+
+func scanEntity(scan func(...any) error) (Entity, EntityCursor, error) {
+	var e Entity
+	var data, sort string
+	if err := scan(&e.ID, &e.List, &e.Label, &e.Version, &data, &e.Conflict, &e.Owner, &e.OwnerName, &e.CreatedAt, &e.CreatedBy, &e.UpdatedAt, &e.DeletedAt, &sort); err != nil {
+		return e, EntityCursor{}, wrap(err)
+	}
+	return e, EntityCursor{ID: e.ID, Sort: sort, At: e.UpdatedAt}, json.Unmarshal([]byte(data), &e.Data)
+}
+
+// EachEntity calls each for the rows that a query finds among those allowed. The cursor given with a
+// row continues after it.
+func (t *Tx) EachEntity(l List, may RowAccess, q EntityQuery, each func(Entity, EntityCursor) error) error {
+	rules, err := l.Rules()
+	if err != nil {
+		return err
+	}
+	w := where{}
+	w.add(`e.list_id = ?`, l.ID)
+	if q.Deleted {
+		w.add(`e.deleted_at IS NOT NULL`)
+	} else {
+		w.add(`e.deleted_at IS NULL`)
+	}
+	may.add(&w, t.kind, l, rules)
+	if q.Conflict {
+		w.add(`e.conflict = 1`)
+	}
+	switch q.Owner {
+	case "":
+	case "none":
+		w.add(`e.owner_id IS NULL`)
+	default:
+		w.add(`e.owner_id = ?`, q.Owner)
+	}
+	for _, p := range l.Properties {
+		if v, ok := q.Values[p]; ok {
+			w.addValue(t.kind, rules, p, v)
+		}
+	}
+	for _, word := range q.Words {
+		w.addWord(word)
+	}
+	order := ` ORDER BY e.sort, e.id`
+	if q.Newest || q.Deleted {
+		order = ` ORDER BY e.updated_at DESC, e.id DESC`
+	}
+	if q.After.ID != "" {
+		if q.Newest || q.Deleted {
+			w.add(`(e.updated_at, e.id) < (?, ?)`, q.After.At, q.After.ID)
+		} else {
+			w.add(`(e.sort, e.id) > (?, ?)`, q.After.Sort, q.After.ID)
+		}
+	}
+	sql := `SELECT ` + entityCols + entityFrom + `WHERE ` + w.String() + order
+	if q.Limit > 0 {
+		sql += ` LIMIT ?`
+		w.args = append(w.args, q.Limit)
+	}
+	return t.Rows(sql, w.args, func(scan func(...any) error) error {
+		e, c, err := scanEntity(scan)
+		if err != nil {
+			return err
+		}
+		return each(e, c)
+	})
+}
+
+// EntitiesByID returns rows of any list, deleted ones too. IDs without a row are left out.
+func (t *Tx) EntitiesByID(ids []string) (map[string]Entity, error) {
+	out := make(map[string]Entity, len(ids))
+	for chunk := range slices.Chunk(ids, 500) {
+		err := t.Rows(`SELECT `+entityCols+entityFrom+`WHERE e.id IN (`+In(len(chunk))+`)`, Args(chunk), func(scan func(...any) error) error {
+			e, _, err := scanEntity(scan)
+			out[e.ID] = e
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// EntityByID returns one row of any list, also a deleted one.
+func (t *Tx) EntityByID(id string) (Entity, error) {
+	row := t.tx.QueryRowContext(t.ctx, t.kind.rebind(`SELECT `+entityCols+entityFrom+`WHERE e.id = ?`), id)
+	e, _, err := scanEntity(row.Scan)
+	return e, err
+}
+
+// EntityIDs pages through the IDs of a list's rows in the order of the IDs.
+func (t *Tx) EntityIDs(l List, may RowAccess, after string, limit int) ([]string, error) {
+	rules, err := l.Rules()
+	if err != nil {
+		return nil, err
+	}
+	w := where{}
+	w.add(`e.list_id = ?`, l.ID)
+	w.add(`e.deleted_at IS NULL`)
+	may.add(&w, t.kind, l, rules)
+	// entity_id is the same as id; asking for it lets SQLite use the index on (list_id, entity_id).
+	order := `e.id`
+	if may.All() {
+		order = `e.entity_id`
+	}
+	w.add(order+` > ?`, after)
+	var out []string
+	err = t.Rows(`SELECT e.id FROM entities e WHERE `+w.String()+` ORDER BY `+order+` LIMIT ?`, append(w.args, limit), func(scan func(...any) error) error {
+		var id string
+		err := scan(&id)
+		out = append(out, id)
+		return err
+	})
+	return out, err
+}
+
+// EachEntityValue calls each with the ID and one value of every row of a list. The property "label"
+// is the label. Rows without a value are left out.
+func (t *Tx) EachEntityValue(list, property string, each func(id, value string) error) error {
+	col, args := `e.label`, []any{}
+	if property != "label" {
+		var path any
+		col, path = t.kind.JSONText("e.data", property)
+		args = append(args, path)
+	}
+	return t.Rows(`SELECT e.id, COALESCE(`+col+`, '') FROM entities e WHERE e.list_id = ? AND e.deleted_at IS NULL`, append(args, list), func(scan func(...any) error) error {
+		var id, value string
+		if err := scan(&id, &value); err != nil || value == "" {
+			return err
+		}
+		return each(id, value)
+	})
+}
+
+// EntitiesWithValue counts the rows, not deleted, that have a value in a property.
+func (t *Tx) EntitiesWithValue(list, property string) (int64, error) {
+	text, path := t.kind.JSONText("e.data", property)
+	var n int64
+	err := t.Row(`SELECT COUNT(*) FROM entities e WHERE e.list_id = ? AND e.deleted_at IS NULL AND COALESCE(`+text+`, '') <> ''`, []any{list, path}, &n)
+	return n, err
+}
+
+const versionCols = `v.version, v.action, COALESCE(v.base_version, 0), COALESCE(v.trunk_version, 0), COALESCE(v.branch_id, ''), v.label, v.data, v.changed, COALESCE(v.clashes, '[]'), v.conflict,
+	v.source, COALESCE(v.submission_id, ''), COALESCE(v.account_id, ''), COALESCE(a.name, ''), COALESCE(v.device_id, ''), COALESCE(v.owner_id, ''), COALESCE(o.name, ''), v.at,
+	EXISTS (SELECT 1 FROM entity_versions w WHERE w.entity = v.entity AND w.version > v.trunk_version AND w.version < v.version AND (v.branch_id IS NULL OR w.branch_id IS NULL OR w.branch_id <> v.branch_id))`
+
+func (t *Tx) eachEntityVersion(each func(EntityVersion), rest string, args ...any) error {
+	return t.Rows(`SELECT `+versionCols+` FROM entity_versions v LEFT JOIN accounts a ON a.id = v.account_id LEFT JOIN accounts o ON o.id = v.owner_id WHERE `+rest, args,
+		func(scan func(...any) error) error {
+			var v EntityVersion
+			var data, changed, clashes string
+			if err := scan(&v.Version, &v.Action, &v.Base, &v.Trunk, &v.Branch, &v.Label, &data, &changed, &clashes, &v.Conflict,
+				&v.Source, &v.Submission, &v.Account, &v.Name, &v.Device, &v.Owner, &v.OwnerName, &v.At, &v.Parallel); err != nil {
+				return err
+			}
+			if err := errors.Join(json.Unmarshal([]byte(data), &v.Data), json.Unmarshal([]byte(changed), &v.Changed), json.Unmarshal([]byte(clashes), &v.Clashes)); err != nil {
+				return err
+			}
+			each(v)
+			return nil
+		})
+}
+
+// EachEntityVersion calls each for the versions of a row before a version (0 = from the newest),
+// newest first.
+func (t *Tx) EachEntityVersion(row string, before int64, limit int, each func(EntityVersion)) error {
+	if before > 0 {
+		return t.eachEntityVersion(each, `v.entity = ? AND v.version < ? ORDER BY v.version DESC LIMIT ?`, row, before, limit)
+	}
+	return t.eachEntityVersion(each, `v.entity = ? ORDER BY v.version DESC LIMIT ?`, row, limit)
+}
+
+// EntityVersion returns one version of a row.
+func (t *Tx) EntityVersion(row string, version int64) (out EntityVersion, err error) {
+	err = t.eachEntityVersion(func(v EntityVersion) { out = v }, `v.entity = ? AND v.version = ?`, row, version)
+	if err == nil && out.Version == 0 {
+		err = ErrNotFound
+	}
+	return out, err
+}
+
+// EntityChange is what a record asks for in one row of a list. All of them are kept, whatever became of
+// them.
+type EntityChange struct {
+	ID         string
+	List       string
+	Row        string
+	Submission string
+	Rev        int64
+	// Again means that an earlier revision of the record names the row too.
+	Again bool
+	// State is ChangeWaiting, ChangeDone, ChangeDropped or ChangePassed. Reason says why it waits, or in
+	// some cases why it was dropped; see the migration.
+	State    string
+	Reason   string
+	Create   bool
+	Update   bool
+	Base     int64
+	Trunk    int64  // as in EntityVersion, but 0 for a row that the device made itself
+	Branch   string // as in EntityVersion
+	Label    string
+	Data     map[string]string
+	Account  string
+	Name     string // of Account, filled when reading
+	RowLabel string // what the row is called now, empty when there is none; filled when reading
+	NewLabel string // what a person calls the row that a change without a label makes; not kept here
+	Device   string
+	MadeAt   int64
+	HeldAt   int64 // when it came
+	// ExpiresAt is when waiting is over and a person has to decide; 0 means it may take as long as it needs.
+	ExpiresAt int64
+	// Version is the version of the row that the change made, once it is done. Touched are the properties
+	// in which it differed from what the device showed, "label" among them; for one that was passed over,
+	// those in which it differed from what the record had asked for before.
+	Version int64
+	Touched []string
+}
+
+// What became of an EntityChange.
+const (
+	ChangeWaiting = "waiting"
+	ChangeDone    = "done"
+	ChangeDropped = "dropped"
+	ChangePassed  = "passed"
+)
+
+// AddEntityChange keeps a change that has just come in.
+func (t *Tx) AddEntityChange(c EntityChange) error {
+	if err := CheckIDs(c.Row); err != nil {
+		return err
+	}
+	_, err := t.Exec(`INSERT INTO entity_changes (id, list_id, entity_id, submission_id, rev, again, state, reason, may_create, may_update, base_version, trunk_version, branch_id, label, data,
+		account_id, device_id, made_at, held_at, expires_at, version, touched)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, `+t.kind.JSONParam()+`, ?, ?, ?, ?, ?, ?, `+t.kind.JSONParam()+`)`,
+		c.ID, c.List, c.Row, null(c.Submission), c.Rev, flag(c.Again), c.State, c.Reason, flag(c.Create), flag(c.Update), c.Base, c.Trunk, null(c.Branch), c.Label, JSON(orEmpty(c.Data)),
+		null(c.Account), null(c.Device), c.MadeAt, c.HeldAt, nullInt(c.ExpiresAt), nullInt(c.Version), JSON(c.Touched))
+	return err
+}
+
+// SetEntityChange notes what became of a change, or why it goes on waiting.
+func (t *Tx) SetEntityChange(c EntityChange) error {
+	return t.MustChange(`UPDATE entity_changes SET state = ?, reason = ?, expires_at = ?, version = ?, touched = `+t.kind.JSONParam()+` WHERE id = ?`,
+		c.State, c.Reason, nullInt(c.ExpiresAt), nullInt(c.Version), JSON(c.Touched), c.ID)
+}
+
+// notWanted finds new rows of records that are rejected or in the bin. Nobody needs to act on them, yet
+// they are kept in case the record is approved after all.
+const notWanted = `h.reason = 'approval' AND EXISTS (SELECT 1 FROM submissions s WHERE s.id = h.submission_id AND (s.review = 'rejected' OR s.deleted_at IS NOT NULL))`
+
+// heldShown finds the changes about which people decide in the list. Those that wait for a decision about
+// their record are not among them.
+const heldShown = `h.state = 'waiting' AND h.reason <> 'record' AND NOT (` + notWanted + `)`
+
+// heldUntil is expires_at, or NULL while the row waits for the approval of its record: that can take
+// longer than any phone needs to send, and what builds on the row waits as long as the row does. A change
+// with the reason 'approval' waits unless a person dropped it. Asked for state = 'waiting' here, PostgreSQL
+// went through all that waits in the list, once for each change.
+const heldUntil = `CASE WHEN h.reason = 'create' AND EXISTS (SELECT 1 FROM entity_changes m LEFT JOIN submissions s ON s.id = m.submission_id WHERE m.list_id = h.list_id AND m.entity_id = h.entity_id
+	AND m.reason = 'approval' AND m.state <> 'dropped' AND COALESCE(s.review, '') <> 'rejected' AND s.deleted_at IS NULL) THEN NULL ELSE h.expires_at END`
+
+func (t *Tx) eachEntityChange(each func(EntityChange) error, rest string, args ...any) error {
+	return t.Rows(`SELECT h.id, h.list_id, h.entity_id, COALESCE(h.submission_id, ''), h.rev, h.again, h.state, h.reason, h.may_create, h.may_update, h.base_version, h.trunk_version,
+		COALESCE(h.branch_id, ''), h.label, h.data, COALESCE(h.account_id, ''), COALESCE(a.name, ''), COALESCE(h.device_id, ''), h.made_at, h.held_at, COALESCE(`+heldUntil+`, 0), COALESCE(h.version, 0), h.touched, COALESCE(e.label, '')
+		FROM entity_changes h LEFT JOIN accounts a ON a.id = h.account_id LEFT JOIN entities e ON e.id = h.entity_id AND e.list_id = h.list_id WHERE `+rest, args,
+		func(scan func(...any) error) error {
+			var c EntityChange
+			var data, touched string
+			if err := scan(&c.ID, &c.List, &c.Row, &c.Submission, &c.Rev, &c.Again, &c.State, &c.Reason, &c.Create, &c.Update, &c.Base, &c.Trunk,
+				&c.Branch, &c.Label, &data, &c.Account, &c.Name, &c.Device, &c.MadeAt, &c.HeldAt, &c.ExpiresAt, &c.Version, &touched, &c.RowLabel); err != nil {
+				return err
+			}
+			if err := errors.Join(json.Unmarshal([]byte(data), &c.Data), json.Unmarshal([]byte(touched), &c.Touched)); err != nil {
+				return err
+			}
+			return each(c)
+		})
+}
+
+func (t *Tx) entityChanges(rest string, args ...any) (out []EntityChange, err error) {
+	err = t.eachEntityChange(func(c EntityChange) error { out = append(out, c); return nil }, rest, args...)
+	return out, err
+}
+
+func (t *Tx) entityChange(rest string, args ...any) (EntityChange, error) {
+	cs, err := t.entityChanges(rest+` LIMIT 1`, args...)
+	switch {
+	case err != nil:
+		return EntityChange{}, err
+	case len(cs) == 0:
+		return EntityChange{}, ErrNotFound
+	}
+	return cs[0], nil
+}
+
+// EachHeldEntity calls each for the changes that a list waits with and people may decide about, oldest
+// first, after the one with ID after.
+func (t *Tx) EachHeldEntity(list, after string, limit int, each func(EntityChange) error) error {
+	return t.eachEntityChange(each, `h.list_id = ? AND h.id > ? AND `+heldShown+` ORDER BY h.id LIMIT ?`, list, after, limit)
+}
+
+// HeldEntity returns one of the changes that EachHeldEntity finds.
+func (t *Tx) HeldEntity(list, id string) (EntityChange, error) {
+	return t.entityChange(`h.id = ? AND h.list_id = ? AND `+heldShown, id, list)
+}
+
+// firstOfBranch finds changes that a device made to a version of a row that came from this server, or to
+// a row as it had made it itself. All others were made on top of a change of its own, and the one that is
+// the first counts from there.
+const firstOfBranch = `(h.branch_id IS NULL OR h.base_version <= CASE WHEN h.trunk_version > 0 THEN h.trunk_version ELSE 1 END)`
+
+const changeBefore = `SELECT 1 FROM entity_changes b WHERE b.state IN ('done', 'dropped') AND b.again = 0 AND b.list_id = `
+
+// NextEntityChange returns the next change to a row that is here that does not have to wait any longer.
+func (t *Tx) NextEntityChange(list, row string) (EntityChange, error) {
+	return t.entityChange(`h.list_id = ? AND h.entity_id = ? AND h.state = 'waiting' AND h.reason IN ('create', 'earlier')
+		AND (`+firstOfBranch+` OR EXISTS (`+changeBefore+`h.list_id AND b.entity_id = h.entity_id AND b.branch_id = h.branch_id AND b.base_version = h.base_version - 1))
+		ORDER BY h.base_version, h.id`, list, row)
+}
+
+// ChangeBefore reports whether the change that a device made to a row just before this one, which is not
+// the first of its branch, has been carried out or dropped. NextEntityChange applies the same rule.
+func (t *Tx) ChangeBefore(c EntityChange) (bool, error) {
+	return t.exists(changeBefore+`? AND b.entity_id = ? AND b.branch_id = ? AND b.base_version = ?`, c.List, c.Row, c.Branch, c.Base-1)
+}
+
+// BranchChanges lists the changes to a row that a device made in one run, in the order in which it made
+// them. Of very many it returns the last.
+func (t *Tx) BranchChanges(list, row, branch string) ([]EntityChange, error) {
+	const most = 1000
+	if branch == "" {
+		return nil, nil
+	}
+	out, err := t.entityChanges(`h.list_id = ? AND h.entity_id = ? AND h.branch_id = ? AND h.state <> 'passed' ORDER BY h.base_version DESC, h.id DESC LIMIT ?`, list, row, branch, most)
+	slices.Reverse(out)
+	return out, err
+}
+
+// ChangesDone lists the changes from records that were made to a row, oldest first.
+func (t *Tx) ChangesDone(list, row string) ([]EntityChange, error) {
+	return t.entityChanges(`h.list_id = ? AND h.entity_id = ? AND h.state = 'done' ORDER BY h.version`, list, row)
+}
+
+// ChangeThatMakes returns the change with which a device made a row itself, as the device shows it. When
+// several records make the same row, it is the one from that device, or else the one that was carried out.
+func (t *Tx) ChangeThatMakes(list, row, device string) (EntityChange, error) {
+	return t.entityChange(`h.list_id = ? AND h.entity_id = ? AND h.may_create = 1 AND h.base_version = 0 AND h.state <> 'passed'
+		ORDER BY CASE WHEN h.device_id = ? THEN 0 ELSE 1 END, h.again, CASE WHEN h.state = 'done' THEN 0 ELSE 1 END, h.id`, list, row, device)
+}
+
+// MadeByUpdate reports whether a row is there only because a person carried out a change to it, while the
+// record that makes it had not arrived. It may still come.
+func (t *Tx) MadeByUpdate(list, row string) (bool, error) {
+	made, err := t.exists(`SELECT 1 FROM entity_changes h JOIN entity_versions v ON v.entity = h.entity_id AND v.version = h.version
+		WHERE h.list_id = ? AND h.entity_id = ? AND h.state = 'done' AND v.action = 'create' AND (h.may_create = 0 OR h.base_version > 0)`, list, row)
+	if err != nil || !made {
+		return false, err
+	}
+	came, err := t.exists(`SELECT 1 FROM entity_changes h WHERE h.list_id = ? AND h.entity_id = ? AND h.state = 'done' AND h.may_create = 1 AND h.base_version = 0`, list, row)
+	return !came, err
+}
+
+// ChangedByRevision reports whether another revision of the record of a change has changed the same row,
+// or will: what counts is that it named the row first. Revisions that do not count are left out.
+func (t *Tx) ChangedByRevision(c EntityChange) (bool, error) {
+	return t.exists(`SELECT 1 FROM entity_changes h WHERE h.submission_id = ? AND h.entity_id = ? AND h.rev <> ? AND h.state <> 'passed' AND h.reason NOT IN ('record', 'replaced')`,
+		c.Submission, c.Row, c.Rev)
+}
+
+// NamedBefore reports whether an earlier revision of the record of a change names the same row.
+func (t *Tx) NamedBefore(c EntityChange) (bool, error) {
+	return t.exists(`SELECT 1 FROM entity_changes h WHERE h.submission_id = ? AND h.entity_id = ? AND h.rev < ?`, c.Submission, c.Row, c.Rev)
+}
+
+// EarlierRevision returns what the record of a change had asked for in the same row before: in the revision
+// that this one replaces, or else in the newest before that. Revisions that do not count are left out.
+func (t *Tx) EarlierRevision(c EntityChange) (EntityChange, error) {
+	replaced := c.Rev - 1
+	err := t.Row(`SELECT b.rev FROM submission_revisions r JOIN submission_revisions b ON b.submission_id = r.submission_id AND b.instance_id = r.replaces
+		WHERE r.submission_id = ? AND r.rev = ? ORDER BY b.rev LIMIT 1`, []any{c.Submission, c.Rev}, &replaced)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return EntityChange{}, err
+	}
+	return t.entityChange(`h.submission_id = ? AND h.entity_id = ? AND h.rev <= ? AND h.reason NOT IN ('record', 'replaced') ORDER BY h.rev DESC, h.id DESC`,
+		c.Submission, c.Row, min(replaced, c.Rev-1))
+}
+
+// ChangesOf lists the changes of a record that wait, or that were dropped because the record was refused or
+// another revision took their place, in the order in which it asked for them.
+func (t *Tx) ChangesOf(submission string) ([]EntityChange, error) {
+	return t.entityChanges(`h.submission_id = ? AND (h.state = 'waiting' OR h.state = 'dropped' AND h.reason IN ('record', 'replaced')) ORDER BY h.rev, h.id`, submission)
+}
+
+// ChangesWait reports whether a change of a record still waits. New rows of a rejected record do not.
+func (t *Tx) ChangesWait(submission string) (bool, error) {
+	return t.exists(`SELECT 1 FROM entity_changes h WHERE h.submission_id = ? AND h.state = 'waiting' AND NOT (`+notWanted+`)`, submission)
+}
+
+// RowDeleted hands the changes that wait for something about a row to people, now that the row is deleted.
+func (t *Tx) RowDeleted(list, row string, now int64) error {
+	_, err := t.Exec(`UPDATE entity_changes SET reason = 'deleted', expires_at = ? WHERE list_id = ? AND entity_id = ? AND state = 'waiting' AND reason IN ('create', 'earlier', 'exists', 'large')`, now, list, row)
+	return err
+}
+
+// DropChangesTo drops everything that waits for a list, and returns how much that was and of which records.
+func (t *Tx) DropChangesTo(list string) (n int64, submissions []string, err error) {
+	err = t.Rows(`SELECT h.submission_id, COUNT(*) FROM entity_changes h WHERE h.list_id = ? AND h.state = 'waiting' AND h.submission_id IS NOT NULL GROUP BY h.submission_id ORDER BY h.submission_id`, []any{list},
+		func(scan func(...any) error) error {
+			var id string
+			var some int64
+			err := scan(&id, &some)
+			submissions, n = append(submissions, id), n+some
+			return err
+		})
+	if err != nil {
+		return 0, nil, err
+	}
+	_, err = t.Exec(`UPDATE entity_changes SET state = 'dropped' WHERE list_id = ? AND state = 'waiting'`, list)
+	return n, submissions, err
+}
+
+// ForgetChanges removes the answers in changes that never reached a list. That there was a change stays,
+// for the sake of those that build on it.
+func (t *Tx) ForgetChanges(submission string) error {
+	_, err := t.Exec(`UPDATE entity_changes SET label = '', data = `+t.kind.JSONParam()+` WHERE submission_id = ? AND state <> 'done'`, `{}`, submission)
+	return err
+}
+
+// RemoveChanges removes the changes of a record whose revisions are about to be received again as part of
+// another one.
+func (t *Tx) RemoveChanges(submission string) error {
+	for _, q := range []string{`DELETE FROM entity_changes WHERE submission_id = ? AND state <> 'done'`, `DELETE FROM entity_records WHERE submission_id = ?`} {
+		if _, err := t.Exec(q, submission); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ChangePassedOver is a change that an edit asked for in a row which its record had changed before.
+type ChangePassedOver struct {
+	EntityChange
+	ListName string
+}
+
+// ChangesPassed lists the changes of a record that were passed over, in the order of the revisions.
+func (t *Tx) ChangesPassed(submission string, limit int) ([]ChangePassedOver, error) {
+	names := map[string]string{}
+	err := t.Rows(`SELECT l.id, l.name FROM lists l WHERE l.id IN (SELECT h.list_id FROM entity_changes h WHERE h.submission_id = ? AND h.state = 'passed')`, []any{submission}, func(scan func(...any) error) error {
+		var id, name string
+		err := scan(&id, &name)
+		names[id] = name
+		return err
+	})
+	if err != nil || len(names) == 0 {
+		return nil, err
+	}
+	var out []ChangePassedOver
+	err = t.eachEntityChange(func(c EntityChange) error {
+		out = append(out, ChangePassedOver{c, names[c.List]})
+		return nil
+	}, `h.submission_id = ? AND h.state = 'passed' ORDER BY h.rev, h.id LIMIT ?`, submission, limit)
+	return out, err
+}
+
+// EntityRecord returns the problems found when the changes to lists of a revision were read, or
+// ErrNotFound if they have not been.
+func (t *Tx) EntityRecord(submission string, rev int64) (problems []string, err error) {
+	var v string
+	if err := t.Row(`SELECT problems FROM entity_records WHERE submission_id = ? AND rev = ?`, []any{submission, rev}, &v); err != nil {
+		return nil, err
+	}
+	return problems, json.Unmarshal([]byte(v), &problems)
+}
+
+// SaveEntityRecord notes that the changes to lists of a revision have been read.
+func (t *Tx) SaveEntityRecord(submission string, rev int64, problems []string, now int64) error {
+	_, err := t.Exec(`INSERT INTO entity_records (submission_id, rev, problems, at) VALUES (?, ?, `+t.kind.JSONParam()+`, ?)`, submission, rev, JSON(problems), now)
+	return err
+}

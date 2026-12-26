@@ -39,12 +39,15 @@ var signedInRoutes = []string{
 	"GET /api/v1/me/sessions",
 	"DELETE /api/v1/me/sessions/{session}",
 	"POST /api/v1/me/enrolment",
+	"GET /api/v1/me/devices",
+	"DELETE /api/v1/me/devices/{device}",
 	"GET /api/v1/projects",
 	"GET /api/v1/roles",
 }
 
 // Routes that ask for the password again when it was last entered more than ten minutes ago, because
-// they give access, take away protection or make a role stronger: a stolen session must not be enough.
+// they give access, take away protection, make a role stronger, or remove what cannot be brought back:
+// a stolen session must not be enough.
 var confirmedRoutes = []string{
 	"POST /api/v1/me/second-step",
 	"DELETE /api/v1/me/second-step",
@@ -62,6 +65,12 @@ var confirmedRoutes = []string{
 	"POST /api/v1/roles",
 	"PUT /api/v1/roles/{role}",
 	"PUT /api/v1/settings",
+	"PUT /api/v1/forms/{form}/encryption",
+	"DELETE /api/v1/forms/{form}",
+	"DELETE /api/v1/lists/{list}",
+	"POST /api/v1/forms/{form}/submissions/purge",
+	"POST /api/v1/devices/{device}/commands",
+	"POST /api/v1/projects/{project}/devices/{device}/commands",
 }
 
 // Routes for someone who must add a second step and has not yet: only what it takes to do that, and

@@ -14,6 +14,8 @@ go run ./cmd/obhijatra help                            # every command and optio
 
 The program makes a key file on first start (`obhijatra/keys.json` in your configuration folder). **Without it the data cannot be read by anyone.** Keep a copy somewhere safe, apart from the data.
 
+There has been no release yet. Until the first one, a newer version can need an empty database, and it does not say so.
+
 ## Who can connect
 
 Without options the server answers only on the computer it runs on. It refuses to serve other computers without encryption, because anyone on the same network could then read passwords and answers. There are three ways to encrypt, and one to go without.
@@ -69,6 +71,36 @@ A collector needs no password: someone makes a *device code* for them, which wor
 
 A link for a new password gives the same: whoever opens it is signed in as that person, and can connect a phone. So both need the right to read the shared lists, with all their rows, of the projects where the person fills in forms, for at least as long as the person's role lasts. The ready-made *people manager* can make accounts, but neither links nor device codes for people who work in projects. Administrators and project managers make both, supervisors device codes. A project manager or supervisor who is limited to some rows can make neither for people who fill in forms. The server asks for their password again when they last entered it more than ten minutes ago. If the settings ask a person to use an authenticator app, that person must add it before anyone can make a code for them; people who only fill in forms are left out of this rule.
 
+## After a backup was put back
+
+A server that was put back from a backup knows nothing of what happened after the backup was made. Phones and browsers do: they have fetched changes that are gone, and have receipts for records that are gone. So run this once on the server itself, before or after you start `serve` again, with the same `--data`, `--keys` and `--database`:
+
+```bash
+go run ./cmd/obhijatra after-restore
+```
+
+Every phone and browser then fetches everything again when it is next in contact, and sends once more the records it still has. By default that is what was sent in the last 30 days; each form has its own number. The rows of shared lists get version numbers that no device has seen. Everyone has to sign in again, and unused links and device codes are cancelled.
+
+The rest is for you, and the command prints it as a list: people who were switched off, roles that were taken away, and devices that were disconnected after the backup was made are as they were before. A phone that was connected after the backup is not known any more and needs a new device code.
+
+If you forget the command, the server does the same by itself when the first phone or browser comes with something that the server does not know. It then writes `put back from a backup` in its log and makes an entry in the audit log. Until then a phone can miss changes, so do not wait for that.
+
+Never let two servers run on the same data at the same time.
+
+## The server's signing key
+
+The server signs what it sends to phones and browsers, so that nobody can pass for it. The *fingerprint* is the short form of that key; people compare its first 12 characters when they type a device code by hand.
+
+To change the key, run this on the server itself, also while `serve` is running, with the same `--data`, `--keys` and `--database`:
+
+```bash
+go run ./cmd/obhijatra change-signing-key
+```
+
+Phones and browsers learn of the new key by themselves, each when it is next in contact, and nobody has to do anything on them. The server keeps an old key for as long as some device has not heard of the new one. Device codes that were not used yet stop working, because the link holds the old fingerprint; the command names the people who need a new one. Make a backup afterwards, since an older one has only the old key.
+
+If someone else may have the key, for example after a break-in, use `change-signing-key --stolen`. The old key then counts for nothing from that moment, and every phone and browser has to be connected again with a new code. What people have finished stays on their devices and is sent after that.
+
 ## With PostgreSQL
 
 `--database postgres://user:password@host:5432/obhijatra` keeps the data in PostgreSQL 16 or newer instead of the built-in database. The disk under it must be encrypted, because Obhijatra does not encrypt a PostgreSQL database.
@@ -102,3 +134,11 @@ OBHIJATRA_TEST_POSTGRES='postgres://user:password@127.0.0.1:5432/postgres' go te
 go test ./internal/httpapi -run TestTypeScript -update                                     # after changing API types
 go test ./internal/crypto -run Vectors -update                                             # new test vectors
 ```
+
+Some tests go through every route by themselves. A new route fails them until it has what it needs:
+
+- in `internal/httpapi/access_test.go`, a place in a list if it is public, needs no capability, or asks for the password again;
+- if it changes something, a request that works in `internal/httpapi/examples_test.go`. The tests hold that request back while its rights end, and see that nothing is saved;
+- if it changes something, an entry in the audit log.
+
+A code in an answer needs a text in `strings/errors.*.json`, and an action in the audit log needs one in `strings/people.*.json`, both as `web/scripts/check-strings.mjs` finds them in the code and as these tests meet them.

@@ -259,8 +259,8 @@ CREATE TABLE submission_revisions (
   package_id TEXT,
   note TEXT NOT NULL DEFAULT '',
   conflict {int} NOT NULL DEFAULT 0,
-  -- 1 for a record whose instance ID was here already, when it came from another account, or when both are
-  -- end-to-end encrypted and the server cannot compare them. It keeps both for a person (same_instance in
+  -- 1 for a record whose instance ID was here already: it came from somebody else, or one of the two is
+  -- end-to-end encrypted and cannot be compared. Both are kept for a person (same_instance in
   -- contracts/osp-v1.md).
   duplicate {int} NOT NULL DEFAULT 0,
   created_at {int} NOT NULL,

@@ -1,0 +1,80 @@
+-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+--
+-- Shared lists: finding rows, telling apart who changed what, and changes that have to wait.
+
+-- sort is the start of the label in folded letters. search is the label and the values in folded
+-- letters, cut to what fits in an index; search_full has all of it when search was cut.
+-- match_value is the start of the value of the property that decides who gets a row.
+ALTER TABLE entities ADD COLUMN sort TEXT NOT NULL DEFAULT '';
+ALTER TABLE entities ADD COLUMN search TEXT NOT NULL DEFAULT '';
+ALTER TABLE entities ADD COLUMN search_cut {int} NOT NULL DEFAULT 0;
+ALTER TABLE entities ADD COLUMN search_full TEXT;
+ALTER TABLE entities ADD COLUMN match_value TEXT;
+ALTER TABLE entities ADD COLUMN created_by TEXT;
+-- Looking for a word reads this index from end to end, which is many times faster than the table.
+CREATE INDEX entities_sort ON entities (list_id, sort, id, search_cut, search) WHERE deleted_at IS NULL;
+CREATE INDEX entities_updated ON entities (list_id, updated_at, id) WHERE deleted_at IS NULL;
+CREATE INDEX entities_deleted ON entities (list_id, updated_at, id) WHERE deleted_at IS NOT NULL;
+CREATE INDEX entities_conflict ON entities (list_id, sort, id) WHERE conflict = 1 AND deleted_at IS NULL;
+CREATE INDEX entities_owner ON entities (list_id, owner_id, sort, id) WHERE owner_id IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX entities_match ON entities (list_id, match_value, sort, id) WHERE match_value IS NOT NULL AND deleted_at IS NULL;
+
+-- trunk_version is the newest version from the server that the device had seen. It differs from
+-- base_version when a device made several changes one after another without internet.
+ALTER TABLE entity_versions ADD COLUMN action TEXT NOT NULL DEFAULT 'update';
+ALTER TABLE entity_versions ADD COLUMN trunk_version {int};
+ALTER TABLE entity_versions ADD COLUMN clashes {json};
+ALTER TABLE entity_versions ADD COLUMN owner_id TEXT;
+
+-- Properties taken away while rows still had values in them. The values come back with the property.
+ALTER TABLE lists ADD COLUMN removed {json};
+
+-- What records ask for in the rows of lists: every change of every revision, whatever became of it.
+-- Later changes from the same device are judged by the earlier ones, also by those that were dropped.
+--
+-- state is 'waiting', 'done' (carried out; version is the one it made), 'dropped', or 'passed' (an edit
+-- of a record named a row that the record had changed before, so that nothing was done).
+-- reason says why a change waits: 'create' (the row has not arrived), 'earlier' (the change before it
+-- has not arrived), 'approval' (the record must be approved first), 'record' (a person has to decide
+-- about the record or the revision), 'deleted', 'exists' or 'large' (the row was deleted, was there
+-- before, or would hold too much). A dropped change keeps 'record' when the record was refused, and has
+-- 'replaced' when another revision took its place.
+-- again is set when an earlier revision of the record names the row too: a device does not show such a
+-- change as its own. touched names the properties in which a change that is done differed from what the
+-- device showed; forms often send back values that nobody touched. In one that was passed it names those
+-- in which it differed from the earlier revision.
+CREATE TABLE entity_changes (
+  id TEXT PRIMARY KEY,
+  list_id TEXT NOT NULL REFERENCES lists (id),
+  entity_id TEXT NOT NULL,
+  submission_id TEXT,
+  rev {int} NOT NULL,
+  again {int} NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('waiting', 'done', 'dropped', 'passed')),
+  reason TEXT NOT NULL CHECK (reason IN ('', 'create', 'earlier', 'approval', 'record', 'deleted', 'exists', 'large', 'replaced')),
+  may_create {int} NOT NULL,
+  may_update {int} NOT NULL,
+  base_version {int} NOT NULL,
+  trunk_version {int} NOT NULL,
+  branch_id TEXT,
+  label TEXT NOT NULL,
+  data {json} NOT NULL,
+  account_id TEXT,
+  device_id TEXT,
+  made_at {int} NOT NULL,
+  held_at {int} NOT NULL,
+  expires_at {int},
+  version {int},
+  touched {json} NOT NULL
+);
+CREATE INDEX entity_changes_row ON entity_changes (list_id, entity_id, branch_id, base_version);
+CREATE INDEX entity_changes_record ON entity_changes (submission_id, entity_id);
+CREATE INDEX entity_changes_waiting ON entity_changes (list_id, id) WHERE state = 'waiting';
+
+-- Revisions of records whose changes to lists have been read, so that doing it again changes nothing.
+CREATE TABLE entity_records (submission_id TEXT NOT NULL, rev {int} NOT NULL, problems {json} NOT NULL, at {int} NOT NULL, PRIMARY KEY (submission_id, rev));
+
+CREATE INDEX form_files_list ON form_files (list_id) WHERE list_id IS NOT NULL;
+
+CREATE INDEX messages_project ON messages (project_id, id);

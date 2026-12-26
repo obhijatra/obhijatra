@@ -22,6 +22,8 @@ type Form struct {
 	CreatedAt      int64
 	CreatedBy      string
 	UpdatedAt      int64
+	// Deleted is only ever true in what AnyForm returns.
+	Deleted bool
 }
 
 // FormEncryption says to whom devices seal records of this form.
@@ -30,6 +32,9 @@ type FormEncryption struct {
 	Mode string `json:"mode"`
 	// Recipients are the organisation's own keys, for e2ee.
 	Recipients []string `json:"recipients,omitempty"`
+	// Holders name the people who keep the secret part of each recipient, in the same order. Only the
+	// website shows them; devices do not get them.
+	Holders []string `json:"holders,omitempty"`
 }
 
 // FormVersion is one version of a form. Published versions never change.
