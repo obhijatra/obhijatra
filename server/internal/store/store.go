@@ -157,9 +157,9 @@ func (d *DB) slow() {
 
 func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*Tx) error) (err error) {
 	defer func() {
-		if err != nil && ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
-			// The caller gave up. The databases have their own words for that, such as "interrupted".
-			err = fmt.Errorf("%w: %w", context.Cause(ctx), err)
+		// When the caller gave up, the databases have their own words for that, such as "interrupted".
+		if gaveUp := context.Cause(ctx); err != nil && gaveUp != nil && !errors.Is(err, gaveUp) {
+			err = fmt.Errorf("%w: %w", gaveUp, err)
 		}
 	}()
 	tx, err := db.BeginTx(ctx, opts)
