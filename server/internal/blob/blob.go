@@ -10,13 +10,18 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
+	"github.com/obhijatra/obhijatra/server/internal/disk"
 )
 
 // ErrTooLarge means the content is over the limit the caller gave.
@@ -25,24 +30,40 @@ var ErrTooLarge = errors.New("file is too large")
 // ErrNotFound means there is no such file.
 var ErrNotFound = errors.New("file not found")
 
+// ErrDamaged means a stored file that cannot be read or holds something other than its name says.
+var ErrDamaged = errors.New("stored file is damaged")
+
 // Store keeps files under one folder.
 type Store struct {
-	dir  string
-	keys *crypto.Keys
+	dir    string
+	keys   *crypto.Keys
+	mu     sync.Mutex                  // held while a file gets or loses its place
+	rename func(from, to string) error // os.Rename, except in tests
 }
 
 // Open prepares the folder.
 func Open(dir string, keys *crypto.Keys) (*Store, error) {
-	for _, d := range []string{dir, filepath.Join(dir, "incoming")} {
-		if err := os.MkdirAll(d, 0o700); err != nil {
-			return nil, err
+	s := &Store{dir: dir, keys: keys, rename: os.Rename}
+	if err := disk.MkdirAll(s.Incoming()); err != nil {
+		return nil, err
+	}
+	// What Put was writing when the server was killed. Another running process may still be busy with
+	// newer ones, and files with other names are not ours.
+	left, err := os.ReadDir(s.Incoming())
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range left {
+		if st, err := f.Info(); err == nil && strings.HasPrefix(f.Name(), "put-") && time.Since(st.ModTime()) > 24*time.Hour {
+			_ = os.Remove(filepath.Join(s.Incoming(), f.Name()))
 		}
 	}
-	return &Store{dir: dir, keys: keys}, nil
+	return s, nil
 }
 
 // Put stores everything in r, at most limit bytes, and returns its hash and size. It returns only
-// after the content is safely on disk. Storing the same content twice keeps one copy.
+// after the content is safely on disk. Storing the same content again replaces the copy that is
+// there, which may have been damaged, and makes the file new again for DeleteUnused.
 func (s *Store) Put(ctx context.Context, r io.Reader, limit int64) (sha string, size int64, err error) {
 	tmp, err := os.CreateTemp(filepath.Join(s.dir, "incoming"), "put-*")
 	if err != nil {
@@ -64,27 +85,77 @@ func (s *Store) Put(ctx context.Context, r io.Reader, limit int64) (sha string, 
 	if size > limit {
 		return "", 0, ErrTooLarge
 	}
-	if err := errors.Join(w.Close(), tmp.Sync()); err != nil {
+	// Closed before it is renamed: Windows does not rename an open file.
+	if err := errors.Join(w.Close(), tmp.Sync(), tmp.Close()); err != nil {
 		return "", 0, err
 	}
 	sha = hex.EncodeToString(h.Sum(nil))
+	if err := s.keep(tmp.Name(), sha); err != nil {
+		return "", 0, err
+	}
+	return sha, size, nil
+}
+
+// keep moves a finished file to its place.
+func (s *Store) keep(tmp, sha string) error {
 	path := s.path(sha)
-	if _, err := os.Stat(path); err == nil {
-		return sha, size, nil
+	if err := disk.MkdirAll(filepath.Dir(path)); err != nil {
+		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return "", 0, err
+	s.mu.Lock()
+	err := s.rename(tmp, path)
+	there := false
+	if err != nil {
+		// Windows does not replace a file that someone is reading. That copy will do if it is whole.
+		now := time.Now()
+		there = os.Chtimes(path, now, now) == nil
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return "", 0, err
+	s.mu.Unlock()
+	if err != nil && (!there || s.Check(sha) != nil) {
+		return err
 	}
-	return sha, size, syncDir(filepath.Dir(path))
+	return disk.SyncDir(filepath.Dir(path))
 }
 
 // File is an open stored file. It can be read from any position.
 type File struct {
 	*io.SectionReader
-	f *os.File
+	f    *os.File
+	sha  string
+	sum  hash.Hash // of everything read since the first byte; nil after a jump
+	done int64
+}
+
+// Read reads on. Once everything from the first byte to the last has been read, it is compared with
+// the file's name. If they differ, the last piece is held back and the error is ErrDamaged, so a
+// download breaks off instead of ending well.
+func (f *File) Read(p []byte) (int, error) {
+	n, err := f.SectionReader.Read(p)
+	if err != nil && err != io.EOF { //nolint:errorlint // SectionReader returns it as it is
+		return n, fmt.Errorf("%w: %w", ErrDamaged, err)
+	}
+	if f.sum == nil {
+		return n, err
+	}
+	f.sum.Write(p[:n])
+	if f.done += int64(n); f.done == f.Size() {
+		same := hex.EncodeToString(f.sum.Sum(nil)) == f.sha
+		f.sum = nil
+		if !same {
+			return 0, fmt.Errorf("%w: %s holds something else", ErrDamaged, f.sha)
+		}
+	}
+	return n, err
+}
+
+// Seek moves to another position.
+func (f *File) Seek(offset int64, whence int) (int64, error) {
+	at, err := f.SectionReader.Seek(offset, whence)
+	f.sum, f.done = nil, 0
+	if err == nil && at == 0 {
+		f.sum = sha256.New()
+	}
+	return at, err
 }
 
 // Close closes the file.
@@ -110,9 +181,9 @@ func (s *Store) Open(sha string) (*File, error) {
 	r, size, err := s.keys.StorageReader(f, st.Size())
 	if err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("stored file %s: %w", sha, err)
+		return nil, fmt.Errorf("%w: %s: %w", ErrDamaged, sha, err)
 	}
-	return &File{io.NewSectionReader(r, 0, size), f}, nil
+	return &File{SectionReader: io.NewSectionReader(r, 0, size), f: f, sha: sha, sum: sha256.New()}, nil
 }
 
 // Read returns a whole stored file. Use it for small files only.
@@ -122,7 +193,22 @@ func (s *Store) Read(sha string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return io.ReadAll(f)
+	b, err := io.ReadAll(f)
+	if err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// Check reads a whole stored file and returns ErrDamaged if it is not what its name says.
+func (s *Store) Check(sha string) error {
+	f, err := s.Open(sha)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = io.Copy(io.Discard, f)
+	return err
 }
 
 // Has reports whether the file exists.
@@ -134,15 +220,26 @@ func (s *Store) Has(sha string) bool {
 	return err == nil
 }
 
-// Delete removes a stored file. A missing file is not an error.
-func (s *Store) Delete(sha string) error {
+// DeleteUnused removes a stored file, unless it was stored less than olderThan ago, and reports
+// whether it is gone. First make sure that nothing refers to the file. The age protects a file that
+// arrived again since then and whose record is still on its way into the database: a day is enough.
+func (s *Store) DeleteUnused(sha string, olderThan time.Duration) (gone bool, err error) {
 	if !ValidHash(sha) {
-		return nil
+		return false, nil
 	}
-	if err := os.Remove(s.path(sha)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, err := os.Stat(s.path(sha))
+	if err == nil {
+		if time.Since(st.ModTime()) < olderThan {
+			return false, nil
+		}
+		err = os.Remove(s.path(sha))
 	}
-	return nil
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	return true, nil
 }
 
 // Incoming returns the folder for partly received files.
@@ -154,19 +251,6 @@ var hashText = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // ValidHash reports whether s is a SHA-256 in lower-case hex.
 func ValidHash(s string) bool { return hashText.MatchString(s) }
-
-func syncDir(dir string) error {
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	// Windows cannot sync a folder; the rename there is already durable.
-	if err := d.Sync(); err != nil && !errors.Is(err, errors.ErrUnsupported) && !errors.Is(err, fs.ErrPermission) {
-		return err
-	}
-	return nil
-}
 
 type ctxReader struct {
 	ctx context.Context
