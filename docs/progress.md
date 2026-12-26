@@ -25,10 +25,12 @@ Newest first. Facts only: what was built, how it was checked, what is still open
 - The feature tracker could not fail on GitHub, because its result was lost, and it took any text in any file as proof. Both are fixed. The workflow rules now refuse a check whose result is lost because it is piped into `tee`, `cat`, a loop, a group of commands or a file; they do not judge other pipes.
 - The licence check took a well-known licence with an added limit ("not for commercial purposes") for the well-known one, and did not see libraries used only on Windows or only in tests.
 
+- **A second review** of the corrected version, again with every point checked by someone else, confirmed 45 smaller faults and none that was serious. Examples: a visitor who asks for much and reads nothing could fill the server's memory; whoever could make a device code for a collector could read shared lists that they may not see; changes could wait for ever behind a dead connection to PostgreSQL; the contracts did not say what happens to waiting records after a device is connected again, or to a shared list when a record is edited. Each correction was checked by someone who had not written it, in up to four rounds. What is left on purpose is in `docs/security/limits.md`.
+
 **Open**
 
-- No feature is marked as passing yet: the parts are not joined and no outside review has been done.
+- No feature is marked as passing yet: the parts are not joined, and no outside expert has audited anything.
 - **Not built yet:** the Android app is an empty screen (the form engine behind it runs in tests only) and the website is a placeholder page. Forms, form conversion, records, review, tables and charts, shared lists and cases, sync, export, backup and restore, links between office and cloud servers, and live sessions do not exist yet, on any platform.
 - Test vectors named in the contracts but not written yet: `content.json`, `age.json` and `stability.json`. None exist yet for the sync messages.
-- The checks on Windows have not run yet, and the licence texts are not yet shown to people who use the product.
+- The licence texts are not yet shown to people who use the product. The checks on Windows cover four packages, not the whole server.
 - Nothing has been measured on a Raspberry Pi or a low-end phone.

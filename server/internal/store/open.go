@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"path"
 	"runtime"
@@ -17,7 +18,6 @@ import (
 	"strconv"
 	"strings"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // PostgreSQL driver
 	"github.com/ncruces/go-sqlite3"
 	_ "github.com/ncruces/go-sqlite3/driver"
 	_ "github.com/ncruces/go-sqlite3/vfs/xts" // encrypted database files
@@ -37,6 +37,12 @@ type Config struct {
 	Path string
 	// Key encrypts the SQLite file: 64 bytes. Required for SQLite.
 	Key []byte
+	// Connections is the most connections to open to PostgreSQL, 3 or more; 0 leaves it to the server.
+	Connections int
+	// Log is told when changes have to wait long.
+	Log *slog.Logger
+
+	limits limits // only tests change them
 }
 
 // Open opens the database and brings its tables up to date.
@@ -86,24 +92,26 @@ func checkPostgres(version string) error {
 }
 
 func open(c Config) (*DB, error) {
-	if c.URL != "" {
-		w, err := sql.Open("pgx", c.URL)
-		if err != nil {
-			return nil, fmt.Errorf("database address: %w", err)
-		}
-		r, err := sql.Open("pgx", c.URL)
-		if err != nil {
-			_ = w.Close()
-			return nil, fmt.Errorf("database address: %w", err)
-		}
-		// One writer works while the next gets ready; more would only wait. Readers have their own
-		// connections, so that waiting writers never use them up.
-		w.SetMaxOpenConns(2)
-		w.SetMaxIdleConns(2)
-		r.SetMaxOpenConns(4 * runtime.NumCPU())
-		r.SetMaxIdleConns(runtime.NumCPU())
-		return &DB{kind: Postgres, w: w, r: r}, nil
+	if c.Log == nil {
+		c.Log = slog.Default()
 	}
+	if c.limits == (limits{}) {
+		c.limits = defaultLimits
+	}
+	connect := openSQLite
+	if c.URL != "" {
+		connect = openPostgres
+	}
+	d, err := connect(c)
+	if err != nil {
+		return nil, err
+	}
+	d.log, d.limits = c.Log, c.limits
+	d.turns = make(chan struct{}, d.w.Stats().MaxOpenConnections)
+	return d, nil
+}
+
+func openSQLite(c Config) (*DB, error) {
 	if len(c.Key) != 64 {
 		return nil, errors.New("the SQLite database needs a 64-byte key")
 	}
@@ -145,7 +153,7 @@ func sqliteDSN(c Config, writer bool) string {
 
 // migrate runs the numbered files in migrations/ that have not run yet, each in one transaction.
 func (d *DB) migrate(ctx context.Context) error {
-	err := d.Write(ctx, func(t *Tx) error {
+	err := d.write(ctx, d.limits.start, func(t *Tx) error {
 		_, err := t.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (n INTEGER PRIMARY KEY, name TEXT NOT NULL)`)
 		return err
 	})
@@ -168,7 +176,7 @@ func (d *DB) migrate(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		err = d.Write(ctx, func(t *Tx) error {
+		err = d.write(ctx, d.limits.start, func(t *Tx) error {
 			var done int
 			if err := t.Row(`SELECT COUNT(*) FROM schema_migrations WHERE n = ?`, []any{n}, &done); err != nil || done > 0 {
 				return err

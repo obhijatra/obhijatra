@@ -13,9 +13,12 @@ import (
 	"log/slog"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
 	"github.com/obhijatra/obhijatra/server/internal/clock"
@@ -33,6 +36,9 @@ type Config struct {
 	KeyFile string
 	// DatabaseURL is a postgres:// address, or empty for the built-in database.
 	DatabaseURL string
+	// DatabaseConnections is the most connections to open to that address, 3 or more; 0 leaves it to
+	// the server.
+	DatabaseConnections int
 	// PublicURL is the address people use, for example https://survey.example.org.
 	PublicURL string
 	Clock     clock.Clock
@@ -55,6 +61,10 @@ type Site struct {
 
 	mu       sync.RWMutex
 	settings Settings
+	reading  sync.Mutex // held while the settings are read from the database and put in use
+
+	open  context.Context // ends when the site is closed
+	close context.CancelFunc
 }
 
 // Settings are chosen by an administrator on the website.
@@ -162,7 +172,7 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("key file: %w", err)
 	}
-	db, err := store.Open(ctx, store.Config{URL: c.DatabaseURL, Path: c.file(), Key: keys.Database()})
+	db, err := store.Open(ctx, store.Config{URL: c.DatabaseURL, Connections: c.DatabaseConnections, Path: c.file(), Key: keys.Database(), Log: c.Log})
 	if errors.Is(err, store.ErrKey) {
 		return nil, wrongKeys(c)
 	}
@@ -170,11 +180,12 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 		return nil, err
 	}
 	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings()}
+	s.open, s.close = context.WithCancel(context.WithoutCancel(ctx))
 	if s.Blobs, err = blob.Open(filepath.Join(c.Data, "files"), keys); err == nil {
 		err = s.prepare(ctx, fresh && c.DatabaseURL != "")
 	}
 	if err != nil {
-		_ = db.Close()
+		_ = s.Close()
 		switch {
 		case !errors.Is(err, crypto.ErrWrongKey):
 			return nil, err
@@ -198,7 +209,10 @@ func wrongKeys(c Config) error {
 }
 
 // Close closes the database.
-func (s *Site) Close() error { return s.DB.Close() }
+func (s *Site) Close() error {
+	s.close()
+	return s.DB.Close()
+}
 
 // prepare loads what the database holds, or makes it on the first start. With saveKeys it also saves
 // the key file, last of all: a database that already has keys is found out before that.
@@ -215,14 +229,12 @@ func (s *Site) prepare(ctx context.Context, saveKeys bool) error {
 				return err
 			}
 		}
-		if err := t.Setting("site.settings", &s.settings); err != nil {
+		var err error
+		if s.settings, err = savedSettings(t); err != nil {
 			return err
 		}
-		for i, r := range authz.Builtin {
-			err := t.PutRole(store.Role{ID: r.ID, Scope: r.Scope, Name: r.Name, Description: r.About, Caps: r.Caps, Builtin: true, CreatedAt: int64(i)})
-			if err != nil {
-				return err
-			}
+		if err := s.readyMadeRoles(t, now); err != nil {
+			return err
 		}
 		if err := s.loadSigner(t, now); err != nil {
 			return err
@@ -237,6 +249,40 @@ func (s *Site) prepare(ctx context.Context, saveKeys bool) error {
 		}
 		return nil
 	})
+}
+
+// readyMadeRoles saves the ready-made roles as this version of the program has them. Where that changes
+// what the role allows, everyone who holds it is marked, as when an administrator changes a role:
+// their devices then start again and show neither too much nor too little.
+func (s *Site) readyMadeRoles(t *store.Tx, now int64) error {
+	for i, r := range authz.Builtin {
+		old, err := t.Role(r.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		known := err == nil
+		err = t.PutRole(store.Role{ID: r.ID, Scope: r.Scope, Name: r.Name, Description: r.About, Caps: r.Caps, Builtin: true, CreatedAt: int64(i)})
+		if err != nil {
+			return err
+		}
+		if !known || slices.Equal(slices.Sorted(slices.Values(old.Caps)), slices.Sorted(slices.Values(r.Caps))) {
+			continue
+		}
+		holders, err := t.RoleHolders(r.ID)
+		if err != nil {
+			return err
+		}
+		for _, account := range holders {
+			if err := t.RightsChanged(account); err != nil {
+				return err
+			}
+		}
+		err = audit.Append(t, now, authz.System, audit.Event{Action: "role.saved", ObjectKind: "role", ObjectID: r.ID, Details: map[string]any{"capabilities": r.Caps, "version": Version}})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Site) loadSigner(t *store.Tx, now int64) error {
@@ -310,22 +356,92 @@ func (s *Site) Settings() Settings {
 	return s.settings
 }
 
-// SaveSettings stores new settings inside t. Call Applied after the transaction commits.
-func (s *Site) SaveSettings(t *store.Tx, n Settings) error {
-	if f, why := n.Check(); f != "" {
-		return errors.New("setting " + f + ": " + why)
-	}
-	if err := t.PutSetting("site.settings", n, s.Clock.Ms()); err != nil {
-		return err
-	}
-	return t.Changed("site", s.ID, "", "")
+// savedSettings reads the settings from the database. What was never saved has its default.
+func savedSettings(t *store.Tx) (Settings, error) {
+	n := DefaultSettings()
+	err := t.Setting("site.settings", &n)
+	return n, err
 }
 
-// Applied makes saved settings the current ones.
-func (s *Site) Applied(n Settings) {
-	s.mu.Lock()
-	s.settings = n
-	s.mu.Unlock()
+// SaveSettings saves the settings that change returns, in one transaction with whatever else change
+// does, and uses them from then on. change gets the settings as they are saved now.
+func (s *Site) SaveSettings(ctx context.Context, change func(t *store.Tx, old Settings) (Settings, error)) error {
+	complete := false
+	err := s.DB.Write(ctx, func(t *store.Tx) error {
+		complete = false // this may be a second run
+		old, err := savedSettings(t)
+		if err != nil {
+			return err
+		}
+		n, err := change(t, old)
+		if err != nil {
+			return err
+		}
+		if f, why := n.Check(); f != "" {
+			return errors.New("setting " + f + ": " + why)
+		}
+		if err := t.PutSetting("site.settings", n, s.Clock.Ms()); err != nil {
+			return err
+		}
+		if err := t.Changed("site", s.ID, "", ""); err != nil {
+			return err
+		}
+		complete = true
+		return nil
+	})
+	if !complete {
+		return err
+	}
+	// Also after an error: PostgreSQL may have saved the change when the visitor leaves at that moment.
+	if err != nil || s.useSaved(context.WithoutCancel(ctx)) != nil {
+		go s.useSavedLater(err != nil)
+	}
+	return err
+}
+
+// useSaved makes the settings in the database the ones in use. It does not wait for other changes, only
+// for others who do the same: what was read first must not replace what was read after it.
+func (s *Site) useSaved(ctx context.Context) error {
+	s.reading.Lock()
+	defer s.reading.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return s.DB.Read(ctx, func(t *store.Tx) error {
+		n, err := savedSettings(t)
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.settings = n
+		s.mu.Unlock()
+		return nil
+	})
+}
+
+// useSavedLater is useSaved for when the database cannot be read at once, or (underway) when a change may
+// still be on its way into it. The next change gets its turn only when that one has ended, so it waits for
+// a turn first. It does not give up while the site is open: the database could otherwise ask for a second
+// step and the server not.
+func (s *Site) useSavedLater(underway bool) {
+	for wait := time.Second; ; wait = min(2*wait, time.Minute) {
+		var err error
+		if underway {
+			err = s.DB.Write(s.open, func(*store.Tx) error { return nil })
+			underway = err != nil
+		}
+		if err == nil {
+			err = s.useSaved(s.open)
+		}
+		if err == nil || s.open.Err() != nil {
+			return
+		}
+		s.Log.Error("the settings may have changed, but cannot be read again yet; the earlier ones stay in use until that works", "error", err)
+		select {
+		case <-time.After(wait):
+		case <-s.open.Done():
+			return
+		}
+	}
 }
 
 // Address is the server's address as an administrator or the operator has set it, without a slash at the

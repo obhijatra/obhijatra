@@ -459,12 +459,10 @@ func TestDeviceCodesWaitForTheSecondStep(t *testing.T) {
 			"managers": {"person_needs_second_step", "", ""},
 			"everyone": {"person_needs_second_step", "person_needs_second_step", ""},
 		} {
-			st := s.Settings()
-			st.SecondStep = "nobody"
-			s.Applied(st)
+			second := func(who string) { testkit.Settings(t, s, func(n *site.Settings) { n.SecondStep = who }) }
+			second("nobody")
 			codes := [3]string{own, owner.deviceCode(people + host.ID), owner.deviceCode(people + karim.ID)}
-			st.SecondStep = setting
-			s.Applied(st)
+			second(setting)
 			for i, code := range codes {
 				if w.opens(code) != (want[i] == "") {
 					t.Errorf("%s: code %d: %v", setting, i, w.opens(code))

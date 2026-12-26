@@ -13,7 +13,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 	"unicode/utf8"
 )
 
@@ -22,6 +26,10 @@ var ErrNotFound = errors.New("not found")
 
 // ErrConflict means the change clashes with what is stored (a taken name, a newer version).
 var ErrConflict = errors.New("conflict")
+
+// ErrBusy means that a change waited too long for its turn, or anything for a connection that works.
+// Nothing was changed; trying again helps.
+var ErrBusy = errors.New("the database is busy")
 
 // ErrText means text that no database here can hold: a zero character, or bytes that are not UTF-8.
 var ErrText = errors.New("text cannot be stored")
@@ -49,10 +57,34 @@ type DB struct {
 	kind Kind
 	w    *sql.DB
 	r    *sql.DB
+	log  *slog.Logger
+	// turns holds a place for each connection in w. Waiting for a place can have a limit; waiting for
+	// a connection cannot.
+	turns  chan struct{}
+	limits limits
+	lock   writeLock // only on PostgreSQL
+
+	mu   sync.Mutex
+	said time.Time // when slow last wrote to the log
 }
 
-// writeLock is the number of the PostgreSQL lock that every writer takes: "obhi" in ASCII.
-const writeLock = 0x6f626869
+// limits say how long a change may wait for the ones before it.
+type limits struct {
+	slow  time.Duration // until the log says why
+	busy  time.Duration // until it gives up with ErrBusy; also for reading, which waits only for a connection
+	start time.Duration // the same while the program starts
+	idle  time.Duration // until PostgreSQL ends a change whose program says nothing more
+	// connect is the time until a new connection that gets no answer is given up. Without it the places
+	// of the readers stay taken after the network is back.
+	connect time.Duration
+	// dead is the time until a connection is given up over which something was sent and nothing at all
+	// is heard, not even from the system on the other side. A slow answer is not that. Only on Linux.
+	dead time.Duration
+}
+
+// start is longer than idle: a program that starts again after its machine lost power waits until
+// PostgreSQL has ended the change that was being saved.
+var defaultLimits = limits{slow: 5 * time.Second, busy: 30 * time.Second, start: 2 * time.Minute, idle: time.Minute, connect: 10 * time.Second, dead: time.Minute}
 
 // Kind returns which database this is.
 func (d *DB) Kind() Kind { return d.kind }
@@ -67,35 +99,130 @@ type Tx struct {
 	ctx  context.Context
 }
 
-// Read runs fn on one consistent snapshot. Writing inside it fails.
+// Read runs fn on one consistent snapshot. Writing inside it fails. It does not wait for changes, but
+// ends with ErrBusy if there is no connection for it within half a minute, or a new one gets no answer.
 func (d *DB) Read(ctx context.Context, fn func(*Tx) error) error {
 	opts := &sql.TxOptions{ReadOnly: true}
 	if d.kind == Postgres {
 		opts.Isolation = sql.LevelRepeatableRead
 	}
-	return d.run(ctx, d.r, opts, fn)
+	began := time.Now()
+	err := d.run(ctx, d.r, opts, began.Add(d.limits.busy), func(*Tx) error { return nil }, fn)
+	if errors.Is(err, ErrBusy) {
+		d.log.Warn("nothing could be read from the database: no connection was free and answered in time", "waited", time.Since(began).Round(time.Millisecond), "error", err)
+	}
+	return err
 }
 
 // Write runs fn in a transaction and commits it if fn returns nil. Only one runs at a time, on both
 // databases, so fn may read, decide and write without a race. Never call Write inside fn: it would
 // wait for itself. fn runs again when the database asks for that, so it must not change anything
-// outside the transaction that a second run would trip over.
+// outside the transaction that a second run would trip over. A change that does not get its turn
+// within half a minute ends with ErrBusy, whether others were before it or the connection is dead.
 func (d *DB) Write(ctx context.Context, fn func(*Tx) error) error {
+	return d.write(ctx, d.limits.busy, fn)
+}
+
+// What has become of a change that slow looks for the cause of.
+const (
+	waits  int32 = iota
+	turned       // it has had its turn
+	left         // it ended without one, for example because its visitor left
+)
+
+func (d *DB) write(ctx context.Context, wait time.Duration, fn func(*Tx) error) error {
 	const attempts = 5
+	until := time.Now().Add(wait)
+	var asker atomic.Int32
+	slow := time.AfterFunc(d.limits.slow, func() { d.slow(&asker) })
+	defer slow.Stop()
+	defer asker.CompareAndSwap(waits, left) // slow may be asking the database at this moment
+	select {
+	case d.turns <- struct{}{}:
+		defer func() { <-d.turns }()
+	case <-time.After(wait):
+		return fmt.Errorf("wait to write: %w", ErrBusy)
+	case <-ctx.Done():
+		return fmt.Errorf("wait to write: %w", context.Cause(ctx))
+	}
+	turn := func(t *Tx) error {
+		if d.kind == Postgres {
+			if err := d.lock.take(t, time.Until(until)); err != nil {
+				return fmt.Errorf("wait to write: %w", err)
+			}
+		}
+		asker.Store(turned)
+		slow.Stop()
+		return nil
+	}
 	var err error
-	for i := 0; i < attempts; i++ {
-		err = d.run(ctx, d.w, nil, fn)
-		if err == nil || !retryable(err) {
+	for range attempts {
+		err = d.run(ctx, d.w, nil, until, turn, fn)
+		if err == nil || !retryable(err) || time.Now().After(until) {
 			return err
 		}
 	}
 	return err
 }
 
-func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*Tx) error) (err error) {
+// slow says in the log why changes wait, at most once a minute however many there are. asker is what has
+// become of the change that asks: that nobody holds the lock means a dead connection only while it waits.
+func (d *DB) slow(asker *atomic.Int32) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if time.Since(d.said) < time.Minute {
+		return
+	}
+	d.said = time.Now()
+	why := "changes to the database wait for one that has not ended"
+	var about []any
+	if d.kind == Postgres {
+		var err error
+		about, err = d.lockHolder()
+		for again := 0; errors.Is(err, ErrNotFound) && asker.Load() == waits && again < 2; again++ {
+			// In a long queue there is none for a moment between two changes.
+			time.Sleep(d.limits.slow / 10)
+			about, err = d.lockHolder()
+		}
+		const unknown = "changes to the database wait, and this server could not find out for what"
+		became := asker.Load()
+		switch {
+		case err == nil:
+		case !errors.Is(err, ErrNotFound):
+			why, about = unknown, []any{"error", err}
+		case became == waits:
+			why, about = "changes to the database wait, but not for another change; this program's own connection to the database seems not to answer", nil
+		case became == turned:
+			why, about = "changes to the database waited for one that has ended by now", nil
+		default:
+			why, about = unknown, []any{"error", "the change that waited was given up before PostgreSQL answered"}
+		}
+	}
+	d.log.Warn(why, about...)
+}
+
+// run runs turn and then fn in one transaction. All before fn must be done at the time until. The limits
+// that PostgreSQL knows are not enough for that: over a dead connection it hears of nothing.
+func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, until time.Time, turn, fn func(*Tx) error) (err error) {
+	ctx, giveUp := context.WithCancelCause(ctx)
+	defer giveUp(nil)
+	limit := time.AfterFunc(time.Until(until), func() { giveUp(ErrBusy) })
+	defer limit.Stop()
+	defer func() {
+		gaveUp := context.Cause(ctx)
+		switch {
+		case err == nil || gaveUp == nil:
+		case errors.Is(gaveUp, ErrBusy):
+			// Without the words of err, which say "canceled": callers take that for a visitor who left.
+			err = fmt.Errorf("begin: %w", ErrBusy)
+		case !errors.Is(err, gaveUp):
+			// The databases have their own words for a caller who gave up, such as "interrupted".
+			err = fmt.Errorf("%w: %w", gaveUp, err)
+		}
+	}()
 	tx, err := db.BeginTx(ctx, opts)
 	if err != nil {
-		return fmt.Errorf("begin: %w", err)
+		return fmt.Errorf("begin: %w", wrap(err))
 	}
 	done := false
 	defer func() {
@@ -103,19 +230,19 @@ func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*
 			_ = tx.Rollback()
 		}
 	}()
-	if d.kind == Postgres && (opts == nil || !opts.ReadOnly) {
-		// By default two PostgreSQL transactions do not see each other's changes, so both could decide
-		// on old facts. This lock makes them queue as on SQLite. It ends with the transaction.
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, writeLock); err != nil {
-			return fmt.Errorf("wait to write: %w", err)
-		}
+	t := &Tx{tx: tx, kind: d.kind, ctx: ctx}
+	if err := turn(t); err != nil {
+		return err
 	}
-	if err := fn(&Tx{tx: tx, kind: d.kind, ctx: ctx}); err != nil {
+	if !limit.Stop() {
+		return ErrBusy // it ends ctx at this moment
+	}
+	if err := fn(t); err != nil {
 		return err
 	}
 	done = true
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
+		return fmt.Errorf("commit: %w", wrap(err))
 	}
 	return nil
 }

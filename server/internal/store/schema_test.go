@@ -141,9 +141,7 @@ func TestIndexesForLargeTables(t *testing.T) {
 			if _, err := tx.Exec(`ANALYZE`); err != nil {
 				return err
 			}
-			explain := "EXPLAIN QUERY PLAN "
 			if tx.Kind() == store.Postgres {
-				explain = "EXPLAIN "
 				// PostgreSQL reads a small table whole whatever indexes there are.
 				if _, err := tx.Exec(`SET LOCAL enable_seqscan = off`); err != nil {
 					return err
@@ -157,28 +155,100 @@ func TestIndexesForLargeTables(t *testing.T) {
 				`SELECT * FROM audit_log WHERE actor_id = 'x' ORDER BY seq DESC LIMIT 50`:                          "audit_log_actor",
 				`SELECT * FROM audit_log WHERE project_id = 'x' ORDER BY seq DESC LIMIT 50`:                        "audit_log_project",
 			} {
-				var plan strings.Builder
-				err := tx.Rows(explain+query, nil, func(scan func(...any) error) error {
-					var line string
-					var err error
-					if tx.Kind() == store.Postgres {
-						err = scan(&line)
-					} else {
-						var skip int
-						err = scan(&skip, &skip, &skip, &line)
-					}
-					plan.WriteString(line + "\n")
-					return err
-				})
+				plan, err := planOf(tx, query)
 				if err != nil {
 					return err
 				}
-				if !strings.Contains(plan.String(), index) || strings.Contains(strings.ToUpper(plan.String()), "SORT") || strings.Contains(plan.String(), "TEMP B-TREE") {
-					t.Errorf("%s\ndoes not use %s:\n%s", query, index, plan.String())
+				if !strings.Contains(plan, index) || strings.Contains(strings.ToUpper(plan), "SORT") || strings.Contains(plan, "TEMP B-TREE") {
+					t.Errorf("%s\ndoes not use %s:\n%s", query, index, plan)
 				}
 			}
 			return nil
 		})
+	})
+}
+
+// planOf returns how the database means to carry out a query.
+func planOf(tx *store.Tx, query string, args ...any) (string, error) {
+	explain := "EXPLAIN QUERY PLAN "
+	if tx.Kind() == store.Postgres {
+		explain = "EXPLAIN "
+	}
+	var plan strings.Builder
+	err := tx.Rows(explain+query, args, func(scan func(...any) error) error {
+		var line string
+		var err error
+		if tx.Kind() == store.Postgres {
+			err = scan(&line)
+		} else {
+			var skip int
+			err = scan(&skip, &skip, &skip, &line)
+		}
+		plan.WriteString(line + "\n")
+		return err
+	})
+	return plan.String(), err
+}
+
+func TestTeamOfAProject(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		water, schools := testkit.Project(t, s, "Water"), testkit.Project(t, s, "Schools")
+		rina, _ := testkit.Person(t, s, "Rina Das", "collector", water)
+		testkit.Person(t, s, "Karim Ali", "collector", schools)
+		amina, _ := testkit.Person(t, s, "Amina Khatun", "collector", water)
+		try(t, s, func(tx *store.Tx) error {
+			// Two roles in one project, and still one person.
+			err := tx.CreateGrant(store.Grant{ID: id.New(), Account: rina.ID, Project: water, Role: "project-manager", Rows: authz.AllRows})
+			if err != nil {
+				return err
+			}
+			team, err := tx.Accounts(water)
+			if err != nil {
+				return err
+			}
+			if len(team) != 2 || team[0].ID != amina.ID || team[1].ID != rina.ID {
+				t.Errorf("%+v", team)
+			}
+			// Going through all people and looking each up among all grants takes four times as long for
+			// twice the team.
+			plan, err := planOf(tx, `SELECT a.name FROM accounts a`+store.InProject, water)
+			if tx.Kind() == store.SQLite && strings.Contains(plan, "SCAN a") {
+				t.Errorf("the plan goes through everyone:\n%s", plan)
+			}
+			return err
+		})
+	})
+}
+
+// contracts/osp-v1.md, reason same_instance: an end-to-end encrypted record that was sealed again is
+// kept next to the first. Any other second record with one instance ID is a mistake of the program.
+func TestTwoRecordsWithOneInstance(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		project := testkit.Project(t, s, "Water")
+		add := func(tx *store.Tx, duplicates ...int) error {
+			if err := addRecords(tx, project, make([]int64, len(duplicates))...); err != nil {
+				return err
+			}
+			var records []string
+			err := tx.Rows(`SELECT id FROM submissions`, nil, func(scan func(...any) error) error {
+				var id string
+				err := scan(&id)
+				records = append(records, id)
+				return err
+			})
+			for i, d := range duplicates {
+				if err == nil {
+					_, err = tx.Exec(`INSERT INTO submission_revisions (submission_id, rev, form_id, instance_id, version_id, content, content_sha256, flags, source, duplicate, created_at)
+						SELECT id, 1, form_id, 'uuid:1', version_id, ?, '', `+tx.Kind().JSONParam()+`, 'device', ?, 0 FROM submissions WHERE id = ?`, []byte{byte(i)}, "[]", d, records[i])
+				}
+			}
+			return err
+		}
+		try(t, s, func(tx *store.Tx) error { return add(tx, 0, 1, 1) })
+		err := s.DB.Write(t.Context(), func(tx *store.Tx) error { return add(tx, 0, 0) })
+		if !errors.Is(err, store.ErrConflict) {
+			t.Errorf("two first records with one instance ID: %v", err)
+		}
 	})
 }
 

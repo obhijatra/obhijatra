@@ -203,7 +203,7 @@ func (a *API) accountRoutes() {
 	route(a, "GET /api/v1/me/sessions", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (out []SessionOut, err error) {
 		out = []SessionOut{}
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
-			ss, err := t.Sessions(r.Account.ID)
+			ss, err := t.Sessions(r.Account.ID, a.Site.Clock.Ms(), a.idle())
 			for _, s := range ss {
 				out = append(out, SessionOut{s.Hash[:16], s.Hash == r.Session.Hash, s.CreatedAt, s.LastSeenAt, s.IP, s.UserAgent})
 			}
@@ -219,7 +219,7 @@ func (a *API) accountRoutes() {
 				}
 				return a.logSelf(t, r, "session.ended", map[string]any{"which": "others"})
 			}
-			ss, err := t.Sessions(r.Account.ID)
+			ss, err := t.Sessions(r.Account.ID, a.Site.Clock.Ms(), a.idle())
 			if err != nil {
 				return err
 			}

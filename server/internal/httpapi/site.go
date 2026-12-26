@@ -89,17 +89,13 @@ func (a *API) siteRoutes() {
 		if f, why := in.Check(); f != "" {
 			return in, Invalid(f, why)
 		}
-		err := a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
-			details := settingsChange(a.Site.Settings(), in)
-			if err := a.Site.SaveSettings(t, in); err != nil {
-				return err
+		err := a.Site.SaveSettings(r.Ctx(), func(t *store.Tx, old site.Settings) (site.Settings, error) {
+			if _, err := a.now(t, r); err != nil {
+				return in, err
 			}
-			return audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "site.settings", ObjectKind: "site", ObjectID: a.Site.ID, IP: r.Origin.IP, Details: details})
+			return in, audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "site.settings", ObjectKind: "site", ObjectID: a.Site.ID, IP: r.Origin.IP, Details: settingsChange(old, in)})
 		})
-		if err == nil {
-			a.Site.Applied(in)
-		}
-		return a.Site.Settings(), err
+		return in, err
 	})
 	route(a, "GET /api/v1/audit", Site(authz.AuditRead), func(r *Req, _ None) (out AuditPage, err error) {
 		out.Entries = []AuditEntry{}

@@ -117,9 +117,8 @@ func TestWhatTheAuditLogSays(t *testing.T) {
 		st := s.Settings()
 		st.Name, st.SecondStep, st.SessionHours, st.Policy.PINMin = "Test Trust", "everyone", 12, 8
 		owner.ok("PUT", "/api/v1/settings", st, nil)
-		st.SecondStep = "nobody"
 		// The owner has no second step, so the setting shuts them out: change it as the server.
-		s.Applied(st)
+		testkit.Settings(t, s, func(n *site.Settings) { n.SecondStep = "nobody" })
 		var got struct {
 			Changed []string `json:"changed"`
 			From    map[string]any
@@ -246,6 +245,41 @@ func TestConfirmBeforeADeviceCode(t *testing.T) {
 	})
 }
 
+// Several administrators save at the same moment. What the log says a setting was must be what the
+// entry before says it became.
+func TestSettingsInTheAuditLogFollowEachOther(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		owner := newWorld(t, s, c).as("Rina Das", authz.RoleOwner, "")
+		testkit.Settings(t, s, func(n *site.Settings) { n.SessionHours = 20 })
+		var wg sync.WaitGroup
+		for i := range 12 {
+			wg.Go(func() {
+				n := s.Settings()
+				n.SessionHours = 21 + i
+				owner.fails("PUT", "/api/v1/settings", n, "")
+			})
+		}
+		wg.Wait()
+		var page AuditPage
+		owner.ok("GET", "/api/v1/audit?action=site.settings", nil, &page)
+		slices.Reverse(page.Entries)
+		hours := 20
+		for _, e := range page.Entries {
+			var d struct{ From, To map[string]int }
+			if err := json.Unmarshal(e.Details, &d); err != nil {
+				t.Fatal(err)
+			}
+			if d.From["session_hours"] != hours {
+				t.Errorf("from %d, but it was %d", d.From["session_hours"], hours)
+			}
+			hours = d.To["session_hours"]
+		}
+		if now := s.Settings().SessionHours; len(page.Entries) != 12 || now != hours {
+			t.Errorf("%d entries; in use %d, last saved %d", len(page.Entries), now, hours)
+		}
+	})
+}
+
 func TestWhoMustAddASecondStep(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
 		w := newWorld(t, s, c)
@@ -260,9 +294,7 @@ func TestWhoMustAddASecondStep(t *testing.T) {
 			"collector": w.as("Karim Ali", "collector", p), "live host": w.as("Live Host", "live-host", p),
 		}
 		for setting, must := range map[string][]string{"nobody": nil, "managers": {"project manager", "own role"}, "everyone": {"project manager", "own role", "collector", "live host"}} {
-			st := s.Settings()
-			st.SecondStep = setting
-			s.Applied(st)
+			testkit.Settings(t, s, func(n *site.Settings) { n.SecondStep = setting })
 			for name, b := range people {
 				c.Add(time.Second)
 				want := ""

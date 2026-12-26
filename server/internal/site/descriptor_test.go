@@ -22,9 +22,8 @@ func TestDescriptorHoldsOnlyAnAddressThatWasSet(t *testing.T) {
 			{"", "https://option.example.org/", "https://option.example.org"},
 			{"https://settings.example.org/", "https://option.example.org", "https://settings.example.org"},
 		} {
-			st := s.Settings()
-			st.URL, s.Config.PublicURL = c.settings, c.option
-			s.Applied(st)
+			s.Config.PublicURL = c.option
+			testkit.Settings(t, s, func(n *site.Settings) { n.URL = c.settings })
 			d, err := s.Descriptor()
 			if err != nil {
 				t.Fatal(err)

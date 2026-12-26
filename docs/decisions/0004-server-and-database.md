@@ -7,7 +7,7 @@
 
 **Decision.** The server is one static Go program (no C code) with the website inside. It stores data in an encrypted SQLite file by default, or in PostgreSQL 16 or newer (the server refuses to start on an older one). Both use the same SQL, written in the common subset, with a few helpers where they differ. One server holds one organisation. Only the standard library's HTTP router is used.
 
-Changes queue: one write transaction runs at a time on both databases (on PostgreSQL through a lock that each takes first), so a rule such as "the last owner stays" cannot be beaten by two changes at once. Readers never wait for writers.
+Changes queue: one write transaction runs at a time on both databases (on PostgreSQL through a lock that each takes first), so a rule such as "the last owner stays" cannot be beaten by two changes at once. A change that does not get its turn within 30 seconds is refused as busy, also when the reason is a dead connection to the database, and PostgreSQL is told to end a change whose program has fallen silent for a minute. Readers never wait for writers, only for a connection, and that no longer than 30 seconds either. A new connection that PostgreSQL does not answer is given up after 10 seconds, and on Linux one that was in use and from which nothing at all is heard any more after a minute. The one thing a page itself saves, once a minute, is that its session is in use; it waits a second for that at most, and opens even if it fails.
 
 SQLite runs through `ncruces/go-sqlite3` (MIT) with its XTS layer, which encrypts every page of the file. On 50,000 records it was as fast as unencrypted SQLite for writing one record at a time and about a quarter slower for bulk loading.
 

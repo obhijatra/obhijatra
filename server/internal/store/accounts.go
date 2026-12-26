@@ -68,11 +68,15 @@ func (t *Tx) oneAccount(where string, arg any) (Account, error) {
 	return scanAccount(row.Scan)
 }
 
+// inProject picks the people with a grant in a project. With EXISTS in place of IN, SQLite would go
+// through all grants of the project again for each person.
+const inProject = ` WHERE a.id IN (SELECT g.account_id FROM grants g WHERE g.project_id = ?)`
+
 // Accounts lists people, optionally only those with a grant in a project, by name.
 func (t *Tx) Accounts(project string) ([]Account, error) {
 	q, args := `SELECT `+accountCols+` FROM accounts a`, []any(nil)
 	if project != "" {
-		q += ` WHERE EXISTS (SELECT 1 FROM grants g WHERE g.account_id = a.id AND g.project_id = ?)`
+		q += inProject
 		args = []any{project}
 	}
 	out := []Account{}
@@ -125,9 +129,13 @@ func (t *Tx) LoginOK(id string, at int64) error {
 	return t.MustChange(`UPDATE accounts SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?`, at, id)
 }
 
-// RightsChanged makes every device of a person ask again for everything it may see.
+// RightsChanged makes every device of a person ask again for everything it may see. It belongs in the
+// transaction of every change to what a person may do.
 func (t *Tx) RightsChanged(account string) error {
-	return t.MustChange(`UPDATE accounts SET perm_version = perm_version + 1 WHERE id = ?`, account)
+	if err := t.MustChange(`UPDATE accounts SET perm_version = perm_version + 1 WHERE id = ?`, account); err != nil {
+		return err
+	}
+	return t.Changed("account", account, "", account)
 }
 
 // Session is a signed-in browser.
@@ -142,8 +150,13 @@ type Session struct {
 	UserAgent   string
 }
 
-// CreateSession saves a session.
+// CreateSession saves a session, and removes those of the same person whose time is up: most people
+// close the browser without signing out. Sessions that only lie idle stay, because an administrator
+// can allow a longer idle time.
 func (t *Tx) CreateSession(s Session) error {
+	if _, err := t.Exec(`DELETE FROM sessions WHERE account_id = ? AND expires_at <= ?`, s.Account, s.CreatedAt); err != nil {
+		return err
+	}
 	_, err := t.Exec(`INSERT INTO sessions (id_hash, account_id, created_at, last_seen_at, expires_at, confirmed_at, ip, user_agent)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, s.Hash, s.Account, s.CreatedAt, s.LastSeenAt, s.ExpiresAt, s.ConfirmedAt, s.IP, s.UserAgent)
 	return err
@@ -157,11 +170,13 @@ func (t *Tx) Session(hash string) (Session, error) {
 	return s, err
 }
 
-// Sessions lists a person's sessions, newest first.
-func (t *Tx) Sessions(account string) ([]Session, error) {
+// Sessions lists the sessions with which a person is signed in at this moment, newest first. idle is
+// after how many milliseconds without use a session ends.
+func (t *Tx) Sessions(account string, now, idle int64) ([]Session, error) {
 	out := []Session{}
-	err := t.Rows(`SELECT id_hash, created_at, last_seen_at, expires_at, confirmed_at, ip, user_agent FROM sessions WHERE account_id = ? ORDER BY last_seen_at DESC`,
-		[]any{account}, func(scan func(...any) error) error {
+	err := t.Rows(`SELECT id_hash, created_at, last_seen_at, expires_at, confirmed_at, ip, user_agent FROM sessions
+		WHERE account_id = ? AND expires_at > ? AND last_seen_at > ? ORDER BY last_seen_at DESC`,
+		[]any{account, now, now - idle}, func(scan func(...any) error) error {
 			s := Session{Account: account}
 			err := scan(&s.Hash, &s.CreatedAt, &s.LastSeenAt, &s.ExpiresAt, &s.ConfirmedAt, &s.IP, &s.UserAgent)
 			out = append(out, s)

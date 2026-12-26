@@ -175,6 +175,27 @@ func TestResetLinkMakesNoServer(t *testing.T) {
 	}
 }
 
+func TestNumberOfDatabaseConnections(t *testing.T) {
+	quiet(t)
+	const nobody = "postgres://nobody@127.0.0.1:1/none?connect_timeout=1"
+	refused := func(args ...string) bool {
+		_, err := command(t.Context(), t.TempDir(), "setup-code", append([]string{"-database", nobody}, args...)...)
+		if err == nil {
+			t.Fatal("opened a database that is not there")
+		}
+		return strings.Contains(err.Error(), "must be 3 or more")
+	}
+	if refused() || refused("-database-connections", "3") || !refused("-database-connections", "2") {
+		t.Error("the option does not decide")
+	}
+	for value, bad := range map[string]bool{"5": false, "1": true, "many": true} {
+		t.Setenv("OBHIJATRA_DATABASE_CONNECTIONS", value)
+		if refused() != bad {
+			t.Errorf("OBHIJATRA_DATABASE_CONNECTIONS=%s: refused %v", value, !bad)
+		}
+	}
+}
+
 func TestNoPasswordsInTheClear(t *testing.T) {
 	log := quiet(t)
 	dir := t.TempDir()

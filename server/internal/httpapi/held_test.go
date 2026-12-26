@@ -159,6 +159,8 @@ func TestARequestThatWaitsToWriteIsCheckedAgain(t *testing.T) {
 		karim, _ := testkit.Person(t, s, "Karim Ali", "", "")
 		grant := w.holds(karim.ID, "auditor", "", authz.AllRows, 0)
 		one := "/api/v1/people/" + karim.ID
+		settings := s.Settings()
+		settings.Name, settings.SecondStep = "Ghost Trust", "nobody"
 		changes := map[string]any{
 			"POST /api/v1/people":               PersonNew{Name: "Ghost"},
 			"PUT " + one:                        PersonIn{Name: "Karim", Status: "active"},
@@ -171,6 +173,7 @@ func TestARequestThatWaitsToWriteIsCheckedAgain(t *testing.T) {
 			"POST /api/v1/roles":                RoleSave{"project", "Mine", "", []authz.Cap{authz.FormRead}},
 			"POST /api/v1/projects":             ProjectIn{Name: "Schools"},
 			"PUT /api/v1/projects/" + p:         ProjectIn{Name: "Fire"},
+			"PUT /api/v1/settings":              settings,
 			"PATCH /api/v1/me":                  MeIn{"Someone Else", "en"},
 			"POST /api/v1/me/confirm":           ConfirmIn{testkit.Password},
 			"POST /api/v1/me/password":          PasswordIn{testkit.Password, goodPassword},
