@@ -20,6 +20,7 @@ import androidx.test.uiautomator.UiDevice
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.sync.device.office.Office
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 import org.junit.Assert.assertEquals
@@ -125,7 +126,7 @@ class FirstPathTest {
                 picture = createBitmap(screen.width, screen.height)
                 screen.draw(Canvas(picture))
             }
-            File(folder, "first-path-%02d-$name.png".format(++pictures)).outputStream().use {
+            File(folder, "first-path-%02d-$name.png".format(Locale.ROOT, ++pictures)).outputStream().use {
                 picture.compress(Bitmap.CompressFormat.PNG, 100, it)
             }
         } catch (e: Exception) {
