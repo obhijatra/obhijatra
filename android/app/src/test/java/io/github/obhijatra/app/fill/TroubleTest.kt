@@ -194,6 +194,19 @@ internal class TroubleTest : FillTest() {
         arrivesOnce()
     }
 
+    @Test
+    fun `the office closes the form just before the first answer, and the person learns it at once`() {
+        join(publish())
+        Shown(Task.New("form-1")).arrive().onScreen {
+            publish(change = """{"state":"closing"}""")()
+            sync()
+            answer("Name of the place", "Three Palms")
+            sees(RuntimeEnvironment.getApplication().errorWords("form_closed", false))
+            shoot("closed-meanwhile")
+        }
+        assertTrue(drafts().isEmpty())
+    }
+
     /** While somebody reads it, something else begins. */
     private class LockingPhoto(private val begin: suspend () -> Unit) : CapturedFile {
         override val name = null
