@@ -85,8 +85,15 @@ open class ObhijatraApp : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // At this level others are asked to close first, and nothing is short yet.
         @Suppress("DEPRECATION")
-        if (level != ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE) made?.saveMemory()
+        when (level) {
+            // Others are asked to close first, and nothing is short yet.
+            ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> {}
+
+            // Nothing is short now either: the app has only left the screen, perhaps for choosing a photo.
+            ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> made?.emptyCaches()
+
+            else -> made?.saveMemory()
+        }
     }
 }

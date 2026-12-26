@@ -39,7 +39,10 @@ class AppGraph(val phone: Phone, val session: Session, val scope: CoroutineScope
     val autoLock = AutoLockWatch(session, phone, scope)
     private val caches = CopyOnWriteArrayList<() -> Unit>()
 
-    /** Calls [empty] when the phone is short of memory, until the result is closed. For pictures that can be read again. */
+    /**
+     * Calls [empty] when the phone is short of memory or nobody sees the app, until the result is closed. For pictures
+     * that can be read again.
+     */
     fun whenShortOfMemory(empty: () -> Unit): AutoCloseable {
         // A new object each time: the same function may be given twice.
         val cache: () -> Unit = { empty() }
@@ -47,9 +50,12 @@ class AppGraph(val phone: Phone, val session: Session, val scope: CoroutineScope
         return AutoCloseable { caches -= cache }
     }
 
+    internal fun emptyCaches() = caches.forEach { it() }
+
+    /** Also what was decrypted. With many records it takes a cheap phone a while to do that again. */
     internal fun saveMemory() {
+        emptyCaches()
         session.now.value.working?.vault?.trim()
-        caches.forEach { it() }
     }
 
     companion object {
