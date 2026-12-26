@@ -11,8 +11,8 @@ Plain English: fails if a GitHub Actions workflow
 - pipes a command into `tee` or `cat`, into a loop or a group (`while`, `if`, `(`, `{`), or into a command
   whose output goes to a file, without `set -o pipefail` before it, or switches that option off again: the shell
   then looks only at the last command of the pipe, so a check that fails would still show as passed. Signs in
-  comments and quotes are not pipes, unless a second shell runs them (`bash -c "..."`). Other pipes are not
-  judged (`check | sort`, `check | sort -o out`);
+  comments and quotes, in the patterns of `case` and in `[[ ... ]]` are not pipes, unless a second shell runs them
+  (`bash -c "..."`). Other pipes are not judged (`check | sort`, `check | sort -o out`);
 - reads any secret (S-18-0 has none; signing secrets come later only in the release workflow).
 """
 
@@ -27,14 +27,19 @@ PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
 BANNED_TRIGGERS = ("pull_request_target", "workflow_run", "issue_comment")
 EXPRESSION = re.compile(r"\$\{\{")
 SECRET = re.compile(r"\bsecrets\.")
-# A text that a script hands to a command: cat <<END ... END.
-HERE_TEXT = re.compile(r"""^([^\n]*(?<!<)<<-?\s*(["']?)(\w+)\2[^\n]*)\n(.*?)^\s*\3$""", re.DOTALL | re.MULTILINE)
 # A text in quotes that a second shell runs: bash -c '...'.
 SHELL_TEXT = re.compile(r"""(?:(?:sh|su)\b(?:\\\n|[^|;&\n])*\s-\w*c|\beval)\s+(?:'([^']*)'|"((?:\\.|[^"\\])*)")""", re.DOTALL)
 # What a shell reads as one piece: in a script, and between double quotes, where only "$(" and "`" begin a script.
-IN_SCRIPT = re.compile(r"""\\.|\$'(?:\\.|[^'\\])*'|'[^']*'|(?<![^\s;&|()])#[^\n]*|\$?\(|.""", re.DOTALL)
+# "<<" and a word begin a here-text, a text that a script hands to a command: cat <<END ... END.
+IN_SCRIPT = re.compile(r"""\\.|\$'(?:\\.|[^'\\])*'|'[^']*'|(?<![^\s;&|()])#[^\n]*|\$?\(|;;&?|;&|<<<"""
+                       r"""|<<-?[ \t]*(?:\\.|'[^'\n]*'|"[^"\n]*"|[^\s"'\\|;&<>()])+"""
+                       r"""|(?<![^\s;&|()`])(?:case|in|esac|\[\[|\]\])(?![^\s;&|()`])|.""", re.DOTALL)
 IN_QUOTES = re.compile(r"\\.|\$\(|.", re.DOTALL)
-OPENS = {"(": ")", "$(": ")", "`": "`", '"': '"'}
+# What closes each piece that opens something, the first to come last. A pattern of "case" ends with ")".
+PATTERN = "a|b)"
+OPENS = {"(": [")"], "$(": [")"], "`": ["`"], '"': ['"'], "[[": ["]]"], "case": ["esac", PATTERN, "in"]}
+# The end of a script after which a command begins; elsewhere "case", "esac" and "[[" are words like any other.
+COMMAND = re.compile(r"(?:^|[\n;&|()`]|(?<![^\s;&|()`])(?:if|elif|then|else|while|until|do|time|!|\{))(?:\s|\\\n)*$")
 # One pipe (or two: "check || tee out" loses a result as well) and the command after it, also on the next line.
 PIPE = re.compile(r"(\|\|?)&?[\s\\]*((?:\\\n|&(?!&)|[^|;&\n])*)")
 TEE = re.compile(r"(?:^|[\s/\"'(])tee\b")
@@ -69,32 +74,55 @@ def walk_steps(document):
                 yield job_name, step
 
 
-def without_quoted_signs(script):
-    """The script without comments and here-texts, and with "_" for each sign or line end that stands in quotes."""
-    result, place, ends = "", 0, [""]  # ends: what closes each script or quoted text that we are in
-    script = HERE_TEXT.sub(r"\1", script)
+def as_a_shell_reads_it(script):
+    """The script without comments and here-texts, and with "_" for each sign or line end that stands in quotes, in a
+    pattern of "case" or in [[ ... ]]. And the here-texts that it hands to a second shell."""
+    result, place, ends, starts, second = "", 0, [""], [], []  # ends: what closes each thing that we are in
     while place < len(script):
-        quoted = ends[-1] == '"'
-        piece = (IN_QUOTES if quoted else IN_SCRIPT).match(script, place)[0]
+        piece = (IN_QUOTES if ends[-1] == '"' else IN_SCRIPT).match(script, place)[0]
         place += len(piece)
-        if piece == ends[-1]:
-            ends.pop()
-        elif piece in OPENS and not (quoted and piece == "("):
-            ends.append(OPENS[piece])
-        elif piece[0] == "#" and len(piece) > 1:
+        if piece[0] == "#" and len(piece) > 1:
             continue
-        elif quoted or len(piece) > 1 and piece != "\\\n":
+        if piece in ("case", "esac", "[[") and not COMMAND.search(result):
+            result += piece  # a word like any other
+            continue
+        if piece == "esac" and ends[-1] == PATTERN:
+            ends.pop()  # no further pattern
+        only_signs = ends[-1] in ('"', "]]", PATTERN)
+        if piece == (")" if ends[-1] == PATTERN else ends[-1]):
+            ends.pop()
+        elif piece in OPENS and not (only_signs and piece == "("):
+            ends += OPENS[piece]
+        elif piece == "\n" and ends[-1] != '"':
+            for start in starts:
+                text = here_text(start).match(script, place)
+                if text:  # if not, "<<" was part of a sum
+                    place = text.end()
+                    second += [text[1]] if re.search(r"sh\b", re.split(r"(?<!\\)\n", result)[-1]) else []
+            starts = []
+        elif only_signs or piece[0] in "\\'$" and piece != "\\\n":
             piece = re.sub(r"[|;&<>\n]", "_", piece)
+        elif piece in (";;", ";&", ";;&") and ends[-1] == "esac":
+            ends.append(PATTERN)
+        elif piece[:2] == "<<" and piece != "<<<":
+            starts.append(piece)
+            piece = "<<"
         result += piece
-    return result if ends == [""] else script  # brackets or quotes that we cannot follow: judge all of it
+    return result if ends == [""] else script, second  # brackets or quotes that we cannot follow: judge all of it
+
+
+def here_text(start):
+    """What finds the text that begins on the line after `start`, up to the line with nothing but its end word."""
+    tab, word = re.match(r"<<(-?)[ \t]*(.*)", start, re.DOTALL).groups()
+    word = re.sub(r"\$?([\"'])(.*?)\1|\\(.)", r"\2\3", word)
+    return re.compile("(.*?)^" + ("\t*" if tab else "") + re.escape(word) + "$", re.DOTALL | re.MULTILINE)
 
 
 def loses_a_result(script):
     second = [one or other for one, other in SHELL_TEXT.findall(script)]
-    second += [text for line, _, _, text in HERE_TEXT.findall(script) if re.search(r"sh\b", line)]
-    if any(loses_a_result(text) for text in second):
+    script, here_texts = as_a_shell_reads_it(script)
+    if any(loses_a_result(text) for text in second + here_texts):
         return True
-    script = without_quoted_signs(script)
     pipefail = PIPEFAIL.search(script)
     unsafe = script[:pipefail.start()] if pipefail else script
     return bool(PIPEFAIL_OFF.search(script)) or any(
