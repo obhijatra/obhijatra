@@ -146,6 +146,31 @@ dependencies {
     }
 }
 
+/** Copies the licence texts that must go out with the app from the top of the repository into its assets. */
+abstract class CopyNotices : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val notices: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        notices.get().asFile.copyTo(assets.get().file("third-party-notices.txt").asFile, overwrite = true)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val name = variant.name.replaceFirstChar(Char::uppercase)
+        val copy = tasks.register<CopyNotices>("copy${name}Notices") {
+            notices = rootProject.file("../THIRD-PARTY-NOTICES.txt")
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyNotices::assets)
+    }
+}
+
 if (gateTrap == "pin") {
     configurations.matching { it.name == "gatetrapRuntimeClasspath" }.configureEach {
         resolutionStrategy.eachDependency {
