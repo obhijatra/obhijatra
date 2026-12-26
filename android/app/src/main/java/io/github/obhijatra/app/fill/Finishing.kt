@@ -30,14 +30,21 @@ internal fun lastOf(form: String) = "last|$form"
  * 5. The note goes.
  *
  * Whatever breaks this off, [settle] sees at which step that was. Up to step 3 the draft becomes what it was, and
- * after it the rest is done.
+ * after it the rest is done. On a full disk even that can fail. Then the note stays, and as it may not outlive newer
+ * answers, [settleOwn] comes before anything else is written to the draft.
  */
 internal class Finishing(private val engine: SyncEngine) {
     private val records = engine.vault.records
     private val library = engine.vault.library
 
+    /** The note of this record is still there. */
+    private var isLeft = false
+
     suspend fun finish(record: String, form: String, done: FinishedRecord, title: String) {
-        library.setSetting(NOTE, noteOf(record, form, records.open(record).answers))
+        if (settleOwn()) return
+        val before = records.open(record).answers
+        isLeft = true
+        library.setSetting(NOTE, noteOf(record, form, before))
         val failure = try {
             records.save(record, Answers(done.xml, title))
             engine.finalise(record, done.files.map(AnswerFile::name)) { _, _ -> engine.used() }
@@ -57,7 +64,10 @@ internal class Finishing(private val engine: SyncEngine) {
         if (failure != null && (!isFinished || failure is CancellationException)) throw failure
     }
 
-    /** Does what is left of a finishing that broke off, unless somebody else is at it. */
+    /** Does what is left of the finishing that broke off here. True when the record is finished after all. */
+    suspend fun settleOwn(): Boolean = isLeft && settle()
+
+    /** Does what is left of a finishing that broke off elsewhere, unless somebody else is at it. */
     suspend fun settleOld() {
         val (record) = read() ?: return
         val held = try {
@@ -70,7 +80,7 @@ internal class Finishing(private val engine: SyncEngine) {
 
     /** True when the record is finished. */
     private suspend fun settle(): Boolean {
-        val (record, form, before) = read() ?: return false
+        val (record, form, before) = read() ?: return false.also { isLeft = false }
         val now = try {
             records.open(record)
         } catch (e: DeviceError) {
@@ -81,6 +91,7 @@ internal class Finishing(private val engine: SyncEngine) {
         if (isDraft) records.save(record, before)
         if (now != null && !isDraft) library.setSetting(lastOf(form), now.answers.xml)
         library.setSetting(NOTE, "")
+        isLeft = false
         return now != null && !isDraft
     }
 

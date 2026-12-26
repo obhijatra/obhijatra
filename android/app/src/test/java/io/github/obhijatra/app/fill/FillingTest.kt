@@ -16,44 +16,6 @@ import org.junit.Test
 
 /** From the first answer to the server. */
 internal class FillingTest : FillTest() {
-    private fun publish(id: String = "form-1", change: String = "{}", xform: String = Forms.well(id)): () -> Unit =
-        { app.server.addForm(id, change, xform) }
-
-    private fun Hand.takePhoto() {
-        press(R.string.fill_photo_take)
-        press("Click")
-        sees(R.string.fill_photo_remove)
-    }
-
-    private fun Hand.fillIn(name: String) {
-        answer("Name of the place", name)
-        choose("Does it work?", "Yes")
-        answer("How deep is it?", "12")
-        sees("A photo of the well")
-        takePhoto()
-        next()
-        sees(R.string.fill_end)
-    }
-
-    /** One record of the form is with the server. */
-    private fun sendOne(name: String): String {
-        Shown(Task.New("form-1"), "before").arrive().apply {
-            onScreen {
-                fillIn(name)
-                press(R.string.fill_finalise)
-                sees(R.string.collect_finished)
-            }
-            close()
-        }
-        sync()
-        return app.server.packages.stored.last()
-    }
-
-    private fun review(instance: String, note: String) {
-        app.server.review(instance, "has_issues", """{"note":"$note","may_edit":true}""")
-        sync()
-    }
-
     private val isLocked get() = !vault.unlocked.value
 
     @Test
@@ -62,8 +24,7 @@ internal class FillingTest : FillTest() {
         val place = Shown(Task.New("form-1")).arrive()
         place.onScreen {
             fillIn("Three Palms")
-            press(R.string.fill_finalise)
-            sees(R.string.collect_finished)
+            finish()
             sees("Three Palms")
             sees(R.string.collect_finished_text)
             shoot("finished")
@@ -73,7 +34,7 @@ internal class FillingTest : FillTest() {
         sync()
         val received = app.server.packages.records.values.single()
         assertTrue("<name>Three Palms</name><works>yes</works><depth>12</depth>" in received.xml)
-        assertArrayEquals(Photo.bytes, received.files.single().bytes)
+        assertArrayEquals(Photo(0).bytes, received.files.single().bytes)
         assertTrue(received.files.single().name in received.xml)
         assertTrue(drafts().isEmpty())
         assertEquals("Three Palms", finished().single().summary.title)
@@ -94,20 +55,19 @@ internal class FillingTest : FillTest() {
         first.close()
         val draft = drafts().single()
         assertEquals("Three Palms", draft.summary.title)
-        assertArrayEquals(Photo.bytes, filesOf(draft).values.single())
+        assertArrayEquals(Photo(0).bytes, filesOf(draft).values.single())
 
         val second = Shown(Task.Draft(draft.summary.id), "place-2").arrive()
         second.onScreen {
             sees("A photo of the well")
             sees(R.string.fill_photo_remove)
             sees("Three Palms")
-            next()
-            press(R.string.fill_finalise)
-            sees(R.string.collect_finished)
+            pass("A photo of the well")
+            finish()
         }
         sync()
         assertEquals(1, app.server.packages.stored.size)
-        assertArrayEquals(Photo.bytes, app.server.packages.records.values.single().files.single().bytes)
+        assertArrayEquals(Photo(0).bytes, app.server.packages.records.values.single().files.single().bytes)
     }
 
     @Test
@@ -148,21 +108,20 @@ internal class FillingTest : FillTest() {
             sees("Is it really 12 metres deep?")
             sees("Three Palms")
             shoot("correction")
-            next()
-            next()
+            pass("Name of the place")
+            pass("Does it work?")
             answer("How deep is it?", "21")
             sees(R.string.fill_photo_remove)
         }
         // It was begun and left. The way that began it now goes on with it.
-        until("Saving") { drafts().any { "<depth>21</depth>" in it.answers.xml } }
+        until("Saving") { isKept("<depth>21</depth>", at = "photo") }
         place.close()
         val again = Shown(Task.Correct(old.id), "place-2").arrive()
         again.onScreen {
             sees("A photo of the well")
             sees("Is it really 12 metres deep?")
-            next()
-            press(R.string.fill_save_correction)
-            sees(R.string.collect_finished_correction)
+            pass("A photo of the well")
+            finishCorrection()
             misses(R.string.collect_fill_another)
             press(R.string.common_close)
         }
@@ -172,7 +131,7 @@ internal class FillingTest : FillTest() {
         assertEquals(2, app.server.packages.stored.size)
         assertEquals(instance, received.replaces)
         assertTrue("<depth>21</depth>" in received.xml)
-        assertArrayEquals(Photo.bytes, received.files.single().bytes)
+        assertArrayEquals(Photo(0).bytes, received.files.single().bytes)
         app.server.review(received.instance, "approved")
         sync()
         assertEquals("approved", finished().first { it.summary.instance == received.instance }.summary.review)
@@ -193,7 +152,7 @@ internal class FillingTest : FillTest() {
             sees("Palm Bend")
         }
         // The new one has a draft of its own under the first words that are no secret.
-        until("Saving") { drafts().any { "hush again" in it.answers.xml } }
+        until("Saving") { isKept("hush again", at = "village") }
         assertEquals("Palm Bend", drafts().single().summary.title)
         place.close()
         assertEquals(listOf("Palm Bend"), finished().map { it.summary.title })
@@ -202,10 +161,9 @@ internal class FillingTest : FillTest() {
         startAgain()
         place.again().arrive().onScreen {
             sees("Palm Bend")
-            next()
-            next()
-            press(R.string.fill_finalise)
-            sees(R.string.collect_finished)
+            pass("Village")
+            pass("What was said")
+            finish()
         }
         sync()
         assertEquals(2, app.server.packages.records.size)
@@ -260,7 +218,7 @@ internal class FillingTest : FillTest() {
             answer("Name of the place", "Three Palms")
             choose("Does it work?", "Yes")
             sees("How deep is it?")
-            until("Saving") { drafts().any { "<works>yes</works>" in it.answers.xml } }
+            until("Saving") { isKept("<works>yes</works>", at = "depth") }
         }
         startAgain()
         place.again().arrive().onScreen { sees("How deep is it?") }

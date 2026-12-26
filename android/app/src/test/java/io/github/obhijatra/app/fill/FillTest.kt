@@ -5,43 +5,25 @@ package io.github.obhijatra.app.fill
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.obhijatra.app.capture.CapturedFile
 import io.github.obhijatra.app.core.designsystem.DsButton
 import io.github.obhijatra.app.core.designsystem.DsTheme
 import io.github.obhijatra.app.core.strings.R
-import io.github.obhijatra.app.core.strings.words
 import io.github.obhijatra.app.engine.api.FormEngine
 import io.github.obhijatra.app.feature.formentry.LocalPhone
 import io.github.obhijatra.app.feature.formentry.Phone
 import io.github.obhijatra.app.sync.device.SyncEngine
+import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.session.MadeUpApp
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.OpenRecord
 import io.github.obhijatra.app.sync.device.vault.RecordSummary
 import io.github.obhijatra.app.sync.device.vault.Vault
-import java.io.ByteArrayOutputStream
-import java.io.File
 import java.time.Duration
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -79,11 +61,17 @@ internal abstract class FillTest {
     protected val vault: Vault get() = engine.vault
     protected val forms = FormEngine.find()
 
+    /** What the made-up camera takes next. */
+    var photo: CapturedFile = Photo(0)
+    private var fate: Fate? = null
+
     /** The app is dead: nobody waits for what it was about to show. */
-    protected var isDead = false
+    val isDead get() = fate?.let { it.isDeath && it.hasStruck } == true
 
     @Before
     fun begin() {
+        fate = null
+        photo = Photo(0)
         app = MadeUpApp(folder.newFolder(), scheduler)
     }
 
@@ -97,10 +85,31 @@ internal abstract class FillTest {
         wait { engine.sendNow() }
     }
 
+    protected fun publish(id: String = "form-1", change: String = "{}", xform: String = Forms.well(id)): () -> Unit =
+        { app.server.addForm(id, change, xform) }
+
     protected fun sync() = wait { engine.sendNow() }
 
+    /** One record of the form is with the server. Gives its instance. */
+    protected fun sendOne(name: String = "Three Palms"): String {
+        val place = Shown(Task.New("form-1"), "before").arrive()
+        place.onScreen {
+            fillIn(name)
+            finish()
+        }
+        place.close()
+        sync()
+        return app.server.packages.stored.last()
+    }
+
+    /** The office asks for a correction. */
+    protected fun review(instance: String, note: String) {
+        app.server.review(instance, "has_issues", """{"note":"$note","may_edit":true}""")
+        sync()
+    }
+
     /** @param step how much of the made-up time goes by between two looks, in milliseconds. */
-    protected fun until(what: String = "This", step: Long = 2, isSo: () -> Boolean) {
+    fun until(what: String = "This", step: Long = 2, isSo: () -> Boolean) {
         val end = System.nanoTime() + 20_000_000_000
         while (!isSo()) {
             check(System.nanoTime() < end) { "$what does not come." }
@@ -126,8 +135,23 @@ internal abstract class FillTest {
         return done.getCompleted()
     }
 
+    /** This happens to the store when the [step]-th thing from now on is written. */
+    protected fun strike(step: Int, code: PhoneFault.Code) {
+        fate = Fate(step, code).also { app.phone.databases.fault = it }
+    }
+
+    /** The app dies just before the [step]-th thing from now on is stored. */
+    protected fun dieAt(step: Int) = strike(step, PhoneFault.Code.STORAGE_UNAVAILABLE)
+
+    /** The store works again. */
+    protected fun relieve() {
+        fate = null
+        app.phone.databases.fault = {}
+    }
+
     /** The app is ended and opened again. The person enters the PIN. */
     protected fun startAgain() {
+        fate = null
         wait { app.openAgain() }
         unlock()
     }
@@ -152,6 +176,11 @@ internal abstract class FillTest {
         vault.files.list(record.summary.id).associate { file ->
             file.name to vault.files.content(file.id).stream().use { it.readBytes() }
         }
+    }
+
+    /** A draft with this in its answers is stored, and that the person was at the question with this field. */
+    protected fun isKept(answer: String, at: String) = drafts().any {
+        answer in it.answers.xml && Place.of(it.answers.place).at.orEmpty().substringAfterLast('/') == at
     }
 
     // ---- The screen ----
@@ -210,7 +239,7 @@ internal abstract class FillTest {
             setContent {
                 DsTheme { CompositionLocalProvider(LocalPhone provides camera()) { FillScreen(holder) } }
             }
-            Hand(this).walk()
+            Hand(this, this@FillTest).walk()
         }
     }
 
@@ -221,107 +250,5 @@ internal abstract class FillTest {
         return context.createConfigurationContext(configuration)
     }
 
-    private fun camera() = Phone(camera = { _, _, onPhoto -> DsButton("Click", { onPhoto(Photo) }) })
-
-    /** What a person does with it. Each step waits for what it needs; after the app has died nothing happens. */
-    protected inner class Hand(val ui: ComposeUiTest) {
-        fun word(id: Int, vararg values: Pair<String, Any>): String =
-            RuntimeEnvironment.getApplication().words(id, *values)
-
-        private fun has(what: SemanticsMatcher) = ui.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
-
-        private fun find(what: SemanticsMatcher, name: String) = until(name) {
-            ui.waitForIdle()
-            if (!isDead && !has(what)) scrollTo(what)
-            isDead || has(what)
-        }
-
-        private fun scrollTo(what: SemanticsMatcher) {
-            val lists = ui.onAllNodes(hasScrollToNodeAction())
-            if (lists.fetchSemanticsNodes().isEmpty()) return
-            try {
-                lists.onFirst().performScrollToNode(what)
-            } catch (_: AssertionError) {
-                // Not on this page, or not yet.
-            }
-        }
-
-        fun sees(text: String) = find(hasText(text, substring = true), text)
-
-        fun sees(id: Int, vararg values: Pair<String, Any>) = sees(word(id, *values))
-
-        fun misses(text: String) {
-            ui.waitForIdle()
-            check(!has(hasText(text, substring = true))) { "$text is there." }
-        }
-
-        fun misses(id: Int) = misses(word(id))
-
-        fun press(text: String) = press(hasText(text), text)
-
-        fun press(id: Int, vararg values: Pair<String, Any>) = press(word(id, *values))
-
-        /** A button that is only a sign. */
-        fun sign(id: Int) = press(hasContentDescription(word(id)), word(id))
-
-        private fun press(what: SemanticsMatcher, name: String) {
-            val button = what and hasClickAction() and isEnabled()
-            find(button, name)
-            if (!isDead) ui.onAllNodes(button).onLast().performClick()
-            ui.waitForIdle()
-        }
-
-        /** Types the answer to this question and goes on. */
-        fun answer(question: String, text: String) {
-            type(question, text)
-            next()
-        }
-
-        fun type(question: String, text: String) {
-            sees(question)
-            find(hasSetTextAction(), "A field")
-            if (!isDead) ui.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(text)
-            ui.waitForIdle()
-        }
-
-        fun choose(question: String, choice: String) {
-            sees(question)
-            press(choice)
-            next()
-        }
-
-        fun next() = press(R.string.common_next)
-
-        /** A picture for the person who writes the tests. */
-        fun shoot(name: String) {
-            ui.waitForIdle()
-            val to = File("build/outputs/pictures").apply { mkdirs() }
-            File(to, "$name.png").outputStream().use {
-                ui.onAllNodes(isRoot()).onLast().captureToImage().asAndroidBitmap()
-                    .compress(Bitmap.CompressFormat.PNG, 100, it)
-            }
-        }
-    }
-
-    /** What the made-up camera takes. */
-    protected object Photo : CapturedFile {
-        val bytes: ByteArray by lazy {
-            val picture = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
-            for (x in 0 until 64) {
-                for (y in 0 until 48) {
-                    picture.setPixel(
-                        x,
-                        y,
-                        (x * 4 shl 16) or (y * 5) or (0xFF shl 24)
-                    )
-                }
-            }
-            ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        }
-        override val name = null
-        override val type = "image/png"
-        override val size = null
-
-        override fun open() = bytes.inputStream()
-    }
+    private fun camera() = Phone(camera = { _, _, onPhoto -> DsButton("Click", { onPhoto(photo) }) })
 }

@@ -60,6 +60,7 @@ internal class Filling private constructor(
     private val files = StoredFiles(vault, plan.version) { record ?: plan.corrects }
     private val texts = textsOf(definition)
     private val writing = Mutex()
+    private val finishing = Finishing(engine)
 
     /** The draft, once there is one. */
     private var record = plan.record
@@ -86,6 +87,7 @@ internal class Filling private constructor(
         val place = Place(draft.at, draft.language, arriving).asText()
         val answers = Answers(draft.xml, host.words().titleOf(facts), place)
         val known = record ?: return create(answers, facts.instance)
+        finishing.settleOwn()
         vault.records.save(known, answers)
         return known
     }
@@ -147,7 +149,7 @@ internal class Filling private constructor(
             val title = host.words().titleOf(facts(record.xml))
             // A form without a single answer has no draft yet.
             val id = this.record ?: create(Answers(record.xml, title), record.instanceId)
-            Finishing(engine).finish(id, plan.form, record, title)
+            finishing.finish(id, plan.form, record, title)
             isOver = true
             close()
             true
