@@ -3,10 +3,7 @@
 package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.sync.device.vault.Meta
-import io.github.obhijatra.app.sync.device.vault.RecordState
-import io.github.obhijatra.app.sync.device.vault.Tables
 import io.github.obhijatra.app.sync.device.vault.Vault
-import io.github.obhijatra.app.sync.device.vault.isUnsent
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -19,19 +16,15 @@ private const val MOST_REPORTS = 100
  * out. Works while the store is locked.
  */
 internal suspend fun checkIn(vault: Vault, client: Client, about: ClientInfo) {
-    val (unsent, drafts, reports) = vault.db.read { tx ->
-        Triple(
-            Tables.outbox.all(tx).filter { it.isUnsent },
-            Tables.records.countBy(tx, "state", RecordState.DRAFT.key),
-            Meta.reports.get(tx).orEmpty().take(MOST_REPORTS)
-        )
-    }
+    val ledger = vault.ledger()
+    val unsent = ledger.packages.values.filter { it.isUnsent }
+    val reports = vault.db.read { Meta.reports.get(it) }.orEmpty().take(MOST_REPORTS)
     val news = buildJsonObject {
         put("app", about.version)
         put("os", about.os)
         put("unsent", unsent.size)
         unsent.minOfOrNull { it.createdAt }?.let { put("oldest_unsent", it) }
-        put("drafts", drafts)
+        put("drafts", ledger.drafts)
         put("free_bytes", vault.phone.freeSpace())
         putJsonArray("commands") {
             for ((id, result) in reports) {

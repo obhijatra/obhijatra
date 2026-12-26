@@ -9,6 +9,7 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.ErrorFacts
 import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.vault.Outcome
+import io.github.obhijatra.app.sync.device.vault.PackageBrief
 import io.github.obhijatra.app.sync.device.vault.PackageRow
 import io.github.obhijatra.app.sync.device.vault.PackageState
 import io.github.obhijatra.app.sync.device.vault.Part
@@ -73,8 +74,8 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
     }
 
     /** Packages whose turn it is, in the order in which they were made. */
-    private suspend fun due(): List<PackageRow> {
-        val waiting = vault.db.read { Tables.outbox.all(it) }.filter { it.state == PackageState.WAITING }
+    private suspend fun due(): List<PackageBrief> {
+        val waiting = vault.ledger().packages.values.filter { it.state == PackageState.WAITING }
         val instances = waiting.map { it.instance }.toSet()
         val manual = x.conditions().manual
         val now = phone.now()
@@ -105,7 +106,7 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
     private suspend fun announce() {
         open.clear()
         val queue = ArrayDeque(due())
-        var next = queue.removeFirstOrNull()?.let { entry(it) }
+        var next = nextOf(queue)
         while (next != null && allowed(Cargo.DATA, x.conditions()) != Leave.NO) {
             val batch = mutableListOf<Entry>()
             // One request should not take longer than one chunk.
@@ -115,10 +116,19 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
                 if (batch.isNotEmpty() && (alone || batch.sumOf { it.size } + next.size > most)) break
                 batch += next
                 announced += next.row.id
-                next = queue.removeFirstOrNull()?.let { entry(it) }
+                next = nextOf(queue)
             }
             post(batch)
             parts { i, _ -> i == 0 }
+        }
+    }
+
+    /** The next one that still waits. Only what goes with the next request is in memory. */
+    private suspend fun nextOf(queue: ArrayDeque<PackageBrief>): Entry? {
+        while (true) {
+            val (id) = queue.removeFirstOrNull() ?: return null
+            val row = vault.db.read { Tables.outbox.get(it, id) }
+            if (row?.state == PackageState.WAITING) return entry(row)
         }
     }
 

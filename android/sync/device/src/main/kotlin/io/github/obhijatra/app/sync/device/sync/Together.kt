@@ -2,14 +2,13 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.sync.device.sync
 
-import io.github.obhijatra.app.sync.device.vault.PackageRow
+import io.github.obhijatra.app.sync.device.vault.PackageBrief
 import io.github.obhijatra.app.sync.device.vault.PersonRow
 import io.github.obhijatra.app.sync.device.vault.Pins
 import io.github.obhijatra.app.sync.device.vault.RecordState
 import io.github.obhijatra.app.sync.device.vault.Tables
 import io.github.obhijatra.app.sync.device.vault.Vault
 import io.github.obhijatra.app.sync.device.vault.isSamePerson
-import io.github.obhijatra.app.sync.device.vault.isUnsent
 import io.github.obhijatra.app.sync.device.vault.newerOf
 
 // What the stores of several enrolments on one phone have to do with each other.
@@ -36,17 +35,14 @@ internal fun mayBeEarlier(old: PersonRow, me: PersonRow, all: List<PersonRow>): 
 internal const val LOST_DEVICE = "unknown_device"
 
 /** What a store still holds. Records that are finished are there twice: to be read, and to be sent. */
-internal class Holdings(val packages: List<PackageRow>, val records: Int, val drafts: Int, val changes: Int) {
+internal class Holdings(val packages: List<PackageBrief>, val records: Int, val drafts: Int, val changes: Int) {
     val isEmpty get() = packages.isEmpty() && records == 0 && changes == 0
 }
 
-internal suspend fun holdingsOf(vault: Vault): Holdings = vault.db.read { tx ->
-    Holdings(
-        packages = Tables.outbox.all(tx).filter { it.isUnsent },
-        records = Tables.records.count(tx).toInt(),
-        drafts = Tables.records.countBy(tx, "state", RecordState.DRAFT.key).toInt(),
-        changes = Tables.changes.count(tx).toInt()
-    )
+internal suspend fun holdingsOf(vault: Vault): Holdings {
+    val ledger = vault.ledger()
+    val (records, changes) = vault.db.read { Tables.records.count(it) to Tables.changes.count(it) }
+    return Holdings(ledger.packages.values.filter { it.isUnsent }, records.toInt(), ledger.drafts, changes.toInt())
 }
 
 /**
@@ -68,7 +64,7 @@ internal suspend fun rescue(rows: List<PersonRow>, vaultOf: suspend (person: Str
         if (old.refused == LOST_DEVICE) adoptPackages(from, to)
         // Only a store that hears of forms can tell when this one comes back.
         if (old.wrapping == null) {
-            holdingsOf(from).packages.filter { it.isLost }.forEach { movePackage(from, to, it) }
+            from.packages(holdingsOf(from).packages.filter { it.isLost }).forEach { movePackage(from, to, it) }
         }
     }
 }

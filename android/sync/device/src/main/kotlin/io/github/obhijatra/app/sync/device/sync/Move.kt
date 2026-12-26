@@ -52,8 +52,8 @@ internal class Move(
             onProgress(i + 1L, ids.size.toLong())
         }
         // Those that were refused need a person, who from now on works with the later store.
-        val refused = from.db.read { Tables.outbox.all(it) }.filter { it.state == PackageState.ATTENTION }
-        refused.forEach { movePackage(from, to, it) }
+        val refused = from.ledger().packages.values.filter { it.state == PackageState.ATTENTION }
+        from.packages(refused).forEach { movePackage(from, to, it) }
         startPullAgain()
         from.changed(Topic.RECORDS, Topic.ROWS)
         to.changed(Topic.RECORDS, Topic.OUTBOX, Topic.ROWS, Topic.FORMS)

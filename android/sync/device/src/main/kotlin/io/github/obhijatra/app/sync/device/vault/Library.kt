@@ -64,11 +64,11 @@ class Library internal constructor(
     // ---- Any object ----
 
     suspend fun <T> all(kind: ItemKind<T>): List<T> = c.off {
-        c.db.read { Tables.objects.all(it, kind.name) }.map { open(kind, it) }
+        c.db.read { Tables.objects.all(it, kind.name) }.map { c.openItem(kind, it) }
     }
 
     suspend fun <T> one(kind: ItemKind<T>, id: String): T? = c.off {
-        c.db.read { Tables.objects.get(it, kind.name, id) }?.let { open(kind, it) }
+        c.db.read { Tables.objects.get(it, kind.name, id) }?.let { c.openItem(kind, it) }
     }
 
     /** What the administrator asks of this app. */
@@ -77,9 +77,6 @@ class Library internal constructor(
     internal suspend fun prepare(kind: String, id: String, generation: Long, data: JsonObject): ObjectRow = c.off {
         ObjectRow(kind, id, generation, box = c.lockJson(OBJECTS, "$kind|$id", JsonObject.serializer(), data))
     }
-
-    private fun <T> open(kind: ItemKind<T>, row: ObjectRow): T =
-        kind.read(row.id, c.openJson(OBJECTS, "${row.kind}|${row.id}", JsonObject.serializer(), row.box))
 
     // ---- Messages ----
 
@@ -276,13 +273,17 @@ class Library internal constructor(
         readForm(row.form, c.openJson(VERSIONS, row.id, JsonObject.serializer(), row.box))
 
     private companion object {
-        const val OBJECTS = "objects"
         const val SETTINGS = "settings"
         const val VERSIONS = "versions"
         val MESSAGE = ItemKind.MESSAGE.name
         val LIST = ItemKind.LIST.name
     }
 }
+
+private const val OBJECTS = "objects"
+
+internal fun <T> VaultContext.openItem(kind: ItemKind<T>, row: ObjectRow): T =
+    kind.read(row.id, openJson(OBJECTS, "${row.kind}|${row.id}", JsonObject.serializer(), row.box))
 
 private fun describe(mode: String, keys: List<String>) = Sealing(mode, keys.map(::fingerprintOf))
 

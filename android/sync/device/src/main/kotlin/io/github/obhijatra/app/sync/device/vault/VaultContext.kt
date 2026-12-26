@@ -35,9 +35,6 @@ internal class Opened(
     /** The names of files that forms need, by their hash. */
     val fileIds = ConcurrentHashMap<String, String>()
 
-    /** Own changes of lists that were decrypted once; they never change. */
-    val changes = ConcurrentHashMap<String, Change>()
-
     /** The list that was opened last. Forms ask for the same one again and again. */
     @Volatile
     var list: OpenList? = null
@@ -45,9 +42,15 @@ internal class Opened(
     /** Forgets what can be decrypted again. */
     fun trim() {
         fileIds.clear()
-        changes.clear()
         list = null
     }
+}
+
+/** What is kept of all records and of all own changes of lists while the store is open. */
+private class OpenCopies(c: VaultContext) {
+    val records = OpenRecords.of(c)
+    val changes = ownChangesOf(c)
+    val all = listOf(records, changes)
 }
 
 /** What the parts of a vault share. */
@@ -62,8 +65,13 @@ internal class VaultContext(
     val news = News()
     val writing = WriteLock()
 
+    private val ledger = Ledger.of(db).also(db::follow)
+
     @Volatile
     private var opened: Opened? = null
+
+    @Volatile
+    private var copies: OpenCopies? = null
     val unlocked = MutableStateFlow(false)
     private val alone = ConcurrentHashMap<String, Mutex>()
 
@@ -76,7 +84,7 @@ internal class VaultContext(
     suspend fun <T> alone(name: String, task: suspend () -> T): T =
         alone.computeIfAbsent(name) { Mutex() }.withLock { task() }
 
-    // ---- Encryption ----
+    // ---- Open and locked ----
 
     /** Throws LOCKED while the store is locked. */
     fun opened(): Opened = opened ?: throw DeviceError(LOCKED)
@@ -85,6 +93,8 @@ internal class VaultContext(
     @Synchronized
     fun open(fresh: Opened?): Boolean {
         val old = opened
+        copies?.all?.forEach(db::forget)
+        copies = fresh?.let { OpenCopies(this) }?.also { it.all.forEach(db::follow) }
         opened = fresh
         unlocked.value = fresh != null
         old?.trim()
@@ -93,9 +103,30 @@ internal class VaultContext(
         return old != null
     }
 
+    /** Lets go of what can be read again. */
     fun trim() {
         opened?.trim()
+        copies?.all?.forEach { it.forget() }
+        ledger.forget()
     }
+
+    // ---- What is kept in memory ----
+
+    /** How sending stands, also while the store is locked. */
+    suspend fun ledger(): Ledger = ledger.now()
+
+    /** What lists need of every record. Throws LOCKED, also if the store is locked meanwhile. */
+    suspend fun records(): OpenRecords = copy { it.records.now() }
+
+    /** This phone's own changes of lists. Throws LOCKED, also if the store is locked meanwhile. */
+    suspend fun changes(): Shelf<OwnChange> = copy { it.changes.now() }
+
+    private suspend fun <T> copy(ask: suspend (OpenCopies) -> T): T {
+        val mine = copies ?: throw DeviceError(LOCKED)
+        return ask(mine).also { if (copies !== mine) throw DeviceError(LOCKED) }
+    }
+
+    // ---- Encryption ----
 
     fun lock(table: String, row: String, plain: ByteArray, column: String = BOX): ByteArray =
         with(opened().data) { lockBytes(it, place(table, row, column), plain) }

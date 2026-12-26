@@ -70,7 +70,7 @@ internal class BlockIndex(
 @Serializable
 internal class BlockBody(val version: List<Long>, val data: List<Map<String, String>>)
 
-internal class OpenList(val list: String, val state: Any, val view: ListView)
+internal class OpenList(val list: String, val view: ListView)
 
 private const val REMOVED = ""
 internal const val BLOCK_SIZE = 1000
@@ -111,21 +111,15 @@ class Rows internal constructor(
     private suspend fun open(list: String): ListView {
         val opened = c.opened()
         val blocks = c.db.read { Tables.blocks.all(it, list) + Tables.blocks.all(it, REMOVED) }.sortedBy { it.n }
-        val own = own(list)
-        val state = blocks to own.map { (row) -> row.record to row.n }
-        opened.list?.let { if (it.list == list && it.state == state) return it.view }
+        val item = item(list)
+        val own = changes.runs(item?.project.orEmpty(), item?.name.orEmpty())
+        val last = opened.list?.takeIf { it.list == list && it.view.pulled.blocks == blocks }?.view
+        if (last != null && last.runs.isSame(own)) return last
         // Two long lists at once would be too many for a small phone.
-        opened.list = null
-        val view = ListView(blocks, blocks.map { index(it) }, own) { body(list, it) }
-        opened.list = OpenList(list, state, view)
-        return view
-    }
-
-    /** The changes of this phone's own records to a list. */
-    private suspend fun own(list: String): List<OwnChange> {
-        val all = changes.all().ifEmpty { return emptyList() }
-        val item = item(list) ?: return emptyList()
-        return all.filter { (_, change) -> change.project == item.project && change.list == item.name }
+        if (last == null) opened.list = null
+        // After a change of this phone's own the names of all other rows need not be read again.
+        val pulled = last?.pulled ?: PulledRows(blocks, blocks.map { index(it) }) { body(list, it) }
+        return ListView(pulled, own).also { opened.list = OpenList(list, it) }
     }
 
     /**
@@ -149,7 +143,7 @@ class Rows internal constructor(
         )
         // The version that the first change of a run is made on. A row that was made here has 1.
         val first = if (from.trunk == null) from.base else from.trunk.takeIf { it > 0 } ?: 1
-        val run = view.run(from.row)
+        val run = view.runs[from.row]
         if (run != null) {
             val same = from.trunk == null || from.trunk == run.trunk
             if (!from.update || !same || (from.base != first && from.branch != run.branch)) return null
@@ -162,7 +156,7 @@ class Rows internal constructor(
             if (!from.create || from.label.isEmpty()) return null
             return fresh.copy(base = 0, trunk = 0).differing(from, nothing)
         }
-        val on = (if (from.update && from.base == first) view.pulledAt(from.row, first) else null) ?: return null
+        val on = (if (from.update && from.base == first) view.pulled.at(from.row, first) else null) ?: return null
         return fresh.copy(on = on).differing(from, on.look)
     }
 
@@ -255,11 +249,11 @@ class Rows internal constructor(
 
     /** True if there may be more to merge. */
     private suspend fun tidyList(list: String): Boolean {
-        val view = open(list)
-        val worth = view.usage().filter { (block, live) -> live < block.count / 2 || block.count < BLOCK_SIZE / 2 }
+        val pulled = open(list).pulled
+        val worth = pulled.usage().filter { (block, live) -> live < block.count / 2 || block.count < BLOCK_SIZE / 2 }
         if (worth.size < ENOUGH_TO_MERGE) return false
         val some = worth.take(2 * ENOUGH_TO_MERGE).map { it.block }
-        return replace(some, mapOf(list to some.flatMap { view.liveRowsOf(it.n) }), emptyList())
+        return replace(some, mapOf(list to some.flatMap { pulled.liveRowsOf(it.n) }), emptyList())
     }
 
     /** Forgets removals that hide nothing any more. */

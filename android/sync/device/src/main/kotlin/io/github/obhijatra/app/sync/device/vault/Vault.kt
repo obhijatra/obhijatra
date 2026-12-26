@@ -193,6 +193,16 @@ class Vault internal constructor(
 
     internal fun changed(vararg topics: Topic) = c.changed(*topics)
 
+    /** How sending stands, from memory. */
+    internal suspend fun ledger(): Ledger = c.ledger()
+
+    /** These packages as they are now, in the order in which they were made, but for those that are gone. */
+    internal suspend fun packages(briefs: List<PackageBrief>): List<PackageRow> = if (briefs.isEmpty()) {
+        emptyList()
+    } else {
+        db.read { tx -> briefs.sortedBy { it.seq }.mapNotNull { Tables.outbox.get(tx, it.id) } }
+    }
+
     /** Runs what takes a while away from the main thread. */
     internal suspend fun <T> off(work: suspend () -> T): T = c.off(work)
 
@@ -267,17 +277,26 @@ class Vault internal constructor(
     internal suspend fun sweep() = writing.sweep {
         db.write { tx ->
             sweepFiles(tx)
-            val named = (Tables.outbox.all(tx) + Tables.kept.all(tx)).map { it.bytes }.toSet()
-            for (name in Tables.sealed.files(tx)) if (name !in named) Tables.sealed.delete(tx, name)
+            sweepSealed(tx)
         }
     }
 
+    /** Only a draft can have a file that is not here in full; those of a record that is not here are all litter. */
     private fun sweepFiles(tx: Writer) {
-        val records = HashMap<String, Boolean>()
-        for (file in Tables.files.all(tx).filter { it.owner != LIBRARY }) {
-            val known = records.getOrPut(file.owner) { Tables.records.has(tx, file.owner) }
-            if (!known || !file.complete) Files.delete(tx, file.id)
+        val strays = "SELECT DISTINCT owner FROM files WHERE owner <> ? AND owner NOT IN (SELECT id FROM records)"
+        for (owner in tx.query(strays, LIBRARY) { it.text(0) }) Files.deleteOf(tx, owner)
+        for (draft in Tables.records.keysBy(tx, "state", RecordState.DRAFT.key)) {
+            Tables.files.by(tx, "owner", draft).filter { !it.complete }.forEach { Files.delete(tx, it.id) }
         }
+    }
+
+    private fun sweepSealed(tx: Writer) {
+        // Nearly always the bytes have the name of their package. For any others all packages have to be read.
+        val strays = "SELECT DISTINCT name FROM sealed WHERE name NOT IN (SELECT id FROM outbox) " +
+            "AND name NOT IN (SELECT id FROM kept)"
+        val names = tx.query(strays) { it.text(0) }.toMutableSet()
+        for (table in listOf(Tables.outbox, Tables.kept)) if (names.isNotEmpty()) table.each(tx) { names -= it.bytes }
+        for (name in names) Tables.sealed.delete(tx, name)
     }
 
     private companion object {

@@ -29,9 +29,8 @@ import io.github.obhijatra.app.sync.device.vault.Vault
  */
 internal suspend fun adoptPackages(from: Vault, to: Vault) {
     // One that was refused needs a person, unless it can go on by itself.
-    val packages = from.db.read { Tables.outbox.all(it) }
-        .filter { it.state == PackageState.WAITING || it.isLost }
-        .sortedBy { it.seq }
+    val packages =
+        from.packages(from.ledger().packages.values.filter { it.state == PackageState.WAITING || it.isLost })
     if (packages.isEmpty()) return
     to.writing.write { packages.forEach { adoptPackage(from, to, it) } }
     from.changed(Topic.RECORDS, Topic.OUTBOX)
@@ -77,7 +76,7 @@ private suspend fun whereRecordIs(from: Vault, to: Vault, p: PackageRow): String
 }
 
 private suspend fun hasBytes(vault: Vault, bytes: String): Boolean =
-    vault.db.read { Tables.outbox.all(it) }.any { it.bytes == bytes }
+    vault.ledger().packages.values.any { it.bytes == bytes }
 
 /** Piece by piece: together they may be too much for the memory. */
 internal suspend fun copySealed(from: Vault, to: Vault, name: String) {
@@ -97,8 +96,9 @@ private suspend fun dropPackage(from: Vault, p: PackageRow) = from.db.write { tx
  * gone.
  */
 internal suspend fun passOn(from: Vault, vaultOf: suspend (person: String) -> Vault?) {
-    val settled = from.db.read { Tables.outbox.all(it) }
-        .filter { it.recordIn.isNotEmpty() && it.state != PackageState.WAITING }
+    val settled = from.packages(
+        from.ledger().packages.values.filter { it.recordIn.isNotEmpty() && it.state != PackageState.WAITING }
+    )
     if (settled.isEmpty()) return
     val outboxOnly = from.personRow().wrapping == null
     for (p in settled) {

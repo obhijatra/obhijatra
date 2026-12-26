@@ -63,26 +63,18 @@ internal class Told(
 )
 
 /**
- * Finds the item of each record. It names one revision, and it tells about all of them: revisions that corrected
- * each other here are one record on the server.
+ * Finds the item of each record of a group. It names one revision, and it tells about all of them: revisions that
+ * corrected each other here are one record on the server.
  */
-internal fun tell(rows: List<RecordRow>, items: List<SubmissionItem>): Map<String, Told> {
-    val byInstance = items.associateBy { it.instance }
-    val byId = items.associateBy { it.id }
-
-    fun itemOf(row: RecordRow) = byInstance[row.instance] ?: byId[row.item]
-    val told = HashMap<String, Told>()
-    for (group in rows.groupBy { it.group }.values) {
-        val ofGroup = group.firstNotNullOfOrNull(::itemOf)
-        val newest = group.filter { it.state == RecordState.SENT }.maxByOrNull { it.finalAt }
-        for (row in group) {
-            val item = itemOf(row) ?: ofGroup ?: continue
-            val elsewhere = group.none { it.instance == item.instance }
-            val about = item.instance == row.instance || (elsewhere && row === newest)
-            told[row.id] = Told(item, about, elsewhere && about)
-        }
+internal fun tell(group: List<RecordRow>, itemOf: (RecordRow) -> SubmissionItem?): Map<String, Told> {
+    val ofGroup = group.firstNotNullOfOrNull(itemOf) ?: return emptyMap()
+    val newest = group.filter { it.state == RecordState.SENT }.maxByOrNull { it.finalAt }
+    return group.associate { row ->
+        val item = itemOf(row) ?: ofGroup
+        val elsewhere = group.none { it.instance == item.instance }
+        val about = item.instance == row.instance || (elsewhere && row === newest)
+        row.id to Told(item, about, elsewhere && about)
     }
-    return told
 }
 
 /** Compares versions such as 0.10.2, number by number. */

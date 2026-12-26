@@ -86,10 +86,10 @@ private fun isSame(form: FormItem, wanted: FormVersion) =
     form.xmlFormId == wanted.xmlFormId && form.version == wanted.version
 
 private suspend fun lost(vault: Vault): List<PackageRow> =
-    vault.db.read { Tables.outbox.all(it) }.filter { it.isLost }.sortedBy { it.seq }
+    vault.packages(vault.ledger().packages.values.filter { it.isLost })
 
 private suspend fun unknown(vault: Vault, record: String): PackageRow? =
-    lost(vault).find { it.record == record && it.reason == UNKNOWN_FORM }
+    vault.packages(vault.ledger().packages.of(record).filter { it.isLost && it.reason == UNKNOWN_FORM }).firstOrNull()
 
 private suspend fun sendAsForm(vault: Vault, p: PackageRow, form: FormItem) {
     val about = vault.registry.lockForm(form)

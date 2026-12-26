@@ -61,17 +61,60 @@ internal class Run(private val steps: List<Change>) {
     }
 }
 
-/** The runs in a list, by row. */
-internal fun runsOf(own: List<OwnChange>): Map<String, Run> =
-    own.map { it.change }.groupBy { it.row }.mapValues { (_, steps) -> Run(steps) }
+/** Names the row that a change is made to, over all lists. */
+private fun placeOf(project: String, list: String, row: String) = "$project\n$list\n$row"
+
+/** The runs in one list, by row. */
+internal class OwnRuns(private val changes: Shelf<OwnChange>, project: String, list: String) {
+    private val first = placeOf(project, list, "")
+
+    operator fun get(row: String): Run? = changes.of(first + row).ifEmpty { null }?.let(::runOf)
+
+    operator fun contains(row: String): Boolean = first + row in changes.groups
+
+    /** Every run, by row. */
+    val all: Map<String, Run> by lazy {
+        changes.groups.filterKeys { it.startsWith(first) }.entries
+            .associate { (place, steps) -> place.removePrefix(first) to runOf(steps) }
+    }
+
+    fun isSame(other: OwnRuns): Boolean = first == other.first && changes === other.changes
+
+    private fun runOf(steps: List<OwnChange>) = Run(steps.map { it.change })
+}
+
+/** All changes of this phone, by record and number, and together those of one row in the order in which they count. */
+internal fun ownChangesOf(c: VaultContext): LiveCopy<*, Shelf<OwnChange>> = LiveCopy(
+    c.db,
+    setOf(Tables.changes),
+    read = { tx -> Tables.changes.all(tx) },
+    make = { rows -> none.with(rows.associate { Tables.changes.keyOf(it.record, it.n) to c.openChange(it) }) },
+    change = { old, edits ->
+        old.with(
+            edits.of(Tables.changes).mapValues { (key, row) ->
+                // Mostly only what is noted beside the encrypted part has changed.
+                val same = old[key]?.takeIf { row != null && it.row.box.contentEquals(row.box) }
+                row?.let { same?.copy(row = it) ?: c.openChange(it) }
+            }
+        )
+    }
+)
+
+private val none = Shelf<OwnChange>(
+    { (_, change) -> placeOf(change.project, change.list, change.row) },
+    compareBy({ it.row.seq }, { it.row.n }, { it.row.record })
+)
+
+private fun VaultContext.openChange(row: ChangeRow) =
+    OwnChange(row, openJson("changes", Tables.changes.keyOf(row.record, row.n), Change.serializer(), row.box))
 
 internal class Changes(private val c: VaultContext) {
     /** Every change that is still shown, in the order in which the records were finished. */
-    suspend fun all(): List<OwnChange> = c.off {
-        c.db.read { Tables.changes.all(it) }
-            .map { OwnChange(it, open(it)) }
-            .sortedWith(compareBy({ it.row.seq }, { it.row.n }))
-    }
+    suspend fun all(): List<OwnChange> =
+        c.off { c.changes().values.sortedWith(compareBy({ it.row.seq }, { it.row.n }, { it.row.record })) }
+
+    /** The changes to one list that are still shown. */
+    suspend fun runs(project: String, list: String) = OwnRuns(c.changes(), project, list)
 
     /** [about] says which record they belong to; its number and box are filled in here. */
     suspend fun prepare(about: ChangeRow, changes: List<Change>): List<ChangeRow> =
@@ -86,16 +129,23 @@ internal class Changes(private val c: VaultContext) {
     }
 
     /**
-     * Drops the runs that the server has dealt with. Asked for at the end of a pull, when Records.noteReviews()
-     * has written down which items tell about which changes. [settled] says of an item whether everything in its
-     * record has been dealt with, and does not have a missing item.
+     * The changes for which [itemOf] knows another item of the server than is noted. That is needed once their
+     * records are deleted here.
      */
-    suspend fun drop(settled: Map<String, Boolean>) {
-        val own = all()
+    suspend fun withOtherItem(itemOf: (ChangeRow) -> String?): List<ChangeRow> =
+        c.changes().values.map { it.row }.filter { row -> (itemOf(row) ?: row.item) != row.item }
+
+    /**
+     * Drops the runs that the server has dealt with. Asked for at the end of a pull, when Records.noteReviews()
+     * has written down which items tell about which changes. [isSettled]
+     * says of an item whether everything in its record has been dealt with, and null if there is no such item.
+     */
+    suspend fun drop(isSettled: (item: String) -> Boolean?) {
+        val own = c.changes()
         val pull = c.db.read { Meta.pull.get(it) }
-        if (own.isEmpty() || pull == null || pull.open) return
-        val done = own.groupBy { (_, change) -> Triple(change.project, change.list, change.row) }.values
-            .filter { run -> run.all { (row) -> row.refused || isDealtWith(row, pull, settled) } }
+        if (own.size == 0 || pull == null || pull.open) return
+        val done = own.groups.values
+            .filter { run -> run.all { (row) -> row.refused || isDealtWith(row, pull, isSettled) } }
             .flatten()
         if (done.isEmpty()) return
         c.db.write { tx ->
@@ -106,23 +156,11 @@ internal class Changes(private val c: VaultContext) {
         c.changed(Topic.ROWS)
     }
 
-    private fun isDealtWith(row: ChangeRow, pull: PullState, settled: Map<String, Boolean>) =
-        isHeardOf(row.receivedIn, pull) && (settled[row.item] ?: isGone(row.item, row.receivedIn, pull))
+    private fun isDealtWith(row: ChangeRow, pull: PullState, isSettled: (item: String) -> Boolean?) =
+        isHeardOf(row.receivedIn, pull) && (isSettled(row.item) ?: isGone(row.item, row.receivedIn, pull))
 
     private fun lock(row: ChangeRow, change: Change) =
-        row.copy(box = c.lockJson(TABLE, keyOf(row), Change.serializer(), change))
-
-    private fun open(row: ChangeRow): Change {
-        val key = keyOf(row)
-        val read = c.opened().changes
-        return read[key] ?: c.openJson(TABLE, key, Change.serializer(), row.box).also { read[key] = it }
-    }
-
-    private fun keyOf(row: ChangeRow) = "${row.record}|${row.n}"
-
-    private companion object {
-        const val TABLE = "changes"
-    }
+        row.copy(box = c.lockJson("changes", Tables.changes.keyOf(row.record, row.n), Change.serializer(), change))
 }
 
 /** The parts of a record's change that differ from what its form showed. */
