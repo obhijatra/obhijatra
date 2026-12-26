@@ -20,39 +20,10 @@ object WaterPoint {
     /** In the order in which they are asked when it works. */
     val questions = listOf(name, works, depth, visited, photo)
 
-    val xform = """
-        <h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"
-            xmlns:jr="http://openrosa.org/javarosa" xmlns:odk="http://www.opendatakit.org/xforms">
-          <h:head>
-            <h:title>${title.english}</h:title>
-            <model odk:xforms-version="1.0.0">
-              <itext>${translation("English (en)", Said::english)}${translation("বাংলা (bn)", Said::bangla)}</itext>
-              <instance>
-                <data id="water-points" version="1">
-                  <name/><works/><depth/><visited/><photo/><meta><instanceID/><instanceName/></meta>
-                </data>
-              </instance>
-              <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
-              <bind nodeset="/data/meta/instanceName" type="string" calculate="/data/name"/>
-              <bind nodeset="/data/name" type="string" required="true()"/>
-              <bind nodeset="/data/works" type="string" required="true()"/>
-              <bind nodeset="/data/depth" type="int" relevant="/data/works = 'yes'"/>
-              <bind nodeset="/data/visited" type="date"/>
-              <bind nodeset="/data/photo" type="binary"/>
-            </model>
-          </h:head>
-          <h:body>
-            <input ref="/data/name"><label ref="jr:itext('name')"/></input>
-            <select1 ref="/data/works"><label ref="jr:itext('works')"/>
-              <item><label ref="jr:itext('yes')"/><value>yes</value></item>
-              <item><label ref="jr:itext('no')"/><value>no</value></item>
-            </select1>
-            <input ref="/data/depth"><label ref="jr:itext('depth')"/></input>
-            <input ref="/data/visited"><label ref="jr:itext('visited')"/></input>
-            <upload ref="/data/photo" mediatype="image/*"><label ref="jr:itext('photo')"/></upload>
-          </h:body>
-        </h:html>
-    """.trimIndent().trim()
+    val xform = checkNotNull(javaClass.getResource("water-points.xml")).readText().replace(
+        "<!--words-->",
+        translation("English (en)", Said::english) + translation("বাংলা (bn)", Said::bangla)
+    )
 
     private fun translation(language: String, inIt: (Said) -> String): String {
         val words = mapOf(

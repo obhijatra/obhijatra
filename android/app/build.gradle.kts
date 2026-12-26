@@ -84,6 +84,7 @@ android {
     // What a person does with the app is written down once, for a made-up phone here and for an emulator.
     for (tests in listOf("test", "androidTest")) {
         sourceSets.getByName(tests).kotlin.directories.add("src/sharedTest/java")
+        sourceSets.getByName(tests).resources.directories.add("src/sharedTest/resources")
     }
 
     testOptions {
