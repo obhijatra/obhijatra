@@ -1,3 +1,6 @@
+import java.util.zip.ZipFile
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -169,13 +172,113 @@ abstract class CopyNotices : DefaultTask() {
     }
 }
 
+/**
+ * Writes into the assets which libraries are really inside the app that people get, with their versions and licences,
+ * and after that the licence texts and notices that these libraries bring along, each once. The licences screen
+ * shows it as it is.
+ */
+@CacheableTask
+abstract class ListLibraries : DefaultTask() {
+    /** The licence of each library as tools/licencegate found it: lines of "group:name:version licence". */
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val licences: RegularFileProperty
+
+    @get:Input
+    abstract val names: ListProperty<String>
+
+    /** The libraries themselves, in the order of [names]. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val files: ListProperty<File>
+
+    /** The texts of those that bring none. */
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val notices: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    private class Text(val words: String, val of: MutableSet<String> = sortedSetOf())
+
+    @TaskAction
+    fun write() {
+        val licences = licences.get().asFile.readLines().filterNot { it.startsWith("#") || it.isBlank() }
+            .associate { it.substringBefore(' ') to it.substringAfter(' ') }
+        val unknown = names.get() - licences.keys
+        if (names.get().isEmpty() || unknown.isNotEmpty()) {
+            throw GradleException(
+                "OBHIJATRA_LICENCES: app/licences.txt does not have the licence of $unknown. " +
+                    "See android/tools/licences.py."
+            )
+        }
+        val texts = linkedMapOf<String, Text>()
+        val without = names.get().zip(files.get()).filter { (library, file) ->
+            val own = textsIn(file)
+            // The same text is broken into lines in many ways.
+            for (it in own) texts.getOrPut(it.replace(Regex("\\s+"), " ")) { Text(it) }.of += library.split(':')[1]
+            own.all(::isApache)
+        }
+        val known = notices.get().asFile.readText()
+        for (library in without.map { it.first }) {
+            val licence = licences.getValue(library)
+            if (licence != "Apache-2.0" && "(${library.substringBeforeLast(':')})" !in known) {
+                logger.warn("OBHIJATRA_LICENCE_TEXT: no text, neither in $library nor in the notices, for $licence.")
+            }
+        }
+        val out = StringBuilder(heading("Libraries in this app"))
+        // One library may come as several of its forms.
+        val groups = names.get().distinct().groupBy { it.substringBefore(':') to licences.getValue(it) }
+        for ((group, libraries) in groups) {
+            out.appendLine(group.first)
+            for (library in libraries) out.appendLine(library.substringAfter(':').replace(':', ' '))
+            out.appendLine(group.second).appendLine()
+        }
+        for (text in texts.values) {
+            out.append(heading(if (isApache(text.words)) "Apache License 2.0" else text.of.joinToString()))
+            out.appendLine(text.words.trim('\n')).appendLine()
+        }
+        assets.get().file("third-party-libraries.txt").asFile.writeText(out.toString())
+    }
+
+    private fun textsIn(library: File): List<String> = ZipFile(library).use { zip ->
+        zip.entries().asSequence().filter { !it.isDirectory && FILE.matches(it.name) }.sortedBy { it.name }
+            .map { zip.getInputStream(it).reader().readText().replace("\r\n", "\n") }
+            // Some end the text of this licence with how to use it, others do not.
+            .map { if ("Apache License" in it) it.substringBefore("END OF TERMS AND CONDITIONS").trimEnd() else it }
+            .toList()
+    }
+
+    private fun isApache(text: String) = "Apache License" in text && "TERMS AND CONDITIONS" in text
+
+    private fun heading(name: String) = "$RULE\n$name\n$RULE\n"
+
+    private companion object {
+        val RULE = "=".repeat(80)
+        val FILE = Regex("META-INF/(.*/)?[^/]*(LICEN[CS]E|NOTICE|COPYING)[^/]*", RegexOption.IGNORE_CASE)
+    }
+}
+
 androidComponents {
+    val texts = rootProject.layout.projectDirectory.file("../THIRD-PARTY-NOTICES.txt")
+    // Only what comes from elsewhere, and only what has a file: some names stand for a choice between others.
+    val inside = provider { configurations.getByName("releaseRuntimeClasspath") }.flatMap { release ->
+        release.incoming.artifactView {
+            componentFilter { it is ModuleComponentIdentifier }
+        }.artifacts.resolvedArtifacts
+    }.map { all -> all.sortedBy { "${it.id.componentIdentifier}" } }
     onVariants { variant ->
         val name = variant.name.replaceFirstChar(Char::uppercase)
-        val copy = tasks.register<CopyNotices>("copy${name}Notices") {
-            notices = rootProject.file("../THIRD-PARTY-NOTICES.txt")
-        }
+        val copy = tasks.register<CopyNotices>("copy${name}Notices") { notices = texts }
         variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyNotices::assets)
+        val list = tasks.register<ListLibraries>("list${name}Libraries") {
+            licences = layout.projectDirectory.file("licences.txt")
+            names = inside.map { all -> all.map { "${it.id.componentIdentifier}" } }
+            files = inside.map { all -> all.map { it.file } }
+            notices = texts
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(list, ListLibraries::assets)
     }
 }
 
