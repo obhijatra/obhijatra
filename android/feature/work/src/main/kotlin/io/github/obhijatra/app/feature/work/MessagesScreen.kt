@@ -39,6 +39,7 @@ fun MessagesScreen(messages: Loaded<List<MessageItem>>, actions: PageActions) {
     SubScreen(words(R.string.collect_messages), actions.back, scroll) {
         RowsPage(scroll) {
             val all = messages.orNull()
+            stale(messages, actions.retry)
             if (!all.isNullOrEmpty()) part("intro") { Quiet(words(R.string.collect_messages_intro)) }
             when {
                 all == null -> item("page") { WhenHere(messages, actions.retry) {} }
@@ -83,6 +84,7 @@ fun MessageScreen(message: Loaded<MessageItem>, actions: PageActions) {
                 item("page") { WhenHere(message, actions.retry) {} }
                 return@RowsPage
             }
+            stale(message, actions.retry)
             part("from") {
                 Quiet(
                     words(

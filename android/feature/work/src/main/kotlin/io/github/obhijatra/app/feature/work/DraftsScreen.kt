@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -72,13 +71,7 @@ private enum class Order(val label: Int) {
 
 /** What was begun and not finished. */
 @Composable
-fun DraftsScreen(
-    state: DraftsState,
-    frame: Frame,
-    frameActions: FrameActions,
-    actions: DraftsActions,
-    snackbars: SnackbarHostState? = null
-) {
+fun DraftsScreen(state: DraftsState, frame: Frame, frameActions: FrameActions, actions: DraftsActions) {
     val scroll = rememberLazyListState()
     val now = rememberNow()
     var asked by remember { mutableStateOf<DraftItem?>(null) }
@@ -93,8 +86,9 @@ fun DraftsScreen(
         if (order == Order.NAME) found.sortedWith(speaker.byName()) else found.sortedByDescending { it.changedAt }
     }
     UpFor(state.problem, scroll)
-    MainScreen(WorkPlace.Main.DRAFTS, frame, frameActions, scroll, snackbars) {
+    MainScreen(WorkPlace.Main.DRAFTS, frame, frameActions, scroll) {
         RowsPage(scroll) {
+            stale(state.drafts, actions.retry)
             if (state.problem != null) {
                 part("problem") { DsNotice(errorWords(state.problem, triesAgain = false), tone = Tone.ERROR) }
             }

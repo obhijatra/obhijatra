@@ -100,7 +100,10 @@ internal fun byProject(forms: List<FormItem>, projects: Map<String, String>): Li
 internal fun matches(name: String, search: String): Boolean = fold(search.trim()) in fold(name)
 
 /** Whether a record is called by what somebody typed, or its form is. */
+internal fun matches(title: String, form: FormName?, search: String, language: String): Boolean =
+    matches("$title ${form?.calledIn(language).orEmpty()}", search)
+
 internal fun Context.matches(title: String, form: FormName?, search: String): Boolean =
-    matches("$title ${form?.let { shown(it) }.orEmpty()}", search)
+    matches(title, form, search, resources.configuration.locales[0].language)
 
 private fun fold(text: String) = Normalizer.normalize(text, Normalizer.Form.NFC).lowercase(Locale.ROOT)

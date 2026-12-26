@@ -189,7 +189,7 @@ class PressingTest {
     @Test
     fun `the outbox opens a record and shows more when asked for`() {
         val records = List(40) { record("a", Stage.SENT, "House ${it + 1}").copy(id = "$it", sentAt = NOW - it) }
-        onScreen({ OutboxScreen(Loaded.Here(OutboxPage(records)), frame(), actions) }) {
+        onScreen({ OutboxScreen(Loaded.Here(outbox(records)), frame(), actions) }) {
             press("House 1")
             press(said(R.string.collect_records_more, "n" to 10))
             press("House 40")
@@ -197,7 +197,7 @@ class PressingTest {
         assertEquals(listOf(WorkPlace.Record("0"), WorkPlace.Record("39")), gone)
     }
 
-    private val oneWaits = OutboxPage(listOf(record("c", Stage.WAITING, "Well")))
+    private val oneWaits = outbox(listOf(record("c", Stage.WAITING, "Well")))
 
     @Test
     fun `the outbox sends at once`() {
@@ -252,14 +252,23 @@ class PressingTest {
     fun `many records are found by their own name or that of their form`() {
         val records = List(9) { record("a", Stage.SENT, "House ${it + 1}").copy(id = "$it") } +
             record("x", Stage.WAITING, "Hilltop", form = VISITS)
-        onScreen({ OutboxScreen(Loaded.Here(OutboxPage(records)), frame(), actions) }) {
-            val search = hasSetTextAction()
-            onNode(search).performTextInput("house 7")
+        var typed by mutableStateOf("")
+        onScreen({
+            val found = records.filter { matches(it.title, it.form, typed, "en") }
+            OutboxScreen(Loaded.Here(outbox(found).copy(all = records.size)), frame(), actions, { typed = it })
+        }) {
+            fun search(text: String) {
+                onNode(hasSetTextAction()).performTextReplacement(text)
+                waitForIdle()
+                mainClock.advanceTimeBy(300)
+                waitForIdle()
+            }
+            search("house 7")
             onNode(hasText("House 7")).assertExists()
             onNode(hasText("House 1")).assertDoesNotExist()
-            onNode(search).performTextReplacement("SCHOOL")
+            search("SCHOOL")
             press("Hilltop")
-            onNode(search).performTextReplacement("nobody")
+            search("nobody")
             onNode(hasText(said(R.string.collect_records_none_found))).assertIsDisplayed()
         }
         assertEquals(listOf<WorkPlace>(WorkPlace.Record("x")), gone)
@@ -267,7 +276,7 @@ class PressingTest {
 
     @Test
     fun `a few records need no search`() {
-        onScreen({ OutboxScreen(Loaded.Here(OutboxPage(records())), frame(), actions) }) {
+        onScreen({ OutboxScreen(Loaded.Here(outbox(records())), frame(), actions) }) {
             onNode(hasSetTextAction()).assertDoesNotExist()
         }
         onScreen({ DraftsScreen(DraftsState(Loaded.Here(drafts())), frame(), actions, DraftsActions()) }) {

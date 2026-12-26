@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -68,13 +67,7 @@ private const val FEW = 2
 
 /** The first screen: what the office asks to correct, what was begun, and the forms. */
 @Composable
-fun FormsScreen(
-    state: FormsState,
-    frame: Frame,
-    actions: FrameActions,
-    onRetry: () -> Unit = {},
-    snackbars: SnackbarHostState? = null
-) {
+fun FormsScreen(state: FormsState, frame: Frame, actions: FrameActions, onRetry: () -> Unit = {}) {
     val scroll = rememberLazyListState()
     val search = remember { TextFieldState() }
     var allCorrections by rememberSaveable { mutableStateOf(false) }
@@ -86,8 +79,9 @@ fun FormsScreen(
         page?.run { byProject(forms.filter { matches(speaker.shown(it.name), typed) }, projects) }.orEmpty()
     }
     val noted = speaker.notices(state.warnings, frame.sending, now).isNotEmpty()
-    MainScreen(WorkPlace.Main.FORMS, frame, actions, scroll, snackbars) {
+    MainScreen(WorkPlace.Main.FORMS, frame, actions, scroll) {
         RowsPage(scroll) {
+            stale(state.page, onRetry)
             if (noted) part("notices") { Notices(state.warnings, frame.sending, actions.go) }
             if (page == null) {
                 item("page") { WhenHere(state.page, onRetry) {} }

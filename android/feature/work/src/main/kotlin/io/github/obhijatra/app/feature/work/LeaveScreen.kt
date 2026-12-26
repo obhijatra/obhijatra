@@ -33,8 +33,8 @@ import io.github.obhijatra.app.core.strings.errorWords
 import io.github.obhijatra.app.core.strings.words
 
 /**
- * @property drafts how many of them would be lost.
- * @property sent records that the server has, which only go from this phone.
+ * @property drafts how many of them would be lost, and [sent] how many records that the server has would only go from
+ * this phone. Null until they are counted.
  * @property unsent finished records that the server does not have. While there are any, nobody can leave.
  * @property sending they are being sent because the person asked for it.
  * @property leaving the person is being removed.
@@ -44,8 +44,8 @@ import io.github.obhijatra.app.core.strings.words
 data class LeaveState(
     val person: String,
     val site: String,
-    val drafts: Int = 0,
-    val sent: Int = 0,
+    val drafts: Int? = 0,
+    val sent: Int? = 0,
     val unsent: Int = 0,
     val sending: Boolean = false,
     val leaving: Boolean = false,
@@ -92,8 +92,12 @@ fun LeaveScreen(state: LeaveState, actions: LeaveActions) {
                 Text(words(R.string.collect_leave_intro, *values), style = DsType.body)
             }
             part("lost") {
-                Lost(DsIcons.EditNote, words(R.string.collect_leave_drafts, "n" to state.drafts))
-                Lost(DsIcons.Outbox, words(R.string.collect_leave_sent, "n" to state.sent))
+                if (state.drafts != null) {
+                    Lost(DsIcons.EditNote, words(R.string.collect_leave_drafts, "n" to state.drafts))
+                }
+                if (state.sent != null) {
+                    Lost(DsIcons.Outbox, words(R.string.collect_leave_sent, "n" to state.sent))
+                }
                 Lost(DsIcons.Key, words(R.string.collect_leave_again))
             }
         }
@@ -107,7 +111,11 @@ fun LeaveScreen(state: LeaveState, actions: LeaveActions) {
                 actions.leave()
             },
             onDismiss = { asked = false },
-            text = words(R.string.collect_leave_text, "drafts" to state.drafts, "sent" to state.sent),
+            text = if (state.drafts == null || state.sent == null) {
+                null
+            } else {
+                words(R.string.collect_leave_text, "drafts" to state.drafts, "sent" to state.sent)
+            },
             dangerous = true
         )
     }
@@ -136,6 +144,8 @@ private fun Foot(state: LeaveState, onSend: () -> Unit, onLeave: () -> Unit) = D
             onLeave,
             kind = ButtonKind.DANGER,
             icon = DsIcons.Logout,
+            // Nobody decides before they can see what is lost, unless that cannot be read any more.
+            enabled = (state.drafts != null && state.sent != null) || state.problem != null,
             busy = state.leaving
         )
     }

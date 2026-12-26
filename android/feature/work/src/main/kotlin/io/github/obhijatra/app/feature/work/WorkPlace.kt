@@ -45,7 +45,7 @@ sealed interface WorkPlace {
     /** Reading the answers of a finished record. */
     data class Answers(val record: String) : WorkPlace
 
-    /** Joining a server: for somebody else on this phone, with a new code, or at a new address. */
+    /** Joining a server: for somebody else on this phone, or with a new code. */
     data object Join : WorkPlace
 
     /** What the person left on this phone before joining again. */

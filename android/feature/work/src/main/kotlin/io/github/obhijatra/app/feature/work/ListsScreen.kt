@@ -24,9 +24,6 @@ import io.github.obhijatra.app.core.designsystem.DsSearchField
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 
 /** A list that forms use, such as the households of an area. */
 @Immutable
@@ -41,6 +38,7 @@ data class EntryItem(val id: String, val label: String)
  * scrolled through.
  *
  * @property more there are more than those in [found].
+ * @property search what the person looked for.
  */
 @Immutable
 data class ListPage(
@@ -48,7 +46,8 @@ data class ListPage(
     val title: String,
     val size: Int,
     val found: List<EntryItem>,
-    val more: Boolean = false
+    val more: Boolean = false,
+    val search: String = ""
 )
 
 /**
@@ -76,6 +75,7 @@ fun ListsScreen(lists: Loaded<List<SharedList>>, actions: PageActions) {
     SubScreen(words(R.string.collect_lists), actions.back, scroll) {
         RowsPage(scroll) {
             val all = lists.orNull()
+            stale(lists, actions.retry)
             if (!all.isNullOrEmpty()) part("intro") { Quiet(words(R.string.collect_lists_intro)) }
             when {
                 all == null -> item("page") { WhenHere(lists, actions.retry) {} }
@@ -104,21 +104,15 @@ fun ListsScreen(lists: Loaded<List<SharedList>>, actions: PageActions) {
 @Composable
 fun ListScreen(page: Loaded<ListPage>, actions: ListActions) {
     val scroll = rememberLazyListState()
-    val search = remember { TextFieldState() }
-    val onSearch by rememberUpdatedState(actions.search)
-    LaunchedEffect(search) {
-        snapshotFlow { search.text.toString() }.drop(1).collectLatest {
-            delay(200)
-            onSearch(it)
-        }
-    }
     val list = page.orNull()
+    val search = rememberSearch(list?.search, actions.search)
     SubScreen(list?.title ?: words(R.string.collect_list), actions.back, scroll) {
         RowsPage(scroll) {
             if (list == null) {
                 item("page") { WhenHere(page, actions.retry) {} }
                 return@RowsPage
             }
+            stale(page, actions.retry)
             part("search", below = DsTokens.space8) {
                 DsSearchField(search, words(R.string.collect_list_search))
                 Quiet(howMany(list), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -152,6 +146,7 @@ fun EntryScreen(entry: Loaded<EntryPage>, actions: PageActions) {
                 item("page") { WhenHere(entry, actions.retry) {} }
                 return@RowsPage
             }
+            stale(entry, actions.retry)
             if (here.changedHere) part("changed") { DsNotice(words(R.string.collect_entry_changed_here)) }
             part("facts") { Facts(here.facts.map { (name, value) -> name to value.ifEmpty { "–" } }) }
         }

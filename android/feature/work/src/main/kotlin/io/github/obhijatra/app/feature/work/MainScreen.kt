@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -69,7 +68,6 @@ internal fun MainScreen(
     frame: Frame,
     actions: FrameActions,
     scroll: ScrollableState,
-    snackbars: SnackbarHostState? = null,
     content: @Composable () -> Unit
 ) {
     DsScreen(
@@ -84,7 +82,7 @@ internal fun MainScreen(
         bottomBar = {
             DsBottomBar(Main.entries.map { it.inBar(frame) }, place.ordinal, { actions.go(Main.entries[it]) })
         },
-        snackbars = snackbars
+        snackbars = LocalSnackbars.current
     ) { content() }
 }
 

@@ -199,9 +199,10 @@ class PressingOtherScreensTest {
             onNode(hasSetTextAction()).performTextInput("i")
             waitForIdle()
             mainClock.advanceTimeBy(100)
-            assertEquals(emptyList<String>(), done)
+            // The empty field was told when the screen was opened.
+            assertEquals(listOf(""), done)
             mainClock.advanceTimeBy(500)
-            assertEquals(1, done.size)
+            assertEquals(2, done.size)
             mainClock.autoAdvance = true
             press("School 2")
             press(said(R.string.collect_list_more))

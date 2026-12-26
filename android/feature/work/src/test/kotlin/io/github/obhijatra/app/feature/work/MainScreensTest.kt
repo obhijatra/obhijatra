@@ -87,6 +87,11 @@ class MainScreensTest {
     }
 
     @Test
+    fun formsNotReadAgain() = picture("forms-stale") {
+        FormsScreen(FormsState(person(), page = Loaded.Here(page(), stale = "damaged")), frame(), none)
+    }
+
+    @Test
     fun allDrafts() = picture("drafts", Look.All) {
         DraftsScreen(DraftsState(Loaded.Here(drafts())), frame(WAITING), none, DraftsActions())
     }
@@ -130,31 +135,31 @@ class MainScreensTest {
         before = { onNode(hasSetTextAction()).performTextInput("zz") }
     ) {
         val many = records() + record("i", Stage.SENT, say("Ferry landing", "ফেরিঘাট"))
-        OutboxScreen(Loaded.Here(OutboxPage(many)), frame(), none)
+        OutboxScreen(Loaded.Here(OutboxPage(all = many.size)), frame(), none)
     }
 
     @Test
     fun outboxThatWaitsForWifi() = picture("outbox-wifi") {
         val waiting = records().filter { it.stage == Stage.WAITING }.map { it.copy(onTheWay = false) }
         val sending = Sending(Connection.GOOD, unsent = 2, lastSync = NOW - MINUTE, filesHeld = true)
-        OutboxScreen(Loaded.Here(OutboxPage(waiting)), frame(sending), none)
+        OutboxScreen(Loaded.Here(outbox(waiting)), frame(sending), none)
     }
 
     @Test
     fun outbox() = picture("outbox", Look.All) {
         val sending = Sending(Connection.FAIR, true, 1, unsent = 3, attention = 1, lastSync = NOW - MINUTE)
-        OutboxScreen(Loaded.Here(OutboxPage(records())), frame(sending), none)
+        OutboxScreen(Loaded.Here(outbox(records())), frame(sending), none)
     }
 
     @Test
     fun outboxWhileOffline() = picture("outbox-offline") {
         val waiting = records().filter { it.stage == Stage.WAITING }.map { it.copy(onTheWay = false) }
-        OutboxScreen(Loaded.Here(OutboxPage(waiting, unseen = 2)), frame(WAITING.copy(unsent = 2)), none)
+        OutboxScreen(Loaded.Here(outbox(waiting, unseen = 2)), frame(WAITING.copy(unsent = 2)), none)
     }
 
     @Test
     fun outboxWithAllSent() = picture("outbox-sent") {
-        OutboxScreen(Loaded.Here(OutboxPage(records().filter { it.stage == Stage.SENT })), frame(), none)
+        OutboxScreen(Loaded.Here(outbox(records().filter { it.stage == Stage.SENT })), frame(), none)
     }
 
     @Test

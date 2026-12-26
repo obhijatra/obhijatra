@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
 
@@ -14,10 +15,16 @@ import io.github.obhijatra.app.core.strings.words
 @Immutable
 data class FormName(val name: String, val titles: Map<String, String> = emptyMap())
 
-internal fun Context.shown(name: FormName): String {
-    val language = resources.configuration.locales[0].language
-    return name.titles[language]?.takeIf { it.isNotEmpty() } ?: name.name
-}
+internal fun FormName.calledIn(language: String): String = titles[language]?.takeIf { it.isNotEmpty() } ?: name
+
+internal fun Context.shown(name: FormName): String = name.calledIn(resources.configuration.locales[0].language)
+
+/** The code by which [FormName.titles] knows it. */
+internal val Language.code: String
+    get() = when (this) {
+        Language.ENGLISH -> "en"
+        Language.BANGLA -> "bn"
+    }
 
 @Composable
 @ReadOnlyComposable
