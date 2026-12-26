@@ -12,7 +12,10 @@ automated test that exists, written "path/to/file::title of the test", in a file
   ios      ....spec.ts            the same with "::webkit" after it: the test ran in Safari's engine
   android  a .kt file in src/test or src/androidTest    a function marked @Test
 
-A test that is commented out, skipped or still to do does not count.
+A test that is commented out, skipped or still to do does not count: marked so itself, inside a skipped
+group or class, or a Go test that begins with t.Skip. The check reads the files and runs nothing, so it does
+not see a skip further down in a test, under a condition, in a helper, or by a call inside a TypeScript test
+or group (test.skip()). The results of the test run on GitHub show those.
 
   python3 tracker/check.py            check, print the totals
   python3 tracker/check.py --add      add entries for new register rows (all failing)
@@ -46,11 +49,24 @@ TYPESCRIPT = re.compile(r"""(?<![\w.$])(?:it|test)(?:\.(?:each|for)\b[^;]*?\))?\
 # The first half takes an ignored function away, so that its @Test is not found.
 KOTLIN = re.compile(r"""@(?:Ignore|Disabled)\b[^{}]*?\bfun\b"""
                     r"""|@Test\b(?:(?!@Ignore|@Disabled|\bfun\b)[^{}])*\bfun\s+(\w+|"\d+")\s*\(""")
+# What does not run, with everything up to the bracket that closes it: a Go test that begins with t.Skip, ...
+GO_SKIPPED = re.compile(r"""(?:^func Test\w*|\bt\.Run\("\d+", func)\((\w+) \*testing\.T\) \{\s*"""
+                        r"""(?:\1\.(?:Helper|Parallel)\(\)[;\s]*)*\1\.Skip(?:f|Now)?\(""", re.MULTILINE)
+# ... a group or test with .skip, .fixme or .todo, or with the option "skip" or "todo", ...
+TYPESCRIPT_SKIPPED = re.compile(
+    r"""(?<![\w.$])(?:(?:test\.)?describe|suite|it|test)(?:"""
+    r"""(?:\.\w+)*\.(?:skip|skipIf|runIf|fixme|todo)\b(?:\.\w+)*\s*\("""
+    r"""|(?:\.\w+)*?(?:\.(?:each|for)\b[^;]*?\))?\s*\(\s*"\d+"\s*,"""
+    r"""\s*\{(?:[^{}]|\{[^{}]*\})*?\b(?:skip|todo)\s*:(?!\s*false\b))""")
+# ... and an ignored class.
+KOTLIN_SKIPPED = re.compile(r"""@(?:Ignore|Disabled)\b(?:(?!\bfun\b)[^{}])*?(?<!:)\b(?:class|object)\b[^{}]*\{""")
+# After its first closed bracket, describe.skip.each(rows)("title", ...) or class A : B({ ... }) { ... } goes on.
+GOES_ON = re.compile(r"\s*[({]")
 TESTS = {
-    "server": (re.compile(r"_test\.go$"), GO),
-    "web": (re.compile(r"\.(test|spec)\.ts$"), TYPESCRIPT),
-    "ios": (re.compile(r"\.spec\.ts$"), TYPESCRIPT),
-    "android": (re.compile(r"/src/(test|androidTest)/.*\.kt$"), KOTLIN),
+    "server": (re.compile(r"_test\.go$"), GO, GO_SKIPPED),
+    "web": (re.compile(r"\.(test|spec)\.ts$"), TYPESCRIPT, TYPESCRIPT_SKIPPED),
+    "ios": (re.compile(r"\.spec\.ts$"), TYPESCRIPT, TYPESCRIPT_SKIPPED),
+    "android": (re.compile(r"/src/(test|androidTest)/.*\.kt$"), KOTLIN, KOTLIN_SKIPPED),
 }
 
 
@@ -71,7 +87,20 @@ def new_entry(row):
     return entry
 
 
-def test_titles(code, pattern):
+def without_skipped(code, skipped):
+    """The code without what does not run. If a bracket never closes, the rest of the file goes too."""
+    while match := skipped.search(code):
+        depth, end = 0, len(code)
+        for place in range(match.start(), len(code)):
+            depth += (code[place] in "([{") - (code[place] in ")]}")
+            if depth == 0 and place >= match.end() and not GOES_ON.match(code, place + 1):
+                end = place + 1
+                break
+        code = f"{code[:match.start()]} {code[end:]}"
+    return code
+
+
+def test_titles(code, pattern, skipped):
     quoted = []
 
     def number(match):
@@ -80,7 +109,7 @@ def test_titles(code, pattern):
         quoted.append(re.sub(r"\\(.)", r"\1", match[0][1:-1]))
         return f'"{len(quoted) - 1}"'
 
-    code = QUOTED.sub(number, code)
+    code = without_skipped(QUOTED.sub(number, code), skipped)
     found = [match[match.lastindex] for match in pattern.finditer(code) if match.lastindex]
     return {quoted[int(title[1:-1])] if title.startswith('"') else title for title in found}
 
@@ -93,13 +122,13 @@ def evidence_problem(root, platform, item):
             return f"'{item}' does not end in ::webkit"
     if not separator or not title.strip():
         return f"'{item}' is not written as path::title of the test"
-    kind, pattern = TESTS[platform]
+    kind, *patterns = TESTS[platform]
     file = (root / path).resolve()
     if root.resolve() not in file.parents or not file.is_file():
         return f"there is no file {path}"
     if not kind.search(path):
         return f"{path} is not a test file for {platform}"
-    if title not in test_titles(file.read_text(encoding="utf-8"), pattern):
+    if title not in test_titles(file.read_text(encoding="utf-8"), *patterns):
         return f"{path} has no test '{title}'"
     return None
 

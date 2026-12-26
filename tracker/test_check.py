@@ -40,9 +40,61 @@ func TestMain(m *testing.M) {}
 func helper(t *testing.T) {}
 // func TestOld(t *testing.T) {}
 """,
+    "server/skip_test.go": """package a
+func TestSkipped(t *testing.T) {
+	t.Skip("later")
+	t.Run("inside", func(t *testing.T) {})
+}
+func TestNow(t *testing.T) { t.Parallel(); t.SkipNow() }
+func TestFormat(tt *testing.T) {
+	// a reason
+	tt.Skipf("later: %s", "{")
+}
+func TestParts(t *testing.T) {
+	t.Run("skipped part", func(t *testing.T) { t.Skip() })
+	t.Run("part", func(t *testing.T) {})
+	if os.Getenv("X") == "" {
+		t.Skip("needs X")
+	}
+}
+func TestNeedsLinux(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("needs Linux")
+	}
+}
+""",
+    "skip.spec.ts": """
+        describe.skip('a group', () => { it('in skip', () => { run({}); }); });
+        test.describe.fixme('a group', () => { test('in fixme', run); });
+        describe.skip.each([[1], [2]])('group %i', () => { it('in skip each', run); });
+        describe.skipIf(process.env.X)('a group', () => { it('in skipIf', run); });
+        describe('a group', { timeout: 5, skip: true }, () => { it('in a group with an option', run); });
+        it('option', { skip: true }, run);
+        it('nested option', { retry: { count: 2 }, todo: true }, run);
+        it.each([{ a: 1 }])('option %i', { skip: true }, run);
+        it.concurrent.skip('chained', run);
+        describe('a group', () => {
+            it('no option', { skip: false, timeout: 5 }, () => run({ skip: true }))
+            it('beside', run)
+            describe.skip('a group', () => { it('deeper', run) })
+            it('after', run)
+        });
+        describe.skip('never closed', () => { it('at the end', run);""",
     "server/a.go": "func TestText(t *testing.T) {}",
     "android/app/src/test/ATest.kt": KOTLIN,
     "android/app/src/main/ATest.kt": KOTLIN,
+    "android/app/src/test/CTest.kt": """
+@Ignore("later")
+@RunWith(AndroidJUnit4::class)
+class CTest : Base({ 1 }) {
+    @Test fun inIgnoredClass() { run { } }
+}
+@Disabled class DTest { class Inner { @Test fun inInnerClass() = Unit } }
+class ETest {
+    @Ignore @Config(Small::class) @Test fun ignored() = Unit
+    @Test fun beside() = Unit
+}
+""",
     "android/app/src/androidTest/BTest.kt": """
 class BTest {
     @Test
@@ -113,6 +165,19 @@ class CheckTest(unittest.TestCase):
         bad = ["android/app/src/test/ATest.kt::helper", "android/app/src/test/ATest.kt::left out",
                "android/app/src/main/ATest.kt::takesText"]
         self.assertEqual(self.refused("android", *bad), bad)
+
+    def test_a_skipped_test_does_not_count(self):
+        good = [f"server/skip_test.go::{title}" for title in ("TestParts", "part", "TestNeedsLinux")]
+        bad = [f"server/skip_test.go::{title}" for title in ("TestSkipped", "inside", "TestNow", "TestFormat", "skipped part")]
+        self.assertEqual(self.refused("server", *good, *bad), bad)
+        good = [f"skip.spec.ts::{title}" for title in ("no option", "beside", "after")]
+        bad = [f"skip.spec.ts::{title}" for title in (
+            "in skip", "in fixme", "in skip each", "in skipIf", "in a group with an option", "option", "nested option",
+            "option %i", "chained", "deeper", "at the end")]
+        self.assertEqual(self.refused("web", *good, *bad), bad)
+        self.assertEqual(self.refused("ios", *(f"{item}::webkit" for item in good + bad)), [f"{item}::webkit" for item in bad])
+        bad = [f"android/app/src/test/CTest.kt::{title}" for title in ("inIgnoredClass", "inInnerClass", "ignored")]
+        self.assertEqual(self.refused("android", "android/app/src/test/CTest.kt::beside", *bad), bad)
 
     def test_reason_and_status(self):
         self.entry["reasons"] = {}
