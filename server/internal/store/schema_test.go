@@ -220,6 +220,38 @@ func TestTeamOfAProject(t *testing.T) {
 	})
 }
 
+// contracts/osp-v1.md, reason same_instance: an end-to-end encrypted record that was sealed again is
+// kept next to the first. Any other second record with one instance ID is a mistake of the program.
+func TestTwoRecordsWithOneInstance(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		project := testkit.Project(t, s, "Water")
+		add := func(tx *store.Tx, duplicates ...int) error {
+			if err := addRecords(tx, project, make([]int64, len(duplicates))...); err != nil {
+				return err
+			}
+			var records []string
+			err := tx.Rows(`SELECT id FROM submissions`, nil, func(scan func(...any) error) error {
+				var id string
+				err := scan(&id)
+				records = append(records, id)
+				return err
+			})
+			for i, d := range duplicates {
+				if err == nil {
+					_, err = tx.Exec(`INSERT INTO submission_revisions (submission_id, rev, form_id, instance_id, version_id, content, content_sha256, flags, source, duplicate, created_at)
+						SELECT id, 1, form_id, 'uuid:1', version_id, ?, '', `+tx.Kind().JSONParam()+`, 'device', ?, 0 FROM submissions WHERE id = ?`, []byte{byte(i)}, "[]", d, records[i])
+				}
+			}
+			return err
+		}
+		try(t, s, func(tx *store.Tx) error { return add(tx, 0, 1, 1) })
+		err := s.DB.Write(t.Context(), func(tx *store.Tx) error { return add(tx, 0, 0) })
+		if !errors.Is(err, store.ErrConflict) {
+			t.Errorf("two first records with one instance ID: %v", err)
+		}
+	})
+}
+
 func TestWorkbookComesBackAsItWas(t *testing.T) {
 	const workbook = `{"type":"text","name":"q1","label::English (en)":"b","n":1e2,"dot":41.50}`
 	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {

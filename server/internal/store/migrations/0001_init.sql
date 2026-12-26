@@ -259,10 +259,13 @@ CREATE TABLE submission_revisions (
   package_id TEXT,
   note TEXT NOT NULL DEFAULT '',
   conflict {int} NOT NULL DEFAULT 0,
+  -- 1 for an end-to-end encrypted record whose instance ID was here already. The server cannot compare
+  -- the two, so it keeps both for a person (same_instance in contracts/osp-v1.md).
+  duplicate {int} NOT NULL DEFAULT 0,
   created_at {int} NOT NULL,
   PRIMARY KEY (submission_id, rev)
 );
-CREATE UNIQUE INDEX submission_revisions_instance ON submission_revisions (form_id, instance_id);
+CREATE UNIQUE INDEX submission_revisions_instance ON submission_revisions (form_id, instance_id) WHERE duplicate = 0;
 
 CREATE TABLE submission_files (
   submission_id TEXT NOT NULL REFERENCES submissions (id),
