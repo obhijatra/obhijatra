@@ -15,6 +15,9 @@ import androidx.test.uiautomator.Until
 import io.github.obhijatra.app.core.strings.R
 import java.io.ByteArrayOutputStream
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,10 +35,14 @@ class StartTest {
     fun theFirstScreenShowsAndIsThereAgainAfterTheAppWasLeft() {
         val asked = SystemClock.uptimeMillis()
         open()
+        // Here the app makes its keys and its database, which it does only once.
+        val opened = runBlocking { withTimeout(LIMIT) { app.opening.first { it != Opening.Soon } } }
+        val took = SystemClock.uptimeMillis() - asked
+        assertTrue("$opened", opened is Opening.Done)
         waitForTheFirstScreen()
         // android/tools/first_path.sh prints this line, and how long a start takes when the app is not in memory.
-        Log.i("StartTest", "the first screen was there after ${SystemClock.uptimeMillis() - asked} ms")
-        assertTrue("${app.opening.value}", app.opening.value is Opening.Done)
+        val all = SystemClock.uptimeMillis() - asked
+        Log.i("StartTest", "what is stored was open after $took ms, the first screen was there after $all ms")
 
         phone.pressHome()
         assertTrue("The app stayed in front", phone.wait(Until.gone(By.pkg(app.packageName)), LIMIT))

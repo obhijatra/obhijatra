@@ -62,7 +62,8 @@ class MainActivity : ComponentActivity() {
     private val graph get() = (app.opening.value as? Opening.Done)?.graph
     private val notices = NoticesUse { graph?.autoLock?.used() }
 
-    override fun attachBaseContext(base: Context) = super.attachBaseContext(base.inAppLanguage())
+    override fun attachBaseContext(base: Context) =
+        super.attachBaseContext(readBeforeTheFirstPicture { base.inAppLanguage() })
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,8 +76,9 @@ class MainActivity : ComponentActivity() {
         }
         // An activity that is made again has taken up its intent already.
         if (savedInstanceState == null) takeUp(intent)
+        val looks = readBeforeTheFirstPicture { app.look }.now
         setContent {
-            val look by app.look.now.collectAsState()
+            val look by looks.collectAsState()
             DsTheme(look) {
                 PhoneBars()
                 NoticesTyping({ graph?.autoLock?.used() }) { Content() }

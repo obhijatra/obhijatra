@@ -52,7 +52,8 @@ open class ObhijatraApp : Application() {
     override fun onCreate() {
         super.onCreate()
         keepWordsOutOfCrashes()
-        // Read now, so that the first screen does not wait for the disk.
+        watchTheMainThread()
+        // Read now, so that the first screen waits for it as little as possible.
         scope.launch(Dispatchers.IO) { look }
     }
 
