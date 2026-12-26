@@ -5,7 +5,14 @@
 
 Rules: every feature of the register is there with its present name and no other; each platform says
 failing, passing or not-applicable; not-applicable gives a reason; passing names at least one
-automated test, written "path/to/file::text", where the file exists and contains the text.
+automated test that exists, written "path/to/file::title of the test", in a file of the right kind:
+
+  server   ..._test.go            a Test function or a title in t.Run
+  web      ....test.ts, .spec.ts  the title in it() or test()
+  ios      ....spec.ts            the same with "::webkit" after it: the test ran in Safari's engine
+  android  a .kt file in src/test or src/androidTest    a function marked @Test
+
+A test that is commented out, skipped or still to do does not count.
 
   python3 tracker/check.py            check, print the totals
   python3 tracker/check.py --add      add entries for new register rows (all failing)
@@ -13,6 +20,7 @@ automated test, written "path/to/file::text", where the file exists and contains
 
 import json
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -29,6 +37,21 @@ WHERE = {
     "import-only": ("web",),
 }
 NOT_HERE = "does not appear on this platform"
+
+# Comments and texts in quotes, in Go, TypeScript and Kotlin alike.
+QUOTED = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`""", re.DOTALL)
+# Where a test gives its title, in code whose quoted texts are replaced by "0", "1" and so on.
+GO = re.compile(r"""^func (Test[^a-z(]\w*)\(\w+ \*testing\.T\)|\bt\.Run\(("\d+")""", re.MULTILINE)
+TYPESCRIPT = re.compile(r"""(?<![\w.$])(?:it|test)(?:\.(?:each|for)\b[^;]*?\))?\s*\(\s*("\d+")""")
+# The first half takes an ignored function away, so that its @Test is not found.
+KOTLIN = re.compile(r"""@(?:Ignore|Disabled)\b[^{}]*?\bfun\b"""
+                    r"""|@Test\b(?:(?!@Ignore|@Disabled|\bfun\b)[^{}])*\bfun\s+(\w+|"\d+")\s*\(""")
+TESTS = {
+    "server": (re.compile(r"_test\.go$"), GO),
+    "web": (re.compile(r"\.(test|spec)\.ts$"), TYPESCRIPT),
+    "ios": (re.compile(r"\.spec\.ts$"), TYPESCRIPT),
+    "android": (re.compile(r"/src/(test|androidTest)/.*\.kt$"), KOTLIN),
+}
 
 
 def new_entry(row):
@@ -48,15 +71,36 @@ def new_entry(row):
     return entry
 
 
-def evidence_problem(root, item):
-    path, separator, text = item.partition("::")
-    if not separator or not text.strip():
-        return f"'{item}' is not written as path::text"
+def test_titles(code, pattern):
+    quoted = []
+
+    def number(match):
+        if match[0].startswith("/"):
+            return " "
+        quoted.append(re.sub(r"\\(.)", r"\1", match[0][1:-1]))
+        return f'"{len(quoted) - 1}"'
+
+    code = QUOTED.sub(number, code)
+    found = [match[match.lastindex] for match in pattern.finditer(code) if match.lastindex]
+    return {quoted[int(title[1:-1])] if title.startswith('"') else title for title in found}
+
+
+def evidence_problem(root, platform, item):
+    path, separator, title = item.partition("::")
+    if platform == "ios":
+        title, separator, engine = title.rpartition("::")
+        if engine != "webkit":
+            return f"'{item}' does not end in ::webkit"
+    if not separator or not title.strip():
+        return f"'{item}' is not written as path::title of the test"
+    kind, pattern = TESTS[platform]
     file = (root / path).resolve()
     if root.resolve() not in file.parents or not file.is_file():
         return f"there is no file {path}"
-    if text not in file.read_text(encoding="utf-8"):
-        return f"{path} does not contain '{text}'"
+    if not kind.search(path):
+        return f"{path} is not a test file for {platform}"
+    if title not in test_titles(file.read_text(encoding="utf-8"), pattern):
+        return f"{path} has no test '{title}'"
     return None
 
 
@@ -84,7 +128,7 @@ def check(root, register, features):
                 if not evidence:
                     problems.append(f"{kid}: {platform} is passing without evidence")
                 for item in evidence:
-                    problem = evidence_problem(root, item)
+                    problem = evidence_problem(root, platform, item)
                     if problem:
                         problems.append(f"{kid}: {platform}: {problem}")
     return problems
