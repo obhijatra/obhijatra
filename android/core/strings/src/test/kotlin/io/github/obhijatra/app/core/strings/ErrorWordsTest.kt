@@ -18,26 +18,6 @@ class ErrorWordsTest {
     private val english = contextIn("en-GB")
     private val bangla = contextIn("bn-BD-u-nu-beng")
 
-    /** Every code that the device layer knows; one that is added there needs words here. */
-    private val deviceCodes = listOf(
-        "locked", "wrong_pin", "pin_wait", "pin_locked", "pin_too_short", "pin_too_simple", "offline_too_long",
-        "storage_full", "storage_unavailable", "keys_unavailable", "app_too_old", "damaged", "not_found",
-        "open_elsewhere", "no_connection", "server_error", "busy", "refused", "bad_link", "bad_code",
-        "code_invalid", "too_many_attempts", "not_supported", "wrong_site", "not_compared", "key_in_use",
-        "cannot_open", "bad_signature", "unknown_device", "device_revoked", "account_disabled", "nonce_expired",
-        "bad_page", "bad_receipt", "file_damaged", "form_not_ready", "form_closed", "keys_not_accepted",
-        "update_needed", "edit_not_allowed", "record_too_large", "file_too_large", "too_many_files",
-        "bad_file_name", "file_missing", "not_a_draft", "unsent_records", "unexpected"
-    )
-
-    @Test
-    fun `every code of the device layer has words of its own`() {
-        for (context in listOf(english, bangla)) {
-            val general = context.words(R.string.errors_unknown)
-            for (code in deviceCodes) assertNotEquals(code, general, context.errorWords(code))
-        }
-    }
-
     @Test
     fun `a code of the server that the device layer does not know`() {
         assertEquals(english.words(R.string.errors_too_fast), english.errorWords("too_fast"))
@@ -78,5 +58,15 @@ class ErrorWordsTest {
             english.reasonWords("unknown_form", waiting = true)
         )
         assertTrue("অফিস" in bangla.reasonWords("conflict", waiting = false))
+    }
+
+    @Test
+    fun `what the server only puts off does not need the person`() {
+        fun assertSaid(words: Int, reason: String) =
+            assertEquals(reason, english.words(words), english.reasonWords(reason, waiting = true))
+        for (reason in listOf("too_fast", "too_slow", "busy")) assertSaid(R.string.device_busy, reason)
+        // The server has forgotten the package. The record is on this device all the same.
+        for (reason in listOf("not_found", "internal", "brand_new")) assertSaid(R.string.device_server_error, reason)
+        assertSaid(R.string.device_reason_too_many_open, "too_many_open")
     }
 }

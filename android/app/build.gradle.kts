@@ -334,6 +334,10 @@ tasks.withType<Test>().configureEach {
     systemProperty("robolectric.graphicsMode", "NATIVE")
     systemProperty("robolectric.pixelCopyRenderMode", "hardware")
     maxHeapSize = "2g"
+    // The protocol for EveryErrorHasWordsTest: the repository's own, or that in the folder OBHIJATRA_CONTRACTS names.
+    val contracts = providers.environmentVariable("OBHIJATRA_CONTRACTS").orNull
+    contracts?.let { systemProperty("OBHIJATRA_CONTRACTS", it) }
+    inputs.dir(contracts ?: rootDir.resolveSibling("contracts")).withPathSensitivity(PathSensitivity.RELATIVE)
     // The server program for RealServerPathTest; without it that test is skipped.
     val server = providers.environmentVariable("OBHIJATRA_BIN").orNull
     server?.let {
