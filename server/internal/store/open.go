@@ -45,6 +45,17 @@ func Open(ctx context.Context, c Config) (*DB, error) {
 		_ = d.Close()
 		return nil, fmt.Errorf("open database: %w", err)
 	}
+	if d.kind == Postgres {
+		var version string
+		err := d.w.QueryRowContext(ctx, `SHOW server_version_num`).Scan(&version)
+		if err == nil {
+			err = checkPostgres(version)
+		}
+		if err != nil {
+			_ = d.Close()
+			return nil, err
+		}
+	}
 	if err := d.migrate(ctx); err != nil {
 		_ = d.Close()
 		return nil, err
@@ -52,15 +63,39 @@ func Open(ctx context.Context, c Config) (*DB, error) {
 	return d, nil
 }
 
+// oldestPostgres is the oldest PostgreSQL the tests run on.
+const oldestPostgres = 16
+
+// checkPostgres refuses versions the tests do not cover. version is server_version_num: 160016 is 16.16.
+func checkPostgres(version string) error {
+	n, err := strconv.Atoi(version)
+	if err != nil {
+		return fmt.Errorf("the database gives its version as %q, which is not a PostgreSQL version", version)
+	}
+	if n/10000 < oldestPostgres {
+		return fmt.Errorf("this database is PostgreSQL %d, and Obhijatra needs PostgreSQL %d or newer; upgrade the database first", n/10000, oldestPostgres)
+	}
+	return nil
+}
+
 func open(c Config) (*DB, error) {
 	if c.URL != "" {
-		db, err := sql.Open("pgx", c.URL)
+		w, err := sql.Open("pgx", c.URL)
 		if err != nil {
 			return nil, fmt.Errorf("database address: %w", err)
 		}
-		db.SetMaxOpenConns(4 * runtime.NumCPU())
-		db.SetMaxIdleConns(runtime.NumCPU())
-		return &DB{kind: Postgres, w: db, r: db}, nil
+		r, err := sql.Open("pgx", c.URL)
+		if err != nil {
+			_ = w.Close()
+			return nil, fmt.Errorf("database address: %w", err)
+		}
+		// One writer works while the next gets ready; more would only wait. Readers have their own
+		// connections, so that waiting writers never use them up.
+		w.SetMaxOpenConns(2)
+		w.SetMaxIdleConns(2)
+		r.SetMaxOpenConns(4 * runtime.NumCPU())
+		r.SetMaxIdleConns(runtime.NumCPU())
+		return &DB{kind: Postgres, w: w, r: r}, nil
 	}
 	if len(c.Key) != 64 {
 		return nil, errors.New("the SQLite database needs a 64-byte key")

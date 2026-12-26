@@ -41,21 +41,16 @@ func Each(t *testing.T, fn func(t *testing.T, s *site.Site, c *Clock)) {
 		s, c := Open(t, "")
 		fn(t, s, c)
 	})
-	base := os.Getenv("OBHIJATRA_TEST_POSTGRES")
-	if base == "" {
-		if os.Getenv("OBHIJATRA_TEST_POSTGRES_REQUIRED") != "" {
-			t.Fatal("PostgreSQL tests are required here but OBHIJATRA_TEST_POSTGRES is not set")
-		}
-		return
+	if url := Postgres(t); url != "" {
+		t.Run("postgresql", func(t *testing.T) {
+			s, c := Open(t, url)
+			fn(t, s, c)
+		})
 	}
-	t.Run("postgresql", func(t *testing.T) {
-		s, c := Open(t, freshDatabase(t, base))
-		fn(t, s, c)
-	})
 }
 
 // Open opens an empty site at 26 December 2026, 06:00 UTC.
-func Open(t *testing.T, databaseURL string) (*site.Site, *Clock) {
+func Open(t testing.TB, databaseURL string) (*site.Site, *Clock) {
 	t.Helper()
 	c := &Clock{}
 	c.ms.Store(time.Date(2026, 12, 26, 6, 0, 0, 0, time.UTC).UnixMilli())
@@ -71,8 +66,17 @@ func Open(t *testing.T, databaseURL string) (*site.Site, *Clock) {
 	return s, c
 }
 
-func freshDatabase(t *testing.T, base string) string {
+// Postgres makes an empty PostgreSQL database for this test and returns its address, or "" when there
+// is no server to test with.
+func Postgres(t testing.TB) string {
 	t.Helper()
+	base := os.Getenv("OBHIJATRA_TEST_POSTGRES")
+	if base == "" {
+		if os.Getenv("OBHIJATRA_TEST_POSTGRES_REQUIRED") != "" {
+			t.Fatal("PostgreSQL tests are required here but OBHIJATRA_TEST_POSTGRES is not set")
+		}
+		return ""
+	}
 	db, err := sql.Open("pgx", base)
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +110,7 @@ var passwordHash = func() string {
 
 // Person adds a person with one role, in a project or (project "") on the site, and returns them
 // with their rights.
-func Person(t *testing.T, s *site.Site, name, role, project string) (store.Account, authz.Principal) {
+func Person(t testing.TB, s *site.Site, name, role, project string) (store.Account, authz.Principal) {
 	t.Helper()
 	a := store.Account{ID: id.New(), Name: name, Email: strings.ToLower(strings.ReplaceAll(name, " ", ".")) + "@example.org", PasswordHash: passwordHash, Language: "en", Status: "active", CreatedAt: s.Clock.Ms()}
 	var p authz.Principal
@@ -133,7 +137,7 @@ func Person(t *testing.T, s *site.Site, name, role, project string) (store.Accou
 }
 
 // Project adds a project.
-func Project(t *testing.T, s *site.Site, name string) string {
+func Project(t testing.TB, s *site.Site, name string) string {
 	t.Helper()
 	p := store.Project{ID: id.New(), Name: name, Colour: "teal", CreatedAt: s.Clock.Ms()}
 	err := s.DB.Write(context.Background(), func(tx *store.Tx) error {

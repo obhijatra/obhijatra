@@ -20,7 +20,7 @@ type Kind int
 const (
 	// SQLite is the built-in database: one encrypted file.
 	SQLite Kind = iota
-	// Postgres is PostgreSQL 17 or newer.
+	// Postgres is PostgreSQL 16 or newer.
 	Postgres
 )
 

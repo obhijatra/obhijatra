@@ -29,16 +29,14 @@ type DB struct {
 	r    *sql.DB
 }
 
+// writeLock is the number of the PostgreSQL lock that every writer takes: "obhi" in ASCII.
+const writeLock = 0x6f626869
+
 // Kind returns which database this is.
 func (d *DB) Kind() Kind { return d.kind }
 
 // Close closes the database.
-func (d *DB) Close() error {
-	if d.r == d.w {
-		return d.w.Close()
-	}
-	return errors.Join(d.r.Close(), d.w.Close())
-}
+func (d *DB) Close() error { return errors.Join(d.r.Close(), d.w.Close()) }
 
 // Tx is an open transaction. All its methods take ? placeholders.
 type Tx struct {
@@ -56,8 +54,10 @@ func (d *DB) Read(ctx context.Context, fn func(*Tx) error) error {
 	return d.run(ctx, d.r, opts, fn)
 }
 
-// Write runs fn in a transaction and commits it if fn returns nil. On SQLite writers queue; on
-// PostgreSQL the transaction is retried when it loses a race.
+// Write runs fn in a transaction and commits it if fn returns nil. Only one runs at a time, on both
+// databases, so fn may read, decide and write without a race. Never call Write inside fn: it would
+// wait for itself. fn runs again when the database asks for that, so it must not change anything
+// outside the transaction that a second run would trip over.
 func (d *DB) Write(ctx context.Context, fn func(*Tx) error) error {
 	const attempts = 5
 	var err error
@@ -81,6 +81,13 @@ func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*
 			_ = tx.Rollback()
 		}
 	}()
+	if d.kind == Postgres && (opts == nil || !opts.ReadOnly) {
+		// By default two PostgreSQL transactions do not see each other's changes, so both could decide
+		// on old facts. This lock makes them queue as on SQLite. It ends with the transaction.
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, writeLock); err != nil {
+			return fmt.Errorf("wait to write: %w", err)
+		}
+	}
 	if err := fn(&Tx{tx: tx, kind: d.kind, ctx: ctx}); err != nil {
 		return err
 	}

@@ -5,7 +5,7 @@
 
 26 December 2026. Accepted.
 
-**Decision.** The server is one static Go program (no C code) with the website inside. It stores data in an encrypted SQLite file by default, or in PostgreSQL 17 or newer. Both use the same SQL, written in the common subset, with a few helpers where they differ. One server holds one organisation. Only the standard library's HTTP router is used.
+**Decision.** The server is one static Go program (no C code) with the website inside. It stores data in an encrypted SQLite file by default, or in PostgreSQL 16 or newer (the server refuses to start on an older one). Both use the same SQL, written in the common subset, with a few helpers where they differ. One server holds one organisation. Only the standard library's HTTP router is used.
 
 SQLite runs through `ncruces/go-sqlite3` (MIT) with its XTS layer, which encrypts every page of the file. On 50,000 records it was as fast as unencrypted SQLite for writing one record at a time and about a quarter slower for bulk loading.
 
