@@ -78,4 +78,5 @@
     <string name="android_form_file_waits" formatted="false">এখনো সংরক্ষিত হয়নি: {question}</string>
     <string name="android_form_file_waits_text" formatted="false">সংরক্ষণের আগে অ্যাপ বন্ধ হলে এটি হারিয়ে যাবে।</string>
     <string name="android_form_file_forget" formatted="false">এটি ছাড়াই এগিয়ে যান</string>
+    <string name="android_form_not_yet_heading" formatted="false">কিছু প্রশ্নের উত্তর এখানে দেওয়া যাবে না</string>
 </resources>

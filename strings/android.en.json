@@ -109,5 +109,6 @@
   "place_height": "{n} m",
   "form_file_waits": "Not saved yet: {question}",
   "form_file_waits_text": "Until it is saved, it is lost if the app closes.",
-  "form_file_forget": "Go on without it"
+  "form_file_forget": "Go on without it",
+  "form_not_yet_heading": "Some questions cannot be answered here"
 }

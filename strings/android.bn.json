@@ -109,5 +109,6 @@
   "place_height": "{n} মিটার",
   "form_file_waits": "এখনো সংরক্ষিত হয়নি: {question}",
   "form_file_waits_text": "সংরক্ষণের আগে অ্যাপ বন্ধ হলে এটি হারিয়ে যাবে।",
-  "form_file_forget": "এটি ছাড়াই এগিয়ে যান"
+  "form_file_forget": "এটি ছাড়াই এগিয়ে যান",
+  "form_not_yet_heading": "কিছু প্রশ্নের উত্তর এখানে দেওয়া যাবে না"
 }
