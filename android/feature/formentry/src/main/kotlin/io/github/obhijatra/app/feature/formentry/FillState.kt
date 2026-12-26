@@ -7,6 +7,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.obhijatra.app.engine.api.Answer
 import io.github.obhijatra.app.engine.api.FinaliseResult
 import io.github.obhijatra.app.engine.api.FinishedRecord
 import io.github.obhijatra.app.engine.api.FormDefinition
@@ -313,8 +314,11 @@ class FillState internal constructor(
      */
     suspend fun keep(): Boolean {
         if (finished != null) return true
-        turns.inTurn { answers.commitAll() }
-        return !isTouched || save.now()
+        turns.inTurn {
+            answers.commitAll()
+            answers.keepWaiting()
+        }
+        return (!isTouched || save.now()) && answers.waitingFiles.isEmpty()
     }
 
     /** As [keep], for callers that do not wait. */
@@ -324,7 +328,7 @@ class FillState internal constructor(
 
     internal fun leave() {
         if (finished != null) return host.leave()
-        scope.launch { if (keep()) host.leave() }
+        scope.launch { if (keep()) host.leave() else look(At.Top) }
     }
 
     internal fun discard() {
@@ -367,6 +371,8 @@ class FillState internal constructor(
     }
 
     private suspend fun finishNow() {
+        answers.keepWaiting()
+        if (answers.waitingFiles.isNotEmpty()) return
         val result = session.finalise()
         val ids = session.outline().mapTo(HashSet()) { it.id }
         val unread = answers.unreadAmong(ids)
@@ -397,6 +403,7 @@ class FillState internal constructor(
          * Opens a record of [definition] to be filled in or corrected.
          *
          * @param scope outlives the screen and runs on the main thread, such as a `viewModelScope`.
+         * @param arrived a file that the draft does not name yet; see [FillHost.keepFile].
          * @throws FormException when the record is damaged or belongs to another form.
          */
         suspend fun open(
@@ -404,9 +411,11 @@ class FillState internal constructor(
             host: FillHost,
             scope: CoroutineScope,
             options: SessionOptions = SessionOptions(),
-            correction: Correction? = null
+            correction: Correction? = null,
+            arrived: ArrivedFile? = null
         ): FillState = withContext(Dispatchers.Main.immediate) {
             val session = definition.open(options)
+            val hasArrived = arrived != null && session.take(arrived)
             val isDraft = options.draft != null
             val state = FillState(
                 definition,
@@ -420,7 +429,19 @@ class FillState internal constructor(
             )
             if (options.mode == SessionMode.NEW) options.draft?.files?.mapTo(state.files) { it.name }
             state.begin()
+            if (hasArrived) state.changed()
             state
+        }
+
+        /** Gives the question the file that was kept for it. False when the question is not there any more. */
+        private suspend fun FormSession.take(arrived: ArrivedFile): Boolean {
+            val question = find(arrived.question) as? QuestionNode ?: return false
+            return try {
+                setAnswer(question.id, Answer.File(arrived.file))
+                true
+            } catch (_: FormException) {
+                false
+            }
         }
     }
 }

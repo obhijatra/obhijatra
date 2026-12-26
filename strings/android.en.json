@@ -106,5 +106,8 @@
   "time_minute": "Minute",
   "time_other_minutes": "For other minutes, type the time.",
   "place_go_without": "Go on without the location",
-  "place_height": "{n} m"
+  "place_height": "{n} m",
+  "form_file_waits": "Not saved yet: {question}",
+  "form_file_waits_text": "Until it is saved, it is lost if the app closes.",
+  "form_file_forget": "Go on without it"
 }

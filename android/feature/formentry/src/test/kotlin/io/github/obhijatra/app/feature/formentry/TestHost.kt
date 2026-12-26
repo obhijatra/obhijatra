@@ -12,6 +12,9 @@ import java.io.InputStream
 internal class TestHost(private val formFiles: Map<String, ByteArray> = emptyMap()) : FillHost {
     val files = mutableMapOf<String, ByteArray>()
     val drafts = mutableListOf<Draft>()
+
+    /** What was asked for that changes what is kept, in this order. */
+    val steps = mutableListOf<String>()
     var finished: FinishedRecord? = null
     var hasLeft = false
     var isDiscarded = false
@@ -25,20 +28,24 @@ internal class TestHost(private val formFiles: Map<String, ByteArray> = emptyMap
 
     override suspend fun openFile(file: AnswerFile): InputStream? = files[file.name]?.inputStream()
 
-    override suspend fun keepFile(name: String, type: String, content: () -> InputStream): Long {
+    override suspend fun keepFile(file: NewFile, draft: Draft): Long {
         fail()
-        val bytes = content().use { it.readBytes() }
-        files[name] = bytes
+        drafts += draft
+        val bytes = file.content().use { it.readBytes() }
+        files[file.name] = bytes
+        steps += "keep ${files.size} for ${file.question}"
         return bytes.size.toLong()
     }
 
     override suspend fun dropFile(name: String) {
         files -= name
+        steps += "drop"
     }
 
     override suspend fun saveDraft(draft: Draft) {
         fail()
         drafts += draft
+        steps += "save ${draft.files.size}"
     }
 
     override suspend fun discard() {

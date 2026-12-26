@@ -23,6 +23,20 @@ interface RecordFiles {
     suspend fun openFile(file: AnswerFile): InputStream?
 }
 
+/** A photo, recording or other file on its way into the record, as the answer to a question. */
+class NewFile(
+    /** What it is called in the record. Every file of a record has a name of its own. */
+    val name: String,
+    val type: String,
+    /** The path of its question, such as `/data/hh[2]/photo`. */
+    val question: String,
+    /** May be opened more than once, and only on a thread that may wait. */
+    val content: () -> InputStream
+)
+
+/** A file that was kept while the app ended before a draft could name it; see [FillHost.keepFile]. */
+data class ArrivedFile(val question: String, val file: AnswerFile)
+
 /**
  * What the screens of a form need from the app around them. They know neither the store nor the server.
  *
@@ -37,10 +51,14 @@ interface FillHost : RecordFiles {
     val mayKeepPhotoPlace: Boolean get() = true
 
     /**
-     * Keeps a file of this record under [name], encrypted, and gives its size. [content] may be opened more than
-     * once, and only on a thread that may wait. Nothing may be left of a file that could not be kept whole.
+     * Keeps a file of this record, encrypted, and gives its size. Nothing may be left of a file that could not be
+     * kept whole.
+     *
+     * [draft] is the record as it stands, without the file. It has to be kept first, together with the name and the
+     * question of the file: should the app end before the next [saveDraft], the file finds its question again when
+     * the record is opened with it as [ArrivedFile].
      */
-    suspend fun keepFile(name: String, type: String, content: () -> InputStream): Long
+    suspend fun keepFile(file: NewFile, draft: Draft): Long
 
     /** No answer needs this file any more, and the draft without it has been saved. */
     suspend fun dropFile(name: String)
@@ -75,8 +93,8 @@ interface FillHost : RecordFiles {
     }
 }
 
-/** Something that went wrong in the app around the form, in words for the person. */
-class HostProblem(val words: String, cause: Throwable? = null) : Exception(words, cause)
+/** Something that went wrong in the app around the form. The person reads the words for [code], as `errorWords` gives them. */
+class HostProblem(val code: String, cause: Throwable? = null) : Exception(code, cause)
 
 /** A record that came back to be changed. */
 data class Correction(

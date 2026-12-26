@@ -57,6 +57,12 @@ internal class Autosave(private val scope: CoroutineScope, private val write: su
         }
     }
 
+    /** Runs [work] that writes the draft itself, so that no older one can arrive after it. */
+    suspend fun <T> apart(work: suspend () -> T): T = writing.withLock {
+        check(!isStopped) { "This record is being thrown away." }
+        work()
+    }
+
     /** Nothing is written any more once this returns. */
     suspend fun stop() = writing.withLock { isStopped = true }
 

@@ -70,7 +70,7 @@ internal fun until(condition: () -> Boolean) {
 @Config(sdk = [36])
 internal abstract class FormTest {
     protected val host = TestHost(mapOf("well.png" to picture()))
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    protected val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     @After
     fun end() = scope.cancel()

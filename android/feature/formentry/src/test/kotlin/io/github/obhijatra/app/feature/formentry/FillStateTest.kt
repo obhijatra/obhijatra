@@ -7,16 +7,15 @@ import androidx.compose.material3.Text
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
 import io.github.obhijatra.app.engine.api.Answer
+import io.github.obhijatra.app.engine.api.AnswerFile
 import io.github.obhijatra.app.engine.api.FormException
 import io.github.obhijatra.app.engine.api.QuestionNode
 import io.github.obhijatra.app.engine.api.RepeatNode
 import io.github.obhijatra.app.engine.api.SavedRecord
 import io.github.obhijatra.app.engine.api.SessionMode
 import io.github.obhijatra.app.engine.api.SessionOptions
-import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -146,7 +145,7 @@ internal class FillStateTest : FormTest() {
     fun `a draft that could not be saved keeps the form open`() {
         val state = open(two)
         state.type("Rahima")
-        host.failure = HostProblem("There is no room.")
+        host.failure = HostProblem("storage_full")
         state.leave()
         until { state.save.failure != null }
         assertFalse(host.hasLeft)
@@ -237,11 +236,87 @@ internal class FillStateTest : FormTest() {
         saved(state)
         assertEquals(1, host.files.size)
         assertEquals(1, host.files.values.single().single().toInt())
-        host.failure = IOException("The disk is full")
-        state.answers.giveFile(state.question, "image/jpeg", null, { byteArrayOf(3).inputStream() })
+        // The answer names the new photo in a saved draft before the old photo goes.
+        val photo = "/data/photo"
+        assertEquals(listOf("keep 1 for $photo", "save 1", "keep 2 for $photo", "save 1", "drop"), host.steps)
+    }
+
+    private val photo = TestForm()
+        .ask("photo", "Photo", "ছবি", "binary", "upload", attributes = "mediatype=\"image/*\"")
+        .ask("name", "What is your name?", "আপনার নাম কী?")
+
+    private fun FillState.takePhoto(content: Int) {
+        answers.giveFile(question, "image/jpeg", null, { byteArrayOf(content.toByte()).inputStream() })
+        settled()
+    }
+
+    @Test
+    fun `a photo that finds no room waits, and nobody leaves without it by accident`() {
+        val state = open(photo)
+        host.failure = HostProblem("storage_full")
+        state.takePhoto(7)
+        assertNull(state.question.answer)
+        assertTrue(host.files.isEmpty())
+        val waiting = state.answers.waitingFiles.single()
+        assertEquals("storage_full", (waiting.failure as HostProblem).code)
+
+        state.go()
+        assertEquals("name", state.question.field)
+        host.failure = HostProblem("storage_full")
+        state.leave()
+        until { state.arrival.at == At.Top && !state.isBusy && host.failure == null }
+        assertFalse(host.hasLeft)
+        assertEquals(1, state.answers.waitingFiles.size)
+
+        // There is room again.
+        state.leave()
+        until { host.hasLeft }
+        assertEquals(7, host.files.values.single().single().toInt())
+        assertEquals(host.files.keys, host.drafts.last().files.map { it.name }.toSet())
+        assertTrue(state.answers.waitingFiles.isEmpty())
+    }
+
+    @Test
+    fun `a form is not finished while a photo waits, unless the person goes on without it`() {
+        val state = open(photo)
+        host.failure = HostProblem("storage_full")
+        state.takePhoto(7)
+        state.goToEnd()
         state.settled()
-        assertEquals(Trouble(R.string.fill_finish_failed), state.trouble)
-        assertNotNull(state.question.answer)
+        host.failure = HostProblem("storage_full")
+        state.finish()
+        state.settled()
+        assertNull(host.finished)
+        state.answers.forgetWaiting(state.answers.waitingFiles.single().question.id)
+        state.finish()
+        state.settled()
+        assertTrue(host.finished!!.files.isEmpty())
+    }
+
+    @Test
+    fun `a photo that was kept before the app ended finds its question again`() {
+        val state = open(family)
+        state.addMember("Rahima")
+        state.takePhoto(7)
+        // What was saved last before the answer named the photo.
+        val draft = host.drafts.last { it.files.isEmpty() }
+        val name = host.files.keys.single()
+        val again = wait {
+            val arrived = ArrivedFile("/data/member[1]/photo", AnswerFile(name, "image/jpeg", 1))
+            FillState.open(family.load(host::formFile), host, scope, SessionOptions(draft = draft), arrived = arrived)
+        }
+        again.settled()
+        assertEquals(draft.at, "/data/member[1]/photo")
+        assertEquals(name, (again.question.answer as Answer.File).file.name)
+        assertTrue(wait { again.keep() })
+        assertEquals(listOf(name), host.drafts.last().files.map { it.name })
+
+        // The question may be gone, if ever the form was replaced by another of its name.
+        val nowhere = ArrivedFile("/data/nothing", AnswerFile(name, "image/jpeg", 1))
+        val other = wait {
+            FillState.open(two.load(host::formFile), host, scope, SessionOptions(), arrived = nowhere)
+        }
+        assertFalse(other.hasAnswers)
     }
 
     @Test

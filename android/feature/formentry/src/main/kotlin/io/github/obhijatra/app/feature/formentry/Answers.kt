@@ -18,6 +18,7 @@ import io.github.obhijatra.app.engine.api.NodeId
 import io.github.obhijatra.app.engine.api.PageKind
 import io.github.obhijatra.app.engine.api.QuestionNode
 import java.io.InputStream
+import kotlinx.coroutines.CancellationException
 
 /** The answers on their way from the screen into the record. */
 internal class Answers(private val form: FillState) {
@@ -32,6 +33,10 @@ internal class Answers(private val form: FillState) {
 
     /** Questions whose file is being kept, which can take a while. */
     private val keeping = mutableStateMapOf<NodeId, Unit>()
+
+    /** Files that could not be kept, such as on a full disk: this is the only place where they still are. */
+    private val waiting = mutableStateMapOf<NodeId, WaitingFile>()
+    val waitingFiles: Collection<WaitingFile> get() = waiting.values
 
     /** The question last touched: for "Clear answer", and to check it when the person goes on to the next. */
     var current by mutableStateOf<NodeId?>(null)
@@ -171,18 +176,60 @@ internal class Answers(private val form: FillState) {
         touch(question.id)
         keeping[question.id] = Unit
         form.turn {
-            val name = session.newFileName(type, originalName)
             try {
-                val size = form.host.keepFile(name, type, content)
-                set(question.id, Answer.File(AnswerFile(name, type, size)))
-                form.files += name
-                then()
+                if (keepFile(WaitingFile(question, type, originalName, content))) then()
             } finally {
                 keeping.remove(question.id)
             }
         }
     }
+
+    /**
+     * First the file, then the answer that names it, then the draft with that answer, and only then what the
+     * answer had before goes: wherever this breaks off, the record is whole. A file that cannot be kept waits
+     * here, so that the person can make room and try again.
+     */
+    private suspend fun keepFile(file: WaitingFile): Boolean {
+        val question = file.question
+        waiting.remove(question.id)
+        form.changed()
+        try {
+            // An entry before this one may have gone since.
+            val path = session.node(question.id)?.path ?: question.path
+            val new = NewFile(session.newFileName(file.type, file.originalName), file.type, path, file.content)
+            val size = form.save.apart { form.host.keepFile(new, session.save()) }
+            form.files += new.name
+            set(question.id, Answer.File(AnswerFile(new.name, new.type, size)))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) { // Whatever it was, the person took this photo and has only this one.
+            waiting[question.id] = WaitingFile(question, file.type, file.originalName, file.content, e)
+            form.look(At.Top)
+            return false
+        }
+        form.save.now()
+        return true
+    }
+
+    /** Tries once more to keep the files that wait. */
+    suspend fun keepWaiting() = waiting.values.toList().forEach { keepFile(it) }
+
+    fun keepWaitingSoon() = form.turn { keepWaiting() }
+
+    fun forgetWaiting(question: NodeId) {
+        waiting.remove(question)
+    }
 }
+
+/** A file that a question was given and that is not stored. */
+internal class WaitingFile(
+    val question: QuestionNode,
+    val type: String,
+    val originalName: String?,
+    val content: () -> InputStream,
+    /** Why it could not be stored; null when nobody has tried yet. */
+    val failure: Exception? = null
+)
 
 internal val FillState.isShared: Boolean
     get() = view.page?.ref?.kind.let { it == PageKind.GROUP || it == PageKind.FORM }

@@ -75,4 +75,7 @@
     <string name="android_time_other_minutes" formatted="false">অন্য মিনিটের জন্য সময়টি লিখুন।</string>
     <string name="android_place_go_without" formatted="false">অবস্থান ছাড়াই এগিয়ে যান</string>
     <string name="android_place_height" formatted="false">{n} মিটার</string>
+    <string name="android_form_file_waits" formatted="false">এখনো সংরক্ষিত হয়নি: {question}</string>
+    <string name="android_form_file_waits_text" formatted="false">সংরক্ষণের আগে অ্যাপ বন্ধ হলে এটি হারিয়ে যাবে।</string>
+    <string name="android_form_file_forget" formatted="false">এটি ছাড়াই এগিয়ে যান</string>
 </resources>

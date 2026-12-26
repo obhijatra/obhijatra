@@ -7,17 +7,23 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.obhijatra.app.core.designsystem.DsButton
 import io.github.obhijatra.app.core.designsystem.DsTheme
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.engine.api.SavedRecord
@@ -176,6 +182,61 @@ internal class JourneyTest : FormTest() {
             assertTrue(host.hasLeft)
             assertTrue("<name>Rahima</name>" in host.drafts.last().xml)
         }
+    }
+
+    @Test
+    fun `a finger leads from question to question for those who want that`() {
+        val state = open(two)
+        val rahima = "Rahima"
+        runComposeUiTest {
+            setContent { FormFiller(state, swipes = true) }
+            val person = Walk(this, state).apply { settle() }
+            person.type(rahima)
+            val page = onNode(isRoot())
+
+            fun swipe(gesture: TouchInjectionScope.() -> Unit) {
+                page.performTouchInput(gesture)
+                person.settle()
+            }
+            // Down the page is not across, and neither is a short way.
+            swipe { swipe(center, center + Offset(-150f, 400f)) }
+            swipe { swipe(center, center + Offset(-60f, 0f)) }
+            person.sees("What is your name?")
+            swipe { swipeLeft() }
+            person.sees("How old are you?")
+            swipe { swipeRight() }
+            person.sees("What is your name?")
+            // Nothing lies before the first question, and nobody means to leave with this.
+            swipe { swipeRight() }
+            person.sees("What is your name?")
+            person.misses(R.string.android_form_leave_ask)
+        }
+        assertFalse(host.hasLeft)
+    }
+
+    @Test
+    fun `the app around the form says what comes after it`() {
+        val state = open(two)
+        val pressed = mutableListOf<String>()
+        val after = AfterFinishing("Finished and ready", "It is sent by itself.") {
+            DsButton("Another one", { pressed += "another" })
+            DsButton("To the forms", { pressed += "forms" })
+        }
+        runComposeUiTest {
+            setContent { FormFiller(state, subtitle = "Household 12", afterFinishing = after) }
+            val person = Walk(this, state).apply { settle() }
+            person.sees("Household 12")
+            person.type("Rahima")
+            person.next()
+            person.next()
+            person.press(R.string.fill_finalise)
+            person.sees("Finished and ready")
+            person.sees("It is sent by itself.")
+            person.misses(R.string.common_close)
+            person.press("Another one")
+            person.press("To the forms")
+        }
+        assertEquals(listOf("another", "forms"), pressed)
     }
 
     @Test

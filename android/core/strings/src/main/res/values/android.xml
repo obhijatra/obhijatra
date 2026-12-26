@@ -75,4 +75,7 @@
     <string name="android_time_other_minutes" formatted="false">For other minutes, type the time.</string>
     <string name="android_place_go_without" formatted="false">Go on without the location</string>
     <string name="android_place_height" formatted="false">{n} m</string>
+    <string name="android_form_file_waits" formatted="false">Not saved yet: {question}</string>
+    <string name="android_form_file_waits_text" formatted="false">Until it is saved, it is lost if the app closes.</string>
+    <string name="android_form_file_forget" formatted="false">Go on without it</string>
 </resources>

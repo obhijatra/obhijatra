@@ -6,6 +6,7 @@ package io.github.obhijatra.app.feature.formentry
 import android.content.Context
 import androidx.annotation.StringRes
 import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.core.strings.errorWords
 import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.words
 import io.github.obhijatra.app.engine.api.Answer
@@ -71,8 +72,8 @@ internal fun listed(problem: FieldProblem, unread: Unread?, answer: Answer?, ent
 internal data class Trouble(
     @param:StringRes val words: Int,
     val values: List<Pair<String, Any>> = emptyList(),
-    /** In the words of the app around the form. */
-    val said: String? = null
+    /** What went wrong in the app around the form, for `errorWords`. */
+    val code: String? = null
 ) {
     companion object {
         fun of(e: Exception): Trouble = when ((e as? FormException)?.code) {
@@ -83,17 +84,17 @@ internal data class Trouble(
                 listOf("most" to (e.details["most"]?.toIntOrNull() ?: 0))
             )
 
-            else -> Trouble(R.string.fill_finish_failed, said = (e as? HostProblem)?.words)
+            else -> Trouble(R.string.fill_finish_failed, code = (e as? HostProblem)?.code)
         }
     }
 }
 
 internal fun Context.words(trouble: Trouble): String =
-    trouble.said ?: words(trouble.words, *trouble.values.toTypedArray())
+    trouble.code?.let { errorWords(it, triesAgain = false) } ?: words(trouble.words, *trouble.values.toTypedArray())
 
 /** The words of whatever the app around the form could not do. */
 internal fun Context.wordsOf(e: Exception, @StringRes otherwise: Int): String =
-    (e as? HostProblem)?.words ?: words(otherwise)
+    (e as? HostProblem)?.let { errorWords(it.code, triesAgain = false) } ?: words(otherwise)
 
 private val REASONS = mapOf(
     FormErrorCode.FORM_TOO_LARGE to R.string.fill_open_unsafe,

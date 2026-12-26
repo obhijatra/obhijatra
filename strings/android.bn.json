@@ -106,5 +106,8 @@
   "time_minute": "মিনিট",
   "time_other_minutes": "অন্য মিনিটের জন্য সময়টি লিখুন।",
   "place_go_without": "অবস্থান ছাড়াই এগিয়ে যান",
-  "place_height": "{n} মিটার"
+  "place_height": "{n} মিটার",
+  "form_file_waits": "এখনো সংরক্ষিত হয়নি: {question}",
+  "form_file_waits_text": "সংরক্ষণের আগে অ্যাপ বন্ধ হলে এটি হারিয়ে যাবে।",
+  "form_file_forget": "এটি ছাড়াই এগিয়ে যান"
 }
