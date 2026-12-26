@@ -190,10 +190,11 @@ func MayGrant(p Principal, g Grant, properties map[string]string) error {
 	return nil
 }
 
-// Covers checks that p already holds everything g gives someone with these properties, so that acting
-// as them (with a new password link or a device of theirs) would show p nothing new, now or later.
-// Sending records as someone is left out where p can see the project: that is the point of setting up
-// a device for them, and it is in the audit log.
+// Covers checks that p already holds everything g gives someone with these properties, for as long as g
+// lasts, so that acting as them (with a new password link or a device of theirs) would show p nothing
+// new, now or later. Two rights are left out on purpose where p can see the project, also when p's own
+// role ends first: that the project exists, and sending records as someone. Without that a manager with
+// a temporary role could not help collectors who stay, and what they do is in the audit log.
 func Covers(p Principal, g Grant, properties map[string]string) error {
 	// "Their own records" means the other person's, which only an unlimited role covers.
 	same := func(r Rows) bool { return sameRecords(p, r, properties) }
@@ -206,11 +207,7 @@ func Covers(p Principal, g Grant, properties map[string]string) error {
 		if sees && (c == ProjectRead || c == SubmissionCreate) {
 			continue
 		}
-		who := p
-		if Sensitive(c) {
-			who = lasting
-		}
-		if !holds(who, c, g, same) {
+		if !holds(lasting, c, g, same) {
 			return ErrDenied
 		}
 	}

@@ -194,6 +194,8 @@ func TestTemporaryRolesStayTemporary(t *testing.T) {
 		boss, _ := testkit.Person(t, s, "Per Manent", "data-manager", p)
 		admin.fails("POST", "/api/v1/people/"+boss.ID+"/link", nil, "not_allowed")
 		admin.fails("POST", "/api/v1/people/"+boss.ID+"/enrolment", EnrolIn{}, "not_allowed")
+		vera, _ := testkit.Person(t, s, "Vera Sen", "viewer", p) // whose rights are not sensitive
+		admin.fails("POST", "/api/v1/people/"+vera.ID+"/link", nil, "not_allowed")
 		// Removing people still works.
 		var b Person
 		admin.ok("GET", "/api/v1/people/"+boss.ID, nil, &b)
