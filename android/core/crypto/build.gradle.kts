@@ -52,6 +52,12 @@ dependencies {
 
 tasks.test {
     useJUnit()
+    // The published vectors: the repository's own, or those in the folder that OBHIJATRA_CONTRACTS names. Then
+    // none may be missing (see Vectors.kt).
+    val contracts = providers.environmentVariable("OBHIJATRA_CONTRACTS")
+        .orElse(providers.systemProperty("OBHIJATRA_CONTRACTS")).orNull
+    contracts?.let { systemProperty("OBHIJATRA_CONTRACTS", it) }
+    inputs.dir(contracts ?: rootDir.resolveSibling("contracts")).withPathSensitivity(PathSensitivity.RELATIVE)
     testLogging {
         events("failed")
         exceptionFormat = TestExceptionFormat.FULL
