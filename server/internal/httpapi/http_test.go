@@ -5,6 +5,8 @@ package httpapi
 
 import (
 	"context"
+	"crypto/tls"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
@@ -249,5 +251,110 @@ func TestPatienceIsOnlyForTheBody(t *testing.T) {
 			t.Errorf("%s: a trickle: %s", version, got)
 		}
 		srv.Close()
+	}
+}
+
+// Answers that a visitor asks for and never reads must not wait for ever.
+func TestAnswersThatNobodyReadsAreLetGo(t *testing.T) {
+	s, _ := testkit.Open(t, "")
+	a := New(s)
+	a.patience = 50 * time.Millisecond
+	ended := make(chan error, 1)
+	h := a.Handler(map[string]http.Handler{
+		"/large": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			var err error
+			for i := 0; i < 1000 && err == nil; i++ {
+				_, err = w.Write(make([]byte, 1<<18))
+			}
+			ended <- err
+		}),
+		"/slow": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			for range 3 {
+				_, _ = io.WriteString(w, "piece")
+				_ = http.NewResponseController(w).Flush()
+				time.Sleep(6 * a.patience)
+			}
+		}),
+	})
+	for _, version := range []string{"HTTP/1.1", "HTTP/2.0"} {
+		srv := httptest.NewUnstartedServer(h)
+		srv.EnableHTTP2 = version == "HTTP/2.0"
+		srv.StartTLS()
+		get := func(path string) *http.Response {
+			t.Helper()
+			r, err := http.NewRequestWithContext(t.Context(), "GET", srv.URL+path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := srv.Client().Do(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Proto != version {
+				t.Fatal(res.Proto)
+			}
+			return res
+		}
+		// Work between two pieces may take long, also when the connection has been used before.
+		for range 2 {
+			res := get("/slow")
+			if b, err := io.ReadAll(res.Body); string(b) != "piecepiecepiece" || err != nil {
+				t.Errorf("%s: work between two pieces: %q %v", version, b, err)
+			}
+			_ = res.Body.Close()
+		}
+		res := get("/large")
+		select {
+		case err := <-ended:
+			if err == nil {
+				t.Errorf("%s: the test sends too little", version)
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s: still held after 10 seconds", version)
+		}
+		_ = res.Body.Close()
+		srv.Close()
+	}
+}
+
+// Over HTTP/2 a visitor can say that they take no bytes at all. Then even "ok" waits.
+func TestAnswersThatNobodyAcceptsAreLetGo(t *testing.T) {
+	s, _ := testkit.Open(t, "")
+	a := New(s)
+	a.patience = 50 * time.Millisecond
+	srv := httptest.NewUnstartedServer(a.Handler(nil))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	conf := srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	conf.NextProtos = []string{"h2"}
+	c, err := tls.Dial("tcp", srv.Listener.Addr().String(), conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	frame := func(kind, flags byte, stream uint32, body string) {
+		head := binary.BigEndian.AppendUint32(nil, uint32(len(body))<<8|uint32(kind))
+		_, _ = io.WriteString(c, string(binary.BigEndian.AppendUint32(append(head, flags), stream))+body)
+	}
+	_, _ = io.WriteString(c, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+	const settings, headers, reset = 4, 1, 3
+	frame(settings, 0, 0, "\x00\x04\x00\x00\x00\x00") // the first window of every stream is 0 bytes
+	const asked = 20
+	for i := range uint32(asked) {
+		frame(headers, 0x5, 2*i+1, "\x82\x87\x01\x01x\x04\x08/healthz") // GET https://x/healthz, and no body
+	}
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for given := 0; given < asked; {
+		head := make([]byte, 9)
+		if _, err := io.ReadFull(c, head); err != nil {
+			t.Fatalf("%d of %d answers were let go: %v", given, asked, err)
+		}
+		if head[3] == reset {
+			given++
+		}
+		if _, err := io.CopyN(io.Discard, c, int64(binary.BigEndian.Uint32(head)>>8)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

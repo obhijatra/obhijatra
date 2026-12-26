@@ -37,6 +37,9 @@ func (a *API) Handler(more map[string]http.Handler) http.Handler {
 		if secure(r) {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		mux.ServeHTTP(w, r)
+		answer := limitAnswer(w, r, a.patience)
+		mux.ServeHTTP(answer, r)
+		// The server sends the last piece after this function.
+		answer.start()
 	})
 }

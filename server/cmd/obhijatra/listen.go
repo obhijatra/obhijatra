@@ -4,11 +4,25 @@
 package main
 
 import (
+	"log/slog"
 	"net"
+	"net/http"
 	"sync"
+	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/people"
 )
+
+// webServer sets the limits of one connection. How long bodies and answers may take is in httpapi.
+func webServer(h http.Handler, log *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10,
+		// Over HTTP/2 every connection carries many requests, and each one that waits takes about 14 kB.
+		// Browsers send what is over the limit when others are done.
+		HTTP2:    &http.HTTP2Config{MaxConcurrentStreams: 50, WriteByteTimeout: time.Minute},
+		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug),
+	}
+}
 
 // limited accepts at most total connections at once, and at most each from one network, so that a
 // single computer cannot use them all up. With each 0 only the total counts: behind a proxy, every

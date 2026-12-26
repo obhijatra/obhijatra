@@ -11,9 +11,11 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -211,5 +213,45 @@ func TestOneComputerCannotTakeAllConnections(t *testing.T) {
 	}
 	for _, c := range open {
 		_ = c.Close()
+	}
+}
+
+// One connection must not be able to ask for hundreds of answers at once.
+func TestAnHTTP2ConnectionCarriesFewRequests(t *testing.T) {
+	var mu sync.Mutex
+	now, most := map[string]int{}, 0
+	count := func(connection string, n int) {
+		mu.Lock()
+		defer mu.Unlock()
+		now[connection] += n
+		most = max(most, now[connection])
+	}
+	srv := httptest.NewUnstartedServer(nil)
+	srv.Config = webServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count(r.RemoteAddr, 1)
+		time.Sleep(100 * time.Millisecond)
+		count(r.RemoteAddr, -1)
+		_, _ = io.WriteString(w, r.Proto)
+	}), slog.New(slog.DiscardHandler))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	var wg sync.WaitGroup
+	for range 200 {
+		wg.Go(func() {
+			res, err := srv.Client().Get(srv.URL)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer res.Body.Close()
+			if proto, err := io.ReadAll(res.Body); string(proto) != "HTTP/2.0" {
+				t.Error(string(proto), err)
+			}
+		})
+	}
+	wg.Wait()
+	if most > 50 {
+		t.Errorf("%d requests at once", most)
 	}
 }

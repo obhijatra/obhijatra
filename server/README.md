@@ -38,7 +38,7 @@ A *certificate* is a small file that proves to a browser that it talks to the ri
 
   Install `ca.crt` as a trusted certificate on every phone and computer. Keep `ca.key` offline: whoever has it can pretend to be any website to those devices. Make a new server certificate every year.
 
-At most 4,096 connections are open at the same time (`--max-connections`), and at most a quarter of them from one address, so that one computer cannot use them all up. Raise it for a large audience behind one address.
+At most 4,096 connections are open at the same time (`--max-connections`), and at most a quarter of them from one address, so that one computer cannot use them all up. Each carries at most 50 requests at once, and an answer that nobody reads is dropped after a minute. Raise the number for a large audience behind one address. Lower it on a small computer: a connection that someone uses to do harm can take about 0.7 MB of memory, so 1,024 are enough for a Raspberry Pi with 2 GB.
 
 ## Someone is locked out
 
