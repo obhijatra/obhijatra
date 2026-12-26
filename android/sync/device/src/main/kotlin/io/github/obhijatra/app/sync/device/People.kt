@@ -85,6 +85,16 @@ data class FoundSite(
     val link: EnrolmentLink
 )
 
+/** The server that a person has joined, for the page that tells about the app. */
+data class ServerFacts(
+    /** For example https://survey.example.org. */
+    val address: String,
+    /** Of the key it signs with, in full. */
+    val fingerprint: String,
+    /** The ID by which it knows this phone. */
+    val device: String
+)
+
 /** The answer to a code that was accepted. The next step is choosing a PIN: [Device.createVault]. */
 data class Enrolment(val id: String, val person: String, val siteName: String)
 

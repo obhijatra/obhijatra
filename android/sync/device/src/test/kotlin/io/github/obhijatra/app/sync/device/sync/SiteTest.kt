@@ -9,6 +9,7 @@ import io.github.obhijatra.app.core.crypto.jwk
 import io.github.obhijatra.app.core.crypto.sign
 import io.github.obhijatra.app.core.crypto.text
 import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.ServerFacts
 import io.github.obhijatra.app.sync.device.phone.HttpRequest
 import io.github.obhijatra.app.sync.device.phone.TestIdentity
 import io.github.obhijatra.app.sync.device.phone.TestKey
@@ -98,6 +99,24 @@ class SiteTest {
         server.key = next
         sync()
         assertEquals(0 to null, state.unsent to state.error)
+    }
+
+    @Test
+    fun `is told to the person while the store is open, with the key and the address of today`() = atWork {
+        val old = server.key.jwk.kid
+        assertEquals(ServerFacts(server.url, old, devices.single()), vault.server())
+        server.nextKey = TestKey.make()
+        server.describe()
+        sync()
+        assertEquals(old, vault.server().fingerprint)
+        server.key = checkNotNull(server.nextKey)
+        server.nextKey = null
+        answersAtNewAddress()
+        announce(new)
+        sync()
+        assertEquals(ServerFacts(new, server.key.jwk.kid, devices.single()), vault.server())
+        vault.lock()
+        assertFails(Code.LOCKED) { vault.server() }
     }
 
     @Test

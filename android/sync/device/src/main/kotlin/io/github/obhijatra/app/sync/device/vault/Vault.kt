@@ -11,6 +11,7 @@ import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code.DAMAGED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.NOT_FOUND
 import io.github.obhijatra.app.sync.device.DeviceError.Code.OFFLINE_TOO_LONG
+import io.github.obhijatra.app.sync.device.ServerFacts
 import io.github.obhijatra.app.sync.device.phone.Phone
 import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.sync.ItemKind
@@ -175,6 +176,12 @@ class Vault internal constructor(
             }
             .maxOf { maxOf(it.lastPull, it.createdAt) }
         return phone.now() - heard > days * DAY
+    }
+
+    /** The server that the person has joined. Throws LOCKED while the store is locked. */
+    suspend fun server(): ServerFacts {
+        c.opened()
+        return personRow().run { ServerFacts(url, siteKeys.first().kid, device) }
     }
 
     /** What the administrator asks of this app. */
