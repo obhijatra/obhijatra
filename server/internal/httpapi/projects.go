@@ -77,21 +77,17 @@ func (a *API) projectRoutes() {
 			return ProjectOut{}, err
 		}
 		p := store.Project{ID: id.New(), Name: in.Name, Description: in.Description, Colour: in.Colour, CreatedAt: a.Site.Clock.Ms(), CreatedBy: r.Who.Account}
+		who := r.Who
 		err := a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
 			if err := t.CreateProject(p); err != nil {
 				return err
 			}
 			if !authz.Can(r.Who, authz.ProjectManage, p.ID) {
-				// Whoever starts a project runs it, even if their site role covers no projects.
-				g := store.Grant{ID: id.New(), Account: r.Who.Account, Project: p.ID, Role: "project-manager", Rows: authz.AllRows, CreatedAt: p.CreatedAt, CreatedBy: r.Who.Account}
-				if err := t.CreateGrant(g); err != nil {
-					return err
-				}
-				if err := t.RightsChanged(r.Who.Account); err != nil {
+				if err := a.People.Starts(t, r.Who, p.ID, r.Origin); err != nil {
 					return err
 				}
 				var err error
-				if r.Who, err = t.Principal(r.Account, p.CreatedAt); err != nil {
+				if who, err = t.Principal(r.Account, p.CreatedAt); err != nil {
 					return err
 				}
 			}
@@ -103,6 +99,7 @@ func (a *API) projectRoutes() {
 		if err != nil {
 			return ProjectOut{}, err
 		}
+		r.Who = who
 		return a.oneProject(r, p.ID)
 	})
 	route(a, "GET /api/v1/projects/{project}", Project(authz.ProjectRead, InPath), func(r *Req, _ None) (ProjectOut, error) {

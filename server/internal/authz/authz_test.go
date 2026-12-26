@@ -131,8 +131,71 @@ func TestNobodyGivesMoreThanTheyHave(t *testing.T) {
 		{"limited manager gives the same limit", with("project-manager", "p1", Rows{Kind: "own"}), "p1", "analyst", Rows{Kind: "own"}, true},
 	}
 	for _, c := range cases {
-		if err := MayGrant(c.p, c.project, caps(c.role), c.rows); (err == nil) != c.want {
+		if err := MayGrant(c.p, Grant{Project: c.project, Caps: caps(c.role), Rows: c.rows}, nil); (err == nil) != c.want {
 			t.Errorf("%s: %v", c.name, err)
 		}
+	}
+}
+
+func TestLimitsAndEndDatesOfGifts(t *testing.T) {
+	byDistrict := Rows{Kind: "match", Field: "district", Property: "district"}
+	own := Rows{Kind: "own"}
+	lives := func(d string) map[string]string { return map[string]string{"district": d} }
+	with := func(role, project string, rows Rows, district string, until int64) Principal {
+		p := with(role, project, rows)
+		p.Properties = lives(district)
+		p.Grants[0].ExpiresAt = until
+		return p
+	}
+	gift := func(role, project string, rows Rows, until int64) Grant {
+		g := with(role, project, rows, "", until).Grants[0]
+		return g
+	}
+	dhaka := with("project-manager", "p1", byDistrict, "Dhaka", 0)
+	cases := []struct {
+		name  string
+		p     Principal
+		g     Grant
+		to    map[string]string
+		grant error
+		cover error
+	}{
+		{"same value", dhaka, gift("analyst", "p1", byDistrict, 0), lives("Dhaka"), nil, nil},
+		{"another value", dhaka, gift("analyst", "p1", byDistrict, 0), lives("Sylhet"), ErrDenied, ErrDenied},
+		{"value in other letters", dhaka, gift("analyst", "p1", byDistrict, 0), lives("dhaka"), ErrDenied, ErrDenied},
+		{"no value", dhaka, gift("analyst", "p1", byDistrict, 0), nil, ErrDenied, ErrDenied},
+		{"no value on either side", with("project-manager", "p1", byDistrict, "", 0), gift("analyst", "p1", byDistrict, 0), lives(""), ErrDenied, ErrDenied},
+		{"another rule", dhaka, gift("analyst", "p1", Rows{Kind: "match", Field: "home", Property: "district"}, 0), lives("Dhaka"), ErrDenied, ErrDenied},
+		{"no limit", dhaka, gift("analyst", "p1", AllRows, 0), lives("Dhaka"), ErrDenied, ErrDenied},
+		{"their own records are not mine", with("project-manager", "p1", own, "", 0), gift("analyst", "p1", own, 0), nil, nil, ErrDenied},
+		{"unlimited covers any limit", with("project-manager", "p1", AllRows, "", 0), gift("analyst", "p1", byDistrict, 0), lives("Sylhet"), nil, nil},
+
+		{"longer than mine", with("administrator", "", AllRows, "", 50), gift("administrator", "", AllRows, 0), nil, ErrOutlasts, ErrDenied},
+		{"a little longer than mine", with("administrator", "", AllRows, "", 50), gift("administrator", "", AllRows, 51), nil, ErrOutlasts, ErrDenied},
+		{"as long as mine", with("administrator", "", AllRows, "", 50), gift("administrator", "", AllRows, 50), nil, nil, nil},
+		{"in a project, longer than mine", with("project-manager", "p1", AllRows, "", 50), gift("analyst", "p1", AllRows, 0), nil, ErrOutlasts, ErrDenied},
+		{"a collector may stay", with("project-manager", "p1", AllRows, "", 50), gift("collector", "p1", AllRows, 0), nil, nil, nil},
+
+		{"a collector elsewhere", with("project-manager", "p1", AllRows, "", 0), gift("collector", "p2", AllRows, 0), nil, ErrDenied, ErrDenied},
+		{"a collector of every project", with("people-manager", "", AllRows, "", 0), Grant{Caps: []Cap{ProjectRead, SubmissionCreate}, Rows: AllRows}, nil, ErrDenied, ErrDenied},
+		{"a collector of a project I only see", with("viewer", "p1", AllRows, "", 0), gift("collector", "p1", AllRows, 0), nil, ErrDenied, nil},
+	}
+	for _, c := range cases {
+		if err := MayGrant(c.p, c.g, c.to); err != c.grant {
+			t.Errorf("%s: MayGrant: %v, want %v", c.name, err, c.grant)
+		}
+		if err := Covers(c.p, c.g, c.to); err != c.cover {
+			t.Errorf("%s: Covers: %v, want %v", c.name, err, c.cover)
+		}
+	}
+
+	// Two roles of one person: the longer one counts, and the shorter one does not get in its way.
+	p := with("analyst", "p1", AllRows, "", 50)
+	p.Grants = append(p.Grants, with("project-manager", "p1", AllRows, "", 80).Grants...)
+	if err := MayGrant(p, gift("analyst", "p1", AllRows, 80), nil); err != nil {
+		t.Error(err)
+	}
+	if Until(p, ProjectsCreate) != 0 || Until(with("project-creator", "", AllRows, "", 70), ProjectsCreate) != 70 {
+		t.Error("Until is wrong")
 	}
 }

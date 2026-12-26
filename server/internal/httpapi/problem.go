@@ -40,6 +40,7 @@ var peopleProblems = map[error]Problem{
 	people.ErrLastOwner:     {Status: 409, Code: "last_owner"},
 	people.ErrOwnGrant:      {Status: 409, Code: "own_grant"},
 	people.ErrRoleInUse:     {Status: 409, Code: "role_in_use"},
+	people.ErrDisabled:      {Status: 409, Code: "account_disabled"},
 	people.ErrPasswordShort: Invalid("password", "password_short"),
 	people.ErrPasswordWeak:  Invalid("password", "password_common"),
 	people.ErrPasswordWrong: Invalid("current", "password_wrong"),
@@ -73,6 +74,8 @@ func problemFor(err error) Problem {
 		return Problem{Status: 404, Code: "not_found"}
 	case errors.Is(err, authz.ErrDenied):
 		return Problem{Status: 403, Code: "not_allowed"}
+	case errors.Is(err, authz.ErrOutlasts):
+		return Invalid("expires_at", "after_yours")
 	case errors.Is(err, store.ErrConflict):
 		return Problem{Status: 409, Code: "conflict"}
 	case errors.Is(err, blob.ErrTooLarge), errors.As(err, &tooBig):

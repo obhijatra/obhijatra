@@ -11,6 +11,9 @@ import (
 // ErrDenied means the person may not do this.
 var ErrDenied = errors.New("not allowed")
 
+// ErrOutlasts means the person would give a right away for longer than they have it themselves.
+var ErrOutlasts = errors.New("the role would last longer than the giver's own")
+
 // Rows limits a role to some of a project's records.
 type Rows struct {
 	// Kind is "all", "own" (records the person made) or "match" (Field equals the person's Property).
@@ -39,6 +42,8 @@ type Grant struct {
 	Role    string
 	Caps    []Cap
 	Rows    Rows
+	// ExpiresAt is when the role ends, in milliseconds since 1970; 0 means never.
+	ExpiresAt int64
 }
 
 // Principal is whoever is asking.
@@ -159,56 +164,112 @@ func Projects(p Principal) (ids []string, all bool) {
 	return ids, all
 }
 
-// MayGrant checks that p may give a role with these capabilities and row limit: nobody can give away
-// more than they have, in a project or on the site.
-func MayGrant(p Principal, project string, caps []Cap, rows Rows) error {
+// MayGrant checks that p may give g to someone with these properties. Nobody can give away more than
+// they have: not in another place, not for other records, and not a sensitive capability for longer
+// than they hold it.
+func MayGrant(p Principal, g Grant, properties map[string]string) error {
 	manage := TeamManage
-	if project == "" {
+	if g.Project == "" {
 		manage = PeopleManage
 	}
-	if _, err := Decide(p, manage, project); err != nil {
+	if _, err := Decide(p, manage, g.Project); err != nil {
 		return err
 	}
-	for _, c := range caps {
-		// A site role can carry project capabilities; the giver must hold them site-wide too.
-		if project == "" && byID[c].Scope == "project" {
-			if !siteWide(p, c) {
-				return ErrDenied
-			}
-			continue
-		}
-		s, err := Decide(p, c, project)
-		if err != nil {
+	same := func(r Rows) bool { return r.Kind == "own" || sameRecords(p, r, properties) }
+	for _, c := range g.Caps {
+		if !holds(p, c, g, same) {
 			return ErrDenied
 		}
-		if len(s.rows) > 0 && !slices.Contains(s.rows, rows) {
+	}
+	lasting := Lasting(p, g.ExpiresAt)
+	for _, c := range g.Caps {
+		if Sensitive(c) && !holds(lasting, c, g, same) {
+			return ErrOutlasts
+		}
+	}
+	return nil
+}
+
+// Covers checks that p already holds everything g gives someone with these properties, so that acting
+// as them (with a new password link or a device of theirs) would show p nothing new, now or later.
+// Sending records as someone is left out where p can see the project: that is the point of setting up
+// a device for them, and it is in the audit log.
+func Covers(p Principal, g Grant, properties map[string]string) error {
+	// "Their own records" means the other person's, which only an unlimited role covers.
+	same := func(r Rows) bool { return sameRecords(p, r, properties) }
+	lasting := Lasting(p, g.ExpiresAt)
+	sees := Can(p, ProjectRead, g.Project)
+	if g.Project == "" {
+		sees = siteWide(p, ProjectRead)
+	}
+	for _, c := range g.Caps {
+		if sees && (c == ProjectRead || c == SubmissionCreate) {
+			continue
+		}
+		who := p
+		if Sensitive(c) {
+			who = lasting
+		}
+		if !holds(who, c, g, same) {
 			return ErrDenied
 		}
 	}
 	return nil
 }
 
-// Covers checks that p already holds everything a role gives, so that acting as its holder (with a
-// new password link or a device of theirs) would show p nothing new. Sending records as someone is
-// left out: that is the point of setting up a device for them, and it is in the audit log.
-func Covers(p Principal, project string, caps []Cap, rows Rows) error {
-	for _, c := range caps {
-		if c == ProjectRead || c == SubmissionCreate {
-			continue
-		}
-		if project == "" {
-			if !siteWide(p, c) {
-				return ErrDenied
-			}
-			continue
-		}
-		s, err := Decide(p, c, project)
-		// "Their own records" means the other person's, which only an unlimited role covers.
-		if err != nil || len(s.rows) > 0 && (rows.Kind != "match" || !slices.Contains(s.rows, rows)) {
-			return ErrDenied
+// holds reports whether p has c wherever g applies, for all of its records or under the same limit.
+// same says whether that limit means the same records for both people.
+func holds(p Principal, c Cap, g Grant, same func(Rows) bool) bool {
+	// A site role can carry project capabilities; p must hold them site-wide too.
+	if g.Project == "" && byID[c].Scope == "project" {
+		return siteWide(p, c)
+	}
+	s, err := Decide(p, c, g.Project)
+	return err == nil && (len(s.rows) == 0 || slices.Contains(s.rows, g.Rows) && same(g.Rows))
+}
+
+// sameRecords reports whether r shows p and someone with these properties the same records. An empty
+// property matches nothing, so it is never the same as anything.
+func sameRecords(p Principal, r Rows, properties map[string]string) bool {
+	v := p.Properties[r.Property]
+	return r.Kind == "match" && v != "" && v == properties[r.Property]
+}
+
+// Lasting returns p with only the roles that end no earlier than until (0 is never).
+func Lasting(p Principal, until int64) Principal {
+	all := p.Grants
+	p.Grants = nil
+	for _, g := range all {
+		if g.ExpiresAt == 0 || until != 0 && g.ExpiresAt >= until {
+			p.Grants = append(p.Grants, g)
 		}
 	}
-	return nil
+	return p
+}
+
+// Until returns when p loses c on the whole site: 0 for never, or for a capability p does not hold.
+func Until(p Principal, c Cap) int64 {
+	var last int64
+	for _, g := range p.Grants {
+		if g.Project != "" || !slices.Contains(g.Caps, c) {
+			continue
+		}
+		if g.ExpiresAt == 0 {
+			return 0
+		}
+		last = max(last, g.ExpiresAt)
+	}
+	return last
+}
+
+// OnlyCollects reports whether these capabilities allow no more than filling in and sending forms.
+func OnlyCollects(caps []Cap) bool {
+	for _, c := range caps {
+		if c != ProjectRead && c != SubmissionCreate {
+			return false
+		}
+	}
+	return true
 }
 
 func siteWide(p Principal, c Cap) bool {
