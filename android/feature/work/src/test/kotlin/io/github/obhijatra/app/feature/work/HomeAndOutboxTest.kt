@@ -264,6 +264,11 @@ class HomeAndOutboxTest {
             outbox.state.here { it.none }
             outbox.search("")
             outbox.state.here { it.sent.size == 2 }
+            outbox.search("ferry")
+            assertEquals("ferry", outbox.state.here { it.sent.size == 1 }.search)
+            // Another visit begins with everything.
+            open<OutboxHolder>(Main.OUTBOX)
+            assertEquals("", outbox.state.here { it.sent.size == 2 }.search)
         }
 
     @Test

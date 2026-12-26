@@ -44,6 +44,7 @@ import io.github.obhijatra.app.core.strings.words
  * @property all how many finished records there are, found or not.
  * @property unseen records that were finished before the person joined again, or by somebody whose store was
  * emptied: they are sent, but nobody can open them here.
+ * @property search what the person looked for.
  */
 @Immutable
 data class OutboxPage(
@@ -51,7 +52,8 @@ data class OutboxPage(
     val waiting: List<RecordItem> = emptyList(),
     val sent: List<RecordItem> = emptyList(),
     val all: Int = attention.size + waiting.size + sent.size,
-    val unseen: Int = 0
+    val unseen: Int = 0,
+    val search: String = ""
 ) {
     /** The search has found nothing. */
     val none: Boolean get() = attention.isEmpty() && waiting.isEmpty() && sent.isEmpty()
@@ -74,7 +76,7 @@ fun OutboxScreen(
     val now = rememberNow()
     var drawn by rememberSaveable { mutableIntStateOf(30) }
     val here = page.orNull()
-    val search = rememberSearch(onSearch)
+    val search = rememberSearch(here?.search, onSearch)
     var asking by rememberSaveable { mutableStateOf(false) }
     // Large files would go on waiting for Wi-Fi without a word, so the person is asked about mobile data first.
     val held = frame.sending.filesHeld && frame.sending.connection != Connection.OFFLINE

@@ -26,23 +26,42 @@ internal sealed interface MainHolder : WorkHolder {
  */
 fun Desk.hold(place: WorkPlace, scope: CoroutineScope): WorkHolder? = when (place) {
     WorkPlace.Main.FORMS -> FormsHolder(this, scope)
+
     WorkPlace.Main.DRAFTS -> DraftsHolder(this, scope)
-    WorkPlace.Main.OUTBOX -> outbox
+
+    // Whoever comes here anew sees everything again.
+    WorkPlace.Main.OUTBOX -> outbox.also { it.search("") }
+
     WorkPlace.Main.MORE -> MoreHolder(this, scope)
+
     is WorkPlace.Record -> RecordHolder(this, scope, place.record)
+
     is WorkPlace.Keys -> KeysHolder(this, scope, place.form)
+
     WorkPlace.Messages -> MessagesHolder(this, scope)
+
     is WorkPlace.Message -> MessageHolder(this, scope, place.message)
+
     WorkPlace.Lists -> ListsHolder(this, scope)
+
     is WorkPlace.SharedList -> ListHolder(this, scope, place.list)
+
     is WorkPlace.Entry -> EntryHolder(this, scope, place.list, place.row)
+
     WorkPlace.Settings -> SettingsHolder(this, scope)
+
     WorkPlace.ChangePin -> ChangePinHolder(this, scope)
+
     WorkPlace.About -> AboutHolder(this, scope)
+
     WorkPlace.Licences -> LicencesHolder(this, scope)
+
     WorkPlace.Leave -> LeaveHolder(this, scope)
+
     is WorkPlace.NewRecord, is WorkPlace.Draft, is WorkPlace.Correction, is WorkPlace.Answers -> null
+
     WorkPlace.Join, WorkPlace.Earlier -> null
+
     WorkPlace.PhoneClock, WorkPlace.PhoneStorage, WorkPlace.NewVersion -> null
 }
 

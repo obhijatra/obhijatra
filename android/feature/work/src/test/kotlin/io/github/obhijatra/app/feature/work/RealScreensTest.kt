@@ -152,7 +152,11 @@ class RealScreensTest {
         press("Tree 117")
         sees("117")
         back()
-        // Every visit begins at the top of the list.
+        // What was typed is still there, and so is what it found.
+        sees("tree 11")
+        sees(said(R.string.collect_list_found, "n" to 11))
+        back()
+        press("Trees")
         sees(said(R.string.collect_list_first, "n" to 50, "all" to 120))
     }
 

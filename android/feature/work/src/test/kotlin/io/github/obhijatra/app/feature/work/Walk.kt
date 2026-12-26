@@ -41,6 +41,10 @@ internal class WalkingHost(app: MadeUpApp, from: WorkPlace) : TestHost(app) {
     val at = mutableStateListOf(from)
     val snackbars = SnackbarHostState()
     val latest = MutableStateFlow<String?>(null)
+    private val kept = sortedMapOf<Int, WorkHolder?>()
+
+    /** Whoever comes back to a place finds it as it was. */
+    fun keep(depth: Int, make: () -> WorkHolder?): WorkHolder? = kept.getOrPut(depth, make)
 
     override fun go(place: WorkPlace, instead: Boolean) {
         super.go(place, instead)
@@ -51,10 +55,12 @@ internal class WalkingHost(app: MadeUpApp, from: WorkPlace) : TestHost(app) {
             at.removeAt(at.lastIndex)
         }
         at += place
+        kept.tailMap(at.size).clear()
     }
 
     override fun back() {
         super.back()
+        kept.remove(at.size)
         at.removeAt(at.lastIndex)
     }
 
@@ -74,7 +80,7 @@ private fun OpenPlace(work: AtWork, host: WalkingHost) {
     val place = host.at.last()
     rememberSaveableStateHolder().SaveableStateProvider("${host.at.size} $place") {
         key(host.at.size, place) {
-            val holder = remember { work.leave().let { work.hold(place) } }
+            val holder = remember { host.keep(host.at.size) { work.hold(place) } }
             CompositionLocalProvider(LocalClock provides { work.app.phone.now() }) {
                 holder?.let { WorkScreen(it, host.snackbars) }
             }

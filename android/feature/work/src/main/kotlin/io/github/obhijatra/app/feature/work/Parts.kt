@@ -124,11 +124,12 @@ internal fun SubScreen(
 
 /**
  * What was typed into a search field, for a search that is made elsewhere: [onSearch] hears of it a moment after the
- * last letter. It hears of the empty field as well when the screen is opened again, because that shows everything.
+ * last letter. Android must not keep it, because it may be a name; so whoever comes back to the screen finds there
+ * what was looked for [before], if that is known.
  */
 @Composable
-internal fun rememberSearch(onSearch: (String) -> Unit): TextFieldState {
-    val search = remember { TextFieldState() }
+internal fun rememberSearch(before: String?, onSearch: (String) -> Unit): TextFieldState {
+    val search = remember { TextFieldState(before.orEmpty()) }
     val tell by rememberUpdatedState(onSearch)
     LaunchedEffect(search) {
         snapshotFlow { search.text.toString() }.collectLatest {

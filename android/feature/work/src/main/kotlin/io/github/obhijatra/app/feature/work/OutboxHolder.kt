@@ -16,7 +16,13 @@ internal class OutboxHolder(private val desk: Desk) : MainHolder {
     private val typed = MutableStateFlow("")
 
     /** What does not change with every piece that is sent. */
-    private class Found(val sent: List<RecordItem>, val unsent: List<Unsent>, val all: Int, val unseen: Set<String>)
+    private class Found(
+        val sent: List<RecordItem>,
+        val unsent: List<Unsent>,
+        val all: Int,
+        val unseen: Set<String>,
+        val typed: String
+    )
 
     private class Unsent(val record: RecordSummary, val form: FormName?, val corrected: Boolean)
 
@@ -45,7 +51,8 @@ internal class OutboxHolder(private val desk: Desk) : MainHolder {
             sent.map { it.shown(forms.nameOf(it.form), corrected = records.isCorrected(it)) }.at(Stage.SENT),
             unsent.map { Unsent(it, forms.nameOf(it.form), records.isCorrected(it)) },
             finished.size,
-            records.unseen
+            records.unseen,
+            typed
         )
     }
 
@@ -56,7 +63,8 @@ internal class OutboxHolder(private val desk: Desk) : MainHolder {
             waiting = unsent.at(Stage.WAITING),
             sent = sent,
             all = all,
-            unseen = unseen.count { it in sync.progress }
+            unseen = unseen.count { it in sync.progress },
+            search = typed
         )
     }
 

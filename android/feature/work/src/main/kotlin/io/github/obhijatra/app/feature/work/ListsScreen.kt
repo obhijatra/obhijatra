@@ -38,6 +38,7 @@ data class EntryItem(val id: String, val label: String)
  * scrolled through.
  *
  * @property more there are more than those in [found].
+ * @property search what the person looked for.
  */
 @Immutable
 data class ListPage(
@@ -45,7 +46,8 @@ data class ListPage(
     val title: String,
     val size: Int,
     val found: List<EntryItem>,
-    val more: Boolean = false
+    val more: Boolean = false,
+    val search: String = ""
 )
 
 /**
@@ -102,8 +104,8 @@ fun ListsScreen(lists: Loaded<List<SharedList>>, actions: PageActions) {
 @Composable
 fun ListScreen(page: Loaded<ListPage>, actions: ListActions) {
     val scroll = rememberLazyListState()
-    val search = rememberSearch(actions.search)
     val list = page.orNull()
+    val search = rememberSearch(list?.search, actions.search)
     SubScreen(list?.title ?: words(R.string.collect_list), actions.back, scroll) {
         RowsPage(scroll) {
             if (list == null) {
