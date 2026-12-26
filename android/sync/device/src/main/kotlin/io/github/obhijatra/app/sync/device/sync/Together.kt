@@ -45,6 +45,17 @@ internal suspend fun holdingsOf(vault: Vault): Holdings {
     return Holdings(ledger.packages.values.filter { it.isUnsent }, records.toInt(), ledger.drafts, changes.toInt())
 }
 
+/** Whether somebody who joined again has to know of an earlier store, in which this is left. */
+internal fun mustHearOf(old: PersonRow, me: PersonRow, held: Holdings): Boolean = when {
+    // Wiped, or brought over already. What waits there goes by itself, unless only they can say whose it is.
+    old.wrapping == null -> !isSamePerson(old, me) && held.packages.isNotEmpty()
+
+    // The drafts are lost for good. Without a word the person would think that they had come along.
+    Pins.isPinLocked(old) -> held.packages.isNotEmpty() || held.drafts > 0
+
+    else -> !held.isEmpty
+}
+
 /**
  * Does what several stores have to do together. One at a time; whatever is broken off goes on at the next call.
  *

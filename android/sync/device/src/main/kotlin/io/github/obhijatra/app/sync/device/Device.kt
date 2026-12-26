@@ -19,6 +19,7 @@ import io.github.obhijatra.app.sync.device.sync.heirOf
 import io.github.obhijatra.app.sync.device.sync.holdingsOf
 import io.github.obhijatra.app.sync.device.sync.isReplaced
 import io.github.obhijatra.app.sync.device.sync.mayBeEarlier
+import io.github.obhijatra.app.sync.device.sync.mustHearOf
 import io.github.obhijatra.app.sync.device.sync.needOpen
 import io.github.obhijatra.app.sync.device.sync.rescue
 import io.github.obhijatra.app.sync.device.sync.strip
@@ -161,24 +162,23 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
     // ---- Joining again ----
 
     /**
-     * Stores of earlier enrolments from which this person can bring something over. Ask after [createVault] and after
-     * unlocking. Finished records of the same account need no answer: they are sent in any case.
+     * Stores of earlier enrolments from which this person can bring something over, or in which something of theirs
+     * is lost because of too many wrong PINs. Ask after [createVault] and after unlocking. Finished records of the
+     * same account need no answer: they are sent in any case.
      */
     suspend fun earlier(person: String): List<Earlier> = registry.off {
         val rows = registry.people()
         val me = rows.find { it.id == person } ?: throw DeviceError(DeviceError.Code.NOT_FOUND)
         rows.filter { mayBeEarlier(it, me, rows) }.sortedByDescending { it.order }.mapNotNull { old ->
-            val canOpen = old.wrapping != null && !Pins.isPinLocked(old)
             val held = holdingsOf(engine(old.id).vault)
-            val same = isSamePerson(old, me)
-            if (if (canOpen) held.isEmpty else same || held.packages.isEmpty()) return@mapNotNull null
+            if (!mustHearOf(old, me, held)) return@mapNotNull null
             val names = list.namesOf(old)
             Earlier(
                 id = old.id,
                 name = names.person,
                 siteName = names.site,
-                sameAccount = same,
-                canOpen = canOpen,
+                sameAccount = isSamePerson(old, me),
+                canOpen = old.wrapping != null && !Pins.isPinLocked(old),
                 waiting = held.packages.size,
                 finishedFrom = held.packages.minOfOrNull { it.createdAt } ?: 0,
                 finishedTo = held.packages.maxOfOrNull { it.createdAt } ?: 0,
@@ -195,8 +195,9 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
      * Brings an earlier store over, after the person has said that it is theirs: drafts, records that were sent, and
      * changes of lists. Both stores must be open. Then the old one is deleted, or kept without anything readable
      * until its finished records are handed in. [withoutPin] brings over only finished records; the rest stays, in
-     * case the PIN is found again. If this is interrupted, call it again. Throws OPEN_ELSEWHERE when a draft is open
-     * on another screen; the others have moved then.
+     * case the PIN is found again. If no PIN opens it any more, this notes that the person knows it, and the rest is
+     * deleted at a later start. If this is interrupted, call it again. Throws OPEN_ELSEWHERE when a draft is open on
+     * another screen; the others have moved then.
      */
     suspend fun bringOver(
         earlier: String,
@@ -363,11 +364,16 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
 
     private suspend fun together() = moving.withLock { rescue(registry.people()) { engine(it).vault } }
 
-    /** Deletes stores of people who have a newer one, if nobody can open them any more or nothing is left. */
+    /**
+     * Deletes stores of people who have a newer one, if nobody can open them any more or nothing is left. Drafts that
+     * are lost with their PIN stay until the person has heard of it; see [earlier].
+     */
     private suspend fun clearReplaced() = moving.withLock {
         val rows = registry.people()
         for (row in rows.filter { heirOf(it, rows) != null }) {
-            if (isReplaced(row, rows) || holdingsOf(engine(row.id).vault).isEmpty) eraseIfSent(row.id)
+            val held = holdingsOf(engine(row.id).vault)
+            val isKnown = held.drafts == 0 || row.heir.isNotEmpty()
+            if (held.isEmpty || (isReplaced(row, rows) && isKnown)) eraseIfSent(row.id)
         }
     }
 
