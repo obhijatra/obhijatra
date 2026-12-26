@@ -288,16 +288,7 @@ func (a *API) me(r *Req) Me {
 // mustAddSecondStep is true for a person whom the settings ask to use an authenticator app and who
 // does not yet. Until they do, they can only use the routes marked BeforeSecondStep.
 func (a *API) mustAddSecondStep(r *Req) bool {
-	if r.Account.TOTPConfirmed > 0 {
-		return false
-	}
-	switch a.Site.Settings().SecondStep {
-	case "everyone":
-		return true
-	case "managers":
-		return authz.HoldsSensitive(r.Who)
-	}
-	return false
+	return a.People.NeedsSecondStep(r.Account, r.Who.Grants)
 }
 
 func (a *API) publicURL(r *http.Request) string {

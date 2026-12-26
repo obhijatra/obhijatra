@@ -235,12 +235,14 @@ func TestConfirmBeforeADeviceCode(t *testing.T) {
 		kid, _ := testkit.Person(t, s, "Karim Ali", "collector", p)
 		boss, _ := testkit.Person(t, s, "Sima Sen", "analyst", p)
 		c.Add(11 * time.Minute)
-		for _, person := range []struct{ id, want string }{{kid.ID, ""}, {boss.ID, "confirm_password"}} {
-			owner.fails("POST", "/api/v1/people/"+person.id+"/enrolment", EnrolIn{}, person.want)
-			manager.fails("POST", "/api/v1/projects/"+p+"/team/"+person.id+"/enrolment", EnrolIn{}, person.want)
+		for _, person := range []string{kid.ID, boss.ID} {
+			owner.fails("POST", "/api/v1/people/"+person+"/enrolment", EnrolIn{}, "confirm_password")
+			manager.fails("POST", "/api/v1/projects/"+p+"/team/"+person+"/enrolment", EnrolIn{}, "confirm_password")
 		}
 		manager.ok("POST", "/api/v1/me/confirm", ConfirmIn{testkit.Password}, nil)
-		manager.ok("POST", "/api/v1/projects/"+p+"/team/"+boss.ID+"/enrolment", EnrolIn{}, nil)
+		for _, person := range []string{kid.ID, boss.ID} {
+			manager.ok("POST", "/api/v1/projects/"+p+"/team/"+person+"/enrolment", EnrolIn{}, nil)
+		}
 	})
 }
 

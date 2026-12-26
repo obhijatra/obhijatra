@@ -140,7 +140,7 @@ func (a *API) peopleRoutes() {
 	route(a, "DELETE /api/v1/people/{person}/roles/{grant}", Site(authz.PeopleManage), func(r *Req, _ None) (None, error) {
 		return None{}, a.takeRole(r, "")
 	})
-	route(a, "POST /api/v1/people/{person}/enrolment", Site(authz.PeopleManage), func(r *Req, in EnrolIn) (EnrolOut, error) {
+	route(a, "POST /api/v1/people/{person}/enrolment", Site(authz.PeopleManage).Confirmed(), func(r *Req, in EnrolIn) (EnrolOut, error) {
 		return a.enrolCode(r, r.Path("person"), "", in)
 	})
 	route(a, "POST /api/v1/me/enrolment", SignedIn().Confirmed(), func(r *Req, in EnrolIn) (EnrolOut, error) {
@@ -168,7 +168,7 @@ func (a *API) peopleRoutes() {
 		}
 		return a.passwordLink(r)
 	})
-	route(a, "POST /api/v1/projects/{project}/team/{person}/enrolment", Project(authz.DevicesManage, InPath), func(r *Req, in EnrolIn) (EnrolOut, error) {
+	route(a, "POST /api/v1/projects/{project}/team/{person}/enrolment", Project(authz.DevicesManage, InPath).Confirmed(), func(r *Req, in EnrolIn) (EnrolOut, error) {
 		if _, err := a.person(r, r.Path("person"), r.Project); err != nil {
 			return EnrolOut{}, err
 		}
@@ -312,15 +312,6 @@ func (a *API) enrolCode(r *Req, person, project string, in EnrolIn) (EnrolOut, e
 	}
 	if in.Hours < 1 || in.Hours > 168 {
 		return EnrolOut{}, Invalid("hours", "range")
-	}
-	// A connected device is as good as a sign-in, so a stolen session must not be enough to make a
-	// code. Supervisors connect collectors' phones all day, though, and those show very little.
-	if plain, err := a.People.OnlyCollects(r.Ctx(), person); err != nil {
-		return EnrolOut{}, err
-	} else if !plain {
-		if err := a.confirmed(r); err != nil {
-			return EnrolOut{}, err
-		}
 	}
 	code, until, err := a.People.EnrolCode(r.Ctx(), r.Who, person, project, time.Duration(in.Hours)*time.Hour, r.Origin)
 	if err != nil {

@@ -18,7 +18,7 @@ Newest first. Facts only: what was built, how it was checked, what is still open
 
 **Found while testing, and fixed**
 
-- A people manager could have made a password link for someone who can read data, and so read it. Links and device codes now need every right the person has, both when they are made and when they are used. The one exception is device codes for people who only fill in forms.
+- A people manager could have made a password link for someone who can read data, and so read it. Links and device codes now need every right the person has, both when they are made and when they are used. A device code also needs the right to read the shared lists of the projects where that person fills in forms, because the device receives them.
 - Many wrong passwords sent at the same moment could have slipped past the lock. Each try is now checked against the lock again in the database transaction that decides it.
 - A rule that managers must use an authenticator app was shown but not enforced. The server now enforces it. "Managers" are all people with a sensitive right, also in only one project.
 - **A separate review** by four reviewers, each checked by a second one, confirmed 84 faults in the first version of this work before it reached `main`. The serious ones: a limit to certain rows could be escaped by changing a person's properties; on PostgreSQL two requests at the same moment could remove the last owner or slip past the lock; a network that opens HTTPS could have put its own keys in place of a new device's. All are fixed with a test each, or written into the contracts where the code does not exist yet.

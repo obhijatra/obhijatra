@@ -157,7 +157,7 @@ const RoleOwner = "owner"
 var Builtin = []Role{
 	{RoleOwner, "site", "Owner", "Everything, including settings, backups and other owners.", Every()},
 	{"administrator", "site", "Administrator", "Manages people, roles and every project.", append([]Cap{PeopleRead, PeopleManage, RolesManage, ProjectsCreate, AuditRead}, everyProject()...)},
-	{"people-manager", "site", "People manager", "Adds and removes people. Sees no data.", []Cap{PeopleRead, PeopleManage}},
+	{"people-manager", "site", "People manager", "Adds and removes people. Sees no data, and cannot connect the phones of people who work in projects.", []Cap{PeopleRead, PeopleManage}},
 	{"auditor", "site", "Auditor", "Reads the audit log. Sees no data.", []Cap{AuditRead, PeopleRead}},
 	{"project-creator", "site", "Project creator", "May start new projects and manages those.", []Cap{ProjectsCreate}},
 

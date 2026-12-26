@@ -51,6 +51,12 @@ These headers are believed only when they come from the server's own computer. I
 
 At most 4,096 connections are open at the same time (`--max-connections`), and at most a quarter of them from one address (a proxy is not counted), so that one computer cannot use them all up. Each carries at most 50 requests at once, and an answer that nobody reads is dropped after a minute. Raise the number for a large audience behind one address. Lower it on a small computer: a connection that someone uses to do harm can take about 0.7 MB of memory, so 1,024 are enough for a Raspberry Pi with 2 GB.
 
+## Connecting phones
+
+A collector needs no password: someone makes a *device code* for them, which works once and connects one phone to their account. Whoever has the code can connect a phone of their own instead. That phone shows the person's name and properties, the names of their projects, their forms with look-up files, the rows of the shared lists those forms use, reviewers' notes on their records and messages sent to them, and it can send records in their name.
+
+So the ready-made *people manager* can make accounts, but no device codes for people who work in projects. Administrators, project managers and supervisors make those: they may read the shared lists anyway. The server asks for their password again when they last entered it more than ten minutes ago. If the settings ask a person to use an authenticator app, that person must add it before anyone can make a code for them; people who only fill in forms are left out of this rule.
+
 ## Someone is locked out
 
 Ten wrong passwords lock an account for 15 minutes. A person with the right to manage them can make a link for a new password on the website. When nobody can, for example because the only owner forgot the password, run this on the server itself, with the same `--data` and `--keys` as `serve`:
