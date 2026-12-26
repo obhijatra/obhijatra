@@ -69,6 +69,13 @@ class WorkflowRuleTests(unittest.TestCase):
         text = GOOD.replace("REF: ${{ github.ref }}", "REF: ${{ secrets.SIGNING_KEY }}")
         self.assertTrue(any("secret" in item for item in self.problems(text)))
 
+    def test_trap_result_lost_in_a_pipe(self):
+        for run, lost in (("check | tee -a out", True), ("check |\n  tee out", True), ("check | grep x", False),
+                          ("set -o pipefail\ncheck | tee out", False), ("set -euo pipefail\ncheck | tee out", False),
+                          ("check | tee out\nset -o pipefail", True), ("# set -o pipefail\ncheck | tee out", True)):
+            text = GOOD.replace('run: echo "$REF"', "run: |\n" + "".join(f"          {line}\n" for line in run.split("\n")))
+            self.assertEqual(any("tee" in item for item in self.problems(text)), lost, run)
+
     def test_repository_workflows_follow_the_rules(self):
         root = pathlib.Path(__file__).resolve().parents[2]
         files = sorted((root / ".github" / "workflows").glob("*.y*ml"))
