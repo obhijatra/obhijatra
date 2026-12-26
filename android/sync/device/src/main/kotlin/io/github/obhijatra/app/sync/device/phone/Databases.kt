@@ -20,8 +20,9 @@ interface Databases {
 /**
  * One SQLite database. Transactions run one after the other on a thread of their own. Everything in a
  * transaction is stored, or nothing: when [work] throws, or the app dies, the database is as before.
+ * Writing while a query or scan is still handing out rows throws IllegalStateException.
  *
- * Faults come out as DeviceError: storage_full, storage_unavailable, app_too_old.
+ * Faults come out as [PhoneFault]; the store turns them into its own errors.
  */
 interface Database {
     suspend fun <T> read(work: (Reader) -> T): T

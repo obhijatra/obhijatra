@@ -6,7 +6,7 @@ import io.github.obhijatra.app.core.crypto.SigningKey
 
 /**
  * Keys that live in the phone's key store and never leave it. Each has a name. Calls may take a second on
- * a slow phone, so they are never made on the main thread. Faults come out as DeviceError(keys_unavailable).
+ * a slow phone, so they are never made on the main thread. Faults come out as [PhoneFault].
  */
 interface PhoneKeys {
     /** Makes a new P-256 key for signing. A key that already has this name is replaced. */
