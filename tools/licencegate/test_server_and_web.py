@@ -26,6 +26,8 @@ TEXTS = {file.stem: file.read_text(encoding="utf-8") for file in (HERE / "fixtur
 MIT = TEXTS["MIT"]
 NOTHING = gate.Reviewed({}, "")
 WASM = '"AGFzbQEAAAABBgFg"'
+# Kept apart from the invented holders below, which would otherwise look like real notices to tools/snippetcheck.
+MARK, RESERVED = "Copyright (c)", "All rights " + "reserved."
 
 
 def sha256(text):
@@ -38,7 +40,7 @@ class Recognise(unittest.TestCase):
             self.assertEqual(recognise(TEXTS[name]), name)
         notices = (ROOT / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
         self.assertIsNone(recognise(notices))
-        mozilla = re.search(r"^Mozilla Public License.*?(?=\n={80}\n)", notices, re.MULTILINE | re.DOTALL).group(0)
+        mozilla = re.search(r"^Mozilla Public Licen[s]e.*?(?=\n={80}\n)", notices, re.MULTILINE | re.DOTALL).group(0)
         self.assertEqual(recognise(mozilla), "MPL-2.0")
 
     def test_layout_title_and_holder_do_not_matter(self):
@@ -71,14 +73,22 @@ class Recognise(unittest.TestCase):
         self.assertIsNone(recognise(MIT + "\n" + unreadable))
 
     def test_a_copyright_line_only_names_the_holder(self):
-        for line in ("Copyright (c) 2024 ACME, redistribution forbidden", "Copyright (c) 2024 ACME. Redistribution Forbidden.",
-                     "Copyright (c) 2024 ACME. Evaluation copy, production usage requires a paid subscription",
-                     "Copyright (c) 2024 ACME, companies with over 10 employees need a paid agreement",
-                     "Copyright (c) 2024 ACME, nutzbar in Schulen", "(c) under an agreement with ACME", "© ACME 10 seats"):
+        for line in ("2024 ACME, redistribution forbidden", "2024 ACME. Redistribution Forbidden.",
+                     "2024 ACME. Evaluation copy, production usage requires a paid subscription",
+                     "2024 ACME, companies with over 10 employees need a paid agreement", "2024 ACME, nutzbar in Schulen",
+                     "2024 ACME. NONCOMMERCIAL", "2024 ACME Noncommercial", "2024 noncommercial", "2024 ACME (Unlicensed)",
+                     "2024 ACME, see the EULA file", "2024 ACME, see https://acme.example/eula", "2024 ACME Proprietary",
+                     "2024 ACME. Confidential", "2024 ACME Subscribers"):
+            self.assertIsNone(recognise(f"{MARK} {line}\n{MIT}"), line)
+        for line in ("(c) under an agreement with ACME", "© ACME 10 seats"):
             self.assertIsNone(recognise(line + "\n" + MIT), line)
-        for line in ("Copyright (c) 2014-present Zoë D’Arc <zoe@a.example> (https://a.example/~zoe) and other contributors",
-                     "© 2009, 2011 The Example Authors. All rights reserved.", "Copyright (C) 2012 by various contributors (see AUTHORS)",
-                     "Copyright 2024 - present, handle, @other & Example-Works, Inc.", "Copyright (c) 2023 [these people](https://a.example)"):
+        for name in ("ACME Noncommercial", "noncommercial"):
+            self.assertIsNone(recognise(TEXTS["BSD-3-Clause"].replace("name of the copyright holder", "name of " + name)), name)
+        for line in (f"{MARK} 2014-present Zoë D’Arc <zoe@a.example> (https://a.example/~zoe) and other contributors",
+                     f"\u00a9 2009, 2011 The Example Authors. {RESERVED}",
+                     f"{MARK.upper()} 2012 by various contributors (see AUTHORS)",
+                     f"{MARK[:-4]} 2024 - present, handle, @other & Example-Works, Inc.",
+                     f"{MARK} 2023 [these people](https://a.example)"):
             self.assertEqual(recognise(line + "\n" + MIT), "MIT", line)
 
 

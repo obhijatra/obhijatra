@@ -10,8 +10,8 @@ script, must have the fingerprint (SHA-256) of a known text. A copyright line is
 plain form: the mark, years, names and addresses. Anything else needs a reviewed entry in
 licensing/reviewed-libraries.yaml.
 
-What this cannot see: a limit written like a name, on a copyright line, in words with capital letters that LIMIT
-does not list.
+What this cannot see: a limit on a copyright line that LIMIT does not list, when it is written like a name (words
+with capital letters, or one word at the place of the name) or stands behind a web address.
 
   python3 tools/licencegate/licence_texts.py FILE...    print each file's licence, fingerprint and SHA-256
 """
@@ -47,10 +47,11 @@ TITLE = re.compile(r"^\W*(the\s+)?(mit(\s+no\s+attribution)?|isc|zlib|((new|simp
                    r"\s+licen[cs]e\W*(\((mit|isc)\)\W*)?$|^\W*mit\s+no\s+attribution\W*$", re.IGNORECASE)
 COPYRIGHT = re.compile(r"^\W*(copyright\W*(\(c\)|©|\d{4})|\(c\)\s|©|all\s+rights\s+reserved\W*$)", re.IGNORECASE)
 # A line or a name with one of these words does more than name a holder, so it stays in the text.
-LIMIT = re.compile(r"\b(not?|non|only|for|purposes?|if|unless|must|may|shall|use[ds]?|usage|licen[cs]\w*|permi\w*"
-                   r"|commercial\w*|prohibit\w*|restrict\w*|except\w*|terms|conditions?|forbid\w*|banned"
-                   r"|(re)?distribut\w*|evaluat\w*|trial|production|paid|pay\w*|fees?|requir\w*|agreements?)\b",
-                   re.IGNORECASE)
+LIMIT = re.compile(r"\b(not?|non|only|for|purposes?|if|unless|must|may|shall|use[ds]?|usage|permi\w*|except\w*"
+                   r"|terms|conditions?|banned|evaluat\w*|trial|production|paid|pay\w*|fees?|requir\w*|agreements?"
+                   r"|eula|proprietary|confidential\w*|subscri\w*"
+                   # Also inside a word: noncommercial, unlicensed, redistribution.
+                   r"|\w*(commercial|licen[cs]|distribut|restrict|prohibit|forbid)\w*)\b", re.IGNORECASE)
 # The plain form of a copyright line: its beginning, addresses, names, and the small words around names.
 YEARS = re.compile(r"(19|20)\d\d([-–](\d{2,4}|present))?", re.IGNORECASE)
 BEFORE = {"copyright", "c", "the", "by", "and", "later", "present"}
