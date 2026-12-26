@@ -56,19 +56,49 @@ export async function problem(res: Response): Promise<ApiError> {
     }
 }
 
+/** What is known about a request while it is on its way. */
+export interface Asked {
+    /** The person did not cause it, so nothing about it may interrupt them. */
+    background: boolean;
+    /** It carries a file or a large text, so it may take long. */
+    heavy: boolean;
+}
+
+/**
+ * Stands between the pages and the server: `go` sends the request and throws an ApiError when it
+ * fails. It may be called again, for example after the person has entered their password.
+ */
+export type Around = (go: () => Promise<Response>, asked: Asked) => Promise<Response>;
+
+let around: Around = (go) => go();
+
+/** Lets a part of the website watch every request it sends; see console/requests.ts. */
+export function watchRequests(a: Around): void {
+    around = a;
+}
+
 /** Sends any request to the server's API and returns the raw response; throws ApiError. */
-export async function send(method: string, url: string, init: RequestInit = {}, background = false) {
+export function send(
+    method: string,
+    url: string,
+    init: RequestInit = {},
+    background = false,
+): Promise<Response> {
     const headers = new Headers(init.headers);
     headers.set('X-Obhijatra', background ? 'background' : '1');
-    let res: Response;
-    try {
-        res = await fetch(url, { ...init, method, headers, credentials: 'same-origin' });
-    } catch (e) {
-        if (e instanceof DOMException && e.name === 'AbortError') throw e;
-        throw new ApiError(0, 'no_connection');
-    }
-    if (!res.ok) throw await problem(res);
-    return res;
+    const go = async () => {
+        let res: Response;
+        try {
+            res = await fetch(url, { ...init, method, headers, credentials: 'same-origin' });
+        } catch (e) {
+            if (e instanceof DOMException && e.name === 'AbortError') throw e;
+            throw new ApiError(0, 'no_connection');
+        }
+        if (!res.ok) throw await problem(res);
+        return res;
+    };
+    const heavy = init.body !== undefined && init.body !== null && typeof init.body !== 'string';
+    return around(go, { background, heavy });
 }
 
 /** Calls one of the server's routes, for example `call('GET /api/v1/me', {})`. */

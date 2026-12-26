@@ -69,12 +69,110 @@ export interface AuditPage {
   before: number;
 }
 
+export interface Change {
+  path: string;
+  level: string;
+  code: string;
+  from?: string;
+  to?: string;
+}
+
+export interface Choice {
+  value: string;
+  label: Record<string, string>;
+}
+
+export interface ChoiceCount {
+  value: string;
+  count: number;
+}
+
+export interface Clash {
+  property: string;
+  stored: string;
+  arrived: string;
+}
+
 export interface CodeIn {
   code: string;
 }
 
+export interface CollectorCount {
+  account: string;
+  name: string;
+  count: number;
+}
+
+export interface CommandIn {
+  type: string;
+  since?: number;
+  records?: string;
+}
+
 export interface ConfirmIn {
   password: string;
+}
+
+export interface Converter {
+  name: string;
+  version: string;
+  warnings: string[];
+}
+
+export interface DayCount {
+  day: string;
+  count: number;
+}
+
+export interface DeviceCommand {
+  id: string;
+  type: string;
+  records: string;
+  created_at: number;
+  delivered_at: number;
+  finished_at: number;
+  result: string;
+}
+
+export interface DeviceOut {
+  id: string;
+  person: string;
+  person_name: string;
+  platform: string;
+  model: string;
+  os: string;
+  app: string;
+  status: string;
+  enrolled_at: number;
+  last_seen_at: number;
+  revoked_at: number;
+  refuse_records: boolean;
+  problems: string[];
+  clock_skew: number;
+  report: DeviceReport;
+  arriving: number;
+  refused: number;
+  chain_gaps: number;
+  chain_breaks: number;
+  commands: DeviceCommand[];
+}
+
+export interface DevicePage {
+  devices: DeviceOut[];
+  before: string;
+}
+
+export interface DeviceReport {
+  at: number;
+  unsent: number;
+  oldest_unsent: number;
+  drafts: number;
+  free_bytes: number;
+}
+
+export interface DraftWarning {
+  code: string;
+  about?: string;
 }
 
 export interface EnrolIn {
@@ -85,6 +183,176 @@ export interface EnrolOut {
   code: string;
   url: string;
   expires_at: number;
+}
+
+export interface EntityRule {
+  list: string;
+  at: string;
+  save_to: Record<string, string>;
+  create: boolean;
+  update: boolean;
+}
+
+export interface ExportIn {
+  format: string;
+  records: RecordSelection;
+  fields?: string[];
+  headers?: string;
+  values?: string;
+  language?: string;
+  groups?: boolean;
+  split?: boolean;
+  system?: boolean;
+  bom?: boolean;
+  raw_formulas?: boolean;
+  time_zone?: string;
+}
+
+export interface ExportOut {
+  id: string;
+  name: string;
+}
+
+export interface Field {
+  path: string;
+  kind: string;
+  type?: string;
+  control?: string;
+  media?: string;
+  appearance?: string;
+  read_only?: boolean;
+  required?: boolean;
+  calculated?: boolean;
+  meta?: boolean;
+  label?: Record<string, string>;
+  hint?: Record<string, string>;
+  choices?: Choice[];
+  choices_from?: string;
+  choices_cut?: boolean;
+}
+
+export interface Flag {
+  path: string;
+  code: string;
+}
+
+export interface FormDraftIn {
+  base: number;
+  xform: string;
+  source?: string;
+  source_name?: string;
+  workbook?: string;
+  converter: Converter;
+  files: FormFileIn[];
+  notes: string;
+}
+
+export interface FormDraftNote {
+  id: string;
+  version: string;
+  saved_at: number;
+}
+
+export interface FormDraftOut {
+  draft: FormVersionDetail;
+  changes: Change[];
+  missing: NeededFile[];
+  warnings: DraftWarning[];
+  blocks: string[];
+}
+
+export interface FormEncryption {
+  mode: string;
+  recipients?: string[];
+  holders?: string[];
+}
+
+export interface FormFileIn {
+  name: string;
+  sha256?: string;
+  list?: string;
+}
+
+export interface FormFileOut {
+  name: string;
+  type: string;
+  sha256?: string;
+  size?: number;
+  list?: string;
+}
+
+export interface FormIn {
+  name: string;
+  status: string;
+  access: string;
+  settings: FormSettings;
+}
+
+export interface FormNew {
+  name: string;
+  draft: FormDraftIn;
+}
+
+export interface FormOut {
+  id: string;
+  project: string;
+  xml_form_id: string;
+  name: string;
+  status: string;
+  access: string;
+  people: number;
+  settings: FormSettings;
+  encryption: FormEncryption;
+  version_id: string;
+  version: string;
+  published_at: number;
+  draft: FormDraftNote | null;
+  records: number | null;
+  last_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface FormPeopleIn {
+  people: string[];
+}
+
+export interface FormPeopleOut {
+  people: FormPersonOut[];
+}
+
+export interface FormPersonOut {
+  id: string;
+  name: string;
+}
+
+export interface FormSettings {
+  auto_send: boolean;
+  keep_sent_days: number;
+  allow_edit_sent: boolean;
+}
+
+export interface FormVersionDetail {
+  version: FormVersionOut;
+  files: FormFileOut[];
+  has_workbook: boolean;
+  schema: Schema | null;
+}
+
+export interface FormVersionOut {
+  id: string;
+  version: string;
+  state: string;
+  title: string;
+  notes: string;
+  xform: string;
+  xform_size: number;
+  source?: string;
+  source_name?: string;
+  converter: Converter;
+  saved_at: number;
+  published_at: number;
+  published_by: string;
 }
 
 export interface Info {
@@ -105,6 +373,183 @@ export interface LinkOut {
   kind: string;
   url: string;
   expires_at: number;
+}
+
+export interface ListAssignIn {
+  rows: string[];
+  owner: string;
+}
+
+export interface ListAssignOut {
+  changed: number;
+}
+
+export interface ListForm {
+  id: string;
+  name: string;
+  reads: boolean;
+  writes: boolean;
+}
+
+export interface ListHeld {
+  id: string;
+  row: string;
+  reason: string;
+  problem: boolean;
+  label: string;
+  data: Record<string, string>;
+  row_label: string;
+  submission: string;
+  by: string;
+  by_name: string;
+  held_at: number;
+  expires_at: number;
+}
+
+export interface ListHeldIn {
+  label?: string;
+}
+
+export interface ListHeldPage {
+  held: ListHeld[];
+  more: boolean;
+}
+
+export interface ListImportChange {
+  property: string;
+  before: string;
+  after: string;
+}
+
+export interface ListImportColumn {
+  index: number;
+  name: string;
+  use: string;
+}
+
+export interface ListImportOut {
+  applied: boolean;
+  rows: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  refused: number;
+  columns: ListImportColumn[];
+  problems: ListImportProblem[];
+  preview: ListImportRow[];
+}
+
+export interface ListImportProblem {
+  line: number;
+  code: string;
+  column: string;
+}
+
+export interface ListImportRow {
+  line: number;
+  new: boolean;
+  label: string;
+  changes: ListImportChange[];
+}
+
+export interface ListIn {
+  title: string;
+  settings: ListSettings;
+}
+
+export interface ListName {
+  id: string;
+  name: string;
+  title: string;
+  properties: string[];
+}
+
+export interface ListNew {
+  name: string;
+  title: string;
+  properties: string[];
+  settings: ListSettings;
+}
+
+export interface ListOut {
+  id: string;
+  project: string;
+  name: string;
+  title: string;
+  properties: string[];
+  settings: ListSettings;
+  created_at: number;
+  rows: number | null;
+  conflicts: number | null;
+  held: number | null;
+  due: number | null;
+  forms: ListForm[];
+}
+
+export interface ListPropertiesIn {
+  names: string[];
+}
+
+export interface ListRow {
+  id: string;
+  label: string;
+  version: number;
+  data: Record<string, string>;
+  conflict: boolean;
+  owner: string;
+  owner_name: string;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number;
+}
+
+export interface ListRowHistory {
+  steps: ListRowStep[];
+  more: boolean;
+}
+
+export interface ListRowIn {
+  version: number;
+  label?: string | null;
+  data?: Record<string, string>;
+}
+
+export interface ListRowNew {
+  id?: string;
+  label: string;
+  data: Record<string, string>;
+  owner?: string;
+}
+
+export interface ListRowStep {
+  version: number;
+  action: string;
+  source: string;
+  label: string;
+  data: Record<string, string>;
+  changed: string[];
+  clashes: Clash[];
+  conflict: boolean;
+  parallel: boolean;
+  submission: string;
+  by: string;
+  by_name: string;
+  owner: string;
+  owner_name: string;
+  at: number;
+}
+
+export interface ListRows {
+  rows: ListRow[];
+  next: string;
+}
+
+export interface ListSettings {
+  access: string;
+  property: string;
+  person_property: string;
+  approval: boolean;
+  conflicts: string;
 }
 
 export interface LoginIn {
@@ -136,6 +581,58 @@ export interface MeSite {
   fingerprint: string;
   version: string;
   languages: string[];
+}
+
+export interface MessageDetail {
+  message: MessageOut;
+  receivers: ReceiverOut[];
+}
+
+export interface MessageNew {
+  to: string;
+  role: string;
+  people: string[];
+  title: string;
+  body: string;
+}
+
+export interface MessageOut {
+  id: string;
+  to: string;
+  role: string;
+  names: string[];
+  people: number;
+  received: number;
+  from: string;
+  from_name: string;
+  title: string;
+  body: string;
+  at: number;
+}
+
+export interface MessagePage {
+  messages: MessageOut[];
+  more: boolean;
+}
+
+export interface NeededFile {
+  name: string;
+  list?: string;
+}
+
+export interface NumberBin {
+  from: number;
+  to: number;
+  count: number;
+}
+
+export interface NumberSummary {
+  min: number;
+  max: number;
+  mean: number;
+  median: number;
+  approximate: boolean;
+  bins: NumberBin[];
 }
 
 export interface PasswordIn {
@@ -187,6 +684,7 @@ export interface Policy {
   lock_after_s: number;
   max_offline_days: number;
   media_network: string;
+  max_file_bytes: number;
   min_app: string;
 }
 
@@ -205,9 +703,248 @@ export interface ProjectOut {
   status: string;
   created_at: number;
   forms: number;
-  submissions: number;
-  last_at: number;
+  submissions: number | null;
+  last_at: number | null;
   can: Cap[];
+}
+
+export interface PublishIn {
+  base: number;
+  notes: string;
+  accept_warnings: boolean;
+  accept_dangers: boolean;
+}
+
+export interface QuestionSummary {
+  path: string;
+  kind: string;
+  answered: number;
+  empty: number;
+  choices: ChoiceCount[];
+  other: number;
+  numbers: NumberSummary | null;
+  first: string;
+  last: string;
+}
+
+export interface ReceiverOut {
+  id: string;
+  name: string;
+  received_at: number;
+  devices: number;
+}
+
+export interface RecordBulk {
+  changed: number;
+  skipped: string[];
+}
+
+export interface RecordCommentIn {
+  note: string;
+}
+
+export interface RecordDecisionIn {
+  accept: boolean;
+  note?: string;
+}
+
+export interface RecordDetail {
+  record: RecordOut;
+  form: string;
+  project: string;
+  data: unknown;
+  flags: Flag[];
+  made_with: RecordDevice;
+  files: RecordFile[];
+  missing: string[];
+  revisions: RecordRevision[];
+  events: RecordEvent[];
+  same_instance: string[];
+}
+
+export interface RecordDevice {
+  model: string;
+  os: string;
+  app: string;
+}
+
+export interface RecordDifference {
+  path: string;
+  at: string;
+  from?: unknown;
+  to?: unknown;
+}
+
+export interface RecordEvent {
+  kind: string;
+  account: string;
+  name: string;
+  data: unknown;
+  at: number;
+}
+
+export interface RecordFile {
+  name: string;
+  type: string;
+  size: number;
+}
+
+export interface RecordFilter {
+  all?: RecordFilter[];
+  any?: RecordFilter[];
+  field?: string;
+  op?: string;
+  value?: string;
+  values?: string[];
+}
+
+export interface RecordForm {
+  languages: string[];
+  default_language: string;
+  fields: Field[];
+  versions: RecordVersion[];
+}
+
+export interface RecordIDsIn {
+  ids: string[];
+}
+
+export interface RecordKept {
+  list: string;
+  name: string;
+  row: string;
+  label: string;
+  property: string;
+  from: string;
+  to: string;
+}
+
+export interface RecordOut {
+  id: string;
+  title: string;
+  instance: string;
+  revision: number;
+  version: string;
+  account: string;
+  collector: string;
+  device: string;
+  link: string;
+  source: string;
+  review: string;
+  quarantine: string;
+  conflict: boolean;
+  sealed: boolean;
+  files: number;
+  files_missing: number;
+  completed_at: number;
+  received_at: number;
+  updated_at: number;
+  deleted_at: number;
+  values: Record<string, unknown>;
+}
+
+export interface RecordPage {
+  rows: RecordOut[];
+  cursor: string;
+  total: number;
+  more: boolean;
+}
+
+export interface RecordPoint {
+  id: string;
+  title: string;
+  review: string;
+  lat: number;
+  lon: number;
+}
+
+export interface RecordPoints {
+  points: RecordPoint[];
+  more: boolean;
+}
+
+export interface RecordPointsIn {
+  records: RecordSelection;
+  question: string;
+}
+
+export interface RecordQueryIn {
+  records: RecordSelection;
+  sort?: string;
+  desc?: boolean;
+  cursor?: string;
+  limit?: number;
+  fields?: string[];
+  count?: boolean;
+}
+
+export interface RecordReviewIn {
+  revision: number;
+  state: string;
+  note?: string;
+}
+
+export interface RecordReviewsIn {
+  ids: string[];
+  state: string;
+  note?: string;
+}
+
+export interface RecordRevision {
+  revision: number;
+  base: number;
+  instance: string;
+  version: string;
+  source: string;
+  account: string;
+  name: string;
+  note: string;
+  conflict: boolean;
+  at: number;
+  differences: RecordDifference[];
+  more: boolean;
+  kept: RecordKept[];
+}
+
+export interface RecordRevisionData {
+  revision: number;
+  instance: string;
+  version: string;
+  data: unknown;
+}
+
+export interface RecordSelection {
+  where?: RecordFilter | null;
+  search?: string;
+  quarantined?: string;
+  deleted?: string;
+}
+
+export interface RecordSettleIn {
+  revision: number;
+  newest: number;
+}
+
+export interface RecordSummary {
+  total: number;
+  quarantined: number;
+  conflicts: number;
+  days: DayCount[];
+  reviews: Record<string, number>;
+  collectors: CollectorCount[];
+  questions: QuestionSummary[];
+}
+
+export interface RecordSummaryIn {
+  records: RecordSelection;
+  questions?: string[];
+  time_zone?: string;
+  by_completion?: boolean;
+}
+
+export interface RecordVersion {
+  id: string;
+  name: string;
 }
 
 export interface RecoveryCodes {
@@ -247,9 +984,29 @@ export interface Rows {
   property?: string;
 }
 
+export interface Schema {
+  id: string;
+  version: string;
+  title: string;
+  languages: string[];
+  default_language: string;
+  fields: Field[];
+  files: string[];
+  entities: EntityRule[];
+  encryption_key?: string;
+  sending: Sending;
+}
+
 export interface SecondStepStart {
   secret: string;
   uri: string;
+}
+
+export interface Sending {
+  url?: string;
+  auto_send?: string;
+  auto_delete?: string;
+  editable?: boolean;
 }
 
 export interface SessionOut {
@@ -292,27 +1049,78 @@ export interface TokenIn {
 }
 
 export interface Routes {
+  'DELETE /api/v1/devices/{device}': { in: void; out: void };
+  'DELETE /api/v1/forms/{form}': { in: void; out: void };
+  'DELETE /api/v1/forms/{form}/draft': { in: void; out: void };
+  'DELETE /api/v1/lists/{list}': { in: void; out: void };
+  'DELETE /api/v1/lists/{list}/held/{held}': { in: void; out: void };
+  'DELETE /api/v1/lists/{list}/properties/{property}': { in: void; out: void };
+  'DELETE /api/v1/lists/{list}/rows/{row}': { in: void; out: void };
+  'DELETE /api/v1/me/devices/{device}': { in: void; out: void };
   'DELETE /api/v1/me/second-step': { in: void; out: void };
   'DELETE /api/v1/me/sessions/{session}': { in: void; out: void };
   'DELETE /api/v1/people/{person}/roles/{grant}': { in: void; out: void };
   'DELETE /api/v1/people/{person}/second-step': { in: void; out: void };
+  'DELETE /api/v1/projects/{project}/devices/{device}': { in: void; out: void };
+  'DELETE /api/v1/projects/{project}/messages/{message}': { in: void; out: void };
   'DELETE /api/v1/projects/{project}/team/{person}/roles/{grant}': { in: void; out: void };
   'DELETE /api/v1/roles/{role}': { in: void; out: void };
   'GET /api/v1/audit': { in: void; out: AuditPage };
+  'GET /api/v1/devices': { in: void; out: DevicePage };
+  'GET /api/v1/devices/{device}': { in: void; out: DeviceOut };
+  'GET /api/v1/forms/{form}': { in: void; out: FormOut };
+  'GET /api/v1/forms/{form}/draft': { in: void; out: FormDraftOut };
+  'GET /api/v1/forms/{form}/people': { in: void; out: FormPeopleOut };
+  'GET /api/v1/forms/{form}/submissions/fields': { in: void; out: RecordForm };
+  'GET /api/v1/forms/{form}/versions': { in: void; out: FormVersionOut[] };
+  'GET /api/v1/forms/{form}/versions/{version}': { in: void; out: FormVersionDetail };
+  'GET /api/v1/lists/{list}': { in: void; out: ListOut };
+  'GET /api/v1/lists/{list}/held': { in: void; out: ListHeldPage };
+  'GET /api/v1/lists/{list}/rows': { in: void; out: ListRows };
+  'GET /api/v1/lists/{list}/rows/{row}': { in: void; out: ListRow };
+  'GET /api/v1/lists/{list}/rows/{row}/history': { in: void; out: ListRowHistory };
   'GET /api/v1/me': { in: void; out: Me };
+  'GET /api/v1/me/devices': { in: void; out: DeviceOut[] };
   'GET /api/v1/me/sessions': { in: void; out: SessionOut[] };
   'GET /api/v1/people': { in: void; out: Person[] };
   'GET /api/v1/people/{person}': { in: void; out: Person };
   'GET /api/v1/projects': { in: void; out: ProjectOut[] };
   'GET /api/v1/projects/{project}': { in: void; out: ProjectOut };
+  'GET /api/v1/projects/{project}/devices': { in: void; out: DevicePage };
+  'GET /api/v1/projects/{project}/devices/{device}': { in: void; out: DeviceOut };
+  'GET /api/v1/projects/{project}/forms': { in: void; out: FormOut[] };
+  'GET /api/v1/projects/{project}/list-names': { in: void; out: ListName[] };
+  'GET /api/v1/projects/{project}/lists': { in: void; out: ListOut[] };
+  'GET /api/v1/projects/{project}/messages': { in: void; out: MessagePage };
+  'GET /api/v1/projects/{project}/messages/{message}': { in: void; out: MessageDetail };
   'GET /api/v1/projects/{project}/team': { in: void; out: Person[] };
   'GET /api/v1/roles': { in: void; out: RolesOut };
   'GET /api/v1/settings': { in: void; out: Settings };
   'GET /api/v1/status': { in: void; out: Status };
+  'GET /api/v1/submissions/{submission}': { in: void; out: RecordDetail };
+  'GET /api/v1/submissions/{submission}/revisions/{revision}': { in: void; out: RecordRevisionData };
+  'PATCH /api/v1/lists/{list}/rows/{row}': { in: ListRowIn; out: ListRow };
   'PATCH /api/v1/me': { in: MeIn; out: Me };
   'POST /api/v1/audit/check': { in: void; out: AuditCheck };
+  'POST /api/v1/devices/{device}/commands': { in: CommandIn; out: DeviceCommand };
+  'POST /api/v1/forms/{form}/exports': { in: ExportIn; out: ExportOut };
+  'POST /api/v1/forms/{form}/publish': { in: PublishIn; out: FormOut };
+  'POST /api/v1/forms/{form}/submissions/delete': { in: RecordIDsIn; out: RecordBulk };
+  'POST /api/v1/forms/{form}/submissions/points': { in: RecordPointsIn; out: RecordPoints };
+  'POST /api/v1/forms/{form}/submissions/purge': { in: RecordIDsIn; out: RecordBulk };
+  'POST /api/v1/forms/{form}/submissions/query': { in: RecordQueryIn; out: RecordPage };
+  'POST /api/v1/forms/{form}/submissions/restore': { in: RecordIDsIn; out: RecordBulk };
+  'POST /api/v1/forms/{form}/submissions/review': { in: RecordReviewsIn; out: RecordBulk };
+  'POST /api/v1/forms/{form}/submissions/summary': { in: RecordSummaryIn; out: RecordSummary };
   'POST /api/v1/invitation': { in: TokenIn; out: InvitationOut };
   'POST /api/v1/invitation/accept': { in: AcceptIn; out: Me };
+  'POST /api/v1/lists/{list}/assign': { in: ListAssignIn; out: ListAssignOut };
+  'POST /api/v1/lists/{list}/held/{held}/apply': { in: ListHeldIn; out: ListRow };
+  'POST /api/v1/lists/{list}/import': { in: void; out: ListImportOut };
+  'POST /api/v1/lists/{list}/properties': { in: ListPropertiesIn; out: ListOut };
+  'POST /api/v1/lists/{list}/rows': { in: ListRowNew; out: ListRow };
+  'POST /api/v1/lists/{list}/rows/{row}/restore': { in: void; out: ListRow };
+  'POST /api/v1/lists/{list}/rows/{row}/settle': { in: ListRowIn; out: ListRow };
   'POST /api/v1/login': { in: LoginIn; out: Me };
   'POST /api/v1/logout': { in: void; out: void };
   'POST /api/v1/me/confirm': { in: ConfirmIn; out: void };
@@ -325,12 +1133,25 @@ export interface Routes {
   'POST /api/v1/people/{person}/link': { in: void; out: LinkOut };
   'POST /api/v1/people/{person}/roles': { in: RoleIn; out: Person };
   'POST /api/v1/projects': { in: ProjectIn; out: ProjectOut };
+  'POST /api/v1/projects/{project}/devices/{device}/commands': { in: CommandIn; out: DeviceCommand };
+  'POST /api/v1/projects/{project}/forms': { in: FormNew; out: FormOut };
+  'POST /api/v1/projects/{project}/lists': { in: ListNew; out: ListOut };
+  'POST /api/v1/projects/{project}/messages': { in: MessageNew; out: MessageOut };
   'POST /api/v1/projects/{project}/team': { in: PersonNew; out: Person };
   'POST /api/v1/projects/{project}/team/{person}/enrolment': { in: EnrolIn; out: EnrolOut };
   'POST /api/v1/projects/{project}/team/{person}/link': { in: void; out: LinkOut };
   'POST /api/v1/projects/{project}/team/{person}/roles': { in: RoleIn; out: Person };
   'POST /api/v1/roles': { in: RoleSave; out: RoleOut };
   'POST /api/v1/setup': { in: SetupIn; out: Me };
+  'POST /api/v1/submissions/{submission}/comments': { in: RecordCommentIn; out: void };
+  'POST /api/v1/submissions/{submission}/decision': { in: RecordDecisionIn; out: void };
+  'POST /api/v1/submissions/{submission}/review': { in: RecordReviewIn; out: void };
+  'POST /api/v1/submissions/{submission}/settle': { in: RecordSettleIn; out: void };
+  'PUT /api/v1/forms/{form}': { in: FormIn; out: FormOut };
+  'PUT /api/v1/forms/{form}/draft': { in: FormDraftIn; out: FormDraftOut };
+  'PUT /api/v1/forms/{form}/encryption': { in: FormEncryption; out: FormOut };
+  'PUT /api/v1/forms/{form}/people': { in: FormPeopleIn; out: FormPeopleOut };
+  'PUT /api/v1/lists/{list}': { in: ListIn; out: ListOut };
   'PUT /api/v1/people/{person}': { in: PersonIn; out: Person };
   'PUT /api/v1/projects/{project}': { in: ProjectIn; out: ProjectOut };
   'PUT /api/v1/roles/{role}': { in: RoleSave; out: RoleOut };

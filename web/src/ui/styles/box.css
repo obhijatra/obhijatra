@@ -1,0 +1,114 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+/* The box every text-like control is drawn in: input, select, date, search. */
+.ui-box {
+    display: flex;
+    align-items: center;
+    inline-size: 100%;
+    min-block-size: var(--ui-field);
+    border: var(--kds-size-border) solid var(--kds-color-outline);
+    border-radius: var(--kds-radius-m);
+    background: var(--kds-color-surface);
+    color: var(--kds-color-on-surface);
+    line-height: 1.5;
+}
+
+@media (hover: hover) {
+    .ui-box:hover:not(:focus-within, .ui-box-off) {
+        border-color: var(--kds-color-on-surface);
+    }
+}
+
+.ui-box:focus-within {
+    border-color: var(--kds-color-focus-ring);
+    outline: 1px solid var(--kds-color-focus-ring);
+    outline-offset: 0;
+}
+
+[data-kds-scheme$='-hc'] .ui-box:focus-within {
+    outline-width: 2px;
+}
+
+.ui-field-wrong .ui-box {
+    border-color: var(--kds-color-error);
+    outline: 1px solid var(--kds-color-error);
+}
+
+.ui-field-wrong .ui-box:focus-within {
+    outline-width: 2px;
+}
+
+.ui-box-off {
+    border-color: var(--kds-color-outline-variant);
+    background: var(--kds-color-surface-container);
+    color: var(--kds-color-on-surface-variant);
+}
+
+.ui-box > :is(input, select, textarea, button.ui-box-control) {
+    flex: 1;
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: calc(var(--ui-field) - 2 * var(--kds-size-border));
+    padding: var(--kds-space-8) 14px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    outline: none;
+    appearance: none;
+}
+
+.ui-box > input::placeholder,
+.ui-box > textarea::placeholder {
+    color: var(--kds-color-on-surface-variant);
+    opacity: 1;
+}
+
+.ui-box > :is(input, select, textarea):disabled {
+    cursor: not-allowed;
+    opacity: 1;
+    -webkit-text-fill-color: currentColor;
+}
+
+.ui-box-affix {
+    flex: none;
+    padding-inline: 14px 0;
+    color: var(--kds-color-on-surface-variant);
+}
+
+.ui-box-affix-end {
+    padding-inline: 0 14px;
+}
+
+.ui-box > .ui-icon:first-child {
+    margin-inline-start: 14px;
+    margin-inline-end: -4px;
+    color: var(--kds-color-on-surface-variant);
+}
+
+.ui-box > .ui-tooltip-host > .ui-icon-button {
+    margin-inline-end: 2px;
+}
+
+@media (forced-colors: active) {
+    .ui-box:focus-within {
+        outline: 2px solid Highlight;
+    }
+}
+
+.ui-box-xs {
+    max-inline-size: 7rem;
+}
+
+.ui-box-s {
+    max-inline-size: 13rem;
+}
+
+.ui-box-m {
+    max-inline-size: 24rem;
+}
+
+.ui-box-code {
+    font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', 'Noto Sans Mono', monospace;
+    font-variant-ligatures: none;
+}

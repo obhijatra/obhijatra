@@ -1,0 +1,391 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+/* The one stylesheet every part of the website loads first. Colours, type, spacing, corners and
+   motion come from design-tokens/; nothing here or in a component sets a colour of its own. */
+
+@import '../../../../design-tokens/build/css/kds-base.css';
+@import '../../../../design-tokens/build/css/kds-light.css';
+@import '../../../../design-tokens/build/css/kds-light-hc.css';
+@import '../../../../design-tokens/build/css/kds-dark.css';
+@import '../../../../design-tokens/build/css/kds-dark-hc.css';
+/* Paper is white whatever the screen shows. */
+@import '../../../../design-tokens/build/css/kds-light.css' print;
+@import './fonts.css';
+
+/* Sizes the tokens leave to the website: how large controls are for a mouse and for a finger, and
+   the two shadows. */
+:root {
+    color-scheme: light;
+    --ui-control: 40px;
+    --ui-field: 44px;
+    --ui-row: 44px;
+    --ui-gutter: var(--kds-space-page);
+    --ui-ink-size: var(--kds-type-label-size);
+    --ui-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.1);
+    --ui-shadow-over: 0 4px 12px rgb(0 0 0 / 0.18);
+}
+
+[data-kds-scheme='dark'],
+[data-kds-scheme='dark-hc'] {
+    color-scheme: dark;
+}
+
+@media (pointer: coarse) {
+    :root {
+        --ui-control: max(var(--kds-size-target-min), 3rem);
+        --ui-field: var(--kds-size-input-min);
+        --ui-row: max(var(--kds-size-target-min), 3rem);
+        --ui-ink-size: var(--kds-type-body-size);
+    }
+}
+
+@media (min-width: 60em) {
+    :root {
+        --ui-gutter: var(--kds-space-32);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --kds-motion-spatial-fast: var(--kds-motion-reduced-spatial-fast);
+        --kds-motion-spatial-default: var(--kds-motion-reduced-spatial-default);
+        --kds-motion-spatial-slow: var(--kds-motion-reduced-spatial-slow);
+        --kds-motion-effects-fast: var(--kds-motion-reduced-effects-fast);
+        --kds-motion-effects-default: var(--kds-motion-reduced-effects-default);
+        --kds-motion-effects-slow: var(--kds-motion-reduced-effects-slow);
+        --kds-motion-question-shift: var(--kds-motion-reduced-question-shift);
+    }
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* Room for a sticky bar when a link or an error summary jumps to a field. */
+    scroll-padding-block: var(--kds-space-64);
+}
+
+/* On iPhones only this font keyword follows the text size set in the phone's own settings. */
+@supports (-webkit-touch-callout: none) {
+    html {
+        font: -apple-system-body;
+    }
+}
+
+body {
+    margin: 0;
+    min-block-size: 100vh;
+    min-block-size: 100dvh;
+    background: var(--kds-color-surface);
+    color: var(--kds-color-on-surface);
+    font-family: var(--kds-font-family);
+    font-size: var(--kds-type-body-size);
+    font-weight: var(--kds-weight-regular);
+    line-height: var(--kds-type-body-line);
+    font-synthesis: none;
+    -webkit-tap-highlight-color: transparent;
+    overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+fieldset {
+    margin: 0;
+    padding: 0;
+}
+
+ul[class],
+ol[class] {
+    list-style: none;
+}
+
+fieldset {
+    border: 0;
+    min-inline-size: 0;
+}
+
+legend {
+    padding: 0;
+}
+
+button,
+input,
+select,
+textarea {
+    margin: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+}
+
+button {
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+img,
+svg,
+video {
+    max-inline-size: 100%;
+    vertical-align: middle;
+}
+
+a {
+    color: var(--kds-color-link);
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+}
+
+@media (hover: hover) {
+    a:hover {
+        text-decoration-thickness: 2px;
+    }
+}
+
+h1,
+.ui-headline-l {
+    font-size: var(--kds-type-headline-l-size);
+    font-weight: var(--kds-type-headline-l-weight);
+    line-height: var(--kds-type-headline-l-line);
+}
+
+.ui-display {
+    font-size: var(--kds-type-display-size);
+    font-weight: var(--kds-type-display-weight);
+    line-height: var(--kds-type-display-line);
+}
+
+.ui-headline-s {
+    font-size: var(--kds-type-headline-s-size);
+    font-weight: var(--kds-type-headline-s-weight);
+    line-height: var(--kds-type-headline-s-line);
+}
+
+h2,
+.ui-title {
+    font-size: var(--kds-type-title-size);
+    font-weight: var(--kds-type-title-weight);
+    line-height: var(--kds-type-title-line);
+}
+
+h3,
+.ui-title-s {
+    font-size: var(--kds-type-title-s-size);
+    font-weight: var(--kds-type-title-s-weight);
+    line-height: var(--kds-type-title-s-line);
+}
+
+.ui-body-l {
+    font-size: var(--kds-type-body-l-size);
+    line-height: var(--kds-type-body-l-line);
+}
+
+h4,
+h5,
+h6,
+.ui-label {
+    font-size: var(--kds-type-label-size);
+    font-weight: var(--kds-type-label-weight);
+    line-height: var(--kds-type-label-line);
+}
+
+.ui-caption {
+    font-size: var(--kds-type-caption-size);
+    line-height: var(--kds-type-caption-line);
+}
+
+.ui-muted {
+    color: var(--kds-color-on-surface-variant);
+}
+
+.ui-strong {
+    font-weight: var(--kds-weight-strong);
+}
+
+/* Text that turns bold when it is chosen keeps room for that, so that its neighbours do not move. */
+.ui-steady {
+    display: inline-block;
+}
+
+.ui-steady::after {
+    content: attr(data-text);
+    display: block;
+    block-size: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--kds-weight-strong);
+}
+
+.ui-num {
+    font-variant-numeric: tabular-nums;
+}
+
+/* A line of text that must not be wider than is comfortable to read. */
+.ui-prose {
+    max-inline-size: 68ch;
+}
+
+.ui-stack,
+.ui-stack-s,
+.ui-stack-l {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kds-space-16);
+}
+
+.ui-stack-s {
+    gap: var(--kds-space-8);
+}
+
+.ui-stack-l {
+    gap: var(--kds-space-32);
+}
+
+.ui-cluster {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kds-space-target-gap);
+}
+
+.ui-visually-hidden {
+    position: absolute !important;
+    inline-size: 1px !important;
+    block-size: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+:focus-visible {
+    outline: var(--kds-size-focus-ring) solid var(--kds-color-focus-ring);
+    outline-offset: var(--kds-size-focus-offset);
+}
+
+/* Headings and panels take focus from scripts, to tell screen readers where they are now. The ring
+   is for things a person can operate. */
+[tabindex='-1']:focus-visible {
+    outline: none;
+}
+
+/* The light wash on hover and press, in the element's own text colour. */
+.ui-press {
+    position: relative;
+    isolation: isolate;
+}
+
+.ui-press::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0;
+    transition: opacity var(--kds-motion-effects-fast) linear;
+    pointer-events: none;
+}
+
+@media (hover: hover) {
+    .ui-press:hover::before {
+        opacity: 0.08;
+    }
+}
+
+.ui-press:active::before {
+    opacity: 0.12;
+}
+
+.ui-press:disabled::before,
+.ui-press[aria-disabled='true']::before {
+    opacity: 0;
+}
+
+/* Motion shared by everything that opens, waits or slides in. */
+@keyframes ui-appear {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes ui-breathe {
+    50% {
+        opacity: 0.4;
+    }
+}
+
+@keyframes ui-rise {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+}
+
+/* What was wrong, or how far something is, under a control or a progress bar. */
+.ui-field-error {
+    display: flex;
+    gap: 6px;
+    margin-block-end: var(--kds-space-8);
+    color: var(--kds-color-error);
+    font-size: var(--kds-type-caption-size);
+    font-weight: var(--kds-weight-strong);
+    line-height: var(--kds-type-caption-line);
+}
+
+.ui-field-error > .ui-icon {
+    margin-block-start: 1px;
+}
+
+.ui-field-note {
+    margin-block-start: var(--kds-space-4);
+    color: var(--kds-color-on-surface-variant);
+    font-size: var(--kds-type-caption-size);
+    line-height: var(--kds-type-caption-line);
+}
+
+@media print {
+    :root[data-kds-scheme] {
+        color-scheme: light;
+    }
+
+    body {
+        background: none;
+    }
+
+    /* Nobody can press them on paper. */
+    .ui-no-print,
+    .ui-skip,
+    .ui-button,
+    .ui-icon-button,
+    .ui-switch,
+    .ui-tabs {
+        display: none !important;
+    }
+
+    :is(h1, h2, h3, h4) {
+        break-after: avoid;
+    }
+}

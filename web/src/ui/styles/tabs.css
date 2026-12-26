@@ -1,0 +1,64 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+.ui-tabs {
+    display: flex;
+    gap: var(--kds-space-24);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    border-block-end: 1px solid var(--kds-color-divider);
+    scrollbar-width: none;
+}
+
+.ui-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.ui-tab {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-block-size: 44px;
+    border-start-start-radius: var(--kds-radius-xs);
+    border-start-end-radius: var(--kds-radius-xs);
+    color: var(--kds-color-on-surface-variant);
+    font-size: var(--kds-type-label-size);
+    text-decoration: none;
+}
+
+/* The wash on hover would touch the letters if it were only as wide as the word. */
+.ui-tab::before {
+    inset-inline: -8px;
+}
+
+.ui-tab:focus-visible {
+    outline-offset: -2px;
+}
+
+.ui-tab[aria-selected='true'],
+.ui-tab[aria-current='page'] {
+    color: var(--kds-color-primary);
+    font-weight: var(--kds-weight-strong);
+}
+
+.ui-tab[aria-selected='true']::after,
+.ui-tab[aria-current='page']::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    border-block-end: 3px solid var(--kds-color-primary);
+    border-start-start-radius: 3px;
+    border-start-end-radius: 3px;
+}
+
+.ui-tabpanel {
+    padding-block-start: var(--kds-space-24);
+}
+
+@media (pointer: coarse) {
+    .ui-tab {
+        min-block-size: var(--kds-size-target-min);
+    }
+}
