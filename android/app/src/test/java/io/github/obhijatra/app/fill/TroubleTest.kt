@@ -8,6 +8,7 @@ import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.errorWords
 import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import java.io.InputStream
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -236,17 +237,58 @@ internal class TroubleTest : FillTest() {
         arrivesOnce()
     }
 
-    @Test
-    fun `the office closes the form just before the first answer, and the person learns it at once`() {
+    /** The form is open and nothing is answered yet when the office changes this. The record is kept, and sent. */
+    private fun keepsWhatWasBegun(change: () -> Unit) {
         join(publish())
         Shown(Task.New("form-1")).arrive().onScreen {
-            publish(change = """{"state":"closing"}""")()
-            sync()
+            sees("Name of the place")
+            change()
+            // What came with the first is downloaded, and what nobody needs any more goes with the second.
+            repeat(2) { sync() }
             answer("Name of the place", "Three Palms")
-            sees(RuntimeEnvironment.getApplication().errorWords("form_closed", false))
-            shoot("closed-meanwhile")
+            until("Saving") { drafts().size == 1 }
+            fillIn()
+            finish()
         }
-        assertTrue(drafts().isEmpty())
+        arrivesOnce()
+    }
+
+    @Test
+    fun `the office closes the form just before the first answer, and the record is kept`() =
+        keepsWhatWasBegun(publish(change = """{"state":"closing"}"""))
+
+    @Test
+    fun `the office takes the form away just before the first answer, and the record is kept`() =
+        keepsWhatWasBegun { app.server.delete("form", "form-1") }
+
+    @Test
+    fun `the office wants a newer app just before the first answer, and the record is kept`() =
+        keepsWhatWasBegun { app.server.describe("""{"min_app":"0.2.0"}""") }
+
+    @Test
+    fun `a new version arrives just before the first answer, and the record is kept`() =
+        keepsWhatWasBegun(publish(change = """{"version_id":"form-1-v2"}""", xform = Forms.plain()))
+
+    @Test
+    fun `the time of a record comes while somebody is about to correct it`() {
+        join(publish(change = """{"settings":{"auto_send":true,"keep_sent_days":2,"allow_edit_sent":true}}"""))
+        sendOne()
+        val old = finished().single().summary
+        wait { vault.lock() }
+        app.phone.setClock(Duration.ofDays(2).minusMinutes(30).toMillis())
+        unlock()
+        Shown(Task.Correct(old.id)).arrive().onScreen {
+            sees("Three Palms")
+            // The phone looks for copies to delete once an hour. All that time the person is at it.
+            repeat(6) {
+                app.phone.sleep(Duration.ofMinutes(10).toMillis())
+                engine.used()
+            }
+            sync()
+            answer("Name of the place", "Four Palms")
+            until("Saving") { drafts().size == 1 }
+        }
+        assertEquals(old.instance, drafts().single().summary.replaces)
     }
 
     /** While somebody reads it, something else begins. */

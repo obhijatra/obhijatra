@@ -33,7 +33,12 @@ data class NewDraft(
     val instance: String,
     val answers: Answers,
     /** The record that this one corrects; see [RecordSummary.mayCorrect]. Its files are copied. */
-    val corrects: String? = null
+    val corrects: String? = null,
+    /**
+     * From [Library.begin] or [Records.toCorrect], for somebody who has the form open. They have begun already, so
+     * nobody asks again whether they may: what the office has changed since then must not cost them their answers.
+     */
+    val begun: OpenForm? = null
 )
 
 data class OpenRecord(val answers: Answers, val summary: RecordSummary)
@@ -63,13 +68,8 @@ class Records internal constructor(
      * of an end-to-end encrypted form, and EDIT_NOT_ALLOWED for a correction that the server would not take.
      */
     suspend fun create(draft: NewDraft): String = c.off {
-        val old = draft.corrects?.let { mayCorrect(it) }
-        if (old == null) {
-            if (library.one(ItemKind.FORM, draft.form)?.state != "open") throw DeviceError(FORM_CLOSED)
-            if (appTooOld()) throw DeviceError(UPDATE_NEEDED)
-        }
-        // Nobody should fill in a long form and only then learn that it cannot be sealed.
-        library.formNow(draft.form, draft.version)?.let { library.sealing(it) }
+        val old = draft.corrects?.let { finished(it) }
+        if (draft.begun?.isOpen != true || draft.begun.version != draft.version) mayBegin(draft)
         val id = uuid()
         val now = c.phone.now()
         val head = Head(draft.answers.title, old?.instance.orEmpty(), old?.let(::head)?.rows.orEmpty())
@@ -99,12 +99,25 @@ class Records internal constructor(
         id
     }
 
-    private suspend fun mayCorrect(id: String): RecordRow {
-        val old = row(id)
-        if (old == null || old.state == RecordState.DRAFT) throw DeviceError(NOT_FOUND)
-        if (!open(id).summary.mayCorrect) throw DeviceError(EDIT_NOT_ALLOWED)
-        return old
+    private suspend fun mayBegin(draft: NewDraft) {
+        if (draft.corrects != null) {
+            if (!open(draft.corrects).summary.mayCorrect) throw DeviceError(EDIT_NOT_ALLOWED)
+        } else {
+            if (library.one(ItemKind.FORM, draft.form)?.state != "open") throw DeviceError(FORM_CLOSED)
+            if (appTooOld()) throw DeviceError(UPDATE_NEEDED)
+        }
+        // Nobody should fill in a long form and only then learn that it cannot be sealed.
+        library.formNow(draft.form, draft.version)?.let { library.sealing(it) }
     }
+
+    private suspend fun finished(id: String): RecordRow =
+        row(id)?.takeIf { it.state != RecordState.DRAFT } ?: throw DeviceError(NOT_FOUND)
+
+    /**
+     * Keeps a finished record here, and the form that it was filled with, for somebody who opens it to correct it:
+     * until they have changed something there is no draft, and its time may come meanwhile.
+     */
+    suspend fun toCorrect(id: String): OpenForm = library.hold(finished(id).version)
 
     /** True when the administrator wants a newer app for new records. */
     suspend fun appTooOld(): Boolean = isOlder(c.app, library.policy().minApp)
@@ -222,8 +235,8 @@ class Records internal constructor(
     internal suspend fun purge() {
         val now = c.phone.now()
         val due = c.ledger().due(now).ifEmpty { return }
-        // One that the person has sent once more in this moment is not deleted.
-        drop(due) { row -> row.goesAt.let { it != null && it <= now } }
+        // One that the person has sent once more in this moment is not deleted, nor one that may be open.
+        drop(due) { row -> !library.isHeld(row.version) && row.goesAt.let { it != null && it <= now } }
         c.changed(Topic.RECORDS)
     }
 

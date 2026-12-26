@@ -24,6 +24,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** What must stay as it is as long as a form is open: the draft, and the version of the form. */
+internal class Held : AutoCloseable {
+    private val all = mutableListOf<AutoCloseable>()
+
+    fun <T : AutoCloseable> add(one: T): T = one.also { all += it }
+
+    override fun close() {
+        all.forEach(AutoCloseable::close)
+        all.clear()
+    }
+}
+
 /**
  * One record on its way from the first answer to the outbox. The form screens draw everything and say when to keep
  * what; this puts it into the encrypted store.
@@ -53,7 +65,7 @@ internal class Filling private constructor(
     private val visits: Visits,
     val plan: Plan,
     val definition: FormDefinition,
-    private var held: AutoCloseable?
+    private val held: Held
 ) : FillHost,
     AutoCloseable {
     private val vault = engine.vault
@@ -95,9 +107,9 @@ internal class Filling private constructor(
     private suspend fun create(answers: Answers, instance: String): String {
         check(!isOver) { "This record is over." }
         visits.begins(instance)
-        val id = vault.records.create(NewDraft(plan.form, plan.version, instance, answers, plan.corrects))
+        val id = vault.records.create(NewDraft(plan.form, plan.version, instance, answers, plan.corrects, plan.begun))
         record = id
-        held = vault.records.hold(id)
+        held.add(vault.records.hold(id))
         return id
     }
 
@@ -161,10 +173,7 @@ internal class Filling private constructor(
     override fun answersOnScreen(shown: Boolean) = host.answersOnScreen(shown)
 
     /** Another screen may open the draft from now on. */
-    override fun close() {
-        held?.close()
-        held = null
-    }
+    override fun close() = held.close()
 
     /** What goes wrong reaches the person in the words for its code; a fault in this app says so honestly. */
     private suspend fun <T> orSay(work: suspend () -> T): T = try {
@@ -189,15 +198,16 @@ internal class Filling private constructor(
             read: Filling? = null
         ): Filling {
             Finishing(engine).settleOld()
-            val planner = Planner(engine, host.device())
+            val held = Held()
+            val planner = Planner(engine, host.device(), held)
             val draft = when (task) {
                 is Task.New -> null
                 is Task.Draft -> task.record
                 is Task.Correct -> planner.begun(task.record)
             }
-            // First of all, so that nobody else can write to the draft while it is read.
-            val held = draft?.let { engine.vault.records.hold(it) }
             try {
+                // First of all, so that nobody else can write to the draft while it is read.
+                draft?.let { held.add(engine.vault.records.hold(it)) }
                 val plan = if (draft != null) planner.draft(draft) else planner.begin(task)
                 val last = engine.vault.library.setting(lastOf(plan.form)).takeIf { plan.isNew }
                 val definition = read?.again(plan)?.also { it.setLastSaved(last) }
@@ -206,7 +216,7 @@ internal class Filling private constructor(
                     maxFileBytes = engine.vault.policy().maxFileBytes
                 }
             } catch (e: Throwable) {
-                held?.close()
+                held.close()
                 throw e
             }
         }

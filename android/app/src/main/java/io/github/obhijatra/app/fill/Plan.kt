@@ -18,6 +18,7 @@ import io.github.obhijatra.app.sync.device.sync.AccountItem
 import io.github.obhijatra.app.sync.device.sync.ItemKind
 import io.github.obhijatra.app.sync.device.vault.FormSummary
 import io.github.obhijatra.app.sync.device.vault.KeyQuestion
+import io.github.obhijatra.app.sync.device.vault.OpenForm
 import io.github.obhijatra.app.sync.device.vault.RecordSummary
 
 /** Everything that is known about a record before its form is opened. */
@@ -42,14 +43,19 @@ internal class Plan(
     /** The office wants that people send the records of this form themselves. */
     val isByHand: Boolean,
     /** A photo that was stored just before the app ended. */
-    val arrived: ArrivedFile? = null
+    val arrived: ArrivedFile? = null,
+    /** While there is no draft: the form is kept for this record. */
+    val begun: OpenForm? = null
 ) {
     /** Nothing of this record exists yet. */
     val isNew: Boolean get() = record == null && corrects == null
 }
 
-/** Finds out whether something can be filled in now, and what the form gets to know. Throws a [DeviceError] if not. */
-internal class Planner(private val engine: SyncEngine, private val device: String?) {
+/**
+ * Finds out whether something can be filled in now, and what the form gets to know. Throws a [DeviceError] if not.
+ * What must stay as it is while the form is open goes into [held].
+ */
+internal class Planner(private val engine: SyncEngine, private val device: String?, private val held: Held) {
     private val vault = engine.vault
 
     suspend fun begin(task: Task): Plan = when (task) {
@@ -60,18 +66,19 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
 
     /** In the order in which a person would want to know; the first reason counts. */
     private suspend fun new(form: String): Plan {
-        val now = vault.library.form(form) ?: throw DeviceError(DeviceError.Code.NOT_FOUND)
-        val version = now.ready ?: throw DeviceError(DeviceError.Code.FORM_NOT_READY)
+        val (now, open) = vault.library.begin(form) ?: throw DeviceError(DeviceError.Code.NOT_FOUND)
+        val begun = open?.let(held::add) ?: throw DeviceError(DeviceError.Code.FORM_NOT_READY)
         if (now.item.state != "open") throw DeviceError(DeviceError.Code.FORM_CLOSED)
         if (vault.records.appTooOld()) throw DeviceError(DeviceError.Code.UPDATE_NEEDED)
         if (now.question == KeyQuestion.FIRST) throw DeviceError(DeviceError.Code.KEYS_NOT_ACCEPTED)
         return Plan(
             form,
-            version,
+            begun.version,
             now.called,
             options(SessionMode.NEW),
             isSealed = now.isSealed,
-            isByHand = now.isByHand
+            isByHand = now.isByHand,
+            begun = begun
         )
     }
 
@@ -106,6 +113,8 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
     }
 
     private suspend fun correction(record: String): Plan {
+        // First of all, so that its time cannot come while it is read.
+        val begun = held.add(vault.records.toCorrect(record))
         val (answers, summary) = vault.records.open(record)
         if (!summary.mayCorrect) throw DeviceError(DeviceError.Code.EDIT_NOT_ALLOWED)
         val form = vault.library.form(summary.form)
@@ -120,7 +129,8 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
             request = summary.note,
             title = summary.title,
             isSealed = form.isSealed,
-            isByHand = form.isByHand
+            isByHand = form.isByHand,
+            begun = begun
         )
     }
 

@@ -61,6 +61,8 @@ class Library internal constructor(
     internal val trust: Trust,
     private val siteKeys: suspend () -> List<String>
 ) {
+    private val openForms = OpenForms()
+
     // ---- Any object ----
 
     suspend fun <T> all(kind: ItemKind<T>): List<T> = c.off {
@@ -155,6 +157,16 @@ class Library internal constructor(
         one(ItemKind.FORM, id)?.let { summary(it, completeFiles()) }
     }
 
+    /** The form to begin a record with; null if it is not here. Nothing takes its version away before it is held. */
+    suspend fun begin(id: String): FormToFill? = alone {
+        form(id)?.let { FormToFill(it, it.ready?.let(openForms::open)) }
+    }
+
+    /** Keeps a version here, and the sent records that were filled with it, until it is closed. */
+    internal suspend fun hold(version: String): OpenForm = alone { openForms.open(version) }
+
+    internal fun isHeld(version: String): Boolean = openForms.isOpen(version)
+
     /** What a record needs to be opened again: the version it was filled with, under the ID its form had. */
     suspend fun version(id: String): FormItem? = c.off { c.db.read { Tables.versions.get(it, id) }?.let(::openVersion) }
 
@@ -201,15 +213,15 @@ class Library internal constructor(
 
     /**
      * Deletes versions that nobody needs any more, and then files that no version needs. Needed are the newest
-     * version of each form, the one before it until the newest is here in full, and every version that a record on
-     * this phone was filled with.
+     * version of each form, the one before it until the newest is here in full, every version that a record on this
+     * phone was filled with, and those that are open.
      */
     internal suspend fun tidy() = alone {
         c.off {
             val keep = forms().flatMap { listOf(it.item.versionId, it.ready) }.toSet()
             val kept = c.db.write { tx ->
                 val (needed, old) = Tables.versions.all(tx).partition {
-                    it.id in keep || Tables.records.countBy(tx, "version", it.id) > 0
+                    it.id in keep || isHeld(it.id) || Tables.records.countBy(tx, "version", it.id) > 0
                 }
                 old.forEach { Tables.versions.delete(tx, it.id) }
                 needed
