@@ -17,11 +17,17 @@ android {
 
     defaultConfig {
         minSdk = 29
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // The same tests of the keys run on a PC and on a phone.
+    for (tests in listOf("test", "androidTest")) {
+        sourceSets.getByName(tests).kotlin.directories.add("src/sharedTest/kotlin")
     }
 
     testOptions {
@@ -38,7 +44,6 @@ android {
 
 dependencies {
     api(project(":sync:device"))
-    implementation(project(":core:network"))
     implementation(libs.sqlcipher)
     implementation(libs.androidx.sqlite)
     implementation(libs.kotlinx.coroutines.android)

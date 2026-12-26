@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.sqlite.SQLiteConfig
 
 /**
  * SQLite on a PC, for tests. The files are not encrypted: what must be is checked on what the layer above
@@ -26,7 +27,8 @@ class JdbcDatabases(
 
     override fun open(name: String): Database = open.getOrPut(name) {
         folder.mkdirs()
-        val connection = DriverManager.getConnection("jdbc:sqlite:${File(folder, "$name.db")}")
+        val settings = SQLiteConfig().apply { enforceForeignKeys(true) }.toProperties()
+        val connection = DriverManager.getConnection("jdbc:sqlite:${File(folder, "$name.db")}", settings)
         connection.autoCommit = false
         JdbcDatabase(connection, dispatcher, { fault(it) }) { open.remove(name) }
     }
@@ -54,14 +56,17 @@ private class JdbcDatabase(
 
     private suspend fun <T> run(work: (JdbcTransaction) -> T): T = turn.withLock {
         withContext(dispatcher) {
+            val transaction = JdbcTransaction(connection, fault)
             try {
-                val result = work(JdbcTransaction(connection, fault))
+                val result = work(transaction)
                 fault("COMMIT")
                 connection.commit()
                 result
             } catch (e: Throwable) {
                 connection.rollback()
                 throw e
+            } finally {
+                transaction.over = true
             }
         }
     }
@@ -73,6 +78,9 @@ private class JdbcDatabase(
 }
 
 private class JdbcTransaction(private val connection: Connection, private val fault: (String) -> Unit) : Writer {
+    var over = false
+    private var scans = 0
+
     override fun <T> query(sql: String, vararg args: Any?, row: (Row) -> T): List<T> = buildList {
         scan(sql, *args) {
             add(row(it))
@@ -84,15 +92,24 @@ private class JdbcTransaction(private val connection: Connection, private val fa
         prepare(sql, args).use { statement ->
             statement.executeQuery().use { rows ->
                 val current = JdbcRow(rows)
-                var more = rows.next()
-                while (more) more = row(current) && rows.next()
+                scans++
+                try {
+                    var more = rows.next()
+                    while (more) more = row(current) && rows.next()
+                } finally {
+                    scans--
+                }
             }
         }
     }
 
-    override fun execute(sql: String, vararg args: Any?): Int = prepare(sql, args).use { it.executeUpdate() }
+    override fun execute(sql: String, vararg args: Any?): Int {
+        check(scans == 0) { "Nothing can be written while a scan is under way" }
+        return prepare(sql, args).use { it.executeUpdate() }
+    }
 
     private fun prepare(sql: String, args: Array<out Any?>): PreparedStatement {
+        check(!over) { "This transaction has ended" }
         fault(sql)
         return connection.prepareStatement(sql).also { statement ->
             args.forEachIndexed { i, value ->

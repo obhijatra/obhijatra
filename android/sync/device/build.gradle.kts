@@ -46,6 +46,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // DatabaseContract is a test class that other modules run on their own database.
+    testFixturesApi(libs.junit)
     testFixturesApi(libs.kotlinx.coroutines.test)
     testFixturesImplementation(libs.sqlite.jdbc)
     testImplementation(project(":core:network"))
