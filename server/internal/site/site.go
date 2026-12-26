@@ -14,10 +14,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
 	"github.com/obhijatra/obhijatra/server/internal/clock"
@@ -226,11 +228,8 @@ func (s *Site) prepare(ctx context.Context, saveKeys bool) error {
 		if s.settings, err = savedSettings(t); err != nil {
 			return err
 		}
-		for i, r := range authz.Builtin {
-			err := t.PutRole(store.Role{ID: r.ID, Scope: r.Scope, Name: r.Name, Description: r.About, Caps: r.Caps, Builtin: true, CreatedAt: int64(i)})
-			if err != nil {
-				return err
-			}
+		if err := s.readyMadeRoles(t, now); err != nil {
+			return err
 		}
 		if err := s.loadSigner(t, now); err != nil {
 			return err
@@ -245,6 +244,40 @@ func (s *Site) prepare(ctx context.Context, saveKeys bool) error {
 		}
 		return nil
 	})
+}
+
+// readyMadeRoles saves the ready-made roles as this version of the program has them. Where that changes
+// what the role allows, everyone who holds it is marked, as when an administrator changes a role:
+// their devices then start again and show neither too much nor too little.
+func (s *Site) readyMadeRoles(t *store.Tx, now int64) error {
+	for i, r := range authz.Builtin {
+		old, err := t.Role(r.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		known := err == nil
+		err = t.PutRole(store.Role{ID: r.ID, Scope: r.Scope, Name: r.Name, Description: r.About, Caps: r.Caps, Builtin: true, CreatedAt: int64(i)})
+		if err != nil {
+			return err
+		}
+		if !known || slices.Equal(slices.Sorted(slices.Values(old.Caps)), slices.Sorted(slices.Values(r.Caps))) {
+			continue
+		}
+		holders, err := t.RoleHolders(r.ID)
+		if err != nil {
+			return err
+		}
+		for _, account := range holders {
+			if err := t.RightsChanged(account); err != nil {
+				return err
+			}
+		}
+		err = audit.Append(t, now, authz.System, audit.Event{Action: "role.saved", ObjectKind: "role", ObjectID: r.ID, Details: map[string]any{"capabilities": r.Caps, "version": Version}})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Site) loadSigner(t *store.Tx, now int64) error {

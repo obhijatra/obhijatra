@@ -129,9 +129,13 @@ func (t *Tx) LoginOK(id string, at int64) error {
 	return t.MustChange(`UPDATE accounts SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?`, at, id)
 }
 
-// RightsChanged makes every device of a person ask again for everything it may see.
+// RightsChanged makes every device of a person ask again for everything it may see. It belongs in the
+// transaction of every change to what a person may do.
 func (t *Tx) RightsChanged(account string) error {
-	return t.MustChange(`UPDATE accounts SET perm_version = perm_version + 1 WHERE id = ?`, account)
+	if err := t.MustChange(`UPDATE accounts SET perm_version = perm_version + 1 WHERE id = ?`, account); err != nil {
+		return err
+	}
+	return t.Changed("account", account, "", account)
 }
 
 // Session is a signed-in browser.

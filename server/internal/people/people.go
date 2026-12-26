@@ -606,12 +606,7 @@ func (s Service) keepOwner(t *store.Tx, change func() error) error {
 	return err
 }
 
-func (s Service) rightsChanged(t *store.Tx, account string) error {
-	if err := t.RightsChanged(account); err != nil {
-		return err
-	}
-	return t.Changed("account", account, "", account)
-}
+func (s Service) rightsChanged(t *store.Tx, account string) error { return t.RightsChanged(account) }
 
 // MayManage reports whether who may change this person's name, language and status: they manage
 // people, and hold every site-wide right the person holds.
