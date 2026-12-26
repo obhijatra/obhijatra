@@ -1,0 +1,11 @@
+{
+  "added": "New question",
+  "moved": "Moved to another place in the form",
+  "removed": "Taken out. Earlier answers stay",
+  "shape": "Changed between a question and a group, or a group now repeats",
+  "type": "Another kind of answer. Earlier answers may not fit",
+  "type_wider": "A wider kind of answer",
+  "label": "New wording",
+  "choice_removed": "A choice was taken out",
+  "choice_added": "A choice was added"
+}
