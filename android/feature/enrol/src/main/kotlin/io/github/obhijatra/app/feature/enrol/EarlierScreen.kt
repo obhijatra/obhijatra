@@ -59,8 +59,13 @@ data class EarlierState(
     val problem: String? = null,
     val busy: Boolean = false,
     /** How much has been brought over; null while nothing is being moved. */
-    val moved: Moved? = null
-)
+    val moved: Moved? = null,
+    /** False until the phone has looked. That nothing is left is said only after that. */
+    val looked: Boolean = true
+) {
+    /** After too many wrong PINs, just now or long ago, no PIN opens the drafts any more. */
+    internal val isLocked get() = wrongPin == "pin_locked" || (left != null && !left.canOpen && left.drafts > 0)
+}
 
 /** What somebody made on this phone before joining again. [name] is "" when the office had it wiped. */
 data class LeftBehind(
@@ -133,6 +138,15 @@ fun EarlierScreen(state: EarlierState, actions: EarlierActions) {
     ) {
         DsPage(scroll = scroll) {
             when {
+                !state.looked -> if (state.problem != null) {
+                    DsNotice(errorWords(state.problem, triesAgain = false), tone = Tone.ERROR)
+                }
+
+                left == null && state.isLocked -> {
+                    Locked()
+                    DsButton(words(R.string.collect_to_forms), actions::later, kind = ButtonKind.FILLED)
+                }
+
                 left == null -> DsEmpty(
                     words(R.string.collect_earlier_none),
                     text = words(R.string.collect_earlier_none_text),
@@ -149,6 +163,10 @@ fun EarlierScreen(state: EarlierState, actions: EarlierActions) {
     }
 }
 
+/** Drafts are lost with the PIN, so nobody may read here that everything is in the app. */
+@Composable
+private fun Locked() = DsNotice(words(R.string.android_earlier_locked), tone = Tone.ERROR)
+
 @Composable
 private fun ColumnScope.Moving(moved: Moved, left: LeftBehind) {
     DsProgress(
@@ -162,6 +180,7 @@ private fun ColumnScope.Moving(moved: Moved, left: LeftBehind) {
 @Composable
 private fun ColumnScope.Left(state: EarlierState, left: LeftBehind, actions: EarlierActions) {
     if (state.problem != null) DsNotice(errorWords(state.problem, triesAgain = false), tone = Tone.ERROR)
+    if (state.isLocked) Locked()
     Text(words(R.string.collect_earlier_intro))
     Facts(left)
     when (state.stage) {
@@ -176,7 +195,7 @@ private fun ColumnScope.Left(state: EarlierState, left: LeftBehind, actions: Ear
             words(
                 when {
                     left.waiting == 0 -> R.string.collect_earlier_nothing
-                    left.canOpen || left.drafts > 0 -> R.string.collect_earlier_without_pin
+                    left.canOpen -> R.string.collect_earlier_without_pin
                     else -> R.string.android_earlier_only_finished
                 }
             )
@@ -207,7 +226,8 @@ private fun OldPin(state: EarlierState, actions: EarlierActions) {
         words(R.string.collect_earlier_pin),
         Modifier.focusRequester(focus),
         hint = words(R.string.collect_earlier_pin_hint),
-        error = state.wrongPin?.let { errorWords(it) },
+        // That a store is locked for good is said above. What stands here then is another one.
+        error = state.wrongPin?.takeIf { !state.isLocked }?.let { errorWords(it) },
         enabled = !state.busy,
         digits = true,
         onDone = actions::bring,
@@ -287,4 +307,5 @@ internal val OnlyDigits = InputTransformation {
     if (digits != typed) replace(0, length, digits)
 }
 
-private const val MOST_DIGITS = 64
+/** Longer than anybody types; it only keeps a stuck key from filling the memory. */
+internal const val MOST_DIGITS = 64

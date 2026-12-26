@@ -75,4 +75,5 @@
     <string name="android_time_other_minutes" formatted="false">For other minutes, type the time.</string>
     <string name="android_place_go_without" formatted="false">Go on without the location</string>
     <string name="android_place_height" formatted="false">{n} m</string>
+    <string name="android_earlier_locked" formatted="false">There were too many wrong PINs, so the drafts from before can no longer be opened. Finished records can still be sent.</string>
 </resources>

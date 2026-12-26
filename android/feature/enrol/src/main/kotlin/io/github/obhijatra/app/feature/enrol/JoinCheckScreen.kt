@@ -38,7 +38,7 @@ sealed interface JoinStage {
     /**
      * The server is asked who it is. The code has not been sent.
      *
-     * @property slow it takes longer than a person expects, say eight seconds.
+     * @property slow it takes longer than a person expects.
      */
     data class Asking(val address: String, val slow: Boolean = false) : JoinStage
 
@@ -98,8 +98,13 @@ fun JoinCheckScreen(state: JoinCheckState, actions: JoinCheckActions) {
             actions::stop,
             {
                 DsActionArea {
-                    DsButton(words(R.string.common_back), actions::stop)
-                    DsButton(words(R.string.common_try_again), actions::askAgain, kind = ButtonKind.FILLED)
+                    if (stage.problem == "wrong_site") {
+                        // The words say not to go on, and the same address would only give the same answer.
+                        DsButton(words(R.string.common_back), actions::stop, kind = ButtonKind.FILLED)
+                    } else {
+                        DsButton(words(R.string.common_back), actions::stop)
+                        DsButton(words(R.string.common_try_again), actions::askAgain, kind = ButtonKind.FILLED)
+                    }
                 }
             }
         ) {

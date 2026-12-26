@@ -75,4 +75,5 @@
     <string name="android_time_other_minutes" formatted="false">অন্য মিনিটের জন্য সময়টি লিখুন।</string>
     <string name="android_place_go_without" formatted="false">অবস্থান ছাড়াই এগিয়ে যান</string>
     <string name="android_place_height" formatted="false">{n} মিটার</string>
+    <string name="android_earlier_locked" formatted="false">অনেকবার ভুল পিন দেওয়া হয়েছে, তাই আগের খসড়াগুলো আর খোলা যাবে না। শেষ করা রেকর্ডগুলো এখনো পাঠানো যাবে।</string>
 </resources>

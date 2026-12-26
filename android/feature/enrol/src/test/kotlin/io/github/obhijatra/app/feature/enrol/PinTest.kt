@@ -50,6 +50,12 @@ class PinTest {
     }
 
     @Test
+    fun whenGivingUpFailsThePageSaysWhy() = choosing(
+        PinStage.WHY,
+        change = { copy(problem = "storage_unavailable") }
+    ) { onNodeWithText("The app cannot save anything on this device now.", substring = true).assertIsDisplayed() }
+
+    @Test
     fun firstWhyAndThenTheKeys() = choosing(PinStage.WHY, "begin") { press("Choose a PIN") }
 
     @Test
