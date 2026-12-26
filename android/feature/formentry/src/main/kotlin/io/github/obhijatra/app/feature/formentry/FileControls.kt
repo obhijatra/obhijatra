@@ -152,7 +152,7 @@ private fun RemoveButton(asked: Asked, @StringRes words: Int) = QuietButton(
 )
 
 @Composable
-private fun Working() = Row(
+internal fun Working() = Row(
     Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     horizontalArrangement = Arrangement.spacedBy(DsTokens.space12),
     verticalAlignment = Alignment.CenterVertically

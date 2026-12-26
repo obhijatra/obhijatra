@@ -5,13 +5,18 @@ package io.github.obhijatra.app.fill
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -20,8 +25,10 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
 import java.io.File
@@ -36,10 +43,19 @@ internal class Hand(val ui: ComposeUiTest, private val test: FillTest) {
 
     private fun has(what: SemanticsMatcher) = ui.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
 
-    private fun find(what: SemanticsMatcher, name: String) = test.until(name) {
-        ui.waitForIdle()
-        if (!isDead && !has(what)) scrollTo(what)
-        isDead || has(what)
+    private fun find(what: SemanticsMatcher, name: String) = try {
+        test.until(name) {
+            ui.waitForIdle()
+            if (!isDead && !has(what)) scrollTo(what)
+            isDead || has(what)
+        }
+    } catch (e: IllegalStateException) {
+        throw AssertionError("${e.message} Instead there is: ${said()}", e)
+    }
+
+    private fun said(): List<String> = ui.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().flatMap {
+        val fields = listOfNotNull(it.config.getOrNull(SemanticsProperties.EditableText))
+        (it.config.getOrNull(SemanticsProperties.Text).orEmpty() + fields).map(AnnotatedString::text)
     }
 
     private fun scrollTo(what: SemanticsMatcher) {
@@ -79,8 +95,18 @@ internal class Hand(val ui: ComposeUiTest, private val test: FillTest) {
     private fun press(what: SemanticsMatcher, name: String) {
         val button = what and hasClickAction() and isEnabled()
         find(button, name)
-        if (!isDead) ui.onAllNodes(button).onLast().performClick()
+        if (!isDead) {
+            // It may lie below what a small screen shows.
+            if (has(button and hasAnyAncestor(hasScrollAction()))) ui.onAllNodes(button).onLast().tryScrollTo()
+            ui.onAllNodes(button).onLast().performClick()
+        }
         ui.waitForIdle()
+    }
+
+    private fun SemanticsNodeInteraction.tryScrollTo() = try {
+        performScrollTo().let {}
+    } catch (_: AssertionError) {
+        // It stands beside what scrolls.
     }
 
     /** Types the answer to this question and goes on. */

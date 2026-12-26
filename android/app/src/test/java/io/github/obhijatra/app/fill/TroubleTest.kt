@@ -57,6 +57,7 @@ internal class TroubleTest : FillTest() {
             sees(full)
             shoot("no-room")
             press(R.string.common_try_again)
+            until("The end of trying") { !shows(R.string.common_working) }
             sees(R.string.android_form_file_waits, "question" to "A photo of the well")
             relieve()
             press(R.string.common_try_again)

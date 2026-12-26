@@ -5,6 +5,7 @@ package io.github.obhijatra.app.fill
 
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.office.HomeVisit
 import io.github.obhijatra.app.sync.device.stability.Connection
 import io.github.obhijatra.app.sync.device.vault.RecordSummary
 import io.github.obhijatra.app.sync.device.vault.json
@@ -39,6 +40,28 @@ internal class FillingTest : FillTest() {
         assertTrue(drafts().isEmpty())
         assertEquals("Three Palms", finished().single().summary.title)
     }
+
+    @Test
+    fun `a record is written as the tests with the real server write theirs`() {
+        val visit = HomeVisit("form-1")
+        join(publish(xform = visit.xform))
+        Shown(Task.New("form-1")).arrive().onScreen {
+            answer("Name", "Asha")
+            answer("Age", "42")
+            takePhoto()
+            pass("Photo")
+            finish()
+        }
+        sync()
+        val received = app.server.packages.records.values.single()
+        val theirs = visit.record(received.instance, "Asha", 42).replace("photo.jpg", received.files.single().name)
+        assertEquals(5, partsOf(theirs).size)
+        assertEquals(partsOf(theirs), partsOf(received.xml))
+    }
+
+    /** The name and text of every answer, whatever prefixes the names have. */
+    private fun partsOf(xml: String): List<List<String>> =
+        Regex("""<(?:\w+:)?(\w+)(?: [^>]*)?>([^<]*)</""").findAll(xml).map { it.groupValues.drop(1) }.toList()
 
     @Test
     fun `a draft goes on at the question where it was left`() {

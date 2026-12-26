@@ -39,11 +39,15 @@ internal fun Troubles(form: FillState) {
             action = words(R.string.common_try_again),
             onAction = form.answers::keepWaitingSoon
         )
-        QuietButton(
-            words(R.string.android_form_file_forget),
-            { form.answers.forgetWaiting(file.question.id) },
-            isDangerous = true
-        )
+        if (form.answers.isKeeping(file.question.id)) {
+            Working()
+        } else {
+            QuietButton(
+                words(R.string.android_form_file_forget),
+                { form.answers.forgetWaiting(file.question.id) },
+                isDangerous = true
+            )
+        }
     }
     form.trouble?.let { DsNotice(context.words(it), tone = Tone.ERROR) }
 }

@@ -175,13 +175,7 @@ internal class Answers(private val form: FillState) {
     ) {
         touch(question.id)
         keeping[question.id] = Unit
-        form.turn {
-            try {
-                if (keepFile(WaitingFile(question, type, originalName, content))) then()
-            } finally {
-                keeping.remove(question.id)
-            }
-        }
+        form.turn { if (keepFile(WaitingFile(question, type, originalName, content))) then() }
     }
 
     /**
@@ -191,7 +185,7 @@ internal class Answers(private val form: FillState) {
      */
     private suspend fun keepFile(file: WaitingFile): Boolean {
         val question = file.question
-        waiting.remove(question.id)
+        keeping[question.id] = Unit
         form.changed()
         try {
             // An entry before this one may have gone since.
@@ -200,12 +194,15 @@ internal class Answers(private val form: FillState) {
             val size = form.save.apart { form.host.keepFile(new, session.save()) }
             form.files += new.name
             set(question.id, Answer.File(AnswerFile(new.name, new.type, size)))
+            waiting.remove(question.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) { // Whatever it was, the person took this photo and has only this one.
             waiting[question.id] = WaitingFile(question, file.type, file.originalName, file.content, e)
             form.look(At.Top)
             return false
+        } finally {
+            keeping.remove(question.id)
         }
         form.save.now()
         return true

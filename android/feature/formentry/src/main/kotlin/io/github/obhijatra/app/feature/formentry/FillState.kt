@@ -318,7 +318,9 @@ class FillState internal constructor(
             answers.commitAll()
             answers.keepWaiting()
         }
-        return (!isTouched || save.now()) && answers.waitingFiles.isEmpty()
+        // Asked before saving: whoever presses again meanwhile may keep the file, but it is not in this draft yet.
+        val hasFiles = answers.waitingFiles.isEmpty()
+        return (!isTouched || save.now()) && hasFiles
     }
 
     /** As [keep], for callers that do not wait. */

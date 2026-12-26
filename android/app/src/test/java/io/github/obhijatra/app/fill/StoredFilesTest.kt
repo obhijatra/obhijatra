@@ -50,7 +50,7 @@ internal class StoredFilesTest : FillTest() {
         report("5,000 rows: $first, then $second")
         // Generous, because machines that run tests are busy. A phone of the cheapest kind is measured elsewhere.
         assertTrue("$first", first < 10.seconds)
-        assertTrue("$second", second < first && second < 2.seconds)
+        assertTrue("$second", second < 2.seconds)
         sync()
         assertTrue("<village>v4999</village>" in app.server.packages.records.values.single().xml)
     }

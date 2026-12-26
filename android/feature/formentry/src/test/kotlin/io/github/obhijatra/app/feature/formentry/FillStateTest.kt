@@ -14,6 +14,7 @@ import io.github.obhijatra.app.engine.api.RepeatNode
 import io.github.obhijatra.app.engine.api.SavedRecord
 import io.github.obhijatra.app.engine.api.SessionMode
 import io.github.obhijatra.app.engine.api.SessionOptions
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -123,8 +124,12 @@ internal class FillStateTest : FormTest() {
     fun `a second press on the way is left out`() {
         val state = open(two)
         state.type("Rahima")
+        // The engine can be so quick that the first press is done before the second one comes.
+        val gate = CompletableDeferred<Unit>()
+        state.turn { gate.await() }
         state.next()
         state.next()
+        gate.complete(Unit)
         state.settled()
         assertEquals("age", state.question.field)
     }
