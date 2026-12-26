@@ -201,7 +201,10 @@ func TestTemporaryRolesStayTemporary(t *testing.T) {
 		admin.fails("PUT", "/api/v1/roles/"+own.ID, RoleSave{"project", "Mine", "", []authz.Cap{authz.SubmissionExport}}, "not_allowed")
 		admin.ok("PUT", "/api/v1/roles/"+own.ID, RoleSave{"project", "Mine", "", []authz.Cap{authz.FormEdit}}, nil)
 
-		// Nor by signing in as someone whose role stays.
+		// Nor by signing in as someone whose role stays. Their own device code would be the next step.
+		helped, _ := testkit.Person(t, s, "Sima Sen", "collector", p)
+		admin.fails("POST", team+"/"+helped.ID+"/link", nil, "not_allowed")
+		admin.fails("POST", team+"/"+helped.ID+"/enrolment", EnrolIn{}, "not_allowed")
 		boss, _ := testkit.Person(t, s, "Per Manent", "data-manager", p)
 		admin.fails("POST", "/api/v1/people/"+boss.ID+"/link", nil, "not_allowed")
 		admin.fails("POST", "/api/v1/people/"+boss.ID+"/enrolment", EnrolIn{}, "not_allowed")
@@ -287,9 +290,10 @@ func TestSharedCollectors(t *testing.T) {
 	})
 }
 
-// What a device shows goes beyond the rights of the person: whoever fills in forms also gets the
-// shared lists of those forms, and does not need the right to read lists for that.
-func TestADeviceCodeNeedsTheRightToReadLists(t *testing.T) {
+// What a phone shows goes beyond the rights of the person: whoever fills in forms also gets the shared
+// lists of those forms, and does not need the right to read lists for that. A password link is no way
+// round it: whoever opens it is signed in as the person, and makes a device code for "their own" phone.
+func TestLinksAndDeviceCodesNeedTheRightToReadLists(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
 		w := newWorld(t, s, c)
 		p := testkit.Project(t, s, "Water")
@@ -302,30 +306,41 @@ func TestADeviceCodeNeedsTheRightToReadLists(t *testing.T) {
 		owner.ok("POST", "/api/v1/roles", RoleSave{"project", "Phones", "", []authz.Cap{authz.DevicesManage, authz.TeamManage, authz.FormRead, authz.SubmissionSummary}}, &phones)
 		owner.ok("POST", "/api/v1/roles", RoleSave{"project", "Lists", "", []authz.Cap{authz.ListRead}}, &lists)
 		mina, _ := testkit.Person(t, s, "Mina Roy", phones.ID, p)
+		refused := func(b *browser, person string) {
+			t.Helper()
+			b.fails("POST", person+"/link", nil, "not_allowed")
+			b.fails("POST", person+"/enrolment", EnrolIn{}, "not_allowed")
+		}
 		b := w.signIn(mina)
-		b.link(team + karim.ID + "/link") // the website shows a collector no lists
-		b.fails("POST", team+karim.ID+"/enrolment", EnrolIn{}, "not_allowed")
+		refused(b, team+karim.ID)
+		b.link(team + viewer.ID + "/link")
 		b.ok("POST", team+viewer.ID+"/enrolment", EnrolIn{}, nil)
 
 		// Not all rows, and not for as long as the collector's own role.
 		soon := c.Now().Add(time.Hour).UnixMilli()
 		limited := w.holds(mina.ID, lists.ID, p, byDistrict, 0)
-		b.fails("POST", team+karim.ID+"/enrolment", EnrolIn{}, "not_allowed")
+		refused(b, team+karim.ID)
 		w.tx(func(tx *store.Tx) error { return tx.DeleteGrant(limited) })
 		short := w.holds(mina.ID, lists.ID, p, authz.AllRows, soon)
-		b.fails("POST", team+karim.ID+"/enrolment", EnrolIn{}, "not_allowed")
+		refused(b, team+karim.ID)
 		w.tx(func(tx *store.Tx) error { return tx.DeleteGrant(short) })
 		w.holds(mina.ID, lists.ID, p, authz.AllRows, 0)
+		b.link(team + karim.ID + "/link")
 		b.ok("POST", team+karim.ID+"/enrolment", EnrolIn{}, nil)
 
-		// Someone who manages people and sees every project, but no lists. Properties can decide which
-		// rows a phone gets, so changing them is no way round either.
+		// Someone who manages people and sees the project, but no lists: with a role of their own making,
+		// or with two ready-made ones.
 		var accounts RoleOut
 		owner.ok("POST", "/api/v1/roles", RoleSave{"site", "Accounts", "", []authz.Cap{authz.PeopleManage, authz.ProjectRead}}, &accounts)
-		helper, person := w.as("Help Desk", accounts.ID, ""), "/api/v1/people/"+karim.ID
-		helper.link(person + "/link")
-		helper.fails("POST", person+"/enrolment", EnrolIn{}, "not_allowed")
-		helper.fails("PUT", person, PersonIn{Name: "Karim Ali", Email: karim.Email, Status: "active", Properties: map[string]string{"district": "Khulna"}}, "not_allowed")
+		both, _ := testkit.Person(t, s, "Front Office", "people-manager", "")
+		w.holds(both.ID, "viewer", p, authz.AllRows, 0)
+		person := "/api/v1/people/" + karim.ID
+		for _, helper := range []*browser{w.as("Help Desk", accounts.ID, ""), w.signIn(both)} {
+			refused(helper, person)
+			// A new password goes to the address, and properties can decide which rows a phone gets.
+			helper.fails("PUT", person, PersonIn{Name: "Karim Ali", Email: "thief@example.org", Status: "active"}, "not_allowed")
+			helper.fails("PUT", person, PersonIn{Name: "Karim Ali", Email: karim.Email, Status: "active", Properties: map[string]string{"district": "Khulna"}}, "not_allowed")
+		}
 	})
 }
 
@@ -421,11 +436,12 @@ func TestDeviceCodesWaitForTheSecondStep(t *testing.T) {
 		karim, _ := testkit.Person(t, s, "Karim Ali", "collector", p)
 		people := "/api/v1/people/"
 
-		own := w.signIn(mina).deviceCode("/api/v1/me")
+		her := w.signIn(mina)
+		own := her.deviceCode("/api/v1/me")
 		for setting, want := range map[string][3]string{
 			"nobody":   {"", "", ""},
-			"managers": {"second_step_required", "", ""},
-			"everyone": {"second_step_required", "second_step_required", ""},
+			"managers": {"person_needs_second_step", "", ""},
+			"everyone": {"person_needs_second_step", "person_needs_second_step", ""},
 		} {
 			st := s.Settings()
 			st.SecondStep = "nobody"
@@ -442,6 +458,9 @@ func TestDeviceCodesWaitForTheSecondStep(t *testing.T) {
 				if want[i] != "" {
 					owner.fails("POST", people+person+"/enrolment", EnrolIn{}, want[i])
 				}
+			}
+			if want[0] != "" { // to herself, it says what she must do
+				her.fails("POST", "/api/v1/me/enrolment", EnrolIn{}, "second_step_required")
 			}
 		}
 		w.tx(func(tx *store.Tx) error { return tx.SetTOTP(mina.ID, []byte("not needed here"), 1, nil) })

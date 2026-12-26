@@ -45,7 +45,7 @@ var (
 	ErrRoleInUse     = errors.New("role_in_use")
 	ErrRoleGiven     = errors.New("role_already_given")
 	ErrDisabled      = errors.New("account_disabled")
-	ErrSecondStep    = errors.New("second_step_required")
+	ErrSecondStep    = errors.New("person_needs_second_step")
 )
 
 // PasswordMin is the shortest password accepted. Length matters more than symbols.
@@ -700,7 +700,7 @@ func (s Service) rights(t *store.Tx, account string) (store.Account, []authz.Gra
 }
 
 // MayActAs reports whether who already holds everything that this person has, for as long as the person
-// does, so that signing in as them would show who nothing new.
+// does, so that signing in as them or connecting a phone of theirs would show who nothing new.
 func (s Service) MayActAs(t *store.Tx, who authz.Principal, account string) error {
 	a, gs, err := s.rights(t, account)
 	if err != nil {
@@ -725,7 +725,7 @@ func (s Service) mayMake(t *store.Tx, who authz.Principal, kind, account string)
 		if s.NeedsSecondStep(a, gs) && !onlyCollects(gs) {
 			return ErrSecondStep
 		}
-		manage, gs = authz.DevicesManage, onDevice(gs)
+		manage = authz.DevicesManage
 	}
 	if who.Account == a.ID {
 		return nil
@@ -752,8 +752,15 @@ func (s Service) NeedsSecondStep(a store.Account, roles []authz.Grant) bool {
 	return false
 }
 
+// covers checks that who holds everything these roles give someone with these properties. On a phone that
+// is more than the roles say: whoever fills in forms there gets the rows of the shared lists that the
+// forms use, without holding list.read. It counts wherever someone could act as another person, because
+// whoever is signed in as them can make a device code for "their own" phone.
 func covers(who authz.Principal, gs []authz.Grant, properties map[string]string) error {
 	for _, g := range gs {
+		if slices.Contains(g.Caps, authz.SubmissionCreate) {
+			g.Caps = append(slices.Clone(g.Caps), authz.ListRead)
+		}
 		if err := authz.Covers(who, g, properties); err != nil {
 			return err
 		}
@@ -765,32 +772,16 @@ func onlyCollects(gs []authz.Grant) bool {
 	return !slices.ContainsFunc(gs, func(g authz.Grant) bool { return !authz.OnlyCollects(g.Caps) })
 }
 
-// onDevice returns what these roles show on a device. Whoever fills in forms there also gets the rows
-// of the shared lists that the forms use, without holding list.read.
-func onDevice(gs []authz.Grant) []authz.Grant {
-	out := slices.Clone(gs)
-	for i, g := range out {
-		if slices.Contains(g.Caps, authz.SubmissionCreate) {
-			out[i].Caps = append(slices.Clone(g.Caps), authz.ListRead)
-		}
-	}
-	return out
-}
-
-// mayMove checks a change of address or properties, which both need more than managing people. The
-// address is where a new password would go. Properties decide which records a limited role shows, and
-// can decide which rows of a shared list a device gets.
+// mayMove checks a change of address or properties, which both need the same as acting as the person.
+// The address is where a new password would go. Properties decide which records a limited role shows, and
+// can decide which rows of a shared list a phone gets.
 func (s Service) mayMove(t *store.Tx, who authz.Principal, old, new store.Account) error {
 	_, gs, err := s.rights(t, old.ID)
 	if err != nil {
 		return err
 	}
-	same := maps.Equal(new.Properties, old.Properties)
-	if same && new.Email == old.Email {
+	if new.Email == old.Email && maps.Equal(new.Properties, old.Properties) {
 		return nil
-	}
-	if !same {
-		gs = onDevice(gs)
 	}
 	if err := covers(who, gs, old.Properties); err != nil {
 		return err

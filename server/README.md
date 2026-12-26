@@ -59,13 +59,13 @@ Each connection carries at most 16 requests at once, with headers (the lines bef
 
 A collector needs no password: someone makes a *device code* for them, which works once and connects one phone to their account. Whoever has the code can connect a phone of their own instead. That phone shows the person's name and properties, the names of their projects, their forms with look-up files, the rows of the shared lists those forms use, reviewers' notes on their records and messages sent to them, and it can send records in their name.
 
-So the ready-made *people manager* can make accounts, but no device codes for people who work in projects. Administrators, project managers and supervisors make those: they may read the shared lists anyway. The server asks for their password again when they last entered it more than ten minutes ago. If the settings ask a person to use an authenticator app, that person must add it before anyone can make a code for them; people who only fill in forms are left out of this rule.
+A link for a new password gives the same: whoever opens it is signed in as that person, and can connect a phone. So both need the right to read the shared lists of the projects where the person fills in forms, for at least as long as the person's role lasts. The ready-made *people manager* can make accounts, but neither links nor device codes for people who work in projects. Administrators and project managers make both, supervisors device codes. The server asks for their password again when they last entered it more than ten minutes ago. If the settings ask a person to use an authenticator app, that person must add it before anyone can make a code for them; people who only fill in forms are left out of this rule.
 
 ## Someone is locked out
 
 Ten wrong passwords in a row lock an account for 15 minutes, and every five more do so again. From the network they came from, the wait grows to 30 minutes and then an hour, at most. That also meets the person who knows the password, if someone else in the same office or on the same mobile network types wrong ones. Signing in from another network helps then, and a new password ends every wait.
 
-A person with the right to manage them can make a link for a new password on the website. When nobody can, for example because the only owner forgot the password, run this on the server itself, with the same `--data`, `--keys` and `--database` as `serve`:
+Someone who manages people or the project's team, and may see everything that this person may, can make a link for a new password on the website. When nobody can, for example because the only owner forgot the password, run this on the server itself, with the same `--data`, `--keys` and `--database` as `serve`:
 
 ```bash
 go run ./cmd/obhijatra reset-link rina@example.org

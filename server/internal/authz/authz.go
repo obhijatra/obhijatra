@@ -193,8 +193,8 @@ func MayGrant(p Principal, g Grant, properties map[string]string) error {
 // Covers checks that p already holds everything g gives someone with these properties, for as long as g
 // lasts, so that acting as them (with a new password link or a device of theirs) would show p nothing
 // new, now or later. Two rights are left out on purpose where p can see the project, also when p's own
-// role ends first: that the project exists, and sending records as someone. Without that a manager with
-// a temporary role could not help collectors who stay, and what they do is in the audit log.
+// role ends first: that the project exists, and sending records as someone, which is in the audit log.
+// It looks at roles only. What a phone shows beyond them is added in package people.
 func Covers(p Principal, g Grant, properties map[string]string) error {
 	// "Their own records" means the other person's, which only an unlimited role covers.
 	same := func(r Rows) bool { return sameRecords(p, r, properties) }
