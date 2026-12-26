@@ -114,7 +114,7 @@ def accepted(policy, licence):
 
 
 def judge_waiting(policy, entry, in_site):
-    """Judges a part whose licence needs the owner's answer: (passed, licence and why).
+    """Judges a part whose licence needs the owner's answer: (passed, licence or what is wrong).
 
     A licence on the list "deny" of policy.yaml never passes, whatever is written in the entry.
     """
@@ -123,11 +123,11 @@ def judge_waiting(policy, entry, in_site):
         return False, f"{licence} is not allowed"
     if answer.get("status") == "approved" and isinstance(answer.get("date"), datetime.date) and answer.get("record"):
         if "text" in entry:
-            return True, f"{licence}, approved by the owner on {answer['date']}"
+            return True, licence
         missing = "its text is not in THIRD-PARTY-NOTICES.txt"
     else:
         missing = "the owner has not approved it"
-    return not in_site, f"{licence}, but {missing}"
+    return not in_site, f"{licence}, but {missing}" if in_site else licence
 
 
 def files_in(folder):
