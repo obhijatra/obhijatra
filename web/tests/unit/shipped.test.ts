@@ -4,6 +4,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import vue from '@vitejs/plugin-vue';
 import { build } from 'vite';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { packageOf, shippedPackages, type ShippedPart } from '../../scripts/shipped.ts';
@@ -54,4 +55,48 @@ it('lists the packages of the pages and of every worker', async () => {
     });
     expect(packagesIn('pages.json')).toEqual(['on-page']);
     expect(packagesIn('workers.json')).toEqual(['in-first', 'in-second']);
+});
+
+/** Builds a page with these files, and gives the packages in it. */
+async function packagesOfStyles(files: Record<string, string>): Promise<string[]> {
+    put('index.html', '<script type="module" src="/main.js"></script>');
+    put(
+        'main.js',
+        `import 'from-script/style.css'; ${Object.keys(files).map((file) => `import '${file}';`)}`,
+    );
+    for (const [file, text] of Object.entries(files)) put(file, text);
+    await build({
+        root,
+        configFile: false,
+        logLevel: 'silent',
+        resolve: { alias: { '@': root } },
+        plugins: [vue(), shippedPackages(join(root, 'pages.json'))],
+    });
+    return packagesIn('pages.json');
+}
+
+it('lists a package whose styles a script imports, and refuses one that a style sheet brings in', async () => {
+    for (const name of ['from-script', 'from-css']) library(name);
+    put('node_modules/from-css/style.css', '.a { color: red }');
+    put('node_modules/from-script/style.css', `@import './more.css';`);
+    put('node_modules/from-script/more.css', '.b { color: red }');
+    put('part.css', '.c { color: red }');
+    put('nested.css', `@import 'from-css/style.css';`);
+
+    const own = `/* @import 'from-css/style.css'; */ @import "./part.css"; @import '@/part.css'; .d { color: red }`;
+    expect(await packagesOfStyles({ './own.css': own })).toEqual(['from-script']);
+    const refused: Record<string, string> = {
+        './own.css': `@import 'from-css/style.css';`,
+        './address.css': '@import url(from-css/style.css);',
+        './path.css': `@import './node_modules/from-css/style.css';`,
+        './missing.css': `@import 'not-installed';`,
+        './deeper.css': `@import './nested.css';`,
+        './classes.module.css': `.e { composes: a from 'from-css/style.css'; }`,
+        './Part.vue': `<script>export default {};</script><style>@import 'from-css/style.css';</style>`,
+    };
+    for (const [file, css] of Object.entries(refused)) {
+        await expect(packagesOfStyles({ [file]: css }), file).rejects.toThrow(
+            /Import the styles of a package/,
+        );
+    }
 });
