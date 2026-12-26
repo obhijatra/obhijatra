@@ -34,7 +34,7 @@ import org.junit.rules.TemporaryFolder
 import org.robolectric.RuntimeEnvironment
 
 /** Notes what the screens ask of the app around them. */
-internal class TestHost(private val app: MadeUpApp) : WorkHost {
+internal open class TestHost(private val app: MadeUpApp) : WorkHost {
     override val lasting: CoroutineScope = app.scope
     override val work = app.scope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
     override val network: StateFlow<NetworkFacts> = app.phone.network.facts
@@ -89,7 +89,9 @@ internal class AtWork(val app: MadeUpApp, val engine: SyncEngine, val host: Test
 
     /** The holder for a place that the person has gone to. [leave] ends all of them. */
     @Suppress("UNCHECKED_CAST")
-    fun <T : WorkHolder> open(place: WorkPlace): T = desk.hold(place, places) as T
+    fun <T : WorkHolder> open(place: WorkPlace): T = hold(place) as T
+
+    fun hold(place: WorkPlace): WorkHolder? = desk.hold(place, places)
 
     private var places = scope + Job(scope.coroutineContext.job)
 
@@ -166,8 +168,7 @@ private suspend fun TestScope.inApp(folder: TemporaryFolder, test: suspend MadeU
 }
 
 /** Somebody joins once the [office] has done its part, and begins to work. */
-internal suspend fun MadeUpApp.work(office: MadeUpApp.() -> Unit = {}): AtWork {
+internal suspend fun MadeUpApp.work(office: MadeUpApp.() -> Unit = {}, host: TestHost = TestHost(this)): AtWork {
     office()
-    val engine = join()
-    return AtWork(this, engine, TestHost(this))
+    return AtWork(this, join(), host)
 }
