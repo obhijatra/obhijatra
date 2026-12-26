@@ -120,9 +120,10 @@ class Session(val device: Device, private val scope: CoroutineScope, private val
         work(engine)
     }
 
-    /** From now on the screens are this person's, until their store is locked. */
+    /** From now on the screens are this person's, until their store is locked. Anybody else is locked out first. */
     suspend fun work(engine: SyncEngine) {
         val person = engine.vault.person
+        state.value.working?.takeIf { it !== engine }?.vault?.lock()
         // Somebody who has just joined comes into the list one step later.
         device.people.first { all -> all.any { it.id == person } }
         last.id = person

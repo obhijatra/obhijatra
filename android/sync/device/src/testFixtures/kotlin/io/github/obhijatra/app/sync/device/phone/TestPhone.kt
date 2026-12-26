@@ -5,6 +5,8 @@ package io.github.obhijatra.app.sync.device.phone
 import java.io.File
 import java.io.IOException
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -13,15 +15,18 @@ import kotlinx.coroutines.test.TestCoroutineScheduler
  * A made-up phone. Its clock is the virtual one of the test, so a delay() of an hour takes no time, and both
  * clocks have moved on by an hour after it. What a delay() cannot do has functions here: a clock that is set, a
  * phone that sleeps, an app that dies.
+ *
+ * @param disk where its databases work. A real phone never does it on the thread of whoever asks.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TestPhone(
     val folder: File,
     private val scheduler: TestCoroutineScheduler,
     override val keys: TestKeys = TestKeys(),
-    seed: Int = 1
+    seed: Int = 1,
+    private val disk: CoroutineDispatcher = Dispatchers.Unconfined
 ) : Phone {
-    override var databases = JdbcDatabases(folder)
+    override var databases = JdbcDatabases(folder, disk)
         private set
 
     /** Nobody answers until a test puts a made-up server here. */
@@ -65,13 +70,13 @@ class TestPhone(
     /** The app has died, or was closed, and starts again on the same files. */
     fun appDied() {
         databases.abandon()
-        databases = JdbcDatabases(folder)
+        databases = JdbcDatabases(folder, disk)
     }
 
     /** Another phone that goes on from this moment, with a copy of the files. None may be open. */
     fun copyTo(folder: File): TestPhone {
         this.folder.copyRecursively(folder)
-        return TestPhone(folder, scheduler, keys.copy()).also {
+        return TestPhone(folder, scheduler, keys.copy(), disk = disk).also {
             it.clock = clock
             it.slept = slept
             it.started = started

@@ -23,6 +23,7 @@ import io.github.obhijatra.app.sync.device.vault.cheapCost
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
@@ -32,9 +33,15 @@ import kotlinx.coroutines.test.TestCoroutineScheduler
 /**
  * Everything of the app that lies below its screens, on a made-up phone and with a made-up server. For tests of
  * screens and of what fills them. Its clock is the one of the test, so waiting takes no time.
+ *
+ * @param disk where the databases work, for a test that has a main thread to keep free.
  */
-class MadeUpApp(folder: File, private val scheduler: TestCoroutineScheduler) {
-    val phone = TestPhone(folder, scheduler)
+class MadeUpApp(
+    folder: File,
+    private val scheduler: TestCoroutineScheduler,
+    disk: CoroutineDispatcher = Dispatchers.Unconfined
+) {
+    val phone = TestPhone(folder, scheduler, disk = disk)
     val server = MadeUpServer(phone::now)
 
     /** Everything between the phone and the server: a test may cut it, slow it down or lose answers. */

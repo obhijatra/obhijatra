@@ -96,6 +96,19 @@ class SessionTest {
     }
 
     @Test
+    fun `whoever joins while somebody is working locks them out, and an open form saves first`() = app {
+        val first = join("Test Collector A")
+        var isSaved = false
+        first.vault.beforeLock { isSaved = first.vault.unlocked.value }
+        val second = join("Test Collector B")
+        assertTrue(isSaved)
+        assertFalse(first.vault.unlocked.value)
+        delay(1_000)
+        assertSame(second, now.working)
+        assertTrue(second.vault.unlocked.value)
+    }
+
+    @Test
     fun `a code that was accepted is remembered until there is a PIN`() = app {
         session.start()
         device.enrol(readLink(link("Test Collector")))
