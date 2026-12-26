@@ -59,6 +59,7 @@
     <string name="device_reason_form_deleted" formatted="false">The form was deleted while you were working. The record is kept, and the office looks at it.</string>
     <string name="device_reason_record_deleted" formatted="false">The record that you corrected had been deleted at the office. The office decides about the correction.</string>
     <string name="device_reason_original_missing" formatted="false">The server does not have the record that this one corrects yet. It is put right when that one arrives.</string>
+    <string name="device_reason_too_many_edits" formatted="false">Too many corrections were waiting for the same record, so this one was set aside. The office looks at it.</string>
     <string name="device_reason_edit_not_allowed" formatted="false">This record could not be changed any more when the correction arrived. The office decides about it.</string>
     <string name="device_reason_file_missing" formatted="false">A photo or recording of the earlier record is not on the server. The office looks at it.</string>
     <string name="device_reason_same_instance" formatted="false">The server has another record with the same ID. The office looks at both.</string>
@@ -68,9 +69,11 @@
     <string name="device_reason_bad_manifest" formatted="false">The server could not use what the app sent with this record. Send it again; if that does not help, tell your administrator.</string>
     <string name="device_reason_too_large" formatted="false">This record, or one of its files, is larger than the server takes. Tell your administrator.</string>
     <string name="device_reason_unknown_form" formatted="false">The server does not know this form now. The record stays on this device and is sent by itself when the form is back. Tell your administrator.</string>
-    <string name="device_reason_not_allowed" formatted="false">You may not fill in this form. Tell your supervisor, then send the record again.</string>
+    <string name="device_reason_not_allowed" formatted="false">You may not fill in this form. Tell your supervisor. The record stays on this device and is sent by itself when you may again.</string>
     <string name="device_reason_cannot_open" formatted="false">The server could not open this record. Send it again; if that does not help, tell your administrator.</string>
     <string name="device_reason_bad_content" formatted="false">The record did not arrive as it was written. Send it again; if that does not help, tell your administrator.</string>
+    <string name="device_reason_damaged" formatted="false">The copy of this record that was to be sent cannot be read any more. Press “Send again” to make a new one from your answers. If that does not work, tell your supervisor, and do not remove the app.</string>
+    <string name="device_reason_too_many_open" formatted="false">The server first wants the rest of other records from this device that it has only in part. This one is tried again by itself.</string>
     <string name="device_reason_hash_conflict" formatted="false">The server has a different record with the same ID. Tell your administrator.</string>
     <string name="device_reason_unknown" formatted="false">This record needs attention. Tell your supervisor.</string>
 </resources>

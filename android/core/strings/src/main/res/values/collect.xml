@@ -76,6 +76,9 @@
     <string name="collect_order_name" formatted="false">By name</string>
     <string name="collect_draft_from" formatted="false">{form}, changed {when}</string>
     <string name="collect_correction_from" formatted="false">Correction · {form}, changed {when}</string>
+    <string name="collect_damaged_record" formatted="false">Damaged record</string>
+    <string name="collect_damaged_draft" formatted="false">{about}. It cannot be read any more. Tell your supervisor before you delete it.</string>
+    <string name="collect_damaged_name" formatted="false">This name cannot be read any more</string>
     <string name="collect_draft_delete_ask" formatted="false">Delete the draft “{title}”?</string>
     <string name="collect_draft_delete_text" formatted="false">Its answers and photos are removed from this device. They have not been sent, so nobody can bring them back.</string>
     <string name="collect_draft_delete" formatted="false">Delete draft</string>
@@ -298,7 +301,7 @@
     <string name="collect_leave_unsent" formatted="false">{n, plural, one {# finished record has not been sent} other {# finished records have not been sent}}</string>
     <string name="collect_leave_unsent_text" formatted="false">They belong to your organisation. Send them first; you can leave after that.</string>
     <string name="collect_leave_ask" formatted="false">Remove {name} from this device?</string>
-    <string name="collect_leave_text" formatted="false">{drafts, plural, =0 {No drafts} one {# draft} other {# drafts}} and {sent, plural, =0 {no sent records} one {# sent record} other {# sent records}} are deleted here. This cannot be undone.</string>
+    <string name="collect_leave_text" formatted="false">{drafts, plural, =0 {{sent, plural, =0 {There are no drafts and no sent records to delete here.} one {# sent record is deleted here.} other {# sent records are deleted here.}}} one {{sent, plural, =0 {{drafts} draft is deleted here.} one {{drafts} draft and # sent record are deleted here.} other {{drafts} draft and # sent records are deleted here.}}} other {{sent, plural, =0 {{drafts} drafts are deleted here.} one {{drafts} drafts and # sent record are deleted here.} other {{drafts} drafts and # sent records are deleted here.}}}} This cannot be undone.</string>
     <string name="collect_leave_yes" formatted="false">Remove from this device</string>
     <string name="collect_left" formatted="false">{name} has been removed from this device</string>
     <string name="collect_about_what" formatted="false">Surveys that work without a connection</string>
@@ -379,7 +382,7 @@
     <string name="collect_earlier_none" formatted="false">Nothing is left from before</string>
     <string name="collect_earlier_none_text" formatted="false">Everything you made on this device is in the app.</string>
     <string name="collect_send_as" formatted="false">The form is in another project now</string>
-    <string name="collect_send_as_text" formatted="false">The server no longer knows the form of this record, but it has the same form in these projects. Ask your supervisor which one is right, then choose it.</string>
+    <string name="collect_send_as_text" formatted="false">The server no longer knows the form of this record, but it has the same one here. Ask your supervisor which project is right, then choose it.</string>
     <string name="collect_send_as_ask" formatted="false">Send it as “{form}” in {project}?</string>
     <string name="collect_send_as_ask_text" formatted="false">Everybody who may see the records of that project can then see this one. You cannot take it back.</string>
     <string name="collect_send_as_yes" formatted="false">Send it there</string>

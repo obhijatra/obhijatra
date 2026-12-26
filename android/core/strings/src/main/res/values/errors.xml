@@ -15,6 +15,8 @@
     <string name="errors_not_allowed" formatted="false">Your role does not allow this. Ask your administrator if you need it.</string>
     <string name="errors_not_found" formatted="false">This does not exist any more, or you may not see it. Go back and load the list again.</string>
     <string name="errors_conflict" formatted="false">Someone else changed this in the meantime. Go back and open it again to see the change, then make yours.</string>
+    <string name="errors_changed_meanwhile" formatted="false">Somebody else changed this in the meantime, so nothing was saved. Load the page again to see the change, then make yours.</string>
+    <string name="errors_arrived_before" formatted="false">Your first try did arrive, only the answer got lost. Look at what is there now before you try once more.</string>
     <string name="errors_project_archived" formatted="false">This project is archived, so its forms cannot be changed. Restore the project first.</string>
     <string name="errors_list_new" formatted="false">The project has no list with this name yet. Publishing the form makes it.</string>
     <string name="errors_lists_unfit" formatted="false">The form writes to lists in a way that does not work. Correct what is named below in the spreadsheet, then upload it again.</string>
@@ -86,6 +88,7 @@
     <string name="errors_interrupted" formatted="false">The connection broke before everything had arrived. Try again.</string>
     <string name="errors_left" formatted="false">The request was stopped before the answer came. Try again.</string>
     <string name="errors_busy" formatted="false">The server is very busy. Nothing was saved. Wait a few seconds, then try again.</string>
+    <string name="errors_disk_full" formatted="false">The server’s disk is nearly full, so nothing more can be uploaded. Nothing was saved. Tell your administrator, and try again later.</string>
     <string name="errors_account_disabled" formatted="false">This person\'s account is switched off. Switch it on first.</string>
     <string name="errors_after_yours" formatted="false">Your own role ends before this day. Choose an earlier day.</string>
     <string name="errors_address" formatted="false">Enter the whole address, starting with https:// and without anything after the name, for example https://survey.example.org.</string>
@@ -105,7 +108,6 @@
     <string name="errors_row_too_large" formatted="false">This row holds more text than a list can store. Shorten the longest values.</string>
     <string name="errors_too_many_rows" formatted="false">The file has more than 200,000 rows. Split it into several files and import them one after the other.</string>
     <string name="errors_id_invalid" formatted="false">This is not an ID of a row. Leave it empty, and the row gets one.</string>
-    <string name="errors_id_taken" formatted="false">This ID belongs to a row of another list. Leave it empty, and the row gets a new one.</string>
     <string name="errors_property_unknown" formatted="false">The list has no column with this name. Somebody may have removed it: load the page again.</string>
     <string name="errors_too_many_words" formatted="false">Search for fewer words at once.</string>
     <string name="errors_count" formatted="false">Choose at least one. If you chose many, choose fewer at once.</string>
@@ -124,7 +126,7 @@
     <string name="errors_record_held" formatted="false">This record has been put aside. Take it in first, then review it.</string>
     <string name="errors_record_not_held" formatted="false">Somebody has already decided about this record. Load the page again to see what they chose.</string>
     <string name="errors_record_no_conflict" formatted="false">Somebody has already chosen between the two versions. Load the page again to see the result.</string>
-    <string name="errors_record_sealed" formatted="false">This record is end-to-end encrypted, so it cannot be corrected here. Send it back to the person who collected it.</string>
+    <string name="errors_record_sealed" formatted="false">The answers of this form are end-to-end encrypted, so they cannot be corrected here. Send the record back to the person who collected it.</string>
     <string name="errors_record_leaves_rows" formatted="false">After this correction the record would belong to a part of the data that you may not see. Ask somebody who sees all of it to make the change.</string>
     <string name="errors_record_unreadable" formatted="false">The server could not read the corrected record. Load the page again and make the correction once more.</string>
     <string name="errors_unknown_field" formatted="false">The form no longer has a question that is used here. Remove that filter or column and choose again.</string>
@@ -134,6 +136,7 @@
     <string name="errors_not_in_team" formatted="false">This person has left the team in the meantime. Load the page again and choose once more.</string>
     <string name="errors_upload_missing" formatted="false">One of the files did not arrive. Add it again.</string>
     <string name="errors_rights_changed" formatted="false">What you may do here has just changed, so nothing was saved. Load the page again to see what holds now, then retry.</string>
+    <string name="errors_other_person" formatted="false">Somebody else has signed in in this browser, so nothing was done. The website loads again for them.</string>
     <string name="errors_import_stopped" formatted="false">The import had to stop half-way. The rows saved until then are in the list. Look at them, then import only the rest.</string>
     <string name="errors_role_already_given" formatted="false">This person has this role here already. To change its end or its rows, take it away first, then give it again.</string>
     <string name="errors_person_needs_second_step" formatted="false">This person needs a second step for signing in before a device can be connected. Ask them to sign in to the website and set up an authenticator app first.</string>
@@ -171,4 +174,7 @@
     <string name="errors_version_taken" formatted="false">This version has been published already. Write a new one on the sheet “settings” and add the file again.</string>
     <string name="errors_file_twice" formatted="false">Two files here have the same name. Remove one of them.</string>
     <string name="errors_file_or_list" formatted="false">This name needs either a file or a shared list, not both. Choose one of them.</string>
+    <string name="errors_form_pattern_unsafe" formatted="false">A rule of this form has a pattern that can take minutes to check, so the form cannot be used. Ask the person who manages it to make the pattern simpler.</string>
+    <string name="errors_repeat_full" formatted="false">{most, plural, one {There can be only # entry here, so no more can be added.} other {There can be at most # entries here, so no more can be added.}}</string>
+    <string name="errors_rule_too_slow" formatted="false">A rule of this form took too long to work out, so it was stopped. Tell the person who manages the form.</string>
 </resources>

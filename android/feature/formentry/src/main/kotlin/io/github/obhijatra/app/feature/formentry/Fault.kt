@@ -80,7 +80,7 @@ internal data class Trouble(
             FormErrorCode.RULE_TOO_SLOW -> Trouble(R.string.android_form_trouble_slow)
 
             FormErrorCode.REPEAT_FULL -> Trouble(
-                R.string.android_form_trouble_full,
+                R.string.errors_repeat_full,
                 listOf("most" to (e.details["most"]?.toIntOrNull() ?: 0))
             )
 
