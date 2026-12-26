@@ -72,9 +72,17 @@ class WorkflowRuleTests(unittest.TestCase):
     def test_trap_result_lost_in_a_pipe(self):
         for run, lost in (("check | tee -a out", True), ("check |\n  tee out", True), ("check | grep x", False),
                           ("set -o pipefail\ncheck | tee out", False), ("set -euo pipefail\ncheck | tee out", False),
-                          ("check | tee out\nset -o pipefail", True), ("# set -o pipefail\ncheck | tee out", True)):
+                          ("check | tee out\nset -o pipefail", True), ("# set -o pipefail\ncheck | tee out", True),
+                          ("check | sudo tee -a out", True), ("check | /usr/bin/tee out", True), ("check || tee out", True),
+                          ("check | sudo -u root \\\n  tee out", True), ("check 2>&1 | cat >> out", True), ("check | cat", True),
+                          ("check | sed 's/^/- /' >> out", True), ("check | sort -u >out", True), ("{ check; } |& cat", True),
+                          ("set -o pipefail\nset +o pipefail\ncheck | tee out", True), ("set +eo pipefail", True),
+                          ("set -o pipefail\ncheck | cat >> out", False), ("check > >(tee -a out)", False),
+                          ("check >> out", False), ("cat list | check", False), ("check | grep x 2>/dev/null >&2", False),
+                          ("echo x | sha256sum -c - > /dev/null", False), ("check || { cat out; exit 1; }", False),
+                          ("check | grep x && cat out > copy", False), ("set +e\ncheck", False)):
             text = GOOD.replace('run: echo "$REF"', "run: |\n" + "".join(f"          {line}\n" for line in run.split("\n")))
-            self.assertEqual(any("tee" in item for item in self.problems(text)), lost, run)
+            self.assertEqual(any("would be lost" in item for item in self.problems(text)), lost, run)
 
     def test_repository_workflows_follow_the_rules(self):
         root = pathlib.Path(__file__).resolve().parents[2]

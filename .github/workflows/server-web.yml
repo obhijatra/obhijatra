@@ -48,6 +48,7 @@ jobs:
           go vet ./...
       - name: Start the PostgreSQL that comes with the runner
         run: |
+          set -o pipefail
           sudo systemctl start postgresql.service
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE tester SUPERUSER LOGIN PASSWORD 'tester'"
           sudo -u postgres psql -Atc 'SHOW server_version' | sed 's/^/PostgreSQL /' >> "$GITHUB_STEP_SUMMARY"
