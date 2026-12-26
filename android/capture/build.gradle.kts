@@ -18,6 +18,7 @@ android {
 
     defaultConfig {
         minSdk = 29
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures {
@@ -64,6 +65,11 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.zxing.core)
+
+    // The reader of codes is a native library for phones, so only a phone or an emulator can test it.
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.zxing.core)
 }
 
 // Robolectric's copy of Android comes through Gradle, so that dependency verification checks it; the tests
