@@ -15,6 +15,8 @@ if (gateTrap != null && gateTrap !in gateTrapModes) {
     )
 }
 
+val emulator = providers.gradleProperty("obhijatra.emulator").orNull == "true"
+
 android {
     namespace = "io.github.obhijatra.app"
     // Android 17 SDK, minor release 1 (37.1): Compose 1.13 (BOM 2026.12.00) needs at least 37.1.
@@ -31,8 +33,13 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.0.1-pre-alpha"
-        // Phones only: 64-bit and 32-bit ARM. (The app has no native code yet; this keeps it so.)
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // Phones only: 64-bit and 32-bit ARM. CI's emulator is a PC and gets its own processor type with
+        // -Pobhijatra.emulator=true; such a build is never released (tools/apkcheck refuses other types).
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (emulator) abiFilters += "x86_64"
+        }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -66,19 +73,52 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+
     lint {
         abortOnError = true
         warningsAsErrors = false
-        checkDependencies = false
+        // The plain Kotlin modules too: Lint knows which of Java's methods an Android 10 phone lacks.
+        checkDependencies = true
     }
 }
 
 dependencies {
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.compose.material3)
+    implementation(project(":capture"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:network"))
+    implementation(project(":core:strings"))
+    implementation(project(":engine:javarosa"))
+    implementation(project(":feature:enrol"))
+    implementation(project(":feature:formentry"))
+    implementation(project(":feature:work"))
+    implementation(project(":sync:android"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.work.testing)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(testFixtures(project(":sync:device")))
+
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     when (gateTrap) {
         // JavaRosa's runtime form on the trap's compile classpath: the boundary gate must refuse it.
@@ -118,4 +158,32 @@ if (gateTrap == "swap") {
             if ("org.getodk" == requested.group) useTarget("joda-time:joda-time:2.10.13")
         }
     }
+}
+
+// Robolectric's copy of Android comes through Gradle, so that dependency verification checks it; the tests
+// themselves download nothing.
+val robolectricSdk: Configuration = configurations.create("robolectricSdk") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+dependencies {
+    "robolectricSdk"(libs.robolectric.sdk)
+}
+
+val robolectricSdkFolder = tasks.register<Sync>("robolectricSdkFolder") {
+    from(robolectricSdk)
+    into(layout.buildDirectory.dir("robolectric-sdk"))
+}
+
+tasks.withType<Test>().configureEach {
+    dependsOn(robolectricSdkFolder)
+    systemProperty("robolectric.offline", "true")
+    systemProperty(
+        "robolectric.dependency.dir",
+        layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath
+    )
+    systemProperty("robolectric.graphicsMode", "NATIVE")
+    systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+    maxHeapSize = "2g"
 }

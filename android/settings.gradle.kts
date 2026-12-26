@@ -40,3 +40,10 @@ include(":app")
 // The form engine (Wave 1 step 1): engine/api is the facade the app talks to; engine/javarosa is
 // the only module that uses JavaRosa. Plain Kotlin modules, so their tests run without Android.
 include(":engine:api", ":engine:javarosa")
+// Plain Kotlin modules, so that everything that protects or moves data is tested without a phone:
+// signing, sealing and the PIN; HTTPS; the store on the phone, sync and corrections.
+include(":core:crypto", ":core:network", ":sync:device")
+// Android modules: what the phone itself gives (the database, the key store, the network's state), the
+// look, the wording, and the screens.
+include(":sync:android", ":capture", ":core:designsystem", ":core:strings")
+include(":feature:enrol", ":feature:formentry", ":feature:work")
