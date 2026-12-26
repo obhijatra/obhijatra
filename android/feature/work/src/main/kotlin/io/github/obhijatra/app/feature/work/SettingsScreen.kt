@@ -167,14 +167,17 @@ private fun Room(state: SettingsState, onOpen: () -> Unit) {
     DsRow(words(R.string.android_phone_settings), onClick = onOpen)
 }
 
-private fun colourWords(dark: Boolean?) = when (dark) {
+internal fun colourWords(dark: Boolean?) = when (dark) {
     null -> R.string.common_theme_system
     false -> R.string.common_theme_light
     true -> R.string.common_theme_dark
 }
 
 /** The order in which the first screen and the locked one ask, too. */
-private val BANGLA_FIRST = listOf(Language.BANGLA, Language.ENGLISH)
+internal val BANGLA_FIRST = listOf(Language.BANGLA, Language.ENGLISH)
+
+/** Null follows the phone. */
+internal val COLOURS = listOf(null, false, true)
 
 @Composable
 private fun LanguageSheet(chosen: Language, onChoose: (Language) -> Unit, onDone: () -> Unit) =
@@ -183,7 +186,7 @@ private fun LanguageSheet(chosen: Language, onChoose: (Language) -> Unit, onDone
 @Composable
 private fun ColourSheet(now: Appearance, onChange: (Appearance) -> Unit, onDone: () -> Unit) = ChoiceSheet(
     R.string.common_theme,
-    listOf(null, false, true),
+    COLOURS,
     now.dark,
     { words(colourWords(it)) },
     { onChange(now.copy(dark = it)) },

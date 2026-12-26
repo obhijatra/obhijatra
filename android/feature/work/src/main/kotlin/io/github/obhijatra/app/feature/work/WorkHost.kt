@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import io.github.obhijatra.app.core.designsystem.Appearance
 import io.github.obhijatra.app.core.strings.Language
+import io.github.obhijatra.app.sync.device.ServerFacts
 import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import java.io.Reader
 import kotlinx.coroutines.CoroutineDispatcher
@@ -19,14 +20,6 @@ data class Looks(val language: Language, val banglaDigits: Boolean = true, val a
 
 /** @property used how many bytes the app keeps on this phone, and [free] how much room is left for it. */
 data class Room(val used: Long, val free: Long)
-
-/**
- * The server that a person has joined.
- *
- * @property fingerprint of its key, as long as it is.
- * @property device the ID by which it knows this phone.
- */
-data class ServerFacts(val address: String, val fingerprint: String, val device: String)
 
 /** What the screens of this module need from the app around them. Called on the main thread unless it says otherwise. */
 interface WorkHost {

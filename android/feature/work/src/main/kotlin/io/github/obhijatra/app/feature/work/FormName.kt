@@ -26,9 +26,10 @@ internal val Language.code: String
         Language.BANGLA -> "bn"
     }
 
+/** In the language in which the app is shown. */
 @Composable
 @ReadOnlyComposable
-internal fun FormName.shown(): String = speaker().shown(this)
+fun FormName.shown(): String = speaker().shown(this)
 
 /** For a line about a record; the phone may not have its form any more. */
 @Composable
