@@ -12,6 +12,8 @@
 - *Time.* A role that ends can pass on *sensitive* capabilities (marked in the catalogue) only until its own end. Others, such as those of a collector, may last longer, so that a temporary project manager can still build a team. Taking a role away is not limited in this way.
 - *Acting as someone.* A password link needs everything the person has, for as long as they have it; for a collector that is `project.read` in every project where they have a role. A device code needs the same, but people managers may also make one for a person whose rights are nothing more than `project.read` and `submission.create`: setting up phones is their job. Both are checked again when they are used, and end with a new password, with switching the person off, and when whoever made them is switched off or no longer holds the rights.
 
+**Rights end at once.** They are checked when a request arrives, again when all of its body is there, and for changes to accounts, roles, links, codes and projects once more in the transaction that saves the change. So after someone is switched off, a role has ended or been taken away, or a new password has ended the other sessions, nothing that was sent before is still carried out, however slowly it arrives. What is not promised: an answer that is already on its way, such as a large download, is sent to the end.
+
 No one can change their own grants. The last owner cannot be removed: at least one person must hold the owner role without an end date, be active, and have an address and a password to sign in with.
 
 **Turned down.** A policy language (Cedar, OPA, Casbin): more power than needed and another thing to get wrong; hiding buttons in the website as the control: buttons are hidden for clarity only, the server decides.

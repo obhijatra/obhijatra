@@ -80,8 +80,9 @@ func (a *API) projectRoutes() {
 			return ProjectOut{}, err
 		}
 		p := store.Project{ID: id.New(), Name: in.Name, Description: in.Description, Colour: in.Colour, CreatedAt: a.Site.Clock.Ms(), CreatedBy: r.Who.Account}
-		who := r.Who
-		err := a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
+		var who authz.Principal
+		err := a.write(r, func(t *store.Tx) error {
+			who = r.Who
 			if err := t.CreateProject(p); err != nil {
 				return err
 			}
@@ -112,7 +113,7 @@ func (a *API) projectRoutes() {
 		if err := in.check(); err != nil {
 			return ProjectOut{}, err
 		}
-		err := a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
+		err := a.write(r, func(t *store.Tx) error {
 			p, err := t.Project(r.Project)
 			if err != nil {
 				return err

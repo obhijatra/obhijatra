@@ -154,7 +154,7 @@ func (a *API) accountRoutes() {
 	})
 	route(a, "POST /api/v1/logout", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (None, error) {
 		http.SetCookie(r.W, &http.Cookie{Name: a.cookieName(r.Request), Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure(r.Request), SameSite: http.SameSiteStrictMode})
-		return None{}, a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
+		return None{}, a.write(r, func(t *store.Tx) error {
 			if err := t.EndSession(r.Session.Hash); err != nil {
 				return err
 			}
@@ -213,7 +213,7 @@ func (a *API) accountRoutes() {
 		return out, err
 	})
 	route(a, "DELETE /api/v1/me/sessions/{session}", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (None, error) {
-		return None{}, a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
+		return None{}, a.write(r, func(t *store.Tx) error {
 			if r.Path("session") == "others" {
 				if err := t.EndSessions(r.Account.ID, r.Session.Hash); err != nil {
 					return err
