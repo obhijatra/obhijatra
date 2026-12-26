@@ -5,12 +5,15 @@ package httpapi
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
@@ -121,10 +124,18 @@ func TestPropertiesAndAddressNeedTheSameRights(t *testing.T) {
 			t.Errorf("the log should name the changed properties without their values: %s", details)
 		}
 
-		// Looking after collectors is what people managers are for.
+		// The same for collectors: properties can decide which rows of a shared list their phone gets.
 		sima, _ := testkit.Person(t, s, "Sima Sen", "collector", p)
-		helper.ok("PUT", "/api/v1/people/"+sima.ID, PersonIn{Name: "Sima Sen", Email: sima.Email, Status: "active", Properties: map[string]string{"district": "Khulna"}}, nil)
-		helper.fails("PUT", "/api/v1/people/"+sima.ID, PersonIn{Name: "Sima Sen", Email: "thief@example.org", Status: "active", Properties: map[string]string{"district": "Khulna"}}, "not_allowed")
+		path = "/api/v1/people/" + sima.ID
+		helper.ok("PUT", path, PersonIn{Name: "Sima Roy", Email: sima.Email, Status: "active"}, nil)
+		helper.fails("PUT", path, PersonIn{Name: "Sima Roy", Email: "thief@example.org", Status: "active"}, "not_allowed")
+		in = PersonIn{Name: "Sima Roy", Email: sima.Email, Status: "active", Properties: map[string]string{"district": "Khulna"}}
+		helper.fails("PUT", path, in, "not_allowed")
+		owner.ok("PUT", path, in, nil)
+		// Before someone has a role, properties mean nothing yet.
+		nobody, _ := testkit.Person(t, s, "No Role", "", "")
+		in.Name, in.Email = "No Role", nobody.Email
+		helper.ok("PUT", "/api/v1/people/"+nobody.ID, in, nil)
 	})
 }
 
@@ -190,10 +201,15 @@ func TestTemporaryRolesStayTemporary(t *testing.T) {
 		admin.fails("PUT", "/api/v1/roles/"+own.ID, RoleSave{"project", "Mine", "", []authz.Cap{authz.SubmissionExport}}, "not_allowed")
 		admin.ok("PUT", "/api/v1/roles/"+own.ID, RoleSave{"project", "Mine", "", []authz.Cap{authz.FormEdit}}, nil)
 
-		// Nor by signing in as someone whose role stays.
+		// Nor by signing in as someone whose role stays. Their own device code would be the next step.
+		helped, _ := testkit.Person(t, s, "Sima Sen", "collector", p)
+		admin.fails("POST", team+"/"+helped.ID+"/link", nil, "not_allowed")
+		admin.fails("POST", team+"/"+helped.ID+"/enrolment", EnrolIn{}, "not_allowed")
 		boss, _ := testkit.Person(t, s, "Per Manent", "data-manager", p)
 		admin.fails("POST", "/api/v1/people/"+boss.ID+"/link", nil, "not_allowed")
 		admin.fails("POST", "/api/v1/people/"+boss.ID+"/enrolment", EnrolIn{}, "not_allowed")
+		vera, _ := testkit.Person(t, s, "Vera Sen", "viewer", p) // whose rights are not sensitive
+		admin.fails("POST", "/api/v1/people/"+vera.ID+"/link", nil, "not_allowed")
 		// Removing people still works.
 		var b Person
 		admin.ok("GET", "/api/v1/people/"+boss.ID, nil, &b)
@@ -213,6 +229,41 @@ func TestTemporaryRolesStayTemporary(t *testing.T) {
 	})
 }
 
+func TestAnEndedRoleCanBeGivenAgain(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		p, other := testkit.Project(t, s, "Water"), testkit.Project(t, s, "Schools")
+		owner := w.as("Rina Das", authz.RoleOwner, "")
+		karim, _ := testkit.Person(t, s, "Karim Ali", "", "")
+		soon := c.Now().Add(5 * time.Minute).UnixMilli()
+		w.holds(karim.ID, "analyst", p, authz.AllRows, soon)
+		w.holds(karim.ID, "analyst", other, authz.AllRows, soon)
+		w.holds(karim.ID, "viewer", p, authz.AllRows, 0)
+		path := "/api/v1/projects/" + p + "/team/" + karim.ID + "/roles"
+		month := RoleIn{Role: "analyst", ExpiresAt: c.Now().Add(30 * 24 * time.Hour).UnixMilli()}
+
+		// While it runs, giving it once more would quietly change its end.
+		owner.fails("POST", path, month, "role_already_given")
+		owner.fails("POST", path, RoleIn{Role: "viewer"}, "role_already_given")
+
+		c.Add(5 * time.Minute)
+		owner.ok("POST", path, month, nil)
+		var got Person
+		owner.ok("GET", "/api/v1/people/"+karim.ID, nil, &got)
+		ends := map[string]int64{}
+		for _, r := range got.Roles {
+			ends[r.Role+" "+r.Project] = r.ExpiresAt
+		}
+		if len(got.Roles) != 3 || ends["analyst "+p] != month.ExpiresAt || ends["analyst "+other] != soon {
+			t.Errorf("roles now: %+v", got.Roles)
+		}
+		if e := string(owner.logged("role.given").Details); !strings.Contains(e, fmt.Sprintf(`"replaces_ended":%d`, soon)) {
+			t.Errorf("the audit log says %s", e)
+		}
+		owner.fails("POST", path, month, "role_already_given")
+	})
+}
+
 func TestSharedCollectors(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
 		w := newWorld(t, s, c)
@@ -226,17 +277,210 @@ func TestSharedCollectors(t *testing.T) {
 
 		// In one project, the people who look after it may do both.
 		manager.link(team + "/link")
+		manager.ok("POST", team+"/enrolment", EnrolIn{}, nil)
 		supervisor.ok("POST", team+"/enrolment", EnrolIn{}, nil)
-		// People managers set up phones, not passwords.
-		helper.ok("POST", people+"/enrolment", EnrolIn{}, nil)
+		// People managers make accounts. A phone receives shared lists, which they may not read.
+		helper.fails("POST", people+"/enrolment", EnrolIn{}, "not_allowed")
 		helper.fails("POST", people+"/link", nil, "not_allowed")
 
 		w.holds(karim.ID, "collector", secret, authz.AllRows, 0)
 		manager.fails("POST", team+"/link", nil, "not_allowed")
 		manager.fails("POST", team+"/enrolment", EnrolIn{}, "not_allowed")
-		helper.ok("POST", people+"/enrolment", EnrolIn{}, nil)
-		w.holds(karim.ID, "viewer", p, authz.AllRows, 0)
-		helper.fails("POST", people+"/enrolment", EnrolIn{}, "not_allowed")
+		supervisor.fails("POST", team+"/enrolment", EnrolIn{}, "not_allowed")
+	})
+}
+
+// What a phone shows goes beyond the rights of the person: whoever fills in forms also gets the shared
+// lists of those forms, and does not need the right to read lists for that. A password link is no way
+// round it: whoever opens it is signed in as the person, and makes a device code for "their own" phone.
+func TestLinksAndDeviceCodesNeedTheRightToReadLists(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		p := testkit.Project(t, s, "Water")
+		owner := w.as("Rina Das", authz.RoleOwner, "")
+		karim, _ := testkit.Person(t, s, "Karim Ali", "collector", p)
+		viewer, _ := testkit.Person(t, s, "Vera Sen", "viewer", p)
+		team := "/api/v1/projects/" + p + "/team/"
+
+		var phones, lists RoleOut
+		owner.ok("POST", "/api/v1/roles", RoleSave{"project", "Phones", "", []authz.Cap{authz.DevicesManage, authz.TeamManage, authz.FormRead, authz.SubmissionSummary}}, &phones)
+		owner.ok("POST", "/api/v1/roles", RoleSave{"project", "Lists", "", []authz.Cap{authz.ListRead}}, &lists)
+		mina, _ := testkit.Person(t, s, "Mina Roy", phones.ID, p)
+		refused := func(b *browser, person string) {
+			t.Helper()
+			b.fails("POST", person+"/link", nil, "not_allowed")
+			b.fails("POST", person+"/enrolment", EnrolIn{}, "not_allowed")
+		}
+		b := w.signIn(mina)
+		refused(b, team+karim.ID)
+		b.link(team + viewer.ID + "/link")
+		b.ok("POST", team+viewer.ID+"/enrolment", EnrolIn{}, nil)
+
+		// Not all rows, and not for as long as the collector's own role.
+		soon := c.Now().Add(time.Hour).UnixMilli()
+		limited := w.holds(mina.ID, lists.ID, p, byDistrict, 0)
+		refused(b, team+karim.ID)
+		w.tx(func(tx *store.Tx) error { return tx.DeleteGrant(limited) })
+		short := w.holds(mina.ID, lists.ID, p, authz.AllRows, soon)
+		refused(b, team+karim.ID)
+		w.tx(func(tx *store.Tx) error { return tx.DeleteGrant(short) })
+		w.holds(mina.ID, lists.ID, p, authz.AllRows, 0)
+		b.link(team + karim.ID + "/link")
+		b.ok("POST", team+karim.ID+"/enrolment", EnrolIn{}, nil)
+
+		// Nor with ready-made roles that are limited to some rows, for a collector with the same limit: it
+		// is about records, and a phone gets the rows of every district.
+		sumon, _ := testkit.Person(t, s, "Sumon Das", "", "")
+		w.lives(sumon.ID, "Dhaka")
+		w.holds(sumon.ID, "collector", p, byDistrict, 0)
+		for _, role := range []string{"project-manager", "supervisor"} {
+			local, _ := testkit.Person(t, s, "Local "+role, "", "")
+			w.lives(local.ID, "Dhaka")
+			limited := w.holds(local.ID, role, p, byDistrict, 0)
+			b := w.signIn(local)
+			refused(b, team+sumon.ID)
+			w.tx(func(tx *store.Tx) error { return tx.DeleteGrant(limited) })
+			w.holds(local.ID, role, p, authz.AllRows, 0)
+			b.ok("POST", team+sumon.ID+"/enrolment", EnrolIn{}, nil)
+		}
+
+		// Someone who manages people and sees the project, but no lists: with a role of their own making,
+		// or with two ready-made ones.
+		var accounts RoleOut
+		owner.ok("POST", "/api/v1/roles", RoleSave{"site", "Accounts", "", []authz.Cap{authz.PeopleManage, authz.ProjectRead}}, &accounts)
+		both, _ := testkit.Person(t, s, "Front Office", "people-manager", "")
+		w.holds(both.ID, "viewer", p, authz.AllRows, 0)
+		person := "/api/v1/people/" + karim.ID
+		for _, helper := range []*browser{w.as("Help Desk", accounts.ID, ""), w.signIn(both)} {
+			refused(helper, person)
+			// A new password goes to the address, and properties can decide which rows a phone gets.
+			helper.fails("PUT", person, PersonIn{Name: "Karim Ali", Email: "thief@example.org", Status: "active"}, "not_allowed")
+			helper.fails("PUT", person, PersonIn{Name: "Karim Ali", Email: karim.Email, Status: "active", Properties: map[string]string{"district": "Khulna"}}, "not_allowed")
+		}
+	})
+}
+
+// opens reports whether a device code still opens somebody's account, without using it up.
+func (w *world) opens(code string) bool {
+	w.t.Helper()
+	undo := errors.New("undo")
+	err := w.s.DB.Write(context.Background(), func(t *store.Tx) error {
+		if _, err := w.api.People.UseEnrolCode(t, code); err != nil {
+			return err
+		}
+		return undo
+	})
+	if !errors.Is(err, undo) && !errors.Is(err, people.ErrCodeInvalid) {
+		w.t.Fatal(err)
+	}
+	return errors.Is(err, undo)
+}
+
+func (b *browser) deviceCode(path string) string {
+	b.t.Helper()
+	var out EnrolOut
+	b.ok("POST", path+"/enrolment", EnrolIn{Hours: 168}, &out)
+	return out.Code
+}
+
+// Whoever may not make a link or code any more must not have one that still works either.
+func TestCodesEndWithTheRightToMakeThem(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		p := testkit.Project(t, s, "Water")
+		stranger := w.browser()
+		becomes := func(person, grant, role string) {
+			t.Helper()
+			w.tx(func(tx *store.Tx) error { return tx.DeleteGrant(grant) })
+			if role != "" {
+				w.holds(person, role, p, authz.AllRows, 0)
+			}
+		}
+		karim, _ := testkit.Person(t, s, "Karim Ali", "collector", p)
+		team := "/api/v1/projects/" + p + "/team/" + karim.ID
+
+		// A project manager who is a collector from now on still sees that the project exists.
+		mina, _ := testkit.Person(t, s, "Mina Roy", "", "")
+		grant := w.holds(mina.ID, "project-manager", p, authz.AllRows, 0)
+		b := w.signIn(mina)
+		link, code := b.link(team+"/link"), b.deviceCode(team)
+		stranger.ok("POST", "/api/v1/invitation", TokenIn{link}, nil)
+		if !w.opens(code) {
+			t.Fatal("a new code does not work")
+		}
+		becomes(mina.ID, grant, "data-manager") // who reads everything, but does not look after people
+		stranger.fails("POST", "/api/v1/invitation", TokenIn{link}, "code_invalid")
+		stranger.fails("POST", "/api/v1/invitation/accept", AcceptIn{link, goodPassword}, "code_invalid")
+		if w.opens(code) {
+			t.Error("the device code of a former project manager still works")
+		}
+
+		// A supervisor looks after devices, not after passwords.
+		super, _ := testkit.Person(t, s, "Super Visor", "supervisor", p)
+		if code = w.signIn(super).deviceCode(team); !w.opens(code) {
+			t.Error("a supervisor's code does not work")
+		}
+
+		// Accounts without a role show nothing yet, but are not for everybody either.
+		sima, _ := testkit.Person(t, s, "Sima Sen", "", "")
+		help, _ := testkit.Person(t, s, "Help Desk", "", "")
+		grant = w.holds(help.ID, "people-manager", "", authz.AllRows, 0)
+		b = w.signIn(help)
+		link, code = b.link("/api/v1/people/"+sima.ID+"/link"), b.deviceCode("/api/v1/people/"+sima.ID)
+		if !w.opens(code) {
+			t.Error("a people manager's code for someone without a role does not work")
+		}
+		becomes(help.ID, grant, "")
+		stranger.fails("POST", "/api/v1/invitation", TokenIn{link}, "code_invalid")
+		if w.opens(code) {
+			t.Error("the device code of a former people manager still works")
+		}
+	})
+}
+
+// The settings can ask people for a second step. A device code from a colleague, or an older one of
+// their own, must not be a way round it.
+func TestDeviceCodesWaitForTheSecondStep(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		p := testkit.Project(t, s, "Water")
+		rina, _ := testkit.Person(t, s, "Rina Das", authz.RoleOwner, "")
+		owner := w.signIn(rina)
+		w.tx(func(tx *store.Tx) error { return tx.SetTOTP(rina.ID, []byte("not needed here"), 1, nil) })
+		mina, _ := testkit.Person(t, s, "Mina Roy", "data-manager", p)
+		host, _ := testkit.Person(t, s, "Live Host", "live-host", p)
+		karim, _ := testkit.Person(t, s, "Karim Ali", "collector", p)
+		people := "/api/v1/people/"
+
+		her := w.signIn(mina)
+		own := her.deviceCode("/api/v1/me")
+		for setting, want := range map[string][3]string{
+			"nobody":   {"", "", ""},
+			"managers": {"person_needs_second_step", "", ""},
+			"everyone": {"person_needs_second_step", "person_needs_second_step", ""},
+		} {
+			st := s.Settings()
+			st.SecondStep = "nobody"
+			s.Applied(st)
+			codes := [3]string{own, owner.deviceCode(people + host.ID), owner.deviceCode(people + karim.ID)}
+			st.SecondStep = setting
+			s.Applied(st)
+			for i, code := range codes {
+				if w.opens(code) != (want[i] == "") {
+					t.Errorf("%s: code %d: %v", setting, i, w.opens(code))
+				}
+			}
+			for i, person := range []string{mina.ID, host.ID, karim.ID} {
+				if want[i] != "" {
+					owner.fails("POST", people+person+"/enrolment", EnrolIn{}, want[i])
+				}
+			}
+			if want[0] != "" { // to herself, it says what she must do
+				her.fails("POST", "/api/v1/me/enrolment", EnrolIn{}, "second_step_required")
+			}
+		}
+		w.tx(func(tx *store.Tx) error { return tx.SetTOTP(mina.ID, []byte("not needed here"), 1, nil) })
+		owner.ok("POST", people+mina.ID+"/enrolment", EnrolIn{}, nil)
 	})
 }
 

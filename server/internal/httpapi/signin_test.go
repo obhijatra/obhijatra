@@ -67,6 +67,39 @@ func TestAStrangerCannotLockTheOwnerOut(t *testing.T) {
 	})
 }
 
+// Behind one public address, such as an office or a mobile network, one person's wrong tries make
+// everyone wait, also whoever knows the password. That may not grow without end.
+func TestOneNetworkWaitsAnHourAtMost(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		rina, _ := testkit.Person(t, s, "Rina Das", authz.RoleOwner, "")
+		colleague, owner := w.from("203.0.113.9"), w.from("203.0.113.9")
+		right := LoginIn{Email: rina.Email, Password: testkit.Password}
+		// lock types wrong passwords until the network has to wait, and checks how many were counted. After
+		// a longer wait than expected, none is.
+		lock := func(want int) {
+			t.Helper()
+			n := 0
+			for colleague.code("POST", "/api/v1/login", LoginIn{Email: rina.Email, Password: "wrong password"}) != "login_locked" {
+				n++
+			}
+			if n != want {
+				t.Fatalf("%d tries were counted, want %d", n, want)
+			}
+		}
+		lock(10)
+		for range 5 {
+			c.Add(time.Hour)
+			lock(5)
+		}
+		c.Add(59 * time.Minute)
+		owner.fails("POST", "/api/v1/login", right, "login_locked")
+		w.from("198.51.100.7").ok("POST", "/api/v1/login", right, nil)
+		c.Add(time.Minute)
+		owner.ok("POST", "/api/v1/login", right, nil)
+	})
+}
+
 func TestUnknownAddressesLookLikeKnownOnes(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
 		w := newWorld(t, s, c)

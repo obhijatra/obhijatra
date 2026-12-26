@@ -175,6 +175,7 @@ func TestLimitsAndEndDatesOfGifts(t *testing.T) {
 		{"as long as mine", with("administrator", "", AllRows, "", 50), gift("administrator", "", AllRows, 50), nil, nil, nil},
 		{"in a project, longer than mine", with("project-manager", "p1", AllRows, "", 50), gift("analyst", "p1", AllRows, 0), nil, ErrOutlasts, ErrDenied},
 		{"a collector may stay", with("project-manager", "p1", AllRows, "", 50), gift("collector", "p1", AllRows, 0), nil, nil, nil},
+		{"a viewer may stay, but I cannot be them", with("project-manager", "p1", AllRows, "", 50), gift("viewer", "p1", AllRows, 0), nil, nil, ErrDenied},
 
 		{"a collector elsewhere", with("project-manager", "p1", AllRows, "", 0), gift("collector", "p2", AllRows, 0), nil, ErrDenied, ErrDenied},
 		{"a collector of every project", with("people-manager", "", AllRows, "", 0), Grant{Caps: []Cap{ProjectRead, SubmissionCreate}, Rows: AllRows}, nil, ErrDenied, ErrDenied},

@@ -43,7 +43,9 @@ var (
 	ErrEmailTaken    = errors.New("email_taken")
 	ErrRole          = errors.New("role_invalid")
 	ErrRoleInUse     = errors.New("role_in_use")
+	ErrRoleGiven     = errors.New("role_already_given")
 	ErrDisabled      = errors.New("account_disabled")
+	ErrSecondStep    = errors.New("person_needs_second_step")
 )
 
 // PasswordMin is the shortest password accepted. Length matters more than symbols.
@@ -55,7 +57,12 @@ const day = 24 * time.Hour
 type Service struct{ Site *site.Site }
 
 // Origin says where a request came from, for the sign-in history and audit log.
-type Origin struct{ IP, UserAgent string }
+type Origin struct {
+	IP, UserAgent string
+	// Again, if set, repeats the permission check of the request and returns who is asking, as things
+	// stand at that moment.
+	Again func(*store.Tx) (authz.Principal, error)
+}
 
 // Network is the part of the address that a visitor cannot change at will, for counting tries: a
 // whole IPv4 address, or the /64 network of an IPv6 one, which is what a single connection gets.
@@ -78,6 +85,24 @@ func (o Origin) Network() string {
 // Start opens a session for the person who proved who they are, inside the same transaction. If it
 // fails, nothing of the sign-in is kept.
 type Start func(t *store.Tx, a store.Account) error
+
+// write is DB.Write for something a person asked for. Writers wait for each other, and in that time the
+// person may have been switched off or lost a role. So the check runs again here, where nothing can
+// change any more before fn is saved, and who (which may be nil) becomes what it finds.
+func (s Service) write(ctx context.Context, who *authz.Principal, from Origin, fn func(*store.Tx) error) error {
+	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
+		if from.Again != nil {
+			now, err := from.Again(t)
+			if err != nil {
+				return err
+			}
+			if who != nil {
+				*who = now
+			}
+		}
+		return fn(t)
+	})
+}
 
 func (s Service) hash(kind, code string) string {
 	// Codes are short, so the hash is keyed: a copy of the database alone does not let anyone guess them.
@@ -339,7 +364,7 @@ func (s Service) Confirm(ctx context.Context, a store.Account, password, session
 	if err := s.samePassword(ctx, a, password, from); err != nil {
 		return err
 	}
-	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	return s.write(ctx, nil, from, func(t *store.Tx) error {
 		now := s.Site.Clock.Ms()
 		if err := t.ConfirmSession(session, now); err != nil {
 			return err
@@ -368,7 +393,7 @@ func (s Service) StartSecondStep(ctx context.Context, account string, from Origi
 	if err != nil {
 		return nil, err
 	}
-	return secret, s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	return secret, s.write(ctx, nil, from, func(t *store.Tx) error {
 		a, err := t.Account(account)
 		if err != nil {
 			return err
@@ -390,7 +415,7 @@ func (s Service) ConfirmSecondStep(ctx context.Context, account, code string, fr
 		c := id.Code(10)
 		codes[i], hashes[i] = c[:5]+"-"+c[5:], s.hash("recovery|"+account, c)
 	}
-	return codes, s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	return codes, s.write(ctx, nil, from, func(t *store.Tx) error {
 		a, err := t.Account(account)
 		if err != nil {
 			return err
@@ -419,7 +444,7 @@ func (s Service) ConfirmSecondStep(ctx context.Context, account, code string, fr
 
 // StopSecondStep switches the second step off.
 func (s Service) StopSecondStep(ctx context.Context, who authz.Principal, account string, from Origin) error {
-	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	return s.write(ctx, &who, from, func(t *store.Tx) error {
 		if who.Account != account {
 			if _, err := t.Account(account); err != nil {
 				return err
@@ -428,11 +453,15 @@ func (s Service) StopSecondStep(ctx context.Context, who authz.Principal, accoun
 				return err
 			}
 		}
-		if err := t.SetTOTP(account, nil, 0, nil); err != nil {
-			return err
-		}
-		return audit.Append(t, s.Site.Clock.Ms(), who, audit.Event{Action: "account.second_step_off", ObjectKind: "account", ObjectID: account, IP: from.IP})
+		return s.stopSecondStep(t, who, account, from)
 	})
+}
+
+func (s Service) stopSecondStep(t *store.Tx, who authz.Principal, account string, from Origin) error {
+	if err := t.SetTOTP(account, nil, 0, nil); err != nil {
+		return err
+	}
+	return audit.Append(t, s.Site.Clock.Ms(), who, audit.Event{Action: "account.second_step_off", ObjectKind: "account", ObjectID: account, IP: from.IP})
 }
 
 // ChangePassword lets a person choose a new password. Their other browsers are signed out, and codes
@@ -448,7 +477,7 @@ func (s Service) ChangePassword(ctx context.Context, a store.Account, old, new, 
 	if err != nil {
 		return err
 	}
-	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	return s.write(ctx, nil, from, func(t *store.Tx) error {
 		if cur, err := t.Account(a.ID); err != nil {
 			return err
 		} else if cur.PasswordHash != a.PasswordHash {
@@ -488,7 +517,7 @@ func (s Service) Add(ctx context.Context, who authz.Principal, name, email, lang
 			return a, err
 		}
 	}
-	return a, s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	return a, s.write(ctx, &who, from, func(t *store.Tx) error {
 		if err := t.CreateAccount(a); err != nil {
 			return taken(err)
 		}
@@ -507,7 +536,7 @@ func (s Service) Add(ctx context.Context, who authz.Principal, name, email, lang
 
 // Give gives a person a role.
 func (s Service) Give(ctx context.Context, who authz.Principal, account string, g RoleGift, from Origin) (out store.Grant, err error) {
-	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	err = s.write(ctx, &who, from, func(t *store.Tx) error {
 		out, err = s.give(t, who, account, g, from)
 		return err
 	})
@@ -543,7 +572,26 @@ func (s Service) give(t *store.Tx, who authz.Principal, account string, g RoleGi
 	return out, s.saveGrant(t, who, out, from)
 }
 
+// saveGrant stores a role. A person has each role once in each place, so one that has ended makes room.
+// One that still runs is not changed here: taking it away first is a decision of its own.
 func (s Service) saveGrant(t *store.Tx, who authz.Principal, g store.Grant, from Origin) error {
+	details := map[string]any{"role": g.Role, "rows": g.Rows, "expires_at": g.ExpiresAt}
+	gs, err := t.Grants(g.Account, 0)
+	if err != nil {
+		return err
+	}
+	for _, old := range gs {
+		if old.Role != g.Role || old.Project != g.Project {
+			continue
+		}
+		if old.ExpiresAt == 0 || old.ExpiresAt > g.CreatedAt {
+			return ErrRoleGiven
+		}
+		details["replaces_ended"] = old.ExpiresAt
+		if err := t.DeleteGrant(old.ID); err != nil {
+			return err
+		}
+	}
 	if err := t.CreateGrant(g); err != nil {
 		return err
 	}
@@ -551,7 +599,7 @@ func (s Service) saveGrant(t *store.Tx, who authz.Principal, g store.Grant, from
 		return err
 	}
 	return audit.Append(t, g.CreatedAt, who, audit.Event{Action: "role.given", ObjectKind: "account", ObjectID: g.Account, Project: g.Project, IP: from.IP,
-		Details: map[string]any{"role": g.Role, "rows": g.Rows, "expires_at": g.ExpiresAt}})
+		Details: details})
 }
 
 // Starts makes whoever starts a project its manager, even if their site role covers no projects, for
@@ -563,7 +611,7 @@ func (s Service) Starts(t *store.Tx, who authz.Principal, project string, from O
 
 // Take takes a role away. Only someone who could give the role may take it, for however short a time.
 func (s Service) Take(ctx context.Context, who authz.Principal, grant string, from Origin) error {
-	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	return s.write(ctx, &who, from, func(t *store.Tx) error {
 		g, err := t.Grant(grant)
 		if err != nil {
 			return err
@@ -575,7 +623,7 @@ func (s Service) Take(ctx context.Context, who authz.Principal, grant string, fr
 		if err != nil {
 			return err
 		}
-		if err := authz.MayGrant(who, s.now(g), a.Properties); err != nil {
+		if err := authz.MayGrant(who, s.now(g.Gives()), a.Properties); err != nil {
 			return err
 		}
 		if err := s.keepOwner(t, func() error { return t.DeleteGrant(grant) }); err != nil {
@@ -589,9 +637,9 @@ func (s Service) Take(ctx context.Context, who authz.Principal, grant string, fr
 }
 
 // now is a grant as if it ended at this moment, for questions where its end date does not matter.
-func (s Service) now(g store.Grant) authz.Grant {
+func (s Service) now(g authz.Grant) authz.Grant {
 	g.ExpiresAt = s.Site.Clock.Ms()
-	return g.Gives()
+	return g
 }
 
 // keepOwner refuses a change that would leave the server without an owner who stays.
@@ -637,17 +685,22 @@ func (s Service) MayManage(t *store.Tx, who authz.Principal, account string) err
 	return nil
 }
 
-func (s Service) rights(t *store.Tx, account string) (store.Account, []store.Grant, error) {
+// rights returns a person and the roles they hold now, also when they are switched off.
+func (s Service) rights(t *store.Tx, account string) (store.Account, []authz.Grant, error) {
 	a, err := t.Account(account)
 	if err != nil {
 		return a, nil, err
 	}
 	gs, err := t.Grants(account, s.Site.Clock.Ms())
-	return a, gs, err
+	out := make([]authz.Grant, len(gs))
+	for i, g := range gs {
+		out[i] = g.Gives()
+	}
+	return a, out, err
 }
 
-// MayActAs reports whether who may make a password link for this person, which amounts to signing in
-// as them: who must already hold everything that would show, for as long as the person does.
+// MayActAs reports whether who already holds everything that this person has, for as long as the person
+// does, so that signing in as them or connecting a phone of theirs would show who nothing new.
 func (s Service) MayActAs(t *store.Tx, who authz.Principal, account string) error {
 	a, gs, err := s.rights(t, account)
 	if err != nil {
@@ -656,51 +709,82 @@ func (s Service) MayActAs(t *store.Tx, who authz.Principal, account string) erro
 	return covers(who, gs, a.Properties)
 }
 
-// MayEnrol reports whether who may connect a device to this person's account. That is MayActAs, and
-// also for people managers when the person only fills in forms: setting up phones is their job.
-func (s Service) MayEnrol(t *store.Tx, who authz.Principal, account string) error {
+// mayMake decides who may make a password link (kind "invite" or "reset") or a device code ("enrol")
+// for a person. It is asked when one is made and again when it is used, which can be days later. Making
+// one is the job of people managers, and of those who look after the team or its devices in a project
+// where the person works now. Either one lets its holder act as that person.
+func (s Service) mayMake(t *store.Tx, who authz.Principal, kind, account string) error {
 	a, gs, err := s.rights(t, account)
 	if err != nil {
 		return err
 	}
-	if onlyCollects(gs) && authz.Can(who, authz.PeopleManage, "") {
+	manage := authz.TeamManage
+	if kind == "enrol" {
+		// People who only fill in forms are left out: many have no password, so they cannot add a second
+		// step, and could otherwise never connect a phone.
+		if s.NeedsSecondStep(a, gs) && !onlyCollects(gs) {
+			return ErrSecondStep
+		}
+		manage = authz.DevicesManage
+	}
+	if who.Account == a.ID {
 		return nil
+	}
+	works := func(g authz.Grant) bool { return g.Project != "" && authz.Can(who, manage, g.Project) }
+	if !authz.Can(who, authz.PeopleManage, "") && !slices.ContainsFunc(gs, works) {
+		return authz.ErrDenied
 	}
 	return covers(who, gs, a.Properties)
 }
 
-// OnlyCollects reports whether a person's rights are no more than filling in and sending forms.
-func (s Service) OnlyCollects(ctx context.Context, account string) (yes bool, err error) {
-	err = s.Site.DB.Read(ctx, func(t *store.Tx) error {
-		_, gs, err := s.rights(t, account)
-		yes = onlyCollects(gs)
-		return err
-	})
-	return yes, err
+// NeedsSecondStep reports whether the settings ask a person with these roles to use an authenticator
+// app, and they do not yet.
+func (s Service) NeedsSecondStep(a store.Account, roles []authz.Grant) bool {
+	if a.TOTPConfirmed > 0 {
+		return false
+	}
+	switch s.Site.Settings().SecondStep {
+	case "everyone":
+		return true
+	case "managers":
+		return authz.HoldsSensitive(authz.Principal{Grants: roles})
+	}
+	return false
 }
 
-func covers(who authz.Principal, gs []store.Grant, properties map[string]string) error {
+// covers checks that who holds everything these roles give someone with these properties. On a phone that
+// is more than the roles say: whoever fills in forms there gets the rows of the shared lists that the
+// forms use, without holding list.read. The limit of their role is about records, not about those rows, so
+// who must be able to read all of them, even when both have the same limit. It counts wherever someone could
+// act as another person, because whoever is signed in as them can make a device code for "their own" phone.
+func covers(who authz.Principal, gs []authz.Grant, properties map[string]string) error {
 	for _, g := range gs {
-		if err := authz.Covers(who, g.Gives(), properties); err != nil {
+		if slices.Contains(g.Caps, authz.SubmissionCreate) {
+			lists := authz.Grant{Project: g.Project, Caps: []authz.Cap{authz.ListRead}, Rows: authz.AllRows, ExpiresAt: g.ExpiresAt}
+			if err := authz.Covers(who, lists, properties); err != nil {
+				return err
+			}
+		}
+		if err := authz.Covers(who, g, properties); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func onlyCollects(gs []store.Grant) bool {
-	return !slices.ContainsFunc(gs, func(g store.Grant) bool { return !authz.OnlyCollects(g.Caps) })
+func onlyCollects(gs []authz.Grant) bool {
+	return !slices.ContainsFunc(gs, func(g authz.Grant) bool { return !authz.OnlyCollects(g.Caps) })
 }
 
-// mayMove checks a change of address or properties. The address is where a new password would go, and
-// properties decide which records a limited role shows, so both need more than managing people. The
-// properties of someone who only fills in forms show nobody anything.
+// mayMove checks a change of address or properties, which both need the same as acting as the person.
+// The address is where a new password would go. Properties decide which records a limited role shows, and
+// can decide which rows of a shared list a phone gets.
 func (s Service) mayMove(t *store.Tx, who authz.Principal, old, new store.Account) error {
-	gs, err := t.Grants(old.ID, s.Site.Clock.Ms())
+	_, gs, err := s.rights(t, old.ID)
 	if err != nil {
 		return err
 	}
-	if new.Email == old.Email && (maps.Equal(new.Properties, old.Properties) || onlyCollects(gs)) {
+	if new.Email == old.Email && maps.Equal(new.Properties, old.Properties) {
 		return nil
 	}
 	if err := covers(who, gs, old.Properties); err != nil {
@@ -721,7 +805,7 @@ func (s Service) Update(ctx context.Context, who authz.Principal, n store.Accoun
 			return err
 		}
 	}
-	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	return s.write(ctx, &who, from, func(t *store.Tx) error {
 		old, err := t.Account(n.ID)
 		if err != nil {
 			return err
@@ -774,55 +858,64 @@ func changed(old, new map[string]string) []string {
 }
 
 // Invite makes a single-use link for someone to choose a password ("invite" for the first time,
-// "reset" later). The caller must already have checked PeopleManage, or TeamManage in one of the
-// person's projects.
+// "reset" later).
 func (s Service) Invite(ctx context.Context, who authz.Principal, account string, from Origin) (token, kind string, expires int64, err error) {
-	token = id.Token(24)
-	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	err = s.write(ctx, &who, from, func(t *store.Tx) error {
 		a, err := t.Account(account)
-		if err != nil {
-			return err
+		if err == nil {
+			token, kind, expires, err = s.invite(t, who, a, from)
 		}
-		if err := s.MayActAs(t, who, account); err != nil {
-			return err
-		}
-		if a.Status != "active" {
-			return ErrDisabled
-		}
-		if a.Email == "" {
-			return ErrEmail
-		}
-		kind = "invite"
-		life := 7 * day
-		if a.PasswordHash != "" {
-			kind, life = "reset", day
-		}
-		now := s.Site.Clock.Ms()
-		expires = now + life.Milliseconds()
-		if err := t.CreateCode(store.Code{Hash: s.hash("password", token), Kind: kind, Account: account, CreatedBy: who.Account, CreatedAt: now, ExpiresAt: expires}); err != nil {
-			return err
-		}
-		return audit.Append(t, now, who, audit.Event{Action: "account." + kind + "_link", ObjectKind: "account", ObjectID: account, IP: from.IP})
+		return err
 	})
 	return token, kind, expires, err
 }
 
+func (s Service) invite(t *store.Tx, who authz.Principal, a store.Account, from Origin) (token, kind string, expires int64, err error) {
+	token, kind = id.Token(24), "invite"
+	life := 7 * day
+	if a.PasswordHash != "" {
+		kind, life = "reset", day
+	}
+	if err := s.mayMake(t, who, kind, a.ID); err != nil {
+		return "", "", 0, err
+	}
+	if a.Status != "active" {
+		return "", "", 0, ErrDisabled
+	}
+	if a.Email == "" {
+		return "", "", 0, ErrEmail
+	}
+	now := s.Site.Clock.Ms()
+	expires = now + life.Milliseconds()
+	if err := t.CreateCode(store.Code{Hash: s.hash("password", token), Kind: kind, Account: a.ID, CreatedBy: who.Account, CreatedAt: now, ExpiresAt: expires}); err != nil {
+		return "", "", 0, err
+	}
+	return token, kind, expires, audit.Append(t, now, who, audit.Event{Action: "account." + kind + "_link", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
+}
+
 // ResetLink is Invite for whoever runs the server, on its own machine. It is the way back in for an
-// owner whom nobody else can help.
-func (s Service) ResetLink(ctx context.Context, email string) (token string, expires int64, err error) {
+// owner whom nobody else can help. With dropStep it also switches their second step off, for when the
+// phone with the authenticator app and the recovery codes are both gone. asks reports whether the
+// person has a second step that stays on.
+func (s Service) ResetLink(ctx context.Context, email string, dropStep bool) (token string, expires int64, asks bool, err error) {
 	if email, err = CleanEmail(email); err != nil {
-		return "", 0, err
+		return "", 0, false, err
 	}
-	var a store.Account
-	err = s.Site.DB.Read(ctx, func(t *store.Tx) error {
-		a, err = t.AccountByEmail(email)
-		return err
+	err = s.write(ctx, nil, Origin{}, func(t *store.Tx) error {
+		a, err := t.AccountByEmail(email)
+		if err != nil {
+			return err
+		}
+		if token, _, expires, err = s.invite(t, authz.System, a, Origin{}); err != nil {
+			return err
+		}
+		asks = a.TOTPConfirmed > 0 && !dropStep
+		if !dropStep || a.TOTPConfirmed == 0 {
+			return nil
+		}
+		return s.stopSecondStep(t, authz.System, a.ID, Origin{})
 	})
-	if err != nil {
-		return "", 0, err
-	}
-	token, _, expires, err = s.Invite(ctx, authz.System, a.ID, Origin{})
-	return token, expires, err
+	return token, expires, asks, err
 }
 
 // Invitation tells the holder of a link whose account it is for.
@@ -858,8 +951,7 @@ func (s Service) spend(t *store.Tx, hash string, kinds ...string) (store.Account
 }
 
 // holder returns whose account a code opens. A code waits for days, so everything that allowed it is
-// checked again: the person is active, and so is whoever made it, who may still act as them. A code
-// without a maker was made on the server's own machine.
+// checked again: the person is active, and whoever made it is too and may still make one.
 func (s Service) holder(t *store.Tx, c store.Code) (store.Account, error) {
 	a, err := t.Account(c.Account)
 	if err != nil {
@@ -868,23 +960,18 @@ func (s Service) holder(t *store.Tx, c store.Code) (store.Account, error) {
 	if a.Status != "active" {
 		return a, ErrCodeInvalid
 	}
-	if c.CreatedBy == "" || c.CreatedBy == a.ID {
-		return a, nil
+	maker := authz.System // without a name, it was made on the server's own machine
+	if c.CreatedBy != "" {
+		m, err := t.Account(c.CreatedBy)
+		if err != nil {
+			return a, err
+		}
+		if maker, err = t.Principal(m, s.Site.Clock.Ms()); err != nil {
+			return a, err
+		}
 	}
-	m, err := t.Account(c.CreatedBy)
-	if err != nil {
-		return a, err
-	}
-	who, err := t.Principal(m, s.Site.Clock.Ms())
-	if err != nil {
-		return a, err
-	}
-	may := s.MayActAs
-	if c.Kind == "enrol" {
-		may = s.MayEnrol
-	}
-	err = may(t, who, a.ID)
-	if m.Status != "active" || errors.Is(err, authz.ErrDenied) {
+	err = s.mayMake(t, maker, c.Kind, a.ID)
+	if errors.Is(err, authz.ErrDenied) || errors.Is(err, ErrSecondStep) {
 		return a, ErrCodeInvalid
 	}
 	return a, err
@@ -931,13 +1018,13 @@ func (s Service) Accept(ctx context.Context, token, password string, from Origin
 	return err
 }
 
-// EnrolCode makes a single-use code that connects one device to a person's account. The caller must
-// already have checked DevicesManage in one of the person's projects, or PeopleManage.
+// EnrolCode makes a single-use code that connects one device to a person's account. The caller has asked
+// for the password: a connected device is as good as a sign-in.
 func (s Service) EnrolCode(ctx context.Context, who authz.Principal, account, project string, life time.Duration, from Origin) (code string, expires int64, err error) {
 	code = id.Code(10)
 	now := s.Site.Clock.Ms()
 	expires = now + life.Milliseconds()
-	return code, expires, s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	return code, expires, s.write(ctx, &who, from, func(t *store.Tx) error {
 		a, err := t.Account(account)
 		if err != nil {
 			return err
@@ -945,10 +1032,8 @@ func (s Service) EnrolCode(ctx context.Context, who authz.Principal, account, pr
 		if a.Status != "active" {
 			return ErrDisabled
 		}
-		if who.Account != account {
-			if err := s.MayEnrol(t, who, account); err != nil {
-				return err
-			}
+		if err := s.mayMake(t, who, "enrol", account); err != nil {
+			return err
 		}
 		if err := t.CreateCode(store.Code{Hash: s.EnrolHash(code), Kind: "enrol", Account: account, CreatedBy: who.Account, CreatedAt: now, ExpiresAt: expires}); err != nil {
 			return err
@@ -987,7 +1072,7 @@ func (s Service) SaveRole(ctx context.Context, who authz.Principal, r store.Role
 	if isNew {
 		r.ID, r.CreatedAt = id.New(), now
 	}
-	return r, s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	return r, s.write(ctx, &who, from, func(t *store.Tx) error {
 		check := append([]authz.Cap{}, r.Caps...)
 		var old store.Role
 		if !isNew {
@@ -1036,7 +1121,7 @@ func (s Service) SaveRole(ctx context.Context, who authz.Principal, r store.Role
 
 // DeleteRole removes a role that nobody holds.
 func (s Service) DeleteRole(ctx context.Context, who authz.Principal, role string, from Origin) error {
-	return s.Site.DB.Write(ctx, func(t *store.Tx) error {
+	return s.write(ctx, &who, from, func(t *store.Tx) error {
 		holders, err := t.RoleHolders(role)
 		if err != nil {
 			return err

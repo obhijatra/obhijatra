@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
@@ -154,7 +153,7 @@ func (a *API) accountRoutes() {
 	})
 	route(a, "POST /api/v1/logout", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (None, error) {
 		http.SetCookie(r.W, &http.Cookie{Name: a.cookieName(r.Request), Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure(r.Request), SameSite: http.SameSiteStrictMode})
-		return None{}, a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
+		return None{}, a.write(r, func(t *store.Tx) error {
 			if err := t.EndSession(r.Session.Hash); err != nil {
 				return err
 			}
@@ -213,7 +212,7 @@ func (a *API) accountRoutes() {
 		return out, err
 	})
 	route(a, "DELETE /api/v1/me/sessions/{session}", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (None, error) {
-		return None{}, a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
+		return None{}, a.write(r, func(t *store.Tx) error {
 			if r.Path("session") == "others" {
 				if err := t.EndSessions(r.Account.ID, r.Session.Hash); err != nil {
 					return err
@@ -288,24 +287,14 @@ func (a *API) me(r *Req) Me {
 // mustAddSecondStep is true for a person whom the settings ask to use an authenticator app and who
 // does not yet. Until they do, they can only use the routes marked BeforeSecondStep.
 func (a *API) mustAddSecondStep(r *Req) bool {
-	if r.Account.TOTPConfirmed > 0 {
-		return false
-	}
-	switch a.Site.Settings().SecondStep {
-	case "everyone":
-		return true
-	case "managers":
-		return authz.HoldsSensitive(r.Who)
-	}
-	return false
+	return a.People.NeedsSecondStep(r.Account, r.Who.Grants)
 }
 
+// publicURL is the address for links shown to the person who sent r. Where none is set, that is the one
+// they are using. Never sign it: see Descriptor.
 func (a *API) publicURL(r *http.Request) string {
-	if u := a.Site.Settings().URL; u != "" {
-		return strings.TrimRight(u, "/")
-	}
-	if u := a.Site.Config.PublicURL; u != "" {
-		return strings.TrimRight(u, "/")
+	if u := a.Site.Address(); u != "" {
+		return u
 	}
 	if secure(r) {
 		return "https://" + r.Host

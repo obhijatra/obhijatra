@@ -45,8 +45,6 @@ var signedInRoutes = []string{
 
 // Routes that ask for the password again when it was last entered more than ten minutes ago, because
 // they give access, take away protection or make a role stronger: a stolen session must not be enough.
-// The two routes that make a device code for someone else ask only when that person does more than
-// fill in forms (TestConfirmBeforeADeviceCode).
 var confirmedRoutes = []string{
 	"POST /api/v1/me/second-step",
 	"DELETE /api/v1/me/second-step",
@@ -56,9 +54,11 @@ var confirmedRoutes = []string{
 	"POST /api/v1/people/{person}/link",
 	"DELETE /api/v1/people/{person}/second-step",
 	"POST /api/v1/people/{person}/roles",
+	"POST /api/v1/people/{person}/enrolment",
 	"POST /api/v1/projects/{project}/team",
 	"POST /api/v1/projects/{project}/team/{person}/roles",
 	"POST /api/v1/projects/{project}/team/{person}/link",
+	"POST /api/v1/projects/{project}/team/{person}/enrolment",
 	"POST /api/v1/roles",
 	"PUT /api/v1/roles/{role}",
 	"PUT /api/v1/settings",

@@ -5,8 +5,8 @@
 package webui
 
 import (
-	"bytes"
 	"embed"
+	"io"
 	"io/fs"
 	"net/http"
 	"path"
@@ -38,6 +38,10 @@ func Handler() http.Handler {
 	if err != nil {
 		panic(err)
 	}
+	return handler(root)
+}
+
+func handler(root fs.FS) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -48,7 +52,8 @@ func Handler() http.Handler {
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self), accelerometer=(self), magnetometer=(self), payment=(), usb=()")
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if b, err := fs.ReadFile(root, name); err == nil {
+		if f := open(root, name); f != nil {
+			defer func() { _ = f.Close() }()
 			// Built files carry a hash of their content in their name, so they never change.
 			if strings.HasPrefix(name, "assets/") || strings.HasPrefix(name, "tools/") {
 				h.Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -58,7 +63,7 @@ func Handler() http.Handler {
 			if strings.HasSuffix(name, ".webmanifest") {
 				h.Set("Content-Type", "application/manifest+json")
 			}
-			http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(b))
+			http.ServeContent(w, r, name, time.Time{}, f)
 			return
 		}
 		if strings.HasPrefix(name, "assets/") || strings.HasPrefix(name, "tools/") {
@@ -67,18 +72,33 @@ func Handler() http.Handler {
 		}
 		for _, p := range pages {
 			if strings.HasPrefix(r.URL.Path, p.prefix) || r.URL.Path+"/" == p.prefix {
-				b, err := fs.ReadFile(root, p.file)
-				if err != nil {
+				f := open(root, p.file)
+				if f == nil {
 					http.Error(w, "The website is not part of this build. Build it with: npm run build, in web/.", http.StatusNotFound)
 					return
 				}
+				defer func() { _ = f.Close() }()
 				h.Set("Cache-Control", "no-cache")
 				h.Set("Content-Type", "text/html; charset=utf-8")
-				http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(b))
+				http.ServeContent(w, r, "index.html", time.Time{}, f)
 				return
 			}
 		}
 	})
+}
+
+// open returns a file of the website, or nil. The files are part of the program and are read from there
+// piece by piece: with a copy for every request, visitors who ask and never read could fill the memory.
+func open(root fs.FS, name string) io.ReadSeekCloser {
+	f, err := root.Open(name)
+	if err != nil {
+		return nil
+	}
+	if about, err := f.Stat(); err != nil || about.IsDir() {
+		_ = f.Close()
+		return nil
+	}
+	return f.(io.ReadSeekCloser)
 }
 
 // framing: only public forms and live sessions may be shown inside another website.

@@ -5,13 +5,13 @@
 package site
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -60,7 +60,7 @@ type Site struct {
 // Settings are chosen by an administrator on the website.
 type Settings struct {
 	Name string `json:"name"`
-	// URL is the address in links and QR codes. Empty means the address of the request.
+	// URL is the address in links and QR codes, and the one devices move to. Empty means Config.PublicURL.
 	URL string `json:"url"`
 	// Languages offered on this server, in order. The first is the default.
 	Languages []string `json:"languages"`
@@ -141,9 +141,7 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err := disk.MkdirAll(c.Data); err != nil {
 		return nil, err
 	}
-	dbPath := filepath.Join(c.Data, "obhijatra.db")
-	_, err := os.Stat(dbPath)
-	hasFile := c.DatabaseURL == "" && !errors.Is(err, fs.ErrNotExist)
+	hasFile := c.DatabaseURL == "" && !missing(c.file())
 
 	keys, err := crypto.LoadKeys(c.KeyFile)
 	fresh := errors.Is(err, fs.ErrNotExist)
@@ -164,7 +162,7 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("key file: %w", err)
 	}
-	db, err := store.Open(ctx, store.Config{URL: c.DatabaseURL, Path: dbPath, Key: keys.Database()})
+	db, err := store.Open(ctx, store.Config{URL: c.DatabaseURL, Path: c.file(), Key: keys.Database()})
 	if errors.Is(err, store.ErrKey) {
 		return nil, wrongKeys(c)
 	}
@@ -330,14 +328,22 @@ func (s *Site) Applied(n Settings) {
 	s.mu.Unlock()
 }
 
-// Descriptor is the site's signed description of itself for devices. url is the address the device used.
-func (s *Site) Descriptor(url string) (string, error) {
-	st := s.Settings()
-	if st.URL != "" {
-		url = st.URL
-	}
-	return s.signer.Sign(crypto.KindSite, map[string]any{
-		"v": 1, "id": s.ID, "name": st.Name, "url": strings.TrimRight(url, "/"),
+// Address is the server's address as an administrator or the operator has set it, without a slash at the
+// end, or empty.
+func (s *Site) Address() string {
+	return strings.TrimRight(cmp.Or(s.Settings().URL, s.Config.PublicURL), "/")
+}
+
+// Descriptor is the site's signed description of itself for devices. Devices move to the address in it,
+// so that is only ever an address that was set here. The one in a request is chosen by whoever sent the
+// request on, and signing that would let a single bad network move phones away for good.
+func (s *Site) Descriptor() (string, error) {
+	d := map[string]any{
+		"v": 1, "id": s.ID, "name": s.Settings().Name,
 		"jwk": s.signer.JWK(), "seal": s.Recipients(), "iat": s.Clock.Ms(),
-	})
+	}
+	if u := s.Address(); u != "" {
+		d["url"] = u
+	}
+	return s.signer.Sign(crypto.KindSite, d)
 }

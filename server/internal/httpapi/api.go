@@ -20,6 +20,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"runtime/debug"
@@ -41,15 +42,17 @@ type API struct {
 	mux    *http.ServeMux
 	routes []routeInfo
 	limit  *limiter
-	// TrustProxy takes the visitor's address from X-Forwarded-For. Only for servers behind a proxy.
+	// TrustProxy says that a proxy in front encrypts. The visitor's address, and whether they came over
+	// https, are then taken from X-Forwarded-For and X-Forwarded-Proto, but only in requests from Proxies.
 	TrustProxy bool
+	Proxies    []netip.Prefix
 	// patience is how long a request's body may keep the server waiting.
 	patience time.Duration
 }
 
 // New sets up all routes.
 func New(s *site.Site) *API {
-	a := &API{Site: s, People: people.Service{Site: s}, mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience}
+	a := &API{Site: s, People: people.Service{Site: s}, mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, Proxies: Loopback}
 	a.accountRoutes()
 	a.peopleRoutes()
 	a.projectRoutes()
@@ -78,6 +81,8 @@ type Req struct {
 	// Project is the project the route is about, if any.
 	Project string
 	Origin  people.Origin
+
+	access Access
 }
 
 // Path returns a path parameter.
@@ -121,6 +126,7 @@ func InPath(_ *store.Tx, r *http.Request) (string, error) { return r.PathValue("
 
 const (
 	maxJSON       = 1 << 20
+	maxPublicJSON = 16 << 10 // enough for a password; strangers must not make the server keep more
 	confirmWindow = 10 * time.Minute
 )
 
@@ -131,6 +137,9 @@ func route[In, Out any](a *API, pattern string, access Access, fn func(*Req, In)
 		var in In
 		if _, none := any(in).(None); !none {
 			if err := decode(r, &in); err != nil {
+				return err
+			}
+			if err := a.again(r); err != nil {
 				return err
 			}
 		}
@@ -146,7 +155,8 @@ func route[In, Out any](a *API, pattern string, access Access, fn func(*Req, In)
 	}))
 }
 
-// raw declares a route that reads or writes something other than JSON, such as a file.
+// raw declares a route that reads or writes something other than JSON, such as a file. A handler that
+// reads the body calls again when all of it is there, before it does anything with it.
 func raw(a *API, pattern string, access Access, fn func(*Req) error) {
 	a.routes = append(a.routes, routeInfo{pattern, access, nil, nil})
 	a.mux.HandleFunc(pattern, a.wrap(access, fn))
@@ -156,7 +166,11 @@ func decode(r *Req, out any) error {
 	if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		return Problem{Status: http.StatusUnsupportedMediaType, Code: "json_needed"}
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(r.W, r.Body, maxJSON))
+	limit := int64(maxJSON)
+	if r.access.public {
+		limit = maxPublicJSON
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(r.W, r.Body, limit))
 	var tooBig *http.MaxBytesError
 	var known Problem
 	switch {
@@ -228,10 +242,16 @@ func (a *API) wrap(access Access, fn func(*Req) error) http.HandlerFunc {
 				writeProblem(w, Problem{Status: 500, Code: "internal"})
 			}
 		}()
-		r := &Req{Request: hr, W: w, Origin: people.Origin{IP: a.ip(hr), UserAgent: truncate(hr.UserAgent(), 300)}}
+		r := &Req{Request: hr, W: w, Origin: people.Origin{IP: a.ip(hr), UserAgent: truncate(hr.UserAgent(), 300)}, access: access}
+		if !access.public {
+			r.Origin.Again = func(t *store.Tx) (authz.Principal, error) {
+				now, err := a.now(t, r)
+				return now.Who, err
+			}
+		}
 		err := error(Problem{Status: http.StatusBadRequest, Code: "text_invalid"})
 		if goodAddress(hr.URL) {
-			err = a.check(r, access)
+			err = a.check(r)
 		}
 		if err == nil {
 			err = fn(r)
@@ -248,7 +268,7 @@ func (a *API) wrap(access Access, fn func(*Req) error) http.HandlerFunc {
 }
 
 // check identifies the person, then decides. It is the only way to a handler.
-func (a *API) check(r *Req, access Access) error {
+func (a *API) check(r *Req) error {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		// Browsers send this header only from our own pages: another site cannot add it without
 		// asking first, and this server never says yes.
@@ -262,12 +282,52 @@ func (a *API) check(r *Req, access Access) error {
 	if !a.limit.allow("ip|"+r.Origin.Network(), 60, 20) {
 		return Problem{Status: http.StatusTooManyRequests, Code: "too_fast"}
 	}
-	if access.public {
+	return a.again(r)
+}
+
+// again is the permission check itself. It runs before the body is read and once more when all of it is
+// there: a body can take many minutes, and the person may be switched off or signed out meanwhile.
+func (a *API) again(r *Req) error {
+	if r.access.public {
 		return nil
 	}
 	if err := a.identify(r); err != nil {
 		return err
 	}
+	return a.Site.DB.Read(r.Context(), func(t *store.Tx) error { return a.decide(t, r) })
+}
+
+// now is again inside a transaction, for one that saves something: writers wait for each other, and
+// here nothing can change any more before the change is saved. It returns the request as it stands now.
+func (a *API) now(t *store.Tx, r *Req) (Req, error) {
+	n := *r
+	if h := n.Header.Get("Authorization"); h != "" {
+		return n, a.identifyKey(&n, h)
+	}
+	if err := a.load(t, &n); err != nil {
+		return n, err
+	}
+	if a.over(&n) {
+		return n, errNotSignedIn
+	}
+	return n, a.decide(t, &n)
+}
+
+// write is DB.Write for a handler. The permission check runs again in the same transaction.
+func (a *API) write(r *Req, fn func(*store.Tx) error) error {
+	return a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
+		n, err := a.now(t, r)
+		if err != nil {
+			return err
+		}
+		*r = n
+		return fn(t)
+	})
+}
+
+// decide says whether the person in r may use its route.
+func (a *API) decide(t *store.Tx, r *Req) (err error) {
+	access := r.access
 	if !access.early && r.Who.Kind == "account" && a.mustAddSecondStep(r) {
 		return Problem{Status: http.StatusForbidden, Code: "second_step_required"}
 	}
@@ -280,27 +340,19 @@ func (a *API) check(r *Req, access Access) error {
 		return nil
 	}
 	if access.project != nil {
-		err := a.Site.DB.Read(r.Context(), func(t *store.Tx) (err error) {
-			if r.Project, err = access.project(t, r.Request); err != nil {
-				return err
-			}
-			_, err = t.Project(r.Project)
+		if r.Project, err = access.project(t, r.Request); err != nil {
 			return err
-		})
-		if err != nil {
+		}
+		if _, err = t.Project(r.Project); err != nil {
 			return err
 		}
 	}
-	s, err := authz.Decide(r.Who, access.cap, r.Project)
-	if err != nil {
-		if r.Project != "" && !authz.Can(r.Who, authz.ProjectRead, r.Project) {
-			// Do not confirm that a project the person cannot see exists.
-			return store.ErrNotFound
-		}
-		return err
+	r.Scope, err = authz.Decide(r.Who, access.cap, r.Project)
+	if err != nil && r.Project != "" && !authz.Can(r.Who, authz.ProjectRead, r.Project) {
+		// Do not confirm that a project the person cannot see exists.
+		return store.ErrNotFound
 	}
-	r.Scope = s
-	return nil
+	return err
 }
 
 // confirmed asks for the password when it was last entered too long ago.
@@ -317,29 +369,11 @@ func (a *API) identify(r *Req) error {
 	if h := r.Header.Get("Authorization"); h != "" {
 		return a.identifyKey(r, h)
 	}
-	c, err := r.Cookie(a.cookieName(r.Request))
-	if err != nil || len(c.Value) < 32 {
-		return errNotSignedIn
+	if err := a.Site.DB.Read(r.Context(), func(t *store.Tx) error { return a.load(t, r) }); err != nil {
+		return err
 	}
 	now := a.Site.Clock.Ms()
-	err = a.Site.DB.Read(r.Context(), func(t *store.Tx) error {
-		if r.Session, err = t.Session(sessionHash(c.Value)); err != nil {
-			return err
-		}
-		if r.Account, err = t.Account(r.Session.Account); err != nil {
-			return err
-		}
-		r.Who, err = t.Principal(r.Account, now)
-		return err
-	})
-	if errors.Is(err, store.ErrNotFound) {
-		return errNotSignedIn
-	}
-	if err != nil {
-		return err
-	}
-	idle := int64(a.Site.Settings().SessionIdleMinutes) * 60_000
-	if r.Session.ExpiresAt <= now || r.Session.LastSeenAt+idle <= now || r.Account.Status != "active" {
+	if a.over(r) {
 		_ = a.Site.DB.Write(r.Context(), func(t *store.Tx) error { return t.EndSession(r.Session.Hash) })
 		return errNotSignedIn
 	}
@@ -349,13 +383,42 @@ func (a *API) identify(r *Req) error {
 	return nil
 }
 
+// load looks up the session of the request's cookie, and whose it is.
+func (a *API) load(t *store.Tx, r *Req) error {
+	c, err := r.Cookie(a.cookieName(r.Request))
+	if err != nil || len(c.Value) < 32 {
+		return errNotSignedIn
+	}
+	if r.Session, err = t.Session(sessionHash(c.Value)); err == nil {
+		r.Account, err = t.Account(r.Session.Account)
+	}
+	if err == nil {
+		r.Who, err = t.Principal(r.Account, a.Site.Clock.Ms())
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return errNotSignedIn
+	}
+	return err
+}
+
+// over reports whether the session has ended or its person was switched off.
+func (a *API) over(r *Req) bool {
+	now, idle := a.Site.Clock.Ms(), int64(a.Site.Settings().SessionIdleMinutes)*60_000
+	return r.Session.ExpiresAt <= now || r.Session.LastSeenAt+idle <= now || r.Account.Status != "active"
+}
+
 func sessionHash(token string) string {
 	sum := sha256.Sum256([]byte("obhijatra-session|" + token))
 	return hex.EncodeToString(sum[:])
 }
 
+// secure reports whether the visitor's browser speaks https. A proxy that is believed knows best: the
+// connection between it and this server may be encrypted when the visitor's is not, and the reverse.
 func secure(r *http.Request) bool {
-	return r.TLS != nil || lastOf(r, "X-Forwarded-Proto") == "https"
+	if p := lastOf(r, "X-Forwarded-Proto"); p != "" {
+		return p == "https"
+	}
+	return r.TLS != nil
 }
 
 // lastOf returns the last entry of a header that every proxy on the way adds to. Only that one is
@@ -379,8 +442,8 @@ func (a *API) ip(r *http.Request) string {
 		host = r.RemoteAddr
 	}
 	if a.TrustProxy {
-		if ip := lastOf(r, "X-Forwarded-For"); net.ParseIP(ip) != nil {
-			return ip
+		if ip := address(lastOf(r, "X-Forwarded-For")); ip.IsValid() {
+			return ip.String()
 		}
 	}
 	return host
