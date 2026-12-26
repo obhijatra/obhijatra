@@ -46,9 +46,10 @@ CREATE TABLE roles (
   description TEXT NOT NULL DEFAULT '',
   capabilities {json} NOT NULL,
   builtin {int} NOT NULL DEFAULT 0,
-  created_at {int} NOT NULL,
-  UNIQUE (scope, name)
+  created_at {int} NOT NULL
 );
+-- Only among own roles: a later version may bring a ready-made role whose name is already in use.
+CREATE UNIQUE INDEX roles_own_name ON roles (scope, name) WHERE builtin = 0;
 
 CREATE TABLE projects (
   id TEXT PRIMARY KEY,
@@ -187,7 +188,8 @@ CREATE TABLE form_versions (
   xform_size {int} NOT NULL,
   source_sha256 TEXT,
   source_name TEXT,
-  workbook {json},
+  -- TEXT, because JSONB on PostgreSQL loses the order of columns and the exact numbers.
+  workbook TEXT,
   schema {json} NOT NULL,
   converter {json} NOT NULL,
   notes TEXT NOT NULL DEFAULT '',
@@ -237,6 +239,8 @@ CREATE TABLE submissions (
 );
 CREATE INDEX submissions_form ON submissions (form_id, received_at, id);
 CREATE INDEX submissions_account ON submissions (account_id);
+CREATE INDEX submissions_version ON submissions (version_id);
+CREATE INDEX submissions_project ON submissions (project_id, received_at) WHERE deleted_at IS NULL;
 
 CREATE TABLE submission_revisions (
   submission_id TEXT NOT NULL REFERENCES submissions (id),
@@ -306,6 +310,7 @@ CREATE TABLE package_blobs (
   is_content {int} NOT NULL DEFAULT 0,
   PRIMARY KEY (package_id, sha256)
 );
+CREATE INDEX package_blobs_sha ON package_blobs (sha256);
 
 -- Shared lists of people, places and things, used and updated by forms.
 CREATE TABLE lists (
@@ -390,7 +395,9 @@ CREATE TABLE audit_log (
   hash TEXT NOT NULL
 );
 CREATE INDEX audit_log_at ON audit_log (at);
-CREATE INDEX audit_log_object ON audit_log (object_kind, object_id);
+CREATE INDEX audit_log_object ON audit_log (object_id, seq);
+CREATE INDEX audit_log_actor ON audit_log (actor_id, seq);
+CREATE INDEX audit_log_project ON audit_log (project_id, seq);
 
 CREATE TABLE jobs (
   id TEXT PRIMARY KEY,

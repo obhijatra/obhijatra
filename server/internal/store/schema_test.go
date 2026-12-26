@@ -1,0 +1,242 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package store_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/site"
+	"github.com/obhijatra/obhijatra/server/internal/store"
+	"github.com/obhijatra/obhijatra/server/internal/testkit"
+)
+
+var errUndo = errors.New("undo")
+
+// try runs fn in a transaction that is always undone.
+func try(t *testing.T, s *site.Site, fn func(tx *store.Tx) error) {
+	t.Helper()
+	err := s.DB.Write(context.Background(), func(tx *store.Tx) error {
+		if err := fn(tx); err != nil {
+			return err
+		}
+		return errUndo
+	})
+	if !errors.Is(err, errUndo) {
+		t.Fatal(err)
+	}
+}
+
+// addRecords adds a form with one version and a record for each time given; a negative time makes a
+// deleted record.
+func addRecords(tx *store.Tx, project string, received ...int64) error {
+	form, version, json := id.New(), id.New(), tx.Kind().JSONParam()
+	_, err := tx.Exec(`INSERT INTO forms (id, project_id, xml_form_id, name, settings, encryption, created_at, updated_at)
+		VALUES (?, ?, ?, 'Visit', `+json+`, `+json+`, 0, 0)`, form, project, form, "{}", "{}")
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO form_versions (id, form_id, version, state, title, xform_sha256, xform_size, schema, converter, created_at, updated_at)
+		VALUES (?, ?, '1', 'published', 'Visit', '', 0, `+json+`, `+json+`, 0, 0)`, version, form, "{}", "{}")
+	if err != nil {
+		return err
+	}
+	for _, at := range received {
+		var deleted any
+		if at < 0 {
+			at, deleted = -at, 1
+		}
+		record := id.New()
+		_, err := tx.Exec(`INSERT INTO submissions (id, project_id, form_id, version_id, root_instance, current_instance, rev, source, received_at, updated_at, deleted_at)
+			VALUES (?, ?, ?, ?, ?, ?, 1, 'web', ?, ?, ?)`, record, project, form, version, record, record, at, at, deleted)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestProjectCounts(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		water, schools := testkit.Project(t, s, "Water"), testkit.Project(t, s, "Schools")
+		try(t, s, func(tx *store.Tx) error {
+			if err := errors.Join(addRecords(tx, water, 5, 9, 7, -20), addRecords(tx, water)); err != nil {
+				return err
+			}
+			ps, err := tx.Projects(nil, true)
+			if err != nil {
+				return err
+			}
+			if err := tx.CountProjects(ps); err != nil {
+				return err
+			}
+			if len(ps) != 2 || ps[0].ID != schools || ps[1].ID != water {
+				t.Fatalf("%+v", ps)
+			}
+			if p := ps[0]; p.Forms != 0 || p.Submissions != 0 || p.LastAt != 0 {
+				t.Errorf("empty project: %+v", p)
+			}
+			if p := ps[1]; p.Forms != 2 || p.Submissions != 3 || p.LastAt != 9 {
+				t.Errorf("project with records: %+v", p)
+			}
+			return nil
+		})
+	})
+}
+
+// What every request asks must not depend on how many records there are, so it must work without the
+// table that holds them.
+func TestRequestsDoNotReadRecords(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		project := testkit.Project(t, s, "Water")
+		a, _ := testkit.Person(t, s, "Rina Das", "project-manager", project)
+		try(t, s, func(tx *store.Tx) error {
+			err := tx.CreateSession(store.Session{Hash: "h", Account: a.ID})
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`ALTER TABLE submissions RENAME TO away`); err != nil {
+				return err
+			}
+			if _, err := tx.Session("h"); err != nil {
+				t.Error("session:", err)
+			}
+			if a, err = tx.Account(a.ID); err != nil {
+				t.Error("account:", err)
+			}
+			if _, err := tx.Principal(a, 1); err != nil {
+				t.Error("rights:", err)
+			}
+			if p, err := tx.Project(project); err != nil || p.Name != "Water" {
+				t.Error("project:", err)
+			}
+			if _, err := tx.Projects([]string{project}, false); err != nil {
+				t.Error("projects:", err)
+			}
+			return nil
+		})
+	})
+}
+
+func TestIndexesForLargeTables(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		try(t, s, func(tx *store.Tx) error {
+			explain := "EXPLAIN QUERY PLAN "
+			if tx.Kind() == store.Postgres {
+				explain = "EXPLAIN "
+				// With no rows PostgreSQL would read the table whatever indexes there are.
+				if _, err := tx.Exec(`SET LOCAL enable_seqscan = off`); err != nil {
+					return err
+				}
+			}
+			for query, index := range map[string]string{
+				`SELECT COUNT(*), MAX(received_at) FROM submissions WHERE project_id = 'x' AND deleted_at IS NULL`: "submissions_project",
+				`SELECT 1 FROM submissions WHERE version_id = 'x'`:                                                 "submissions_version",
+				`SELECT 1 FROM package_blobs WHERE sha256 = 'x'`:                                                   "package_blobs_sha",
+				`SELECT * FROM audit_log WHERE object_id = 'x' ORDER BY seq DESC LIMIT 50`:                         "audit_log_object",
+				`SELECT * FROM audit_log WHERE actor_id = 'x' ORDER BY seq DESC LIMIT 50`:                          "audit_log_actor",
+				`SELECT * FROM audit_log WHERE project_id = 'x' ORDER BY seq DESC LIMIT 50`:                        "audit_log_project",
+			} {
+				var plan strings.Builder
+				err := tx.Rows(explain+query, nil, func(scan func(...any) error) error {
+					var line string
+					var err error
+					if tx.Kind() == store.Postgres {
+						err = scan(&line)
+					} else {
+						var skip int
+						err = scan(&skip, &skip, &skip, &line)
+					}
+					plan.WriteString(line + "\n")
+					return err
+				})
+				if err != nil {
+					return err
+				}
+				if !strings.Contains(plan.String(), index) || strings.Contains(strings.ToUpper(plan.String()), "SORT") || strings.Contains(plan.String(), "TEMP B-TREE") {
+					t.Errorf("%s\ndoes not use %s:\n%s", query, index, plan.String())
+				}
+			}
+			return nil
+		})
+	})
+}
+
+func TestWorkbookComesBackAsItWas(t *testing.T) {
+	const workbook = `{"type":"text","name":"q1","label::English (en)":"b","n":1e2,"dot":41.50}`
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		project := testkit.Project(t, s, "Water")
+		try(t, s, func(tx *store.Tx) error {
+			if err := addRecords(tx, project); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE form_versions SET workbook = ?`, workbook); err != nil {
+				return err
+			}
+			var got string
+			err := tx.Row(`SELECT workbook FROM form_versions`, nil, &got)
+			if got != workbook {
+				t.Errorf("got %s", got)
+			}
+			return err
+		})
+	})
+}
+
+func TestReadyMadeRoleWithATakenName(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		ctx := context.Background()
+		put := func(r store.Role) error {
+			return s.DB.Write(ctx, func(tx *store.Tx) error { return tx.PutRole(r) })
+		}
+		own := store.Role{ID: id.New(), Scope: "project", Name: "Live session host", Caps: []authz.Cap{authz.ProjectRead}}
+		if err := put(own); !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("an own role took the name of a ready-made one: %v", err)
+		}
+		// As if the ready-made role came with a later version of the program.
+		err := s.DB.Write(ctx, func(tx *store.Tx) error {
+			_, err := tx.Exec(`DELETE FROM roles WHERE id = 'live-host'`)
+			return err
+		})
+		if err := errors.Join(err, put(own), s.Close()); err != nil {
+			t.Fatal(err)
+		}
+		again, err := site.Open(ctx, s.Config)
+		if err != nil {
+			t.Fatal("the server does not start:", err)
+		}
+		s = again
+		defer s.Close()
+		names := 0
+		err = s.DB.Read(ctx, func(tx *store.Tx) error {
+			rs, err := tx.Roles()
+			for _, r := range rs {
+				if r.Name == own.Name {
+					names++
+				}
+			}
+			return err
+		})
+		if err != nil || names != 2 {
+			t.Fatal(names, err)
+		}
+		own.Caps = append(own.Caps, authz.FormRead)
+		if err := put(own); err != nil {
+			t.Fatal("the own role can no longer be changed:", err)
+		}
+		second := own
+		second.ID, second.Name = id.New(), "Checker"
+		if err := put(second); err != nil {
+			t.Fatal(err)
+		}
+		second.ID = id.New()
+		if err := put(second); !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("two own roles with one name: %v", err)
+		}
+	})
+}

@@ -5,6 +5,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 )
@@ -241,8 +242,20 @@ type Role struct {
 	CreatedAt   int64
 }
 
-// PutRole creates or replaces a role.
+// PutRole creates or replaces a role. A role made by an administrator with a name already in use
+// gives ErrConflict. A ready-made role always gets in, even if an own role has its name, because the
+// server must start after an upgrade; that own role keeps its name.
 func (t *Tx) PutRole(r Role) error {
+	if !r.Builtin {
+		var taken int
+		if err := t.Row(`SELECT COUNT(*) FROM roles b WHERE b.scope = ? AND b.name = ? AND b.builtin = 1
+			AND NOT EXISTS (SELECT 1 FROM roles own WHERE own.id = ? AND own.name = b.name)`, []any{r.Scope, r.Name, r.ID}, &taken); err != nil {
+			return err
+		}
+		if taken > 0 {
+			return fmt.Errorf("%w: a ready-made role has this name", ErrConflict)
+		}
+	}
 	_, err := t.Exec(`INSERT INTO roles (id, scope, name, description, capabilities, builtin, created_at)
 		VALUES (?, ?, ?, ?, `+t.kind.JSONParam()+`, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, description = excluded.description, capabilities = excluded.capabilities`,

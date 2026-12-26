@@ -65,6 +65,9 @@ func (a *API) projectRoutes() {
 		ids, all := authz.Projects(r.Who)
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			ps, err := t.Projects(ids, all)
+			if err == nil {
+				err = t.CountProjects(ps)
+			}
 			for _, p := range ps {
 				out = append(out, projectOut(r, p))
 			}
@@ -140,7 +143,12 @@ func projectOut(r *Req, p store.Project) ProjectOut {
 func (a *API) oneProject(r *Req, project string) (out ProjectOut, err error) {
 	err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 		p, err := t.Project(project)
-		out = projectOut(r, p)
+		if err != nil {
+			return err
+		}
+		ps := []store.Project{p}
+		err = t.CountProjects(ps)
+		out = projectOut(r, ps[0])
 		return err
 	})
 	return out, err

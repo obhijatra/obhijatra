@@ -43,7 +43,7 @@ type FormVersion struct {
 	XFormSize   int64
 	SourceSHA   string
 	SourceName  string
-	Workbook    json.RawMessage
+	Workbook    json.RawMessage // a TEXT column: write it with ?, not with JSONParam
 	Schema      json.RawMessage
 	Converter   json.RawMessage
 	Notes       string

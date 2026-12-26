@@ -17,7 +17,7 @@ type Project struct {
 	Settings    json.RawMessage
 	CreatedAt   int64
 	CreatedBy   string
-	// Counts, filled by Projects.
+	// Counts, filled only by CountProjects.
 	Forms       int64
 	Submissions int64
 	LastAt      int64
@@ -33,20 +33,17 @@ func (t *Tx) CreateProject(p Project) error {
 	return err
 }
 
-const projectCols = `p.id, p.name, p.description, p.colour, p.status, p.settings, p.created_at, COALESCE(p.created_by, ''),
-	(SELECT COUNT(*) FROM forms f WHERE f.project_id = p.id AND f.deleted_at IS NULL),
-	(SELECT COUNT(*) FROM submissions s WHERE s.project_id = p.id AND s.deleted_at IS NULL),
-	(SELECT COALESCE(MAX(s.received_at), 0) FROM submissions s WHERE s.project_id = p.id AND s.deleted_at IS NULL)`
+const projectCols = `p.id, p.name, p.description, p.colour, p.status, p.settings, p.created_at, COALESCE(p.created_by, '')`
 
 func scanProject(scan func(...any) error) (Project, error) {
 	var p Project
 	var settings string
-	err := scan(&p.ID, &p.Name, &p.Description, &p.Colour, &p.Status, &settings, &p.CreatedAt, &p.CreatedBy, &p.Forms, &p.Submissions, &p.LastAt)
+	err := scan(&p.ID, &p.Name, &p.Description, &p.Colour, &p.Status, &settings, &p.CreatedAt, &p.CreatedBy)
 	p.Settings = json.RawMessage(settings)
 	return p, wrap(err)
 }
 
-// Projects lists the projects with the given IDs, or all of them.
+// Projects lists the projects with the given IDs, or all of them, without their counts.
 func (t *Tx) Projects(ids []string, all bool) ([]Project, error) {
 	out := []Project{}
 	q, args := `SELECT `+projectCols+` FROM projects p WHERE p.deleted_at IS NULL`, []any(nil)
@@ -65,10 +62,46 @@ func (t *Tx) Projects(ids []string, all bool) ([]Project, error) {
 	return out, err
 }
 
-// Project returns one project.
+// Project returns one project, without its counts. Every request in a project asks for it, so it
+// reads nothing but that one row.
 func (t *Tx) Project(id string) (Project, error) {
 	row := t.tx.QueryRowContext(t.ctx, t.kind.rebind(`SELECT `+projectCols+` FROM projects p WHERE p.id = ? AND p.deleted_at IS NULL`), id)
 	return scanProject(row.Scan)
+}
+
+// CountProjects fills in the counts of the given projects. The time it takes grows with the number
+// of records, so call it only where people see the counts.
+func (t *Tx) CountProjects(ps []Project) error {
+	if len(ps) == 0 {
+		return nil
+	}
+	at, ids := map[string]*Project{}, make([]any, len(ps))
+	for i := range ps {
+		at[ps[i].ID], ids[i] = &ps[i], ps[i].ID
+	}
+	err := t.Rows(`SELECT project_id, COUNT(*) FROM forms WHERE deleted_at IS NULL AND project_id IN (`+In(len(ids))+`) GROUP BY project_id`,
+		ids, func(scan func(...any) error) error {
+			var id string
+			var forms int64
+			err := scan(&id, &forms)
+			if p := at[id]; p != nil {
+				p.Forms = forms
+			}
+			return err
+		})
+	if err != nil {
+		return err
+	}
+	return t.Rows(`SELECT project_id, COUNT(*), MAX(received_at) FROM submissions WHERE deleted_at IS NULL AND project_id IN (`+In(len(ids))+`) GROUP BY project_id`,
+		ids, func(scan func(...any) error) error {
+			var id string
+			var records, last int64
+			err := scan(&id, &records, &last)
+			if p := at[id]; p != nil {
+				p.Submissions, p.LastAt = records, last
+			}
+			return err
+		})
 }
 
 // UpdateProject saves a project's name, description, colour, status and settings.
