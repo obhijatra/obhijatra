@@ -7,6 +7,7 @@ import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.PreparedStatement
 import java.sql.ResultSet
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -25,12 +26,23 @@ class JdbcDatabases(
 ) : Databases {
     private val open = mutableMapOf<String, JdbcDatabase>()
 
+    private val handedOut = AtomicLong()
+
+    /** How many rows were handed out so far, which tells what something costs. */
+    val rowsRead: Long get() = handedOut.get()
+
+    init {
+        // Drivers are also found by themselves, but only by whoever asks first: under Robolectric, which has a class
+        // loader for each kind of phone, nobody else would find this one.
+        Class.forName("org.sqlite.JDBC")
+    }
+
     override fun open(name: String): Database = open.getOrPut(name) {
         folder.mkdirs()
         val settings = SQLiteConfig().apply { enforceForeignKeys(true) }.toProperties()
         val connection = DriverManager.getConnection("jdbc:sqlite:${File(folder, "$name.db")}", settings)
         connection.autoCommit = false
-        JdbcDatabase(connection, dispatcher, { fault(it) }) { open.remove(name) }
+        JdbcDatabase(connection, dispatcher, { fault(it) }, { handedOut.incrementAndGet() }) { open.remove(name) }
     }
 
     override fun delete(name: String) {
@@ -52,6 +64,7 @@ private class JdbcDatabase(
     val connection: Connection,
     private val dispatcher: CoroutineDispatcher,
     private val fault: (String) -> Unit,
+    private val rowRead: () -> Unit,
     private val closed: () -> Unit
 ) : Database {
     private val turn = Mutex()
@@ -62,7 +75,7 @@ private class JdbcDatabase(
 
     private suspend fun <T> run(work: (JdbcTransaction) -> T): T = turn.withLock {
         withContext(dispatcher) {
-            val transaction = JdbcTransaction(connection, fault)
+            val transaction = JdbcTransaction(connection, fault, rowRead)
             try {
                 val result = work(transaction)
                 fault("COMMIT")
@@ -83,7 +96,11 @@ private class JdbcDatabase(
     }
 }
 
-private class JdbcTransaction(private val connection: Connection, private val fault: (String) -> Unit) : Writer {
+private class JdbcTransaction(
+    private val connection: Connection,
+    private val fault: (String) -> Unit,
+    private val rowRead: () -> Unit
+) : Writer {
     var over = false
     private var scans = 0
 
@@ -101,7 +118,10 @@ private class JdbcTransaction(private val connection: Connection, private val fa
                 scans++
                 try {
                     var more = rows.next()
-                    while (more) more = row(current) && rows.next()
+                    while (more) {
+                        rowRead()
+                        more = row(current) && rows.next()
+                    }
                 } finally {
                     scans--
                 }
