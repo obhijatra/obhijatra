@@ -13,6 +13,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -63,14 +65,16 @@ func (j JWK) Key() (*ecdsa.PublicKey, error) {
 	}
 	x, errX := b64.DecodeString(j.X)
 	y, errY := b64.DecodeString(j.Y)
-	if errX != nil || errY != nil || len(x) != 32 || len(y) != 32 {
+	// 32 bytes are exactly 43 characters. The decoder skips line breaks, and with one the same key
+	// would have a second thumbprint.
+	if errX != nil || errY != nil || len(j.X) != 43 || len(j.Y) != 43 {
 		return nil, errors.New("malformed key")
 	}
 	raw := append(append([]byte{4}, x...), y...)
 	return ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw)
 }
 
-// Thumbprint is the key's ID (RFC 7638).
+// Thumbprint is the key's ID (RFC 7638). It means something only for a key that Key accepts.
 func (j JWK) Thumbprint() string {
 	sum := sha256.Sum256([]byte(`{"crv":"` + j.Crv + `","kty":"` + j.Kty + `","x":"` + j.X + `","y":"` + j.Y + `"}`))
 	return b64.EncodeToString(sum[:])
@@ -150,6 +154,7 @@ func KIDOf(message, kind string) (string, error) {
 }
 
 // Verify checks a message of the given kind against a trusted key and decodes its payload into out.
+// Names must match exactly, capitals included; names that out does not have are ignored.
 func Verify(message, kind string, key JWK, out any) error {
 	head, body, sig, signed, err := split(message)
 	if err != nil {
@@ -174,10 +179,21 @@ func Verify(message, kind string, key JWK, out any) error {
 	if err := StrictObject(body); err != nil {
 		return fmt.Errorf("%w: %w", ErrSignature, err)
 	}
-	if err := json.Unmarshal(body, out); err != nil {
+	if err := jsonv2.Unmarshal(body, out); err != nil {
 		return fmt.Errorf("%w: payload: %w", ErrSignature, err)
 	}
 	return nil
+}
+
+// MessageHash is the name of a signed message in chains and receipts: the SHA-256, in lower-case hex,
+// of its header and payload as sent ("header.payload"). The signature is left out, because anyone can
+// change a valid one into another valid one. It does not check the signature.
+func MessageHash(message string) (string, error) {
+	_, _, _, signed, err := split(message)
+	if err != nil {
+		return "", err
+	}
+	return Hex([]byte(signed)), nil
 }
 
 func split(message string) (head, body, sig []byte, signed string, err error) {
@@ -216,55 +232,31 @@ func checkHeader(head []byte, kind string) (string, error) {
 	return h["kid"], nil
 }
 
-// StrictObject checks that b is exactly one JSON object with no name used twice at any level.
+// maxLevels is how deep a signed message may nest; the outermost object is the first level.
+const maxLevels = 64
+
+// StrictObject checks that b is exactly one JSON object in valid UTF-8, with no name used twice in
+// one object and at most 64 levels of nesting.
 func StrictObject(b []byte) error {
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.UseNumber()
-	t, err := d.Token()
-	if err != nil {
-		return err
-	}
-	if t != json.Delim('{') {
+	d := jsontext.NewDecoder(bytes.NewReader(b)) // refuses repeated names and broken UTF-8 by itself
+	if d.PeekKind() != '{' {
 		return errors.New("not an object")
 	}
-	if err := noRepeats(d, true, 0); err != nil {
-		return err
+	for {
+		if _, err := d.ReadToken(); err != nil {
+			return err
+		}
+		if d.StackDepth() > maxLevels {
+			return errors.New("nested too deeply")
+		}
+		if d.StackDepth() == 0 {
+			break
+		}
 	}
-	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+	if _, err := d.ReadToken(); !errors.Is(err, io.EOF) {
 		return errors.New("text after the object")
 	}
 	return nil
-}
-
-func noRepeats(d *json.Decoder, object bool, depth int) error {
-	if depth > 64 {
-		return errors.New("nested too deeply")
-	}
-	seen := map[string]bool{}
-	for d.More() {
-		if object {
-			t, err := d.Token()
-			if err != nil {
-				return err
-			}
-			name, _ := t.(string)
-			if seen[name] {
-				return fmt.Errorf("name %q used twice", name)
-			}
-			seen[name] = true
-		}
-		t, err := d.Token()
-		if err != nil {
-			return err
-		}
-		if c, ok := t.(json.Delim); ok {
-			if err := noRepeats(d, c == '{', depth+1); err != nil {
-				return err
-			}
-		}
-	}
-	_, err := d.Token()
-	return err
 }
 
 // Hex returns the SHA-256 of b in lower-case hex, the form used in every contract.

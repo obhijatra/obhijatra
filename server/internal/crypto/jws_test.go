@@ -5,11 +5,13 @@ package crypto
 
 import (
 	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,8 +29,10 @@ type jwsVectors struct {
 }
 
 type jwsVector struct {
-	Name    string          `json:"name"`
-	Message string          `json:"message"`
+	Name    string `json:"name"`
+	Message string `json:"message"`
+	// JWK, if given, is the key to check this message with instead of the one for the whole file.
+	JWK     *JWK            `json:"jwk,omitempty"`
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
@@ -37,7 +41,12 @@ const vectorFile = "../../../contracts/vectors/jws.json"
 // signRaw signs any header and payload text, so that tests can make bad messages with good signatures.
 func signRaw(t *testing.T, s *Signer, head, body string) string {
 	t.Helper()
-	signed := b64.EncodeToString([]byte(head)) + "." + b64.EncodeToString([]byte(body))
+	return signParts(t, s, b64.EncodeToString([]byte(head)), b64.EncodeToString([]byte(body)))
+}
+
+func signParts(t *testing.T, s *Signer, head, body string) string {
+	t.Helper()
+	signed := head + "." + body
 	sum := sha256.Sum256([]byte(signed))
 	r, sv, err := ecdsa.Sign(rand.Reader, s.key, sum[:])
 	if err != nil {
@@ -74,14 +83,31 @@ func makeVectors(t *testing.T) jwsVectors {
 		return p[:3] + string(c) + p[4:]
 	}
 	fromOther := signRaw(t, other, good, body)
+	// Sets a bit that stands for nothing at the end of base64url text. Lenient decoders skip it.
+	spare := func(p string) string {
+		const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+		if len(p)%4 == 0 {
+			t.Fatal("this text has no spare bits")
+		}
+		return p[:len(p)-1] + string(digits[strings.IndexByte(digits, p[len(p)-1])|1])
+	}
+	payload := b64.EncodeToString([]byte(`{"m":"GET","u":"/osp/v1/hello"}`))
+	broken := other.jwk
+	broken.X = broken.X[:20] + "\n" + broken.X[20:]
+	nested := func(levels int) string {
+		return strings.Repeat(`{"a":`, levels-1) + "{}" + strings.Repeat("}", levels-1)
+	}
 	v := jwsVectors{
 		About: "Signed messages every platform must accept or refuse. The key is a test key. contracts/crypto-v1.md, section 2.",
 		JWK:   s.jwk, Kind: KindRequest,
 		Good: []jwsVector{
-			{"plain", ok, json.RawMessage(body)},
-			{"header in another order", signRaw(t, s, `{"typ":"obhijatra-request+jws","alg":"ES256","kid":"`+s.kid+`"}`, body), json.RawMessage(body)},
-			{"Bangla and spaces in the payload", signRaw(t, s, good, "{ \"name\" : \"\u0985\u09ad\u09bf\u09af\u09be\u09a4\u09cd\u09b0\u09be\" }"), json.RawMessage("{\"name\":\"\u0985\u09ad\u09bf\u09af\u09be\u09a4\u09cd\u09b0\u09be\"}")},
-			{"nested payload", signRaw(t, s, good, `{"a":{"x":1},"b":{"x":2},"c":[{"x":1},{"x":1}]}`), json.RawMessage(`{"a":{"x":1},"b":{"x":2},"c":[{"x":1},{"x":1}]}`)},
+			{Name: "plain", Message: ok, Payload: json.RawMessage(body)},
+			{Name: "header in another order", Message: signRaw(t, s, `{"typ":"obhijatra-request+jws","alg":"ES256","kid":"`+s.kid+`"}`, body), Payload: json.RawMessage(body)},
+			{Name: "Bangla and spaces in the payload", Message: signRaw(t, s, good, "{ \"name\" : \"\u0985\u09ad\u09bf\u09af\u09be\u09a4\u09cd\u09b0\u09be\" }"), Payload: json.RawMessage("{\"name\":\"\u0985\u09ad\u09bf\u09af\u09be\u09a4\u09cd\u09b0\u09be\"}")},
+			{Name: "nested payload", Message: signRaw(t, s, good, `{"a":{"x":1},"b":{"x":2},"c":[{"x":1},{"x":1}]}`), Payload: json.RawMessage(`{"a":{"x":1},"b":{"x":2},"c":[{"x":1},{"x":1}]}`)},
+			{Name: "64 levels", Message: signRaw(t, s, good, nested(64)), Payload: json.RawMessage(nested(64))},
+			{Name: "names that differ only in capitals are different names", Message: signRaw(t, s, good, `{"m":"GET","u":"/osp/v1/pull","M":"POST","U":"/"}`), Payload: json.RawMessage(`{"m":"GET","u":"/osp/v1/pull","M":"POST","U":"/"}`)},
+			{Name: "a name in capitals is not the known one", Message: signRaw(t, s, good, `{"M":"POST","u":"/osp/v1/pull"}`), Payload: json.RawMessage(`{"M":"POST","u":"/osp/v1/pull"}`)},
 		},
 		Bad: []jwsVector{
 			{Name: "empty", Message: ""},
@@ -111,6 +137,13 @@ func makeVectors(t *testing.T) jwsVectors {
 			{Name: "payload is a list", Message: signRaw(t, s, good, `[1]`)},
 			{Name: "payload is empty", Message: signRaw(t, s, good, ``)},
 			{Name: "two payload objects", Message: signRaw(t, s, good, `{}{}`)},
+			{Name: "spare bits at the end of the signature", Message: parts[0] + "." + parts[1] + "." + spare(parts[2])},
+			{Name: "spare bits at the end of the payload", Message: signParts(t, s, parts[0], spare(payload))},
+			{Name: "payload is not UTF-8", Message: signRaw(t, s, good, "{\"m\":\"GET\",\"u\":\"/caf\xe9\"}")},
+			{Name: "name is not UTF-8", Message: signRaw(t, s, good, "{\"m\":\"GET\",\"caf\xe9\":1}")},
+			{Name: "65 levels", Message: signRaw(t, s, good, nested(65))},
+			{Name: "65 levels of lists", Message: signRaw(t, s, good, `{"a":`+strings.Repeat("[", 64)+strings.Repeat("]", 64)+`}`)},
+			{Name: "line break in the key", JWK: &broken, Message: signRaw(t, other, head("ES256", broken.Thumbprint(), "obhijatra-request+jws"), body)},
 		},
 	}
 	return v
@@ -134,7 +167,7 @@ func TestJWSVectors(t *testing.T) {
 	if err := json.Unmarshal(b, &v); err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Good) < 4 || len(v.Bad) < 20 {
+	if len(v.Good) < 7 || len(v.Bad) < 34 {
 		t.Fatalf("too few vectors: %d good, %d bad", len(v.Good), len(v.Bad))
 	}
 	for _, g := range v.Good {
@@ -151,10 +184,29 @@ func TestJWSVectors(t *testing.T) {
 		if string(gb) != string(wb) {
 			t.Errorf("%s: payload %s, want %s", g.Name, gb, wb)
 		}
+		// Read the way the server does, into fields with names.
+		var fields struct {
+			M string `json:"m"`
+			U string `json:"u"`
+		}
+		if err := Verify(g.Message, v.Kind, v.JWK, &fields); err != nil {
+			t.Errorf("%s: %v", g.Name, err)
+		}
+		names := got.(map[string]any)
+		if m, _ := names["m"].(string); fields.M != m {
+			t.Errorf("%s: m is %q, want %q", g.Name, fields.M, m)
+		}
+		if u, _ := names["u"].(string); fields.U != u {
+			t.Errorf("%s: u is %q, want %q", g.Name, fields.U, u)
+		}
 	}
 	for _, bad := range v.Bad {
+		key := v.JWK
+		if bad.JWK != nil {
+			key = *bad.JWK
+		}
 		var got any
-		if err := Verify(bad.Message, v.Kind, v.JWK, &got); err == nil {
+		if err := Verify(bad.Message, v.Kind, key, &got); err == nil {
 			t.Errorf("%s: accepted", bad.Name)
 		} else if !errors.Is(err, ErrSignature) {
 			t.Errorf("%s: wrong error type: %v", bad.Name, err)
@@ -171,7 +223,9 @@ func TestSignAndVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out struct{ V int }
+	var out struct {
+		V int `json:"v"`
+	}
 	if err := Verify(m, KindReceipt, s.JWK(), &out); err != nil || out.V != 1 {
 		t.Fatal(err, out)
 	}
@@ -181,5 +235,80 @@ func TestSignAndVerify(t *testing.T) {
 	}
 	if err := Verify(m, KindReceipt, JWK{"EC", "P-256", s.jwk.X, s.jwk.X}, &out); err == nil {
 		t.Fatal("a key that is not on the curve was used")
+	}
+}
+
+func TestKeysWithRoomForMore(t *testing.T) {
+	s, err := NewSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.jwk.Key(); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(string) string{
+		func(p string) string { return p[:10] + "\n" + p[10:] },
+		func(p string) string { return p + "\r\n" },
+		func(p string) string { return p + "=" },
+		func(p string) string { return "" },
+	} {
+		x, y := s.jwk, s.jwk
+		x.X, y.Y = change(x.X), change(y.Y)
+		if _, err := x.Key(); err == nil {
+			t.Errorf("x %q was accepted", x.X)
+		}
+		if _, err := y.Key(); err == nil {
+			t.Errorf("y %q was accepted", y.Y)
+		}
+	}
+}
+
+func TestStrictObject(t *testing.T) {
+	for _, good := range []string{`{}`, ` {"a":[{"b":1},{"b":1}],"A":null} `, "{\"\u0985\":\"\\ud83d\\ude00\"}"} {
+		if err := StrictObject([]byte(good)); err != nil {
+			t.Errorf("%s: %v", good, err)
+		}
+	}
+	for _, bad := range []string{``, ` `, `null`, `[]`, `"a"`, `{`, `{"a":1`, `{"a":1,}`, `{"a":1}x`, `{"a":1} {}`, `{"a":1,"a":2}`, `{"a":1,"\u0061":2}`,
+		`{"a":{"b":[{"c":1,"c":1}]}}`, `{"a":"\ud800"}`, "{\"a\":\"\xff\"}", `{'a':1}`, `{"a":01}`} {
+		if err := StrictObject([]byte(bad)); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+}
+
+func TestMessageHash(t *testing.T) {
+	s, err := NewSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := s.Sign(KindPackage, map[string]any{"seq": 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed := m[:strings.LastIndexByte(m, '.')]
+	hash, err := MessageHash(m)
+	if err != nil || hash != Hex([]byte(signed)) || len(hash) != 64 || hash != strings.ToLower(hash) {
+		t.Fatal(hash, err)
+	}
+	// Anyone can turn a signature (r, s) into (r, n-s), which is just as valid. The hash must not move.
+	sig, err := b64.DecodeString(m[len(signed)+1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := new(big.Int).Sub(elliptic.P256().Params().N, new(big.Int).SetBytes(sig[32:]))
+	other.FillBytes(sig[32:])
+	twin := signed + "." + b64.EncodeToString(sig)
+	var out any
+	if err := Verify(twin, KindPackage, s.JWK(), &out); err != nil || twin == m {
+		t.Fatal("the other signature should be valid too", err)
+	}
+	if again, err := MessageHash(twin); err != nil || again != hash {
+		t.Fatal("the hash changed with the signature", again, err)
+	}
+	for _, bad := range []string{"", signed, signed + ".", m + "\n", m + "=", "a." + m} {
+		if h, err := MessageHash(bad); !errors.Is(err, ErrSignature) || h != "" {
+			t.Errorf("%q: %q %v", bad, h, err)
+		}
 	}
 }
