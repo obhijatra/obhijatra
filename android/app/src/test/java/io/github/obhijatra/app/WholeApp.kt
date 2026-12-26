@@ -16,6 +16,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import io.github.obhijatra.app.core.designsystem.testing.faultsForEveryone
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.core.strings.LanguageChoice
 import io.github.obhijatra.app.core.strings.R
@@ -53,6 +54,8 @@ internal abstract class WholeApp {
     protected val session get() = app.below.session
     protected lateinit var window: ActivityController<MainActivity>
         private set
+
+    private val faults = mutableListOf<String>()
 
     protected val hand = object : Fingers(compose, app) {
         override fun waitUntil(what: String, isSo: () -> Boolean) = app.until(what) {
@@ -230,6 +233,14 @@ internal abstract class WholeApp {
         )
         hand.until("nothing is on its way any more") { compose.onAllNodes(turns).fetchSemanticsNodes().isEmpty() }
     }
+
+    /** What not everybody could read or press on the screen, for [allCanUseIt]. An address has no place to break. */
+    protected fun lookFor(where: String) {
+        settle()
+        faults += compose.faultsForEveryone(mayBreak = { "://" in it }).map { "$where: $it" }
+    }
+
+    protected fun allCanUseIt() = assertEquals("", faults.joinToString("\n"))
 
     /** Whatever lies on the screen now, sheets and questions included; see build/outputs/roborazzi. */
     @OptIn(ExperimentalRoborazziApi::class)

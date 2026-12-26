@@ -3,6 +3,7 @@
 
 package io.github.obhijatra.app
 
+import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.feature.enrol.EnrolDestination
 import io.github.obhijatra.app.feature.work.WorkPlace
@@ -12,6 +13,7 @@ import io.github.obhijatra.app.sync.device.vault.RecordSummary
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 
 /** Where the way back leads from every place, with the button or movement of the phone. */
 internal class WaysBackTest : WholeApp() {
@@ -31,8 +33,17 @@ internal class WaysBackTest : WholeApp() {
     }
 
     @Test
-    fun `from every place of work to where the person came from`() {
-        works()
+    fun `from every place of work to where the person came from`() = everyPlace("normal")
+
+    @Test
+    fun `the same on a small phone with large text`() {
+        RuntimeEnvironment.setQualifiers("w320dp-h640dp-xhdpi")
+        RuntimeEnvironment.setFontScale(2f)
+        everyPlace("large", Language.BANGLA)
+    }
+
+    private fun everyPlace(look: String, language: Language = Language.ENGLISH) {
+        works(language = language)
         val record = finishedRecord()
         val places = listOf(
             WorkPlace.Record(record),
@@ -60,12 +71,17 @@ internal class WaysBackTest : WholeApp() {
                 goTo(place)
                 settle()
                 hand.until("$place has more to read than its name") { hand.onTheScreen().size > 1 }
+                if (from == Main.FORMS) {
+                    lookFor("$place")
+                    shoot("$look-%02d".format(places.indexOf(place)))
+                }
                 hand.goBack()
                 // Whatever has answers in it does not go without a question.
                 if (hand.shows(R.string.android_form_leave_ask)) hand.press(R.string.fill_save_draft)
                 arrivesAt(from)
             }
         }
+        allCanUseIt()
     }
 
     @Test

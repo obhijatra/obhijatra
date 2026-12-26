@@ -30,7 +30,7 @@ internal class FirstDayTest : WholeApp() {
     private var station = 0
 
     private fun station(name: String) {
-        settle()
+        lookFor(name)
         shoot("$look-%02d-$name".format(++station))
     }
 
@@ -70,6 +70,7 @@ internal class FirstDayTest : WholeApp() {
         arrivesOverABadLine()
         corrects()
         isAccepted()
+        allCanUseIt()
     }
 
     private fun joins(link: String, language: Language) {
