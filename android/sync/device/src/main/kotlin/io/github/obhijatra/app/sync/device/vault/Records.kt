@@ -125,18 +125,24 @@ class Records internal constructor(
 
     /** The answers of any record that is still on this phone. */
     suspend fun open(id: String): OpenRecord = c.off {
-        val (row, waiting) = c.db.read { Tables.records.get(it, id) to Tables.outbox.by(it, "record", id) }
-        if (row == null) throw DeviceError(NOT_FOUND)
+        val progress = c.ledger().progress
+        val known = c.records()
+        val record = known.records[id] ?: throw DeviceError(NOT_FOUND)
         val body = body(id)
-        val summary = around().summary(row, head(row), waiting.firstOrNull())
+        val form = library.one(ItemKind.FORM, record.row.form)
+        val project = form?.let { library.one(ItemKind.PROJECT, it.project) }
+        val summary = Around(known, progress, listOfNotNull(form), listOfNotNull(project))
+            .summaries(known.records.of(record.row.group)).first { it.id == id }
         OpenRecord(Answers(body.xml, summary.title, body.place), summary)
     }
 
     /** Records in the given states, newest first. */
     suspend fun list(vararg states: RecordSummary.State): List<RecordSummary> = c.off {
-        val packages = c.db.read { Tables.outbox.all(it) }.associateBy { it.record }
-        val around = around()
-        around.records.map { (row, head) -> around.summary(row, head, packages[row.id]) }
+        // What waits comes first: one that is sent in this moment then counts as sent.
+        val progress = c.ledger().progress
+        val known = c.records()
+        val around = Around(known, progress, library.all(ItemKind.FORM), library.all(ItemKind.PROJECT))
+        known.records.groups.values.flatMap(around::summaries)
             .filter { it.state in states }
             .sortedWith(compareByDescending<RecordSummary> { it.updatedAt }.thenByDescending { it.id })
     }
@@ -168,40 +174,56 @@ class Records internal constructor(
      * more. Also drops the changes of lists that it has dealt with.
      */
     internal suspend fun noteReviews() {
-        val items = library.all(ItemKind.SUBMISSION)
-        c.db.write { tx ->
-            val pull = Meta.pull.get(tx)
-            if (pull == null || pull.open) return@write
-            val rows = Tables.records.all(tx)
-            val told = tell(rows, items)
-            val groups = HashMap<String, String>()
-            for (row in rows.filter { it.state != RecordState.DRAFT }) {
-                val news = told[row.id]
-                if (news != null) groups[row.group] = news.item.id
-                val next = row.copy(
-                    review = if (news?.about == true) news.item.state else "",
-                    item = news?.item?.id ?: row.item,
-                    gone = news == null && row.state == RecordState.SENT && isGone(row.item, row.receivedIn, pull)
-                )
-                if (next != row) Tables.records.put(tx, next)
-            }
-            // A record may be deleted here before its changes have been dealt with.
-            val byInstance = items.associate { it.instance to it.id }
-            for (row in Tables.changes.all(tx)) {
-                val item = byInstance[row.instance] ?: groups[row.group] ?: row.item
-                if (item != row.item) Tables.changes.put(tx, row.copy(item = item))
+        val before = c.db.read { Meta.pull.get(it) } ?: return
+        if (before.open) return
+        val known = c.records()
+        val told = HashMap<String, Told>()
+        // By group, as a record may be deleted here before its changes have been dealt with.
+        val items = HashMap<String, String>()
+        for ((name, group) in known.records.groups) {
+            val news = tell(group.map { it.row }, known::itemOf)
+            told += news
+            group.lastOrNull { it.row.state != RecordState.DRAFT }?.let { last ->
+                news[last.row.id]?.let { items[name] = it.item.id }
             }
         }
-        changes.drop(items.associate { it.id to (it.lists == "done") })
+
+        fun itemOf(row: ChangeRow) = known.itemOf(row.instance)?.id ?: items[row.group]
+        val records = known.records.values.map { it.row }.filter { noted(it, told[it.id], before) != it }
+        val others = changes.withOtherItem(::itemOf)
+        if (records.isNotEmpty() || others.isNotEmpty()) {
+            c.db.write { tx ->
+                val pull = Meta.pull.get(tx)
+                if (pull == null || pull.open) return@write
+                // Written as they are now, which may be another way than a moment ago.
+                for ((id) in records) {
+                    Tables.records.get(tx, id)?.let { Tables.records.put(tx, noted(it, told[id], pull)) }
+                }
+                for ((record, n) in others) {
+                    val row = Tables.changes.get(tx, record, n) ?: continue
+                    Tables.changes.put(tx, row.copy(item = itemOf(row) ?: row.item))
+                }
+            }
+        }
+        changes.drop { item -> known.item(item)?.let { it.lists == "done" } }
+    }
+
+    private fun noted(row: RecordRow, told: Told?, pull: PullState): RecordRow = if (row.state == RecordState.DRAFT) {
+        row
+    } else {
+        row.copy(
+            review = if (told?.about == true) told.item.state else "",
+            item = told?.item?.id ?: row.item,
+            gone = told == null && row.state == RecordState.SENT && isGone(row.item, row.receivedIn, pull)
+        )
     }
 
     /** Deletes the copies of sent records whose time has come. Works while the store is locked. */
     internal suspend fun purge() {
         val now = c.phone.now()
-        val due = c.db.read { Tables.records.by(it, "state", RecordState.SENT.key) }
-            .filter { it.purgeAt <= now && it.review != TO_CORRECT }
-        if (due.isEmpty()) return
-        drop(due.map { it.id })
+        val due = c.ledger().due(now).ifEmpty { return }
+        // One that the person has sent once more in this moment is not deleted.
+        drop(due) { row -> row.goesAt.let { it != null && it <= now } }
         c.changed(Topic.RECORDS)
     }
 
@@ -230,8 +252,9 @@ class Records internal constructor(
     }
 
     /** Deletes records with everything that belongs to them, but for packages that wait to be sent. */
-    internal suspend fun drop(ids: List<String>) = c.db.write { tx ->
+    internal suspend fun drop(ids: List<String>, only: (RecordRow) -> Boolean = { true }) = c.db.write { tx ->
         for (id in ids) {
+            if (Tables.records.get(tx, id)?.let(only) == false) continue
             for (p in Tables.kept.by(tx, "record", id)) {
                 Tables.kept.delete(tx, p.id)
                 Tables.sealed.delete(tx, p.bytes)
@@ -255,11 +278,14 @@ class Records internal constructor(
         return if (row.state == RecordState.DRAFT) row else throw DeviceError(NOT_A_DRAFT)
     }
 
+    /** The records that corrected each other here. */
+    internal suspend fun ofGroup(group: String): List<RecordRow> = c.records().records.of(group).map { it.row }
+
     internal suspend fun row(id: String): RecordRow? = c.db.read { Tables.records.get(it, id) }
 
-    internal fun head(row: RecordRow): Head = c.openJson(RECORDS, row.id, Head.serializer(), row.box)
+    internal fun head(row: RecordRow): Head = c.openHead(row)
 
-    internal fun lockHead(id: String, head: Head): ByteArray = c.lockJson(RECORDS, id, Head.serializer(), head)
+    internal fun lockHead(id: String, head: Head): ByteArray = c.lockHead(id, head)
 
     private suspend fun body(id: String): Body {
         val row = c.db.read { Tables.bodies.get(it, id) } ?: throw DeviceError(NOT_FOUND)
@@ -269,18 +295,7 @@ class Records internal constructor(
     private fun lockBody(id: String, a: Answers) =
         BodyRow(id, c.lockJson(BODIES, id, Body.serializer(), Body(a.xml, a.place)))
 
-    private suspend fun around() = Around(
-        records = c.db.read { Tables.records.all(it) }.map { it to head(it) },
-        submissions = library.all(ItemKind.SUBMISSION),
-        forms = library.all(ItemKind.FORM),
-        projects = library.all(ItemKind.PROJECT)
-    )
-
     private companion object {
-        const val RECORDS = "records"
         const val BODIES = "bodies"
-
-        /** The review state in which a person has something to correct. */
-        const val TO_CORRECT = "has_issues"
     }
 }

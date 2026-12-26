@@ -36,13 +36,17 @@ internal class Boxes<T>(
  * The tables are ordinary ones, not WITHOUT ROWID. Measured with SQLite 3.55 on boxes of 300 bytes to 1 MiB
  * (write-ahead log, synchronous FULL), those were slower to write and up to three times slower to read, and
  * none was smaller.
+ *
+ * Of a table that is [copied] there are copies in memory, which hear of every change; see LiveCopy.kt. So nobody
+ * may change its rows but through here.
  */
 internal class Table<T : Any>(
     val name: String,
     private val serializer: KSerializer<T>,
     private val keys: List<Column>,
     private val indexed: List<Column> = emptyList(),
-    private val boxes: Boxes<T> = Boxes(emptyList(), { emptyList() }, { row, _ -> row })
+    private val boxes: Boxes<T> = Boxes(emptyList(), { emptyList() }, { row, _ -> row }),
+    private val copied: Boolean = false
 ) {
     private val columns = keys + indexed
     private val all = columns.map { it.name } + "plain" + boxes.columns
@@ -60,6 +64,21 @@ internal class Table<T : Any>(
     /** The rows whose key begins with [key], in the order of their keys. */
     fun all(tx: Reader, vararg key: Any): List<T> =
         tx.query("$select WHERE ${beginsWith(key.size)} $order", *key, row = ::read)
+
+    /** Gives every row to [work] and does not keep them: many large ones at once are too much for a small phone. */
+    fun each(tx: Reader, work: (T) -> Unit) {
+        // By SQLite's own number of the row, which finds the next ones without passing over those before them.
+        val sql = "SELECT ${all.joinToString()}, rowid FROM $name WHERE rowid > ? ORDER BY rowid LIMIT $AT_ONCE"
+        var last = Long.MIN_VALUE
+        do {
+            val rows = tx.query(sql, last) { row -> read(row).also { last = row.long(all.size) } }
+            rows.forEach(work)
+        } while (rows.size == AT_ONCE)
+    }
+
+    /** The first parts of the keys of the rows with this value in an indexed column. */
+    fun keysBy(tx: Reader, column: String, value: Any): List<String> =
+        tx.query("SELECT ${keys.first().name} FROM $name WHERE ${known(column)} = ?", value) { it.text(0) }
 
     /** The rows with this value in an indexed column. */
     fun by(tx: Reader, column: String, value: Any): List<T> =
@@ -81,16 +100,30 @@ internal class Table<T : Any>(
         }
         val plain = JsonObject(fields - columns.map { it.name }.toSet()).toString()
         tx.execute(insert, *values.toTypedArray(), plain, *boxes.of(row).toTypedArray())
+        edits(tx)?.note(this, keyOf(*values.take(keys.size).toTypedArray()), row)
     }
 
     /** Deletes the rows whose key begins with [key]. */
     fun delete(tx: Writer, vararg key: Any): Int {
         require(key.isNotEmpty()) { "see clear()" }
-        return tx.execute("DELETE FROM $name WHERE ${beginsWith(key.size)}", *key)
+        val deleted = tx.execute("DELETE FROM $name WHERE ${beginsWith(key.size)}", *key)
+        if (key.size == keys.size) edits(tx)?.note(this, keyOf(*key), null) else noteDeleted(tx, deleted)
+        return deleted
     }
 
-    fun clear(tx: Writer) {
-        tx.execute("DELETE FROM $name")
+    /** Deletes the rows that have less than [value] in an indexed column of whole numbers. */
+    fun deleteBelow(tx: Writer, column: String, value: Long) =
+        noteDeleted(tx, tx.execute("DELETE FROM $name WHERE ${known(column)} < ?", value))
+
+    fun clear(tx: Writer) = noteDeleted(tx, tx.execute("DELETE FROM $name"))
+
+    /** What names a row in [Edits]. */
+    fun keyOf(vararg key: Any): String = key.joinToString("|")
+
+    private fun edits(tx: Writer): Edits? = if (copied) (tx as? NotedWriter)?.edits else null
+
+    private fun noteDeleted(tx: Writer, rows: Int) {
+        if (rows > 0) edits(tx)?.noteUnknown(this)
     }
 
     private fun beginsWith(parts: Int): String {
@@ -112,6 +145,11 @@ internal class Table<T : Any>(
             value,
             boxes.columns.indices.map { if (row.isNull(first + it)) null else row.blob(first + it) }
         )
+    }
+
+    private companion object {
+        /** So many rows are in memory at a time; the largest are packages with 2 or 3 KiB each. */
+        const val AT_ONCE = 200
     }
 }
 

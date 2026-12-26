@@ -94,7 +94,7 @@ private class Packing(
         val files = files()
         // Files that the server has with the record this one corrects need not go again.
         val first = row.state == RecordState.DRAFT
-        val known = if (first && mode == SEALED) arrived(summary.replaces) else null
+        val known = if (first && mode == SEALED) arrived(row.group, summary.replaces) else null
         val (rows, changes) = changesOf(row, form, answers.xml)
         total = files.sumOf { it.size }
         vault.ensureRoom(files.filter { known == null || it.from != known }.sumOf { it.size })
@@ -137,12 +137,15 @@ private class Packing(
     }
 
     /** The instance of a record on this phone if the server has stored it with every file. */
-    private suspend fun arrived(instance: String): String? {
+    private suspend fun arrived(group: String, instance: String): String? {
         if (instance.isEmpty()) return null
-        return vault.db.read { Tables.records.by(it, "state", RecordState.SENT.key) }
-            .find { it.instance == instance && !it.gone && it.status in setOf("accepted", "duplicate") }
+        return vault.records.ofGroup(group)
+            .find { it.instance == instance && it.isArrived }
             ?.instance
     }
+
+    private val RecordRow.isArrived
+        get() = state == RecordState.SENT && !gone && status in setOf("accepted", "duplicate")
 
     /**
      * What a record does to shared lists, and how this phone shows it. A correction changes no row that the record

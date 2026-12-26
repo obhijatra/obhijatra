@@ -28,6 +28,16 @@ class AgainTest {
         addForm("visit", """{"name":"Visit a tree"}""", visitForm)
     }, test = test)
 
+    /** Types a wrong PIN until no PIN opens the store any more. */
+    private suspend fun Field.losePin() {
+        vault.lock()
+        for (n in 1..10) {
+            phone.sleep(60 * MINUTES)
+            assertFails(if (n < 10) Code.WRONG_PIN else Code.PIN_LOCKED) { vault.unlock(BAD_PIN) }
+        }
+        assertFails(Code.PIN_LOCKED) { vault.unlock(GOOD_PIN) }
+    }
+
     private suspend fun Field.stateOf(made: Made) = summary(made.id).run { state to reason }
 
     @Test
@@ -58,12 +68,7 @@ class AgainTest {
     fun `deletes a store whose PIN is lost once nothing is left to send`() = atWork {
         line = noNetwork
         val made = record()
-        vault.lock()
-        for (n in 1..10) {
-            phone.sleep(60 * MINUTES)
-            assertFails(if (n < 10) Code.WRONG_PIN else Code.PIN_LOCKED) { vault.unlock(BAD_PIN) }
-        }
-        assertFails(Code.PIN_LOCKED) { vault.unlock(GOOD_PIN) }
+        losePin()
         quiet()
         assertEquals(true to false, device.people.value.single().run { pinLocked to leftover })
         val lost = person
@@ -76,9 +81,52 @@ class AgainTest {
         assertEquals(listOf(lost), leftover())
         reopen(unlock = true)
         assertEquals(listOf(lost), leftover())
+        assertEquals(listOf(1, 0), earlier().single().run { listOf(waiting, drafts) })
         direct()
         pass(10 * MINUTES)
         assertTrue(made.instance in server.packages.records)
+        assertTrue(earlier().isEmpty())
+        assertOnlyMine()
+    }
+
+    @Test
+    fun `says that drafts are lost with their PIN, and keeps them until the person knows`() = atWork {
+        record()
+        sync()
+        draft()
+        line = noNetwork
+        val made = record()
+        losePin()
+        val lost = person
+        direct()
+        server.packages.fail = { "busy" }
+        join(account)
+
+        val told = earlier().single()
+        assertEquals(listOf(lost, "Test Collector"), told.run { listOf(id, name) })
+        assertEquals(listOf(true, false, false), told.run { listOf(sameAccount, canOpen, agreed) })
+        assertEquals(1 to 1, told.waiting to told.drafts)
+        assertFails(Code.PIN_LOCKED) { device.openEarlier(lost, GOOD_PIN) }
+
+        server.packages.fail = { null }
+        pass(10 * MINUTES)
+        assertTrue(made.instance in server.packages.records)
+        reopen(unlock = true)
+        assertEquals(listOf(0, 1, false), earlier().single().run { listOf(waiting, drafts, agreed) })
+
+        device.bringOver(lost, person, withoutPin = true)
+        assertEquals(listOf(0, 1, true), earlier().single().run { listOf(waiting, drafts, agreed) })
+        assertOnlyMine()
+        assertTrue(earlier().isEmpty())
+    }
+
+    @Test
+    fun `says nothing of a lost PIN if everything that was made with it has been sent`() = atWork {
+        record()
+        sync()
+        losePin()
+        join(account)
+        assertTrue(earlier().isEmpty())
         assertOnlyMine()
     }
 

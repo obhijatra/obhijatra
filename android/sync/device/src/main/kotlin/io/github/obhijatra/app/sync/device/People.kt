@@ -47,7 +47,7 @@ data class Person(
     val newer: String
 )
 
-/** The store of an earlier enrolment, from which something can still be brought over. */
+/** The store of an earlier enrolment, from which something can still be brought over, or in which drafts are lost. */
 data class Earlier(
     val id: String,
     /** "" when it was wiped. */
@@ -58,7 +58,10 @@ data class Earlier(
      * gave the person a new account. Only they can say whether this is theirs.
      */
     val sameAccount: Boolean,
-    /** With the old PIN. If not, the PIN was lost or the store was wiped. */
+    /**
+     * With the old PIN. If not, there were too many wrong ones, or the store was wiped: its [drafts] are lost for
+     * good, and only what is [waiting] is still sent.
+     */
     val canOpen: Boolean,
     /** Finished records that wait there, and when the first and the last were finished; 0 if none. */
     val waiting: Int,
@@ -66,8 +69,8 @@ data class Earlier(
     val finishedTo: Long,
     val drafts: Int,
     /**
-     * The person has said yes before, and what needs the old PIN is still there. Screens need not ask again by
-     * themselves.
+     * The person has said yes before, and what needs the old PIN is still there, or was lost with it. Screens need not
+     * ask again by themselves.
      */
     val agreed: Boolean
 )
@@ -80,6 +83,16 @@ data class FoundSite(
     val fingerprint: String,
     /** For [Device.enrol], once the person has said that the fingerprints are the same. */
     val link: EnrolmentLink
+)
+
+/** The server that a person has joined, for the page that tells about the app. */
+data class ServerFacts(
+    /** For example https://survey.example.org. */
+    val address: String,
+    /** Of the key it signs with, in full. */
+    val fingerprint: String,
+    /** The ID by which it knows this phone. */
+    val device: String
 )
 
 /** The answer to a code that was accepted. The next step is choosing a PIN: [Device.createVault]. */

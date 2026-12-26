@@ -6,6 +6,7 @@ import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.vault.E2EE
 import io.github.obhijatra.app.sync.device.vault.Meta
 import io.github.obhijatra.app.sync.device.vault.Outcome
+import io.github.obhijatra.app.sync.device.vault.PackageBrief
 import io.github.obhijatra.app.sync.device.vault.PackageRow
 import io.github.obhijatra.app.sync.device.vault.PackageState
 import io.github.obhijatra.app.sync.device.vault.RecordState
@@ -22,7 +23,10 @@ internal const val NOT_ALLOWED = "not_allowed"
 internal fun mayPass(reason: String): Boolean = reason == UNKNOWN_FORM || reason == NOT_ALLOWED
 
 /** True for a package that goes on by itself when its form or the person's role comes back; see Reform.kt. */
-internal val PackageRow.isLost: Boolean get() = state == PackageState.ATTENTION && mayPass(reason)
+internal val PackageRow.isLost: Boolean get() = isLost(state, reason)
+internal val PackageBrief.isLost: Boolean get() = isLost(state, reason)
+
+private fun isLost(state: PackageState, reason: String) = state == PackageState.ATTENTION && mayPass(reason)
 
 /**
  * Acts on a trusted receipt. This is the only place where a package leaves the outbox because the server has it.

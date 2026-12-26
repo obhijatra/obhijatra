@@ -237,6 +237,3 @@ internal data class PackageRow(
     /** The form's project, name and version, for a server that knows it under another ID; see Registry. */
     @Transient val about: ByteArray = none
 )
-
-/** Records that are finished and that the server does not have yet, those that need a person included. */
-internal val PackageRow.isUnsent: Boolean get() = state != PackageState.DONE

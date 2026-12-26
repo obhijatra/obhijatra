@@ -40,6 +40,7 @@ internal class Storm(private val f: Field, private val seed: Int) {
     }
 
     private val dice = Random(seed)
+    private val looks = Random(seed)
     private val who = f.person
     private val made = mutableListOf<Expected>()
     private val drafts = mutableMapOf<String, String>()
@@ -65,6 +66,7 @@ internal class Storm(private val f: Field, private val seed: Int) {
         while (made.size < records) {
             event()
             check()
+            checkMemory()
         }
         end()
     }
@@ -235,6 +237,14 @@ internal class Storm(private val f: Field, private val seed: Int) {
         }
     }
 
+    /** What the app has in memory is what is in the files, however it got there. It decides nothing in the story. */
+    private suspend fun checkMemory() {
+        if (f.isDead) return
+        f.assertLedgerInStep("seed $seed")
+        // Seldom, so that most changes add up for a while.
+        if (f.vault.unlocked.value && looks.nextInt(20) == 0) f.assertSameWhenReadAgain("seed $seed")
+    }
+
     /** The bad luck ends. Now everything must arrive by itself, or at the press of a button. */
     private suspend fun end() {
         isCalm = true
@@ -263,6 +273,9 @@ internal class Storm(private val f: Field, private val seed: Int) {
             assertEquals("seed $seed", State.SENT, f.summary(r.id).state)
         }
         assertTrue("seed $seed", f.look(who) { Tables.sealed.files(it) }.isEmpty())
+        f.assertLedgerInStep("seed $seed")
+        f.assertSameWhenReadAgain("seed $seed")
+        f.assertStateInStep("seed $seed")
     }
 
     private companion object {

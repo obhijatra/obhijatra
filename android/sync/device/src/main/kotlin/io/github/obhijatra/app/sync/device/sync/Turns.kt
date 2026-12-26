@@ -197,7 +197,7 @@ internal class Turns(
 
     private suspend fun look(): Work {
         val now = phone.now()
-        val packages = vault.db.read { Tables.outbox.all(it) }.filter { it.state == PackageState.WAITING && it.auto }
+        val packages = vault.ledger().packages.values.filter { it.state == PackageState.WAITING && it.auto }
         val (due, later) = packages.partition { isDue(it.nextAt, now) }
         val files = if (vault.unlocked.value) vault.library.missingFiles().size else 0
         return Work(
@@ -222,9 +222,10 @@ internal class Turns(
         failures = 0
         resumeAt = askedToWait
         troubled.clear()
+        val held = vault.ledger().packages.values.filter { it.nextAt > 0 }.ifEmpty { return }
         vault.db.write { tx ->
-            for (p in Tables.outbox.all(tx).filter { it.nextAt > 0 }) {
-                Tables.outbox.put(tx, p.copy(attempts = 0, nextAt = 0))
+            for ((id) in held) {
+                Tables.outbox.get(tx, id)?.let { Tables.outbox.put(tx, it.copy(attempts = 0, nextAt = 0)) }
             }
         }
     }

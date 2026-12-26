@@ -6,14 +6,10 @@ import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.RecordProgress
 import io.github.obhijatra.app.sync.device.SyncState
 import io.github.obhijatra.app.sync.device.vault.KeyQuestion
+import io.github.obhijatra.app.sync.device.vault.Ledger
 import io.github.obhijatra.app.sync.device.vault.Meta
-import io.github.obhijatra.app.sync.device.vault.PackageRow
-import io.github.obhijatra.app.sync.device.vault.PackageState
-import io.github.obhijatra.app.sync.device.vault.RecordState
-import io.github.obhijatra.app.sync.device.vault.Tables
 import io.github.obhijatra.app.sync.device.vault.Topic
 import io.github.obhijatra.app.sync.device.vault.Vault
-import io.github.obhijatra.app.sync.device.vault.isUnsent
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** While much changes, the store is read again only this often. */
+/** While much changes, what is shown follows only this often. */
 private const val BETWEEN_READS_MS = 500L
 
 /** Changes of these may change what the state says about forms. */
@@ -70,30 +66,28 @@ internal class StateKeeper(private val vault: Vault) {
     }
 
     private suspend fun readStore() {
-        val (outbox, finished) = vault.db.read { tx ->
-            Tables.outbox.all(tx).filter { it.isUnsent } to
-                tx.query("SELECT id FROM records WHERE state = ?", RecordState.FINAL.key) { it.text(0) }
-        }
-        val (drafts, last) = vault.db.read { tx ->
-            Tables.records.countBy(tx, "state", RecordState.DRAFT.key) to Meta.lastSync.get(tx)
-        }
-        // The store of an earlier enrolment may hand some in for this one. They count only here.
-        val counted = outbox.filter { it.recordIn.isEmpty() || it.state == PackageState.ATTENTION }
+        val ledger = vault.ledger()
+        val last = vault.db.read { Meta.lastSync.get(it) }
         val offlineTooLong = vault.offlineTooLong()
         val refused = vault.personRow().refused
         set { old ->
             old.copy(
                 locked = !vault.unlocked.value,
-                unsent = (finished + counted.map { it.record }).toSet().size,
-                attention = outbox.count { it.state == PackageState.ATTENTION },
-                drafts = drafts.toInt(),
-                progress = outbox.associate { it.record to progressOf(it) },
+                unsent = ledger.unsent,
+                attention = ledger.attention,
+                drafts = ledger.drafts,
+                progress = ledger.progress.with(onTheirWay(ledger)),
                 lastSync = last ?: 0,
                 offlineTooLong = offlineTooLong,
                 refused = refused
             )
         }
     }
+
+    /** The few of which bytes are on their way at this moment. */
+    private fun onTheirWay(ledger: Ledger): Map<String, RecordProgress> =
+        sending.mapNotNull { ledger.packages[it] }.filter { it.isUnsent }
+            .associate { it.record to it.progress.copy(state = RecordProgress.State.SENDING) }
 
     /** What can be known only while the store is open. Takes a while, so it is read only when it may have changed. */
     private suspend fun readForms() {
@@ -111,17 +105,4 @@ internal class StateKeeper(private val vault: Vault) {
             throw e
         }
     }
-
-    private fun progressOf(p: PackageRow) = RecordProgress(
-        state = when {
-            p.id in sending -> RecordProgress.State.SENDING
-            p.state == PackageState.ATTENTION -> RecordProgress.State.ATTENTION
-            else -> RecordProgress.State.WAITING
-        },
-        sent = p.parts.sumOf { it.have },
-        size = p.parts.sumOf { it.size },
-        reason = p.reason,
-        nextAt = p.nextAt,
-        byHand = !p.auto
-    )
 }
