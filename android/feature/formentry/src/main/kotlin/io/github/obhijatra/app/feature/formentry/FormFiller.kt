@@ -57,6 +57,7 @@ import kotlinx.coroutines.delay
  * A form that is being filled in, over the whole screen. Put nothing else beside it.
  *
  * @param state made with [FillState.open]; it must outlive the screen, and knows the [FillHost].
+ * @param title what the app calls the form elsewhere, which may be in another language than the form itself.
  * @param subtitle stands under the name of the form, to tell this record from others.
  * @param afterFinishing what the last page says once the form has been finished, instead of our own words.
  * @param help whom to call when stuck, above our own advice.
@@ -67,6 +68,7 @@ import kotlinx.coroutines.delay
 fun FormFiller(
     state: FillState,
     modifier: Modifier = Modifier,
+    title: String = state.definition.title,
     subtitle: String? = state.recordName,
     afterFinishing: AfterFinishing? = null,
     help: (@Composable () -> Unit)? = null,
@@ -85,7 +87,7 @@ fun FormFiller(
         Box(modifier) {
             val cover = state.cover
             if (cover == null) {
-                form.SaveableStateProvider("form") { Form(state, subtitle, afterFinishing, help, looks, swipes) }
+                form.SaveableStateProvider("form") { Form(state, title, subtitle, afterFinishing, help, looks, swipes) }
             } else {
                 CoverOver(state, cover)
             }
@@ -105,6 +107,7 @@ class AfterFinishing(
 @Composable
 private fun Form(
     state: FillState,
+    title: String,
     subtitle: String?,
     afterFinishing: AfterFinishing?,
     help: (@Composable () -> Unit)?,
@@ -128,7 +131,7 @@ private fun Form(
         {
             val isOver = view.stand == Stand.FINISHED
             DsTopBar(
-                state.definition.title,
+                title,
                 subtitle = subtitle,
                 leave = if (isOver) null else Leave.CLOSE,
                 leaveLabel = words(if (state.hasAnswers) R.string.fill_save_and_close else R.string.fill_close_form),
@@ -152,7 +155,7 @@ private fun Form(
             Box(if (swipes) Modifier.swiped(state) else Modifier) { Stands(state, afterFinishing) }
         }
     }
-    Panels(state, panel, help, looks) { panel = it }
+    Panels(state, title, panel, help, looks) { panel = it }
     AddingDialog(state)
     RemovingDialog(state)
     UndoBar(state, snackbars)

@@ -392,6 +392,9 @@ class FillState internal constructor(
         arrival = Arrival(At.Top)
     }
 
+    /** For a phone that is short of memory: pictures are read again when they are needed. */
+    fun forgetPictures() = gallery.pictures.forget()
+
     /** Frees the engine's memory. */
     override fun close() {
         gallery.sounds.stop()

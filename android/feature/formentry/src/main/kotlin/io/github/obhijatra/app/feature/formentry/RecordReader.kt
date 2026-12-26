@@ -73,6 +73,9 @@ class RecordReader private constructor(
         lines = withContext(Dispatchers.Default) { buildList { now.forEach { read(it, all, depth = 0) } } }
     }
 
+    /** For a phone that is short of memory: pictures are read again when they are needed. */
+    fun forgetPictures() = gallery.pictures.forget()
+
     override fun close() {
         gallery.sounds.stop()
         session.close()

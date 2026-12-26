@@ -34,6 +34,9 @@ internal class Pictures(private val files: RecordFiles) {
 
     fun known(key: String): ImageBitmap? = cache[key]
 
+    /** They are read again when they are shown the next time. */
+    fun forget() = cache.evictAll()
+
     /** Null when it is missing, cannot be read now or is no picture. */
     suspend fun ofForm(name: String, side: Int): ImageBitmap? = load(keyOf(name, side), side) { files.formFile(name) }
 

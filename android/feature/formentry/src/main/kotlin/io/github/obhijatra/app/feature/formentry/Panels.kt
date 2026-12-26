@@ -37,6 +37,7 @@ internal enum class Panel { MENU, LEAVE, LANGUAGE, LOOKS, HELP, DISCARD }
 @Composable
 internal fun Panels(
     state: FillState,
+    title: String,
     panel: Panel?,
     help: (@Composable () -> Unit)?,
     looks: (@Composable () -> Unit)?,
@@ -44,7 +45,7 @@ internal fun Panels(
 ) {
     val close = { onPanel(null) }
     when (panel) {
-        Panel.MENU -> MenuSheet(state, looks != null, onPanel)
+        Panel.MENU -> MenuSheet(state, title, looks != null, onPanel)
 
         Panel.LEAVE -> LeaveSheet(state, onPanel)
 
@@ -85,10 +86,10 @@ private val HELP = listOf(
 
 /** Always the same lines in the same order; what does not apply is there but cannot be pressed. */
 @Composable
-private fun MenuSheet(state: FillState, hasLooks: Boolean, onPanel: (Panel?) -> Unit) {
+private fun MenuSheet(state: FillState, title: String, hasLooks: Boolean, onPanel: (Panel?) -> Unit) {
     val languages = state.definition.languages.filter { it.name.isNotEmpty() }
     val canClear = clearable(state)
-    DsSheet(state.definition.title, { onPanel(null) }) {
+    DsSheet(title, { onPanel(null) }) {
         Column {
             MenuRow(DsIcons.Toc, R.string.fill_contents) {
                 onPanel(null)
