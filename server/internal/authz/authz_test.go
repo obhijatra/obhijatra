@@ -1,0 +1,138 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package authz
+
+import (
+	"slices"
+	"testing"
+)
+
+func with(role, project string, rows Rows) Principal {
+	for _, r := range Builtin {
+		if r.ID == role {
+			return Principal{Kind: "account", Account: "me", Grants: []Grant{{Project: project, Role: role, Caps: r.Caps, Rows: rows}}}
+		}
+	}
+	panic(role)
+}
+
+func TestCatalogueIsSound(t *testing.T) {
+	for _, c := range Catalogue {
+		for _, n := range c.Needs {
+			if _, ok := byID[n]; !ok {
+				t.Errorf("%s needs unknown %s", c.ID, n)
+			}
+		}
+	}
+	for _, r := range Builtin {
+		for _, c := range r.Caps {
+			if !Known(c, r.Scope) {
+				t.Errorf("role %s holds %s, which does not fit its scope", r.ID, c)
+			}
+			for _, n := range byID[c].Needs {
+				// Collectors do not browse forms on the website, so creating records needs only the project.
+				if !slices.Contains(r.Caps, n) {
+					t.Errorf("role %s holds %s without %s", r.ID, c, n)
+				}
+			}
+		}
+	}
+}
+
+func TestDecide(t *testing.T) {
+	cases := []struct {
+		name    string
+		p       Principal
+		cap     Cap
+		project string
+		want    bool
+	}{
+		{"nobody", Principal{}, ProjectRead, "p1", false},
+		{"owner anywhere", with(RoleOwner, "", AllRows), SubmissionRead, "p1", true},
+		{"owner on the site", with(RoleOwner, "", AllRows), SiteManage, "", true},
+		{"project role in its project", with("analyst", "p1", AllRows), SubmissionRead, "p1", true},
+		{"project role elsewhere", with("analyst", "p1", AllRows), SubmissionRead, "p2", false},
+		{"project role on the site", with("project-manager", "p1", AllRows), PeopleManage, "", false},
+		{"project capability without a project", with(RoleOwner, "", AllRows), SubmissionRead, "", false},
+		{"missing capability", with("collector", "p1", AllRows), SubmissionRead, "p1", false},
+		{"people manager sees no data", with("people-manager", "", AllRows), ProjectRead, "p1", false},
+		{"unknown capability", with(RoleOwner, "", AllRows), "nothing", "", false},
+	}
+	for _, c := range cases {
+		s, err := Decide(c.p, c.cap, c.project)
+		if (err == nil) != c.want || s.OK() != c.want {
+			t.Errorf("%s: got %v", c.name, err)
+		}
+	}
+}
+
+func TestNarrowing(t *testing.T) {
+	p := with(RoleOwner, "", AllRows)
+	p.Only = []Cap{FormRead}
+	if Can(p, SubmissionRead, "p1") || !Can(p, FormRead, "p1") {
+		t.Error("Only does not narrow")
+	}
+	p.OnlyProject = "p1"
+	if Can(p, FormRead, "p2") || Can(p, SiteManage, "") {
+		t.Error("OnlyProject does not narrow")
+	}
+	p.Only = []Cap{}
+	if Can(p, FormRead, "p1") {
+		t.Error("an empty list must allow nothing")
+	}
+}
+
+func TestRows(t *testing.T) {
+	own := Rows{Kind: "own"}
+	match := Rows{Kind: "match", Field: "district", Property: "district"}
+	p := with("supervisor", "p1", own)
+	p.Grants = append(p.Grants, Grant{Project: "p1", Caps: []Cap{SubmissionRead}, Rows: match})
+	s, _ := Decide(p, SubmissionRead, "p1")
+	if len(s.Rows()) != 2 {
+		t.Errorf("limits should add up: %v", s.Rows())
+	}
+	p.Grants = append(p.Grants, Grant{Project: "p1", Caps: []Cap{SubmissionRead}, Rows: AllRows})
+	if s, _ = Decide(p, SubmissionRead, "p1"); len(s.Rows()) != 0 || !s.OK() {
+		t.Errorf("an unlimited role should win: %v", s.Rows())
+	}
+	p.Grants = []Grant{{Project: "p1", Caps: []Cap{SubmissionRead}, Rows: Rows{Kind: "later-idea"}}}
+	if s, _ = Decide(p, SubmissionRead, "p1"); len(s.Rows()) != 1 || s.Rows()[0].Kind != "none" {
+		t.Errorf("an unknown limit must allow nothing: %v", s.Rows())
+	}
+}
+
+func TestNobodyGivesMoreThanTheyHave(t *testing.T) {
+	caps := func(role string) []Cap {
+		for _, r := range Builtin {
+			if r.ID == role {
+				return r.Caps
+			}
+		}
+		return nil
+	}
+	cases := []struct {
+		name    string
+		p       Principal
+		project string
+		role    string
+		rows    Rows
+		want    bool
+	}{
+		{"owner makes an owner", with(RoleOwner, "", AllRows), "", RoleOwner, AllRows, true},
+		{"administrator makes an owner", with("administrator", "", AllRows), "", RoleOwner, AllRows, false},
+		{"administrator makes an administrator", with("administrator", "", AllRows), "", "administrator", AllRows, true},
+		{"people manager makes an administrator", with("people-manager", "", AllRows), "", "administrator", AllRows, false},
+		{"people manager makes a people manager", with("people-manager", "", AllRows), "", "people-manager", AllRows, true},
+		{"manager adds a collector", with("project-manager", "p1", AllRows), "p1", "collector", AllRows, true},
+		{"manager adds to another project", with("project-manager", "p1", AllRows), "p2", "collector", AllRows, false},
+		{"supervisor adds a collector", with("supervisor", "p1", AllRows), "p1", "collector", AllRows, false},
+		{"limited manager gives an unlimited role", with("project-manager", "p1", Rows{Kind: "own"}), "p1", "analyst", AllRows, false},
+		{"limited manager gives the same limit", with("project-manager", "p1", Rows{Kind: "own"}), "p1", "analyst", Rows{Kind: "own"}, true},
+	}
+	for _, c := range cases {
+		if err := MayGrant(c.p, c.project, caps(c.role), c.rows); (err == nil) != c.want {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}

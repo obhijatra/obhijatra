@@ -1,0 +1,329 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+// Package httpapi serves the website's API under /api/v1. It turns HTTP into calls to the packages
+// that hold the rules; it has no rules of its own.
+//
+// Every route is declared with route or raw, and must say who may use it. The TypeScript types in
+// web/src/lib/api/types.gen.ts are generated from the declared types: run
+// go test ./internal/httpapi -run TestTypeScript -update after changing them.
+package httpapi
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"reflect"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/people"
+	"github.com/obhijatra/obhijatra/server/internal/site"
+	"github.com/obhijatra/obhijatra/server/internal/store"
+)
+
+// API answers /api/v1.
+type API struct {
+	Site   *site.Site
+	People people.Service
+
+	mux    *http.ServeMux
+	routes []routeInfo
+	limit  *limiter
+	// TrustProxy takes the visitor's address from X-Forwarded-For. Only for servers behind a proxy.
+	TrustProxy bool
+}
+
+// New sets up all routes.
+func New(s *site.Site) *API {
+	a := &API{Site: s, People: people.Service{Site: s}, mux: http.NewServeMux(), limit: newLimiter(s.Clock)}
+	a.accountRoutes()
+	a.peopleRoutes()
+	a.projectRoutes()
+	a.siteRoutes()
+	a.featureRoutes()
+	return a
+}
+
+func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.mux.ServeHTTP(w, r) }
+
+type routeInfo struct {
+	pattern string
+	access  Access
+	in, out reflect.Type
+}
+
+// Req is one request, after its permission check.
+type Req struct {
+	*http.Request
+	W       http.ResponseWriter
+	Who     authz.Principal
+	Account store.Account
+	Session store.Session
+	// Scope is the outcome of the route's permission check. Pass it to store functions.
+	Scope authz.Scope
+	// Project is the project the route is about, if any.
+	Project string
+	Origin  people.Origin
+}
+
+// Path returns a path parameter.
+func (r *Req) Path(name string) string { return r.PathValue(name) }
+
+// None is the type of routes that take or return nothing.
+type None struct{}
+
+// Access says who may use a route.
+type Access struct {
+	public  bool
+	cap     authz.Cap
+	project func(t *store.Tx, r *http.Request) (string, error)
+	confirm bool
+}
+
+// Public lets anyone in. The handler must do its own checks.
+func Public() Access { return Access{public: true} }
+
+// SignedIn needs a signed-in person, whatever their rights.
+func SignedIn() Access { return Access{} }
+
+// Site needs a capability for the whole site.
+func Site(c authz.Cap) Access { return Access{cap: c} }
+
+// Project needs a capability in the project that find returns.
+func Project(c authz.Cap, find func(t *store.Tx, r *http.Request) (string, error)) Access {
+	return Access{cap: c, project: find}
+}
+
+// Confirmed also needs the person to have entered their password in the last 10 minutes.
+func (a Access) Confirmed() Access { a.confirm = true; return a }
+
+// InPath finds the project in the {project} part of the address.
+func InPath(_ *store.Tx, r *http.Request) (string, error) { return r.PathValue("project"), nil }
+
+const (
+	maxJSON       = 1 << 20
+	confirmWindow = 10 * time.Minute
+)
+
+// route declares a JSON route.
+func route[In, Out any](a *API, pattern string, access Access, fn func(*Req, In) (Out, error)) {
+	a.routes = append(a.routes, routeInfo{pattern, access, reflect.TypeFor[In](), reflect.TypeFor[Out]()})
+	a.mux.HandleFunc(pattern, a.wrap(access, func(r *Req) error {
+		var in In
+		if _, none := any(in).(None); !none {
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+		}
+		out, err := fn(r, in)
+		if err != nil {
+			return err
+		}
+		if _, none := any(out).(None); none {
+			r.W.WriteHeader(http.StatusNoContent)
+			return nil
+		}
+		return writeJSON(r.W, http.StatusOK, out)
+	}))
+}
+
+// raw declares a route that reads or writes something other than JSON, such as a file.
+func raw(a *API, pattern string, access Access, fn func(*Req) error) {
+	a.routes = append(a.routes, routeInfo{pattern, access, nil, nil})
+	a.mux.HandleFunc(pattern, a.wrap(access, fn))
+}
+
+func decode(r *Req, out any) error {
+	if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		return Problem{Status: http.StatusUnsupportedMediaType, Code: "json_needed"}
+	}
+	d := json.NewDecoder(http.MaxBytesReader(r.W, r.Body, maxJSON))
+	d.DisallowUnknownFields()
+	if err := d.Decode(out); err != nil {
+		return Problem{Status: http.StatusBadRequest, Code: "json_invalid", Detail: err.Error()}
+	}
+	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+		return Problem{Status: http.StatusBadRequest, Code: "json_invalid"}
+	}
+	return nil
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_, err = w.Write(b)
+	return err
+}
+
+func (a *API) wrap(access Access, fn func(*Req) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, hr *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		defer func() {
+			if p := recover(); p != nil && p != http.ErrAbortHandler { //nolint:errorlint // sentinel by contract
+				a.Site.Log.Error("panic", "path", hr.URL.Path, "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+				writeProblem(w, Problem{Status: 500, Code: "internal"})
+			}
+		}()
+		r := &Req{Request: hr, W: w, Origin: people.Origin{IP: a.ip(hr), UserAgent: truncate(hr.UserAgent(), 300)}}
+		err := a.check(r, access)
+		if err == nil {
+			err = fn(r)
+		}
+		if err == nil {
+			return
+		}
+		p := problemFor(err)
+		if p.Status >= 500 {
+			a.Site.Log.Error("request failed", "method", hr.Method, "path", hr.URL.Path, "error", err)
+		}
+		writeProblem(w, p)
+	}
+}
+
+// check identifies the person, then decides. It is the only way to a handler.
+func (a *API) check(r *Req, access Access) error {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// Browsers send this header only from our own pages: another site cannot add it without
+		// asking first, and this server never says yes.
+		if r.Header.Get("X-Obhijatra") == "" && r.Header.Get("Authorization") == "" {
+			return Problem{Status: http.StatusForbidden, Code: "cross_site"}
+		}
+		if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "same-origin" && s != "none" {
+			return Problem{Status: http.StatusForbidden, Code: "cross_site"}
+		}
+	}
+	if !a.limit.allow("ip|"+r.Origin.IP, 60, 20) {
+		return Problem{Status: http.StatusTooManyRequests, Code: "too_fast"}
+	}
+	if access.public {
+		return nil
+	}
+	if err := a.identify(r); err != nil {
+		return err
+	}
+	if access.confirm && r.Who.Kind == "account" && a.Site.Clock.Ms()-r.Session.ConfirmedAt > confirmWindow.Milliseconds() {
+		return Problem{Status: http.StatusForbidden, Code: "confirm_password"}
+	}
+	if access.cap == "" {
+		return nil
+	}
+	if r.Who.Kind == "account" && a.mustAddSecondStep(r) {
+		return Problem{Status: http.StatusForbidden, Code: "second_step_required"}
+	}
+	if access.project != nil {
+		err := a.Site.DB.Read(r.Context(), func(t *store.Tx) (err error) {
+			if r.Project, err = access.project(t, r.Request); err != nil {
+				return err
+			}
+			_, err = t.Project(r.Project)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	s, err := authz.Decide(r.Who, access.cap, r.Project)
+	if err != nil {
+		if r.Project != "" && !authz.Can(r.Who, authz.ProjectRead, r.Project) {
+			// Do not confirm that a project the person cannot see exists.
+			return store.ErrNotFound
+		}
+		return err
+	}
+	r.Scope = s
+	return nil
+}
+
+var errNotSignedIn = Problem{Status: http.StatusUnauthorized, Code: "sign_in"}
+
+func (a *API) identify(r *Req) error {
+	if h := r.Header.Get("Authorization"); h != "" {
+		return a.identifyKey(r, h)
+	}
+	c, err := r.Cookie(a.cookieName(r.Request))
+	if err != nil || len(c.Value) < 32 {
+		return errNotSignedIn
+	}
+	now := a.Site.Clock.Ms()
+	err = a.Site.DB.Read(r.Context(), func(t *store.Tx) error {
+		if r.Session, err = t.Session(sessionHash(c.Value)); err != nil {
+			return err
+		}
+		if r.Account, err = t.Account(r.Session.Account); err != nil {
+			return err
+		}
+		r.Who, err = t.Principal(r.Account, now)
+		return err
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		return errNotSignedIn
+	}
+	if err != nil {
+		return err
+	}
+	idle := int64(a.Site.Settings().SessionIdleMinutes) * 60_000
+	if r.Session.ExpiresAt <= now || r.Session.LastSeenAt+idle <= now || r.Account.Status != "active" {
+		_ = a.Site.DB.Write(r.Context(), func(t *store.Tx) error { return t.EndSession(r.Session.Hash) })
+		return errNotSignedIn
+	}
+	if now-r.Session.LastSeenAt > 60_000 && r.Header.Get("X-Obhijatra") != "background" {
+		return a.Site.DB.Write(r.Context(), func(t *store.Tx) error { return t.TouchSession(r.Session.Hash, now) })
+	}
+	return nil
+}
+
+func sessionHash(token string) string {
+	sum := sha256.Sum256([]byte("obhijatra-session|" + token))
+	return hex.EncodeToString(sum[:])
+}
+
+func secure(r *http.Request) bool {
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+}
+
+func (a *API) cookieName(r *http.Request) string {
+	if secure(r) {
+		return "__Host-obhijatra"
+	}
+	return "obhijatra-local"
+}
+
+func (a *API) ip(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if a.TrustProxy {
+		// The last entry is the one our own proxy added; earlier ones can be made up by the visitor.
+		if f := r.Header.Get("X-Forwarded-For"); f != "" {
+			parts := strings.Split(f, ",")
+			if ip := strings.TrimSpace(parts[len(parts)-1]); net.ParseIP(ip) != nil {
+				return ip
+			}
+		}
+	}
+	return host
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return strings.ToValidUTF8(s[:n], "")
+}
+
+// Ctx is a shorthand used by handlers.
+func (r *Req) Ctx() context.Context { return r.Context() }

@@ -1,0 +1,162 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+// Package store is the only place that talks to the database.
+//
+// The same SQL runs on SQLite and PostgreSQL. Write it in the common subset with ? placeholders and
+// use the helpers in dialect.go where the two differ. Times are INTEGER milliseconds, booleans are
+// INTEGER 0 or 1, IDs are TEXT.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// ErrNotFound means the row does not exist or the caller may not see it. The two are not told apart.
+var ErrNotFound = errors.New("not found")
+
+// ErrConflict means the change clashes with what is stored (a taken name, a newer version).
+var ErrConflict = errors.New("conflict")
+
+// DB is a database with one queue for writes and a pool for reads.
+type DB struct {
+	kind Kind
+	w    *sql.DB
+	r    *sql.DB
+}
+
+// Kind returns which database this is.
+func (d *DB) Kind() Kind { return d.kind }
+
+// Close closes the database.
+func (d *DB) Close() error {
+	if d.r == d.w {
+		return d.w.Close()
+	}
+	return errors.Join(d.r.Close(), d.w.Close())
+}
+
+// Tx is an open transaction. All its methods take ? placeholders.
+type Tx struct {
+	tx   *sql.Tx
+	kind Kind
+	ctx  context.Context
+}
+
+// Read runs fn on one consistent snapshot. Writing inside it fails.
+func (d *DB) Read(ctx context.Context, fn func(*Tx) error) error {
+	opts := &sql.TxOptions{ReadOnly: true}
+	if d.kind == Postgres {
+		opts.Isolation = sql.LevelRepeatableRead
+	}
+	return d.run(ctx, d.r, opts, fn)
+}
+
+// Write runs fn in a transaction and commits it if fn returns nil. On SQLite writers queue; on
+// PostgreSQL the transaction is retried when it loses a race.
+func (d *DB) Write(ctx context.Context, fn func(*Tx) error) error {
+	const attempts = 5
+	var err error
+	for i := 0; i < attempts; i++ {
+		err = d.run(ctx, d.w, nil, fn)
+		if err == nil || !retryable(err) {
+			return err
+		}
+	}
+	return err
+}
+
+func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*Tx) error) (err error) {
+	tx, err := db.BeginTx(ctx, opts)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	done := false
+	defer func() {
+		if !done {
+			_ = tx.Rollback()
+		}
+	}()
+	if err := fn(&Tx{tx: tx, kind: d.kind, ctx: ctx}); err != nil {
+		return err
+	}
+	done = true
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
+}
+
+// Exec runs a statement and returns how many rows it changed.
+func (t *Tx) Exec(query string, args ...any) (int64, error) {
+	res, err := t.tx.ExecContext(t.ctx, t.kind.rebind(query), args...)
+	if err != nil {
+		return 0, wrap(err)
+	}
+	n, err := res.RowsAffected()
+	return n, err
+}
+
+// MustChange is Exec that returns ErrNotFound when no row changed.
+func (t *Tx) MustChange(query string, args ...any) error {
+	n, err := t.Exec(query, args...)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Row reads one row into dest, or returns ErrNotFound.
+func (t *Tx) Row(query string, args []any, dest ...any) error {
+	err := t.tx.QueryRowContext(t.ctx, t.kind.rebind(query), args...).Scan(dest...)
+	return wrap(err)
+}
+
+// Rows calls each for every row. Scan inside each with the function it is given.
+func (t *Tx) Rows(query string, args []any, each func(scan func(dest ...any) error) error) error {
+	rows, err := t.tx.QueryContext(t.ctx, t.kind.rebind(query), args...)
+	if err != nil {
+		return wrap(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := each(rows.Scan); err != nil {
+			return err
+		}
+	}
+	return wrap(rows.Err())
+}
+
+// Context returns the context the transaction runs under.
+func (t *Tx) Context() context.Context { return t.ctx }
+
+// Kind returns which database the transaction runs on.
+func (t *Tx) Kind() Kind { return t.kind }
+
+// Next returns the next value of a named counter. The counter row stays locked until the transaction
+// ends, so values become visible to readers in order and without gaps.
+func (t *Tx) Next(name string) (int64, error) {
+	var v int64
+	err := t.Row(`INSERT INTO counters (name, value) VALUES (?, 1)
+		ON CONFLICT (name) DO UPDATE SET value = counters.value + 1 RETURNING value`, []any{name}, &v)
+	return v, err
+}
+
+// In returns "?, ?, ?" for n values, for use inside IN (...). n must be at least 1.
+func In(n int) string { return strings.TrimSuffix(strings.Repeat("?, ", n), ", ") }
+
+// Args turns a slice of strings into arguments.
+func Args(s []string) []any {
+	out := make([]any, len(s))
+	for i, v := range s {
+		out[i] = v
+	}
+	return out
+}

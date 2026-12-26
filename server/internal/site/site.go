@@ -1,0 +1,289 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+// Package site opens everything one server needs: database, files, keys and settings.
+package site
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/blob"
+	"github.com/obhijatra/obhijatra/server/internal/clock"
+	"github.com/obhijatra/obhijatra/server/internal/crypto"
+	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/store"
+)
+
+// Config is what the operator chooses when starting the server.
+type Config struct {
+	// Data is the folder for the database and files.
+	Data string
+	// KeyFile holds the server's secrets. Keep it apart from Data.
+	KeyFile string
+	// DatabaseURL is a postgres:// address, or empty for the built-in database.
+	DatabaseURL string
+	// PublicURL is the address people use, for example https://survey.example.org.
+	PublicURL string
+	Clock     clock.Clock
+	Log       *slog.Logger
+}
+
+// Site is an open server.
+type Site struct {
+	DB     *store.DB
+	Blobs  *blob.Store
+	Keys   *crypto.Keys
+	Clock  clock.Clock
+	Log    *slog.Logger
+	Config Config
+	// ID never changes once made.
+	ID string
+
+	signer  *crypto.Signer
+	sealers []*crypto.Sealer
+
+	mu       sync.RWMutex
+	settings Settings
+}
+
+// Settings are chosen by an administrator on the website.
+type Settings struct {
+	Name string `json:"name"`
+	// URL is the address in links and QR codes. Empty means the address of the request.
+	URL string `json:"url"`
+	// Languages offered on this server, in order. The first is the default.
+	Languages []string `json:"languages"`
+	// SecondStep says who must use an authenticator app: "nobody", "managers" or "everyone".
+	SecondStep string `json:"second_step"`
+	// SessionIdleMinutes signs a browser out after this long without use.
+	SessionIdleMinutes int `json:"session_idle_minutes"`
+	// SessionHours signs a browser out after this long in any case.
+	SessionHours int    `json:"session_hours"`
+	Policy       Policy `json:"policy"`
+}
+
+// Policy is sent to every device (contracts/osp-v1.md, section 4).
+type Policy struct {
+	PINMin         int    `json:"pin_min"`
+	LockAfterS     int    `json:"lock_after_s"`
+	MaxOfflineDays int    `json:"max_offline_days"`
+	MediaNetwork   string `json:"media_network"`
+	MinApp         string `json:"min_app"`
+}
+
+// DefaultSettings are used until an administrator changes them.
+func DefaultSettings() Settings {
+	return Settings{
+		Languages: []string{"en", "bn"}, SecondStep: "nobody", SessionIdleMinutes: 60, SessionHours: 12,
+		Policy: Policy{PINMin: 6, LockAfterS: 900, MaxOfflineDays: 30, MediaNetwork: "any", MinApp: "0.1.0"},
+	}
+}
+
+// Check reports the first thing wrong with the settings, as a field name and a reason.
+func (s Settings) Check() (field, reason string) {
+	switch {
+	case strings.TrimSpace(s.Name) == "" || len([]rune(s.Name)) > 100:
+		return "name", "length"
+	case s.URL != "" && !strings.HasPrefix(s.URL, "https://") && !strings.HasPrefix(s.URL, "http://localhost"):
+		return "url", "https"
+	case len(s.Languages) == 0:
+		return "languages", "required"
+	case s.SecondStep != "nobody" && s.SecondStep != "managers" && s.SecondStep != "everyone":
+		return "second_step", "choice"
+	case s.SessionIdleMinutes < 5 || s.SessionIdleMinutes > 1440:
+		return "session_idle_minutes", "range"
+	case s.SessionHours < 1 || s.SessionHours > 720:
+		return "session_hours", "range"
+	case s.Policy.PINMin < 4 || s.Policy.PINMin > 12:
+		return "policy.pin_min", "range"
+	case s.Policy.LockAfterS < 30 || s.Policy.LockAfterS > 86400:
+		return "policy.lock_after_s", "range"
+	case s.Policy.MaxOfflineDays < 1 || s.Policy.MaxOfflineDays > 365:
+		return "policy.max_offline_days", "range"
+	case s.Policy.MediaNetwork != "any" && s.Policy.MediaNetwork != "wifi":
+		return "policy.media_network", "choice"
+	}
+	return "", ""
+}
+
+// Version is the program's version, set when a release is built.
+var Version = "0.1.0-dev"
+
+// Open opens or creates a site.
+func Open(ctx context.Context, c Config) (*Site, error) {
+	if c.Clock == nil {
+		c.Clock = clock.System
+	}
+	if c.Log == nil {
+		c.Log = slog.Default()
+	}
+	if err := os.MkdirAll(c.Data, 0o700); err != nil {
+		return nil, err
+	}
+	dbPath := filepath.Join(c.Data, "obhijatra.db")
+	keys, created, err := crypto.LoadOrCreateKeys(c.KeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("key file: %w", err)
+	}
+	if created {
+		if _, err := os.Stat(dbPath); c.DatabaseURL == "" && err == nil {
+			// New keys cannot open an old database. Take them away again so the right file can be put back.
+			_ = os.Remove(c.KeyFile)
+			return nil, fmt.Errorf("the key file %s is missing, and %s cannot be opened without it. Put the key file back", c.KeyFile, dbPath)
+		}
+		c.Log.Info("made a new key file; keep a copy offline", "file", c.KeyFile)
+	}
+	db, err := store.Open(ctx, store.Config{URL: c.DatabaseURL, Path: dbPath, Key: keys.Database()})
+	if err != nil {
+		return nil, err
+	}
+	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings()}
+	if s.Blobs, err = blob.Open(filepath.Join(c.Data, "files"), keys); err == nil {
+		err = s.prepare(ctx)
+	}
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// Close closes the database.
+func (s *Site) Close() error { return s.DB.Close() }
+
+func (s *Site) prepare(ctx context.Context) error {
+	return s.DB.Write(ctx, func(t *store.Tx) error {
+		now := s.Clock.Ms()
+		if err := t.Setting("site.id", &s.ID); err != nil {
+			return err
+		}
+		if s.ID == "" {
+			s.ID = id.New()
+			if err := t.PutSetting("site.id", s.ID, now); err != nil {
+				return err
+			}
+		}
+		if err := t.Setting("site.settings", &s.settings); err != nil {
+			return err
+		}
+		for i, r := range authz.Builtin {
+			err := t.PutRole(store.Role{ID: r.ID, Scope: r.Scope, Name: r.Name, Description: r.About, Caps: r.Caps, Builtin: true, CreatedAt: int64(i)})
+			if err != nil {
+				return err
+			}
+		}
+		if err := s.loadSigner(t, now); err != nil {
+			return err
+		}
+		return s.loadSealers(t, now)
+	})
+}
+
+func (s *Site) loadSigner(t *store.Tx, now int64) error {
+	keys, err := t.SiteKeys("sign")
+	if err != nil {
+		return err
+	}
+	if len(keys) > 0 {
+		secret, err := s.Keys.DecryptSecret("site_keys|secret|"+keys[0].KID, keys[0].Secret)
+		if err != nil {
+			return err
+		}
+		s.signer, err = crypto.ParseSigner(secret)
+		return err
+	}
+	if s.signer, err = crypto.NewSigner(); err != nil {
+		return err
+	}
+	return s.saveKey(t, "sign", s.signer.KID(), store.JSON(s.signer.JWK()), s.signer.Secret(), now)
+}
+
+func (s *Site) loadSealers(t *store.Tx, now int64) error {
+	keys, err := t.SiteKeys("seal")
+	if err != nil {
+		return err
+	}
+	s.sealers = nil
+	for _, k := range keys {
+		secret, err := s.Keys.DecryptSecret("site_keys|secret|"+k.KID, k.Secret)
+		if err != nil {
+			return err
+		}
+		sealer, err := crypto.ParseSealer(string(secret))
+		if err != nil {
+			return err
+		}
+		s.sealers = append(s.sealers, sealer)
+	}
+	if len(s.sealers) > 0 {
+		return nil
+	}
+	sealer, err := crypto.NewSealer()
+	if err != nil {
+		return err
+	}
+	s.sealers = []*crypto.Sealer{sealer}
+	return s.saveKey(t, "seal", crypto.Hash64([]byte(sealer.Recipient())), sealer.Recipient(), []byte(sealer.Secret()), now)
+}
+
+func (s *Site) saveKey(t *store.Tx, purpose, kid, public string, secret []byte, now int64) error {
+	enc, err := s.Keys.EncryptSecret("site_keys|secret|"+kid, secret)
+	if err != nil {
+		return err
+	}
+	return t.CreateSiteKey(store.SiteKey{KID: kid, Purpose: purpose, Public: public, Secret: enc, CreatedAt: now})
+}
+
+// Signer signs messages for devices.
+func (s *Site) Signer() *crypto.Signer { return s.signer }
+
+// Sealers open content that devices sealed to this site, newest key first.
+func (s *Site) Sealers() []*crypto.Sealer { return s.sealers }
+
+// Recipients are the public keys devices seal to.
+func (s *Site) Recipients() []string { return []string{s.sealers[0].Recipient()} }
+
+// Settings returns the current settings.
+func (s *Site) Settings() Settings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.settings
+}
+
+// SaveSettings stores new settings inside t. Call Applied after the transaction commits.
+func (s *Site) SaveSettings(t *store.Tx, n Settings) error {
+	if f, why := n.Check(); f != "" {
+		return errors.New("setting " + f + ": " + why)
+	}
+	if err := t.PutSetting("site.settings", n, s.Clock.Ms()); err != nil {
+		return err
+	}
+	return t.Changed("site", s.ID, "", "")
+}
+
+// Applied makes saved settings the current ones.
+func (s *Site) Applied(n Settings) {
+	s.mu.Lock()
+	s.settings = n
+	s.mu.Unlock()
+}
+
+// Descriptor is the site's signed description of itself for devices. url is the address the device used.
+func (s *Site) Descriptor(url string) (string, error) {
+	st := s.Settings()
+	if st.URL != "" {
+		url = st.URL
+	}
+	return s.signer.Sign(crypto.KindSite, map[string]any{
+		"v": 1, "id": s.ID, "name": st.Name, "url": strings.TrimRight(url, "/"),
+		"jwk": s.signer.JWK(), "seal": s.Recipients(), "iat": s.Clock.Ms(),
+	})
+}

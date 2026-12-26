@@ -1,0 +1,20 @@
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+
+# Decision records
+
+One short file per significant decision: what was decided, why, and what was turned down. Add a new record to change an old decision; do not rewrite history. ADR numbers in the Android code refer to the owner's earlier private records; these public records use plain four-digit numbers.
+
+| No. | Decision |
+|---|---|
+| [0001](0001-platforms.md) | Android, web and iPhone go ahead together |
+| [0002](0002-form-engines.md) | One form format, two ODK engines, shared tests |
+| [0003](0003-web-stack.md) | Vue 3, TypeScript and Vite for everything in the browser |
+| [0004](0004-server-and-database.md) | One Go program; encrypted SQLite or PostgreSQL |
+| [0005](0005-cryptography.md) | ES256 signatures and age encryption everywhere |
+| [0006](0006-sync-protocol.md) | Our own small sync protocol, OSP v1 |
+| [0007](0007-identity.md) | Cookie sessions for staff, signed requests for devices |
+| [0008](0008-roles.md) | Capabilities, roles and row limits checked in one place |
+| [0009](0009-form-conversion.md) | Spreadsheets are converted in the designer's browser |
+| [0010](0010-feature-tracker.md) | Every feature is tracked per platform and starts as failing |
+| [0011](0011-live-sessions.md) | Live sessions are part of the server, over server-sent updates |

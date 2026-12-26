@@ -1,0 +1,91 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package httpapi
+
+import (
+	"encoding/json"
+	"strconv"
+
+	"github.com/obhijatra/obhijatra/server/internal/audit"
+	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/site"
+	"github.com/obhijatra/obhijatra/server/internal/store"
+)
+
+// AuditEntry is one line of the audit log.
+type AuditEntry struct {
+	Seq        int64           `json:"seq"`
+	At         int64           `json:"at"`
+	ActorKind  string          `json:"actor_kind"`
+	ActorID    string          `json:"actor_id"`
+	ActorName  string          `json:"actor_name"`
+	Action     string          `json:"action"`
+	ObjectKind string          `json:"object_kind"`
+	ObjectID   string          `json:"object_id"`
+	ObjectName string          `json:"object_name"`
+	Project    string          `json:"project"`
+	Details    json.RawMessage `json:"details"`
+	IP         string          `json:"ip"`
+}
+
+// AuditPage is part of the audit log, newest first. Before is the cursor for the next page; 0 at the end.
+type AuditPage struct {
+	Entries []AuditEntry `json:"entries"`
+	Before  int64        `json:"before"`
+}
+
+// AuditCheck is the outcome of checking the whole log.
+type AuditCheck struct {
+	OK      bool   `json:"ok"`
+	Entries int64  `json:"entries"`
+	Problem string `json:"problem"`
+}
+
+func (a *API) siteRoutes() {
+	route(a, "GET /api/v1/settings", Site(authz.SiteManage), func(_ *Req, _ None) (site.Settings, error) {
+		return a.Site.Settings(), nil
+	})
+	route(a, "PUT /api/v1/settings", Site(authz.SiteManage).Confirmed(), func(r *Req, in site.Settings) (site.Settings, error) {
+		if f, why := in.Check(); f != "" {
+			return in, Invalid(f, why)
+		}
+		err := a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
+			if err := a.Site.SaveSettings(t, in); err != nil {
+				return err
+			}
+			return audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "site.settings", ObjectKind: "site", ObjectID: a.Site.ID, IP: r.Origin.IP})
+		})
+		if err == nil {
+			a.Site.Applied(in)
+		}
+		return a.Site.Settings(), err
+	})
+	route(a, "GET /api/v1/audit", Site(authz.AuditRead), func(r *Req, _ None) (out AuditPage, err error) {
+		out.Entries = []AuditEntry{}
+		q := r.URL.Query()
+		before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
+		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
+			es, names, err := audit.List(t, audit.Query{Before: before, Action: q.Get("action"), Actor: q.Get("actor"), Object: q.Get("object"), Project: q.Get("project"), Limit: 100})
+			for _, e := range es {
+				out.Entries = append(out.Entries, AuditEntry{e.Seq, e.At, e.ActorKind, e.ActorID, names[e.ActorID], e.Action, e.ObjectKind, e.ObjectID, names[e.ObjectID], e.Project, json.RawMessage(e.Details), e.IP})
+			}
+			if len(es) == 100 {
+				out.Before = es[99].Seq
+			}
+			return err
+		})
+		return out, err
+	})
+	route(a, "POST /api/v1/audit/check", Site(authz.AuditRead), func(r *Req, _ None) (out AuditCheck, err error) {
+		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
+			n, err := audit.Verify(t)
+			out = AuditCheck{OK: err == nil, Entries: n}
+			if err != nil {
+				out.Problem = err.Error()
+			}
+			return nil
+		})
+		return out, err
+	})
+}
