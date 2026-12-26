@@ -53,13 +53,15 @@ internal class AndroidKeys(context: Context, private val entries: KeyStoreEntrie
     }
 
     /**
-     * A PIN is only ever typed on an unlocked phone. Android 15 and newer can hold the key to that; older
-     * versions have faults that would lose the key when the person changes how the phone is unlocked.
+     * Only Android 15 and newer are asked to hold a key to [onlyUnlocked]: older versions have faults that
+     * would lose the key when the person changes how the phone is unlocked.
      */
-    override fun createFactor(name: String) {
+    override fun createFactor(name: String, onlyUnlocked: Boolean) {
         create {
             val spec = spec(name).setIsStrongBoxBacked(it)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) spec.setUnlockedDeviceRequired(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                spec.setUnlockedDeviceRequired(onlyUnlocked)
+            }
             KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, ANDROID_KEY_STORE)
                 .apply { init(spec.build()) }
                 .generateKey()

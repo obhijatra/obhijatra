@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms" xmlns:entities="http://www.opendatakit.org/xforms/entities">
+  <h:head>
+    <h:title>Visit a tree</h:title>
+    <model odk:xforms-version="1.0.0" entities:entities-version="2024.1.0">
+      <instance>
+        <data id="entity-change" version="1">
+          <tree/>
+          <height/>
+          <meta>
+            <entity dataset="trees" update="1" baseVersion="" trunkVersion="" branchId="" id=""/>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="trees" src="jr://file-csv/trees.csv"/>
+      <bind nodeset="/data/tree" type="string"/>
+      <bind nodeset="/data/height" type="int" entities:saveto="height"/>
+      <bind nodeset="/data/meta/entity/@baseVersion" calculate="instance('trees')/root/item[name= /data/tree ]/__version" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@trunkVersion" calculate="instance('trees')/root/item[name= /data/tree ]/__trunkVersion" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@branchId" calculate="instance('trees')/root/item[name= /data/tree ]/__branchId" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@id" readonly="true()" type="string" calculate=" /data/tree "/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/tree">
+      <label>Which tree?</label>
+      <itemset nodeset="instance('trees')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <input ref="/data/height">
+      <label>Height now</label>
+    </input>
+  </h:body>
+</h:html>

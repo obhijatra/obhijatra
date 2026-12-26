@@ -38,6 +38,12 @@ class JdbcDatabases(
         File(folder, "$name.db").delete()
     }
 
+    /** The app has died: its connections are gone, and nobody waited for what it was doing. */
+    fun abandon() {
+        open.values.toList().forEach { it.connection.close() }
+        open.clear()
+    }
+
     override fun names(): Set<String> =
         folder.list().orEmpty().filter { it.endsWith(".db") }.map { it.removeSuffix(".db") }.toSet()
 }

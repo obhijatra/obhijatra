@@ -1,0 +1,89 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+package io.github.obhijatra.app.sync.device.sync
+
+import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.Person
+import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.vault.PersonRow
+import io.github.obhijatra.app.sync.device.vault.Pins
+import io.github.obhijatra.app.sync.device.vault.Registry
+import java.text.Collator
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+
+/** Names for the lock screen, which must be readable before anybody has typed a PIN. */
+@Serializable
+internal class Names(val person: String, val site: String)
+
+private val noNames = Names("", "")
+
+/** Who uses this phone, for screens. */
+internal class PeopleList(private val registry: Registry) {
+    private val shown = MutableStateFlow(emptyList<Person>())
+    val people: StateFlow<List<Person>> = shown.asStateFlow()
+
+    private val showing = Mutex()
+    private val stale = Channel<Unit>(Channel.CONFLATED)
+
+    /** Something about people has changed; [keep] shows it soon. */
+    fun changed() {
+        stale.trySend(Unit)
+    }
+
+    suspend fun show() = showing.withLock {
+        val rows = registry.people()
+        val list = rows.map { row ->
+            val names = namesOf(row)
+            Person(
+                id = row.id,
+                name = names.person,
+                siteName = names.site,
+                pinLocked = Pins.isPinLocked(row),
+                waitMs = registry.pins.waitLeft(row),
+                leftover = row.wrapping == null || isReplaced(row, rows),
+                refused = row.refused,
+                newer = heirOf(row, rows)?.id.orEmpty()
+            )
+        }
+        shown.value = list.sortedWith(compareBy(Collator.getInstance()) { it.name })
+    }
+
+    /** Shows people again when something about them has changed, or when a PIN may be tried again. */
+    suspend fun keep() {
+        while (true) {
+            val wait = people.value.map { it.waitMs }.filter { it > 0 }.minOrNull()
+            if (wait == null) stale.receive() else withTimeoutOrNull(wait) { stale.receive() }
+            try {
+                show()
+            } catch (_: DeviceError) {
+                // The old list stays until the next change.
+                stale.receive()
+                changed()
+            }
+        }
+    }
+
+    suspend fun lock(person: String, names: Names): ByteArray =
+        registry.lock(placeOf(person), Names.serializer(), names)
+
+    suspend fun namesOf(row: PersonRow): Names {
+        if (row.wrapping == null) return noNames
+        return try {
+            registry.open(placeOf(row.id), Names.serializer(), row.names)
+        } catch (e: DeviceError) {
+            // Behind a locked screen the phone may not give out the key. Device.shown() asks again.
+            if (!e.isCode(Code.KEYS_UNAVAILABLE, Code.DAMAGED)) throw e
+            noNames
+        }
+    }
+
+    private fun placeOf(person: String) = "people|$person|names"
+}

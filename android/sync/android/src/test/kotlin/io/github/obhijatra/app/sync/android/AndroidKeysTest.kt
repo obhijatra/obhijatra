@@ -39,6 +39,7 @@ class AndroidKeysTest : KeysContract() {
     fun keysAskForNobodyAndOnlyThePinNeedsAnUnlockedPhone() {
         keys().createSigningKey("sign")
         keys().createFactor("pin")
+        keys().createFactor("names", onlyUnlocked = false)
         for (spec in store.specs.values) {
             assertFalse(spec.isUserAuthenticationRequired)
             assertFalse(spec.isStrongBoxBacked)
@@ -47,6 +48,7 @@ class AndroidKeysTest : KeysContract() {
         }
         assertFalse(store.specs.getValue(OURS + "sign").isUnlockedDeviceRequired)
         assertTrue(store.specs.getValue(OURS + "pin").isUnlockedDeviceRequired)
+        assertFalse(store.specs.getValue(OURS + "names").isUnlockedDeviceRequired)
     }
 
     @Test

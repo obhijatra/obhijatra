@@ -1,0 +1,127 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+package io.github.obhijatra.app.sync.device.sync
+
+import io.github.obhijatra.app.core.crypto.uuid
+import io.github.obhijatra.app.sync.device.vault.Outbox
+import io.github.obhijatra.app.sync.device.vault.Outcome
+import io.github.obhijatra.app.sync.device.vault.PackageRow
+import io.github.obhijatra.app.sync.device.vault.PackageState
+import io.github.obhijatra.app.sync.device.vault.Tables
+import io.github.obhijatra.app.sync.device.vault.Topic
+import io.github.obhijatra.app.sync.device.vault.Vault
+
+// A person who has to connect again gets a new device ID and a new store, and what the earlier one holds goes along
+// (contracts/osp-v1.md, section 2). This is about sealed records: they move without a PIN, because nobody has to open
+// them. The rest is in Move.kt.
+//
+// A record and its package need not be in the same store. As long as the server knows the old device, that one hands
+// its packages in itself, while their records may have moved; and packages can move before the person has given the old
+// PIN. PackageRow.recordIn then names the store with the record, and passOn() tells it what became of the package.
+//
+// Every step may be broken off at any point and done again: something is written where it goes before it is deleted
+// where it was, and what is there already is not written twice.
+
+/**
+ * Moves packages that wait into a later store, for a server that does not know the old device any more. The sealed
+ * bytes stay as they are; only a new manifest is signed, by the new device. This needs neither the old PIN nor the
+ * old device's rights.
+ */
+internal suspend fun adoptPackages(from: Vault, to: Vault) {
+    // One that was refused needs a person, unless it can go on by itself.
+    val packages = from.db.read { Tables.outbox.all(it) }
+        .filter { it.state == PackageState.WAITING || it.isLost }
+        .sortedBy { it.seq }
+    if (packages.isEmpty()) return
+    to.writing.write { packages.forEach { adoptPackage(from, to, it) } }
+    from.changed(Topic.RECORDS, Topic.OUTBOX)
+    to.changed(Topic.RECORDS, Topic.OUTBOX)
+}
+
+private suspend fun adoptPackage(from: Vault, to: Vault, old: PackageRow) {
+    if (!hasBytes(to, old.bytes)) {
+        copySealed(from, to, old.bytes)
+        val new = old.copy(
+            id = uuid(),
+            parts = old.parts.map { it.copy(have = 0) },
+            recordIn = whereRecordIs(from, to, old)
+        )
+        to.alone(CHAIN) {
+            val p = link(to, new)
+            to.db.write { tx ->
+                Outbox.advanceChain(tx, p.before, p.row)
+                Tables.outbox.put(tx, p.row)
+            }
+        }
+    }
+    dropPackage(from, old)
+}
+
+/** Moves a package as it is, under the manifest it has, for the store that looks after it from now on. */
+internal suspend fun movePackage(from: Vault, to: Vault, p: PackageRow) {
+    to.writing.write {
+        if (!hasBytes(to, p.bytes)) {
+            copySealed(from, to, p.bytes)
+            val recordIn = whereRecordIs(from, to, p)
+            to.db.write { Tables.outbox.put(it, p.copy(recordIn = recordIn)) }
+        }
+    }
+    dropPackage(from, p)
+}
+
+/** The value of recordIn once the package has moved. */
+private suspend fun whereRecordIs(from: Vault, to: Vault, p: PackageRow): String = when {
+    p.recordIn == to.person -> ""
+    p.recordIn.isNotEmpty() -> p.recordIn
+    else -> if (from.records.row(p.record) != null) from.person else ""
+}
+
+private suspend fun hasBytes(vault: Vault, bytes: String): Boolean =
+    vault.db.read { Tables.outbox.all(it) }.any { it.bytes == bytes }
+
+/** Piece by piece: together they may be too much for the memory. */
+internal suspend fun copySealed(from: Vault, to: Vault, name: String) {
+    for ((part, piece) in from.db.read { Tables.sealed.of(it, name) }) {
+        val box = from.db.read { Tables.sealed.get(it, name, part, piece) } ?: continue
+        to.db.write { Tables.sealed.put(it, name, part, piece, box = box) }
+    }
+}
+
+private suspend fun dropPackage(from: Vault, p: PackageRow) = from.db.write { tx ->
+    Tables.outbox.delete(tx, p.id)
+    Tables.sealed.delete(tx, p.bytes)
+}
+
+/**
+ * Tells other stores what became of packages whose records they hold. [vaultOf] returns null for a store that is
+ * gone.
+ */
+internal suspend fun passOn(from: Vault, vaultOf: suspend (person: String) -> Vault?) {
+    val settled = from.db.read { Tables.outbox.all(it) }
+        .filter { it.recordIn.isNotEmpty() && it.state != PackageState.WAITING }
+    if (settled.isEmpty()) return
+    val outboxOnly = from.personRow().wrapping == null
+    for (p in settled) {
+        val holder = vaultOf(p.recordIn)
+        // One that was refused goes to its record only when nobody is left here to look after it.
+        if (p.state == PackageState.ATTENTION && !outboxOnly && holder != null) continue
+        val outcome = p.outcome ?: Outcome("rejected", p.reason, at = 0)
+        if (holder?.records?.row(p.record) != null) {
+            holder.writing.write {
+                copySealed(from, holder, p.bytes)
+                settleIn(holder, p, outcome, outboxOnly = false)
+            }
+            dropPackage(from, p)
+            holder.changed(Topic.RECORDS, Topic.ROWS)
+        } else {
+            settleIn(from, p, outcome, outboxOnly)
+        }
+        from.changed(Topic.RECORDS)
+    }
+}
+
+private suspend fun settleIn(vault: Vault, p: PackageRow, outcome: Outcome, outboxOnly: Boolean) =
+    vault.db.write { tx ->
+        Tables.outbox.put(tx, p.copy(recordIn = ""))
+        settlePackage(tx, p.id, outcome, outboxOnly)
+    }
