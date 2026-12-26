@@ -11,6 +11,7 @@ import io.github.obhijatra.app.sync.device.Now
 import io.github.obhijatra.app.sync.device.Session
 import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.session.MadeUpApp
+import java.io.File
 import java.nio.file.Files
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +31,16 @@ import kotlinx.coroutines.test.runTest
  * screen is shown, fills it, and goes where it is told. What [whereTo] says is all that it knows itself.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class Shell(val below: MadeUpApp, private val scheduler: TestCoroutineScheduler) : EnrolHost {
+internal class Shell(folder: File, private val scheduler: TestCoroutineScheduler) : EnrolHost {
+    init {
+        // Java finds the database's driver by itself only for the class loader that asks first. Robolectric has one of
+        // its own, and in one run there are tests with it and without it.
+        Class.forName("org.sqlite.JDBC")
+    }
+
+    /** Everything of the app that lies below its screens. */
+    val below = MadeUpApp(folder, scheduler)
+
     /** What the person did not ask for but got: "work", "language BANGLA", "said …". */
     val told = mutableListOf<String>()
     var languageChosen = false
@@ -218,7 +228,7 @@ internal fun onANewPhone(prepare: Shell.() -> Unit = {}, test: suspend Shell.() 
 
 private suspend fun shell(scope: TestScope, prepare: Shell.() -> Unit, test: suspend Shell.() -> Unit) {
     val folder = Files.createTempDirectory("phone").toFile()
-    val shell = Shell(MadeUpApp(folder, scope.testScheduler), scope.testScheduler)
+    val shell = Shell(folder, scope.testScheduler)
     try {
         shell.prepare()
         shell.open()

@@ -18,7 +18,6 @@ import io.github.obhijatra.app.core.designsystem.DsTheme
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.feature.enrol.Shell.Companion.NEW_PIN
 import io.github.obhijatra.app.feature.enrol.Shell.Companion.OTHER_PIN
-import io.github.obhijatra.app.sync.device.session.MadeUpApp
 import io.github.obhijatra.app.sync.device.vault.newDraft
 import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
@@ -93,7 +92,7 @@ class RealScreensTest {
         val scheduler = TestCoroutineScheduler()
         val clock = Clock(scheduler)
         val folder = Files.createTempDirectory("phone").toFile()
-        val app = Shell(MadeUpApp(folder, scheduler), scheduler)
+        val app = Shell(folder, scheduler)
         try {
             clock.waitFor {
                 app.open()
