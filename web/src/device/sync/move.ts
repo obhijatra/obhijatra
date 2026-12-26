@@ -6,6 +6,8 @@ import { getMeta, putMeta } from '../vault/context';
 import type { RecordRow } from '../vault/schema';
 import type { Vault } from '../vault/vault';
 import { copySealed, movePackage, writing } from './adopt';
+import { sendOnceMore } from './commands';
+import type { PackOptions } from './pack';
 import { settlePackage, settleStores } from './settle';
 
 // Drafts, records that were sent and changes of lists go from the store of an earlier enrolment into
@@ -14,8 +16,11 @@ import { settlePackage, settleStores } from './settle';
 // may be broken off and is then done again.
 
 export interface MoveOptions {
-    /** The server does not know the old device: it was set up again from a backup. */
-    restored: boolean;
+    /**
+     * Set when the server does not know the old device: it was set up again from a backup and may have
+     * lost what was sent. So that is sent once more.
+     */
+    restored?: PackOptions | undefined;
     /** Called with the records moved so far and in all. */
     onProgress?: ((done: number, total: number) => void) | undefined;
 }
@@ -29,7 +34,9 @@ const below = 1e9;
  */
 export async function moveContents(from: Vault, to: Vault, o: MoveOptions): Promise<void> {
     await moveChanges(from, to, o);
-    const ids = await from.db.read(['records'], (tx) => tx.objectStore('records').getAllKeys());
+    const rows = await from.db.read(['records'], (tx) => tx.objectStore('records').getAll());
+    // Those that are sent once more go in the order in which they were made: a correction after its record.
+    const ids = rows.sort((a, b) => a.finalAt - b.finalAt).map((r) => r.id);
     let stayed: unknown;
     for (const [i, id] of ids.entries()) {
         try {
@@ -62,10 +69,19 @@ async function moveRecord(from: Vault, to: Vault, id: string, o: MoveOptions): P
         await writing(to, () => to.records.take(from.records, row, change, (order) => order - below));
         await moveKept(from, to, id);
         await settleHere(from, to, id);
+        if (o.restored && !row.gone) await sendLost(to, id, o.restored);
         await from.records.drop([id]);
     } finally {
         release?.();
     }
+}
+
+/** An order to send everything again may have come before these records were here. */
+async function sendLost(to: Vault, id: string, o: PackOptions): Promise<void> {
+    const row = await to.records.row(id);
+    if (row?.state !== 'sent') return;
+    const [kept] = await to.db.read(['kept'], (tx) => tx.objectStore('kept').index('record').getAll(id));
+    await sendOnceMore(to, row, kept, o);
 }
 
 /** What changes about a record when another device ID looks after it. */

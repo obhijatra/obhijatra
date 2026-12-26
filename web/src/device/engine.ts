@@ -160,7 +160,7 @@ export class SyncEngine {
     constructor(
         readonly vault: Vault,
         person: PersonRow,
-        private readonly about: () => ClientInfo,
+        readonly about: () => ClientInfo,
         private readonly finished: () => void = () => {},
     ) {
         this.autoLock = new AutoLock(vault);

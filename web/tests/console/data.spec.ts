@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { correct, find, test } from './fieldwork';
+import { correct, find, test, twins } from './fieldwork';
 import { askForPassword, expect, PASSWORD, sideways } from './site';
 
 // The records of a form: the table, one record, reviewing, correcting, two versions, what was put
@@ -323,6 +323,30 @@ test('A record that was put aside says why, and is taken in or refused', async (
     await expect(page.getByRole('region', { name: 'Review' })).toBeVisible();
     await page.goto(`/projects/${field.project}/data/${field.form}/aside`);
     await expect(page.getByText('Nothing is put aside')).toBeVisible();
+});
+
+test('A record with the ID of another one is compared with it, and then refused', async ({ open, owner }) => {
+    const { id: project } = await owner.project('One household, two phones');
+    const { form, aside } = await twins(owner, project);
+    const page = await open(owner, `/projects/${project}/data/${form}/${aside}`);
+    await expect(page.getByText('Another record with the same ID is here')).toBeVisible();
+    await page.getByRole('link', { name: 'Compare the two records' }).click();
+    await expect(page.getByRole('heading', { name: 'Two records with the same ID' })).toBeVisible();
+    const head = page.getByRole('columnheader');
+    await expect(head.nth(1)).toContainText(/Put aside.*Mizan Rahman/);
+    await expect(head.nth(2)).toContainText(/Counts now.*Rina Das/);
+    // Only what differs, until somebody wants to see everything.
+    const answers = page.getByRole('row').filter({ has: page.getByRole('rowheader') });
+    await expect(answers).toHaveCount(1);
+    await expect(answers).toContainText('7310');
+    await page.getByRole('switch', { name: 'Show equal answers too' }).check();
+    expect(await answers.count()).toBeGreaterThan(5);
+
+    await page.getByRole('link', { name: 'Go to the record' }).first().click();
+    await button(page, 'Refuse').click();
+    await page.getByRole('dialog').getByRole('textbox').fill('The same visit, sent from two phones.');
+    await page.getByRole('dialog').getByRole('button', { name: 'Refuse' }).click();
+    await expect(page.getByText('Another record with the same ID is here')).toHaveCount(0);
 });
 
 test('A deleted record waits in the bin, comes back, or is deleted for good with the password', async ({

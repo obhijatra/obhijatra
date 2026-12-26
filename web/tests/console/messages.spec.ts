@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Locator, Page } from '@playwright/test';
+import type { WaitingOut } from '../../src/lib/api/types.gen';
 import { Village } from './collector';
 import { expect, test } from './site';
 
@@ -215,7 +216,8 @@ test('Only who may write sees messages, and what has not arrived waits in the ov
     });
     expect(refused.status()).toBe(403);
 
-    // A supervisor writes. Two days later it still has not arrived.
+    // A supervisor writes. After a day the server counts who still has not received it; no test waits
+    // that long, so its answer is given here in its place (TestWhatWaits has the real one).
     const supervisor = await somebody('Abdur Rahman', 'supervisor');
     const page = await open(supervisor, `/projects/${village.project}/messages/new`);
     await page.getByRole('radio', { name: 'Certain people' }).check();
@@ -223,11 +225,18 @@ test('Only who may write sees messages, and what has not arrived waits in the ov
     await page.getByRole('textbox', { name: 'Message' }).fill('Please call me.');
     await press(page, 'Send to 1 person');
     await expect(h1(page, 'Please call me.')).toBeVisible();
+    const message = page.url().split('/').at(-1)!;
     const waits = page.getByRole('link', { name: /1 person has not received your message/ });
     await page.goto('/');
     await expect(page.getByRole('link', { name: 'Who may write' }).first()).toBeVisible();
     await expect(waits).toHaveCount(0);
-    await page.clock.setFixedTime(Date.now() + 2 * 86_400_000);
+    await page.route('**/api/v1/waiting', (route) =>
+        route.fulfill({
+            json: [
+                { kind: 'message', project: village.project, id: message, name: 'Please call me.', count: 1 },
+            ] satisfies WaitingOut[],
+        }),
+    );
     await page.reload();
     await waits.click();
     await expect(h1(page, 'Please call me.')).toBeVisible();

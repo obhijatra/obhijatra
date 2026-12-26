@@ -76,6 +76,11 @@ export default defineArea({
                         meta: { needs: READ, alone: true, title: () => d('compare') },
                         component: () => import('./ComparePage.vue'),
                     },
+                    {
+                        path: ':record/twin',
+                        meta: { needs: READ, alone: true, title: () => d('twin') },
+                        component: () => import('./TwinPage.vue'),
+                    },
                 ],
             },
         ],

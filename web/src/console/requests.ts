@@ -16,6 +16,9 @@ export const connected = ref(true);
 /** True while an answer that somebody waits for takes long. */
 export const slow = ref(false);
 
+/** Goes up when the server says that the rights with which a page was opened hold no longer. */
+export const rightsChanged = ref(0);
+
 const PATIENCE = 8_000;
 const PROBE_EVERY = 4_000;
 
@@ -105,6 +108,11 @@ async function settled(e: ApiError): Promise<boolean> {
         case 'second_step_required':
             // The rule is new. The router sees it in `me` and goes to the page for it.
             await refresh();
+            return false;
+        case 'rights_changed':
+            // The message asks for another try; until then the page offers only what holds now.
+            await refresh().catch(() => undefined);
+            rightsChanged.value++;
             return false;
     }
     return false;

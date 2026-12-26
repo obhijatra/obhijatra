@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, provide } from 'vue';
+import { computed, provide, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ApiError, call } from '@/lib/api/client';
 import type { ProjectOut } from '@/lib/api/types.gen';
@@ -16,6 +16,7 @@ import { tabs } from '../areas';
 import Pages from '../parts/Pages.vue';
 import ProjectMark from '../parts/ProjectMark.vue';
 import { type ProjectContext, projectKey } from '../project';
+import { rightsChanged } from '../requests';
 import { useTitleWithin } from '../title';
 import { t } from '../words';
 import NotAllowed from './NotAllowed.vue';
@@ -27,6 +28,7 @@ const id = route.params['project'] as string;
 const state = useAsync<ProjectOut>((signal) =>
     call('GET /api/v1/projects/{project}', { path: { project: id }, signal }),
 );
+watch(rightsChanged, () => state.run());
 const missing = computed(() => state.error instanceof ApiError && state.error.code === 'not_found');
 const mine = computed(() => state.data?.can ?? []);
 

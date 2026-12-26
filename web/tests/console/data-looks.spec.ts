@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Page } from '@playwright/test';
-import { type Fieldwork, fieldwork, keyFile, sealedForm } from './fieldwork';
+import { type Fieldwork, fieldwork, keyFile, sealedForm, twins } from './fieldwork';
 import { inspect, LOOKS, words } from './looks';
 import { publish, visitForm } from './phone';
 import { OWNER, Someone, test } from './site';
@@ -18,6 +18,7 @@ interface Town extends Fieldwork {
     empty: string;
     unused: string;
     sealed: { form: string; key: string };
+    pair: { form: string; aside: string };
 }
 
 test.use({ actionTimeout: 15_000 });
@@ -40,8 +41,9 @@ const it = test.extend<object, { town: Town }>({
                 { name: 'Nasima Akter', roles: [{ role: 'viewer', rows: { kind: 'all' } }] },
                 project,
             );
+            const pair = await twins(owner, project);
             const { id: empty } = await owner.project('Boat clinic visits');
-            await use({ ...work, owner, viewer, project, empty, unused, sealed });
+            await use({ ...work, owner, viewer, project, empty, unused, sealed, pair });
         },
         { scope: 'worker', timeout: 120_000 },
     ],
@@ -144,6 +146,7 @@ const SCENES: Record<string, Scene> = {
     },
     'data-correct': { at: record((r) => r.plain[1]!, '/correct') },
     'data-compare': { at: record((r) => r.conflict, '/compare') },
+    'data-twin': { at: (t) => `/projects/${t.project}/data/${t.pair.form}/${t.pair.aside}/twin` },
     'data-aside': { at: about('/aside') },
     'data-bin': { at: about('/bin') },
     'data-purge': {

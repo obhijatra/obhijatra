@@ -355,9 +355,15 @@ describe('a device that the server does not know any more', () => {
         await f.world.pass(minute);
         expect(f.server.records.has(waiting.instance)).toBe(true);
         expect(await earlier(f)).toMatchObject([{ account: 'same', canOpen: true, waiting: 0, drafts: 0 }]);
+        // The order to send everything again came before she had given the old PIN.
+        f.server.order('c-1', { type: 'resend', since: 0 });
+        await f.sync();
+        expect(f.server.records.has(sent.instance)).toBe(false);
         await bringOver(f, old);
         await f.world.pass(minute);
-        expect(await summary(f, sent.id)).toMatchObject({ state: 'sent', gone: true, mayCorrect: false });
+        expect(f.server.records.get(sent.instance)?.files[0]?.bytes.toString()).toBe('one');
+        await f.sync();
+        expect(await summary(f, sent.id)).toMatchObject({ state: 'sent', gone: false, mayCorrect: true });
         expect(await summary(f, waiting.id)).toMatchObject({
             state: 'sent',
             gone: false,
@@ -370,12 +376,9 @@ describe('a device that the server does not know any more', () => {
         expect(f.state).toMatchObject({ unsent: 1, attention: 1 });
         // The office asks for everything that this device still has.
         f.server.reject = () => undefined;
-        f.server.order('c-1', { type: 'resend', since: 0 });
+        f.server.order('c-2', { type: 'resend', since: 0 });
         await f.sync();
         await f.sync();
-        expect(f.server.records.get(sent.instance)?.files[0]?.bytes.toString()).toBe('one');
-        await f.sync();
-        expect(await summary(f, sent.id)).toMatchObject({ gone: false, mayCorrect: true });
         // For the same package the server has only its old answer.
         expect((await summary(f, refusedLater.id)).state).toBe('attention');
         await f.do(() => f.engine.retry(refusedLater.id));
@@ -513,7 +516,10 @@ describe('a server that has lost the account as well', () => {
         const [device] = f.server.devices.values();
         expect(f.server.records.get(waiting.instance)).toMatchObject({ device: device?.id });
         expect(await summary(f, waiting.id)).toMatchObject({ state: 'sent' });
-        expect(await summary(f, sent.id)).toMatchObject({ state: 'sent', gone: true });
+        // The server had lost it, so it went once more.
+        expect(f.server.records.get(sent.instance)).toMatchObject({ device: device?.id });
+        await f.sync();
+        expect(await summary(f, sent.id)).toMatchObject({ state: 'sent', gone: false });
         await f.do(() => f.engine.finalise(draft.id));
         await f.world.pass(minute);
         expect(f.server.records.has(draft.instance)).toBe(true);
@@ -531,6 +537,7 @@ describe('a server that has lost the account as well', () => {
         expect(await earlier(f)).toMatchObject([{ id: old, agreed: true, waiting: 0, drafts: 1 }]);
         await f.reopen({ unlock: true });
         await bringOver(f, old);
+        await f.world.pass(minute);
         expect(await summary(f, waiting.id)).toMatchObject({ state: 'sent' });
         expect((await summary(f, draft.id)).state).toBe('draft');
         expect(await earlier(f)).toEqual([]);
@@ -638,8 +645,10 @@ describe('bringing a store over', () => {
                 const old = f.person;
                 f.direct();
                 f.server.reject = () => undefined;
-                if (what === 'has lost') f.server.restore({ forms: true });
-                else f.server.fail = () => 'busy';
+                if (what === 'has lost') {
+                    f.server.restore({ forms: true });
+                    f.server.stored.splice(0);
+                } else f.server.fail = () => 'busy';
                 await f.sync();
                 await f.join(what === 'has lost' ? undefined : account);
                 const { person } = f;

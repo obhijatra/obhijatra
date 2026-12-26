@@ -84,7 +84,7 @@ const lists = useAsync((signal) =>
 - **A new page for each address**: a page starts afresh when a name in its path changes, so it can read its address once. A change after the `?` keeps the page; `useQuery()` reads and changes it, for filters.
 - **Several people at once**: `parts/PeopleChoice.vue` has a box for each and a search when they are many.
 - **Afterwards**: `showSnack(...)` says that something was done, `confirm(...)` asks before something that cannot be undone.
-- **Saving a file**: `saveFrom(address)` for one the server has, `saveAs(content, name)` for one made on the page (`save.ts`).
+- **Saving a file**: `saveFrom(address)` for one the server has, `fetchAndSave(address)` for one it makes on request and may refuse, `saveAs(content, name)` for one made on the page (`save.ts`).
 - **Wording of another area** on one page of an area: `meta: { strings: k }` on a child route, as `/keys` does in `areas/forms/index.ts`.
 - **Every page says what it is for** in one sentence below its heading, and an empty one says what to do first.
 

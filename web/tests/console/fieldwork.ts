@@ -167,6 +167,25 @@ export async function fieldwork(
     };
 }
 
+/** A form of its own, for which two people sent a record with the same ID. Gives the one put aside. */
+export async function twins(owner: Someone, project: string): Promise<{ form: string; aside: string }> {
+    const form = await publish(
+        owner,
+        project,
+        'Two phones',
+        visitForm
+            .replaceAll('household-visit', 'two-phones')
+            .replace('<h:title>Household visit', '<h:title>Two phones'),
+    );
+    const one = visit(1);
+    one.xml = one.xml.replace('household-visit', 'two-phones');
+    const two = { ...one, xml: one.xml.replace(/<income>\d+</, '<income>7310<') };
+    await (await Phone.connect(owner, project, 'Rina Das')).send(form, [one]);
+    await (await Phone.connect(owner, project, 'Mizan Rahman')).send(form, [two]);
+    const both = await find(owner, form, '', { quarantined: 'with' });
+    return { form, aside: both.find((r) => r.quarantine)!.id };
+}
+
 /** A form that only its key opens, with this many records, and the ID of one that has files. */
 export async function sealedForm(
     owner: Someone,

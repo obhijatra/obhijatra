@@ -196,8 +196,8 @@ export interface Look {
 /**
  * Problems reported in the browser's console because the test provokes them. The second is axe, which
  * reads the style sheets again and cannot while the connection is cut. The others are Firefox: when a page
- * is left while its fonts are on their way, about how Pyodide was compiled, and about a damaged form that
- * a test hands in.
+ * is left while its fonts are on their way, about how Pyodide was compiled, about a damaged form that a
+ * test hands in, and about a damaged record and a cut download, although the page deals with both.
  */
 const expected = new RegExp(
     [
@@ -206,6 +206,8 @@ const expected = new RegExp(
         'downloadable font: download failed',
         "WebAssembly exception handling 'try' instruction",
         'XML Parsing Error',
+        'ReadableStream: .Error: invalid tag',
+        'Error: pyodide.asm.wasm.gz: TypeError: NetworkError',
     ].join('|'),
 );
 

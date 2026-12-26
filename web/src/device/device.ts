@@ -332,7 +332,10 @@ export class Device {
             if (restored) await adoptPackages(from, to.vault);
             if (o.withoutPin) return false;
             await to.vault.library.trust.takeOver(old);
-            await moveContents(from, to.vault, { restored, onProgress: o.onProgress });
+            await moveContents(from, to.vault, {
+                restored: restored ? { client: to.about() } : undefined,
+                onProgress: o.onProgress,
+            });
             if ((await contentsOf(from)).packages.length === 0) return true;
             await strip(from);
             return false;

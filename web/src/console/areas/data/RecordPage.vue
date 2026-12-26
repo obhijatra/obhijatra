@@ -205,6 +205,7 @@ async function restore() {
                 v-else-if="r.record.quarantine"
                 :id="id"
                 :reason="r.record.quarantine"
+                :twin="r.same_instance.length ? form.at([id, 'twin']) : undefined"
                 @decided="changed"
             />
             <Banner v-if="r.record.conflict" tone="warning" :heading="d('conflict_heading')">

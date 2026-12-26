@@ -25,7 +25,7 @@ import { showSnack } from '@/ui/snackbar';
 import StatusChip from '@/ui/StatusChip.vue';
 import type { Sort } from '@/ui/table';
 import { useKeyset } from '@/ui/use/keyset';
-import { download } from '../../download';
+import { fetchAndSave } from '../../save';
 import { useProject } from '../../project';
 import { useQuery } from '../../query';
 import { t } from '../../words';
@@ -154,7 +154,7 @@ async function save(what: string) {
     exporting.value = true;
     try {
         const query = what === 'shown' ? { ...wanted.value, sort: undefined } : {};
-        await download(
+        await fetchAndSave(
             address('GET /api/v1/lists/{list}/export', {
                 path: { list: id },
                 query: { ...query, format: what === 'map' ? 'geojson' : 'csv' },

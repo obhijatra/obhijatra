@@ -201,6 +201,8 @@ func problemFor(err error) problem {
 		return p
 	case errors.Is(err, store.ErrNotFound):
 		return problem{Status: http.StatusNotFound, Code: "not_found"}
+	case errors.Is(err, store.ErrBusy):
+		return errBusy
 	}
 	return problem{Status: http.StatusInternalServerError, Code: "internal"}
 }

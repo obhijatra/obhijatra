@@ -116,6 +116,13 @@ async function run(dry: boolean): Promise<void> {
         if (running !== mine) return;
         busy.value = '';
         look.value = undefined;
+        if (e instanceof ApiError && e.code === 'import_stopped') {
+            // A part of the file is in the list now, so the whole of it must not be sent once more.
+            file.value = undefined;
+            void list.run();
+            errors.value = { file: errorText(e) };
+            return;
+        }
         errors.value = fieldErrors(e);
         const shown = ['file', 'key', ...columns.value.map((c) => `map.${c.index}`)];
         const rest = Object.entries(errors.value).filter(([k]) => !shown.includes(k));

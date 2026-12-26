@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { around, connected, slow } from '@/console/requests';
+import { around, connected, rightsChanged, slow } from '@/console/requests';
 import { ApiError } from '@/lib/api/client';
 import { returns } from '@/lib/api/connection';
 
@@ -63,6 +63,15 @@ test('an ended session is only taken up again for somebody who was signed in', a
     session.me.value = null;
     await expect(around(asks(refused(401, 'sign_in')), byHand)).rejects.toMatchObject({ code: 'sign_in' });
     expect(askPassword).not.toHaveBeenCalled();
+});
+
+test("when somebody's rights have changed, what they may do is asked again, but not the request", async () => {
+    const [go, before] = [asks(refused(409, 'rights_changed')), rightsChanged.value];
+    session.refresh.mockRejectedValueOnce(refused(0, 'no_connection'));
+    await expect(around(go, byHand)).rejects.toMatchObject({ code: 'rights_changed' });
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(session.refresh).toHaveBeenCalledTimes(1);
+    expect(rightsChanged.value).toBe(before + 1);
 });
 
 test('a lost connection is noticed, and so is its return, but not the page of a Wi-Fi network', async () => {

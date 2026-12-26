@@ -3,7 +3,7 @@
 
 import { DeviceError, isCode } from '../errors';
 import { getMeta, putMeta } from '../vault/context';
-import { type PackageRow, type WipeState, under } from '../vault/schema';
+import { type PackageRow, type RecordRow, type WipeState, under } from '../vault/schema';
 import type { Vault } from '../vault/vault';
 import type { CommandItem } from './messages';
 import { type PackOptions, packAgain, packAnew, sendsAgain } from './pack';
@@ -69,21 +69,30 @@ async function resend(vault: Vault, since: number, o: PackOptions): Promise<stri
     if (!vault.unlocked && sent.some((r) => r.mode !== 'e2ee' && !sealed.has(r.id))) return null;
     let result = 'done';
     for (const p of outbox.filter((x) => x.createdAt > since)) await sendSame(vault, p);
-    for (const r of sent.sort((a, b) => a.finalAt - b.finalAt)) {
-        const p = sealed.get(r.id);
-        try {
-            if (p) await sendSame(vault, p);
-            // Sealed again it would be another record, which the server could not compare.
-            else if (r.mode === 'e2ee') result = 'failed';
-            else await packAgain(vault, r.id, o);
-        } catch (e) {
-            // Without the key or the space this must be tried again; other faults will not go away.
-            if (isCode(e, 'locked', 'storage_full') || !(e instanceof DeviceError)) throw e;
-            result = 'failed';
-        }
-    }
+    for (const r of sent.sort((a, b) => a.finalAt - b.finalAt))
+        if (!(await sendOnceMore(vault, r, sealed.get(r.id), o))) result = 'failed';
     vault.changed('records', 'outbox');
     return result;
+}
+
+/** Lets a sent record go again, with the sealed files that are still here if there are any. */
+export async function sendOnceMore(
+    vault: Vault,
+    record: RecordRow,
+    sealed: PackageRow | undefined,
+    o: PackOptions,
+): Promise<boolean> {
+    try {
+        if (sealed) await sendSame(vault, sealed);
+        // Sealed again it would be another record, which the server could not compare.
+        else if (record.mode === 'e2ee') return false;
+        else await packAgain(vault, record.id, o);
+        return true;
+    } catch (e) {
+        // Without the key or the space this must be tried again; other faults will not go away.
+        if (isCode(e, 'locked', 'storage_full') || !(e instanceof DeviceError)) throw e;
+        return false;
+    }
 }
 
 /** Lets sealed files that are still here go at the next chance, under the manifest they have. */

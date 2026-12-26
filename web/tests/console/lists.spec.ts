@@ -15,6 +15,23 @@ const row = (page: Page, name: RegExp | string) => page.getByRole('row').filter(
 const said = (page: Page, text: string | RegExp) => expect(page.getByText(text).last()).toBeVisible();
 const csv = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
 
+test('An import that stops half-way does not offer the same file again', async ({ open, owner }) => {
+    const village = await Village.found(owner, 'Half an import');
+    const page = await open(owner, `/projects/${village.project}/lists/${village.list}/import`);
+    await page.route('**/import?*dry_run=false*', (route) =>
+        route.fulfill({
+            status: 409,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ status: 409, code: 'import_stopped' }),
+        }),
+    );
+    await page.locator('input[type=file]').setInputFiles(csv('more.csv', 'name\nNoor Jahan\nAbdul Karim\n'));
+    await page.getByRole('button', { name: 'Import 2 rows' }).click();
+    await expect(page.getByText(/The import had to stop half-way/)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Import/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
 test('A list from a CSV file: a look before the import, an export, and the file again', async ({
     open,
     owner,
