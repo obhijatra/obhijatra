@@ -88,15 +88,49 @@ it('lists a package whose styles a script imports, and refuses one that a style 
     const refused: Record<string, string> = {
         './own.css': `@import 'from-css/style.css';`,
         './address.css': '@import url(from-css/style.css);',
+        './minified.css': '@import"from-css/style.css";',
+        './comment.css': `@import/**/'from-css/style.css';`,
         './path.css': `@import './node_modules/from-css/style.css';`,
         './missing.css': `@import 'not-installed';`,
         './deeper.css': `@import './nested.css';`,
         './classes.module.css': `.e { composes: a from 'from-css/style.css'; }`,
+        './quoted.module.css': `.e { content: '/*' } .f { composes: a from 'from-css/style.css'; content: '*/' }`,
+        './minified.module.css': `.e{composes:a from"from-css/style.css"}`,
+        './no-ending.css': `@import './nested';`,
         './Part.vue': `<script>export default {};</script><style>@import 'from-css/style.css';</style>`,
+        './through-package.js': `import 'minified/style.css';`,
     };
+    library('minified');
+    put('node_modules/minified/style.css', '@import"from-css/style.css";.f{color:red}');
     for (const [file, css] of Object.entries(refused)) {
         await expect(packagesOfStyles({ [file]: css }), file).rejects.toThrow(
             /Import the styles of a package/,
         );
     }
+});
+
+it('refuses a style sheet in any other language than CSS', async () => {
+    put('other.pcss', '.a { color: red }');
+    for (const ending of ['pcss', 'postcss', 'less', 'sass', 'scss', 'styl', 'stylus', 'sss']) {
+        const vueFile = `<script>export default {};</script><style lang="${ending}">.a { color: red }</style>`;
+        for (const [file, text] of [
+            [`./own.${ending}`, '.a { color: red }'],
+            [`./Part-${ending}.vue`, vueFile],
+        ] as const) {
+            await expect(packagesOfStyles({ [file]: text }), file).rejects.toThrow(/write plain CSS/);
+        }
+    }
+    await expect(packagesOfStyles({ './own.css': `@import './other.pcss';` })).rejects.toThrow(
+        /brings in '.\/other.pcss'/,
+    );
+});
+
+it.each([
+    ['./own.css', '.a { background: url(icons/a.svg) }'],
+    ['./own.js', `console.log(new URL('./node_modules/icons/a.svg', import.meta.url).href)`],
+])('lists a package whose small picture is used in %s', async (file, text) => {
+    for (const name of ['from-script', 'icons']) library(name);
+    put('node_modules/from-script/style.css', '');
+    put('node_modules/icons/a.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    expect(await packagesOfStyles({ [file]: text })).toEqual(['from-script', 'icons']);
 });

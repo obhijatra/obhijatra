@@ -15,7 +15,11 @@ export interface ShippedPart {
 const lists = new Map<string, Record<string, ShippedPart>>();
 
 // How one style sheet brings in another: @import, and "composes: a from './b.css'" in a CSS module.
-const BROUGHT_IN = /@import\s+(?:url\(\s*)?["']?([^"')\s;]+)|\bfrom\s+["']([^"']+)["']/g;
+const BROUGHT_IN = /@import\s*(?:url\(\s*)?["']?([^"')\s;]+)|\bfrom\s*["']([^"']+)["']/gi;
+// Comments, and texts in quotes, which stay as they are: "/*" in them begins no comment.
+const COMMENT_OR_QUOTED = /("(?:\\[^]|[^"\\])*"|'(?:\\[^]|[^'\\])*')|\/\*[^]*?\*\//g;
+// Every ending that Vite reads as a style sheet.
+const STYLES = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/;
 
 /** The npm package that a file path belongs to, or nothing. */
 export function packageOf(path: string): string | undefined {
@@ -34,32 +38,37 @@ export function shippedPackages(file: string): Plugin {
     return {
         name: 'shipped-packages',
         apply: 'build',
+        // Vite writes small pictures into the file that uses them and forgets where they came from. Those of a
+        // package stay files of their own, so that the list names the package.
+        config: () => ({
+            build: { assetsInlineLimit: (path) => (packageOf(path) ? false : undefined) },
+        }),
         // Vite copies the text of an @import into the style sheet and forgets where it came from, so the
         // package would be missing from the list. A style sheet that a script imports is not forgotten.
         transform: {
             order: 'pre',
-            filter: { id: /\.css(?:$|\?)/ },
+            filter: { id: STYLES },
             async handler(code, id) {
+                if (!/\.css(?:$|\?)/.test(id)) {
+                    this.error(
+                        `${id}: write plain CSS. The licence check cannot follow the imports of others.`,
+                    );
+                }
                 const seen = new Set<string>();
                 const check = async (css: string, file: string) => {
                     seen.add(file);
-                    const found = css.replace(/\/\*[^]*?\*\//g, '').matchAll(BROUGHT_IN);
-                    for (const [, imported, composed] of found) {
+                    const found = css.replace(COMMENT_OR_QUOTED, (_, quoted?: string) => quoted ?? ' ');
+                    for (const [, imported, composed] of found.matchAll(BROUGHT_IN)) {
                         const name = imported ?? composed ?? '';
-                        if (/^(?:[a-z]+:|\/\/)/i.test(name)) continue; // an address, not a file
+                        if (/^(?:https?:)?\/\//i.test(name)) continue; // an address, not a file
                         const target = (await this.resolve(name, file))?.id.split('?')[0];
-                        const isPackage = target
-                            ? packageOf(target) !== packageOf(file)
-                            : /^[^./]/.test(name);
-                        if (isPackage) {
+                        if (!target?.endsWith('.css') || packageOf(target) !== packageOf(file)) {
                             this.error(
                                 `${file} brings in '${name}'. Import the styles of a package in a script, ` +
-                                    `so that the licence check knows about it; begin a file of our own with "./".`,
+                                    `so that the licence check knows about it; name a file of our own in full, as "./file.css".`,
                             );
                         }
-                        if (target?.endsWith('.css') && !seen.has(target)) {
-                            await check(readFileSync(target, 'utf8'), target);
-                        }
+                        if (!seen.has(target)) await check(readFileSync(target, 'utf8'), target);
                     }
                 };
                 await check(code, id.split('?')[0] ?? id);
