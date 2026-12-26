@@ -289,5 +289,43 @@ libraries:
     note: "Only in the files that write barcodes, which Obhijatra does not use"
     evidence: "https://github.com/zint/zint/blob/master/backend/library.c"
     checked: 2026-12-26
+  # The Python packages of the form converter (converter/bundle.json). They are fetched for the build, checked by
+  # their SHA-256 and packed into one file, so no list of the website names them. Each brings its licence text.
+  - name: "pyxform"
+    version: "5.0.0"
+    licence: "BSD-2-Clause"
+    text: "pyxform 5.0.0"
+    sha256: 4b45c43747c9b51d16eebc779b5857e678e2110aff82798a7c23e6556f53fc30
+    evidence: "https://files.pythonhosted.org/packages/15/7c/7f188027e525a862100df673a8519dcf8853cbc1d086f2fe0fd9317395ce/pyxform-5.0.0-py3-none-any.whl"
+    checked: 2026-12-26
+  - name: "lark"
+    version: "1.3.1"
+    licence: "MIT"
+    text: "lark 1.3.1"
+    sha256: 8079b74d712d5fca7494f57424ae4a22e4ed581a96c6bb8d0571148b69d6fcf5
+    evidence: "https://files.pythonhosted.org/packages/82/3d/14ce75ef66813643812f3093ab17e46d3a206942ce7376d31ec2d36229e7/lark-1.3.1-py3-none-any.whl"
+    checked: 2026-12-26
+  - name: "openpyxl"
+    version: "3.1.5"
+    licence: "MIT"
+    text: "openpyxl 3.1.5"
+    sha256: f8c13d10da2cc8481651b64200469f3317018fe52dfee7aca5eaeb8ebf3d6c54
+    evidence: "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl"
+    checked: 2026-12-26
+  - name: "et_xmlfile"
+    version: "2.0.0"
+    licence: "MIT AND PSF-2.0"
+    text: "et_xmlfile 2.0.0"
+    sha256: e32722eab7a349a30d84291ba6391e785b6125c4e048ffb90fbc9132cc432a6a
+    note: "MIT, with a part from the Python standard library"
+    evidence: "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl"
+    checked: 2026-12-26
+  - name: "defusedxml"
+    version: "0.7.1"
+    licence: "PSF-2.0"
+    text: "defusedxml 0.7.1"
+    sha256: c3d108ad1285178cfa15bc88c1a8aeebfd1ddae3e3b622ea61eadf1fdbb2d4fa
+    evidence: "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl"
+    checked: 2026-12-26
 
 questions_for_the_owner: []

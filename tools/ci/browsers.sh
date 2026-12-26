@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+#
+# The tests of the website in real browsers, as GitHub runs them (.github/workflows/server-web.yml):
+#   browsers.sh version                 the version of Playwright, as "version=1.2.3"
+#   browsers.sh install BROWSER         the browser that belongs to that version, and what it needs from Ubuntu
+#   browsers.sh test PART BROWSER       one part of the tests, against the program "obhijatra" in the top folder
+# BROWSER is chromium, firefox or webkit. A PART can be split: console-2-of-4 is the second quarter of it.
+set -euo pipefail
+
+usage() { echo "usage: $0 version | install BROWSER | test PART BROWSER" >&2; exit 2; }
+
+top=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$top/web"
+command=${1:-}
+
+if [ "$command" = version ] && [ $# = 1 ]; then
+  node -p '"version=" + require("@playwright/test/package.json").version'
+  exit
+elif [ "$command" = install ] && [ $# = 2 ]; then
+  browser=$2
+elif [ "$command" = test ] && [ $# = 3 ]; then
+  part=$2 browser=$3
+else
+  usage
+fi
+case $browser in chromium | firefox | webkit) ;; *) usage ;; esac
+
+if [ "$command" = install ]; then
+  # What is there already is not fetched again. "Only the shell" is the Chromium without windows.
+  npx playwright install --with-deps --only-shell "$browser"
+  exit
+fi
+
+export BROWSERS=$browser OBHIJATRA_E2E_SERVER=$top/obhijatra
+if [ ! -x "$OBHIJATRA_E2E_SERVER" ]; then
+  echo "::error::There is no server program at $OBHIJATRA_E2E_SERVER"
+  exit 1
+fi
+
+share=()
+if [[ $part =~ ^(.+)-([1-9])-of-([1-9])$ ]]; then
+  part=${BASH_REMATCH[1]}
+  share=("--shard=${BASH_REMATCH[2]}/${BASH_REMATCH[3]}")
+fi
+run() { npx playwright test --reporter=list,github --trace=retain-on-failure "$@"; }
+
+case $part in
+  console) run tests/console --workers=3 "${share[@]}" ;;
+  collect) run --config tests/collect "${share[@]}" ;;
+  fill) run --config tests/fill "${share[@]}" ;;
+  converter) run --config tests/unit/converter/browser "${share[@]}" ;;
+  # Three short ones: the store on a device, a device and the real server, and the gallery of components.
+  device)
+    run --config tests/unit/device/browser
+    run --config tests/e2e
+    run --config tests/ui
+    ;;
+  *) usage ;;
+esac

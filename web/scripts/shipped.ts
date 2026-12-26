@@ -29,6 +29,10 @@ const COMMENT_OR_QUOTED = /("(?:\\[^]|[^"\\])*"|'(?:\\[^]|[^'\\])*')|\/\*[^]*?\*
 // Every ending that Vite reads as a style sheet.
 const STYLES = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/;
 
+/** Every npm package that is in the website, as far as it is built. */
+export const shippedNames = (): string[] =>
+    [...lists.values()].flatMap((list) => Object.values(list).flatMap((part) => part.packages));
+
 /** The npm package that a file path belongs to, or nothing. */
 export function packageOf(path: string): string | undefined {
     const at = path.lastIndexOf('node_modules/');
@@ -43,6 +47,7 @@ export function packageOf(path: string): string | undefined {
  * not tell: some packages also bring their own build tools.
  */
 export function shippedPackages(file: string): Plugin {
+    const write = () => writeFileSync(file, JSON.stringify(lists.get(file), null, 2) + '\n');
     return {
         name: 'shipped-packages',
         apply: 'build',
@@ -124,7 +129,16 @@ export function shippedPackages(file: string): Plugin {
                     };
                 }
             }
-            writeFileSync(file, JSON.stringify(list, null, 2) + '\n');
+            write();
+        },
+        // By now Vite has taken out scripts that held nothing but a style sheet. Their packages stay in
+        // the list, but no file loads them any more.
+        writeBundle(_, bundle) {
+            const list = lists.get(file);
+            for (const [name, part] of Object.entries(bundle)) {
+                if (part.type === 'chunk' && list?.[name]) list[name].imports = part.imports;
+            }
+            write();
         },
     };
 }

@@ -4,17 +4,40 @@
 import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
+import { readManifest } from '../converter/build.mjs';
+import { licences } from './scripts/vite-licences.ts';
+import { serviceWorker } from './scripts/vite-service-worker.ts';
 import { shippedPackages } from './scripts/shipped.ts';
+import { themeBoot } from './scripts/vite-theme-boot.ts';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
+const dist = here('../server/internal/webui/dist');
+const icons = ['icon-180.png', 'icon-192.png', 'icon-512.png', 'maskable-512.png', 'icon.svg'];
+/** The areas of the wording that the collection app shows; see scripts/vite-service-worker.ts. */
+const areas = /^assets\/(common|errors|device|collect|fill)\.(en|bn)-/;
+
 // The website has four parts that never load each other's code. The Go server embeds the output.
 export default defineConfig({
-    plugins: [vue(), shippedPackages(here('./shipped.json'))],
+    plugins: [
+        vue(),
+        themeBoot(here('./src/ui/theme/boot.js')),
+        shippedPackages(here('./shipped.json')),
+        licences(`${dist}/collect/licences.txt`, here('./node_modules'), here('../THIRD-PARTY-NOTICES.txt')),
+        serviceWorker(dist, 'collect/sw.js', {
+            start: [
+                'collect/index.html',
+                'collect/app.webmanifest',
+                'collect/licences.txt',
+                ...icons.map((name) => `collect/icons/${name}`),
+            ],
+            without: (file) => /^assets\/\w+\.(en|bn)-/.test(file) && !areas.test(file),
+        }),
+    ],
     worker: { format: 'es', plugins: () => [shippedPackages(here('./shipped-workers.json'))] },
     resolve: { alias: { '@': here('./src') } },
     build: {
-        outDir: '../server/internal/webui/dist',
+        outDir: dist,
         emptyOutDir: true,
         target: ['chrome107', 'edge107', 'firefox104', 'safari16.4'],
         modulePreload: { polyfill: false },
@@ -24,9 +47,25 @@ export default defineConfig({
                 collect: here('./collect/index.html'),
                 publicform: here('./f/index.html'),
                 live: here('./live/index.html'),
+                sw: here('./src/collect/sw.ts'),
+            },
+            output: {
+                // Its address decides which pages it serves, so it has one of its own that never changes.
+                entryFileNames: ({ name }) => (name === 'sw' ? 'collect/sw.js' : 'assets/[name]-[hash].js'),
             },
         },
     },
-    server: { proxy: { '/api': 'http://127.0.0.1:8080', '/osp': 'http://127.0.0.1:8080' } },
-    test: { environment: 'node', include: ['src/**/*.test.ts', 'tests/unit/**/*.test.ts'] },
+    // Where the form converter's own files are; null until "npm run converter" has made them.
+    define: { __CONVERTER__: JSON.stringify(await readManifest()) },
+    server: {
+        proxy: { '/api': 'http://127.0.0.1:8080', '/osp': 'http://127.0.0.1:8080' },
+        // The wording (strings/) and the design tokens live beside web/, not in it.
+        fs: { allow: ['..'] },
+    },
+    test: {
+        environment: 'node',
+        include: ['src/**/*.test.ts', 'tests/{unit,ui,fill}/**/*.test.ts'],
+        // Keys are slow to make on purpose, and a machine that does other things as well needs longer.
+        testTimeout: 30_000,
+    },
 });

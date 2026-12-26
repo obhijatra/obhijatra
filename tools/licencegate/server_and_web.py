@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
-"""Licence gate for the server (Go modules) and the website (npm packages).
+"""Licence gate for the server (Go modules) and the website (npm packages, Python packages of the converter).
 
 Plain English: finds every library that goes into the server program, on every kind of computer it is built
 for, or into the website, also when it is packed inside another package. It reads the licence files that came
@@ -19,6 +19,8 @@ because nothing of them is shipped (policy, scope.build_only).
   when the package does not say that it depends on it.
 - A part of Pyodide under a licence that the policy does not allow by itself waits for the owner's answer
   (waiting_for_owner). It passes only while no file of Pyodide is in the built website.
+- The Python packages of the form converter (converter/bundle.json) are fetched for the build and shipped in one
+  packed file. Each needs an entry with its text in licensing/reviewed-libraries.yaml.
 - Google and Firebase libraries are refused by name, in tools and tests too.
 
 With --notices, all licence texts of shipped libraries are written to one file.
@@ -345,6 +347,22 @@ def judge_npm(policy, policy_data, reviewed, web, site):
     return results
 
 
+def judge_converter(policy, reviewed, bundle):
+    """Judges the Python packages of the form converter (converter/bundle.json)."""
+    results = []
+    for wheel in bundle["wheels"]:
+        label = f"{wheel['name']}@{wheel['version']}"
+        entry = reviewed.own(label)
+        if entry is None or "words" not in entry:
+            wrong = f"has no reviewed licence text (see {REVIEW})"
+        elif entry["licence"] != wheel["licence"]:
+            wrong = f"is {wheel['licence']} in converter/bundle.json, but {entry['licence']} in {REVIEW}"
+        else:
+            wrong = None if accepted(policy, entry["licence"]) else f"{entry['licence']} is not allowed"
+        results.append((label, "website", not wrong, wrong or entry["licence"], [] if wrong else [entry["words"]]))
+    return results
+
+
 def write_notices(path, results):
     parts = ["Obhijatra contains the following libraries by other authors, under their own licences.\n"]
     for name, use, _, licence, texts in results:
@@ -370,6 +388,8 @@ def main(argv=None):
         results += judge_go(policy, reviewed, go_modules(ROOT / "server"))
     if args.web:
         results += judge_npm(policy, policy_data, reviewed, ROOT / "web", ROOT / "server/internal/webui/dist")
+        bundle = json.loads((ROOT / "converter/bundle.json").read_text(encoding="utf-8"))
+        results += judge_converter(policy, reviewed, bundle)
     failed = [r for r in results if not r[2]]
     lines = ["## Licences of the server and the website", "", "| Used in | Libraries | Fail |", "|---|---|---|"]
     for use in sorted({r[1] for r in results}):

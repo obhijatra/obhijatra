@@ -3,7 +3,10 @@
 name: Server and website
 
 # Builds and tests the Go server (on SQLite and PostgreSQL, partly on Windows too) and the website it carries.
-# Third-party actions are pinned by full commit ID; Go and Node.js are checked by SHA-256.
+# The website with its form converter, and the server program with both inside, are built once; every test in a
+# browser uses that build. The tests run in Chromium, Firefox and WebKit, the browser engine of Safari.
+# Third-party actions are pinned by full commit ID; Go and Node.js are checked by SHA-256; the browsers are the ones
+# that the Playwright in web/package-lock.json asks for.
 # No step receives a secret.
 
 on:
@@ -85,10 +88,10 @@ jobs:
           GOTOOLCHAIN: go${{ env.GO_VERSION }}
         run: go test -timeout 15m ./internal/blob ./internal/crypto ./internal/site ./internal/store
 
-  web:
-    name: Website (types, tests, build, licences)
+  build:
+    name: Converter, website and server program
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -100,18 +103,79 @@ jobs:
       - name: Install packages from the lockfile (integrity hashes checked; no install scripts)
         working-directory: web
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Types, lint and formatting
-        working-directory: web
-        run: npm run check
-      - name: Unit tests
-        working-directory: web
-        run: npm test
-      - name: Build
+      - name: Python packages of the converter from last time (each is checked by SHA-256 before use)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: converter/.cache
+          key: converter-${{ hashFiles('converter/bundle.json') }}
+      - name: Build the converter and the website
         working-directory: web
         run: npm run build
       - name: Size of each page against its budget
         working-directory: web
         run: node scripts/size.ts "$GITHUB_STEP_SUMMARY"
+      - name: Build the server with the website in it
+        working-directory: server
+        run: CGO_ENABLED=0 go build -trimpath -o ../obhijatra ./cmd/obhijatra
+      # An archive, because only that keeps the right to run the program.
+      - name: Pack what the other jobs need
+        run: >-
+          tar -czf "$RUNNER_TEMP/built.tar.gz" obhijatra
+          server/internal/webui/dist web/public/tools web/shipped*.json
+          converter/.build converter/.cache
+      - name: Pass it on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built
+          path: ${{ runner.temp }}/built.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
+  web:
+    name: Website (types, tests, build, licences)
+    needs: build
+    # A job that is left out counts as passed on GitHub, so this one runs, and fails, when the build has failed.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: The build has worked
+        env:
+          BUILD: ${{ needs.build.result }}
+        run: test "$BUILD" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Go and Node.js (checked by SHA-256)
+        run: |
+          tools/ci/install_toolchain.sh go
+          tools/ci/install_toolchain.sh node
+      - name: Install packages from the lockfile (integrity hashes checked; no install scripts)
+        working-directory: web
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Fetch the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+          path: ${{ runner.temp }}
+      - name: Unpack it
+        run: tar -xzf "$RUNNER_TEMP/built.tar.gz"
+      - name: Which browsers belong to this version
+        id: playwright
+        run: tools/ci/browsers.sh version >> "$GITHUB_OUTPUT"
+      - name: Browsers from last time
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.playwright.outputs.version }}-ubuntu-24.04-chromium
+      - name: Install Chromium, in which the form engine is tested
+        run: tools/ci/browsers.sh install chromium
+      - name: Types, lint, wording and formatting
+        working-directory: web
+        run: npm run check
+      - name: Unit tests
+        working-directory: web
+        run: npm test
       - name: Python for the checking scripts (PyYAML, checked by hash)
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
@@ -120,3 +184,121 @@ jobs:
         run: >-
           "$RUNNER_TEMP/venv/bin/python" tools/licencegate/server_and_web.py
           --server --web --notices "$RUNNER_TEMP/third-party-notices.txt" --report "$GITHUB_STEP_SUMMARY"
+
+  converter:
+    name: Form converter
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Node.js (checked by SHA-256)
+        run: tools/ci/install_toolchain.sh node
+      - name: Install packages from the lockfile (integrity hashes checked; no install scripts)
+        working-directory: web
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Fetch the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+          path: ${{ runner.temp }}
+      - name: Unpack it
+        run: tar -xzf "$RUNNER_TEMP/built.tar.gz"
+      - name: Python tests, with the packages that the build has checked
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --no-index --no-deps converter/.cache/*.whl
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s converter/tests -t converter
+      - name: The sample forms are up to date
+        working-directory: converter
+        run: '"$RUNNER_TEMP/venv/bin/python" -m samples.make --check'
+      - name: Which browsers belong to this version
+        id: playwright
+        run: tools/ci/browsers.sh version >> "$GITHUB_OUTPUT"
+      - name: Browsers from last time
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.playwright.outputs.version }}-ubuntu-24.04-chromium
+      - name: Install Chromium
+        run: tools/ci/browsers.sh install chromium
+      - name: The converter in a browser, with the server's security rules
+        run: tools/ci/browsers.sh test converter chromium
+      - name: Keep pictures and traces of what failed (7 days)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-converter
+          path: web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  browser:
+    name: ${{ matrix.part }} (${{ matrix.browser }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+        # What each part runs is in tools/ci/browsers.sh. None should take more than about 15 minutes.
+        part: [console-1-of-4, console-2-of-4, console-3-of-4, console-4-of-4, collect, fill-1-of-2, fill-2-of-2, device]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Node.js (checked by SHA-256)
+        run: tools/ci/install_toolchain.sh node
+      - name: Install packages from the lockfile (integrity hashes checked; no install scripts)
+        working-directory: web
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Fetch the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+          path: ${{ runner.temp }}
+      - name: Unpack it
+        run: tar -xzf "$RUNNER_TEMP/built.tar.gz"
+      - name: Which browsers belong to this version
+        id: playwright
+        run: tools/ci/browsers.sh version >> "$GITHUB_OUTPUT"
+      - name: Browsers from last time
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.playwright.outputs.version }}-ubuntu-24.04-${{ matrix.browser }}
+      - name: Install the browser
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: tools/ci/browsers.sh install "$BROWSER"
+      - name: Tests
+        env:
+          BROWSER: ${{ matrix.browser }}
+          PART: ${{ matrix.part }}
+        run: tools/ci/browsers.sh test "$PART" "$BROWSER"
+      - name: Keep pictures and traces of what failed (7 days)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-${{ matrix.part }}-${{ matrix.browser }}
+          path: web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  browsers:
+    name: Website in Chromium, Firefox and WebKit
+    needs: [build, converter, browser]
+    # One result for all of them. It has to run when they fail: a job that is left out counts as passed.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job before this one has passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          test "$RESULTS" = "success success success"

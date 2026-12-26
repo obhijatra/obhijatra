@@ -302,6 +302,26 @@ class NpmPackages(Folder):
         self.assertEqual(set(self.judge(["a", "firebase"])[0]), {name + "@1.0.0" for name in names})
 
 
+class Converter(unittest.TestCase):
+    def judge(self, declared, reviewed, text=MIT):
+        entry = {"name": "forms", "version": "1.0", "licence": reviewed, "text": "forms 1.0", "sha256": sha256(text)}
+        line = "=" * 80
+        known = gate.Reviewed({"libraries": [entry]}, f"{line}\nforms 1.0\n{line}\n{text}\n")
+        bundle = {"wheels": [{"name": "forms", "version": "1.0", "licence": declared}]}
+        return gate.judge_converter(POLICY, known, bundle)[0]
+
+    def test_a_python_package_needs_a_reviewed_text(self):
+        self.assertEqual(self.judge("MIT", "MIT"), ("forms@1.0", "website", True, "MIT", [MIT.strip()]))
+        self.assertTrue(self.judge("MIT AND PSF-2.0", "MIT AND PSF-2.0")[2])
+        bundle = {"wheels": [{"name": "forms", "version": "2.0", "licence": "MIT"}]}
+        self.assertFalse(gate.judge_converter(POLICY, NOTHING, bundle)[0][2])
+
+    def test_both_files_name_the_same_allowed_licence(self):
+        self.assertFalse(self.judge("BSD-2-Clause", "MIT")[2])
+        for refused in ("GPL-3.0-only", "MIT AND GPL-3.0-only"):
+            self.assertFalse(self.judge(refused, refused)[2])
+
+
 class Repository(unittest.TestCase):
     def test_reviewed_libraries(self):
         """The list can be read, every stored text is the reviewed one, and every licence is allowed or waits."""
