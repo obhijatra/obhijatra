@@ -807,6 +807,24 @@ func (s Service) Invite(ctx context.Context, who authz.Principal, account string
 	return token, kind, expires, err
 }
 
+// ResetLink is Invite for whoever runs the server, on its own machine. It is the way back in for an
+// owner whom nobody else can help.
+func (s Service) ResetLink(ctx context.Context, email string) (token string, expires int64, err error) {
+	if email, err = CleanEmail(email); err != nil {
+		return "", 0, err
+	}
+	var a store.Account
+	err = s.Site.DB.Read(ctx, func(t *store.Tx) error {
+		a, err = t.AccountByEmail(email)
+		return err
+	})
+	if err != nil {
+		return "", 0, err
+	}
+	token, _, expires, err = s.Invite(ctx, authz.System, a.ID, Origin{})
+	return token, expires, err
+}
+
 // Invitation tells the holder of a link whose account it is for.
 func (s Service) Invitation(ctx context.Context, token string) (a store.Account, err error) {
 	err = s.Site.DB.Read(ctx, func(t *store.Tx) error {
