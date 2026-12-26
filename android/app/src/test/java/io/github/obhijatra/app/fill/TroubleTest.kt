@@ -69,6 +69,47 @@ internal class TroubleTest : FillTest() {
     }
 
     @Test
+    fun `a full disk at any step of a photo is said, and the photo is there when the app ends after that`() {
+        var step = 0
+        do {
+            if (step > 0) {
+                end()
+                begin()
+            }
+            join(publish())
+            val place = Shown(Task.New("form-1")).arrive()
+            var isFull = false
+            place.onScreen {
+                answer("Name of the place", "Three Palms")
+                choose("Does it work?", "Yes")
+                answer("How deep is it?", "12")
+                until("Saving") { isKept("<depth>12</depth>", at = "photo") }
+                strike(++step, PhoneFault.Code.STORAGE_FULL)
+                press(R.string.fill_photo_take)
+                press("Click")
+                until("An answer") { shows(full) || ".png</photo>" in drafts().single().answers.xml }
+                isFull = shows(full)
+                assertEquals("step $step", hasStruck, isFull)
+                val isWaiting = shows(word(R.string.android_form_file_waits, "question" to "A photo of the well"))
+                relieve()
+                if (isWaiting) press(R.string.common_try_again)
+                sees(R.string.fill_photo_remove)
+            }
+            // Nobody saves anything any more.
+            startAgain()
+            place.again().arrive().onScreen {
+                sees("A photo of the well")
+                sees(R.string.fill_photo_remove)
+                pass("A photo of the well")
+                finish()
+            }
+            arrivesOnce()
+            place.close()
+        } while (isFull)
+        assertTrue("There were only $step steps", step > 3)
+    }
+
+    @Test
     fun `a full disk at any step of finishing costs nothing`() {
         var step = 0
         var isFull = true
