@@ -16,6 +16,7 @@ import { engine, person } from '../state/app';
 import { now } from '../state/clock';
 import { byProject, formName, many, matches } from '../state/forms';
 import { useLive } from '../state/live';
+import { draftNote, titleOf } from '../state/progress';
 import { t } from '../words';
 
 // The first page: what the office asks to correct, what was begun, and the forms.
@@ -93,7 +94,7 @@ async function look() {
                             :key="r.id"
                             :to="`/records/${r.id}`"
                             :icon="iconFlag"
-                            :title="r.title"
+                            :title="titleOf(r)"
                             :note="r.note || nameOf(r)"
                         />
                     </ul>
@@ -106,9 +107,15 @@ async function look() {
                             :key="r.id"
                             :to="`/fill/draft/${r.id}`"
                             :icon="iconEditNote"
-                            :title="r.title"
+                            :title="titleOf(r)"
                             :note="
-                                t('draft_from', { form: nameOf(r), when: formatRelative(r.updatedAt, now) })
+                                draftNote(
+                                    r,
+                                    t('draft_from', {
+                                        form: nameOf(r),
+                                        when: formatRelative(r.updatedAt, now),
+                                    }),
+                                )
                             "
                         />
                     </ul>

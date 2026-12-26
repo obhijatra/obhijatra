@@ -35,7 +35,7 @@ export async function sourceOf(
 
 /**
  * Stores the files that a draft has gained, and gives the IDs of those it has lost. They are deleted
- * only once the answers that no longer name them are stored: the app may be closed in between.
+ * together with the answers that still name them: the app may be closed in between.
  */
 export async function storeFiles(
     { files }: Vault,

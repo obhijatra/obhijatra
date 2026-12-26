@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+import { patternOf } from './pattern';
 import {
     mapExpression,
     parseExpression,
@@ -15,13 +16,16 @@ import {
 /** What the ODK engine evaluates. Any other function name in a form would leave its field empty without a word. */
 const KNOWN = new Set(
     `abs acos area asin atan atan2 base64-decode boolean boolean-from-string ceiling checklist coalesce concat
-    contains cos count count-non-empty count-selected current date decimal-date-time decimal-time digest distance
-    ends-with exp exp10 false floor format-date format-date-time geofence id if indexed-repeat instance int
+    contains cos count count-non-empty count-selected current date date-time decimal-date-time decimal-time digest
+    distance ends-with exp exp10 false floor format-date format-date-time geofence id if indexed-repeat instance int
     jr:choice-name jr:itext join lang last local-name log log10 max min name namespace-uri normalize-space not now
     number once pi position pow pulldata random randomize regex round selected selected-at sin sqrt starts-with
     string string-length substr substring substring-after substring-before sum tan today translate true uuid
     weighted-checklist`.split(/\s+/),
 );
+
+/** Written into forms here, after what they ask for is checked: a form itself cannot use it. */
+export const FROM_QUESTION = 'from-question';
 
 const YES_OR_NO = new Set(
     `boolean boolean-from-string checklist contains ends-with false geofence lang not regex selected starts-with
@@ -36,24 +40,75 @@ function halfUp(x: string): string {
     return `(${x}) + if(abs(${x}) < 1000000000000, abs(${x}) * 0.0000000000000004, 0)`;
 }
 
+export interface FieldFacts {
+    readonly content: 'text' | 'number' | 'calculated' | 'yes-no';
+    /** Its type in the form: `date`, `int` and so on. */
+    readonly type: string;
+}
+
 /** What the rules of one form have to be read with. */
 export interface FormFacts {
     /** Paths of every repeat. */
     readonly repeats: ReadonlySet<string>;
-    /** Paths of every field, and what is in it. */
-    readonly fields: ReadonlyMap<string, 'text' | 'number' | 'calculated' | 'yes-no'>;
+    /** By the path of every field. */
+    readonly fields: ReadonlyMap<string, FieldFacts>;
     /** The root's `version`, for `version()`. */
     readonly version: string;
 }
 
+/**
+ * What a rule is for: it says yes or no, it is written into its field, or people see what it gives, on the form
+ * or in the words of a choice.
+ */
+export type Purpose = 'decides' | 'fills' | 'shows' | 'names';
+
 /** Whether an expression says yes or no, rather than giving a number or a text. */
-export function isYesOrNo(e: Expression): boolean {
+function isYesOrNo(e: Expression): boolean {
     if (e.kind === 'brackets') return isYesOrNo(e.inside);
     if (e.kind === 'binary') return !['+', '-', '*', 'div', 'mod', '|'].includes(e.operator);
-    if (e.kind !== 'call') return false;
-    if (e.name === 'if') return e.args.length === 3 && e.args.slice(1).every(isYesOrNo);
-    return YES_OR_NO.has(e.name);
+    return e.kind === 'call' && YES_OR_NO.has(e.name);
 }
+
+/** Whether a function gives this argument on as it is. */
+function givesOn(name: string, at: number): boolean {
+    return name === 'coalesce' || name === 'once' || (name === 'if' && at > 0);
+}
+
+/** Whether an expression can say yes or no, perhaps in one branch of `if()` only. */
+export function canSayYesOrNo(e: Expression): boolean {
+    if (e.kind === 'brackets') return canSayYesOrNo(e.inside);
+    if (isYesOrNo(e)) return true;
+    return e.kind === 'call' && e.args.some((a, at) => givesOn(e.name, at) && canSayYesOrNo(a));
+}
+
+/** Yes and no as ODK Collect writes them into a record; the engine would write `true` and `false`. */
+function asWritten(e: Expression): Expression {
+    if (e.kind === 'brackets') return { ...e, inside: asWritten(e.inside) };
+    if (isYesOrNo(e)) return call('if', e, constant('1'), constant('0'));
+    if (e.kind !== 'call') return e;
+    return { ...e, args: e.args.map((a, at) => (givesOn(e.name, at) ? asWritten(a) : a)) };
+}
+
+const constant = (text: string): Expression => ({ kind: 'constant', text });
+const call = (name: string, ...args: Expression[]): Expression => ({ kind: 'call', name, args });
+
+/**
+ * ODK's help adds days with `date(decimal-date-time(x) + 30)`. East of Greenwich that is a day too early in ODK
+ * Collect, because the day there begins before the one in Greenwich. The calendar here is what is meant.
+ */
+function dateFrom(e: Expression): Expression {
+    const inside = mapExpression(e, (part) =>
+        part.kind === 'call' && part.name === 'decimal-date-time' ? { ...part, name: 'number' } : part,
+    );
+    return call('date', inside);
+}
+
+/** What makes the right text of a result, by the type of the field it goes into: `today() + 7` is a date there. */
+const INTO: Record<string, (e: Expression) => Expression> = {
+    date: dateFrom,
+    dateTime: (e) => call('date-time', e),
+    time: (e) => call('format-date-time', e, constant("'%H:%M:%S'")),
+};
 
 const CONDITIONAL: Record<string, string> = {
     'count-if': 'count',
@@ -70,13 +125,15 @@ interface Place {
 
 /**
  * Puts the rules about one field of a form in words that the browser engine knows, with the meaning they have in
- * ODK Collect, by which forms are written and tried out. Three things differ:
+ * ODK Collect, by which forms are written and tried out. This is the only place where the words of a rule change;
+ * how the engine makes numbers, dates and patterns of values is set in library.ts. Four things differ here:
  *
  * - names of some functions;
  * - `/data/person/age`, written within an entry of `person`, is that same entry's age in Collect. For the engine
  *   it is the age of everyone, so it is written here as `../age`;
  * - a field on its own as a yes-or-no question is "yes" in Collect when something is in it. For the engine it is
- *   "yes" whenever the field exists, even when it is empty or holds 0.
+ *   "yes" whenever the field exists, even when it is empty or holds 0;
+ * - what a rule writes into a field takes the form that a record has there: 1 for yes, a date for a number of days.
  */
 export class RuleWriter {
     constructor(
@@ -84,12 +141,30 @@ export class RuleWriter {
         private readonly ref: string,
     ) {}
 
-    /** `yesOrNo` is for rules such as `relevant`, where the answer decides something. */
-    rewrite(text: string, yesOrNo: boolean): string {
+    rewrite(text: string, purpose: Purpose): string {
         const standard = mapExpression(parseExpression(text), (e) =>
             e.kind === 'call' ? (this.standard(e.name, e.args) ?? e) : e,
         );
-        return writeExpression(this.read(standard, yesOrNo, { at: this.ref, inPredicate: false }));
+        const read = this.read(standard, purpose === 'decides', { at: this.ref, inPredicate: false });
+        return writeExpression(purpose === 'fills' ? this.filling(read) : read);
+    }
+
+    /**
+     * A choice stands in a list and not in an entry of a repeat. What its words show of an entry is looked up from
+     * the question that offers it, with a function of library.ts.
+     */
+    fromQuestion(text: string): string {
+        const inEntry = (path: string) => sharedRepeat(path, path, this.facts.repeats) !== null;
+        const looked = mapExpression(parseExpression(text), (part) => {
+            const path = plainPath(part);
+            return path !== null && inEntry(path) ? call(FROM_QUESTION, constant(quote(path))) : part;
+        });
+        return writeExpression(looked);
+    }
+
+    private filling(e: Expression): Expression {
+        const written = asWritten(e);
+        return INTO[this.facts.fields.get(this.ref)?.type ?? '']?.(written) ?? written;
     }
 
     // ---- Functions with other names ----
@@ -99,6 +174,7 @@ export class RuleWriter {
      * are here; conformance/web-gaps.md lists the rest, which are refused when the form is opened.
      */
     private standard(name: string, args: readonly Expression[]): Expression | null {
+        if (name === 'date' && args[0]) return dateFrom(args[0]);
         const written = this.standardText(name, args);
         return written === null ? null : parseExpression(written);
     }
@@ -230,14 +306,17 @@ export class RuleWriter {
     private contentOf(e: Expression, place: Place) {
         const path = plainPath(e);
         const field = path === null ? null : pathFrom(place.at, path);
-        return field === null ? undefined : this.facts.fields.get(field);
+        return field === null ? undefined : this.facts.fields.get(field)?.content;
     }
 
     private filledIn(e: Expression, content: ReturnType<RuleWriter['contentOf']>): Expression {
         if (content === undefined) return e;
         const path = writeExpression(e);
         const filled = `string-length(${path}) > 0`;
-        return parseExpression(content === 'text' ? `(${filled})` : `(${filled} and ${path} != 0)`);
+        if (content === 'text') return parseExpression(`(${filled})`);
+        // What was calculated can also be the first day of 1970 or midnight, whose number is 0.
+        const notZero = content === 'calculated' ? `string(${path}) != '0'` : `${path} != 0`;
+        return parseExpression(`(${filled} and ${notZero})`);
     }
 }
 
@@ -268,7 +347,7 @@ function asksYesOrNo(call: Call, at: number, yesOrNo: boolean): boolean {
 function spelledOut(e: Expression): Expression | null {
     const text = writeExpression(e).replace(/^['"]|['"]$|\(\)$/g, '');
     if (text !== 'true' && text !== 'false') return null;
-    return { kind: 'constant', text: text === 'true' ? "'1'" : "'0'" };
+    return constant(text === 'true' ? "'1'" : "'0'");
 }
 
 /** `%A`, `%B` and `%Z` do not work in ODK Collect either; the engine would write them into the record as they are. */
@@ -276,6 +355,23 @@ function unknownDateCodes({ name, args }: Call): string[] {
     if (!['format-date', 'format-date-time'].includes(name) || args[1]?.kind !== 'constant') return [];
     const codes = args[1].text.match(/%[^YymnbdeaHhMS3]/g) ?? [];
     return codes.map((code) => `${name}(… ${code} …)`);
+}
+
+/** The first pattern written into a rule that the browser cannot run; null when it can run them all. */
+export function wrongPattern(text: string): { pattern: string; reason: string } | null {
+    let wrong: { pattern: string; reason: string } | null = null;
+    mapExpression(parseExpression(text), (e) => {
+        const pattern = e.kind === 'call' && e.name === 'regex' ? e.args[1] : undefined;
+        const [, , literal] = /^(['"])([^]*)\1$/.exec(pattern?.kind === 'constant' ? pattern.text : '') ?? [];
+        if (wrong || literal === undefined) return e;
+        try {
+            patternOf(literal);
+        } catch (error) {
+            wrong = { pattern: literal, reason: error instanceof Error ? error.message : String(error) };
+        }
+        return e;
+    });
+    return wrong;
 }
 
 /** Functions, and the operator `|`, that would come to nothing. */

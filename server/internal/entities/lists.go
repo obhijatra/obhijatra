@@ -302,8 +302,8 @@ func (s Service) ChangeList(ctx context.Context, may authz.Scope, list, title st
 		if err := t.UpdateList(l); err != nil {
 			return err
 		}
-		if now.Property != old.Property {
-			if err := t.RefreshRows(l); err != nil {
+		if now.Property != old.Property && now.Property != "" {
+			if err := t.RefreshMatch(l); err != nil {
 				return err
 			}
 		}

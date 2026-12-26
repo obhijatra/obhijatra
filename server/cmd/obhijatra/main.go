@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -108,8 +109,28 @@ func siteFlags(name string) (*flag.FlagSet, *site.Config) {
 		most = -1 // no number, which opening the database refuses with a message
 	}
 	f.IntVar(&c.DatabaseConnections, "database-connections", most, "most connections to a postgres:// address, 3 or more; 0 chooses by the number of processors, 18 at most (OBHIJATRA_DATABASE_CONNECTIONS)")
+	keep := (*megabytes)(&c.KeepFree)
+	if keep.Set(env("OBHIJATRA_KEEP_FREE", "2000")) != nil {
+		c.KeepFree = -1 // refused with a message, as above
+	}
+	f.Var(keep, "keep-free", "megabytes of the disk with the data that stay free for the database; when less is left, records, files, uploads and imports have to wait. 0 turns this off (OBHIJATRA_KEEP_FREE)")
 	f.StringVar(&c.PublicURL, "url", os.Getenv("OBHIJATRA_URL"), "address people use, for example https://survey.example.org (OBHIJATRA_URL)")
 	return f, c
+}
+
+// megabytes is an option in megabytes that is kept in bytes.
+type megabytes int64
+
+func (m *megabytes) String() string { return strconv.FormatInt(int64(*m)/1_000_000, 10) }
+
+// Set reads the option.
+func (m *megabytes) Set(text string) error {
+	n, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || n < 0 || n > math.MaxInt64/1_000_000 {
+		return errors.New("not a number of megabytes")
+	}
+	*m = megabytes(n * 1_000_000)
+	return nil
 }
 
 // checkURL refuses an address that devices or links could not use, such as one with a path. plain
@@ -216,15 +237,15 @@ func afterRestore(ctx context.Context, out io.Writer, args []string) error {
 		return err
 	}
 	defer s.Close()
-	devices := 0
+	var done osp.Restored
 	err = s.DB.Write(ctx, func(t *store.Tx) (err error) {
-		devices, err = osp.AfterRestore(t, s)
+		done, err = osp.AfterRestore(t, s)
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, `The data in %s is ready for use again.
+	text := fmt.Sprintf(`The data in %s is ready for use again.
 
 Done:
 - Each phone and browser this server knows (%d) fetches everything again when it is next in contact, and sends again the records it still has.
@@ -234,7 +255,14 @@ For you to do on the website, because the backup knows nothing of what happened 
 1. People: switch off again whoever was switched off since then, and take away roles that were taken away. Go through the API keys too.
 2. Devices: disconnect again every device that was disconnected since then.
 3. People who connected a device since then see on it that it is not known here. Give each a new device code. When they have typed their old PIN, tell the device on the website to send its records again.
-`, c.Where(), devices)
+4. If the server's signing key was changed after the backup was made, the backup has only the old key. Every phone and browser then needs a new device code, as in 3.
+`, c.Where(), done.Devices)
+	if done.OnOldKey > 0 {
+		text += fmt.Sprintf(`
+The backup was made during a change of the server's signing key: %d of the phones and browsers had not heard of the new key yet. This needs nothing from you. But before they have been in contact, do not change the key again, and do not connect them with a new device code: what waits on them would arrive here without them learning of it.
+`, done.OnOldKey)
+	}
+	_, err = io.WriteString(out, text)
 	return err
 }
 
@@ -331,6 +359,7 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	defer s.Close()
+	_ = s.Room() // the log tells the operator if there is too little
 	if open {
 		s.Log.Warn("connections are not encrypted: anyone on the network can read passwords and answers", "option", "--insecure-http")
 	}

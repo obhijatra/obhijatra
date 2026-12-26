@@ -41,7 +41,7 @@ func (s Service) Held(t *store.Tx, may authz.Scope, list, after string) (held []
 func (s Service) ApplyHeld(ctx context.Context, may authz.Scope, list, held, label, ip string) (out store.Entity, err error) {
 	return out, s.decide(ctx, may, list, held, "row.held_applied", ip, func(t *store.Tx, l store.List, h store.EntityChange) error {
 		if h.Label == "" {
-			_, err := t.EntityByID(h.Row)
+			_, err := t.EntityByID(l.ID, h.Row)
 			if errors.Is(err, store.ErrNotFound) {
 				h.NewLabel, err = cleanLabel(label)
 			}
@@ -49,14 +49,18 @@ func (s Service) ApplyHeld(ctx context.Context, may authz.Scope, list, held, lab
 				return err
 			}
 		}
-		_, problem, err := s.carryOut(t, l, h, person)
+		w := s.turns(t)
+		problem, err := w.carryOut(l, h, person)
 		if err != nil {
 			return err
 		}
 		if problem != "" {
 			return Refused{Code: problem}
 		}
-		out, err = t.EntityByID(h.Row)
+		if err := w.finish(); err != nil {
+			return err
+		}
+		out, err = t.EntityByID(l.ID, h.Row)
 		out.Data = shown(l, out.Data)
 		return err
 	})
@@ -67,11 +71,11 @@ func (s Service) ApplyHeld(ctx context.Context, may authz.Scope, list, held, lab
 func (s Service) DropHeld(ctx context.Context, may authz.Scope, list, held, ip string) error {
 	return s.decide(ctx, may, list, held, "row.held_dropped", ip, func(t *store.Tx, l store.List, h store.EntityChange) error {
 		h.State = store.ChangeDropped
-		if err := s.note(t, h); err != nil {
+		w := s.turns(t)
+		if err := w.note(&h); err != nil {
 			return err
 		}
-		_, err := s.release(t, l, h.Row)
-		return err
+		return w.release(l, h.Row)
 	})
 }
 

@@ -6,8 +6,11 @@ package store
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/xmlname"
@@ -53,6 +56,9 @@ type JSONField struct {
 	Repeats [][]string
 	Path    []string
 	Kind    string
+	// Versions are the IDs of the form's versions in which the path leads to this value; in other
+	// versions it means something else. None stands for all of them.
+	Versions []string
 }
 
 // Operators of a condition.
@@ -176,7 +182,8 @@ func (k Kind) visibleRows(who authz.Principal, r authz.Rows) (sqlPart, bool) {
 			return sqlPart{}, false
 		}
 		v := k.text("s.data", path)
-		return part(v.sql+" = ?", append(v.args, want)...), true
+		// Typed answers are stored composed, codes of choices as the form has them.
+		return part(v.sql+" IN (?, ?)", append(v.args, norm.NFC.String(want), want)...), true
 	}
 	return sqlPart{}, false
 }
@@ -198,23 +205,6 @@ func (k Kind) text(base string, path []string) sqlPart {
 		e = "CAST(" + e + " AS TEXT)"
 	}
 	return part(e, arg)
-}
-
-// number is the number in a text expression, or NULL. Unlike Kind.Numeric it writes the expression
-// once, and both databases agree on what a number is.
-func (k Kind) number(v sqlPart) sqlPart {
-	if k == Postgres {
-		return part(`(SELECT CASE WHEN n.v ~ '^-?[0-9]+(\.[0-9]+)?$' THEN CAST(n.v AS numeric) END FROM (SELECT `+v.sql+` AS v) n)`, v.args...)
-	}
-	return part(`(SELECT CASE WHEN n.v GLOB '*[0-9]' AND n.v NOT GLOB '*[^-0-9.]*' AND n.v NOT GLOB '?*-*' AND n.v NOT GLOB '*.*.*'
-		AND n.v NOT GLOB '.*' AND n.v NOT GLOB '-.*' THEN CAST(n.v AS REAL) END FROM (SELECT `+v.sql+` AS v) n)`, v.args...)
-}
-
-func (k Kind) numberParam() string {
-	if k == Postgres {
-		return "CAST(? AS numeric)"
-	}
-	return "CAST(? AS REAL)"
 }
 
 // order makes text compare by code point, as SQLite always does.
@@ -332,6 +322,7 @@ func (k Kind) fieldCond(c Cond) (sqlPart, error) {
 		from = append(from, k.elements(base, f.Path, "e"))
 		v = part("CAST(e.value AS TEXT)")
 	}
+	v = f.of(v)
 	c.Numbers = c.Numbers || f.Kind == FieldNumber && c.Op != OpContains && c.Op != OpFilled
 	p, err := k.compare(v, c)
 	if err != nil || len(from) == 0 {
@@ -339,6 +330,14 @@ func (k Kind) fieldCond(c Cond) (sqlPart, error) {
 	}
 	items := join(", ", from)
 	return part("EXISTS (SELECT 1 FROM "+items.sql+" WHERE "+p.sql+")", append(items.args, p.args...)...), nil
+}
+
+// of leaves out what other versions have in the place of the value.
+func (f *JSONField) of(v sqlPart) sqlPart {
+	if len(f.Versions) == 0 {
+		return v
+	}
+	return part("CASE WHEN s.version_id IN ("+In(len(f.Versions))+") THEN "+v.sql+" END", append(Args(f.Versions), v.args...)...)
 }
 
 func (k Kind) compare(v sqlPart, c Cond) (sqlPart, error) {
@@ -352,9 +351,8 @@ func (k Kind) compare(v sqlPart, c Cond) (sqlPart, error) {
 		return sqlPart{}, fmt.Errorf("%w: %s without a value", ErrQuery, c.Op)
 	case c.Op == OpContains:
 		return with("lower("+v.sql+`) LIKE lower(CAST(? AS TEXT)) ESCAPE '\'`, "%"+likeEscapes.Replace(c.Values[0])+"%"), nil
-	case c.Op == OpIn && c.Numbers:
-		n := k.number(v)
-		return part(n.sql+" IN ("+strings.TrimSuffix(strings.Repeat(k.numberParam()+", ", len(c.Values)), ", ")+")", append(n.args, Args(c.Values)...)...), nil
+	case c.Numbers:
+		return k.compareNumbers(v, c)
 	case c.Op == OpIn:
 		return with(v.sql+" IN ("+In(len(c.Values))+")", Args(c.Values)...), nil
 	}
@@ -362,15 +360,32 @@ func (k Kind) compare(v sqlPart, c Cond) (sqlPart, error) {
 	switch {
 	case !ok:
 		return sqlPart{}, fmt.Errorf("%w: operator %q", ErrQuery, c.Op)
-	case c.Numbers:
-		n := k.number(v)
-		return part(n.sql+" "+sign+" "+k.numberParam(), append(n.args, c.Values[0])...), nil
 	case c.Op == OpEq:
 		return with(v.sql+" = ?", c.Values[0]), nil
 	}
 	// Dates and times are compared as far as the wanted value goes: "up to 2026-12-26" includes
 	// all of that day.
 	return with(k.order(fmt.Sprintf("substr(%s, 1, %d)", v.sql, len([]rune(c.Values[0]))))+" "+sign+" CAST(? AS TEXT)", c.Values[0]), nil
+}
+
+func (k Kind) compareNumbers(v sqlPart, c Cond) (sqlPart, error) {
+	sign, ok := signs[c.Op]
+	if c.Op == OpIn {
+		sign, ok = "IN", true
+	}
+	if !ok {
+		return sqlPart{}, fmt.Errorf("%w: %s of a number", ErrQuery, c.Op)
+	}
+	var wanted []sqlPart
+	for _, text := range c.Values {
+		param, n, err := k.numberParam(text)
+		if err != nil {
+			return sqlPart{}, err
+		}
+		wanted = append(wanted, part(param, n))
+	}
+	w := join(", ", wanted)
+	return part(k.Numeric(v.sql)+" "+sign+" ("+w.sql+")", append(append([]any(nil), v.args...), w.args...)...), nil
 }
 
 var likeEscapes = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
@@ -476,9 +491,9 @@ func (k Kind) sortKey(by SubmissionSort) (sqlPart, string, error) {
 		if len(by.Field.Repeats) > 0 || !validPath(by.Field.Path) {
 			return sqlPart{}, "", fmt.Errorf("%w: cannot sort by this field", ErrQuery)
 		}
-		v := k.text("s.data", by.Field.Path)
+		v := by.Field.of(k.text("s.data", by.Field.Path))
 		if by.Field.Kind == FieldNumber {
-			return k.number(v), "number", nil
+			return part(k.Numeric(v.sql), v.args...), "number", nil
 		}
 		return part(k.order(fmt.Sprintf("substr(%s, 1, %d)", v.sql, sortTextMax)), v.args...), "text", nil
 	}
@@ -498,6 +513,10 @@ func (k Kind) sortKey(by SubmissionSort) (sqlPart, string, error) {
 	return part(k.order(fmt.Sprintf("substr(COALESCE(%s, ''), 1, %d)", c.sql, sortTextMax))), "text", nil
 }
 
+// markNumber is how the databases write the numbers that numeral.Parse accepts: PostgreSQL in full,
+// with up to 199 digits, and SQLite as 1e+07.
+var markNumber = regexp.MustCompile(`^-?[0-9]{1,200}(\.[0-9]{1,200})?(e[+-][0-9]{2,3})?$`)
+
 func (k Kind) afterMark(key sqlPart, kind string, desc bool, m SubmissionMark) (sqlPart, error) {
 	sign := ">"
 	if desc {
@@ -511,12 +530,14 @@ func (k Kind) afterMark(key sqlPart, kind string, desc bool, m SubmissionMark) (
 	switch {
 	case kind == "int":
 		value, err = strconv.ParseInt(*m.Value, 10, 64)
-	case kind == "number" && k == Postgres:
-		param = k.numberParam()
-		_, err = strconv.ParseFloat(*m.Value, 64)
+	case kind == "number" && !markNumber.MatchString(*m.Value):
+		err = strconv.ErrSyntax
 	case kind == "number":
-		// Passed as a number: SQLite's own reading of the text might differ in the last digit.
+		// SQLite's own reading of the text might differ in the last digit.
 		value, err = strconv.ParseFloat(*m.Value, 64)
+		if k == Postgres {
+			param, value = "CAST(? AS numeric)", *m.Value
+		}
 	}
 	if err != nil {
 		return sqlPart{}, fmt.Errorf("%w: mark", ErrQuery)

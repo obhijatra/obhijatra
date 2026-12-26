@@ -230,7 +230,10 @@ describe('what lies on the disk', () => {
         await swap('bodies', a, b, 'box');
         expect((await vault.records.open(a)).title).toBe(secret);
         await swap('records', a, b, 'box');
-        await expect(vault.records.list('draft')).rejects.toMatchObject(code('damaged'));
+        expect((await vault.records.list('draft')).map((r) => [r.title, r.damaged])).toEqual([
+            ['', true],
+            ['', true],
+        ]);
         await swap('records', a, b, 'box');
 
         // The same value in the store of another person on the same device.
@@ -431,6 +434,41 @@ describe('drafts', () => {
                 await new Promise((r) => setTimeout(r, 5));
             }
         }
+    });
+});
+
+describe('a record whose heading cannot be read any more', () => {
+    async function withOneBroken() {
+        const store = await newStore();
+        const { vault, place } = store;
+        await addForm(vault);
+        const broken = await newDraft(vault, { title: 'Broken' });
+        place.forward(1000);
+        const good = await newDraft(vault, { title: 'Good' });
+        await vault.db.write(['records'], async (tx) => {
+            const row = await tx.objectStore('records').get(broken);
+            if (!row) return;
+            const box = row.box.slice();
+            box[20] = (box[20] as number) ^ 1;
+            await tx.objectStore('records').put({ ...row, box });
+        });
+        return { ...store, broken, good };
+    }
+
+    it('stands in the list as damaged, and all others can be used', async () => {
+        const { vault, broken, good } = await withOneBroken();
+        const list = await vault.records.list('draft');
+        expect(list.map((r) => [r.id, r.title, r.damaged])).toEqual([
+            [good, 'Good', false],
+            [broken, '', true],
+        ]);
+        expect((await vault.records.open(good)).title).toBe('Good');
+        await vault.records.save(good, { xml: '<data/>', title: 'Better' });
+        const next = await newDraft(vault, { title: 'Next' });
+        expect((await vault.records.open(next)).summary.damaged).toBe(false);
+        await expect(vault.records.open(broken)).rejects.toMatchObject(code('damaged'));
+        await vault.records.discard(broken);
+        expect((await vault.records.list('draft')).map((r) => r.id).sort()).toEqual([good, next].sort());
     });
 });
 

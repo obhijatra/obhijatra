@@ -68,6 +68,24 @@ describe('what a record does to lists', () => {
         expect(readEntities('<h:html>no lists</h:html>', '<data>not even XML')).toEqual([]);
     });
 
+    it('is no more than what the form declares, like on the server', () => {
+        const asks = (record: string, attributes: string) =>
+            record.replace(/ (create|update)="1"/, attributes);
+        const [made, visited] = [newTree(oak, 'Oak', '3')('uuid:1'), visit(oak, '13')('uuid:1')];
+        const read = (form: string, record: string) =>
+            readEntities(form, record).map((c) => [c.create, c.update, c.base]);
+        expect(read(forms.new, asks(made, ' update="1" baseVersion="4"'))).toEqual([]);
+        expect(read(forms.new, asks(made, ' create="1" update="1" baseVersion="4"'))).toEqual([
+            [true, false, 0],
+        ]);
+        expect(read(forms.change, asks(visited, ' create="1"'))).toEqual([]);
+        expect(read(forms.change, asks(visited, ' create="1" update="1"'))).toEqual([[false, true, 1]]);
+        // Whether it happens this time is for the record to say.
+        const both = forms.change.replace('update="1"', 'create="" update=""');
+        expect(read(both, asks(visited, ' create="1" update=""'))).toEqual([[true, false, 0]]);
+        expect(read(both, asks(visited, ' create="" update="1"'))).toEqual([[false, true, 1]]);
+    });
+
     it('is read for every part of a form that describes a row', () => {
         const xform = `<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"
                 xmlns:entities="http://www.opendatakit.org/xforms/entities"><h:head><model>

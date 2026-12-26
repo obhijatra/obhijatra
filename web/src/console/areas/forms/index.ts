@@ -50,7 +50,7 @@ export default defineArea({
                     },
                     {
                         path: 'settings',
-                        meta: { needs: 'form.publish', title: () => t('project_settings') },
+                        meta: { needs: ['form.publish', 'form.delete'], title: () => t('project_settings') },
                         component: () => import('./FormSettings.vue'),
                     },
                     {

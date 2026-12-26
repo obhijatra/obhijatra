@@ -134,6 +134,7 @@ func (fakeLists) RowsForDevice(t *store.Tx, who authz.Principal, rows []string) 
 		var version int64
 		err := t.Row(`SELECT list_id, label, version, COALESCE(owner_id, '') FROM entities WHERE id = ? AND deleted_at IS NULL`, []any{row}, &list, &label, &version, &owner)
 		if errors.Is(err, store.ErrNotFound) || err == nil && owner != "" && owner != who.Account {
+			out[row] = nil
 			continue
 		}
 		if err != nil {

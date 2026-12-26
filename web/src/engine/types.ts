@@ -175,7 +175,10 @@ export interface RangeSettings {
 
 export interface Choice {
     readonly value: string;
+    /** The code when the list has no words for it any more. */
     readonly label: Text;
+    /** No longer in the list; offered because the record holds it. */
+    readonly gone: boolean;
     readonly media: Media;
     /** Other columns of the choice list, such as `geometry`. */
     readonly properties: Readonly<Record<string, string>>;
@@ -322,7 +325,7 @@ export interface Summary {
 // ---- Records ----
 
 export interface Draft {
-    /** All answers, also those hidden at the moment. Only for reopening here; never send it. */
+    /** All answers, also those hidden or set aside at the moment. Only for reopening here; never send it. */
     readonly xml: string;
     /** Path of the page the person was on; null at the end of the form. */
     readonly at: string | null;
@@ -330,8 +333,9 @@ export interface Draft {
     readonly files: readonly SessionFile[];
 }
 
-/** A rule of the form that could not be worked out. The record can still be sent; tell the form's owner. */
+/** A rule of the form that could not be worked out: the form's fault, not the person's. */
 export interface CalculationError {
+    /** Of the question, group or entry, or of a field that nobody is asked for. */
     readonly path: string;
     readonly reason: string;
 }
@@ -413,6 +417,8 @@ export interface FormSession {
     readonly progress: number;
     /** All problems in the form now, in its order, whether shown or not. */
     readonly problems: readonly FieldProblem[];
+    /** Rules that cannot be worked out now. They hold nobody up, so the screens have to tell of them. */
+    readonly errors: readonly CalculationError[];
 
     /** Everything needed to go on later. */
     save(): Draft;

@@ -26,6 +26,9 @@ export interface EntityChange {
 /** A part of a form that describes one row: the whole form, a group or a repeat. */
 interface Rule {
     at: string[];
+    /** What a record may do at all. Whether it does is for the record to say: a form can make it depend on answers. */
+    create: boolean;
+    update: boolean;
     /** Where each property comes from, seen from there. */
     from: { property: string; path: string[] }[];
 }
@@ -50,7 +53,9 @@ function rulesOf(xform: string): Rule[] {
     const rules = new Map<string, Rule>();
     const look = (e: Element, at: string[]) => {
         // A repeat stands in the form twice: as an example and as its first entry.
-        if (entityOf(e)) rules.set(at.join('/'), { at, from: [] });
+        const entity = entityOf(e);
+        const [create, update] = [!!entity?.hasAttribute('create'), !!entity?.hasAttribute('update')];
+        if (entity) rules.set(at.join('/'), { at, create, update, from: [] });
         for (const child of childElements(e)) look(child, [...at, child.localName]);
     };
     look(root, [root.localName]);
@@ -72,7 +77,8 @@ function changeOf(part: Element, rule: Rule): EntityChange | null {
     const list = entity?.getAttribute('dataset');
     const row = rowId(entity?.getAttribute('id') ?? '');
     if (!entity || !list || !row) return null;
-    const [create, update] = [isTrue(entity, 'create'), isTrue(entity, 'update')];
+    const create = rule.create && isTrue(entity, 'create');
+    const update = rule.update && isTrue(entity, 'update');
     if (!create && !update) return null;
     const values: Record<string, string> = {};
     for (const { property, path } of rule.from) {

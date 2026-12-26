@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+import type { Locale } from '@/lib/i18n';
 import { p } from './words';
+
+/** Languages by the name they have themselves. */
+export const NAMES: Record<Locale, string> = { en: 'English', bn: 'বাংলা' };
 
 /** Who a person is, while the fields are being edited. */
 export interface PersonDraft {

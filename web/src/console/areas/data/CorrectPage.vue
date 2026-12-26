@@ -1,10 +1,10 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import type { Finished, SessionFile, SessionOptions } from '@/engine/types';
-import { OpenForm } from '@/fill';
+import type { Finished, FormSession, SessionFile, SessionOptions } from '@/engine/types';
+import { OpenForm, type OpenedForm } from '@/fill';
 import { ApiError, call } from '@/lib/api/client';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
@@ -14,10 +14,11 @@ import { iconLock } from '@/ui/icons/icons';
 import PageHeader from '@/ui/PageHeader.vue';
 import { showSnack } from '@/ui/snackbar';
 import { useAsync } from '@/ui/use/async';
+import { useUnsaved } from '../../form';
 import NotFound from '../../frame/NotFound.vue';
 import { useTitle } from '../../title';
 import CorrectDialog from './CorrectDialog.vue';
-import { useForm } from './form';
+import { correctable, useForm } from './form';
 import { ListOutOfReach, sourceOf } from './formfiles';
 import { recordTitle } from './titles';
 import { d } from './words';
@@ -33,7 +34,7 @@ const found = useAsync(async (signal) => {
     const path = { submission: id };
     const detail = await call('GET /api/v1/submissions/{submission}', { path, signal });
     const { record } = detail;
-    if (record.sealed || record.deleted_at) return { detail, source: null, options: null, files: [] };
+    if (!correctable(form, record)) return { detail, source: null, options: null, files: [] };
     const [source, xml] = await Promise.all([
         sourceOf(form.form.id, record.version, signal),
         form.records.xml(id, record.revision),
@@ -56,6 +57,20 @@ const title = computed(() => (found.data ? recordTitle(found.data.detail.record)
 useTitle(() => [d('correct'), title.value].filter(Boolean).join(' – '));
 const back = () => form.at([id]);
 
+/** The answers being changed, and how they were when the form had opened. */
+let begun: { session: FormSession; xml: string } | null = null;
+const opened = ({ session }: OpenedForm) => (begun = { session, xml: session.save().xml });
+const filler = useTemplateRef<InstanceType<typeof OpenForm>>('filler');
+useUnsaved(
+    () => begun !== null && begun.session.save().xml !== begun.xml,
+    async () => filler.value?.keep(),
+);
+/** Everything is saved, or the form itself has asked. */
+function leave() {
+    begun = null;
+    void router.push(back());
+}
+
 /** The corrected record, while the person says why; answered by the dialog. */
 const finished = ref<{ record: Finished; end: (error?: unknown) => void } | null>(null);
 function finalise(record: Finished): Promise<void> {
@@ -75,7 +90,7 @@ function saved() {
     finished.value?.end();
     form.recount();
     showSnack(d('correct_saved'));
-    void router.push(back());
+    leave();
 }
 </script>
 
@@ -101,7 +116,7 @@ function saved() {
             v-if="!data.source"
             :icon="iconLock"
             :heading="d('correct_not')"
-            :text="d(data.detail.record.sealed ? 'correct_sealed' : 'correct_deleted')"
+            :text="d(data.detail.record.deleted_at ? 'correct_deleted' : 'correct_sealed')"
         >
             <template #actions>
                 <Button :to="back()">{{ d('to_record') }}</Button>
@@ -113,12 +128,14 @@ function saved() {
             </Banner>
             <div class="d-correct">
                 <OpenForm
+                    ref="filler"
                     embedded
                     purpose="office"
                     :source="data.source"
                     :options="data.options"
                     :on-finalise="finalise"
-                    @leave="router.push(back())"
+                    @opened="opened"
+                    @leave="leave"
                 />
             </div>
             <CorrectDialog

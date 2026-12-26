@@ -10,6 +10,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -259,7 +260,7 @@ func TestTwoPhonesChangeOneRow(t *testing.T) {
 			}
 			o.sync(a, &atA)
 			o.sync(b, &atB)
-			key := "entity/" + o.village.ID
+			key := "entity/" + o.village.Key
 			if !bytes.Contains(atA.Objects[key], []byte(`"wells":"`+want["wells"]+`"`)) || !bytes.Equal(atA.Objects[key], atB.Objects[key]) {
 				t.Fatalf("%s\n%s", atA.Objects[key], atB.Objects[key])
 			}
@@ -288,6 +289,81 @@ func TestTwoPhonesChangeOneRow(t *testing.T) {
 		// Sending it again changes nothing.
 		o.push(a, one, "accepted")
 		both(map[string]string{"wells": "4", "phone": "019"}, 5, true)
+	})
+}
+
+// TestRowsOfOtherAreasStayAway: a list gives each person the rows of their area. A phone neither hears of the
+// others, nor gets one by sending a change that would move it into its area.
+func TestRowsOfOtherAreasStayAway(t *testing.T) {
+	eachOffice(t, func(t *testing.T, o *office) {
+		o.exec(`UPDATE accounts SET properties = `+o.s.DB.Kind().JSONParam()+` WHERE id = ?`, `{"area":"1"}`, o.karim.ID)
+		o.must(o.lists.ChangeList(ctx, o.may(authz.ListManage), o.list.ID, "Villages", store.ListSettings{Access: "match", Property: "wells", PersonProperty: "area"}, ""))
+		change := func(row string, version int64, data map[string]string) {
+			t.Helper()
+			_, err := o.lists.ChangeRow(ctx, o.may(authz.ListEdit), o.list.ID, row, entities.RowChange{Version: version, Data: data}, "")
+			o.must(err)
+		}
+		near, err := o.lists.CreateRow(ctx, o.may(authz.ListEdit), o.list.ID, entities.RowNew{Label: "Near", Data: map[string]string{"wells": "1"}}, "")
+		o.must(err)
+		c := o.phone(o.karim)
+		var copy osptest.Copy
+		o.sync(c, &copy)
+		has(t, &copy, "entity", near.Key)
+		// news returns what the next pulls say about rows, and applies them.
+		news := func() (items []string) {
+			for {
+				p, err := c.Pull(ctx, copy.Cursor, 0)
+				o.must(err)
+				for _, i := range p.Items {
+					if i.Kind == "entity" {
+						items = append(items, i.Op+" "+i.ID)
+					}
+				}
+				o.must(copy.Apply(p))
+				if !p.More {
+					return items
+				}
+			}
+		}
+
+		change(o.village.ID, 1, map[string]string{"phone": "017"})
+		if got := news(); len(got) > 0 {
+			t.Fatalf("the phone hears of a row that it cannot have: %q", got)
+		}
+		// All the same somebody knows its ID, and which version it has.
+		p := o.send(c, answers{Name: "Taker", Row: o.village.ID, Base: 2, Wells: "1", Phone: "017"}, "accepted")
+		if got := news(); len(got) > 0 {
+			t.Fatalf("the phone hears of it: %q", got)
+		}
+		if e := o.row(); e.Version != 2 || e.Data["wells"] != "2" {
+			t.Fatalf("%+v", e)
+		}
+		if i := reviews(t, &copy)[p.Instance]; i.Lists != data.ListsWaiting {
+			t.Fatal("nobody has decided about the change yet")
+		}
+		var held []store.EntityChange
+		o.read(func(t *store.Tx) (err error) {
+			held, _, err = o.lists.Held(t, o.may(authz.ListRead), o.list.ID, "")
+			return err
+		})
+		if len(held) != 1 || held[0].Reason != "outside" {
+			t.Fatalf("%+v", held)
+		}
+		_, err = o.lists.ApplyHeld(ctx, o.may(authz.ListEdit), o.list.ID, held[0].ID, "", "")
+		o.must(err)
+		if got := news(); !slices.Equal(got, []string{"put " + o.village.Key}) {
+			t.Fatalf("a person has let the phone have the row: %q", got)
+		}
+		if i := reviews(t, &copy)[p.Instance]; i.Lists != data.ListsDone {
+			t.Fatal("the change was dealt with")
+		}
+
+		// What the phone had, it has to take away.
+		change(near.ID, 1, map[string]string{"wells": "2"})
+		if got := news(); !slices.Equal(got, []string{"delete " + near.Key}) {
+			t.Fatalf("%q", got)
+		}
+		o.complete(o.karim, &copy)
 	})
 }
 
@@ -406,7 +482,7 @@ func TestFormChangesWhileAPhoneIsAway(t *testing.T) {
 		o.setForm(forms.StatusOpen, forms.Settings{})
 		o.sync(c, &copy)
 		has(t, &copy, "form", o.form)
-		has(t, &copy, "entity", o.village.ID)
+		has(t, &copy, "entity", o.village.Key)
 
 		late := o.pack(c, answers{Name: "\u09a6\u09c7\u09b0\u09bf", Version: old})
 		o.must(o.forms.Delete(ctx, o.form, o.by()))
@@ -773,7 +849,7 @@ func TestADayInTheField(t *testing.T) {
 		has(t, &copy, "project", o.project)
 		has(t, &copy, "form", o.form)
 		has(t, &copy, "list", o.list.ID)
-		has(t, &copy, "entity", o.village.ID)
+		has(t, &copy, "entity", o.village.Key)
 		p := o.send(c, answers{Name: banglaName, Photo: osptest.File{Name: banglaPhoto, Type: "image/jpeg", Data: []byte(picture)}}, "accepted")
 		r := o.find(p.Instance)
 		if r.Title != banglaName || r.FilesMissing != 0 || string(o.file(r, banglaPhoto)) != picture {

@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { RecordProgress, RecordSummary, SyncState } from '@/device';
 import { words as deviceWords } from '@/device/wording';
-import { recordLine, standing, whyWaiting } from '@/collect/state/progress';
+import { draftNote, recordLine, standing, titleOf, whyWaiting } from '@/collect/state/progress';
 import { t } from '@/collect/words';
 import { common } from '@/lib/i18n/common';
 
@@ -95,8 +95,24 @@ describe('a finished record', () => {
         expect(line.note).toMatch(/You may not fill in this form/);
     });
 
+    it('can be made again when the copy that was to be sent is lost', () => {
+        const line = recordLine(record({ state: 'attention', reason: 'damaged' }), undefined, state());
+        expect(line.note).toMatch(/Press “Send again” to make a new one/);
+    });
+
     it('waits for the person where the form says so', () => {
         const byHand = way({ byHand: true });
         expect(recordLine(record(), byHand, state()).text).toMatch(/until you press/);
+    });
+});
+
+describe('a record that cannot be read any more', () => {
+    it('is called damaged in every list, with what to do about it', () => {
+        expect(titleOf(record({ title: 'House 7', damaged: false }))).toBe('House 7');
+        expect(titleOf(record({ title: '', damaged: true }))).toBe('Damaged record');
+        expect(draftNote(record({ damaged: false }), 'Survey, changed today')).toBe('Survey, changed today');
+        expect(draftNote(record({ damaged: true }), 'Survey, changed today')).toMatch(
+            /^Survey, changed today\. It cannot be read .* Tell your supervisor before you delete it\.$/,
+        );
     });
 });

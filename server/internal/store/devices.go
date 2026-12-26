@@ -198,14 +198,19 @@ func (q DeviceQuery) where() (string, []any) {
 // Devices lists devices the scope allows: every device for a capability on the whole site, those of
 // people with a role in the project for a project. A row limit on the project role narrows the
 // people: "own" to the person asking, "match" to people with the same property.
-func (t *Tx) Devices(s authz.Scope, q DeviceQuery) ([]Device, error) {
+//
+// A role that has ended by now still counts while the person has no other, so that the project can stop
+// the phone of somebody who has left. Once they work elsewhere, the phone holds what is not its concern.
+func (t *Tx) Devices(s authz.Scope, now int64, q DeviceQuery) ([]Device, error) {
 	if !s.OK() {
 		return nil, authz.ErrDenied
 	}
 	where, args := q.where()
 	if p := s.Project(); p != "" {
-		where += ` AND EXISTS (SELECT 1 FROM grants g WHERE g.account_id = d.account_id AND g.project_id = ?)`
-		args = append(args, p)
+		where += ` AND EXISTS (SELECT 1 FROM grants g WHERE g.account_id = d.account_id AND g.project_id = ? AND (g.expires_at IS NULL OR g.expires_at > ?
+			OR NOT EXISTS (SELECT 1 FROM grants o LEFT JOIN projects p ON p.id = o.project_id
+				WHERE o.account_id = d.account_id AND p.deleted_at IS NULL AND (o.expires_at IS NULL OR o.expires_at > ?))))`
+		args = append(args, p, now, now)
 	}
 	if limit, more := t.peopleLimit(s); limit != "" {
 		where += " AND " + limit
@@ -263,12 +268,12 @@ func (t *Tx) DevicesOf(account string) ([]Device, error) {
 }
 
 // DeviceIn returns one device if the scope allows it; the same rules as Devices.
-func (t *Tx) DeviceIn(s authz.Scope, id string) (Device, error) {
+func (t *Tx) DeviceIn(s authz.Scope, now int64, id string) (Device, error) {
 	d, err := t.Device(id)
 	if err != nil {
 		return d, err
 	}
-	ds, err := t.Devices(s, DeviceQuery{Account: d.Account, Limit: 1})
+	ds, err := t.Devices(s, now, DeviceQuery{Account: d.Account, Limit: 1})
 	if err == nil && len(ds) == 0 {
 		err = ErrNotFound
 	}

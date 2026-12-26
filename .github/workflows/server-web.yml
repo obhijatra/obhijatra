@@ -33,6 +33,10 @@ jobs:
     name: Server (SQLite and PostgreSQL)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # For every step with tests: they run on both databases, and fail when they cannot reach PostgreSQL.
+    env:
+      OBHIJATRA_TEST_POSTGRES: postgres://tester:tester@127.0.0.1:5432/postgres?sslmode=disable
+      OBHIJATRA_TEST_POSTGRES_REQUIRED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,10 +61,13 @@ jobs:
           sudo -u postgres psql -Atc 'SHOW server_version' | sed 's/^/PostgreSQL /' >> "$GITHUB_STEP_SUMMARY"
       - name: Tests with the race detector, on both databases
         working-directory: server
-        env:
-          OBHIJATRA_TEST_POSTGRES: postgres://tester:tester@127.0.0.1:5432/postgres?sslmode=disable
-          OBHIJATRA_TEST_POSTGRES_REQUIRED: "1"
         run: go test -race -timeout 15m ./...
+      # Their files say "!race": 100,000 rows, 50 phones and rows of 1 MB take too long under the race detector.
+      - name: Tests with a lot of data, which the step before leaves out, on both databases
+        working-directory: server
+        run: >-
+          go test -timeout 10m -run '^(TestLongListOnManyPhones|TestLongListsAreFast|TestLargeRows)$'
+          ./internal/osp ./internal/httpapi ./internal/entities
       - name: Known weaknesses in the libraries (govulncheck)
         working-directory: server
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
@@ -288,11 +295,12 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  browsers:
-    name: Website in Chromium, Firefox and WebKit
-    needs: [build, converter, browser]
-    # One result for all of them. It has to run when they fail: a job that is left out counts as passed.
-    if: ${{ !cancelled() }}
+  passed:
+    # One result for all of them, for a rule on GitHub to ask for: the name must not change. The job has to run also
+    # when others fail or are cancelled, because a job that is left out counts as passed.
+    name: "Server and website: everything passed"
+    needs: [server, windows, build, web, converter, browser]
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -301,4 +309,4 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "$RESULTS"
-          test "$RESULTS" = "success success success"
+          test "$RESULTS" = "success success success success success success"

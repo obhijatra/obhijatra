@@ -47,7 +47,7 @@ func (s Service) CreateRow(ctx context.Context, may authz.Scope, list string, in
 		return row, err
 	}
 	return out, s.edit(ctx, may, list, func(t *store.Tx, l store.List) error {
-		if _, err := t.EntityByID(row.ID); err == nil {
+		if _, err := t.EntityByID(l.ID, row.ID); err == nil {
 			return ErrRowExists
 		} else if !errors.Is(err, store.ErrNotFound) {
 			return err
@@ -78,7 +78,7 @@ func (s Service) CreateRow(ctx context.Context, may authz.Scope, list string, in
 		}
 		if in.ID != "" {
 			// A change to a row with this ID may have arrived before the row.
-			if _, err := s.release(t, l, out.ID); err != nil {
+			if err := s.turns(t).release(l, out.ID); err != nil {
 				return err
 			}
 		}
@@ -197,7 +197,7 @@ func (s Service) Assign(ctx context.Context, may authz.Scope, list string, rows 
 				return err
 			}
 		}
-		found, err := t.EntitiesByID(rows)
+		found, err := t.EntitiesByID(l.ID, rows)
 		if err != nil {
 			return err
 		}
@@ -209,7 +209,7 @@ func (s Service) Assign(ctx context.Context, may authz.Scope, list string, rows 
 		var writes []store.EntityWrite
 		for _, r := range rows {
 			e, ok := found[r]
-			if !ok || e.List != l.ID || e.DeletedAt > 0 || !access.Allows(l, e) || e.Owner == owner {
+			if !ok || e.DeletedAt > 0 || !access.Allows(l, e) || e.Owner == owner {
 				continue
 			}
 			e.Owner = owner
@@ -301,7 +301,7 @@ func (s Service) step(t *store.Tx, l store.List, row store.Entity, why store.Ent
 	if err := t.SaveEntities(l, []store.EntityWrite{s.next(floor, row, why)}); err != nil {
 		return row, err
 	}
-	return t.EntityByID(row.ID)
+	return t.EntityByID(l.ID, row.ID)
 }
 
 // show is step for the person who asked.
@@ -311,7 +311,12 @@ func (s Service) show(t *store.Tx, l store.List, row store.Entity, why store.Ent
 	return out, err
 }
 
+// logRow notes a change to a row. The list is named too, since another can have a row with the same ID.
 func (s Service) logRow(t *store.Tx, who authz.Principal, l store.List, row, action, ip string, details map[string]any) error {
+	if details == nil {
+		details = map[string]any{}
+	}
+	details["list"] = l.ID
 	return audit.Append(t, s.Site.Clock.Ms(), who, audit.Event{Action: action, ObjectKind: "entity", ObjectID: row, Project: l.Project, IP: ip, Details: details})
 }
 
@@ -331,8 +336,8 @@ func (s Service) edit(ctx context.Context, may authz.Scope, list string, fn func
 
 // row returns a row, also a deleted one, if it is in the list and within the scope.
 func (s Service) row(t *store.Tx, may authz.Scope, l store.List, row string) (store.Entity, error) {
-	e, err := t.EntityByID(row)
-	if err == nil && (e.List != l.ID || !store.ScopeRows(may).Allows(l, e)) {
+	e, err := t.EntityByID(l.ID, row)
+	if err == nil && !store.ScopeRows(may).Allows(l, e) {
 		err = store.ErrNotFound
 	}
 	return e, err
@@ -405,7 +410,7 @@ func (q Query) check(l store.List) (store.EntityQuery, error) {
 	}
 	if q.After != "" {
 		b, err := base64.RawURLEncoding.DecodeString(q.After)
-		if err != nil || json.Unmarshal(b, &out.After) != nil || out.After.ID == "" || !isText(out.After.ID+out.After.Sort) {
+		if err != nil || json.Unmarshal(b, &out.After) != nil || out.After.Key == "" || !isText(out.After.Key+out.After.Sort) {
 			return out, Refused{"after", "cursor_invalid"}
 		}
 	}
@@ -457,12 +462,13 @@ func (s Service) History(t *store.Tx, may authz.Scope, list, row string, before 
 	if err != nil {
 		return nil, false, err
 	}
-	if _, err := s.row(t, may, l, row); err != nil {
+	e, err := s.row(t, may, l, row)
+	if err != nil {
 		return nil, false, err
 	}
 	const page = 50
 	size := 0
-	err = t.EachEntityVersion(row, before, page+1, func(v store.EntityVersion) {
+	err = t.EachEntityVersion(e.Key, before, page+1, func(v store.EntityVersion) {
 		if more = more || len(steps) == page || size > pageBytes; more {
 			return
 		}

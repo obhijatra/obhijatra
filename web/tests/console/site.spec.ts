@@ -88,7 +88,7 @@ test('The audit log is narrowed down, read and checked', async ({ open, owner })
 test('A long audit log continues where the page ends', async ({ open, owner }) => {
     const project = await owner.project('Clinic register');
     for (let i = 0; i < 110; i++)
-        await owner.call('PUT /api/v1/projects/{project}', {
+        await owner.put('PUT /api/v1/projects/{project}', {
             path: { project: project.id },
             body: { name: `Clinic register ${i}`, description: '', colour: 'blue', status: 'active' },
         });

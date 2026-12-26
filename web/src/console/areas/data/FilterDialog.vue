@@ -13,6 +13,7 @@ import Select from '@/ui/Select.vue';
 import TextField from '@/ui/TextField.vue';
 import { choiceText, fieldSort, type Op, opsFor, type Part, PROPERTIES } from './filters';
 import { useForm } from './form';
+import { isNumber } from './numeral';
 import { d } from './words';
 
 // Asks for one condition: which question, how it is compared, and with what.
@@ -35,7 +36,7 @@ const choicesOf = (name: string): string[] => {
     if (name === '@account') return form.people.map((p) => p.id);
     if (name === '@version') return form.shape.allVersions.map((v) => v.id);
     if (name === '@source') return SOURCES;
-    return form.shape.field(name)?.choices?.map((c) => c.value) ?? [];
+    return form.shape.codes(name);
 };
 
 const options = computed(() => {
@@ -103,7 +104,7 @@ function read(): string | null {
     const text = value.value.trim();
     if (sort.value !== 'number') return text || null;
     const number = toLatinDigits(text).replace(/,/g, '');
-    return /^-?\d{1,30}(\.\d{1,30})?$/.test(number) ? number : null;
+    return isNumber(number) ? number : null;
 }
 
 function submit() {

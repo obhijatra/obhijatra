@@ -42,7 +42,7 @@ export function packageOf(path: string): string | undefined {
 }
 
 /**
- * Writes which npm packages ended up in which file of the website. The licence gate
+ * Writes which npm packages ended up in which file of the website, and names every script. The licence gate
  * (tools/licencegate/server_and_web.py) and the size check (size.ts) read it. package.json alone does
  * not tell: some packages also bring their own build tools.
  */
@@ -122,7 +122,7 @@ export function shippedPackages(file: string): Plugin {
             for (const [name, part] of Object.entries(bundle)) {
                 const from = part.type === 'chunk' ? Object.keys(part.modules) : part.originalFileNames;
                 const packages = new Set(from.map(packageOf).filter((p) => p !== undefined));
-                if (part.type === 'chunk' || packages.size) {
+                if (part.type === 'chunk' || packages.size || name.endsWith('.js')) {
                     list[name] = {
                         packages: [...packages].sort(),
                         imports: part.type === 'chunk' ? part.imports : [],

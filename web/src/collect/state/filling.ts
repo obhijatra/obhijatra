@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { DeviceError, type RecordSummary, type SyncEngine, isCode } from '@/device';
-import type { Draft, Finished, FormSession, SessionFile, SessionOptions } from '@/engine/types';
+import type { Draft, Finished, FormSession, SessionOptions } from '@/engine/types';
 import type { FormSource, OpenedForm } from '@/fill';
 import { formatDateTime } from '@/lib/i18n/format';
 import { t } from '../words';
@@ -39,7 +39,8 @@ interface Plan {
 const lastOf = (form: string) => `last|${form}`;
 
 export class Filling {
-    private release = () => {};
+    /** What this has to let go of: the version of the form, and the draft. */
+    private readonly held: (() => void)[] = [];
     private session: FormSession | null = null;
     private changed = false;
     /** The language in which this form opens next time, as far as this tab has stored it. */
@@ -73,9 +74,11 @@ export class Filling {
                 engine.touch();
             },
         };
+        const held: (() => void)[] = [];
         async function plan(): Promise<Plan> {
             if ('form' in task) {
-                const form = await library.form(task.form);
+                const { form, letGo } = await library.begin(task.form);
+                held.push(letGo);
                 if (!form) throw new DeviceError('not_found');
                 if (!form.ready) throw new DeviceError('form_not_ready');
                 if (form.item.state !== 'open') throw new DeviceError('form_closed');
@@ -96,6 +99,10 @@ export class Filling {
                 };
             }
             const id = 'draft' in task ? task.draft : task.corrects;
+            // First, so that another tab cannot write to the draft while it is being read. A record that is
+            // corrected must stay until the correction is stored, as its version must.
+            if ('draft' in task) held.push(await records.hold(id));
+            else held.push(await library.hold((await records.row(id))?.version ?? ''));
             const { xml, title, place, summary } = await records.open(id);
             const files = await filesOf(vault, id);
             const { form, version } = summary;
@@ -141,16 +148,14 @@ export class Filling {
             };
         }
 
-        // First, so that another tab cannot write to the draft while it is being read.
-        const release = 'draft' in task ? await records.hold(task.draft) : () => {};
         let filling: Filling;
         try {
             filling = new Filling(engine, await plan());
         } catch (e) {
-            release();
+            for (const letGo of held) letGo();
             throw e;
         }
-        filling.release = release;
+        filling.held.push(...held);
         return filling;
     }
 
@@ -164,21 +169,25 @@ export class Filling {
     /** Resolves when the answers are on the disk. A form that was only looked at leaves nothing behind. */
     async save(draft: Draft): Promise<void> {
         if (!this.plan.record && !this.changed) return;
-        await this.store(draft.xml, draft.files, { at: draft.at, language: draft.language });
-        if (draft.language && draft.language !== this.language) {
-            await this.engine.vault.library.setSetting(languageOf(this.plan.form), draft.language);
-            this.language = draft.language;
-        }
+        await this.store(draft);
+        const { language } = draft;
+        if (!language || language === this.language) return;
+        // The answers are safe by now. If this cannot be kept, the next save tries again.
+        await this.engine.vault.library.setSetting(languageOf(this.plan.form), language).then(
+            () => (this.language = language),
+            () => {},
+        );
     }
 
-    private async store(xml: string, files: readonly SessionFile[], place: Where | null): Promise<void> {
-        const { records, files: store } = this.engine.vault;
+    private async store({ xml, files, at, language }: Draft): Promise<void> {
+        const { records } = this.engine.vault;
         const { plan } = this;
         const title = this.title(xml);
+        const place: Where = { at, language };
         if (!plan.record) {
             const instance = metaOf(xml, 'instanceID');
             const { form, version, corrects } = plan;
-            const id = await records.create({
+            plan.record = await records.create({
                 form,
                 version,
                 instance,
@@ -187,12 +196,10 @@ export class Filling {
                 place,
                 ...(corrects && { corrects }),
             });
-            this.release = await records.hold(id);
-            plan.record = id;
+            this.held.push(await records.hold(plan.record));
         }
         const gone = await storeFiles(this.engine.vault, plan.record, files);
-        await records.save(plan.record, { xml, title, place });
-        if (gone.length > 0) await store.remove(gone);
+        await records.save(plan.record, { xml, title, place }, gone);
     }
 
     private title(xml: string): string {
@@ -200,21 +207,22 @@ export class Filling {
         return name || t('untitled', { when: formatDateTime(Date.now(), 'day') });
     }
 
-    /** Puts the finished record into the outbox. If that fails, the draft is as it was. */
+    /**
+     * Puts the finished record into the outbox. The draft has more: what is not asked at the moment, with
+     * its photos. It stays as it is until the record is sealed, and for good if that fails.
+     */
     async finalise(done: Finished): Promise<void> {
-        const { records } = this.engine.vault;
-        const { plan } = this;
-        const before = plan.record ? await records.open(plan.record) : null;
-        await this.store(done.xml, done.files, null);
-        try {
-            await this.engine.finalise(plan.record, { files: done.files.map((f) => f.name) });
-        } catch (e) {
-            // What is not asked at the moment is only in the draft, not in the finished record.
-            if (before) await records.save(plan.record, before).catch(() => {});
-            throw e;
-        }
+        const { plan, engine } = this;
+        if (!plan.record && this.session) await this.store(this.session.save());
+        // Only if the last save did not get through is anything still to be written.
+        await storeFiles(engine.vault, plan.record, done.files);
+        await engine.finalise(plan.record, {
+            answers: { xml: done.xml, title: this.title(done.xml) },
+            files: done.files.map((f) => f.name),
+        });
         this.letGo();
-        await this.engine.vault.library.setSetting(lastOf(plan.form), done.xml);
+        // Only for filling in the next one. Whatever happens to it, this record is finished.
+        await engine.vault.library.setSetting(lastOf(plan.form), done.xml).catch(() => {});
     }
 
     async discard(): Promise<void> {
@@ -223,10 +231,9 @@ export class Filling {
         this.letGo();
     }
 
-    /** Lets another tab open the draft. */
+    /** Lets another tab open the draft, and the store forget a version that nobody needs any more. */
     letGo(): void {
-        this.release();
-        this.release = () => {};
+        for (const letGo of this.held.splice(0)) letGo();
     }
 }
 

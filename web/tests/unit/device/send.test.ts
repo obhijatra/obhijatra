@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { randomBytes } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RecordProgress } from '@/device';
 import type { PackageRow } from '@/device/vault/schema';
 import { Field, answer, at, loseAnswer, noNetwork, times } from './field';
@@ -144,12 +144,199 @@ describe('finishing a record', () => {
         expect(orphans).toEqual([]);
     });
 
+    /** A draft as a page leaves it: with the photo of a question that does not apply at the moment. */
+    const unfinished = async () => {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        const files = { 'child.jpg': photo, 'video.mp4': video };
+        const r = await f.draft({ xml: draftText, files });
+        const answers = { xml: finishedText, title: 'Karim' };
+        const kept = async () => {
+            const { xml, title, summary } = await f.do(() => f.vault.records.open(r.id));
+            const names = (await f.do(() => f.vault.files.list(r.id))).map((x) => x.name);
+            return { xml, title, state: summary.state, names };
+        };
+        return { f, ...r, answers, kept };
+    };
+    const draftText = '<data><name>Draft</name><child>child.jpg</child></data>';
+    const finishedText = '<data><name>Finished</name></data>';
+
+    it('keeps the finished answers here and nothing else, whatever a page saves meanwhile', async () => {
+        const { f, id, instance, answers, kept } = await unfinished();
+        const late: Promise<unknown>[] = [];
+        const { records } = f.vault;
+        const save = () => records.save(id, { xml: draftText, title: 'Draft' }).catch((e: unknown) => e);
+        const onProgress = () => {
+            if (late.length < 3) late.push(save());
+        };
+        await f.do(() => f.engine.finalise(id, { answers, files: ['video.mp4'], onProgress }));
+        late.push(f.do(save));
+        expect((await Promise.all(late)).at(-1)).toMatchObject({ code: 'not_a_draft' });
+        const now = { xml: finishedText, title: 'Karim', state: 'waiting', names: ['video.mp4'] };
+        expect(await kept()).toEqual(now);
+        f.direct();
+        await f.sync();
+        expect(f.server.records.get(instance)?.xml).toBe(finishedText);
+        // An order to send again compares what both have.
+        f.server.order('c-1', { type: 'resend', since: 0 });
+        await f.sync();
+        await f.sync();
+        expect(await kept()).toEqual({ ...now, state: 'sent' });
+        expect(f.server.records.get(instance)?.xml).toBe(finishedText);
+    }, 20_000);
+
+    it('also keeps what was sealed when no other answers were given', async () => {
+        const { f, id, kept } = await unfinished();
+        let late: Promise<void> | undefined;
+        const onProgress = () => {
+            late ??= f.vault.records.save(id, { xml: '<data>late</data>', title: 'Late' });
+        };
+        await f.do(() => f.engine.finalise(id, { onProgress }));
+        await late;
+        expect(await kept()).toMatchObject({ xml: draftText, title: 'Rahima', state: 'waiting' });
+    }, 20_000);
+
+    it('leaves the draft with all its photos when there is no room, or the app is closed', async () => {
+        const { f, id, answers, kept } = await unfinished();
+        const before = await kept();
+        const finish = () => f.engine.finalise(id, { answers, files: ['video.mp4'] });
+        let writes = 0;
+        f.tab.full = () => ++writes === 3;
+        await expect(f.do(finish)).rejects.toMatchObject({ code: 'storage_full' });
+        expect(await kept()).toEqual(before);
+        f.tab.full = () => false;
+        // The transaction that ends it writes the answers, the package and the record.
+        for (let back = 1; ; back++) {
+            let left = writes + 20 - back;
+            f.tab.full = () => --left === 0;
+            const done = await f.do(() =>
+                finish().then(
+                    () => true,
+                    () => false,
+                ),
+            );
+            f.tab.full = () => false;
+            if (done) break;
+            expect(await kept()).toEqual(before);
+        }
+        expect(await kept()).toMatchObject({ xml: finishedText, state: 'waiting' });
+    }, 30_000);
+
+    it('fails, and keeps the draft, when a page takes a photo away that is being sealed', async () => {
+        const { f, id, answers, kept } = await unfinished();
+        const files = await f.do(() => f.vault.files.list(id));
+        const gone = files.filter((x) => x.name === 'video.mp4').map((x) => x.id);
+        let late: Promise<void> | undefined;
+        const onProgress = (done: number, total: number) => {
+            if (done === total) late ??= f.vault.records.save(id, { xml: draftText, title: 'Draft' }, gone);
+        };
+        const finish = f.do(() => f.engine.finalise(id, { answers, files: ['video.mp4'], onProgress }));
+        await expect(finish).rejects.toMatchObject({ code: 'file_missing' });
+        await late;
+        expect(await kept()).toEqual({
+            xml: draftText,
+            title: 'Draft',
+            state: 'draft',
+            names: ['child.jpg'],
+        });
+        expect(await f.do(() => f.vault.db.read(['sealed'], (tx) => tx.objectStore('sealed').count()))).toBe(
+            0,
+        );
+    }, 20_000);
+
+    it('lets nobody take a photo out of a finished record', async () => {
+        const { f, id, answers } = await unfinished();
+        const files = await f.do(() => f.vault.files.list(id));
+        const ids = files.map((x) => x.id);
+        await f.do(() => f.engine.finalise(id, { answers, files: ['video.mp4'] }));
+        const save = f.do(() => f.vault.records.save(id, { xml: draftText, title: '' }, ids));
+        await expect(save).rejects.toMatchObject({ code: 'not_a_draft' });
+        expect((await f.do(() => f.vault.files.list(id))).map((x) => x.name)).toEqual(['video.mp4']);
+    }, 20_000);
+
     it('refuses answers that are larger than the server takes', async () => {
         const f = await Field.ready();
         const { id } = await f.draft({ xml: 'x'.repeat(21 << 20) });
         await expect(f.do(() => f.engine.finalise(id))).rejects.toMatchObject({ code: 'record_too_large' });
         expect(await f.states()).toEqual(['draft']);
     }, 20_000);
+});
+
+describe('the time of finishing', () => {
+    const told = (f: Field) =>
+        [...f.server.packages.values()].map(({ payload }) => ({ of: payload.instance, iat: payload.iat }));
+
+    it('stays the same when a record is sent again, sealed again or signed again', async () => {
+        const f = await Field.ready((s) => {
+            s.addForm('form-1');
+            const encryption = { mode: 'e2ee', recipients: [s.recipient] };
+            s.addForm('secret', { xml_form_id: 'secret', encryption });
+        });
+        await f.accept('secret');
+        const records = [];
+        for (const form of ['form-1', 'secret']) {
+            await f.world.pass(minute);
+            records.push({ ...(await f.record({ form })), at: f.world.now });
+        }
+        const sent = records.map((r) => ({ of: r.instance, iat: expect.closeTo(r.at, -4) }));
+        await f.sync();
+        f.world.now += day;
+        await f.reopen({ unlock: true });
+        f.server.order('c-1', { type: 'resend', since: 0 });
+        await f.sync();
+        await f.sync();
+        // The one that nobody else can read goes as the package it was.
+        expect(told(f)).toEqual([...sent, sent[0]]);
+
+        // The server was restored, and the device has a new ID.
+        const old = f.person;
+        f.server.restore({ forms: true });
+        await f.sync();
+        await f.join();
+        await f.do(async () => {
+            await f.device.openEarlier(old, goodPin);
+            await f.device.bringOver(old, f.person);
+        });
+        await f.world.pass(minute);
+        const byInstance = (a: { of: unknown }, b: { of: unknown }) => (`${a.of}` < `${b.of}` ? -1 : 1);
+        expect(told(f).sort(byInstance)).toEqual([...sent].sort(byInstance));
+    }, 20_000);
+
+    it('stays the same for a record that waited while the server lost the device', async () => {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        const { id, instance } = await f.record();
+        const { finalAt } = (await f.do(() => f.vault.records.open(id))).summary;
+        f.world.now += 3 * 60 * minute;
+        f.direct();
+        f.server.restore({ forms: true });
+        await f.sync();
+        const old = f.person;
+        await f.join();
+        await f.do(() => f.device.bringOver(old, f.person, { withoutPin: true }));
+        await f.world.pass(minute);
+        expect(told(f)).toEqual([{ of: instance, iat: finalAt }]);
+    }, 20_000);
+
+    it('is told to the administrators for a record that was refused and sealed again', async () => {
+        const f = await Field.ready();
+        f.server.reject = () => 'too_large';
+        const { id, instance } = await f.record();
+        const { finalAt } = (await f.do(() => f.vault.records.open(id))).summary;
+        await f.sync();
+        f.world.now += 5 * 60 * minute;
+        f.server.reject = () => undefined;
+        f.server.fail = () => 'busy';
+        await f.do(() => f.vault.unlock(goodPin));
+        await f.do(() => f.engine.retry(id));
+        await f.sync();
+        const [device] = f.server.devices.values();
+        expect(device?.checkins.at(-1)).toMatchObject({ unsent: 1, oldest_unsent: finalAt });
+        f.server.fail = () => undefined;
+        await f.sync();
+        expect(told(f).map((t) => t.iat)).toEqual([finalAt, finalAt]);
+        expect(f.server.records.has(instance)).toBe(true);
+    });
 });
 
 describe('sending', () => {
@@ -295,13 +482,13 @@ describe('sending', () => {
 
     it('keeps a refused record, says why, and can send it again', async () => {
         const f = await Field.ready();
-        f.server.reject = () => 'not_allowed';
+        f.server.reject = () => 'too_large';
         const { id, instance } = await f.record({ files: { 'a.jpg': 'a' } });
         await f.sync();
         expect(f.state).toMatchObject({ unsent: 1, attention: 1 });
-        expect(progress(f, id)).toMatchObject({ state: 'attention', reason: 'not_allowed' });
+        expect(progress(f, id)).toMatchObject({ state: 'attention', reason: 'too_large' });
         const [record] = await f.do(() => f.vault.records.list('final'));
-        expect(record).toMatchObject({ state: 'attention', reason: 'not_allowed' });
+        expect(record).toMatchObject({ state: 'attention', reason: 'too_large' });
         // It is final: the app does not try again by itself.
         forgetLog(f.server);
         await f.sync();
@@ -682,4 +869,119 @@ describe('keeping and checking in', () => {
         await f.do(() => f.vault.unlock(goodPin));
         expect(await f.states()).toEqual(['sent']);
     });
+});
+
+describe('a finished record whose sealed bytes cannot be read any more', () => {
+    /** Takes away a piece of one part of a package, as bad storage does. */
+    const damage = (f: Field, record: string, part: number) =>
+        f.do(() =>
+            f.vault.db.write(['outbox', 'sealed'], async (tx) => {
+                const [p] = await tx.objectStore('outbox').index('record').getAll(record);
+                await tx.objectStore('sealed').delete([p?.bytes ?? '', part, 0]);
+            }),
+        );
+
+    it.each([
+        ['answers', 0],
+        ['photo', 1],
+    ])('does not hold up the others, and is made again from the %s here', async (_what, part) => {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        const files = { 'a.jpg': 'photo' };
+        const broken = await f.record({ files });
+        const others = [await f.record({ files }), await f.record()];
+        await damage(f, broken.id, part);
+        f.direct();
+        await f.sync();
+        expect([...f.server.records.keys()].sort()).toEqual(others.map((r) => r.instance).sort());
+        expect(f.state).toMatchObject({ unsent: 1, attention: 1, error: 'damaged' });
+        const { summary } = await f.do(() => f.vault.records.open(broken.id));
+        expect(summary).toMatchObject({ state: 'attention', reason: 'damaged' });
+
+        await f.do(() => f.engine.retry(broken.id));
+        await f.sync();
+        expect(f.server.records.get(broken.instance)?.files[0]?.bytes.toString()).toBe('photo');
+        expect(f.state).toMatchObject({ unsent: 0, attention: 0, error: null });
+    });
+
+    it('is kept also where nobody can make it again, and the office hears that it is unsent', async () => {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        const broken = await f.record();
+        const other = await f.record({ files: { 'a.jpg': 'photo' } });
+        await damage(f, broken.id, 0);
+        f.direct();
+        f.server.fail = () => 'busy';
+        f.server.order('c-1', { type: 'wipe', records: 'send' });
+        await f.sync();
+        f.server.fail = () => undefined;
+        await f.sync();
+        await f.sync();
+        expect([...f.server.records.keys()]).toEqual([other.instance]);
+        expect(f.state).toMatchObject({ locked: true, unsent: 1, attention: 1 });
+        const [device] = f.server.devices.values();
+        expect(device?.checkins.at(-1)).toMatchObject({ unsent: 1 });
+    });
+
+    it('is tried again by itself while the storage may only be out of reach', async () => {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        const { instance } = await f.record();
+        f.direct();
+        const { getAll } = IDBObjectStore.prototype;
+        let faults = Number.POSITIVE_INFINITY;
+        const read = vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (
+            this: IDBObjectStore,
+            ...args
+        ) {
+            if (this.name === 'sealed' && faults-- > 0) throw new DOMException('', 'UnknownError');
+            return getAll.apply(this, args);
+        });
+        try {
+            await f.sync();
+            expect(f.state).toMatchObject({ unsent: 1, attention: 0, error: 'storage_unavailable' });
+            await f.world.pass(20 * minute);
+            expect(f.state).toMatchObject({ unsent: 1, attention: 1 });
+            // The person presses "Send now" once more, and this time the first try alone goes wrong.
+            faults = 1;
+            await f.sync();
+            await f.world.pass(20 * minute);
+        } finally {
+            read.mockRestore();
+        }
+        expect(f.server.records.has(instance)).toBe(true);
+        expect(f.state).toMatchObject({ unsent: 0, attention: 0, error: null });
+    });
+});
+
+it('finishes and sends records while another one on the device is damaged', async () => {
+    const f = await Field.ready();
+    const [draft, first] = [await f.draft(), await f.record()];
+    await f.sync();
+    await f.do(() =>
+        f.vault.db.write(['records'], async (tx) => {
+            for (const id of [draft.id, first.id]) {
+                const row = await tx.objectStore('records').get(id);
+                if (row) await tx.objectStore('records').put({ ...row, box: row.box.slice(1) });
+            }
+        }),
+    );
+    const next = await f.record({ files: { 'a.jpg': 'photo' } });
+    await f.sync();
+    expect(f.server.records.has(next.instance)).toBe(true);
+    expect(f.state).toMatchObject({ unsent: 0, drafts: 1, error: null });
+});
+
+it('sends the others also when a record has come without an ID', async () => {
+    const f = await Field.ready();
+    f.server.reject = (m) => (m.instance ? undefined : 'bad_manifest');
+    f.world.network = noNetwork;
+    await f.do(async () => {
+        const about = { form: 'form-1', version: 'form-1-v1', instance: '', xml: '<data/>', title: '' };
+        await f.engine.finalise(await f.vault.records.create(about));
+    });
+    const { instance } = await f.record();
+    f.direct();
+    await f.sync();
+    expect(f.server.records.has(instance)).toBe(true);
 });

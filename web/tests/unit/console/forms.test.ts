@@ -197,10 +197,16 @@ test('Changes say what they mean, in the words of the form', () => {
             { path: 'crop', level: 'warn', code: 'choice_removed', from: 'jute, maize' },
             { path: 'income', level: 'danger', code: 'type', from: 'int', to: 'date' },
             { path: 'size', level: 'warn', code: 'type_wider', from: 'int', to: 'string' },
+            { path: 'who', level: 'danger', code: 'shape', from: 'value', to: 'repeat' },
+            { path: 'kids', level: 'danger', code: 'shape', from: 'group', to: 'repeat' },
         ],
         now,
         before,
     );
+    const [who, kids] = changes.splice(1, 2);
+    expect(who).toMatchObject({ from: 'Question', to: 'Repeated group' });
+    expect(who!.means).toContain('count the two separately');
+    expect(kids!.means).toContain('in rows of their own');
     expect(changes.map((c) => c.level)).toEqual(['danger', 'warn', 'warn', 'safe']);
     expect(changes[0]).toMatchObject({ question: 'Income', from: 'Whole number', to: 'Date' });
     expect(changes[0]!.means).toContain('new name');

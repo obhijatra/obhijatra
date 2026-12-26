@@ -11,7 +11,7 @@ import Dialog from '@/ui/Dialog.vue';
 import PasswordField from '@/ui/PasswordField.vue';
 import { useSubmit } from '../form';
 import type { PasswordQuestion } from '../password';
-import { enter, person } from '../session';
+import { enter, leave, person } from '../session';
 import { t } from '../words';
 import SignInForm from './SignInForm.vue';
 
@@ -54,7 +54,7 @@ function finish(yes: boolean) {
 async function back(me: Me) {
     if (me.id !== who.id) {
         // Another person: the page behind is not theirs.
-        location.assign('/');
+        leave();
         return;
     }
     await enter(me);
@@ -62,7 +62,7 @@ async function back(me: Me) {
 }
 
 const title = computed(() => t(why.value === 'confirm' ? 'confirm_title' : 'session_title'));
-const leave = () => location.assign('/sign-in');
+const stop = () => location.assign('/sign-in');
 </script>
 
 <template>
@@ -111,7 +111,7 @@ const leave = () => location.assign('/sign-in');
                     {{ common('continue') }}
                 </Button>
             </template>
-            <Button v-else kind="text" @click="leave">{{ t('session_leave') }}</Button>
+            <Button v-else kind="text" @click="stop">{{ t('session_leave') }}</Button>
         </template>
     </Dialog>
 </template>

@@ -26,6 +26,7 @@
 - Of shared lists, the numbers of rows and of waiting changes are left out in the same way.
 - Someone who looks after people for some rows only sees, orders and cuts off the devices of those people. They see the messages for everyone, their own and those to their people, and write to these people one at a time.
 - Whatever concerns all rows needs a role without a limit: importing into a list, its settings, its waiting changes, removing it, and removing a form that has records.
+- A record cannot reach rows of a shared list that its sender may not reach. A correction made on the website changes only rows that its maker may change by hand, and leaves them where they may; without the right to change lists it changes none. A record from a phone changes only rows that the list gives to that person's phones. Everything else waits until somebody without a limit decides, because it may be right: the row may have been theirs when they filled in the form.
 - In a summary, choices that come from a list or a file can be the names of people. They are named only to someone who may read every record that is counted; others get their number.
 
 No one can change their own grants. The last owner cannot be removed: at least one person must hold the owner role without an end date, be active, and have an address and a password to sign in with.

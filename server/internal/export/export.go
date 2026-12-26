@@ -250,7 +250,7 @@ func (j *Job) rows(ctx context.Context, out sink) error {
 			r := &row{record: &rows[i], key: rows[i].ID, position: 1}
 			if rows[i].Data != nil {
 				var err error
-				if r.answers, err = data.Decode(rows[i].Data); err != nil {
+				if r.answers, err = j.shape.Answers(rows[i].Version, rows[i].Data); err != nil {
 					return err
 				}
 			}

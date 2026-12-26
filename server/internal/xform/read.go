@@ -164,7 +164,7 @@ func (s *Schema) Read(record []byte) (*Record, error) {
 		return nil, r.refuse("no_instance_id", "")
 	}
 	for _, c := range b.changes {
-		if c.Create || c.Update {
+		if c.Create || c.Update || c.Undeclared {
 			if c.Values == nil {
 				c.Values = map[string]string{}
 			}
@@ -249,7 +249,7 @@ func (b *builder) identity(e *elem, k *place) (done bool, err error) {
 func (b *builder) field(e *elem, k *place, data map[string]any) error {
 	if k.entity != nil {
 		if c := b.open[k.entity]; c != nil {
-			describeEntity(c, e)
+			describeEntity(c, k.entity, e)
 		}
 	}
 	switch k.field.Kind {
@@ -353,8 +353,9 @@ func (b *builder) unknown(path, name string) {
 	b.flag(name, "unknown")
 }
 
-// describeEntity reads the attributes of an entity element.
-func describeEntity(c *EntityChange, e *elem) {
+// describeEntity reads the attributes of an entity element. A record is data, and what it may do to a list
+// is for the form to say.
+func describeEntity(c *EntityChange, rule *EntityRule, e *elem) {
 	version := func(name string) int64 {
 		if v, ok := convert("int", e.get(name)); ok {
 			return wholeNumber(v)
@@ -362,7 +363,9 @@ func describeEntity(c *EntityChange, e *elem) {
 		return 0
 	}
 	c.ID = strings.TrimSpace(e.get("id"))
-	c.Create, c.Update = truthy(e.get("create")), truthy(e.get("update"))
+	create, update := truthy(e.get("create")), truthy(e.get("update"))
+	c.Create, c.Update = create && rule.Create, update && rule.Update
+	c.Undeclared = create != c.Create || update != c.Update
 	c.Base, c.Trunk, c.Branch = version("baseVersion"), version("trunkVersion"), strings.TrimSpace(e.get("branchId"))
 }
 

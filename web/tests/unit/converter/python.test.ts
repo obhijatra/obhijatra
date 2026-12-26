@@ -109,6 +109,9 @@ describe('the files we ship', () => {
         for (const { name, version } of [{ name: 'Pyodide', ...bundle.pyodide }, ...bundle.wheels]) {
             expect(licences).toContain(`${name} ${version}`);
         }
+        // Compiling takes away the comment that named the authors of this part.
+        expect(licences).toMatch(/^ {2}Copyright .* Emory University Libraries$/m);
+        expect(licences).toContain('Licensed under the Apache License, Version 2.0');
     });
 
     it('stay small', async () => {

@@ -38,7 +38,7 @@ export async function publish(
     });
     const path = { form: form.id };
     if (recipients.length)
-        await who.call('PUT /api/v1/forms/{form}/encryption', { path, body: { mode: 'e2ee', recipients } });
+        await who.put('PUT /api/v1/forms/{form}/encryption', { path, body: { mode: 'e2ee', recipients } });
     const saved = await who.call('GET /api/v1/forms/{form}/draft', { path });
     await who.call('POST /api/v1/forms/{form}/publish', {
         path,

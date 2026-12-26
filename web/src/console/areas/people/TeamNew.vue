@@ -18,6 +18,7 @@ import { useProject } from '../../project';
 import { can as onSite, person as me } from '../../session';
 import { checkLines, type Detail, fromLines, type PersonDraft } from './draft';
 import PersonDetails from './PersonDetails.vue';
+import { addDetails } from './person';
 import PersonFields from './PersonFields.vue';
 import { useQuestions } from './questions';
 import RoleFields from './RoleFields.vue';
@@ -65,16 +66,14 @@ const form = useSubmit(
     ['name', 'email', 'person', 'details', 'role', 'field', 'value', 'expires_at'],
     async () => {
         const out = giftOut(gift.value, role.value);
-        const all = { ...details.value };
-        if (out.rows.kind === 'match') all[detailFor(gift.value.field)] ??= gift.value.value.trim();
+        const name = detailFor(gift.value.field);
+        const missing =
+            out.rows.kind === 'match' && details.value[name] === undefined
+                ? { [name]: gift.value.value.trim() }
+                : undefined;
         let id = chosen.value ?? '';
         if (old.value) {
-            const { name, email, language, status, properties } = old.value;
-            if (Object.keys(all).length > Object.keys(properties).length)
-                await call('PUT /api/v1/people/{person}', {
-                    path: { person: id },
-                    body: { name, email, language, status, properties: all },
-                });
+            if (missing) await addDetails(id, missing);
             await call('POST /api/v1/projects/{project}/team/{person}/roles', {
                 path: { project: project.id, person: id },
                 body: out,
@@ -82,7 +81,7 @@ const form = useSubmit(
         } else {
             const made = await call('POST /api/v1/projects/{project}/team', {
                 path: { project: project.id },
-                body: { ...draft.value, properties: all, roles: [out] },
+                body: { ...draft.value, properties: { ...details.value, ...missing }, roles: [out] },
             });
             id = made.id;
         }

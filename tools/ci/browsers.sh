@@ -7,6 +7,7 @@
 #   browsers.sh install BROWSER         the browser that belongs to that version, and what it needs from Ubuntu
 #   browsers.sh test PART BROWSER       one part of the tests, against the program "obhijatra" in the top folder
 # BROWSER is chromium, firefox or webkit. A PART can be split: console-2-of-4 is the second quarter of it.
+# The part "converter" runs in Chromium only.
 set -euo pipefail
 
 usage() { echo "usage: $0 version | install BROWSER | test PART BROWSER" >&2; exit 2; }
@@ -26,6 +27,10 @@ else
   usage
 fi
 case $browser in chromium | firefox | webkit) ;; *) usage ;; esac
+if [[ ${part:-} == converter* && $browser != chromium ]]; then
+  echo "::error::The tests of the converter run in Chromium only" >&2
+  exit 2
+fi
 
 if [ "$command" = install ]; then
   # What is there already is not fetched again. "Only the shell" is the Chromium without windows.
@@ -44,7 +49,7 @@ if [[ $part =~ ^(.+)-([1-9])-of-([1-9])$ ]]; then
   part=${BASH_REMATCH[1]}
   share=("--shard=${BASH_REMATCH[2]}/${BASH_REMATCH[3]}")
 fi
-run() { npx playwright test --reporter=list,github --trace=retain-on-failure "$@"; }
+run() { npx playwright test --forbid-only --reporter=list,github --trace=retain-on-failure "$@"; }
 
 case $part in
   console) run tests/console --workers=3 "${share[@]}" ;;

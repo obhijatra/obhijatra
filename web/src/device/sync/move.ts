@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+import { each, isOwnFault } from '../each';
 import { DeviceError, isCode } from '../errors';
 import { getMeta, putMeta } from '../vault/context';
 import type { RecordRow } from '../vault/schema';
@@ -29,8 +30,9 @@ export interface MoveOptions {
 const below = 1e9;
 
 /**
- * Moves everything but packages that are still waiting. Throws 'open_elsewhere' at the end if a draft
- * was open in another tab and had to stay.
+ * Moves everything but packages that are still waiting. Throws at the end if something had to stay:
+ * 'open_elsewhere' for a draft that is open in another tab, or the fault of one that cannot be read or
+ * for which there is no room.
  */
 export async function moveContents(from: Vault, to: Vault, o: MoveOptions): Promise<void> {
     await moveChanges(from, to, o);
@@ -42,14 +44,15 @@ export async function moveContents(from: Vault, to: Vault, o: MoveOptions): Prom
         try {
             await moveRecord(from, to, id, o);
         } catch (e) {
-            if (!isCode(e, 'open_elsewhere')) throw e;
+            if (!isOwnFault(e) && !isCode(e, 'open_elsewhere')) throw e;
             stayed = e;
         }
         o.onProgress?.(i + 1, ids.length);
     }
     // Those that were refused need a person, who from now on works with the later store.
     const packages = await from.db.read(['outbox'], (tx) => tx.objectStore('outbox').getAll());
-    for (const p of packages) if (p.state === 'attention') await movePackage(from, to, p);
+    const refused = packages.filter((p) => p.state === 'attention');
+    stayed ??= await each(refused, (p) => movePackage(from, to, p));
     await startPullAgain(to);
     from.changed('records', 'rows');
     to.changed('records', 'outbox', 'rows', 'forms');

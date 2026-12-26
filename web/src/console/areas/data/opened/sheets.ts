@@ -3,7 +3,7 @@
 
 import { ApiError } from '@/lib/api/client';
 import { clockSerial, daySerial, momentSerial } from './serial';
-import { type Cell, Names, type Table } from './tables';
+import { type Cell, keeps, Names, type Table } from './tables';
 import { ZipFile } from './zip';
 
 // Writes tables as CSV or as a spreadsheet (ISO/IEC 29500), like the server's (package export in
@@ -33,11 +33,22 @@ class Text {
 
 // CSV
 
-/** Leaves telephone numbers such as +8801700000000 alone. */
-const SIGNED = /^[+-]?\d+(\.\d+)?$/;
+/** Numbers, also those of telephones. */
+const HARMLESS = /^[+-]?\d[\d .]*$/;
+const FORMULA = /^['"]*[=+\-@]/;
 
-/** Keeps spreadsheets from taking an answer for a formula, which could send data elsewhere. */
-const guard = (text: string) => (/^[=+\-@\t\r\n]/.test(text) && !SIGNED.test(text) ? `'${text}` : text);
+/**
+ * Keeps spreadsheets from taking what somebody typed for a formula, which could send data elsewhere.
+ * In many countries they split a file at semicolons, whatever it was written with; the reasons for the
+ * rest are with the server's (package csvguard in server/).
+ */
+export function guard(text: string): string {
+    const out = text
+        .split(/([;\t\r\n])/)
+        .map((part) => (FORMULA.test(part) && !HARMLESS.test(part) ? `'${part}` : part))
+        .join('');
+    return /^'*[\t\r\n]/.test(text) ? `'${out}` : out;
+}
 const quoted = (text: string) => (/[",\r\n]|^\s/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
 
 /** One CSV file, or a ZIP with one for each table. */
@@ -55,18 +66,16 @@ export class CsvFiles implements Sheets {
             if (mark) file.write('\uFEFF');
             this.line(
                 file,
-                table.columns.map((c) => c.name),
+                table.columns.map((c) => ({ kind: 'text', text: c.name })),
             );
         }
     }
-    private line(file: Text, values: readonly string[]): void {
-        file.write(`${values.map((v) => quoted(guard(v))).join(',')}\n`);
+    private line(file: Text, cells: readonly Cell[]): void {
+        const say = (c: Cell) => (c ? quoted(c.kind === 'text' ? guard(c.text) : c.text) : '');
+        file.write(`${cells.map(say).join(',')}\n`);
     }
     row(table: Table, cells: readonly Cell[]): void {
-        this.line(
-            this.files.get(table)!,
-            cells.map((c) => c?.text ?? ''),
-        );
+        this.line(this.files.get(table)!, cells);
     }
     async end(): Promise<Blob> {
         for (const file of this.files.values()) file.flush(true);
@@ -87,7 +96,7 @@ const DOCUMENT = 'http://schemas.openxmlformats.org/officeDocument/2006/relation
 const TYPES = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
 
 /** Cell styles, in the order of the cellXfs in STYLES. */
-const STYLE = { head: 1, date: 2, moment: 3, time: 4 } as const;
+const STYLE = { head: 1, date: 2, moment: 3, time: 4, line: 0 } as const;
 
 const escaped = (text: string) =>
     text
@@ -105,9 +114,6 @@ export function columnName(i: number): string {
         name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
     return name;
 }
-
-/** Spreadsheets keep 15 digits. Longer whole numbers are mostly codes and stay text. */
-const keeps = (number: string) => /^-?0*\d{0,15}(\.\d+)?$/.test(number);
 
 interface Sheet {
     name: string;

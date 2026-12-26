@@ -24,6 +24,11 @@ type sides struct {
 	// unknown means that this server does not have the version that the device had. Then seen and ours
 	// hold only what came from the device's own changes.
 	unknown bool
+	// gap means that changes which the device made before this one have not arrived, and a person carried
+	// out a later one all the same. Then seen is only a guess, but for the properties in sure: the device
+	// changed them after the gap.
+	gap  bool
+	sure map[string]bool
 	// stored is the row as it is now.
 	stored map[string]string
 	// later are the properties that the same device changed after this change, if that was carried out
@@ -35,16 +40,19 @@ type sides struct {
 // device only if it differs from what the device showed: forms often send back values nobody
 // touched. When somebody else changed it too, that is a clash; keepStored says whose value counts then.
 // What a device showed is not always known; then every property counts as touched, and whatever is in the
-// row already as somebody else's.
+// row already as somebody else's. A property that may have changed in a gap counts as touched too, so that what
+// fills the gap later does not undo it; if the change brings the value that the row had before the gap, the
+// row stays as others have left it.
 func merge(s sides, keepStored bool) (values map[string]string, touched []string, clashes []store.Clash) {
 	values = map[string]string{}
 	for _, p := range slices.Sorted(maps.Keys(s.asked)) {
 		want, now := s.asked[p], s.stored[p]
-		if before, known := s.seen[p]; want == before && (known || !s.unknown) {
+		gap := s.gap && !s.sure[p]
+		if before, known := s.seen[p]; !gap && want == before && (known || !s.unknown) {
 			continue
 		}
 		touched = append(touched, p)
-		if s.later[p] || want == now {
+		if s.later[p] || want == now || gap && !s.unknown && want == s.ours[p] {
 			continue
 		}
 		if now != s.ours[p] {

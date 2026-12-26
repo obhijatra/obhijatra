@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
@@ -99,7 +101,8 @@ func CleanEmail(e string) (string, error) {
 }
 
 func cleanName(n string) (string, error) {
-	n = strings.Join(strings.Fields(n), " ")
+	// The same letter can be typed in two ways that look alike, and a search must find both.
+	n = norm.NFC.String(strings.Join(strings.Fields(n), " "))
 	if n == "" || utf8.RuneCountInString(n) > 120 || !utf8.ValidString(n) {
 		return "", ErrName
 	}

@@ -13,7 +13,7 @@ import Screen from '../parts/Screen.vue';
 import { engine, sync } from '../state/app';
 import { formName, many, matches } from '../state/forms';
 import { useLive } from '../state/live';
-import { whyWaiting } from '../state/progress';
+import { titleOf, whyWaiting } from '../state/progress';
 import { t } from '../words';
 
 // Everything that is finished: what needs the person, what waits, and what the server has.
@@ -25,7 +25,7 @@ const search = ref('');
 const found = computed(() => {
     const { all = [], forms } = page.data ?? {};
     const named = (r: RecordSummary) =>
-        `${r.title} ${forms?.has(r.form) ? formName(forms.get(r.form)!) : ''}`;
+        `${titleOf(r)} ${forms?.has(r.form) ? formName(forms.get(r.form)!) : ''}`;
     return search.value ? all.filter((r) => matches(named(r), search.value)) : all;
 });
 const of = (state: string) => found.value.filter((r) => r.state === state);

@@ -76,7 +76,6 @@ describe('forms that are refused', () => {
         'intersects(/data/name)',
         "extract-signed(/data/name, 'key')",
         "property('deviceid')",
-        'date-time(/data/name)',
         'depend(/data/name)',
         // Functions of other tools, seen in forms that were written for them.
         'duration()',
@@ -163,25 +162,38 @@ describe('what is left empty', () => {
 });
 
 describe('what is lost when a finished record is changed', () => {
-    const list = `<instance id="kinds"><root><item><name>a</name><label>A</label></item></root></instance>`;
-    const xform = form({
-        data: `<pick/>${META}`,
-        model: list,
-        body: `<select1 ref="/data/pick"><label>x</label><itemset nodeset="instance('kinds')/root/item"><value ref="name"/><label ref="label"/></itemset></select1>`,
-    });
-    const record = (inside: string) => ({
-        xml: `<data id="test">${inside}<meta><instanceID>uuid:1</instanceID></meta></data>`,
-    });
-
     it('fields that this version of the form does not have', async () => {
-        const xml = await finished({ xform, options: { record: record('<pick>a</pick><gone>x</gone>') } });
+        const xform = form({ data: `<pick/>${META}`, body: input('pick') });
+        const record = `<data id="test"><pick>a</pick><gone>x</gone><meta><instanceID>uuid:1</instanceID></meta></data>`;
+        const xml = await finished({ xform, options: { record: { xml: record } } });
         expect(xml).toContain('<pick>a</pick>');
         expect(xml).not.toContain('gone');
     });
+});
 
-    it('a choice that is no longer in the list', async () => {
-        expect(await finished({ xform, options: { record: record('<pick>z</pick>') } })).toContain('<pick/>');
+it('an answer that did not apply is lost when its choice has left the list before it applies again', async () => {
+    const xform = form({
+        data: `<ask/><who/>${META}`,
+        binds: `<bind nodeset="/data/who" relevant="/data/ask = 'yes'"/>`,
+        body: `${input('ask')}<select1 ref="/data/who"><label>who</label><item><label>Two</label><value>h2</value></item></select1>`,
     });
+    const xml = `<data id="test"><ask>no</ask><who>h1</who><meta><instanceID>uuid:1</instanceID></meta></data>`;
+    const got = await browser.page.evaluate(
+        async ({ xform, xml }) => {
+            const { engine } = globalThis.tools;
+            const draft = { xml, at: '/data/ask', language: '', files: [] };
+            const session = await engine.createSession(await engine.loadForm({ xform }), {
+                mode: 'new',
+                draft,
+            });
+            const [ask, who] = ['ask', 'who'].map((path) => session.find(path));
+            if (ask?.kind !== 'question' || ask.type !== 'text' || who?.kind !== 'question') return null;
+            ask.setValue('yes');
+            return [who.relevant, who.answered];
+        },
+        { xform, xml },
+    );
+    expect(got).toEqual([true, false]);
 });
 
 describe('what comes out plainer than in ODK Collect', () => {

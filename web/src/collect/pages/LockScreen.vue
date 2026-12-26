@@ -135,7 +135,7 @@ async function change(p: Person) {
             <div class="a-who">
                 <Avatar :name="person.name" />
                 <div>
-                    <p class="ui-title-s">{{ person.name }}</p>
+                    <p class="ui-title-s">{{ person.name || t('damaged_name') }}</p>
                     <p class="ui-muted">{{ person.siteName }}</p>
                 </div>
                 <Button v-if="people.length > 1" kind="text" @click="switching = true">{{
@@ -197,7 +197,7 @@ async function change(p: Person) {
                 v-for="p in people"
                 :key="p.id"
                 button
-                :title="p.name"
+                :title="p.name || t('damaged_name')"
                 :note="p.siteName"
                 @press="change(p)"
             >

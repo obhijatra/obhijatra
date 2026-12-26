@@ -41,6 +41,23 @@ integer | deep | Eight | ${six} = 1 | | |
             "reference_circle@survey!D15",
         ),
     ),
+    Sample(
+        "circle_beside_a_trigger",
+        {
+            "survey": """
+type | name | label | relevant | calculation | trigger
+integer | a | One | | |
+integer | b | Two | ${b} > 1 | ${b} + 1 | ${a}
+integer | c | Three | ${d} = 1 | ${d} + 1 | ${a}
+integer | d | Four | ${c} = 1 | ${c} + 1 | ${a}
+""",
+        },
+        problems=(
+            "reference_to_itself@survey!D3",
+            "reference_circle@survey!D4",
+            "reference_circle@survey!D5",
+        ),
+    ),
     Sample("no_survey_sheet", {"Survye": _GOOD_SURVEY, "choices": _YES_NO}, problems=("survey_sheet_missing",)),
     Sample("no_header_row", {"survey": "text | a | One\ntext | b | Two"}, problems=("header_row_missing@survey",)),
     Sample(

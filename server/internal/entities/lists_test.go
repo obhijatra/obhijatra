@@ -4,7 +4,9 @@
 package entities
 
 import (
+	"encoding/csv"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -144,6 +146,63 @@ func TestPropertiesComeAndGo(t *testing.T) {
 
 		p.set(store.ListSettings{Access: "match", Property: "village", PersonProperty: "village"})
 		p.refused(remove("village", true), Refused{Code: "property_decides_access"})
+	})
+}
+
+// Many rows are brought up to date with few statements, and each has to get what is its own.
+func TestManyRowsFollowTheirList(t *testing.T) {
+	each(t, func(p *place) {
+		const rows = 1203 // more than two statements take
+		long := strings.Repeat("গ্রাম ", 60)
+		villages := []string{"Hat", "", "গ্রাম ৭", `O'Hara "x" \\ %_`, long + "1", long + "2"}
+		var file strings.Builder
+		w := csv.NewWriter(&file)
+		p.must(w.Write([]string{"label", "village", "phone"}))
+		for i := range rows {
+			p.must(w.Write([]string{fmt.Sprint("Row ", i), villages[i%len(villages)], fmt.Sprintf("017%06d", i)}))
+		}
+		w.Flush()
+		_, err := p.importFile(file.String(), ImportOptions{})
+		p.must(err)
+		count := func(may store.RowAccess, q store.EntityQuery) (n int) {
+			p.read(func(t *store.Tx) error {
+				l, err := t.List(p.list.ID)
+				if err != nil {
+					return err
+				}
+				return t.EachEntity(l, may, q, func(store.Entity, store.EntityCursor) error { n++; return nil })
+			})
+			return n
+		}
+		manage := p.may(p.manager, authz.ListManage)
+		check := func(when string, phones int) {
+			t.Helper()
+			for i, v := range villages {
+				want := (rows - i + len(villages) - 1) / len(villages)
+				if v == "" {
+					want = 0
+				}
+				if n := count(store.MatchingRows("village", v), store.EntityQuery{}); n != want {
+					t.Errorf("%s: %d rows of village %d, want %d", when, n, i, want)
+				}
+			}
+			if n := count(store.EveryRow(), store.EntityQuery{Words: []string{"0170"}}); n != phones {
+				t.Errorf("%s: %d rows found by their phone, want %d", when, n, phones)
+			}
+		}
+		check("new", rows)
+		p.set(byArea)
+		check("the village decides", rows)
+		p.set(store.ListSettings{Access: "match", Property: "phone", PersonProperty: "area"})
+		if n := count(store.MatchingRows("phone", "017000007"), store.EntityQuery{}); n != 1 {
+			t.Errorf("%d rows with one phone", n)
+		}
+		check("the phone decides", rows)
+		p.set(store.ListSettings{})
+		p.must(p.RemoveProperty(ctx, manage, p.list.ID, "phone", true, ""))
+		check("without phones", 0)
+		p.must(p.AddProperties(ctx, manage, p.list.ID, []string{"phone"}, ""))
+		check("phones are back", rows)
 	})
 }
 

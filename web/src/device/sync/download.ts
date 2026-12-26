@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+import { isOwnFault } from '../each';
 import { DeviceError, isCode } from '../errors';
 import { chunkSize, library } from '../vault/files';
 import type { NeededFile } from '../vault/library';
@@ -36,7 +37,7 @@ export interface DownloadOutcome {
 export async function download(c: DownloadContext): Promise<DownloadOutcome> {
     const wanted = await c.vault.library.missingFiles();
     const out: DownloadOutcome = { missing: wanted.length, trickling: false, outdated: false };
-    const { env } = c.vault;
+    const { env, files } = c.vault;
     for (const file of wanted) {
         const trouble = c.troubled.get(file.sha256);
         if (trouble && !isDue(trouble.nextAt, env.now())) continue;
@@ -48,14 +49,18 @@ export async function download(c: DownloadContext): Promise<DownloadOutcome> {
                 break;
             } else break; // "no": larger files are not allowed either
         } catch (e) {
-            // A file that the server will not give, or that arrives damaged, must not hold up the others.
-            if (!isCode(e, 'refused', 'file_damaged', 'server_error')) throw e;
+            // A file that the server will not give, that arrives damaged or that does not fit must not
+            // hold up the others, nor the records that are still to be sent.
+            if (!isOwnFault(e) && !isCode(e, 'refused', 'file_damaged', 'server_error')) throw e;
             out.error = e;
+            // What is here of it cannot be gone on with.
+            if (e.code === 'damaged') await files.remove([await files.idFor(file.sha256)]);
             const failures = (trouble?.failures ?? 0) + 1;
             if (e.facts.status === 404 && failures === 1) out.outdated = true;
             c.troubled.set(file.sha256, { failures, nextAt: env.now() + waitAfter(failures, env.random()) });
-            // The server itself may be in trouble. The other files have their turn next time.
-            if (e.code === 'server_error') break;
+            // The server itself may be in trouble. The other files have their turn next time. When this one
+            // does not fit, the others are larger.
+            if (isCode(e, 'server_error', 'storage_full')) break;
         }
     }
     if (out.missing < wanted.length) c.vault.changed('forms');

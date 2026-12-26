@@ -118,5 +118,26 @@ func TestLongListsAreFast(t *testing.T) {
 				t.Errorf("%s took %v, want at most %v", q.name, best, q.most)
 			}
 		}
+
+		// While every row is brought up to date, nobody else can save anything, and they give up after 30
+		// seconds. It takes 1 to 3 seconds on a machine that is not busy with other tests as well.
+		const most = 20 * time.Second
+		for _, q := range []struct {
+			name, method, path string
+			in                 any
+		}{
+			{"a column decides who gets a row", "PUT", list, ListIn{Title: "Households", Settings: store.ListSettings{Access: "match", Property: "village", PersonProperty: "area"}}},
+			{"a column is removed", "DELETE", list + "/properties/phone?confirm=true", nil},
+			{"a column comes back", "POST", list + "/properties", ListPropertiesIn{Names: []string{"phone"}}},
+		} {
+			c.Add(time.Second)
+			start := time.Now()
+			b.ok(q.method, q.path, q.in, nil)
+			took := time.Since(start)
+			t.Logf("%-30s %v", q.name, took.Round(time.Millisecond))
+			if took > most {
+				t.Errorf("%s took %v, want at most %v", q.name, took, most)
+			}
+		}
 	})
 }

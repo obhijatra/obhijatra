@@ -6,6 +6,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"mime"
@@ -33,11 +34,13 @@ func (noLists) Apply(*store.Tx, string, []xform.EntityChange, entities.Source) (
 	return nil, nil
 }
 
-func (noLists) Accept(*store.Tx, string, []int64) ([]string, error)  { return nil, nil }
-func (noLists) Refuse(*store.Tx, string) error                       { return nil }
-func (noLists) Settle(*store.Tx, string, int64, []int64) error       { return nil }
-func (noLists) Reviewed(*store.Tx, string, string) ([]string, error) { return nil, nil }
-func (noLists) Purge(*store.Tx, string) error                        { return nil }
+func (noLists) Accept(*store.Tx, string, []int64) ([]string, error)          { return nil, nil }
+func (noLists) Refuse(*store.Tx, string) error                               { return nil }
+func (noLists) Settle(*store.Tx, string, int64, []int64) error               { return nil }
+func (noLists) Reviewed(*store.Tx, string, string) ([]string, error)         { return nil, nil }
+func (noLists) Purge(*store.Tx, string) error                                { return nil }
+func (noLists) Moved(*store.Tx, string, int64, string, int64) error          { return nil }
+func (noLists) AcceptLate(*store.Tx, string, int64, int64) ([]string, error) { return nil, nil }
 
 // records is a server with a form and two records: "a" from Rangpur by Karim, "b" from Dhaka by
 // Rina. The "XML" is JSON; see datatest.ReadJSON.
@@ -295,6 +298,13 @@ func TestRecordPages(t *testing.T) {
 			w.t.Errorf("row: %+v", r)
 		}
 		b.fails("POST", w.of("/submissions/query"), RecordQueryIn{Records: data.RecordSelection{Where: &data.RecordFilter{Field: "nowhere", Op: "eq", Value: "1"}}}, "nowhere:unknown_field")
+		for _, made := range []string{"junk", `{"s":"visit/age","i":"x","v":"abc"}`, `{"s":"visit/age","i":"x","v":"1e999"}`} {
+			status, body := b.do("POST", w.of("/submissions/query"), RecordQueryIn{Sort: "visit/age", Cursor: base64.RawURLEncoding.EncodeToString([]byte(made))})
+			var p Problem
+			if err := json.Unmarshal(body, &p); err != nil || status != 400 || p.Code != "cursor_invalid" {
+				w.t.Errorf("cursor %s: %d %s", made, status, body)
+			}
+		}
 		b.fails("POST", w.of("/submissions/summary"), RecordSummaryIn{TimeZone: "Moon/Base"}, "time_zone:choice")
 		b.fails("POST", w.of("/submissions/points"), RecordPointsIn{Question: "name"}, "question:unknown_field")
 		var sum RecordSummary

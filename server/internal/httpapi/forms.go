@@ -43,6 +43,7 @@ type FormOut struct {
 	LastAt    *int64 `json:"last_at"`
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`
+	Revision  string `json:"revision"`
 }
 
 // FormDraftNote says that a form has a draft.
@@ -59,12 +60,21 @@ type FormSettings struct {
 	AllowEditSent bool `json:"allow_edit_sent"`
 }
 
-// FormIn changes a form.
+// FormIn changes a form that still is as the page saw it.
 type FormIn struct {
 	Name     string       `json:"name"`
 	Status   string       `json:"status"`
 	Access   string       `json:"access"`
 	Settings FormSettings `json:"settings"`
+	Revision string       `json:"revision"`
+}
+
+// FormEncryptionIn chooses who can read new records of a form that still is as the page saw it.
+type FormEncryptionIn struct {
+	Mode       string   `json:"mode"`
+	Recipients []string `json:"recipients,omitempty"`
+	Holders    []string `json:"holders,omitempty"`
+	Revision   string   `json:"revision"`
 }
 
 // FormNew adds a form with its first draft. Without a name it takes the title of the XForm.
@@ -150,14 +160,17 @@ type PublishIn struct {
 	AcceptDangers  bool   `json:"accept_dangers"`
 }
 
-// FormPeopleIn is the list of people, by ID, for a form with access "listed".
+// FormPeopleIn is the list of people, by ID, for a form with access "listed". Revision is that of the
+// list that the page saw.
 type FormPeopleIn struct {
-	People []string `json:"people"`
+	People   []string `json:"people"`
+	Revision string   `json:"revision"`
 }
 
 // FormPeopleOut is that list with names.
 type FormPeopleOut struct {
-	People []FormPersonOut `json:"people"`
+	People   []FormPersonOut `json:"people"`
+	Revision string          `json:"revision"`
 }
 
 // FormPersonOut is someone on the list of a form.
@@ -328,6 +341,7 @@ func (a *API) formDrafts(fs forms.Service) {
 
 func (a *API) formManaging(fs forms.Service) {
 	route(a, "PUT /api/v1/forms/{form}", Project(authz.FormPublish, ofForm), func(r *Req, in FormIn) (FormOut, error) {
+		r.sawForm(in.Revision)
 		c := forms.Change{Name: in.Name, Status: in.Status, Access: in.Access, Settings: forms.Settings(in.Settings)}
 		if err := fs.Update(r.Ctx(), r.Path("form"), c, formsBy(r)); err != nil {
 			return FormOut{}, err
@@ -338,13 +352,19 @@ func (a *API) formManaging(fs forms.Service) {
 		return a.formPeople(r)
 	})
 	route(a, "PUT /api/v1/forms/{form}/people", Project(authz.FormPublish, ofForm), func(r *Req, in FormPeopleIn) (FormPeopleOut, error) {
+		r.saw(in.Revision, func(t *store.Tx) (string, error) {
+			people, err := formPeople(t, r.Path("form"))
+			return people.Revision, err
+		})
 		if err := fs.SetPeople(r.Ctx(), r.Path("form"), in.People, formsBy(r)); err != nil {
 			return FormPeopleOut{}, err
 		}
 		return a.formPeople(r)
 	})
-	route(a, "PUT /api/v1/forms/{form}/encryption", Project(authz.FormPublish, ofForm).Confirmed(), func(r *Req, in store.FormEncryption) (FormOut, error) {
-		if err := fs.SetEncryption(r.Ctx(), r.Path("form"), in, formsBy(r)); err != nil {
+	route(a, "PUT /api/v1/forms/{form}/encryption", Project(authz.FormPublish, ofForm).Confirmed(), func(r *Req, in FormEncryptionIn) (FormOut, error) {
+		r.sawForm(in.Revision)
+		e := store.FormEncryption{Mode: in.Mode, Recipients: in.Recipients, Holders: in.Holders}
+		if err := fs.SetEncryption(r.Ctx(), r.Path("form"), e, formsBy(r)); err != nil {
 			return FormOut{}, err
 		}
 		return a.oneForm(r, r.Path("form"))
@@ -480,7 +500,7 @@ func formOut(r *Req, f store.FormSummary) (FormOut, error) {
 	out := FormOut{
 		ID: f.ID, Project: f.Project, XMLFormID: f.XMLFormID, Name: f.Name, Status: f.Status, Access: f.Access, People: f.People,
 		Settings: FormSettings(settings), Encryption: f.Encryption, VersionID: f.CurrentVersion, Version: f.Version, PublishedAt: f.PublishedAt,
-		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, Revision: formRevision(f.Form, settings),
 	}
 	if allTotals(r.Who, f.Project) {
 		out.Records, out.LastAt = &f.Records, &f.LastAt
@@ -521,16 +541,34 @@ func (a *API) oneDraft(r *Req, fs forms.Service) (FormDraftOut, error) {
 	return FormDraftOut{detail, c.Changes, c.Missing, c.Warnings, c.Blocks}, err
 }
 
-func (a *API) formPeople(r *Req) (FormPeopleOut, error) {
-	out := FormPeopleOut{People: []FormPersonOut{}}
-	err := a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
-		people, err := t.FormPeople(r.Path("form"))
-		for _, p := range people {
-			out.People = append(out.People, FormPersonOut(p))
-		}
+func (a *API) formPeople(r *Req) (out FormPeopleOut, err error) {
+	err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
+		out, err = formPeople(t, r.Path("form"))
 		return err
 	})
 	return out, err
+}
+
+func formPeople(t *store.Tx, form string) (FormPeopleOut, error) {
+	out := FormPeopleOut{People: []FormPersonOut{}}
+	people, err := t.FormPeople(form)
+	for _, p := range people {
+		out.People = append(out.People, FormPersonOut(p))
+	}
+	out.Revision = peopleRevision(out.People)
+	return out, err
+}
+
+// sawForm is saw for what is set for the form in the address.
+func (r *Req) sawForm(revision string) {
+	r.saw(revision, func(t *store.Tx) (string, error) {
+		f, err := t.Form(r.Path("form"))
+		if err != nil {
+			return "", err
+		}
+		settings, err := forms.SettingsOf(f)
+		return formRevision(f, settings), err
+	})
 }
 
 func formVersionOut(v store.FormVersion, names map[string]string) (FormVersionOut, error) {

@@ -78,7 +78,11 @@ const lists = useAsync((signal) =>
 
 - **Asking the server**: `call('GET /api/v1/…')` in `useAsync` or `useKeyset`, shown with `<AsyncView>` or `<DataTable>`. They show waiting, errors and empty lists. When the connection is back, what failed is asked again by itself.
 - **What no page has to deal with**, because `requests.ts` does it for all of them: a lost connection, a slow answer, a session that has ended, and a server that asks for the password again. After the password the same request is sent once more.
+- **An answer that got lost** needs nothing either: `call` and `send` give each `POST` a name, and the next one to the same address the same name until there is an answer. The server does nothing twice under one name (`server/internal/httpapi/attempt.go`). So a page that says what went wrong and lets the person press again is enough.
 - **Sending a form**: `useSubmit(fields, send, check)` shows refusals beside the fields and puts the keyboard at the first one. `useUnsaved(dirty)` asks before somebody leaves with changes.
+- **Saving a whole thing**, such as a person, a role or the settings of a project: `useWhole` in `meanwhile.ts`. The server gives a `revision` with it and takes it back with the save; when somebody else has saved meanwhile it refuses with `changed_meanwhile`. The page keeps what was typed, and `<ChangedMeanwhile>` shows what is different now and offers to take it over or to go on. Never fetch the thing again just before saving it to get past this.
+- **Undo** in a snackbar: `undo(failed, work)` in `undo.ts`. When it does not work it says so and offers to try again, because the snackbar is gone by then.
+- **Somebody else at the same computer**: every request says for whom the page was opened. When another person has signed in meanwhile, in another tab too, the server refuses it with `other_person` and the page is loaded anew.
 - **The project on screen**: `useProject()`. Call `reload()` after changing something its frame shows, such as the number of forms.
 - **The name in the browser's tab**: `meta.title`; a page about one thing calls `useTitle(() => person.name)` as well.
 - **A new page for each address**: a page starts afresh when a name in its path changes, so it can read its address once. A change after the `?` keeps the page; `useQuery()` reads and changes it, for filters.

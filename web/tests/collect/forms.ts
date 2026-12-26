@@ -66,3 +66,28 @@ export const villageForm = `<?xml version="1.0"?>
         </select1>
     </h:body>
 </h:html>`;
+
+/** A form that asks for a photo of the child only when there is one, and for one of the house in any case. */
+export const familyForm = `<?xml version="1.0"?>
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"
+    xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms">
+    <h:head><h:title>Family</h:title><model>
+        <instance><data id="family" version="1"><name/><child/><photo/><house/>
+            <meta><instanceID/><instanceName/></meta></data></instance>
+        <bind nodeset="/data/name" type="string"/>
+        <bind nodeset="/data/child" type="string"/>
+        <bind nodeset="/data/photo" type="binary" relevant=" /data/child = 'yes' "/>
+        <bind nodeset="/data/house" type="binary"/>
+        <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+        <bind nodeset="/data/meta/instanceName" type="string" calculate=" /data/name "/>
+    </model></h:head>
+    <h:body>
+        <input ref="/data/name"><label>Name</label></input>
+        <select1 ref="/data/child"><label>Is there a child?</label>
+            <item><label>Yes</label><value>yes</value></item>
+            <item><label>No</label><value>no</value></item>
+        </select1>
+        <upload ref="/data/photo" mediatype="image/*"><label>Photo of the child</label></upload>
+        <upload ref="/data/house" mediatype="image/*"><label>Photo of the house</label></upload>
+    </h:body>
+</h:html>`;

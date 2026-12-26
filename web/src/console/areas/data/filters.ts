@@ -1,18 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { type LocationQuery, useRoute, useRouter } from 'vue-router';
 import type { RecordFilter, RecordSelection } from '@/lib/api/types.gen';
 import { formatDate, formatList, formatNumber } from '@/lib/i18n';
 import { addDays, fromIso, toDate, toIso } from '@/ui/use/dates';
 import { useForm } from './form';
+import { keepQuest, questOf } from './opened';
 import { type Shape, type Sort, sortOf } from './shape';
 import { topic } from './titles';
 import { d, type DataKey } from './words';
 
 // Which records a page is about. All of it is in the address, so that a list can be sent to
 // somebody, kept as a bookmark, and taken along from the table to the charts, the map and the export.
+// The exception is what is asked about the answers of an opened encrypted form: see opened.ts.
 
 export type Op = 'in' | 'eq' | 'gte' | 'lte' | 'contains' | 'filled' | 'empty';
 
@@ -103,7 +105,8 @@ export function readAsked(query: LocationQuery): Asked {
 
 /** The parts of the address that say which records are meant; the others belong to one page. */
 export function carried(query: LocationQuery): LocationQuery {
-    return Object.fromEntries(['q', 'state', 'where'].filter((k) => query[k]).map((k) => [k, query[k]!]));
+    const names = ['q', 'state', 'where', 'quest'];
+    return Object.fromEntries(names.filter((k) => query[k]).map((k) => [k, query[k]!]));
 }
 
 /** An address with one condition more. */
@@ -192,6 +195,8 @@ export const sourceText = (source: string): string =>
         ? d(`source_${source as (typeof SOURCES)[number]}`)
         : source;
 
+const aboutAnswers = (part: Part): boolean => !part.field.startsWith('@');
+
 /**
  * Which records the page on screen is about, and how to change that. An address can come from
  * somebody who may see more, or from before a question was taken out: conditions about answers that
@@ -201,14 +206,21 @@ export function useAsked() {
     const route = useRoute();
     const router = useRouter();
     const form = useForm();
+    /** Whether the server must not learn what is asked, because it cannot read the answers either. */
+    const secret = computed(() => form.sealed && form.readable);
     const asked = computed((): Asked => {
         const all = readAsked(route.query);
+        const quest = secret.value ? questOf(form.form.id, one(route.query, 'quest')) : undefined;
+        if (quest) {
+            all.search ||= quest.search;
+            all.parts.push(...quest.parts);
+        }
         all.parts = all.parts.filter((p) => toFilter(form.shape, p));
         if (form.readable) return all;
         return {
             search: form.singly ? all.search : '',
             state: all.state,
-            parts: all.parts.filter((p) => p.field.startsWith('@')),
+            parts: all.parts.filter((p) => !aboutAnswers(p)),
         };
     });
 
@@ -221,14 +233,40 @@ export function useAsked() {
         }
         void router.replace({ query });
     }
+
+    function ask(change: Partial<Asked>): void {
+        if (!secret.value) {
+            const { search, state, parts } = change;
+            put({
+                ...(search !== undefined && { q: search }),
+                ...(state !== undefined && { state }),
+                ...(parts && { where: parts.map(write) }),
+            });
+            return;
+        }
+        const { search, state, parts } = { ...asked.value, ...change };
+        const own = parts.filter(aboutAnswers);
+        put({
+            q: null,
+            state,
+            where: parts.filter((p) => !aboutAnswers(p)).map(write),
+            quest: search || own.length ? keepQuest(form.form.id, { search, parts: own }) : null,
+        });
+    }
+    // Links from one page to another, and what was asked before the key was opened.
+    watch(
+        () => secret.value && (!!one(route.query, 'q') || readAsked(route.query).parts.some(aboutAnswers)),
+        (written) => written && ask({}),
+        { immediate: true },
+    );
     return {
         asked,
         narrowed: computed(() => !!asked.value.search || !!asked.value.state || asked.value.parts.length > 0),
         put,
-        search: computed({ get: () => asked.value.search, set: (q: string) => put({ q }) }),
-        setState: (state: State | null) => put({ state }),
-        setParts: (parts: Part[]) => put({ where: parts.map(write) }),
-        clear: () => put({ q: null, state: null, where: null }),
+        search: computed({ get: () => asked.value.search, set: (search: string) => ask({ search }) }),
+        setState: (state: State | null) => ask({ state }),
+        setParts: (parts: Part[]) => ask({ parts }),
+        clear: () => ask({ search: '', state: null, parts: [] }),
     };
 }
 export type AskedAddress = ReturnType<typeof useAsked>;

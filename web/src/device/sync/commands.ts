@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { DeviceError, isCode } from '../errors';
+import { each } from '../each';
+import { DeviceError, ifRoom, isCode } from '../errors';
 import { getMeta, putMeta } from '../vault/context';
 import { type PackageRow, type RecordRow, type WipeState, under } from '../vault/schema';
 import type { Vault } from '../vault/vault';
 import type { CommandItem } from './messages';
 import { type PackOptions, packAgain, packAnew, sendsAgain } from './pack';
-import { unknownForm } from './settle';
+import { isFinal } from './settle';
 
 // Orders from the administrators (contracts/osp-v1.md, section 6). They are on every page of a pull
 // until this device has reported on them, so none has to be stored. Each is carried out once.
@@ -15,6 +16,8 @@ import { unknownForm } from './settle';
 export interface Order {
     id: string;
     data: CommandItem;
+    /** How far this device's clock was ahead of the server's when the order came. */
+    ahead: number;
 }
 
 /** How many carried-out commands are remembered. */
@@ -22,20 +25,24 @@ const remembered = 200;
 
 /**
  * Carries out the orders of a signed page. One that needs the open store waits, without a report,
- * until the person unlocks it.
+ * until the person unlocks it. Throws at the end if there was no room for one; it is tried again.
  */
 export async function obey(vault: Vault, orders: Order[], o: PackOptions): Promise<void> {
-    for (const { id, data } of await outstanding(vault, orders)) {
-        if (data.type === 'wipe') continue; // see noteWipe()
-        if (data.type === 'lock') {
-            // Noted first: whoever unlocks the app must not find it locked again by the same order.
-            await note(vault, id, 'done');
-            await vault.lockEverywhere();
-        } else if (data.type === 'resend') {
-            const result = await resend(vault, data.since ?? 0, o);
-            if (result) await note(vault, id, result);
-        } else await note(vault, id, 'unknown');
-    }
+    const fault = await each(await outstanding(vault, orders), (order) => carryOut(vault, order, o));
+    if (fault) throw fault;
+}
+
+async function carryOut(vault: Vault, order: Order, o: PackOptions): Promise<void> {
+    const { id, data } = order;
+    if (data.type === 'wipe') return; // see noteWipe()
+    if (data.type === 'lock') {
+        // Noted first: whoever unlocks the app must not find it locked again by the same order.
+        await ifRoom(note(vault, id, 'done'));
+        await vault.lockEverywhere();
+    } else if (data.type === 'resend') {
+        const result = await resend(vault, order, o);
+        if (result) await note(vault, id, result);
+    } else await note(vault, id, 'unknown');
 }
 
 /** The orders that have not been carried out yet. For others the report was lost: it goes once more. */
@@ -55,24 +62,64 @@ async function outstanding(vault: Vault, orders: Order[]): Promise<Order[]> {
 /**
  * Lets every record go again that was finished after a time and is still here: the same package where
  * it is, otherwise a new one. The server recognises what it has. Returns the result to report, or null
- * when some records can only be packed once the store is open.
+ * when some records can only be packed once the store is open. Throws 'storage_full' if there was no
+ * room for some: the others go, and once they are sent there may be.
  */
-async function resend(vault: Vault, since: number, o: PackOptions): Promise<string | null> {
+async function resend(vault: Vault, order: Order, o: PackOptions): Promise<string | null> {
     const { records, outbox, kept } = await vault.db.read(['records', 'outbox', 'kept'], async (tx) => ({
         records: await tx.objectStore('records').getAll(),
         outbox: await tx.objectStore('outbox').getAll(),
         kept: await tx.objectStore('kept').getAll(),
     }));
+    const asked = await isAskedFor(vault, order);
     const waiting = new Set(outbox.map((p) => p.record));
-    const sent = records.filter((r) => r.state === 'sent' && r.finalAt > since && !waiting.has(r.id));
+    const sent = records.filter(
+        (r) => r.state === 'sent' && asked(r.finalAt, r.sentBy) && !waiting.has(r.id),
+    );
     const sealed = new Map(kept.map((p) => [p.record, p]));
     if (!vault.unlocked && sent.some((r) => r.mode !== 'e2ee' && !sealed.has(r.id))) return null;
     let result = 'done';
-    for (const p of outbox.filter((x) => x.createdAt > since)) await sendSame(vault, p);
-    for (const r of sent.sort((a, b) => a.finalAt - b.finalAt))
+    for (const p of outbox.filter((x) => asked(x.createdAt, x.device))) await sendSame(vault, p);
+    const begun = await beganAt(vault, order.id);
+    const left = sent.filter((r) => !(r.sentAt >= begun && r.sentAt <= vault.env.now()));
+    left.sort((a, b) => a.finalAt - b.finalAt);
+    const full = await each(left, async (r) => {
         if (!(await sendOnceMore(vault, r, sealed.get(r.id), o))) result = 'failed';
+    });
     vault.changed('records', 'outbox');
+    if (full) throw full;
     return result;
+}
+
+/**
+ * Tells whether something was finished after the time that an order names. That is a time of the
+ * server, and this device's clock may be wrong, or may have been when the record was finished. Whatever
+ * is in doubt was: the server recognises what it has.
+ */
+async function isAskedFor(
+    vault: Vault,
+    { data: { since = 0 }, ahead }: Order,
+): Promise<(at: number, device: string) => boolean> {
+    const me = await vault.personRow();
+    const now = vault.env.now();
+    return (at, device) => {
+        const impossible = at > now || (device === me.device && at < me.createdAt);
+        return impossible || at > since || at - ahead > since;
+    };
+}
+
+/**
+ * When an order to send again was begun that found no room for everything. What was sent since then has
+ * gone once more. A new order has nothing behind it yet.
+ */
+async function beganAt(vault: Vault, command: string): Promise<number> {
+    const known = await vault.db.read(['meta'], (tx) => getMeta(tx.objectStore('meta'), 'resending'));
+    if (known?.command === command) return known.at;
+    const at = vault.env.now();
+    await ifRoom(
+        vault.db.write(['meta'], (tx) => putMeta(tx.objectStore('meta'), 'resending', { command, at })),
+    );
+    return Number.POSITIVE_INFINITY;
 }
 
 /** Lets a sent record go again, with the sealed files that are still here if there are any. */
@@ -193,7 +240,7 @@ export async function strip(vault: Vault, order?: WipeState): Promise<void> {
         const outbox = tx.objectStore('outbox');
         for (const p of await outbox.getAll()) {
             // The server refused this one for good, and there is nobody left who could change it.
-            const lost = p.state === 'attention' && p.reason !== unknownForm && !p.recordIn;
+            const lost = p.state === 'attention' && isFinal(p.reason) && !p.recordIn;
             if (lost || order?.records === 'drop') {
                 await outbox.delete(p.id);
                 await sealed.delete(under(p.bytes));

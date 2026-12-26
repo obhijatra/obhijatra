@@ -66,7 +66,7 @@ func (s *Server) Start(ctx context.Context) error {
 		if err := t.PutSetting(addressKey, s.Site.Address(), s.Site.Clock.Ms()); err != nil {
 			return err
 		}
-		return t.Changed("site", s.Site.ID, "", "")
+		return s.Site.Describe(t)
 	})
 	if err != nil {
 		return err
@@ -99,7 +99,7 @@ func (p *puller) older(c cursor, epochs []string) (bool, error) {
 // foundOlder does what AfterRestore does, once, for the operator who did not. The cursor is the one that
 // gave the database away.
 func (s *Server) foundOlder(ctx context.Context, c cursor) error {
-	var devices int
+	var done Restored
 	var first bool
 	start := id.Token(6)
 	err := s.Site.DB.Write(ctx, func(t *store.Tx) error {
@@ -108,7 +108,7 @@ func (s *Server) foundOlder(ctx context.Context, c cursor) error {
 		if !first {
 			return err
 		}
-		if devices, err = afterRestore(t, s.Site, c.Epoch, "a device"); err != nil {
+		if done, err = afterRestore(t, s.Site, c.Epoch, "a device"); err != nil {
 			return err
 		}
 		// The present start is not in the database if that was put back while the server was running.
@@ -118,13 +118,21 @@ func (s *Server) foundOlder(ctx context.Context, c cursor) error {
 		s.start.Store(&start)
 		s.Site.Log.Error("this server's data is older than what a device has already seen, so it was put back from a backup. "+
 			"Devices now fetch everything again and send again what they still have. "+
-			"Read \"After a backup was put back\" in server/README.md: some things only you can put right", "devices", devices)
+			"Read \"After a backup was put back\" in server/README.md: some things only you can put right", "devices", done.Devices, "on_old_key", done.OnOldKey)
 	}
 	return err
 }
 
-// AfterRestore does what is needed once after the database was put back from a backup, and returns how
-// many devices it concerns:
+// Restored is what the operator is told after the database was put back from a backup.
+type Restored struct {
+	// Devices counts the active devices.
+	Devices int
+	// OnOldKey counts those that, when the backup was made, had not heard yet of the server's newest
+	// signing key. Some may know only that key by now; trusted finds out which.
+	OnOldKey int64
+}
+
+// AfterRestore does what is needed once after the database was put back from a backup:
 //   - every device asks for everything again;
 //   - it sends once more all it still holds, also what it had a receipt for: that record may be gone here;
 //   - the versions of rows in shared lists go on from a number that no device has seen;
@@ -133,25 +141,34 @@ func (s *Server) foundOlder(ctx context.Context, c cursor) error {
 //
 // Who was switched off or lost a role since the backup, and which device was cut off, nobody knows any
 // more. The operator has to go through that.
-func AfterRestore(t *store.Tx, s *site.Site) (devices int, err error) {
+func AfterRestore(t *store.Tx, s *site.Site) (Restored, error) {
 	return afterRestore(t, s, "", "the operator")
 }
 
-func afterRestore(t *store.Tx, s *site.Site, seen, by string) (int, error) {
+func afterRestore(t *store.Tx, s *site.Site, seen, by string) (out Restored, err error) {
 	now := s.Clock.Ms()
-	if err := errors.Join(newEpoch(t, seen, now), t.RaiseVersionFloor(now), t.EndAccess()); err != nil {
-		return 0, err
+	// Devices may have a later description of the server than the backup has.
+	if err := errors.Join(newEpoch(t, seen, now), t.RaiseVersionFloor(now), t.EndAccess(), s.Describe(t)); err != nil {
+		return out, err
 	}
 	devices, err := t.ActiveDeviceIDs()
 	if err != nil {
-		return 0, err
+		return out, err
 	}
 	for _, d := range devices {
 		c := store.Command{ID: id.New(), Device: d, Type: commandResend, Payload: json.RawMessage(`{"since":0}`), CreatedAt: now}
 		if err := t.ReplaceCommand(c); err != nil {
-			return 0, err
+			return out, err
 		}
 	}
-	return len(devices), audit.Append(t, now, authz.System, audit.Event{Action: "site.restored", ObjectKind: "site", ObjectID: s.ID,
-		Details: map[string]any{"devices": len(devices), "found_by": by}})
+	keys, err := s.SignKeys(t)
+	if err != nil {
+		return out, err
+	}
+	out.Devices = len(devices)
+	if out.OnOldKey, err = t.DevicesOnOtherKeys(keys.Current.KID()); err != nil {
+		return out, err
+	}
+	return out, audit.Append(t, now, authz.System, audit.Event{Action: "site.restored", ObjectKind: "site", ObjectID: s.ID,
+		Details: map[string]any{"devices": out.Devices, "on_old_key": out.OnOldKey, "found_by": by}})
 }

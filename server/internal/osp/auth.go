@@ -49,6 +49,8 @@ var (
 	errNonceExpired = problem{Status: http.StatusUnauthorized, Code: "nonce_expired"}
 	errTooFast      = problem{Status: http.StatusTooManyRequests, Code: "too_fast", retryAfter: 5}
 	errBusy         = problem{Status: http.StatusServiceUnavailable, Code: "busy", retryAfter: 60}
+	errNoRoom       = problem{Status: http.StatusServiceUnavailable, Code: "busy", retryAfter: 600}
+	errTooManyOpen  = problem{Status: http.StatusTooManyRequests, Code: "too_many_open", retryAfter: 600}
 	errBodyTooLarge = problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large"}
 )
 

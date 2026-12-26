@@ -1,9 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { call, send } from '@/lib/api/client';
+import { call } from '@/lib/api/client';
 import type { FormVersionDetail } from '@/lib/api/types.gen';
 import { formatList } from '@/lib/i18n';
 import { type OpenedForm, OpenForm } from '@/fill';
@@ -16,22 +16,23 @@ import SegmentedControl from '@/ui/SegmentedControl.vue';
 import Select from '@/ui/Select.vue';
 import { useAsync } from '@/ui/use/async';
 import { useProject } from '../../project';
+import { faultsOf, noteFaults } from './faults';
 import { useForm } from './form';
-import { draftOf, partOf } from './parts';
+import { draftOf } from './parts';
 import { languageFor } from './schema';
-import { trialFiles } from './trial';
+import { trialOf } from './trial';
 import { f } from './words';
 
 // A draft or a version as people will fill it in, with the same screens as on their phones. Nothing
 // is kept or sent.
 const { form, above, at } = useForm();
-const { project, can } = useProject();
+const project = useProject();
 const id = useRoute().params['version'] as string;
 const router = useRouter();
 
 /** The draft stands beside the versions until it is published, and only its editors see it. */
 async function find(signal: AbortSignal): Promise<FormVersionDetail> {
-    if (id !== form.version_id && can('form.edit')) {
+    if (id !== form.version_id && project.can('form.edit')) {
         const now = await draftOf(form.id, signal);
         if (now?.draft.version.id === id) return now.draft;
     }
@@ -43,19 +44,7 @@ async function find(signal: AbortSignal): Promise<FormVersionDetail> {
 
 const state = useAsync(async (signal) => {
     const detail = await find(signal);
-    const [res, lists] = await Promise.all([
-        send('GET', partOf(form.id, id, 'xform'), { signal }),
-        can('form.edit') && detail.schema?.files.length
-            ? call('GET /api/v1/projects/{project}/list-names', { path: { project: project.id }, signal })
-            : [],
-    ]);
-    const source = trialFiles(form.id, detail, lists, can('list.read'), (n) => f('invented', { n }));
-    const invented = reactive(source.invented);
-    return {
-        detail,
-        invented,
-        source: { xform: await res.text(), files: source.files },
-    };
+    return { detail, source: await trialOf(form.id, detail, project, signal) };
 });
 const version = computed(() => state.data?.detail.version);
 const draft = computed(() => version.value?.state === 'draft');
@@ -65,6 +54,10 @@ const SMALL = matchMedia('(max-width: 45em)').matches;
 const size = ref<'phone' | 'wide'>('phone');
 const opened = shallowRef<OpenedForm | null>(null);
 const turn = ref(0);
+const faults = computed(() => (version.value ? faultsOf(version.value) : []));
+watchEffect(() => {
+    if (version.value && opened.value) noteFaults(version.value, opened.value.session);
+});
 const languages = computed(() => (opened.value?.form.languages ?? []).map((l) => l.name).filter(Boolean));
 const language = ref('');
 
@@ -119,8 +112,21 @@ function again() {
                 />
                 <Button kind="text" :icon="iconReplay" @click="again">{{ f('try_again') }}</Button>
             </div>
-            <Banner v-if="state.data.invented.size" tone="info" class="c-after-head">
-                {{ f('try_invented', { names: formatList([...state.data.invented]) }) }}
+            <Banner v-if="state.data.source.invented.size" tone="info" class="c-after-head">
+                {{ f('try_invented', { names: formatList([...state.data.source.invented]) }) }}
+            </Banner>
+            <Banner
+                v-if="faults.length"
+                tone="error"
+                class="c-after-head"
+                :heading="f('rules_fail', { n: faults.length })"
+            >
+                <ul class="form-points">
+                    <li v-for="{ name, reason } in faults" :key="name">
+                        <strong>{{ name }}</strong>: <span lang="en">{{ reason }}</span>
+                    </li>
+                </ul>
+                <p v-if="draft">{{ f('rules_fail_draft') }}</p>
             </Banner>
             <div :class="['try-screen', `try-${size}`]">
                 <OpenForm

@@ -13,6 +13,7 @@ import { bins } from '@/ui/charts/scale';
 import { toIso } from '@/ui/use/dates';
 import { answersTo, isEmpty, isPlace } from '../answers';
 import { quantile } from '../checks';
+import { isNumber } from '../numeral';
 import type { Shape } from '../shape';
 import type { Opened } from './find';
 
@@ -87,7 +88,7 @@ function question(shape: Shape, records: readonly Opened[], field: Field): Quest
     };
     if (out.kind === 'choices') {
         const counts = count(given.flat().map(String), (v) => v);
-        const listed = field.choices?.map((c) => c.value) ?? [];
+        const listed = shape.codes(field.path);
         out.choices = listed.map((value) => ({ value, count: counts.get(value) ?? 0 }));
         for (const value of listed) counts.delete(value);
         const others = [...counts].sort(([a, m], [b, n]) => n - m || (a < b ? -1 : 1));
@@ -100,7 +101,7 @@ function question(shape: Shape, records: readonly Opened[], field: Field): Quest
         out.first = dates[0] ?? '';
         out.last = dates.at(-1) ?? '';
     } else if (out.kind === 'numbers') {
-        const numbers = given.map(Number).filter(Number.isFinite);
+        const numbers = given.map(String).filter(isNumber).map(Number);
         out.numbers = numbers.length ? figures(numbers) : null;
         if (out.numbers) out.other = given.length - numbers.length;
         else if (field.calculated) out.kind = 'answers';

@@ -95,20 +95,20 @@ func (j *Job) jsonRecord(r *store.SubmissionRow) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		j.keepWanted("", m)
+		j.keepWanted(r.Version, "", m)
 		out.Data = json.RawMessage(store.JSON(m))
 	}
 	return json.Marshal(out)
 }
 
 // keepWanted removes the answers to questions that were not chosen.
-func (j *Job) keepWanted(at string, m map[string]any) {
+func (j *Job) keepWanted(version, at string, m map[string]any) {
 	for k, v := range m {
 		path := k
 		if at != "" {
 			path = at + "/" + k
 		}
-		f, known := j.shape.Field(path)
+		f, known := j.shape.FieldIn(version, path)
 		if known && j.wanted(f) {
 			continue
 		}
@@ -118,12 +118,12 @@ func (j *Job) keepWanted(at string, m map[string]any) {
 		}
 		if f.Kind == xform.KindRepeat {
 			for _, i := range data.Instances(v) {
-				j.keepWanted(path, i)
+				j.keepWanted(version, path, i)
 			}
 			continue
 		}
 		if below, ok := v.(map[string]any); ok {
-			j.keepWanted(path, below)
+			j.keepWanted(version, path, below)
 		}
 	}
 }

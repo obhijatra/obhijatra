@@ -19,7 +19,7 @@ import { asList } from '../../list';
 import PageSection from '../../parts/PageSection.vue';
 import { useProject } from '../../project';
 import { t } from '../../words';
-import { type FormStatus, saveForm, useForm } from './form';
+import { type FormStatus, fetchForm, saveForm, useForm } from './form';
 import { f } from './words';
 
 // One form: how much came in, whether people can collect with it now, and its versions.
@@ -57,7 +57,7 @@ async function move(status: Collecting) {
         text: f(`collect_${status}_text`),
         confirm: f(`move_${status}`),
         danger: status === 'closed',
-        work: () => saveForm(context, { status }),
+        work: async () => saveForm(context, await fetchForm(context), { status }),
     });
     if (done) showSnack(f(`moved_${status}`));
 }

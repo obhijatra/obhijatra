@@ -22,12 +22,15 @@ type SubmissionRow struct {
 
 // SubmissionRevision is one state of a record's answers. Revisions never change.
 type SubmissionRevision struct {
-	Submission  string
-	Rev         int64
-	Form        string
-	Instance    string
-	Replaces    string
-	Version     string
+	Submission string
+	Rev        int64
+	Form       string
+	Instance   string
+	Replaces   string
+	Version    string
+	// Mode says whether the server can read it: sealed or e2ee. A form can change to e2ee between two
+	// revisions of one record.
+	Mode        string
 	Content     []byte
 	ContentSHA  string
 	ContentSize int64
@@ -207,11 +210,12 @@ func (t *Tx) SubmissionsByID(ids []string, scopes ...authz.Scope) ([]SubmissionR
 	return out, err
 }
 
-// SetCurrent makes a revision the record's present state.
+// SetCurrent makes a revision the record's present state. The record is sealed for others, or not, as that
+// revision is.
 func (t *Tx) SetCurrent(s Submission) error {
-	return t.MustChange(`UPDATE submissions SET version_id = ?, current_instance = ?, rev = ?, title = ?, data = `+t.kind.JSONParam()+`,
+	return t.MustChange(`UPDATE submissions SET version_id = ?, current_instance = ?, rev = ?, mode = ?, title = ?, data = `+t.kind.JSONParam()+`,
 			review = ?, files_missing = ?, updated_at = ? WHERE id = ?`,
-		s.Version, s.CurrentInstance, s.Rev, s.Title, null(string(s.Data)), s.Review, s.FilesMissing, s.UpdatedAt, s.ID)
+		s.Version, s.CurrentInstance, s.Rev, s.Mode, s.Title, null(string(s.Data)), s.Review, s.FilesMissing, s.UpdatedAt, s.ID)
 }
 
 // SetReview changes the review state.
@@ -252,15 +256,15 @@ func (t *Tx) AddRevision(r SubmissionRevision) error {
 	if err := CheckIDs(r.Instance, r.Replaces); err != nil {
 		return err
 	}
-	_, err := t.Exec(`INSERT INTO submission_revisions (submission_id, rev, form_id, instance_id, replaces, version_id, content, content_sha256, data,
+	_, err := t.Exec(`INSERT INTO submission_revisions (submission_id, rev, form_id, instance_id, replaces, version_id, mode, content, content_sha256, data,
 			flags, source, account_id, device_id, package_id, note, conflict, created_at, duplicate)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, `+t.kind.JSONParam()+`, `+t.kind.JSONParam()+`, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.Submission, r.Rev, r.Form, r.Instance, null(r.Replaces), r.Version, r.Content, r.ContentSHA, null(string(r.Data)),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, `+t.kind.JSONParam()+`, `+t.kind.JSONParam()+`, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.Submission, r.Rev, r.Form, r.Instance, null(r.Replaces), r.Version, r.Mode, r.Content, r.ContentSHA, null(string(r.Data)),
 		string(r.Flags), r.Source, null(r.Account), null(r.Device), null(r.Package), r.Note, flag(r.Conflict), r.CreatedAt, flag(r.Duplicate))
 	return err
 }
 
-const revisionCols = `r.submission_id, r.rev, r.form_id, r.instance_id, COALESCE(r.replaces, ''), r.version_id, r.content_sha256, length(r.content),
+const revisionCols = `r.submission_id, r.rev, r.form_id, r.instance_id, COALESCE(r.replaces, ''), r.version_id, r.mode, r.content_sha256, length(r.content),
 	r.flags, r.source, COALESCE(r.account_id, ''), COALESCE((SELECT a.name FROM accounts a WHERE a.id = r.account_id), ''),
 	COALESCE(r.device_id, ''), COALESCE(r.package_id, ''), r.note, r.conflict, r.created_at, r.duplicate`
 
@@ -269,7 +273,7 @@ func (t *Tx) revisions(rest string, args ...any) ([]SubmissionRevision, error) {
 	err := t.Rows(`SELECT `+revisionCols+` FROM submission_revisions r WHERE `+rest, args, func(scan func(...any) error) error {
 		var r SubmissionRevision
 		var flags string
-		err := scan(&r.Submission, &r.Rev, &r.Form, &r.Instance, &r.Replaces, &r.Version, &r.ContentSHA, &r.ContentSize,
+		err := scan(&r.Submission, &r.Rev, &r.Form, &r.Instance, &r.Replaces, &r.Version, &r.Mode, &r.ContentSHA, &r.ContentSize,
 			&flags, &r.Source, &r.Account, &r.AccountName, &r.Device, &r.Package, &r.Note, &r.Conflict, &r.CreatedAt, &r.Duplicate)
 		r.Flags = json.RawMessage(flags)
 		out = append(out, r)
@@ -331,30 +335,70 @@ func (t *Tx) SameInstance(submission string) ([]string, error) {
 	return out, err
 }
 
-// WaitingEdits lists records that were stored as an edit of a record that was not here, are still held
-// back, and have not been deleted. instance is that of the record they were waiting for.
-func (t *Tx) WaitingEdits(form, instance string) ([]string, error) {
-	var out []string
-	err := t.Rows(`SELECT s.id FROM submission_revisions r JOIN submissions s ON s.id = r.submission_id
-		WHERE r.form_id = ? AND r.replaces = ? AND r.rev = 1 AND s.quarantine IS NOT NULL AND s.deleted_at IS NULL ORDER BY s.received_at, s.id`,
-		[]any{form, instance}, func(scan func(...any) error) error {
-			var id string
-			err := scan(&id)
-			out = append(out, id)
+// WaitingEdit is a record that began as an edit of a record that was not here.
+type WaitingEdit struct {
+	ID string
+	// Held is false when a person has let it count meanwhile.
+	Held      bool
+	Revisions int64
+	Size      int64 // bytes of content in all revisions
+}
+
+// WaitingEdits lists records that began as an edit of this instance and have not been deleted, first those
+// of this person and then by age. Those that count are listed only if they are this person's, and those held
+// back for one of the reasons apart are not.
+func (t *Tx) WaitingEdits(form, instance, account string, apart []string, limit int) ([]WaitingEdit, error) {
+	var out []WaitingEdit
+	err := t.Rows(`SELECT s.id, CASE WHEN s.quarantine IS NULL THEN 0 ELSE 1 END, COUNT(*), SUM(length(a.content))
+		FROM submission_revisions r JOIN submissions s ON s.id = r.submission_id JOIN submission_revisions a ON a.submission_id = s.id
+		WHERE r.form_id = ? AND r.replaces = ? AND r.rev = 1 AND s.deleted_at IS NULL
+			AND (s.quarantine NOT IN (`+In(len(apart))+`) OR s.quarantine IS NULL AND s.account_id = ?)
+		GROUP BY s.id, s.quarantine, s.account_id, s.received_at
+		ORDER BY CASE WHEN s.account_id = ? THEN 0 ELSE 1 END, s.received_at, s.id LIMIT ?`,
+		append(append([]any{form, instance}, Args(apart)...), account, account, limit), func(scan func(...any) error) error {
+			var w WaitingEdit
+			err := scan(&w.ID, &w.Held, &w.Revisions, &w.Size)
+			out = append(out, w)
 			return err
 		})
 	return out, err
 }
 
-// EmptySubmission removes the revisions of a record and their files, but not the record itself. The
-// caller stores them again as part of another record, and then calls DissolveSubmission.
-func (t *Tx) EmptySubmission(id string) error {
-	for _, table := range []string{"submission_files", "submission_files_wanted", "submission_revisions"} {
-		if _, err := t.Exec(`DELETE FROM `+table+` WHERE submission_id = ?`, id); err != nil {
+// KeepApart changes the reason of the records that wait for this instance, except for some.
+func (t *Tx) KeepApart(form, instance string, except []string, was, reason string, at int64) error {
+	_, err := t.Exec(`UPDATE submissions SET quarantine = ?, updated_at = ? WHERE quarantine = ? AND deleted_at IS NULL AND id NOT IN (`+In(len(except))+`)
+		AND id IN (SELECT r.submission_id FROM submission_revisions r WHERE r.form_id = ? AND r.replaces = ? AND r.rev = 1)`,
+		append(append([]any{reason, at, was}, Args(except)...), form, instance)...)
+	return err
+}
+
+// EditsToJoin lists records that began as an edit of a record that is here by now: those that are held back
+// for this reason, and those that count beside a record of the same person that counts too.
+func (t *Tx) EditsToJoin(reason string) ([]string, error) {
+	var out []string
+	err := t.Rows(`SELECT DISTINCT s.id FROM submission_revisions r JOIN submissions s ON s.id = r.submission_id
+		JOIN submission_revisions o ON o.form_id = r.form_id AND o.instance_id = r.replaces AND o.submission_id <> r.submission_id
+		JOIN submissions p ON p.id = o.submission_id
+		WHERE r.replaces IS NOT NULL AND r.rev = 1 AND s.deleted_at IS NULL
+			AND (s.quarantine = ? OR s.quarantine IS NULL AND p.quarantine IS NULL AND p.deleted_at IS NULL AND p.account_id = s.account_id)
+		ORDER BY s.id`, []any{reason}, func(scan func(...any) error) error {
+		var id string
+		err := scan(&id)
+		out = append(out, id)
+		return err
+	})
+	return out, err
+}
+
+// MoveRevision makes a revision, with its files, the one with the number as of another record. Its content
+// is not read for that. The changes it asks of shared lists have to be moved too; see MoveChanges.
+func (t *Tx) MoveRevision(from string, rev int64, into string, as int64, conflict bool) error {
+	for _, table := range []string{"submission_files", "submission_files_wanted"} {
+		if _, err := t.Exec(`UPDATE `+table+` SET submission_id = ?, rev = ? WHERE submission_id = ? AND rev = ?`, into, as, from, rev); err != nil {
 			return err
 		}
 	}
-	return nil
+	return t.MustChange(`UPDATE submission_revisions SET submission_id = ?, rev = ?, conflict = ? WHERE submission_id = ? AND rev = ?`, into, as, flag(conflict), from, rev)
 }
 
 // DissolveSubmission removes a record without revisions and gives its history to another one.
@@ -414,6 +458,16 @@ func (t *Tx) AddWantedFiles(submission string, rev int64, files []WantedFile) er
 		}
 	}
 	return nil
+}
+
+// WantedArrived adds files to a revision that it had only named.
+func (t *Tx) WantedArrived(submission string, rev int64, files []SubmissionFile) error {
+	for _, f := range files {
+		if _, err := t.Exec(`DELETE FROM submission_files_wanted WHERE submission_id = ? AND rev = ? AND name = ?`, submission, rev, f.Name); err != nil {
+			return err
+		}
+	}
+	return t.AddSubmissionFiles(submission, rev, files)
 }
 
 // WantedFiles lists the files that a revision names and that are not here, by name.

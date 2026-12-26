@@ -107,6 +107,8 @@ export interface Ask {
     from?: string;
     /** A picture beside the question. */
     image?: string;
+    /** Rules, as the bind has them: `relevant="…"`. */
+    rules?: string;
 }
 
 /** An XForm with these questions, as the converter would write it. */
@@ -146,7 +148,7 @@ export function xform(id: string, version: string, title: string, asks: readonly
 <itext>${language('English (en)', 1)}${language('Bangla (bn)', 2)}</itext>
 <instance><data id="${id}" version="${version}">${asks.map((a) => `<${a.name}/>`).join('')}<meta><instanceID/></meta></data></instance>
 ${lists.join('')}
-${asks.map((a) => `<bind nodeset="/data/${a.name}" type="${a.type ?? 'string'}"/>`).join('')}
+${asks.map((a) => `<bind nodeset="/data/${a.name}" type="${a.type ?? 'string'}" ${a.rules ?? ''}/>`).join('')}
 <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
 </model></h:head><h:body>${body.join('')}</h:body></h:html>`;
 }

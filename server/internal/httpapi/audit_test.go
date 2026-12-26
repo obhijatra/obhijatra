@@ -99,6 +99,9 @@ func (w *world) audited(h http.Handler) http.Handler {
 			return
 		}
 		if entries() == before {
+			if out.Header().Get("X-Obhijatra-Repeated") != "" {
+				return // the first one has the entry
+			}
 			if !trial || w.content() != content {
 				w.t.Errorf("%s worked and left nothing in the audit log", r.Pattern)
 			}
@@ -110,7 +113,7 @@ func (w *world) audited(h http.Handler) http.Handler {
 	})
 }
 
-// content returns everything in the database, except when people were last seen.
+// content returns everything in the database, except when people were last seen and what they were told.
 func (w *world) content() string {
 	var tables []string
 	var b strings.Builder
@@ -133,7 +136,7 @@ func (w *world) content() string {
 			return err
 		}
 		for _, table := range tables {
-			if table == "sessions" {
+			if table == "sessions" || table == "attempts" {
 				continue
 			}
 			var columns, rows []string
@@ -189,7 +192,7 @@ func TestWhatTheAuditLogSays(t *testing.T) {
 		w := newWorld(t, s, c)
 		owner := w.as("Rina Das", authz.RoleOwner, "")
 
-		st := s.Settings()
+		st := Settings{Settings: s.Settings()}
 		st.Name, st.SecondStep, st.SessionHours, st.Policy.PINMin = "Test Trust", "everyone", 12, 8
 		owner.ok("PUT", "/api/v1/settings", st, nil)
 		// The owner has no second step, so the setting shuts them out: change it as the server.
@@ -211,7 +214,7 @@ func TestWhatTheAuditLogSays(t *testing.T) {
 
 		starter := w.as("Star Ter", "project-creator", "")
 		var p ProjectOut
-		starter.ok("POST", "/api/v1/projects", ProjectIn{Name: "Water"}, &p)
+		starter.ok("POST", "/api/v1/projects", ProjectNew{Name: "Water"}, &p)
 		if e := owner.logged("role.given"); e.Project != p.ID || e.ActorName != "Star Ter" || !strings.Contains(string(e.Details), "project-manager") {
 			t.Errorf("%+v", e)
 		}
@@ -258,7 +261,7 @@ func TestLookingAfterPeople(t *testing.T) {
 		p := testkit.Project(t, s, "Water")
 		owner := w.as("Rina Das", authz.RoleOwner, "")
 		var me Me
-		owner.ok("PATCH", "/api/v1/me", MeIn{"Rina Begum", "bn"}, &me)
+		owner.ok("PATCH", "/api/v1/me", MeIn{new("Rina Begum"), new("bn")}, &me)
 		if me.Name != "Rina Begum" || me.Language != "bn" {
 			t.Errorf("%+v", me)
 		}
@@ -329,9 +332,11 @@ func TestSettingsInTheAuditLogFollowEachOther(t *testing.T) {
 		var wg sync.WaitGroup
 		for i := range 12 {
 			wg.Go(func() {
-				n := s.Settings()
+				n := Settings{Settings: s.Settings()}
 				n.SessionHours = 21 + i
-				owner.fails("PUT", "/api/v1/settings", n, "")
+				for owner.code("PUT", "/api/v1/settings", n) == "changed_meanwhile" {
+					c.Add(time.Second) // keeps the speed limit out of the way
+				}
 			})
 		}
 		wg.Wait()
@@ -361,7 +366,7 @@ func TestWhoMustAddASecondStep(t *testing.T) {
 		p := testkit.Project(t, s, "Water")
 		owner := w.as("Rina Das", authz.RoleOwner, "")
 		var everywhere RoleOut
-		owner.ok("POST", "/api/v1/roles", RoleSave{"site", "All data", "", []authz.Cap{authz.SubmissionExport}}, &everywhere)
+		owner.ok("POST", "/api/v1/roles", RoleSave{Scope: "site", Name: "All data", Can: []authz.Cap{authz.SubmissionExport}}, &everywhere)
 		sima, _ := testkit.Person(t, s, "Sima Sen", "", "")
 		w.holds(sima.ID, everywhere.ID, "", authz.AllRows, 0)
 		people := map[string]*browser{

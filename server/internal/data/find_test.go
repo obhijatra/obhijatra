@@ -4,6 +4,7 @@
 package data_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -133,6 +135,149 @@ func TestFind(t *testing.T) {
 			var bad data.BadQuery
 			if _, err := w.svc.List(ctx, w.scope(w.manager, authz.SubmissionRead), w.form.ID, rq); !errors.As(err, &bad) {
 				w.t.Errorf("%s: %v", name, err)
+			}
+		}
+	})
+}
+
+// incomes are amounts the way devices write them: Java writes ten million as 1.0E7.
+func (w *world) incomes(texts ...string) {
+	w.t.Helper()
+	for i, text := range texts {
+		w.clk.Add(time.Minute)
+		w.send(w.collector, rec("uuid:"+string(rune('a'+i)), "", `{"visit":{"income":`+store.JSON(text)+`}}`), "accepted")
+	}
+}
+
+func TestFindNumbersHoweverTheyAreWritten(t *testing.T) {
+	each(t, "", func(w *world) {
+		w.incomes("1.0E7", "12345678.5", "5", "+6000000.50", "5.0E-4", "", "not known", ".5", "-1.23456785E7", "1."+strings.Repeat("3", 17_000), strings.Repeat("9", 140_000))
+		where := func(op string, values ...string) string {
+			f := data.RecordFilter{Field: "visit/income", Op: op, Value: values[0]}
+			if op == "in" {
+				f.Value, f.Values = "", values
+			}
+			return instances(w.list(w.manager, data.RecordQuery{Sort: "visit/income", RecordSelection: data.RecordSelection{Where: &f}}))
+		}
+		want(w.t, "from five million", where("gt", "5000000"), "dab")
+		want(w.t, "from five million, as Java writes it", where("gte", "5.0E6"), "dab")
+		want(w.t, "ten million", where("eq", "10000000")+where("eq", "+1e7"), "aa")
+		want(w.t, "less than one", where("lt", "1"), "ieh")
+		want(w.t, "one of", where("in", "6000000.5", ".50", "5.00"), "hcd")
+		for i, desc := range []bool{false, true} {
+			rq := data.RecordQuery{Sort: "visit/income", Desc: desc, Limit: 2}
+			got := ""
+			for range 20 {
+				p := w.list(w.manager, rq)
+				got += instances(p)
+				if rq.Cursor = p.Cursor; p.Cursor == "" {
+					break
+				}
+			}
+			want(w.t, "sorted, page by page", got, []string{"iehcdabfgjk", "badcheikjgf"}[i])
+		}
+		for _, bad := range []string{"1e999", "0x10", "1 000", strings.Repeat("9", 200)} {
+			_, err := w.svc.List(ctx, w.scope(w.manager, authz.SubmissionRead), w.form.ID, data.RecordQuery{RecordSelection: data.RecordSelection{Where: &data.RecordFilter{Field: "visit/income", Op: "gt", Value: bad}}})
+			want(w.t, bad, err, "query visit/income: value")
+		}
+		sum, err := w.svc.Summarise(ctx, w.scope(w.manager, authz.SubmissionSummary), w.form.ID, data.SummaryQuery{Questions: []string{"visit/income"}})
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		q := sum.Questions[0]
+		want(w.t, "the summary counts the same numbers", say(q.Answered, q.Other, q.Numbers.Min, q.Numbers.Max), "10 3 -1.23456785e+07 1.23456785e+07")
+	})
+}
+
+// Names in every script are found in capitals and small letters, on both databases.
+func TestFindIgnoresCase(t *testing.T) {
+	each(t, "", func(w *world) {
+		_, other := testkit.Person(w.t, w.s, "Élodie Ñandú", "collector", w.project)
+		for i, name := range []string{"Élan Vert", "ЖАННА", "Ωmega", "İpek", "Plain 100%"} {
+			w.clk.Add(time.Minute)
+			who := w.collector
+			if i == 0 {
+				who = other
+			}
+			r := rec("uuid:"+string(rune('a'+i)), "", `{"name":"`+name+`"}`)
+			r.Name = "Visit " + name
+			w.send(who, r, "accepted")
+		}
+		for text, found := range map[string]string{"élodie": "a", "ñANDÚ": "a", "ÉLAN v": "a", "жанна": "b", "ω": "c", "ipek": "d", "PLAIN": "e", "100%": "e", "visit": "abcde", "é_": ""} {
+			want(w.t, "search "+text, instances(w.list(w.manager, data.RecordQuery{RecordSelection: data.RecordSelection{Search: text}})), found)
+			if text == "élodie" || text == "ñANDÚ" || text == "visit" {
+				continue // names of the person and the record, not answers
+			}
+			f := data.RecordFilter{Field: "name", Op: "contains", Value: text}
+			want(w.t, "contains "+text, instances(w.list(w.manager, data.RecordQuery{RecordSelection: data.RecordSelection{Where: &f}})), found)
+		}
+	})
+}
+
+// The letter য় can be typed as one character or as two, and nobody sees the difference. Answers are
+// stored with two.
+func TestFindComposedLetters(t *testing.T) {
+	const one, two = "ম\u09dfমনসিংহ", "ম\u09af\u09bcমনসিংহ"
+	each(t, "", func(w *world) {
+		w.send(w.collector, rec("uuid:a", "", `{"district":"`+two+`","visit":{"water":"`+one+`"}}`), "accepted")
+		w.send(w.collector, rec("uuid:b", "", `{"district":"Rangpur"}`), "accepted")
+		for _, typed := range []string{one, two} {
+			for _, f := range []data.RecordFilter{
+				{Field: "district", Op: "eq", Value: typed}, {Field: "district", Op: "contains", Value: typed[:6]}, {Field: "district", Op: "in", Values: []string{"Dhaka", typed}}, {Field: "@title", Op: "eq", Value: "Visit uuid:a"},
+			} {
+				want(w.t, fmt.Sprintf("%s %+q", f.Op, typed), instances(w.list(w.manager, data.RecordQuery{RecordSelection: data.RecordSelection{Where: &f}})), "a")
+			}
+			_, who := datatest.Limited(w.t, w.s, "Limited "+typed, "data-manager", w.project,
+				authz.Rows{Kind: "match", Field: "district", Property: "area"}, map[string]string{"area": typed})
+			want(w.t, fmt.Sprintf("rows of %+q", typed), instances(w.list(who, data.RecordQuery{})), "a")
+		}
+		// The name of a choice is the form's, letter for letter.
+		for typed, found := range map[string]string{one: "a", two: ""} {
+			f := data.RecordFilter{Field: "visit/water", Op: "eq", Value: typed}
+			want(w.t, fmt.Sprintf("choice %+q", typed), instances(w.list(w.manager, data.RecordQuery{RecordSelection: data.RecordSelection{Where: &f}})), found)
+		}
+		_, who := datatest.Limited(w.t, w.s, "Limited by a choice", "data-manager", w.project,
+			authz.Rows{Kind: "match", Field: "visit/water", Property: "area"}, map[string]string{"area": one})
+		want(w.t, "rows of a choice", instances(w.list(who, data.RecordQuery{})), "a")
+	})
+}
+
+// Calculated answers are text to XForms, and people see 1.0E7 as 10000000.
+func TestFindCalculatedNumbers(t *testing.T) {
+	each(t, "", func(w *world) {
+		w.schema.Version = "2"
+		w.schema.Fields = append(w.schema.Fields, xform.Field{Path: "worth", Kind: xform.KindValue, Type: "string", Calculated: true})
+		w.version = datatest.Version(w.t, w.s, w.form, w.schema)
+		for i, worth := range []string{"1.0E7", "+5", "007", "12345678901234567", "none"} {
+			w.clk.Add(time.Minute)
+			w.send(w.collector, rec("uuid:"+string(rune('a'+i)), "", `{"worth":"`+worth+`"}`), "accepted")
+		}
+		for _, c := range []struct{ filter, want string }{
+			{`{"op":"eq","value":"10000000"}`, "a"}, {`{"op":"in","values":["5","7"]}`, "bc"}, {`{"op":"ne","value":"5"}`, "acde"}, {`{"op":"gt","value":"9999999"}`, "ad"},
+			{`{"op":"eq","value":"12345678901234568"}`, ""}, {`{"op":"eq","value":"12345678901234567"}`, "d"}, {`{"op":"eq","value":"none"}`, "e"}, {`{"op":"contains","value":"0"}`, "acd"},
+		} {
+			f := data.RecordFilter{}
+			if err := json.Unmarshal([]byte(c.filter), &f); err != nil {
+				w.t.Fatal(err)
+			}
+			f.Field = "worth"
+			want(w.t, c.filter, instances(w.list(w.manager, data.RecordQuery{Sort: "@received", RecordSelection: data.RecordSelection{Where: &f}})), c.want)
+		}
+	})
+}
+
+// Someone can make up a cursor. That is their mistake, not a fault of the server.
+func TestMadeUpCursors(t *testing.T) {
+	each(t, "", func(w *world) {
+		w.incomes("1.0E7", "5", "")
+		for sort, values := range map[string][]string{
+			"visit/income": {`"1e999"`, `"abc"`, `""`, `"0x1p4"`, `"NaN"`, `"1e+999"`, `"` + strings.Repeat("9", 140_000) + `"`, `"1\u0000"`, `5`},
+			"@received":    {`""`, `"abc"`, `"99999999999999999999"`, `"1.5"`},
+		} {
+			for _, v := range values {
+				c := base64.RawURLEncoding.EncodeToString([]byte(`{"s":"` + sort + `","i":"x","v":` + v + `}`))
+				_, err := w.svc.List(ctx, w.scope(w.manager, authz.SubmissionRead), w.form.ID, data.RecordQuery{Sort: sort, Cursor: c})
+				want(w.t, fmt.Sprintf("%s after %.20s", sort, v), err, "query cursor: invalid")
 			}
 		}
 	})
@@ -354,6 +499,35 @@ func TestManyNumbers(t *testing.T) {
 	}
 }
 
+// Numbers nobody types in earnest must not break the chart of everybody else.
+func TestExtremeNumbers(t *testing.T) {
+	schema := &xform.Schema{Fields: []xform.Field{{Path: "n", Kind: xform.KindValue, Type: "decimal"}}}
+	for _, c := range []struct {
+		answers []string
+		want    string
+	}{
+		{[]string{"1.0E308", "-1.0E308", "5"}, "2 5 5 1"},
+		{[]string{"5.0E-324", "0"}, "1 0 0 1"},
+		{[]string{"1e99", "-1e99"}, "0 -1e+99 1e+99 2"},
+		{[]string{"1e-99", "0"}, "0 0 1e-99 2"},
+		{[]string{"1e16", "10000000000000002"}, "0 1e+16 1.0000000000000002e+16 2"},
+	} {
+		n := data.CountQuestion(data.Merge([]*xform.Schema{schema}), "n")
+		for _, a := range c.answers {
+			n.Add(map[string]any{"n": a})
+		}
+		got := n.Summary()
+		in := int64(0)
+		for _, b := range got.Numbers.Bins {
+			in += b.Count
+		}
+		want(t, fmt.Sprint(c.answers), say(got.Other, got.Numbers.Min, got.Numbers.Max, in), c.want)
+		if len(got.Numbers.Bins) > 50 {
+			t.Errorf("%v: %d bins", c.answers, len(got.Numbers.Bins))
+		}
+	}
+}
+
 func TestMergeVersions(t *testing.T) {
 	f := func(path, kind, typ string, choices ...string) xform.Field {
 		out := xform.Field{Path: path, Kind: kind, Type: typ, Label: xform.Text{"": path}}
@@ -382,6 +556,109 @@ func TestMergeVersions(t *testing.T) {
 	want(t, "versions are not changed", len(v3.Fields[2].Choices), 2)
 	repeats, rest := sh.Repeats("kids/name")
 	want(t, "repeats", say(repeats, rest), "[kids] name")
+}
+
+// A name can stand for a question in one version and for a group or repeat in another. Neither may
+// push the other out.
+func TestMergeQuestionsAndGroups(t *testing.T) {
+	version := func(fields ...string) *xform.Schema {
+		out := &xform.Schema{}
+		for _, f := range fields {
+			path, kind, _ := strings.Cut(f, ":")
+			x := xform.Field{Path: path, Kind: kind}
+			if kind != xform.KindGroup && kind != xform.KindRepeat {
+				x.Kind, x.Type = xform.KindValue, kind
+			}
+			out.Fields = append(out.Fields, x)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name     string
+		versions []*xform.Schema
+		want     string
+	}{
+		{"question to repeat", []*xform.Schema{version("a:int", "who:repeat", "who/x:int", "b:int"), version("a:int", "who:int", "b:int"), version("who:string")},
+			"a:value:int who#:value:string who:repeat: who/x:value:int b:value:int"},
+		{"repeat to question", []*xform.Schema{version("a:int", "who:string", "b:int"), version("a:int", "who:repeat", "who/x:int", "who/y:int", "b:int")},
+			"a:value:int who#:value:string who:repeat: who/x:value:int who/y:value:int b:value:int"},
+		{"there and back", []*xform.Schema{version("who:int"), version("who:group", "who/x:int"), version("who:decimal"), version("who:repeat", "who/x:string")},
+			"who#:value:decimal who:repeat: who/x:value:string"},
+		{"inside a repeat", []*xform.Schema{version("kid:repeat", "kid/who:group", "kid/who/x:int"), version("kid:repeat", "kid/who:int")},
+			"kid:repeat: kid/who#:value:int kid/who:group: kid/who/x:value:int"},
+	} {
+		var got []string
+		for _, f := range data.Merge(c.versions).Fields {
+			got = append(got, f.Path+":"+f.Kind+":"+f.Type)
+		}
+		want(t, c.name, strings.Join(got, " "), c.want)
+	}
+}
+
+// Area codes often begin anew in every district. What a code stood for must not get lost when the
+// next version has fewer places.
+func TestMergeCodesWithSeveralMeanings(t *testing.T) {
+	list := func(labels ...string) *xform.Schema {
+		f := xform.Field{Path: "union", Kind: xform.KindValue, Type: "select1"}
+		for _, l := range labels {
+			code, name, _ := strings.Cut(l, " ")
+			f.Choices = append(f.Choices, xform.Choice{Value: code, Label: xform.Text{"en": name}})
+		}
+		return &xform.Schema{Fields: []xform.Field{f}}
+	}
+	var got []string
+	for _, c := range data.Merge([]*xform.Schema{list("1 Alpha", "3 New name"), list("1 Alpha", "1 Beta", "2 Gamma", "2 Delta", "3 Old name"), list("1 Beta", "1 Alpha", "4 East", "4 East")}).Fields[0].Choices {
+		got = append(got, c.Value+" "+c.Label["en"])
+	}
+	want(t, "choices", strings.Join(got, ", "), "1 Alpha, 3 New name, 1 Beta, 2 Gamma, 2 Delta, 4 East")
+}
+
+// A village list can be part of the form, and many versions can follow. Every one of them is merged
+// after a restart, while people wait.
+func TestLongListsMergeQuickly(t *testing.T) {
+	const villages, versions = 50_000, 5
+	var all []*xform.Schema
+	for v := range versions {
+		choices := make([]xform.Choice, villages)
+		for i := range choices {
+			choices[i] = xform.Choice{Value: fmt.Sprintf("%d_%d", v*(i/(villages-1)), i), Label: xform.Text{"": "Village"}}
+		}
+		s := &xform.Schema{}
+		for _, q := range []string{"home", "work", "birth"} {
+			s.Fields = append(s.Fields, xform.Field{Path: q, Kind: xform.KindValue, Type: "select1", Choices: choices})
+		}
+		all = append(all, s)
+	}
+	began := time.Now()
+	sh := data.Merge(all)
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("merging took %v", took)
+	}
+	for _, f := range sh.Fields {
+		want(t, f.Path, len(f.Choices), villages+versions-1)
+	}
+}
+
+// People who open a form at the same time wait for one merge instead of making one each.
+func TestVersionsAreMergedOnce(t *testing.T) {
+	each(t, "", func(w *world) {
+		got := make([]*data.Shape, 8)
+		var g sync.WaitGroup
+		for i := range got {
+			g.Go(func() {
+				if err := w.s.DB.Read(ctx, func(t *store.Tx) (err error) {
+					got[i], err = w.svc.Shape(t, w.form.ID)
+					return err
+				}); err != nil {
+					w.t.Error(err)
+				}
+			})
+		}
+		g.Wait()
+		if slices.ContainsFunc(got, func(sh *data.Shape) bool { return sh == nil || sh != got[0] }) {
+			w.t.Error("the same versions were merged more than once")
+		}
+	})
 }
 
 func TestVersionsSideBySide(t *testing.T) {
@@ -417,5 +694,103 @@ func TestEachPartIsChecked(t *testing.T) {
 		if !errors.Is(err, gone) || got == 0 {
 			w.t.Errorf("%d records, then %v", got, err)
 		}
+	})
+}
+
+// twoShapes sends record a to a version in which who and place are questions and kids is a repeat,
+// and record b to one where it is the other way round.
+func (w *world) twoShapes() (a, b string) {
+	w.t.Helper()
+	version := func(name string, fields ...string) {
+		w.schema = &xform.Schema{ID: "household", Version: name}
+		for _, f := range fields {
+			path, kind, _ := strings.Cut(f, ":")
+			x := xform.Field{Path: path, Kind: kind}
+			if kind != xform.KindGroup && kind != xform.KindRepeat {
+				x.Kind, x.Type = xform.KindValue, kind
+			}
+			w.schema.Fields = append(w.schema.Fields, x)
+		}
+		w.version = datatest.Version(w.t, w.s, w.form, w.schema)
+		w.clk.Add(time.Hour)
+	}
+	version("2", "who:string", "kids:repeat", "kids/age:int", "place:geopoint", "tree:repeat", "tree/size:int")
+	a = w.send(w.collector, rec("uuid:a", "", `{"who":"Rina","kids":[{"age":3},{"age":5}],"place":{"lat":25.5,"lon":89.5},"tree":[{"size":7},{"size":9}]}`), "accepted")
+	version("3", "who:repeat", "who/name:string", "kids:select", "place:group", "place/lat:string", "tree:repeat", "tree/size:group", "tree/size/tall:int")
+	b = w.send(w.collector, rec("uuid:b", "", `{"who":[{"name":"Karim"}],"kids":["none","all"],"place":{"lat":"north"},"tree":[{"size":{"tall":7}}]}`), "accepted")
+	return a, b
+}
+
+func TestFindQuestionsThatBecameGroups(t *testing.T) {
+	each(t, "", func(w *world) {
+		w.twoShapes()
+		for _, c := range []struct{ filter, want string }{
+			{`{"field":"who#","op":"filled"}`, "a"},
+			{`{"field":"who#","op":"eq","value":"Rina"}`, "a"},
+			{`{"field":"who#","op":"ne","value":"Rina"}`, "b"},
+			{`{"field":"who#","op":"contains","value":"kar"}`, ""},
+			{`{"field":"who","op":"filled"}`, "b"},
+			{`{"field":"who","op":"empty"}`, "a"},
+			{`{"field":"who/name","op":"eq","value":"Karim"}`, "b"},
+			{`{"field":"kids#","op":"eq","value":"none"}`, "b"},
+			{`{"field":"kids","op":"filled"}`, "a"},
+			{`{"field":"kids/age","op":"gt","value":"4"}`, "a"},
+			{`{"field":"place#","op":"filled"}`, "a"},
+			{`{"field":"place/lat","op":"filled"}`, "b"},
+			{`{"field":"tree/size#","op":"eq","value":"7"}`, "a"},
+			{`{"field":"tree/size/tall","op":"eq","value":"7"}`, "b"},
+		} {
+			var f data.RecordFilter
+			if err := json.Unmarshal([]byte(c.filter), &f); err != nil {
+				w.t.Fatal(err)
+			}
+			want(w.t, c.filter, instances(w.list(w.manager, data.RecordQuery{RecordSelection: data.RecordSelection{Where: &f}})), c.want)
+		}
+		want(w.t, "sorted by who", instances(w.list(w.manager, data.RecordQuery{Sort: "who#"})), "ab")
+		page := w.list(w.manager, data.RecordQuery{Sort: "kids#", Fields: []string{"who", "who#", "kids", "kids#", "place#", "place/lat"}})
+		want(w.t, "sorted by kids", instances(page), "ba")
+		want(w.t, "answers of b", store.JSON(page.Rows[0].Values), `{"kids#":["none","all"],"place/lat":"north","who":1}`)
+		want(w.t, "answers of a", store.JSON(page.Rows[1].Values), `{"kids":2,"place#":{"lat":25.5,"lon":89.5},"who#":"Rina"}`)
+
+		sum, err := w.svc.Summarise(ctx, w.scope(w.manager, authz.SubmissionSummary), w.form.ID, data.SummaryQuery{Questions: []string{"who#", "who/name", "kids#", "kids/age", "tree/size#", "tree/size/tall"}})
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		var answered []string
+		for _, q := range sum.Questions {
+			answered = append(answered, fmt.Sprint(q.Path, " ", q.Answered))
+		}
+		want(w.t, "answered", strings.Join(answered, ", "), "who# 1, who/name 1, kids# 1, kids/age 2, tree/size# 2, tree/size/tall 1")
+		points, _, err := w.svc.Points(ctx, w.scope(w.manager, authz.SubmissionRead), w.form.ID, data.RecordSelection{}, "place#")
+		if err != nil || len(points) != 1 || points[0].Lat != 25.5 {
+			w.t.Errorf("points: %+v %v", points, err)
+		}
+	})
+}
+
+func TestHistoryWhereAQuestionBecameAGroup(t *testing.T) {
+	each(t, `{"allow_edit_sent":true}`, func(w *world) {
+		a, _ := w.twoShapes()
+		w.send(w.collector, rec("uuid:c", "uuid:a", `{"who":[{"name":"Rina"}],"kids":["all"],"tree":[{"size":{"tall":9}}]}`), "accepted")
+		now := w.get(a)
+		want(w.t, "now", string(now.Data), `{"kids#":["all"],"tree":[{"size":{"tall":9}}],"who":[{"name":"Rina"}]}`)
+		before, err := w.svc.GetRevision(ctx, w.scope(w.manager, authz.SubmissionRead), a, 1)
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		want(w.t, "before", string(before.Data), `{"kids":[{"age":3},{"age":5}],"place#":{"lat":25.5,"lon":89.5},"tree":[{"size#":7},{"size#":9}],"who#":"Rina"}`)
+		var got []string
+		for _, d := range now.Revisions[0].Differences {
+			got = append(got, fmt.Sprintf("%s %s %s>%s", d.Path, d.At, d.From, d.To))
+		}
+		want(w.t, "differences", strings.Join(got, "\n"), `who# who# "Rina">null
+who/name who[1]/name null>"Rina"
+kids# kids# null>["all"]
+kids/age kids[1]/age 3>null
+kids/age kids[2]/age 5>null
+place# place# {"lat":25.5,"lon":89.5}>null
+tree/size# tree[1]/size# 7>null
+tree/size# tree[2]/size# 9>null
+tree/size/tall tree[1]/size/tall null>9`)
 	})
 }

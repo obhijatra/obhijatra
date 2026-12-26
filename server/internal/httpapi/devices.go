@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/store"
@@ -137,7 +139,7 @@ func (a *API) deviceRoutes() {
 	}
 	one := func(r *Req, _ None) (out DeviceOut, err error) {
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
-			d, err := t.DeviceIn(r.Scope, r.Path("device"))
+			d, err := t.DeviceIn(r.Scope, a.Site.Clock.Ms(), r.Path("device"))
 			if err != nil {
 				return err
 			}
@@ -186,7 +188,7 @@ func (a *API) listDevices(r *Req, _ None) (out DevicePage, err error) {
 	err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 		out.Devices, out.Before = []DeviceOut{}, q.Get("before")
 		for len(out.Devices) < devicePage {
-			ds, err := t.Devices(r.Scope, store.DeviceQuery{Account: q.Get("person"), Status: q.Get("status"), Text: strings.TrimSpace(q.Get("q")), Before: out.Before, Limit: devicePage})
+			ds, err := t.Devices(r.Scope, a.Site.Clock.Ms(), store.DeviceQuery{Account: q.Get("person"), Status: q.Get("status"), Text: norm.NFC.String(strings.TrimSpace(q.Get("q"))), Before: out.Before, Limit: devicePage})
 			if err != nil {
 				return err
 			}

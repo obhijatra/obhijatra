@@ -435,6 +435,11 @@ func TestRefusedManifests(t *testing.T) {
 					m.Files = append(m.Files, osp.Ref{SHA: crypto.Hex([]byte(id.New())), Size: 1})
 				}
 			}, "too_large"},
+			"large together": {func(m *osp.Manifest) {
+				for range 21 {
+					m.Files = append(m.Files, osp.Ref{SHA: crypto.Hex([]byte(id.New())), Size: 500 << 20})
+				}
+			}, "too_large"},
 			"unknown form":            {func(m *osp.Manifest) { m.Form = id.New() }, "unknown_form"},
 			"unknown version":         {func(m *osp.Manifest) { m.Version = id.New() }, "unknown_form"},
 			"version of another form": {func(m *osp.Manifest) { m.Version = elsewhere }, "unknown_form"},

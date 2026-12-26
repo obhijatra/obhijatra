@@ -189,6 +189,17 @@ export function mapExpression(e: Expression, change: (e: Expression) => Expressi
     }
 }
 
+/** A field seen from one place in a record: `/data/person/age` from `/data/person[2]/name` is `/data/person[2]/age`. */
+export function seenFrom(place: string, path: string): string {
+    const here = place.split('/');
+    let together = true;
+    const steps = path.split('/').map((step, i) => {
+        together &&= here[i]?.replace(/\[\d+\]$/, '') === step;
+        return together ? here[i] : step;
+    });
+    return steps.join('/');
+}
+
 /** The path as text when it is only names and dots: `/data/age`, `../age`. */
 export function plainPath(e: Expression): string | null {
     if (e.kind !== 'path' || e.head || !e.steps.every((s) => typeof s === 'string')) return null;

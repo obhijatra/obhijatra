@@ -8,7 +8,7 @@ import ListRow from '@/ui/ListRow.vue';
 import ProgressBar from '@/ui/ProgressBar.vue';
 import StatusChip from '@/ui/StatusChip.vue';
 import { formName } from '../state/forms';
-import { recordLine, reviewState } from '../state/progress';
+import { recordLine, reviewState, titleOf } from '../state/progress';
 import { t } from '../words';
 
 // A finished record in a list: what it is, how far it has come, and why it does not go on.
@@ -26,7 +26,7 @@ const review = computed(() => reviewState(props.record));
 </script>
 
 <template>
-    <ListRow :to="`/records/${record.id}`" :title="record.title">
+    <ListRow :to="`/records/${record.id}`" :title="titleOf(record)">
         <template #note>
             <span class="a-record">
                 <span>{{

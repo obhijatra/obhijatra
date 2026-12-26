@@ -16,6 +16,7 @@ const REASONS = [
     'account_disabled',
     'form_deleted',
     'original_missing',
+    'too_many_edits',
     'record_deleted',
     'edit_not_allowed',
     'file_missing',

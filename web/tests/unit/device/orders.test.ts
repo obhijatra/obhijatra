@@ -134,6 +134,44 @@ describe('orders from the server', () => {
         expect(results(f.server).map((x) => x.result)).toEqual(['done', 'done', 'done']);
     });
 
+    it.each([
+        ['weeks behind', 40 * 24 * hour],
+        ['days ahead', -3 * 24 * hour],
+    ])('resend: sends what is asked for from a device whose clock is %s', async (_how, ahead) => {
+        const f = await Field.ready();
+        f.server.ahead = ahead;
+        await f.sync();
+        const lost = await f.record();
+        await f.sync();
+        await f.world.pass(hour);
+        await f.reopen({ unlock: true });
+        f.server.records.clear();
+        // By the server's clock the record was finished an hour ago.
+        f.server.order('c-1', { type: 'resend', since: f.world.now + ahead - 2 * hour });
+        await f.sync();
+        await f.sync();
+        expect(f.server.records.has(lost.instance)).toBe(true);
+        expect(results(f.server)).toEqual([{ id: 'c-1', result: 'done' }]);
+    });
+
+    it('resend: leaves nothing out whose time cannot be right', async () => {
+        const f = await Field.ready();
+        const right = f.world.now;
+        // The battery was empty, and the clock began again in another year.
+        f.world.setBack(3 * 365 * 24 * hour);
+        const early = await f.record();
+        f.world.now = right + 365 * 24 * hour;
+        const late = await f.record();
+        await f.sync();
+        f.world.now = right + hour;
+        await f.reopen({ unlock: true });
+        f.server.records.clear();
+        f.server.order('c-1', { type: 'resend', since: right });
+        await f.sync();
+        await f.sync();
+        expect([...f.server.records.keys()].sort()).toEqual([early.instance, late.instance].sort());
+    });
+
     it('resend: lets a package that is still here go again, also one the server had refused', async () => {
         const f = await Field.ready((s) => {
             s.addForm('form-1');
@@ -308,40 +346,44 @@ describe('wiping', () => {
         expect(await f.do(() => f.device.people())).toEqual([]);
     }, 20_000);
 
-    it('lets each record go by a receipt that counts, also a refusal, but not for an unknown form', async () => {
+    it('lets each record go by a receipt that counts, also a refusal, but keeps one whose form or role may come back', async () => {
         const f = await Field.ready();
         f.world.network = noNetwork;
-        const [gone, lost, refused] = [await f.record(), await f.record(), await f.record()];
+        const [gone, lost, barred, refused] = [
+            await f.record(),
+            await f.record(),
+            await f.record(),
+            await f.record(),
+        ];
         const why = new Map([
             [lost.instance, 'unknown_form'],
-            [refused.instance, 'not_allowed'],
+            [barred.instance, 'not_allowed'],
+            [refused.instance, 'too_large'],
         ]);
         f.direct();
         f.server.fail = () => 'busy';
         f.server.order('c-1', { type: 'wipe' });
         await f.sync();
-        expect(f.state.unsent).toBe(3);
+        expect(f.state.unsent).toBe(4);
         // Whatever is not signed changes nothing.
         for (const code of ['device_revoked', 'unknown_device', 'account_disabled', 'bad_signature']) {
             f.world.network = async () => answer(401, { code });
             await f.sync();
-            expect(f.state.unsent).toBe(3);
+            expect(f.state.unsent).toBe(4);
         }
         f.direct();
         f.server.fail = () => undefined;
         f.server.reject = (m) => why.get(m.instance as string);
         await f.sync();
         expect([...f.server.records.keys()]).toEqual([gone.instance]);
-        expect(f.state).toMatchObject({ unsent: 1, attention: 1 });
-        const [left] = await f.do(() =>
-            f.vault.db.read(['outbox'], (tx) => tx.objectStore('outbox').getAll()),
-        );
-        expect(left?.instance).toBe(lost.instance);
+        expect(f.state).toMatchObject({ unsent: 2, attention: 2 });
+        const left = await f.do(() => f.vault.db.read(['outbox'], (tx) => tx.objectStore('outbox').getAll()));
+        expect(left.map((p) => p.instance).sort()).toEqual([lost.instance, barred.instance].sort());
     });
 
-    it('deletes records again that were refused before', async () => {
+    it('deletes records that were refused for good before', async () => {
         const f = await Field.ready();
-        f.server.reject = () => 'not_allowed';
+        f.server.reject = () => 'too_large';
         await f.record();
         await f.sync();
         expect(f.state.attention).toBe(1);
@@ -349,6 +391,25 @@ describe('wiping', () => {
         await f.sync();
         await f.world.pass(minute);
         expect(await f.do(() => f.device.people())).toEqual([]);
+    });
+
+    it('keeps records refused before for want of a role, and sends them when the person has joined again', async () => {
+        const f = await Field.ready();
+        const [device] = f.server.devices.values();
+        f.server.reject = () => 'not_allowed';
+        const { instance } = await f.record({ files: { 'a.jpg': 'photo' } });
+        await f.sync();
+        f.server.order('c-1', { type: 'wipe', records: 'send' }, device?.id);
+        await f.sync();
+        await f.world.pass(minute);
+        expect(await f.do(() => f.device.people())).toMatchObject([{ leftover: true }]);
+        expect(f.state).toMatchObject({ locked: true, unsent: 1, attention: 1 });
+        // The office gives the role back, and a new code.
+        f.server.reject = () => undefined;
+        f.server.put('project', 'project-1', { name: 'Health', description: '', colour: '' });
+        await f.join(device?.account);
+        await f.world.pass(10 * minute);
+        expect(f.server.records.get(instance)?.files[0]?.bytes.toString()).toBe('photo');
     });
 
     it('goes on after the app was closed at any step', async () => {

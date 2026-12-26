@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -190,6 +191,36 @@ a,a/member[2],a,2
 	})
 }
 
+// A number is the same in a filter, a chart and an export, however the device wrote it.
+func TestNumbersInExports(t *testing.T) {
+	each(t, func(w *world) {
+		schema := datatest.Household()
+		schema.Version = "2"
+		schema.Fields = append(schema.Fields, xform.Field{Path: "sum", Kind: xform.KindValue, Type: "string", Calculated: true})
+		w.schema, w.version = schema, datatest.Version(w.t, w.s, w.form, schema)
+		for i, answers := range []string{`"1.0E7"`, `"+6000000.50"`, `"5.0E-4"`, `".5"`, `"1.50"`, `"007"`, `"12E4"`, `"3.3333333333333335"`, `"8801700000000123"`, `"1.0E30"`, `"1e99"`, `"` + strings.Repeat("9", 101) + `"`} {
+			w.send(string(rune('a'+i)), `{"visit":{"income":`+answers+`},"sum":`+answers+`}`)
+		}
+		_, b := w.export(Options{Format: "xlsx", Fields: []string{"visit/income", "sum"}})
+		_, files := unzip(w.t, b)
+		long := strings.Repeat("9", 101)
+		want(w.t, "cells", w.plain(readSheet(w.t, files["xl/worksheets/sheet1.xml"])), `A1=s1:_record|B1=s1:income|C1=s1:sum|
+A2=s:a|B2=n:10000000|C2=n:10000000|
+A3=s:b|B3=n:6000000.50|C3=s:+6000000.50|
+A4=s:c|B4=n:0.0005|C4=n:0.0005|
+A5=s:d|B5=n:0.5|C5=n:0.5|
+A6=s:e|B6=n:1.50|C6=s:1.50|
+A7=s:f|B7=n:007|C7=s:007|
+A8=s:g|B8=n:120000|C8=s:12E4|
+A9=s:h|B9=n:3.3333333333333335|C9=n:3.3333333333333335|
+A10=s:i|B10=s:8801700000000123|C10=s:8801700000000123|
+A11=s:j|B11=s:1000000000000000000000000000000|C11=s:1.0E30|
+A12=s:k|B12=s:1e99|C12=s:1e99|
+A13=s:l|B13=s:`+long+`|C13=s:`+long+`|
+`)
+	})
+}
+
 func TestSystemColumns(t *testing.T) {
 	each(t, func(w *world) {
 		w.send("a", rina)
@@ -316,6 +347,96 @@ func TestMedia(t *testing.T) {
 	}
 }
 
+// unions is a form whose list uses the same codes in every district, as official area codes do.
+const unions = `<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"><h:head><h:title>Unions</h:title><model>
+	<instance><data id="household" version="2"><district/><union/><seen/><meta><instanceID/></meta></data></instance>
+	<instance id="unions"><root xmlns="">
+		<item><name>1</name><label>Alpha</label><district>a</district></item><item><name>2</name><label>Gamma</label><district>a</district></item>
+		<item><name>1</name><label>Beta</label><district>b</district></item><item><name>2</name><label>Gamma</label><district>b</district></item></root></instance>
+	<bind nodeset="/data/district" type="string"/><bind nodeset="/data/union" type="string"/></model></h:head><h:body><input ref="/data/district"><label>District</label></input>
+	<select1 ref="/data/union"><label>Union</label><itemset nodeset="instance('unions')/root/item[district = /data/district]"><value ref="name"/><label ref="label"/></itemset></select1>
+	<select ref="/data/seen"><label>Seen</label><itemset nodeset="instance('unions')/root/item[district = /data/district]"><value ref="name"/><label ref="label"/></itemset></select></h:body></h:html>`
+
+// A CSV file is split at semicolons in many countries, and one line of an answer is one row then. What
+// people typed must not become a formula there; what was measured must stay readable for maps.
+func TestCSVKeepsFormulasOut(t *testing.T) {
+	each(t, func(w *world) {
+		schema := datatest.Household()
+		schema.Version = "2"
+		schema.Fields = append(schema.Fields, xform.Field{Path: "road", Kind: xform.KindValue, Type: "geotrace"})
+		w.schema, w.version = schema, datatest.Version(w.t, w.s, w.form, schema)
+		w.send("a", `{"name":"x;=1+cmd|' /C calc'!A0;y","district":"a\t=1","visit":{"income":"-5.0E0"},"road":[{"lat":-23.1,"lon":-46.1},{"lat":-23.2,"lon":"-46.2","alt":1,"acc":-1}]}`)
+		w.send("b", `{"name":"a\n-1+1\n-5","district":"x;\"@y","road":"-1;=2"}`)
+		w.send("c", `{"road":[{"lat":"=1","lon":2}]}`)
+		o := Options{Format: "csv", Fields: []string{"name", "district", "visit/income", "road"}}
+		_, b := w.export(o)
+		want(w.t, "file", w.plain(string(b)), `_record,name,district,income,road
+a,x;'=1+cmd|' /C calc'!A0;y,a	'=1,-5,-23.1 -46.1 0 0; -23.2 -46.2 1 -1
+b,"a
+'-1+1
+-5","x;'""@y",,-1;'=2
+c,,,,"[{""lat"":""=1"",""lon"":2}]"
+`)
+		o.RawFormulas = true
+		_, b = w.export(o)
+		if !strings.Contains(string(b), ",x;=1+cmd|") {
+			w.t.Errorf("asked for as it is: %s", b)
+		}
+	})
+}
+
+// A code that stands for more than one place must never be exported under the name of just one.
+func TestCodesWithSeveralMeanings(t *testing.T) {
+	each(t, func(w *world) {
+		schema, err := xform.Parse([]byte(unions))
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		w.schema, w.version = schema, datatest.Version(w.t, w.s, w.form, schema)
+		w.send("a", `{"district":"a","union":"1","seen":["1","2"]}`)
+		w.send("b", `{"district":"b","union":"1","seen":["2"]}`)
+		w.send("c", `{"district":"b","union":"2"}`)
+		fields := []string{"district", "union", "seen"}
+		_, b := w.export(Options{Format: "csv", Fields: fields, Values: "labels", Headers: "labels", Split: true})
+		want(w.t, "in words", w.plain(string(b)), `_record,District,Union,Seen,Seen/1 (Alpha / Beta),Seen/Gamma
+a,a,1 (Alpha / Beta),1 (Alpha / Beta); Gamma,1,1
+b,b,1 (Alpha / Beta),Gamma,0,1
+c,b,Gamma,,,
+`)
+		_, b = w.export(Options{Format: "csv", Fields: fields, Split: true})
+		want(w.t, "in codes", w.plain(string(b)), "_record,district,union,seen,seen/1,seen/2\na,a,1,1 2,1,1\nb,b,1,2,0,1\nc,b,2,,,\n")
+		_, b = w.export(Options{Format: "spss", Fields: fields})
+		_, files := unzip(w.t, b)
+		if part := "VALUE LABELS union\n  1\n      '1'\n  2\n      'Gamma'.\n"; !strings.Contains(files["household.sps"], part) {
+			w.t.Errorf("SPSS program has no %q:\n%s", part, files["household.sps"])
+		}
+		_, b = w.export(Options{Format: "stata", Fields: fields})
+		_, files = unzip(w.t, b)
+		if part := "label define union 1 \"1\", modify\nlabel define union 2 \"Gamma\", modify\nlabel values"; !strings.Contains(files["household.do"], part) {
+			w.t.Errorf("Stata program has no %q:\n%s", part, files["household.do"])
+		}
+
+		sc, err := authz.Decide(w.manager, authz.SubmissionSummary, w.project)
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		sum, err := w.svc.Data.Summarise(ctx, sc, w.form.ID, data.SummaryQuery{Questions: []string{"union", "seen"}})
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		want(w.t, "one bar for each code", fmt.Sprint(sum.Questions[0].Choices, sum.Questions[1].Choices), "[{1 2} {2 1}] [{1 1} {2 2}]")
+	})
+}
+
+func TestManyMeaningsAreCutShort(t *testing.T) {
+	f := xform.Field{Type: "select1"}
+	for i := range 200_000 {
+		f.Choices = append(f.Choices, xform.Choice{Value: "7", Label: xform.Text{"": fmt.Sprint("Place ", i)}})
+	}
+	got := (&Job{shape: &data.Shape{}}).choices(f)
+	want(t, "choice", fmt.Sprint(got), "[{7 7 (Place 0 / Place 1 / Place 2 / Place 3 / Place 4 / …) true}]")
+}
+
 // TestVersionsTogether checks that records of different versions stand in the same columns.
 func TestVersionsTogether(t *testing.T) {
 	each(t, func(w *world) {
@@ -328,6 +449,50 @@ func TestVersionsTogether(t *testing.T) {
 		w.send("b", `{"name":"Mina","phone":"0170","visit":{"age":30}}`)
 		_, b := w.export(Options{Format: "csv", Fields: []string{"name", "phone", "district", "visit/age"}})
 		want(w.t, "merged", w.plain(string(b)), "_record,name,district,phone,age\na,Karim,+8801700000000,,7\nb,Mina,,0170,30\n")
+	})
+}
+
+// What a question asked stays in the files when its name becomes that of a group or repeat, and the
+// other way round.
+func TestQuestionsThatBecameGroups(t *testing.T) {
+	each(t, func(w *world) {
+		value := func(path, kind string) xform.Field {
+			return xform.Field{Path: path, Kind: xform.KindValue, Type: kind, Label: xform.Text{"": strings.ToUpper(path)}}
+		}
+		in := func(kind, path string, fields ...xform.Field) []xform.Field {
+			return append([]xform.Field{{Path: path, Kind: kind, Label: xform.Text{"": "All " + path}}}, fields...)
+		}
+		publish := func(version string, fields ...[]xform.Field) {
+			w.schema = &xform.Schema{ID: "household", Version: version, Fields: slices.Concat(fields...)}
+			w.version = datatest.Version(w.t, w.s, w.form, w.schema)
+		}
+		photo := []xform.Field{value("photo", "binary")}
+		publish("2", []xform.Field{value("who", "string"), value("home", "geopoint")}, in(xform.KindRepeat, "kids", value("kids/age", "int")), photo)
+		w.send("a", `{"who":"Rina","home":{"lat":25.5,"lon":89.5},"kids":[{"age":3},{"age":5}],"photo":"door.jpg"}`, datatest.File(w.t, w.s, "door.jpg", "image/jpeg", "picture"))
+		publish("3", in(xform.KindRepeat, "who", value("who/name", "string")), in(xform.KindGroup, "home", value("home/lat", "string")), []xform.Field{value("kids", "int")}, in(xform.KindGroup, "photo", value("photo/of", "string")))
+		w.send("b", `{"who":[{"name":"Karim"},{"name":"Mina"}],"home":{"lat":"north"},"kids":4,"photo":{"of":"barn"}}`)
+
+		_, b := w.export(Options{Format: "csv", Fields: []string{"who", "who#", "home", "home#", "kids", "kids#", "photo", "photo#"}})
+		_, files := unzip(w.t, b)
+		want(w.t, "records", w.plain(files["household.csv"]), "_record,who,home_latitude,home_longitude,home_altitude,home_accuracy,lat,kids,photo,of\na,Rina,25.5,89.5,,,,,door.jpg,\nb,,,,,,north,4,,barn\n")
+		want(w.t, "people", w.plain(files["household-who.csv"]), "_record,_row,_parent,_position,name\nb,b/who[1],b,1,Karim\nb,b/who[2],b,2,Mina\n")
+		want(w.t, "kids", w.plain(files["household-kids.csv"]), "_record,_row,_parent,_position,age\na,a/kids[1],a,1,3\na,a/kids[2],a,2,5\n")
+		_, b = w.export(Options{Format: "csv", Headers: "labels", Fields: []string{"who#", "kids#"}})
+		want(w.t, "labels", w.plain(string(b)), "_record,WHO,KIDS\na,Rina,\nb,,4\n")
+
+		_, b = w.export(Options{Format: "ndjson", Fields: []string{"who#", "home/lat", "kids#"}})
+		want(w.t, "JSON", w.plain(string(b)), `{"id":"a","data":{"who":"Rina"}}`+"\n"+`{"id":"b","data":{"home":{"lat":"north"},"kids":4}}`+"\n")
+		_, b = w.export(Options{Format: "geojson", Fields: []string{"home#", "who#"}})
+		want(w.t, "places", string(b), `{"type":"FeatureCollection","features":[
+{"geometry":{"coordinates":[89.5,25.5],"type":"Point"},"properties":{"_question":"home","_record":"`+w.ids["a"]+`","who":"Rina"},"type":"Feature"}
+]}
+`)
+		_, b = w.export(Options{Format: "media", Fields: []string{"photo#"}})
+		names, _ := unzip(w.t, b)
+		want(w.t, "files", w.plain(strings.Join(names, " ")), "a/door.jpg")
+		_, b = w.export(Options{Format: "media", Fields: []string{"photo"}})
+		names, _ = unzip(w.t, b)
+		want(w.t, "no files", strings.Join(names, " "), "")
 	})
 }
 
@@ -347,12 +512,53 @@ func TestNamesDiffer(t *testing.T) {
 		fields.Headers = "labels"
 		_, b = w.export(fields)
 		header, _, _ = strings.Cut(string(b), "\n")
-		want(t, "labels", header, "_record,Name,A,Name_2,x,B,B_2")
+		want(t, "labels", header, "_record,Name,A,g/Name,x,B,B_2")
 		fields.Format = "stata"
 		_, b = w.export(fields)
 		_, files := unzip(t, b)
 		header, _, _ = strings.Cut(files["household.csv"], "\n")
 		want(t, "variables", header, "r_record,name,a,g_name,g__record,byte_,v2x")
+	})
+}
+
+// Two groups can ask the same questions, and whoever reads the file has to know which is which.
+func TestSameQuestionsInTwoGroups(t *testing.T) {
+	each(t, func(w *world) {
+		text := func(s string) xform.Text { return xform.Text{"": s} }
+		schema := &xform.Schema{ID: "household", Version: "2", Fields: []xform.Field{{Path: "kid", Kind: xform.KindRepeat}}}
+		for _, in := range []string{"", "kid/"} {
+			for i, g := range []string{"a", "b"} {
+				g = in + g
+				choices := []xform.Choice{{Value: "rice", Label: text("Rice")}, {Value: []string{"jute", "fish"}[i], Label: text("Other")}}
+				schema.Fields = append(schema.Fields, xform.Field{Path: g, Kind: xform.KindGroup, Label: text([]string{"Mother", ""}[i])},
+					xform.Field{Path: g + "/age", Kind: xform.KindValue, Type: "int", Label: text("Age")},
+					xform.Field{Path: g + "/crops", Kind: xform.KindValue, Type: "select", Label: text("Crops"), Choices: choices},
+					xform.Field{Path: g + "/home", Kind: xform.KindValue, Type: "geopoint", Label: text("Home")},
+					xform.Field{Path: g + "/only_" + g[len(in):], Kind: xform.KindValue, Type: "string", Label: text("Only " + g[len(in):])})
+			}
+		}
+		w.schema, w.version = schema, datatest.Version(w.t, w.s, w.form, schema)
+		w.send("a", `{"a":{"age":1},"b":{"age":2},"kid":[{"a":{"age":3},"b":{"age":4}}]}`)
+		headers := func(o Options, ending string) string {
+			_, b := w.export(o)
+			_, files := unzip(w.t, b)
+			main, _, _ := strings.Cut(files["household"+ending], "\n")
+			kid, _, _ := strings.Cut(files["household-kid"+ending], "\n")
+			return main + "\n" + kid
+		}
+		o := Options{Format: "csv", Split: true, Fields: []string{"a", "b", "kid"}}
+		names := "a/age,a/crops,a/crops/rice,a/crops/jute,a/home_latitude,a/home_longitude,a/home_altitude,a/home_accuracy,only_a,b/age,b/crops,b/crops/rice,b/crops/fish,b/home_latitude,b/home_longitude,b/home_altitude,b/home_accuracy,only_b"
+		want(w.t, "names", headers(o, ".csv"), "_record,"+names+"\n_record,_row,_parent,_position,"+names)
+		o.Headers = "labels"
+		words := "Mother/Age,Mother/Crops,Mother/Crops/Rice,Mother/Crops/Other,Mother/Home_latitude,Mother/Home_longitude,Mother/Home_altitude,Mother/Home_accuracy,Only a,b/Age,b/Crops,b/Crops/Rice,b/Crops/Other,b/Home_latitude,b/Home_longitude,b/Home_altitude,b/Home_accuracy,Only b"
+		want(w.t, "words", headers(o, ".csv"), "_record,"+words+"\n_record,_row,_parent,_position,"+words)
+		_, b := w.export(Options{Format: "stata", Split: true, Fields: []string{"a", "b"}})
+		_, files := unzip(w.t, b)
+		for _, part := range []string{"label variable a_age \"Mother / Age\"\n", "label variable b_age \"b / Age\"\n", "label variable a_crops_rice \"Mother / Crops: Rice\"\n", "label variable only_a \"Only a\"\n"} {
+			if !strings.Contains(files["household.do"], part) {
+				w.t.Errorf("Stata program has no %q:\n%s", part, files["household.do"])
+			}
+		}
 	})
 }
 

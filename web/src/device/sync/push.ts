@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { base64url } from '../crypto/encoding';
-import { DeviceError, isCode } from '../errors';
+import { type Bytes, base64url } from '../crypto/encoding';
+import { isOwnFault } from '../each';
+import { DeviceError, ifRoom, isCode } from '../errors';
 import type { PackageRow, Part } from '../vault/schema';
 import type { Vault } from '../vault/vault';
 import { type Conditions, allowed, cargoOf } from './allowed';
@@ -11,7 +12,7 @@ import { type PackageResult, readResults } from './messages';
 import { type Pace, firstChunk, isDue, waitAfter } from './pace';
 import { readSealed } from './pack';
 import { believeReceipt } from './proof';
-import { settlePackage, settleStores } from './settle';
+import { settlePackage, settleStores, unreadable } from './settle';
 
 /** Limits of contracts/osp-v1.md, section 5. */
 const mostPackages = 50;
@@ -19,6 +20,8 @@ const largestRequest = 2 * (1 << 20);
 const largestInline = 512 << 10;
 /** Room for the names and brackets around packages in a request. */
 const perPackage = 64;
+/** So often storage may fail to answer before its bytes count as lost. */
+const mostReads = 3;
 
 export interface PushContext {
     vault: Vault;
@@ -84,7 +87,7 @@ export class Push {
         return (
             rows
                 .filter((p) => p.state === 'waiting' && (manual || (p.auto && isDue(p.nextAt, now))))
-                .filter((p) => !waiting.has(p.replaces)) // a correction follows what it corrects
+                .filter((p) => !p.replaces || !waiting.has(p.replaces)) // a correction follows what it corrects
                 // One that keeps failing must not stand in the way of the others.
                 .sort((a, b) => a.attempts - b.attempts || a.seq - b.seq)
         );
@@ -108,6 +111,10 @@ export class Push {
             let size = 0;
             while (queue[0] && batch.length < mostPackages) {
                 const entry = await this.entry(queue[0]);
+                if (!entry) {
+                    queue.shift();
+                    continue;
+                }
                 const more = entry.manifest.length + (entry.content?.length ?? 0) + perPackage;
                 const alone = queue[0].attempts > 0 || (batch[0]?.attempts ?? 0) > 0;
                 if (batch.length > 0 && (alone || size + more > most)) break;
@@ -116,18 +123,36 @@ export class Push {
                 this.announced.add(queue[0].id);
                 batch.push(queue.shift() as PackageRow);
             }
+            if (batch.length === 0) continue;
             await this.post(batch, entries);
             await this.parts((i) => i === 0);
         }
     }
 
-    private async entry(p: PackageRow): Promise<{ manifest: string; content?: string }> {
+    /** What a request says about one package, or null if its bytes cannot be read. */
+    private async entry(p: PackageRow): Promise<{ manifest: string; content?: string } | null> {
         const content = p.parts[0] as Part;
         // After a failure the content goes up in pieces that can be resumed.
         const inline = content.size <= Math.min(largestInline, this.c.pace.chunk) && p.attempts === 0;
         if (!inline || content.have === content.size) return { manifest: p.manifest };
-        const bytes = await readSealed(this.c.vault, p, 0, 0, content.size);
-        return { manifest: p.manifest, content: base64url(bytes) };
+        const bytes = await this.read(p, 0, 0, content.size);
+        return bytes && { manifest: p.manifest, content: base64url(bytes) };
+    }
+
+    /**
+     * Sealed bytes of one part, or null if they cannot be read. Then only this package stops: it is
+     * tried again if the storage may only have been out of reach, and needs a person if the bytes are
+     * lost, who can have it made again from the answers.
+     */
+    private async read(p: PackageRow, part: number, from: number, length: number): Promise<Bytes | null> {
+        try {
+            return await readSealed(this.c.vault, p, part, from, length);
+        } catch (e) {
+            if (!isOwnFault(e)) throw e;
+            if (e.code === 'storage_unavailable' && p.attempts + 1 < mostReads) await this.fail(p, e);
+            else await this.giveUp(p);
+            return null;
+        }
     }
 
     private async post(batch: PackageRow[], packages: object[]): Promise<void> {
@@ -221,14 +246,18 @@ export class Push {
         return true;
     }
 
-    /** Sends one piece. Returns what the server has then, or null if it refused this request. */
+    /**
+     * Sends one piece. Returns what the server has then, or null if it refused this request or there was
+     * nothing to send.
+     */
     private async patch(
         p: PackageRow,
         i: number,
         length: number,
     ): Promise<{ have: number; corrected: boolean; receipt?: string } | null> {
         const part = p.parts[i] as Part;
-        const body = await readSealed(this.c.vault, p, i, part.have, length);
+        const body = await this.read(p, i, part.have, length);
+        if (!body) return null;
         this.c.sending([p.id]);
         try {
             const res = await this.c.client.send({
@@ -273,9 +302,16 @@ export class Push {
         this.open.delete(p.id);
         const { status, reason } = receipt;
         const outcome = { status, reason, at: vault.env.now() };
-        await vault.db.write([...settleStores], (tx) =>
-            settlePackage(tx, p.id, outcome, person.wrapping === null),
-        );
+        try {
+            await vault.db.write([...settleStores], (tx) =>
+                settlePackage(tx, p.id, outcome, person.wrapping === null),
+            );
+        } catch (e) {
+            if (!isCode(e, 'storage_full')) throw e;
+            // The server gives the receipt once more when it is asked again.
+            this.error = e;
+            return;
+        }
         this.settled++;
         vault.changed('records', 'rows');
         // The record is in another store of this person, which has to hear about it.
@@ -296,6 +332,14 @@ export class Push {
         });
     }
 
+    /** Lets one package wait until a person has it made again, or asks to try it once more. */
+    private async giveUp(p: PackageRow): Promise<void> {
+        this.error = new DeviceError('damaged');
+        this.open.delete(p.id);
+        this.c.sending([]);
+        await this.update(p, { state: 'attention', reason: unreadable });
+    }
+
     /** After a fault inside the server these packages go last and alone: one of them may cause it. */
     private async blame(e: unknown, packages: PackageRow[]): Promise<void> {
         if (!isCode(e, 'server_error') || (e.facts.status ?? 0) < 500) return;
@@ -304,10 +348,12 @@ export class Push {
 
     private async update(p: PackageRow, change: Partial<PackageRow>): Promise<void> {
         Object.assign(p, change);
-        await this.c.vault.db.write(['outbox'], async (tx) => {
+        const note = this.c.vault.db.write(['outbox'], async (tx) => {
             const row = await tx.objectStore('outbox').get(p.id);
             if (row) await tx.objectStore('outbox').put({ ...row, ...change });
         });
+        // Sending does not depend on it: the server says what it has when it is asked again.
+        await ifRoom(note);
         this.c.vault.changed('records');
     }
 }

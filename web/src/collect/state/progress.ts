@@ -18,6 +18,14 @@ export interface Standing {
 
 const noConnection = (s: SyncState) => s.connection === 'offline';
 
+/** What to call a record. Nobody knows the title of one that cannot be read any more. */
+export const titleOf = (r: Pick<RecordSummary, 'title' | 'damaged'>): string =>
+    r.damaged ? t('damaged_record') : r.title;
+
+/** What stands below a draft in a list, with what to do about one that cannot be read any more. */
+export const draftNote = (r: Pick<RecordSummary, 'damaged'>, about: string): string =>
+    r.damaged ? t('damaged_draft', { about }) : about;
+
 /** The line at the top of every main page. */
 export function standing(s: SyncState): Standing {
     const waiting = s.unsent - s.attention;

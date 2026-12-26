@@ -278,7 +278,7 @@ func (s Service) useOld(t *store.Tx, sub store.SubmissionRow, r store.Submission
 
 // reread reads the stored XML of a revision again. It returns nil for what the server cannot read.
 func (s Service) reread(t *store.Tx, sub store.SubmissionRow, r store.SubmissionRevision) (*xform.Record, error) {
-	if sub.Mode == modeE2EE || r.Data == nil {
+	if r.Mode == modeE2EE || r.Data == nil {
 		return nil, nil
 	}
 	schema, err := s.schema(t, sub.Form, r.Version)

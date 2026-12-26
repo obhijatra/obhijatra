@@ -55,14 +55,22 @@ func (s Service) ListForDevice(t *store.Tx, list string) (json.RawMessage, error
 
 // deviceRows says which rows of a list this person's devices may have.
 func deviceRows(t *store.Tx, who authz.Principal, l store.List) (none store.RowAccess, err error) {
+	if !authz.Can(who, authz.ListRead, l.Project) {
+		if !authz.Can(who, authz.SubmissionCreate, l.Project) {
+			return none, nil
+		}
+		if ok, err := t.ListInOpenForm(l.ID, who.Account); err != nil || !ok {
+			return none, err
+		}
+	}
+	return rowsGiven(who, l)
+}
+
+// rowsGiven says which rows a person's devices get of a list that they need: those that their role lets
+// them read, or else those that the list gives to people who fill in forms.
+func rowsGiven(who authz.Principal, l store.List) (none store.RowAccess, err error) {
 	if read, err := authz.Decide(who, authz.ListRead, l.Project); err == nil {
 		return store.ScopeRows(read), nil
-	}
-	if !authz.Can(who, authz.SubmissionCreate, l.Project) {
-		return none, nil
-	}
-	if ok, err := t.ListInOpenForm(l.ID, who.Account); err != nil || !ok {
-		return none, err
 	}
 	rules, err := l.Rules()
 	if err != nil {
@@ -79,65 +87,74 @@ func deviceRows(t *store.Tx, who authz.Principal, l store.List) (none store.RowA
 	return none, nil
 }
 
-// RowsForDevice returns the pull items of rows by ID. Rows this person may not have are missing; a device
-// that had one must be told to delete it.
-func (s Service) RowsForDevice(t *store.Tx, who authz.Principal, rows []string) (map[string]json.RawMessage, error) {
-	found, err := t.EntitiesByID(rows)
+// RowsForDevice returns the pull items of rows by their keys. An item is nil when this person's devices may
+// not have the row but may have had it before, so that they must be told to delete it. Rows that they can
+// never have had are missing: even that such a row has changed is none of their business.
+func (s Service) RowsForDevice(t *store.Tx, who authz.Principal, keys []string) (map[string]json.RawMessage, error) {
+	found, err := t.EntitiesByKey(keys)
 	if err != nil {
 		return nil, err
 	}
-	type access struct {
-		list store.List
-		may  store.RowAccess
-	}
-	lists := map[string]access{}
-	out := make(map[string]json.RawMessage, len(found))
+	byList := map[string][]store.Entity{}
 	for _, e := range found {
-		a, ok := lists[e.List]
-		if !ok {
-			a.list, err = t.List(e.List)
-			if err != nil && !errors.Is(err, store.ErrNotFound) {
+		byList[e.List] = append(byList[e.List], e)
+	}
+	out := make(map[string]json.RawMessage, len(found))
+	for list, rows := range byList {
+		l, err := t.List(list)
+		if errors.Is(err, store.ErrNotFound) {
+			continue // devices drop the rows with the list
+		}
+		if err != nil {
+			return nil, err
+		}
+		may, err := deviceRows(t, who, l)
+		if err != nil {
+			return nil, err
+		}
+		var gone []string
+		for _, e := range rows {
+			if e.DeletedAt > 0 || !may.Allows(l, e) {
+				gone = append(gone, e.Key)
+				continue
+			}
+			if out[e.Key], err = json.Marshal(struct {
+				List    string            `json:"list"`
+				UUID    string            `json:"uuid"`
+				Label   string            `json:"label"`
+				Version int64             `json:"version"`
+				Owner   string            `json:"owner"`
+				Data    map[string]string `json:"data"`
+			}{e.List, e.ID, e.Label, e.Version, e.Owner, shown(l, e.Data)}); err != nil {
 				return nil, err
 			}
-			if err == nil {
-				if a.may, err = deviceRows(t, who, a.list); err != nil {
-					return nil, err
-				}
-			}
-			lists[e.List] = a
 		}
-		if e.DeletedAt > 0 || !a.may.Allows(a.list, e) {
-			continue
-		}
-		if out[e.ID], err = json.Marshal(struct {
-			List    string            `json:"list"`
-			UUID    string            `json:"uuid"`
-			Label   string            `json:"label"`
-			Version int64             `json:"version"`
-			Owner   string            `json:"owner"`
-			Data    map[string]string `json:"data"`
-		}{e.List, e.ID, e.Label, e.Version, e.Owner, shown(a.list, e.Data)}); err != nil {
+		had, err := t.EverAllowed(may, gone)
+		if err != nil {
 			return nil, err
+		}
+		for key := range had {
+			out[key] = nil
 		}
 	}
 	return out, nil
 }
 
 // RowsFor pages through the rows this person's devices may have, in a fixed order, starting after
-// the row with ID after.
-func (s Service) RowsFor(t *store.Tx, who authz.Principal, lists []string, after string, limit int) (ids []string, err error) {
+// the row with the key after. It returns their keys.
+func (s Service) RowsFor(t *store.Tx, who authz.Principal, lists []string, after string, limit int) (keys []string, err error) {
 	// The order is by list, then by row, so that every page can be read from an index.
 	lists = slices.Compact(slices.Sorted(slices.Values(lists)))
 	from := ""
 	if after != "" {
-		e, err := t.EntityByID(after)
+		of, err := t.RowLists([]string{after})
 		if err != nil {
 			return nil, err
 		}
-		from = e.List
+		from = of[after]
 	}
 	for _, list := range lists {
-		if list < from || len(ids) >= limit {
+		if list < from || len(keys) >= limit {
 			continue
 		}
 		l, err := t.List(list)
@@ -155,11 +172,11 @@ func (s Service) RowsFor(t *store.Tx, who authz.Principal, lists []string, after
 		if list == from {
 			start = after
 		}
-		page, err := t.EntityIDs(l, may, start, limit-len(ids))
+		page, err := t.EntityKeys(l, may, start, limit-len(keys))
 		if err != nil {
 			return nil, err
 		}
-		ids = append(ids, page...)
+		keys = append(keys, page...)
 	}
-	return ids, nil
+	return keys, nil
 }

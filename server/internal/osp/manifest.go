@@ -20,6 +20,8 @@ const (
 	maxFile     = 500 << 20
 	maxFiles    = 500
 	maxManifest = 256 << 10
+	// maxPackage is for all files together. It is maxHeld, or a package could never be finished.
+	maxPackage = maxHeld
 )
 
 // Reasons in receipts. The data package adds those that depend on other records.
@@ -83,7 +85,7 @@ func (m Manifest) Check() error {
 		!instanceText(m.Instance), m.Replaces != "" && !instanceText(m.Replaces), m.Replaces == m.Instance:
 		return errManifest
 	}
-	seen := map[string]bool{}
+	seen, all := map[string]bool{}, int64(0)
 	for _, f := range append([]Ref{m.Content}, m.Files...) {
 		if !blob.ValidHash(f.SHA) || f.Size < 1 || seen[f.SHA] {
 			return errManifest
@@ -92,8 +94,9 @@ func (m Manifest) Check() error {
 		if f.Size > maxFile {
 			return errTooLarge
 		}
+		all += f.Size
 	}
-	if m.Content.Size > maxContent || len(m.Files) > maxFiles {
+	if m.Content.Size > maxContent || len(m.Files) > maxFiles || all > maxPackage {
 		return errTooLarge
 	}
 	return nil

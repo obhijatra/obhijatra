@@ -122,6 +122,47 @@ test('With the key the table, a record, charts, map and checks work, and the key
     expect(kept).not.toContain('Gaibandha');
 });
 
+test('What is searched for in an opened form never goes to the server, also after a reload', async ({
+    open,
+    owner,
+    health,
+}) => {
+    const page = await open(owner, `/projects/${health.project}/data/${health.form}`);
+    const sent: string[] = [];
+    page.on('request', (r) => sent.push(decodeURIComponent(r.url()) + (r.postData() ?? '')));
+    await bring(page, health.key);
+    await isOpen(page);
+    const table = page.getByRole('table', { name: 'Records of Health questions' });
+    const search = page.getByLabel('Search by name or ID');
+    await search.fill('karim');
+    await expect(table.getByRole('link', { name: /Rahima/ })).toHaveCount(0);
+    await button(page, 'Add a filter').click();
+    const dialog = page.getByRole('dialog', { name: 'Add a filter' });
+    await dialog.getByRole('combobox', { name: 'What to filter by' }).fill('district');
+    await page.getByRole('option', { name: 'District' }).click();
+    await dialog.getByRole('checkbox', { name: 'Gaibandha' }).check();
+    await dialog.getByRole('button', { name: 'Show these records' }).click();
+    const filter = button(page, 'Remove the filter “District: Gaibandha”');
+    await expect(filter).toBeVisible();
+
+    // It goes along to the other pages, and is still there after a look at a record.
+    await page.getByRole('link', { name: 'Charts' }).click();
+    await expect(page).toHaveURL(/charts/);
+    await expect(filter).toBeVisible();
+    await page.getByRole('link', { name: 'Records', exact: true }).last().click();
+    await table.getByRole('link').first().click();
+    await expect(page.getByRole('region', { name: 'Answers' })).toBeVisible();
+    await page.goBack();
+    await expect(search).toHaveValue('karim');
+    await expect(filter).toBeVisible();
+    expect(page.url()).not.toMatch(/karim|gaibandha|district/i);
+
+    await page.reload();
+    await expect(page.getByText('The answers are end-to-end encrypted')).toBeVisible();
+    await expect(page.getByLabel(/^Search/).first()).toHaveValue('');
+    expect(sent.filter((x) => /karim|gaibandha|district/i.test(x))).toEqual([]);
+});
+
 test('A wrong key and a wrong file are told apart', async ({ open, owner, health }) => {
     const page = await open(owner, `/projects/${health.project}/data/${health.form}`);
     await button(page, 'Open the key file').click();

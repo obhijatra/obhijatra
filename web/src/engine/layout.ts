@@ -8,7 +8,15 @@ import { childElements, firstChild, ODK, OPENROSA } from './xml';
 
 type ControlName = 'input' | 'select1' | 'select' | 'rank' | 'range' | 'upload' | 'trigger';
 
-const CONTROLS = new Set<string>(['input', 'select1', 'select', 'rank', 'range', 'upload', 'trigger']);
+export const CONTROLS: ReadonlySet<string> = new Set<string>([
+    'input',
+    'select1',
+    'select',
+    'rank',
+    'range',
+    'upload',
+    'trigger',
+]);
 
 /**
  * One element of the form's body. The engine arranges its nodes by the data model; people see them in the order

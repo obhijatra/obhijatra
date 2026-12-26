@@ -3,7 +3,19 @@
 
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { collect, csv, Desk, excel, file, picture, wells, WELLS, workbook, xform } from './forms-kit';
+import {
+    type Ask,
+    collect,
+    csv,
+    Desk,
+    excel,
+    file,
+    picture,
+    wells,
+    WELLS,
+    workbook,
+    xform,
+} from './forms-kit';
 import { expect, Line, test } from './site';
 
 // From a spreadsheet to a published form, and its versions. The converter runs in the browser, so the
@@ -294,6 +306,77 @@ test('The next version says what changes, and that answers can be lost', async (
     await publish.click();
     await expect(page.getByText(/^Version \d{10} is published$/)).toBeVisible();
     await expect(page.getByRole('table', { name: 'Versions' }).getByRole('row')).toHaveCount(3);
+});
+
+test('A rule that cannot be worked out shows while the form is tried, and stops publishing', async ({
+    open,
+    owner,
+}) => {
+    const desk = await Desk.open(owner, 'Rules');
+    const [who, depth, state] = WELLS as [Ask, Ask, Ask];
+    // The rule does not work, which shows only once there is an owner.
+    const rules = `relevant="/data/owner != ''" constraint="regex(., concat('(', 'a'))"`;
+    const form = await desk.draft('tube-wells', { asks: [who, { ...depth, rules }, state] });
+    const page = await open(owner, `/projects/${desk.project}/forms/${form.id}/draft`);
+    const publish = button(page, /^Publish version/);
+    await expect(publish).toBeEnabled();
+
+    await page.getByRole('link', { name: 'Try it' }).click();
+    const trial = page.locator('.try-screen');
+    const banner = page.getByRole('alert');
+    await expect(trial.getByRole('textbox')).toBeVisible();
+    await expect(banner).toHaveCount(0);
+    await trial.getByRole('textbox').fill('Karim');
+    await trial.getByRole('button', { name: 'Next' }).click();
+    await expect(banner).toContainText('A rule of the form does not work');
+    await expect(banner).toContainText('How deep is it, in feet?');
+    await expect(banner).toContainText('This draft cannot be published');
+    await button(page, 'Start again').click();
+    await expect(trial.getByRole('textbox')).toHaveValue('');
+    await expect(banner).toContainText('How deep is it, in feet?');
+
+    await page.getByRole('link', { name: 'Draft', exact: true }).click();
+    await expect(page.getByText('Before you can publish')).toBeVisible();
+    await expect(page.getByText('Correct the rule of “How deep is it, in feet?”')).toBeVisible();
+    await expect(publish).toHaveCount(0);
+
+    // The corrected form is another draft.
+    const right = xform('tube-wells', '1', 'Tube wells', WELLS);
+    await spreadsheet(page).setInputFiles(file('wells.xml', right, 'text/xml'));
+    await expect(publish).toBeEnabled();
+});
+
+test('A form that the browser cannot open is not published', async ({ open, owner }) => {
+    const desk = await Desk.open(owner, 'Patterns');
+    const [who, depth] = WELLS as [Ask, Ask];
+    const at = (id: string) => `/projects/${desk.project}/forms/${id}/draft`;
+    const publish = (page: Page) => button(page, /^Publish version/);
+
+    const unclosed = { ...depth, rules: `constraint="regex(., '[')"` };
+    const pattern = await desk.draft('open-pattern', { name: 'Pattern', asks: [who, unclosed] });
+    const page = await open(owner, at(pattern.id));
+    await expect(page.getByText('has a pattern that does not work in a browser: [')).toBeVisible();
+    await expect(publish(page)).toHaveCount(0);
+
+    const itself = { ...depth, rules: `calculate="/data/depth + 1"` };
+    const circle = await desk.draft('circle', { name: 'Circle', asks: [who, itself] });
+    await page.goto(at(circle.id));
+    await expect(page.getByText('The form has rules that depend on themselves: /data/depth')).toBeVisible();
+    await expect(publish(page)).toHaveCount(0);
+
+    const nowhere = { ...depth, rules: `calculate="hash(1)"` };
+    const unknown = await desk.draft('no-app', { name: 'Nowhere', asks: [who, nowhere] });
+    await page.goto(at(unknown.id));
+    await expect(page.getByText('neither in the browser nor in the Android app: hash()')).toBeVisible();
+    await expect(publish(page)).toHaveCount(0);
+
+    // Only the Android app knows this function. That is said, and is the designer's choice.
+    const app = { ...depth, rules: `calculate="property('language')"` };
+    const android = await desk.draft('android-only', { name: 'Android', asks: [who, app] });
+    await page.goto(at(android.id));
+    await expect(page.getByText('does not work in a browser: property()')).toBeVisible();
+    await publish(page).click();
+    await expect(page.getByText('Read this first, then tick the box.')).toBeVisible();
 });
 
 test('A draft can be thrown away, and the version in use stays', async ({ open, owner }) => {

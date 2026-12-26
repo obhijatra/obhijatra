@@ -76,8 +76,8 @@ func TestReadRecord(t *testing.T) {
 func small(t *testing.T) *Schema {
 	t.Helper()
 	s, err := Parse([]byte(form(`<bind nodeset="/f/i" type="int"/><bind nodeset="/f/d" type="decimal"/><bind nodeset="/f/day" type="date"/><bind nodeset="/f/t" type="time"/>
-		<bind nodeset="/f/dt" type="dateTime"/><bind nodeset="/f/p" type="geopoint"/><bind nodeset="/f/line" type="geotrace"/><bind nodeset="/f/area" type="geoshape"/><bind nodeset="/f/yes" type="boolean"/>`,
-		`<f id="f" version="1"><i/><d/><day/><t/><dt/><p/><line/><area/><yes/><one/><many/><g><s/></g><r><s/></r><meta><instanceID/></meta></f>`,
+		<bind nodeset="/f/dt" type="dateTime"/><bind nodeset="/f/p" type="geopoint"/><bind nodeset="/f/line" type="geotrace"/><bind nodeset="/f/area" type="geoshape"/><bind nodeset="/f/yes" type="boolean"/><bind nodeset="/f/bar" type="barcode"/>`,
+		`<f id="f" version="1"><i/><d/><day/><t/><dt/><p/><line/><area/><yes/><s/><bar/><one/><many/><g><s/></g><r><s/></r><meta><instanceID/></meta></f>`,
 		`<select1 ref="/f/one"><item><value>a</value></item><item><value>b</value></item></select1><select ref="/f/many"><item><value>a</value></item><item><value>b</value></item></select><repeat nodeset="/f/r"/>`)))
 	if err != nil {
 		t.Fatal(err)
@@ -94,11 +94,13 @@ func TestAnswersThatDoNotFit(t *testing.T) {
 	for _, c := range []struct{ field, text, want string }{
 		{"i", "7", "7"}, {"i", " -12 ", "-12"}, {"i", "+007", "7"}, {"i", "-0", "0"}, {"i", "9007199254740991", "9007199254740991"},
 		{"i", "9007199254740992", "type"}, {"i", "1.0", "type"}, {"i", "৪১", "type"}, {"i", "many", "type"}, {"i", "1e3", "type"},
-		{"d", "3.140", `"3.140"`}, {"d", "1.0E-4", `"1.0E-4"`}, {"d", "-.5", `"-.5"`}, {"d", "NaN", "type"}, {"d", "3,5", "type"}, {"d", ".", "type"},
+		{"d", "3.140", `"3.140"`}, {"d", "1.0E-4", `"1.0E-4"`}, {"d", "1.0E7", `"1.0E7"`}, {"d", "+5", `"+5"`}, {"d", "-.5", `"-.5"`}, {"d", "5.", `"5."`}, {"d", "NaN", "type"}, {"d", "3,5", "type"}, {"d", ".", "type"},
+		{"d", "1.0E308", "type"}, {"d", "5.0E-324", "type"}, {"d", strings.Repeat("1", 100), `"` + strings.Repeat("1", 100) + `"`}, {"d", strings.Repeat("1", 101), "type"}, {"d", "1." + strings.Repeat("0", 17_000), "type"},
+		{"s", "ক\u09df", "\"ক\u09af\u09bc\""}, {"s", " e\u0301 ", "\" é \""}, {"bar", "ক\u09df", "\"ক\u09df\""},
 		{"day", "2026-02-28", `"2026-02-28"`}, {"day", "2026-02-30", "type"}, {"day", "26/12/2026", "type"}, {"day", "2026-02-28+06:00", `"2026-02-28+06:00"`},
 		{"t", "23:59", `"23:59"`}, {"t", "10:00:00.000+06", `"10:00:00.000+06"`}, {"t", "24:10:00", "type"},
 		{"dt", "2026-12-26T10:16:00Z", `"2026-12-26T10:16:00Z"`}, {"dt", "2026-12-26", "type"}, {"dt", "2026-13-26T10:16:00Z", "type"},
-		{"p", "91 10", "type"}, {"p", "10 181", "type"}, {"p", "10", "type"}, {"p", "1 2 3 4 5", "type"}, {"p", "a b", "type"}, {"p", "1 2 1e999", "type"},
+		{"p", "91 10", "type"}, {"p", "10 181", "type"}, {"p", "10", "type"}, {"p", "1 2 3 4 5", "type"}, {"p", "a b", "type"}, {"p", "1 2 1e999", "type"}, {"p", "1 2 1e300", "type"},
 		{"p", "-1.0E-4 5. 007 0", `{"acc":0,"alt":7,"lat":-1.0E-4,"lon":5}`},
 		{"line", "1 2", "type"}, {"line", "1 2;;3 4", "type"}, {"area", "1 2;3 4", "type"},
 		{"yes", "true", `"true"`}, {"yes", "maybe", "type"},
@@ -111,15 +113,15 @@ func TestAnswersThatDoNotFit(t *testing.T) {
 		b, _ := json.Marshal(r.Data[c.field])
 		if c.want == "type" || c.want == "choice" {
 			if len(r.Flags) != 1 || r.Flags[0] != (Flag{c.field, c.want}) {
-				t.Errorf("%s %q: flags %v", c.field, c.text, r.Flags)
+				t.Errorf("%s %.60q: flags %v", c.field, c.text, r.Flags)
 			}
 			if c.want == "type" && r.Data[c.field] != c.text {
-				t.Errorf("%s %q was not kept: %s", c.field, c.text, b)
+				t.Errorf("%s %.60q was not kept: %.60s", c.field, c.text, b)
 			}
 			continue
 		}
 		if string(b) != c.want || len(r.Flags) != 0 {
-			t.Errorf("%s %q: %s %v, want %s", c.field, c.text, b, r.Flags, c.want)
+			t.Errorf("%s %.60q: %.60s %v, want %s", c.field, c.text, b, r.Flags, c.want)
 		}
 	}
 }
@@ -209,5 +211,41 @@ func TestReadEntities(t *testing.T) {
 	}
 	if len(r.Unknown) != 0 || len(r.Flags) != 0 {
 		t.Errorf("%q %v", r.Unknown, r.Flags)
+	}
+}
+
+// What a record may do to a list is for its form to say: whether the attribute is there at all. The record says
+// whether it happens, since a form can make that depend on answers.
+func TestReadEntityThatTheFormDoesNotDeclare(t *testing.T) {
+	const both = `create="" update=""`
+	for name, c := range map[string]struct {
+		form, record string
+		want         *EntityChange
+	}{
+		"only makes rows":            {`create="1"`, `create="1" update="1"`, &EntityChange{Create: true, Undeclared: true}},
+		"only makes rows, asked no":  {`create="1"`, `create="0" update="1"`, &EntityChange{Undeclared: true}},
+		"only changes rows":          {`update="1"`, `create="true" update="1"`, &EntityChange{Update: true, Undeclared: true}},
+		"declares neither":           {``, `create="1"`, &EntityChange{Undeclared: true}},
+		"makes rows on a condition":  {both, `create="1" update=""`, &EntityChange{Create: true}},
+		"changes them on it":         {both, `create="0" update="1"`, &EntityChange{Update: true}},
+		"does neither this time":     {both, `create="" update="false"`, nil},
+		"repeats what is not wanted": {`create="1"`, `create="1" update="0"`, &EntityChange{Create: true}},
+	} {
+		s, err := Parse([]byte(form(`<bind nodeset="/f/a" type="string" entities:saveto="x"/>`, `<f id="f"><a/><meta><instanceID/><entity dataset="wells" id="" `+c.form+`><label/></entity></meta></f>`, `<input ref="/f/a"><label>A</label></input>`)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := s.Read([]byte(`<f id="f"><a>1</a><meta><instanceID>uuid:1</instanceID><entity dataset="wells" id="w" ` + c.record + `><label>L</label></entity></meta></f>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []EntityChange{}
+		if c.want != nil {
+			c.want.List, c.want.ID, c.want.Label, c.want.Values = "wells", "w", "L", map[string]string{"x": "1"}
+			want = append(want, *c.want)
+		}
+		if !reflect.DeepEqual(append([]EntityChange{}, r.Entities...), want) {
+			t.Errorf("%s: %+v, want %+v", name, r.Entities, want)
+		}
 	}
 }

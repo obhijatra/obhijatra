@@ -2,16 +2,16 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { AnyNode, FormLanguage, RootNode } from '@getodk/xforms-engine';
-import { computed, markRaw, shallowReactive } from 'vue';
+import { computed, markRaw } from 'vue';
 import {
-    copyEntry,
     draftXml,
+    EntryCopies,
     HiddenAnswers,
     metaIn,
     openingTagOf,
-    pasteEntry,
+    valuesIn,
     withDeprecatedId,
-    type EntryCopy,
+    type EntriesAside,
 } from './draft';
 import { FormError } from './errors';
 import { FileStore } from './files';
@@ -19,6 +19,7 @@ import type { LayoutItem } from './layout';
 import {
     buildNodes,
     isLeaf,
+    leavesOf,
     Scope,
     write,
     type EngineRepeat,
@@ -26,8 +27,10 @@ import {
     type NodeHost,
     type RepeatNode,
 } from './nodes';
+import type { Offers } from './offers';
 import type { PreparedForm } from './prepare';
 import { Screens } from './screens';
+import { TriggerRunner, type TriggerHost } from './triggers';
 import type {
     AnyFormNode,
     CalculationError,
@@ -54,8 +57,12 @@ const FEW_ENTRIES = 20;
 export interface SessionParts {
     readonly form: PreparedForm;
     readonly root: RootNode;
+    readonly offers: Offers;
+    /** What the draft had set aside. */
+    readonly aside: EntriesAside;
     readonly options: SessionOptions;
     readonly formFile: (name: string) => Promise<Blob>;
+    readonly place: () => Promise<string>;
     readonly onClose: () => void;
 }
 
@@ -66,15 +73,6 @@ function countedItems(items: readonly LayoutItem[], found = new Set<LayoutItem>(
         if (item.countRef !== null || item.children.some((c) => found.has(c))) found.add(item);
     }
     return found;
-}
-
-function* leavesOf(
-    parent: AnyNode,
-): Generator<Extract<AnyNode, { currentState: { instanceValue: string } }>> {
-    for (const child of (parent.currentState.children ?? []) as readonly AnyNode[]) {
-        if (isLeaf(child)) yield child;
-        else yield* leavesOf(child);
-    }
 }
 
 /** Also fields no question asks for, such as `meta/audit`. */
@@ -88,7 +86,7 @@ function replacedBy({ mode, draft, record }: SessionOptions): string | null {
     return mode === 'edit' && record ? metaIn(record.xml, 'instanceID') : null;
 }
 
-export class Session implements FormSession, NodeHost {
+export class Session implements FormSession, NodeHost, TriggerHost {
     readonly mode: SessionMode;
     readonly nodes: readonly FormNode[];
     readonly files: FileStore;
@@ -99,8 +97,9 @@ export class Session implements FormSession, NodeHost {
     private readonly openingTag: string;
     private readonly now: () => number;
     private readonly counted: ReadonlySet<LayoutItem>;
-    private readonly hidden = new HiddenAnswers();
-    private readonly aside = shallowReactive(new Map<string, readonly EntryCopy[]>());
+    readonly hidden = new HiddenAnswers();
+    private readonly entries: EntryCopies;
+    private readonly triggers: TriggerRunner;
     /** The record that this one takes the place of, when the engine does not know it. */
     private readonly replaced: string | null;
     private doubtful: Question | null = null;
@@ -108,7 +107,7 @@ export class Session implements FormSession, NodeHost {
     private readonly allProblems = computed(() => this.screens.problemsOf(this.screens.questions.value));
 
     constructor(private readonly parts: SessionParts) {
-        const { form, root, options } = parts;
+        const { form, root, offers, options } = parts;
         this.mode = options.mode;
         this.root = root;
         this.bigImages = form.bigImages;
@@ -120,7 +119,13 @@ export class Session implements FormSession, NodeHost {
         const language = options.language ?? options.draft?.language;
         if (language !== undefined) this.useLanguage(language);
         this.nodes = buildNodes(this, form.layout, null, new Scope(root, null));
-        if (this.canWrite) this.settle();
+        this.entries = new EntryCopies(this.hidden, offers);
+        this.entries.bringBack(root, parts.aside);
+        this.triggers = new TriggerRunner(form.triggers, this);
+        if (this.canWrite) {
+            this.triggers.begin(root);
+            this.settle();
+        }
         this.screens = new Screens(this.nodes, options.layout ?? 'screens');
         if (options.draft) this.returnTo(options.draft.at);
         markRaw(this);
@@ -145,8 +150,14 @@ export class Session implements FormSession, NodeHost {
         return this.parts.formFile(name);
     }
 
+    place(): Promise<string> {
+        return this.parts.place();
+    }
+
     changed(question: Question, value: string): void {
-        this.hidden.keep((question as unknown as { engineNode: AnyNode }).engineNode, value);
+        const { engineNode } = question as unknown as { engineNode: AnyNode };
+        this.hidden.keep(engineNode, value);
+        this.triggers.run(engineNode);
         this.doubtful = question.problem?.kind === 'constraint' ? question : null;
         this.settle();
         this.tell({ type: 'change', at: this.now(), question });
@@ -155,6 +166,7 @@ export class Session implements FormSession, NodeHost {
     addInstance(repeat: RepeatNode, at: number): void {
         this.mustBeOpen();
         repeat.engineRepeat.addInstances(at - 1, 1);
+        this.triggers.begin(repeat.engineRepeat.currentState.children[at] as AnyNode);
         this.settle();
         this.tell({ type: 'add', at: this.now(), path: repeat.instances[at]?.path ?? repeat.path });
     }
@@ -163,7 +175,7 @@ export class Session implements FormSession, NodeHost {
         this.mustBeOpen();
         const at = instance.position - 1;
         if (at < 0) throw new FormError('field_unknown', { field: instance.field });
-        const copy = copyEntry(instance.engineInstance, this.hidden);
+        const copy = this.entries.copy(instance.engineInstance);
         const { path } = instance;
         repeat.engineRepeat.removeInstances(at, 1);
         this.settle();
@@ -171,22 +183,22 @@ export class Session implements FormSession, NodeHost {
         return () => {
             this.mustBeOpen();
             const place = Math.min(at, repeat.instances.length);
-            this.addInstance(repeat, place);
+            this.entries.put(repeat.engineRepeat, place, copy);
             const back = repeat.instances[place] as InstanceNode;
-            pasteEntry(back.engineInstance, copy, this.hidden);
             this.settle();
+            this.tell({ type: 'add', at: this.now(), path: back.path });
             return back;
         };
     }
 
     setAside(repeat: EngineRepeat): number {
-        return (this.aside.get(repeat.nodeId) ?? []).filter((c) => c.answered).length;
+        return this.entries.asideFrom(repeat).filter((c) => c.answered).length;
     }
 
     // ---- Repeats whose number of entries follows an answer ----
 
     /** Entries bring questions that other counts can follow, so this goes on until nothing changes. */
-    private settle(): void {
+    settle(): void {
         if (this.counted.size === 0) return;
         for (let round = 0; round < 10; round++) if (!this.followCounts(this.nodes)) return;
     }
@@ -219,20 +231,20 @@ export class Session implements FormSession, NodeHost {
 
     private shorten(repeat: EngineRepeat, wanted: number): void {
         const entries = repeat.currentState.children;
-        const copies = entries.slice(wanted).map((e) => copyEntry(e, this.hidden));
-        this.aside.set(repeat.nodeId, [...copies, ...(this.aside.get(repeat.nodeId) ?? [])]);
+        const copies = entries.slice(wanted).map((e) => this.entries.copy(e));
+        this.entries.setAside(repeat, [...copies, ...this.entries.asideFrom(repeat)]);
         repeat.removeInstances(wanted, entries.length - wanted);
     }
 
     private lengthen(repeat: EngineRepeat, wanted: number): void {
         const have = repeat.currentState.children.length;
-        const copies = this.aside.get(repeat.nodeId) ?? [];
-        repeat.addInstances(have - 1, wanted - have);
-        repeat.currentState.children.slice(have).forEach((entry, i) => {
-            const copy = copies[i];
-            if (copy) pasteEntry(entry, copy, this.hidden);
-        });
-        this.aside.set(repeat.nodeId, copies.slice(wanted - have));
+        const copies = this.entries.asideFrom(repeat);
+        const back = copies.slice(0, wanted - have);
+        back.forEach((copy, i) => this.entries.put(repeat, have + i, copy));
+        this.entries.setAside(repeat, copies.slice(back.length));
+        const old = have + back.length;
+        if (old < wanted) repeat.addInstances(old - 1, wanted - old);
+        for (const entry of repeat.currentState.children.slice(old)) this.triggers.begin(entry);
     }
 
     // ---- Languages ----
@@ -326,11 +338,15 @@ export class Session implements FormSession, NodeHost {
 
     save(): Draft {
         this.mustBeOpen();
+        const aside = this.entries.allAside(this.root);
+        const filesAside = Array.from(valuesIn(Object.values(aside).flat())).flatMap(
+            (name) => this.files.get(name) ?? [],
+        );
         return {
-            xml: this.complete(draftXml(this.root, this.openingTag, this.hidden)),
+            xml: this.complete(draftXml(this.root, this.openingTag, this.hidden, aside)),
             at: this.page === null ? null : (this.page.node?.path ?? ''),
             language: this.language,
-            files: this.filesIn(true).found,
+            files: [...this.filesIn(true).found, ...filesAside],
         };
     }
 
@@ -355,7 +371,7 @@ export class Session implements FormSession, NodeHost {
             instanceName: this.metaValue('instanceName'),
             files: found,
             missingFiles: missing,
-            errors: this.calculationErrors(),
+            errors: this.errors,
         };
         this.tell({ type: 'finalise', at: this.now() });
         return { ok: true, record };
@@ -385,7 +401,7 @@ export class Session implements FormSession, NodeHost {
         return null;
     }
 
-    private calculationErrors(): CalculationError[] {
+    get errors(): readonly CalculationError[] {
         return this.root.validationState.violations.flatMap(({ reference, violation }) =>
             violation.condition === 'error' ? [{ path: reference, reason: violation.message ?? '' }] : [],
         );

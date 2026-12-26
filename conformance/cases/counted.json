@@ -77,6 +77,30 @@
       ]
     },
     {
+      "name": "they also come back when the draft was closed and opened in between",
+      "steps": [
+        { "set": { "/data/children": "3" } },
+        {
+          "set": { "/data/child[1]/called": "A", "/data/child[2]/called": "B", "/data/child[3]/called": "C" }
+        },
+        { "set": { "/data/children": "1" } },
+        { "reopen": true },
+        { "expect": { "/data/child": { "entries": 1 } } },
+        { "finalise": "ok", "record": { "/data/child[1]/called": "A", "/data/child[2]": null } },
+        { "reopen": true },
+        { "set": { "/data/children": "2" } },
+        { "reopen": true },
+        { "set": { "/data/children": "4" } },
+        {
+          "expect": {
+            "/data/child[2]/called": { "value": "B" },
+            "/data/child[3]/called": { "value": "C" },
+            "/data/child[4]/called": { "value": null }
+          }
+        }
+      ]
+    },
+    {
       "name": "no number is no entries",
       "steps": [
         { "set": { "/data/children": "2" } },

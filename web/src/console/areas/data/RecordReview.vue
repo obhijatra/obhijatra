@@ -10,6 +10,7 @@ import Button from '@/ui/Button.vue';
 import { iconBlock, iconCheckCircle, iconFlag, iconUndo } from '@/ui/icons/icons';
 import { showSnack } from '@/ui/snackbar';
 import StatusChip from '@/ui/StatusChip.vue';
+import { undo } from '../../undo';
 import type { State } from './filters';
 import ReviewDialog from './ReviewDialog.vue';
 import { d } from './words';
@@ -29,28 +30,35 @@ const last = computed(() => {
 const busy = ref<State | null>(null);
 const failure = ref<string>();
 const asking = ref<State | null>(null);
-async function put(to: State, undo = false) {
-    const was = state.value;
+async function put(to: State) {
+    // The note goes with the state: it tells the collector what to correct.
+    const [was, note] = [state.value, last.value?.note ?? ''];
     busy.value = to;
     failure.value = undefined;
     try {
-        const { id, revision } = props.record.record;
-        await call('POST /api/v1/submissions/{submission}/review', {
-            path: { submission: id },
-            body: { revision, state: to },
+        await send(to);
+        showSnack(d(to === 'approved' ? 'approved_one' : 'reset_one'), {
+            label: d('undo'),
+            run: () => void undo(d('undo_failed'), () => send(was, note)),
         });
-        emit('changed');
-        if (!undo)
-            showSnack(d(to === 'approved' ? 'approved_one' : 'reset_one'), {
-                label: d('undo'),
-                run: () => void put(was, true),
-            });
     } catch (e) {
         failure.value = errorText(e);
-        // Someone else was faster: show what there is now before the person decides again.
-        if (e instanceof ApiError && e.code === 'record_changed') emit('changed');
     } finally {
         busy.value = null;
+    }
+}
+async function send(to: State, note = '') {
+    const { id, revision } = props.record.record;
+    try {
+        await call('POST /api/v1/submissions/{submission}/review', {
+            path: { submission: id },
+            body: { revision, state: to, note },
+        });
+        emit('changed');
+    } catch (e) {
+        // Someone else was faster: show what there is now before the person decides again.
+        if (e instanceof ApiError && e.code === 'record_changed') emit('changed');
+        throw e;
     }
 }
 function done() {

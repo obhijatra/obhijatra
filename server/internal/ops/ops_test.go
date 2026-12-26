@@ -147,6 +147,9 @@ func TestJobs(t *testing.T) {
 			if _, err := tx.UseCode("spent", "enrol", at(0)); err != nil {
 				return err
 			}
+			if _, err := tx.BeginAttempt(store.Attempt{Account: account.ID, ID: "a message"}, at(0)); err != nil {
+				return err
+			}
 			return tx.Removed("form", "f", p, "")
 		}); err != nil {
 			t.Fatal(err)
@@ -190,9 +193,10 @@ func TestJobs(t *testing.T) {
 		left(map[string]int64{"sessions WHERE id_hash = 'ends in a month'": 1, "sessions": 1, "one_time_codes": 1})
 		c.Add(time.Hour) // nobody used it since
 		jobs.due(ctx)
-		left(map[string]int64{"sessions": 0})
+		left(map[string]int64{"sessions": 0, "attempts": 1})
 		c.Add(25 * time.Hour)
 		jobs.due(ctx) // the upload is given up
+		left(map[string]int64{"attempts": 0})
 		c.Add(25 * time.Hour)
 		jobs.due(ctx)
 		files(false)

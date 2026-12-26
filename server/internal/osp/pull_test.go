@@ -777,3 +777,47 @@ func TestBlobs(t *testing.T) {
 		wantCode(t, err, "not_found")
 	})
 }
+
+// While a device fetches everything, somebody publishes a form with a list of its own. The connection can
+// break after any page, and the device must never have the form without the list.
+func TestFormWithAListAddedDuringACompleteState(t *testing.T) {
+	each(t, func(t *testing.T, w *world) {
+		w.useList(w.form, w.version, w.project, w.addList(w.project, "villages", 17))
+		for i := range 11 {
+			w.addForm(w.project, fmt.Sprintf("form%d", i))
+		}
+		c := w.device(w.person.ID)
+		for changeAt := range 14 { // so that every stage has its turn
+			var o osptest.Copy
+			form, list := "", ""
+			for more := true; more; {
+				if o.Pages == changeAt {
+					list = w.addList(w.project, fmt.Sprintf("list%d", changeAt), 6)
+					f, version := w.addForm(w.project, fmt.Sprintf("added%d", changeAt))
+					w.useList(f, version, w.project, list)
+					form = f
+				}
+				p, err := c.Pull(ctx, o.Cursor, 5)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := o.Apply(p); err != nil {
+					t.Fatal(err)
+				}
+				more = p.More
+				rows := 0
+				for k, v := range o.Objects {
+					if strings.HasPrefix(k, "entity/") && strings.Contains(string(v), list) {
+						rows++
+					}
+				}
+				if o.Objects["form/"+form] != nil && (o.Objects["list/"+list] == nil || rows != 6) {
+					t.Fatalf("published before page %d: after page %d the device has the form, and %d of the 6 rows of its list", changeAt+1, o.Pages, rows)
+				}
+			}
+			if o.Resets != 1 || o.Objects["form/"+form] == nil || len(under(&o, "form/")) != 13+changeAt {
+				t.Fatalf("published before page %d: %d resets, %d forms", changeAt+1, o.Resets, len(under(&o, "form/")))
+			}
+		}
+	})
+}

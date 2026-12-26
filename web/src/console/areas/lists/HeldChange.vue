@@ -17,7 +17,7 @@ import TextField from '@/ui/TextField.vue';
 import { useAsync } from '@/ui/use/async';
 import { useSubmit } from '../../form';
 import { useProject } from '../../project';
-import { LABEL, columnName, valueOf } from './list';
+import { LABEL, columnName, valueOf, whyHeld } from './list';
 import ValueList from './ValueList.vue';
 import { l } from './words';
 
@@ -53,20 +53,7 @@ const values = computed(() => {
             return { name: columnName(column), text: before ? l('was_becomes', { before, after }) : after };
         });
 });
-const why = computed(() =>
-    l(
-        (
-            {
-                create: 'held_create',
-                earlier: 'held_earlier',
-                approval: 'held_approval',
-                deleted: 'held_deleted',
-                exists: 'held_exists',
-                large: 'held_large',
-            } as const
-        )[props.held.reason] ?? 'held_create',
-    ),
-);
+const why = computed(() => whyHeld(props.held.reason));
 
 const failure = ref<string>();
 const busy = ref(false);

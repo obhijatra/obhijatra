@@ -34,25 +34,48 @@ type outcome struct {
 }
 
 // finish opens a package that has fully arrived, stores it and returns its receipt. The caller
-// holds the package's lock.
-//
-// Everything up to the last transaction can be done twice without harm: files are stored under the
-// hash of their content. The record, its receipt and the end of the package are one transaction, so
-// after a crash at any point the package is either still incomplete, with its files here, or done.
+// holds the package's lock. A device opens one package at a time, so that it cannot keep everyone else
+// waiting, and one that took too long is not tried again at once.
 func (s *Server) finish(r *request, p parcel) (result, error) {
 	res := result{Package: p.m.Package, State: "complete"}
-	// A device that hangs up while a long video is being checked must find the work done when it
-	// asks again, or it would never get past it.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), finishTime)
-	defer cancel()
+	if wait := s.pauses.left(p.key()); wait > 0 {
+		return res, busyFor(wait)
+	}
+	if err := s.Site.Room(); err != nil {
+		return res, err
+	}
+	unlock, ok := s.locks.lockWhile(r.Context(), store.PackageKey{Device: r.device.ID})
+	if !ok {
+		return res, errBusy
+	}
+	defer unlock()
 	select {
 	case s.work <- struct{}{}:
 		defer func() { <-s.work }()
 	case <-r.Context().Done():
 		return res, errBusy
 	}
+	// A device that hangs up while a long video is being checked must find the work done when it
+	// asks again, or it would never get past it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), s.finishTime)
+	defer cancel()
 	r = &request{Request: r.WithContext(ctx), w: r.w, ip: r.ip, claims: r.claims, device: r.device, account: r.account, who: r.who, keys: r.keys}
+	res, err := s.openAndStore(r, p)
+	if err != nil && ctx.Err() != nil {
+		wait := s.pauses.longer(p.key())
+		s.Site.Log.Warn("opening a package took too long", "device", r.device.ID, "package", p.m.Package, "next_attempt_in", wait, "error", err)
+		return res, busyFor(wait)
+	}
+	return res, err
+}
 
+// openAndStore does the work of finish.
+//
+// Everything up to the last transaction can be done twice without harm: files are stored under the
+// hash of their content. The record, its receipt and the end of the package are one transaction, so
+// after a crash at any point the package is either still incomplete, with its files here, or done.
+func (s *Server) openAndStore(r *request, p parcel) (result, error) {
+	res := result{Package: p.m.Package, State: "complete"}
 	out, err := s.unpack(r, p)
 	if err == nil && out.reason != "" {
 		err = s.doubt(r, &p)
@@ -184,6 +207,7 @@ func (s *Server) openSealed(r *request, p parcel, sealed []byte, out *outcome) e
 			return nil
 		}
 	}
+	opened := map[string]ContentFile{}
 	for _, f := range c.Files {
 		if f.From != "" {
 			if p.m.Replaces == "" {
@@ -193,12 +217,20 @@ func (s *Server) openSealed(r *request, p parcel, sealed []byte, out *outcome) e
 			out.in.Earlier = append(out.in.Earlier, data.EarlierFile{File: data.File{Name: f.Name, Type: f.Type, Size: f.Size, SHA: f.SHA}, From: f.From})
 			continue
 		}
+		out.in.Files = append(out.in.Files, data.File{Name: f.Name, Type: f.Type, Size: f.Size, SHA: f.SHA})
+		// One file under several names is opened once.
+		if one, ok := opened[f.Blob]; ok {
+			if one.SHA != f.SHA || one.Size != f.Size {
+				out.reason = reasonContent
+				return nil
+			}
+			continue
+		}
 		if reason, err := s.openFile(r.Context(), p.key(), f); reason != "" || err != nil {
 			out.reason = reason
 			return err
 		}
-		out.files[f.SHA] = f.Size
-		out.in.Files = append(out.in.Files, data.File{Name: f.Name, Type: f.Type, Size: f.Size, SHA: f.SHA})
+		opened[f.Blob], out.files[f.SHA] = f, f.Size
 		if err := s.step("file stored"); err != nil {
 			return err
 		}

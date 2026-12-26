@@ -85,7 +85,7 @@ func (p *place) get(row string) store.Entity {
 	p.Helper()
 	var e store.Entity
 	p.read(func(t *store.Tx) (err error) {
-		e, err = t.EntityByID(row)
+		e, err = t.EntityByID(p.list.ID, row)
 		return err
 	})
 	return e
@@ -105,7 +105,10 @@ func (p *place) sendAll(submission, device string, c ...xform.EntityChange) []st
 // sendRev applies changes as if they came with one revision of a record.
 func (p *place) sendRev(from Source, c ...xform.EntityChange) (problems []string) {
 	p.Helper()
-	from.Account, from.At = p.manager.Account, p.clock.Now().UnixMilli()
+	from.At = p.clock.Now().UnixMilli()
+	if from.Account == "" {
+		from.Account = p.manager.Account
+	}
 	p.write(func(t *store.Tx) (err error) {
 		problems, err = p.Apply(t, p.project, c, from)
 		return err

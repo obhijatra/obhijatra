@@ -386,6 +386,11 @@ func (t *Tx) PackageBlobs(k PackageKey) ([]PackageBlob, error) {
 	return out, err
 }
 
+// BytesHeld is how much has arrived of the packages of a device that are not finished.
+func (t *Tx) BytesHeld(device string) (n int64, err error) {
+	return n, t.Row(`SELECT CAST(COALESCE(SUM(have), 0) AS BIGINT) FROM package_blobs WHERE device_id = ? AND have > 0`, []any{device}, &n)
+}
+
 // SetHave notes how much of a file has safely arrived.
 func (t *Tx) SetHave(k PackageKey, sha string, have, at int64) error {
 	if err := t.MustChange(`UPDATE package_blobs SET have = ? WHERE device_id = ? AND package_id = ? AND sha256 = ?`, have, k.Device, k.ID, sha); err != nil {

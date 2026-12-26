@@ -47,7 +47,7 @@ const it = test.extend<object, { town: Town }>({
             });
             const empty = await owner.project('Boat clinic visits', { colour: 'amber' });
             const old = await owner.project('Flood damage 2026', { colour: 'slate' });
-            await owner.call('PUT /api/v1/projects/{project}', {
+            await owner.put('PUT /api/v1/projects/{project}', {
                 path: { project: old.id },
                 body: { name: old.name, description: '', colour: 'slate', status: 'archived' },
             });
@@ -97,7 +97,7 @@ const it = test.extend<object, { town: Town }>({
                 { name: 'Sohel Rana', roles: [{ role: 'collector', rows: all }] },
                 project.id,
             );
-            await owner.call('PUT /api/v1/people/{person}', {
+            await owner.put('PUT /api/v1/people/{person}', {
                 path: { person: gone.id },
                 body: { name: gone.name, email: '', language: 'bn', status: 'disabled', properties: {} },
             });
@@ -118,7 +118,7 @@ const it = test.extend<object, { town: Town }>({
             const first = await Someone.enter(young, OWNER.email, OWNER.password);
             const asked = await Someone.enter(strict, OWNER.email, OWNER.password);
             const settings = await asked.call('GET /api/v1/settings');
-            await asked.call('PUT /api/v1/settings', { body: { ...settings, second_step: 'everyone' } });
+            await asked.put('PUT /api/v1/settings', { body: { ...settings, second_step: 'everyone' } });
             await use({
                 site,
                 owner,

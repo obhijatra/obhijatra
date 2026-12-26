@@ -320,7 +320,7 @@ func (o *office) file(r data.Record, name string) []byte {
 func (o *office) row() store.Entity {
 	o.t.Helper()
 	var e store.Entity
-	o.read(func(t *store.Tx) (err error) { e, err = t.EntityByID(o.village.ID); return err })
+	o.read(func(t *store.Tx) (err error) { e, err = t.EntityByID(o.list.ID, o.village.ID); return err })
 	return e
 }
 

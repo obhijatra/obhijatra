@@ -5,7 +5,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"embed"
 	"encoding/hex"
 	"errors"
@@ -19,7 +18,7 @@ import (
 	"strings"
 
 	"github.com/ncruces/go-sqlite3"
-	_ "github.com/ncruces/go-sqlite3/driver"
+	"github.com/ncruces/go-sqlite3/driver"
 	_ "github.com/ncruces/go-sqlite3/vfs/xts" // encrypted database files
 )
 
@@ -115,12 +114,12 @@ func openSQLite(c Config) (*DB, error) {
 	if len(c.Key) != 64 {
 		return nil, errors.New("the SQLite database needs a 64-byte key")
 	}
-	w, err := sql.Open("sqlite3", sqliteDSN(c, true))
+	w, err := driver.Open(sqliteDSN(c, true), addFunctions)
 	if err != nil {
 		return nil, err
 	}
 	w.SetMaxOpenConns(1)
-	r, err := sql.Open("sqlite3", sqliteDSN(c, false))
+	r, err := driver.Open(sqliteDSN(c, false), addFunctions)
 	if err != nil {
 		_ = w.Close()
 		return nil, err

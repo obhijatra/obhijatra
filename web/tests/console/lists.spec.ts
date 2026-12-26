@@ -418,8 +418,8 @@ test('A lost connection loses nothing that was typed', async ({ open, owner }) =
     await start.click();
     await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
     await page.context().setOffline(false);
+    // It was the import that did not get through, so that is what is tried again.
     await page.getByRole('button', { name: 'Try again' }).click();
-    await start.click();
     await expect(page.getByText('The import is finished')).toBeVisible();
 });
 

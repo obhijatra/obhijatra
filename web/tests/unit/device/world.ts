@@ -211,8 +211,8 @@ export class Tab implements Env {
     readonly connections = new Set<IDBDatabase>();
     /** Called at every step; returns true to kill the tab there. */
     killer: () => boolean = () => false;
-    /** Called for every write; returns true to make it fail for lack of space. */
-    full: () => boolean = () => false;
+    /** Called for every write to a store; returns true to make it fail for lack of space. */
+    full: (store: string) => boolean = () => false;
     randomValue = 0.5;
 
     constructor(readonly world: World) {}
@@ -417,7 +417,7 @@ function patchIndexedDB(): void {
         const tab = inTab.getStore();
         const request = put.apply(this, args);
         // As in browsers: the write itself seems to work, and then the transaction is undone.
-        if (tab && !tab.dead && tab.full()) {
+        if (tab && !tab.dead && tab.full(this.name)) {
             const tx = this.transaction as unknown as RawTransaction;
             setImmediate(() => {
                 if (tx._state !== 'finished') tx._abort('QuotaExceededError');

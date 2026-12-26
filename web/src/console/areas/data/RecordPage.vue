@@ -33,9 +33,9 @@ import { useTitle } from '../../title';
 import AnswerGroup from './AnswerGroup.vue';
 import { type Data, isEmpty, answersTo } from './answers';
 import AsideDecision from './AsideDecision.vue';
-import { changeAll } from './bulk';
+import { bringBack, changeAll } from './bulk';
 import type { State } from './filters';
-import { lastList, useForm } from './form';
+import { correctable, lastList, useForm } from './form';
 import KeyPanel from './KeyPanel.vue';
 import RecordFacts from './RecordFacts.vue';
 import RecordHistory from './RecordHistory.vue';
@@ -99,7 +99,7 @@ const back = computed(() => {
 
 const inBin = computed(() => !!found.data?.record.deleted_at);
 const mayCorrect = computed(
-    () => can('submission.edit') && !!found.data && !inBin.value && !found.data.record.sealed,
+    () => can('submission.edit') && !!found.data && correctable(form, found.data.record),
 );
 const more = computed(() => [
     { id: 'xml', label: d('save_xml'), icon: iconDownload, disabled: !form.readable },
@@ -130,20 +130,15 @@ async function remove() {
     form.recount();
     showSnack(d('deleted', { n: 1 }), {
         label: d('undo_delete'),
-        run: () => void changeAll('restore', form.form.id, [id]).then(form.recount),
+        run: () => void bringBack(form.form.id, [id]).then(form.recount),
     });
     void router.push(back.value.at(-1)!.to);
 }
 const restoring = ref(false);
 async function restore() {
     restoring.value = true;
-    try {
-        await changeAll('restore', form.form.id, [id]);
-        showSnack(d('restored', { n: 1 }));
-        changed();
-    } finally {
-        restoring.value = false;
-    }
+    if (await bringBack(form.form.id, [id])) changed();
+    restoring.value = false;
 }
 </script>
 

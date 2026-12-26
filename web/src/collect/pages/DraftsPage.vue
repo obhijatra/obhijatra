@@ -19,6 +19,7 @@ import { vault } from '../state/app';
 import { now } from '../state/clock';
 import { many, matches, namesOfForms } from '../state/forms';
 import { useLive } from '../state/live';
+import { draftNote, titleOf } from '../state/progress';
 import { t } from '../words';
 
 const page = useLive(['records', 'forms'], async (store) => ({
@@ -29,13 +30,13 @@ const search = ref('');
 const order = ref<'changed' | 'name'>('changed');
 const shown = computed(() => {
     const { drafts = [], names } = page.data ?? {};
-    const found = drafts.filter((r) => matches(`${r.title} ${names?.get(r.form) ?? ''}`, search.value));
-    return order.value === 'changed' ? found : found.sort((a, b) => a.title.localeCompare(b.title));
+    const found = drafts.filter((r) => matches(`${titleOf(r)} ${names?.get(r.form) ?? ''}`, search.value));
+    return order.value === 'changed' ? found : found.sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
 });
 
 async function remove(r: RecordSummary) {
     const done = await confirm({
-        title: t('draft_delete_ask', { title: r.title }),
+        title: t('draft_delete_ask', { title: titleOf(r) }),
         text: t('draft_delete_text'),
         confirm: t('draft_delete'),
         danger: true,
@@ -67,18 +68,21 @@ async function remove(r: RecordSummary) {
                     :key="r.id"
                     :to="`/fill/draft/${r.id}`"
                     :icon="iconEditNote"
-                    :title="r.title"
+                    :title="titleOf(r)"
                     :note="
-                        t(r.replaces ? 'correction_from' : 'draft_from', {
-                            form: data.names.get(r.form) ?? '',
-                            when: formatRelative(r.updatedAt, now),
-                        })
+                        draftNote(
+                            r,
+                            t(r.replaces ? 'correction_from' : 'draft_from', {
+                                form: data.names.get(r.form) ?? '',
+                                when: formatRelative(r.updatedAt, now),
+                            }),
+                        )
                     "
                 >
                     <template #end>
                         <IconButton
                             :icon="iconDelete"
-                            :label="t('draft_delete_what', { title: r.title })"
+                            :label="t('draft_delete_what', { title: titleOf(r) })"
                             @click="remove(r)"
                         />
                     </template>

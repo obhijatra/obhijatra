@@ -276,6 +276,12 @@ class Run {
                 node.choices.map((c) => c.label.plain),
                 expected.choiceLabels,
             );
+        if (expected.gone)
+            check(
+                'choices that have gone',
+                node.choices.filter((c) => c.gone).map((c) => c.value),
+                expected.gone,
+            );
         check('problem', node.problem?.kind ?? null, expected.problem);
         text('message', node.problem?.message, expected.message);
         if (expected.shown !== undefined) check('shown', node.error !== null, expected.shown);

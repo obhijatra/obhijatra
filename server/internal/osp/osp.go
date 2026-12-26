@@ -17,6 +17,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
@@ -47,7 +48,8 @@ type Records interface {
 type Lists interface {
 	VisibleLists(t *store.Tx, who authz.Principal, forms []string) ([]string, error)
 	ListForDevice(t *store.Tx, list string) (json.RawMessage, error)
-	// RowsForDevice returns the items of rows by ID, without those that this person may not have.
+	// RowsForDevice returns the items of rows by the keys that RowsFor gives. An item is nil when this
+	// person may not have the row any more, and missing when their devices can never have had it.
 	RowsForDevice(t *store.Tx, who authz.Principal, rows []string) (map[string]json.RawMessage, error)
 	RowsFor(t *store.Tx, who authz.Principal, lists []string, after string, limit int) ([]string, error)
 	// Settled reports whether every change to a shared list in a record has been dealt with: carried out,
@@ -72,8 +74,11 @@ type Server struct {
 	locks  *locks
 	// start names the present start of the server; see restore.go.
 	start atomic.Pointer[string]
-	// work limits how many packages are opened and checked at once, which bounds memory.
-	work chan struct{}
+	// work limits how many packages are opened and checked at once, which bounds memory. finishTime is how
+	// long that may take for one, and pauses holds back those that took longer.
+	work       chan struct{}
+	finishTime time.Duration
+	pauses     *pauses
 	// readRecord reads a record against its form.
 	readRecord func(*xform.Schema, []byte) (*xform.Record, error)
 	// step is called between the steps of storing a package. Tests use it to fail at each of them.
@@ -85,7 +90,7 @@ func New(s *site.Site, f Forms, r Records, l Lists) *Server {
 	o := &Server{
 		Site: s, Forms: f, Records: r, Lists: l,
 		mux: http.NewServeMux(), nonces: newNonces(s.Clock), limits: newLimiter(s.Clock), locks: newLocks(),
-		work:       make(chan struct{}, max(2, runtime.NumCPU())),
+		work: make(chan struct{}, max(2, runtime.NumCPU())), finishTime: finishTime, pauses: newPauses(s.Clock),
 		readRecord: (*xform.Schema).Read,
 		step:       func(string) error { return nil },
 	}
@@ -201,6 +206,8 @@ func problemFor(err error) problem {
 		return p
 	case errors.Is(err, store.ErrNotFound):
 		return problem{Status: http.StatusNotFound, Code: "not_found"}
+	case errors.Is(err, site.ErrFull):
+		return errNoRoom
 	case errors.Is(err, store.ErrBusy):
 		return errBusy
 	}

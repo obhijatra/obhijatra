@@ -6,6 +6,7 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
 import { readManifest } from '../converter/build.mjs';
 import { licences } from './scripts/vite-licences.ts';
+import { packed } from './scripts/vite-packed.ts';
 import { serviceWorker } from './scripts/vite-service-worker.ts';
 import { shippedPackages } from './scripts/shipped.ts';
 import { themeBoot } from './scripts/vite-theme-boot.ts';
@@ -33,6 +34,7 @@ export default defineConfig({
             ],
             without: (file) => /^assets\/\w+\.(en|bn)-/.test(file) && !areas.test(file),
         }),
+        packed(dist),
     ],
     worker: { format: 'es', plugins: () => [shippedPackages(here('./shipped-workers.json'))] },
     resolve: { alias: { '@': here('./src') } },

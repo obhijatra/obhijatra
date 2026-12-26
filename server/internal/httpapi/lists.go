@@ -33,7 +33,8 @@ type ListOut struct {
 	Due *int64 `json:"due"`
 	// Forms are those that use the list. Filled only when a single list is asked for, by someone
 	// who may see forms.
-	Forms []ListForm `json:"forms"`
+	Forms    []ListForm `json:"forms"`
+	Revision string     `json:"revision"`
 }
 
 // ListName is what someone who designs forms needs to know about a list: enough to read it in a form
@@ -61,10 +62,11 @@ type ListNew struct {
 	Settings   store.ListSettings `json:"settings"`
 }
 
-// ListIn changes a list.
+// ListIn changes a list that still is as the page saw it.
 type ListIn struct {
 	Title    string             `json:"title"`
 	Settings store.ListSettings `json:"settings"`
+	Revision string             `json:"revision"`
 }
 
 // ListPropertiesIn adds properties to a list.
@@ -147,7 +149,7 @@ type ListAssignOut struct {
 }
 
 // ListHeld is a change from a record that waits. Reason is create, earlier, approval, deleted,
-// exists or large. Problem means that waiting longer will not help: a person has to apply it or drop it.
+// exists, large or outside. Problem means that waiting longer will not help: a person has to apply it or drop it.
 type ListHeld struct {
 	ID      string            `json:"id"`
 	Row     string            `json:"row"`
@@ -288,6 +290,14 @@ func (a *API) listRoutes() {
 		return a.oneList(r, lists, r.Path("list"))
 	})
 	route(a, "PUT /api/v1/lists/{list}", Project(authz.ListManage, ofList), func(r *Req, in ListIn) (ListOut, error) {
+		r.saw(in.Revision, func(t *store.Tx) (string, error) {
+			l, err := t.List(r.Path("list"))
+			if err != nil {
+				return "", err
+			}
+			rules, err := l.Rules()
+			return listRevision(l.Title, rules), err
+		})
 		if err := lists.ChangeList(r.Ctx(), r.Scope, r.Path("list"), in.Title, in.Settings, r.Origin.IP); err != nil {
 			return ListOut{}, err
 		}
@@ -430,7 +440,7 @@ func (a *API) listFileRoutes(lists entities.Service) {
 				o.Columns[i] = v[0]
 			}
 		}
-		if err := r.atMost(maxListFile); err != nil {
+		if err := errors.Join(r.atMost(maxListFile), a.Site.Room()); err != nil {
 			return ListImportOut{}, err
 		}
 		res, err := lists.Import(r.Ctx(), r.Scope, r.Path("list"), r.Body, o, r.Origin.IP)
@@ -537,7 +547,7 @@ func listsOut(r *Req, t *store.Tx, ls []store.List, now int64) ([]ListOut, error
 		if err != nil {
 			return nil, err
 		}
-		o := ListOut{ID: l.ID, Project: l.Project, Name: l.Name, Title: l.Title, Properties: l.Properties, Settings: rules, CreatedAt: l.CreatedAt, Forms: []ListForm{}}
+		o := ListOut{ID: l.ID, Project: l.Project, Name: l.Name, Title: l.Title, Properties: l.Properties, Settings: rules, CreatedAt: l.CreatedAt, Forms: []ListForm{}, Revision: listRevision(l.Title, rules)}
 		if whole {
 			c := counts[l.ID]
 			o.Rows, o.Conflicts, o.Held, o.Due = &c.Rows, &c.Conflicts, &c.Held, &c.Due

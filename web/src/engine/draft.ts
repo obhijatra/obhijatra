@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { AnyNode, AttributeNode, RepeatInstanceNode, RootNode } from '@getodk/xforms-engine';
-import { isLeaf, isRepeat, write, type EngineRepeat } from './nodes';
+import { shallowReactive } from 'vue';
+import { isLeaf, isRepeat, startOf, write, type EngineRepeat } from './nodes';
+import type { Offers } from './offers';
 import { escapeText, firstChild, parseXml, serialiseXml } from './xml';
 
 /**
@@ -17,12 +19,15 @@ export class HiddenAnswers {
         this.kept.set(node, value);
     }
 
+    write(node: AnyNode, value: string): void {
+        this.keep(node, value);
+        write(node, value);
+    }
+
     valueOf(node: AnyNode): string {
         if (!isLeaf(node)) return '';
         if (node.currentState.relevant) return node.currentState.instanceValue;
-        // What the node started with: the form's own value, or the one in the draft it was opened from.
-        const { instanceNode } = node as unknown as { instanceNode?: { value?: string } | null };
-        return this.kept.get(node) ?? instanceNode?.value ?? '';
+        return this.kept.get(node) ?? startOf(node);
     }
 }
 
@@ -36,35 +41,23 @@ function attributesOf(node: AnyNode): string {
 }
 
 /**
- * The record as a draft: all answers, hidden ones included. What is in it for a question that does not apply is
- * only for opening the draft again; the record that is sent is made by the engine.
+ * The record as a draft: every field, also those that do not apply. A field that is left out would get the form's
+ * own first answer when the draft is opened. The record that is sent is made by the engine.
  */
 class DraftWriter {
     constructor(private readonly hidden: HiddenAnswers) {}
 
     children(nodes: readonly AnyNode[]): string {
-        let xml = '';
-        for (const node of nodes) xml += this.node(node);
-        return xml;
+        return nodes.map((node) => this.node(node)).join('');
     }
 
     private node(node: AnyNode): string {
-        const { relevant } = node.currentState;
-        if (isLeaf(node)) {
-            const value = this.hidden.valueOf(node);
-            if (relevant) this.hidden.keep(node, value);
-            else if (value === '') return '';
-            return this.element(node, escapeText(value));
-        }
-        if (isRepeat(node)) return this.repeat(node.currentState.children, relevant);
-        const inside = this.children((node.currentState.children ?? []) as readonly AnyNode[]);
-        return relevant || inside !== '' ? this.element(node, inside) : '';
-    }
-
-    private repeat(instances: readonly RepeatInstanceNode[], relevant: boolean): string {
-        const written = instances.map((i) => this.children(i.currentState.children));
-        if (!relevant && written.every((w) => w === '')) return '';
-        return instances.map((instance, i) => this.element(instance, written[i] ?? '')).join('');
+        const children = (node.currentState.children ?? []) as readonly AnyNode[];
+        if (isRepeat(node)) return this.children(children);
+        if (!isLeaf(node)) return this.element(node, this.children(children));
+        const value = this.hidden.valueOf(node);
+        if (node.currentState.relevant) this.hidden.keep(node, value);
+        return this.element(node, escapeText(value));
     }
 
     private element(node: AnyNode, inside: string): string {
@@ -73,9 +66,14 @@ class DraftWriter {
     }
 }
 
-export function draftXml(root: RootNode, openingTag: string, hidden: HiddenAnswers): string {
+export function draftXml(
+    root: RootNode,
+    openingTag: string,
+    hidden: HiddenAnswers,
+    aside: EntriesAside,
+): string {
     const inside = new DraftWriter(hidden).children(root.currentState.children);
-    return `${openingTag}${inside}</${nameOf(root)}>`;
+    return `${openingTag}${inside}${asideXml(aside)}</${nameOf(root)}>`;
 }
 
 /** The start tag of the record with its names and namespaces, which stay the same while it is open. */
@@ -107,12 +105,43 @@ export function withDeprecatedId(xml: string, id: string): string {
     return serialiseXml(doc);
 }
 
-/** The answers of one entry of a repeat, taken before it is removed. */
+/** The answers of one entry of a repeat, taken before it is removed. A draft holds it as it is, as JSON. */
 export interface EntryCopy {
     /** Whether a person had answered anything in it. */
     readonly answered: boolean;
-    readonly values: ReadonlyMap<string, string>;
-    readonly repeats: ReadonlyMap<string, readonly EntryCopy[]>;
+    /** The rest by the field of the question or the repeat. */
+    readonly values: Readonly<Record<string, string>>;
+    /** What a question from a list offered although the list no longer had it. */
+    readonly gone: Readonly<Record<string, readonly string[]>>;
+    readonly repeats: Readonly<Record<string, readonly EntryCopy[]>>;
+    readonly aside: Readonly<Record<string, readonly EntryCopy[]>>;
+}
+
+/** Entries that were set aside because a number went down, by the path of their repeat. */
+export type EntriesAside = Readonly<Record<string, readonly EntryCopy[]>>;
+
+const DRAFT = 'urn:obhijatra:draft';
+
+function asideXml(aside: EntriesAside): string {
+    if (Object.keys(aside).length === 0) return '';
+    return `<aside xmlns="${DRAFT}">${escapeText(JSON.stringify(aside))}</aside>`;
+}
+
+/** A draft without what is no part of the record, and that part. */
+export function takeAside(xml: string): { xml: string; aside: EntriesAside } {
+    const doc = xml.includes(DRAFT) ? parseXml(xml, { malformed: 'record_not_xml' }) : null;
+    const [element] = Array.from(doc?.getElementsByTagNameNS(DRAFT, 'aside') ?? []);
+    if (!doc || !element) return { xml, aside: {} };
+    element.remove();
+    return { xml: serialiseXml(doc), aside: JSON.parse(element.textContent ?? '') as EntriesAside };
+}
+
+/** Everything that these entries hold, the names of their files among it. */
+export function* valuesIn(copies: Iterable<EntryCopy>): Generator<string> {
+    for (const { values, repeats, aside } of copies) {
+        yield* Object.values(values);
+        for (const inner of [...Object.values(repeats), ...Object.values(aside)]) yield* valuesIn(inner);
+    }
 }
 
 /** Calculations that give something else each time, so that the earlier result has to be put back as well. */
@@ -130,47 +159,96 @@ function walk(node: AnyNode, visit: (node: AnyNode) => void): void {
     }
 }
 
-export function copyEntry(instance: RepeatInstanceNode, hidden: HiddenAnswers): EntryCopy {
-    const values = new Map<string, string>();
-    const repeats = new Map<string, readonly EntryCopy[]>();
-    let answered = false;
-    walk(instance, (node) => {
-        const ref = node.definition.nodeset;
-        if (isRepeat(node)) {
-            const copies = node.currentState.children.map((c) => copyEntry(c, hidden));
-            repeats.set(ref, copies);
-            answered ||= copies.some((c) => c.answered);
-        } else if (isLeaf(node)) {
-            const calculation = calculationOf(node);
-            if (calculation !== null && !ONE_TIME.test(calculation)) return;
-            const value = hidden.valueOf(node);
-            values.set(ref, value);
-            answered ||= value !== '' && !['model-value', 'note'].includes(node.nodeType);
+function* repeatsIn(parent: AnyNode): Generator<EngineRepeat> {
+    for (const child of (parent.currentState.children ?? []) as readonly AnyNode[]) {
+        if (isRepeat(child)) yield child as EngineRepeat;
+        if (!isLeaf(child)) yield* repeatsIn(child);
+    }
+}
+
+/** Copies entries of a repeat, puts the copies back, and keeps those that are set aside. */
+export class EntryCopies {
+    private readonly aside = shallowReactive(new Map<string, readonly EntryCopy[]>());
+
+    constructor(
+        private readonly hidden: HiddenAnswers,
+        private readonly offers: Offers,
+    ) {}
+
+    asideFrom(repeat: EngineRepeat): readonly EntryCopy[] {
+        return this.aside.get(repeat.nodeId) ?? [];
+    }
+
+    setAside(repeat: EngineRepeat, copies: readonly EntryCopy[]): void {
+        this.aside.set(repeat.nodeId, copies);
+    }
+
+    /** All that is set aside in the record at this moment. */
+    allAside(root: RootNode): EntriesAside {
+        const kept = Array.from(
+            repeatsIn(root),
+            (r) => [r.currentState.reference, this.asideFrom(r)] as const,
+        );
+        return Object.fromEntries(kept.filter(([, copies]) => copies.length > 0));
+    }
+
+    /** For a draft that is opened again. */
+    bringBack(root: RootNode, aside: EntriesAside): void {
+        for (const repeat of repeatsIn(root)) {
+            const copies = aside[repeat.currentState.reference];
+            if (copies) this.setAside(repeat, copies);
         }
-    });
-    return { answered, values, repeats };
-}
+    }
 
-function setCount(repeat: EngineRepeat, wanted: number): void {
-    const have = repeat.currentState.children.length;
-    if (wanted > have) repeat.addInstances(have - 1, wanted - have);
-    if (wanted < have) repeat.removeInstances(wanted, have - wanted);
-}
-
-export function pasteEntry(instance: RepeatInstanceNode, copy: EntryCopy, hidden: HiddenAnswers): void {
-    // Twice, because an answer from a list is only taken once the answer that filters the list is there.
-    for (const _ of [1, 2]) {
+    copy(instance: RepeatInstanceNode): EntryCopy {
+        const values: Record<string, string> = {};
+        const gone: Record<string, readonly string[]> = {};
+        const repeats: Record<string, readonly EntryCopy[]> = {};
+        const aside: Record<string, readonly EntryCopy[]> = {};
+        let answered = false;
         walk(instance, (node) => {
-            const value = copy.values.get(node.definition.nodeset);
-            if (value === undefined || !isLeaf(node) || hidden.valueOf(node) === value) return;
-            hidden.keep(node, value);
-            write(node, value);
+            const ref = node.definition.nodeset;
+            if (isRepeat(node)) {
+                repeats[ref] = node.currentState.children.map((c) => this.copy(c));
+                aside[ref] = this.asideFrom(node as EngineRepeat);
+                answered ||= [...repeats[ref], ...aside[ref]].some((c) => c.answered);
+            } else if (isLeaf(node)) {
+                const calculation = calculationOf(node);
+                if (calculation !== null && !ONE_TIME.test(calculation)) return;
+                const value = this.hidden.valueOf(node);
+                values[ref] = value;
+                const offered = this.offers.of(node);
+                if (offered.length > 0) gone[ref] = offered;
+                answered ||= value !== '' && !['model-value', 'note'].includes(node.nodeType);
+            }
+        });
+        return { answered, values, gone, repeats, aside };
+    }
+
+    /** Makes an entry like the copy, after the first `at` ones. */
+    put(repeat: EngineRepeat, at: number, copy: EntryCopy): void {
+        this.offers.take((_, field) => copy.gone[field]);
+        repeat.addInstances(at - 1, 1);
+        this.offers.take(null);
+        this.fill(repeat.currentState.children[at] as RepeatInstanceNode, copy);
+    }
+
+    private fill(instance: RepeatInstanceNode, copy: EntryCopy): void {
+        // Twice, because an answer from a list is only taken once the answer that filters the list is there.
+        for (const _ of [1, 2]) {
+            walk(instance, (node) => {
+                const value = copy.values[node.definition.nodeset];
+                if (value === undefined || !isLeaf(node) || this.hidden.valueOf(node) === value) return;
+                this.hidden.write(node, value);
+            });
+        }
+        walk(instance, (node) => {
+            const ref = node.definition.nodeset;
+            const copies = copy.repeats[ref];
+            if (!copies || !isRepeat(node) || node.nodeType !== 'repeat-range:uncontrolled') return;
+            node.removeInstances(0, node.currentState.children.length);
+            copies.forEach((inner, i) => this.put(node, i, inner));
+            this.setAside(node, copy.aside[ref] ?? []);
         });
     }
-    walk(instance, (node) => {
-        const entries = copy.repeats.get(node.definition.nodeset);
-        if (!entries || !isRepeat(node) || node.nodeType !== 'repeat-range:uncontrolled') return;
-        setCount(node, entries.length);
-        node.currentState.children.forEach((child, i) => pasteEntry(child, entries[i] as EntryCopy, hidden));
-    });
 }

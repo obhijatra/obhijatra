@@ -92,6 +92,15 @@ type In<K extends keyof Routes> = {
     body?: Routes[K]['in'];
 };
 
+/** What is saved together with everything that a page saw of it. */
+type Whole = {
+    [K in keyof Routes]: K extends `PUT ${string}`
+        ? Routes[K]['in'] extends { revision: string }
+            ? K
+            : never
+        : never;
+}[keyof Routes];
+
 let visitors = 0;
 /**
  * An address nobody else in this run has. It is one of this computer, because a server behind a
@@ -122,6 +131,16 @@ export class Someone {
 
     call<K extends keyof Routes>(route: K, input: In<K> = {}): Promise<Routes[K]['out']> {
         return send(this.http, route, input);
+    }
+
+    /** Saves a whole thing, as a page does that was opened just now. */
+    async put<K extends Whole>(
+        route: K,
+        { path = {}, body }: { path?: Record<string, string>; body: Omit<Routes[K]['in'], 'revision'> },
+    ): Promise<Routes[K]['out']> {
+        const get = route.replace('PUT', 'GET').replace('/encryption', '') as 'GET /api/v1/forms/{form}';
+        const { revision } = await this.call(get, { path });
+        return this.call(route, { path, body: { ...body, revision } as Routes[K]['in'] });
     }
 
     project(name: string, more: { description?: string; colour?: string } = {}): Promise<ProjectOut> {

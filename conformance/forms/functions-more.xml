@@ -29,6 +29,11 @@
           <tens/>
           <nothing/>
           <not_a_number/>
+          <long_word/>
+          <said_first/>
+          <said_once/>
+          <said_no/>
+          <compared/>
           <trip jr:template="">
             <how/>
             <where/>
@@ -90,6 +95,11 @@
       <bind nodeset="/data/tens" type="string" calculate="concat(round(1250, -2), ' ', round(19901234567890120))"/>
       <bind nodeset="/data/nothing" type="string" calculate="1 div 0"/>
       <bind nodeset="/data/not_a_number" type="string" calculate="number('x')"/>
+      <bind nodeset="/data/long_word" type="string" calculate="if(string-length( /data/word ) &gt; 3, true(), '')"/>
+      <bind nodeset="/data/said_first" type="string" calculate="coalesce( /data/word  = 'x', 'nothing')"/>
+      <bind nodeset="/data/said_once" type="string" calculate="once(true())"/>
+      <bind nodeset="/data/said_no" type="string" calculate="if( /data/word  = '', 'empty', (if( /data/word  = 'x', true(), false())))"/>
+      <bind nodeset="/data/compared" type="string" calculate="if( /data/long_word  = 'true', 'long', 'short')"/>
       <bind nodeset="/data/trip/how" type="string"/>
       <bind nodeset="/data/trip/where" type="string"/>
       <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>

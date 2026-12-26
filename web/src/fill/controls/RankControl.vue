@@ -141,6 +141,9 @@ const keep = () =>
                 <span class="fill-rank-label">
                     <FormImage v-if="c.media.image" :name="c.media.image" alt="" />
                     <FormText v-if="c.label.plain" :text="c.label" /><template v-else>{{ c.value }}</template>
+                    <span v-if="c.gone" class="ui-caption ui-muted fill-rank-gone">{{
+                        t('choice_gone')
+                    }}</span>
                 </span>
                 <span class="fill-rank-steps">
                     <IconButton
@@ -218,6 +221,10 @@ const keep = () =>
 
 .fill-rank-label .fill-image {
     max-block-size: 5rem;
+}
+
+.fill-rank-gone {
+    display: block;
 }
 
 .fill-rank-steps {

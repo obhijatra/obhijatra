@@ -90,13 +90,13 @@ func TestLongListOnManyPhones(t *testing.T) {
 		// Everybody changes a row of their own twice without internet, and all of them the same one.
 		var own []store.Entity
 		o.read(func(t *store.Tx) error {
-			ids, err := t.EntityIDs(o.list, store.EveryRow(), o.village.ID, phones)
+			keys, err := t.EntityKeys(o.list, store.EveryRow(), o.village.Key, phones)
 			if err != nil {
 				return err
 			}
-			found, err := t.EntitiesByID(ids)
-			for _, i := range ids {
-				own = append(own, found[i])
+			found, err := t.EntitiesByKey(keys)
+			for _, k := range keys {
+				own = append(own, found[k])
 			}
 			return err
 		})
@@ -124,7 +124,7 @@ func TestLongListOnManyPhones(t *testing.T) {
 			return nil
 		})
 		o.read(func(t *store.Tx) error {
-			found, err := t.EntitiesByID([]string{own[7].ID, o.village.ID})
+			found, err := t.EntitiesByID(o.list.ID, []string{own[7].ID, o.village.ID})
 			if e := found[own[7].ID]; e.Version != 3 || e.Data["wells"] != "12" || e.Conflict {
 				o.t.Errorf("own row: %+v", e)
 			}
@@ -137,7 +137,7 @@ func TestLongListOnManyPhones(t *testing.T) {
 		before := copies[0].Pages
 		o.sync(cs[0], &copies[0])
 		took("pages with what changed", copies[0].Pages-before, start)
-		if got := string(copies[0].Objects["entity/"+own[7].ID]); !strings.Contains(got, `"version":3`) {
+		if got := string(copies[0].Objects["entity/"+own[7].Key]); !strings.Contains(got, `"version":3`) {
 			t.Errorf("the phone has %s", got)
 		}
 		// On an idle machine both take some hundredths of a second; the rest is room for a busy one.

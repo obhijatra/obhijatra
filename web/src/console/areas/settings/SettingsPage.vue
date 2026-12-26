@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { Settings } from '@/lib/api/types.gen';
 import { common, type Locale, LOCALES } from '@/lib/i18n';
@@ -16,22 +16,46 @@ import Select from '@/ui/Select.vue';
 import { showSnack } from '@/ui/snackbar';
 import TextField from '@/ui/TextField.vue';
 import { useAsync } from '@/ui/use/async';
-import { snapshot, useSubmit, useUnsaved } from '../../form';
+import { useSubmit, useUnsaved } from '../../form';
+import { useWhole } from '../../meanwhile';
+import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
 import PageSection from '../../parts/PageSection.vue';
 import { person, refresh } from '../../session';
 import { t } from '../../words';
+import { NAMES } from '../people/draft';
 import { p } from '../people/words';
 
-const NAMES: Record<Locale, string> = { en: 'English', bn: 'বাংলা' };
-
-const draft = ref<Settings>();
+type Shown = Omit<Settings, 'revision'>;
+const draft = ref<Shown>();
 const settings = useAsync(async (signal) => {
     const now = await call('GET /api/v1/settings', { signal });
-    draft.value = structuredClone(now);
+    whole.offer(now);
     return now;
 });
-const dirty = computed(() => !!draft.value && snapshot(draft.value) !== snapshot(settings.data));
-useUnsaved(() => dirty.value);
+const whole = useWhole<Shown, Settings>({
+    parts: () => [
+        { label: t('organisation'), of: (x) => x.name },
+        { label: p('address'), of: (x) => x.url },
+        { label: p('languages'), of: (x) => x.languages.map((l) => NAMES[l as Locale]) },
+        {
+            label: p('second_step_who'),
+            of: (x) => p(`second_step_${x.second_step as 'nobody' | 'managers' | 'everyone'}`),
+        },
+        { label: p('session_idle'), of: (x) => minutes(x.session_idle_minutes) },
+        { label: p('session_life'), of: (x) => hours(x.session_hours) },
+        { label: p('pin'), of: (x) => digits(x.policy.pin_min) },
+        { label: p('lock'), of: (x) => seconds(x.policy.lock_after_s) },
+        { label: p('offline'), of: (x) => days(x.policy.max_offline_days) },
+        { label: p('media'), of: (x) => p(`media_${x.policy.media_network as 'any' | 'wifi'}`) },
+        { label: p('min_app'), of: (x) => x.policy.min_app },
+    ],
+    values: ({ revision: _, ...shown }) => shown,
+    read: () => draft.value!,
+    write: (x) => (draft.value = x),
+    fetch: () => call('GET /api/v1/settings', {}),
+    send: (values, { revision }) => call('PUT /api/v1/settings', { body: { ...values, revision } }),
+});
+useUnsaved(() => whole.dirty);
 
 const form = useSubmit(
     [
@@ -47,9 +71,7 @@ const form = useSubmit(
         'policy.media_network',
     ],
     async () => {
-        const saved = await call('PUT /api/v1/settings', { body: draft.value! });
-        settings.set(saved);
-        draft.value = structuredClone(saved);
+        settings.set(await whole.save());
         // The name, the languages and the rule about the second step are part of who is signed in.
         await refresh();
         showSnack(t('saved'));
@@ -61,7 +83,10 @@ const form = useSubmit(
 const choices = (usual: number[], now: number, label: (n: number) => string) =>
     [...new Set([...usual, now])].sort((a, b) => a - b).map((value) => ({ value, label: label(value) }));
 const minutes = (n: number) => (n % 60 ? p('minutes', { n }) : p('hours', { n: n / 60 }));
-const hours = (n: number) => (n % 24 ? p('hours', { n }) : p('days', { n: n / 24 }));
+const hours = (n: number) => (n % 24 ? p('hours', { n }) : days(n / 24));
+const seconds = (n: number) => (n % 60 ? p('seconds', { n }) : minutes(n / 60));
+const days = (n: number) => p('days', { n });
+const digits = (n: number) => p('digits', { n });
 
 function speak(language: Locale, on: boolean) {
     const s = draft.value!;
@@ -136,7 +161,7 @@ const site = person().site;
                     width="s"
                     :label="p('pin')"
                     :hint="p('pin_hint')"
-                    :options="choices([4, 6, 8, 10, 12], draft.policy.pin_min, (n) => p('digits', { n }))"
+                    :options="choices([4, 6, 8, 10, 12], draft.policy.pin_min, digits)"
                     :error="form.errors['policy.pin_min']"
                 />
                 <Select
@@ -144,11 +169,7 @@ const site = person().site;
                     width="s"
                     :label="p('lock')"
                     :hint="p('lock_hint')"
-                    :options="
-                        choices([60, 300, 900, 1800, 3600], draft.policy.lock_after_s, (n) =>
-                            n % 60 ? p('seconds', { n }) : minutes(n / 60),
-                        )
-                    "
+                    :options="choices([60, 300, 900, 1800, 3600], draft.policy.lock_after_s, seconds)"
                     :error="form.errors['policy.lock_after_s']"
                 />
                 <Select
@@ -156,11 +177,7 @@ const site = person().site;
                     width="s"
                     :label="p('offline')"
                     :hint="p('offline_hint')"
-                    :options="
-                        choices([7, 14, 30, 60, 90, 180, 365], draft.policy.max_offline_days, (n) =>
-                            p('days', { n }),
-                        )
-                    "
+                    :options="choices([7, 14, 30, 60, 90, 180, 365], draft.policy.max_offline_days, days)"
                     :error="form.errors['policy.max_offline_days']"
                 />
                 <RadioGroup
@@ -191,10 +208,11 @@ const site = person().site;
                 </div>
             </PageSection>
             <div class="c-save">
-                <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
+                <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
+                <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
                 <div class="c-form-actions">
                     <Button kind="filled" type="submit" :busy="form.busy">{{ common('save') }}</Button>
-                    <span v-if="dirty" class="ui-caption ui-muted">{{ t('not_saved_yet') }}</span>
+                    <span v-if="whole.dirty" class="ui-caption ui-muted">{{ t('not_saved_yet') }}</span>
                 </div>
             </div>
         </form>

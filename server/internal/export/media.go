@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/obhijatra/obhijatra/server/internal/blob"
-	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
 
@@ -75,7 +74,7 @@ func (j *Job) chosenFiles(r store.SubmissionRow, files []store.SubmissionFile) (
 	if len(j.o.Fields) == 0 || len(files) == 0 || r.Data == nil {
 		return files, nil
 	}
-	m, err := data.Decode(r.Data)
+	m, err := j.shape.Answers(r.Version, r.Data)
 	if err != nil {
 		return nil, err
 	}

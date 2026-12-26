@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,5 +86,68 @@ func TestWhatWaits(t *testing.T) {
 				w.t.Errorf("%s: %q, want %q", name, got, x.want)
 			}
 		}
+	})
+}
+
+// Whoever looks after the server hears that its disk is getting full, and nobody else does.
+func TestDiskGettingFull(t *testing.T) {
+	eachRecords(t, func(w *records) {
+		free := int64(0)
+		w.s.Config.KeepFree, w.s.Free = 2e9, func(string) (int64, error) { return free, nil }
+		owner, manager := w.as("Own Er", authz.RoleOwner, ""), w.as("Man Ager", "project-manager", w.project)
+		for bytes, want := range map[int64]string{4e9: "", 4e9 - 1: "disk_low", 2e9: "disk_low", 2e9 - 1: "disk_full", 0: "disk_full"} {
+			free = bytes
+			var out []WaitingOut
+			owner.ok("GET", "/api/v1/waiting", nil, &out)
+			got := slices.DeleteFunc(out, func(x WaitingOut) bool { return x.Project != "" })
+			if want == "" && len(got) != 0 || want != "" && (len(got) != 1 || got[0] != (WaitingOut{Kind: want, Count: bytes})) {
+				w.t.Errorf("with %d bytes free: %+v, want %q", bytes, got, want)
+			}
+			manager.ok("GET", "/api/v1/waiting", nil, &out)
+			if slices.ContainsFunc(out, func(x WaitingOut) bool { return x.Project == "" }) {
+				w.t.Errorf("a project manager is told: %+v", out)
+			}
+		}
+	})
+}
+
+// On a disk that is nearly full nobody can add files or import lists. The work of the office goes on.
+func TestOfficeWorksOnWithAFullDisk(t *testing.T) {
+	eachRecords(t, func(w *records) {
+		b := w.as("Own Er", authz.RoleOwner, "")
+		var list ListOut
+		b.ok("POST", "/api/v1/projects/"+w.project+"/lists", ListNew{Name: "homes", Title: "Homes"}, &list)
+		full := true
+		w.s.Config.KeepFree, w.s.Free = 100, func(string) (int64, error) {
+			if full {
+				return 99, nil
+			}
+			return 100, nil
+		}
+		importing := "/api/v1/lists/" + list.ID + "/import?format=csv"
+		send := func(path, body string) (*http.Response, Problem) {
+			w.t.Helper()
+			res := b.stream("POST", path, strings.NewReader(body))
+			var p Problem
+			if err := json.NewDecoder(res.Body).Decode(&p); err != nil {
+				w.t.Fatal(err)
+			}
+			return res, p
+		}
+		for path, body := range map[string]string{importing: "label\nMithu\n", "/api/v1/projects/" + w.project + "/uploads": "a picture"} {
+			if res, p := send(path, body); res.StatusCode != 503 || p.Code != "disk_full" || res.Header.Get("Retry-After") != "600" {
+				w.t.Errorf("%s: %d %+v %v", path, res.StatusCode, p, res.Header)
+			}
+		}
+		// Signing in, reviewing, correcting answers and adding a row need little room.
+		w.as("Super Visor", "supervisor", w.project).ok("POST", recordAt(w.b, "/review"), RecordReviewIn{Revision: 1, State: "approved"}, nil)
+		b.ok("POST", "/api/v1/lists/"+list.ID+"/rows", ListRowNew{Label: "Ratan"}, nil)
+		b.ok("POST", "/api/v1/projects/"+w.project+"/messages", MessageNew{To: "everyone", Body: "Hello"}, nil)
+
+		full = false
+		if status := b.upload(importing, "label\nMithu\n", nil); status != 200 {
+			w.t.Error(status)
+		}
+		b.formFile(w.project, "a picture")
 	})
 }

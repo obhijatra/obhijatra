@@ -5,7 +5,7 @@ import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { ApiError, call } from '@/lib/api/client';
 import type { Person, PersonRole, RoleIn } from '@/lib/api/types.gen';
-import { common } from '@/lib/i18n';
+import { common, type Locale } from '@/lib/i18n';
 import Anchor from '@/ui/Anchor.vue';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
@@ -16,16 +16,19 @@ import ListRow from '@/ui/ListRow.vue';
 import PageHeader from '@/ui/PageHeader.vue';
 import { showSnack } from '@/ui/snackbar';
 import { useAsync } from '@/ui/use/async';
-import { snapshot, useSubmit, useUnsaved } from '../../form';
+import { useSubmit, useUnsaved } from '../../form';
 import NotFound from '../../frame/NotFound.vue';
+import { useWhole } from '../../meanwhile';
+import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
 import DeviceCode from '../../parts/DeviceCode.vue';
 import PageSection from '../../parts/PageSection.vue';
 import { can, person as me } from '../../session';
 import { useTitle } from '../../title';
 import { t } from '../../words';
-import { checkLines, type Detail, fromLines, type PersonDraft, toLines } from './draft';
+import { checkLines, type Detail, fromLines, NAMES, type PersonDraft, toLines } from './draft';
 import GiveRole from './GiveRole.vue';
 import GrantList from './GrantList.vue';
+import { fetchPerson, savePerson } from './person';
 import PersonDetails from './PersonDetails.vue';
 import PersonFields from './PersonFields.vue';
 import { roleName } from './roles';
@@ -43,7 +46,7 @@ const roles = useAsync((signal) => call('GET /api/v1/roles', { signal }));
 const projects = useAsync((signal) => call('GET /api/v1/projects', { signal, background: true }));
 const found = useAsync(async (signal) => {
     const person = await call('GET /api/v1/people/{person}', { path, signal });
-    take(person);
+    whole.offer(person);
     return person;
 });
 const missing = computed(() => found.error instanceof ApiError && found.error.code === 'not_found');
@@ -51,33 +54,29 @@ useTitle(() => found.data?.name ?? p('person'));
 
 const draft = ref<PersonDraft>({ name: '', email: '', language: '' });
 const lines = ref<Detail[]>([]);
-function take({ name, email, language, properties }: Person) {
-    draft.value = { name, email, language };
-    lines.value = toLines(properties);
-}
-const shown = ({ name, email, language, properties }: Person) =>
-    snapshot([{ name, email, language }, Object.entries(properties).sort()]);
-const dirty = computed(
-    () =>
-        !!found.data &&
-        shown(found.data) !== snapshot([{ ...draft.value }, Object.entries(fromLines(lines.value)).sort()]),
-);
-useUnsaved(() => dirty.value);
-
-async function put(change: Partial<Person>) {
-    const { name, email, language, status, properties } = { ...found.data!, ...change };
-    const saved = await call('PUT /api/v1/people/{person}', {
-        path,
-        body: { name, email, language, status, properties },
-    });
-    found.set(saved);
-    return saved;
-}
+type Shown = PersonDraft & { properties: Record<string, string> };
+const whole = useWhole<Shown, Person>({
+    parts: () => [
+        { label: p('name'), of: (x) => x.name },
+        { label: p('email'), of: (x) => x.email },
+        { label: p('language'), of: (x) => NAMES[x.language as Locale] ?? x.language },
+        { label: p('details'), of: (x) => Object.entries(x.properties).map(([k, v]) => `${k}: ${v}`) },
+    ],
+    values: ({ name, email, language, properties }) => ({ name, email, language, properties }),
+    read: () => ({ ...draft.value, properties: fromLines(lines.value) }),
+    write({ properties, ...about }) {
+        draft.value = about;
+        lines.value = toLines(properties);
+    },
+    fetch: () => fetchPerson(id),
+    send: (values, seen) => savePerson(seen, values),
+});
+useUnsaved(() => whole.dirty);
 
 const form = useSubmit(
     ['name', 'email', 'language', 'details'],
     async () => {
-        take(await put({ ...draft.value, properties: fromLines(lines.value) }));
+        found.set(await whole.save());
         showSnack(t('saved'));
     },
     () => ({
@@ -134,6 +133,12 @@ function dropSecondStep() {
 }
 
 const active = computed(() => found.data?.status === 'active');
+/** Changes nothing else, also when somebody has corrected the name since this page was opened. */
+async function put(status: string) {
+    const saved = await savePerson(await fetchPerson(id), { status });
+    found.set(saved);
+    whole.offer(saved);
+}
 async function turn() {
     const { name } = found.data!;
     if (!active.value) {
@@ -141,7 +146,7 @@ async function turn() {
             title: p('on_title', { name }),
             text: p('on_text'),
             confirm: p('on_do'),
-            work: () => put({ status: 'active' }),
+            work: () => put('active'),
         });
         return;
     }
@@ -150,7 +155,7 @@ async function turn() {
         text: p('off_text'),
         confirm: p('off_do'),
         danger: true,
-        work: () => put({ status: 'disabled' }),
+        work: () => put('disabled'),
     });
 }
 </script>
@@ -177,12 +182,13 @@ async function turn() {
             <form class="ui-stack-l" novalidate @submit.prevent="form.submit">
                 <PersonFields v-model="draft" :errors="form.errors" :disabled="!may" />
                 <PersonDetails v-model="lines" :error="form.errors['details']" :disabled="!may" />
-                <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
+                <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
+                <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
                 <div v-if="may" class="c-form-actions">
-                    <Button :kind="dirty ? 'filled' : 'outlined'" type="submit" :busy="form.busy">
+                    <Button :kind="whole.dirty ? 'filled' : 'outlined'" type="submit" :busy="form.busy">
                         {{ common('save') }}
                     </Button>
-                    <span v-if="dirty" class="ui-caption ui-muted">{{ t('not_saved_yet') }}</span>
+                    <span v-if="whole.dirty" class="ui-caption ui-muted">{{ t('not_saved_yet') }}</span>
                 </div>
             </form>
         </PageSection>

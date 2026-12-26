@@ -18,6 +18,7 @@ export default defineConfig({
     fullyParallel: true,
     workers: 2,
     timeout: 30_000,
+    forbidOnly: !!process.env.CI,
     projects: browsers.map((name) => ({ name, use: { browserName: name } })),
     use: { baseURL: `http://localhost:${PORT}/gallery/`, locale: 'en-GB', timezoneId: 'Asia/Dhaka' },
     webServer: {

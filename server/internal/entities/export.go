@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/csvguard"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
 
@@ -95,11 +96,11 @@ func writeCSV(w io.Writer, l store.List, each func(func(store.Entity) error) err
 		return err
 	}
 	err := each(func(e store.Entity) error {
-		cells := []string{e.ID, safeCell(e.Label)}
+		cells := []string{e.ID, csvguard.Guard(e.Label)}
 		for _, p := range l.Properties {
-			cells = append(cells, safeCell(e.Data[p]))
+			cells = append(cells, csvguard.Guard(e.Data[p]))
 		}
-		return c.Write(append(cells, strconv.FormatInt(e.Version, 10), e.Owner, safeCell(e.OwnerName), when(e.CreatedAt), when(e.UpdatedAt)))
+		return c.Write(append(cells, strconv.FormatInt(e.Version, 10), e.Owner, csvguard.Guard(e.OwnerName), when(e.CreatedAt), when(e.UpdatedAt)))
 	})
 	if err != nil {
 		return err

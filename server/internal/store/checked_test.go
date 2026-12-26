@@ -60,6 +60,17 @@ func TestChangesAreCheckedInTheirTransaction(t *testing.T) {
 		if err := s.DB.Read(ctx, one); err != nil {
 			t.Error("reading does not check by itself:", err)
 		}
+
+		// One more check comes after the first, and neither lets a change through that the other refuses.
+		changed := errors.New("changed")
+		also := store.Also(ctx, func(*store.Tx) error { return changed })
+		if err := s.DB.Write(also, count); !errors.Is(err, gone) || errors.Is(err, changed) {
+			t.Error("the first check says", err)
+		}
+		allowed = nil
+		if err := s.DB.Write(also, count); !errors.Is(err, changed) || value() != 1 {
+			t.Error("the check after it says", err, value())
+		}
 		if err := s.DB.Write(store.Unchecked(ctx), count); err != nil || value() != 2 {
 			t.Error("what the server does on its own account:", err, value())
 		}
@@ -72,6 +83,8 @@ var unchecked = map[string]int{
 	"people/people.go":   1, // that somebody tried a password goes into the audit log in any case
 	"site/files.go":      2, // files on the disk are noted, and removed when nothing refers to them
 	"entities/import.go": 1, // how far an import came that had to stop
+	"data/receive.go":    1, // an edit that waited for a record joins it, whoever has sent that
+	"httpapi/attempt.go": 1, // the answer to what was saved already
 }
 
 func TestWhereNothingIsChecked(t *testing.T) {
@@ -93,4 +106,35 @@ func TestWhereNothingIsChecked(t *testing.T) {
 	if !maps.Equal(got, unchecked) {
 		t.Errorf("store.Unchecked is used in %v, not in %v", got, unchecked)
 	}
+}
+
+// TestWorkAfterAChange: what follows from a change runs once the change is saved, and only then.
+func TestWorkAfterAChange(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		ctx, leave := context.WithCancel(context.Background())
+		var values []int64
+		note := func(ctx context.Context) {
+			leave() // the visitor does not wait for it
+			err := s.DB.Write(ctx, func(tx *store.Tx) error {
+				n, err := tx.Next("test")
+				values = append(values, n)
+				return err
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		}
+		err := s.DB.Write(ctx, func(tx *store.Tx) error {
+			tx.After(note)
+			tx.After(note)
+			return count(tx)
+		})
+		if err != nil || len(values) != 2 || values[0] != 2 || values[1] != 3 {
+			t.Error(err, values)
+		}
+		no := errors.New("no")
+		if err := s.DB.Write(context.Background(), func(tx *store.Tx) error { tx.After(note); return no }); !errors.Is(err, no) || len(values) != 2 {
+			t.Error("a change that was not saved:", err, values)
+		}
+	})
 }

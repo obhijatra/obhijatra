@@ -267,6 +267,13 @@ export interface FormEncryption {
   holders?: string[];
 }
 
+export interface FormEncryptionIn {
+  mode: string;
+  recipients?: string[];
+  holders?: string[];
+  revision: string;
+}
+
 export interface FormFileIn {
   name: string;
   sha256?: string;
@@ -286,6 +293,7 @@ export interface FormIn {
   status: string;
   access: string;
   settings: FormSettings;
+  revision: string;
 }
 
 export interface FormNew {
@@ -311,14 +319,17 @@ export interface FormOut {
   last_at: number | null;
   created_at: number;
   updated_at: number;
+  revision: string;
 }
 
 export interface FormPeopleIn {
   people: string[];
+  revision: string;
 }
 
 export interface FormPeopleOut {
   people: FormPersonOut[];
+  revision: string;
 }
 
 export interface FormPersonOut {
@@ -455,6 +466,7 @@ export interface ListImportRow {
 export interface ListIn {
   title: string;
   settings: ListSettings;
+  revision: string;
 }
 
 export interface ListName {
@@ -484,6 +496,7 @@ export interface ListOut {
   held: number | null;
   due: number | null;
   forms: ListForm[];
+  revision: string;
 }
 
 export interface ListPropertiesIn {
@@ -570,8 +583,8 @@ export interface Me {
 }
 
 export interface MeIn {
-  name: string;
-  language: string;
+  name?: string | null;
+  language?: string | null;
 }
 
 export interface MeSite {
@@ -653,6 +666,7 @@ export interface Person {
   devices: number;
   created_at: number;
   last_login_at: number;
+  revision: string;
 }
 
 export interface PersonIn {
@@ -661,6 +675,7 @@ export interface PersonIn {
   language: string;
   status: string;
   properties: Record<string, string>;
+  revision: string;
 }
 
 export interface PersonNew {
@@ -692,7 +707,14 @@ export interface ProjectIn {
   name: string;
   description: string;
   colour: string;
-  status?: string;
+  status: string;
+  revision: string;
+}
+
+export interface ProjectNew {
+  name: string;
+  description: string;
+  colour: string;
 }
 
 export interface ProjectOut {
@@ -706,6 +728,7 @@ export interface ProjectOut {
   submissions: number | null;
   last_at: number | null;
   can: Cap[];
+  revision: string;
 }
 
 export interface PublishIn {
@@ -803,6 +826,7 @@ export interface RecordForm {
   default_language: string;
   fields: Field[];
   versions: RecordVersion[];
+  plain: Record<string, string[]>;
 }
 
 export interface RecordIDsIn {
@@ -964,6 +988,7 @@ export interface RoleOut {
   description: string;
   can: Cap[];
   builtin: boolean;
+  revision: string;
 }
 
 export interface RoleSave {
@@ -971,6 +996,7 @@ export interface RoleSave {
   name: string;
   description: string;
   can: Cap[];
+  revision?: string;
 }
 
 export interface RolesOut {
@@ -1026,6 +1052,7 @@ export interface Settings {
   session_idle_minutes: number;
   session_hours: number;
   policy: Policy;
+  revision: string;
 }
 
 export interface SetupIn {
@@ -1141,7 +1168,7 @@ export interface Routes {
   'POST /api/v1/people/{person}/enrolment': { in: EnrolIn; out: EnrolOut };
   'POST /api/v1/people/{person}/link': { in: void; out: LinkOut };
   'POST /api/v1/people/{person}/roles': { in: RoleIn; out: Person };
-  'POST /api/v1/projects': { in: ProjectIn; out: ProjectOut };
+  'POST /api/v1/projects': { in: ProjectNew; out: ProjectOut };
   'POST /api/v1/projects/{project}/devices/{device}/commands': { in: CommandIn; out: DeviceCommand };
   'POST /api/v1/projects/{project}/forms': { in: FormNew; out: FormOut };
   'POST /api/v1/projects/{project}/lists': { in: ListNew; out: ListOut };
@@ -1158,7 +1185,7 @@ export interface Routes {
   'POST /api/v1/submissions/{submission}/settle': { in: RecordSettleIn; out: void };
   'PUT /api/v1/forms/{form}': { in: FormIn; out: FormOut };
   'PUT /api/v1/forms/{form}/draft': { in: FormDraftIn; out: FormDraftOut };
-  'PUT /api/v1/forms/{form}/encryption': { in: FormEncryption; out: FormOut };
+  'PUT /api/v1/forms/{form}/encryption': { in: FormEncryptionIn; out: FormOut };
   'PUT /api/v1/forms/{form}/people': { in: FormPeopleIn; out: FormPeopleOut };
   'PUT /api/v1/lists/{list}': { in: ListIn; out: ListOut };
   'PUT /api/v1/people/{person}': { in: PersonIn; out: Person };

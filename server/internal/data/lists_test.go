@@ -4,6 +4,7 @@
 package data_test
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
+	"github.com/obhijatra/obhijatra/server/internal/testkit"
 )
 
 func (l *lists) Reviewed(*store.Tx, string, string) ([]string, error) { return nil, nil }
@@ -71,7 +73,7 @@ func (h *household) sends(xml, quarantine, status string) string {
 func (h *household) is(head string, version int64, people string) {
 	h.t.Helper()
 	h.must(h.s.DB.Read(ctx, func(t *store.Tx) error {
-		e, err := t.EntityByID(h.row)
+		e, err := h.rowOf(t, "households", h.row)
 		if e.Label != head || e.Data["head_name"] != head || e.Version != version || e.Conflict {
 			h.t.Errorf("%+v; want %s, version %d", e, head, version)
 		}
@@ -299,5 +301,170 @@ func TestListsOfCorrectionBeforeRecord(t *testing.T) {
 			want(h.t, "left of the record that was joined", n, 0)
 			return err
 		}))
+	})
+}
+
+// A form says whether its records may make rows or change them. A record that asks for more is stored, and the
+// rest of it stays out of the list.
+func TestRecordAsksForMoreThanItsForm(t *testing.T) {
+	together(t, func(p *project) {
+		versions := map[string]string{}
+		for _, name := range []string{"entity-new", "entity-change"} {
+			p.form = ""
+			p.publish(testForm(t, "../../../../conformance/forms/"+name+".xml"))
+			versions[name] = p.version
+		}
+		// sends returns what the history of the record says about lists.
+		sends := func(form, row, asks string) string {
+			answers := `<name>Mango</name><height>7</height><keep>yes</keep>`
+			if form == "entity-change" {
+				answers = `<tree>` + row + `</tree><height>9</height>`
+			}
+			sub := p.arrives(versions[form], fmt.Sprintf(`<data id="%s" version="1">%s<meta><entity dataset="trees" id="%s" %s><label>Mango</label></entity><instanceID>uuid:%s</instanceID></meta></data>`,
+				form, answers, row, asks, id.Random()))
+			for _, e := range p.get(sub).Events {
+				if e.Kind == "list_problems" {
+					return strings.ReplaceAll(string(e.Data), " ", "")
+				}
+			}
+			return ""
+		}
+		stored := func(row string) string {
+			var e store.Entity
+			err := p.s.DB.Read(ctx, func(t *store.Tx) (err error) {
+				e, err = p.rowOf(t, "trees", row)
+				return err
+			})
+			if errors.Is(err, store.ErrNotFound) {
+				return "none"
+			}
+			p.must(err)
+			return fmt.Sprint(e.Label, " ", e.Version, " ", e.Data)
+		}
+		const refused = `{"problems":["not_declared:trees"]}`
+		tree, other := id.Random(), id.Random()
+		want(t, "no problem", sends("entity-new", tree, `create="1"`), "")
+		want(t, "made", stored(tree), "Mango 1 map[height:7 tree_name:Mango]")
+		want(t, "update by a form that only makes rows", sends("entity-new", tree, `create="" update="1" baseVersion="1"`), refused)
+		want(t, "row", stored(tree), "Mango 1 map[height:7 tree_name:Mango]")
+		want(t, "row made by a form that only changes them", sends("entity-change", other, `create="1"`), refused)
+		want(t, "row", stored(other), "none")
+		// What the form does declare is done.
+		want(t, "both", sends("entity-change", tree, `create="1" update="1" baseVersion="1"`), refused)
+		want(t, "row", stored(tree), "Mango 2 map[height:9 tree_name:Mango]")
+		want(t, "neither", sends("entity-new", other, `create="false"`), "")
+		want(t, "row", stored(other), "none")
+	})
+}
+
+// Whoever sees only some rows of a list cannot reach the others by correcting a record of their own.
+func TestCorrectionNamesARowOfOtherPeople(t *testing.T) {
+	households(t, func(h *household) {
+		_, limited := testkit.Person(t, h.s, "Rahim Uddin", "", "")
+		h.must(h.s.DB.Write(ctx, func(t *store.Tx) error {
+			err := t.CreateGrant(store.Grant{ID: id.New(), Account: limited.Account, Project: h.project.project, Role: "data-manager", Rows: authz.Rows{Kind: "own"}, CreatedAt: 1})
+			if err != nil {
+				return err
+			}
+			a, err := t.Account(limited.Account)
+			if err != nil {
+				return err
+			}
+			limited, err = t.Principal(a, h.s.Clock.Ms())
+			return err
+		}))
+		others := h.row
+		var list string
+		h.must(h.s.DB.Read(ctx, func(t *store.Tx) error {
+			e, err := h.rowOf(t, "households", others)
+			list = e.List
+			return err
+		}))
+		sees := func() bool {
+			err := h.s.DB.Read(ctx, func(t *store.Tx) error {
+				_, err := h.lists.Row(t, h.scope(limited, authz.ListRead), list, others)
+				return err
+			})
+			return err == nil
+		}
+		h.collector = limited
+		h.collector.Device = "tablet"
+		h.row = id.Random()
+		sub := h.arrives(h.version, h.xml("uuid:own", "", `create="1" update=""`, "Rahim"))
+		h.row = others
+		_, err := h.svc.Correct(ctx, h.scope(limited, authz.SubmissionEdit), sub, data.Correction{XML: []byte(h.change("uuid:corrected", "uuid:own", 1, "Taken")), Reason: "Checked"}, data.Origin{})
+		h.must(err)
+		h.is("Rina", 1, "people 0")
+		want(t, "sees the row", sees(), false)
+		want(t, "history", h.events(sub), "list_problems corrected received")
+		h.dealtWith(sub, false)
+
+		var held []store.EntityChange
+		h.must(h.s.DB.Read(ctx, func(t *store.Tx) (err error) {
+			held, _, err = h.lists.Held(t, h.scope(h.manager, authz.ListRead), list, "")
+			return err
+		}))
+		if len(held) != 1 || held[0].Reason != "outside" || held[0].Row != others {
+			t.Fatalf("%+v", held)
+		}
+		_, err = h.lists.ApplyHeld(ctx, h.scope(limited, authz.ListEdit), list, held[0].ID, "", "")
+		fails(t, "decided by the same person", err, authz.ErrDenied)
+		_, err = h.lists.ApplyHeld(ctx, h.scope(h.manager, authz.ListEdit), list, held[0].ID, "", "")
+		h.must(err)
+		h.is("Taken", 2, "people 0")
+		h.dealtWith(sub, true)
+	})
+}
+
+// A person let the correction count before its record came. The record then changes nothing that the
+// correction has changed, and adds the rows that only the record has.
+func TestListsOfRecordAfterItsCorrection(t *testing.T) {
+	households(t, func(h *household) {
+		karim, tuli, hasan := id.Random(), id.Random(), id.Random()
+		early := h.sends(h.change("uuid:2", "uuid:1", 1, "Selina", karim, tuli), "", "quarantined original_missing")
+		h.accept(early)
+		h.is("Selina", 2, "people 2")
+		sub := h.arrives(h.version, h.change("uuid:1", "", 1, "Salma", karim, hasan))
+		h.is("Selina", 2, "people 3")
+		h.dealtWith(sub, true)
+		want(t, "history", h.events(sub), "edited received accepted received")
+		rec, err := h.svc.Get(ctx, h.scope(h.manager, authz.SubmissionRead), sub)
+		h.must(err)
+		want(t, "counts", rec.CurrentInstance, "uuid:2")
+		for _, r := range rec.Revisions {
+			want(t, "corrections that the list did not take", len(r.Kept), 0)
+		}
+		h.must(h.s.DB.Read(ctx, func(t *store.Tx) error {
+			e, err := h.rowOf(t, "households", h.row)
+			h.must(err)
+			v, err := t.EntityVersion(e.Key, 2)
+			want(h.t, "the row was changed by", v.Submission, sub)
+			return err
+		}))
+	})
+}
+
+// The same where new rows need an approved record: people approve what counts, not what it was before.
+func TestApprovalOfRecordAfterItsCorrection(t *testing.T) {
+	households(t, func(h *household) {
+		people := ""
+		h.must(h.s.DB.Read(ctx, func(tx *store.Tx) error {
+			ls, err := tx.Lists([]string{h.project.project}, false)
+			for _, l := range ls {
+				if l.Name == "people" {
+					people = l.ID
+				}
+			}
+			return err
+		}))
+		h.must(h.lists.ChangeList(ctx, h.scope(h.manager, authz.ListManage), people, "People", store.ListSettings{Approval: true}, ""))
+		early := h.sends(h.change("uuid:2", "uuid:1", 1, "Selina", id.Random()), "", "quarantined original_missing")
+		h.accept(early)
+		h.is("Selina", 2, "people 0")
+		sub := h.arrives(h.version, h.change("uuid:1", "", 1, "Salma", id.Random()))
+		h.dealtWith(sub, false)
+		h.must(h.svc.Review(ctx, h.scope(h.manager, authz.SubmissionReview), sub, 2, "approved", "", data.Origin{}))
+		h.is("Selina", 2, "people 1")
+		h.dealtWith(sub, true)
 	})
 }

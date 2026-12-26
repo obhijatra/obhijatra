@@ -27,6 +27,7 @@ import { useForm } from './form';
 import KeyPanel from './KeyPanel.vue';
 import { opened } from './opened';
 import QuestionPicker from './QuestionPicker.vue';
+import { nameOf } from './shape';
 import { d } from './words';
 
 // Makes a file with the records of a form. The server writes it while the browser saves it; for an
@@ -89,7 +90,7 @@ const headed = computed(() => {
     const first = shape.fields.find((f) => f.kind === 'value' && !f.meta && shape.words(f.label));
     return {
         words: first ? shape.label(first.path, choice.language) : '…',
-        name: first?.path.split('/').at(-1) ?? '…',
+        name: first ? nameOf(first.path) : '…',
     };
 });
 const answered = computed(() => {

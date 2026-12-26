@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
@@ -27,13 +28,15 @@ type SignKeys struct {
 	// Current is the newest. New codes and new devices get it from the start.
 	Current *crypto.Signer
 	all     []*crypto.Signer // newest first
+	// described is when what Descriptor says last changed.
+	described int64
 }
 
-// For returns the key that counts for a device, by the ID noted for it. After a key was given up as
-// stolen that is the current one, which the device learns when it is connected again.
-func (k SignKeys) For(kid string) *crypto.Signer {
+// For returns the newest of these keys, by their IDs. After a key was given up as stolen that is the
+// current one, which a device learns when it is connected again.
+func (k SignKeys) For(kids ...string) *crypto.Signer {
 	for _, s := range k.all {
-		if s.KID() == kid {
+		if slices.Contains(kids, s.KID()) {
 			return s
 		}
 	}
@@ -54,7 +57,7 @@ func (k SignKeys) Fingerprints() []string {
 // short query.
 func (s *Site) SignKeys(t *store.Tx) (k SignKeys, err error) {
 	rows, err := t.SiteKeys("sign")
-	if err != nil {
+	if err := errors.Join(err, t.Setting(describedKey, &k.described)); err != nil {
 		return k, err
 	}
 	if len(rows) == 0 {
@@ -110,7 +113,10 @@ func (s *Site) loadSigner(t *store.Tx, now int64) error {
 			return err
 		}
 	}
-	_, err = s.SignKeys(t)
+	k, err := s.SignKeys(t)
+	if err == nil && k.described == 0 {
+		return s.Describe(t)
+	}
 	return err
 }
 
@@ -172,7 +178,7 @@ func (s *Site) ChangeSigningKey(ctx context.Context, stolen bool) (out KeyChange
 		if out.Codes, err = t.CancelEnrolCodes(now); err != nil {
 			return err
 		}
-		if err := t.Changed("site", s.ID, "", ""); err != nil {
+		if err := s.Describe(t); err != nil {
 			return err
 		}
 		return audit.Append(t, now, authz.System, audit.Event{Action: "site.signing_key", ObjectKind: "site", ObjectID: s.ID,

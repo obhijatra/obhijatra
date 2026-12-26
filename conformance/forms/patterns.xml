@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Patterns</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="patterns" version="1">
+          <phone/>
+          <house/>
+          <initial/>
+          <name/>
+          <code/>
+          <mail/>
+          <which/>
+          <has_number/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/phone" type="string" constraint="regex(., '01[0-9]{9}')" jr:constraintMsg="Eleven digits that begin with 01."/>
+      <bind nodeset="/data/house" type="string" constraint="regex(., '[0-9]+')"/>
+      <bind nodeset="/data/initial" type="string" constraint="regex(., '\p{L}')"/>
+      <bind nodeset="/data/name" type="string" constraint="regex(., '[\p{L}\p{M} .-]+')"/>
+      <bind nodeset="/data/code" type="string" constraint="regex(., '(?i)[a-z]+')"/>
+      <bind nodeset="/data/mail" type="string" constraint="regex(., '[\w.\-]+\@[\w\-]+(\.[a-z]{2,})+')"/>
+      <bind nodeset="/data/which" type="string" relevant="regex( /data/name , 'Isla.*') and not(regex( /data/house , '1'))"/>
+      <bind nodeset="/data/has_number" type="string" calculate="if(regex( /data/name , '.*[0-9].*'), 'number', 'no number')"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/phone">
+      <label>Telephone number</label>
+    </input>
+    <input ref="/data/house">
+      <label>House number</label>
+    </input>
+    <input ref="/data/initial">
+      <label>First letter of the name</label>
+    </input>
+    <input ref="/data/name">
+      <label>Name</label>
+    </input>
+    <input ref="/data/code">
+      <label>Code, in small letters or capitals</label>
+    </input>
+    <input ref="/data/mail">
+      <label>E-mail address</label>
+    </input>
+    <input ref="/data/which">
+      <label>Which island?</label>
+    </input>
+  </h:body>
+</h:html>

@@ -137,8 +137,10 @@ provide(FILL, fill);
 
 const record = ref<Finished | null>(null);
 let gone = false;
+/** The finished record is on its way out. A draft that is saved now would only get in its way. */
+let ending = false;
 const save = useAutosave(() => {
-    if (!props.onSave || record.value || gone) return;
+    if (!props.onSave || record.value || ending || gone) return;
     return props.onSave(session.save());
 });
 
@@ -278,7 +280,8 @@ let busy = false;
 
 /** One press never does two things, however fast a finger is. */
 async function once(work: () => unknown) {
-    if (busy) return;
+    // What is answered while the record is being finished would be in no record at all.
+    if (busy || finishing.value) return;
     busy = true;
     try {
         await fill.flush();
@@ -465,11 +468,13 @@ async function discard() {
     emit('leave');
 }
 
+/** Nothing that is done from now on would be in the record. So the form takes no more, and says why. */
 const finishing = ref(false);
 const finishProblem = ref<string | null>(null);
 
 async function finalise() {
     if (finishing.value) return;
+    const pressed = document.activeElement;
     finishing.value = true;
     finishProblem.value = null;
     try {
@@ -481,17 +486,22 @@ async function finalise() {
             atRequest.value = false;
             browsing.value = true;
             session.goTo('end');
+            finishing.value = false;
             await nextTick();
             end.value?.focusProblems();
             return;
         }
         // A draft that is still being written must not arrive after the finished record.
         await save.now();
+        ending = true;
         await props.onFinalise?.(result.record);
         record.value = result.record;
     } catch (e) {
         if (!(e instanceof DOMException && e.name === 'AbortError')) finishProblem.value = inWords(e);
+        // Being inert has cost the button its focus.
+        void nextTick(() => pressed instanceof HTMLElement && pressed.focus());
     } finally {
+        ending = false;
         finishing.value = false;
     }
 }
@@ -625,6 +635,7 @@ defineExpose({ goTo, finalise, saveAndLeave, keep });
                         <template #trigger="{ props: trigger }">
                             <IconButton
                                 v-bind="trigger"
+                                :disabled="finishing"
                                 :icon="iconMoreVert"
                                 :label="common('more_options')"
                             />
@@ -653,7 +664,7 @@ defineExpose({ goTo, finalise, saveAndLeave, keep });
                 {{ t('no_background_sound') }}
             </Banner>
 
-            <div :key="placeId" :class="['fill-page', `fill-page-${direction}`]">
+            <div :key="placeId" :class="['fill-page', `fill-page-${direction}`]" :inert="finishing">
                 <template v-if="place === 'page' && page">
                     <div v-if="position || around.length" class="fill-position ui-caption ui-muted">
                         <p v-if="position">{{ position }}</p>
@@ -730,6 +741,7 @@ defineExpose({ goTo, finalise, saveAndLeave, keep });
                     </div>
                 </slot>
             </div>
+            <Banner v-if="finishing" class="fill-finishing">{{ t('finishing') }}</Banner>
             <Banner v-if="finishProblem" tone="error" :heading="t('finish_failed')">{{
                 finishProblem
             }}</Banner>
@@ -756,7 +768,7 @@ defineExpose({ goTo, finalise, saveAndLeave, keep });
         ></MenuSheets>
 
         <template #foot>
-            <ActionBar>
+            <ActionBar :inert="finishing">
                 <template v-if="place === 'finished'">
                     <Button kind="filled" @click="saveAndLeave">{{ common('close') }}</Button>
                 </template>
@@ -826,6 +838,11 @@ defineExpose({ goTo, finalise, saveAndLeave, keep });
 
 .fill-wide {
     flex-basis: 100%;
+}
+
+/* Most records are finished at once, and then there is nothing to read. */
+.fill-finishing {
+    animation: ui-appear var(--kds-motion-effects-default) linear 0.7s both;
 }
 
 .fill-finished {

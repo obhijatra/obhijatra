@@ -156,7 +156,7 @@ test('Who must use a second step adds it before anything else', async ({ open, f
     await fresh.setUp();
     const owner = await Someone.enter(fresh, OWNER.email, OWNER.password);
     const settings = await owner.call('GET /api/v1/settings');
-    await owner.call('PUT /api/v1/settings', { body: { ...settings, second_step: 'everyone' } });
+    await owner.put('PUT /api/v1/settings', { body: { ...settings, second_step: 'everyone' } });
 
     const page = await open(owner, '/people', {}, fresh);
     await h1(page, 'Add a second step');

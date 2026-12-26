@@ -4,7 +4,7 @@
 import { computed, ref } from 'vue';
 import { useAsync } from '@/ui/use/async';
 import { call } from '@/lib/api/client';
-import type { FormEncryption } from '@/lib/api/types.gen';
+import type { FormOut } from '@/lib/api/types.gen';
 import { common } from '@/lib/i18n';
 import { fingerprintOf } from '@/lib/fingerprint';
 import Banner from '@/ui/Banner.vue';
@@ -14,14 +14,16 @@ import { confirm } from '@/ui/dialogs';
 import { iconKey, iconLock, iconPersonAdd } from '@/ui/icons/icons';
 import ListRow from '@/ui/ListRow.vue';
 import { showSnack } from '@/ui/snackbar';
-import { snapshot, useSubmit, useUnsaved } from '../../form';
+import { useSubmit, useUnsaved } from '../../form';
+import { useWhole } from '../../meanwhile';
+import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
 import KeyMaker from '../../parts/KeyMaker.vue';
 import { k } from '../../parts/keys';
 import PageSection from '../../parts/PageSection.vue';
 import { useProject } from '../../project';
 import { person } from '../../session';
 import AddHolder from './AddHolder.vue';
-import { useForm } from './form';
+import { fetchForm, useForm } from './form';
 import { f } from './words';
 
 // Who can read the answers of a form: this server as well, or only the people who hold a key.
@@ -40,23 +42,53 @@ interface Holder {
     fingerprint: string;
 }
 
-const held = ({ recipients = [], holders = [] }: FormEncryption) =>
-    Promise.all(
-        recipients.map(async (recipient, i) => ({
-            recipient,
-            name: holders[i] ?? '',
-            fingerprint: isSecureContext ? await fingerprintOf(recipient) : '',
-        })),
-    );
-
 const holders = ref<Holder[]>([]);
-const saved = ref('[]');
-async function take() {
-    holders.value = on.value ? await held(context.form.encryption) : [];
-    saved.value = snapshot(holders.value);
+
+/** The key holders by their key, with the form they belong to. */
+interface Held {
+    revision: string;
+    form: FormOut;
+    holders: Record<string, Holder>;
 }
-void take();
-const dirty = computed(() => snapshot(holders.value) !== saved.value);
+async function held(form: FormOut): Promise<Held> {
+    const { mode, recipients = [], holders: names = [] } = form.encryption;
+    const all = (mode === 'e2ee' ? recipients : []).map(async (recipient, i) => ({
+        recipient,
+        name: names[i] ?? '',
+        fingerprint: isSecureContext ? await fingerprintOf(recipient) : '',
+    }));
+    return { revision: form.revision, form, holders: byKey(await Promise.all(all)) };
+}
+const byKey = (all: readonly Holder[]) => Object.fromEntries(all.map((h) => [h.recipient, h]));
+
+const send = async (form: FormOut, mode: string, of: readonly Holder[]) => {
+    const saved = await call('PUT /api/v1/forms/{form}/encryption', {
+        path,
+        body: {
+            mode,
+            ...(of.length && { recipients: of.map((h) => h.recipient), holders: of.map((h) => h.name) }),
+            revision: form.revision,
+        },
+    });
+    context.set(saved);
+    return held(saved);
+};
+
+const whole = useWhole<Held['holders'], Held>({
+    parts: () => [
+        {
+            label: f('holders'),
+            of: (x) =>
+                Object.values(x).map((h) => `${h.name || f('holder_unnamed')} ${h.fingerprint}`.trim()),
+        },
+    ],
+    values: (x) => x.holders,
+    read: () => byKey(holders.value),
+    write: (x) => (holders.value = Object.values(x)),
+    fetch: async () => held(await fetchForm(context)),
+    send: (values, { form }) => send(form, 'e2ee', Object.values(values)),
+});
+void held(context.form).then(whole.offer);
 
 /** A form that changes shared lists cannot be encrypted like this: the server could not read them. */
 const version = useAsync(async (signal) =>
@@ -78,24 +110,11 @@ function add(key: Holder) {
     else holders.value = [...holders.value, key];
 }
 
-const send = async (mode: string, of: Holder[]) => {
-    context.set(
-        await call('PUT /api/v1/forms/{form}/encryption', {
-            path,
-            body: {
-                mode,
-                ...(of.length && { recipients: of.map((h) => h.recipient), holders: of.map((h) => h.name) }),
-            },
-        }),
-    );
-    await take();
-};
-
 const read = ref(false);
 const form = useSubmit(
     [],
     async () => {
-        await send('e2ee', holders.value);
+        await whole.save();
         showSnack(f('encryption_saved'));
     },
     () => ({
@@ -103,7 +122,8 @@ const form = useSubmit(
         read: on.value || read.value ? undefined : f('read_first'),
     }),
 );
-useUnsaved(() => dirty.value);
+useUnsaved(() => whole.dirty);
+const open = computed(() => !on.value || whole.dirty || whole.changes.length > 0);
 
 const drop = (h: Holder) => {
     holders.value = holders.value.filter((x) => x !== h);
@@ -115,7 +135,7 @@ async function switchOff() {
         text: f('off_text'),
         confirm: f('off'),
         danger: true,
-        work: () => send('sealed', []),
+        work: async () => whole.take(await send(await fetchForm(context), 'sealed', [])),
     });
     if (done) showSnack(f('off_done'));
 }
@@ -190,7 +210,7 @@ const LOST = [
             <Banner v-if="failure" tone="error">{{ failure }}</Banner>
         </PageSection>
         <PageSection
-            v-if="active && (!on || dirty)"
+            v-if="active && open"
             :heading="f(on ? 'apply' : 'turn_on')"
             :text="f(on ? 'apply_text' : 'turn_on_text')"
         >
@@ -210,16 +230,19 @@ const LOST = [
                     :error="form.errors['read']"
                 />
                 <p v-if="form.errors['holders']" class="c-error" role="alert">{{ form.errors['holders'] }}</p>
-                <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
+                <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
+                <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
                 <div class="c-form-actions">
                     <Button kind="filled" type="submit" :icon="iconLock" :busy="form.busy">
                         {{ f(on ? 'apply_do' : 'turn_on_do') }}
                     </Button>
-                    <Button v-if="on" kind="text" @click="take">{{ common('cancel') }}</Button>
+                    <Button v-if="on" kind="text" @click="whole.take(whole.seen!)">{{
+                        common('cancel')
+                    }}</Button>
                 </div>
             </form>
         </PageSection>
-        <template v-if="on && !dirty">
+        <template v-if="!open">
             <PageSection :heading="f('compare')" :text="f('compare_text')">
                 <p>{{ f('compare_how') }}</p>
             </PageSection>

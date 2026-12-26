@@ -7,6 +7,7 @@ import { type Bytes, concat, utf8 } from '../crypto/encoding';
 import { sha256OfPieces } from '../crypto/hash';
 import { sign, signedHash } from '../crypto/jws';
 import { uuid } from '../crypto/random';
+import { unlessDamaged } from '../each';
 import { DeviceError } from '../errors';
 import { type Change, noteChanges } from '../vault/changes';
 import { getMeta, putMeta, writeLock } from '../vault/context';
@@ -21,7 +22,8 @@ import {
     type VaultStore,
     under,
 } from '../vault/schema';
-import { ensureRoom } from '../vault/storage';
+import type { Answers } from '../vault/records';
+import { ensureRoom, forNotes } from '../vault/storage';
 import type { Vault } from '../vault/vault';
 import { type EntityChange, readEntities } from './entities';
 import type { FormItem, ListItem } from './messages';
@@ -41,6 +43,8 @@ export interface ClientInfo {
 
 export interface PackOptions {
     client: ClientInfo;
+    /** The finished answers of a draft. Until it is sealed the draft stays as it is. Left out: what is stored. */
+    answers?: Pick<Answers, 'xml' | 'title'>;
     /** Names of the files the record refers to. Left out: every file of the record. */
     files?: string[];
     /** Called with the bytes sealed so far and in all. */
@@ -49,8 +53,8 @@ export interface PackOptions {
 
 /**
  * Finishes a draft: seals its files and content, signs the manifest and puts the package in the
- * outbox. The draft becomes a finished record in the same transaction, so there is no moment at which
- * a record is neither.
+ * outbox. In the same transaction the draft becomes a finished record with exactly the answers and the
+ * files that were sealed. Before it the draft stays as it is, and after it no draft can be saved over it.
  */
 export const finalise = (vault: Vault, record: string, o: PackOptions): Promise<void> =>
     pack(vault, record, ['draft'], o);
@@ -64,9 +68,10 @@ export const packAgain = (vault: Vault, record: string, o: PackOptions): Promise
     pack(vault, record, ['final', 'sent'], o);
 
 async function pack(vault: Vault, record: string, from: RecordRow['state'][], o: PackOptions): Promise<void> {
-    const { xml, summary } = await vault.records.open(record);
+    const { xml: stored, summary } = await vault.records.open(record);
     const row = await vault.records.row(record);
     if (!row || !from.includes(row.state)) throw new DeviceError('not_a_draft');
+    const { xml, title } = o.answers ?? { xml: stored, title: summary.title };
     const form = await vault.records.formOf(record);
     const first = row.state === 'draft';
     const current = await vault.library.formNow(row);
@@ -78,7 +83,10 @@ async function pack(vault: Vault, record: string, from: RecordRow['state'][], o:
     const isKnown = (f: StoredFile) => known !== undefined && f.from === known;
     const { rows, changes } = await changesOf(vault, form, row, xml);
     const total = files.reduce((n, f) => n + f.size, 0);
-    await ensureRoom(files.reduce((n, f) => n + (isKnown(f) ? 0 : f.size), 0));
+    await ensureRoom(
+        files.reduce((n, f) => n + (isKnown(f) ? 0 : f.size), 0),
+        forNotes,
+    );
 
     const id = uuid();
     const sealer = await openSealer(recipients);
@@ -112,25 +120,32 @@ async function pack(vault: Vault, record: string, from: RecordRow['state'][], o:
             if (sealed.size > maxContent) throw new DeviceError('record_too_large');
             parts.unshift({ ...sealed, have: 0 });
             const kept = new Set(files.map((f) => f.id));
-            const { replaces, title } = summary;
+            const { replaces } = summary;
             const box = await vault.records.lockHead(record, { title, replaces, rows });
+            const body = first ? await vault.records.lockBody(record, { xml, title }) : undefined;
             await vault.alone('chain', () =>
-                commit(vault, row, { id, parts, mode, form, replaces, from, box, changes, kept }),
+                commit(vault, row, { id, parts, mode, form, replaces, from, box, body, changes, kept }),
             );
         });
     } catch (e) {
-        await vault.db
-            .write(['sealed', 'outbox'], async (tx) => {
-                // If the transaction did go through, the bytes belong to the package.
-                if (!(await tx.objectStore('outbox').getKey(id)))
-                    await tx.objectStore('sealed').delete(under(id));
-            })
-            .catch(() => {});
-        throw e;
+        if (!(await isPacked(vault, id))) throw e;
     } finally {
         sealer.close();
     }
     vault.changed('records', 'outbox', 'rows');
+}
+
+/**
+ * After a fault: true if the package is in the outbox all the same, so that the record is finished
+ * whatever went wrong afterwards. If not, nothing of it stays.
+ */
+async function isPacked(vault: Vault, id: string): Promise<boolean> {
+    const look = vault.db.write(['sealed', 'outbox'], async (tx) => {
+        const there = (await tx.objectStore('outbox').getKey(id)) !== undefined;
+        if (!there) await tx.objectStore('sealed').delete(under(id));
+        return there;
+    });
+    return look.catch(() => false);
 }
 
 /** The instance of a record on this device if the server has stored it with every file. */
@@ -156,10 +171,9 @@ async function changesOf(
     const { rows: before = [] } = await vault.records.head(record);
     // Finished again, it does nothing new.
     if (record.state !== 'draft') return { rows: before, changes: [] };
-    const xform = await vault.library.xform(record.version);
     let read: EntityChange[];
     try {
-        read = readEntities(xform, xml);
+        read = readEntities(await vault.library.xform(record.version), xml);
     } catch {
         // The record matters more than the lists on this device. The server reads it again.
         return { rows: before, changes: [] };
@@ -169,7 +183,7 @@ async function changesOf(
     const changes: Change[] = [];
     for (const change of read.filter((c) => !before.includes(nameOf(c)))) {
         const list = lists.find((l) => l.project === form.project && l.name === change.list);
-        const shown = list && (await vault.rows.overlay(list, change));
+        const shown = list && (await unlessDamaged(vault.rows.overlay(list, change)));
         if (shown) changes.push(shown);
     }
     return { rows: [...new Set([...before, ...read.map(nameOf)])], changes };
@@ -242,15 +256,30 @@ interface Packed {
     /** States in which the record may be when it becomes a package. */
     from: RecordRow['state'][];
     box: Bytes;
+    /** The answers that were sealed. Left out for a record that was finished before. */
+    body?: Bytes | undefined;
     changes: Change[];
     /** The files that the record names. */
     kept: Set<string>;
 }
 
+const commitStores = [
+    'meta',
+    'records',
+    'bodies',
+    'outbox',
+    'kept',
+    'sealed',
+    'changes',
+    'files',
+    'chunks',
+] as const;
+
 /** The one transaction in which a record becomes a package. Needs the chain lock. */
 async function commit(vault: Vault, record: RecordRow, packed: Packed): Promise<void> {
-    const { id, parts, mode, form, replaces, from, box, kept } = packed;
+    const { id, parts, mode, form, replaces, from, box, body, kept } = packed;
     const now = vault.env.now();
+    const finalAt = record.finalAt || now;
     const p = await linkPackage(vault, {
         id,
         bytes: id,
@@ -264,13 +293,12 @@ async function commit(vault: Vault, record: RecordRow, packed: Packed): Promise<
         about: await vault.lockForm(form),
         parts,
         auto: form.settings.auto_send !== false,
-        createdAt: now,
+        createdAt: finalAt,
     });
     const { group, instance } = record;
     const about = { record: record.id, seq: p.row.seq, group, instance };
     const changes = await vault.changes.prepare(about, packed.changes);
-    const stores = ['meta', 'records', 'outbox', 'kept', 'sealed', 'changes', 'files', 'chunks'] as const;
-    await vault.db.write([...stores], async (tx) => {
+    await vault.db.write([...commitStores], async (tx) => {
         await advanceChain(tx.objectStore('meta'), p);
         const current = await tx.objectStore('records').get(record.id);
         if (!current || !from.includes(current.state)) throw new DeviceError('not_a_draft');
@@ -280,8 +308,11 @@ async function commit(vault: Vault, record: RecordRow, packed: Packed): Promise<
                 await tx.objectStore('sealed').delete(under(old.bytes));
             }
         }
+        const files = await tx.objectStore('files').index('owner').getAllKeys(record.id);
+        // Taken out of the draft while it was being sealed: the copy here would not be what was sealed.
+        if ([...kept].some((file) => !files.includes(file))) throw new DeviceError('file_missing');
         // Photos that were taken and then left out of the answers.
-        for (const file of await tx.objectStore('files').index('owner').getAllKeys(record.id)) {
+        for (const file of files) {
             if (kept.has(file)) continue;
             await tx.objectStore('files').delete(file);
             await tx.objectStore('chunks').delete(under(file));
@@ -290,10 +321,11 @@ async function commit(vault: Vault, record: RecordRow, packed: Packed): Promise<
         await noteChanges(tx, record.id, { receivedIn: 0, refused: false });
         for (const change of changes) await tx.objectStore('changes').put(change);
         await tx.objectStore('outbox').put(p.row);
+        if (body) await tx.objectStore('bodies').put({ id: record.id, box: body });
         await tx.objectStore('records').put({
             ...current,
             state: 'final',
-            finalAt: current.finalAt || now,
+            finalAt,
             updatedAt: now,
             sentAt: 0,
             sentBy: '',
@@ -325,6 +357,7 @@ export type Unsigned = Pick<
     | 'auto'
     | 'createdAt'
     | 'triedVersion'
+    | 'triedRole'
 >;
 
 export interface Linked {
@@ -353,7 +386,8 @@ export async function linkPackage(vault: Vault, u: Unsigned): Promise<Linked> {
             account: person.account,
             seq: before.seq + 1,
             prev: before.last,
-            iat: vault.env.now(),
+            // Of a manifest that takes the place of an earlier one too.
+            iat: u.createdAt,
             form: u.form,
             version: u.version,
             instance: u.instance,
@@ -385,7 +419,7 @@ export async function linkPackage(vault: Vault, u: Unsigned): Promise<Linked> {
 export function packAnew(
     vault: Vault,
     old: PackageRow,
-    change: Partial<Pick<PackageRow, 'form' | 'version' | 'about' | 'triedVersion'>> = {},
+    change: Partial<Pick<PackageRow, 'form' | 'version' | 'about' | 'triedVersion' | 'triedRole'>> = {},
 ): Promise<void> {
     return vault.alone('chain', async () => {
         const { id: _id, device: _device, outcome: _outcome, ...rest } = old;

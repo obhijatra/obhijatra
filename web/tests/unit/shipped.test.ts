@@ -57,6 +57,25 @@ it('lists the packages of the pages and of every worker', async () => {
     expect(packagesIn('workers.json')).toEqual(['in-first', 'in-second']);
 });
 
+it('names a script that is no part of any page, so that the licence check misses none', async () => {
+    put('index.html', '<p>Nothing</p>');
+    await build({
+        root,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [
+            {
+                name: 'writes-a-script',
+                buildStart() {
+                    this.emitFile({ type: 'asset', fileName: 'assets/boot.js', source: '0;' });
+                },
+            },
+            shippedPackages(join(root, 'pages.json')),
+        ],
+    });
+    expect(JSON.parse(readFileSync(join(root, 'pages.json'), 'utf8'))).toHaveProperty(['assets/boot.js']);
+});
+
 it('names only files that are in the website, also when two pages share a style sheet', async () => {
     library('styled');
     put('node_modules/styled/box.css', '.box { color: red }');

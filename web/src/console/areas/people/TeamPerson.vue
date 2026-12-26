@@ -23,6 +23,7 @@ import { useTitle } from '../../title';
 import { t } from '../../words';
 import GiveRole from './GiveRole.vue';
 import GrantList from './GrantList.vue';
+import { addDetails } from './person';
 import { useQuestions } from './questions';
 import { collects, roleName } from './roles';
 import SigningIn from './SigningIn.vue';
@@ -57,13 +58,7 @@ const path = { project: project.id, person: id };
 const take = (x: Person) => found.set({ person: x, roles: roles.value });
 
 async function give(body: RoleIn, detail: Record<string, string> | null) {
-    if (detail) {
-        const { name, email, language, status, properties } = person.value!;
-        await call('PUT /api/v1/people/{person}', {
-            path: { person: id },
-            body: { name, email, language, status, properties: { ...properties, ...detail } },
-        });
-    }
+    if (detail) await addDetails(id, detail);
     take(await call('POST /api/v1/projects/{project}/team/{person}/roles', { path, body }));
     showSnack(p('role_given'));
 }

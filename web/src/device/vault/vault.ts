@@ -100,8 +100,9 @@ export class Vault implements Context {
         const data = await tryPin(this.registry, this.person, pin, this.env.now());
         this.unlockedKeys = { data, index: await this.indexKey(data) };
         this.tell(['lock']);
-        await this.rememberLength(pin);
-        await this.sweep();
+        // The store is open, whatever becomes of these. The next time they are done again.
+        await this.rememberLength(pin).catch(() => {});
+        await this.sweep().catch(() => {});
     }
 
     /** Lets open forms save, then forgets the keys. */
@@ -147,10 +148,11 @@ export class Vault implements Context {
         const wrapping = await wrapDataKey(data, this.person, next, row.factor, row.wrapping.cost);
         // Never bring back a key that a wipe has just removed.
         await this.changePerson((now) => (now.wrapping ? { ...now, wrapping } : now));
-        await this.rememberLength(next);
+        // The new PIN counts already.
+        await this.rememberLength(next).catch(() => {});
     }
 
-    /** Written only when it changes, so that a store on a full disk can still be opened. */
+    /** For pinTooShort(). */
     private async rememberLength(pin: string): Promise<void> {
         const { length } = [...normalisePin(pin)];
         if ((await this.library.setting('pin-length')) !== length) {

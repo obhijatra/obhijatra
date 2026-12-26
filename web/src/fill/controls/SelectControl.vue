@@ -38,8 +38,12 @@ const values = computed<readonly string[]>(() => {
     return value === null ? [] : typeof value === 'string' ? [value] : value;
 });
 const chosen = computed(() => new Set(values.value));
+const nameOf = (c: Choice) => {
+    const name = c.label.plain || c.value;
+    return c.gone ? `${name} (${t('choice_gone')})` : name;
+};
 const chosenNames = computed(() =>
-    props.question.choices.filter((c) => chosen.value.has(c.value)).map((c) => c.label.plain || c.value),
+    props.question.choices.filter((c) => chosen.value.has(c.value)).map(nameOf),
 );
 
 const query = ref('');

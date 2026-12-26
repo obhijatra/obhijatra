@@ -157,7 +157,10 @@ func TestNumericAgrees(t *testing.T) {
 		try(t, s, func(tx *store.Tx) error {
 			for text, want := range map[string]string{
 				"12": "12", "41": "41", "-3.5": "-3.5", "0": "0", "007": "7", "10.250": "10.25",
-				"2026-12-26": "", "017-5551": "", "1.2.3": "", "-": "", "5.": "", "": "", ".5": "", "-.5": "", "x": "", "1e3": "", "--1": "", "1-": "", " 1": "", "1 ": "", "1\n": "", "\u09e7\u09e8": "",
+				"2026-12-26": "", "017-5551": "", "1.2.3": "", "-": "", ".": "", "": "", "x": "", "--1": "", "1-": "", " 1": "", "1 ": "", "1\n": "", "\u09e7\u09e8": "",
+				"5.": "5", ".5": "0.5", "-.5": "-0.5", "+5": "5", "1e3": "1000", "1.0E7": "10000000", "1.23456785E7": "12345678.5", "5.0E-4": "0.0005", "1e+007": "10000000",
+				"1e99": "1" + strings.Repeat("0", 99), "1e100": "", "5.0E-324": "", "0x1p4": "", "NaN": "", "Infinity": "", "1_000": "",
+				strings.Repeat("0", 99) + "7": "7", strings.Repeat("0", 100) + "7": "", "1." + strings.Repeat("3", 17_000): "", strings.Repeat("9", 140_000): "",
 			} {
 				var got sql.NullFloat64
 				if err := tx.Row(`SELECT `+tx.Kind().Numeric("CAST(? AS TEXT)"), []any{text}, &got); err != nil {
@@ -168,7 +171,7 @@ func TestNumericAgrees(t *testing.T) {
 					say = strconv.FormatFloat(got.Float64, 'f', -1, 64)
 				}
 				if say != want {
-					t.Errorf("%q: got %q, want %q", text, say, want)
+					t.Errorf("%.40q: got %q, want %q", text, say, want)
 				}
 			}
 			return nil

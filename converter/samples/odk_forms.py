@@ -779,4 +779,18 @@ calculate | first | | indexed-repeat( ${road}, ${house}, 1) | indexed-repeat(${r
         },
         changes=("line_break@survey!D6", "line_break@survey!E6"),
     ),
+    # With a trigger a calculation is an action and not a standing rule, so these are no circles.
+    Sample(
+        "triggers",
+        {
+            "survey": """
+type | name | label | calculation | trigger | default | relevant
+integer | kg | Kilograms | ${lb} * 0.5 | ${lb} | |
+integer | lb | Pounds | ${kg} * 2 | ${kg} | |
+text | visitor | Who came? | | | |
+integer | visits | Visits so far | ${visits} + 1 | ${visitor} | 0 | ${visitor} != ''
+dateTime | changed | Last change | now() | ${visitor} | |
+"""
+        },
+    ),
 ]

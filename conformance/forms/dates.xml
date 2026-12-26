@@ -1,0 +1,164 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Dates and times</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="dates" version="1">
+          <d/>
+          <d2/>
+          <due/>
+          <due_date/>
+          <same_date/>
+          <week_later/>
+          <next_visit/>
+          <in_words/>
+          <due_words/>
+          <weekday/>
+          <market/>
+          <days/>
+          <nights/>
+          <week/>
+          <later/>
+          <follow_up/>
+          <plan/>
+          <told_on/>
+          <control/>
+          <moment/>
+          <clock_only/>
+          <t/>
+          <t2/>
+          <late/>
+          <minutes/>
+          <longer/>
+          <clock/>
+          <clock_too/>
+          <at/>
+          <at2/>
+          <day_of/>
+          <same_day/>
+          <hours/>
+          <next_day/>
+          <day_after/>
+          <in_half_a_day/>
+          <hour/>
+          <typed/>
+          <no_day/>
+          <no_words/>
+          <no_plan/>
+          <stall/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="stalls">
+        <root>
+          <item>
+            <name>rice</name>
+            <label>Rice</label>
+            <from>2027-01-01</from>
+          </item>
+          <item>
+            <name>fish</name>
+            <label>Fish</label>
+            <from>2026-12-27</from>
+          </item>
+          <item>
+            <name>milk</name>
+            <label>Milk</label>
+            <from>2027-01-04</from>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/d" type="date"/>
+      <bind nodeset="/data/d2" type="date"/>
+      <bind nodeset="/data/due" type="string" calculate=" /data/d  + 30"/>
+      <bind nodeset="/data/due_date" type="string" calculate="date( /data/due )"/>
+      <bind nodeset="/data/same_date" type="string" calculate=" /data/d "/>
+      <bind nodeset="/data/week_later" type="string" calculate="date( /data/d  + 7)"/>
+      <bind nodeset="/data/next_visit" readonly="true()" type="string"/>
+      <bind nodeset="/data/in_words" type="string" calculate="format-date( /data/d  + 7, '%d/%m/%Y')"/>
+      <bind nodeset="/data/due_words" type="string" calculate="format-date( /data/due , '%a %e %b')"/>
+      <bind nodeset="/data/weekday" type="string" calculate="int( /data/d ) mod 7"/>
+      <bind nodeset="/data/market" type="string" relevant="int( /data/d ) mod 7 = 3"/>
+      <bind nodeset="/data/days" type="string" calculate=" /data/d2  -  /data/d "/>
+      <bind nodeset="/data/nights" type="string" calculate="int( /data/d2  -  /data/d ) + 1"/>
+      <bind nodeset="/data/week" type="string" calculate="if( /data/d2  -  /data/d  = 7, 'a week', 'not a week')"/>
+      <bind nodeset="/data/later" type="string" calculate="if(true(), coalesce( /data/d2 ,  /data/d ), today()) + 1"/>
+      <bind nodeset="/data/follow_up" type="date"/>
+      <setvalue ref="/data/follow_up" event="odk-instance-first-load" value="today() + 7"/>
+      <bind nodeset="/data/plan" type="date" calculate=" /data/d  + 14"/>
+      <bind nodeset="/data/told_on" type="date" calculate=" /data/at "/>
+      <bind nodeset="/data/control" type="date" calculate="decimal-date-time( /data/d ) + 30"/>
+      <bind nodeset="/data/moment" type="dateTime" calculate=" /data/d "/>
+      <bind nodeset="/data/clock_only" type="time" calculate=" /data/at "/>
+      <bind nodeset="/data/t" type="time"/>
+      <bind nodeset="/data/t2" type="time" constraint=". &gt;  /data/t " jr:constraintMsg="The end must be after the start."/>
+      <bind nodeset="/data/late" type="string" relevant=" /data/t2  -  /data/t  &gt; 0.125"/>
+      <bind nodeset="/data/minutes" type="string" calculate="round(( /data/t2  -  /data/t ) * 24 * 60, 0)"/>
+      <bind nodeset="/data/longer" type="string" calculate="if( /data/t2  &gt;  /data/t , 1, 0)"/>
+      <bind nodeset="/data/clock" type="string" calculate="format-date-time( /data/t , '%H:%M')"/>
+      <bind nodeset="/data/clock_too" type="string" calculate="concat('at ', format-date( /data/t , '%h.%M'))"/>
+      <bind nodeset="/data/at" type="dateTime"/>
+      <bind nodeset="/data/at2" type="dateTime" constraint=". &gt;=  /data/at "/>
+      <bind nodeset="/data/day_of" type="string" calculate="string(date( /data/at ))"/>
+      <bind nodeset="/data/same_day" type="string" calculate="if(int( /data/at ) =  /data/d , 1, 0)"/>
+      <bind nodeset="/data/hours" type="string" calculate="round(( /data/at2  -  /data/at ) * 24, 2)"/>
+      <bind nodeset="/data/next_day" type="string" calculate="format-date( /data/at  + 1, '%Y-%m-%d')"/>
+      <bind nodeset="/data/day_after" type="date" calculate="date( /data/at  + 1)"/>
+      <bind nodeset="/data/in_half_a_day" type="string" calculate="format-date-time(decimal-date-time( /data/at ) + 0.5, '%Y-%m-%d %H:%M')"/>
+      <bind nodeset="/data/hour" type="string" calculate="round(decimal-time( /data/at ) * 24, 1)"/>
+      <bind nodeset="/data/typed" type="string"/>
+      <bind nodeset="/data/no_day" type="string" calculate="date(number( /data/typed ))"/>
+      <bind nodeset="/data/no_words" type="string" calculate="format-date(number( /data/typed ) + 1, '%Y')"/>
+      <bind nodeset="/data/no_plan" type="date" calculate="number( /data/typed ) + 7"/>
+      <bind nodeset="/data/stall" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/d">
+      <label>Day of the visit</label>
+    </input>
+    <input ref="/data/d2">
+      <label>Another day</label>
+    </input>
+    <input ref="/data/next_visit">
+      <label>Next visit on <output value=" /data/due_date "/></label>
+    </input>
+    <input ref="/data/market">
+      <label>What is sold on this market day?</label>
+    </input>
+    <input ref="/data/follow_up">
+      <label>Next visit</label>
+    </input>
+    <input ref="/data/t">
+      <label>Start</label>
+    </input>
+    <input ref="/data/t2">
+      <label>End</label>
+    </input>
+    <input ref="/data/late">
+      <label>Why did it take so long?</label>
+    </input>
+    <input ref="/data/at">
+      <label>When did it happen?</label>
+    </input>
+    <input ref="/data/at2">
+      <label>When was it told?</label>
+    </input>
+    <input ref="/data/typed">
+      <label>Something else</label>
+    </input>
+    <select1 ref="/data/stall">
+      <label>Which stall was open?</label>
+      <itemset nodeset="instance('stalls')/root/item[ /data/d  &gt;= date(from) and  /data/d  &lt; date(from) + 7]">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+  </h:body>
+</h:html>

@@ -54,7 +54,7 @@ Nor may it know that the account had a role in the project. A record refused wit
 
 Nothing else allows a new manifest, except `resend` (section 6). The outbox of a revoked device is handed in under its old ID, as above.
 
-`429` `too_fast` and `503` `busy` carry `Retry-After` and say nothing about the request itself. Neither does `408` `too_slow`: the body stopped arriving. The device tries all three again later.
+`429` `too_fast` and `503` `busy` carry `Retry-After` and say nothing about the request itself. Neither does `408` `too_slow`: the body stopped arriving. The device tries all three again later. A server whose disk is nearly full answers `POST /packages` and the uploads with `503` `busy`, while everything else goes on; if a request also names packages that it can answer for, only the others are `failed` with `busy`.
 
 ## 3. Enrolment
 
@@ -121,7 +121,7 @@ When the answer is lost, the device sends the same code with the same two keys a
 - `reset: true` means that the server starts again, because the person's rights changed, the device was away for more than 90 days, or the server was restored from a backup: this page and those that follow until `more` is false are the complete state, and anything not mentioned is removed at the end. `reset` is true only on the first of these pages. If it comes again before `more` was false, what was mentioned so far no longer counts. Drafts, finished records, sent records and the form versions they use are never removed by a reset or a `delete`.
 - No cursor means "from the beginning" and always gives `reset: true`. So does a cursor the server cannot use; that is never an error.
 - In a complete state, lists and their entities come before the forms that use them. A form that begins to use another list later also comes after it.
-- `delete` for a list also removes its entities, which are not named one by one. A list or entity can be deleted that the device does not have.
+- `delete` for a list also removes its entities, which are not named one by one. A list or entity can be deleted that the device does not have. A row that this person can never have had is not named at all, not even when it changes or is deleted.
 - Only what belongs to open projects is sent. Closing a project gives a reset without it.
 
 ### Kinds
@@ -195,19 +195,21 @@ A number that is missing or 0 means that the administrator set no limit; the fix
 
 ### The site item, and changing keys or address
 
-`descriptor` is signed by the pinned key; one whose `iat` is older than the stored one is ignored. Records of `sealed` forms are sealed to its `seal` keys; the server keeps opening records sealed to earlier ones.
+`descriptor` is signed by the pinned key; one whose `iat` is older than the stored one is ignored. `iat` is the time of the last change to what the descriptor says, and each change has a later one than the change before, whatever the server's clock says. Records of `sealed` forms are sealed to its `seal` keys; the server keeps opening records sealed to earlier ones.
 
-To change the server's signing key, the server first sends a descriptor signed by the old key that also holds `next_jwk`. The device then trusts both. After the first page signed by the new key it forgets the old one. For each device the server goes on signing with the old key until that device has asked for the page after the one that brought `next_jwk`, however long that takes. Receipts are always signed with the key that counts for the device at that moment. `GET /site` and new codes use the new key from the start of the change; unused codes made before are cancelled and made again. If a signing key was stolen or lost, devices must be connected again with new codes. The app then trusts the key of the new enrolment for the outboxes of its older device IDs at this site too, and the server signs their receipts with it.
+To change the server's signing key, the server first sends a descriptor signed by the old key that also holds `next_jwk`. The device then trusts both. After the first page signed by the new key it forgets the old one. For each device the server goes on signing with the old key until that device has asked for the page after the one that brought `next_jwk`, however long that takes. The cursor also tells the server which of its keys the device trusts, so a server that was put back from a backup made during the change signs with the right one. Receipts are always signed with the key that counts for the device at that moment. `GET /site` and new codes use the new key from the start of the change; unused codes made before are cancelled and made again. If a signing key was stolen or lost, devices must be connected again with new codes. The app then trusts the key of the new enrolment for the outboxes of its older device IDs at this site too, and the server signs their receipts with it.
 
 `url` is in the descriptor only when the administrator has set an address. It is never taken from a request: a network that opens TLS could otherwise have its own address signed. Without `url` the device keeps the address it has. A new `url` is used once `/hello` there returns the fingerprint of a key the device trusts. A web collection app cannot move, because browsers tie its keys and records to the address it was opened from. The old address therefore stays reachable until the latest check-in of every connected browser shows no unsent records and no drafts, and people whose browser has not been seen for a long time have been asked. They then open the app at the new address and connect again.
 
 ### Shared lists
 
-The `id` of an `entity` item names the row in this protocol only. `uuid` is the row's ID in forms and records (the entity ID of the ODK specification). `version` grows by one with each change on the server. `owner` is the account that made the row, or empty.
+The `id` of an `entity` item names the row in this protocol only. `uuid` is the row's ID in forms and records (the entity ID of the ODK specification). The two are not the same, and rows of two lists can have the same `uuid`, for example when a list was made again from its export: a record finds a row by the list that the form names and by `uuid`. `version` grows by one with each change on the server. `owner` is the account that made the row, or empty.
 
 **The file for a form.** For an attachment with `list`, the device builds a table with the columns `name` (= `uuid`), `label`, `__version`, `__trunkVersion`, `__branchId`, and then the list's `properties` in their order. A property a row does not have is empty. Rows are ordered by label, then `uuid`, both compared by code point. The row of the server has its version in both `__version` and `__trunkVersion`; each change of this device's own adds one to `__version` alone. A row made on this device begins with `__version` 1 and has an empty `__trunkVersion`. `__branchId` is never empty: the form needs it for the first change already.
 
 **Changes made offline.** A form that makes or changes rows carries them in the record's XML, as the ODK entities specification says: `baseVersion` is the `__version` the device showed when the form was filled in, `trunkVersion` the server's version that this was made from (not a newer one that is stored but not shown yet), and `branchId` a UUID for this device's own run of changes on that version. A form that makes or changes rows cannot be `e2ee`, because the server could not read the changes; it is refused when it is published.
+
+**What a record may change** is for its form to say. A record makes a row only if the `entity` element in the form's own `<instance>` has the attribute `create`, and changes one only if it has the attribute `update`, whatever value they have there. Whether it does so this time is for the record to say, because a form can calculate both from answers. What the form does not have is left out, by the server and by the device that shows its own changes; the rest of the record counts. One record can change the same row 100 times; what goes beyond that is left out too. The office sees both in the history of the record.
 
 The device shows its own changes on top of the version of the row they were made on. A newer version that arrives meanwhile is stored but not shown yet. The own changes to one row are dropped together, and the newest pulled version is shown (or the row disappears, if there is none). This happens at the end of a pull (`more` is false) when every record or edit that holds one of them is dealt with, which means one of these:
 
@@ -224,10 +226,13 @@ A complete state that holds the item with `waiting` drops nothing.
 - It waits while the row it updates is not here yet, or while the change before it has not been carried out or dropped. Each own change raises `__version` on the device by one, so the change before it is the one of the same `branchId` whose `baseVersion` is one lower. The first of a branch has a `baseVersion` equal to `trunkVersion`, or 1 if the device made the row itself and `trunkVersion` is empty.
 - Changes in a quarantined record wait until it leaves quarantine: a person accepts it, or, with `original_missing`, the original arrives. If a person refuses the record, its changes are dropped.
 - After 5 days a waiting change is shown to a person, who carries it out or drops it. Carrying out an update of a row that does not exist makes the row; the person gives a label if the change has none.
-- A change that arrives after a later one of its branch was carried out sets only the properties that the later one did not set. The same holds for a record that makes a row which a person has made meanwhile by carrying out a later change.
+- A change that arrives after a later one of its branch was carried out sets only the properties that the later one did not change. As long as a change before the later one is missing, nobody knows what that one changed; then every property counts that it names, also one that it empties or puts back to its earlier value. The same holds for a record that makes a row which a person has made meanwhile by carrying out a later change.
 - A change to a row that was deleted on the server is shown to a person at once.
+- So is a change to a row that the list does not give to this person's devices, as the row is when the change arrives. It is not dropped, because the device may have had the row before it was given to somebody else. If only the person's own records have moved the row out of their sight, for example into another area, their changes go on being carried out. The rules are those of the list and of the person's role; whether a form that uses the list is still open does not matter.
 
 The record itself is never held back.
+
+A correction that somebody makes on the website is measured by their own right to change rows of the list, for the row as it is and as it would become. Beyond that, the change waits for a person who has the right.
 
 **Two people changed the same row.** The server compares property by property. A property counts as changed only if its value differs from what the device showed: the server's version `trunkVersion` with the earlier changes of the same `branchId` on top, also those a person has dropped. For a row the device made itself, `trunkVersion` is empty and the values it was made with take its place. If the server does not have that version, because it was restored from a backup, every property in the change counts as changed and the row is marked for a person. After a restore the server therefore goes on counting rows from a number no device can have seen, for example the old one plus 1,000,000. Different properties: both changes are kept. The same property: the change that arrives later counts, unless the list says that the stored value stays; either way both values are kept and the row is marked for a person to look at. Nothing is lost, and no record is refused because of it.
 
@@ -258,7 +263,7 @@ The server notes `iat` as the time the record was completed. When the device's c
 
 `seq` starts at 1 and grows by 1; with `prev` it forms a chain per device. A missing number, one used twice and one that does not follow the one before are counted and shown to the administrator, and never block. Packages may arrive in any order.
 
-`mode` is `sealed`, or `e2ee` for content only the organisation's key opens. For `e2ee` the server knows an attachment only by the hash of its sealed file; its name and type are in the sealed content.
+`mode` is `sealed`, or `e2ee` for content only the organisation's key opens. It says so of this package alone: a form can change to `e2ee` after a record was sent, and then the record's edit is `e2ee` and the record is not. For `e2ee` the server knows an attachment only by the hash of its sealed file; its name and type are in the sealed content.
 
 ### Sending
 
@@ -313,7 +318,7 @@ Reasons with `quarantined`:
 | `not_encrypted` | The server could open it, although the form is end-to-end encrypted |
 | `device_revoked`, `account_disabled` | See section 2 |
 | `form_deleted` | The form was deleted after this record was begun |
-| `original_missing` | An edit of a record this server does not have (yet). It is joined to it when the original arrives |
+| `original_missing` | An edit of a record this server does not have (yet). It is joined to it when the original arrives, unless too much waits for it (section 8). It is joined too if a person has accepted it meanwhile |
 | `record_deleted` | An edit of a record that lies in the bin of this server |
 | `edit_not_allowed` | An edit of a record this account may not, or no longer, edit |
 | `file_missing` | An edit names a file of an earlier revision that the server does not have |
@@ -361,7 +366,7 @@ A command is on every page of a pull, on top of `limit`, until the device has re
 |---|---|
 | `lock` | Locks the app at once. The PIN opens it again. An app that is locked already reports `done` |
 | `wipe` | `{"type":"wipe","records":"send"}` or `{"type":"wipe","records":"drop"}`. At once deletes what belongs to this device ID: the data key, forms, lists, drafts and records already sent. With `send` it keeps the outbox and what is needed to hand it in: the request key, the server's address, the trusted signing key, and the key for the project, `xml_form_id` and `version` of each record (`crypto-v1.md`, section 4). With `drop` it deletes the outbox too, and keeps the request key only until its report was answered with `204`. Then it reports `done`, and the server revokes the device. What is left are finished records, sealed so that the device itself cannot read them. It goes on sending them as a revoked device (section 2), and deletes each one when it has a trusted receipt for it, also a `rejected` one, except with the reasons `unknown_form` and `not_allowed` ("Keeps it" in section 5 does not count for the others after a wipe). A `401` deletes nothing here either. While records are left it asks for commands at every sync, so a later `wipe` with `drop` still reaches it. When the outbox is empty, the keys go too |
-| `resend` | Sends every record it still holds that was finished after `since` (milliseconds, 0 for all) once more: the very same package where it still has it and it was made under the present device ID, otherwise a new one (section 2). What the server already has comes back with its old receipt or as `duplicate`. An end-to-end encrypted record is never sealed again, since that gives other bytes: it is sent as the same package, or after a new enrolment with a new manifest around the same sealed files (section 2) |
+| `resend` | Sends every record it still holds that was finished after `since` (milliseconds, 0 for all) once more: the very same package where it still has it and it was made under the present device ID, otherwise a new one (section 2). `since` is a time of the server. A device whose clock differs from the `time` of the page allows for that, and also sends a record whose own time cannot be right, because it lies in the future or before the device was enrolled: too much rather than too little. What the server already has comes back with its old receipt or as `duplicate`. An end-to-end encrypted record is never sealed again, since that gives other bytes: it is sent as the same package, or after a new enrolment with a new manifest around the same sealed files (section 2) |
 
 A new command takes the place of one of the same type that was not reported on.
 
@@ -397,12 +402,15 @@ An error looks like this: `{"status":409,"code":"wrong_offset","title":"…","ha
 | Sealed content | 20 MiB |
 | One file | 500 MiB, sealed |
 | Files in a record | 500 |
+| All files of a record and its content together | 10 GiB, sealed |
 | Manifest | 256 KiB |
 | Body of `packages`, `enrol`, `checkin` | 2 MiB, 32 KiB, 64 KiB |
 | Reports on commands in one check-in | 100 |
 | Requests per device | 20 a second, bursts of 60 |
 | New packages per device | 2 a second, bursts of 5000 |
-| Incomplete packages | at most 5000 per device (`too_many_open`); kept 30 days without progress, then their partial files are removed. The device can still send them |
+| Packages being opened | one at a time per device; the others wait their turn. One that takes longer than 15 minutes to open is answered `busy` for the next 30 minutes, and for twice as long after each further attempt, up to a day |
+| Edits that wait for one record that is missing | 50 revisions or 32 MiB of answers. What is beyond that is not joined to the record: a person decides about it |
+| Incomplete packages | at most 5000 per device, and at most 10 GiB of what has arrived of them, or 1 GiB once the device or its account was cut off (`429` `too_many_open`); kept 30 days without progress, then their partial files are removed. The device can still send them |
 | Wrong enrolment codes from one address | bursts of 20, then one every 30 seconds |
 
 `429` and `503` carry `Retry-After`. Retry waits double from 30 seconds to 6 hours with 20% random spread, and start again when the connection becomes good or the person presses "Send now".

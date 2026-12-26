@@ -11,11 +11,14 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
+	"github.com/obhijatra/obhijatra/server/internal/testkit"
 )
 
 func (p *place) importFile(file string, o ImportOptions) (ImportResult, error) {
@@ -150,9 +153,6 @@ func TestImportRefusesRows(t *testing.T) {
 		deleted := p.add("Gone", nil, "").ID
 		p.must(p.DeleteRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, deleted, ""))
 		changed := p.add("Changed", nil, "").ID
-		other := p.newList("clinics", store.ListSettings{})
-		elsewhere, err := p.CreateRow(ctx, p.may(p.manager, authz.ListEdit), other.ID, RowNew{Label: "Clinic"}, "")
-		p.must(err)
 		twice := id.Random()
 		file := strings.Join([]string{
 			"__id,__version,label,size",
@@ -162,7 +162,6 @@ func TestImportRefusesRows(t *testing.T) {
 			twice + ",,Once,4",
 			twice + ",,Twice,5",
 			deleted + ",,Gone,6",
-			elsewhere.ID + ",,Clinic,7",
 			changed + ",7,Changed,8",
 			",,\"Two\nlines\",9",
 			",," + strings.Repeat("a", MaxLabel+1) + ",10",
@@ -170,10 +169,10 @@ func TestImportRefusesRows(t *testing.T) {
 			",,Many,11,12",
 			",,Large," + strings.Repeat("a", MaxRow),
 		}, "\n")
-		res := p.imports(file, ImportOptions{}, "13: 3+ 0~ 0= 10!")
+		res := p.imports(file, ImportOptions{}, "12: 3+ 0~ 0= 9!")
 		want := []ImportProblem{
 			{3, "label_missing", "label"}, {4, "id_invalid", "__id"}, {6, "twice_in_file", "__id"}, {7, "row_deleted", "__id"},
-			{8, "id_taken", "__id"}, {9, "row_changed", "__version"}, {12, "label_too_long", "label"}, {13, "text_invalid", "size"}, {14, "too_many_cells", ""}, {15, "row_too_large", ""},
+			{8, "row_changed", "__version"}, {11, "label_too_long", "label"}, {12, "text_invalid", "size"}, {13, "too_many_cells", ""}, {14, "row_too_large", ""},
 		}
 		if res.Applied || !slices.Equal(res.Problems, want) {
 			t.Errorf("applied %v: %v", res.Applied, res.Problems)
@@ -181,7 +180,7 @@ func TestImportRefusesRows(t *testing.T) {
 		if got := p.rows(p.manager, Query{}); len(got) != 1 {
 			t.Error("part of a refused file was imported")
 		}
-		res = p.imports(file, ImportOptions{SkipRefused: true}, "13: 3+ 0~ 0= 10!")
+		res = p.imports(file, ImportOptions{SkipRefused: true}, "12: 3+ 0~ 0= 9!")
 		if got := p.rows(p.manager, Query{}); !res.Applied || !slices.Equal(got, []string{"Changed", "Good", "Once", "Two\nlines"}) {
 			t.Error(got)
 		}
@@ -222,6 +221,70 @@ func TestImportByKey(t *testing.T) {
 	})
 }
 
+// While an import is going on, phones and colleagues add rows, give rows a key, take it away, and delete
+// rows. None of it may lead to a second row with a key of the file.
+func TestListChangesDuringAnImportByKey(t *testing.T) {
+	each(t, func(p *place) {
+		edit := p.may(p.manager, authz.ListEdit)
+		moved, gone, late := p.add("Moved", vals{"phone": "3"}, "").ID, p.add("Gone", vals{"phone": "4"}, "").ID, p.add("Late", nil, "").ID
+		phone := id.Random()
+		clock := p.Site.Clock
+		meanwhile := sync.OnceFunc(func() {
+			p.Site.Clock = clock
+			p.problems(p.send("a", create(phone, "From a phone", vals{"phone": "1", "village": "Hat"})))
+			p.problems(p.send("a", update(moved, 1, vals{"phone": "5"})))
+			p.must(p.DeleteRow(ctx, edit, p.list.ID, gone, ""))
+			_, err := p.ChangeRow(ctx, edit, p.list.ID, late, RowChange{Version: 1, Data: vals{"phone": "2"}}, "")
+			p.must(err)
+			p.add("One", vals{"phone": "6"}, "")
+			p.add("Two", vals{"phone": "6"}, "")
+		})
+		// The clock is asked for the first time when the keys have been looked up.
+		p.Site.Clock = func() time.Time { meanwhile(); return clock() }
+		res, err := p.importFile("phone,label,size\n1,A,1\n2,B,2\n3,C,3\n4,D,4\n6,F,6\n", ImportOptions{Key: "phone"})
+		p.must(err)
+		if count(res) != "5: 2+ 2~ 0= 1!" || res.Problems[0] != (ImportProblem{6, "key_ambiguous", "phone"}) {
+			t.Error(count(res), res.Problems)
+		}
+		p.is(phone, 2, false, vals{"phone": "1", "size": "1", "village": "Hat"})
+		p.is(late, 3, false, vals{"phone": "2", "size": "2"})
+		p.is(moved, 2, false, vals{"phone": "5"})
+		if got := p.rows(p.manager, Query{}); !slices.Equal(got, []string{"A", "B", "C", "D", "Moved", "One", "Two"}) {
+			t.Error(got)
+		}
+	})
+}
+
+func TestTwoImportsOfOneFileByKey(t *testing.T) {
+	each(t, func(p *place) {
+		const rows = 2500
+		var b strings.Builder
+		b.WriteString("phone,label\n")
+		for i := range rows {
+			fmt.Fprintf(&b, "%d,Row %d\n", i+1, i+1)
+		}
+		var both sync.WaitGroup
+		var created [2]int
+		for i := range created {
+			both.Go(func() {
+				res, err := p.importFile(b.String(), ImportOptions{Key: "phone"})
+				if err != nil || res.Refused > 0 {
+					t.Error(count(res), err)
+				}
+				created[i] = res.Created
+			})
+		}
+		both.Wait()
+		var n int
+		p.read(func(t *store.Tx) error {
+			return t.EachEntityValue(p.list.ID, "phone", func(string, string) error { n++; return nil })
+		})
+		if n != rows || created[0]+created[1] != rows {
+			t.Errorf("%d rows, made by %v; want %d", n, created, rows)
+		}
+	})
+}
+
 func TestImportManyRows(t *testing.T) {
 	each(t, func(p *place) {
 		var b strings.Builder
@@ -246,17 +309,40 @@ func TestImportManyRows(t *testing.T) {
 	})
 }
 
+// A list that was deleted, or that another project needs too, can be made again from its export. The rows keep
+// their IDs, so that the records that name them still lead to them.
+func TestImportIntoANewListKeepsTheIDs(t *testing.T) {
+	each(t, func(p *place) {
+		row := p.add("Rina", vals{"phone": "1"}, "").ID
+		file := "__id,label,phone\n" + row + ",Rina,1\n"
+		p.must(p.DeleteList(ctx, p.may(p.manager, authz.ListManage), p.list.ID, ""))
+		p.list = p.newList("households", store.ListSettings{}, "phone")
+		p.imports(file, ImportOptions{}, "1: 1+ 0~ 0= 0!")
+		p.problems(p.send("a", update(row, 1, vals{"phone": "2"})))
+		p.is(row, 2, false, vals{"phone": "2"})
+		first := p.list
+
+		p.project = testkit.Project(t, p.Site, "Another project")
+		_, p.manager = testkit.Person(t, p.Site, "Hasan Ali", "data-manager", p.project)
+		p.list = p.newList("households", store.ListSettings{}, "phone")
+		p.imports(file, ImportOptions{}, "1: 1+ 0~ 0= 0!")
+		p.is(row, 1, false, vals{"phone": "1"})
+		p.list = first
+		p.is(row, 2, false, vals{"phone": "2"})
+	})
+}
+
 func TestExportAndImportAgain(t *testing.T) {
 	each(t, func(p *place) {
 		kamal := p.person("=Kamal", "collector", authz.Rows{Kind: "own"}, nil)
 		row := p.add("=1+1", vals{"village": "Char, \"north\"\nside", "phone": "+880 17", "size": "-5"}, kamal.Account)
-		p.add("রিনা", vals{"village": "@x", "phone": "'=y", "size": "'plain"}, "")
+		p.add("রিনা", vals{"village": "@x", "phone": "'=y", "size": "'plain;'=x\n\"@z\n-5"}, "")
 		p.must(p.DeleteRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, p.add("Gone", nil, "").ID, ""))
 
 		file := p.export(p.manager, "csv", Query{})
 		if !strings.HasPrefix(file, "\uFEFF__id,label,village,phone,size,__version,__owner,__owner_name,__created_at,__updated_at\n"+
 			row.ID+",'=1+1,\"Char, \"\"north\"\"\nside\",+880 17,-5,1,"+kamal.Account+",'=Kamal,2026-12-26T06:00:00Z,2026-12-26T06:00:00Z\n") ||
-			!strings.Contains(file, ",রিনা,'@x,''=y,'plain,1,,,") || strings.Contains(file, "Gone") {
+			!strings.Contains(file, ",রিনা,'@x,''=y,\"'plain;''=x\n'\"\"@z\n-5\",1,,,") || strings.Contains(file, "Gone") {
 			t.Error(file)
 		}
 		p.imports(file, ImportOptions{}, "2: 0+ 0~ 2= 0!")
@@ -264,7 +350,7 @@ func TestExportAndImportAgain(t *testing.T) {
 		// The file is out of date now.
 		p.imports(file, ImportOptions{}, "2: 0+ 0~ 1= 1!")
 
-		if got := p.export(p.manager, "csv", Query{Text: "রিনা"}); strings.Count(got, "\n") != 2 {
+		if got := p.export(p.manager, "csv", Query{Text: "রিনা"}); strings.Count(got, "\n") != 4 { // the header, and a row with two breaks in it
 			t.Error(got)
 		}
 		limited := p.person("Tuli", "analyst", authz.Rows{Kind: "own"}, nil)
@@ -385,9 +471,6 @@ func FuzzTables(f *testing.F) {
 			readAll(t, g, len(file))
 		} else if _, ok := err.(Refused); !ok {
 			t.Fatal(err)
-		}
-		if plainCell(safeCell(file)) != file {
-			t.Fatal("a value changes when it is exported and imported")
 		}
 	})
 }

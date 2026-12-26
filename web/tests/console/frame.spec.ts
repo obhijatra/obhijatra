@@ -41,6 +41,28 @@ test('Everybody sees the places and tabs that their roles open', async ({ open, 
     await expect(page.getByRole('heading', { name: 'You cannot open this page' })).toBeVisible();
 });
 
+test('Scripts, styles and pages arrive packed', async ({ open, owner }) => {
+    const page = await open(owner, '/');
+    for (const start of ['/', '/collect/']) {
+        const whole: string[] = [];
+        page.on('response', (r) => {
+            const isText = ['document', 'script', 'stylesheet'].includes(r.request().resourceType());
+            const { 'content-encoding': packing, 'content-length': length } = r.headers();
+            // Very small files do not get smaller.
+            if (
+                isText &&
+                !r.fromServiceWorker() &&
+                !/^(br|gzip)$/.test(packing ?? '') &&
+                Number(length) > 500
+            )
+                whole.push(`${r.url()}: ${length} bytes`);
+        });
+        await page.goto(start);
+        await page.locator('h1').first().waitFor();
+        expect(whole).toEqual([]);
+    }
+});
+
 test('An address with nothing behind it says so', async ({ open, owner }) => {
     const page = await open(owner, '/nowhere/at/all');
     await expect(h1(page, 'Page not found')).toBeVisible();
@@ -198,6 +220,62 @@ test('Signing out closes the other tabs too', async ({ open, owner }) => {
     await expect(h1(tab, 'Sign in')).toBeVisible();
     await page.goto('/people');
     await expect(h1(page, 'Sign in')).toBeVisible();
+});
+
+test('When somebody else signs in, the pages of the one before close in the other tabs', async ({
+    open,
+    owner,
+}) => {
+    const rina = await owner.colleague({
+        name: 'Rina Reviewer',
+        roles: [{ role: 'auditor', rows: { kind: 'all' } }],
+    });
+    const page = await open(owner, '/account');
+    // Something that is not saved must not keep it open.
+    await page.getByLabel('Your name').fill('Selina P.');
+    const tab = await page.context().newPage();
+    await tab.goto('/people');
+    await expect(h1(tab, 'People')).toBeVisible();
+    // The session ends, and in a third tab somebody else signs in.
+    await page.context().clearCookies();
+    const other = await page.context().newPage();
+    await other.goto('/sign-in');
+    await other.getByLabel('E-mail address').fill(rina.email);
+    await other.locator('input[type=password]').fill(rina.password);
+    await other.getByRole('button', { name: 'Sign in', exact: true }).click();
+    for (const each of [other, page, tab]) {
+        await expect(h1(each, 'Overview')).toBeVisible();
+        await expect(each.getByRole('link', { name: 'Rina Reviewer' })).toBeVisible();
+    }
+});
+
+test('A page that missed the news does nothing in the name of the next person', async ({ open, owner }) => {
+    const rina = await owner.colleague({
+        name: 'Rina Reviewer',
+        roles: [{ role: 'auditor', rows: { kind: 'all' } }],
+    });
+    const page = await open(owner, '/account');
+    // Only the cookie of the browser changes, as when the storage of the browser cannot be used.
+    const { cookies } = await rina.http.storageState();
+    await page.context().addCookies(cookies);
+    await page.getByLabel('Your name').fill('Selina P.');
+    await page.getByRole('button', { name: 'Save' }).first().click();
+    await expect(h1(page, 'Overview')).toBeVisible();
+    expect(await rina.call('GET /api/v1/me')).toMatchObject({ name: 'Rina Reviewer' });
+});
+
+test('Back shows nothing of somebody who has signed out', async ({ open, owner }) => {
+    const page = await open(owner, '/people');
+    await expect(h1(page, 'People')).toBeVisible();
+    // The browser keeps the whole page and brings it back as it was; no request tells it anything.
+    await page.evaluate(() => {
+        localStorage.setItem('obhijatra.person', '');
+        Object.assign(window, { before: true });
+    });
+    await page.context().clearCookies();
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(h1(page, 'Sign in')).toBeVisible();
+    expect(await page.evaluate(() => 'before' in window)).toBe(false);
 });
 
 test('Nothing on the way to the server is left in the page', async ({ open, owner }) => {

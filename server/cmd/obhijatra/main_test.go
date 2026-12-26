@@ -267,7 +267,7 @@ func TestAfterRestore(t *testing.T) {
 	}
 	err := s.DB.Write(t.Context(), func(tx *store.Tx) error {
 		return errors.Join(
-			tx.CreateDevice(store.Device{ID: "d", Account: rina.ID, RequestKID: "r", RequestJWK: []byte("{}"), RecordKID: "s", RecordJWK: []byte("{}")}),
+			tx.CreateDevice(store.Device{ID: "d", Account: rina.ID, SignKID: s.Signer().KID(), RequestKID: "r", RequestJWK: []byte("{}"), RecordKID: "s", RecordJWK: []byte("{}")}),
 			tx.CreateSession(store.Session{Hash: "h", Account: rina.ID, ExpiresAt: 1 << 50}))
 	})
 	if err != nil {
@@ -284,6 +284,16 @@ func TestAfterRestore(t *testing.T) {
 	}
 	if count("sessions") != 0 || count("device_commands WHERE type = 'resend'") != 1 || count("audit_log WHERE action = 'site.restored'") != 1 {
 		t.Error("not done")
+	}
+	during := "1 of the phones and browsers had not heard of the new key"
+	if strings.Contains(out, during) {
+		t.Error("the key was never changed:", out)
+	}
+	if _, err := s.ChangeSigningKey(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := command(t.Context(), dir, "after-restore"); err != nil || !strings.Contains(out, during) {
+		t.Error(err, out)
 	}
 }
 
@@ -304,6 +314,27 @@ func TestNumberOfDatabaseConnections(t *testing.T) {
 		t.Setenv("OBHIJATRA_DATABASE_CONNECTIONS", value)
 		if refused() != bad {
 			t.Errorf("OBHIJATRA_DATABASE_CONNECTIONS=%s: refused %v", value, !bad)
+		}
+	}
+}
+
+func TestRoomKeptFreeOnTheDisk(t *testing.T) {
+	quiet(t)
+	f, c := siteFlags("serve")
+	if c.KeepFree != 2_000_000_000 {
+		t.Errorf("without the option: %d bytes", c.KeepFree)
+	}
+	if err := f.Parse([]string{"-keep-free", "500"}); err != nil || c.KeepFree != 500_000_000 {
+		t.Errorf("-keep-free 500: %d bytes, %v", c.KeepFree, err)
+	}
+	if err := f.Parse([]string{"-keep-free", "0"}); err != nil || c.KeepFree != 0 {
+		t.Errorf("-keep-free 0: %d bytes, %v", c.KeepFree, err)
+	}
+	for value, bad := range map[string]bool{"300": false, "-1": true, "2GB": true, "99999999999999999": true} {
+		t.Setenv("OBHIJATRA_KEEP_FREE", value)
+		_, err := command(t.Context(), t.TempDir(), "setup-code")
+		if refused := err != nil && strings.Contains(err.Error(), "-keep-free"); refused != bad {
+			t.Errorf("OBHIJATRA_KEEP_FREE=%s: %v", value, err)
 		}
 	}
 }

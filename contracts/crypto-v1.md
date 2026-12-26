@@ -76,7 +76,7 @@ The plaintext of a package's `content` file is JSON:
 
 In an edit of a record that was sent before, an entry may have `"from":"<instance of an earlier revision>"` instead of `blob`, so that photos and videos are not sent again. The server takes the file with this name and plain hash from that revision of the same record. If it does not have it, the edit is quarantined with `file_missing`. This is not possible for end-to-end encrypted records, which send their files again. In a record that is no edit, `from` breaks this section.
 
-A receiver checks that each `blob` is in the manifest, that each opened file has the plain hash and size given, and that no two names are equal after lower-casing. Names have 1 to 200 characters (Unicode code points) and contain no `/`, `\`, control characters or leading dot.
+A receiver checks that each `blob` is in the manifest, that each opened file has the plain hash and size given, and that no two names are equal after lower-casing. Several names may share one `blob`; their `sha256` and `size` are then the same. Names have 1 to 200 characters (Unicode code points) and contain no `/`, `\`, control characters or leading dot.
 
 The document is UTF-8 and strict JSON: `format`, `instance` and the other names count exactly as written, none is used twice in an object, unknown ones are ignored. Half of a surrogate pair (`\ud83d` alone), which browsers let people produce, is not text: the sender replaces it by U+FFFD before it builds the document, or the record would be refused.
 

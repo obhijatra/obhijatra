@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { uuid } from '../crypto/random';
+import { each } from '../each';
+import type { DeviceError } from '../errors';
 import { writeLock } from '../vault/context';
 import { type PackageRow, under } from '../vault/schema';
 import type { Vault } from '../vault/vault';
 import { advanceChain, linkPackage } from './pack';
-import { settlePackage, settleStores, unknownForm } from './settle';
+import { mayPass, settlePackage, settleStores } from './settle';
 
 // A person who has to connect again gets a new device ID and a new store, and what the earlier one holds
 // goes along (contracts/osp-v1.md, section 2). This is about sealed records: they move without a PIN,
@@ -23,24 +25,23 @@ import { settlePackage, settleStores, unknownForm } from './settle';
 /**
  * Moves packages that wait into a later store, for a server that does not know the old device any more.
  * The sealed bytes stay as they are; only a new manifest is signed, by the new device. This needs
- * neither the old PIN nor the old device's rights.
+ * neither the old PIN nor the old device's rights. Throws at the end if one of them could not move.
  */
 export async function adoptPackages(from: Vault, to: Vault): Promise<void> {
     const all = await from.db.read(['outbox'], (tx) => tx.objectStore('outbox').getAll());
     const packages = all.filter(isWaiting).sort((a, b) => a.seq - b.seq);
     if (packages.length === 0) return;
+    let fault: DeviceError | undefined;
     await writing(to, async () => {
-        for (const old of packages) await adoptPackage(from, to, old);
+        fault = await each(packages, (old) => adoptPackage(from, to, old));
     });
     from.changed('records', 'outbox');
     to.changed('records', 'outbox');
+    if (fault) throw fault;
 }
 
-/** One that was refused needs a person, unless the server only did not know the form. */
-const isWaiting = (p: PackageRow) => p.state === 'waiting' || isLost(p);
-
-/** True for a package that goes on by itself when its form comes back; see reform.ts. */
-export const isLost = (p: PackageRow) => p.state === 'attention' && p.reason === unknownForm;
+/** One that was refused needs a person, unless the refusal may pass. */
+const isWaiting = (p: PackageRow) => p.state === 'waiting' || mayPass(p);
 
 async function adoptPackage(from: Vault, to: Vault, old: PackageRow): Promise<void> {
     if (!(await hasBytes(to, old.bytes))) {
@@ -107,12 +108,13 @@ export const writing = (to: Vault, work: () => Promise<void>) =>
 export async function passOn(from: Vault, storeOf: (person: string) => Promise<Vault | null>): Promise<void> {
     const all = await from.db.read(['outbox'], (tx) => tx.objectStore('outbox').getAll());
     const outboxOnly = (await from.personRow()).wrapping === null;
-    for (const p of all.filter((x) => x.recordIn && x.state !== 'waiting')) {
+    const settled = all.filter((x) => x.recordIn && x.state !== 'waiting');
+    const fault = await each(settled, async (p) => {
         const to = await storeOf(p.recordIn);
         const { reason } = p;
         const outcome = p.outcome ?? { status: 'rejected', reason, at: 0 };
         // One that was refused goes to its record only when nobody is left here to look after it.
-        if (p.state === 'attention' && !outboxOnly && to) continue;
+        if (p.state === 'attention' && !outboxOnly && to) return;
         const holder = to && (await to.records.row(p.record)) ? to : from;
         if (holder === to) {
             await writing(to, async () => {
@@ -123,7 +125,8 @@ export async function passOn(from: Vault, storeOf: (person: string) => Promise<V
             to.changed('records', 'rows');
         } else await settleIn(from, p, outcome, outboxOnly);
         from.changed('records');
-    }
+    });
+    if (fault) throw fault;
 }
 
 const settleIn = (vault: Vault, p: PackageRow, outcome: NonNullable<PackageRow['outcome']>, over: boolean) =>

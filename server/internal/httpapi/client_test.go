@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,6 +27,8 @@ type browser struct {
 	t    *testing.T
 	base string
 	c    *http.Client
+	// person is whose pages it shows, if it says so.
+	person string
 }
 
 type world struct {
@@ -109,6 +112,9 @@ func (b *browser) do(method, path string, in any) (int, []byte) {
 		if err != nil {
 			b.t.Fatal(err)
 		}
+		if method == http.MethodPut {
+			j = b.opened(path, j)
+		}
 		body = bytes.NewReader(j)
 	}
 	r, err := http.NewRequestWithContext(context.Background(), method, b.base+path, body)
@@ -116,6 +122,9 @@ func (b *browser) do(method, path string, in any) (int, []byte) {
 		b.t.Fatal(err)
 	}
 	r.Header.Set("X-Obhijatra", "1")
+	if b.person != "" {
+		r.Header.Set("X-Obhijatra-Person", b.person)
+	}
 	if in != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
@@ -129,6 +138,37 @@ func (b *browser) do(method, path string, in any) (int, []byte) {
 		b.t.Fatal(err)
 	}
 	return res.StatusCode, out
+}
+
+// opened writes the present revision into a body that names none, as a page does that was opened just
+// now. A test about a page that was opened earlier names the revision itself.
+func (b *browser) opened(path string, body []byte) []byte {
+	b.t.Helper()
+	var in map[string]json.RawMessage
+	err := json.Unmarshal(body, &in)
+	role, isRole := strings.CutPrefix(path, "/api/v1/roles/")
+	if says := string(in["revision"]); err != nil || says != `""` && (says != "" || !isRole) {
+		return body
+	}
+	type thing struct{ ID, Revision string }
+	var now thing
+	if isRole {
+		var all struct{ Roles []thing }
+		_, out := b.do("GET", "/api/v1/roles", nil)
+		_ = json.Unmarshal(out, &all) // it is a problem when they may not see it
+		if i := slices.IndexFunc(all.Roles, func(r thing) bool { return r.ID == role }); i >= 0 {
+			now = all.Roles[i]
+		}
+	} else {
+		_, out := b.do("GET", strings.TrimSuffix(path, "/encryption"), nil)
+		_ = json.Unmarshal(out, &now)
+	}
+	in["revision"], _ = json.Marshal(now.Revision)
+	body, err = json.Marshal(in)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return body
 }
 
 func (b *browser) ok(method, path string, in, out any) {
@@ -171,7 +211,7 @@ func (b *browser) fails(method, path string, in any, code string) {
 // maxFile makes n bytes the most that one file may have.
 func (w *world) maxFile(n int64) {
 	w.t.Helper()
-	st := w.s.Settings()
+	st := Settings{Settings: w.s.Settings()}
 	st.Name, st.Policy.MaxFileBytes = "Test Trust", n
 	w.as("Asha Paul", authz.RoleOwner, "").ok("PUT", "/api/v1/settings", st, nil)
 }

@@ -5,7 +5,8 @@ import type { CalendarRules, Months } from './calendars';
 
 // The Burmese calendar counts months by the moon and years by the sun, and puts a thirteenth month into some
 // years. When it does was decided by custom for long and by a rule since; the constants below describe the rule
-// for the years since 1217 (1855). The known exceptions are listed.
+// for the years since 1217 (1855). The known exceptions are listed. All of them are those of the program mmcal; see
+// PROVENANCE.csv.
 
 const SOLAR_YEAR = 1_577_917_828 / 4_320_000;
 const LUNAR_MONTH = 1_577_917_828 / 53_433_336;

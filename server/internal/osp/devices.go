@@ -186,14 +186,15 @@ func (d Devices) Send(ctx context.Context, s authz.Scope, device string, o Order
 // change runs fn on a device the scope allows, if the person may also manage the device's owner.
 func (d Devices) change(ctx context.Context, s authz.Scope, device string, fn func(*store.Tx, store.Device, int64) error) error {
 	return d.Site.DB.Write(ctx, func(t *store.Tx) error {
-		dev, err := t.DeviceIn(s, device)
+		now := d.Site.Clock.Ms()
+		dev, err := t.DeviceIn(s, now, device)
 		if err != nil {
 			return err
 		}
 		if err := d.mayManage(t, s, dev.Account); err != nil {
 			return err
 		}
-		return fn(t, dev, d.Site.Clock.Ms())
+		return fn(t, dev, now)
 	})
 }
 

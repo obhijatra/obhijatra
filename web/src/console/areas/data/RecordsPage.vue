@@ -27,7 +27,7 @@ import { useKeyset } from '@/ui/use/keyset';
 import { useProject } from '../../project';
 import AnswerCell from './AnswerCell.vue';
 import { say } from './answers';
-import { changeAll } from './bulk';
+import { bringBack, changeAll } from './bulk';
 import ColumnsDialog from './ColumnsDialog.vue';
 import FilterBar from './FilterBar.vue';
 import { selectionOf, type State, useAsked } from './filters';
@@ -186,7 +186,7 @@ async function remove(ids: readonly string[]) {
     showSnack(d('deleted', { n: ids.length }), { label: d('undo_delete'), run: () => void restore(ids) });
 }
 async function restore(ids: readonly string[]) {
-    await changeAll('restore', form.form.id, ids);
+    if (!(await bringBack(form.form.id, ids))) return;
     reviewed();
     form.recount();
 }

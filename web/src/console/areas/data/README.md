@@ -18,9 +18,15 @@ A page asks `records` and never the server itself, so it works for an end-to-end
 
 Search, state and filters (`filters.ts`), the order and the columns are written after the `?`. They go along from the table to the charts, the map, the checks and the export, and a colleague who gets the address sees the same, as far as their rights allow. The server applies those rights to every request; nothing here is a protection.
 
+One thing is not in the address: what somebody searches for, or filters by, in the answers of an end-to-end encrypted form whose key is open. An address goes to the server when the page is loaded anew, and stays in the history of the browser. The search text and the conditions about answers are kept beside the key (`opened.ts`), the address has only a number for them (`quest`), and both end together. Such an address shows a colleague all records.
+
+## A question that became a group
+
+A name can be a question in one version of a form and a group or repeat in another. Then `shape` has both: `who` is the group or repeat, `who#` the question. Answers use the same names, whether they come from the server or from `opened/`.
+
 ## End-to-end encrypted forms
 
-The key is read from its file by the page and kept in a variable (`opened.ts`), never in the browser's storage, and is forgotten when the page is loaded anew, when somebody else signs in, or with the button. The records are fetched sealed, opened by a few workers (`src/device/crypto`) and kept in memory. `opened/` then answers the same questions the server answers for other forms: `find.ts` searches, filters and sorts, `summary.ts` counts, `export.ts` writes CSV, Excel and ZIP files. The rules are those of `server/internal/store` and `server/internal/export`; `tests/unit/console/data` holds both to the same examples, so change them together.
+The key is read from its file by the page and kept in a variable (`opened.ts`), never in the browser's storage, and is forgotten when the page is loaded anew, when somebody signs out or somebody else signs in, also in another tab, or with the button. The records are fetched sealed, opened by a few workers (`src/device/crypto`) and kept in memory. `opened/` then answers the same questions the server answers for other forms: `find.ts` searches, filters and sorts, `summary.ts` counts, `export.ts` writes CSV, Excel and ZIP files. The rules are those of `server/internal/store` and `server/internal/export`; `tests/unit/console/data` holds both to the same examples, so change them together.
 
 Not possible for such a form: correcting a record in the browser, and exports for SPSS, Stata and maps.
 

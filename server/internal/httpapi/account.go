@@ -68,10 +68,10 @@ type MeSite struct {
 	Languages   []string `json:"languages"`
 }
 
-// MeIn changes the person's own name and language.
+// MeIn changes the person's own name or language, or both. What it leaves out stays.
 type MeIn struct {
-	Name     string `json:"name"`
-	Language string `json:"language"`
+	Name     *string `json:"name,omitempty"`
+	Language *string `json:"language,omitempty"`
 }
 
 // PasswordIn changes the person's password.
@@ -162,7 +162,17 @@ func (a *API) accountRoutes() {
 	})
 	route(a, "GET /api/v1/me", SignedIn().BeforeSecondStep(), func(r *Req, _ None) (Me, error) { return a.me(r) })
 	route(a, "PATCH /api/v1/me", SignedIn().BeforeSecondStep(), func(r *Req, in MeIn) (Me, error) {
-		r.Account.Name, r.Account.Language = in.Name, a.language(in.Language)
+		// Somebody who manages people can change the name too, also while this request is on its way.
+		r.saw(personRevision(r.Account), func(t *store.Tx) (string, error) {
+			acc, err := t.Account(r.Account.ID)
+			return personRevision(acc), err
+		})
+		if in.Name != nil {
+			r.Account.Name = *in.Name
+		}
+		if in.Language != nil {
+			r.Account.Language = a.language(*in.Language)
+		}
 		if err := a.People.Update(r.Ctx(), r.Who, r.Account, r.Origin); err != nil {
 			return Me{}, err
 		}

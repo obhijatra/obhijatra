@@ -61,7 +61,7 @@ func FuzzManifest(f *testing.F) {
 			seen[x.SHA] = true
 			total += x.Size
 		}
-		if total > maxContent+maxFiles*maxFile {
+		if total > maxPackage {
 			t.Fatalf("accepted %d bytes", total)
 		}
 	})

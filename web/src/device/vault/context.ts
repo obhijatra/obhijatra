@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Env } from '../env';
+import { isCode } from '../errors';
 import type { Policy } from '../sync/messages';
 import type { Database } from './database';
 import type { MetaRows, VaultSchema } from './schema';
@@ -53,6 +54,32 @@ export async function putMeta<K extends keyof MetaRows>(
     value: MetaRows[K],
 ): Promise<void> {
     await store.put(value, key);
+}
+
+/**
+ * Lets the next pull bring everything once more, because something from the server cannot be read here
+ * any more. Until that has ended, nobody concludes anything from what is missing.
+ */
+export async function fetchAllAgain(c: Pick<Context, 'db'>): Promise<void> {
+    const ask = c.db.write(['meta'], async (tx) => {
+        const now = await getMeta(tx.objectStore('meta'), 'pull');
+        // Asked for already. What is damaged stays until everything is here.
+        if (!now || now.again) return;
+        const again = { cursor: '', open: true, resetting: false, again: true };
+        await putMeta(tx.objectStore('meta'), 'pull', { ...now, ...again });
+    });
+    // Whoever comes across it next asks again.
+    await ask.catch(() => {});
+}
+
+/** What came from the server, once it has been read. When it is damaged, the server is asked for it again. */
+export async function pulled<T>(c: Pick<Context, 'db'>, reading: Promise<T>): Promise<T> {
+    try {
+        return await reading;
+    } catch (e) {
+        if (isCode(e, 'damaged')) await fetchAllAgain(c);
+        throw e;
+    }
 }
 
 /** Held (shared) while files are being written, so that a half-written file is not taken for litter. */

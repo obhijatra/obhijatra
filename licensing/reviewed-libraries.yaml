@@ -21,11 +21,17 @@
 #      Without a text, "no_text" says why none is needed.
 #   3. "inside" lists the packages (name@version) that carry it; leave it out for a package of its own.
 #      "seen_as" gives the name that the source map uses when it is not the package name.
-#   4. "waiting_for_owner: true" marks a part of Pyodide whose licence the policy does not allow by itself. The gate
+#   4. A Python package of the converter also needs "wheel_sha256", the SHA-256 of its file. Before you change it, look
+#      through the new file for parts under another licence, and list them as "inside" it.
+#   5. "waiting_for_owner: true" marks a part of Pyodide whose licence the policy does not allow by itself. The gate
 #      passes it only while no file of Pyodide is in the built website. After that it needs "text" and the answer:
 #      owner_answer: {date: 2027-01-31, status: approved, record: "where the owner's words are kept"}
 #      Only the owner gives this answer. With any other status, or without a date or a record, the gate fails.
 #   A new version of the carrying package needs a fresh look, so the version is part of the entry.
+#
+# "own_files": work of others in Obhijatra's own files, such as fonts. Every section of THIRD-PARTY-NOTICES.txt must be
+#   the "text" of an entry here or under "libraries"; the gate refuses one that nobody has reviewed. Each file also has
+#   a row in PROVENANCE.csv.
 #
 # "questions_for_the_owner" are printed by the gate on every run until they are answered and removed.
 
@@ -290,19 +296,32 @@ libraries:
     evidence: "https://github.com/zint/zint/blob/master/backend/library.c"
     checked: 2026-12-26
   # The Python packages of the form converter (converter/bundle.json). They are fetched for the build, checked by
-  # their SHA-256 and packed into one file, so no list of the website names them. Each brings its licence text.
+  # their SHA-256 and packed into one file, so no list of the website names them. Each brings its licence text. The
+  # gate opens each file and looks for refused licences in all that converter/bundle.json does not leave out.
   - name: "pyxform"
     version: "5.0.0"
-    licence: "BSD-2-Clause"
+    licence: "BSD-2-Clause AND Apache-2.0"
     text: "pyxform 5.0.0"
     sha256: 4b45c43747c9b51d16eebc779b5857e678e2110aff82798a7c23e6556f53fc30
+    note: "BSD-2-Clause, with one pattern under Apache-2.0 (next entry)"
+    wheel_sha256: 92e469b3dc528a408554502faa3efcda23cd19a122e3136fe34d0f2efb787395
     evidence: "https://files.pythonhosted.org/packages/15/7c/7f188027e525a862100df673a8519dcf8853cbc1d086f2fe0fd9317395ce/pyxform-5.0.0-py3-none-any.whl"
+    checked: 2026-12-26
+  - name: "eulxml"
+    version: "2e1a9f7"
+    licence: "Apache-2.0"
+    inside: ["pyxform@5.0.0"]
+    text: "eulxml (a pattern in pyxform 5.0.0)"
+    sha256: bb9a5f63052ff48872ae72a0f0e515fd9c6aac4e182a18f7d86d770d213ed8c5
+    note: "Named in a comment of pyxform/parsing/expression.py, which is lost when the converter is built"
+    evidence: "https://github.com/emory-libraries/eulxml/blob/2e1a9f71ffd1fd455bd8326ec82125e333b352e0/eulxml/xpath/lexrules.py"
     checked: 2026-12-26
   - name: "lark"
     version: "1.3.1"
     licence: "MIT"
     text: "lark 1.3.1"
     sha256: 8079b74d712d5fca7494f57424ae4a22e4ed581a96c6bb8d0571148b69d6fcf5
+    wheel_sha256: c629b661023a014c37da873b4ff58a817398d12635d3bbb2c5a03be7fe5d1e12
     evidence: "https://files.pythonhosted.org/packages/82/3d/14ce75ef66813643812f3093ab17e46d3a206942ce7376d31ec2d36229e7/lark-1.3.1-py3-none-any.whl"
     checked: 2026-12-26
   - name: "openpyxl"
@@ -310,6 +329,7 @@ libraries:
     licence: "MIT"
     text: "openpyxl 3.1.5"
     sha256: f8c13d10da2cc8481651b64200469f3317018fe52dfee7aca5eaeb8ebf3d6c54
+    wheel_sha256: 5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2
     evidence: "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl"
     checked: 2026-12-26
   - name: "et_xmlfile"
@@ -318,6 +338,7 @@ libraries:
     text: "et_xmlfile 2.0.0"
     sha256: e32722eab7a349a30d84291ba6391e785b6125c4e048ffb90fbc9132cc432a6a
     note: "MIT, with a part from the Python standard library"
+    wheel_sha256: 7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa
     evidence: "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl"
     checked: 2026-12-26
   - name: "defusedxml"
@@ -325,7 +346,21 @@ libraries:
     licence: "PSF-2.0"
     text: "defusedxml 0.7.1"
     sha256: c3d108ad1285178cfa15bc88c1a8aeebfd1ddae3e3b622ea61eadf1fdbb2d4fa
+    wheel_sha256: a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61
     evidence: "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl"
+    checked: 2026-12-26
+
+own_files:
+  - name: "icons, and the Nepali and Myanmar calendars"
+    licence: "Apache-2.0 AND MIT"
+    text: "Work of others in Obhijatra's own files"
+    sha256: aa9027853233601fc4b7fac7046dba57395378805b39c29051d1bcabd671c32d
+    checked: 2026-12-26
+  - name: "fonts of the website"
+    licence: "OFL-1.1"
+    text: "Noto Sans and Noto Sans Bengali (fonts of the website)"
+    sha256: 57dca7d7eed4b4246bb25c1deef06c96691fe61b4ab622cefe727d3db2704947
+    note: "The terms are word for word those of https://openfontlicense.org/documents/OFL.txt"
     checked: 2026-12-26
 
 questions_for_the_owner: []

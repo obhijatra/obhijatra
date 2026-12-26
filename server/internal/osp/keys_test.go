@@ -4,15 +4,20 @@
 package osp_test
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
+	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/osp/osptest"
 	"github.com/obhijatra/obhijatra/server/internal/site"
+	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
 )
 
@@ -196,6 +201,101 @@ func TestChangeOfTheSigningKey(t *testing.T) {
 		clean(third.New)
 		if n := w.count(`SELECT COUNT(*) FROM audit_log WHERE action = 'site.signing_key'`); n != 2 {
 			t.Fatalf("%d entries in the audit log", n)
+		}
+	})
+}
+
+// A backup from the middle of a change says of devices that they know only the old key, though some have
+// forgotten that one since. The cursor a device brings shows which keys it trusts.
+func TestBackupFromDuringAChangeOfTheKey(t *testing.T) {
+	each(t, func(t *testing.T, w *world) {
+		moved, away, told := w.device(w.person.ID), w.device(w.person.ID), w.device(w.person.ID)
+		copies := map[*osptest.Client]*osptest.Copy{moved: {}, away: {}, told: {}}
+		for c, o := range copies {
+			w.sync(c, o)
+		}
+		change := w.changeKey(false)
+		b := w.backup()
+		w.sync(moved, copies[moved])
+		w.sync(moved, copies[moved])
+		w.sync(told, copies[told]) // this one trusts both when the backup is put back
+		if !slices.Equal(trusts(moved), []string{change.New}) || !slices.Equal(trusts(told), []string{change.Old, change.New}) {
+			t.Fatal(trusts(moved), trusts(told))
+		}
+
+		w.putBack(b, moved, away, told)
+		w.exec(`UPDATE devices SET sign_kid = ?`, change.Old)
+		w.write(func(t *store.Tx) error {
+			r, err := osp.AfterRestore(t, w.s)
+			if err == nil && r != (osp.Restored{Devices: 3, OnOldKey: 3}) {
+				err = fmt.Errorf("%+v", r)
+			}
+			return err
+		})
+		for c, o := range copies {
+			w.sync(c, o)
+			w.push(c, w.pack(c, w.record("Rina")), "accepted")
+			w.sync(c, o)
+			w.push(c, w.pack(c, w.record("Karim")), "accepted")
+			if !slices.Equal(trusts(c), []string{change.New}) || len(orders(t, o)) != 1 {
+				t.Fatal(trusts(c), len(orders(t, o)))
+			}
+		}
+		if n := w.count(`SELECT COUNT(*) FROM devices WHERE sign_kid <> ?`, change.New); n != 0 {
+			t.Fatalf("%d devices still count on the old key", n)
+		}
+	})
+}
+
+// The same for a device that hears nothing any more but the order to wipe itself.
+func TestOrderToWipeAfterABackupFromDuringAChangeOfTheKey(t *testing.T) {
+	each(t, func(t *testing.T, w *world) {
+		c := w.device(w.person.ID)
+		var o osptest.Copy
+		w.sync(c, &o)
+		change := w.changeKey(false)
+		b := w.backup()
+		w.sync(c, &o)
+		w.sync(c, &o)
+		w.putBack(b, c)
+		w.exec(`UPDATE devices SET sign_kid = ?`, change.Old)
+		w.write(func(t *store.Tx) error {
+			return t.ReplaceCommand(store.Command{ID: id.New(), Device: c.Device, Type: "wipe", Payload: json.RawMessage(`{}`)})
+		})
+		w.exec(`UPDATE devices SET status = 'revoked' WHERE id = ?`, c.Device)
+		w.sync(c, &o)
+		if n := len(under(&o, "command/")); n != 1 {
+			t.Fatalf("%d orders", n)
+		}
+		w.push(c, w.pack(c, w.record("Rina")), "quarantined device_revoked")
+	})
+}
+
+// The server's clock was a month ahead, and somebody put it right. What the server says about itself since
+// then must not look older to the devices than what it said before.
+func TestClockPutBackBeforeAChange(t *testing.T) {
+	each(t, func(t *testing.T, w *world) {
+		w.clk.Add(30 * 24 * time.Hour)
+		testkit.Settings(t, w.s, func(n *site.Settings) { n.Name = "Survey office" })
+		c := w.device(w.person.ID)
+		var o osptest.Copy
+		w.sync(c, &o)
+		w.clk.Add(-30 * 24 * time.Hour)
+
+		testkit.Settings(t, w.s, func(n *site.Settings) { n.URL = "https://new.example.org" })
+		w.sync(c, &o)
+		if c.Site.URL != "https://new.example.org" {
+			t.Fatal("the device does not know the new address:", c.Site.URL)
+		}
+		change := w.changeKey(false)
+		w.sync(c, &o)
+		if !slices.Equal(trusts(c), []string{change.Old, change.New}) {
+			t.Fatal(trusts(c))
+		}
+		w.sync(c, &o)
+		w.push(c, w.pack(c, w.record("Rina")), "accepted")
+		if !slices.Equal(trusts(c), []string{change.New}) {
+			t.Fatal(trusts(c))
 		}
 	})
 }

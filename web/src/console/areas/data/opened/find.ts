@@ -3,6 +3,7 @@
 
 import type { Field, RecordFilter, RecordOut, RecordSelection } from '@/lib/api/types.gen';
 import { answersTo, type Data, entriesOf, isEmpty, walk } from '../answers';
+import { isNumber } from '../numeral';
 import { type Shape, sortOf } from '../shape';
 
 // Filters, sorts and shortens opened records in the browser, with the same meaning as the server's
@@ -16,7 +17,10 @@ export interface Opened {
     flagged: boolean;
 }
 
-const lower = (text: string) => text.normalize('NFC').toLocaleLowerCase();
+const composed = (text: string) => text.normalize('NFC');
+const lower = (text: string) => composed(text).toLowerCase();
+/** The answers that are codes or names of files: not one letter of what is asked for may change. */
+const EXACT = ['select', 'select1', 'rank', 'barcode', 'binary'];
 
 export function fits(shape: Shape, record: Opened, selection: RecordSelection): boolean {
     const { row } = record;
@@ -43,7 +47,8 @@ function holds(shape: Shape, record: Opened, filter: RecordFilter): boolean {
     const field = shape.field(filter.field);
     if (!field || !record.data) return false;
     // A condition on a question in a repeat holds if it holds in any entry.
-    return answersTo(shape, record.data, field.path).some((v) => compare(field, v, filter.op ?? '', wanted));
+    const asked = EXACT.includes(field.type ?? '') ? wanted : wanted.map(composed);
+    return answersTo(shape, record.data, field.path).some((v) => compare(field, v, filter.op ?? '', asked));
 }
 
 function ofRecord({ row, flagged }: Opened, name: string, op: string, wanted: readonly string[]): boolean {
@@ -77,20 +82,20 @@ function ordered<T extends string | number>(a: T, op: string, b: T): boolean {
     return a === b;
 }
 
-const NUMBER = /^-?\d+(\.\d+)?$/;
-
 function compare(field: Field, value: unknown, op: string, wanted: readonly string[]): boolean {
     if (op === 'filled') return !isEmpty(value);
     if (isEmpty(value)) return false;
     const all = Array.isArray(value) ? value.map(String) : [String(value)];
     if (op === 'contains') return all.some((v) => lower(v).includes(lower(wanted[0]!)));
+    const same = op === 'eq' || op === 'in';
     const asNumber =
         sortOf(field) === 'number' ||
-        (!!field.calculated && op !== 'eq' && op !== 'in' && NUMBER.test(wanted[0]!));
+        // What a form works out is text to it, but mostly a number. Long ones are codes.
+        (!!field.calculated && wanted.every((w) => isNumber(w) && (!same || w.length <= 15)));
     return all.some((v) =>
         wanted.some((w) => {
-            if (asNumber) return NUMBER.test(v) && ordered(Number(v), op === 'in' ? 'eq' : op, Number(w));
-            if (op === 'in' || op === 'eq') return v === w;
+            if (asNumber) return isNumber(v) && ordered(Number(v), same ? 'eq' : op, Number(w));
+            if (same) return v === w;
             // "Up to 2026-12-26" includes all of that day.
             return ordered(v.slice(0, w.length), op, w);
         }),
@@ -117,7 +122,7 @@ export function sortValue(shape: Shape, { row, data }: Opened, by: string): stri
     const value = field && data ? walk(data, by) : null;
     if (isEmpty(value)) return null;
     const text = Array.isArray(value) ? value.join(' ') : String(value);
-    return field && sortOf(field) === 'number' ? (NUMBER.test(text) ? Number(text) : null) : text;
+    return field && sortOf(field) === 'number' ? (isNumber(text) ? Number(text) : null) : text;
 }
 
 export function sorted(shape: Shape, records: readonly Opened[], by: string, down: boolean): Opened[] {

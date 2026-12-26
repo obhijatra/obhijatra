@@ -18,8 +18,8 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
 )
 
-// xf writes a small XForm: each question is "name type" with an XForms type, and each file is one
-// the form asks for.
+// xf writes a small XForm: each question is "name type" with an XForms type or repeat, and each file
+// is one the form asks for.
 type xf struct {
 	id, version string
 	questions   []string
@@ -32,6 +32,11 @@ func (f xf) String() string {
 	var data, binds, body, files, extra strings.Builder
 	for _, q := range f.questions {
 		name, kind, _ := strings.Cut(q, " ")
+		if kind == "repeat" {
+			fmt.Fprintf(&data, "<%s><x/></%s>", name, name)
+			fmt.Fprintf(&body, `<repeat nodeset="/data/%s"><input ref="/data/%s/x"><label>x</label></input></repeat>`, name, name)
+			continue
+		}
 		fmt.Fprintf(&data, "<%s/>", name)
 		fmt.Fprintf(&binds, `<bind nodeset="/data/%s" type="%s"/>`, name, kind)
 		fmt.Fprintf(&body, `<input ref="/data/%s"><label>%s</label></input>`, name, name)

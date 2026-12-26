@@ -21,7 +21,7 @@ import { fileName, recordTitle } from '@/console/areas/data/titles';
 import { d } from '@/console/areas/data/words';
 import type { RecordRevision } from '@/lib/api/types.gen';
 import { setLocale } from '@/lib/i18n';
-import { household as shape, visits } from './household';
+import { household as shape, householdWith, twoShapes, unions, visits } from './household';
 
 beforeAll(async () => {
     await setLocale('en');
@@ -42,6 +42,33 @@ describe('questions', () => {
         expect(shape.label('visit/water')).toBe('নিরাপদ পানি?');
         expect(shape.label('visit/water', 'English (en)')).toBe('Safe water?');
         expect(shape.labelAt('member/age', 'member[2]/age')).toBe('সদস্য ২ › সদস্যের বয়স');
+    });
+
+    it('are told apart from a group or repeat with the same name', async () => {
+        expect(twoShapes.label('who#')).toBe('Who (as a question)');
+        expect(twoShapes.label('who')).toBe('All who');
+        expect(twoShapes.labelAt('tree/size#', 'tree[2]/size#')).toBe('tree 2 › size (as a question)');
+        await setLocale('bn');
+        expect(twoShapes.label('who#')).toBe('Who (প্রশ্ন হিসেবে)');
+        const part: Part = { field: 'tree/size#', op: 'gte', value: '7' };
+        expect(readAsked(withPart({}, part)).parts).toEqual([part]);
+    });
+
+    it('show a code that stands for several things with all of them', () => {
+        const all = householdWith(...unions);
+        expect(all.codes('union')).toEqual(['1', '2']);
+        expect(say(all, all.field('union')!, '1')).toBe('1 (Alpha / Beta)');
+        expect(say(all, all.field('union')!, '2')).toBe('Gamma');
+        const many = householdWith({
+            path: 'place',
+            kind: 'value',
+            type: 'select1',
+            choices: [...'abcdef'].map((c) => ({ value: '7', label: { en: c } })),
+        });
+        expect(many.choice('place', '7')).toBe('7 (a / b / c / d / e / …)');
+        expect(many.choice('place', '8')).toBe('8');
+        const part: Part = { field: 'union', op: 'in', value: '1 2' };
+        expect(partText(all, part, nobody)).toBe('Union: 1 (Alpha / Beta) or Gamma');
     });
 
     it('that a table can hold are those with one answer in each record', () => {

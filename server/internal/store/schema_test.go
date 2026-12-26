@@ -151,6 +151,7 @@ func TestIndexesForLargeTables(t *testing.T) {
 				`SELECT COUNT(*), MAX(received_at) FROM submissions WHERE project_id = 'x' AND deleted_at IS NULL`: "submissions_project",
 				`SELECT 1 FROM submissions WHERE version_id = 'x'`:                                                 "submissions_version",
 				`SELECT 1 FROM package_blobs WHERE sha256 = 'x'`:                                                   "package_blobs_sha",
+				`SELECT SUM(have) FROM package_blobs WHERE device_id = 'x' AND have > 0`:                           "package_blobs_have",
 				`SELECT * FROM audit_log WHERE object_id = 'x' ORDER BY seq DESC LIMIT 50`:                         "audit_log_object",
 				`SELECT * FROM audit_log WHERE actor_id = 'x' ORDER BY seq DESC LIMIT 50`:                          "audit_log_actor",
 				`SELECT * FROM audit_log WHERE project_id = 'x' ORDER BY seq DESC LIMIT 50`:                        "audit_log_project",

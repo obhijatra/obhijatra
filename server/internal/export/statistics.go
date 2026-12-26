@@ -11,8 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
 
 // variable is a column as a statistics program sees it. The rest is learnt from the values while
@@ -44,12 +42,12 @@ func (v *variable) see(c cell) {
 func (v *variable) isNumber() bool { return v.numeric && !v.words }
 func (v *variable) isDay() bool    { return v.date && !v.notDays }
 
-// choices returns the codes of the variable that can have a label.
-func (v *variable) choices() []xform.Choice {
-	if !v.coded {
-		return nil
+// valueLabel is what a code stands for; the code itself when that depends on another answer.
+func (c choice) valueLabel() string {
+	if c.several {
+		return c.code
 	}
-	return v.field.Choices
+	return c.words
 }
 
 // statistics writes a ZIP with a CSV file per table, and beside each a program that reads it and
@@ -70,7 +68,7 @@ type syntax struct {
 	nameMax int
 	// reserved words cannot be names.
 	reserved *regexp.Regexp
-	program  func(s syntax, j *Job, t *table, vars []*variable) string
+	program  func(s syntax, t *table, vars []*variable) string
 }
 
 func newStatistics(j *Job, w io.Writer, s syntax) *statistics {
@@ -164,7 +162,7 @@ func (s *statistics) close() error {
 		if err != nil {
 			return err
 		}
-		if _, err := io.WriteString(w, s.syntax.program(s.syntax, s.j, t, s.vars[t.index])); err != nil {
+		if _, err := io.WriteString(w, s.syntax.program(s.syntax, t, s.vars[t.index])); err != nil {
 			return err
 		}
 	}
@@ -213,7 +211,7 @@ func spssText(s string) string {
 	return strings.Join(parts, " +\n      ")
 }
 
-func spssProgram(_ syntax, j *Job, t *table, vars []*variable) string {
+func spssProgram(_ syntax, t *table, vars []*variable) string {
 	var types, formats, labels, long strings.Builder
 	for _, v := range vars {
 		read, show := v.spssFormats()
@@ -226,19 +224,19 @@ func spssProgram(_ syntax, j *Job, t *table, vars []*variable) string {
 		}
 		fmt.Fprintf(&labels, "VARIABLE LABELS %s\n      %s.\n", v.name, spssText(cutBytes(v.label, spssLabel)))
 		started := false
-		for _, c := range v.choices() {
-			code := c.Value
+		for _, c := range v.codes {
+			code := c.code
 			if !v.isNumber() {
-				code = spssText(c.Value)
+				code = spssText(c.code)
 			}
-			if len(c.Value) > spssChoice {
+			if len(c.code) > spssChoice {
 				continue
 			}
 			if !started {
 				fmt.Fprintf(&labels, "VALUE LABELS %s", v.name)
 				started = true
 			}
-			fmt.Fprintf(&labels, "\n  %s\n      %s", code, spssText(cutBytes(j.label(c.Label, c.Value), spssChoice)))
+			fmt.Fprintf(&labels, "\n  %s\n      %s", code, spssText(cutBytes(c.valueLabel(), spssChoice)))
 		}
 		if started {
 			labels.WriteString(".\n")
@@ -282,9 +280,9 @@ func (v *variable) spssFormats() (read, show string) {
 		return "SDATE10", ""
 	}
 	width := max(v.bytes, 1)
-	for _, c := range v.choices() {
-		if len(c.Value) <= spssChoice {
-			width = max(width, len(c.Value))
+	for _, c := range v.codes {
+		if len(c.code) <= spssChoice {
+			width = max(width, len(c.code))
 		}
 	}
 	return fmt.Sprintf("A%d", min(width, spssAnswer)), ""
@@ -308,7 +306,7 @@ func stataText(s string) string {
 	return `"` + strings.NewReplacer(`"`, "'", "`", "'", "$", "\uff04").Replace(strings.Join(strings.Fields(s), " ")) + `"`
 }
 
-func stataProgram(s syntax, j *Job, t *table, vars []*variable) string {
+func stataProgram(s syntax, t *table, vars []*variable) string {
 	names := &nameList{seen: map[string]bool{}}
 	for _, v := range vars {
 		names.seen[strings.ToLower(v.name)] = true
@@ -329,11 +327,11 @@ import delimited using "%[1]s.csv", delimiters(",") varnames(1) case(preserve) e
 		case v.isNumber():
 			fmt.Fprintf(&b, "destring %s, replace\n", v.name)
 			labelled := false
-			for _, c := range v.choices() {
-				if n, err := strconv.ParseInt(c.Value, 10, 64); err != nil || n > stataCode || n < -stataCode {
+			for _, c := range v.codes {
+				if n, err := strconv.ParseInt(c.code, 10, 64); err != nil || n > stataCode || n < -stataCode {
 					continue
 				}
-				fmt.Fprintf(&b, "label define %s %s %s, modify\n", v.name, c.Value, stataText(cutBytes(j.label(c.Label, c.Value), stataChoice)))
+				fmt.Fprintf(&b, "label define %s %s %s, modify\n", v.name, c.code, stataText(cutBytes(c.valueLabel(), stataChoice)))
 				labelled = true
 			}
 			if labelled {
@@ -342,12 +340,12 @@ import delimited using "%[1]s.csv", delimiters(",") varnames(1) case(preserve) e
 		case v.isDay():
 			fmt.Fprintf(&b, "generate long %[2]s = date(%[1]s, \"YMD\")\nformat %%td %[2]s\norder %[2]s, after(%[1]s)\ndrop %[1]s\nrename %[2]s %[1]s\n",
 				v.name, s.variableName(names, v.name+"_d"))
-		case len(v.choices()) > 0:
+		case len(v.codes) > 0:
 			// Text codes stay as they are; beside them comes a number with the choice as its label.
 			n := s.variableName(names, v.name+"_n")
 			fmt.Fprintf(&b, "generate long %[2]s = .\norder %[2]s, after(%[1]s)\nlabel variable %[2]s %[3]s\n", v.name, n, text)
-			for i, c := range v.choices() {
-				fmt.Fprintf(&b, "replace %[2]s = %[3]d if %[1]s == %[4]s\nlabel define %[2]s %[3]d %[5]s, modify\n", v.name, n, i+1, stataText(c.Value), stataText(cutBytes(j.label(c.Label, c.Value), stataChoice)))
+			for i, c := range v.codes {
+				fmt.Fprintf(&b, "replace %[2]s = %[3]d if %[1]s == %[4]s\nlabel define %[2]s %[3]d %[5]s, modify\n", v.name, n, i+1, stataText(c.code), stataText(cutBytes(c.valueLabel(), stataChoice)))
 			}
 			fmt.Fprintf(&b, "label values %[1]s %[1]s\n", n)
 		}

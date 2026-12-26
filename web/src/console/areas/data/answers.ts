@@ -3,6 +3,7 @@
 
 import type { Field } from '@/lib/api/types.gen';
 import { formatDate, formatDateTime, formatList, formatNumber, formatTime, toLocalDigits } from '@/lib/i18n';
+import { isNumber } from './numeral';
 import { type Shape, sortOf } from './shape';
 import { d } from './words';
 
@@ -25,7 +26,7 @@ export const isEmpty = (v: unknown) => v === undefined || v === null || v === ''
 const plainNumber = (text: string) => {
     const n = Number(text);
     // More digits than a number can hold are shown as they were written.
-    if (!Number.isFinite(n) || text.replace(/\D/g, '').length > 15) return toLocalDigits(text);
+    if (!isNumber(text) || text.replace(/\D/g, '').length > 15) return toLocalDigits(text);
     return formatNumber(n, { useGrouping: false, maximumFractionDigits: 15 });
 };
 
@@ -86,7 +87,7 @@ export function say(shape: Shape, field: Field, value: unknown, how: Saying = {}
             return text;
     }
     // What a form works out is text to it, also when it is a number or a date.
-    if (field.calculated && /^-?\d+(\.\d+)?$/.test(text)) return plainNumber(text);
+    if (field.calculated && isNumber(text)) return plainNumber(text);
     if (field.calculated && /^\d{4}-\d{2}-\d{2}$/.test(text)) return day(text);
     return text;
 }

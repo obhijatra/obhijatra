@@ -24,6 +24,7 @@ const role = (id: string, ...can: RoleOut['can']): RoleOut => ({
     scope: 'project',
     can,
     builtin: true,
+    revision: '1',
 });
 const supervisor = role('supervisor', 'submission.read');
 const designer = role('form-designer', 'form.read');

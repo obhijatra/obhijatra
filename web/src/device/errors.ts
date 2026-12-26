@@ -85,5 +85,14 @@ export function isCode(e: unknown, ...codes: DeviceErrorCode[]): e is DeviceErro
     return e instanceof DeviceError && codes.includes(e.code);
 }
 
+/** Does something that nothing else depends on. Without room for it, it is left for the next time. */
+export async function ifRoom(work: Promise<unknown>): Promise<void> {
+    try {
+        await work;
+    } catch (e) {
+        if (!isCode(e, 'storage_full')) throw e;
+    }
+}
+
 /** The code to show for any error. */
 export const codeOf = (e: unknown): DeviceErrorCode => (e instanceof DeviceError ? e.code : 'unexpected');

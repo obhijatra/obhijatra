@@ -4,6 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Locator, type Page } from '@playwright/test';
+import { form, input, META } from '../unit/engine/form';
 import { type Look, open, show, valueOf, visit, test } from './driver';
 import type { Asked } from './page/main';
 
@@ -526,15 +527,24 @@ test.describe('the end of the form', () => {
     });
 });
 
-test('a record that came back: the request, the answers it is about, the rest', async ({ browser }) => {
-    const first = await open(browser, { form: 'forms/logic', options: { prefill: { age: '41' } } });
-    await show(first, 'work/paid');
-    await pick(first, 'No');
-    await show(first, 'end');
-    await press(first, 'Finalise');
-    await expect(heading(first)).toHaveText('Form finalised');
-    const record = await first.evaluate(() => ({ xml: window.fillTest.finished!.xml }));
+/** The end of a form about somebody who is 41 and has no work. */
+async function atTheEnd(browser: Browser): Promise<Page> {
+    const page = await open(browser, { form: 'forms/logic', options: { prefill: { age: '41' } } });
+    await show(page, 'work/paid');
+    await pick(page, 'No');
+    await show(page, 'end');
+    return page;
+}
 
+async function finished(browser: Browser): Promise<{ xml: string }> {
+    const page = await atTheEnd(browser);
+    await press(page, 'Finalise');
+    await expect(heading(page)).toHaveText('Form finalised');
+    return page.evaluate(() => ({ xml: window.fillTest.finished!.xml }));
+}
+
+test('a record that came back: the request, the answers it is about, the rest', async ({ browser }) => {
+    const record = await finished(browser);
     const page = await open(
         browser,
         {
@@ -563,6 +573,147 @@ test('a record that came back: the request, the answers it is about, the rest', 
     const xml = await page.evaluate(() => window.fillTest.finished!.xml);
     expect(xml).toContain('<age>14</age>');
     expect(xml).toContain('deprecatedID');
+});
+
+test('a choice that has left its list is still there, and says so', async ({ browser }) => {
+    const inside =
+        '<village>pond</village><household>h1</household><remark>Mango</remark><called/><present>raju zoya</present><order>road school water</order><visit><by/></visit>';
+    const record = {
+        xml: `<data id="kept" version="1">${inside}<meta><instanceID>uuid:1</instanceID></meta></data>`,
+    };
+    const page = await open(
+        browser,
+        { form: 'forms/kept', options: { mode: 'edit', record } },
+        { phone: true },
+    );
+    await show(page, 'household');
+    const gone = page.getByRole('radio', { name: 'House with the mango tree no longer in the list' });
+    await expect(gone).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'House with the well', exact: true })).not.toBeChecked();
+    await inspect(page, 'choice-gone');
+    await show(page, 'present');
+    await expect(page.getByRole('checkbox', { name: 'zoya no longer in the list' })).toBeChecked();
+    await show(page, 'order');
+    await expect(page.getByRole('listitem').first()).toContainText('Roadno longer in the list');
+    await inspect(page, 'rank-gone');
+    await show(page, 'end');
+    await press(page, 'Finalise');
+    await expect(heading(page)).toHaveText('Form finalised');
+    expect(await page.evaluate(() => window.fillTest.finished!.xml)).toContain('<household>h1</household>');
+
+    const reading = await open(browser, { form: 'forms/kept', options: { mode: 'view', record } });
+    for (const words of ['House with the mango tree', 'Raju', 'zoya', 'Road'])
+        await expect(reading.locator('.fill-record')).toContainText(words);
+});
+
+test('a rule that cannot be worked out is named at the end, and holds nobody up', async ({ browser }) => {
+    const xform = form({
+        data: `<age/><hh><tag/></hh><hh><tag/></hh>${META}`,
+        binds: `<bind nodeset="/data/age" type="int"/><bind nodeset="/data/hh/tag" type="string" relevant="/data/age = 40" constraint="regex(., concat('(', 'a'))"/>`,
+        body: `${input('age')}<group ref="/data/hh"><repeat nodeset="/data/hh">${input('hh/tag', 'Number on the tag')}</repeat></group>`,
+    });
+    const page = await open(browser, { form: xform });
+    const banner = page.getByText('Tell the person who manages the form.');
+    await show(page, 'end');
+    await expect(page.getByText('No problems found')).toBeVisible();
+    await expect(banner).toHaveCount(0);
+    await show(page, '/data/age');
+    await field(page, 'age').fill('40');
+    await field(page, 'age').blur();
+    await show(page, 'end');
+    await expect(banner).toContainText('could not be checked: Number on the tag. ');
+    await expect(page.getByText('No problems found')).toHaveCount(0);
+    await inspect(page, 'end-rule');
+    await press(page, 'Finalise');
+    await expect(heading(page)).toHaveText('Form finalised');
+});
+
+test.describe('while a record is being finished', () => {
+    const wait = 'Please wait. Photos, sound and video can take some time.';
+    /**
+     * From now on finishing takes until the function that this gives back is called: it goes on then, or
+     * the person has thought better of it.
+     */
+    const hold = async (page: Page) => {
+        const ends = await page.evaluateHandle(() => {
+            const both = { goOn() {}, stop() {} };
+            window.fillTest.sealing = new Promise((resolve, reject) => {
+                both.goOn = resolve;
+                both.stop = () => reject(new DOMException('', 'AbortError'));
+            });
+            return both;
+        });
+        return (how: 'goOn' | 'stop' = 'goOn') => ends.evaluate((both, how) => both[how](), how);
+    };
+    /** Presses where a button is, whether or not it can be pressed. */
+    const pressAt = async (page: Page, name: string) => {
+        const box = await page.getByRole('button', { name, includeHidden: true }).boundingBox();
+        await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    };
+
+    test('nothing can be changed any more, and the form says why', async ({ browser }) => {
+        const record = await finished(browser);
+        const page = await open(
+            browser,
+            {
+                form: 'forms/logic',
+                options: { mode: 'edit', record },
+                props: { correction: { note: 'Is the age right?', questions: ['age'] }, discard: true },
+            },
+            { phone: true },
+        );
+        await page.getByRole('button', { name: /How old are you\?/ }).click();
+        const age = field(page, 'How old');
+        await age.fill('43');
+        const goOn = await hold(page);
+        await press(page, 'Save correction');
+        await expect(page.getByText(wait)).toBeVisible();
+        await inspect(page, 'finishing');
+
+        const { x, y } = (await page.locator('input').first().boundingBox())!;
+        await page.mouse.click(x + 20, y + 10);
+        await page.keyboard.type('9');
+        for (const name of ['Back to the request', 'More options', 'Save and close']) {
+            await pressAt(page, name);
+        }
+        await page.goBack();
+        await expect(page.getByRole('menu')).toHaveCount(0);
+        await expect(page.locator('input').first()).toHaveValue('43');
+        await goOn();
+        await expect(heading(page)).toHaveText('Correction saved');
+        expect(await page.evaluate(() => window.fillTest.finished!.xml)).toContain('<age>43</age>');
+        expect(await page.evaluate(() => window.fillTest.left)).toBe(0);
+        await expect(page.getByText(wait)).toHaveCount(0);
+        await press(page, 'Close');
+        await expect(page.getByText('The form was left.')).toBeVisible();
+    });
+
+    test('it does not become a draft again, and can be used once more when finishing fails', async ({
+        browser,
+    }) => {
+        const page = await atTheEnd(browser);
+        const goOn = await hold(page);
+        await page.evaluate(() => (window.fillTest.failing.finalise = 1));
+        await press(page, 'Finalise');
+        await expect(page.getByText(wait)).toBeVisible();
+        await pressAt(page, 'Save as draft');
+        await goOn();
+        await expect(page.getByRole('alert')).toContainText('This did not work');
+        await expect(page.getByText(wait)).toHaveCount(0);
+        expect(await page.evaluate(() => window.fillTest.left)).toBe(0);
+        // Where the person was, also with a keyboard.
+        await expect(page.getByRole('button', { name: 'Finalise' })).toBeFocused();
+
+        const end = await hold(page);
+        await press(page, 'Finalise');
+        await expect(page.getByText(wait)).toBeVisible();
+        await end('stop');
+        await expect(page.getByText(wait)).toHaveCount(0);
+        await expect(page.getByRole('alert')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Finalise' })).toBeFocused();
+        await press(page, 'Save as draft');
+        await expect(page.getByText('The form was left.')).toBeVisible();
+    });
 });
 
 test('a record to read', async ({ browser }) => {
@@ -601,11 +752,12 @@ test.describe('opening', () => {
     };
 
     test('says in plain words why a form does not open', async ({ browser }) => {
-        const banner = await problem(
-            browser,
-            { form: 'golden/more_functions' },
-            /does not work in a browser: date-time/,
-        );
+        const unknown = form({
+            data: `<a/>${META}`,
+            binds: '<bind nodeset="/data/a" type="string" calculate="hash(1)"/>',
+            body: '',
+        });
+        const banner = await problem(browser, { form: unknown }, /does not work in a browser: hash/);
         await inspect(banner.page(), 'not-opened');
         await problem(browser, { form: 'forms/lists', without: ['village.csv'] }, 'village.csv');
         await problem(

@@ -73,6 +73,10 @@ const (
 	revisionsShown   = 50
 	eventsShown      = 500
 	differencesShown = 300
+	// differenceText is how much of a long answer the history shows, and differencesBytes how much of all
+	// of them. Whoever needs more opens the revision itself.
+	differenceText   = 5_000
+	differencesBytes = 2 << 20
 )
 
 // Get returns one record with its history, files and events.
@@ -121,6 +125,14 @@ func (s Service) Get(ctx context.Context, sc authz.Scope, id string) (Record, er
 			}
 		}
 		if out.Flags, out.Missing, err = s.remarks(t, out); err != nil {
+			return err
+		}
+		for i, f := range out.Flags {
+			if q, ok := sh.FieldIn(out.Version, f.Path); ok {
+				out.Flags[i].Path = q.Path
+			}
+		}
+		if out.Data, err = sh.marked(out.Version, out.Data); err != nil {
 			return err
 		}
 		if out.Device == "" {
@@ -195,6 +207,7 @@ func (sh *Shape) revisions(t *store.Tx, id string) ([]Revision, error) {
 		return nil, err
 	}
 	out := make([]Revision, 0, len(rs))
+	left := differencesBytes
 	for _, r := range rs {
 		v := Revision{SubmissionRevision: r, Differences: []RecordDifference{}}
 		if r.Replaces != "" {
@@ -204,9 +217,11 @@ func (sh *Shape) revisions(t *store.Tx, id string) ([]Revision, error) {
 			}
 			if err == nil {
 				v.Base = base.Rev
-				if v.Differences, v.More, err = sh.compare(t, id, base.Rev, r.Rev); err != nil {
+				ds, err := sh.compare(t, base, r)
+				if err != nil {
 					return nil, err
 				}
+				v.Differences, v.More = shown(ds, &left)
 			}
 		}
 		out = append(out, v)
@@ -214,18 +229,41 @@ func (sh *Shape) revisions(t *store.Tx, id string) ([]Revision, error) {
 	return out, nil
 }
 
-func (sh *Shape) compare(t *store.Tx, id string, from, to int64) ([]RecordDifference, bool, error) {
+// shown takes as many differences as there is room for, and says whether there are more.
+func shown(ds []RecordDifference, left *int) ([]RecordDifference, bool) {
+	for i := range ds {
+		d := &ds[i]
+		d.From, d.To = excerpt(d.From), excerpt(d.To)
+		if *left -= len(d.From) + len(d.To); *left < 0 || i == differencesShown {
+			return ds[:i], true
+		}
+	}
+	return ds, false
+}
+
+func excerpt(answer json.RawMessage) json.RawMessage {
+	var text string
+	if len(answer) <= differenceText || json.Unmarshal(answer, &text) != nil {
+		return answer
+	}
+	if short := shorten(text, differenceText); short != text {
+		return raw(short + "…")
+	}
+	return answer
+}
+
+func (sh *Shape) compare(t *store.Tx, from, to store.SubmissionRevision) ([]RecordDifference, error) {
 	var sides [2]map[string]any
-	for i, rev := range []int64{from, to} {
-		raw, err := t.RevisionData(id, rev)
+	for i, r := range []store.SubmissionRevision{from, to} {
+		raw, err := t.RevisionData(r.Submission, r.Rev)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		if raw == nil {
-			return []RecordDifference{}, false, nil
+			return []RecordDifference{}, nil
 		}
-		if sides[i], err = Decode(raw); err != nil {
-			return nil, false, err
+		if sides[i], err = sh.Answers(r.Version, raw); err != nil {
+			return nil, err
 		}
 	}
 	ds := slices.DeleteFunc(Differences(sides[0], sides[1]), func(d RecordDifference) bool {
@@ -233,10 +271,7 @@ func (sh *Shape) compare(t *store.Tx, id string, from, to int64) ([]RecordDiffer
 		return ok && sh.Fields[i].Type == "decimal" && sameDecimal(d.From, d.To)
 	})
 	slices.SortStableFunc(ds, func(a, b RecordDifference) int { return sh.byPath[a.Path] - sh.byPath[b.Path] })
-	if len(ds) > differencesShown {
-		return ds[:differencesShown], true, nil
-	}
-	return ds, false, nil
+	return ds, nil
 }
 
 // Differences lists the answers that differ, in the order of their names. The IDs in meta always differ and are left out.
@@ -300,13 +335,13 @@ func equal(a, b any) bool {
 }
 
 func sameNumber(a, b string) bool {
-	if strings.ContainsAny(a+b, "eE") {
-		// Written out in full, a short text such as 1e999999999 would fill the memory.
+	// Long texts are no numbers: comparing those would take minutes.
+	if a == b || !isNumber(a) || !isNumber(b) {
 		return a == b
 	}
 	x, okA := new(big.Rat).SetString(a)
 	y, okB := new(big.Rat).SetString(b)
-	return a == b || okA && okB && x.Cmp(y) == 0
+	return okA && okB && x.Cmp(y) == 0
 }
 
 // sameDecimal compares decimal answers, which are stored as text so that no digit is lost.
@@ -376,7 +411,15 @@ func (s Service) GetRevision(ctx context.Context, sc authz.Scope, id string, rev
 		if out, err = t.Revision(id, rev); err != nil {
 			return err
 		}
-		out.Data, err = t.RevisionData(id, rev)
+		sh, err := s.Shape(t, out.Form)
+		if err != nil {
+			return err
+		}
+		stored, err := t.RevisionData(id, rev)
+		if err != nil {
+			return err
+		}
+		out.Data, err = sh.marked(out.Version, stored)
 		return err
 	})
 	return out, err
@@ -385,9 +428,13 @@ func (s Service) GetRevision(ctx context.Context, sc authz.Scope, id string, rev
 // Original returns a revision exactly as it was received, and whether it is sealed. rev 0 means the
 // present one.
 func (s Service) Original(ctx context.Context, sc authz.Scope, id string, rev int64) (content []byte, sealed bool, err error) {
-	err = s.readable(ctx, sc, id, rev, func(t *store.Tx, sub store.SubmissionRow, rev int64) (err error) {
+	err = s.readable(ctx, sc, id, rev, func(t *store.Tx, _ store.SubmissionRow, rev int64) error {
+		r, err := t.Revision(id, rev)
+		if err != nil {
+			return err
+		}
+		sealed = r.Mode == modeE2EE
 		content, err = t.RevisionContent(id, rev)
-		sealed = sub.Mode == modeE2EE
 		return err
 	})
 	return content, sealed, err

@@ -38,6 +38,7 @@ const REASONS: Partial<Record<FormErrorCode, FillKey>> = {
     form_file_missing: 'open_file',
     form_file_unreadable: 'open_file',
     form_function_missing: 'open_function',
+    form_pattern: 'open_pattern',
     record_not_xml: 'open_record',
     record_wrong_form: 'open_record',
 };

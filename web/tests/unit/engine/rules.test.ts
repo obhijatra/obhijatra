@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { describe, expect, it } from 'vitest';
-import { RuleWriter, unknownFunctions, type FormFacts } from '@/engine/functions';
+import {
+    RuleWriter,
+    unknownFunctions,
+    wrongPattern,
+    type FieldFacts,
+    type FormFacts,
+    type Purpose,
+} from '@/engine/functions';
 import { parseExpression, quote, relativePath, resolvePath, writeExpression } from '@/engine/xpath';
 
 const round = (text: string) => writeExpression(parseExpression(text));
@@ -54,17 +61,21 @@ describe('reading and writing XPath', () => {
 describe('rules as the browser engine needs them', () => {
     const facts: FormFacts = {
         repeats: new Set(['/data/hh', '/data/hh/cow']),
-        fields: new Map([
-            ['/data/name', 'text'],
-            ['/data/total', 'number'],
-            ['/data/is_big', 'yes-no'],
-            ['/data/hh/age', 'number'],
-            ['/data/hh/cow/tag', 'text'],
-        ] as const),
+        fields: new Map<string, FieldFacts>([
+            ['/data/name', { content: 'text', type: 'string' }],
+            ['/data/total', { content: 'number', type: 'int' }],
+            ['/data/score', { content: 'calculated', type: 'string' }],
+            ['/data/is_big', { content: 'yes-no', type: 'string' }],
+            ['/data/day', { content: 'text', type: 'date' }],
+            ['/data/when', { content: 'text', type: 'dateTime' }],
+            ['/data/clock', { content: 'text', type: 'time' }],
+            ['/data/hh/age', { content: 'number', type: 'int' }],
+            ['/data/hh/cow/tag', { content: 'text', type: 'string' }],
+        ]),
         version: '7',
     };
-    const at = (ref: string, text: string, yesOrNo = false) =>
-        new RuleWriter(facts, ref).rewrite(text, yesOrNo);
+    const at = (ref: string, text: string, purpose: Purpose = 'shows') =>
+        new RuleWriter(facts, ref).rewrite(text, purpose);
 
     it.each([
         ['/data/hh/age', '/data/hh/name', '../age'],
@@ -89,12 +100,38 @@ describe('rules as the browser engine needs them', () => {
     it.each([
         ['/data/name', '(string-length(/data/name) > 0)'],
         ['/data/total', '(string-length(/data/total) > 0 and /data/total != 0)'],
+        ['/data/score', "(string-length(/data/score) > 0 and string(/data/score) != '0')"],
         ['not(/data/name)', 'not((string-length(/data/name) > 0))'],
         ["/data/is_big = 'true'", "/data/is_big = '1'"],
         ['false() != /data/is_big', "'0' != /data/is_big"],
         ["/data/name = 'true'", "/data/name = 'true'"],
         ['/data/total > 5', '/data/total > 5'],
-    ])('%s decides', (text, expected) => expect(at('/data/x', text, true)).toBe(expected));
+    ])('%s decides', (text, expected) => expect(at('/data/x', text, 'decides')).toBe(expected));
+
+    it.each([
+        ['/data/total > 5', 'if(/data/total > 5, 1, 0)'],
+        ["if(/data/total > 5, true(), '')", "if(/data/total > 5, if(true(), 1, 0), '')"],
+        [
+            "coalesce((/data/name = 'a'), once(false()))",
+            "coalesce((if(/data/name = 'a', 1, 0)), once(if(false(), 1, 0)))",
+        ],
+        ['concat(true(), 1)', 'concat(true(), 1)'],
+        ['if(/data/total > 5, 2, 3) + 1', 'if(/data/total > 5, 2, 3) + 1'],
+    ])('%s fills a field', (text, expected) => expect(at('/data/x', text, 'fills')).toBe(expected));
+
+    it('make a date, a moment or a time of what goes into such a field', () => {
+        expect(at('/data/day', 'today() + 7', 'fills')).toBe('date(today() + 7)');
+        expect(at('/data/when', 'now()', 'fills')).toBe('date-time(now())');
+        expect(at('/data/clock', '/data/when', 'fills')).toBe("format-date-time(/data/when, '%H:%M:%S')");
+        expect(at('/data/day', '. > today()', 'decides')).toBe('. > today()');
+    });
+
+    it('count days by the calendar where a date is made', () => {
+        const added = 'decimal-date-time(/data/day) + 30';
+        expect(at('/data/x', `date(${added})`)).toBe('date(number(/data/day) + 30)');
+        expect(at('/data/day', added, 'fills')).toBe('date(number(/data/day) + 30)');
+        expect(at('/data/x', added)).toBe(added);
+    });
 
     it('are left alone where a field is only a value', () => {
         expect(at('/data/x', 'concat(/data/name, /data/total)')).toBe('concat(/data/name, /data/total)');
@@ -106,5 +143,10 @@ describe('rules as the browser engine needs them', () => {
             'shout()',
             'format-date(… %A …)',
         ]);
+    });
+
+    it('name the first pattern that cannot be run', () => {
+        expect(wrongPattern("regex(., '[a-z]+') and regex(/data/name, concat('a', '('))")).toBeNull();
+        expect(wrongPattern("if(regex(., 'a') or regex(., '(b'), 1, 0)")?.pattern).toBe('(b');
     });
 });

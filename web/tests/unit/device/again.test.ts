@@ -222,13 +222,13 @@ describe('the same person, with a device that the server still knows', () => {
     it('take a refused record along, and what a wiped store could not hand in for want of a form', async () => {
         const f = await Field.ready();
         const account = accountOf(f);
-        f.server.reject = () => 'not_allowed';
+        f.server.reject = () => 'too_large';
         const refused = await f.record();
         await f.sync();
         const first = f.person;
         await f.join(account);
         await bringOver(f, first);
-        expect(await summary(f, refused.id)).toMatchObject({ state: 'attention', reason: 'not_allowed' });
+        expect(await summary(f, refused.id)).toMatchObject({ state: 'attention', reason: 'too_large' });
         await f.reopen({ unlock: true });
         expect(await databases()).toEqual(['obhijatra', vaultName(f.person)]);
 
@@ -636,7 +636,7 @@ describe('bringing a store over', () => {
                 const sent = await f.record({ files: { 'a.jpg': 'one' } });
                 const secret = await f.record({ form: 'secret' });
                 await f.sync();
-                f.server.reject = () => 'not_allowed';
+                f.server.reject = () => 'too_large';
                 const refused = await f.record();
                 await f.sync();
                 const draft = await f.draft({ files: { 'c.jpg': 'three' } });
@@ -778,6 +778,63 @@ describe('a record of a form that the server does not know', () => {
         expect(f.state.attention).toBe(1);
         f.server.reject = () => undefined;
         f.server.addForm('form-9', { version_id: 'form-9-v1b' });
+        await f.sync();
+        await f.world.pass(minute);
+        expect(f.state).toMatchObject({ attention: 0, unsent: 0 });
+    });
+});
+
+describe('a record of a person who has no role in its project', () => {
+    const project = { name: 'Health', description: '', colour: '' };
+
+    /** The server was restored, knows the person again, and nobody has given the role yet. */
+    async function barred() {
+        const f = await Field.ready();
+        const account = accountOf(f);
+        f.world.network = noNetwork;
+        const { id, instance } = await f.record({ files: { 'a.jpg': 'photo' } });
+        const old = f.person;
+        f.direct();
+        f.server.restore({ forms: true });
+        f.server.reject = () => 'not_allowed';
+        await f.sync();
+        await f.join(account);
+        await bringOver(f, old);
+        await f.world.pass(minute);
+        return { f, id, instance };
+    }
+
+    it('is kept, and goes by itself when the project is in what the device pulls again', async () => {
+        const { f, id, instance } = await barred();
+        expect(await summary(f, id)).toMatchObject({ state: 'attention', reason: 'not_allowed' });
+        // A role in another project changes nothing.
+        f.server.reject = () => undefined;
+        f.server.put('project', 'project-2', project);
+        await f.sync();
+        await f.world.pass(minute);
+        expect((await summary(f, id)).state).toBe('attention');
+        f.server.put('project', 'project-1', project);
+        await f.sync();
+        await f.world.pass(minute);
+        const [device] = f.server.devices.values();
+        expect(f.server.records.get(instance)).toMatchObject({ form: 'form-1', device: device?.id });
+        expect(f.server.records.get(instance)?.files[0]?.bytes.toString()).toBe('photo');
+        expect(await summary(f, id)).toMatchObject({ state: 'sent', reason: '' });
+    });
+
+    it('is tried once each time the project comes, not for ever', async () => {
+        const { f } = await barred();
+        const before = f.server.packages.size;
+        f.server.put('project', 'project-1', project);
+        for (let i = 0; i < 5; i++) await f.sync();
+        expect(f.server.packages.size).toBe(before + 1);
+        expect(f.state.attention).toBe(1);
+        f.server.delete('project', 'project-1');
+        await f.sync();
+        f.server.reject = () => undefined;
+        await f.sync();
+        expect(f.state.attention).toBe(1);
+        f.server.put('project', 'project-1', project);
         await f.sync();
         await f.world.pass(minute);
         expect(f.state).toMatchObject({ attention: 0, unsent: 0 });

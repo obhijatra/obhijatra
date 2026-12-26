@@ -85,22 +85,27 @@ async function toProblem(form: HTMLElement | undefined): Promise<void> {
 /** A copy of what is in a form, to compare with later. */
 export const snapshot = (value: unknown): string => JSON.stringify(value);
 
-/** Asks before the person leaves a page on which something has not been saved. */
-export function useUnsaved(dirty: () => boolean): void {
+/**
+ * Asks before the person leaves a page on which something has not been saved. `read` takes in first
+ * what is still being typed, where that does not happen by itself.
+ */
+export function useUnsaved(dirty: () => boolean, read?: () => Promise<unknown>): void {
     const warn = (e: BeforeUnloadEvent) => {
         if (dirty()) e.preventDefault();
     };
     onMounted(() => addEventListener('beforeunload', warn));
     onScopeDispose(() => removeEventListener('beforeunload', warn));
-    const may: NavigationGuard = (to, from) =>
-        to.path === from.path ||
-        !dirty() ||
-        confirm({
+    const may: NavigationGuard = async (to, from) => {
+        if (to.path === from.path) return true;
+        await read?.();
+        if (!dirty()) return true;
+        return confirm({
             title: t('unsaved'),
             text: t('unsaved_text'),
             confirm: t('unsaved_leave'),
             danger: true,
         });
+    };
     onBeforeRouteLeave(may);
     // The same page about something else, for example another person.
     onBeforeRouteUpdate(may);

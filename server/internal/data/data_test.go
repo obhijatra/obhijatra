@@ -5,6 +5,7 @@ package data_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/data"
@@ -33,6 +35,8 @@ type lists struct {
 	got      []string
 	problems []string
 	waiting  []askedOfList
+	// fail is what goes wrong when a revision finds its record.
+	fail func() error
 }
 
 type askedOfList struct {
@@ -72,7 +76,26 @@ func (l *lists) Accept(_ *store.Tx, submission string, revs []int64) ([]string, 
 	return l.problems, nil
 }
 
+func (l *lists) AcceptLate(t *store.Tx, submission string, rev, _ int64) ([]string, error) {
+	return l.Accept(t, submission, []int64{rev})
+}
+
 func (l *lists) Refuse(*store.Tx, string) error { return nil }
+
+func (l *lists) Moved(_ *store.Tx, from string, rev int64, into string, as int64) error {
+	if l.fail != nil {
+		return l.fail()
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i, w := range l.waiting {
+		if w.submission == from && w.rev == rev {
+			l.waiting[i].submission, l.waiting[i].rev = into, as
+		}
+	}
+	slices.SortStableFunc(l.waiting, func(a, b askedOfList) int { return cmp.Compare(a.rev, b.rev) }) // the order for Accept
+	return nil
+}
 
 func (l *lists) Settle(_ *store.Tx, submission string, _ int64, lost []int64) error {
 	l.take(func(w askedOfList) bool { return w.submission == submission && slices.Contains(lost, w.rev) }, func(askedOfList) {})
@@ -456,6 +479,54 @@ func TestEditByCollector(t *testing.T) {
 		n := w.receive(w.collector, in)
 		want(w.t, "status", n.Status, data.Accepted)
 		want(w.t, "flags", w.get(n.Submission).Flags, []xform.Flag{{Path: "meta/deprecatedID", Code: "replaces_unknown"}})
+	})
+}
+
+// Whoever opens a record must not wait for answers that nobody could have typed.
+func TestHistoryOfVeryLongAnswers(t *testing.T) {
+	each(t, `{"allow_edit_sent":true}`, func(w *world) {
+		const digits = 1_500_000
+		answers := func(digit, letter, income string) string {
+			return `{"name":"` + strings.Repeat(letter, 400_000) + `","district":"` + strings.Repeat("ক", 4_999) + letter + `","visit":{"income":"` + income + `"},"member":[{"name":"` + strings.Repeat(digit, digits) + `"}]}`
+		}
+		sub := w.send(w.collector, rec("uuid:1", "", answers("1", "a", "1"+strings.Repeat("1", digits))), "accepted")
+		w.send(w.collector, rec("uuid:2", "uuid:1", answers("2", "b", "1"+strings.Repeat("2", digits))), "accepted")
+		began := time.Now()
+		r := w.get(sub).Revisions[0]
+		if took := time.Since(began); took > 2*time.Second {
+			w.t.Errorf("opening the record took %v", took)
+		}
+		var got []string
+		for _, d := range r.Differences {
+			got = append(got, fmt.Sprint(d.Path, " ", utf8.RuneCount(d.From), " ", strings.HasSuffix(string(d.To), `…"`)))
+		}
+		want(w.t, "differences", strings.Join(got, ", "), "name 5003 true, district 5002 false, visit/income 5003 true, member/name 5003 true")
+
+		for i := range 10 {
+			n := fmt.Sprint(i + 3)
+			w.send(w.collector, rec("uuid:"+n, "uuid:"+fmt.Sprint(i+2), `{"member":[{"name":"`+n+`"}`+strings.Repeat(`,{"name":"`+n+strings.Repeat("x", 4_000)+`"}`, 250)+`]}`), "accepted")
+		}
+		size := 0
+		for _, r := range w.get(sub).Revisions {
+			for _, d := range r.Differences {
+				size += len(d.From) + len(d.To)
+			}
+		}
+		if size > 2<<20 || size < 1<<20 {
+			w.t.Errorf("the history takes %d bytes", size)
+		}
+	})
+}
+
+// JavaRosa writes 10000000 as 1.0E7 when a record is opened and saved again.
+func TestNumbersWrittenAnewAreNoDifference(t *testing.T) {
+	each(t, `{"allow_edit_sent":true}`, func(w *world) {
+		sub := w.send(w.collector, rec("uuid:1", "", `{"name":"1.0","visit":{"income":"10000000"}}`), "accepted")
+		w.send(w.collector, rec("uuid:2", "uuid:1", `{"name":"1.00","visit":{"income":"1.0E7"}}`), "accepted")
+		w.send(w.collector, rec("uuid:3", "uuid:2", `{"name":"1.00","visit":{"income":"1.0E8"}}`), "accepted")
+		r := w.get(sub).Revisions
+		want(w.t, "text", store.JSON(r[1].Differences), `[{"path":"name","at":"name","from":"1.0","to":"1.00"}]`)
+		want(w.t, "number", store.JSON(r[0].Differences), `[{"path":"visit/income","at":"visit/income","from":"1.0E7","to":"1.0E8"}]`)
 	})
 }
 

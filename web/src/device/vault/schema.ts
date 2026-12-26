@@ -152,6 +152,8 @@ export interface PullState {
     wholeIn: number;
     /** Number of the next block of list rows. */
     nextBlock: number;
+    /** Something here is damaged, and a complete state is wanted because of that; see fetchAllAgain(). */
+    again?: boolean;
 }
 
 /** The end of the chain of packages this device has made. */
@@ -189,6 +191,8 @@ export interface MetaRows {
     reports: Report[];
     /** Commands already carried out, newest last, so that none is carried out twice. */
     commands: Report[];
+    /** The order to send again that was obeyed last, and since when: that may take several runs. */
+    resending: { command: string; at: number };
     /** Counts how often own changes of lists were dropped; see rows.ts. */
     runs: number;
     lastSync: number;
@@ -229,7 +233,7 @@ export interface ChangeRow {
     instance: string;
     item: string;
     receivedIn: number;
-    /** The server refused the record for good, and not only because it does not know the form now. */
+    /** The server refused the record for good, and not only because it does not know the form or the role now. */
     refused: boolean;
     box: Bytes;
 }
@@ -348,6 +352,8 @@ export interface PackageRow {
     outcome?: Outcome;
     /** The form version for which a new manifest was made because the server did not know the first. */
     triedVersion?: string;
+    /** The coming of the project for which one was made because the person had no role in it; see reform.ts. */
+    triedRole?: string;
     /** False for forms that are sent only when the person asks. */
     auto: boolean;
     attempts: number;

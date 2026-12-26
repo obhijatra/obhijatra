@@ -5,12 +5,17 @@ import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { FormDraftOut, FormOut } from '@/lib/api/types.gen';
 import { errors } from '@/lib/i18n/errors';
+import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import Checkbox from '@/ui/Checkbox.vue';
 import TextArea from '@/ui/TextArea.vue';
+import { useAsync } from '@/ui/use/async';
 import { useSubmit } from '../../form';
+import { useProject } from '../../project';
+import { faultsOf, tryOpening } from './faults';
 import NoteList from './NoteList.vue';
+import { trialOf } from './trial';
 import { f } from './words';
 
 // The last step: what is still in the way, what happens to the phones, and the button.
@@ -19,24 +24,35 @@ const emit = defineEmits<{ published: [form: FormOut] }>();
 /** What is new in this version, for the team. */
 const notes = defineModel<string>({ required: true });
 
+const project = useProject();
+/** A form that lacks something cannot be opened yet, and is not published for that reason anyway. */
+const opening = useAsync(async (signal) => {
+    const { blocks, draft } = props.draft;
+    if (blocks.length) return null;
+    return tryOpening(draft.version, await trialOf(props.form.id, draft, project, signal));
+});
+
 const version = computed(() => props.draft.draft.version);
 const has = (level: string) => props.draft.changes.some((c) => c.level === level);
 const danger = computed(() => has('danger'));
-const asks = computed(() => danger.value || has('warn') || props.draft.warnings.length > 0);
 
-const warnings = computed(() =>
-    props.draft.warnings.map((w) => ({
+const warnings = computed(() => [
+    ...props.draft.warnings.map((w) => ({
         place: w.about ? f('list_named', { name: w.about }) : undefined,
         text: errors(errors.has(w.code) ? w.code : 'field_invalid'),
     })),
-);
-const blocks = computed(() =>
-    props.draft.blocks.map((code) => {
+    ...(opening.data?.appOnly ? [{ text: opening.data.text }] : []),
+]);
+const asks = computed(() => danger.value || has('warn') || warnings.value.length > 0);
+const blocks = computed(() => [
+    ...props.draft.blocks.map((code) => {
         const key = `block_${code}`;
         const args = { version: version.value.version, n: props.draft.missing.length };
         return f.has(key) ? f(key, args) : code;
     }),
-);
+    ...(opening.data && !opening.data.appOnly ? [opening.data.text] : []),
+    ...faultsOf(version.value).map((rule) => f('block_rule', { name: rule.name, reason: rule.reason })),
+]);
 
 const read = ref(false);
 const submit = useSubmit(
@@ -65,7 +81,13 @@ const submit = useSubmit(
             <ul v-else class="form-points">
                 <li v-for="text in blocks" :key="text">{{ text }}</li>
             </ul>
+            <template v-if="opening.data" #actions>
+                <Button kind="text" :busy="opening.loading" @click="opening.run()">{{
+                    f('check_again')
+                }}</Button>
+            </template>
         </Banner>
+        <AsyncView v-else-if="opening.data === undefined" :of="opening" />
         <form v-else class="ui-stack-l" novalidate @submit.prevent="submit.submit">
             <p v-if="form.version">
                 {{ f('publish_next', { version: version.version, before: form.version }) }}

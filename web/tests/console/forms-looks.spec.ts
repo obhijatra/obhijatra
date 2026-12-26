@@ -104,7 +104,7 @@ const it = test.extend<object, { town: Town }>({
             });
             const rice = await desk.form('rice-prices', { name: 'Rice prices in the weekly market' });
             const status = (form: typeof rice, to: string) =>
-                owner.call('PUT /api/v1/forms/{form}', {
+                owner.put('PUT /api/v1/forms/{form}', {
                     path: { form: form.id },
                     body: { name: form.name, status: to, access: form.access, settings: form.settings },
                 });
@@ -120,11 +120,11 @@ const it = test.extend<object, { town: Town }>({
                         project,
                     ),
                 );
-            await owner.call('PUT /api/v1/forms/{form}/people', {
+            await owner.put('PUT /api/v1/forms/{form}/people', {
                 path: { form: visit.id },
                 body: { people: [team[0]!.id, team[2]!.id] },
             });
-            await owner.call('PUT /api/v1/forms/{form}', {
+            await owner.put('PUT /api/v1/forms/{form}', {
                 path: { form: visit.id },
                 body: {
                     name: visit.name,
@@ -135,7 +135,7 @@ const it = test.extend<object, { town: Town }>({
             });
             const health = await desk.form('mothers-health', { name: 'Health of mothers' });
             const keys = [await makeKey(), await makeKey()];
-            await owner.call('PUT /api/v1/forms/{form}/encryption', {
+            await owner.put('PUT /api/v1/forms/{form}/encryption', {
                 path: { form: health.id },
                 body: {
                     mode: 'e2ee',

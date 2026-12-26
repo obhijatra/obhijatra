@@ -55,6 +55,14 @@ export async function exclusively<T>(locks: Locks, name: string, work: () => Pro
     return (await locks.hold(name, { wait: true }, work)) as T;
 }
 
+/** Takes a lock until the function that this returns is called. Null if someone else has it. */
+export function takeLock(locks: Locks, name: string, how: LockMode): Promise<(() => void) | null> {
+    return new Promise((resolve, reject) => {
+        const keep = () => new Promise<true>((release) => resolve(() => release(true)));
+        locks.hold(name, how, keep).then((held) => held ?? resolve(null), reject);
+    });
+}
+
 interface NetworkInformation extends EventTarget {
     type?: string;
 }

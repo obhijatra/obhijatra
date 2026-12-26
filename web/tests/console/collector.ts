@@ -240,6 +240,12 @@ export class Collector {
         return all.sort((a, b) => b.at - a.at).map((x) => x.body);
     }
 
+    /** What the office asks this person to correct. */
+    async corrections(): Promise<string[]> {
+        const all = await this.work(() => this.field.engine.vault.records.list('sent'));
+        return all.filter((r) => r.review === 'has_issues').map((r) => r.note);
+    }
+
     get locked(): boolean {
         return this.field.engine.state.locked;
     }

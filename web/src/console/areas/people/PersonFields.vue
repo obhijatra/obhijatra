@@ -4,15 +4,13 @@
 import { computed } from 'vue';
 import TextField from '@/ui/TextField.vue';
 import Select from '@/ui/Select.vue';
-import type { Locale } from '@/lib/i18n';
 import { languages } from '../../session';
-import type { PersonDraft } from './draft';
+import { NAMES, type PersonDraft } from './draft';
 import { p } from './words';
 
 // Who a person is: the fields for adding and for changing somebody.
 defineProps<{ errors: Readonly<Record<string, string | undefined>>; disabled?: boolean | undefined }>();
 const draft = defineModel<PersonDraft>({ required: true });
-const NAMES: Record<Locale, string> = { en: 'English', bn: 'বাংলা' };
 const offered = computed(() => languages.value ?? []);
 </script>
 

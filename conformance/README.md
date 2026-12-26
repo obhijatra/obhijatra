@@ -35,16 +35,16 @@ Forms, and what must happen when they are filled in. The browser app and the And
 - `form`: the file in `forms/`.
 - `files`: the files the form came with, as *name in the form*: *file in `lists/`*. A file the form asks for and that is not here is missing.
 - `refused`: the form must not open. `code` is the reason, `mentions` is a part of the English message, `only` limits this to some platforms.
-- `cases`: each starts a new record. The time stands still at `2026-12-26T10:00:00+06:00` in the time zone Asia/Dhaka, unless `start` says otherwise.
+- `cases`: each starts a new record. The time stands still at `2026-12-26T10:00:00+06:00`, and the device is set to the time zone Asia/Dhaka, unless `start` says otherwise.
 
-The reasons are `form_not_xml`, `form_too_large`, `form_too_deep`, `form_has_doctype`, `form_incomplete`, `form_expression`, `form_function_missing`, `form_cycle`, `form_file_missing`, `form_file_unreadable`, `form_duplicate_question` and `form_unusable`.
+The reasons are `form_not_xml`, `form_too_large`, `form_too_deep`, `form_has_doctype`, `form_incomplete`, `form_expression`, `form_function_missing`, `form_pattern`, `form_cycle`, `form_file_missing`, `form_file_unreadable`, `form_duplicate_question` and `form_unusable`.
 
 ### A case
 
 `name`, `steps`, and if needed:
 
 - `only`: `["web"]` or `["android"]`, for what does not hold everywhere. Say why in `web-gaps.md` or `differences.md`.
-- `start`: how the record is opened. `mode` (`new`, `edit` or `view`), `now`, `language`, `user` (`name`, `email`, `phone`), `device`, `prefill` (field: answer), `location` (`lat lon alt acc`, for places taken in the background), `lastSaved` (XML of the last finished record), `record` (XML of the record to change or look at).
+- `start`: how the record is opened. `mode` (`new`, `edit` or `view`), `now`, `zone` (the time zone of the device, such as `Europe/London`; since 26 December 2026), `language`, `user` (`name`, `email`, `phone`), `device`, `prefill` (field: answer), `location` (`lat lon alt acc`, for places taken in the background), `lastSaved` (XML of the last finished record), `record` (XML of the record to change or look at).
 
 ### A step
 
@@ -74,7 +74,7 @@ One object can hold several of these. They are carried out in this order, and th
 | `record` | *path*: text in the finished record. `@name` for an attribute, `null` when there is no such element, `""` when it is empty. |
 | `xml` | The whole finished record. Prefixes, comments and the order of attributes do not matter; `*` stands for any text without markup. |
 
-`expect` can hold `value`, `relevant`, `required`, `readonly`, `label`, `hint`, `guidance`, `choices` (values), `choiceLabels`, `problem` (`required`, `constraint` or `null`), `message` (the form's words for the problem), `shown` (whether the person has been told), `image` (name of the file) and `entries` (of a repeat). Texts are compared without their formatting.
+`expect` can hold `value`, `relevant`, `required`, `readonly`, `label`, `hint`, `guidance`, `choices` (values), `choiceLabels`, `gone` (those of the choices that are offered although they are no longer in the list; since 26 December 2026), `problem` (`required`, `constraint` or `null`), `message` (the form's words for the problem), `shown` (whether the person has been told), `image` (name of the file) and `entries` (of a repeat). Texts are compared without their formatting.
 
 ### Paths and answers
 
@@ -96,4 +96,4 @@ npx vitest run tests/unit/engine/conformance.test.ts
 
 The form engine needs a real browser, which Playwright starts: install it once with `npx playwright install chromium`. `ENGINE_BROWSER=firefox` or `webkit` runs the same tests in another one. The runner is `web/tests/unit/engine/harness.ts`; the format in TypeScript is `format.ts` beside it.
 
-A new form is written as an XLSForm and converted with pyxform. Put the two licence lines at its top.
+A new form is written as an XLSForm and converted with pyxform. Put the two licence lines at its top. Where a case is about what a function gives, find out what JavaRosa gives before writing down what is expected; `dates.json` and `patterns.json` (in both time zones) `triggers.json` and `choice-names.json` were compared with JavaRosa 7.0.0 on 26 December 2026.

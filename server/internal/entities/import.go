@@ -158,8 +158,10 @@ type importer struct {
 	o    ImportOptions
 	ip   string
 	file *spooled
-	// first holds the keys or IDs in the file: where each comes first, and its row in the list.
+	// first holds the keys or IDs in the file: where each comes first, and its row in the list. The keys
+	// are those of the list as it was after the change number seen.
 	first   map[string]*match
+	seen    int64
 	stopped bool // the file could not be read to its end
 	planned ImportResult
 	logged  bool
@@ -228,7 +230,10 @@ func (im *importer) findKeys(ctx context.Context) error {
 			im.first[k] = &match{line: r.line}
 		}
 	}
-	return im.s.Site.DB.Read(ctx, func(t *store.Tx) error {
+	return im.s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
+		if im.seen, err = t.ChangeHead(); err != nil {
+			return err
+		}
 		return t.EachEntityValue(im.l.ID, im.o.Key, func(row, value string) error {
 			if m := im.first[value]; m != nil {
 				m.many = m.row != ""
@@ -237,6 +242,23 @@ func (im *importer) findKeys(ctx context.Context) error {
 			return nil
 		})
 	})
+}
+
+// refreshKeys takes in what phones and other people have done to the list since the keys were last read,
+// so that a row which got a key meanwhile is changed and not made a second time.
+func (im *importer) refreshKeys(t *store.Tx) error {
+	now, err := t.ValuesSince(im.l.ID, im.o.Key, im.seen)
+	for row, value := range now {
+		m := im.first[value]
+		if m == nil || m.row == row {
+			continue
+		}
+		if other, changed := now[m.row]; m.row != "" && (!changed || other == value) {
+			m.many = true
+		}
+		m.row = row
+	}
+	return err
 }
 
 // run goes through the file once, and writes when write is set.
@@ -302,7 +324,7 @@ func (o *ImportResult) refuse(line int, code, column string) {
 }
 
 func (im *importer) portion(ctx context.Context, rows []record, write bool) error {
-	before := im.out
+	before, seen := im.out, int64(0)
 	if !write {
 		return im.s.Site.DB.Read(ctx, func(t *store.Tx) error {
 			_, _, err := im.plan(t, rows)
@@ -318,15 +340,24 @@ func (im *importer) portion(ctx context.Context, rows []record, write bool) erro
 		if im.l, err = im.s.List(t, im.may, im.l.ID); err != nil {
 			return err
 		}
+		if im.o.Key != "" {
+			if err := im.refreshKeys(t); err != nil {
+				return err
+			}
+		}
 		writes, awaited, err := im.plan(t, rows)
-		if err != nil || len(writes) == 0 {
+		if err != nil {
 			return err
 		}
 		if err := t.SaveEntities(im.l, writes); err != nil {
 			return err
 		}
+		if seen, err = t.ChangeHead(); err != nil || len(writes) == 0 {
+			return err
+		}
+		w := im.s.turns(t)
 		for _, row := range awaited {
-			if _, err := im.s.release(t, im.l, row); err != nil {
+			if err := w.release(im.l, row); err != nil {
 				return err
 			}
 		}
@@ -340,6 +371,7 @@ func (im *importer) portion(ctx context.Context, rows []record, write bool) erro
 		im.out = before
 		return err
 	}
+	im.seen = seen
 	im.logged = im.logged || im.out.Created+im.out.Updated > 0
 	return nil
 }
@@ -357,7 +389,7 @@ func (im *importer) plan(t *store.Tx, rows []record) (writes []store.EntityWrite
 		}
 	}
 	ids = slices.DeleteFunc(ids, func(id string) bool { return id == "" })
-	have, err := t.EntitiesByID(ids)
+	have, err := t.EntitiesByID(im.l.ID, ids)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -440,6 +472,15 @@ func cut(s string) string {
 	return s
 }
 
+// isStill reports whether a row that was found by its key has not lost it since.
+func (im *importer) isStill(e store.Entity, key string) bool {
+	value := e.Data[im.o.Key]
+	if im.o.Key == useLabel {
+		value = e.Label
+	}
+	return e.DeletedAt == 0 && value == key
+}
+
 // find returns the row of the list that a row of the file is about, or a new one with version 0.
 func (im *importer) find(r record, have map[string]store.Entity) (row store.Entity, problem, column string) {
 	if r.problem != "" {
@@ -471,12 +512,12 @@ func (im *importer) find(r record, have map[string]store.Entity) (row store.Enti
 		if m.many {
 			return row, "key_ambiguous", column
 		}
-		row.ID = m.row
+		if row.ID = m.row; im.o.Key != "" && !im.isStill(have[m.row], k) {
+			row.ID = ""
+		}
 	}
 	if e, known := have[row.ID]; known {
 		switch {
-		case e.List != im.l.ID:
-			return row, "id_taken", column
 		case e.DeletedAt > 0:
 			return row, "row_deleted", column
 		case r.version != "" && r.version != strconv.FormatInt(e.Version, 10):

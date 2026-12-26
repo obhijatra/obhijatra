@@ -3,6 +3,7 @@
 
 import { lockJson, openJson } from '../crypto/box';
 import { sha256 } from '../crypto/hash';
+import { each, unlessDamaged } from '../each';
 import { type Env, exclusively } from '../env';
 import { type FormItem, recipientsOf } from '../sync/messages';
 import type { Database } from './database';
@@ -48,10 +49,24 @@ export class Trust {
         private readonly me: () => Promise<PersonRow>,
     ) {}
 
-    async accepted(form: FormName): Promise<string[] | null> {
+    /**
+     * The keys that count for a form, and what has to be asked. What cannot be read any more had been
+     * accepted once, so then the person is asked in any case: also when the server says that it may open
+     * the records.
+     */
+    async decide(form: FormItem): Promise<Decision> {
+        const known = await this.known(form);
+        const decision = decide(known.keys, form.encryption);
+        return known.damaged ? { ...decision, question: decision.question || 'opened' } : decision;
+    }
+
+    private async known(form: FormName): Promise<{ keys: string[] | null; damaged: boolean }> {
         const key = await this.key(form);
         const row = await this.registry.read(['accepted'], (tx) => tx.objectStore('accepted').get(key));
-        return row ? openJson<string[]>(await deviceKey(this.registry), placeOf(key), row.box) : null;
+        if (!row) return { keys: null, damaged: false };
+        const open = openJson<string[]>(await deviceKey(this.registry), placeOf(key), row.box);
+        const keys = await unlessDamaged(open);
+        return { keys, damaged: keys === null };
     }
 
     /** The person trusts these keys, or with null the server itself. */
@@ -62,13 +77,16 @@ export class Trust {
     /** Forgets a key that the server has taken away. If it ever comes back, it is a new one. */
     async noteTaken(form: FormItem): Promise<void> {
         await this.alone(async () => {
-            const old = await this.accepted(form);
+            const { keys: old } = await this.known(form);
             const { accepted } = decide(old, form.encryption);
             if (accepted && accepted.length !== old?.length) await this.store(form, accepted);
         });
     }
 
-    /** Takes over what the same person accepted under another account. What is known here stays. */
+    /**
+     * Takes over what the same person accepted under another account. What is known here stays, and
+     * about what cannot be read any more they are asked again.
+     */
     async takeOver(from: PersonRow): Promise<void> {
         await this.alone(async () => {
             const me = await this.me();
@@ -76,7 +94,7 @@ export class Trust {
                 tx.objectStore('accepted').getAll(under(from.site, from.account)),
             );
             const key = await deviceKey(this.registry);
-            for (const old of all) {
+            await each(all, async (old) => {
                 const keys = await openJson(key, placeOf([old.site, old.account, old.form]), old.box);
                 const row = { ...old, site: me.site, account: me.account };
                 const at: Key = [row.site, row.account, row.form];
@@ -85,7 +103,7 @@ export class Trust {
                     const known = await tx.objectStore('accepted').getKey(at);
                     if (!known) await tx.objectStore('accepted').put({ ...row, box });
                 });
-            }
+            });
         });
     }
 

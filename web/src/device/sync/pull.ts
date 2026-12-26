@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { DeviceError, isCode } from '../errors';
+import { DeviceError, ifRoom, isCode } from '../errors';
 import { type Topic, getMeta, putMeta } from '../vault/context';
 import type { PulledRow } from '../vault/rows';
 import type { ObjectRow, PullState, Rules, VersionRow } from '../vault/schema';
+import { ensureRoom, forNotes } from '../vault/storage';
 import type { Vault } from '../vault/vault';
 import type { Client } from './client';
 import { type Order, noteWipe } from './commands';
@@ -55,17 +56,19 @@ export async function pull(c: PullContext): Promise<Order[] | null> {
     await begin(c.vault);
     while (!c.stopped()) {
         const state = await readState(c.vault);
-        let page: Page;
+        let fetched: Fetched;
         try {
-            page = await fetchPage(c, state.cursor, limit);
+            fetched = await fetchPage(c, state.cursor, limit);
         } catch (e) {
             // A smaller page has a better chance on a bad connection.
             if (!isCode(e, 'no_connection') || limit === fewestItems) throw e;
             limit = fewestItems;
             continue;
         }
-        const orders = ordersOf(page);
+        const { page, size } = fetched;
+        const orders = ordersOf(fetched);
         if (await noteWipe(c.vault, orders)) return orders;
+        if (page.items.length > orders.length) await ensureRoom(size, forNotes);
         if (!(await apply(c.vault, state, page))) {
             await begin(c.vault);
             continue;
@@ -77,20 +80,32 @@ export async function pull(c: PullContext): Promise<Order[] | null> {
 }
 
 /**
- * Looks for orders while the store is locked, so that a lost phone obeys as well. They are on every
- * page, so one page is enough. Nothing else of it is used; it is fetched again after the next unlock.
+ * Looks for orders while news cannot be stored: the store is locked, or full. So a lost phone obeys as
+ * well. They are on every page, so one page is enough. Nothing else of it is used; it is fetched again.
  */
 export async function lookForOrders(c: PullContext): Promise<Order[]> {
     const orders = ordersOf(await fetchPage(c, (await readState(c.vault)).cursor, 1));
     await noteWipe(c.vault, orders);
-    await c.vault.heard();
+    await ifRoom(c.vault.heard());
     return orders;
 }
 
-const ordersOf = (page: Page): Order[] =>
+interface Fetched {
+    page: Page;
+    /** Its size in bytes. */
+    size: number;
+    /** When this device asked for it, by its own clock. */
+    askedAt: number;
+}
+
+const ordersOf = ({ page, askedAt }: Fetched): Order[] =>
     page.items
         .filter((i) => i.kind === 'command' && i.op === 'put')
-        .map(({ id, data }) => ({ id, data: data as unknown as CommandItem }));
+        .map(({ id, data }) => ({
+            id,
+            data: data as unknown as CommandItem,
+            ahead: askedAt - page.time,
+        }));
 
 /** Counts the pulls, so that a receipt can be told to have come before one. */
 async function begin(vault: Vault): Promise<void> {
@@ -106,7 +121,8 @@ async function readState(vault: Vault): Promise<PullState> {
 }
 
 /** Fetches one page and checks that the site made exactly this page for this request. */
-async function fetchPage({ vault, client }: PullContext, cursor: string, limit: number): Promise<Page> {
+async function fetchPage({ vault, client }: PullContext, cursor: string, limit: number): Promise<Fetched> {
+    const askedAt = vault.env.now();
     const query = cursor ? `cursor=${encodeURIComponent(cursor)}&limit=${limit}` : `limit=${limit}`;
     const answer = await client.send({ method: 'GET', path: `/osp/v1/pull?${query}` });
     const body = await answer.bytes(largestPage);
@@ -116,7 +132,7 @@ async function fetchPage({ vault, client }: PullContext, cursor: string, limit: 
     // Without progress this would go on for ever.
     if (page.more && page.cursor === cursor) throw new DeviceError('bad_page');
     if (person.siteKeys.length > 1) await forgetOldKey(vault, signedBy);
-    return page;
+    return { page, size: body.length, askedAt };
 }
 
 /**
@@ -187,6 +203,7 @@ async function apply(vault: Vault, state: PullState, page: Page): Promise<boolea
             wholeIn: ends ? now.number : now.wholeIn,
             open: page.more,
             nextBlock: next,
+            again: now.again === true && !ends,
         });
         return true;
     });

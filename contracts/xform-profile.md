@@ -30,7 +30,7 @@ The original XML is always kept. Tables, filters and exports use this JSON:
 | group | object |
 | repeat | array of objects, also for one instance |
 | int | number |
-| decimal | string with the exact digits typed |
+| decimal | string with the exact digits typed; see below what a number is |
 | string, date, time, dateTime, barcode, select1, binary (file name) | string |
 | select | array of strings |
 | rank | array of strings, in order |
@@ -40,6 +40,14 @@ The original XML is always kept. Tables, filters and exports use this JSON:
 
 Dates and times stay exactly as written by the form, with their offset; the server adds nothing.
 
+Typed text (type string, and answers that do not fit their type) is stored in the composed form of Unicode, NFC: the letter য় can be typed as one character or as two that look the same, and a filter has to find both. Codes of choices, barcodes and names of files stay letter for letter.
+
+A number is what XForms takes for one: `41`, `-3.5`, `+5`, `.5`, `5.` and `1.0E7`, which is how JavaRosa writes ten million. It has at most 100 characters and an exponent of at most two digits; anything longer does not fit its type. Filters, sorting, totals and exports all use this one meaning. Coordinates have at most 40 characters.
+
+A choice is stored as its code. A list may use one code for several things, as area codes do that begin anew in every district; which is meant depends on another answer, which this JSON does not link to it. Pages, tables and exports then show the code with everything it stands for, such as `1 (Alpha / Beta)`, files for statistics programs show the code alone, and a chart has one bar for it.
+
 ## 4. Schema changes between versions
 
-Compared by path. *Safe*: fields added or removed, labels, choices added. *Warn*: choice removed, type widened (int to decimal or text), field moved to another group. *Danger*: any other type change; a group turned into a repeat or back. The designer must confirm warnings; dangers need the form to be copied as a new one or an explicit "I understand", which is recorded in the audit log.
+Compared by path with the version in use, and for a path that this version does not have, with the last published version that had it: answers given then are still there. *Safe*: fields added or removed, labels, choices added. *Warn*: choice removed, type widened (int to decimal or text), field moved to another group. *Danger*: any other type change; a question turned into a group or repeat, or a group into a repeat, or back. The designer must confirm warnings; dangers need the form to be copied as a new one or an explicit "I understand", which is recorded in the audit log.
+
+A new version changes no record: each keeps the JSON of its own version. Tables, filters and exports show all versions side by side. A path that was a group in one version and a repeat in another counts as a repeat, with one instance for the group. A path that was a question in one version and a group or repeat in another has both: the group or repeat, and beside it a column of its own for the answers to the question. The website's interface marks the path of that column with `#`, such as `who#`; files of exports use the plain name.

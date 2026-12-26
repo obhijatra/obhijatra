@@ -2,7 +2,15 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { childElements, firstChild, XFORMS } from './xml';
-import { mapExpression, parseExpression, plainPath, quote, resolvePath, writeExpression } from './xpath';
+import {
+    mapExpression,
+    parseExpression,
+    plainPath,
+    quote,
+    resolvePath,
+    writeExpression,
+    type Expression,
+} from './xpath';
 
 /**
  * Choice lists kept in files, asked for in the two ways the browser engine does not know: the `search(…)`
@@ -49,7 +57,7 @@ const MATCHES: Record<string, (column: string, value: string) => string> = {
     endswith: (c, v) => `ends-with(${small(c)}, ${small(v)})`,
 };
 
-const COLUMN = /^[\p{L}_][\p{L}\p{N}\p{M}_.-]*$/u;
+export const COLUMN = /^[\p{L}_][\p{L}\p{N}\p{M}_.-]*$/u;
 
 /** Reads `search('fruits', 'contains', 'name', /data/typed, 'kind', /data/kind)` of the question at `ref`. */
 function readSearch(text: string, ref: string): SearchCall | null {
@@ -141,11 +149,63 @@ function itemset(doc: Document, nodeset: string, value: string, label: string): 
     return set;
 }
 
+/** The column of a list in the form that says which text belongs to a choice. */
+export const ITEXT_ID = 'itextId';
+
+const TEXT_REFERENCE = /jr:itext\(\s*(['"])(.*?)\1\s*\)/;
+
+/**
+ * Choices that are written within the question become a list of the form, as pyxform writes them now, so that what
+ * is done for lists holds for them too. Left as they are when their words are not all plain or all texts by ID.
+ */
+export function takeItems(control: Element, model: Element): void {
+    const items = childElements(control, 'item');
+    const labels = items.map((i) => firstChild(i, 'label'));
+    const ids = labels.map((l) => TEXT_REFERENCE.exec(l?.getAttribute('ref') ?? '')?.[2]);
+    const byId = ids.every((id) => id !== undefined);
+    const isPlain = labels.every((l) => l !== null && !l.hasAttribute('ref') && l.children.length === 0);
+    if (items.length === 0 || (!byId && !isPlain)) return;
+    const make = (name: string, ...inside: (Element | string)[]) => {
+        const element = model.ownerDocument.createElementNS(XFORMS, name);
+        element.append(...inside);
+        return element;
+    };
+    const rows = items.map((item, i) => {
+        const value = make('name', firstChild(item, 'value')?.textContent?.trim() ?? '');
+        const words = ids[i] ?? labels[i]?.textContent?.trim() ?? '';
+        return make('item', value, make(byId ? ITEXT_ID : 'label', words));
+    });
+    const list = make('instance', make('root', ...rows));
+    const id = `choices of ${control.getAttribute('ref')?.trim() ?? ''}`;
+    list.setAttribute('id', id);
+    childElements(model, 'instance').at(-1)?.after(list);
+    const nodeset = `instance(${quote(id)})/root/item`;
+    const label = byId ? `jr:itext(${ITEXT_ID})` : 'label';
+    items[0]?.replaceWith(itemset(control.ownerDocument, nodeset, 'name', label));
+    for (const item of items) item.remove();
+}
+
+/** One list of several in a file, as `takeQuery` tells them apart. */
+function picksList(step: string | Expression): boolean {
+    return typeof step === 'object' && /^list_name\s*=/.test(writeExpression(step));
+}
+
+/** The list of a question without what narrows it down: `randomize(instance('a')/root/item[b = 1])`. */
+export function wholeList(nodeset: string): string {
+    const expression = parseExpression(nodeset);
+    const list = expression.kind === 'call' ? expression.args[0] : expression;
+    if (list?.kind !== 'path') return nodeset;
+    return writeExpression({
+        ...list,
+        steps: list.steps.filter((s) => typeof s === 'string' || picksList(s)),
+    });
+}
+
 /** The first words of a label, in the language the form opens in. */
 function wordsOf(item: Element, name: string, model: Element): string {
     const element = firstChild(item, name);
     if (!element) return '';
-    const id = /jr:itext\(\s*(['"])(.*?)\1\s*\)/.exec(element.getAttribute('ref') ?? '')?.[2];
+    const id = TEXT_REFERENCE.exec(element.getAttribute('ref') ?? '')?.[2];
     if (id === undefined) return element.textContent?.trim() ?? '';
     const all = Array.from(model.getElementsByTagNameNS(XFORMS, 'translation'));
     const language = all.find((t) => t.hasAttribute('default')) ?? all[0];

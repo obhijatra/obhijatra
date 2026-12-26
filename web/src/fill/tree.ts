@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import type { AnyFormNode, Note, Question, Repeat, RepeatInstance } from '@/engine/types';
+import type { AnyFormNode, FormSession, Note, Question, Repeat, RepeatInstance } from '@/engine/types';
 import {
     formatBytes,
     formatDate,
@@ -47,6 +47,16 @@ export function entryTitle(entry: RepeatInstance): string {
 export function nameOf(node: AnyFormNode): string {
     if (node.kind === 'instance') return entryTitle(node);
     return node.label?.plain || (node.kind === 'repeat' ? t('entry') : node.field.split('/').at(-1)!);
+}
+
+/** The rules that cannot be worked out, by what the form calls the question; a field nobody sees by its name. */
+export function failedRules(session: FormSession): { readonly name: string; readonly reason: string }[] {
+    const rules = session.errors.map(({ path, reason }) => {
+        const node = session.find(path);
+        return [node ? nameOf(node) : path.split('/').at(-1)!, reason] as const;
+    });
+    // The same rule in each entry of a repeat is one mistake.
+    return Array.from(new Map(rules), ([name, reason]) => ({ name, reason }));
 }
 
 /** The words for a chosen value; the value itself when the form no longer has it. */
@@ -142,8 +152,9 @@ export type Block =
     | { readonly kind: 'node'; readonly node: AnyFormNode }
     | { readonly kind: 'table'; readonly head: Question | null; readonly rows: readonly Question[] };
 
+/** A question with a choice that has left the list stands by itself, where that is said. */
 const isRow = (node: AnyFormNode): node is Question =>
-    node.kind === 'question' && node.appearance.list !== null;
+    node.kind === 'question' && node.appearance.list !== null && !node.choices.some((c) => c.gone);
 const sameChoices = (a: Question, b: Question) =>
     a.type === b.type &&
     a.choices.length === b.choices.length &&

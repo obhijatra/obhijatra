@@ -225,6 +225,24 @@
       ]
     },
     {
+      "name": "a first answer that was deleted stays deleted while its question does not apply",
+      "steps": [
+        { "add": "/data/person" },
+        { "set": { "/data/person[1]/age": "40", "/data/person[2]/age": "40" } },
+        { "set": { "/data/person[1]/animal[1]/number": "" } },
+        { "set": { "/data/person[1]/age": "5", "/data/person[2]/age": "5" } },
+        { "reopen": true },
+        { "reopen": true },
+        { "set": { "/data/person[1]/age": "40", "/data/person[2]/age": "40" } },
+        {
+          "expect": {
+            "/data/person[1]/animal[1]/number": { "value": null },
+            "/data/person[2]/animal[1]/number": { "value": "1" }
+          }
+        }
+      ]
+    },
+    {
       "name": "a problem in an entry is found at the end",
       "steps": [
         { "add": "/data/person" },

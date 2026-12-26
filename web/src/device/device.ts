@@ -7,15 +7,17 @@ import { lockJson, openJson } from './crypto/box';
 import { uuid } from './crypto/random';
 import type { StretchCost } from './crypto/background';
 import { type Channel, type Env, browserEnv, exclusively } from './env';
+import { each, unlessDamaged } from './each';
 import { SyncEngine } from './engine';
 import { DeviceError, isCode } from './errors';
-import { adoptPackages, isLost, movePackage, passOn } from './sync/adopt';
+import { adoptPackages, movePackage, passOn } from './sync/adopt';
 import { strip } from './sync/commands';
 import { describeSite, enrol, forget } from './sync/enrol';
 import { type EnrolmentLink, shortFingerprint } from './sync/link';
 import { defaultPolicy } from './sync/messages';
 import { moveContents, needOpen } from './sync/move';
 import type { ClientInfo } from './sync/pack';
+import { mayPass } from './sync/settle';
 import type { Database } from './vault/database';
 import { deviceKey } from './vault/names';
 import {
@@ -45,6 +47,7 @@ import { type Notice, Vault, channelName } from './vault/vault';
 /** Someone who uses this device, as the lock screen shows them. */
 export interface Person {
     id: string;
+    /** "" when the store was wiped, or when the name cannot be read any more. The PIN still opens it. */
     name: string;
     siteName: string;
     /** After ten wrong PINs only a new code gives access again. */
@@ -71,7 +74,7 @@ export interface Person {
 /** The store of an earlier enrolment, from which something can still be brought over. */
 export interface Earlier {
     id: string;
-    /** "" when it was wiped. */
+    /** "" when it was wiped, or when the name cannot be read any more. */
     name: string;
     siteName: string;
     /**
@@ -149,15 +152,14 @@ export class Device {
         const key = await deviceKey(this.registry);
         const now = this.env.now();
         const people = rows.map(async (row): Promise<Person> => {
-            const wiped = row.wrapping === null;
-            const names = wiped ? noNames : await openJson<Names>(key, namesOf(row.id), row.names);
+            const names = await readNames(key, row);
             return {
                 id: row.id,
                 name: names.person,
                 siteName: names.site,
                 pinLocked: isPinLocked(row),
                 waitMs: waitLeft(row, now),
-                leftover: wiped || isReplaced(row, rows),
+                leftover: row.wrapping === null || isReplaced(row, rows),
                 refused: row.refused,
                 newer: heirOf(row, rows)?.id ?? '',
             };
@@ -258,9 +260,20 @@ export class Device {
             await tx.objectStore('enrolments').delete(enrolment);
         });
         const engine = await this.engine(id);
-        await engine.vault.unlock(pin);
-        await engine.vault.shareSiteKeys();
-        await this.rescue();
+        try {
+            await engine.vault.unlock(pin);
+        } catch (e) {
+            // The code is used up, so the person must be able to choose the PIN once more.
+            await this.registry.write(['enrolments', 'people'], async (tx) => {
+                await tx.objectStore('people').delete(id);
+                await tx.objectStore('enrolments').put(row);
+            });
+            await this.letGo(id, engine);
+            throw e;
+        }
+        // They have joined. What an earlier store still holds is taken over at the next chance.
+        await engine.vault.shareSiteKeys().catch(() => {});
+        await this.rescue().catch(() => {});
         engine.start();
         this.changed();
         return engine;
@@ -285,7 +298,7 @@ export class Device {
             const { packages, records, drafts, changes } = await contentsOf(vault);
             const same = isSamePerson(old, me);
             if (canOpen ? packages.length + records + changes === 0 : same || packages.length === 0) continue;
-            const names = old.wrapping ? await openJson<Names>(key, namesOf(old.id), old.names) : noNames;
+            const names = await readNames(key, old);
             const finished = packages.map((p) => p.createdAt);
             out.push({
                 id: old.id,
@@ -329,7 +342,8 @@ export class Device {
         const empty = await this.alone(async () => {
             await this.setHeir(earlier, person);
             const restored = old.refused === 'unknown_device';
-            if (restored) await adoptPackages(from, to.vault);
+            // One that cannot move now is tried again at every start.
+            if (restored) await each([from], (old) => adoptPackages(old, to.vault));
             if (o.withoutPin) return false;
             await to.vault.library.trust.takeOver(old);
             await moveContents(from, to.vault, {
@@ -384,9 +398,10 @@ export class Device {
      * whoever is using it. Call once when the app opens.
      */
     async start(): Promise<void> {
-        await this.clearRemains();
-        await this.rescue();
-        await this.clearReplaced();
+        // These are done again at every start. Nobody's records wait because one of them has failed.
+        await this.clearRemains().catch(() => {});
+        await this.rescue().catch(() => {});
+        await this.clearReplaced().catch(() => {});
         this.started = true;
         await this.follow();
     }
@@ -488,18 +503,20 @@ export class Device {
         const rows = await this.rows();
         const vaultOf = async (id: string) =>
             rows.some((r) => r.id === id) ? (await this.engine(id)).vault : null;
-        for (const row of rows) await passOn((await this.engine(row.id)).vault, vaultOf);
-        for (const old of rows) {
+        const passed = await each(rows, async (row) => passOn((await this.engine(row.id)).vault, vaultOf));
+        const moved = await each(rows, async (old) => {
             const heir = heirOf(old, rows);
-            if (!heir?.wrapping || heir.refused) continue;
+            if (!heir?.wrapping || heir.refused) return;
             const [from, to] = [(await this.engine(old.id)).vault, (await this.engine(heir.id)).vault];
             if (old.refused === 'unknown_device') await adoptPackages(from, to);
-            if (old.wrapping) continue;
-            // Only a store that hears of forms can tell when this one comes back.
-            for (const p of (await contentsOf(from)).packages) {
-                if (isLost(p)) await movePackage(from, to, p);
-            }
-        }
+            if (old.wrapping) return;
+            // Only a store that hears of forms and projects can tell when these come back.
+            const packages = (await contentsOf(from)).packages.filter(mayPass);
+            const stayed = await each(packages, (p) => movePackage(from, to, p));
+            if (stayed) throw stayed;
+        });
+        const fault = passed ?? moved;
+        if (fault) throw fault;
     }
 
     /** Deletes stores whose person was removed when the app was closed half-way. */
@@ -514,17 +531,18 @@ export class Device {
     /** Deletes stores of people who have a newer one, if nobody can open them any more or nothing is left. */
     private async clearReplaced(): Promise<void> {
         const rows = await this.rows();
-        for (const row of rows) {
+        const fault = await each(rows, async (row) => {
             const empty = async () => {
                 const { packages, records, changes } = await contentsOf((await this.engine(row.id)).vault);
                 return packages.length + records + changes === 0;
             };
             const over = isReplaced(row, rows) || (heirOf(row, rows) !== undefined && (await empty()));
-            if (!over) continue;
+            if (!over) return;
             await this.remove(row.id).catch((e: unknown) => {
                 if (!isCode(e, 'unsent_records')) throw e;
             });
-        }
+        });
+        if (fault) throw fault;
     }
 
     private rows(): Promise<PersonRow[]> {
@@ -549,6 +567,10 @@ interface Names {
 const noNames: Names = { person: '', site: '' };
 
 const namesOf = (person: string) => `obhijatra/1|people|${person}|names`;
+
+/** One name that is damaged must not keep everyone else from the lock screen. */
+const readNames = async (key: CryptoKey, { id, names, wrapping }: PersonRow): Promise<Names> =>
+    (wrapping && (await unlessDamaged(openJson<Names>(key, namesOf(id), names)))) || noNames;
 
 const isPinLocked = (row: PersonRow) => row.wrongPins >= mostWrongPins;
 

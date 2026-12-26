@@ -5,6 +5,7 @@ package entities
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -123,6 +124,61 @@ func TestRowComesAfterItsChange(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The same, but the change to it had emptied a property. The office sees that nothing is there, and so does
+// the phone, whatever the record that makes the row says.
+func TestRowComesAfterItsChangeHasEmptiedAProperty(t *testing.T) {
+	each(t, func(p *place) {
+		row := id.Random()
+		p.send("a", offline("x", 0, update(row, 1, vals{"phone": "5", "village": ""})))
+		p.apply(p.waits("create")[0], "Rina")
+		p.problems(p.send("a", create(row, "Rina", vals{"village": "Hat", "size": "1"})))
+		p.is(row, 2, false, vals{"phone": "5", "size": "1"})
+	})
+}
+
+// A phone sets a property and then puts it back to what it was. The last of its changes is carried out
+// first, by a person: that it brings the value of before does not mean that it changes nothing.
+func TestValueSetBackBeforeEarlierChangesArrive(t *testing.T) {
+	each(t, func(p *place) {
+		row := p.add("Rina", vals{"village": "Hat", "size": "1"}, "").ID
+		p.send("a", offline("x", 1, update(row, 3, vals{"village": "Hat"})))
+		p.apply(p.waits("earlier")[0], "")
+		p.is(row, 2, false, vals{"village": "Hat", "size": "1"})
+		p.send("a", offline("x", 1, update(row, 1, vals{"village": "Char", "size": "2"})))
+		p.send("a", offline("x", 1, update(row, 2, vals{"village": ""})))
+		p.is(row, 4, false, vals{"village": "Hat", "size": "2"})
+		p.waits()
+	})
+}
+
+// One transaction keeps everybody else waiting, so there is a limit to what a record can set off.
+func TestManyChangesToOneRow(t *testing.T) {
+	each(t, func(p *place) {
+		series := func(row string, from, to int) (all []xform.EntityChange) {
+			for i := from; i <= to; i++ {
+				all = append(all, offline("x", 1, update(row, int64(i), vals{"size": strconv.Itoa(i)})))
+			}
+			return all
+		}
+		one, two := p.add("One", nil, "").ID, p.add("Two", nil, "").ID
+		many := slices.Concat(series(one, 1, 60), series(two, 1, 2), series(one, 61, 120))
+		p.problems(p.sendAll(id.New(), "a", many...), "too_many_changes:households")
+		p.is(one, 101, false, vals{"size": "100"})
+		p.is(two, 3, false, vals{"size": "2"})
+
+		const waiting = 650
+		row := p.add("Three", nil, "").ID
+		for from := 2; from < waiting; from += 100 {
+			p.problems(p.sendAll(id.New(), "a", series(row, from, min(from+99, waiting))...))
+		}
+		p.problems(p.sendAll(id.New(), "a", series(row, 1, 1)...))
+		p.is(row, 502, false, vals{"size": "501"})
+		p.problems(p.sendAll(id.New(), "a", series(row, waiting+1, waiting+1)...))
+		p.is(row, waiting+2, false, vals{"size": strconv.Itoa(waiting + 1)})
+		p.waits()
+	})
 }
 
 // Two phones make rows with the same ID. Each goes on from what it had made itself.
@@ -338,7 +394,7 @@ func TestSettledRecord(t *testing.T) {
 		}
 		p.is(other, 1, false, vals{})
 		p.read(func(t *store.Tx) error {
-			if _, err := t.EntityByID(one); err == nil {
+			if _, err := t.EntityByID(p.list.ID, one); err == nil {
 				p.Error("a row of the revision that does not count was made")
 			}
 			return nil
@@ -528,25 +584,31 @@ func TestDeviceHearsWhenAllIsDealtWith(t *testing.T) {
 
 // Phones that make and change rows for weeks without internet, records that come in any order, and people
 // who carry out or drop what they find waiting. In the end everything is dealt with, and every property has
-// the value that its phone gave it last.
+// the value that its phone gave it last, also when that was none, or one that it had had before.
 func TestAnyOrderWithPeopleDeciding(t *testing.T) {
 	each(t, func(p *place) {
 		r := rand.New(rand.NewPCG(3, 4))
 		for range 25 {
-			row := id.Random()
-			var post []xform.EntityChange
-			first := create(row, "Rina", vals{"size": "0"})
-			post = append(post, first)
-			for i := range 5 {
-				values := vals{"size": strconv.Itoa(i + 1)}
-				if i == 2 {
-					values["phone"] = "3"
+			row, want := id.Random(), vals{}
+			some := func(properties ...string) vals {
+				values := vals{}
+				for _, name := range properties {
+					if r.IntN(3) > 0 {
+						values[name] = []string{"", "1", "2"}[r.IntN(3)]
+					}
 				}
-				post = append(post, offline("x"+row, 0, update(row, int64(i+1), values)))
+				maps.Copy(want, values)
+				return values
+			}
+			post := []xform.EntityChange{create(row, "Rina", some("size", "phone"))}
+			for i := range 5 {
+				post = append(post, offline("x"+row, 0, update(row, int64(i+1), some("size", "phone"))))
 			}
 			for i := range 3 { // another phone that has got the row, and may send before the first one does
-				post = append(post, offline("y"+row, 1, update(row, int64(i+1), vals{"village": strconv.Itoa(i + 1)})))
+				post = append(post, offline("y"+row, 1, update(row, int64(i+1), some("village"))))
 			}
+			maps.DeleteFunc(want, func(_, value string) bool { return value == "" })
+			asked := fmt.Sprintf("%+v", post)
 			r.Shuffle(len(post), func(i, j int) { post[i], post[j] = post[j], post[i] })
 			var subs []string
 			var order []string
@@ -561,8 +623,8 @@ func TestAnyOrderWithPeopleDeciding(t *testing.T) {
 				}
 			}
 			e := p.get(row)
-			if e.Data["size"] != "5" || e.Data["phone"] != "3" || e.Data["village"] != "3" || e.Label != "Rina" || e.Conflict {
-				t.Errorf("%+v", e)
+			if !maps.Equal(e.Data, want) || e.Label != "Rina" || e.Conflict {
+				t.Errorf("%+v, want %v after %s", e, want, asked)
 			}
 			p.waits()
 			for _, sub := range subs {

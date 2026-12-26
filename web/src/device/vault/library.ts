@@ -4,14 +4,15 @@
 import { fingerprintOf } from '@/lib/fingerprint';
 import { lockJson, openJson } from '../crypto/box';
 import { type Bytes, text } from '../crypto/encoding';
-import { exclusively } from '../env';
+import { unlessDamaged } from '../each';
+import { exclusively, takeLock } from '../env';
 import { DeviceError } from '../errors';
 import { type FormAttachment, type FormItem, type ListItem, recipientsOf } from '../sync/messages';
-import { type Context, getMeta, place } from './context';
+import { type Context, fetchAllAgain, getMeta, place, pulled } from './context';
 import { type Files, library } from './files';
 import type { Rows } from './rows';
 import type { ObjectRow, VersionRow } from './schema';
-import { type FormName, type Question, type Trust, decide } from './trust';
+import type { FormName, Question, Trust } from './trust';
 
 /** Objects from the server that are kept as they came: site, account, project, list, submission, message. */
 export type Known<T> = T & { id: string };
@@ -70,10 +71,12 @@ export class Library {
 
     // ---- Any object ----
 
+    /** One that is damaged is left out; the server sends it again. */
     async all<T>(kind: string): Promise<Known<T>[]> {
         const range = IDBKeyRange.bound([kind], [kind, []]);
         const rows = await this.c.db.read(['objects'], (tx) => tx.objectStore('objects').getAll(range));
-        return Promise.all(rows.map((r) => this.open<T>(r)));
+        const all = await Promise.all(rows.map((r) => unlessDamaged(this.open<T>(r))));
+        return all.filter((x) => x !== null);
     }
 
     async one<T>(kind: string, id: string): Promise<Known<T> | null> {
@@ -88,7 +91,8 @@ export class Library {
 
     private async open<T>(row: ObjectRow): Promise<Known<T>> {
         const where = place(this.c, 'objects', `${row.kind}|${row.id}`);
-        return { ...(await openJson<T>(this.c.keys().data, where, row.box)), id: row.id };
+        const value = await pulled(this.c, openJson<T>(this.c.keys().data, where, row.box));
+        return { ...value, id: row.id };
     }
 
     // ---- Messages ----
@@ -110,10 +114,13 @@ export class Library {
 
     // ---- Settings made on this device ----
 
+    /** Undefined also for one that is damaged: nobody depends on a setting. */
     async setting<T>(name: string): Promise<T | undefined> {
         const box = await this.c.db.read(['meta'], (tx) => tx.objectStore('meta').get(`setting:${name}`));
         if (!(box instanceof Uint8Array)) return undefined;
-        return openJson<T>(this.c.keys().data, place(this.c, 'meta', name), new Uint8Array(box));
+        const where = place(this.c, 'meta', name);
+        const value = await unlessDamaged(openJson<T>(this.c.keys().data, where, new Uint8Array(box)));
+        return value ?? undefined;
     }
 
     async setSetting(name: string, value: unknown): Promise<void> {
@@ -149,9 +156,10 @@ export class Library {
      * as the person has not been asked, and 'form_not_ready' when the server names no key.
      */
     async sealing(form: FormItem): Promise<{ mode: 'sealed' | 'e2ee'; recipients: string[] }> {
-        const { accepted, question } = decide(await this.trust.accepted(form), form.encryption);
+        const { accepted, question } = await this.trust.decide(form);
         if (accepted) return { mode: 'e2ee', recipients: accepted };
-        if (question) throw new DeviceError(question === 'first' ? 'keys_not_accepted' : 'form_not_ready');
+        if (question)
+            throw new DeviceError(question === 'none_left' ? 'form_not_ready' : 'keys_not_accepted');
         // A later version of the server may know more ways than this app does.
         if (form.encryption.mode !== 'sealed') throw new DeviceError('update_needed');
         return { mode: 'sealed', recipients: await this.siteKeys() };
@@ -182,6 +190,39 @@ export class Library {
     async form(id: string): Promise<FormSummary | null> {
         const item = await this.one<FormItem>('form', id);
         return item && this.summary(item, await this.completeFiles());
+    }
+
+    /**
+     * The form to begin a record with, and a hold on its version. Until the first answer there is no
+     * record that needs the version, and tidy() would delete it when a newer one has come.
+     */
+    begin(id: string): Promise<{ form: FormSummary | null; letGo: () => void }> {
+        return this.alone(async () => {
+            const form = await this.form(id);
+            return { form, letGo: form?.ready ? await this.hold(form.ready) : () => {} };
+        });
+    }
+
+    /**
+     * Keeps a version here, and the sent records that were filled with it, for somebody who has a form of
+     * it open. Returns a function that lets go of it.
+     */
+    async hold(version: string): Promise<() => void> {
+        const release = await takeLock(this.c.env.locks, this.lockOf(version), { shared: true, wait: true });
+        return release as () => void;
+    }
+
+    /** Does something that nobody may do while a form of this version is open. Then it is left undone. */
+    async unlessHeld(version: string, work: () => Promise<void>): Promise<boolean> {
+        const done = await this.c.env.locks.hold(this.lockOf(version), { wait: false }, async () => {
+            await work();
+            return true;
+        });
+        return done === true;
+    }
+
+    private lockOf(version: string): string {
+        return `obhijatra-version-${this.c.person}-${version}`;
     }
 
     /** What a record needs to be opened again: the version it was filled with. */
@@ -236,8 +277,8 @@ export class Library {
 
     /**
      * Deletes versions that nobody needs any more, and then files that no version needs. Needed are
-     * the newest version of each form, the one before it until the newest is here in full, and every
-     * version that a record on this device was filled with.
+     * the newest version of each form, the one before it until the newest is here in full, every version
+     * that a record on this device was filled with, and those of forms that are open.
      */
     tidy(): Promise<void> {
         return this.alone(() => this.tidyNow());
@@ -254,6 +295,14 @@ export class Library {
             keep.add(form.item.version_id);
             if (form.ready) keep.add(form.ready);
         }
+        // Some form is damaged, and comes again. Until then nobody knows what it needs.
+        const pull = await this.c.db.read(['meta'], (tx) => getMeta(tx.objectStore('meta'), 'pull'));
+        if (pull?.open) return;
+        for (const id of await this.c.db.read(['versions'], (tx) =>
+            tx.objectStore('versions').getAllKeys(),
+        )) {
+            if (!keep.has(id) && !(await this.unlessHeld(id, async () => {}))) keep.add(id);
+        }
         const kept = await this.c.db.write(['versions', 'records'], async (tx) => {
             const versions = tx.objectStore('versions');
             const used = tx.objectStore('records').index('version');
@@ -264,8 +313,9 @@ export class Library {
         });
         const needed = new Set<string>();
         for (const v of kept) {
-            for (const f of neededFiles(await this.openVersion(v)))
-                needed.add(await this.files.idFor(f.sha256));
+            const version = await unlessDamaged(this.openVersion(v));
+            if (!version) return;
+            for (const f of neededFiles(version)) needed.add(await this.files.idFor(f.sha256));
         }
         const files = await this.c.db.read(['files'], (tx) =>
             tx.objectStore('files').index('owner').getAllKeys(library),
@@ -299,7 +349,10 @@ export class Library {
         );
         let ready: string | null = null;
         for (const row of rows.sort((a, b) => b.order - a.order)) {
-            if (await this.isReady(await this.openVersion(row), have)) {
+            const version = await unlessDamaged(this.openVersion(row));
+            // Only the newest one can come again.
+            if (!version && row.id === item.version_id) await fetchAllAgain(this.c);
+            if (version && (await this.isReady(version, have))) {
                 ready = row.id;
                 break;
             }
@@ -308,7 +361,7 @@ export class Library {
         let missing = 0;
         for (const f of neededFiles(rest)) if (!have.has(await this.files.idFor(f.sha256))) missing += f.size;
         const { mode } = rest.encryption;
-        const { accepted, question } = decide(await this.trust.accepted(rest), rest.encryption);
+        const { accepted, question } = await this.trust.decide(rest);
         const asked = await describe(mode, recipientsOf(rest.encryption));
         return {
             id,

@@ -19,6 +19,7 @@ import { decode, encode, isWritten, Refused } from './answers';
 import { FormError } from './errors';
 import { fileElsewhere, type FileStore } from './files';
 import type { ControlFacts, LayoutItem } from './layout';
+import { GONE } from './offers';
 import type {
     AnswerInput,
     Answers,
@@ -61,6 +62,24 @@ export function isRepeat(node: AnyNode): node is RepeatRangeNode {
 
 export function write(node: AnyNode, value: string): void {
     (node as unknown as Writable).setEncodedValue(value, true);
+}
+
+/** Every field in this part of the record that holds a value, in all entries. */
+export function* leavesOf(parent: AnyNode): Generator<EngineLeaf> {
+    for (const child of (parent.currentState.children ?? []) as readonly AnyNode[]) {
+        if (isLeaf(child)) yield child;
+        else yield* leavesOf(child);
+    }
+}
+
+/** What a field held when it was made: from the record or draft that was opened, or the form's own value. */
+export function startOf(node: AnyNode): string {
+    const { instanceNode, definition, decodeInstanceValue } = node as unknown as {
+        readonly instanceNode: { readonly value?: string } | null;
+        readonly definition: { readonly template?: { readonly value?: string } };
+        decodeInstanceValue(text: string): string;
+    };
+    return decodeInstanceValue(instanceNode?.value ?? definition.template?.value ?? '');
 }
 
 /** What the nodes of a session need from it. */
@@ -286,7 +305,12 @@ class ListChoice implements Choice {
     }
 
     get label(): Text {
-        return textOf(this.item.label) ?? plainText(this.item.value);
+        const text = textOf(this.item.label);
+        return text && (text.plain !== '' || !this.gone) ? text : plainText(this.item.value);
+    }
+
+    get gone(): boolean {
+        return this.item.properties.some(([name]) => name === GONE);
     }
 
     get media(): Media {
@@ -294,7 +318,7 @@ class ListChoice implements Choice {
     }
 
     get properties(): Readonly<Record<string, string>> {
-        return Object.fromEntries(this.item.properties);
+        return Object.fromEntries(this.item.properties.filter(([name]) => name !== GONE));
     }
 }
 
@@ -377,7 +401,7 @@ export class QuestionNode<T extends QuestionType = QuestionType> extends AskedNo
 
     get problem(): Problem | null {
         const { violation } = this.engineNode.validationState;
-        // A rule that cannot be worked out is the form's fault, not the person's; see Finished.errors.
+        // A rule that cannot be worked out is the form's fault, not the person's; see FormSession.errors.
         if (!violation || violation.condition === 'error' || !this.relevant) return null;
         const before = problems.get(violation);
         if (before) return before;

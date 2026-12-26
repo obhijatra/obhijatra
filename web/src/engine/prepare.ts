@@ -2,11 +2,21 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { FormError } from './errors';
-import { isYesOrNo, RuleWriter, unknownFunctions, type FormFacts } from './functions';
-import { takeQuery, takeSearch, type MixedList } from './itemsets';
+import {
+    canSayYesOrNo,
+    FROM_QUESTION,
+    RuleWriter,
+    unknownFunctions,
+    wrongPattern,
+    type FieldFacts,
+    type FormFacts,
+    type Purpose,
+} from './functions';
+import { ITEXT_ID, takeItems, takeQuery, takeSearch, type MixedList } from './itemsets';
 import { localType, readLayout, type Binds, type LayoutItem } from './layout';
 import { parseAppearance } from './appearance';
 import { fileName } from './text';
+import { takeTriggers, type Triggers } from './triggers';
 import type { AuditSettings, FormDefinition, Language } from './types';
 import { childElements, firstChild, JAVAROSA, ODK, OPENROSA, parseXml, serialiseXml, XFORMS } from './xml';
 import { parseExpression, resolvePath, type Expression } from './xpath';
@@ -33,6 +43,9 @@ export interface PreparedForm {
     readonly bigImages: ReadonlyMap<string, string>;
     /** Lists the engine asks for that are not files as they stand, by the name it asks for. */
     readonly mixedLists: ReadonlyMap<string, MixedList>;
+    readonly triggers: Triggers;
+    /** IDs of texts for choices that show an answer from the entry in which the question stands. */
+    readonly ownTexts: ReadonlySet<string>;
 }
 
 interface Parts {
@@ -168,6 +181,10 @@ function rewriteControls({ body, model }: Parts): Map<string, MixedList> {
             if (search !== null && !takeSearch(select, model, search, mixed)) refuse(select, search);
         }
     }
+    for (const name of ['select1', 'select', 'rank'] as const) {
+        const everywhere = body.getElementsByTagNameNS(name === 'rank' ? ODK : XFORMS, name);
+        for (const control of Array.from(everywhere)) takeItems(control, model);
+    }
     return mixed;
 }
 
@@ -244,23 +261,38 @@ function takeCounts({ body, root }: Parts): Map<string, string> {
     return counts;
 }
 
+/** The field that an action of the form fills in. */
+function targetOf(action: Element, binds: Binds): string {
+    const ref = action.getAttribute('ref')?.trim();
+    if (ref !== undefined) return ref;
+    const id = action.getAttribute('bind');
+    for (const [nodeset, bind] of binds) if (bind.getAttribute('id') === id) return nodeset;
+    return '';
+}
+
 /** Rules that decide something; what they give is yes or no. */
 const DECISIONS = ['relevant', 'constraint', 'required', 'readonly'];
 
 interface Rule {
     readonly attribute: Attr;
     readonly ref: string;
-    readonly decides: boolean;
-    /** What it gives is written into a field. */
-    readonly fills: boolean;
+    readonly purpose: Purpose;
+}
+
+/** The texts of choices, by their IDs. */
+function choiceTexts({ model }: Parts): Set<string> {
+    const ids = Array.from(model.getElementsByTagNameNS('*', ITEXT_ID), (id) => id.textContent?.trim() ?? '');
+    return new Set(ids);
 }
 
 /** Every expression in the form with the field it is about. */
-function rulesOf({ doc, binds }: Parts): Rule[] {
+function rulesOf(parts: Parts): Rule[] {
+    const { doc, binds } = parts;
+    const names = choiceTexts(parts);
     const rules: Rule[] = [];
-    const add = (element: Element, name: string, ref: string, what: 'decides' | 'fills' | 'shows') => {
+    const add = (element: Element, name: string, ref: string, purpose: Purpose) => {
         const attribute = element.getAttributeNode(name);
-        if (attribute) rules.push({ attribute, ref, decides: what === 'decides', fills: what === 'fills' });
+        if (attribute) rules.push({ attribute, ref, purpose });
     };
     for (const [ref, bind] of binds) {
         add(bind, 'calculate', ref, 'fills');
@@ -274,14 +306,14 @@ function rulesOf({ doc, binds }: Parts): Rule[] {
         return (control?.getAttribute('ref') ?? control?.getAttribute('nodeset') ?? '').trim();
     };
     for (const output of Array.from(doc.getElementsByTagNameNS('*', 'output'))) {
-        add(output, 'value', around(output), 'shows');
-        add(output, 'ref', around(output), 'shows');
+        const purpose = names.has(output.closest('text')?.getAttribute('id') ?? '') ? 'names' : 'shows';
+        for (const name of ['value', 'ref']) add(output, name, around(output), purpose);
     }
     for (const set of Array.from(doc.getElementsByTagNameNS(XFORMS, 'itemset'))) {
         add(set, 'nodeset', around(set.parentElement ?? set), 'shows');
     }
     for (const action of Array.from(doc.getElementsByTagNameNS(XFORMS, 'setvalue'))) {
-        add(action, 'value', action.getAttribute('ref')?.trim() ?? '', 'fills');
+        add(action, 'value', targetOf(action, binds), 'fills');
     }
     return rules;
 }
@@ -295,17 +327,19 @@ function parsed(text: string): Expression | null {
     }
 }
 
-function contentOf(bind: Element | undefined): 'text' | 'number' | 'calculated' | 'yes-no' {
+function contentOf(bind: Element | undefined): FieldFacts['content'] {
     const calculation = bind?.getAttribute('calculate');
     const expression = calculation ? parsed(calculation) : null;
-    if (expression) return isYesOrNo(expression) ? 'yes-no' : 'calculated';
+    if (expression) return canSayYesOrNo(expression) ? 'yes-no' : 'calculated';
     return ['int', 'decimal'].includes(localType(bind)) ? 'number' : 'text';
 }
 
 function factsOf({ body, root, binds }: Parts, version: string): FormFacts {
-    const fields = new Map<string, 'text' | 'number' | 'calculated' | 'yes-no'>();
+    const fields = new Map<string, FieldFacts>();
     const visit = (element: Element, ref: string) => {
-        if (element.children.length === 0) fields.set(ref, contentOf(binds.get(ref)));
+        const bind = binds.get(ref);
+        if (element.children.length === 0)
+            fields.set(ref, { content: contentOf(bind), type: localType(bind) });
         for (const child of Array.from(element.children)) visit(child, `${ref}/${child.nodeName}`);
     };
     visit(root, `/${root.nodeName}`);
@@ -316,18 +350,26 @@ function factsOf({ body, root, binds }: Parts, version: string): FormFacts {
 function rewriteRules(parts: Parts, version: string): void {
     const facts = factsOf(parts, version);
     const missing = new Set<string>();
-    for (const { attribute, ref, decides, fills } of rulesOf(parts)) {
-        const text = attribute.value;
-        if (!parsed(text)) continue;
-        const written = new RuleWriter(facts, ref).rewrite(text, decides);
+    for (const { attribute, ref, purpose } of rulesOf(parts)) {
+        if (!parsed(attribute.value)) continue;
+        const writer = new RuleWriter(facts, ref);
+        const written = writer.rewrite(attribute.value, purpose);
         for (const name of unknownFunctions(written)) missing.add(name);
-        // As ODK Collect writes it; the engine would write `true` and `false`.
-        const saysYesOrNo = fills && isYesOrNo(parseExpression(written));
-        attribute.value = saysYesOrNo ? `if(${written}, 1, 0)` : written;
+        const wrong = wrongPattern(written);
+        if (wrong) throw new FormError('form_pattern', { field: field(ref), ...wrong });
+        attribute.value = purpose === 'names' ? writer.fromQuestion(written) : written;
     }
     if (missing.size > 0) {
         throw new FormError('form_function_missing', { functions: Array.from(missing).sort().join(', ') });
     }
+}
+
+function ownTexts(doc: Document): Set<string> {
+    const outputs = Array.from(doc.getElementsByTagNameNS('*', 'output'));
+    const own = outputs.filter((o) =>
+        ['value', 'ref'].some((a) => o.getAttribute(a)?.includes(FROM_QUESTION)),
+    );
+    return new Set(own.map((o) => o.closest('text')?.getAttribute('id') ?? ''));
 }
 
 /**
@@ -359,6 +401,7 @@ export function prepare(xform: string, purpose: 'fill' | 'view'): PreparedForm {
     rewriteRules(parts, version);
     // After the rules, whose meaning depends on what is calculated.
     if (purpose === 'view') freeze(parts);
+    const triggers = takeTriggers(doc, (action) => targetOf(action, binds));
     const layout = readLayout(body, model, binds, takeCounts(parts));
     const style = takeStyle(body);
     const bigImages = takeBigImages(model);
@@ -382,5 +425,7 @@ export function prepare(xform: string, purpose: 'fill' | 'view'): PreparedForm {
         ),
         bigImages,
         mixedLists,
+        triggers,
+        ownTexts: ownTexts(doc),
     };
 }

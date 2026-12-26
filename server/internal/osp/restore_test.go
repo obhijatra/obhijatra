@@ -186,10 +186,10 @@ func TestAfterRestore(t *testing.T) {
 		w.sync(c, &o)
 		w.exec(`UPDATE devices SET status = 'revoked' WHERE id = ?`, gone.Device)
 		w.exec(`DELETE FROM server_starts WHERE n = (SELECT MAX(n) FROM server_starts)`)
-		var n int
-		w.write(func(t *store.Tx) (err error) { n, err = osp.AfterRestore(t, w.s); return err })
-		if n != 1 {
-			t.Fatalf("%d devices", n)
+		var done osp.Restored
+		w.write(func(t *store.Tx) (err error) { done, err = osp.AfterRestore(t, w.s); return err })
+		if done != (osp.Restored{Devices: 1}) {
+			t.Fatalf("%+v", done)
 		}
 		w.sync(c, &o)
 		w.sync(c, &o) // the server still names a start that is not there: this puts it right

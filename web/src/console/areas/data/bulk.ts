@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { call } from '@/lib/api/client';
+import { showSnack } from '@/ui/snackbar';
+import { undo } from '../../undo';
+import { d } from './words';
 
 /** The server takes this many records at once. */
 const MOST = 1000;
@@ -19,4 +22,12 @@ export async function changeAll(what: What, form: string, ids: readonly string[]
         changed += answer.changed;
     }
     return changed;
+}
+
+/** Brings records back that were just put into the bin, or tells that they are still there. */
+export async function bringBack(form: string, ids: readonly string[]): Promise<boolean> {
+    const n = ids.length;
+    const back = await undo(d('restore_failed', { n }), () => changeAll('restore', form, ids));
+    if (back) showSnack(d('restored', { n }));
+    return back;
 }

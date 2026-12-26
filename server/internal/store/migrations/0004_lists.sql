@@ -38,12 +38,15 @@ ALTER TABLE lists ADD COLUMN removed {json};
 -- reason says why a change waits: 'create' (the row has not arrived), 'earlier' (the change before it
 -- has not arrived), 'approval' (the record must be approved first), 'record' (a person has to decide
 -- about the record or the revision), 'deleted', 'exists' or 'large' (the row was deleted, was there
--- before, or would hold too much). A dropped change keeps 'record' when the record was refused, and has
--- 'replaced' when another revision took its place.
+-- before, or would hold too much), or 'outside' (whoever sent it may not change this row, or may no
+-- longer). A dropped change keeps 'record' when the record was refused, and has 'replaced' when another
+-- revision took its place.
 -- again is set when an earlier revision of the record names the row too: a device does not show such a
 -- change as its own. touched names the properties in which a change that is done differed from what the
--- device showed; forms often send back values that nobody touched. In one that was passed it names those
--- in which it differed from the earlier revision.
+-- device showed; forms often send back values that nobody touched. A change that made the row touches all
+-- that it names, and so does one with a gap before it, which a person did not want to wait for, as far as
+-- the device may have changed the property in the gap. In one that was passed it names those in which it
+-- differed from the earlier revision.
 CREATE TABLE entity_changes (
   id TEXT PRIMARY KEY,
   list_id TEXT NOT NULL REFERENCES lists (id),
@@ -52,7 +55,7 @@ CREATE TABLE entity_changes (
   rev {int} NOT NULL,
   again {int} NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('waiting', 'done', 'dropped', 'passed')),
-  reason TEXT NOT NULL CHECK (reason IN ('', 'create', 'earlier', 'approval', 'record', 'deleted', 'exists', 'large', 'replaced')),
+  reason TEXT NOT NULL CHECK (reason IN ('', 'create', 'earlier', 'approval', 'record', 'deleted', 'exists', 'large', 'outside', 'replaced')),
   may_create {int} NOT NULL,
   may_update {int} NOT NULL,
   base_version {int} NOT NULL,

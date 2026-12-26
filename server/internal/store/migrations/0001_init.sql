@@ -249,6 +249,8 @@ CREATE TABLE submission_revisions (
   instance_id TEXT NOT NULL,
   replaces TEXT,
   version_id TEXT NOT NULL,
+  -- Whether the server can read the content. submissions.mode is that of the present revision.
+  mode TEXT NOT NULL DEFAULT 'sealed' CHECK (mode IN ('sealed', 'e2ee')),
   content {blob} NOT NULL,
   content_sha256 TEXT NOT NULL,
   data {json},
@@ -319,6 +321,7 @@ CREATE TABLE package_blobs (
   FOREIGN KEY (device_id, package_id) REFERENCES packages (device_id, id)
 );
 CREATE INDEX package_blobs_sha ON package_blobs (sha256);
+CREATE INDEX package_blobs_have ON package_blobs (device_id, have) WHERE have > 0;
 
 -- Shared lists of people, places and things, used and updated by forms.
 CREATE TABLE lists (
@@ -334,6 +337,8 @@ CREATE TABLE lists (
 );
 CREATE UNIQUE INDEX lists_name ON lists (project_id, name) WHERE deleted_at IS NULL;
 
+-- entity_id is the row's ID in forms and records. Files and forms bring it along, so another list may have
+-- the same; id is the server's own.
 CREATE TABLE entities (
   id TEXT PRIMARY KEY,
   list_id TEXT NOT NULL REFERENCES lists (id),

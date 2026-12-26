@@ -3,7 +3,7 @@
 
 import { inject, type InjectionKey } from 'vue';
 import type { LocationQuery } from 'vue-router';
-import type { FormOut } from '@/lib/api/types.gen';
+import type { FormOut, RecordOut } from '@/lib/api/types.gen';
 import type { Records } from './records';
 import type { Shape } from './shape';
 
@@ -42,6 +42,15 @@ export function useForm(): FormContext {
     if (!context) throw new Error('This page is not about a form');
     return context;
 }
+
+/**
+ * Whether a record can be corrected here. The server reads a correction, so the answers of a form that is
+ * end-to-end encrypted now stay out of it, also those of a record from before.
+ */
+export const correctable = (
+    form: Pick<FormContext, 'sealed'>,
+    record: Pick<RecordOut, 'sealed' | 'deleted_at'>,
+): boolean => !form.sealed && !record.sealed && !record.deleted_at;
 
 /** The records of the table that was last on screen, so that a record has a next and a previous one. */
 let last: { form: string; ids: readonly string[]; query: LocationQuery } | null = null;

@@ -18,6 +18,7 @@ export default defineConfig({
     fullyParallel: true,
     workers: 2,
     timeout: 60_000,
+    forbidOnly: !!process.env.CI,
     use: {
         baseURL: `http://localhost:${PORT}/`,
         locale: 'en-GB',

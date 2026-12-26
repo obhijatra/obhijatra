@@ -213,7 +213,7 @@ export async function sealedForm(
     if (before) {
         await phone.send(form, all.splice(0, before));
         const body = { mode: 'e2ee', recipients };
-        await owner.call('PUT /api/v1/forms/{form}/encryption', { path: { form }, body });
+        await owner.put('PUT /api/v1/forms/{form}/encryption', { path: { form }, body });
         await phone.sync();
     }
     await phone.send(form, all);

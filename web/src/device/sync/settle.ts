@@ -12,8 +12,19 @@ type Write = Transaction<VaultSchema, VaultStore, 'readwrite'>;
 
 const day = 24 * 3_600_000;
 
-/** The one reason of a refusal that can pass by itself: the form may come back. */
+/** Two refusals can pass by themselves: the form may come back, or the person's role in its project. */
 export const unknownForm = 'unknown_form';
+export const notAllowed = 'not_allowed';
+const passing = [unknownForm, notAllowed];
+
+/** No refusal: the sealed bytes on this device cannot be read any more. */
+export const unreadable = 'damaged';
+
+/** True if the server will never take a record that needs attention for this reason. */
+export const isFinal = (reason: string): boolean => ![...passing, unreadable].includes(reason);
+
+/** True for a refused package that goes on by itself when its form or its project comes back; see reform.ts. */
+export const mayPass = (p: PackageRow): boolean => p.state === 'attention' && passing.includes(p.reason);
 
 export const settleStores = ['meta', 'outbox', 'kept', 'sealed', 'records', 'changes'] as const;
 
@@ -33,13 +44,13 @@ export async function settlePackage(
     if (!p) return;
     const { reason } = outcome;
     if (outcome.status === 'rejected') {
-        if (outboxOnly && !p.recordIn && reason !== unknownForm) {
+        if (outboxOnly && !p.recordIn && isFinal(reason)) {
             await outbox.delete(id);
             await tx.objectStore('sealed').delete(under(p.bytes));
             return;
         }
         await outbox.put({ ...p, state: 'attention', reason });
-        if (reason !== unknownForm) await noteChanges(tx, p.record, { refused: true });
+        if (isFinal(reason)) await noteChanges(tx, p.record, { refused: true });
         return;
     }
     if (p.recordIn) return void (await outbox.put({ ...p, state: 'done', reason: '', outcome }));

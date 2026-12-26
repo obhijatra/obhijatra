@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
@@ -21,6 +23,10 @@ const (
 	maxInline   = 512 << 10
 	// maxOpen is how many packages of one device may wait for their files.
 	maxOpen = 5000
+	// maxHeld is how many bytes of its unfinished packages the server keeps for a device, and maxHeldLate
+	// for one that was cut off and hands in what it had finished.
+	maxHeld     = 10 << 30
+	maxHeldLate = 1 << 30
 )
 
 type sendIn struct {
@@ -84,8 +90,12 @@ func (s *Server) packages(r *request) error {
 		return badJSON("between 1 and 50 packages")
 	}
 	out := sendOut{Results: []result{}}
+	var full error
 	for _, p := range in.Packages {
 		res, err := s.offer(r, p.Manifest, p.Content)
+		if errors.Is(err, site.ErrFull) {
+			full = err
+		}
 		if err != nil {
 			// One package that cannot be dealt with now must not hold up the others.
 			x := problemFor(err)
@@ -95,6 +105,10 @@ func (s *Server) packages(r *request) error {
 			res = result{Package: res.Package, State: "failed", Code: x.Code}
 		}
 		out.Results = append(out.Results, res)
+	}
+	// With nothing to tell about any of them, the device had better wait than send the rest.
+	if full != nil && !slices.ContainsFunc(out.Results, func(x result) bool { return x.State != "failed" }) {
+		return full
 	}
 	return r.reply(out)
 }
@@ -243,7 +257,7 @@ func (s *Server) lookNew(t *store.Tx, r *request, p *parcel, reason *string) err
 	if n, err := t.UnfinishedPackages([]string{r.device.ID}); err != nil {
 		return err
 	} else if n[r.device.ID] >= maxOpen {
-		return problem{Status: http.StatusTooManyRequests, Code: "too_many_open"}
+		return errTooManyOpen
 	}
 	v, err := s.judge(t, r, p.m)
 	*reason = v.reject
@@ -340,7 +354,14 @@ func (s *Server) announce(r *request, p parcel) (result, error) {
 	if p.known && !save {
 		return res, nil
 	}
+	if err := s.Site.Room(); err != nil {
+		return res, err
+	}
 	if save {
+		err := s.Site.DB.Read(r.Context(), func(t *store.Tx) error { return mayHold(t, r, int64(len(p.content))) })
+		if err != nil {
+			return res, err
+		}
 		if err := s.writePart(p.key(), p.m.Content.SHA, 0, p.content); err != nil {
 			return res, err
 		}
@@ -360,6 +381,19 @@ func (s *Server) announce(r *request, p parcel) (result, error) {
 		return nil
 	})
 	return res, err
+}
+
+// mayHold checks that a device may send this many bytes more before one of its packages is finished.
+func mayHold(t *store.Tx, r *request, n int64) error {
+	most := int64(maxHeld)
+	if r.cut != "" {
+		most = maxHeldLate
+	}
+	held, err := t.BytesHeld(r.device.ID)
+	if err == nil && held+n > most {
+		return errTooManyOpen
+	}
+	return err
 }
 
 func (s *Server) create(t *store.Tx, r *request, p parcel) error {

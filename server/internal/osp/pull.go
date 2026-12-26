@@ -46,7 +46,8 @@ const (
 	stageForms
 	stageRecords
 	stageMessages
-	// The two parts of catching up on lists that a form has begun to use.
+	// The two parts of catching up on lists that a form has begun to use. In the middle of a complete state
+	// they come before the forms that are still to be sent; see cursor.Forms.
 	fillLists
 	fillRows
 )
@@ -132,20 +133,25 @@ func (s *Server) pull(r *request) error {
 	return s.sendPage(r, out, p.signer)
 }
 
-// chooseKey finds the key to sign the page with. A device that comes with the cursor of a page that told
-// it of the newest key trusts that one, and from now on gets nothing signed with an older one.
+// chooseKey finds the key to sign the page with.
 func (p *puller) chooseKey(cursor string) (err error) {
-	if p.r.device, err = p.t.Device(p.r.device.ID); err != nil {
-		return err
+	p.signer, err = p.s.trusted(p.t, p.r, cursor)
+	return err
+}
+
+// trusted returns the newest key that the device trusts: the one noted for it, or the one that its cursor
+// shows it to have. From then on it gets nothing signed with an older one.
+func (s *Server) trusted(t *store.Tx, r *request, text string) (signer *crypto.Signer, err error) {
+	if r.device, err = t.Device(r.device.ID); err != nil {
+		return nil, err
 	}
-	if p.r.keys, err = p.s.Site.SignKeys(p.t); err != nil {
-		return err
+	if r.keys, err = s.Site.SignKeys(t); err != nil {
+		return nil, err
 	}
-	p.signer = p.r.signer()
-	if c, err := p.s.readCursor(p.r.device.ID, cursor); err == nil && c.Key == p.r.keys.Current.KID() {
-		p.signer = p.r.keys.Current
+	if c, err := s.readCursor(r.device.ID, text); err == nil {
+		return r.keys.For(r.device.SignKID, c.Key), nil
 	}
-	return nil
+	return r.signer(), nil
 }
 
 // pullWipe answers a device that was revoked, or whose person was: it hears nothing but an open order
@@ -154,7 +160,11 @@ func (p *puller) chooseKey(cursor string) (err error) {
 func (s *Server) pullWipe(r *request) error {
 	out := page{V: 1, Site: s.Site.ID, Device: r.device.ID, Cursor: r.URL.Query().Get("cursor"), Time: s.Site.Clock.Ms(), Items: []item{}}
 	var wipe store.Command
-	err := s.Site.DB.Read(r.Context(), func(t *store.Tx) error {
+	var signer *crypto.Signer
+	err := s.Site.DB.Read(r.Context(), func(t *store.Tx) (err error) {
+		if signer, err = s.trusted(t, r, out.Cursor); err != nil {
+			return err
+		}
 		cs, err := t.PendingCommands(r.device.ID)
 		for _, c := range cs {
 			if c.Type == commandWipe {
@@ -174,12 +184,15 @@ func (s *Server) pullWipe(r *request) error {
 		return err
 	}
 	out.Items = append(out.Items, i)
-	if wipe.DeliveredAt == 0 {
-		if err := s.Site.DB.Write(r.Context(), func(t *store.Tx) error { return t.CommandDelivered(wipe.ID, out.Time) }); err != nil {
+	if wipe.DeliveredAt == 0 || signer.KID() != r.device.SignKID {
+		err := s.Site.DB.Write(r.Context(), func(t *store.Tx) error {
+			return errors.Join(t.SetSignKey(r.device.ID, signer.KID()), t.CommandDelivered(wipe.ID, out.Time))
+		})
+		if err != nil {
 			return err
 		}
 	}
-	return s.sendPage(r, out, r.signer())
+	return s.sendPage(r, out, signer)
 }
 
 func commandItem(c store.Command) (item, error) {
@@ -246,9 +259,10 @@ type puller struct {
 	size     int
 	items    []item
 	sent     map[string]bool
-	// ahead are the rows that this page may still ask for, in their order, and rows the items of some of
-	// them; see row.
+	// ahead are the rows that this page may still ask for, in their order. read are those of them that were
+	// read last, and rows their items; see row.
 	ahead []string
+	read  map[string]bool
 	rows  map[string]json.RawMessage
 }
 
@@ -316,14 +330,12 @@ func (p *puller) start(text string, again bool) (err error) {
 			}
 		}
 		again = err != nil || p.cur.Rights != may || p.cur.Epoch != epoch || p.cur.Seq > p.head || p.cur.Seq < floor
-		if p.signer == p.r.keys.Current {
-			p.cur.Key = "" // the device has it by now
-		}
 	}
 	if p.reset = again; again {
 		// The changes made while the complete state is being sent all have a higher number, and follow it.
 		p.cur = cursor{Seq: p.head, Rights: may, Epoch: epoch, Stage: stageSite}
 	}
+	p.cur.Key = p.signer.KID()
 	if p.cur.Stage != following {
 		return nil
 	}
@@ -383,15 +395,18 @@ func (p *puller) fillPage() error {
 			p.more = true
 			return nil
 		}
+		// Somebody may have published a form with another list since the lists were sent.
+		if p.cur.Stage == following || p.cur.Stage == stageForms {
+			if busy, err := p.checkLists(); err != nil {
+				return err
+			} else if busy {
+				continue
+			}
+		}
 		if p.cur.Stage != following {
 			if err := p.send(); err != nil {
 				return err
 			}
-			continue
-		}
-		if busy, err := p.checkLists(); err != nil {
-			return err
-		} else if busy {
 			continue
 		}
 		n, end, err := p.follow()
@@ -428,6 +443,9 @@ func (p *puller) send() error {
 	case fillRows:
 		p.cur.hold(union(p.cur.Lists, p.cur.Fill))
 		p.cur.Stage, p.cur.Fill = following, nil
+		if p.cur.Forms != nil {
+			p.cur.Stage, p.cur.After, p.cur.Forms = stageForms, *p.cur.Forms, nil
+		}
 	default:
 		p.cur.Stage++
 	}
@@ -460,7 +478,7 @@ func (p *puller) next() (ids []string, end bool, err error) {
 			return nil, true, err
 		}
 		ids, err = p.s.Lists.RowsFor(p.t, p.who, lists, p.cur.After, room)
-		p.ahead, p.rows = ids, nil
+		p.ahead, p.read = ids, nil
 		return ids, len(ids) < room, err
 	case stageRecords:
 		ids, err = p.t.OwnSubmissions(p.account.ID, p.cur.After, room)
@@ -518,7 +536,9 @@ func (p *puller) sendOne(id string) error {
 	case stageLists, fillLists:
 		data, err = p.s.Lists.ListForDevice(p.t, id)
 	case stageRows, fillRows:
-		data, ok, err = p.row(id)
+		var row json.RawMessage
+		row, _, err = p.row(id)
+		data, ok = row, row != nil
 	case stageRecords:
 		data, ok, err = p.record(id)
 	case stageMessages:
@@ -537,24 +557,24 @@ func (p *puller) sendOne(id string) error {
 // most of its time. A row can be as large as entities.MaxRow, so not all of a page are read at once.
 const rowsAtOnce = 50
 
-// row returns the item of a row, or ok false when the person may not have it.
-func (p *puller) row(id string) (data json.RawMessage, ok bool, err error) {
-	if _, read := p.rows[id]; !read {
+// row returns the item of a row, which is nil when the person may not have it any more. known is false when
+// their devices can never have had it.
+func (p *puller) row(id string) (data json.RawMessage, known bool, err error) {
+	if !p.read[id] {
 		ids := []string{id}
 		if i := slices.Index(p.ahead, id); i >= 0 {
 			ids = p.ahead[i:min(i+rowsAtOnce, len(p.ahead))]
 		}
-		found, err := p.s.Lists.RowsForDevice(p.t, p.who, ids)
-		if err != nil {
+		if p.rows, err = p.s.Lists.RowsForDevice(p.t, p.who, ids); err != nil {
 			return nil, false, err
 		}
-		p.rows = make(map[string]json.RawMessage, len(ids))
+		p.read = make(map[string]bool, len(ids))
 		for _, id := range ids {
-			p.rows[id] = found[id]
+			p.read[id] = true
 		}
 	}
-	data = p.rows[id]
-	return data, data != nil, nil
+	data, known = p.rows[id]
+	return data, known, nil
 }
 
 func (g stage) kind() string {
@@ -607,6 +627,9 @@ func (p *puller) checkLists() (busy bool, err error) {
 	if len(fresh) > maxLists {
 		return false, errAgain
 	}
+	if after := p.cur.After; p.cur.Stage == stageForms {
+		p.cur.Forms = &after
+	}
 	p.cur.Fill, p.cur.Stage, p.cur.After = fresh, fillLists, ""
 	return true, nil
 }
@@ -623,7 +646,7 @@ func (p *puller) follow() (n int, end bool, err error) {
 			rows = append(rows, c.Object)
 		}
 	}
-	p.ahead, p.rows = rows, nil
+	p.ahead, p.read = rows, nil
 	listOf, err := p.t.RowLists(rows)
 	if err != nil {
 		return 0, false, err
@@ -683,9 +706,11 @@ func (p *puller) change(c store.Change, list string) (err error) {
 				return err
 			}
 		}
-		if ok {
-			data, ok, err = p.row(c.Object)
+		row, known, err := p.row(c.Object)
+		if err != nil || !known {
+			return err
 		}
+		data, ok = row, row != nil
 	case "submission":
 		if ok {
 			data, ok, err = p.record(c.Object)
@@ -767,9 +792,7 @@ func (p *puller) open(ids []string, project map[string]string) []string {
 func (p *puller) site() (any, error) {
 	st := p.s.Site.Settings()
 	d, err := p.s.Site.Descriptor(p.r.keys, p.signer)
-	if p.cur.Key = ""; p.signer != p.r.keys.Current {
-		p.cur.Key = p.r.keys.Current.KID()
-	}
+	p.cur.Key = p.r.keys.Current.KID()
 	return map[string]any{"name": st.Name, "languages": st.Languages, "policy": st.Policy, "descriptor": d}, err
 }
 

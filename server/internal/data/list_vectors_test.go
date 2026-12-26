@@ -70,10 +70,6 @@ func TestListVectors(t *testing.T) {
 
 // follows plays one case in the n-th project.
 func (p *project) follows(v listVector, order []int, n int) (problem string) {
-	// Every case has the same IDs, but a server has each only once.
-	const all = "-4000-8000-"
-	mine := fmt.Sprintf("-4%03d-8000-", n)
-	own := func(text string) string { return strings.ReplaceAll(text, all, mine) }
 	p.project = testkit.Project(p.t, p.s, "Trees")
 	_, p.collector = testkit.Person(p.t, p.s, fmt.Sprint("Karim Ali ", n), "collector", p.project)
 	p.collector.Device = "phone"
@@ -91,11 +87,19 @@ func (p *project) follows(v listVector, order []int, n int) (problem string) {
 		return err
 	}))
 	saves := func(rows []vectorRow, after int64) {
-		var writes []store.EntityWrite
+		var ids []string
 		for _, r := range rows {
-			e := store.Entity{ID: own(r.UUID), Label: r.Label, Version: max(r.Version, after+1), Data: r.Data, CreatedAt: 1, UpdatedAt: 1}
-			writes = append(writes, store.EntityWrite{Row: e, Step: store.EntityVersion{Action: "update", Source: "person", At: 1}, Was: after})
+			ids = append(ids, r.UUID)
 		}
+		var writes []store.EntityWrite
+		p.must(p.s.DB.Read(ctx, func(t *store.Tx) error {
+			old, err := t.EntitiesByID(l.ID, ids)
+			for _, r := range rows {
+				e := store.Entity{ID: r.UUID, Key: old[r.UUID].Key, Label: r.Label, Version: max(r.Version, after+1), Data: r.Data, CreatedAt: 1, UpdatedAt: 1}
+				writes = append(writes, store.EntityWrite{Row: e, Step: store.EntityVersion{Action: "update", Source: "person", At: 1}, Was: after})
+			}
+			return err
+		}))
 		p.must(p.s.DB.Write(ctx, func(t *store.Tx) error { return t.SaveEntities(l, writes) }))
 	}
 	saves(v.Rows, 0)
@@ -104,18 +108,18 @@ func (p *project) follows(v listVector, order []int, n int) (problem string) {
 	}
 	for _, i := range order {
 		r := v.Records[i]
-		in := p.reads(versions[r.Form], own(r.XML))
+		in := p.reads(versions[r.Form], r.XML)
 		c := r.Change
-		want := xform.EntityChange{List: "trees", ID: own(c.Row), Create: c.Create, Update: c.Update, Label: c.Label, Values: c.Values, Base: c.Base, Trunk: c.Trunk, Branch: own(c.Branch)}
+		want := xform.EntityChange{List: "trees", ID: c.Row, Create: c.Create, Update: c.Update, Label: c.Label, Values: c.Values, Base: c.Base, Trunk: c.Trunk, Branch: c.Branch}
 		if got := in.Record.Entities; len(got) != 1 || fmt.Sprintf("%+v", got[0]) != fmt.Sprintf("%+v", want) {
 			return fmt.Sprintf("record %d asks for %+v, want %+v", i, got, want)
 		}
-		p.arrives(versions[r.Form], own(r.XML))
+		p.arrives(versions[r.Form], r.XML)
 	}
 	var got []vectorRow
 	p.must(p.s.DB.Read(ctx, func(t *store.Tx) error {
 		return t.EachEntity(l, store.EveryRow(), store.EntityQuery{}, func(e store.Entity, _ store.EntityCursor) error {
-			got = append(got, vectorRow{strings.ReplaceAll(e.ID, mine, all), e.Label, e.Version, e.Data, e.Conflict})
+			got = append(got, vectorRow{e.ID, e.Label, e.Version, e.Data, e.Conflict})
 			return nil
 		})
 	}))

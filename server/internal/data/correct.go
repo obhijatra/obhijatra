@@ -51,7 +51,13 @@ func correctable(t *store.Tx, sc authz.Scope, id string) (store.SubmissionRow, e
 	case sub.Mode == modeE2EE:
 		return sub, ErrSealed
 	}
-	return sub, nil
+	// The answers of a form that is encrypted now do not pass through the server, also not those of a
+	// record from before.
+	form, err := t.Form(sub.Form)
+	if err == nil && form.Encryption.Mode == modeE2EE {
+		err = ErrSealed
+	}
+	return sub, err
 }
 
 // Discard removes files that were stored for a correction that did not happen, unless something else

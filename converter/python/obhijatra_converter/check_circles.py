@@ -3,7 +3,9 @@
 
 """Finds questions that wait for each other's answers.
 
-pyxform converts such a form, but neither ODK's phone app nor its web engine opens it.
+pyxform converts such a form, but neither ODK's phone app nor its web engine opens it. A calculation
+with a trigger is no rule that always holds but something done when another answer is given, so it
+waits for nothing: a counter may add to itself, and two fields may each be worked out from the other.
 """
 
 from dataclasses import dataclass
@@ -60,7 +62,8 @@ def _rules(source: Source, survey: Survey) -> list[_Rule]:
             needs = tuple(dict.fromkeys(expressions.answers_needed(row.cells.get(column.header, ""))))
             # A name that stands for several questions has its own message.
             needs = tuple(name for name in needs if name == "." or survey.names[name] == 1)
-            if needs and not is_disabled(table, row):
+            is_action = column.key == "calculation" and table.value(row, "trigger") != ""
+            if needs and not is_action and not is_disabled(table, row):
                 name = table.value(row, "name")
                 rules.append(_Rule(name, table.at(row, column), needs, column.key == "relevant"))
     return rules

@@ -1,10 +1,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { call } from '@/lib/api/client';
 import type { ProjectOut } from '@/lib/api/types.gen';
 import { formatDateTime } from '@/lib/i18n';
+import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import EmptyState from '@/ui/EmptyState.vue';
 import { iconEditNote, iconFolder, iconShield } from '@/ui/icons/icons';
@@ -17,16 +18,20 @@ import { asList } from '../../list';
 import ProjectTable from '../../parts/ProjectTable.vue';
 import { can, person } from '../../session';
 import { t } from '../../words';
+import { diskWarning } from './disk';
 import FirstSteps from './FirstSteps.vue';
 
 const projects = useAsync((signal) => call('GET /api/v1/projects', { signal }));
 const active = computed(() => (projects.data ?? []).filter((p) => p.status === 'active'));
 const table = asList(projects, () => active.value);
 
+/** What is wrong with the server's own disk, for whoever looks after the server. */
+const disk = ref<ReturnType<typeof diskWarning>>();
 /** What waits for this person in all projects, in the words of the area it belongs to. */
 const waiting = useAsync(
     async (signal) => {
         const items = await call('GET /api/v1/waiting', { signal, background: true });
+        disk.value = diskWarning(items);
         const shown = areas.filter((a) => items.some((x) => a.waiting?.[x.kind]));
         await Promise.all(shown.map((a) => a.strings.load()));
         return items.flatMap((x) => {
@@ -76,6 +81,7 @@ const opened = Date.now();
         "
     />
     <div class="ui-stack-l c-overview">
+        <Banner v-if="disk" :tone="disk.tone" :heading="disk.heading">{{ disk.text }}</Banner>
         <FirstSteps v-if="projects.data && can('projects.create') && !records" :projects="active" />
         <section v-if="waits.length" class="ui-stack-s">
             <h2 class="ui-title">{{ t('waits') }}</h2>

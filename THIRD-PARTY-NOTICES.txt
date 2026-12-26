@@ -4,8 +4,8 @@ packages in the form converter, and of what stands in Obhijatra's own files.
 
 Every text of a package was copied word for word from its source; licensing/reviewed-libraries.yaml names the
 source, the version and the package each text belongs to, and tools/licencegate/server_and_web.py refuses a text
-that was changed. Libraries that bring their licence file are not repeated here: that program writes the texts of
-all of them, of the server too, into one file with the option --notices.
+that was changed and a section that nobody has reviewed. Libraries that bring their licence file are not repeated
+here: that program writes the texts of all of them, of the server too, into one file with the option --notices.
 
 ================================================================================
 ODK Web Forms (getodk/central-frontend 2026.4.1)
@@ -3476,6 +3476,28 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
+eulxml (a pattern in pyxform 5.0.0)
+================================================================================
+https://github.com/emory-libraries/eulxml, commit 2e1a9f71ffd1: the pattern for names in
+pyxform/parsing/expression.py is adapted from eulxml/xpath/lexrules.py. The notice of that file:
+
+  Copyright 2010,2011 Emory University Libraries
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+
+The text of the licence is in THIRD-PARTY-NOTICES.txt, under "ODK Web Forms".
+
+================================================================================
 lark 1.3.1
 ================================================================================
 Copyright © 2017 Erez Shinan
@@ -3917,6 +3939,30 @@ bikram-sambat 1.8.1, Copyright Medic Mobile, https://github.com/medic/bikram-sam
 Nepali calendar (web/src/fill/nepali.ts), written in another, shorter way; no code. Licensed under the Apache License,
 Version 2.0.
 
+mmcal, https://github.com/yan9a/mmcal, commit 9bd2349f168c: the Myanmar calendar. The formulas, constants and exceptions
+for the years since 1217 in web/src/fill/myanmar.ts are those of this program; the code around them is written in
+another way. Licensed under the MIT License:
+
+Copyright (c) 2018 Yan Naing Aye
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ================================================================================
 Noto Sans and Noto Sans Bengali (fonts of the website)
 ================================================================================
@@ -4042,6 +4088,3 @@ INCIDENTAL, OR CONSEQUENTIAL DAMAGES,
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF THE USE OR INABILITY TO USE
 THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
-
-License: GPL-3+
-License-Reference: /usr/share/common-licenses/GPL-3

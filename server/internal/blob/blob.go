@@ -37,6 +37,8 @@ var ErrDamaged = errors.New("stored file is damaged")
 type Store struct {
 	// Now is the clock that files get their time from. DeleteUnused measures their age with it.
 	Now func() time.Time
+	// Room gives an error when the disk is too full for more. Put asks it now and then; nil means always.
+	Room func() error
 
 	dir    string
 	keys   *crypto.Keys
@@ -68,6 +70,9 @@ func Open(dir string, keys *crypto.Keys) (*Store, error) {
 // after the content is safely on disk. Storing the same content again replaces the copy that is
 // there, which may have been damaged, and makes the file new again for DeleteUnused.
 func (s *Store) Put(ctx context.Context, r io.Reader, limit int64) (sha string, size int64, err error) {
+	if err := s.room(); err != nil {
+		return "", 0, err
+	}
 	tmp, err := os.CreateTemp(filepath.Join(s.dir, "incoming"), "put-*")
 	if err != nil {
 		return "", 0, err
@@ -81,7 +86,7 @@ func (s *Store) Put(ctx context.Context, r io.Reader, limit int64) (sha string, 
 		return "", 0, err
 	}
 	h := sha256.New()
-	size, err = io.Copy(io.MultiWriter(w, h), io.LimitReader(ctxReader{ctx, r}, limit+1))
+	size, err = io.Copy(io.MultiWriter(w, h), io.LimitReader(&roomReader{room: s.room, r: ctxReader{ctx, r}}, limit+1))
 	if err != nil {
 		return "", 0, err
 	}
@@ -101,6 +106,13 @@ func (s *Store) Put(ctx context.Context, r io.Reader, limit int64) (sha string, 
 		return "", 0, err
 	}
 	return sha, size, nil
+}
+
+func (s *Store) room() error {
+	if s.Room == nil {
+		return nil
+	}
+	return s.Room()
 }
 
 // keep moves a finished file to its place.
@@ -269,4 +281,25 @@ func (c ctxReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return c.r.Read(p)
+}
+
+// roomReader asks for room each time this much was read. Others write at the same time.
+const roomEvery = 16 << 20
+
+type roomReader struct {
+	room func() error
+	r    io.Reader
+	n    int
+}
+
+func (c *roomReader) Read(p []byte) (int, error) {
+	if c.n >= roomEvery {
+		if err := c.room(); err != nil {
+			return 0, err
+		}
+		c.n = 0
+	}
+	n, err := c.r.Read(p)
+	c.n += n
+	return n, err
 }

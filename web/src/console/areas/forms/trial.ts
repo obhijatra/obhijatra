@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+import { shallowReactive } from 'vue';
 import { ApiError, call, send } from '@/lib/api/client';
-import type { ListName } from '@/lib/api/types.gen';
-import type { FormVersionDetail } from '@/lib/api/types.gen';
+import type { FormVersionDetail, ListName } from '@/lib/api/types.gen';
+import type { useProject } from '../../project';
 import { partOf } from './parts';
+import { f } from './words';
 
 // The files of a form while somebody tries it out on this page. A shared list has no file: the table
 // that a device would build from its rows (contracts/osp-v1.md, "The file for a form") is made here.
@@ -18,6 +20,23 @@ export interface TrialFiles {
     invented: Set<string>;
 }
 
+/** A draft or a version, to open it on this page. */
+export async function trialOf(
+    form: string,
+    detail: FormVersionDetail,
+    { project, can }: ReturnType<typeof useProject>,
+    signal: AbortSignal,
+) {
+    const [res, lists] = await Promise.all([
+        send('GET', partOf(form, detail.version.id, 'xform'), { signal }),
+        can('form.edit') && detail.schema?.files.length
+            ? call('GET /api/v1/projects/{project}/list-names', { path: { project: project.id }, signal })
+            : [],
+    ]);
+    const trial = trialFiles(form, detail, lists, can('list.read'), (n) => f('invented', { n }));
+    return { xform: await res.text(), ...trial };
+}
+
 export function trialFiles(
     form: string,
     detail: FormVersionDetail,
@@ -25,7 +44,7 @@ export function trialFiles(
     mayReadLists: boolean,
     inventedLabel: (n: number) => string,
 ): TrialFiles {
-    const invented = new Set<string>();
+    const invented = shallowReactive(new Set<string>());
     const invent = (name: string, properties: readonly string[]) => {
         invented.add(name);
         return listTable(

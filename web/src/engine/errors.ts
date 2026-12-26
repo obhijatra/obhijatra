@@ -10,6 +10,7 @@ export type FormErrorCode =
     | 'form_incomplete'
     | 'form_expression'
     | 'form_function_missing'
+    | 'form_pattern'
     | 'form_cycle'
     | 'form_file_missing'
     | 'form_file_unreadable'
@@ -33,6 +34,8 @@ const SENTENCES: Record<FormErrorCode, (p: ErrorParams) => string> = {
     form_incomplete: (p) => `This form file is incomplete: ${p.what} is missing.`,
     form_expression: (p) => `The form has a rule that cannot be read: ${p.expression}`,
     form_function_missing: (p) => `The form uses functions that do not work in the browser: ${p.functions}`,
+    form_pattern: (p) =>
+        `The rule of "${p.field}" has a pattern that does not work in the browser: ${p.pattern} (${p.reason})`,
     form_cycle: (p) => `The form has rules that depend on themselves: ${p.fields}`,
     form_file_missing: (p) => `The form needs the file "${p.name}", which is not there.`,
     form_file_unreadable: (p) => `The form's file "${p.name}" cannot be read: ${p.reason}`,

@@ -26,8 +26,7 @@ useUnsaved(() => dirty.value);
 const form = useSubmit(
     ['name'],
     async () => {
-        const { language } = person();
-        await enter(await call('PATCH /api/v1/me', { body: { name: name.value, language } }));
+        await enter(await call('PATCH /api/v1/me', { body: { name: name.value } }));
         name.value = person().name;
         showSnack(t('saved'));
     },

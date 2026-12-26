@@ -36,15 +36,22 @@ export function useForm(): FormContext {
     return context;
 }
 
-/**
- * Saves part of what is set for a form. The rest is asked for first: somebody else may have changed
- * it since this page was opened, for example closed the form.
- */
-export async function saveForm({ form, set }: FormContext, part: Partial<FormIn>): Promise<void> {
-    const path = { form: form.id };
-    const { name, status, access, settings } = await call('GET /api/v1/forms/{form}', { path });
-    const body = { name, status, access, settings, ...part };
-    set(await call('PUT /api/v1/forms/{form}', { path, body }));
+/** Asks for the form as it is now, and shows that. */
+export async function fetchForm({ form, set }: FormContext): Promise<FormOut> {
+    const now = await call('GET /api/v1/forms/{form}', { path: { form: form.id } });
+    set(now);
+    return now;
+}
+
+/** Saves part of what is set for a form. The rest stays as `now` has it. */
+export async function saveForm({ set }: FormContext, now: FormOut, part: Partial<FormIn>): Promise<FormOut> {
+    const { id, name, status, access, settings, revision } = now;
+    const saved = await call('PUT /api/v1/forms/{form}', {
+        path: { form: id },
+        body: { name, status, access, settings, revision, ...part },
+    });
+    set(saved);
+    return saved;
 }
 
 export type FormStatus = 'draft' | 'open' | 'closing' | 'closed';

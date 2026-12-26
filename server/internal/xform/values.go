@@ -9,10 +9,15 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/obhijatra/obhijatra/server/internal/numeral"
 )
 
 // convert turns an answer into its JSON value (section 3 of the profile). An answer that does not
-// fit its type comes back as the text it is, with ok false. text is not empty.
+// fit its type comes back as the text it is, with ok false. text is not empty. Typed text is composed,
+// because the same word can be typed in two ways that look alike; codes and names of files are not.
 func convert(kind, text string) (v any, ok bool) {
 	t := strings.TrimSpace(text)
 	switch kind {
@@ -21,7 +26,7 @@ func convert(kind, text string) (v any, ok bool) {
 			return n, true
 		}
 	case "decimal":
-		if decimalText.MatchString(t) {
+		if _, ok := numeral.Parse(t); ok {
 			return t, true
 		}
 	case "boolean":
@@ -62,17 +67,16 @@ func convert(kind, text string) (v any, ok bool) {
 		return t, true
 	default:
 		// Spaces around a typed answer are part of it.
-		return text, true
+		return norm.NFC.String(text), true
 	}
-	return text, false
+	return norm.NFC.String(text), false
 }
 
 var (
 	wholeText   = regexp.MustCompile(`^[+-]?[0-9]+$`)
-	decimalText = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
 	dateText    = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})?$`)
 	timeText    = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]+)?)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)?$`)
-	plainNumber = regexp.MustCompile(`^([+-]?)([0-9]*)(?:\.([0-9]*))?([eE][+-]?[0-9]{1,3})?$`)
+	numberParts = regexp.MustCompile(`^([+-]?)([0-9]*)(?:\.([0-9]*))?(.*)$`)
 )
 
 // maxWhole is the largest whole number that browsers and spreadsheets keep exactly.
@@ -102,10 +106,10 @@ func realDate(t string) bool {
 
 // number writes a decimal as JSON allows it, digit for digit: .5 becomes 0.5 and 5. becomes 5.
 func number(t string) (json.Number, bool) {
-	m := plainNumber.FindStringSubmatch(t)
-	if m == nil || m[2]+m[3] == "" || len(t) > 40 {
+	if _, ok := numeral.Parse(t); !ok || len(t) > 40 {
 		return "", false
 	}
+	m := numberParts.FindStringSubmatch(t)
 	units := strings.TrimLeft(m[2], "0")
 	if units == "" {
 		units = "0"
@@ -117,9 +121,7 @@ func number(t string) (json.Number, bool) {
 	if m[1] == "-" {
 		out = "-" + out
 	}
-	n := json.Number(out + m[4])
-	_, err := n.Float64()
-	return n, err == nil
+	return json.Number(out + m[4]), true
 }
 
 // point reads "latitude longitude altitude accuracy"; the last two may be missing.

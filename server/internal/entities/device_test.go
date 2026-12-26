@@ -43,33 +43,31 @@ func (p *place) deviceSees(who authz.Principal, lists ...string) []string {
 			if err != nil {
 				return err
 			}
-			ids, err := t.EntityIDs(l, store.EveryRow(), "", 1000)
+			keys, err := t.EntityKeys(l, store.EveryRow(), "", 1000)
 			if err != nil {
 				return err
 			}
-			all = append(all, ids...)
+			all = append(all, keys...)
 		}
 		batch, err := p.RowsForDevice(t, who, all)
 		if err != nil {
 			return err
 		}
-		for _, row := range all {
-			_, ok, err := p.rowForDevice(t, who, row)
+		rows, err := t.EntitiesByKey(all)
+		for _, key := range all {
+			item, err := p.rowForDevice(t, who, key)
 			if err != nil {
 				return err
 			}
-			if _, inBatch := batch[row]; ok != inBatch || ok != slices.Contains(got, row) {
+			ok := item != nil
+			if inBatch := batch[key] != nil; ok != inBatch || ok != slices.Contains(got, key) {
 				p.Errorf("a row is pulled %v, is in a batch %v and in the full list %v", ok, inBatch, !ok)
 			}
 			if ok {
-				e, err := t.EntityByID(row)
-				if err != nil {
-					return err
-				}
-				labels = append(labels, e.Label)
+				labels = append(labels, rows[key].Label)
 			}
 		}
-		return nil
+		return err
 	})
 	slices.Sort(labels)
 	return labels
@@ -166,17 +164,17 @@ func TestListsForDevices(t *testing.T) {
 			}
 			return err
 		})
-		row := p.add("A", vals{"village": "Hat"}, kamal.Account).ID
+		row := p.add("A", vals{"village": "Hat"}, kamal.Account)
 		p.read(func(t *store.Tx) error {
-			item, ok, err := p.rowForDevice(t, kamal, row)
-			if want := `{"list":"` + p.list.ID + `","uuid":"` + row + `","label":"A","version":1,"owner":"` + kamal.Account + `","data":{"village":"Hat"}}`; !ok || string(item) != want {
-				p.Errorf("%v %s", ok, item)
+			item, err := p.rowForDevice(t, kamal, row.Key)
+			if want := `{"list":"` + p.list.ID + `","uuid":"` + row.ID + `","label":"A","version":1,"owner":"` + kamal.Account + `","data":{"village":"Hat"}}`; string(item) != want {
+				p.Errorf("%s", item)
 			}
 			if err != nil {
 				return err
 			}
-			_, ok, err = p.rowForDevice(t, kamal, id.New())
-			if ok {
+			none, err := p.RowsForDevice(t, kamal, []string{id.New()})
+			if len(none) > 0 {
 				p.Error("a row that does not exist")
 			}
 			return err
@@ -230,8 +228,7 @@ func TestDevicesHear(t *testing.T) {
 	})
 }
 
-func (p *place) rowForDevice(t *store.Tx, who authz.Principal, row string) (json.RawMessage, bool, error) {
-	rows, err := p.RowsForDevice(t, who, []string{row})
-	data, ok := rows[row]
-	return data, ok, err
+func (p *place) rowForDevice(t *store.Tx, who authz.Principal, key string) (json.RawMessage, error) {
+	rows, err := p.RowsForDevice(t, who, []string{key})
+	return rows[key], err
 }

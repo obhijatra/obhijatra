@@ -181,11 +181,14 @@ func (s *Server) upload(r *request) error {
 func (s *Server) place(r *request, pkg store.PackageKey, sha string, offset, n int64) (b store.PackageBlob, done bool, err error) {
 	var old store.Package
 	var blobs []store.PackageBlob
+	var most error // why n more bytes are too many for the device
 	err = s.Site.DB.Read(r.Context(), func(t *store.Tx) (err error) {
 		if old, err = t.Package(pkg); err != nil {
 			return err
 		}
-		blobs, err = t.PackageBlobs(pkg)
+		if blobs, err = t.PackageBlobs(pkg); err == nil && old.State == "incomplete" && n > 0 {
+			most = mayHold(t, r, n)
+		}
 		return err
 	})
 	if err != nil {
@@ -206,8 +209,10 @@ func (s *Server) place(r *request, pkg store.PackageKey, sha string, offset, n i
 		return b, false, wrongOffset(blobs[i].Have)
 	case n > blobs[i].Size-offset:
 		return b, false, problem{Status: http.StatusBadRequest, Code: "too_long", Detail: "more bytes than the manifest says"}
+	case most != nil:
+		return b, false, most
 	}
-	return blobs[i], false, nil
+	return blobs[i], false, s.Site.Room()
 }
 
 // sealedLimit turns the administrator's limit, which is about plain files, into one for sealed files.

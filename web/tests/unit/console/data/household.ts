@@ -26,6 +26,7 @@ export const household = new Shape({
     languages: [EN, BN],
     default_language: EN,
     versions: [{ id: 'v1', name: '1' }],
+    plain: {},
     fields: [
         { path: 'start', kind: 'value', type: 'dateTime', meta: true },
         value('name', 'string', 'Name', 'নাম'),
@@ -53,6 +54,78 @@ export const household = new Shape({
         { path: 'meta/instanceName', kind: 'value', type: 'string', meta: true },
     ],
 });
+
+/** The household form with other questions besides. */
+export const householdWith = (...fields: Field[]) =>
+    new Shape({
+        languages: [EN, BN],
+        default_language: EN,
+        versions: [...household.allVersions],
+        plain: {},
+        fields: [...household.fields, ...fields],
+    });
+
+export const worked: Field = { path: 'worth', kind: 'value', type: 'string', calculated: true };
+
+/** Codes that begin anew in every district, as in the server's TestCodesWithSeveralMeanings. */
+export const unions: Field[] = (['select1', 'select'] as const).map((type, i) => ({
+    path: ['union', 'seen'][i]!,
+    kind: 'value',
+    type,
+    label: { [EN]: ['Union', 'Seen'][i]! },
+    choices: ['1 Alpha', '2 Gamma', '1 Beta', '2 Gamma'].map((c) => ({
+        value: c[0]!,
+        label: { [EN]: c.slice(2) },
+    })),
+}));
+
+/**
+ * A form in which who and place were questions in v2 and kids was a repeat, and the other way round in
+ * v3, as in the server's TestFindQuestionsThatBecameGroups.
+ */
+export const twoShapes = new Shape({
+    languages: [EN],
+    default_language: EN,
+    versions: [
+        { id: 'v3', name: '3' },
+        { id: 'v2', name: '2' },
+    ],
+    plain: { 'who#': ['v2'], 'kids#': ['v3'], 'place#': ['v2'], 'tree/size#': ['v2'] },
+    fields: [
+        { path: 'who#', kind: 'value', type: 'string', label: { [EN]: 'Who' } },
+        { path: 'who', kind: 'repeat', label: { [EN]: 'All who' } },
+        { path: 'who/name', kind: 'value', type: 'string' },
+        { path: 'kids#', kind: 'value', type: 'select' },
+        { path: 'kids', kind: 'repeat' },
+        { path: 'kids/age', kind: 'value', type: 'int' },
+        { path: 'place#', kind: 'value', type: 'geopoint' },
+        { path: 'place', kind: 'group' },
+        { path: 'place/lat', kind: 'value', type: 'string' },
+        { path: 'tree', kind: 'repeat' },
+        { path: 'tree/size#', kind: 'value', type: 'int' },
+        { path: 'tree/size', kind: 'group' },
+        { path: 'tree/size/tall', kind: 'value', type: 'int' },
+    ],
+});
+export const TWO_SHAPES = {
+    a: '<data><who>Rina</who><kids><age>3</age></kids><kids><age>5</age></kids><place>25.5 89.5</place><tree><size>7</size></tree><tree><size>9</size></tree></data>',
+    b: '<data><who><name>Karim</name></who><kids>none all</kids><place><lat>north</lat></place><tree><size><tall>7</tall></size></tree></data>',
+};
+/** What is read from the two, the first from v2 and the second from v3. */
+export const twoRead = {
+    a: {
+        'who#': 'Rina',
+        kids: [{ age: 3 }, { age: 5 }],
+        'place#': { lat: 25.5, lon: 89.5 },
+        tree: [{ 'size#': 7 }, { 'size#': 9 }],
+    },
+    b: {
+        who: [{ name: 'Karim' }],
+        'kids#': ['none', 'all'],
+        place: { lat: 'north' },
+        tree: [{ size: { tall: 7 } }],
+    },
+};
 
 const NOON = Date.UTC(2026, 11, 26, 10);
 const HOUR = 3_600_000;
@@ -87,6 +160,21 @@ export const opened = (id: string, data: Record<string, unknown>, more: Partial<
     data,
     flagged: false,
 });
+
+/** Amounts the way devices write them, as in the server's TestFindNumbersHoweverTheyAreWritten. */
+export const incomes = [
+    '1.0E7',
+    '12345678.5',
+    '5',
+    '+6000000.50',
+    '5.0E-4',
+    '',
+    'not known',
+    '.5',
+    '-1.23456785E7',
+    `1.${'3'.repeat(17_000)}`,
+    '9'.repeat(140_000),
+].map((income, i) => opened('abcdefghijk'[i]!, { visit: { income } }));
 
 /** Four visits, one received each hour. */
 export const visits: Opened[] = [

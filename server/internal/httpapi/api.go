@@ -150,21 +150,27 @@ const (
 func route[In, Out any](a *API, pattern string, access Access, fn func(*Req, In) (Out, error)) {
 	a.routes = append(a.routes, routeInfo{pattern, access, reflect.TypeFor[In](), reflect.TypeFor[Out]()})
 	a.mux.HandleFunc(pattern, a.wrap(access, func(r *Req) error {
-		var in In
-		if _, none := any(in).(None); !none {
-			if err := decode(r, &in); err != nil {
-				return err
+		out, err := a.once(r, func() ([]byte, error) {
+			var in In
+			if _, none := any(in).(None); !none {
+				if err := decode(r, &in); err != nil {
+					return nil, err
+				}
 			}
-		}
-		out, err := fn(r, in)
+			out, err := fn(r, in)
+			if _, none := any(out).(None); none || err != nil {
+				return nil, err
+			}
+			return json.Marshal(out)
+		})
 		if err != nil {
 			return err
 		}
-		if _, none := any(out).(None); none {
+		if len(out) == 0 {
 			r.W.WriteHeader(http.StatusNoContent)
 			return nil
 		}
-		return writeJSON(r.W, http.StatusOK, out)
+		return writeJSON(r.W, http.StatusOK, json.RawMessage(out))
 	}))
 }
 
@@ -318,11 +324,19 @@ func (a *API) check(r *Req) error {
 	if err := a.identify(r); err != nil {
 		return err
 	}
+	if of := r.Header.Get("X-Obhijatra-Person"); of != "" && of != r.Account.ID {
+		return errOtherPerson
+	}
 	if !a.limit.allow("person|"+r.Account.ID, 100, 20) {
 		return Problem{Status: http.StatusTooManyRequests, Code: "too_fast"}
 	}
 	return a.Site.DB.Read(r.Context(), func(t *store.Tx) error { return a.decide(t, r) })
 }
+
+// errOtherPerson is for a page that still shows the pages of one person after another one has signed in
+// at the same browser. The cookie is that of the browser, so what the first one sees and does there would
+// count as done by the second. The pages for administrators say with X-Obhijatra-Person whose they are.
+var errOtherPerson = Problem{Status: http.StatusConflict, Code: "other_person"}
 
 // errRightsChanged is for someone who may still use the route, but not in the same way as when the
 // request came: for other records, for example.

@@ -20,7 +20,10 @@ because nothing of them is shipped (policy, scope.build_only).
 - A part of Pyodide under a licence that the policy does not allow by itself waits for the owner's answer
   (waiting_for_owner). It passes only while no file of Pyodide is in the built website.
 - The Python packages of the form converter (converter/bundle.json) are fetched for the build and shipped in one
-  packed file. Each needs an entry with its text in licensing/reviewed-libraries.yaml.
+  packed file. Each needs an entry with its text and the SHA-256 of its file in licensing/reviewed-libraries.yaml. The
+  gate opens that file: every licence file in it must be part of the reviewed text, and no other file that is shipped
+  may name a refused licence, with the rules of tools/snippetcheck/notice_check.py.
+- Every section of THIRD-PARTY-NOTICES.txt must be one that somebody has reviewed, word for word.
 - Google and Firebase libraries are refused by name, in tools and tests too.
 
 With --notices, all licence texts of shipped libraries are written to one file.
@@ -29,6 +32,7 @@ With --notices, all licence texts of shipped libraries are written to one file.
 import argparse
 import datetime
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -36,6 +40,7 @@ import posixpath
 import re
 import subprocess
 import sys
+import zipfile
 
 import yaml
 
@@ -43,6 +48,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "designtokens"))
+sys.path.insert(0, str(HERE.parent / "snippetcheck"))
+import notice_check  # noqa: E402
 from licence_texts import recognise  # noqa: E402
 from licencegate import PASSING, Policy  # noqa: E402
 from npm_licences import ExpressionError, banned, declared_licence, judge, npm_bans, parse  # noqa: E402
@@ -64,7 +71,8 @@ NOTICE_FILE = re.compile(r"^(notice|patents)([.-].*)?$", re.IGNORECASE)
 
 # The product and its tools contain no Google or Firebase service (CLAUDE.md, rule 5). Ordinary libraries by
 # the Go team (golang.org/x, google.golang.org/protobuf) or by Google's staff (github.com/google) are not one.
-GOOGLE_NPM = re.compile(r"google|firebase|crashlytics|mlkit|admob|recaptcha|gtag|(^|[@/-])ga4?(-|$)")
+# The first rule is for npm and Python packages.
+GOOGLE_NAME = re.compile(r"google|firebase|crashlytics|mlkit|admob|recaptcha|gtag|(^|[@/-])ga4?(-|$)")
 GOOGLE_GO = re.compile(r"(^|\.)google\.com/|^google\.golang\.org/(api|appengine|cloud|genai|genproto)\b"
                        r"|firebase|googleapis|google-?analytics|googlecloud|googlemaps")
 GOOGLE = "Google or Firebase service: never in Obhijatra or its tools (CLAUDE.md, rule 5)"
@@ -80,6 +88,10 @@ SCRIPT_MAP = re.compile(r"\.[cm]?js\.map$")
 REVIEW = "licensing/reviewed-libraries.yaml"
 
 
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
 class Reviewed:
     """licensing/reviewed-libraries.yaml, with the texts it points to in THIRD-PARTY-NOTICES.txt."""
 
@@ -87,15 +99,20 @@ class Reviewed:
         self.files = {(e["library"], e["sha256"]): e["licence"] for e in data.get("licence_files") or []}
         self.libraries = data.get("libraries") or []
         self.questions = data.get("questions_for_the_owner") or []
-        sections = dict(re.findall(r"^={80}\n([^\n]+)\n={80}\n(.*?)(?=^={80}\n|\Z)", notices, re.M | re.S))
-        for entry in self.libraries:
+        sections = re.findall(r"^={80}\n([^\n]+)\n={80}\n(.*?)(?=^={80}\n|\Z)", notices, re.M | re.S)
+        texts, reviewed = {heading: text.strip() for heading, text in sections}, set()
+        for entry in self.libraries + (data.get("own_files") or []):
             if "text" not in entry:
                 if not entry.get("no_text"):
                     raise SystemExit(f"{REVIEW}: {entry['name']} has no text and no reason under no_text")
                 continue
-            entry["words"] = sections.get(entry["text"], "").strip()
-            if hashlib.sha256(entry["words"].encode()).hexdigest() != entry["sha256"]:
+            entry["words"] = texts.get(entry["text"], "")
+            if sha256(entry["words"].encode()) != entry["sha256"]:
                 raise SystemExit(f"{REVIEW}: the text '{entry['text']}' of {entry['name']} is not the reviewed one")
+            reviewed.add(entry["text"])
+        for heading, text in sections:
+            if heading not in reviewed or text.strip() != texts[heading]:
+                raise SystemExit(f"THIRD-PARTY-NOTICES.txt: nobody has reviewed the section '{heading}' (see {REVIEW})")
 
     def own(self, label):
         """The entry of a package that was published without a licence file."""
@@ -140,12 +157,17 @@ def files_in(folder):
             yield pathlib.Path(here, name)
 
 
+def is_licence_file(path):
+    """path is the place of a file in its package."""
+    named = LICENCE_FILE.search(path.name) or any(LICENCE_FOLDER.match(part) for part in path.parts[:-1])
+    return named and path.suffix.lower() not in CODE
+
+
 def licence_files(folder):
     for file in files_in(folder):
-        parts = file.relative_to(folder).parts
-        named = LICENCE_FILE.search(file.name) or any(LICENCE_FOLDER.match(p) for p in parts[:-1])
-        if named and file.suffix.lower() not in CODE:
-            yield "/".join(parts), file.read_bytes()
+        path = file.relative_to(folder)
+        if is_licence_file(path):
+            yield path.as_posix(), file.read_bytes()
 
 
 def judge_texts(policy, reviewed, library, folder, too=frozenset()):
@@ -153,7 +175,7 @@ def judge_texts(policy, reviewed, library, folder, too=frozenset()):
     names, wrong, texts = [], [], []
     for path, data in licence_files(folder):
         text = data.decode("utf-8", errors="replace")
-        name = recognise(text) or reviewed.files.get((library, hashlib.sha256(data).hexdigest()))
+        name = recognise(text) or reviewed.files.get((library, sha256(data)))
         if name is None:
             wrong.append(f"{path} is not word for word a known licence (see {REVIEW})")
         elif name not in too and policy.classify(name) not in PASSING:
@@ -202,15 +224,19 @@ def package_name(path):
     return f"{first}/{rest.partition('/')[0]}" if first.startswith("@") else first
 
 
-def shipped_packages(web):
+def shipped_packages(web, site):
     """The npm packages whose code is in the built website, as listed by web/scripts/shipped.ts."""
-    names = set()
+    parts = {}
     for file in ("shipped.json", "shipped-workers.json"):
         if (web / file).is_file():
-            for part in json.loads((web / file).read_text(encoding="utf-8")).values():
-                names |= set(part["packages"])
+            parts |= json.loads((web / file).read_text(encoding="utf-8"))
+    names = {name for part in parts.values() for name in part["packages"]}
     if not names:
         raise SystemExit("web/shipped.json is missing or empty: run npm run build in web/ first")
+    for script in sorted((site / "assets").glob("*.js")):
+        if f"assets/{script.name}" not in parts:
+            raise SystemExit(f"web/shipped.json does not list {script.name}, so it is not about this website: "
+                             "run npm run build in web/ again")
     return names
 
 
@@ -244,8 +270,8 @@ def in_built_website(name, folder, site):
     """True if a file of a package is in the built website, under its own name or under another."""
     if not (site / "index.html").is_file():
         raise SystemExit(f"{site} holds no website: run npm run build in web/ first")
-    ours = {hashlib.sha256(file.read_bytes()).digest() for file in files_in(folder) if file.stat().st_size}
-    return any(name in file.relative_to(site).as_posix().lower() or hashlib.sha256(file.read_bytes()).digest() in ours
+    ours = {sha256(file.read_bytes()) for file in files_in(folder) if file.stat().st_size}
+    return any(name in file.relative_to(site).as_posix().lower() or sha256(file.read_bytes()) in ours
                for file in files_in(site))
 
 
@@ -254,6 +280,18 @@ def approved_to_ship(policy_data, name, licence):
     rulings = (policy_data.get("owner_rulings") or {}).get("review_b_shipped") or []
     return any(r.get("status") == "approved" and r.get("licence") == licence
                and re.match(rf"{re.escape(name)}\b", str(r.get("component", "")), re.IGNORECASE) for r in rulings)
+
+
+def judge_part(policy, entry, label, in_site=True):
+    """Judges the entry of something that a package carries inside it."""
+    passed = accepted(policy, entry["licence"])
+    why = entry["licence"] if passed else f"{entry['licence']} is not allowed"
+    if entry.get("waiting_for_owner"):
+        passed, why = judge_waiting(policy, entry, in_site)
+    if GOOGLE_NAME.search(entry["name"].lower()):
+        passed, why = False, GOOGLE
+    name = f"{entry['name']} {entry['version']}, inside {label}"
+    return name, "website", passed, why, [entry.get("words") or entry["no_text"]]
 
 
 def judge_contents(policy, reviewed, label, folder, dependencies, locked, in_site):
@@ -269,15 +307,7 @@ def judge_contents(policy, reviewed, label, folder, dependencies, locked, in_sit
         results.append((name, "website", False, f"inside {label}, but not in the lock file or in {REVIEW}", []))
     if has_compiled_code(folder) and not entries:
         results.append((label, "website", False, f"has compiled code; list what is in it in {REVIEW}", []))
-    for e in entries:
-        passed = accepted(policy, e["licence"])
-        why = e["licence"] if passed else f"{e['licence']} is not allowed"
-        if e.get("waiting_for_owner"):
-            passed, why = judge_waiting(policy, e, in_site)
-        if GOOGLE_NPM.search(e["name"].lower()):
-            passed, why = False, GOOGLE
-        name = f"{e['name']} {e['version']}, inside {label}"
-        results.append((name, "website", passed, why, [e.get("words") or e["no_text"]]))
+    results += [judge_part(policy, e, label, in_site) for e in entries]
     return results, names & locked
 
 
@@ -290,7 +320,7 @@ def judge_declared(policy, policy_data, name, entry, folder, use):
             return licence, f"lockfile says {entry['license']}, package says {licence}"
     elif not entry.get("optional") or use == "website":
         return licence, "not installed (run npm ci first)"
-    if GOOGLE_NPM.search(name.lower()):
+    if GOOGLE_NAME.search(name.lower()):
         return licence, GOOGLE
     ban = banned(npm_bans(policy_data), name, entry.get("version"))
     if ban or licence is None:
@@ -313,7 +343,7 @@ def judge_npm(policy, policy_data, reviewed, web, site):
     results = []
 
     # A shipped package can carry others, which then are shipped too, and so on.
-    bundled = shipped_packages(web)
+    bundled = shipped_packages(web, site)
     shipped, waiting = set(), bundled | SHIPPED_APART & set(places)
     while waiting:
         name = min(waiting)
@@ -347,19 +377,47 @@ def judge_npm(policy, policy_data, reviewed, web, site):
     return results
 
 
-def judge_converter(policy, reviewed, bundle):
-    """Judges the Python packages of the form converter (converter/bundle.json)."""
-    results = []
+def judge_wheel(rules, wheel, entry, left_out, cache):
+    """What is wrong with the file of a Python package, or None. What the converter leaves out does not count."""
+    file = cache / wheel["url"].rsplit("/", 1)[-1]
+    if not file.is_file():
+        return f"{file.name} is not in {cache.name}: run npm run build in web/ first"
+    data = file.read_bytes()
+    if not wheel["sha256"] == entry.get("wheel_sha256") == sha256(data):
+        return f"{file.name} is not the reviewed file (wheel_sha256 in {REVIEW})"
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for path in archive.namelist():
+            if path.endswith("/") or path.startswith(tuple(left_out)):
+                continue
+            text = notice_check.decode(archive.read(path))
+            if text is None:
+                return f"{path} is no text, so nobody can read its licence"
+            if is_licence_file(pathlib.PurePosixPath(path)):
+                if text.strip() not in entry["words"]:
+                    return f"{path} is not part of the reviewed text"
+            elif found := notice_check.check_text(path, text, rules, {path}):
+                return str(found[0])
+    return None
+
+
+def judge_converter(policy, policy_data, reviewed, bundle, cache):
+    """Judges the Python packages of the form converter (converter/bundle.json), whose files are in `cache`."""
+    results, rules = [], notice_check.Policy(policy_data)
     for wheel in bundle["wheels"]:
         label = f"{wheel['name']}@{wheel['version']}"
         entry = reviewed.own(label)
-        if entry is None or "words" not in entry:
+        if GOOGLE_NAME.search(wheel["name"].lower()):
+            wrong = GOOGLE
+        elif entry is None or "words" not in entry:
             wrong = f"has no reviewed licence text (see {REVIEW})"
         elif entry["licence"] != wheel["licence"]:
             wrong = f"is {wheel['licence']} in converter/bundle.json, but {entry['licence']} in {REVIEW}"
+        elif not accepted(policy, entry["licence"]):
+            wrong = f"{entry['licence']} is not allowed"
         else:
-            wrong = None if accepted(policy, entry["licence"]) else f"{entry['licence']} is not allowed"
+            wrong = judge_wheel(rules, wheel, entry, bundle["leftOut"], cache)
         results.append((label, "website", not wrong, wrong or entry["licence"], [] if wrong else [entry["words"]]))
+        results += [judge_part(policy, part, label) for part in reviewed.inside(label)]
     return results
 
 
@@ -389,7 +447,7 @@ def main(argv=None):
     if args.web:
         results += judge_npm(policy, policy_data, reviewed, ROOT / "web", ROOT / "server/internal/webui/dist")
         bundle = json.loads((ROOT / "converter/bundle.json").read_text(encoding="utf-8"))
-        results += judge_converter(policy, reviewed, bundle)
+        results += judge_converter(policy, policy_data, reviewed, bundle, ROOT / "converter/.cache")
     failed = [r for r in results if not r[2]]
     lines = ["## Licences of the server and the website", "", "| Used in | Libraries | Fail |", "|---|---|---|"]
     for use in sorted({r[1] for r in results}):

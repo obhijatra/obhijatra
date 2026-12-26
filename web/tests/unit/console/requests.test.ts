@@ -8,7 +8,7 @@ import { returns } from '@/lib/api/connection';
 
 const { askPassword, session } = vi.hoisted(() => ({
     askPassword: vi.fn<(why: string) => Promise<boolean>>(),
-    session: { me: { value: null as object | null }, refresh: vi.fn() },
+    session: { me: { value: null as object | null }, refresh: vi.fn(), leave: vi.fn() },
 }));
 vi.mock('@/console/password', () => ({ askPassword }));
 vi.mock('@/console/session', () => session);
@@ -72,6 +72,17 @@ test("when somebody's rights have changed, what they may do is asked again, but 
     expect(go).toHaveBeenCalledTimes(1);
     expect(session.refresh).toHaveBeenCalledTimes(1);
     expect(rightsChanged.value).toBe(before + 1);
+});
+
+test('the page is left when somebody else has signed in, also by a request that nobody caused', async () => {
+    for (const background of [false, true]) {
+        const go = asks(refused(409, 'other_person'));
+        await expect(around(go, { background, heavy: false })).rejects.toMatchObject({
+            code: 'other_person',
+        });
+        expect(go).toHaveBeenCalledTimes(1);
+    }
+    expect(session.leave).toHaveBeenCalledTimes(2);
 });
 
 test('a lost connection is noticed, and so is its return, but not the page of a Wi-Fi network', async () => {

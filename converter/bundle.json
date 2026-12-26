@@ -19,7 +19,8 @@
     {
       "name": "pyxform",
       "version": "5.0.0",
-      "licence": "BSD-2-Clause",
+      "licence": "BSD-2-Clause AND Apache-2.0",
+      "alsoHolds": "eulxml (a pattern in pyxform 5.0.0)",
       "source": "https://github.com/XLSForm/pyxform",
       "url": "https://files.pythonhosted.org/packages/15/7c/7f188027e525a862100df673a8519dcf8853cbc1d086f2fe0fd9317395ce/pyxform-5.0.0-py3-none-any.whl",
       "bytes": 6035316,

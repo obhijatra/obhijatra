@@ -9,8 +9,11 @@ import {
     type RootNode,
 } from '@getodk/xforms-engine';
 import { markRaw, shallowReactive } from 'vue';
+import { takeAside } from './draft';
 import { FormError, fromEngine } from './errors';
 import { EXTERNAL_LISTS, mixList, withOneLabel } from './itemsets';
+import { teachEngine } from './library';
+import { lostIn, Offers, type Provider } from './offers';
 import { prepare, type PreparedForm } from './prepare';
 import { Session } from './session';
 import { fileName } from './text';
@@ -86,6 +89,7 @@ class EngineForm {
         const failures: FormError[] = [];
         const last = this.form.usesLastSaved ? this.lastSaved() : null;
         try {
+            await teachEngine();
             const result = await loadEngineForm(this.form.xml, {
                 fetchFormAttachment: listsFrom(this.form, this.attachments, failures),
                 ...(last === null ? {} : { lastSavedXml: last }),
@@ -116,22 +120,26 @@ function locationText(point: GeoPoint | null): string {
     return point ? [point.lat, point.lon, point.alt ?? 0, point.acc ?? 0].join(' ') : '';
 }
 
-function configOf(options: SessionOptions): FormInstanceConfig {
-    const { user, device, prefill, location } = options;
+/** No place is an ordinary outcome: refused, switched off, indoors. The field then stays empty. */
+async function placeOf({ location }: SessionOptions): Promise<string> {
+    return locationText((await location?.().catch(() => null)) ?? null);
+}
+
+function configOf(options: SessionOptions, offers: Offers): FormInstanceConfig {
+    const { user, device, prefill } = options;
     const preload = {
         ...(device === undefined ? {} : { deviceID: device }),
         ...(user?.name === undefined ? {} : { username: user.name }),
         ...(user?.email === undefined ? {} : { email: user.email }),
         ...(user?.phone === undefined ? {} : { phoneNumber: user.phone }),
     };
+    // The one object that the engine hands on to every question as it is, so it carries the offers as well.
+    const provider: Provider = { getLocation: () => placeOf(options), offers };
     return {
         stateFactory: shallowReactive,
         preloadProperties: preload,
         ...(prefill ? { instanceDefaults: { ...prefill } } : {}),
-        geolocationProvider: {
-            // No place is an ordinary outcome: refused, switched off, indoors. The field then stays empty.
-            getLocation: async () => locationText((await location?.().catch(() => null)) ?? null),
-        },
+        geolocationProvider: provider,
     };
 }
 
@@ -190,11 +198,18 @@ export class LoadedForm implements FormDefinition {
         const engineForm = options.mode === 'view' ? this.viewForm() : this.fill;
         const result = await engineForm.use();
         try {
+            const offers = new Offers(engineForm.form.ownTexts);
+            const { xml, aside } = options.draft
+                ? takeAside(options.draft.xml)
+                : { xml: options.record?.xml ?? '', aside: {} };
             return new Session({
                 form: engineForm.form,
-                root: await start(result, options),
+                root: await start(result, options, offers, xml),
+                offers,
+                aside,
                 options,
                 formFile: (name) => this.formFile(name),
+                place: () => placeOf(options),
                 onClose: () => engineForm.leave(),
             });
         } catch (e) {
@@ -221,19 +236,34 @@ export class LoadedForm implements FormDefinition {
     }
 }
 
-async function start(result: InstantiableLoadFormResult, options: SessionOptions): Promise<RootNode> {
-    const config = configOf(options);
-    const existing = options.draft ?? options.record;
-    if (!existing) return result.createInstance(config).root;
+async function start(
+    result: InstantiableLoadFormResult,
+    options: SessionOptions,
+    offers: Offers,
+    /** The record to go on with, or "" for a new one. */
+    xml: string,
+): Promise<RootNode> {
+    const config = configOf(options, offers);
+    if (xml === '') return result.createInstance(config).root;
     const input = {
         inputType: 'FORM_INSTANCE_INPUT_RESOLVABLE',
-        resolveInstance: () => existing.xml,
+        resolveInstance: () => xml,
         // The session keeps the files. The engine would read them all into memory.
         attachments: new Map(),
     } as const;
     const isNewVersion = options.mode === 'edit' && !options.draft;
-    const { root } = await (isNewVersion
-        ? result.editInstance(input, config)
-        : result.restoreInstance(input, config));
-    return root;
+    const lost = new Map<string, readonly string[]>();
+    offers.take((path) => lost.get(path));
+    // Once more for answers that are not in their lists, and again for those that only then have a question.
+    for (;;) {
+        const { root } = await (isNewVersion
+            ? result.editInstance(input, config)
+            : result.restoreInstance(input, config));
+        const more = Array.from(lostIn(root)).filter(([path]) => !lost.has(path));
+        if (more.length === 0) {
+            offers.take(null);
+            return root;
+        }
+        for (const [path, values] of more) lost.set(path, values);
+    }
 }

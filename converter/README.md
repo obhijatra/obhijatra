@@ -59,7 +59,7 @@ For a form written for ODK the XForm is the one that pyxform gives, apart from a
 
 Two slips are repaired instead, and listed in `changes`: `label:Bangla` with one colon beside a column with two, which pyxform drops without a word, and a line break inside `indexed-repeat()`, over which it fails.
 
-We refuse some forms that pyxform lets through, because no ODK app can open them or because they lose data without a word: questions that wait for each other's answers, functions that do not exist, names with letters that common XML readers refuse (emoji, but also the Bangla ৎ), columns with a language that cannot have one, groups more than 50 deep. The sample forms in `samples/broken_forms.py` show each of them.
+We refuse some forms that pyxform lets through, because no ODK app can open them or because they lose data without a word: questions that wait for each other's answers (a calculation with a trigger waits for none), functions that do not exist, names with letters that common XML readers refuse (emoji, but also the Bangla ৎ), columns with a language that cannot have one, groups more than 50 deep. The sample forms in `samples/broken_forms.py` show each of them.
 
 ## Other spreadsheets
 

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/data"
+	"github.com/obhijatra/obhijatra/server/internal/numeral"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
@@ -42,8 +43,8 @@ type column struct {
 	field xform.Field
 	// numeric means that every proper value is a number; date that it is a day.
 	numeric, date bool
-	// coded means that the values are codes of field.Choices.
-	coded bool
+	// codes are the values with what they stand for, where the values are codes.
+	codes []choice
 	// place marks the parts of a geopoint, which maps leave out.
 	place bool
 	value func(*row) cell
@@ -68,6 +69,8 @@ const (
 	date
 	dateTime
 	timeOfDay
+	// line is a line or an area, written here from numbers.
+	line
 )
 
 // cell is one value, always with its text exactly as recorded.
@@ -85,8 +88,9 @@ func textCell(s string) cell {
 
 var (
 	isNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
-	// isLoose covers the other ways to write a number: .5, 5., +5 and 1e-7.
-	isLoose = regexp.MustCompile(`^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]{1,2})?$`)
+	// isCode finds what numeral takes for a number too, but would not look the same as one: 007, 1.50,
+	// +880 and 12E4. Java, which calculates 1.0E7, always writes a point.
+	isCode = regexp.MustCompile(`^(\+.*|-?0[0-9].*|[^.]*[eE].*|[^eE]*\.[^eE]*0)$`)
 	// isPlain leaves out numbers that would not look the same as a number: 007, 1.50, very long ones.
 	isPlain = regexp.MustCompile(`^(0|-?[1-9][0-9]{0,14}|-?(0|[1-9][0-9]{0,7})\.[0-9]{0,6}[1-9])$`)
 )
@@ -116,7 +120,7 @@ func (j *Job) makeTables(base string) []*table {
 		case xform.KindValue:
 			at.columns = append(at.columns, j.fieldColumns(f, rest)...)
 			if strings.HasPrefix(f.Type, "geo") {
-				at.places = append(at.places, place{f.Path, f.Type, rest})
+				at.places = append(at.places, place{strings.TrimSuffix(f.Path, data.PlainMark), f.Type, rest})
 			}
 		}
 	}
@@ -201,17 +205,21 @@ func (j *Job) fieldColumns(f xform.Field, within string) []*column {
 	case "geopoint":
 		return pointColumns(name, label, f, get)
 	case "geotrace", "geoshape":
-		col.value = func(r *row) cell { return textCell(points(get(r))) }
+		col.value = func(r *row) cell { return lineCell(get(r)) }
 	case "select", "select1", "rank":
 		return j.choiceColumns(col, get)
 	default:
-		col.numeric = f.Calculated
-		col.value = func(r *row) cell {
-			c := anyCell(get(r))
-			if f.Calculated && isPlain.MatchString(c.text) {
-				c.kind = number
+		col.value = func(r *row) cell { return anyCell(get(r)) }
+		if f.Calculated {
+			// Calculated answers are text to XForms, but people mostly calculate numbers.
+			col.numeric = true
+			col.value = func(r *row) cell {
+				said := anyCell(get(r))
+				if c := numberCell(get(r)); c.kind == number && fits(c.text) && !isCode.MatchString(said.text) {
+					return c
+				}
+				return said
 			}
-			return c
 		}
 	}
 	return []*column{col}
@@ -219,11 +227,12 @@ func (j *Job) fieldColumns(f xform.Field, within string) []*column {
 
 func (j *Job) choiceColumns(col *column, get func(*row) any) []*column {
 	f := col.field
+	codes := j.choices(f)
 	labels := map[string]string{}
-	numeric := len(f.Choices) > 0 && f.Type == "select1" && f.ChoicesFrom == ""
-	for _, c := range f.Choices {
-		labels[c.Value] = j.label(c.Label, c.Value)
-		numeric = numeric && isPlain.MatchString(c.Value) && !strings.Contains(c.Value, ".")
+	numeric := len(codes) > 0 && f.Type == "select1" && f.ChoicesFrom == ""
+	for _, c := range codes {
+		labels[c.code] = c.words
+		numeric = numeric && isPlain.MatchString(c.code) && !strings.Contains(c.code, ".")
 	}
 	show, sep := func(v string) string { return v }, " "
 	if j.o.Values == "labels" {
@@ -235,7 +244,9 @@ func (j *Job) choiceColumns(col *column, get func(*row) any) []*column {
 		}
 		sep = "; "
 	}
-	col.numeric, col.coded = numeric && j.o.Values == "names", f.Type == "select1" && j.o.Values == "names"
+	if j.o.Values == "names" && f.Type == "select1" {
+		col.numeric, col.codes = numeric, codes
+	}
 	col.value = func(r *row) cell {
 		v := get(r)
 		if l, ok := v.([]any); ok {
@@ -256,29 +267,70 @@ func (j *Job) choiceColumns(col *column, get func(*row) any) []*column {
 	if !j.o.Split || f.Type != "select" || f.ChoicesFrom != "" {
 		return cols
 	}
-	for _, c := range f.Choices {
-		cols = append(cols, &column{name: col.name + "/" + c.Value, label: col.label + ": " + labels[c.Value], field: f, numeric: true, value: func(r *row) cell {
+	for _, c := range codes {
+		cols = append(cols, &column{name: col.name + "/" + c.code, label: col.label + ": " + c.words, field: f, numeric: true, value: func(r *row) cell {
 			switch v := get(r).(type) {
 			case nil:
 				return cell{}
 			case []any:
 				for _, x := range v {
-					if x == c.Value {
+					if x == c.code {
 						return cell{number, "1"}
 					}
 				}
 			case string:
-				if v == c.Value {
+				if v == c.code {
 					return cell{number, "1"}
 				}
 			}
 			return cell{number, "0"}
 		}})
 		if j.o.Headers == "labels" {
-			cols[len(cols)-1].name = col.name + "/" + labels[c.Value]
+			cols[len(cols)-1].name = col.name + "/" + c.words
 		}
 	}
 	return cols
+}
+
+// choice is a code of a list with what it stands for.
+type choice struct {
+	code, words string
+	// several means that the code stands for more than one thing, as area codes do that begin anew in
+	// every district. Another answer decides which, so words then has them all.
+	several bool
+}
+
+// wordingsShown keeps a code that is used in every district from filling the cell.
+const wordingsShown = 5
+
+// choices returns the codes of a question's list, each once.
+func (j *Job) choices(f xform.Field) []choice {
+	var out []choice
+	at := make(map[string]int, len(f.Choices))
+	words := map[int][]string{}
+	said := map[[2]string]bool{}
+	for _, c := range f.Choices {
+		w := j.label(c.Label, c.Value)
+		i, again := at[c.Value]
+		if !again {
+			at[c.Value] = len(out)
+			out = append(out, choice{code: c.Value, words: w})
+			continue
+		}
+		said[[2]string{c.Value, out[i].words}] = true
+		if key := [2]string{c.Value, w}; !said[key] {
+			said[key] = true
+			words[i] = append(words[i], w)
+		}
+	}
+	for i, more := range words {
+		all := append([]string{out[i].words}, more...)
+		if len(all) > wordingsShown {
+			all = append(all[:wordingsShown], "…")
+		}
+		out[i].words, out[i].several = fmt.Sprintf("%s (%s)", out[i].code, strings.Join(all, " / ")), true
+	}
+	return out
 }
 
 func pointColumns(name, label string, f xform.Field, get func(*row) any) []*column {
@@ -303,16 +355,15 @@ func pointColumns(name, label string, f xform.Field, get func(*row) any) []*colu
 // number is written in the usual way.
 func numberCell(v any) cell {
 	c := anyCell(v)
-	if isNumber.MatchString(c.text) {
+	_, ok := numeral.Parse(c.text)
+	switch {
+	case !ok:
+	case isNumber.MatchString(c.text):
 		c.kind = number
-		return c
-	}
-	if len(c.text) > 40 || !isLoose.MatchString(c.text) {
-		return c
-	}
-	n, err := strconv.ParseFloat(c.text, 64)
-	if s := strconv.FormatFloat(n, 'f', -1, 64); err == nil && len(s) <= 40 {
-		return cell{number, s}
+	default:
+		if s := numeral.Plain(c.text); len(s) <= 40 {
+			return cell{number, s}
+		}
 	}
 	return c
 }
@@ -353,44 +404,55 @@ func anyCell(v any) cell {
 	return cell{text, store.JSON(v)}
 }
 
-// points writes a line or an area as XForms does: "lat lon alt acc; lat lon alt acc".
-func points(v any) string {
+// lineCell writes a line or an area as XForms does: "lat lon alt acc; lat lon alt acc".
+func lineCell(v any) cell {
 	l, ok := v.([]any)
 	if !ok {
-		return anyCell(v).text
+		return anyCell(v)
 	}
 	parts := make([]string, len(l))
 	for i, x := range l {
 		m, ok := x.(map[string]any)
 		if !ok {
-			return anyCell(v).text
+			return anyCell(v)
 		}
 		var p []string
 		for _, k := range []string{"lat", "lon", "alt", "acc"} {
-			n := anyCell(m[k]).text
-			if n == "" {
-				n = "0"
+			n := numberCell(m[k])
+			switch n.kind {
+			case number:
+			case blank:
+				n.text = "0"
+			default:
+				return anyCell(v)
 			}
-			p = append(p, n)
+			p = append(p, n.text)
 		}
 		parts[i] = strings.Join(p, " ")
 	}
-	return strings.Join(parts, "; ")
+	if len(parts) == 0 {
+		return cell{}
+	}
+	return cell{line, strings.Join(parts, "; ")}
 }
 
 // names returns the header of a question, and its label for statistics programs.
 func (j *Job) names(f xform.Field) (name, label string) {
-	last := f.Path[strings.LastIndexByte(f.Path, '/')+1:]
-	label = j.label(f.Label, last)
-	if j.o.Headers == "labels" {
+	name = strings.TrimSuffix(f.Path[strings.LastIndexByte(f.Path, '/')+1:], data.PlainMark)
+	label = j.label(f.Label, name)
+	inWords := j.o.Headers == "labels"
+	if inWords {
 		name = label
-	} else {
-		name = last
 	}
-	if !j.o.Groups {
-		return name, label
+	if groups := j.groups(f, inWords); j.o.Groups && len(groups) > 0 {
+		name = strings.Join(groups, "/") + "/" + name
 	}
-	var parts []string
+	return name, label
+}
+
+// groups returns what the groups around a question are called, as far as they are inside its table.
+func (j *Job) groups(f xform.Field, inWords bool) []string {
+	var out []string
 	repeats, _ := j.shape.Repeats(f.Path)
 	start := 0
 	if len(repeats) > 0 {
@@ -402,12 +464,12 @@ func (j *Job) names(f xform.Field) (name, label string) {
 		}
 		group := f.Path[:i]
 		part := group[strings.LastIndexByte(group, '/')+1:]
-		if g, ok := j.shape.Field(group); ok && j.o.Headers == "labels" {
+		if g, ok := j.shape.Field(group); ok && inWords {
 			part = j.label(g.Label, part)
 		}
-		parts = append(parts, part)
+		out = append(out, part)
 	}
-	return strings.Join(append(parts, name), "/"), label
+	return out
 }
 
 // label returns wording in the wanted language, or the next best one, on one line.
@@ -420,20 +482,36 @@ func (j *Job) label(t xform.Text, otherwise string) string {
 	return otherwise
 }
 
-// nameColumns makes the names in a table differ: first with the whole path, then with a number.
+// nameColumns makes the names in a table differ: first with the groups around the question, then with
+// a number. All columns of one question get the same, so that it is clear what belongs together.
 func (j *Job) nameColumns(t *table) {
-	count := map[string]int{}
-	for _, c := range t.columns {
-		count[strings.ToLower(c.name)]++
-	}
+	sameName := repeated(t.columns, func(c *column) string { return strings.ToLower(c.name) })
+	sameLabel := repeated(t.columns, func(c *column) string { return c.label })
 	names := &nameList{seen: map[string]bool{}}
 	for _, c := range t.columns {
-		if count[strings.ToLower(c.name)] > 1 && c.field.Path != "" && !strings.Contains(c.name, "/") && j.o.Headers == "names" {
-			last := c.field.Path[strings.LastIndexByte(c.field.Path, '/')+1:]
-			c.name = c.field.Path + strings.TrimPrefix(c.name, last)
+		if groups := j.groups(c.field, j.o.Headers == "labels"); sameName[c.field.Path] && !j.o.Groups && len(groups) > 0 {
+			c.name = strings.Join(groups, "/") + "/" + c.name
+		}
+		if groups := j.groups(c.field, true); sameLabel[c.field.Path] && len(groups) > 0 {
+			c.label = strings.Join(groups, " / ") + " / " + c.label
 		}
 		c.name = names.take(c.name)
 	}
+}
+
+// repeated returns the questions of which a column says the same as another one.
+func repeated(columns []*column, say func(*column) string) map[string]bool {
+	count := map[string]int{}
+	for _, c := range columns {
+		count[say(c)]++
+	}
+	out := map[string]bool{}
+	for _, c := range columns {
+		if count[say(c)] > 1 {
+			out[c.field.Path] = true
+		}
+	}
+	return out
 }
 
 // nameList hands out names that differ even where upper and lower case are the same.

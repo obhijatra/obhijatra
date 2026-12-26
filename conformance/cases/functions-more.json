@@ -63,6 +63,37 @@
       ]
     },
     {
+      "name": "yes and no inside other functions",
+      "steps": [
+        { "set": { "/data/word": "boat" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/long_word": "1",
+            "/data/said_first": "0",
+            "/data/said_once": "1",
+            "/data/said_no": "0",
+            "/data/compared": "long"
+          }
+        }
+      ]
+    },
+    {
+      "name": "yes or nothing",
+      "steps": [
+        { "set": { "/data/word": "x" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/long_word": "",
+            "/data/said_first": "1",
+            "/data/said_no": "1",
+            "/data/compared": "short"
+          }
+        }
+      ]
+    },
+    {
       "name": "a list that follows an answer of the same entry",
       "steps": [
         { "add": "/data/trip" },

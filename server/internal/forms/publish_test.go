@@ -5,6 +5,7 @@ package forms_test
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -132,6 +133,49 @@ func TestDangersAreAccepted(t *testing.T) {
 		})
 		if !strings.Contains(details, "accepted_dangers") || !strings.Contains(details, "depth: string → date") {
 			d.t.Error(details)
+		}
+	})
+}
+
+// A name that comes back finds the answers of earlier versions in its place, whatever the current
+// version says.
+func TestNamesThatComeBack(t *testing.T) {
+	each(t, func(d *desk) {
+		f := d.create(with(wells, "1", "depth int", "owner string", "crew repeat"))
+		d.publish(f.ID)
+		save := func(version string, questions ...string) string {
+			if err := d.save(f.ID, with(wells, version, questions...)); err != nil {
+				d.t.Fatal(err)
+			}
+			var said []string
+			for _, c := range d.check(f.ID).Changes {
+				said = append(said, fmt.Sprintf("%s %s %s %s>%s", c.Level, c.Path, c.Code, c.From, c.To))
+			}
+			return strings.Join(said, "\n")
+		}
+		save("2", "depth int")
+		d.publish(f.ID)
+		if got := save("3", "depth int", "owner repeat", "crew date", "new int"); got != `safe owner added >
+safe owner/x added >
+safe crew added >
+safe new added >
+danger owner shape value>repeat
+danger crew shape repeat>value` {
+			d.t.Error(got)
+		}
+		_, err := d.f.Publish(ctx, f.ID, forms.Publication{Draft: d.draftAt(f.ID)}, d.by)
+		d.is(err, forms.ErrDangers)
+		// What was accepted once is not asked again: only the newest version with the name counts.
+		if _, err := d.f.Publish(ctx, f.ID, forms.Publication{Draft: d.draftAt(f.ID), AcceptDangers: true}, d.by); err != nil {
+			d.t.Fatal(err)
+		}
+		save("4", "depth int")
+		d.publish(f.ID)
+		if got := save("5", "depth int", "owner repeat", "new decimal"); got != `safe owner added >
+safe owner/x added >
+safe new added >
+warn new type_wider int>decimal` {
+			d.t.Error(got)
 		}
 	})
 }

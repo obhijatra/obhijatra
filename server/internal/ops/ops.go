@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/clock"
+	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
@@ -21,7 +22,7 @@ import (
 type Job struct {
 	Name  string
 	Every time.Duration
-	// Do returns how many things it cleared away.
+	// Do returns how many things it cleared away or put right.
 	Do func(ctx context.Context) (int, error)
 }
 
@@ -40,6 +41,15 @@ func Jobs(s *site.Site, devices func(context.Context) error) []Job {
 			err := s.DB.Write(ctx, func(t *store.Tx) (err error) {
 				now, idle := s.Clock(), time.Duration(s.Settings().SessionIdleMinutes)*time.Minute
 				n, err = t.CleanAccess(now.UnixMilli(), now.Add(-idle).UnixMilli())
+				return err
+			})
+			return int(n), err
+		}},
+		{"edits that waited for their record", time.Hour, data.New(s).JoinWaiting},
+		{"answers that nobody will ask for again", time.Hour, func(ctx context.Context) (int, error) {
+			var n int64
+			err := s.DB.Write(ctx, func(t *store.Tx) (err error) {
+				n, err = t.CleanAttempts(s.Clock().Add(-24 * time.Hour).UnixMilli())
 				return err
 			})
 			return int(n), err
@@ -91,7 +101,7 @@ func (s *Scheduler) due(ctx context.Context) {
 		case err != nil && ctx.Err() == nil:
 			s.log.Error("housekeeping failed; it will be tried again", "job", j.Name, "error", err)
 		case n > 0:
-			s.log.Info("housekeeping", "job", j.Name, "removed", n)
+			s.log.Info("housekeeping", "job", j.Name, "done", n)
 		}
 		s.next[i] = s.clock().Add(j.Every)
 	}

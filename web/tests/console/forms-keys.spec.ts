@@ -139,7 +139,7 @@ test('Key holders change, and with records there the encryption cannot be turned
     const desk = await Desk.open(owner, 'Key holders');
     const form = await desk.form();
     const keys = [await makeKey(), await makeKey()];
-    await owner.call('PUT /api/v1/forms/{form}/encryption', {
+    await owner.put('PUT /api/v1/forms/{form}/encryption', {
         path: { form: form.id },
         body: {
             mode: 'e2ee',
@@ -178,9 +178,9 @@ test('Key holders change, and with records there the encryption cannot be turned
     await collect(desk, form, 2);
     await page.goto(at);
     await expect(
-        page.getByText('The 2 records there are already stay readable for the server.'),
+        page.getByText('The 2 records there are already stay readable for the server, but can no longer'),
     ).toBeVisible();
-    await owner.call('PUT /api/v1/forms/{form}/encryption', {
+    await owner.put('PUT /api/v1/forms/{form}/encryption', {
         path: { form: form.id },
         body: { mode: 'e2ee', recipients: [keys[0]!.recipient], holders: ['Selina Parvin'] },
     });
@@ -226,7 +226,7 @@ test('A form that changes shared lists cannot be end-to-end encrypted, and the p
     // Nor can an encrypted form begin to change lists.
     const other = await desk.form('wells-list-2');
     const { recipient } = await makeKey();
-    await owner.call('PUT /api/v1/forms/{form}/encryption', {
+    await owner.put('PUT /api/v1/forms/{form}/encryption', {
         path: { form: other.id },
         body: { mode: 'e2ee', recipients: [recipient], holders: ['Selina Parvin'] },
     });

@@ -68,16 +68,27 @@ func TestRowAccessAgrees(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			key := map[string]string{}
+			err = s.DB.Read(context.Background(), func(tx *store.Tx) error {
+				return tx.EachEntity(l, store.EveryRow(), store.EntityQuery{}, func(e store.Entity, _ store.EntityCursor) error {
+					key[e.ID] = e.Key
+					return nil
+				})
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
 			check := func(name string, may store.RowAccess) {
 				t.Helper()
-				var want, got, ids []string
+				var want, wantKeys, got, keys []string
 				for _, w := range writes {
 					if may.Allows(l, w.Row) {
 						want = append(want, w.Row.ID)
+						wantKeys = append(wantKeys, key[w.Row.ID])
 					}
 				}
 				err := s.DB.Read(context.Background(), func(tx *store.Tx) (err error) {
-					if ids, err = tx.EntityIDs(l, may, "", 1000); err != nil {
+					if keys, err = tx.EntityKeys(l, may, "", 1000); err != nil {
 						return err
 					}
 					return tx.EachEntity(l, may, store.EntityQuery{}, func(e store.Entity, _ store.EntityCursor) error {
@@ -90,8 +101,9 @@ func TestRowAccessAgrees(t *testing.T) {
 				}
 				slices.Sort(want)
 				slices.Sort(got)
-				if !slices.Equal(got, want) || !slices.Equal(ids, want) {
-					t.Errorf("%s: %d and %d rows, want %d", name, len(got), len(ids), len(want))
+				slices.Sort(wantKeys)
+				if !slices.Equal(got, want) || !slices.Equal(keys, wantKeys) {
+					t.Errorf("%s: %d and %d rows, want %d", name, len(got), len(keys), len(want))
 				}
 			}
 			for _, v := range values {
@@ -120,7 +132,9 @@ func TestSaveEntitiesInTheWrongOrder(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
 		l := store.List{ID: id.New(), Project: testkit.Project(t, s, "Test"), Name: "x", Title: "X", Properties: []string{}, Settings: json.RawMessage(`{}`), CreatedAt: 1}
 		row := newRow(l, "Row", "", nil)
+		key := ""
 		save := func(w store.EntityWrite) error {
+			w.Row.Key = key
 			return s.DB.Write(context.Background(), func(tx *store.Tx) error { return tx.SaveEntities(l, []store.EntityWrite{w}) })
 		}
 		if err := s.DB.Write(context.Background(), func(tx *store.Tx) error {
@@ -128,11 +142,18 @@ func TestSaveEntitiesInTheWrongOrder(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
+		if err := s.DB.Read(context.Background(), func(tx *store.Tx) error {
+			e, err := tx.EntityByID(l.ID, row.Row.ID)
+			key = e.Key
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
 		row.Row.Version, row.Was = 3, 2
 		if err := save(row); !errors.Is(err, store.ErrConflict) {
 			t.Errorf("a version was left out: %v", err)
 		}
-		row.Row.Version, row.Was = 1, 0
+		key, row.Row.Version, row.Was = "", 1, 0
 		if err := save(row); !errors.Is(err, store.ErrConflict) {
 			t.Errorf("a row was made twice: %v", err)
 		}

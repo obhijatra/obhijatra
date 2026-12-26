@@ -113,6 +113,16 @@ func (p *project) publish(xform string) (levels []string) {
 	return levels
 }
 
+// rowOf is a row of the project's list with this name.
+func (p *project) rowOf(t *store.Tx, list, row string) (store.Entity, error) {
+	lists, err := t.Lists([]string{p.project}, false)
+	if err != nil {
+		return store.Entity{}, err
+	}
+	i := slices.IndexFunc(lists, func(l store.List) bool { return l.Name == list })
+	return t.EntityByID(lists[i].ID, row)
+}
+
 // reads makes a record of a version ready to be received from the collector's phone.
 func (p *project) reads(version, xml string, files ...data.File) data.Incoming {
 	p.t.Helper()
@@ -358,7 +368,7 @@ func TestSharedListsTogether(t *testing.T) {
 		want(t, "before the review", onPhone("households"), "[]")
 		want(t, "wells", onPhone("wells"), "[]")
 		p.must(p.s.DB.Read(ctx, func(t *store.Tx) error {
-			e, err := t.EntityByID(well)
+			e, err := p.rowOf(t, "wells", well)
 			if e.Label != "Well of Rina" || e.Data["geometry"] != "23.1 90.1 0 0" {
 				p.t.Errorf("%+v", e)
 			}

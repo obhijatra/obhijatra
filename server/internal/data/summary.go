@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/numeral"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
@@ -154,7 +155,7 @@ func (s Service) Summarise(ctx context.Context, sc authz.Scope, form string, sq 
 			if r.Data == nil {
 				continue
 			}
-			m, err := Decode(r.Data)
+			m, err := sh.Answers(r.Version, r.Data)
 			if err != nil {
 				return err
 			}
@@ -370,8 +371,11 @@ func (c *Counter) Summary() QuestionSummary {
 		}
 	}
 	for _, ch := range c.field.Choices {
-		out.Choices = append(out.Choices, ChoiceCount{ch.Value, c.counts[ch.Value]})
-		delete(c.counts, ch.Value)
+		// The same code can stand for several places. The answers do not say which, so it is one bar.
+		if n, ok := c.counts[ch.Value]; ok {
+			out.Choices = append(out.Choices, ChoiceCount{ch.Value, n})
+			delete(c.counts, ch.Value)
+		}
 	}
 	var more []ChoiceCount
 	for v, n := range c.counts {
@@ -400,8 +404,7 @@ func number(v any) (float64, bool) {
 	default:
 		return 0, false
 	}
-	n, err := strconv.ParseFloat(s, 64)
-	return n, err == nil && !math.IsInf(n, 0) && !math.IsNaN(n)
+	return numeral.Parse(s)
 }
 
 // numbers sums up any amount of numbers in a fixed amount of memory. Up to numbersKept different
@@ -546,11 +549,11 @@ func (s Service) Points(ctx context.Context, sc authz.Scope, form string, sel Re
 	if sc.Cap() != authz.SubmissionRead {
 		return out, false, authz.ErrDenied
 	}
+	var sh *Shape
 	var q store.SubmissionQuery
 	var c *Counter
-	err := s.Site.DB.Read(ctx, func(t *store.Tx) error {
-		sh, err := s.Shape(t, form)
-		if err != nil {
+	err := s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
+		if sh, err = s.Shape(t, form); err != nil {
 			return err
 		}
 		f, ok := sh.Field(question)
@@ -568,7 +571,7 @@ func (s Service) Points(ctx context.Context, sc authz.Scope, form string, sel Re
 	more := false
 	err = s.Each(ctx, q, func(rows []store.SubmissionRow) error {
 		for _, r := range rows {
-			m, err := Decode(r.Data)
+			m, err := sh.Answers(r.Version, r.Data)
 			if err != nil {
 				return err
 			}

@@ -41,6 +41,22 @@ export const columnName = (name: string): string => (name === LABEL ? l('row_nam
 export const valueOf = (row: Pick<ListRow, 'label' | 'data'>, column: string): string =>
     column === LABEL ? row.label : (row.data[column] ?? '');
 
+/** Why a change from a record waits, by the reason that the server gives. */
+export const whyHeld = (reason: string): string =>
+    l(
+        (
+            {
+                create: 'held_create',
+                earlier: 'held_earlier',
+                approval: 'held_approval',
+                deleted: 'held_deleted',
+                exists: 'held_exists',
+                large: 'held_large',
+                outside: 'held_outside',
+            } as const
+        )[reason] ?? 'held_create',
+    );
+
 /** People of the team, to give rows to. Without the right to see the team there is nobody to choose. */
 export function useTeam() {
     const { project, can } = useProject();

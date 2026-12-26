@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
+import { Village } from './collector';
 import { correct, find, test, twins } from './fieldwork';
 import { askForPassword, expect, PASSWORD, sideways } from './site';
 
@@ -232,6 +233,63 @@ test('Records are approved, sent back with a note and rejected, one or many', as
     await expect(rows(page)).toHaveCount(2);
 });
 
+test('Undoing an approval brings back what the collector has to correct, on the page and on the phone', async ({
+    open,
+    owner,
+}) => {
+    const village = await Village.found(owner, 'Undone');
+    const rina = await village.collector('Rina Das');
+    await rina.registers('Rahima Khatun', { village: 'Uttar Char' });
+    await rina.sync();
+    const { register } = village.forms;
+    const [record] = await find(owner, register, '');
+    const note = 'Ask again how many people live here.';
+    await owner.call('POST /api/v1/submissions/{submission}/review', {
+        path: { submission: record!.id },
+        body: { revision: record!.revision, state: 'has_issues', note },
+    });
+    const page = await open(owner, `/projects/${village.project}/data/${register}/${record!.id}`);
+    const review = page.getByRole('region', { name: 'Review' });
+    for (const act of ['Approve', 'Not reviewed']) {
+        await expect(review).toContainText(note);
+        await review.getByRole('button', { name: act }).click();
+        await expect(review).not.toContainText(note);
+        await button(page, 'Undo').last().click();
+    }
+    await expect(review).toContainText(note);
+    await rina.sync();
+    expect(await rina.corrections()).toEqual([note]);
+});
+
+test('When a record cannot be brought back, that is said until it has worked', async ({
+    open,
+    owner,
+    field,
+}) => {
+    const id = field.records.plain[7]!;
+    const page = await open(owner, `/projects/${field.project}/data/${field.form}/${id}`);
+    let busy = true;
+    await page.route('**/submissions/restore', (route) =>
+        busy
+            ? route.fulfill({
+                  status: 503,
+                  contentType: 'application/json',
+                  body: '{"status":503,"code":"busy"}',
+              })
+            : route.fallback(),
+    );
+    await button(page, 'More options').click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete record' }).click();
+    await button(page, 'Bring back').click();
+    const failed = page.getByRole('alertdialog', { name: 'The record is still in the bin' });
+    await expect(failed).toBeVisible();
+    busy = false;
+    await failed.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('1 record is back')).toBeVisible();
+    expect(await find(owner, field.form, id)).toHaveLength(1);
+});
+
 test('A comment is added to a record', async ({ open, owner, field }) => {
     const id = field.records.plain[3]!;
     const page = await open(owner, `/projects/${field.project}/data/${field.form}/${id}`);
@@ -262,6 +320,40 @@ test('A record is corrected with the form it was made with, and says why', async
     await expect(page.getByText('The correction is saved')).toBeVisible();
     await expect(page.getByRole('region', { name: 'History' })).toContainText('Phoned the family.');
     await expect(page.getByRole('region', { name: 'Answers' })).toContainText('7777');
+});
+
+test('Corrections that are not saved are not lost by a click on another page', async ({
+    open,
+    owner,
+    field,
+}) => {
+    const page = await open(
+        owner,
+        `/projects/${field.project}/data/${field.form}/${field.records.plain[4]}/correct`,
+    );
+    const income = page.getByLabel('Income last month, in taka');
+    await expect(income).toBeVisible();
+    const overview = page
+        .getByRole('navigation', { name: 'Main navigation' })
+        .getByRole('link', { name: 'Overview' });
+    const question = page.getByRole('alertdialog', { name: 'Leave without saving?' });
+    await income.fill('12345');
+    await overview.click();
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(income).toHaveValue('12345');
+    // The cross of the form asks by itself, and once is enough.
+    await page.locator('.d-correct').getByRole('button', { name: 'Close this form' }).click();
+    await page
+        .getByRole('alertdialog', { name: 'Leave without your answers?' })
+        .getByRole('button', { name: 'Leave' })
+        .click();
+    await expect(page.getByRole('region', { name: 'Review' })).toBeVisible();
+
+    // Whoever has only looked is not asked.
+    await page.getByRole('link', { name: 'Correct', exact: true }).click();
+    await expect(income).toBeVisible();
+    await overview.click();
+    await expect(h1(page, 'Overview')).toBeVisible();
 });
 
 test('Whoever is second is told so, and nothing is lost', async ({ open, owner, field }) => {

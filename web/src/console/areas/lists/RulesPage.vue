@@ -15,11 +15,13 @@ import RadioGroup from '@/ui/RadioGroup.vue';
 import Select from '@/ui/Select.vue';
 import { showSnack } from '@/ui/snackbar';
 import TextField from '@/ui/TextField.vue';
-import { snapshot, useSubmit, useUnsaved } from '../../form';
+import { useSubmit, useUnsaved } from '../../form';
+import { useWhole } from '../../meanwhile';
+import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
 import PageSection from '../../parts/PageSection.vue';
 import { useProject } from '../../project';
 import ListForms from './ListForms.vue';
-import { DEFAULT_RULES, useList, whole } from './list';
+import { DEFAULT_RULES, useList, whole as coversAll } from './list';
 import ListHead from './ListHead.vue';
 import { l } from './words';
 
@@ -27,37 +29,46 @@ const { can, at } = useProject();
 const { id, list } = useList();
 const router = useRouter();
 const path = { list: id };
-const may = computed(() => can('list.manage') && !!list.data && whole(list.data));
+const may = computed(() => can('list.manage') && !!list.data && coversAll(list.data));
 
 const title = ref('');
 const rules = ref<ListSettings>({ ...DEFAULT_RULES });
-const saved = ref('');
-const now = () => snapshot([title.value, rules.value]);
-const dirty = computed(() => saved.value !== '' && now() !== saved.value);
-function take(x: ListOut) {
-    title.value = x.title;
-    rules.value = { ...x.settings };
-    saved.value = now();
-}
+const accessText = ({ access, property, person_property }: ListSettings) =>
+    [
+        l(`access_${access as 'all' | 'owner' | 'match'}`),
+        ...(access === 'match' ? [property, person_property] : []),
+    ]
+        .filter(Boolean)
+        .join(' · ');
+const whole = useWhole<{ title: string; settings: ListSettings }, ListOut>({
+    parts: () => [
+        { label: l('title'), of: (x) => x.title },
+        { label: l('access'), of: (x) => accessText(x.settings) },
+        { label: l('approval'), of: (x) => l(x.settings.approval ? 'approval_yes' : 'approval_no') },
+        { label: l('meets'), of: (x) => l(`meets_${x.settings.conflicts as 'newest' | 'review'}`) },
+    ],
+    values: (x) => ({ title: x.title, settings: x.settings }),
+    read: () => ({ title: title.value, settings: rules.value }),
+    write(x) {
+        title.value = x.title;
+        rules.value = x.settings;
+    },
+    fetch: () => call('GET /api/v1/lists/{list}', { path }),
+    send: (values, { revision }) => call('PUT /api/v1/lists/{list}', { path, body: { ...values, revision } }),
+});
+// Adding a column answers with the whole list; what somebody has changed here meanwhile stays.
 watch(
     () => list.data,
-    (x, old) => {
-        // Adding a column answers with the whole list; what somebody has changed here meanwhile stays.
-        if (x && (!old || !dirty.value)) take(x);
-    },
+    (x) => x && whole.offer(x),
     { immediate: true },
 );
-useUnsaved(() => dirty.value);
+let gone = false;
+useUnsaved(() => !gone && whole.dirty);
 
 const form = useSubmit(
     ['title', 'access', 'property', 'person_property', 'conflicts'],
     async () => {
-        const out = await call('PUT /api/v1/lists/{list}', {
-            path,
-            body: { title: title.value, settings: rules.value },
-        });
-        take(out);
-        list.set({ ...out, forms: out.forms });
+        list.set(await whole.save());
         showSnack(l('rules_saved'));
     },
     () =>
@@ -123,7 +134,7 @@ async function remove() {
         work: () => call('DELETE /api/v1/lists/{list}', { path }),
     });
     if (!done) return;
-    saved.value = '';
+    gone = true;
     await router.replace(at('lists'));
     showSnack(l('list_deleted', { name }));
 }
@@ -212,9 +223,10 @@ async function remove() {
                         { value: 'review', label: l('meets_review') },
                     ]"
                 />
-                <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
+                <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
+                <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
                 <div class="c-form-actions">
-                    <Button kind="filled" type="submit" :busy="form.busy" :disabled="!dirty">
+                    <Button kind="filled" type="submit" :busy="form.busy" :disabled="!whole.dirty">
                         {{ l('rules_save') }}
                     </Button>
                 </div>

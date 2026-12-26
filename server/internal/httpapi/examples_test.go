@@ -49,6 +49,9 @@ func (e example) sent(t *testing.T) (kind string, body []byte) {
 func (b *browser) try(method string, e example) string {
 	b.t.Helper()
 	kind, body := e.sent(b.t)
+	if method == http.MethodPut {
+		body = b.opened(e.path, body)
+	}
 	r, err := http.NewRequestWithContext(context.Background(), method, b.base+e.path, bytes.NewReader(body))
 	if err != nil {
 		b.t.Fatal(err)
@@ -95,7 +98,7 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	p := "/api/v1/projects/" + w.project
 	add := func(route string, e example) { w.examples[route] = e }
 
-	add("PATCH /api/v1/me", example{path: "/api/v1/me", in: MeIn{"Someone Else", "en"}})
+	add("PATCH /api/v1/me", example{path: "/api/v1/me", in: MeIn{Name: new("Someone Else")}})
 	add("POST /api/v1/me/confirm", example{path: "/api/v1/me/confirm", in: ConfirmIn{testkit.Password}})
 	add("POST /api/v1/me/password", example{path: "/api/v1/me/password", in: PasswordIn{testkit.Password, goodPassword}})
 	add("POST /api/v1/me/second-step", example{path: "/api/v1/me/second-step"})
@@ -132,12 +135,12 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 		w.tx(func(t *store.Tx) error { return t.PutRole(x) })
 		return "/api/v1/roles/" + x.ID
 	}
-	add("POST /api/v1/roles", example{path: "/api/v1/roles", in: RoleSave{"project", "Third", "", []authz.Cap{authz.FormRead}}})
-	add("PUT /api/v1/roles/{role}", example{path: role("First"), in: RoleSave{"project", "First of all", "", []authz.Cap{authz.FormRead}}})
+	add("POST /api/v1/roles", example{path: "/api/v1/roles", in: RoleSave{Scope: "project", Name: "Third", Can: []authz.Cap{authz.FormRead}}})
+	add("PUT /api/v1/roles/{role}", example{path: role("First"), in: RoleSave{Scope: "project", Name: "First of all", Can: []authz.Cap{authz.FormRead}}})
 	add("DELETE /api/v1/roles/{role}", example{path: role("Second")})
-	add("POST /api/v1/projects", example{path: "/api/v1/projects", in: ProjectIn{Name: "Schools"}})
+	add("POST /api/v1/projects", example{path: "/api/v1/projects", in: ProjectNew{Name: "Schools"}})
 	add("PUT /api/v1/projects/{project}", example{path: p, in: ProjectIn{Name: "Fire", Status: "active"}})
-	settings := s.Settings()
+	settings := Settings{Settings: s.Settings()}
 	settings.Name = "Ghost Trust"
 	add("PUT /api/v1/settings", example{path: "/api/v1/settings", in: settings})
 	add("POST /api/v1/projects/{project}/messages", example{path: p + "/messages", in: MessageNew{To: "everyone", Body: "Come at ten."}})
@@ -174,7 +177,7 @@ func (w *everything) formExamples(me store.Account, p string) {
 	at, base = made("third")
 	w.examples["POST /api/v1/forms/{form}/publish"] = example{path: at + "/publish", in: PublishIn{Base: base, AcceptWarnings: true}}
 	at, _ = made("fourth")
-	w.examples["PUT /api/v1/forms/{form}/encryption"] = example{path: at + "/encryption", in: store.FormEncryption{Mode: "sealed"}}
+	w.examples["PUT /api/v1/forms/{form}/encryption"] = example{path: at + "/encryption", in: FormEncryptionIn{Mode: "sealed"}}
 	at, _ = made("fifth")
 	w.examples["DELETE /api/v1/forms/{form}"] = example{path: at}
 	w.examples["PUT /api/v1/forms/{form}"] = example{path: open, in: FormIn{Name: "Homes", Status: "open", Access: "project"}}

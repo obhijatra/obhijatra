@@ -111,7 +111,7 @@ test('Settings are saved, also when the connection is lost or somebody else save
     await expect(name).toHaveValue('Tube wells in Fulchhari');
     // Meanwhile a colleague closes the form. Saving the settings must not open it again.
     const { access, settings } = await state(owner, form.id);
-    await owner.call('PUT /api/v1/forms/{form}', {
+    await owner.put('PUT /api/v1/forms/{form}', {
         path: { form: form.id },
         body: { name: form.name, access, settings, status: 'closed' },
     });
@@ -210,10 +210,36 @@ test('Somebody who prepares forms can do that, but not publish, close or delete 
         refused,
     );
     const off = { mode: 'e2ee', recipients: ['age1pq1x'] };
-    await expect(writer.call('PUT /api/v1/forms/{form}/encryption', { path, body: off })).rejects.toThrow(
+    await expect(writer.put('PUT /api/v1/forms/{form}/encryption', { path, body: off })).rejects.toThrow(
         refused,
     );
     await expect(designer.call('DELETE /api/v1/forms/{form}', { path })).rejects.toThrow(refused);
+});
+
+test('Somebody who may delete forms but not publish them finds the way to do it', async ({ open, owner }) => {
+    const desk = await Desk.open(owner, 'Cleaner');
+    const form = await desk.form();
+    const role = await owner.call('POST /api/v1/roles', {
+        body: {
+            name: 'Form cleaner',
+            description: '',
+            scope: 'project',
+            can: ['project.read', 'form.read', 'form.delete'],
+        },
+    });
+    const cleaner = await colleague(owner, 'Mina Roy', role.id, desk.project);
+    const page = await open(cleaner, `/projects/${desk.project}/forms/${form.id}`);
+    const parts = page.getByRole('navigation', { name: 'Parts of the form' });
+    await expect(parts.getByRole('link')).toHaveText(['Versions', 'Settings']);
+    await parts.getByRole('link', { name: 'Settings' }).click();
+    // What needs the other right is not offered.
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(button(page, 'Save')).toHaveCount(0);
+    await button(page, 'Delete the form').click();
+    const dialog = page.getByRole('alertdialog', { name: 'Delete “Tube wells”?' });
+    await dialog.getByRole('textbox').fill('Tube wells');
+    await dialog.getByRole('button', { name: 'Delete the form' }).click();
+    await expect(page.getByText('“Tube wells” is deleted')).toBeVisible();
 });
 
 test('Those who only read see the forms and can try them; a collector sees none of it', async ({
@@ -259,7 +285,7 @@ test('Those who only read see the forms and can try them; a collector sees none 
 test('In an archived project forms can be read but not changed', async ({ open, owner }) => {
     const desk = await Desk.open(owner, 'Archived');
     await desk.form();
-    await owner.call('PUT /api/v1/projects/{project}', {
+    await owner.put('PUT /api/v1/projects/{project}', {
         path: { project: desk.project },
         body: { name: 'Archived', description: '', colour: 'teal', status: 'archived' },
     });

@@ -1,0 +1,154 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Choices that have gone</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="kept" version="1">
+          <village/>
+          <household/>
+          <remark/>
+          <called/>
+          <present/>
+          <order/>
+          <visit jr:template="">
+            <by/>
+          </visit>
+          <visit>
+            <by/>
+          </visit>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="village">
+        <root>
+          <item>
+            <name>pond</name>
+            <label>Pond side</label>
+          </item>
+          <item>
+            <name>road</name>
+            <label>Road side</label>
+          </item>
+        </root>
+      </instance>
+      <instance id="hh">
+        <root>
+          <item>
+            <name>h1</name>
+            <label>House with the mango tree</label>
+            <village>pond</village>
+            <status>visited</status>
+          </item>
+          <item>
+            <name>h2</name>
+            <label>House with the well</label>
+            <village>pond</village>
+            <status>open</status>
+          </item>
+          <item>
+            <name>h3</name>
+            <label>House by the bridge</label>
+            <village>road</village>
+            <status>open</status>
+          </item>
+        </root>
+      </instance>
+      <instance id="person">
+        <root>
+          <item>
+            <name>mina</name>
+            <label>Mina</label>
+            <status>open</status>
+          </item>
+          <item>
+            <name>raju</name>
+            <label>Raju</label>
+            <status>left</status>
+          </item>
+          <item>
+            <name>rina</name>
+            <label>Rina</label>
+            <status>open</status>
+          </item>
+        </root>
+      </instance>
+      <instance id="thing">
+        <root>
+          <item>
+            <name>water</name>
+            <label>Water</label>
+            <status>open</status>
+          </item>
+          <item>
+            <name>road</name>
+            <label>Road</label>
+            <status>done</status>
+          </item>
+          <item>
+            <name>school</name>
+            <label>School</label>
+            <status>open</status>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/village" type="string"/>
+      <bind nodeset="/data/household" type="string"/>
+      <bind nodeset="/data/remark" type="string" relevant=" /data/household  != ''"/>
+      <bind nodeset="/data/called" type="string" calculate="jr:choice-name( /data/household , ' /data/household ')"/>
+      <bind nodeset="/data/present" type="string"/>
+      <bind nodeset="/data/order" type="odk:rank"/>
+      <bind nodeset="/data/visit/by" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/village">
+      <label>Village</label>
+      <itemset nodeset="instance('village')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <select1 ref="/data/household">
+      <label>Household</label>
+      <itemset nodeset="instance('hh')/root/item[village =  /data/village  and status = 'open']">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <input ref="/data/remark">
+      <label>Remark</label>
+    </input>
+    <select ref="/data/present">
+      <label>Who is present?</label>
+      <itemset nodeset="instance('person')/root/item[status = 'open']">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select>
+    <odk:rank ref="/data/order">
+      <label>What matters most?</label>
+      <itemset nodeset="instance('thing')/root/item[status = 'open']">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </odk:rank>
+    <group ref="/data/visit">
+      <label>Visit</label>
+      <repeat nodeset="/data/visit">
+        <select1 ref="/data/visit/by">
+          <label>Visited by</label>
+          <itemset nodeset="instance('person')/root/item[status = 'open']">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

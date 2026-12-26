@@ -3,14 +3,14 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue';
 import type { Question } from '@/engine/types';
-import { formatNumber } from '@/lib/i18n/format';
+import { formatList, formatNumber } from '@/lib/i18n/format';
 import Banner from '@/ui/Banner.vue';
 import Icon from '@/ui/Icon.vue';
 import { iconChevronRight, iconError } from '@/ui/icons/icons';
 import Button from '@/ui/Button.vue';
 import { common } from '@/lib/i18n/common';
 import { plainFault, useFill } from '../context';
-import { childrenOf, entryTitle, nameOf } from '../tree';
+import { childrenOf, entryTitle, failedRules, nameOf } from '../tree';
 import { type FillKey, t } from '../wording';
 
 // After the last question: how much was answered, what is still wrong, and what the two buttons do.
@@ -32,6 +32,7 @@ const counts = computed(() => {
         leftBlank: leftBlank - unread,
     };
 });
+const failed = computed(() => failedRules(fill.session).map((rule) => rule.name));
 const drawn = ref(30);
 
 /** "Rahima · Age", for a question that is asked about each entry. */
@@ -92,7 +93,12 @@ defineExpose({ focusProblems: () => heading.value?.focus() });
                 common('show_more')
             }}</Button>
         </section>
-        <Banner v-else tone="success" :heading="t('no_problems')">{{ t('no_problems_text') }}</Banner>
+        <Banner v-else-if="!failed.length" tone="success" :heading="t('no_problems')">{{
+            t('no_problems_text')
+        }}</Banner>
+        <Banner v-if="failed.length" tone="warning" :heading="t('rules_failed')">{{
+            t('rules_failed_text', { names: formatList(failed) })
+        }}</Banner>
         <p v-if="counts.skipped" class="ui-muted">
             {{
                 counts.leftBlank === 0

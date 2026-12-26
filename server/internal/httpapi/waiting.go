@@ -12,22 +12,26 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
 
-// WaitingOut is something in a project that needs the signed-in person, for the overview of the website.
+// WaitingOut is something that needs the signed-in person, for the overview of the website.
 type WaitingOut struct {
 	// Kind is "aside" (records held back), "conflicts" (records changed twice), "devices" (with a
-	// problem), "list" (rows and changes to decide) or "message" (not received after a day).
-	Kind    string `json:"kind"`
+	// problem), "list" (rows and changes to decide) or "message" (not received after a day). About the
+	// server itself it is "disk_low" (its disk will soon be too full) or "disk_full" (nothing more is
+	// taken in from devices, and no uploads or imports).
+	Kind string `json:"kind"`
+	// Project is empty for what is about the server itself.
 	Project string `json:"project"`
-	// ID and Name are those of the form, list or message. Devices have neither.
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Count int64  `json:"count"`
+	// ID and Name are those of the form, list or message. The others have neither.
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Count is how many there are, and for the disk how many bytes are free.
+	Count int64 `json:"count"`
 }
 
 func (a *API) waitingRoutes() {
 	// One answer for all projects: a person can be in hundreds of them.
 	route(a, "GET /api/v1/waiting", SignedIn(), func(r *Req, _ None) (out []WaitingOut, err error) {
-		out = []WaitingOut{}
+		out = a.shortOfRoom(r.Who)
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			ps, err := t.Projects(authz.Projects(r.Who))
 			if err != nil {
@@ -50,6 +54,20 @@ func (a *API) waitingRoutes() {
 		})
 		return out, err
 	})
+}
+
+// shortOfRoom warns whoever looks after the server from the time when the free part of the disk is down
+// to twice what is kept free.
+func (a *API) shortOfRoom(who authz.Principal) []WaitingOut {
+	free, known := a.Site.FreeSpace()
+	if _, err := authz.Decide(who, authz.SiteManage, ""); err != nil || !known || free >= 2*a.Site.Config.KeepFree {
+		return []WaitingOut{}
+	}
+	kind := "disk_low"
+	if a.Site.Room() != nil {
+		kind = "disk_full"
+	}
+	return []WaitingOut{{Kind: kind, Count: free}}
 }
 
 func (a *API) waitingIn(t *store.Tx, who authz.Principal, project string, add func(kind, id, name string, n int64)) error {
@@ -129,7 +147,7 @@ func titleOf(m store.Message) string {
 // troubledDevices counts the active devices with a problem.
 func (a *API) troubledDevices(t *store.Tx, may authz.Scope) (n int64, err error) {
 	for before := ""; ; {
-		ds, err := t.Devices(may, store.DeviceQuery{Status: "active", Before: before, Limit: devicePage})
+		ds, err := t.Devices(may, a.Site.Clock.Ms(), store.DeviceQuery{Status: "active", Before: before, Limit: devicePage})
 		if err != nil {
 			return 0, err
 		}

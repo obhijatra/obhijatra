@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
@@ -41,8 +42,10 @@ type Config struct {
 	DatabaseConnections int
 	// PublicURL is the address people use, for example https://survey.example.org.
 	PublicURL string
-	Clock     clock.Clock
-	Log       *slog.Logger
+	// KeepFree is how many bytes of the disk with Data stay free; see Site.Room. 0 leaves it to the operator.
+	KeepFree int64
+	Clock    clock.Clock
+	Log      *slog.Logger
 }
 
 // Site is an open server.
@@ -55,6 +58,8 @@ type Site struct {
 	Config Config
 	// ID never changes once made.
 	ID string
+	// Free is disk.Free. Tests put their own in its place.
+	Free func(dir string) (int64, error)
 
 	sealers []*crypto.Sealer
 
@@ -66,6 +71,9 @@ type Site struct {
 	mu       sync.RWMutex
 	settings Settings
 	reading  sync.Mutex // held while the settings are read from the database and put in use
+
+	full    atomic.Bool // what Room said last
+	unknown sync.Once   // FreeSpace has said that it does not work
 
 	open  context.Context // ends when the site is closed
 	close context.CancelFunc
@@ -160,6 +168,9 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if c.Log == nil {
 		c.Log = slog.Default()
 	}
+	if c.KeepFree < 0 {
+		return nil, errors.New("-keep-free (OBHIJATRA_KEEP_FREE) must be a number of megabytes, 0 or more")
+	}
 	if err := disk.MkdirAll(c.Data); err != nil {
 		return nil, err
 	}
@@ -191,10 +202,10 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings(), signers: map[string]*crypto.Signer{}}
+	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings(), signers: map[string]*crypto.Signer{}, Free: disk.Free}
 	s.open, s.close = context.WithCancel(context.WithoutCancel(ctx))
 	if s.Blobs, err = blob.Open(filepath.Join(c.Data, "files"), keys); err == nil {
-		s.Blobs.Now = c.Clock
+		s.Blobs.Now, s.Blobs.Room = c.Clock, s.Room
 		err = s.prepare(ctx, fresh && c.DatabaseURL != "")
 	}
 	if err != nil {
@@ -374,7 +385,7 @@ func (s *Site) SaveSettings(ctx context.Context, change func(t *store.Tx, old Se
 		if err := t.PutSetting("site.settings", n, s.Clock.Ms()); err != nil {
 			return err
 		}
-		if err := t.Changed("site", s.ID, "", ""); err != nil {
+		if err := s.Describe(t); err != nil {
 			return err
 		}
 		complete = true
@@ -448,6 +459,21 @@ func (s *Site) Host() string {
 	return host
 }
 
+// describedKey holds when what Descriptor says last changed.
+const describedKey = "site.described"
+
+// Describe has every device hear what Descriptor says now. Call it with each change to that. Devices
+// ignore a description older than the one they have, so its time only ever goes forward, also when the
+// clock was put back.
+func (s *Site) Describe(t *store.Tx) error {
+	var before int64
+	if err := t.Setting(describedKey, &before); err != nil {
+		return err
+	}
+	now := s.Clock.Ms()
+	return errors.Join(t.PutSetting(describedKey, max(now, before+1), now), t.Changed("site", s.ID, "", ""))
+}
+
 // Descriptor is the site's signed description of itself for devices that trust the key by. While that is
 // not the newest, it also names the newest, and the device trusts both from then on. Devices move to the
 // address in it, so that is only ever an address that was set here. The one in a request is chosen by
@@ -455,7 +481,7 @@ func (s *Site) Host() string {
 func (s *Site) Descriptor(keys SignKeys, by *crypto.Signer) (string, error) {
 	d := map[string]any{
 		"v": 1, "id": s.ID, "name": s.Settings().Name,
-		"jwk": by.JWK(), "seal": s.Recipients(), "iat": s.Clock.Ms(),
+		"jwk": by.JWK(), "seal": s.Recipients(), "iat": keys.described,
 	}
 	if by != keys.Current {
 		d["next_jwk"] = keys.Current.JWK()

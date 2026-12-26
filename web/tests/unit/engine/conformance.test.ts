@@ -12,6 +12,7 @@ const folder = fileURLToPath(new URL('../../../../conformance/', import.meta.url
 const text = (path: string) => readFileSync(folder + path, 'utf8');
 /** Cases that name no time all run at this one. */
 const NOW = '2026-12-26T10:00:00+06:00';
+const ZONE = 'Asia/Dhaka';
 
 const files = readdirSync(`${folder}cases`)
     .filter((name) => name.endsWith('.json'))
@@ -46,8 +47,9 @@ describe.each(files)('$name', ({ content }) => {
 
     const own = content.cases.filter((c) => isHere(c.only));
     it.each(own)('$name', async (test) => {
-        await browser.page.clock.setFixedTime(new Date(test.start?.now ?? NOW));
-        expect(await browser.page.evaluate((i) => globalThis.tools.runCase(i), input(test))).toBeNull();
+        const page = await browser.pageIn(test.start?.zone ?? ZONE);
+        await page.clock.setFixedTime(new Date(test.start?.now ?? NOW));
+        expect(await page.evaluate((i) => globalThis.tools.runCase(i), input(test))).toBeNull();
     });
 });
 

@@ -252,20 +252,26 @@ describe('what this device changed', () => {
         expect(await plain(f)).toEqual([`${oak},Oak,1,1,Oak,12`]);
     });
 
-    it('goes when the server refuses the record for good, and stays while the form is only unknown', async () => {
+    it('goes when the server refuses the record for good, and stays while the form or the role may come back', async () => {
         const f = await ready();
-        f.server.reject = () => 'unknown_form';
+        f.server.reject = () => 'not_allowed';
         await visits(f, oak, '13');
         await f.sync();
         await f.sync();
         expect(f.state.attention).toBe(1);
         expect(await plain(f)).toEqual([`${oak},Oak,2,1,Oak,13`]);
-        f.server.reject = () => 'not_allowed';
-        await f.record({ form: 'new', xml: newTree(palm, 'Palm', '3') });
+        f.server.reject = () => 'unknown_form';
+        await visits(f, oak, '14');
         await f.sync();
         await f.sync();
         expect(f.state.attention).toBe(2);
-        expect(await plain(f)).toEqual([`${oak},Oak,2,1,Oak,13`]);
+        expect(await plain(f)).toEqual([`${oak},Oak,3,1,Oak,14`]);
+        f.server.reject = () => 'too_large';
+        await f.record({ form: 'new', xml: newTree(palm, 'Palm', '3') });
+        await f.sync();
+        await f.sync();
+        expect(f.state.attention).toBe(3);
+        expect(await plain(f)).toEqual([`${oak},Oak,3,1,Oak,14`]);
     });
 
     it('stays when the server says that the row is gone, until it has dealt with the change', async () => {

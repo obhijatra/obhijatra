@@ -164,13 +164,15 @@ export class Phone {
         await next.click();
         if (age) await page.getByLabel('Age').fill(age);
         await next.click();
-        if (photo) {
-            const buffer = await this.picture(photo === 'large');
-            const file = { name: 'IMG_1.jpg', mimeType: 'image/jpeg', buffer };
-            await page.locator('input[type="file"]').last().setInputFiles(file);
-            await page.getByRole('img').first().waitFor();
-        }
+        if (photo) await this.photograph(photo === 'large');
         await next.click();
+    }
+
+    /** Answers the question for a photo that is on the screen. */
+    async photograph(large = false): Promise<void> {
+        const file = { name: 'IMG_1.jpg', mimeType: 'image/jpeg', buffer: await this.picture(large) };
+        await this.page.locator('input[type="file"]').last().setInputFiles(file);
+        await this.page.getByRole('img').first().waitFor();
     }
 
     /** Fills in "Home visit" from the list of forms to the end. */

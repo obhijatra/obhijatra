@@ -31,6 +31,10 @@ type RecordForm struct {
 	DefaultLanguage string          `json:"default_language"`
 	Fields          []xform.Field   `json:"fields"`
 	Versions        []RecordVersion `json:"versions"`
+	// Plain has the questions that are a group or a repeat in other versions of the form, by path,
+	// with the IDs of the versions in which they are questions. Their paths, here and wherever answers
+	// are asked for or given, end with #: who# stands beside the group or repeat who.
+	Plain map[string][]string `json:"plain"`
 }
 
 // RecordVersion names a published version of a form.
@@ -242,6 +246,9 @@ func recordProblem(err error) (Problem, bool) {
 	var query data.BadQuery
 	var option export.BadOption
 	switch {
+	case errors.As(err, &query) && query.Part == "cursor":
+		// Nobody typed it, so there is no field to correct.
+		return Problem{Status: http.StatusBadRequest, Code: "cursor_invalid"}, true
 	case errors.As(err, &query):
 		return Invalid(query.Part, query.Why), true
 	case errors.As(err, &option):
@@ -296,7 +303,7 @@ func (a *API) recordListRoutes(records data.Service) {
 			if err != nil {
 				return err
 			}
-			out = RecordForm{Languages: list(sh.Languages), DefaultLanguage: sh.DefaultLanguage, Fields: list(sh.Fields), Versions: []RecordVersion{}}
+			out = RecordForm{Languages: list(sh.Languages), DefaultLanguage: sh.DefaultLanguage, Fields: list(sh.Fields), Versions: []RecordVersion{}, Plain: sh.Plain}
 			for id, name := range sh.Versions {
 				out.Versions = append(out.Versions, RecordVersion{id, name})
 			}

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { lockJson, openJson } from '../crypto/box';
+import { unlessDamaged } from '../each';
 import type { EntityChange } from '../sync/entities';
 import { type Context, getMeta, place, putMeta } from './context';
 import type { Transaction } from './database';
@@ -77,11 +78,12 @@ export class Run {
     }
 }
 
-/** The runs in a list, by row. */
+/** The runs in a list, by row. Of one that has lost its beginning nobody knows what it lay on. */
 export function runsOf(own: StoredChange[]): Map<string, Run> {
     const steps = new Map<string, StoredChange[]>();
     for (const c of own) steps.set(c.row, [...(steps.get(c.row) ?? []), c]);
-    return new Map([...steps].map(([row, all]) => [row, new Run(all)]));
+    const whole = [...steps].filter(([, [first]]) => first?.on !== undefined);
+    return new Map(whole.map(([row, all]) => [row, new Run(all)]));
 }
 
 /** The parts of a record's change that differ from what its form showed. */
@@ -100,13 +102,19 @@ export class Changes {
 
     constructor(private readonly c: Context) {}
 
-    /** Every change that is still shown, in the order in which the records were finished. */
+    /**
+     * Every change that is still shown, in the order in which the records were finished. One that is
+     * damaged is left out: the server makes it when it has the record.
+     */
     async all(): Promise<StoredChange[]> {
         const rows = await this.c.db.read(['changes'], (tx) => tx.objectStore('changes').getAll());
-        const out = await Promise.all(
-            rows.map(async ({ box, ...row }) => ({ ...(await this.open(row, box)), ...row })),
+        const all = await Promise.all(
+            rows.map(async ({ box, ...row }) => {
+                const change = await unlessDamaged(this.open(row, box));
+                return change && { ...change, ...row };
+            }),
         );
-        return out.sort((a, b) => a.seq - b.seq || a.n - b.n);
+        return all.filter((c) => c !== null).sort((a, b) => a.seq - b.seq || a.n - b.n);
     }
 
     async prepare(

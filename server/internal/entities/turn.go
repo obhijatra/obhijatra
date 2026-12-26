@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -27,6 +28,7 @@ const (
 	isDeleted   = "deleted"
 	isThere     = "exists"
 	isLarge     = "large"
+	isOutside   = "outside"
 	isReplaced  = "replaced"
 )
 
@@ -34,70 +36,184 @@ const (
 type word int
 
 const (
-	nobody   word = iota // its turn has come by itself
-	reviewer             // the record that makes the row was approved
-	person               // somebody decided about this very change
+	nobody    word = iota // its turn has come by itself
+	overtaken             // the same, but a newer revision of the record counts already
+	reviewer              // the record that makes the row was approved
+	person                // somebody decided about this very change
 )
 
-// carryOut makes a change to a row, or notes why it has to wait, and then deals with those that waited
-// for it. It returns how many bytes of rows that wrote.
-func (s Service) carryOut(t *store.Tx, l store.List, h store.EntityChange, by word) (written int, problem string, err error) {
-	row, problem, err := s.take(t, l, h, by)
-	if err != nil || row.ID == "" {
-		return 0, problem, err
-	}
-	written, err = s.release(t, l, row.ID)
-	return written + rowSize(row.Label, row.Data), "", err
+// maxReleased is how many changes that waited are carried out in one go.
+const maxReleased = 500
+
+// turns carries out changes in one transaction. It is given those to one row one after the other, so that
+// it can keep what it has read about the row: a run of many changes would else be read again for each.
+type turns struct {
+	Service
+	t *store.Tx
+	// written is how many bytes of rows have been written.
+	written int
+	// may holds which rows somebody's changes may be made to; see rowsOf.
+	may map[sender]store.RowAccess
+
+	list store.List
+	row  string
+	// changed is set when something about the row may have made others ready that wait for it.
+	changed bool
+	// runs are the changes that devices made to the row, by branch, and made those with which they made
+	// the row, by device.
+	runs map[string][]store.EntityChange
+	made map[string]store.EntityChange
+	// near is the account whose device was found to be able to have the row.
+	near string
 }
 
-// release carries out the changes to a row whose turn has come. Call it after a change to the row was
-// carried out or dropped, and after the row was made. It returns how many bytes of rows that wrote.
-// Changes beyond the limit go on waiting.
-func (s Service) release(t *store.Tx, l store.List, row string) (written int, err error) {
-	if _, err := t.EntityByID(row); errors.Is(err, store.ErrNotFound) {
-		return 0, nil // they all wait for the row itself
-	} else if err != nil {
-		return 0, err
-	}
-	for written <= maxWritten {
-		h, err := t.NextEntityChange(l.ID, row)
-		if errors.Is(err, store.ErrNotFound) {
-			break
+func (s Service) turns(t *store.Tx) *turns {
+	return &turns{Service: s, t: t, may: map[sender]store.RowAccess{}}
+}
+
+// byRow brings what concerns one row together, in the place where the first of it was.
+func byRow[T any](all []T, row func(T) string) []T {
+	first := map[string]int{}
+	for i, x := range all {
+		if _, known := first[row(x)]; !known {
+			first[row(x)] = i
 		}
+	}
+	return slices.SortedStableFunc(slices.Values(all), func(a, b T) int { return cmp.Compare(first[row(a)], first[row(b)]) })
+}
+
+func rowOf(h store.EntityChange) string { return h.List + "|" + h.Row }
+
+// turnTo ends what was going on with another row.
+func (w *turns) turnTo(l store.List, row string) error {
+	if w.list.ID == l.ID && w.row == row {
+		return nil
+	}
+	err := w.finish()
+	w.list, w.row, w.near = l, row, ""
+	w.runs, w.made = map[string][]store.EntityChange{}, map[string]store.EntityChange{}
+	return err
+}
+
+// carryOut makes a change to a row, or notes why it has to wait. Those that waited for it have their turn
+// in finish.
+func (w *turns) carryOut(l store.List, h store.EntityChange, by word) (problem string, err error) {
+	if err := w.turnTo(l, h.Row); err != nil {
+		return "", err
+	}
+	return w.take(&h, by)
+}
+
+// release carries out the changes to a row whose turn has come. Call it after the row was made, or after
+// a change to it was dropped.
+func (w *turns) release(l store.List, row string) error {
+	if err := w.turnTo(l, row); err != nil {
+		return err
+	}
+	w.changed = true
+	return w.finish()
+}
+
+// finish carries out the changes whose turn has come through what was done to the row. Call it after the
+// last change. Those beyond the limits go on waiting until the device sends the next one.
+func (w *turns) finish() error {
+	if !w.changed {
+		return nil
+	}
+	w.changed = false
+	if _, err := w.t.EntityByID(w.list.ID, w.row); errors.Is(err, store.ErrNotFound) {
+		return nil // they all wait for the row itself
+	} else if err != nil {
+		return err
+	}
+	ready, err := w.t.ReadyChanges(w.list.ID, w.row, maxReleased)
+	if err != nil {
+		return err
+	}
+	dealt := map[string]bool{}
+	for n := 0; len(ready) > 0 && n < maxReleased && w.written <= maxWritten; n++ {
+		change := ready[0]
+		if ready = ready[1:]; dealt[change] {
+			continue
+		}
+		dealt[change] = true
+		h, err := w.t.EntityChange(change)
 		if err != nil {
-			return written, err
+			return err
 		}
 		// One that cannot be made after all goes to a person: the record it came with was dealt with
 		// long ago.
-		e, _, err := s.take(t, l, h, nobody)
-		if err != nil {
-			return written, err
+		if _, err := w.take(&h, nobody); err != nil {
+			return err
 		}
-		written += rowSize(e.Label, e.Data)
+		if h.State != store.ChangeDone || h.Again || h.Branch == "" {
+			continue
+		}
+		more, err := w.t.ChangesOnTop(h)
+		if err != nil {
+			return err
+		}
+		ready = append(ready, more...)
 	}
-	return written, nil
+	w.changed = false
+	return nil
 }
 
-// take makes a change to a row, or finds out why it has to wait, and notes what became of it. The row it
-// returns is empty when nothing changed.
-func (s Service) take(t *store.Tx, l store.List, h store.EntityChange, by word) (row store.Entity, problem string, err error) {
-	if row, problem, err = s.attempt(t, l, &h, by); err != nil {
-		return store.Entity{}, "", err
+// take makes a change to the row, or finds out why it has to wait, and notes what became of it.
+func (w *turns) take(h *store.EntityChange, by word) (problem string, err error) {
+	row, problem, err := w.attempt(h, by)
+	if err != nil {
+		return "", err
 	}
-	return row, problem, s.note(t, h)
+	if h.Reason == forEarlier {
+		w.changed = true // the ones before it may be here, but were too many for one go
+	}
+	if h.State == store.ChangeDone {
+		w.changed = true
+		w.written += rowSize(row.Label, row.Data)
+	}
+	return problem, w.note(h)
 }
 
 // note stores what became of a change. If that was the last one of its record that waited, the device may
 // stop showing the record's changes as its own, so it has to hear of the record.
-func (s Service) note(t *store.Tx, h store.EntityChange) error {
-	if h.ID == "" {
+func (w *turns) note(h *store.EntityChange) error {
+	isNew := h.ID == ""
+	if isNew {
 		h.ID = id.New()
-		return t.AddEntityChange(h)
 	}
-	if err := t.SetEntityChange(h); err != nil || h.State == store.ChangeWaiting {
+	w.remember(*h)
+	if isNew {
+		return w.t.AddEntityChange(*h)
+	}
+	if err := w.t.SetEntityChange(*h); err != nil || h.State == store.ChangeWaiting {
 		return err
 	}
-	return s.tell(t, h.Submission)
+	return w.tell(w.t, h.Submission)
+}
+
+// remember brings what was read about the row up to date.
+func (w *turns) remember(h store.EntityChange) {
+	if h.List != w.list.ID || h.Row != w.row {
+		return
+	}
+	if h.Create {
+		clear(w.made)
+	}
+	run, read := w.runs[h.Branch]
+	if !read || h.Branch == "" {
+		return
+	}
+	i, known := slices.BinarySearchFunc(run, h, func(a, b store.EntityChange) int {
+		return cmp.Or(cmp.Compare(a.Base, b.Base), cmp.Compare(a.ID, b.ID))
+	})
+	if known {
+		run = slices.Delete(run, i, i+1)
+	}
+	if h.State != store.ChangePassed {
+		run = slices.Insert(run, i, h)
+	}
+	w.runs[h.Branch] = run
 }
 
 func (s Service) tell(t *store.Tx, submission string) error {
@@ -111,9 +227,9 @@ func (s Service) tell(t *store.Tx, submission string) error {
 	return nil // the record was deleted for good
 }
 
-// attempt makes a change to a row, or says in h why it has to wait.
-func (s Service) attempt(t *store.Tx, l store.List, h *store.EntityChange, by word) (row store.Entity, problem string, err error) {
-	none := store.Entity{}
+// attempt makes a change to the row, or says in h why it has to wait.
+func (w *turns) attempt(h *store.EntityChange, by word) (row store.Entity, problem string, err error) {
+	t, l, none := w.t, w.list, store.Entity{}
 	if by != person && (h.Rev > 1 || h.ID != "") {
 		// An edit leaves alone what the record has changed before: the row may have moved on since.
 		changed, err := t.ChangedByRevision(*h)
@@ -122,6 +238,9 @@ func (s Service) attempt(t *store.Tx, l store.List, h *store.EntityChange, by wo
 		}
 		if changed {
 			h.State, h.Reason = store.ChangePassed, ""
+			if by == overtaken {
+				return none, "", nil // the newer values are there
+			}
 			before, err := t.EarlierRevision(*h)
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
 				return none, "", err
@@ -132,7 +251,7 @@ func (s Service) attempt(t *store.Tx, l store.List, h *store.EntityChange, by wo
 			return none, problem, nil
 		}
 	}
-	row, err = t.EntityByID(h.Row)
+	row, err = t.EntityByID(l.ID, h.Row)
 	known := err == nil
 	if !known && !errors.Is(err, store.ErrNotFound) {
 		return none, "", err
@@ -142,11 +261,11 @@ func (s Service) attempt(t *store.Tx, l store.List, h *store.EntityChange, by wo
 		return none, "", err
 	}
 	late, early := false, false
-	if known && row.DeletedAt == 0 && by != person {
-		if h.Update {
-			early, err = tooEarly(t, *h)
-		} else {
+	if known && row.DeletedAt == 0 {
+		if !h.Update {
 			late, err = t.MadeByUpdate(l.ID, row.ID)
+		} else if by != person {
+			early, err = tooEarly(t, *h)
 		}
 		if err != nil {
 			return none, "", err
@@ -159,14 +278,11 @@ func (s Service) attempt(t *store.Tx, l store.List, h *store.EntityChange, by wo
 		return none, "", nil
 	}
 	ask := func(reason, problem string) (store.Entity, string, error) {
-		h.State, h.Reason, h.ExpiresAt = store.ChangeWaiting, reason, s.Site.Clock.Ms()
+		h.State, h.Reason, h.ExpiresAt = store.ChangeWaiting, reason, w.Site.Clock.Ms()
 		return none, problem, nil
 	}
 	var why store.EntityVersion
 	switch {
-	case known && row.List != l.ID:
-		h.State, h.Reason = store.ChangeDropped, ""
-		return none, "id_taken", nil
 	case known && row.DeletedAt > 0:
 		// Never brings the row back. Once a person has, the change can still be made.
 		return ask(isDeleted, "row_deleted")
@@ -175,7 +291,14 @@ func (s Service) attempt(t *store.Tx, l store.List, h *store.EntityChange, by wo
 	case known && !h.Update && !late && by != person:
 		return ask(isThere, "row_exists")
 	case known:
-		if why, err = mergeInto(t, l, &row, h, late, rules.Conflicts == "review"); err != nil {
+		if by != person {
+			if may, err := w.mayChange(row, *h); err != nil {
+				return none, "", err
+			} else if !may {
+				return ask(isOutside, "row_outside")
+			}
+		}
+		if why, err = w.mergeInto(&row, h, late, rules.Conflicts == "review"); err != nil {
 			return none, "", err
 		}
 	case !h.Create && by != person:
@@ -190,27 +313,91 @@ func (s Service) attempt(t *store.Tx, l store.List, h *store.EntityChange, by wo
 		}
 		why = reasonOf(*h, "create")
 		why.Changed = append([]string{labelField}, changed...)
-		if h.Touched = why.Changed; h.Label == "" {
-			h.Touched = changed // the device knows nothing of the new label
+		// Also those that it empties: the record that makes the row may still come. A new label is not
+		// among them, since the device knows nothing of it.
+		h.Touched = slices.Sorted(maps.Keys(wanted(l, *h)))
+	}
+	if by != person && h.Device == "" {
+		// A correction on the website must not move a row to where the person may not change it.
+		if rows, err := w.rowsOf(*h); err != nil {
+			return none, "", err
+		} else if !rows.Allows(l, row) {
+			return ask(isOutside, "row_outside")
 		}
 	}
 	switch {
 	case rowSize(row.Label, row.Data) > MaxRow:
 		return ask(isLarge, "row_too_large")
-	case !known && rules.Approval && by == nobody:
+	case !known && rules.Approval && by < reviewer:
 		h.ExpiresAt = 0 // approving can take longer than any phone needs to send
 		return wait(forApproval)
 	}
-	if row, err = s.step(t, l, row, why); err != nil {
+	if row, err = w.step(t, l, row, why); err != nil {
 		return none, "", err
 	}
 	h.State, h.Reason, h.Version = store.ChangeDone, "", row.Version
+	if h.Device == "" || h.Account != w.near {
+		w.near = ""
+	}
 	return row, "", nil
+}
+
+// sender is on whose rights a change is made: those of the person who sent it, from a device or on the
+// website.
+type sender struct {
+	list, account string
+	device        bool
+}
+
+// rowsOf says which rows of the list a change may be made to without asking a person. From a device these
+// are the rows that the list gives to devices of whoever sent it. Whether a form of theirs still uses the
+// list does not matter, since records also come after a form was closed or a role has ended. A correction
+// made on the website needs the right to change the list.
+func (w *turns) rowsOf(h store.EntityChange) (store.RowAccess, error) {
+	by := sender{h.List, h.Account, h.Device != ""}
+	if rows, known := w.may[by]; known {
+		return rows, nil
+	}
+	a, err := w.t.Account(h.Account)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return store.RowAccess{}, err
+	}
+	who, err := w.t.Principal(a, w.Site.Clock.Ms())
+	if err != nil {
+		return store.RowAccess{}, err
+	}
+	if by.device {
+		w.may[by], err = rowsGiven(who, w.list)
+		return w.may[by], err
+	}
+	if edit, err := authz.Decide(who, authz.ListEdit, w.list.Project); err == nil {
+		w.may[by] = store.ScopeRows(edit)
+	}
+	return w.may[by], nil
+}
+
+// mayChange reports whether a change may be made to a row that is here without asking a person. A device
+// goes on showing a row that its own changes have moved out of the person's sight, until it hears that
+// they were carried out; the changes that it makes until then count too.
+func (w *turns) mayChange(row store.Entity, h store.EntityChange) (bool, error) {
+	rows, err := w.rowsOf(h)
+	if err != nil || h.Device == "" {
+		return rows.Allows(w.list, row), err
+	}
+	if h.Account == "" || w.near != h.Account {
+		if !rows.Allows(w.list, row) {
+			if moved, err := w.t.MovedAwayBy(h.Account, rows, row.Key); err != nil || !moved {
+				return false, err
+			}
+		}
+		w.near = h.Account
+	}
+	return true, nil
 }
 
 // tooEarly reports whether a device made another change to the row before this one that is not here yet.
 // The first change of a branch was made to a version from the server, or to the row as the device had
-// made it. NextEntityChange applies the same rule.
+// made it. ReadyChanges applies the same rule.
 func tooEarly(t *store.Tx, h store.EntityChange) (bool, error) {
 	first := max(h.Trunk, 1)
 	if h.Branch == "" || h.Base <= first {
@@ -231,6 +418,12 @@ func kept(l store.List, data map[string]string) map[string]string {
 	return out
 }
 
+// wanted is what a change asks for of what the list still has.
+func wanted(l store.List, h store.EntityChange) map[string]string {
+	h.Data = kept(l, h.Data)
+	return asked(h)
+}
+
 func reasonOf(h store.EntityChange, action string) store.EntityVersion {
 	return store.EntityVersion{Action: action, Source: "record", Submission: h.Submission, Account: h.Account, Device: h.Device, At: h.MadeAt}
 }
@@ -238,13 +431,12 @@ func reasonOf(h store.EntityChange, action string) store.EntityVersion {
 // mergeInto puts a change into a row that exists. It always makes a new version, even when nothing
 // changes: the device has counted this change too, and its next one will say so. late is for a record that
 // makes a row which a person has made meanwhile by carrying out a later change.
-func mergeInto(t *store.Tx, l store.List, row *store.Entity, h *store.EntityChange, late, keepStored bool) (why store.EntityVersion, err error) {
-	v, trunk, err := views(t, *row, *h, late)
+func (w *turns) mergeInto(row *store.Entity, h *store.EntityChange, late, keepStored bool) (why store.EntityVersion, err error) {
+	v, trunk, err := w.views(*row, *h, late)
 	if err != nil {
 		return why, err
 	}
-	v.asked = asked(*h)
-	maps.DeleteFunc(v.asked, func(p, _ string) bool { return p != labelField && !slices.Contains(l.Properties, p) })
+	v.asked = wanted(w.list, *h)
 	values, touched, clashes := merge(v, keepStored)
 	h.Touched = touched
 	why = reasonOf(*h, "update")
@@ -255,15 +447,15 @@ func mergeInto(t *store.Tx, l store.List, row *store.Entity, h *store.EntityChan
 		delete(values, labelField)
 	}
 	row.Conflict = row.Conflict || len(clashes) > 0 || v.unknown
-	_, err = setValues(l, row.Data, values)
+	_, err = setValues(w.list, row.Data, values)
 	return why, err
 }
 
 // views finds out what the device showed when it made a change, and which version it had last had from
 // this server. The base version alone does not say: a device that makes several changes offline counts
 // them, so its "version 3" may be another than ours.
-func views(t *store.Tx, row store.Entity, h store.EntityChange, late bool) (v sides, trunk int64, err error) {
-	v = sides{stored: fields(row.Label, row.Data), seen: map[string]string{}, ours: map[string]string{}, later: map[string]bool{}}
+func (w *turns) views(row store.Entity, h store.EntityChange, late bool) (v sides, trunk int64, err error) {
+	v = sides{stored: fields(row.Label, row.Data), seen: map[string]string{}, ours: map[string]string{}, sure: map[string]bool{}, later: map[string]bool{}}
 	set := func(o store.EntityChange) {
 		for _, p := range o.Touched {
 			v.later[p] = true
@@ -274,7 +466,7 @@ func views(t *store.Tx, row store.Entity, h store.EntityChange, late bool) (v si
 		if !late {
 			return v, 0, nil
 		}
-		done, err := t.ChangesDone(row.List, row.ID)
+		done, err := w.t.ChangesDone(row.List, row.ID)
 		for _, o := range done {
 			set(o)
 		}
@@ -285,28 +477,36 @@ func views(t *store.Tx, row store.Entity, h store.EntityChange, late bool) (v si
 	}
 	switch {
 	case trunk > 0:
-		w, err := t.EntityVersion(row.ID, trunk)
+		had, err := w.t.EntityVersion(row.Key, trunk)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			v.unknown = true // this database was put back from a backup
 		case err != nil:
 			return v, 0, err
 		default:
-			v.seen, v.ours = fields(w.Label, w.Data), fields(w.Label, w.Data)
+			v.seen, v.ours = fields(had.Label, had.Data), fields(had.Label, had.Data)
 		}
 	case h.Branch != "":
-		made, err := t.ChangeThatMakes(row.List, row.ID, h.Device)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return v, 0, err
+		made, known := w.made[h.Device]
+		if !known {
+			if made, err = w.t.ChangeThatMakes(row.List, row.ID, h.Device); err != nil && !errors.Is(err, store.ErrNotFound) {
+				return v, 0, err
+			}
+			w.made[h.Device] = made
 		}
+		v.gap = made.ID == ""
 		if v.seen, trunk = asked(made), made.Version; made.State == store.ChangeDone {
 			v.ours = asked(made)
 		}
 	}
-	own, err := t.BranchChanges(row.List, row.ID, h.Branch)
-	if err != nil {
-		return v, 0, err
+	own, known := w.runs[h.Branch]
+	if !known {
+		if own, err = w.t.BranchChanges(row.List, row.ID, h.Branch); err != nil {
+			return v, 0, err
+		}
+		w.runs[h.Branch] = own
 	}
+	next := max(h.Trunk, 1) // the base of the first change that the device made in this run
 	for _, o := range own {
 		if o.Base > h.Base {
 			if o.State == store.ChangeDone {
@@ -316,15 +516,27 @@ func views(t *store.Tx, row store.Entity, h store.EntityChange, late bool) (v si
 		}
 		// The device does not show what an edit does to a row that its record has changed before. And when
 		// this change is such an edit, it takes the place of the one in the earlier revision.
-		if o.Base == h.Base || o.Again || o.Submission == h.Submission && o.Rev != h.Rev {
+		if o.Base == h.Base || o.Again {
+			continue
+		}
+		if o.Base > next {
+			v.gap, v.sure = true, map[string]bool{}
+		}
+		if next = o.Base + 1; o.Submission == h.Submission && o.Rev != h.Rev {
 			continue
 		}
 		maps.Copy(v.seen, asked(o))
+		for p := range asked(o) {
+			v.sure[p] = true
+		}
 		if o.State == store.ChangeDone {
 			for _, p := range o.Touched {
 				v.ours[p] = asked(o)[p]
 			}
 		}
+	}
+	if h.Branch != "" && h.Base > next {
+		v.gap, v.sure = true, nil
 	}
 	return v, trunk, nil
 }

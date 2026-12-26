@@ -4,6 +4,7 @@
 package data
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
@@ -57,9 +59,9 @@ type Incoming struct {
 	// CompletedAt is when the record was finalised, 0 if unknown.
 	CompletedAt int64
 
-	note string
-	// stored means that the record is here already and only finds a new place. Nothing may refuse it.
-	stored bool
+	// late means that a correction of this record counts already. What the record asks of shared lists waits
+	// until the two are one; see join.
+	late bool
 }
 
 // EarlierFile is a file that an earlier revision of the record already brought. From is the instance
@@ -103,6 +105,8 @@ const (
 	// ReasonNoOriginal: the record that this one replaces is not here. Once it arrives, join makes one
 	// record of the two.
 	ReasonNoOriginal = "original_missing"
+	// ReasonTooMany: the record that this one replaces came, but too many edits had waited for it.
+	ReasonTooMany = "too_many_edits"
 	// ReasonNoFile: a file that an earlier revision should have is not here.
 	ReasonNoFile = "file_missing"
 	// ReasonSameInstance: another record has this instance ID. It came from somebody else, or one of the
@@ -140,7 +144,7 @@ func (s Service) Receive(t *store.Tx, who authz.Principal, in Incoming) (Outcome
 	}
 	if gone, same, err := t.SubmissionPurged(in.Form.ID, in.Instance, in.hash()); err != nil {
 		return Outcome{}, err
-	} else if gone && !in.stored {
+	} else if gone {
 		if !same {
 			// These answers were never here, so nobody has decided to delete them.
 			return Outcome{Status: Rejected, Reason: reasonHash}, nil
@@ -151,11 +155,35 @@ func (s Service) Receive(t *store.Tx, who authz.Principal, in Incoming) (Outcome
 	if err := s.keepFiles(t, in.Files, now); err != nil {
 		return Outcome{}, err
 	}
+	waiting, tooMany, err := waitingFor(t, in)
+	if err != nil {
+		return Outcome{}, err
+	}
+	in.late = slices.ContainsFunc(waiting, func(w store.WaitingEdit) bool { return !w.Held })
 	out, err := s.receiveFirst(t, who, in, in.revision(now))
 	if err != nil {
 		return Outcome{}, err
 	}
-	return out, s.join(t, in.Form, in.Instance, out.Submission)
+	var edits []string
+	for _, w := range waiting {
+		if w.ID != out.Submission { // two records that name each other
+			edits = append(edits, w.ID)
+		}
+	}
+	if tooMany {
+		if err := t.KeepApart(in.Form.ID, in.Instance, append(edits, out.Submission), ReasonNoOriginal, ReasonTooMany, now); err != nil {
+			return Outcome{}, err
+		}
+	}
+	if len(edits) > 0 {
+		t.After(func(ctx context.Context) {
+			// The record is here whatever becomes of the edits, and whoever sent it may have gone by now.
+			if _, err := s.joinAll(store.Unchecked(ctx), edits); err != nil {
+				s.Site.Log.Error("an edit could not join its record; it will be tried again", "error", err)
+			}
+		})
+	}
+	return out, nil
 }
 
 // receiveFirst stores a record whose instance is not here yet, as a record of its own or as a
@@ -164,7 +192,7 @@ func (s Service) receiveFirst(t *store.Tx, who authz.Principal, in Incoming, r s
 	if in.Replaces == "" {
 		return s.receiveNew(t, who, in, r)
 	}
-	base, err := s.replaced(t, in)
+	base, err := s.replaced(t, in.Form, in.Replaces, in.Account)
 	if errors.Is(err, store.ErrNotFound) {
 		if in.Source == sourceDevice {
 			if in.held() == "" {
@@ -227,6 +255,13 @@ func (in Incoming) allFiles() []File {
 
 func (in Incoming) sealed() bool { return in.XML == nil }
 
+func (in Incoming) mode() string {
+	if in.sealed() {
+		return modeE2EE
+	}
+	return modeSealed
+}
+
 func (in Incoming) content() []byte {
 	if in.sealed() {
 		return in.Content
@@ -256,9 +291,9 @@ func (in Incoming) held() string {
 }
 
 func (in Incoming) revision(now int64) store.SubmissionRevision {
-	r := store.SubmissionRevision{Rev: 1, Form: in.Form.ID, Instance: in.Instance, Replaces: in.Replaces, Version: in.Version.ID,
+	r := store.SubmissionRevision{Rev: 1, Form: in.Form.ID, Instance: in.Instance, Replaces: in.Replaces, Version: in.Version.ID, Mode: in.mode(),
 		Content: in.content(), ContentSHA: in.hash(), Flags: json.RawMessage(`[]`),
-		Source: in.Source, Account: in.Account, Device: in.Device, Package: in.Package, Note: in.note, CreatedAt: now}
+		Source: in.Source, Account: in.Account, Device: in.Device, Package: in.Package, CreatedAt: now}
 	if in.Record != nil {
 		r.Data = recordData(in.Record)
 		r.Flags = json.RawMessage(store.JSON(in.Record.Flags[:min(len(in.Record.Flags), flagsMax)]))
@@ -316,10 +351,7 @@ func (s Service) receiveNew(t *store.Tx, who authz.Principal, in Incoming, r sto
 	now := r.CreatedAt
 	sub := store.Submission{ID: id.New(), Project: in.Form.Project, Form: in.Form.ID, Version: in.Version.ID, RootInstance: in.Instance, CurrentInstance: in.Instance,
 		Rev: 1, Account: in.Account, Device: in.Device, Link: in.Link, Source: in.Source, Title: recordTitle(in.Record), Data: r.Data,
-		Review: reviewReceived, Mode: modeSealed, Quarantine: in.held(), FilesMissing: missing(in.Record, in.Files), CompletedAt: in.CompletedAt, ReceivedAt: now, UpdatedAt: now}
-	if in.sealed() {
-		sub.Mode = modeE2EE
-	}
+		Review: reviewReceived, Mode: r.Mode, Quarantine: in.held(), FilesMissing: missing(in.Record, in.Files), CompletedAt: in.CompletedAt, ReceivedAt: now, UpdatedAt: now}
 	r.Submission = sub.ID
 	if err := t.CreateSubmission(sub); err != nil {
 		return Outcome{}, err
@@ -335,7 +367,7 @@ func (s Service) receiveNew(t *store.Tx, who authz.Principal, in Incoming, r sto
 	if err := s.addReceived(t, who, in, sub, r, eventReceived, details); err != nil {
 		return Outcome{}, err
 	}
-	if err := s.apply(t, sub, r, s.changes(in), sub.Quarantine != ""); err != nil {
+	if err := s.apply(t, sub, r, s.changes(in), sub.Quarantine != "" || in.late); err != nil {
 		return Outcome{}, err
 	}
 	// The device that sent it has the receipt. The person's other devices hear of it here.
@@ -374,21 +406,21 @@ func (s Service) addRevision(t *store.Tx, who authz.Principal, from Origin, sub 
 	return audit.Append(t, r.CreatedAt, who, audit.Event{Action: "submission." + kind, ObjectKind: "submission", ObjectID: sub.ID, Project: sub.Project, Details: logged, IP: from.IP})
 }
 
-// replaced returns the record that in corrects, locked. If several came with that instance ID, it is the
-// one of the person who sent the edit: they cannot have meant another.
-func (s Service) replaced(t *store.Tx, in Incoming) (store.SubmissionRow, error) {
-	rs, err := t.RevisionsByInstance(in.Form.ID, in.Replaces)
+// replaced returns the record that an edit corrects, locked. If several came with that instance ID, it is
+// the one of the person who sent the edit: they cannot have meant another.
+func (s Service) replaced(t *store.Tx, form store.Form, instance, account string) (store.SubmissionRow, error) {
+	rs, err := t.RevisionsByInstance(form.ID, instance)
 	if err != nil {
 		return store.SubmissionRow{}, err
 	}
 	if len(rs) == 0 {
 		return store.SubmissionRow{}, store.ErrNotFound
 	}
-	r := rs[max(0, slices.IndexFunc(rs, func(r store.SubmissionRevision) bool { return r.Account == in.Account }))]
+	r := rs[max(0, slices.IndexFunc(rs, func(r store.SubmissionRevision) bool { return r.Account == account }))]
 	if err := t.LockSubmissions([]string{r.Submission}); err != nil {
 		return store.SubmissionRow{}, err
 	}
-	return anyRecord(t, r.Submission, in.Form.Project)
+	return anyRecord(t, r.Submission, form.Project)
 }
 
 // anyRecord reads a record without looking at anyone's rights.
@@ -400,19 +432,18 @@ func anyRecord(t *store.Tx, id, project string) (store.SubmissionRow, error) {
 	return t.Submission(id, everything)
 }
 
-// takeEarlier finds the files that an edit names without bringing them. What the named revision of
-// this record does not have stays in in.Earlier.
-func (s Service) takeEarlier(t *store.Tx, in *Incoming, sub store.SubmissionRow, now int64) error {
-	var lost []EarlierFile
-	for _, f := range in.Earlier {
-		from, err := t.RevisionOf(sub.ID, f.From)
+// earlier finds the files that an edit of a record names without bringing them. Those that the named
+// revision does not have are lost.
+func (s Service) earlier(t *store.Tx, record string, files []EarlierFile, now int64) (found []File, lost []EarlierFile, err error) {
+	for _, f := range files {
+		from, err := t.RevisionOf(record, f.From)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return err
+			return nil, nil, err
 		}
 		var had []store.SubmissionFile
 		if err == nil {
-			if had, err = t.SubmissionFiles(sub.ID, from.Rev); err != nil {
-				return err
+			if had, err = t.SubmissionFiles(record, from.Rev); err != nil {
+				return nil, nil, err
 			}
 		}
 		i := slices.IndexFunc(had, func(h store.SubmissionFile) bool { return h.Name == f.Name && h.SHA == f.SHA })
@@ -422,17 +453,38 @@ func (s Service) takeEarlier(t *store.Tx, in *Incoming, sub store.SubmissionRow,
 		}
 		f.Size = had[i].Size
 		if err := s.keepFiles(t, []File{f.File}, now); err != nil {
-			return err
+			return nil, nil, err
 		}
-		in.Files = append(in.Files, f.File)
+		found = append(found, f.File)
 	}
-	in.Earlier = lost
-	return nil
+	return found, lost, nil
+}
+
+// objection returns why an edit may not count before a person has looked at it, or "". held is what was
+// found out about the edit itself; sub is the record it changes.
+func objection(held string, editor bool, st forms.Settings, sub store.SubmissionRow, lostFiles bool) string {
+	switch {
+	case held != "":
+		return held
+	case !editor && !st.AllowEditSent && sub.Review != reviewHasIssues:
+		return ReasonNotAllowed
+	case sub.DeletedAt != 0:
+		return ReasonInBin
+	case lostFiles:
+		return ReasonNoFile
+	}
+	return ""
+}
+
+// rights says whether a record is this person's own, and whether their role lets them correct it.
+func rights(t *store.Tx, who authz.Principal, sub store.SubmissionRow) (own, editor bool, err error) {
+	own = sub.Account != "" && sub.Account == who.Account
+	editor, err = mayEdit(t, who, sub)
+	return own, editor, err
 }
 
 func (s Service) receiveEdit(t *store.Tx, who authz.Principal, in Incoming, sub store.SubmissionRow, r store.SubmissionRevision) (Outcome, error) {
-	own := sub.Account != "" && sub.Account == who.Account
-	editor, err := mayEdit(t, who, sub)
+	own, editor, err := rights(t, who, sub)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -447,19 +499,12 @@ func (s Service) receiveEdit(t *store.Tx, who authz.Principal, in Incoming, sub 
 	if err != nil {
 		return Outcome{}, err
 	}
-	if err := s.takeEarlier(t, &in, sub, r.CreatedAt); err != nil {
+	found, lost, err := s.earlier(t, sub.ID, in.Earlier, r.CreatedAt)
+	if err != nil {
 		return Outcome{}, err
 	}
-	why := in.held()
-	switch {
-	case why != "":
-	case !editor && !st.AllowEditSent && sub.Review != reviewHasIssues:
-		why = ReasonNotAllowed
-	case sub.DeletedAt != 0:
-		why = ReasonInBin
-	case len(in.Earlier) > 0:
-		why = ReasonNoFile
-	}
+	in.Files, in.Earlier = append(in.Files, found...), lost
+	why := objection(in.held(), editor, st, sub, len(lost) > 0)
 	if r.Rev, err = t.NextRevision(sub.ID); err != nil {
 		return Outcome{}, err
 	}
@@ -489,7 +534,7 @@ func (s Service) receiveEdit(t *store.Tx, who authz.Principal, in Incoming, sub 
 	if err := s.use(t, sub.Submission, r, in.Record, missing(in.Record, in.Files)); err != nil {
 		return Outcome{}, err
 	}
-	if err := s.apply(t, sub.Submission, r, s.changes(in), sub.Quarantine != ""); err != nil {
+	if err := s.apply(t, sub.Submission, r, s.changes(in), sub.Quarantine != "" || in.late); err != nil {
 		return Outcome{}, err
 	}
 	if sub.Quarantine != "" {
@@ -514,11 +559,9 @@ func mayEdit(t *store.Tx, who authz.Principal, sub store.SubmissionRow) (bool, e
 // use makes a stored revision the present state of its record. An earlier verdict was about other
 // answers, so the record goes back to "received". Its changes to shared lists are for the caller.
 func (s Service) use(t *store.Tx, sub store.Submission, r store.SubmissionRevision, rec *xform.Record, filesMissing int64) error {
-	sub.Version, sub.CurrentInstance, sub.Rev, sub.Data = r.Version, r.Instance, r.Rev, r.Data
+	sub.Version, sub.CurrentInstance, sub.Rev, sub.Mode = r.Version, r.Instance, r.Rev, r.Mode
+	sub.Title, sub.Data = recordTitle(rec), r.Data
 	sub.Review, sub.FilesMissing, sub.UpdatedAt = reviewReceived, filesMissing, r.CreatedAt
-	if rec != nil {
-		sub.Title = recordTitle(rec)
-	}
 	if err := t.SetCurrent(sub); err != nil {
 		return err
 	}
@@ -588,16 +631,9 @@ func sameFiles(a []File, b []store.SubmissionFile) bool {
 // else it is a record of its own, and when one of the two is end-to-end encrypted the server cannot
 // compare them. Then both are kept, and a person looks at them.
 func (s Service) receiveOther(t *store.Tx, who authz.Principal, in Incoming, have []store.SubmissionRevision) (Outcome, error) {
-	if !in.stored && !in.sealed() {
+	if !in.sealed() {
 		for _, h := range have {
-			if in.Source == sourceDevice && h.Account != in.Account {
-				continue
-			}
-			sub, err := anyRecord(t, h.Submission, in.Form.Project)
-			if err != nil {
-				return Outcome{}, err
-			}
-			if sub.Mode != modeE2EE {
+			if h.Mode != modeE2EE && (in.Source != sourceDevice || h.Account == in.Account) {
 				return Outcome{Status: Rejected, Reason: reasonHash}, nil
 			}
 		}

@@ -110,6 +110,7 @@ function pressed() {
                     />
                     <FormText v-if="c.label.plain" :text="c.label" />
                     <template v-else-if="!c.media.image">{{ c.value }}</template>
+                    <span v-if="c.gone" class="ui-caption ui-muted fill-gone">{{ t('choice_gone') }}</span>
                 </span>
             </label>
             <PlayButton
@@ -256,5 +257,9 @@ function pressed() {
 
 .fill-choices-more {
     grid-column: 1 / -1;
+}
+
+.fill-gone {
+    display: block;
 }
 </style>

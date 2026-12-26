@@ -11,11 +11,11 @@ import (
 	"errors"
 	"io"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/obhijatra/obhijatra/server/internal/csvguard"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
 
@@ -209,7 +209,7 @@ func (t *csvTable) next() (record, error) {
 				}
 				continue
 			}
-			r.set(t.columns[i].Use, t.columns[i].Name, plainCell(v))
+			r.set(t.columns[i].Use, t.columns[i].Name, csvguard.Undo(v))
 		}
 		return r, nil
 	}
@@ -231,29 +231,6 @@ func (r *record) set(use, column, v string) {
 	default:
 		r.values[use] = v
 	}
-}
-
-// A spreadsheet runs a cell that starts with one of these signs as a formula, and anyone who sends
-// records can choose what is in a row. Numbers and phone numbers are harmless.
-var (
-	formula  = regexp.MustCompile(`^'*[=+\-@\t\r]`)
-	harmless = regexp.MustCompile(`^[+-]?[0-9][0-9 .]*$`)
-)
-
-// safeCell puts an apostrophe before a value that a spreadsheet would run; plainCell takes it off
-// again, so that a file which was exported and imported changes nothing.
-func safeCell(v string) string {
-	if formula.MatchString(v) && !harmless.MatchString(v) {
-		return "'" + v
-	}
-	return v
-}
-
-func plainCell(v string) string {
-	if strings.HasPrefix(v, "'") && formula.MatchString(v) {
-		return v[1:]
-	}
-	return v
 }
 
 // geoTable reads the features of a GeoJSON file.

@@ -45,12 +45,19 @@ export interface Changed {
 const KIND_CODES = ['type', 'type_wider', 'shape'];
 const MEANINGS = ['type', 'type_wider', 'shape', 'moved', 'choice_removed', 'removed'] as const;
 
+/** What a change means for answers there are already. */
+function meaningOf({ code, from, to }: Change): string | undefined {
+    if (code === 'type_wider' && to === 'string') return f('means_type_text');
+    if (code === 'shape' && from !== 'value' && to !== 'value') return f('means_shape_group');
+    const known = MEANINGS.find((m) => m === code);
+    return known && f(`means_${known}`);
+}
+
 /** The changes of a draft, the dangerous ones first and otherwise in the order of the form. */
 export function changesIn(changes: readonly Change[], now: Schema | null, before: Schema | null): Changed[] {
     const order = ['danger', 'warn', 'safe'];
     return changes
         .map((c): Changed => {
-            const known = MEANINGS.find((m) => m === c.code);
             const say = (value: string | undefined) =>
                 value && (KIND_CODES.includes(c.code) ? kindName(value) : value);
             return {
@@ -58,9 +65,7 @@ export function changesIn(changes: readonly Change[], now: Schema | null, before
                 question: questionAt(c.path, c.code === 'removed' ? before : now),
                 path: c.path,
                 what: changed.has(c.code) ? changed(c.code) : c.code,
-                means:
-                    known &&
-                    f(known === 'type_wider' && c.to === 'string' ? 'means_type_text' : `means_${known}`),
+                means: meaningOf(c),
                 from: (c.code === 'choice_removed' ? choicesAt(c, before) : say(c.from)) || undefined,
                 to: say(c.to) || undefined,
             };

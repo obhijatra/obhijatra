@@ -54,7 +54,7 @@ func TestMerge(t *testing.T) {
 	for name, c := range map[string]struct {
 		stored, asked, ours vals
 		later               []string
-		keep, unknown       bool
+		keep, unknown, gap  bool
 		values              vals
 		clashes             []store.Clash
 	}{
@@ -69,6 +69,7 @@ func TestMerge(t *testing.T) {
 		"changed after own later one": {stored: vals{"a": "9", "b": "1"}, later: []string{"a"}, asked: vals{"a": "2"}, values: vals{}},
 		"own change dropped here":     {stored: vals{"a": "0", "b": "1"}, ours: vals{"a": "0"}, asked: vals{"a": "2", "b": "1"}, values: vals{"a": "2"}},
 		"not known what it showed":    {stored: vals{"a": "1", "c": "7"}, unknown: true, asked: vals{"a": "2", "c": "8", "d": ""}, values: vals{"a": "2", "c": "8"}, clashes: []store.Clash{{Property: "c", Stored: "7", Arrived: "8"}}},
+		"a change before is missing":  {stored: vals{"a": "1", "b": "9", "label": "L"}, ours: vals{"a": "0", "b": "1"}, gap: true, asked: vals{"a": "2", "b": "1"}, values: vals{"a": "2"}, clashes: []store.Clash{{Property: "a", Stored: "1", Arrived: "2"}}},
 	} {
 		if c.ours == nil {
 			c.ours = seen
@@ -77,7 +78,7 @@ func TestMerge(t *testing.T) {
 		for _, p := range c.later {
 			later[p] = true
 		}
-		values, _, clashes := merge(sides{seen: seen, ours: c.ours, unknown: c.unknown, stored: c.stored, later: later, asked: c.asked}, c.keep)
+		values, _, clashes := merge(sides{seen: seen, ours: c.ours, unknown: c.unknown, gap: c.gap, stored: c.stored, later: later, asked: c.asked}, c.keep)
 		if !maps.Equal(values, c.values) || !slices.Equal(clashes, c.clashes) {
 			t.Errorf("%s: %v %v, want %v %v", name, values, clashes, c.values, c.clashes)
 		}
@@ -120,18 +121,12 @@ func TestRecordCreatesAndUpdates(t *testing.T) {
 
 func TestRecordProblems(t *testing.T) {
 	each(t, func(p *place) {
-		row, elsewhere := id.Random(), id.Random()
-		other := p.newList("clinics", store.ListSettings{})
-		p.problems(p.send("a", xform.EntityChange{List: "clinics", ID: elsewhere, Create: true, Label: "Clinic"}))
+		row := id.Random()
 		p.problems(p.send("a", create(row, "Rina", nil)))
 		p.problems(p.send("a", xform.EntityChange{List: "nowhere", ID: row, Create: true, Label: "x"}), "list_unknown:nowhere")
 		p.problems(p.send("a", create("not an id", "x", nil)), "id_invalid:households")
 		p.problems(p.send("a", create(id.Random(), "  ", nil)), "label_missing:households")
 		p.problems(p.send("a", create(row, "Again", nil)), "row_exists:households")
-		p.problems(p.send("a", create(elsewhere, "Clinic", nil)), "id_taken:households")
-		if p.get(elsewhere).List != other.ID {
-			t.Error("a row moved to another list")
-		}
 		big := id.Random()
 		p.problems(p.send("a", create(big, "x", vals{"village": strings.Repeat("a", MaxRow)})), "row_too_large:households")
 		// What can be used is used.
@@ -146,6 +141,48 @@ func TestRecordProblems(t *testing.T) {
 			many[i] = xform.EntityChange{List: "nowhere", ID: "x"}
 		}
 		p.problems(p.sendAll(id.New(), "a", many...), "too_many_rows:nowhere")
+	})
+}
+
+// The ID of a row is the one of its list. Another list may have a row with the same one, for example a list
+// made again from its own export.
+func TestSameIDInTwoLists(t *testing.T) {
+	each(t, func(p *place) {
+		row := p.add("Rina", vals{"size": "1"}, "").ID
+		households := p.list
+		clinics := p.newList("clinics", store.ListSettings{}, "size")
+		in := func(l store.List, check func()) {
+			p.Helper()
+			p.list = l
+			check()
+			p.list = households
+		}
+		c := create(row, "Clinic", vals{"size": "7"})
+		c.List = "clinics"
+		p.problems(p.sendAll(id.New(), "a", c, update(row, 1, vals{"size": "2"})))
+		p.is(row, 2, false, vals{"size": "2"})
+		in(clinics, func() { p.is(row, 1, false, vals{"size": "7"}) })
+
+		// Changes that wait, the history and deleting are of one row alone.
+		later := offline("x", 1, update(row, 2, vals{"size": "9"}))
+		later.List = "clinics"
+		p.problems(p.send("a", later))
+		p.waits()
+		in(clinics, func() { p.waits("earlier") })
+		p.must(p.DeleteRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, row, ""))
+		first := offline("x", 1, update(row, 1, vals{"size": "8"}))
+		first.List = "clinics"
+		p.problems(p.send("a", first))
+		in(clinics, func() {
+			p.waits()
+			p.is(row, 3, false, vals{"size": "9"})
+			if h := p.history(row); len(h) != 3 {
+				t.Errorf("%d versions", len(h))
+			}
+		})
+		if h := p.history(row); len(h) != 3 || h[0].Action != "delete" {
+			t.Errorf("%+v", h)
+		}
 	})
 }
 

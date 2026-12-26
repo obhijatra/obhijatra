@@ -65,12 +65,21 @@ function tagOf(language: string): string {
     return /^english$/i.test(tag) ? 'en' : tag.toLowerCase();
 }
 
+/** Ends the path of a question that is a group or a repeat in other versions of the form: who# beside who. */
+const PLAIN = '#';
+
+/** What a question or a group is called in the form itself. */
+export const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(PLAIN, '');
+
+/** The most things that are named for one code. */
+const MEANINGS = 5;
+
 export class Shape {
     readonly fields: readonly Field[];
     readonly languages: readonly string[];
     private readonly byPath: ReadonlyMap<string, Field>;
     private readonly below = new Map<string, Field[]>();
-    private readonly choices = new Map<string, ReadonlyMap<string, Words>>();
+    private readonly choices = new Map<string, ReadonlyMap<string, Words[]>>();
     private readonly versions: ReadonlyMap<string, string>;
 
     constructor(private readonly of: RecordForm) {
@@ -86,6 +95,12 @@ export class Shape {
 
     field(path: string): Field | undefined {
         return this.byPath.get(path);
+    }
+
+    /** The field that a path stands for in the answers of one version. */
+    fieldIn(version: string, path: string): Field | undefined {
+        const plain = path + PLAIN;
+        return this.byPath.get(this.of.plain[plain]?.includes(version) ? plain : path);
     }
 
     /** What stands directly in a group or a repeat; '' for the form itself. */
@@ -118,18 +133,41 @@ export class Shape {
     /** What a question or a group is called; its name in the form when nobody gave it words. */
     label(path: string, language?: string): string {
         const field = this.byPath.get(path);
-        const name = path.split('/').at(-1)!;
-        return this.words(field?.label, language) || (field?.meta && NOTED[name] ? d(NOTED[name]) : name);
+        const name = nameOf(path);
+        const label =
+            this.words(field?.label, language) || (field?.meta && NOTED[name] ? d(NOTED[name]) : name);
+        return path.endsWith(PLAIN) ? d('as_question', { name: label }) : label;
     }
 
-    /** What a choice is called. A choice that the form does not have (any more) is its own name. */
-    choice(path: string, value: string, language?: string): string {
-        let all = this.choices.get(path);
-        if (!all) {
-            all = new Map(this.byPath.get(path)?.choices?.map((c) => [c.value, c.label]));
-            this.choices.set(path, all);
+    /** What each code of a question's list stands for. */
+    private meanings(path: string): ReadonlyMap<string, Words[]> {
+        const known = this.choices.get(path);
+        if (known) return known;
+        const all = new Map<string, Words[]>();
+        for (const { value, label } of this.byPath.get(path)?.choices ?? []) {
+            const have = all.get(value);
+            if (have) have.push(label);
+            else all.set(value, [label]);
         }
-        return this.words(all.get(value), language) || value;
+        this.choices.set(path, all);
+        return all;
+    }
+
+    /** The codes of a question's list, each once. */
+    codes(path: string): string[] {
+        return [...this.meanings(path).keys()];
+    }
+
+    /**
+     * What a choice is called. A choice that the form does not have (any more) is its own name. A code
+     * can stand for several things, as area codes do that begin anew in every district; another answer
+     * decides which, so it is shown with all of them, as in the server's exports.
+     */
+    choice(path: string, value: string, language?: string): string {
+        const labels = this.meanings(path).get(value) ?? [];
+        const all = [...new Set(labels.map((l) => this.words(l, language) || value))];
+        if (all.length < 2) return all[0] ?? value;
+        return `${value} (${[...all.slice(0, MEANINGS), ...(all.length > MEANINGS ? ['…'] : [])].join(' / ')})`;
     }
 
     /** The groups and repeats around a field, outermost first. */

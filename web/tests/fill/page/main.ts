@@ -119,6 +119,8 @@ const test = {
     left: 0,
     /** How many of the next saves, and of the next tries to finish, go wrong. */
     failing: { save: 0, finalise: 0 },
+    /** What finishing a record waits for, as it does for the photos to be sealed. */
+    sealing: null as Promise<void> | null,
     picture,
     sound,
     engine: () => import('@/engine'),
@@ -171,7 +173,8 @@ createApp(
                                     },
                                 }
                               : {}),
-                          onFinalise: (record: Finished) => {
+                          onFinalise: async (record: Finished) => {
+                              await test.sealing;
                               fail('finalise');
                               test.finished = record;
                           },

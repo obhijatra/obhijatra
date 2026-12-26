@@ -16,6 +16,8 @@ export interface FieldExpectation {
     readonly guidance?: Expected;
     readonly choices?: readonly string[];
     readonly choiceLabels?: readonly string[];
+    /** Those of the choices that are no longer in the list. */
+    readonly gone?: readonly string[];
     readonly problem?: 'required' | 'constraint' | null;
     readonly message?: Expected;
     readonly shown?: boolean;
@@ -49,6 +51,8 @@ export interface Step {
 
 export interface Start {
     readonly now?: string;
+    /** The time zone the device is set to, such as `Europe/London`. */
+    readonly zone?: string;
     readonly language?: string;
     readonly user?: { readonly name?: string; readonly email?: string; readonly phone?: string };
     readonly device?: string;

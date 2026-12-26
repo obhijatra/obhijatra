@@ -83,8 +83,10 @@ type EntityRule struct {
 	At string `json:"at"`
 	// SaveTo maps properties of the list to field paths.
 	SaveTo map[string]string `json:"save_to"`
-	Create bool              `json:"create"`
-	Update bool              `json:"update"`
+	// Create and Update say what a record may ask for at all. Whether it does is for the record to say,
+	// because a form can make it depend on answers.
+	Create bool `json:"create"`
+	Update bool `json:"update"`
 }
 
 // Record is one filled-in form.
@@ -119,6 +121,9 @@ type EntityChange struct {
 	ID     string
 	Create bool
 	Update bool
+	// Undeclared means that the record also asks to create or update a row where its form never does. That
+	// part is left out above.
+	Undeclared bool
 	// Base is the version of the row the device had when the record was made. A device that changes a
 	// row more than once before it can send counts its own changes too: Trunk is then the version it
 	// last had from the server, 0 for a row it made itself, and Branch names its run of changes.

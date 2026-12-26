@@ -28,8 +28,9 @@ CREATE INDEX entities_pull ON entities (list_id, id);
 
 -- To find the records that came with an instance ID that was here already. They are few.
 CREATE INDEX submission_revisions_duplicate ON submission_revisions (form_id, instance_id) WHERE duplicate = 1;
--- To find the edits that arrived before the record they change.
-CREATE INDEX submission_revisions_replaces ON submission_revisions (form_id, replaces) WHERE replaces IS NOT NULL;
+-- To find the edits that arrived before the record they change. They are few too: any other edit has the
+-- number 2 or more.
+CREATE INDEX submission_revisions_replaces ON submission_revisions (form_id, replaces) WHERE replaces IS NOT NULL AND rev = 1;
 
 -- Files that an edit names and did not bring, because an earlier revision had them, and that are not
 -- here. The hash is that of the plain content.

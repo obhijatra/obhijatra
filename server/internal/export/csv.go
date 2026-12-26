@@ -6,8 +6,8 @@ package export
 import (
 	"encoding/csv"
 	"io"
-	"regexp"
-	"strings"
+
+	"github.com/obhijatra/obhijatra/server/internal/csvguard"
 )
 
 const byteOrderMark = "\ufeff"
@@ -64,15 +64,13 @@ func (c *csvFiles) row(t *table, _ *row, cells []cell) error {
 	return c.files[t.index].Write(c.line)
 }
 
-// signed leaves telephone numbers such as +8801700000000 alone.
-var signed = regexp.MustCompile(`^[+-]?[0-9]+(\.[0-9]+)?$`)
-
-// guard keeps spreadsheets from taking an answer for a formula, which could send data elsewhere.
+// guard keeps spreadsheets from taking an answer for a formula. What is not text was written here,
+// from checked numbers; an apostrophe would only keep a map program from reading it.
 func (c *csvFiles) guard(x cell) string {
-	if c.j.o.RawFormulas || x.text == "" || !strings.ContainsRune("=+-@\t\r\n", rune(x.text[0])) || signed.MatchString(x.text) {
+	if c.j.o.RawFormulas || x.kind != text {
 		return x.text
 	}
-	return "'" + x.text
+	return csvguard.Guard(x.text)
 }
 
 func (c *csvFiles) close() error {

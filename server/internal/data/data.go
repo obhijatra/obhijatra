@@ -34,15 +34,17 @@ type Service struct {
 type Lists interface {
 	Apply(t *store.Tx, project string, changes []xform.EntityChange, from entities.Source) (problems []string, err error)
 	Accept(t *store.Tx, submission string, revs []int64) (problems []string, err error)
+	AcceptLate(t *store.Tx, submission string, rev, present int64) (problems []string, err error)
 	Refuse(t *store.Tx, submission string) error
 	Settle(t *store.Tx, submission string, rev int64, lost []int64) error
 	Reviewed(t *store.Tx, submission, review string) (problems []string, err error)
+	Moved(t *store.Tx, from string, rev int64, into string, as int64) error
 	Purge(t *store.Tx, submission string) error
 }
 
 // New returns a service for a site.
 func New(s *site.Site) Service {
-	return Service{Site: s, shapes: &shapes{have: map[string]shapeOf{}}}
+	return Service{Site: s, shapes: &shapes{have: map[string]*shapeOf{}}}
 }
 
 // Problems a person can do something about. The text is a code; the website has the wording.
@@ -55,7 +57,7 @@ var (
 	ErrNotHeld = errors.New("record_not_held")
 	// ErrNoConflict means there is nothing to settle.
 	ErrNoConflict = errors.New("record_no_conflict")
-	// ErrSealed means only the holder of the form's key can read or correct the record.
+	// ErrSealed means the answers of the record or of its form are end-to-end encrypted.
 	ErrSealed = errors.New("record_sealed")
 	// ErrLeavesRows means a correction would move the record to rows the person may not see.
 	ErrLeavesRows = errors.New("record_leaves_rows")

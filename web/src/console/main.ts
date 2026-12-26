@@ -12,7 +12,7 @@ import { linkHost } from '@/ui/use/link';
 import App from './App.vue';
 import { around } from './requests';
 import { router } from './router';
-import { followSignOut } from './session';
+import { followPerson } from './session';
 import { showTitle } from './title';
 import { watchVersion } from './version';
 import { t } from './words';
@@ -21,7 +21,7 @@ startAppearance();
 watchRequests(around);
 await startStrings([common, errors, t]);
 showTitle();
-followSignOut();
+followPerson();
 watchVersion();
 
 const app = createApp(App);

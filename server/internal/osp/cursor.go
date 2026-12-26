@@ -36,11 +36,15 @@ type cursor struct {
 	// than maxLists; the device then starts again when any list is added or taken away.
 	Lists listSet `json:"l,omitempty"`
 	Many  string  `json:"m,omitempty"`
-	// Key is the server's new signing key, if the device was told of it on the way here. It trusts that
-	// key when it comes back with this cursor.
+	// Key is the newest of the server's signing keys that the device trusts once it has this cursor: the
+	// one that signed the page, or a newer one that the page told of. The database notes the same, but
+	// may be put back to a time when the device knew only an older key.
 	Key string `json:"k,omitempty"`
 	// Fill are lists the device needs since a form began to use them, and is getting now.
 	Fill listSet `json:"f,omitempty"`
+	// Forms is the last form sent of a complete state, or empty, while Fill is sent in the middle of it.
+	// The other forms follow after that.
+	Forms *string `json:"o,omitempty"`
 }
 
 // maxLists keeps the cursor short enough for a web address.

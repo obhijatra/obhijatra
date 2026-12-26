@@ -28,7 +28,7 @@ import { OpenForm } from '@/fill';
 | `<FormFiller>`       |                                                                                                                                                                                                                                                                   |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `onSave(draft)`      | Awaited. Called shortly after each answer, when the page goes out of sight, and before leaving. The menu says "saved" only once it has succeeded; when it rejects, the person is told and the form stays open. Without it nothing is kept, and leaving asks first |
-| `onFinalise(record)` | Awaited. The form ends only when it has succeeded, so it is the place to seal and store, or to send. Rejecting with an `AbortError` goes back to the form without a message                                                                                       |
+| `onFinalise(record)` | Awaited. The form ends only when it has succeeded, so it is the place to seal and store, or to send. Until then the form takes no more answers. Rejecting with an `AbortError` goes back to the form without a message                                            |
 | `onDiscard()`        | Deletes the draft. Without it the form cannot be discarded                                                                                                                                                                                                        |
 | `@leave`             | The person is done here, finalised or not. Everything has been saved                                                                                                                                                                                              |
 | `purpose`            | `collect` (the default), `public` (people answering for themselves: progress, "Send"), `preview` (nothing is kept) or `office` (correcting a record that has arrived)                                                                                             |
@@ -47,6 +47,8 @@ A ref to `<OpenForm>` has `keep()`: it saves also what is only half typed. Await
 An error of the server that `onSave` or `onFinalise` rejects with (an `ApiError`) is shown in the words of `strings/errors`; any other as "do not close this page".
 
 `<RecordView>` shows every answer of a record to read: a `level` for its first headings, `files` for photos and sound (give the session `attachments`), and the slot `beside` with `{ question }` for a remark or a button next to each answer. It brings no page around it.
+
+A rule of the form that cannot be worked out holds nobody up: the end of the form names the question and says whom to tell. `session.errors` has the reasons. In the console such a rule, once seen while trying a draft or opening it, stops the draft from being published, and so does a form that the browser cannot open, unless the Android app can; the server does not check this, because it never evaluates form logic.
 
 ## How it is made
 

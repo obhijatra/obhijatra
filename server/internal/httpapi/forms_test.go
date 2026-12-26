@@ -176,12 +176,12 @@ func TestFormPeopleAndKeys(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e := store.FormEncryption{Mode: "e2ee", Recipients: []string{key.Recipient()}, Holders: []string{"Asha Roy"}}
+		e := FormEncryptionIn{Mode: "e2ee", Recipients: []string{key.Recipient()}, Holders: []string{"Asha Roy"}}
 		b.ok("PUT", at+"/encryption", e, &f)
 		if f.Encryption.Mode != "e2ee" || len(f.Encryption.Recipients) != 1 || len(f.Encryption.Holders) != 1 {
 			t.Errorf("%+v", f.Encryption)
 		}
-		b.fails("PUT", at+"/encryption", store.FormEncryption{Mode: "e2ee"}, "recipients:count")
+		b.fails("PUT", at+"/encryption", FormEncryptionIn{Mode: "e2ee"}, "recipients:count")
 		c.Add(11 * time.Minute)
 		b.fails("PUT", at+"/encryption", e, "confirm_password")
 		b.fails("DELETE", at, nil, "confirm_password")
@@ -411,7 +411,7 @@ func TestArchivedProject(t *testing.T) {
 		return n
 	}
 	before := heard()
-	b.ok("PUT", "/api/v1/projects/"+p, ProjectIn{Name: "Wells", Colour: "teal"}, nil)
+	b.ok("PUT", "/api/v1/projects/"+p, ProjectIn{Name: "Wells", Colour: "teal", Status: "active"}, nil)
 	if heard() != before {
 		t.Error("another name for the project reads as a change to its forms")
 	}

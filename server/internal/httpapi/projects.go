@@ -28,15 +28,24 @@ type ProjectOut struct {
 	Submissions *int64 `json:"submissions"`
 	LastAt      *int64 `json:"last_at"`
 	// Can lists what the person may do in this project.
-	Can []authz.Cap `json:"can"`
+	Can      []authz.Cap `json:"can"`
+	Revision string      `json:"revision"`
 }
 
-// ProjectIn creates or changes a project.
+// ProjectNew creates a project.
+type ProjectNew struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Colour      string `json:"colour"`
+}
+
+// ProjectIn changes a project that still is as the page saw it.
 type ProjectIn struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Colour      string `json:"colour"`
-	Status      string `json:"status,omitempty"`
+	Status      string `json:"status"`
+	Revision    string `json:"revision"`
 }
 
 // Colours a project can have; the website knows how to draw each in every theme.
@@ -52,9 +61,6 @@ func (in *ProjectIn) check() error {
 	}
 	if !slices.Contains(colours, in.Colour) {
 		in.Colour = colours[0]
-	}
-	if in.Status == "" {
-		in.Status = "active"
 	}
 	if in.Status != "active" && in.Status != "archived" {
 		return Invalid("status", "choice")
@@ -78,7 +84,8 @@ func (a *API) projectRoutes() {
 		})
 		return out, err
 	})
-	route(a, "POST /api/v1/projects", Site(authz.ProjectsCreate), func(r *Req, in ProjectIn) (ProjectOut, error) {
+	route(a, "POST /api/v1/projects", Site(authz.ProjectsCreate), func(r *Req, n ProjectNew) (ProjectOut, error) {
+		in := ProjectIn{Name: n.Name, Description: n.Description, Colour: n.Colour, Status: "active"}
 		if err := in.check(); err != nil {
 			return ProjectOut{}, err
 		}
@@ -116,6 +123,10 @@ func (a *API) projectRoutes() {
 		if err := in.check(); err != nil {
 			return ProjectOut{}, err
 		}
+		r.saw(in.Revision, func(t *store.Tx) (string, error) {
+			p, err := t.Project(r.Project)
+			return projectRevision(p), err
+		})
 		err := a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
 			p, err := t.Project(r.Project)
 			if err != nil {
@@ -144,7 +155,7 @@ func (a *API) projectRoutes() {
 }
 
 func projectOut(r *Req, p store.Project) ProjectOut {
-	out := ProjectOut{p.ID, p.Name, p.Description, p.Colour, p.Status, p.CreatedAt, p.Forms, nil, nil, authz.Caps(r.Who, p.ID)}
+	out := ProjectOut{p.ID, p.Name, p.Description, p.Colour, p.Status, p.CreatedAt, p.Forms, nil, nil, authz.Caps(r.Who, p.ID), projectRevision(p)}
 	if allTotals(r.Who, p.ID) {
 		out.Submissions, out.LastAt = &p.Submissions, &p.LastAt
 	}

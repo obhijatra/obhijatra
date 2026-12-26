@@ -21,7 +21,8 @@ type Check struct {
 	Files       []store.FormFile
 	Schema      *xform.Schema
 	HasWorkbook bool
-	// Changes are the differences from the current version; none for a form never published.
+	// Changes are the differences from the current version, and from earlier ones for names that come
+	// back; none for a form never published.
 	Changes  []xform.Change
 	Missing  []NeededFile
 	Warnings []DraftWarning
@@ -76,7 +77,7 @@ type DraftWarning struct {
 	About string `json:"about,omitempty"`
 }
 
-// Check compares the draft of a form with its current version and finds what is missing.
+// Check compares the draft of a form with its published versions and finds what is missing.
 func (s Service) Check(t *store.Tx, f store.Form) (Check, error) {
 	c := Check{Changes: []xform.Change{}, Missing: []NeededFile{}, Warnings: []DraftWarning{}, Blocks: []string{}}
 	var err error
@@ -93,11 +94,11 @@ func (s Service) Check(t *store.Tx, f store.Form) (Check, error) {
 		return c, err
 	}
 	if f.CurrentVersion != "" {
-		now, err := publishedSchema(t, f.CurrentVersion)
+		published, err := publishedSchemas(t, f)
 		if err != nil {
 			return c, err
 		}
-		c.Changes = xform.Compare(now, c.Schema)
+		c.Changes = xform.CompareAll(published, c.Schema)
 	}
 	lists, err := t.ProjectListNames(f.Project)
 	if err != nil {
@@ -132,6 +133,23 @@ func (s Service) Check(t *store.Tx, f store.Form) (Check, error) {
 		c.Blocks = append(c.Blocks, "files_missing")
 	}
 	return c, nil
+}
+
+// publishedSchemas returns the schemas of a form's published versions, the current one first.
+func publishedSchemas(t *store.Tx, f store.Form) ([]*xform.Schema, error) {
+	vs, err := t.SubmissionVersions(f.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*xform.Schema, 0, len(vs))
+	for _, v := range vs {
+		s, err := publishedSchema(t, v.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, nil
 }
 
 func (c *Check) missing(lists map[string]string) {

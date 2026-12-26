@@ -9,6 +9,7 @@ import NavTabs from '@/ui/NavTabs.vue';
 import PageHeader from '@/ui/PageHeader.vue';
 import StatusChip from '@/ui/StatusChip.vue';
 import { useAsync } from '@/ui/use/async';
+import type { Need } from '../../area';
 import NotAllowed from '../../frame/NotAllowed.vue';
 import NotFound from '../../frame/NotFound.vue';
 import Pages from '../../parts/Pages.vue';
@@ -38,14 +39,14 @@ provide<FormContext>(formKey, {
 });
 useTitleWithin(() => state.data?.name ?? t('forms'));
 
-const PARTS = [
+const PARTS: { path: string; needs?: Need; label: () => string }[] = [
     { path: '', label: () => f('versions') },
-    { path: 'people', label: () => f('people') },
-    { path: 'encryption', label: () => f('encryption') },
-    { path: 'settings', label: () => t('project_settings') },
+    { path: 'people', needs: 'form.publish', label: () => f('people') },
+    { path: 'encryption', needs: 'form.publish', label: () => f('encryption') },
+    { path: 'settings', needs: ['form.publish', 'form.delete'], label: () => t('project_settings') },
 ];
 const tabs = computed(() =>
-    PARTS.map(({ path, label }) => {
+    PARTS.filter(({ needs }) => !needs || can(needs)).map(({ path, label }) => {
         const to = path ? at(path) : at();
         return { to, label: label(), current: route.path === to };
     }),
@@ -69,7 +70,7 @@ const look = computed(() => statusLook(state.data!.status));
                 <template #actions>
                     <StatusChip :tone="look.tone" :icon="look.icon" filled>{{ look.text }}</StatusChip>
                 </template>
-                <template v-if="can('form.publish')" #tabs>
+                <template v-if="tabs.length > 1" #tabs>
                     <NavTabs :label="f('parts')" :tabs="tabs" />
                 </template>
             </PageHeader>

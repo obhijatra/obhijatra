@@ -23,6 +23,7 @@ const toolsDir = join(here, '../web/public/tools');
 const manifestPath = join(here, '.build/manifest.json');
 const languages = ['en', 'bn'];
 const wordingPath = (language) => join(here, `../strings/converter.${language}.json`);
+const noticesPath = join(here, '../THIRD-PARTY-NOTICES.txt');
 const site = '/build/site';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -79,6 +80,7 @@ export async function readManifest() {
 async function hashOfInputs() {
     const hash = createHash('sha256');
     const names = ['build.mjs', 'bundle.json', ...(await listFiles(join(here, 'python')))];
+    names.push(relative(here, noticesPath));
     for (const language of languages) names.push(relative(here, wordingPath(language)));
     for (const name of names.sort()) hash.update(`${name}\0${sha256(await readFile(join(here, name)))}\n`);
     return hash.digest('hex');
@@ -165,11 +167,11 @@ import pack, templates
     );
     const files = result.toJs({ dict_converter: Object.fromEntries });
     result.destroy();
-    files['licences.txt'] = licences(bundle, python);
+    files['licences.txt'] = licences(bundle, python, await readFile(noticesPath, 'utf8'));
     return Object.fromEntries(Object.entries(files).map(([name, content]) => [name, Buffer.from(content)]));
 }
 
-function licences(bundle, python) {
+function licences(bundle, python, notices) {
     const { pyodide } = bundle;
     const parts = [
         `The form converter is made of these programs, each under its own licence.\n`,
@@ -188,10 +190,19 @@ import pathlib
         if (!texts) throw new Error(`${wheel.name}: its licence text is missing`);
         parts.push(
             `${wheel.name} ${wheel.version} (${wheel.licence}), compiled from the published files.\n` +
-                `Source: ${wheel.source}\n\n${texts}`,
+                `Source: ${wheel.source}\n\n${texts}` +
+                (wheel.alsoHolds ? `\nIt also holds ${noticeOf(notices, wheel.alsoHolds)}\n` : ''),
         );
     }
     return parts.join(`\n${'-'.repeat(80)}\n\n`);
+}
+
+/** One section of THIRD-PARTY-NOTICES.txt, for what a package took from others without a text of its own. */
+function noticeOf(notices, title) {
+    const line = '='.repeat(80);
+    const section = notices.split(`\n${line}\n${title}\n${line}\n`)[1];
+    if (!section) throw new Error(`THIRD-PARTY-NOTICES.txt has no section "${title}"`);
+    return `${title}:\n\n${section.split(`\n${line}\n`)[0].trim()}`;
 }
 
 async function writeBundle(folder, files) {

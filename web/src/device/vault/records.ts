@@ -4,6 +4,8 @@
 import { lockJson, openJson } from '../crypto/box';
 import type { Bytes } from '../crypto/encoding';
 import { uuid } from '../crypto/random';
+import { unlessDamaged } from '../each';
+import { takeLock } from '../env';
 import { DeviceError } from '../errors';
 import type { FormItem, ProjectItem, SubmissionItem } from '../sync/messages';
 import { type Changes, isGone } from './changes';
@@ -18,11 +20,14 @@ export interface RecordSummary {
     /**
      * - draft: being filled in;
      * - waiting: finished, sealed, and waiting to be sent;
-     * - attention: the server refused it for good (reason says why); a person must decide;
+     * - attention: the server refused it, or its sealed bytes are lost (reason says why); a person must
+     *   decide;
      * - sent: the server has it, with every file.
      */
     state: 'draft' | 'waiting' | 'attention' | 'sent';
     title: string;
+    /** What this device keeps about the record cannot be read any more, its title included. */
+    damaged: boolean;
     form: string;
     version: string;
     instance: string;
@@ -84,7 +89,8 @@ interface Body {
 }
 
 interface Around {
-    records: { row: RecordRow; head: Head }[];
+    /** The heading of each record; null for one that cannot be read any more. */
+    records: { row: RecordRow; head: Head | null }[];
     /** By the instance that is corrected: the records that do it, oldest first. */
     corrections: Map<string, RecordRow[]>;
     /** By record: what the server says about it. */
@@ -217,30 +223,43 @@ export class Records {
         return isOlder(this.c.app, (await this.c.policy()).min_app);
     }
 
-    /** Saves a draft as it is now. Resolves when it is on the disk. */
-    async save(id: string, a: Answers): Promise<void> {
+    /**
+     * Saves a draft as it is now, and deletes files that its answers do not name any more. Resolves when
+     * it is on the disk.
+     */
+    async save(id: string, a: Answers, gone: string[] = []): Promise<void> {
         const row = await this.draft(id);
         const box = await this.lockHead(id, { ...(await this.head(row)), title: a.title });
         const body = await this.lockBody(id, a);
-        await this.c.db.write(['records', 'bodies'], async (tx) => {
+        await this.c.db.write(['records', 'bodies', 'files', 'chunks'], async (tx) => {
             const now = await tx.objectStore('records').get(id);
             if (now?.state !== 'draft') throw new DeviceError('not_a_draft');
             await tx.objectStore('records').put({ ...now, updatedAt: this.c.env.now(), box });
             await tx.objectStore('bodies').put({ id, box: body });
+            for (const file of gone) {
+                if ((await tx.objectStore('files').get(file))?.owner !== id) continue;
+                await tx.objectStore('files').delete(file);
+                await tx.objectStore('chunks').delete(under(file));
+            }
         });
         this.c.changed('records');
     }
 
     /** The answers of any record that is still on this device. */
     async open(id: string): Promise<Required<Answers> & { summary: RecordSummary }> {
-        const { row, outbox } = await this.c.db.read(['records', 'outbox'], async (tx) => ({
-            row: await tx.objectStore('records').get(id),
-            outbox: await tx.objectStore('outbox').index('record').get(id),
-        }));
-        if (!row) throw new DeviceError('not_found');
+        const summary = await this.summary(id);
+        if (summary.damaged) throw new DeviceError('damaged');
         const { xml, place: where } = await this.body(id);
-        const summary = this.summary(row, await this.head(row), outbox, await this.around());
         return { xml, title: summary.title, place: where, summary };
+    }
+
+    /** What a list shows of one record, also if its answers cannot be read any more. */
+    async summary(id: string): Promise<RecordSummary> {
+        const p = await this.c.db.read(['outbox'], (tx) => tx.objectStore('outbox').index('record').get(id));
+        const around = await this.around();
+        const record = around.records.find(({ row }) => row.id === id);
+        if (!record) throw new DeviceError('not_found');
+        return summarise(record.row, record.head, p, around);
     }
 
     private async body(id: string): Promise<Body> {
@@ -256,7 +275,7 @@ export class Records {
         const around = await this.around();
         return around.records
             .filter(({ row }) => states.includes(row.state))
-            .map(({ row, head }) => this.summary(row, head, packages.get(row.id), around))
+            .map(({ row, head }) => summarise(row, head, packages.get(row.id), around))
             .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : -1));
     }
 
@@ -281,14 +300,9 @@ export class Records {
      * 'open_elsewhere'.
      */
     async hold(id: string): Promise<() => void> {
-        return new Promise((resolve, reject) => {
-            const held = this.c.env.locks.hold(`obhijatra-draft-${id}`, { wait: false }, () => {
-                return new Promise<true>((release) => resolve(() => release(true)));
-            });
-            held.then((ran) => {
-                if (ran === undefined) reject(new DeviceError('open_elsewhere'));
-            }, reject);
-        });
+        const release = await takeLock(this.c.env.locks, `obhijatra-draft-${id}`, { wait: false });
+        if (!release) throw new DeviceError('open_elsewhere');
+        return release;
     }
 
     /**
@@ -326,16 +340,21 @@ export class Records {
         await this.changes.drop(new Map(items.map((i) => [i.id, i.lists === 'done'])));
     }
 
-    /** Deletes the copies of sent records whose time has come. Works while the store is locked. */
+    /**
+     * Deletes the copies of sent records whose time has come. Works while the store is locked. Those of
+     * a form that is open wait: one of them may be about to be corrected.
+     */
     async purge(): Promise<void> {
         const now = this.c.env.now();
-        const due = await this.c.db.read(['records'], async (tx) => {
-            const sent = await tx.objectStore('records').index('state').getAll('sent');
-            return sent.filter((r) => r.purgeAt <= now && r.review !== toCorrect).map((r) => r.id);
-        });
-        if (due.length === 0) return;
-        await this.drop(due);
-        this.c.changed('records');
+        const sent = await this.c.db.read(['records'], (tx) =>
+            tx.objectStore('records').index('state').getAll('sent'),
+        );
+        const due = sent.filter((r) => r.purgeAt <= now && r.review !== toCorrect);
+        for (const version of new Set(due.map((r) => r.version))) {
+            const ids = due.filter((r) => r.version === version).map((r) => r.id);
+            await this.library.unlessHeld(version, () => this.drop(ids));
+        }
+        if (due.length > 0) this.c.changed('records');
     }
 
     /**
@@ -407,7 +426,9 @@ export class Records {
     /** What has to be known besides a record itself to say how it stands. */
     private async around(): Promise<Around> {
         const rows = await this.c.db.read(['records'], (tx) => tx.objectStore('records').getAll());
-        const records = await Promise.all(rows.map(async (row) => ({ row, head: await this.head(row) })));
+        const records = await Promise.all(
+            rows.map(async (row) => ({ row, head: await unlessDamaged(this.head(row)) })),
+        );
         const [reviews, forms, projects] = await Promise.all([
             this.library.all<SubmissionItem>('submission'),
             this.library.all<FormItem>('form'),
@@ -419,7 +440,7 @@ export class Records {
         }
         const corrections = new Map<string, RecordRow[]>();
         for (const { row, head } of [...records].sort((x, y) => x.row.createdAt - y.row.createdAt)) {
-            if (!head.replaces) continue;
+            if (!head?.replaces) continue;
             corrections.set(head.replaces, [...(corrections.get(head.replaces) ?? []), row]);
         }
         return {
@@ -434,60 +455,57 @@ export class Records {
         };
     }
 
-    private summary(
-        row: RecordRow,
-        { title, replaces }: Head,
-        p: PackageRow | undefined,
-        a: Around,
-    ): RecordSummary {
-        const parts = p?.parts ?? [];
-        const state = row.state !== 'final' ? row.state : p?.state === 'attention' ? 'attention' : 'waiting';
-        const told = a.items.get(row.id);
-        const review = told?.about ? told.item : undefined;
-        const form = a.forms.get(row.form);
-        const corrections = a.corrections.get(row.instance) ?? [];
-        // One that the server put aside changed nothing, so the office may ask for another.
-        const open = corrections.some((c) => c.status !== 'quarantined' || review?.may_edit !== true);
-        // The rules by which the server takes a correction or puts it aside. What it has more than this
-        // device has sent is somebody else's, and nobody should correct what they cannot see.
-        const editor = form !== undefined && a.editor.has(form.project);
-        const own = (review?.revision ?? 0) <= (a.sent.get(row.group) ?? 0);
-        const allowed = review
-            ? review.may_edit === true || (editor && own)
-            : editor || form?.settings.allow_edit_sent === true;
-        const { elsewhere = false } = told ?? {};
-        const lost = row.gone && !told;
-        return {
-            id: row.id,
-            state,
-            title,
-            form: row.form,
-            version: row.version,
-            instance: row.instance,
-            replaces,
-            createdAt: row.createdAt,
-            updatedAt: row.updatedAt,
-            finalAt: row.finalAt,
-            sentAt: row.sentAt,
-            reason: p?.reason || row.reason,
-            sent: parts.reduce((n, part) => n + part.have, 0),
-            size: parts.reduce((n, part) => n + part.size, 0),
-            review: review?.state ?? '',
-            note: review?.note ?? '',
-            lists: told?.item.lists ?? '',
-            correctedBy: corrections.at(-1)?.id ?? '',
-            elsewhere,
-            gone: lost,
-            mayCorrect: allowed && !open && !elsewhere && !lost && (state === 'waiting' || state === 'sent'),
-        };
-    }
-
     lockHead(id: string, head: Head): Promise<Bytes> {
         return lockJson(this.c.keys().data, place(this.c, 'records', id), head);
     }
 
-    private lockBody(id: string, a: Answers) {
+    lockBody(id: string, a: Answers): Promise<Bytes> {
         const body: Body = { xml: a.xml, place: a.place ?? null };
         return lockJson(this.c.keys().data, place(this.c, 'bodies', id), body);
     }
+}
+
+function summarise(row: RecordRow, head: Head | null, p: PackageRow | undefined, a: Around): RecordSummary {
+    const { title, replaces } = head ?? { title: '', replaces: '' };
+    const parts = p?.parts ?? [];
+    const state = row.state !== 'final' ? row.state : p?.state === 'attention' ? 'attention' : 'waiting';
+    const told = a.items.get(row.id);
+    const review = told?.about ? told.item : undefined;
+    const form = a.forms.get(row.form);
+    const corrections = a.corrections.get(row.instance) ?? [];
+    // One that the server put aside changed nothing, so the office may ask for another.
+    const open = corrections.some((c) => c.status !== 'quarantined' || review?.may_edit !== true);
+    // The rules by which the server takes a correction or puts it aside. What it has more than this
+    // device has sent is somebody else's, and nobody should correct what they cannot see.
+    const editor = form !== undefined && a.editor.has(form.project);
+    const own = (review?.revision ?? 0) <= (a.sent.get(row.group) ?? 0);
+    const allowed = review
+        ? review.may_edit === true || (editor && own)
+        : editor || form?.settings.allow_edit_sent === true;
+    const { elsewhere = false } = told ?? {};
+    const lost = row.gone && !told;
+    return {
+        id: row.id,
+        state,
+        title,
+        damaged: head === null,
+        form: row.form,
+        version: row.version,
+        instance: row.instance,
+        replaces,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        finalAt: row.finalAt,
+        sentAt: row.sentAt,
+        reason: p?.reason || row.reason,
+        sent: parts.reduce((n, part) => n + part.have, 0),
+        size: parts.reduce((n, part) => n + part.size, 0),
+        review: review?.state ?? '',
+        note: review?.note ?? '',
+        lists: told?.item.lists ?? '',
+        correctedBy: corrections.at(-1)?.id ?? '',
+        elsewhere,
+        gone: lost,
+        mayCorrect: allowed && !open && !elsewhere && !lost && (state === 'waiting' || state === 'sent'),
+    };
 }

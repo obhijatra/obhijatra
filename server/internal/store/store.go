@@ -94,10 +94,17 @@ func (d *DB) Close() error { return errors.Join(d.r.Close(), d.w.Close()) }
 
 // Tx is an open transaction. All its methods take ? placeholders.
 type Tx struct {
-	tx   *sql.Tx
-	kind Kind
-	ctx  context.Context
+	tx    *sql.Tx
+	kind  Kind
+	ctx   context.Context
+	after []func(context.Context)
+	only  bool // for reading
 }
+
+// After makes Write call fn once the transaction has been saved, and before it returns. It is for work that
+// follows from a change and may fail without undoing it. The context fn gets does not end when the person
+// who asked for the change leaves. If the program ends before fn does, nobody calls it again.
+func (t *Tx) After(fn func(context.Context)) { t.after = append(t.after, fn) }
 
 // Read runs fn on one consistent snapshot. Writing inside it fails. It does not wait for changes, but
 // ends with ErrBusy if there is no connection for it within half a minute, or a new one gets no answer.
@@ -120,12 +127,21 @@ func (d *DB) Read(ctx context.Context, fn func(*Tx) error) error {
 // outside the transaction that a second run would trip over. A change that does not get its turn
 // within half a minute ends with ErrBusy, whether others were before it or the connection is dead.
 func (d *DB) Write(ctx context.Context, fn func(*Tx) error) error {
-	return d.write(ctx, d.limits.busy, func(t *Tx) error {
+	var last *Tx
+	err := d.write(ctx, d.limits.busy, func(t *Tx) error {
+		last = t
 		if err := t.Check(); err != nil {
 			return err
 		}
 		return fn(t)
 	})
+	if err != nil {
+		return err
+	}
+	for _, next := range last.after {
+		next(context.WithoutCancel(ctx))
+	}
+	return nil
 }
 
 // checkKey finds the check that Checked put into a context.
@@ -137,6 +153,18 @@ type checkKey struct{}
 // more before the change is saved. No service has to remember that: it only passes on its context.
 func Checked(ctx context.Context, check func(*Tx) error) context.Context {
 	return context.WithValue(ctx, checkKey{}, check)
+}
+
+// Also returns ctx with one more check, which runs after the one that ctx has.
+func Also(ctx context.Context, check func(*Tx) error) context.Context {
+	return Checked(ctx, func(t *Tx) error {
+		if before, ok := ctx.Value(checkKey{}).(func(*Tx) error); ok {
+			if err := before(t); err != nil {
+				return err
+			}
+		}
+		return check(t)
+	})
 }
 
 // Unchecked is ctx without the check. It is for what the server does on its own account and must also do
@@ -263,7 +291,7 @@ func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, until tim
 			_ = tx.Rollback()
 		}
 	}()
-	t := &Tx{tx: tx, kind: d.kind, ctx: ctx}
+	t := &Tx{tx: tx, kind: d.kind, ctx: ctx, only: opts != nil && opts.ReadOnly}
 	if err := turn(t); err != nil {
 		return err
 	}

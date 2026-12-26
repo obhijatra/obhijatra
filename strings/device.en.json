@@ -64,9 +64,10 @@
   "reason_bad_manifest": "The server could not use what the app sent with this record. Send it again; if that does not help, tell your administrator.",
   "reason_too_large": "This record, or one of its files, is larger than the server takes. Tell your administrator.",
   "reason_unknown_form": "The server does not know this form now. The record stays on this device and is sent by itself when the form is back. Tell your administrator.",
-  "reason_not_allowed": "You may not fill in this form. Tell your supervisor, then send the record again.",
+  "reason_not_allowed": "You may not fill in this form. Tell your supervisor. The record stays on this device and is sent by itself when you may again.",
   "reason_cannot_open": "The server could not open this record. Send it again; if that does not help, tell your administrator.",
   "reason_bad_content": "The record did not arrive as it was written. Send it again; if that does not help, tell your administrator.",
+  "reason_damaged": "The copy of this record that was to be sent cannot be read any more. Press “Send again” to make a new one from your answers. If that does not work, tell your supervisor, and do not remove the app.",
   "reason_hash_conflict": "The server has a different record with the same ID. Tell your administrator.",
   "reason_unknown": "This record needs attention. Tell your supervisor."
 }

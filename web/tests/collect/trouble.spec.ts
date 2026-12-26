@@ -105,6 +105,58 @@ test('a private window is named before anybody joins', async ({ office, playwrig
     }
 });
 
+test('a damaged draft and a damaged name leave everything else as it was', async ({ office, phone }) => {
+    const homes = await office.form('Home visit', visitForm);
+    const { url } = await office.collector('Rina Das');
+    const rina = phone();
+    const page = await rina.join(url);
+    await page.getByRole('link', { name: 'Home visit' }).click();
+    await page.getByLabel('Name').fill('Rahima Khatun');
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('button', { name: 'Save and close' }).click();
+    await page.getByRole('link', { name: /Rahima Khatun/ }).waitFor();
+    await page.reload();
+    await expect(page.getByText('Rina Das')).toBeVisible();
+    const spoilt = await page.evaluate(async () => {
+        const done = <T>(r: IDBRequest<T>) =>
+            new Promise<T>((resolve, reject) => {
+                r.onsuccess = () => resolve(r.result);
+                r.onerror = () => reject(r.error);
+            });
+        let n = 0;
+        for (const { name } of await indexedDB.databases()) {
+            const db = await done(indexedDB.open(name!));
+            for (const [store, field] of [
+                ['people', 'names'],
+                ['records', 'box'],
+            ] as const) {
+                if (!db.objectStoreNames.contains(store)) continue;
+                const rows = db.transaction(store, 'readwrite').objectStore(store);
+                for (const row of await done(rows.getAll())) {
+                    await done(rows.put({ ...row, [field]: new Uint8Array(40) }));
+                    n++;
+                }
+            }
+            db.close();
+        }
+        return n;
+    });
+    expect(spoilt).toBe(2);
+
+    await page.reload();
+    await expect(page.getByText('This name cannot be read any more')).toBeVisible();
+    await rina.unlock();
+    await expect(page.getByRole('link', { name: /Damaged record/ })).toContainText('Tell your supervisor');
+    await rina.visit({ name: 'Karim Mia', age: '30' });
+    await rina.sendAll();
+    expect(await office.records(homes)).toHaveLength(1);
+    await rina.go('Drafts');
+    await expect(page.getByRole('link', { name: /Damaged record/ })).toBeVisible();
+    await page.getByRole('button', { name: /Delete.*Damaged record/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete draft' }).click();
+    await expect(page.getByRole('link', { name: /Damaged record/ })).toHaveCount(0);
+});
+
 test('a browser that stores nothing is told apart from a broken app', async ({
     office,
     playwright,

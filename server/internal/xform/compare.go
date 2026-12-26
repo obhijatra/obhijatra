@@ -54,6 +54,27 @@ func Compare(old, new *Schema) []Change {
 	return out
 }
 
+// CompareAll lists what changed from the published versions, newest first, to new. A field that the
+// newest version does not have is also compared with the last version that had it: the answers given
+// then are still there, and go by the same path.
+func CompareAll(published []*Schema, new *Schema) []Change {
+	out := Compare(published[0], new)
+	seen, after := byPath(published[0]), byPath(new)
+	for _, old := range published[1:] {
+		for i := range old.Fields {
+			f := &old.Fields[i]
+			if hidden(f) || seen[f.Path] != nil {
+				continue
+			}
+			seen[f.Path] = f
+			if n := after[f.Path]; n != nil {
+				out = append(out, compareField(f, n, old.DefaultLanguage, new.DefaultLanguage)...)
+			}
+		}
+	}
+	return out
+}
+
 func hidden(f *Field) bool {
 	return f.Meta && (f.Path == "meta" || strings.HasPrefix(f.Path, "meta/") || strings.HasSuffix(f.Path, "/meta") || strings.Contains(f.Path, "/meta/"))
 }

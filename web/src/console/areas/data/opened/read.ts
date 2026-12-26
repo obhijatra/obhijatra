@@ -4,6 +4,7 @@
 import { childElements, JAVAROSA, parseXml } from '@/engine/xml';
 import type { Flag } from '@/lib/api/types.gen';
 import type { Data } from '../answers';
+import { isNumber } from '../numeral';
 import type { Shape } from '../shape';
 
 // Reads an opened record into the same shape as the server stores the others in (package xform in
@@ -16,7 +17,7 @@ export interface OpenRecord {
     flags: Flag[];
 }
 
-export function readRecord(xml: string, shape: Shape): OpenRecord {
+export function readRecord(xml: string, shape: Shape, version: string): OpenRecord {
     const root = parseXml(xml, { malformed: 'record_not_xml' }).documentElement;
     const out: OpenRecord = { data: {}, instance: '', title: '', flags: [] };
     const flag = (path: string, code: string) => {
@@ -28,9 +29,9 @@ export function readRecord(xml: string, shape: Shape): OpenRecord {
         const seen = new Set<string>();
         for (const child of childElements(element)) {
             if (child.hasAttributeNS(JAVAROSA, 'template')) continue;
-            const name = child.localName;
-            const at = path ? `${path}/${name}` : name;
-            const field = shape.field(at);
+            const at = path ? `${path}/${child.localName}` : child.localName;
+            const field = shape.fieldIn(version, at);
+            const name = (field?.path ?? at).split('/').at(-1)!;
             if (at === 'meta/instanceID') out.instance = child.textContent.trim();
             if (at === 'meta/instanceName') out.title = child.textContent.trim();
             // Every record has this block, whatever the form says.
@@ -53,11 +54,12 @@ export function readRecord(xml: string, shape: Shape): OpenRecord {
                 const text = child.textContent;
                 if (!text.trim()) continue;
                 const value = toValue(field!.type ?? '', text);
-                if (value === null) flag(at, 'type');
+                if (value === null) flag(field!.path, 'type');
                 const known = field!.choices_from || !field!.choices?.length ? null : field!.choices;
                 const chosen = Array.isArray(value) ? value : [value ?? text];
-                if (known && !chosen.every((v) => known.some((c) => c.value === v))) flag(at, 'choice');
-                data[name] = value ?? text;
+                if (known && !chosen.every((v) => known.some((c) => c.value === v)))
+                    flag(field!.path, 'choice');
+                data[name] = value ?? text.normalize('NFC');
             }
         }
         return data;
@@ -67,7 +69,6 @@ export function readRecord(xml: string, shape: Shape): OpenRecord {
 }
 
 const WHOLE = /^[+-]?\d+$/;
-const DECIMAL = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}(Z|[+-]\d{2}:\d{2})?$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]\d{2}(:?\d{2})?)?$/;
 
@@ -78,7 +79,7 @@ export function toValue(type: string, text: string): unknown {
         case 'int':
             return WHOLE.test(t) && Number.isSafeInteger(Number(t)) ? Number(t) : null;
         case 'decimal':
-            return DECIMAL.test(t) ? t : null;
+            return isNumber(t) ? t : null;
         case 'boolean':
             return /^(true|false|1|0)$/.test(t) ? t : null;
         case 'date':
@@ -101,8 +102,8 @@ export function toValue(type: string, text: string): unknown {
         case 'barcode':
             return t;
     }
-    // Spaces around a typed answer are part of it.
-    return text;
+    // Spaces around a typed answer are part of it. The same letter can be typed in two ways that look alike.
+    return text.normalize('NFC');
 }
 
 function isDay(t: string): boolean {
@@ -115,7 +116,8 @@ function isDay(t: string): boolean {
 /** Latitude, longitude, altitude, accuracy; the last two may be missing. */
 function point(t: string) {
     const parts = t.trim().split(/\s+/);
-    if (parts.length < 2 || parts.length > 4 || !parts.every((p) => DECIMAL.test(p))) return null;
+    if (parts.length < 2 || parts.length > 4 || !parts.every((p) => isNumber(p) && p.length <= 40))
+        return null;
     const [lat, lon, alt, acc] = parts.map(Number) as [number, number, number?, number?];
     if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
     return { lat, lon, ...(alt !== undefined && { alt }), ...(acc !== undefined && { acc }) };

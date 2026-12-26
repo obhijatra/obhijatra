@@ -38,6 +38,8 @@ const busy = ref<'' | 'look' | 'import'>('');
 const errors = ref<Record<string, string | undefined>>({});
 const failure = ref<string>();
 const outdated = ref(false);
+/** An import was sent and no answer came, so the rows may be in the list or not. */
+const doubt = ref(false);
 const result = useTemplateRef<HTMLElement>('result');
 let running: AbortController | undefined;
 
@@ -55,6 +57,7 @@ async function take(chosen: File, given?: Uses) {
     errors.value = {};
     failure.value = undefined;
     skip.value = false;
+    if (doubt.value) await list.run();
     columns.value = isMap(chosen) ? [] : await columnsOf(chosen);
     if (!isMap(chosen) && !columns.value.length) {
         file.value = undefined;
@@ -62,11 +65,15 @@ async function take(chosen: File, given?: Uses) {
         return;
     }
     uses.value = given ?? guessUses(columns.value, list.data!);
-    // Rows without an ID would all be new, and the list would have everything twice.
-    const ids = isMap(chosen) || Object.values(uses.value).includes(ID);
-    const named = Object.values(uses.value).includes(LABEL);
-    key.value = !ids && named && list.data!.rows ? LABEL : '';
+    key.value = usualKey();
     await run(true);
+}
+
+/** Rows without an ID would all be new, and a list that has them would have everything twice. */
+function usualKey(): string {
+    const used = Object.values(uses.value);
+    const ids = isMap(file.value!) || used.includes(ID);
+    return !ids && used.includes(LABEL) && list.data!.rows ? LABEL : '';
 }
 
 const nameless = computed(
@@ -97,6 +104,7 @@ async function run(dry: boolean): Promise<void> {
         const res = await send('POST', `${url}?${query}`, { body: file.value!, signal: mine.signal });
         const out = (await res.json()) as ListImportOut;
         if (running !== mine) return;
+        if (!dry) doubt.value = false;
         if (dry) look.value = out;
         else if (out.applied) {
             done.value = out;
@@ -116,8 +124,9 @@ async function run(dry: boolean): Promise<void> {
         if (running !== mine) return;
         busy.value = '';
         look.value = undefined;
-        if (e instanceof ApiError && e.code === 'import_stopped') {
-            // A part of the file is in the list now, so the whole of it must not be sent once more.
+        if (!dry) doubt.value = e instanceof ApiError && (e.status === 0 || e.status >= 500);
+        if (e instanceof ApiError && ['import_stopped', 'arrived_before'].includes(e.code)) {
+            // At least a part of the file is in the list now, so it must not be sent once more.
             file.value = undefined;
             void list.run();
             errors.value = { file: errorText(e) };
@@ -135,10 +144,14 @@ async function run(dry: boolean): Promise<void> {
     }
 }
 
-function change(next: Uses) {
+async function change(next: Uses) {
     uses.value = next;
     if (key.value && !Object.values(next).includes(key.value)) key.value = '';
-    void run(true);
+    if (doubt.value) {
+        await list.run();
+        key.value ||= usualKey();
+    }
+    await run(true);
 }
 function find(by: string | undefined) {
     key.value = by ?? '';
@@ -154,7 +167,7 @@ async function addColumn(column: FileColumn, name: string) {
             }),
         );
         showSnack(l('import_added_column', { name }));
-        change({ ...uses.value, [column.index]: name });
+        await change({ ...uses.value, [column.index]: name });
     } catch (e) {
         failure.value = Object.values(fieldErrors(e))[0] ?? errorText(e);
     }
@@ -247,7 +260,7 @@ useUnsaved(() => !!file.value && busy.value === 'import');
                 <Banner v-if="failure" tone="error">
                     {{ failure }}
                     <template v-if="!look" #actions>
-                        <Button @click="run(true)">{{ common('try_again') }}</Button>
+                        <Button @click="run(!doubt)">{{ common('try_again') }}</Button>
                     </template>
                 </Banner>
                 <template v-if="look">

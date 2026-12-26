@@ -43,6 +43,13 @@ interface Content {
     read: OpenRecord;
 }
 
+/** A state of a record, with what the server says about it. */
+interface State {
+    readonly revision: number;
+    readonly instance?: string;
+    readonly version?: string;
+}
+
 /** Why a record stayed closed. */
 type Closed = 'other_key' | 'damaged';
 
@@ -176,7 +183,7 @@ export class OpenedForm implements Records {
             return;
         }
         try {
-            const { read } = await this.content(row.id, row.revision, row.instance, signal);
+            const { read } = await this.content(row.id, row, signal);
             this.known.set(row.id, {
                 row: { ...row, title: read.title },
                 data: read.data,
@@ -196,13 +203,9 @@ export class OpenedForm implements Records {
         return { type, bytes: new Uint8Array(await answer.arrayBuffer()) };
     }
 
-    /** One revision of a record, opened. `instance` is what the server says it is. */
-    private async content(
-        id: string,
-        revision: number,
-        instance?: string,
-        signal?: AbortSignal,
-    ): Promise<Content> {
+    /** One revision of a record, opened. `instance` in the state is what the server says it is. */
+    private async content(id: string, state: State, signal?: AbortSignal): Promise<Content> {
+        const { revision, instance, version = '' } = state;
         const { type, bytes } = await this.fetch(xmlAddress(id, revision), signal);
         const utf8 = new TextDecoder('utf-8', { fatal: true });
         const content =
@@ -210,7 +213,7 @@ export class OpenedForm implements Records {
                 ? { instance: utf8.decode(bytes), files: null }
                 : readContent(utf8.decode(await this.opener.open(bytes)), null);
         if (!content) throw new Error('not the content of a record');
-        const read = readRecord(content.instance, this.shape);
+        const read = readRecord(content.instance, this.shape, version);
         // Otherwise the answers of one record could be passed off as those of another.
         if (instance && read.instance !== instance) throw new Error('the answers are of another record');
         return { xml: content.instance, files: content.files, read };
@@ -266,10 +269,9 @@ export class OpenedForm implements Records {
 
     async record(id: string, signal?: AbortSignal): Promise<RecordDetail> {
         const detail = await this.server.record(id, signal);
-        const { revision, instance } = detail.record;
         let now: Content;
         try {
-            now = await this.content(id, revision, instance, signal);
+            now = await this.content(id, detail.record, signal);
         } catch (e) {
             if (e instanceof ApiError || signal?.aborted) throw e;
             return detail; // The page says that the answers cannot be read.
@@ -299,7 +301,7 @@ export class OpenedForm implements Records {
         const data = new Map<number, OpenRecord['data']>();
         for (const r of revisions) {
             try {
-                data.set(r.revision, (await this.content(id, r.revision, r.instance, signal)).read.data);
+                data.set(r.revision, (await this.content(id, r, signal)).read.data);
             } catch (e) {
                 if (e instanceof ApiError || signal?.aborted) throw e;
             }
@@ -317,13 +319,13 @@ export class OpenedForm implements Records {
 
     async revision(id: string, revision: number, signal?: AbortSignal): Promise<RecordRevisionData> {
         const known = await this.server.revision(id, revision, signal);
-        const { read } = await this.content(id, revision, known.instance, signal);
+        const { read } = await this.content(id, known, signal);
         return { ...known, data: read.data };
     }
 
     async xml(id: string, revision?: number): Promise<string> {
-        const at = revision ?? (await this.server.record(id)).record.revision;
-        return (await this.content(id, at)).xml;
+        const state = revision ? { revision } : (await this.server.record(id)).record;
+        return (await this.content(id, state)).xml;
     }
 
     async file(id: string, name: string, revision?: number): Promise<Blob> {
@@ -342,7 +344,7 @@ export class OpenedForm implements Records {
     ): Promise<{ type: string; bytes: Bytes }> {
         // A correction names a file that has not changed by the revision that brought it.
         for (let steps = 0; steps < revisions.length; steps++) {
-            const { files } = content ?? (await this.content(record.id, at, undefined, signal));
+            const { files } = content ?? (await this.content(record.id, { revision: at }, signal));
             if (!files) return this.fetch(fileAddress(record.id, name, at), signal);
             const file = files.find((f) => f.name === name);
             if (!file) break;
@@ -363,8 +365,8 @@ export class OpenedForm implements Records {
     /** The files of a record as it is now, for an export; `read` fetches and opens one. */
     async files(id: string, signal: AbortSignal): Promise<{ name: string; read(): Promise<Bytes> }[]> {
         const detail = await this.server.record(id, signal);
-        const { revision, instance } = detail.record;
-        const content = await this.content(id, revision, instance, signal);
+        const { revision } = detail.record;
+        const content = await this.content(id, detail.record, signal);
         return (content.files ?? detail.files).map(({ name }) => ({
             name,
             read: async () => (await this.find(detail, name, revision, content, signal)).bytes,

@@ -3,6 +3,7 @@
 
 import { lockJson, openJson } from '../crypto/box';
 import { hex, utf8 } from '../crypto/encoding';
+import { each } from '../each';
 import { DeviceError, isCode } from '../errors';
 import type { EntityChange } from '../sync/entities';
 import type { ListItem } from '../sync/messages';
@@ -15,7 +16,7 @@ import {
     differing,
     runsOf,
 } from './changes';
-import { type Context, getMeta, place, putMeta } from './context';
+import { type Context, getMeta, place, pulled, putMeta } from './context';
 import type { Transaction } from './database';
 import { type BlockBodyRow, type BlockRow, type VaultSchema, type VaultStore, under } from './schema';
 
@@ -220,7 +221,11 @@ export class Rows {
         if ((await blocks()) === this.tidied) return;
         const all = await this.c.db.read(['blocks'], (tx) => tx.objectStore('blocks').getAllKeys());
         const lists = new Set(all.map(([list]) => list));
-        for (const list of lists) if (list !== removed) await this.tidyList(list);
+        const fault = await each(lists, async (list) => {
+            if (list !== removed) await this.tidyList(list);
+        });
+        // One that is damaged comes again, and is tidied then.
+        if (fault) return;
         if (all.filter(([list]) => list === removed).length >= enoughToMerge) await this.tidyRemoved(lists);
         this.tidied = await blocks();
     }
@@ -303,7 +308,7 @@ export class Rows {
     }
 
     private index(b: BlockRow): Promise<BlockIndex> {
-        return openJson(this.c.keys().data, place(this.c, 'blocks', `${b.list}|${b.n}`), b.box);
+        return openBlock(this.c, 'blocks', b);
     }
 
     private async indexRow(
@@ -327,6 +332,13 @@ export class Rows {
         return { index: await this.indexRow(list, n, generation, index), body: { list, n, box } };
     }
 }
+
+/**
+ * Reads a part of a list. Nobody may work with a list that lacks rows, so when a part is damaged the
+ * list stays closed until the server has sent it again.
+ */
+const openBlock = <T>(c: Context, store: 'blocks' | 'blockBodies', b: BlockBodyRow): Promise<T> =>
+    pulled(c, openJson<T>(c.keys().data, place(c, store, `${b.list}|${b.n}`), b.box));
 
 interface Position {
     block: number;
@@ -507,8 +519,7 @@ export class ListView {
         );
         // The list was tidied since it was opened; see fresh().
         if (!row) throw new DeviceError('not_found');
-        const where = place(this.c, 'blockBodies', `${this.list}|${n}`);
-        const body = await openJson<BlockBody>(this.c.keys().data, where, row.box);
+        const body = await openBlock<BlockBody>(this.c, 'blockBodies', row);
         this.recent = { n, body };
         return body;
     }

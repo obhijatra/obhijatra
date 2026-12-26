@@ -47,7 +47,7 @@ func (r *records) add(id, data string, change ...func(*store.Submission)) {
 		if err := tx.CreateSubmission(sub); err != nil {
 			return err
 		}
-		return tx.AddRevision(store.SubmissionRevision{Submission: id, Rev: 1, Form: sub.Form, Instance: sub.CurrentInstance, Version: sub.Version,
+		return tx.AddRevision(store.SubmissionRevision{Submission: id, Rev: 1, Form: sub.Form, Instance: sub.CurrentInstance, Version: sub.Version, Mode: sub.Mode,
 			Content: []byte("x"), ContentSHA: "x", Data: sub.Data, Flags: json.RawMessage(`[]`), Source: sub.Source, CreatedAt: sub.ReceivedAt})
 	})
 	if err != nil {

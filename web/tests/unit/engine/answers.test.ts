@@ -10,6 +10,7 @@ const none = { image: null, bigImage: null, audio: null, video: null };
 const choices: Choice[] = ['a', 'b', 'c'].map((value) => ({
     value,
     label: { plain: value, nodes: [] },
+    gone: false,
     media: none,
     properties: {},
 }));

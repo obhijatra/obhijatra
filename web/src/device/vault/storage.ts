@@ -46,18 +46,22 @@ export async function keepStorage(): Promise<boolean> {
     }
 }
 
-/** Always leave this much, so that answers can still be saved after a large video. */
-const reserve = 20 * (1 << 20);
+/**
+ * Files leave this much, so that answers can still be saved, and records be sent, which is what frees
+ * room.
+ */
+const forAnswers = 20 * (1 << 20);
+/** What is sealed to be sent, and news from the server, leave this much for what the app has to note. */
+export const forNotes = forAnswers / 2;
 
-/** Fails early when a file will not fit, instead of filling the disk first. */
-export async function ensureRoom(bytes: number): Promise<void> {
+/**
+ * Fails early when something will not fit, instead of filling the disk first. Answers are not asked
+ * about: they are always tried, because the browser's numbers are rough.
+ */
+export async function ensureRoom(bytes: number, leave = forAnswers): Promise<void> {
     const { free } = await space();
-    if (free !== undefined && bytes > chunkFloor && bytes + reserve > free)
-        throw new DeviceError('storage_full');
+    if (free !== undefined && bytes > 0 && bytes + leave > free) throw new DeviceError('storage_full');
 }
-
-/** Small writes are always tried: the browser's estimate is rough. */
-const chunkFloor = 1 << 20;
 
 function manager(): Partial<StorageManager> | undefined {
     return (globalThis.navigator as Navigator | undefined)?.storage;

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/numeral"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
@@ -181,6 +183,9 @@ func propertyCond(name string, c store.Cond) (store.Cond, error) {
 		return c, BadQuery{name, "unknown_field"}
 	}
 	c.Column = p.column
+	if name == "@title" {
+		c.Values = composed(c.Values)
+	}
 	exists := c.Op == store.OpFilled || c.Op == store.OpEmpty
 	switch p.kind {
 	case "yes":
@@ -202,9 +207,8 @@ func propertyCond(name string, c store.Cond) (store.Cond, error) {
 }
 
 var (
-	numberText = regexp.MustCompile(`^-?[0-9]{1,30}(\.[0-9]{1,30})?$`)
-	dateText   = regexp.MustCompile(`^[0-9]{4}(-[0-9]{2}(-[0-9]{2}(T[0-9:.]+)?)?)?$`)
-	timeText   = regexp.MustCompile(`^[0-9]{2}(:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?)?$`)
+	dateText = regexp.MustCompile(`^[0-9]{4}(-[0-9]{2}(-[0-9]{2}(T[0-9:.]+)?)?)?$`)
+	timeText = regexp.MustCompile(`^[0-9]{2}(:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?)?$`)
 )
 
 func (sh *Shape) fieldCond(path string, c store.Cond) (store.Cond, error) {
@@ -213,6 +217,9 @@ func (sh *Shape) fieldCond(path string, c store.Cond) (store.Cond, error) {
 		return c, BadQuery{path, "unknown_field"}
 	}
 	c.Field = sh.locate(f)
+	if !slices.Contains([]string{"select", "select1", "rank", "barcode", "binary"}, f.Type) {
+		c.Values = composed(c.Values)
+	}
 	if c.Op == store.OpFilled || c.Op == store.OpEmpty {
 		return c, nil
 	}
@@ -220,31 +227,47 @@ func (sh *Shape) fieldCond(path string, c store.Cond) (store.Cond, error) {
 	case f.Kind == xform.KindRepeat || strings.HasPrefix(f.Type, "geo"):
 		return c, BadQuery{path, "op"}
 	case c.Field.Kind == store.FieldNumber && c.Op != store.OpContains:
-		if !each(c.Values, numberText) {
+		if !each(c.Values, isNumber) {
 			return c, BadQuery{path, "value"}
 		}
 	case c.Field.Kind == store.FieldList && ordering(c.Op):
 		return c, BadQuery{path, "op"}
 	case !ordering(c.Op):
+		// Calculated answers are text to XForms, but people mostly calculate numbers. Long ones are codes,
+		// and SQLite would round them.
+		c.Numbers = f.Calculated && c.Op != store.OpContains && each(c.Values, func(v string) bool { return len(v) <= 15 && isNumber(v) })
 	case f.Type == "date" || f.Type == "dateTime":
-		if !each(c.Values, dateText) {
+		if !each(c.Values, dateText.MatchString) {
 			return c, BadQuery{path, "value"}
 		}
 	case f.Type == "time":
-		if !each(c.Values, timeText) {
+		if !each(c.Values, timeText.MatchString) {
 			return c, BadQuery{path, "value"}
 		}
-	case each(c.Values, numberText):
-		// Calculated answers are text to XForms, but people mostly calculate numbers.
+	case each(c.Values, isNumber):
 		c.Numbers = true
-	case !each(c.Values, dateText):
+	case !each(c.Values, dateText.MatchString):
 		return c, BadQuery{path, "value"}
 	}
 	return c, nil
 }
 
-func each(values []string, want *regexp.Regexp) bool {
-	return !slices.ContainsFunc(values, func(v string) bool { return !want.MatchString(v) })
+// composed puts typed text into the form that answers are stored in.
+func composed(values []string) []string {
+	out := make([]string, len(values))
+	for i, v := range values {
+		out[i] = norm.NFC.String(v)
+	}
+	return out
+}
+
+func isNumber(text string) bool {
+	_, ok := numeral.Parse(text)
+	return ok
+}
+
+func each(values []string, is func(string) bool) bool {
+	return !slices.ContainsFunc(values, func(v string) bool { return !is(v) })
 }
 
 // RecordQuery asks for one page of a list.
@@ -325,11 +348,14 @@ func (s Service) List(ctx context.Context, sc authz.Scope, form string, rq Recor
 			}
 		}
 		rows, last, err := t.SubmissionPage(q, by, after, rq.Limit)
+		if after != nil && errors.Is(err, store.ErrQuery) {
+			return BadQuery{"cursor", "invalid"}
+		}
 		if err != nil {
 			return err
 		}
 		for _, r := range rows {
-			v, err := sh.pick(r.Data, rq.Fields)
+			v, err := sh.pick(r, rq.Fields)
 			if err != nil {
 				return err
 			}
@@ -395,12 +421,12 @@ func openCursor(rq RecordQuery) (*store.SubmissionMark, error) {
 
 // pick takes the wanted answers out of a record. A repeat gives its number of instances, a line or
 // area its number of points, and long text its beginning: enough for a table.
-func (sh *Shape) pick(data json.RawMessage, fields []string) (map[string]json.RawMessage, error) {
+func (sh *Shape) pick(r store.SubmissionRow, fields []string) (map[string]json.RawMessage, error) {
 	out := map[string]json.RawMessage{}
-	if len(fields) == 0 || data == nil {
+	if len(fields) == 0 || r.Data == nil {
 		return out, nil
 	}
-	m, err := Decode(data)
+	m, err := sh.Answers(r.Version, r.Data)
 	if err != nil {
 		return nil, err
 	}

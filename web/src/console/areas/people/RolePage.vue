@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { call } from '@/lib/api/client';
+import { ApiError, call } from '@/lib/api/client';
 import type { Cap, Info, RoleOut } from '@/lib/api/types.gen';
 import { common } from '@/lib/i18n';
 import AsyncView from '@/ui/AsyncView.vue';
@@ -17,8 +17,10 @@ import { showSnack } from '@/ui/snackbar';
 import TextArea from '@/ui/TextArea.vue';
 import TextField from '@/ui/TextField.vue';
 import { useAsync } from '@/ui/use/async';
-import { snapshot, useSubmit, useUnsaved } from '../../form';
+import { useSubmit, useUnsaved } from '../../form';
 import NotFound from '../../frame/NotFound.vue';
+import { useWhole } from '../../meanwhile';
+import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
 import { can } from '../../session';
 import { useTitle } from '../../title';
 import { t } from '../../words';
@@ -33,29 +35,71 @@ const id = route.params['role'] as string | undefined;
 const from = route.query['from'];
 
 const draft = ref({ name: '', description: '', scope: 'project', can: [] as Cap[] });
-const before = ref(snapshot(draft.value));
 const all = useAsync(async (signal) => {
     const out = await call('GET /api/v1/roles', { signal });
     const start = out.roles.find((r) => r.id === (id ?? from));
-    if (start) take(start);
+    whole.offer(id && start ? start : copyOf(start));
     return out;
 });
-function take(r: RoleOut) {
-    draft.value = {
-        name: id ? roleName(r) : p('role_copy_of', { name: roleName(r) }),
+
+/** What a new role starts with. */
+const copyOf = (r: RoleOut | undefined): RoleOut => ({
+    id: '',
+    scope: r?.scope ?? 'project',
+    name: r ? p('role_copy_of', { name: roleName(r) }) : '',
+    description: roleAbout(r),
+    can: r?.can ?? [],
+    builtin: false,
+    revision: '',
+});
+
+/** Rights stand one by one, so that two people can change different ones. */
+interface Shown {
+    name: string;
+    description: string;
+    scope: string;
+    can: Partial<Record<Cap, true>>;
+}
+const whole = useWhole<Shown, RoleOut>({
+    parts: () => [
+        { label: p('role_name'), of: (x) => x.name },
+        { label: p('role_description'), of: (x) => x.description },
+        { label: p('role_can'), of: (x) => (Object.keys(x.can) as Cap[]).map(capName) },
+    ],
+    values: (r) => ({
+        name: roleName(r),
         description: roleAbout(r),
         scope: r.scope,
-        can: [...r.can],
-    };
-    before.value = snapshot(draft.value);
-}
+        can: Object.fromEntries(r.can.map((c) => [c, true])),
+    }),
+    read: () => ({ ...draft.value, can: Object.fromEntries(draft.value.can.map((c) => [c, true])) }),
+    write({ can: rights, ...about }) {
+        // Somebody may have taken away what a right that was added here is useless without.
+        const held = (c: Cap) => [...withNeeds(c)].every((x) => rights[x]);
+        draft.value = { ...about, can: (Object.keys(rights) as Cap[]).filter(held) };
+    },
+    async fetch() {
+        const out = await call('GET /api/v1/roles', {});
+        const now = out.roles.find((r) => r.id === id);
+        if (!now) throw new ApiError(404, 'not_found');
+        all.set(out);
+        return now;
+    },
+    send(values, { revision }) {
+        const known = new Set(offered.value.map((c) => c.id));
+        const body = { ...values, can: (Object.keys(values.can) as Cap[]).filter((c) => known.has(c)) };
+        return id
+            ? call('PUT /api/v1/roles/{role}', { path: { role: id }, body: { ...body, revision } })
+            : call('POST /api/v1/roles', { body });
+    },
+});
 
 const role = computed(() => all.data?.roles.find((r) => r.id === id));
 const fixed = computed(() => !can('roles.manage') || role.value?.builtin === true);
 useTitle(() => (id ? roleName(role.value) : p('role_new')));
 
 let done = false;
-useUnsaved(() => !done && !fixed.value && snapshot(draft.value) !== before.value);
+useUnsaved(() => !done && !fixed.value && whole.dirty);
 
 const catalogue = computed(() => all.data?.catalogue ?? []);
 /** A role for projects holds only rights inside projects. */
@@ -89,10 +133,7 @@ const hint = (c: Info) => (c.sensitive ? p('cap_sensitive') : undefined);
 const form = useSubmit(
     ['name', 'description', 'can'],
     async () => {
-        const known = new Set(offered.value.map((c) => c.id));
-        const body = { ...draft.value, can: draft.value.can.filter((c) => known.has(c)) };
-        if (id) await call('PUT /api/v1/roles/{role}', { path: { role: id }, body });
-        else await call('POST /api/v1/roles', { body });
+        await whole.save();
         done = true;
         await router.push('/people/roles');
         showSnack(t('saved'));
@@ -188,7 +229,8 @@ async function remove() {
                 </template>
             </fieldset>
             <template v-if="!fixed">
-                <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
+                <ChangedMeanwhile v-if="whole.changes.length" :of="whole" />
+                <Banner v-else-if="form.failure" tone="error">{{ form.failure }}</Banner>
                 <div class="c-form-actions">
                     <Button kind="filled" type="submit" :busy="form.busy">{{ common('save') }}</Button>
                     <Button kind="text" to="/people/roles">{{ common('cancel') }}</Button>

@@ -4,6 +4,8 @@
 package osp
 
 import (
+	"time"
+
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
@@ -16,3 +18,6 @@ func (s *Server) SetReader(fn func(*xform.Schema, []byte) (*xform.Record, error)
 
 // PartPath tells where a partly received file lies.
 func (s *Server) PartPath(pkg store.PackageKey, sha string) string { return s.partPath(pkg, sha) }
+
+// SetFinishTime replaces how long opening one package may take.
+func (s *Server) SetFinishTime(d time.Duration) { s.finishTime = d }

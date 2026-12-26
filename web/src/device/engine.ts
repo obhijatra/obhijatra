@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { DeviceError, type DeviceErrorCode, codeOf, isCode } from './errors';
+import { each, isOwnFault } from './each';
+import { DeviceError, type DeviceErrorCode, codeOf, ifRoom, isCode } from './errors';
 import { Monitor } from './stability/monitor';
 import type { Connection } from './stability/stability';
 import { type Conditions, allowed } from './sync/allowed';
@@ -14,6 +15,7 @@ import { type ClientInfo, type PackOptions, finalise, packAgain } from './sync/p
 import { type PullContext, lookForOrders, pull } from './sync/pull';
 import { Push, type PushOutcome } from './sync/push';
 import { type FormChoice, formChoices, reform, sendAs } from './sync/reform';
+import { unreadable } from './sync/settle';
 import { isHome, movedTo } from './sync/site';
 import { AutoLock } from './vault/autolock';
 import { type Topic, getMeta, putMeta } from './vault/context';
@@ -142,6 +144,10 @@ export class SyncEngine {
     /** News are wanted: at the start, on another network, after unlocking, when the app is shown. */
     private newsWanted = true;
     private newsAt = 0;
+    /** Why this device could not deal with the news. They wait by themselves, and records do not. */
+    private newsFault: unknown;
+    private newsFailures = 0;
+    private newsResumeAt = 0;
     private purgeAt = 0;
     /** When it was last decided what to do. */
     private turnedAt = 0;
@@ -256,7 +262,7 @@ export class SyncEngine {
 
     /** Asks for news at the next chance, for example because records came from another store. */
     askForNews(): void {
-        this.newsAt = 0;
+        this.newsAt = this.newsResumeAt = 0;
         this.wantNews();
     }
 
@@ -300,6 +306,8 @@ export class SyncEngine {
             this.autoLock.touch();
             // While it was locked, news could not be stored.
             if (this.vault.unlocked) this.newsAt = 0;
+            // A locked store only looks for orders, whatever there was no room for.
+            this.newsResumeAt = 0;
             this.wantNews();
         }
         if (topics.includes('outbox')) this.wake.abort();
@@ -318,8 +326,8 @@ export class SyncEngine {
         }
         // Copies of sent records go when their time has come, whether there is a connection or not.
         if (this.purgeAt <= env.now()) {
-            await this.vault.records.purge();
             this.purgeAt = env.now() + hour;
+            await ifRoom(this.vault.records.purge());
         }
 
         const work = await this.look();
@@ -357,7 +365,7 @@ export class SyncEngine {
     /** When the clock was set back, times that were planned before mean nothing any more. */
     private noticeClock(now: number): void {
         if (now < this.turnedAt) {
-            this.checkAt = this.newsAt = this.resumeAt = this.purgeAt = 0;
+            this.checkAt = this.newsAt = this.newsResumeAt = this.resumeAt = this.purgeAt = 0;
             this.pace.trickleAt = 0;
         }
         this.turnedAt = now;
@@ -397,14 +405,20 @@ export class SyncEngine {
 
     /** Forgets earlier failures: the person asked, or the connection has become good. */
     private async startAfresh(): Promise<void> {
-        this.failures = 0;
-        this.resumeAt = 0;
+        this.failures = this.newsFailures = 0;
+        this.resumeAt = this.newsResumeAt = 0;
         this.troubled.clear();
-        await this.vault.db.write(['outbox'], async (tx) => {
+        const { device } = await this.vault.personRow();
+        const again = { attempts: 0, nextAt: 0 };
+        const forget = this.vault.db.write(['outbox'], async (tx) => {
             for (const p of await tx.objectStore('outbox').getAll()) {
-                if (p.nextAt > 0) await tx.objectStore('outbox').put({ ...p, attempts: 0, nextAt: 0 });
+                // The storage may have been out of reach for a time, so its bytes get another chance.
+                const lost = p.state === 'attention' && p.reason === unreadable && p.device === device;
+                const fresh = lost ? { ...again, state: 'waiting' as const, reason: '' } : again;
+                if (lost || p.nextAt > 0) await tx.objectStore('outbox').put({ ...p, ...fresh });
             }
         });
+        await ifRoom(forget);
     }
 
     private async failed(e: unknown): Promise<number> {
@@ -467,15 +481,20 @@ export class SyncEngine {
         this.set({ activity: 'sending' });
         const takesRecords = await accepted(() => push.contents());
 
-        // Records do not wait until the server can tell news again.
-        let noNews: unknown;
-        if (manual || this.newsWanted || this.newsAt <= env.now()) {
+        // Records do not wait until the server can tell news again, or until this device can take them in.
+        let trouble: DeviceError | undefined;
+        if (manual || this.newsAreDue()) {
             this.set({ activity: 'receiving' });
             try {
                 if (!(await accepted(() => this.news(common)))) this.newsAreDone();
             } catch (e) {
-                if (!isCode(e, 'server_error', 'bad_page', 'refused')) throw e;
-                noNews = e;
+                if (isCode(e, ...nothingGoes)) throw e;
+                if (isCode(e, 'server_error')) trouble = e;
+                else {
+                    this.newsFault = e;
+                    this.newsWanted = true;
+                    this.newsResumeAt = env.now() + waitAfter(++this.newsFailures, env.random());
+                }
             }
         }
         const welcome = !refusal && !(await vault.personRow()).refused;
@@ -494,16 +513,18 @@ export class SyncEngine {
         // The form that names the file has probably changed since the last page.
         const outdated = got?.outdated === true;
         if (outdated) this.newsWanted = true;
-        if (noNews !== undefined) throw noNews;
+        if (trouble) throw trouble;
 
-        await accepted(() => this.report(manual || sent.settled > 0));
-        if (refusal) await this.noteRefused(refusal.code as PersonRow['refused']);
+        await accepted(() => ifRoom(this.report(manual || sent.settled > 0)));
+        if (refusal) await ifRoom(this.noteRefused(refusal.code as PersonRow['refused']));
         // Nothing is taken from this device at all, so there is no hurry.
         if (refusal && !takesRecords) throw refusal;
-        if (welcome)
-            await vault.db.write(['meta'], (tx) => putMeta(tx.objectStore('meta'), 'lastSync', env.now()));
-        const error = refusal ?? sent.error ?? got?.error;
-        this.set({ error: error?.code ?? null, clockSkewMs: client.clockSkew ?? null });
+        if (welcome && !this.newsFault) {
+            const now = env.now();
+            await ifRoom(vault.db.write(['meta'], (tx) => putMeta(tx.objectStore('meta'), 'lastSync', now)));
+        }
+        const error = refusal ?? this.newsFault ?? sent.error ?? got?.error;
+        this.set({ error: error ? codeOf(error) : null, clockSkewMs: client.clockSkew ?? null });
         return {
             ...sent,
             trickling: got?.trickling || sent.trickling,
@@ -517,27 +538,48 @@ export class SyncEngine {
      */
     private async news(c: PullContext): Promise<void> {
         const { vault } = this;
-        const orders: Order[] | null = vault.unlocked ? await pull(c) : await lookForOrders(c);
+        const { records, library, rows } = vault;
+        let orders: Order[] | null;
+        let fault: DeviceError | undefined;
+        try {
+            orders = vault.unlocked ? await pull(c) : await lookForOrders(c);
+        } catch (e) {
+            if (!vault.unlocked || !isOwnFault(e)) throw e;
+            // An order is obeyed also when nothing else of the news can be stored.
+            orders = await lookForOrders(c);
+            fault = e;
+        }
         if (!orders) return;
         // The server answered, so whatever it had against this device is settled.
         if ((await vault.personRow()).refused) await this.noteRefused('');
         if (await mustWipe(vault)) await wipe(vault);
         else {
-            if (vault.unlocked) {
-                await vault.records.noteReviews();
-                await vault.library.tidy();
-                await vault.rows.tidy();
-                await reform(vault);
+            if (vault.unlocked && !fault) {
+                const steps = [
+                    () => records.noteReviews(),
+                    () => library.tidy(),
+                    () => rows.tidy(),
+                    () => reform(vault),
+                ];
+                fault = await each(steps, (step) => step());
             }
             // Last, because one of the orders may lock the store.
             await obey(vault, orders, { client: this.about() });
         }
+        if (fault) throw fault;
         this.newsAreDone();
+    }
+
+    private newsAreDue(): boolean {
+        const now = this.vault.env.now();
+        return this.newsResumeAt <= now && (this.newsWanted || this.newsAt <= now);
     }
 
     private newsAreDone(): void {
         this.newsWanted = false;
         this.newsAt = this.vault.env.now() + checkEveryMs;
+        this.newsFailures = this.newsResumeAt = 0;
+        this.newsFault = undefined;
     }
 
     /** Checks in when there is something to tell, and once an hour. */
@@ -634,6 +676,16 @@ export class SyncEngine {
 
 /** Answers with which the server cuts off this device or its person. */
 const cutOff: DeviceErrorCode[] = ['unknown_device', 'device_revoked', 'account_disabled'];
+
+/** Faults of news that end the whole run: nothing else would get through, or the store has been locked. */
+const nothingGoes: DeviceErrorCode[] = [
+    'locked',
+    'no_connection',
+    'busy',
+    'unknown_device',
+    'bad_signature',
+    'nonce_expired',
+];
 
 const nothingSent: PushOutcome = { settled: 0, trickling: false, unblocked: false };
 

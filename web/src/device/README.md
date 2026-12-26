@@ -19,12 +19,18 @@ const engine = await device.createVault(id, pin);
 // Every day.
 const engine = await device.engine(person.id);
 await engine.vault.unlock(pin);
-const forms = await engine.vault.library.forms(); // fill in the version that is `ready`
+const forms = await engine.vault.library.forms();
+const { form, letGo } = await engine.vault.library.begin(forms[0].id); // fill in the version that is `ready`
 const id = await engine.vault.records.create({ form, version, instance, xml, title });
 await engine.vault.files.add(id, name, type, blob);
-await engine.finalise(id, { files }); // sealed, signed, in the outbox; sent by itself
+await engine.finalise(id, { answers: { xml, title }, files }); // sealed, signed, in the outbox; sent by itself
+letGo(); // when the form is closed, finished or not
 engine.subscribe((state) => …); // what to show about sending, and what the person should know
 ```
+
+`begin` keeps the version here while the form is open: before the first answer is stored nothing else would, and a newer version may come. For a correction, `library.hold(record.version)` does the same, and keeps the record.
+
+Until `finalise` has sealed a record the draft stays as it is, with all its files. Then the finished answers and the files that were named take its place in one step, and saving the draft once more throws `not_a_draft`. If a page saves a draft meanwhile, what was sealed counts.
 
 ## What screens have to deal with
 
@@ -76,6 +82,12 @@ for (const old of await device.earlier(me)) {
 - Finished records need none of this when the account is the same: they are sent in any case.
 
 **A record of a form that the server does not know** (`reason` `unknown_form`), because the server was restored from a backup. When the form comes back in the same project, the record is sent by itself. Otherwise show `engine.formChoices(record)`, each with its project, and call `engine.sendAs(record, choice.form)` with the one the person chose. An empty list means that there is nothing to choose yet.
+
+**A record of a person who has no role in its project** (`reason` `not_allowed`), as after such a restore: it is sent by itself when somebody has given a role again.
+
+**A record that is damaged.** Storage can spoil a single thing, and that never stops the others. With `reason` `damaged` the sealed copy that was to be sent is lost: `engine.retry(record)` makes a new one from the answers. `RecordSummary.damaged` says that the record itself cannot be read here: it has no title, and `records.open` throws `damaged`. If it is finished it is sent all the same; a draft is lost, and the supervisor should hear of it before the person deletes it. The office sees such records only as unsent. What came from the server and is damaged comes again with the news (forms, lists, messages); until then `library.all` leaves it out, and a list lacks no row silently: it throws `damaged`. A person whose name is damaged has `name` "" and can still open the store.
+
+**A device that is nearly full.** Files leave 20 MiB free, and what is sealed to be sent and news from the server leave 10 MiB, for answers and for what the app has to note. Without room for news or for the files of a form, `error` says `storage_full` and records are sent all the same, since that is what makes room.
 
 **Large files.** `vault.setWifiOnly(true)` lets files over 1 MiB wait for a network that is not metered; `vault.wifiOnly()` says what the person chose. The administrator can ask for the same: then it counts whatever the person chose, unless they press "Send now" with `overMobileData`.
 

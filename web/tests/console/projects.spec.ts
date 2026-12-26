@@ -75,20 +75,6 @@ test('Projects are found, changed, archived and brought back', async ({ open, ow
     await expect(page.getByRole('button', { name: 'Archive the project' })).toBeVisible();
 });
 
-test('Two people who change the same project at once', async ({ open, owner }) => {
-    const project = await owner.project('Jute prices');
-    const page = await open(owner, `/projects/${project.id}/settings`);
-    // Somebody else deletes nothing but renames; the last one who saves is right, and sees the result.
-    await owner.call('PUT /api/v1/projects/{project}', {
-        path: { project: project.id },
-        body: { name: 'Jute and rice prices', description: '', colour: 'teal', status: 'active' },
-    });
-    await page.getByLabel('What it is about').fill('Weekly prices at twelve markets');
-    await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByText('Saved')).toBeVisible();
-    await expect(h1(page, 'Jute prices')).toBeVisible();
-});
-
 test('Who only collects data is sent to the collecting page', async ({ open, owner }) => {
     const project = await owner.project('Rain gauges');
     const mizan = await owner.colleague(

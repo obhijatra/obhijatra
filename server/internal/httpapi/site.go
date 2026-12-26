@@ -17,6 +17,14 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
 
+// Settings are the settings of the server as a page saw them.
+type Settings struct {
+	site.Settings
+	Revision string `json:"revision"`
+}
+
+func settingsOut(s site.Settings) Settings { return Settings{s, revisionOf(s)} }
+
 // AuditEntry is one line of the audit log.
 type AuditEntry struct {
 	Seq        int64           `json:"seq"`
@@ -83,20 +91,23 @@ func flatten(s site.Settings) map[string]any {
 }
 
 func (a *API) siteRoutes() {
-	route(a, "GET /api/v1/settings", Site(authz.SiteManage), func(_ *Req, _ None) (site.Settings, error) {
-		return a.Site.Settings(), nil
+	route(a, "GET /api/v1/settings", Site(authz.SiteManage), func(_ *Req, _ None) (Settings, error) {
+		return settingsOut(a.Site.Settings()), nil
 	})
-	route(a, "PUT /api/v1/settings", Site(authz.SiteManage).Confirmed(), func(r *Req, in site.Settings) (site.Settings, error) {
+	route(a, "PUT /api/v1/settings", Site(authz.SiteManage).Confirmed(), func(r *Req, in Settings) (Settings, error) {
 		if f, why := in.Check(); f != "" {
 			return in, Invalid(f, why)
 		}
 		err := a.Site.SaveSettings(r.Ctx(), func(t *store.Tx, old site.Settings) (site.Settings, error) {
-			return in, audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "site.settings", ObjectKind: "site", ObjectID: a.Site.ID, IP: r.Origin.IP, Details: settingsChange(old, in)})
+			if revisionOf(old) != in.Revision {
+				return old, errChanged
+			}
+			return in.Settings, audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "site.settings", ObjectKind: "site", ObjectID: a.Site.ID, IP: r.Origin.IP, Details: settingsChange(old, in.Settings)})
 		})
 		if err == nil {
 			osp.TellOfOldAddress(r.Ctx(), a.Site)
 		}
-		return in, err
+		return settingsOut(in.Settings), err
 	})
 	route(a, "GET /api/v1/audit", Site(authz.AuditRead), func(r *Req, _ None) (out AuditPage, err error) {
 		out.Entries = []AuditEntry{}

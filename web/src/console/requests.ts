@@ -5,7 +5,7 @@ import { ref } from 'vue';
 import { ApiError, type Asked, type Around } from '@/lib/api/client';
 import { returns } from '@/lib/api/connection';
 import { askPassword } from './password';
-import { me, refresh } from './session';
+import { leave, me, refresh } from './session';
 
 // Every request of the console passes through here, so that no page has to deal with a lost
 // connection, an old session or a password that has to be entered again.
@@ -91,6 +91,7 @@ export const around: Around = async (go, asked) => {
         if (!(e instanceof ApiError)) throw e;
         if (e.status === 0) lost();
         else reached();
+        if (e.code === 'other_person') leave();
         if (!asked.background && (await settled(e))) return around(go, asked);
         throw e;
     } finally {

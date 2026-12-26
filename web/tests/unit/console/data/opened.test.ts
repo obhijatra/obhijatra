@@ -4,11 +4,23 @@
 // @vitest-environment happy-dom
 
 import { describe, expect, it, test } from 'vitest';
+import { pairsOf } from '@/console/areas/data/comparing';
 import { fits, type Opened, pick, sorted } from '@/console/areas/data/opened/find';
 import { readRecord, toValue } from '@/console/areas/data/opened/read';
 import { pointsOf, summarise } from '@/console/areas/data/opened/summary';
 import type { RecordFilter, RecordSelection } from '@/lib/api/types.gen';
-import { household, opened, visits } from './household';
+import {
+    household,
+    householdWith,
+    incomes,
+    opened,
+    TWO_SHAPES,
+    twoRead,
+    twoShapes,
+    unions,
+    visits,
+    worked,
+} from './household';
 
 const ids = (records: readonly Opened[]) => records.map((r) => r.row.id).join('');
 const find = (selection: RecordSelection, records = visits) =>
@@ -80,6 +92,65 @@ describe('finding opened records as the server finds the others', () => {
         expect(ids(sorted(household, visits.slice(0, 2), 'visit/income', false))).toBe('ba');
     });
 
+    it('knows a number however it is written', () => {
+        const income = (filter: RecordFilter) =>
+            ids(
+                sorted(
+                    household,
+                    incomes.filter((r) =>
+                        fits(household, r, { where: { field: 'visit/income', ...filter } }),
+                    ),
+                    'visit/income',
+                    false,
+                ),
+            );
+        expect(income({ op: 'gt', value: '5000000' })).toBe('dab');
+        expect(income({ op: 'gte', value: '5.0E6' })).toBe('dab');
+        expect(income({ op: 'eq', value: '10000000' })).toBe('a');
+        expect(income({ op: 'lt', value: '1' })).toBe('ieh');
+        expect(income({ op: 'in', values: ['6000000.5', '.50', '5.00'] })).toBe('hcd');
+        expect(ids(sorted(household, incomes, 'visit/income', false))).toBe('iehcdabfgjk');
+        expect(ids(sorted(household, incomes, 'visit/income', true))).toBe('badcheikjgf');
+        const [sum] = summarise(household, incomes, 0, {
+            records: {},
+            questions: ['visit/income'],
+        }).questions;
+        expect(sum).toMatchObject({ answered: 10, other: 3, numbers: { min: -12345678.5, max: 12345678.5 } });
+    });
+
+    it('finds a letter that was typed as one character or as two', () => {
+        const [one, two] = ['ম\u09dfমনসিংহ', 'ম\u09af\u09bcমনসিংহ'];
+        const read = readRecord(
+            `<data><district>${one}</district><visit><age>${one}</age><water>${one}</water></visit></data>`,
+            household,
+            'v1',
+        );
+        expect(read.data).toEqual({ district: two, visit: { age: two, water: one } });
+        const all = [opened('a', read.data), opened('b', { district: 'Rangpur' })];
+        for (const value of [one, two]) {
+            expect(find({ where: { field: 'district', op: 'eq', value } }, all)).toBe('a');
+            expect(find({ where: { field: 'district', op: 'contains', value } }, all)).toBe('a');
+        }
+        // The name of a choice is the form's, letter for letter.
+        expect(find({ where: { field: 'visit/water', op: 'eq', value: one } }, all)).toBe('a');
+        expect(find({ where: { field: 'visit/water', op: 'eq', value: two } }, all)).toBe('');
+    });
+
+    it('takes what a form works out for a number too', () => {
+        const all = ['1.0E7', '+5', '007', '12345678901234567', 'none'].map((worth, i) =>
+            opened('abcde'[i]!, { worth }),
+        );
+        const shape = householdWith(worked);
+        const worth = (filter: RecordFilter) =>
+            ids(all.filter((r) => fits(shape, r, { where: { field: 'worth', ...filter } })));
+        expect(worth({ op: 'eq', value: '10000000' })).toBe('a');
+        expect(worth({ op: 'in', values: ['5', '7'] })).toBe('bc');
+        expect(worth({ op: 'ne', value: '5' })).toBe('acde');
+        expect(worth({ op: 'eq', value: '12345678901234568' })).toBe('');
+        expect(worth({ op: 'eq', value: '12345678901234567' })).toBe('d');
+        expect(worth({ op: 'eq', value: 'none' })).toBe('e');
+    });
+
     it('gives a table the values that it needs, and only the beginning of a long text', () => {
         const fields = ['name', 'visit/age', 'visit/crops', 'place', 'member'];
         expect(pick(household, visits[0]!.data, fields)).toEqual({
@@ -146,6 +217,21 @@ test('totals of opened records are those that the server would give', () => {
     ]);
 });
 
+test('a code that stands for several things has one bar', () => {
+    const records = ['1', '1', '2', '3'].map((union, i) => opened(`${i}`, { union }));
+    const [sum] = summarise(householdWith(...unions), records, 0, {
+        records: {},
+        questions: ['union'],
+    }).questions;
+    expect(sum).toMatchObject({
+        choices: [
+            { value: '1', count: 2 },
+            { value: '2', count: 1 },
+        ],
+        other: 1,
+    });
+});
+
 describe('reading an opened record', () => {
     const xml = (inside: string) =>
         `<data id="household" version="1" xmlns:orx="http://openrosa.org/xforms">${inside}` +
@@ -158,6 +244,7 @@ describe('reading an opened record', () => {
                     '<place>25.75 89.25 0 4.5</place><member><name>Tuli</name></member><member><age>70</age></member>',
             ),
             household,
+            'v1',
         );
         expect(read).toMatchObject({ instance: 'uuid:a', title: 'Rina', flags: [] });
         expect(read.data).toEqual({
@@ -174,6 +261,7 @@ describe('reading an opened record', () => {
         const read = readRecord(
             xml('<visit><age>many</age><water>perhaps</water></visit><shoe>42</shoe>'),
             household,
+            'v1',
         );
         expect(read.data).toMatchObject({ visit: { age: 'many', water: 'perhaps' } });
         expect(read.flags).toEqual([
@@ -189,6 +277,10 @@ describe('reading an opened record', () => {
         ['int', '99999999999999999999', null],
         ['decimal', '1e3', '1e3'],
         ['decimal', 'ten', null],
+        ['decimal', '1.0E7', '1.0E7'],
+        ['decimal', '1.0E308', null],
+        ['decimal', '1'.repeat(101), null],
+        ['geopoint', '1 2 1e300', null],
         ['date', '2026-02-30', null],
         ['date', '2026-12-26', '2026-12-26'],
         ['time', '24:00', null],
@@ -209,5 +301,71 @@ describe('reading an opened record', () => {
         ],
     ])('reads %s %j as %j', (type, text, value) => {
         expect(toValue(type, text)).toEqual(value);
+    });
+});
+
+// The same records, conditions and findings as in the server's TestFindQuestionsThatBecameGroups.
+describe('a name that was a question in one version and a group in another', () => {
+    const [a, b] = [opened('a', twoRead.a), opened('b', twoRead.b)];
+
+    it('is read as what it was', () => {
+        expect(readRecord(TWO_SHAPES.a, twoShapes, 'v2').data).toEqual(twoRead.a);
+        expect(readRecord(TWO_SHAPES.b, twoShapes, 'v3').data).toEqual(twoRead.b);
+    });
+
+    it.each<[RecordFilter, string]>([
+        [{ field: 'who#', op: 'filled' }, 'a'],
+        [{ field: 'who#', op: 'eq', value: 'Rina' }, 'a'],
+        [{ field: 'who#', op: 'ne', value: 'Rina' }, 'b'],
+        [{ field: 'who#', op: 'contains', value: 'kar' }, ''],
+        [{ field: 'who', op: 'filled' }, 'b'],
+        [{ field: 'who', op: 'empty' }, 'a'],
+        [{ field: 'who/name', op: 'eq', value: 'Karim' }, 'b'],
+        [{ field: 'kids#', op: 'eq', value: 'none' }, 'b'],
+        [{ field: 'kids', op: 'filled' }, 'a'],
+        [{ field: 'kids/age', op: 'gt', value: '4' }, 'a'],
+        [{ field: 'place#', op: 'filled' }, 'a'],
+        [{ field: 'place/lat', op: 'filled' }, 'b'],
+        [{ field: 'tree/size#', op: 'eq', value: '7' }, 'a'],
+        [{ field: 'tree/size/tall', op: 'eq', value: '7' }, 'b'],
+    ])('%j finds %j', (where, found) => {
+        expect(ids([a, b].filter((r) => fits(twoShapes, r, { where })))).toBe(found);
+    });
+
+    it('is sorted, listed and summed up apart', () => {
+        expect(ids(sorted(twoShapes, [b, a], 'who#', false))).toBe('ab');
+        expect(ids(sorted(twoShapes, [a, b], 'kids#', false))).toBe('ba');
+        const paths = ['who', 'who#', 'kids', 'kids#', 'place#', 'place/lat'];
+        expect(pick(twoShapes, a.data, paths)).toEqual({
+            'who#': 'Rina',
+            kids: 2,
+            'place#': { lat: 25.5, lon: 89.5 },
+        });
+        expect(pick(twoShapes, b.data, paths)).toEqual({
+            who: 1,
+            'kids#': ['none', 'all'],
+            'place/lat': 'north',
+        });
+        const questions = ['who#', 'who/name', 'kids#', 'kids/age', 'tree/size#', 'tree/size/tall'];
+        const sums = summarise(twoShapes, [a, b], 0, { records: {}, questions }).questions;
+        expect(sums.map((q) => q.answered)).toEqual([1, 1, 1, 2, 2, 1]);
+        expect(pointsOf(twoShapes, [a, b], 'place#')).toMatchObject([{ id: 'a', lat: 25.5 }]);
+    });
+
+    it('is compared answer by answer', () => {
+        const after = readRecord(
+            '<data><who><name>Rina</name></who><kids>all</kids></data>',
+            twoShapes,
+            'v3',
+        ).data;
+        const pairs = pairsOf(twoShapes, { ...a.data, tree: [] }, after);
+        expect(pairs.map((p) => p.at)).toEqual([
+            'who#',
+            'who[1]/name',
+            'kids#',
+            'kids[1]/age',
+            'kids[2]/age',
+            'place#',
+        ]);
     });
 });

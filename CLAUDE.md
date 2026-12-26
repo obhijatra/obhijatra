@@ -42,7 +42,7 @@ Obhijatra (অভিযাত্রা) is an offline-first survey and data-coll
 
 ## How changes reach `main`
 
-- Only through pull requests; `main` is protected by a ruleset (pull request and passing checks required; no force-push or deletion).
+- Only through pull requests; `main` is protected by a ruleset (pull request and passing checks required; no force-push or deletion). GitHub itself does not yet enforce the checks of the server and the website, which the job "Server and website: everything passed" sums up, so whoever merges looks that this job is there and green.
 - Claude may merge its own ordinary pull requests once every check is green.
 - A pull request that touches a **protected path** (listed in `.github/CODEOWNERS`): the owner decided on 26 December 2026 that Claude merges these too, once every check is green **and a separate review is clean**. The pull request still carries a plain-English summary of what changed, why, what could go wrong and which tests prove it. Releases, keys, spending, and weakening any gate, `licensing/policy.yaml` or `licensing/exceptions.yaml` still need the owner's yes.
 - Commits use the existing Git identity (`Aninda`, GitHub no-reply address) and end with the attribution line given for the session.

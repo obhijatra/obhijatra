@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { computed, shallowRef, watch } from 'vue';
-import { ApiError, call } from '@/lib/api/client';
+import { ApiError, call, sendAs } from '@/lib/api/client';
 import type { Me, Status } from '@/lib/api/types.gen';
 import { followLocale, locale, localeChoices, LOCALES } from '@/lib/i18n';
 import { meets, type Need } from './area';
@@ -31,6 +31,8 @@ export const languages = computed(() => {
     return known.length ? known : undefined;
 });
 
+sendAs(() => now.value?.id);
+
 export const siteName = computed(() => now.value?.site.name ?? status.value?.name ?? '');
 
 let started: Promise<void> | undefined;
@@ -56,6 +58,7 @@ async function look(): Promise<void> {
 /** Takes in who has just signed in, or what has changed about them. */
 export async function enter(who: Me): Promise<void> {
     now.value = who;
+    tell(who.id);
     // Somebody who has just chosen a language, perhaps on the sign-in page, means it.
     if (localeChoices.value > 0) keepLanguage();
     else await followLocale(who.language);
@@ -71,7 +74,7 @@ function keepLanguage(): void {
     const who = now.value;
     const language = locale.value;
     if (!who || who.language === language || !who.site.languages.includes(language)) return;
-    call('PATCH /api/v1/me', { body: { name: who.name, language }, background: true })
+    call('PATCH /api/v1/me', { body: { language }, background: true })
         .then((saved) => (now.value = saved))
         .catch(() => {
             // It is tried again with the next change; on this device the choice holds either way.
@@ -79,7 +82,24 @@ function keepLanguage(): void {
 }
 watch(localeChoices, keepLanguage);
 
-const GONE = 'obhijatra.signed-out';
+/** Whose browser this is now: the ID of the account, or '' after signing out. For the other tabs. */
+const HERE = 'obhijatra.person';
+
+function tell(id: string): void {
+    try {
+        localStorage.setItem(HERE, id);
+    } catch {
+        // Other tabs then find out at their next request.
+    }
+}
+
+function told(): string | null {
+    try {
+        return localStorage.getItem(HERE);
+    } catch {
+        return null;
+    }
+}
 
 /** Signs out in this browser. The page is loaded afresh, so that nothing of the person stays in it. */
 export async function signOut(): Promise<void> {
@@ -88,17 +108,33 @@ export async function signOut(): Promise<void> {
     } catch (e) {
         if (!(e instanceof ApiError) || e.code !== 'sign_in') throw e;
     }
-    try {
-        localStorage.setItem(GONE, String(Date.now()));
-    } catch {
-        // Other tabs then find out at their next request.
-    }
+    tell('');
     location.assign('/sign-in');
 }
 
-/** Other open tabs leave too: they still show the person's pages. */
-export function followSignOut(): void {
+let leaving = false;
+
+/**
+ * Loads the website for the person who has signed in here instead. What was not saved belongs to
+ * somebody who is gone, so no page may hold this up with a question.
+ */
+export function leave(): void {
+    if (leaving) return;
+    leaving = true;
+    window.addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), { capture: true });
+    location.assign('/');
+}
+
+/** Closes the pages of somebody who is gone: in other tabs, and those that Back would bring back. */
+export function followPerson(): void {
     window.addEventListener('storage', (e) => {
-        if (e.key === GONE && now.value) location.assign('/sign-in');
+        if (e.key !== HERE || !now.value || e.newValue === now.value.id) return;
+        if (e.newValue) leave();
+        else location.assign('/sign-in');
+    });
+    window.addEventListener('pageshow', (e) => {
+        if (!e.persisted || !now.value || told() === now.value.id) return;
+        document.documentElement.style.display = 'none';
+        location.reload();
     });
 }

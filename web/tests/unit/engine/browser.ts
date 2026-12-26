@@ -41,7 +41,9 @@ async function bundle(): Promise<string> {
 }
 
 export interface EngineBrowser {
+    /** In the time zone Asia/Dhaka. */
     readonly page: Page;
+    readonly pageIn: (zone: string) => Promise<Page>;
     readonly close: () => Promise<void>;
 }
 
@@ -49,18 +51,27 @@ export async function openBrowser(): Promise<EngineBrowser> {
     const kinds = { chromium, firefox, webkit };
     const name = (process.env.ENGINE_BROWSER ?? 'chromium') as keyof typeof kinds;
     const [script, browser]: [string, Browser] = await Promise.all([bundle(), kinds[name].launch()]);
-    const page = await browser.newPage({ timezoneId: 'Asia/Dhaka', locale: 'en-GB' });
-    await page.route(`${ADDRESS}**`, (route) =>
-        route.request().url().endsWith('.js')
-            ? route.fulfill({ contentType: 'text/javascript', body: script })
-            : route.fulfill({
-                  contentType: 'text/html',
-                  headers: { 'Content-Security-Policy': POLICY },
-                  body: '<!doctype html><script type="module" src="/engine.js"></script>',
-              }),
-    );
-    const failed = new Promise<never>((_, reject) => page.once('pageerror', reject));
-    await page.goto(ADDRESS);
-    await Promise.race([page.waitForFunction(() => 'tools' in globalThis), failed]);
-    return { page, close: () => browser.close() };
+    const open = async (timezoneId: string): Promise<Page> => {
+        const page = await browser.newPage({ timezoneId, locale: 'en-GB' });
+        await page.route(`${ADDRESS}**`, (route) =>
+            route.request().url().endsWith('.js')
+                ? route.fulfill({ contentType: 'text/javascript', body: script })
+                : route.fulfill({
+                      contentType: 'text/html',
+                      headers: { 'Content-Security-Policy': POLICY },
+                      body: '<!doctype html><script type="module" src="/engine.js"></script>',
+                  }),
+        );
+        const failed = new Promise<never>((_, reject) => page.once('pageerror', reject));
+        await page.goto(ADDRESS);
+        await Promise.race([page.waitForFunction(() => 'tools' in globalThis), failed]);
+        return page;
+    };
+    const pages = new Map<string, Promise<Page>>();
+    const pageIn = (zone: string) => {
+        const page = pages.get(zone) ?? open(zone);
+        pages.set(zone, page);
+        return page;
+    };
+    return { page: await pageIn('Asia/Dhaka'), pageIn, close: () => browser.close() };
 }

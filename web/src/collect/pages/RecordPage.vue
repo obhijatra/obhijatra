@@ -20,14 +20,14 @@ import { filesOf, inMyLanguage, languageOf, sourceOf } from '../state/answers';
 import { engine, sync, vault } from '../state/app';
 import { formName } from '../state/forms';
 import { useLive } from '../state/live';
-import { recordLine, reviewState } from '../state/progress';
+import { recordLine, reviewState, titleOf } from '../state/progress';
 import { t } from '../words';
 
 // One finished record: how far it has come, what the office says about it, and its answers.
 const props = defineProps<{ record: string }>();
 
 const page = useLive(['records', 'outbox', 'forms'], async ({ records, library, files }) => {
-    const { summary } = await records.open(props.record);
+    const summary = await records.summary(props.record);
     const form = await library.form(summary.form);
     return { summary, form, files: (await files.list(props.record)).length };
 });
@@ -86,9 +86,8 @@ async function sendAs({ form, name, projectName }: FormChoice) {
 }
 /** A correction that was begun goes on; it is not begun twice. */
 const correcting = useLive(['records'], async ({ records }) => {
-    const { summary } = await records.open(props.record);
-    if (!summary.correctedBy) return null;
-    return (await records.open(summary.correctedBy)).summary;
+    const { correctedBy } = await records.summary(props.record);
+    return correctedBy ? records.summary(correctedBy) : null;
 });
 const corrected = computed(() => !!correcting.data && correcting.data.state !== 'draft');
 /** The office wants something of the person, and they have not done it yet. */
@@ -97,7 +96,7 @@ const asks = computed(() => r.value?.review === 'has_issues' && !corrected.value
 
 <template>
     <Screen
-        :title="r?.title ?? t('record')"
+        :title="r ? titleOf(r) : t('record')"
         :note="page.data?.form ? formName(page.data.form) : undefined"
         back="/outbox"
     >

@@ -11,11 +11,12 @@ It is better to refuse a form than to leave its fields empty without a word.
 
 | What | Test |
 |---|---|
-| `intersects()`, `extract-signed()`, `property()`, `date-time()`, `depend()` | `refused-crossing.json`, `refused-signed.json`, `gaps` |
+| `intersects()`, `extract-signed()`, `property()`, `depend()` | `refused-crossing.json`, `refused-signed.json`, `gaps` |
 | Functions of other tools that ODK does not have: `duration()`, `username()`, `device-info()`, `hash()`, `item-at()`, `de-duplicate()`, `geo-scatter()`, `format-number()`, `rank-value()`, `phone-call-duration()`, `upper()` and any other unknown name | `refused-function.json`, `gaps` |
 | The operator `\|` between two sets of fields; JavaRosa has none either | `refused-union.json` |
 | `format-date` with `%A`, `%B` or `%Z` (Collect stops at these too), with `%W` (Collect gives the week) or with `%%` | `gaps` |
 | `search()` where the choices of the form name columns twice, and `search()` or `select_one_external` written in some way other than ODK documents | `refused-search.json`, `gaps` |
+| A pattern in `regex()` with `(?i)` or the like in the middle, `(?>…)`, `a++`, `(?x)`, a set within a set such as `[a-z&&[^b]]`, a block other than `\p{InBengali}`, `\X` or `\N{…}`. A pattern that is put together while the form is filled in is only looked at then; the rule then counts as one that cannot be worked out. | `pattern.test.ts`, `refused-pattern.json` |
 | Two questions for one field | `refused-twice.json` |
 
 ## Left empty, or lost
@@ -26,7 +27,7 @@ It is better to refuse a form than to leave its fields empty without a word.
 | A place at exactly 0, 0 | The engine takes it for "no place". | `gaps` |
 | Whole numbers beyond 2,147,483,647 | Refused when typed; use a text for telephone and identity numbers. | `types.json` |
 | Fields in a finished record that this version of the form does not have | Gone when the record is changed. Change a record with the version of the form it was made with. | `gaps` |
-| A chosen value that is no longer in the list | Gone when the record is changed. | `gaps` |
+| An answer from a list that did not apply when a draft was saved, and whose choice has left the list since | Not answered when the question applies again. (An answer that did apply stays; see `kept.json`.) | `gaps` |
 
 ## Plainer than in ODK Collect
 
