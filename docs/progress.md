@@ -5,6 +5,44 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 27 December 2026: the Android app, from the invitation to the corrected record
+
+The Android app is no longer an empty screen. A person joins a server with it, fills in forms without a connection, sends the records and corrects what the office sends back. **There is no release to install, and no real phone has been used yet.**
+
+**What the app does**
+
+- **Joining.** With a QR code, a photo of one, a link or a code that is typed. The app checks that it talks to the right server before it hands the code over. Several people can use one phone, each with a PIN and an encrypted store of their own. Nobody can leave a server while finished records wait.
+- **Filling in.** Text, numbers, dates and times, one choice or several (also from long lists with a search), rankings, scales, places, photos, files, bar and QR codes, signatures, groups and repeats. Conditions, calculations and rules of the form, in every language that the form has. Drafts save themselves, and are there again after the app was closed or has died.
+- **Sending.** By itself as soon as the connection is good, also in the background and while the app is locked, or at the press of a button. A large file goes on where it stopped, and can wait for Wi-Fi. A record counts as sent only when the server has confirmed it.
+- **After that.** Corrections that the office asks for, finished records to look at, messages, shared lists, settings, and the office's orders to lock, to send again and to wipe.
+- English and Bangla, light and dark, letters up to twice the size.
+
+**What proves it**
+
+- Every change runs the tests of the app on GitHub. Most of them use a made-up phone and a made-up server, whose connection breaks and whose clock turns as a test needs it.
+- 251 small stories about filling in forms, the same as for the browser (`conformance/`), run with two versions of JavaRosa, the form engine, and on virtual phones with Android 10 and Android 17.
+- On these two virtual phones, with the memory and the screen of a cheap one, the app also joins the real server program, sends a record, corrects it and sends a photo from the camera. The encrypted store and the reading of codes are tried there as well.
+- `tracker/features.json` names the tests for each of the 156 features that count as passing on Android. The other 418 count as failing, also those that are only partly there or that no test shows, such as drawing on a photo.
+
+**What is missing in the app**
+
+- *Recording sound or film.* A file that is on the phone already can be chosen. A form that asks for a new recording, or for sound in the background, is opened, but the app says what it cannot do.
+- *Lines and areas, and choosing a place on a map.* There is no map. A place comes from the phone or is typed as coordinates.
+- *Choosing by touching a picture.* The choices stand in a list instead. So do choices that a form wants as a table, in columns or along a line.
+- *The Nepali and the Myanmar calendar.* The app asks for the ordinary date and says so. The Ethiopian, Coptic, Islamic, Persian and Buddhist calendars are there, but no test has chosen a day in them on the screen.
+- *Starting other apps, printing, and videos that belong to a question.* The app says so at the question. Sounds of a question do not start by themselves.
+- *The log of how a form was filled in* (`audit`), and following the way of a person in the background.
+- *Notifications.* Whoever does not open the app does not hear of a message or a correction.
+- *A way without a server:* forms and records cannot be handed over as files. A finished record cannot be deleted by hand, nor used as the start of a new one.
+- *Live sessions.*
+
+**Not tried**
+
+- No real phone, so no real camera, no satellites and no weak hardware. A virtual phone on a fast computer says little about speed.
+- No real screen reader (TalkBack). Tests check what the app hands to one, not how it sounds.
+- The Bangla wording is a draft that nobody has approved.
+- No outside expert has audited the app. The limits of its design are in `docs/security/limits.md`.
+
 ## 26 and 27 December 2026: from a spreadsheet to a checked record
 
 The parts that were built side by side now work as one: a form goes from a spreadsheet to a browser without internet, the record comes back to the server, and somebody checks it on the website.
@@ -25,7 +63,7 @@ The parts that were built side by side now work as one: a form goes from a sprea
 
 - The server's tests run on SQLite and on PostgreSQL.
 - The website is tried in a real browser against the real server program: every flow with its errors, people without the right, a lost connection and two people at once. axe-core, a program that looks for barriers for people with disabilities, checks each page in several sizes, colours and languages.
-- Small stories about filling in forms, and forms that must be refused (`conformance/`), say what the browser must do. They are told in Chromium, Firefox and WebKit; the Android app has to pass the same ones.
+- Small stories about filling in forms, and forms that must be refused (`conformance/`), say what the browser must do. They are told in Chromium, Firefox and WebKit; the Android app has to pass the same ones (section above).
 - GitHub makes the converter, the website and the server program once for every change, and tries them in Chromium, Firefox and WebKit, the browser engine of Safari. Pictures of what fails are kept for seven days.
 - Everything that is passed on names its authors: `PROVENANCE.csv`, `THIRD-PARTY-NOTICES.txt`, and a licence check that now also covers the Python packages of the converter.
 
@@ -37,7 +75,7 @@ The parts that were built side by side now work as one: a form goes from a sprea
 **Open**
 
 - **No outside expert has audited anything.** Do not use it for real data yet.
-- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, drawing a form on the screen instead of in a spreadsheet, a command for backup and restore, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- **Not built yet:** public forms and live sessions in the browser, drawing a form on the screen instead of in a spreadsheet, a command for backup and restore, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
 - A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.
