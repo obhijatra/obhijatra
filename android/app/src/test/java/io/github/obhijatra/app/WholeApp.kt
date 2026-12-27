@@ -73,7 +73,14 @@ internal abstract class WholeApp {
 
         override fun failed(why: Throwable) {
             app.waited?.let(why::addSuppressed)
-            shoot("failed")
+            why.addSuppressed(whatEveryThreadDoes())
+            // Whatever goes wrong here must not take the place of the failure itself.
+            try {
+                why.addSuppressed(howTheListsStand(session, model.places))
+                shoot("failed")
+            } catch (e: Throwable) {
+                why.addSuppressed(e)
+            }
         }
     }
 
