@@ -45,6 +45,16 @@ internal class HearingTest : FormTest() {
         }
     }
 
+    @Test
+    fun `an order that nobody has given does not sound like one`() = show(open(rank(3))) {
+        fun places() = listens().screen().filter { "Place of Fruit" in it }.map { it.substringBefore(", Button") }
+        assertTrue(places().isNotEmpty())
+        assertTrue("${places()}", places().all { it.endsWith(word(R.string.fill_not_answered)) })
+        press(R.string.fill_rank_keep)
+        goTo("order")
+        assertEquals("Place of Fruit 1: 1", places().first())
+    }
+
     // ---- A scale ----
 
     private fun scale(end: Int) = TestForm().ask(

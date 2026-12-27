@@ -235,12 +235,13 @@ private fun RankRow(
 @Composable
 private fun PlaceNumber(at: Int, isRanked: Boolean, label: String, onOpen: () -> Unit) {
     val number = formats().digits("${at + 1}")
+    val place = if (isRanked) number else words(R.string.fill_not_answered)
     Box(
         Modifier
             .defaultMinSize(DsTokens.sizeTargetMin, DsTokens.sizeTargetMin)
             .clip(DsShapes.s)
             .clickable(role = Role.Button, onClick = onOpen)
-            .semantics { contentDescription = "$label: $number" },
+            .semantics { contentDescription = "$label: $place" },
         contentAlignment = Alignment.Center
     ) {
         Text(
