@@ -139,9 +139,10 @@ class ServerAndWebsiteTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", read(SERVER_WEB))
 
     def test_what_the_race_detector_leaves_out_runs_without_it(self):
-        job = self.jobs["server"]
-        self.assertEqual(job["env"]["OBHIJATRA_TEST_POSTGRES_REQUIRED"], "1")
-        runs = [step["run"] for step in job["steps"] if re.match(r"go test (?!-race)", step.get("run", ""))]
+        for name in ("server", "large"):
+            self.assertEqual(self.jobs[name]["env"]["OBHIJATRA_TEST_POSTGRES_REQUIRED"], "1")
+        runs = [line for step in self.jobs["large"]["steps"] for line in step.get("run", "").splitlines()
+                if re.match(r"go test (?!-race)", line)]
         left_out = 0
         for file in sorted((ROOT / "server").rglob("*_test.go")):
             text = file.read_text(encoding="utf-8")
