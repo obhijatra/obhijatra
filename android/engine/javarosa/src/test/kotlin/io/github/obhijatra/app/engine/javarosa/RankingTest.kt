@@ -120,6 +120,26 @@ class RankingTest {
         }
     }
 
+    /** Everybody says who helps them most, so a name stands in the answers of all the others. */
+    @Test
+    fun ofTheEntriesInEachOfThemIsAskedAgainInAllOfThem() = runBlocking<Unit> {
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<p><name/><helpers/></p>",
+                repeat("p", input("p/name") + rank("p/helpers", "/data/p[./name != '']")),
+                bind("p/helpers", ranked)
+            )
+        )
+        form.open().use { session ->
+            suspend fun orders() = (1..2).map { session.order("/data/p[$it]/helpers") }
+            session.fill("Asha", "Babul")
+            for (i in 1..2) session.rank("/data/p[$i]/helpers", "Babul Asha")
+            assertEquals("answering one leaves the others alone", listOf("Babul Asha", "Babul Asha"), orders())
+            session.name(2, "Bimal")
+            assertEquals(listOf(null, null), orders())
+        }
+    }
+
     @Test
     fun undoGivesItBackWithTheEntryUnlessItWasAnsweredAnew() = runBlocking<Unit> {
         val form = household("/data/p[./name != '']")

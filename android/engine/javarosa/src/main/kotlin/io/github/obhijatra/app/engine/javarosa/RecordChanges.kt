@@ -20,8 +20,9 @@ internal class RecordChanges(
     /** The rules for a field in one entry can look at other entries, or at a total that others look at again. */
     private enum class Reach { OWN_ENTRY, EVERY_ENTRY }
 
-    /** A question whose answers come from a list, and the fields on which it depends what is in the list. */
-    private class Watcher(val question: QuestionItem, val fields: Set<String>) {
+    /** A question whose answers come from a list, and the fields on which it depends what is in the [list]. */
+    private class Watcher(val question: QuestionItem, val list: Set<String>, around: List<String>) {
+        val fields = list + around
         val ref = Places.refOf(question.ref)
         val ranksEntries =
             question.type == QuestionType.RANK && (question.choices as ChoiceSource.Listed).isFromRecord
@@ -160,7 +161,7 @@ internal class RecordChanges(
         val watched = source.watched.map(Places::generic)
         // Those who belong to a household that refuses leave the list of its people, and the ranking of them is no more.
         val hiding = if (question.type == QuestionType.RANK) watched.flatMap(::withParents) else watched
-        return Watcher(question, (hiding + withParents(question.ref)).toSet())
+        return Watcher(question, hiding.toSet(), withParents(question.ref))
     }
 
     private fun withParents(place: String): List<String> =
@@ -192,8 +193,12 @@ internal class RecordChanges(
         }
     }
 
-    private fun placeAfter(change: Change, watcher: Watcher): TreeReference =
-        if (reach[change.place] == Reach.EVERY_ENTRY) watcher.ref else watcher.ref.contextualize(change.ref)
+    private fun placeAfter(change: Change, watcher: Watcher): TreeReference {
+        // Who is ranked by one person of a household can be ranked by each of the others.
+        val ranksIt = watcher.ranksEntries && watcher.list.any { it in change.fields }
+        val isAnywhere = ranksIt || reach[change.place] == Reach.EVERY_ENTRY
+        return if (isAnywhere) watcher.ref else watcher.ref.contextualize(change.ref)
+    }
 
     /**
      * Takes answers out that the list no longer has: a village, after another district was chosen. A ranking is about
