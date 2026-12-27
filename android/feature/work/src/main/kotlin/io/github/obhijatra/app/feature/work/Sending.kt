@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import io.github.obhijatra.app.core.designsystem.RecordState
 import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.core.strings.errorWords
 import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.words
 
@@ -26,6 +27,7 @@ enum class Connection { CHECKING, OFFLINE, WEAK, FAIR, GOOD }
  * @property nextTry when the next try after a failure is due; 0 if none is planned.
  * @property filesHeld large files are to wait for Wi-Fi, and there is none now.
  * @property byHand everything that waits is sent only when the person says so.
+ * @property barrier the code of what keeps the app from the server although there may be a network, or null.
  */
 @Immutable
 data class Sending(
@@ -39,9 +41,13 @@ data class Sending(
     val lastSync: Long = 0,
     val nextTry: Long = 0,
     val filesHeld: Boolean = false,
-    val byHand: Boolean = false
+    val byHand: Boolean = false,
+    val barrier: String? = null
 ) {
     val waiting: Int get() = unsent - attention
+
+    /** Android keeps the app from the network that the phone and the server are both in; the person can allow it. */
+    val networkClosed: Boolean get() = barrier == "local_network_closed"
 }
 
 /**
@@ -88,6 +94,7 @@ internal fun Context.standing(s: Sending): Standing {
 /** Why nothing is being sent although something waits. */
 internal fun Context.whyWaiting(s: Sending): String = when {
     s.active -> words(R.string.collect_why_sending)
+    s.barrier != null -> errorWords(s.barrier)
     s.byHand -> words(R.string.collect_why_by_hand)
     s.connection == Connection.OFFLINE -> words(R.string.collect_why_offline)
     s.connection == Connection.WEAK -> words(R.string.collect_why_weak)

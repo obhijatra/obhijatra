@@ -28,6 +28,7 @@ private val cutOff = arrayOf(Code.UNKNOWN_DEVICE, Code.DEVICE_REVOKED, Code.ACCO
 private val nothingGoes = arrayOf(
     Code.LOCKED,
     Code.NO_CONNECTION,
+    Code.LOCAL_NETWORK_CLOSED,
     Code.BUSY,
     Code.UNKNOWN_DEVICE,
     Code.BAD_SIGNATURE,

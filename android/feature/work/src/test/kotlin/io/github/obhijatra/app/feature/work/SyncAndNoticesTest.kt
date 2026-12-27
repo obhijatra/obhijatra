@@ -63,6 +63,13 @@ class SyncAndNoticesTest {
     )
 
     @Test
+    fun closedNetwork() {
+        val closed = WAITING.copy(connection = Connection.OFFLINE, barrier = "local_network_closed")
+        sheet("sync-closed", frame(closed))
+        notices("notice-closed", Warnings(), closed)
+    }
+
+    @Test
     fun worked() = sheet("sync-done", frame(sendNow = SendNow(finished = true)))
 
     @Test

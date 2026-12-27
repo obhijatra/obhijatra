@@ -31,6 +31,8 @@ class ManifestTest {
         val needed = setOf(
             permission.INTERNET,
             permission.ACCESS_NETWORK_STATE,
+            // Since Android 17, for a server in the same network as the phone. See AndroidNetwork.keepsAppFrom.
+            permission.ACCESS_LOCAL_NETWORK,
             permission.CAMERA,
             permission.ACCESS_FINE_LOCATION,
             permission.ACCESS_COARSE_LOCATION,

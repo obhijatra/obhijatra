@@ -132,6 +132,9 @@ class LooksTest {
     fun unanswered() = check("check-unanswered") { JoinStage.Unanswered(it.address, "no_connection") }
 
     @Test
+    fun closedNetwork() = check("check-closed") { JoinStage.Unanswered(it.address, "local_network_closed") }
+
+    @Test
     fun anotherServer() = check("check-wrong-server") { JoinStage.Unanswered(it.address, "wrong_site") }
 
     @Test

@@ -54,11 +54,15 @@ import kotlinx.coroutines.flow.drop
 @Immutable
 data class Frame(val sending: Sending = Sending(), val sendNow: SendNow = SendNow(), val unread: Int = 0)
 
-/** @property sendNow is given whether large files may go over mobile data this once. */
+/**
+ * @property sendNow is given whether large files may go over mobile data this once.
+ * @property networkOpened the person has let the app into the network of the server; see [Sending.networkClosed].
+ */
 class FrameActions(
     val go: (WorkPlace) -> Unit = {},
     val lock: () -> Unit = {},
-    val sendNow: (overMobileData: Boolean) -> Unit = {}
+    val sendNow: (overMobileData: Boolean) -> Unit = {},
+    val networkOpened: () -> Unit = {}
 )
 
 /** One of the four main screens: how sending goes and a lock at the top, the way to the other three at the foot. */
@@ -135,7 +139,7 @@ private fun SyncLine(frame: Frame, actions: FrameActions) {
         }
     }
     Announcer(line.text)
-    if (open) SyncSheet(frame, actions.sendNow, onDismiss = { open = false })
+    if (open) SyncSheet(frame, actions, onDismiss = { open = false })
 }
 
 /** Only what needs the person or is going on has a colour: that all is sent is as ordinary as waiting. */

@@ -42,6 +42,8 @@ android {
 }
 
 dependencies {
+    // To ask for a permission.
+    implementation(project(":capture"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:strings"))
     implementation(project(":sync:device"))

@@ -58,9 +58,34 @@ run_test() {
   return "$result"
 }
 
+# Android 17 lets an app reach the network that the phone is in only with a permission. The computer around the
+# emulator is in it, and there adb itself listens. Not through Gradle: only what adb installs is certain to have no
+# permission yet. A test that could not judge ends with -4 and the reason, which nobody may overlook.
+closed_network() {
+  local report="$out/closed-network.txt" apks="$root/android/app/build/outputs/apk"
+  if [ "$("$adb" shell getprop ro.build.version.sdk)" -lt 37 ]; then return 0; fi
+  "$adb" uninstall "$app" > /dev/null 2>&1 || true
+  "$adb" install "$apks/debug/app-debug.apk"
+  "$adb" install -r -t "$apks/androidTest/debug/app-debug-androidTest.apk"
+  "$adb" shell am instrument -w -r -e class io.github.obhijatra.app.ClosedNetworkTest -e near 10.0.2.2:5037 \
+    "$app.test/androidx.test.runner.AndroidJUnitRunner" > "$report"
+  if grep -q '^INSTRUMENTATION_STATUS_CODE: 0' "$report"; then
+    echo "A server in the same network is reached only with the permission, and the app knows why."
+  elif grep -q '^INSTRUMENTATION_STATUS_CODE: -4' "$report"; then
+    echo "::warning::the closed network could not be tried: $(sed -n 's/^INSTRUMENTATION_STATUS: stack=//p' "$report")"
+  else
+    cat "$report"
+    echo "::error::ClosedNetworkTest failed"
+    return 1
+  fi
+}
+
 "$adb" logcat -c
 run_test StartTest
 "$adb" logcat -d -v raw -s StartTest:I | grep 'first screen' || true
+
+closed=0
+closed_network || closed=$?
 
 # The server writes its address into its links, so its port must be known before it starts. The phone reaches it
 # under the same name: only there a connection without encryption is allowed, on both sides.
@@ -89,7 +114,7 @@ case "$answer" in
   200) ;;
   404)
     echo "This server cannot speak to phones yet (/osp/v1/hello is not there): only the start of the app was tried."
-    exit 0
+    exit "$closed"
     ;;
   *)
     cat "$out/server.log"
@@ -106,4 +131,4 @@ run_test FirstPathTest \
   "-Pandroid.testInstrumentationRunnerArguments.server=$address" \
   "-Pandroid.testInstrumentationRunnerArguments.code=$code" || result=$?
 "$adb" logcat -d > "$out/logcat-first-path.txt"
-exit "$result"
+exit $((result | closed))

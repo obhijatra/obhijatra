@@ -224,7 +224,7 @@ class PressingTest {
         val why = said(R.string.collect_why_soon)
         val unreachable = RuntimeEnvironment.getApplication().errorWords("no_connection")
         var here by mutableStateOf(frame(Sending(Connection.GOOD, unsent = 1, lastSync = NOW)))
-        onScreen({ SyncSheet(here, actions.sendNow, onDismiss = {}) }) {
+        onScreen({ SyncSheet(here, actions, onDismiss = {}) }) {
             onNode(hasText(why)).assertExists()
             here = here.copy(sendNow = SendNow(finished = true, error = "no_connection"))
             waitForIdle()

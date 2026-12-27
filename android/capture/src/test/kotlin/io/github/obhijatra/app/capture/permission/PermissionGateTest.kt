@@ -4,6 +4,7 @@ package io.github.obhijatra.app.capture.permission
 
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
+import android.Manifest.permission.ACCESS_LOCAL_NETWORK
 import android.Manifest.permission.CAMERA
 import android.app.Application
 import android.provider.Settings
@@ -99,6 +100,22 @@ class PermissionGateTest {
         assertEquals(listOf(listOf(CAMERA)), question.asked)
         compose.onNodeWithText("The camera").assertIsDisplayed()
         compose.onNodeWithText("Type it instead").assertIsDisplayed()
+    }
+
+    @Test
+    fun theNetworkOfTheServerIsAskedForLikeTheRest() {
+        gate(PermissionReason.ReachServer)
+        compose.words(R.string.android_capture_network_why).assertIsDisplayed()
+        repeat(2) {
+            refuse(mayAskAgain = it == 0, ACCESS_LOCAL_NETWORK)
+            agree()
+        }
+        compose.words(R.string.android_capture_network_blocked).assertIsDisplayed()
+        assertEquals(List(2) { listOf(ACCESS_LOCAL_NETWORK) }, question.asked)
+        app.grantPermissions(ACCESS_LOCAL_NETWORK)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.onNodeWithText("The camera").assertIsDisplayed()
     }
 
     @Test
