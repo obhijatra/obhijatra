@@ -58,10 +58,14 @@ internal class PulledRows(
 
     fun placeOf(uuid: String): Int = places.getValue(uuid)
 
+    fun placeOrEnd(uuid: String): Int = places[uuid] ?: end
+
     suspend fun get(uuid: String): PulledRow? = places[uuid]?.let { rowAt(it) }
 
     /** The row as the server had it at this version, if a copy of that is still here. */
     suspend fun at(uuid: String, version: Long): Shown? {
+        // Mostly it is the newest copy, which needs no search.
+        get(uuid)?.let { if (it.version == version) return Shown(it.label, version, it.data) }
         for (block in blocks.indices.reversed()) {
             val index = indexes[block]
             if (blocks[block].list.isEmpty()) continue

@@ -159,6 +159,37 @@ class SharedListsTest {
         assertEquals(now, plain())
     }
 
+    /** The server judges by the same rule: only the revisions to which an edit goes back count. */
+    @Test
+    fun `an edit counts again when an earlier one was put aside and the record is corrected once more`() = amongTrees {
+        server.putTree(PALM, "Palm", "3")
+        sync()
+        val first = visits(OAK, "4")
+        sync()
+        server.packages.quarantine = { "edit_not_allowed" }
+        visits(PALM, "4", corrects = first)
+
+        suspend fun palm() = plain().single { it.startsWith(PALM) }
+        assertEquals("$PALM,Palm,2,1,Palm,4", palm())
+        sync()
+        server.review(first.instance, "has_issues", """{"may_edit":true,"lists":"done"}""")
+        sync()
+        assertEquals("$PALM,Palm,1,1,Palm,3", palm())
+        server.packages.quarantine = { null }
+        visits(PALM, "4", corrects = first)
+        assertEquals("$PALM,Palm,2,1,Palm,4", palm())
+    }
+
+    @Test
+    fun `what this phone changed stands where the alphabet has it`() = amongTrees {
+        // Shal, and a tree whose name begins with a letter that has a dot below: in the alphabet it comes before.
+        server.putTree(OAK, "\u09b6\u09be\u09b2", "12")
+        sync()
+        line = noNetwork
+        registers("\u09df\u09be", "3")
+        assertEquals(listOf(PALM, OAK), table().map { it.first() })
+    }
+
     // ---- What this phone changed ----
 
     @Test
