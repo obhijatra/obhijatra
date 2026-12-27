@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Finished, FormSession, SessionFile, SessionOptions } from '@/engine/types';
 import { OpenForm, type OpenedForm } from '@/fill';
@@ -79,8 +79,8 @@ function leave() {
 
 /** The same correction, also when the person has looked at the answers again before trying once more. */
 const attempt = new Attempt();
-/** The corrected record, while the person says why; answered by the dialog. */
-const finished = ref<{ record: Finished; end: (error?: unknown) => void } | null>(null);
+/** The corrected record, while the person says why; answered by the dialog. Shallow, so that its files stay those the server has. */
+const finished = shallowRef<{ record: Finished; end: (error?: unknown) => void } | null>(null);
 function finalise(record: Finished): Promise<void> {
     last ??= record;
     return new Promise((resolve, reject) => {

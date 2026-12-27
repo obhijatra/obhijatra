@@ -118,7 +118,8 @@ test('Roles are given and taken away; the last one ends the membership', async (
     await page.getByRole('alertdialog').getByRole('button', { name: 'Take the role away' }).press('Enter');
     await expect(page.getByRole('button', { name: 'Remove the role Collector' })).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: 'The role is taken away' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Roles in this project' })).toBeFocused();
+    // The role that is left has the focus.
+    await expect(page.getByRole('listitem').filter({ hasText: 'Data manager' })).toBeFocused();
 
     await page.getByRole('button', { name: 'Remove the role Data manager' }).click();
     const leaving = page.getByRole('alertdialog', { name: 'Remove Amina Begum from “School meals”?' });
@@ -213,7 +214,17 @@ test('An account is changed and switched off, and its browser is signed out', as
     const his = await open(rafiq, '/');
     const page = await open(owner, `/people/${rafiq.me.id}`);
     await page.getByLabel('Name', { exact: true }).fill('Rafiqul Islam');
-    await page.getByRole('button', { name: 'Add a detail' }).click();
+    const add = page.getByRole('button', { name: 'Add a detail' });
+    await add.click();
+    await page.getByLabel('Detail', { exact: true }).fill('district');
+    // The keyboard stays with the details when the last one is taken away.
+    await add.click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).press('Enter');
+    const remove = page.getByRole('button', { name: 'Remove district' });
+    await expect(remove).toBeFocused();
+    await remove.press('Enter');
+    await expect(add).toBeFocused();
+    await add.press('Enter');
     await page.getByLabel('Detail', { exact: true }).fill('district');
     await page.getByLabel('Value', { exact: true }).fill('bogura');
     await page.getByRole('button', { name: 'Save' }).click();

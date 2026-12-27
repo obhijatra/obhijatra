@@ -10,9 +10,9 @@ import Button from '@/ui/Button.vue';
 import TextArea from '@/ui/TextArea.vue';
 import TextField from '@/ui/TextField.vue';
 import { snapshot, useSubmit, useUnsaved } from '../../form';
-import { merged } from '../../meanwhile';
+import { keptForm, merged } from '../../meanwhile';
 import SaveChanges from '../../parts/SaveChanges.vue';
-import { draftOf, type RowDraft } from './draft';
+import { differences, draftOf, type RowDraft } from './draft';
 import { l } from './words';
 
 // The name of a row and its values, one field for each column of the list. More fields go into the
@@ -37,16 +37,28 @@ const dirty = computed(() => snapshot(draft.value) !== snapshot(start.value));
 let seen = props.row;
 // When the row is read again, what was typed since it was sent, or shown, stays and is not saved yet.
 watch(start, (now, before) => {
-    draft.value = draftOf(merged(props.sent ?? before, draft.value, now), columns);
-    if (props.sent || !dirty.value) seen = props.row;
+    const { sent } = props;
+    draft.value = draftOf(merged(sent ?? before, draft.value, now), columns);
+    // In a column that somebody else has changed too, what was typed must not go before a question.
+    const theirs = sent && differences(columns, keptForm(sent), now);
+    const asks = theirs
+        ? differences(columns, draft.value, now).some((c) => theirs.includes(c))
+        : dirty.value;
+    if (!asks) seen = props.row;
 });
 
+/** What is on its way to the server. */
+let going = '';
 const form = useSubmit(
     ['label', 'owner', ...columns.map((c) => `data.${c}`)],
-    (attempt) => props.save(draft.value, attempt, seen),
+    (attempt) => {
+        going = snapshot(draft.value);
+        return props.save(draft.value, attempt, seen);
+    },
     () => ({ label: draft.value.label.trim() ? undefined : l('name_empty') }),
 );
-useUnsaved(() => dirty.value && !form.busy);
+// Saving a new row opens its page.
+useUnsaved(() => dirty.value && !(form.busy && (!props.row || snapshot(draft.value) === going)));
 </script>
 
 <template>

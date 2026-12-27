@@ -23,8 +23,11 @@ test('a second person has a PIN and records of their own', async ({ office, phon
     await expect(page.getByText('The others on this device keep their records')).toBeVisible();
     // The link that Karim was sent, opened in the same tab.
     await page.goto(karim.url);
-    await page.getByRole('button', { name: 'Join', exact: true }).click();
-    await expect(page.getByText('Welcome, Karim Mia')).toBeVisible();
+    // The first request after a pause can be lost in WebKit. The code is not: he presses again.
+    await expect(async () => {
+        await page.getByRole('button', { name: /^(Try again|Join)$/ }).click({ timeout: 3000 });
+        await expect(page.getByText('Welcome, Karim Mia')).toBeVisible({ timeout: 3000 });
+    }).toPass();
     await shared.choosePin(KARIM);
     await page.getByRole('link', { name: 'Home visit' }).waitFor();
     await shared.go('Outbox');

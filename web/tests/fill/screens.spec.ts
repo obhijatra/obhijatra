@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Locator, type Page } from '@playwright/test';
-import { form, input, META } from '../unit/engine/form';
+import { form, input, META, photo } from '../unit/engine/form';
 import { type Look, open, show, valueOf, visit, test } from './driver';
 import type { Asked } from './page/main';
 
@@ -42,6 +42,47 @@ async function again(browser: Browser, page: Page, asked: Asked, look?: Look): P
     const draft = await saved(page);
     return open(browser, { ...asked, options: { ...asked.options, mode: 'edit', draft: draft! } }, look);
 }
+
+test.describe('a photo that is taken away leaves the keyboard at its question', () => {
+    const names = Array.from({ length: 10 }, (_, i) => `about${i + 1}`);
+    const long = form({
+        data: `<house>${names.map((n) => `<${n}/>`).join('')}<front/><after/></house>${META}`,
+        binds: '<bind nodeset="/data/house/front" type="binary"/>',
+        body: `<group ref="/data/house" appearance="field-list"><label>About the house</label>${names
+            .map((n) => input(`house/${n}`, n))
+            .join('')}${photo('house/front')}${input('house/after', 'after')}</group>`,
+    });
+    const alone = form({
+        data: `<front/>${META}`,
+        binds: '<bind nodeset="/data/front" type="binary"/>',
+        body: photo('front'),
+    });
+    for (const [name, xform, question] of [
+        ['at the end of a long page', long, 'house/front'],
+        ['on a page of its own', alone, 'front'],
+    ] as const)
+        test(name, async ({ browser }) => {
+            const page = await open(browser, { form: xform });
+            await page.evaluate(async (path) => {
+                const node = window.fillTest.session!.find(`/data/${path}`);
+                const file = await window.fillTest.picture('photo', 90, 60, 'image/jpeg');
+                (node as unknown as { setValue(value: Blob): void }).setValue(file);
+            }, question);
+            const taken = page.getByRole('button', { name: 'Remove the photo' });
+            await taken.focus();
+            const at = await page.evaluate(() => scrollY);
+            await page.keyboard.press('Enter');
+            await expect(taken).toHaveCount(0);
+            await expect(page.getByRole('group', { name: question })).toBeFocused();
+            await expect(focused(page)).toBeInViewport();
+            // Without the photo the page is shorter, but it does not go back to its top.
+            const end = () => document.documentElement.scrollHeight - innerHeight;
+            const [now, last] = [await page.evaluate(() => scrollY), await page.evaluate(end)];
+            expect(now).toBeGreaterThanOrEqual(Math.min(at, last) - 1);
+            await page.keyboard.press('Tab');
+            await expect(page.getByRole('button', { name: 'Take a photo' })).toBeFocused();
+        });
+});
 
 test.describe('mistakes', () => {
     test('Next tells what is wrong and puts the cursor there', async ({ browser }) => {

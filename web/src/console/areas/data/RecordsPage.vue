@@ -167,9 +167,15 @@ const review = useAttempt(() => list.rows, {
 function reviewed() {
     reviewing.value = null;
     selected.value = new Set();
-    void list.reload();
-    void reviews.run();
 }
+// Also from the page of a record, whose message offers to bring it back when this page is on screen already.
+watch(
+    () => form.changes,
+    () => {
+        void list.reload();
+        void reviews.run();
+    },
+);
 
 async function remove(ids: readonly string[]) {
     const ok = await confirm({

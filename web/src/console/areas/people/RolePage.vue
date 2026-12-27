@@ -245,7 +245,6 @@ async function remove() {
                 <div class="c-form-actions">
                     <SaveChanges :fresh="!id" :dirty="whole.dirty" :busy="form.busy" />
                     <Button kind="text" to="/people/roles">{{ common('cancel') }}</Button>
-                    <span v-if="id && whole.dirty" class="ui-caption ui-muted">{{ t('not_saved_yet') }}</span>
                     <Button v-if="id" kind="danger-text" class="c-form-end" @click="remove">
                         {{ p('role_delete') }}
                     </Button>

@@ -25,8 +25,10 @@ useUnsaved(() => dirty.value);
 const form = useSubmit(
     ['name'],
     async () => {
-        await enter(await call('PATCH /api/v1/me', { body: { name: name.value } }));
-        name.value = person().name;
+        const sent = name.value;
+        await enter(await call('PATCH /api/v1/me', { body: { name: sent } }));
+        // Somebody may have gone on typing meanwhile.
+        if (name.value === sent) name.value = person().name;
         showSnack(t('saved'));
     },
     () => ({ name: name.value.trim() ? undefined : t('name_empty') }),

@@ -100,6 +100,15 @@ test('A long audit log continues where the page ends', async ({ open, owner }) =
     await expect(changed.first()).toBeVisible();
     const before = await changed.count();
     expect(before).toBeLessThan(110);
-    await page.getByRole('button', { name: 'Show more' }).click();
-    await expect.poll(() => changed.count()).toBeGreaterThan(before);
+    const more = page.getByRole('button', { name: 'Show more' });
+    await more.focus();
+    const at = await page.evaluate(() => scrollY);
+    await page.keyboard.press('Enter');
+    // The button goes away with the last page, and the keyboard goes on with the first new entry.
+    await expect(more).toHaveCount(0);
+    await expect(changed.nth(before)).toBeFocused();
+    await expect(changed.nth(before)).toBeInViewport();
+    expect(Math.abs((await page.evaluate(() => scrollY)) - at)).toBeLessThan(80);
+    await page.keyboard.press('Tab');
+    await expect(changed.nth(before).getByRole('button')).toBeFocused();
 });

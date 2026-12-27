@@ -261,6 +261,9 @@ func TestOwnRoles(t *testing.T) {
 		if len(r.Can) != 4 { // project.read, form.read, submission.read come along
 			t.Fatal(r.Can)
 		}
+		for _, name := range []string{"Checker", "Analyst"} {
+			admin.fails("POST", "/api/v1/roles", RoleSave{Scope: "project", Name: name, Can: []authz.Cap{authz.ProjectRead}}, "name:role_name_taken")
+		}
 		admin.fails("POST", "/api/v1/roles", RoleSave{Scope: "site", Name: "Super", Can: []authz.Cap{authz.SiteManage}}, "not_allowed")
 		admin.fails("POST", "/api/v1/roles", RoleSave{Scope: "project", Name: "Odd", Can: []authz.Cap{authz.SiteManage}}, "role:role_invalid")
 		admin.fails("PUT", "/api/v1/roles/analyst", RoleSave{Scope: "project", Name: "Analyst", Can: []authz.Cap{authz.ProjectRead}}, "role:role_invalid")

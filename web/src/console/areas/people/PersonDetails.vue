@@ -1,6 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
+import { nextTick, useTemplateRef } from 'vue';
 import { common } from '@/lib/i18n';
 import Button from '@/ui/Button.vue';
 import IconButton from '@/ui/IconButton.vue';
@@ -13,11 +14,20 @@ import { p } from './words';
 const details = defineModel<Detail[]>({ required: true });
 defineProps<{ error?: string | undefined; disabled?: boolean | undefined }>();
 const add = () => details.value.push({ name: '', value: '' });
-const drop = (i: number) => details.value.splice(i, 1);
+
+const box = useTemplateRef<HTMLElement>('box');
+/** The last one takes its button along; the keyboard goes on with the one before, or with adding. */
+async function drop(i: number) {
+    details.value.splice(i, 1);
+    if (i < details.value.length) return;
+    await nextTick();
+    const removes = box.value!.querySelectorAll<HTMLElement>('.c-detail .ui-icon-button');
+    ([...removes].at(-1) ?? box.value!.querySelector<HTMLElement>(':scope > button'))?.focus();
+}
 </script>
 
 <template>
-    <fieldset class="c-details" :disabled="disabled">
+    <fieldset ref="box" class="c-details" :disabled="disabled">
         <legend class="ui-label">{{ p('details') }}</legend>
         <p class="ui-caption ui-muted">{{ p('details_hint') }}</p>
         <div v-for="(d, i) in details" :key="i" class="c-detail">

@@ -339,6 +339,7 @@ test('What somebody types into a row while it is being saved stays', async ({ op
     const page = await open(owner, `/projects/${project.id}/lists/${list}/rows/${row}`);
     const change = await held(page, `**/rows/${row}`);
     const press = button(page, 'Save the row');
+    const unsaved = page.getByText('Not saved yet');
     await page.getByLabel('village').fill('Haldia');
     await page.getByLabel('Name', { exact: true }).fill(' Well 7 ');
     await press.click();
@@ -348,9 +349,9 @@ test('What somebody types into a row while it is being saved stays', async ({ op
     await expect(page.getByLabel('depth')).toHaveValue('99');
     // What the server has made of the rest is what is there now.
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Well 7');
-    await expect(press).toBeEnabled();
+    await expect(unsaved).toBeVisible();
     await press.click();
-    await expect(press).toBeDisabled();
+    await expect(unsaved).toHaveCount(0);
     const saved = await owner.call('GET /api/v1/lists/{list}/rows/{row}', { path: { list, row } });
     expect(saved.data).toMatchObject({ village: 'Haldia', depth: '99' });
 
@@ -379,7 +380,57 @@ test('What somebody types into a row while it is being saved stays', async ({ op
     await button(dialog, 'Keep these values').click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByLabel('depth')).toHaveValue('101');
-    await expect(press).toBeDisabled();
+    await expect(unsaved).toHaveCount(0);
+});
+
+test('What somebody types into a row while it is being saved does not replace the change of a colleague', async ({
+    open,
+    owner,
+}) => {
+    const { id: project } = await owner.project('Shallow wells');
+    const settings = {
+        access: 'all',
+        property: '',
+        person_property: '',
+        approval: false,
+        conflicts: 'newest',
+    };
+    const { id: list } = await owner.call('POST /api/v1/projects/{project}/lists', {
+        path: { project },
+        body: { name: 'wells', title: 'Wells', properties: ['village', 'depth'], settings },
+    });
+    const { id: row, version } = await owner.call('POST /api/v1/lists/{list}/rows', {
+        path: { list },
+        body: { label: 'Well 1', data: { village: 'Boali', depth: '10' } },
+    });
+    const path = { list, row };
+    const kamal = await owner.colleague(
+        { name: 'Kamal Uddin', roles: [{ role: 'project-manager', rows: { kind: 'all' } }] },
+        project,
+    );
+    const page = await open(owner, `/projects/${project}/lists/${list}/rows/${row}`);
+    await kamal.call('PATCH /api/v1/lists/{list}/rows/{row}', {
+        path,
+        body: { version, data: { depth: '55' } },
+    });
+    const change = await held(page, `**/rows/${row}`);
+    await page.getByLabel('village').fill('Haldia');
+    await button(page, 'Save the row').click();
+    await page.getByLabel('depth').fill('99');
+    // Whoever leaves now is asked, because the depth is not on its way.
+    await page.getByRole('link', { name: 'Wells' }).last().click();
+    await button(page.getByRole('alertdialog', { name: 'Leave without saving?' }), 'Cancel').click();
+    change();
+    await expect(page.getByText(/^Saved\. Kamal Uddin had changed other columns meanwhile/)).toBeVisible();
+    await expect(page.getByLabel('depth')).toHaveValue('99');
+    await button(page, 'Save the row').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAccessibleName('Kamal Uddin changed this row while you had it open');
+    await dialog.getByRole('radio', { name: /55/ }).check();
+    await button(dialog, 'Keep these values').click();
+    await expect(page.getByLabel('depth')).toHaveValue('55');
+    const { data } = await owner.call('GET /api/v1/lists/{list}/rows/{row}', { path });
+    expect(data).toMatchObject({ village: 'Haldia', depth: '55' });
 });
 
 test('A key holder whom somebody else has added stays', async ({ open, owner }) => {

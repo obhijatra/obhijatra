@@ -43,6 +43,7 @@ var (
 	ErrEmail         = errors.New("email_invalid")
 	ErrName          = errors.New("name_invalid")
 	ErrEmailTaken    = errors.New("email_taken")
+	ErrRoleTaken     = errors.New("role_name_taken")
 	ErrRole          = errors.New("role_invalid")
 	ErrRoleInUse     = errors.New("role_in_use")
 	ErrRoleGiven     = errors.New("role_already_given")
@@ -1088,7 +1089,9 @@ func (s Service) SaveRole(ctx context.Context, who authz.Principal, r store.Role
 				return authz.ErrDenied
 			}
 		}
-		if err := t.PutRole(r); err != nil {
+		if err := t.PutRole(r); errors.Is(err, store.ErrConflict) {
+			return ErrRoleTaken
+		} else if err != nil {
 			return err
 		}
 		holders, err := t.RoleHolders(r.ID)

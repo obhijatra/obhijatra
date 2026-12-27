@@ -26,6 +26,7 @@ import StatusChip from '@/ui/StatusChip.vue';
 import type { Sort } from '@/ui/table';
 import { useKeyset } from '@/ui/use/keyset';
 import { fetchAndSave } from '../../save';
+import { useAttempt } from '../../form';
 import { useProject } from '../../project';
 import { useQuery } from '../../query';
 import { t } from '../../words';
@@ -169,6 +170,7 @@ async function save(what: string) {
 }
 
 const giving = ref(false);
+const gift = useAttempt(() => rows.rows, { open: () => giving.value, read: () => rows.reload() });
 async function given() {
     selected.value = new Set();
     await rows.reload();
@@ -267,6 +269,7 @@ const asking = ref(false);
             :list="id"
             :rows="[...selected]"
             :team="team.data ?? []"
+            :attempt="gift"
             @close="giving = false"
             @done="given"
         />

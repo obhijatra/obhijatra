@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { describe, type Sentence } from '@/converter/sentences';
+import { type ConverterKey, describe, type Sentence } from '@/converter/sentences';
 import type { Change, Place, Problem } from '@/converter/types';
 import { formatList } from '@/lib/i18n';
 import type { Note } from './bring';
@@ -55,9 +55,18 @@ export function line(note: Problem | Change): Line {
     };
 }
 
+/** Where the converter names a version, which has the digits of the page as everywhere else. */
+const VERSIONS: Partial<Record<ConverterKey, string>> = {
+    change_version: 'value',
+    problem_version_not_changed: 'version',
+};
+
 /** A message that a newer version of the website has no words for any more shows its code. */
-const say = ({ key, args }: Sentence): string =>
-    converted.has(key) ? converted(key, args) : (key as string).replace(/^(problem|change)_/, '');
+function say({ key, args }: Sentence): string {
+    if (!converted.has(key)) return (key as string).replace(/^(problem|change)_/, '');
+    const name = VERSIONS[key];
+    return converted(key, name ? { ...args, [name]: versionText(String(args[name])) } : args);
+}
 
 function placeOf({ sheet, row, column, cell }: Place): string {
     // Row numbers are names here: people look for them in the spreadsheet, which shows 0 to 9.

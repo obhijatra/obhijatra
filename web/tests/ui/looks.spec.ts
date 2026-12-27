@@ -214,11 +214,60 @@ test('a number at a place in the bar leaves the icon to be seen', async ({ brows
 });
 
 test('tabs that all fit do not fade', async ({ browser }) => {
-    const page = await open(browser, 'data');
+    const page = await open(browser, 'data', { size: 'phone' });
+    const row = page.locator('nav.ui-tabs');
+    const widths = () =>
+        row.evaluate((el) => ({
+            seen: el.clientWidth,
+            all: el.scrollWidth,
+            end: el.lastElementChild!.getBoundingClientRect().right,
+        }));
+    // As wide as the tabs need, so that only the room after the last one is out of sight.
+    const width = Math.ceil((await widths()).end) + 1;
+    await page.setViewportSize({ width, height: 800 });
     await page.waitForTimeout(100);
+    const { seen, all, end } = await widths();
+    expect(all).toBeGreaterThan(seen + 1);
+    expect(end).toBeLessThanOrEqual(seen);
     expect(await fades(page, 'nav.ui-tabs')).toEqual({ start: 0, end: 0, right: true });
+    await page.setViewportSize({ width: width - 8, height: 800 });
+    await expect.poll(() => fades(page, 'nav.ui-tabs')).toEqual({ start: 0, end: 40, right: true });
     await page.context().close();
 });
+
+for (const [language, dir] of [
+    ['en', 'ltr'],
+    ['bn', 'ltr'],
+    ['en', 'rtl'],
+] as const)
+    test(`what the keyboard comes to does not lie under the fade: ${language}, ${dir}`, async ({
+        browser,
+    }) => {
+        const page = await open(browser, 'data', { size: 'phone', language });
+        await page.evaluate((d) => (document.documentElement.dir = d), dir);
+        await page.getByRole('checkbox', { name: /HH-1239/ }).press('Space');
+        for (const row of ['nav.ui-tabs', '.ui-table-acts']) {
+            const all = page.locator(`${row} > *`);
+            const last = (await all.count()) - 1;
+            await all.first().focus();
+            // On to the last one, and back.
+            const way = [...Array(last).fill('Tab'), ...Array(last).fill('Shift+Tab')] as string[];
+            for (const [i, key] of way.entries()) {
+                await page.keyboard.press(key);
+                const at = all.nth(i < last ? i + 1 : way.length - 1 - i);
+                await expect(at).toBeFocused();
+                await page.waitForTimeout(50);
+                const { start, end } = await fades(page, row);
+                const [from, to] = dir === 'rtl' ? [end, start] : [start, end];
+                const [box, clear] = [(await at.boundingBox())!, (await page.locator(row).boundingBox())!];
+                expect(box.x, `${row} ${i}`).toBeGreaterThanOrEqual(clear.x + from - 0.5);
+                expect(box.x + box.width, `${row} ${i}`).toBeLessThanOrEqual(
+                    clear.x + clear.width - to + 0.5,
+                );
+            }
+        }
+        await page.context().close();
+    });
 
 test('a dark page prints dark on white', async ({ browser }) => {
     const page = await open(browser, 'record', { scheme: 'dark' });

@@ -16,13 +16,28 @@ export function useEdges(row: Readonly<Ref<HTMLElement | null>>): ComputedRef<st
     const before = ref(false);
     const after = ref(false);
 
+    /** Only the room at the end of a row may be out of sight without anything being hidden. */
     function measure() {
         const el = row.value;
         if (!el) return;
-        // From right to left the browser counts below nought.
-        const at = Math.abs(el.scrollLeft);
-        before.value = at > 1;
-        after.value = at < el.scrollWidth - el.clientWidth - 1;
+        const all = el.getBoundingClientRect();
+        const boxes = [...el.children].map((c) => c.getBoundingClientRect()).filter((b) => b.width > 0);
+        const left = boxes.some((b) => b.left < all.left - 1);
+        const right = boxes.some((b) => b.right > all.right + 1);
+        const rtl = getComputedStyle(el).direction === 'rtl';
+        [before.value, after.value] = rtl ? [right, left] : [left, right];
+    }
+
+    /** Brings what the keyboard has come to out from under the fade. Under a mouse nothing may move. */
+    function clear({ target }: FocusEvent) {
+        const el = row.value;
+        const at = target as Element;
+        if (!el || !at.matches(':focus-visible')) return;
+        const [all, one] = [el.getBoundingClientRect(), at.getBoundingClientRect()];
+        const [left, right] = [one.left - all.left - FADE, one.right - all.right + FADE];
+        // The browser stops at the ends of the row, which do not fade. WebKit drops parts of a pixel.
+        if (left < 0) el.scrollLeft += Math.floor(left);
+        else if (right > 0) el.scrollLeft += Math.ceil(right);
     }
 
     let stop = () => {};
@@ -33,9 +48,11 @@ export function useEdges(row: Readonly<Ref<HTMLElement | null>>): ComputedRef<st
             if (!el) return;
             const unsized = onResize([el, ...el.children], measure);
             el.addEventListener('scroll', measure, { passive: true });
+            el.addEventListener('focusin', clear);
             stop = () => {
                 unsized();
                 el.removeEventListener('scroll', measure);
+                el.removeEventListener('focusin', clear);
             };
         },
         { flush: 'post' },

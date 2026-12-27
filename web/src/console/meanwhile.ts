@@ -3,6 +3,7 @@
 
 import { computed, reactive, shallowRef } from 'vue';
 import { ApiError } from '@/lib/api/client';
+import { composed } from '@/lib/search';
 
 /** One thing that the form shows, for telling what somebody else has changed. */
 export interface Part<T> {
@@ -29,6 +30,11 @@ const text = (value: unknown): string =>
     );
 /** What a form shows is watched by the page and cannot be cloned; this is only data. */
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+/** As the server keeps what somebody has typed. */
+export const keptForm = <T>(value: T): T =>
+    JSON.parse(JSON.stringify(value), (_, x: unknown) =>
+        typeof x === 'string' ? composed(x).trim() : x,
+    ) as T;
 const same = (a: unknown, b: unknown): boolean => text(a) === text(b);
 
 /** `now` with what differs between `seen` and `mine`. Where both changed the same, mine stays. */
@@ -83,9 +89,12 @@ export function useWhole<T extends object, H extends { revision: string }>(o: {
 }): Whole<H> {
     const seen = shallowRef<H>();
     const changes = shallowRef<Difference[]>([]);
+    /** What was sent since. When an answer got lost, the present state can be the person's own try. */
+    let tries: T[] = [];
 
     function take(now: H) {
         seen.value = now;
+        tries = [];
         changes.value = [];
         o.write(copy(o.values(now)));
     }
@@ -100,9 +109,11 @@ export function useWhole<T extends object, H extends { revision: string }>(o: {
         for (;;) {
             const before = seen.value!;
             const sent = copy(o.read());
+            tries.push(sent);
             try {
                 const saved = await o.send(sent, before);
                 seen.value = saved;
+                tries = [];
                 // What was typed since then stays, and is not saved yet.
                 show(merged(sent, o.read(), o.values(saved)));
                 return saved;
@@ -110,8 +121,10 @@ export function useWhole<T extends object, H extends { revision: string }>(o: {
                 if (!(e instanceof ApiError && e.code === 'changed_meanwhile')) throw e;
                 const now = await o.fetch();
                 if (now.revision === before.revision) throw e;
-                const [was, mine, is] = [o.values(before), copy(o.read()), o.values(now)];
+                const [mine, is] = [copy(o.read()), o.values(now)];
+                const was = tries.some((t) => same(keptForm(t), is)) ? is : o.values(before);
                 seen.value = now;
+                tries = [];
                 show(merged(was, mine, is));
                 changes.value = differences(o.parts(), was, mine, is);
                 if (changes.value.length) throw e;

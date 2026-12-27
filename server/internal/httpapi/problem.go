@@ -51,6 +51,7 @@ var peopleProblems = map[error]Problem{
 	people.ErrPasswordWrong: Invalid("current", "password_wrong"),
 	people.ErrEmail:         Invalid("email", "email_invalid"),
 	people.ErrEmailTaken:    Invalid("email", "email_taken"),
+	people.ErrRoleTaken:     Invalid("name", "role_name_taken"),
 	people.ErrName:          Invalid("name", "name_invalid"),
 	people.ErrRole:          Invalid("role", "role_invalid"),
 }

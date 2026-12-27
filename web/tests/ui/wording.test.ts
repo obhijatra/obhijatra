@@ -122,7 +122,7 @@ test('a button that a text names in quotation marks is called that, in both lang
 test('Bangla has one word and one spelling for one thing', () => {
     // The word list in strings/README.md says which word to use instead.
     const avoided =
-        /এখনও|ফরম|জিজ্ঞেস|রপ্তানি|আমদানি|আঙুলের ছাপ|সারসংক্ষেপ|প্রশাসক|তত্ত্বাবধায়ক|কার্যালয়|লেখচিত্র|বাছুন|পুরনো|উপরে|প্রজেক্ট|ব্যবহারকারী/;
+        /এখনও|ফরম|জিজ্ঞেস|রপ্তানি|আমদানি|আঙুলের ছাপ|সারসংক্ষেপ|প্রশাসক|তত্ত্বাবধায়ক|কার্যালয়|লেখচিত্র|বাছুন|পুরনো|উপরে|প্রজেক্ট|ব্যবহারকারী|ভার্সন|অডিট লগ/;
     const allowed = ['data.noted_username']; // The name of a user, as a phone gives it.
     const wrong = areas().flatMap((area) =>
         Object.entries(texts(area, 'bn'))
@@ -150,7 +150,11 @@ test('Bangla has one word and one spelling for one thing', () => {
 
 test('Bangla speaks politely of people, also of nobody', () => {
     const rude =
-        /(কেউ|সবাই|মানুষ|অন্যরাও?) (?:[^ ।,:]+ ){0,6}(পারে|পারবে|দেখে|দেখবে|পড়ে|পড়বে|দেয়|পায়|করে)(?= না| কি না|[।,:]|$)/;
+        /(কেউ|সবাই|মানুষ|অন্যরাও?) (?:[^ ।,:]+ ){0,6}((পারে|পারবে|দেখে|দেখবে|পড়ে|পড়বে|দেয়|পায়|করে)(?= না| কি না|[।,:]|$)|[^ ।,:]*(ে|য়)নি(?![^ ।,:]))/;
+    // What nobody has done yet: কেউ করেনি, কেউ দেয়নি.
+    expect('বাইরের কেউ যাচাই করেনি।').toMatch(rude);
+    expect('এখনো কেউ উত্তর দেয়নি').toMatch(rude);
+    expect('এখনো কেউ উত্তর দেননি').not.toMatch(rude);
     const wrong = areas().flatMap((area) =>
         Object.entries(texts(area, 'bn'))
             .filter(([, text]) => rude.test(text))

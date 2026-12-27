@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, provide, watchEffect } from 'vue';
+import { computed, provide, ref, watchEffect } from 'vue';
 import { type LocationQuery, useRoute, useRouter } from 'vue-router';
 import { ApiError, call } from '@/lib/api/client';
 import { formatDateTime } from '@/lib/i18n';
@@ -41,6 +41,11 @@ const state = useAsync(async (signal) => {
     if (form.project !== project.id) throw new ApiError(404, 'not_found');
     return { form, shape: new Shape(fields) };
 });
+/** The form again with its numbers of now, once somebody has changed records. */
+const counted = useAsync((signal) => call('GET /api/v1/forms/{form}', { path, signal, background: true }), {
+    immediate: false,
+});
+const form = computed(() => counted.data ?? state.data!.form);
 const missing = computed(() => state.error instanceof ApiError && state.error.code === 'not_found');
 
 /** What waits, and who has made records. Without the right to see totals the lists say it themselves. */
@@ -65,9 +70,10 @@ const pageAt = (parts: readonly string[] = [], query?: LocationQuery) => {
     return at('data', id, ...parts) + (s ? `?${s}` : '');
 };
 
+const changes = ref(0);
 const context: FormContext = {
     get form() {
-        return state.data!.form;
+        return form.value;
     },
     get shape() {
         return state.data!.shape;
@@ -76,7 +82,7 @@ const context: FormContext = {
         return open.value ?? server;
     },
     get sealed() {
-        return state.data!.form.encryption.mode === 'e2ee';
+        return form.value.encryption.mode === 'e2ee';
     },
     get singly() {
         return can('submission.read');
@@ -85,11 +91,18 @@ const context: FormContext = {
         return context.singly && (!context.sealed || open.value !== undefined);
     },
     get bare() {
-        return state.data!.form.records === 0 && !totals.data?.total;
+        return form.value.records === 0 && !totals.data?.total;
     },
     at: pageAt,
-    above: () => [...above('data'), { label: state.data!.form.name, to: pageAt() }],
-    recount: () => void totals.run(),
+    above: () => [...above('data'), { label: form.value.name, to: pageAt() }],
+    get changes() {
+        return changes.value;
+    },
+    recount: () => {
+        changes.value++;
+        void totals.run();
+        void counted.run();
+    },
     person: (account) => names.value.get(account) ?? '',
     get people() {
         return [...names.value].filter(([a]) => a).map(([account, name]) => ({ id: account, name }));
@@ -127,17 +140,16 @@ watchEffect(() => {
     if (totalsOnly.value) void router.replace(pageAt(['charts'], carried(route.query)));
 });
 const note = computed(() => {
-    const { form } = state.data!;
-    if (!form.records || form.last_at === null) return undefined;
-    return d('form_note', { n: form.records, when: formatDateTime(form.last_at) });
+    const { records, last_at: last } = form.value;
+    return records && last !== null ? d('form_note', { n: records, when: formatDateTime(last) }) : undefined;
 });
 </script>
 
 <template>
     <NotFound v-if="missing && !state.data" />
-    <AsyncView v-else v-slot="{ data }" :of="state">
+    <AsyncView v-else :of="state">
         <template v-if="!route.meta.alone">
-            <PageHeader :title="data.form.name" :note="note" :above="above('data')">
+            <PageHeader :title="form.name" :note="note" :above="above('data')">
                 <template v-if="can('submission.export') && !context.bare" #actions>
                     <Button :icon="iconDownload" :to="pageAt(['export'], carried(route.query))">
                         {{ d('export') }}

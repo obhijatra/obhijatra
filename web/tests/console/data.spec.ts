@@ -346,6 +346,26 @@ test('A record is corrected with the form it was made with, and says why', async
     await expect(page.getByRole('region', { name: 'Answers' })).toContainText('7777');
 });
 
+test('The files of a corrected record are not sent again', async ({ open, owner, field }) => {
+    const at = `/projects/${field.project}/data/${field.form}/${field.records.approved}/correct`;
+    const page = await open(owner, at);
+    await page.getByLabel('Income last month, in taka').fill('8888');
+    while (!(await button(page, 'Save correction').isVisible())) await button(page, 'Next').click();
+    await button(page, 'Save correction').click();
+    const dialog = page.getByRole('dialog', { name: 'Why was it corrected?' });
+    await dialog.getByLabel('Reason').fill('Phoned the family.');
+    let sent = '';
+    // Other tests look at the record, so it stays as it is.
+    await page.route('**/revisions', (route) => {
+        sent = route.request().postDataBuffer()!.toString('latin1');
+        return route.abort();
+    });
+    await dialog.getByRole('button', { name: 'Save the correction' }).click();
+    await expect.poll(() => sent).not.toBe('');
+    expect(sent.match(/name="[^"]+"/g)).toEqual(['name="about"', 'name="xml"']);
+    expect(JSON.parse(/\{"reason.*\}/.exec(sent)![0]).keep).not.toEqual([]);
+});
+
 test('The history says which corrections a shared list did not take over, and leads to the row', async ({
     open,
     owner,
@@ -557,6 +577,36 @@ test('A deleted record waits in the bin, comes back, or is deleted for good with
     await expect(page.getByText('1 record is gone for good')).toBeVisible();
     expect(await find(owner, field.form, two!, { deleted: 'with' })).toEqual([]);
     expect(name).not.toBe('');
+});
+
+test('The heading and the table count the same, also directly after a deletion', async ({
+    open,
+    owner,
+    field,
+}) => {
+    const page = await open(owner, `/projects/${field.project}/data/${field.form}`);
+    const all = (n: number) => button(page, `All · ${n}`);
+    const said = (n: number) => page.getByText(new RegExp(`^${n} records · last received`));
+    const count = Number(/^All · (\d+)$/.exec(await button(page, /^All · \d+$/).innerText())![1]);
+    await expect(said(count)).toBeVisible();
+    await page.getByRole('row').getByRole('checkbox').nth(1).check();
+    await button(page, 'Delete').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete record' }).click();
+    await expect(all(count - 1)).toBeVisible();
+    await expect(said(count - 1)).toBeVisible();
+    await button(page, 'Bring back').click();
+    await expect(all(count)).toBeVisible();
+    await expect(said(count)).toBeVisible();
+
+    // Also when the record was deleted on its own page.
+    await page.locator('tbody').getByRole('link').first().click();
+    await button(page, 'More options').click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete record' }).click();
+    await expect(all(count - 1)).toBeVisible();
+    await button(page, 'Bring back').click();
+    await expect(said(count)).toBeVisible();
+    await expect(all(count)).toBeVisible();
 });
 
 test('Everybody sees only what their role allows', async ({ open, owner, field }) => {

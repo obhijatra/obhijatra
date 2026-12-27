@@ -147,7 +147,7 @@
   "role_administrator": "অ্যাডমিন",
   "role_administrator_about": "ব্যক্তি, ভূমিকা ও সব প্রকল্প দেখাশোনা করেন।",
   "role_people_manager": "ব্যক্তি ব্যবস্থাপক",
-  "role_people_manager_about": "ব্যক্তি যোগ করেন ও তাঁদের অ্যাকাউন্ট বন্ধ রাখেন। কোনো তথ্য দেখেন না।",
+  "role_people_manager_about": "নতুন ব্যক্তি যোগ করেন এবং দরকার হলে অ্যাকাউন্ট বন্ধ করেন। কোনো তথ্য দেখেন না।",
   "role_auditor": "নিরীক্ষক",
   "role_auditor_about": "কাজের খাতা পড়েন। কোনো তথ্য দেখেন না।",
   "role_project_creator": "প্রকল্প নির্মাতা",

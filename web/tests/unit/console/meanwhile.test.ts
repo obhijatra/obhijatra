@@ -136,3 +136,29 @@ test('news from the server does not overwrite what is being typed', () => {
     whole.offer(start);
     expect(draft.value.name).toBe('Partner');
 });
+
+test('the own try whose answer got lost is not the change of somebody else', async () => {
+    const { draft, whole, send, now } = page({ ...start });
+    const arrive = send.getMockImplementation()!;
+    send.mockImplementationOnce(async (values, seen) => {
+        // The server cuts off what stands around a name.
+        await arrive({ ...values, name: values.name.trim() }, seen);
+        throw new ApiError(0, 'no_connection');
+    });
+    draft.value.name = ' Partnr ';
+    await expect(whole.save()).rejects.toMatchObject({ code: 'no_connection' });
+    draft.value.name = 'Partner';
+    await whole.save();
+    expect(whole.changes).toEqual([]);
+    expect(now().name).toBe('Partner');
+
+    // Somebody else is still named.
+    send.mockImplementationOnce(async (values, seen) => {
+        await arrive({ ...values, name: 'Bookkeeper' }, seen);
+        throw new ApiError(0, 'no_connection');
+    });
+    draft.value.name = 'Partners';
+    await expect(whole.save()).rejects.toMatchObject({ code: 'no_connection' });
+    await expect(whole.save()).rejects.toMatchObject({ code: 'changed_meanwhile' });
+    expect(whole.changes).toEqual([{ label: 'Name', now: 'Bookkeeper' }]);
+});

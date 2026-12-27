@@ -36,6 +36,7 @@
   "last_owner": "This is the last owner of the server. Make someone else an owner first.",
   "own_grant": "You cannot change your own role. Ask another administrator to do it.",
   "role_in_use": "People still have this role. Give them another role first, then delete it.",
+  "role_name_taken": "A role with this name exists already. Choose another name.",
   "role_invalid": "Choose a role from the list.",
   "field_invalid": "This answer cannot be used. Check it and try again.",
   "required": "This is needed. Fill it in.",

@@ -190,6 +190,20 @@ test('Notes of the converter are kept with a draft and come back in the language
     expect(groups.flatMap((g) => g.lines)).toHaveLength(2);
 });
 
+test('A version has the digits of the page and one name, also in what the converter says', async () => {
+    const changed = { code: 'version', kind: 'added', args: { value: '2026122701' } } as unknown as Note;
+    const same = problem('version_not_changed', { args: { version: '2026122701' } });
+    const texts = () => [changed, same].map((note) => line(note as Problem).text);
+    expect(texts()).toEqual([
+        'The form had no version, so 2026122701 was filled in.',
+        'The version “2026122701” is already in use.',
+    ]);
+    await setLocale('bn');
+    const bangla = texts();
+    await setLocale('en');
+    for (const text of bangla) expect(text).toMatch(/^(?=.*২০২৬১২২৭০১).*সংস্করণ/);
+});
+
 test('Changes say what they mean, in the words of the form', () => {
     const before = schema([
         field('income', 'Income', { type: 'int' }),

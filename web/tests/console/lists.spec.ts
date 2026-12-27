@@ -255,7 +255,8 @@ test('What two phones changed and what has to wait is decided by a person', asyn
     await naming.getByRole('button', { name: 'Add the row' }).click();
     await said(page, 'The change is carried out');
     await expect(nameless).toHaveCount(0);
-    await expect(page.locator(':focus')).toHaveText('Abdul Karim');
+    // One more is left, and it has the focus.
+    await expect(page.getByRole('article', { name: 'Abdul Karim' })).toBeFocused();
 
     // A change to a row that was deleted meanwhile.
     const gone = page.getByRole('article', { name: 'Abdul Karim' });
@@ -281,6 +282,37 @@ test('What two phones changed and what has to wait is decided by a person', asyn
     ).toBeVisible();
     await tabBack(page);
     await expect(page.getByText('Nothing to decide')).toBeVisible();
+});
+
+test('After a decision the keyboard goes on with the next change, and the page stays', async ({
+    open,
+    owner,
+}) => {
+    const village = await Village.found(owner, 'Ferry ghat');
+    const kamal = await village.collector('Kamal Uddin');
+    for (let i = 1; i <= 6; i++) await kamal.visits(crypto.randomUUID(), `House ${i}`, { members: `${i}` });
+    await kamal.sync();
+    const page = await open(owner, `/projects/${village.project}/lists/${village.list}/decide`);
+    const house = (n: number) => page.getByRole('article', { name: `House ${n}` });
+    const drop = async (n: number) => {
+        await house(n).getByRole('button', { name: 'Drop it' }).press('Enter');
+        const sure = page.getByRole('alertdialog').getByRole('button', { name: 'Drop it' });
+        await expect(sure).toBeVisible();
+        const at = (await house(n).boundingBox())!.y;
+        await sure.press('Enter');
+        await expect(house(n)).toHaveCount(0);
+        return at;
+    };
+    const at = await drop(4);
+    await expect(house(5)).toBeFocused();
+    // It stands where the other one was.
+    expect(Math.abs((await house(5).boundingBox())!.y - at)).toBeLessThan(80);
+    await page.keyboard.press('Tab');
+    await expect(house(5).getByRole('link', { name: 'Open the record' })).toBeFocused();
+    // After the last one the one before it.
+    await drop(6);
+    await expect(house(5)).toBeFocused();
+    await expect(house(5)).toBeInViewport();
 });
 
 const tabBack = async (page: Page) => {

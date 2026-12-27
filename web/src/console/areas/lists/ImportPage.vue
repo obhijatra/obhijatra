@@ -203,6 +203,11 @@ const keys = computed(() => {
 
 /** Lines that are found neither by a column nor by an ID would be in the list twice. */
 const twice = computed(() => doubt.value && !key.value && !!look.value?.created);
+/** The same when a file is imported again after the page was loaded afresh, or on another day. */
+const strange = computed(() => {
+    const { created, updated, unchanged } = look.value ?? { created: 0, updated: 0, unchanged: 0 };
+    return !twice.value && !key.value && created > 0 && !updated && !unchanged && !!list.data?.rows;
+});
 const good = computed(() => (look.value ? look.value.created + look.value.updated : 0));
 /** The file ended in something that cannot be read, so no line after it was looked at. */
 const broken = computed(() =>
@@ -288,6 +293,9 @@ useUnsaved(() => !!file.value && busy.value === 'import');
                         <template #actions>
                             <Button :to="at('lists', id)">{{ l('import_show') }}</Button>
                         </template>
+                    </Banner>
+                    <Banner v-else-if="strange" tone="neutral">
+                        {{ l('import_strange', { n: data.rows ?? 0 }) }}
                     </Banner>
                     <ImportResult :result="look" />
                     <Banner v-if="broken" tone="error">{{ l('import_stopped', { n: broken.line }) }}</Banner>

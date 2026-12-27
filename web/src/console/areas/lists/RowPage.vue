@@ -157,6 +157,7 @@ async function settle(chosen: Record<string, string>, attempt: Attempt) {
 }
 
 const giving = ref(false);
+const gift = useAttempt(() => found.data, { open: () => giving.value, read: () => found.run() });
 async function remove() {
     const name = row.value!.label;
     const done = await confirm({
@@ -260,6 +261,7 @@ async function restore() {
                 :list="id"
                 :rows="[path.row]"
                 :team="team.data ?? []"
+                :attempt="gift"
                 @close="giving = false"
                 @done="found.run()"
             />

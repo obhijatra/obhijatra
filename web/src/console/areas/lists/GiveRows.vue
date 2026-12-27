@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import type { Attempt } from '@/lib/api/attempt';
 import { call } from '@/lib/api/client';
 import type { Person } from '@/lib/api/types.gen';
 import { common } from '@/lib/i18n';
@@ -15,7 +16,12 @@ import { people } from './list';
 import { l } from './words';
 
 // Gives rows to a person, or takes them back. Mounted while it is on screen.
-const props = defineProps<{ list: string; rows: readonly string[]; team: readonly Person[] }>();
+const props = defineProps<{
+    list: string;
+    rows: readonly string[];
+    team: readonly Person[];
+    attempt: Attempt;
+}>();
 const emit = defineEmits<{ close: []; done: [] }>();
 
 const MOST = 1000;
@@ -27,17 +33,18 @@ const who = ref<string | null>(null);
 const options = computed(() => [...people(props.team), { value: NOBODY, label: l('assign_nobody') }]);
 const form = useSubmit(
     ['owner'],
-    async (attempt) => {
+    async () => {
         const { changed } = await call('POST /api/v1/lists/{list}/assign', {
             path: { list: props.list },
             body: { rows: [...props.rows], owner: who.value === NOBODY ? '' : who.value! },
-            attempt,
+            attempt: props.attempt,
         });
         emit('done');
         showSnack(l('assigned', { n: changed }));
         open.value = false;
     },
     () => ({ owner: who.value ? undefined : l('assign_needed') }),
+    props.attempt,
 );
 const tooMany = computed(() => props.rows.length > MOST);
 </script>

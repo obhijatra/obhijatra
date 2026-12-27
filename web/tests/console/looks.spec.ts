@@ -264,9 +264,17 @@ const SCENES: Record<string, Scene> = {
         act: async (page, say) => {
             // From the second look on it is there already and is renewed.
             const again = button(page, say('continue'));
-            await page.locator('.c-steps code').or(again).waitFor();
+            const code = page.locator('.c-steps code');
+            await code.or(again).waitFor();
             if (await again.isVisible()) await again.click();
-            const secret = (await page.locator('.c-steps code').innerText()).replace(/\s/g, '');
+            // On a slow computer the pictures before took so long that the server asks for the password.
+            const asked = page.locator('dialog input[type=password]');
+            await code.or(asked).waitFor();
+            if (await asked.isVisible()) {
+                await asked.fill(PASSWORD);
+                await asked.press('Enter');
+            }
+            const secret = (await code.innerText()).replace(/\s/g, '');
             await page.locator('.c-steps input').fill(totp(secret));
             await button(page, say('second_step_switch_on')).click();
             await page.locator('.c-codes').waitFor();

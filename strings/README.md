@@ -69,11 +69,13 @@ One word for one thing, spelt one way, on the website, in the collection app and
 | fingerprint of a key or a server            | ফিঙ্গারপ্রিন্ট               | আঙুলের ছাপ (that is a finger's)   |
 | ask                                         | জিজ্ঞাসা করুন               | জিজ্ঞেস করুন                       |
 | choose                                      | বেছে নিন                  | বাছুন                             |
+| version of a form                           | সংস্করণ                    | ভার্সন                            |
+| audit log                                   | কাজের খাতা                | অডিট লগ                          |
 | reject a record; cancel, clear              | প্রত্যাখ্যান করুন; বাতিল      | বাতিল for both                   |
 | still, not yet                              | এখনো                      | এখনও                             |
 | old, above                                  | পুরোনো, ওপরে               | পুরনো, উপরে                       |
 
-Speak politely of everybody, also of somebody nobody knows and of nobody: কেউ দেখতে পারেন না, মানুষ যা দেখবেন, যাঁর কাছে কোড আছে তিনি. A device, a form and the server take the plain verb: সার্ভার পড়তে পারে না.
+Speak politely of everybody, also of somebody nobody knows and of nobody: কেউ দেখতে পারেন না, কেউ যাচাই করেননি, মানুষ যা দেখবেন, যাঁর কাছে কোড আছে তিনি. A device, a form and the server take the plain verb: সার্ভার পড়তে পারে না.
 
 The tests hold the wording to this list.
 

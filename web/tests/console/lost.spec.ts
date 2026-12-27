@@ -312,6 +312,13 @@ test('A file chosen again after a lost answer is the same import', async ({ open
     await expect(page.getByText(/^1 row was added/)).toBeVisible();
     expect(await rows(wells)).toHaveLength(5);
 
+    // After the page was loaded afresh nobody knows about an earlier try, but the list has rows.
+    await page.reload();
+    await choose.setInputFiles(map(['Gidar']));
+    await expect(
+        page.getByText(/^The list has 5 rows already, and none of them is in this file/),
+    ).toBeVisible();
+
     // An exported list to which somebody has added a line.
     const { id: pumps } = await make('pumps');
     const { id: known } = await owner.call('POST /api/v1/lists/{list}/rows', {
@@ -432,6 +439,36 @@ test('What a dialog has asked for without an answer is on the page when it close
     await noAnswer(page);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('region', { name: 'Review' })).toContainText('Is there really no tube well?');
+
+    // A row of a list for somebody.
+    const settings = {
+        access: 'all',
+        property: '',
+        person_property: '',
+        approval: false,
+        conflicts: 'newest',
+    };
+    const { id: list } = await owner.call('POST /api/v1/projects/{project}/lists', {
+        path: { project },
+        body: { name: 'shelters', title: 'Shelters', properties: ['village'], settings },
+    });
+    const { id: row } = await owner.call('POST /api/v1/lists/{list}/rows', {
+        path: { list },
+        body: { label: 'School', data: { village: 'Boali' } },
+    });
+    await owner.person(
+        { name: 'Mitu Akter', roles: [{ role: 'collector', rows: { kind: 'all' } }] },
+        project,
+    );
+    await page.goto(`/projects/${project}/lists/${list}/rows/${row}`);
+    await button(page, 'Give to someone').click();
+    await dialog.getByRole('combobox', { name: 'Person' }).click();
+    await page.getByRole('option', { name: /Mitu Akter/ }).click();
+    await loseAnswer(page, /\/assign$/);
+    await dialog.getByRole('button', { name: 'Give', exact: true }).click();
+    await noAnswer(page);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByText('Mitu Akter').first()).toBeVisible();
 });
 
 test('A comment is written once, also when the record is approved in between', async ({ open, owner }) => {
@@ -565,7 +602,7 @@ test('A row whose answer got lost is saved, and nobody else had changed it', asy
     await page.getByLabel('village').fill('Gidari');
     await button(page, 'Save the row').click();
     await expect(page.getByLabel('village')).toHaveValue('Gidari');
-    await expect(button(page, 'Save the row')).toBeDisabled();
+    await expect(page.getByText('Not saved yet')).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await values()).toMatchObject({ village: 'Gidari' });
 

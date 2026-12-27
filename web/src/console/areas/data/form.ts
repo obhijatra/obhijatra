@@ -28,8 +28,10 @@ export interface FormContext {
     at(parts?: readonly string[], query?: LocationQuery): string;
     /** The pages above, for the head of a page of its own. */
     above(): { label: string; to: string }[];
-    /** Counts what waits again, after records have been changed. */
+    /** Counts what waits again, after records have been changed, and tells the page on screen. */
     recount(): void;
+    /** How often records have been changed from here. A page that lists them watches it. */
+    readonly changes: number;
     /** What a person is called who has made or changed records. */
     person(account: string): string;
     readonly people: readonly { id: string; name: string }[];
