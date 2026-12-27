@@ -6,6 +6,7 @@ import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.SyncState.Activity
 import io.github.obhijatra.app.sync.device.deviceCode
+import io.github.obhijatra.app.sync.device.ifRoom
 import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.stability.Connection
 import io.github.obhijatra.app.sync.device.stability.Monitor
@@ -59,7 +60,7 @@ internal class Turns(
     private val state: StateKeeper,
     private val about: () -> ClientInfo
 ) {
-    val news = NewsTimer(vault.phone::elapsed)
+    val news = NewsTimer(vault.phone)
 
     private val phone = vault.phone
     private val pace = Pace(phone::elapsed) { monitor.speed }
@@ -69,35 +70,45 @@ internal class Turns(
     private var checkAt = 0L
     private var purgeAt = 0L
 
-    /** Failures in a row of whole exchanges, and when the next may begin. */
-    private var failures = 0
-    private var resumeAt = 0L
+    /** When it was last decided what to do. */
+    private var turnedAt = 0L
+
+    /** Set after a fault that ended a whole exchange. */
+    private val everything = Pause(phone)
+
+    /** Set while the server takes in no records. News and orders do not wait for that. */
+    private val records = Pause(phone)
 
     /** The network on which we were when we last heard of one. */
     private var network = phone.network.facts.value.id
 
-    /** The last of them was the fault of the connection. */
-    private var lineBroke = false
-
-    /** Until then the server itself asked to be left alone. Only the person may ask it earlier. */
-    private var askedToWait = 0L
+    /**
+     * Nothing has been tried on this connection since somebody opened the app, since the phone reported another
+     * network, or since a check did not get through.
+     */
+    private var isUntried = false
 
     /** Packages that were due when we last looked, to tell new ones. */
     private var seen = emptySet<String>()
 
+    /** Somebody has opened the app. That the phone starts it to work in the background is something else. */
+    fun opened() {
+        isUntried = true
+    }
+
     /**
-     * The phone is on another network, or may be. What was known of the connection counts no longer: who comes back
-     * from a village without a line does not wait for hours at the office.
+     * The phone may be on another network. If it is, the waits after failures end once a check has found it to be at
+     * least fair: who comes back from a village without a line does not wait for hours at the office. A new guess of
+     * the phone about the same network changes nothing.
      */
     fun moved() {
         monitor.refresh()
         checkAt = 0
         val here = phone.network.facts.value.id
-        if (here != network) pace.startAgain()
+        if (here == network) return
         network = here
-        if (!lineBroke) return
-        failures = 0
-        resumeAt = askedToWait
+        isUntried = true
+        pace.startAgain()
     }
 
     suspend fun take(wish: Wish? = null): Plan = one.withLock {
@@ -110,7 +121,7 @@ internal class Turns(
             failed(e, wasOpen)
         } finally {
             state.sending(emptySet())
-            val left = resumeAt - phone.elapsed()
+            val left = maxOf(everything.until, records.until) - phone.elapsed()
             state.set {
                 it.copy(
                     activity = Activity.IDLE,
@@ -131,13 +142,14 @@ internal class Turns(
 
     private suspend fun work(wish: Wish?): Plan {
         val manual = wish != null
+        turnedAt = phone.elapsed()
         if (manual) startAfresh(byPerson = true)
         wipeIfOrdered(vault)
         if (isOver()) return Plan(Plan.NEVER, isOver = true)
         // Copies of sent records go when their time has come, whether there is a connection or not.
         if (purgeAt <= phone.elapsed()) {
-            vault.records.purge()
             purgeAt = phone.elapsed() + HOUR
+            ifRoom { vault.records.purge() }
         }
 
         val work = look()
@@ -147,13 +159,11 @@ internal class Turns(
         if (manual || checkAt <= phone.elapsed()) check()
 
         // Checked first, because a connection that turns good ends the wait after failures.
-        if (!manual && resumeAt > phone.elapsed()) return Plan(waitUntil(minOf(resumeAt, checkAt)))
-        val conditions = conditions(wish)
+        if (!manual && !everything.isOver) return Plan(waitUntil(minOf(everything.until, checkAt)))
+        val conditions = suspend { conditions(wish) }
         if (allowed(Cargo.DATA, conditions()) == Leave.NO) return Plan(waitUntil(checkAt))
         val trickling = exchange(conditions, manual)
-        failures = 0
-        resumeAt = 0
-        askedToWait = 0
+        everything.end()
         if (isOver()) return Plan(Plan.NEVER, isOver = true)
 
         val left = look()
@@ -161,23 +171,24 @@ internal class Turns(
             !left.waiting -> Plan(Plan.NEVER)
             isNew(left.due) -> Plan(0)
             trickling -> Plan(minOf(pace.trickleWait, left.nextIn), trickling = true)
-            else -> Plan(minOf(waitUntil(checkAt), left.nextIn))
+            else -> Plan(minOf(waitUntil(checkAt), left.nextIn, minOf(records.wait, news.pause.wait)))
         }
     }
 
     /** Sends and receives until nothing new comes of it. True if a large file is on its way in small pieces. */
-    private suspend fun exchange(conditions: () -> Conditions, manual: Boolean): Boolean {
+    private suspend fun exchange(conditions: suspend () -> Conditions, manual: Boolean): Boolean {
         val round = SyncRound(
-            Exchange(vault, client, pace, conditions),
+            Exchange(vault, client, pace, everything::progress, conditions),
             troubled,
             news,
+            records,
             about,
             tell = { activity -> state.set { it.copy(activity = activity) } },
             sending = state::sending
         )
         var last = round.run(manual)
         while (last.again) last = round.run(manual = false)
-        state.set { it.copy(error = last.error?.code) }
+        state.set { it.copy(error = last.error?.deviceCode) }
         return last.trickling
     }
 
@@ -190,15 +201,16 @@ internal class Turns(
         var now = monitor.check()
         // What was found out about the old address says nothing about the new one.
         if (following.await() && now != Connection.GOOD) now = monitor.check()
-        if (now == Connection.GOOD && before != Connection.GOOD) startAfresh(byPerson = false)
+        if (!monitor.gotThrough) isUntried = true
+        val isBetter = if (now == Connection.GOOD) before != Connection.GOOD else now == Connection.FAIR && isUntried
+        if (isBetter) startAfresh(byPerson = false)
     }
 
-    private suspend fun conditions(wish: Wish?): () -> Conditions {
+    /** Asked before every piece: the network and the rule may both change in the middle of a file. */
+    private suspend fun conditions(wish: Wish?): Conditions {
         val needWifi = vault.db.read { Meta.rules.get(it)?.wifiOnly == true || Meta.wifiOnly.get(it) == true }
-        return {
-            val metered = phone.network.facts.value.metered && wish?.overMobileData != true
-            Conditions(monitor.refresh(), manual = wish != null, holdFiles = metered && needWifi)
-        }
+        val metered = phone.network.facts.value.metered && wish?.overMobileData != true
+        return Conditions(monitor.refresh(), manual = wish != null, holdFiles = metered && needWifi)
     }
 
     private suspend fun look(): Work {
@@ -222,16 +234,17 @@ internal class Turns(
         return fresh
     }
 
-    /** Forgets earlier failures: the person asked, or the connection has become good. */
+    /** Forgets earlier failures: the person asked, or the connection has become good or is untried. */
     private suspend fun startAfresh(byPerson: Boolean) {
-        if (byPerson) askedToWait = 0
-        failures = 0
-        resumeAt = askedToWait
+        isUntried = false
+        listOf(everything, records, news.pause).forEach { it.cut(byPerson) }
         troubled.clear()
         val held = vault.ledger().packages.values.filter { it.nextAt > 0 }.ifEmpty { return }
-        vault.db.write { tx ->
-            for ((id) in held) {
-                Tables.outbox.get(tx, id)?.let { Tables.outbox.put(tx, it.copy(attempts = 0, nextAt = 0)) }
+        ifRoom {
+            vault.db.write { tx ->
+                for ((id) in held) {
+                    Tables.outbox.get(tx, id)?.let { Tables.outbox.put(tx, it.copy(attempts = 0, nextAt = 0)) }
+                }
             }
         }
     }
@@ -239,12 +252,7 @@ internal class Turns(
     private suspend fun failed(e: Exception, wasOpen: Boolean): Plan {
         // The store was locked half-way. What needs it waits for the next unlock, the rest goes on.
         if (e.isCode(Code.LOCKED) && wasOpen && !vault.unlocked.value) return Plan(0)
-        val waitMs = (e as? DeviceError)?.facts?.waitMs ?: 0
-        val now = phone.elapsed()
-        failures++
-        lineBroke = e.isCode(Code.NO_CONNECTION)
-        resumeAt = now + waitAfter(failures, phone.random(), waitMs)
-        if (waitMs > 0) askedToWait = resumeAt
+        everything.begin(e)
         state.set { it.copy(error = e.deviceCode) }
         if (e is DeviceError) {
             try {
@@ -253,8 +261,10 @@ internal class Turns(
                 // If this cannot be stored now, the next refusal tries again.
             }
         }
-        // The check may find that the connection has become good.
-        return Plan(waitUntil(if (checkAt > now) minOf(resumeAt, checkAt) else resumeAt))
+        // Checks go on during the wait, and one that became due meanwhile is made now. Without a plan it did not come to
+        // one: what is wrong is on this phone.
+        val until = everything.until
+        return Plan(waitUntil(if (checkAt > turnedAt) minOf(until, checkAt) else until))
     }
 
     /** True for a store that was only an outbox and has handed in everything, its reports as well. */

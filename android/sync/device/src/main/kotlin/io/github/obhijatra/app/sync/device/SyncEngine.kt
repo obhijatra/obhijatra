@@ -122,6 +122,7 @@ class SyncEngine internal constructor(
     internal fun start() {
         if (running != null) return
         running = own.launch {
+            turns.opened()
             // Undispatched, so that nothing which happens from now on is missed.
             launch(start = CoroutineStart.UNDISPATCHED) { vault.news.collect(::noticed) }
             launch(start = CoroutineStart.UNDISPATCHED) { phone.network.facts.drop(1).collect { networkChanged() } }
@@ -205,8 +206,12 @@ class SyncEngine internal constructor(
 
     private fun noticed(topics: Set<Topic>) {
         keeper.noticed(topics)
-        // While it was locked, news could not be stored.
-        if (Topic.LOCK in topics) turns.news.ask(urgent = vault.unlocked.value)
+        if (Topic.LOCK in topics) {
+            // A locked store only looks for orders, whatever there was no room for.
+            turns.news.pause.cut(byPerson = false)
+            // While it was locked, news could not be stored.
+            turns.news.ask(urgent = vault.unlocked.value)
+        }
         if (Topic.LOCK in topics || Topic.OUTBOX in topics) wake.trySend(Unit)
     }
 }

@@ -231,6 +231,10 @@ internal data class PackageRow(
     /** False for forms that are sent only when the person asks. */
     val auto: Boolean = true,
     val attempts: Int = 0,
+    /** How often the server threw away a file of it that had arrived in full. */
+    val thrownAway: Int = 0,
+    /** A request with it and others failed. It goes in one of its own until the server has answered for it. */
+    val alone: Boolean = false,
     val nextAt: Long = 0,
     /** When the record was finished. */
     val createdAt: Long,

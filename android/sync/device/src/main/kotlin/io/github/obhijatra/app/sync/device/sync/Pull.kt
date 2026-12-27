@@ -43,8 +43,11 @@ private val topics = mapOf(
     "submission" to Topic.RECORDS
 )
 
-/** Fetches everything that changed. Needs the open store. Returns the orders of the last page. */
-internal suspend fun pull(vault: Vault, client: Client): List<Order> {
+/**
+ * Fetches everything that changed. Needs the open store. Returns the orders of the last page. [progress] is told of
+ * every page that brought something new.
+ */
+internal suspend fun pull(vault: Vault, client: Client, progress: () -> Unit): List<Order> {
     var limit = FEWEST_ITEMS
     begin(vault)
     while (true) {
@@ -63,6 +66,7 @@ internal suspend fun pull(vault: Vault, client: Client): List<Order> {
             begin(vault)
             continue
         }
+        if (page.items.size > orders.size) progress()
         if (!page.more) return orders
         limit = minOf(MOST_ITEMS, limit * 2)
     }
