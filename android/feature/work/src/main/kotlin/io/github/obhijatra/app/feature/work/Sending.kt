@@ -24,7 +24,7 @@ enum class Connection { CHECKING, OFFLINE, WEAK, FAIR, GOOD }
  * @property formsComing files are missing that forms need.
  * @property lastSync when everything was last exchanged without a fault, in milliseconds; 0 for never.
  * @property nextTry when the next try after a failure is due; 0 if none is planned.
- * @property filesHeld large files are to wait for Wi-Fi, and there is none now.
+ * @property filesHeld large files of records wait for Wi-Fi.
  * @property byHand everything that waits is sent only when the person says so.
  */
 @Immutable

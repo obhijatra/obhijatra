@@ -15,7 +15,9 @@ data class RecordProgress(
     /** When it is tried again, by the phone's clock; 0 means at the next chance. */
     val nextAt: Long,
     /** The form is set so that it goes only when the person presses "Send now". */
-    val byHand: Boolean
+    val byHand: Boolean,
+    /** A large file of it is still to be sent. It is the only thing that ever waits for Wi-Fi. */
+    val hasLargeFile: Boolean = false
 ) {
     enum class State {
         WAITING,
@@ -41,6 +43,8 @@ data class SyncState(
     val progress: Map<String, RecordProgress> = emptyMap(),
     /** Files that forms still lack. Known only while the store is open. */
     val formFilesMissing: Int = 0,
+    /** Large files, of records and of forms, wait for another network than the one the phone is on now. */
+    val holdsLargeFiles: Boolean = false,
     /** When everything was last exchanged without a fault, by the phone's clock; 0 for never. */
     val lastSync: Long = 0,
     /** What went wrong last time; null after a success. */

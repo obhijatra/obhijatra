@@ -6,8 +6,10 @@ package io.github.obhijatra.app.feature.work
 import androidx.compose.ui.test.ExperimentalTestApi
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.feature.work.WorkPlace.Main
+import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import io.github.obhijatra.app.sync.device.phone.TestIdentity
 import io.github.obhijatra.app.sync.device.session.MadeUpApp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +43,12 @@ class TrueWordsTest {
     private fun Walk.opensTheSheet(line: String) {
         press(line)
         sees(said(R.string.collect_sync_title))
+    }
+
+    private suspend fun AtWork.onMobileData() {
+        app.phone.network.facts.value = NetworkFacts(offline = false, metered = true, id = "mobile")
+        server.describe("""{"media_network":"wifi"}""")
+        engine.sendNow()
     }
 
     @Test
@@ -100,6 +108,23 @@ class TrueWordsTest {
         press(said(R.string.android_sync_look))
         seesNo(said(R.string.collect_sync_done))
         seesNo(said(R.string.collect_sync_nothing))
+    }
+
+    @Test
+    fun `a small record does not wait for Wi-Fi, whatever else holds it up`() = walk(
+        Main.OUTBOX,
+        before = {
+            onMobileData()
+            server.packages.fail = { "busy" }
+            finish("Pond")
+            engine.sendNow()
+        }
+    ) {
+        seesNo(said(R.string.collect_why_wifi))
+        work.server.packages.fail = { null }
+        // It is sent at once, without a question about mobile data.
+        press(said(R.string.collect_send_now))
+        assertEquals(1, work.server.packages.records.size)
     }
 
     @Test

@@ -121,8 +121,10 @@ class HomeAndOutboxTest {
             delay(1_000)
             assertFalse(held())
             vault.setWifiOnly(true)
-            desk.frame.state.until { it.sending.filesHeld }
+            delay(1_000)
+            assertFalse("Nothing waits yet", held())
             finish("Pond", photo = 2_000_000)
+            desk.frame.state.until { it.sending.filesHeld }
             val outbox = outbox()
             // The answers go; the photo stays.
             val half = outbox.state.here { page -> page.waiting.any { it.arrived > 0 } }.waiting.single()
@@ -130,14 +132,16 @@ class HomeAndOutboxTest {
             assertEquals(half.arrived, outbox.state.here().waiting.single().arrived)
             desk.frame.actions.sendNow(true)
             outbox.state.here { it.sent.size == 1 }
+            desk.frame.state.until { !it.sending.filesHeld }
 
             vault.setWifiOnly(false)
-            desk.frame.state.until { !it.sending.filesHeld }
             server.describe("""{"media_network":"wifi"}""")
             engine.sendNow()
+            finish("Well", photo = 2_000_000)
             desk.frame.state.until { it.sending.filesHeld }
             app.phone.network.facts.value = NetworkFacts(offline = false, metered = false, id = "wifi-1")
             desk.frame.state.until { !it.sending.filesHeld }
+            outbox.state.here { it.sent.size == 2 }
         }
 
     @Test

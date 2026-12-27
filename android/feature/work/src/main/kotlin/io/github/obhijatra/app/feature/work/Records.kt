@@ -38,6 +38,7 @@ enum class Review {
  * @property onTheWay its bytes are being sent at this moment.
  * @property nextTry when it is tried again; 0 means at the next chance.
  * @property byHand the form is sent only when the person says so.
+ * @property hasLargeFile a file of it is still to be sent that is large enough to wait for Wi-Fi.
  * @property corrected a finished correction has taken its place.
  */
 @Immutable
@@ -54,6 +55,7 @@ data class RecordItem(
     val onTheWay: Boolean = false,
     val nextTry: Long = 0,
     val byHand: Boolean = false,
+    val hasLargeFile: Boolean = false,
     val review: Review = Review.NONE,
     val corrected: Boolean = false
 )
@@ -101,7 +103,8 @@ private fun Context.onItsWay(r: RecordItem, s: Sending, reason: String, now: Lon
         r.nextTry > now -> words(R.string.collect_state_later, "time" to formats.time(r.nextTry))
 
         // The office sees the record only when the last file is there.
-        share != null -> words(if (s.filesHeld) R.string.collect_state_wifi else R.string.collect_state_files)
+        share != null ->
+            words(if (s.filesHeld && r.hasLargeFile) R.string.collect_state_wifi else R.string.collect_state_files)
 
         else -> words(R.string.collect_state_waiting)
     }

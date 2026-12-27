@@ -70,6 +70,7 @@ internal class StateKeeper(private val vault: Vault) {
         val last = vault.db.read { Meta.lastSync.get(it) }
         val offlineTooLong = vault.offlineTooLong()
         val refused = vault.personRow().refused
+        val holdsLargeFiles = vault.holdsLargeFiles()
         set { old ->
             old.copy(
                 locked = !vault.unlocked.value,
@@ -79,7 +80,8 @@ internal class StateKeeper(private val vault: Vault) {
                 progress = ledger.progress.with(onTheirWay(ledger)),
                 lastSync = last ?: 0,
                 offlineTooLong = offlineTooLong,
-                refused = refused
+                refused = refused,
+                holdsLargeFiles = holdsLargeFiles
             )
         }
     }

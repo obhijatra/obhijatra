@@ -71,7 +71,7 @@ internal class FrameHolder(private val desk: Desk) {
 }
 
 /** How sending goes, as the screens of this module know it. */
-internal fun SyncState.shown(filesHeld: Boolean): Sending {
+internal fun SyncState.shown(): Sending {
     val waiting = progress.values.filter { it.state == RecordProgress.State.WAITING }
     return Sending(
         connection = Connection.valueOf(connection.name),
@@ -83,7 +83,7 @@ internal fun SyncState.shown(filesHeld: Boolean): Sending {
         formsComing = formFilesMissing > 0,
         lastSync = lastSync,
         nextTry = nextTry,
-        filesHeld = filesHeld,
+        filesHeld = holdsLargeFiles && waiting.any { it.hasLargeFile },
         byHand = waiting.isNotEmpty() && waiting.all { it.byHand }
     )
 }

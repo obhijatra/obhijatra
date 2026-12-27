@@ -8,7 +8,6 @@ import androidx.compose.runtime.Immutable
 import io.github.obhijatra.app.core.designsystem.Appearance
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.sync.device.ServerFacts
-import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import java.io.Reader
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -31,9 +30,6 @@ interface WorkHost {
 
     /** For putting long lists together and for reading files. */
     val work: CoroutineDispatcher
-
-    /** What the system says about the connection. Large files may have to wait for one that is not metered. */
-    val network: StateFlow<NetworkFacts>
 
     /** The version of the app, as people see it. */
     val version: String
