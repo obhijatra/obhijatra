@@ -139,17 +139,20 @@ internal class PatternReader(private val pattern: String) {
 
     /**
      * `\d`, `\w` and `\s` with their characters: those of every script, as in ODK's own app on Android and in the
-     * browser app. Java elsewhere would take the Latin ones only.
+     * browser app. Java elsewhere would take the Latin ones only. A dash beside them stands for itself, as in
+     * `[\w-.]`, because nothing can go from all letters to a full stop.
      */
-    private fun spelledOut(description: String): String = ESCAPE.replace(description) { found ->
-        val c = found.groupValues[1][0]
-        val characters = SPELLED_OUT[c.lowercaseChar()]
-        when {
-            characters == null -> found.value
-            c.isUpperCase() -> "[^$characters]"
+    private fun spelledOut(description: String): String = SETS.replace(description) { found ->
+        val (dash, set, dashes) = found.destructured
+        if (set.isEmpty()) return@replace found.value
+        val characters = SPELLED_OUT[set.lowercase()]
+        val said = when {
+            characters == null -> "\\$set"
+            set[0].isUpperCase() -> "[^$characters]"
             description.startsWith('[') -> characters
             else -> "[$characters]"
         }
+        dash.replace("-", "\\-") + said + dashes.replace("-", "\\-")
     }
 
     private fun described(text: String): PatternPart {
@@ -226,11 +229,13 @@ internal class PatternReader(private val pattern: String) {
         val LOOKS_BACK = Regex("""\?(?:<[=!]|>)""")
         val LONG_ESCAPE = Regex("""\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4})""")
         const val SHORT_ESCAPES = "dDwWsShHvtnrfae"
-        val ESCAPE = Regex("""\\(.)""", RegexOption.DOT_MATCHES_ALL)
+
+        /** What stands for many characters, with the dashes beside it; or any other character with a backslash. */
+        val SETS = Regex("""(-?)\\([dDwWsShHvVpP])(-*)|\\.""", RegexOption.DOT_MATCHES_ALL)
         val SPELLED_OUT = mapOf(
-            'd' to """\p{Nd}""",
-            'w' to """\p{L}\p{Nl}\p{M}\p{Nd}\p{Pc}\u200C\u200D""",
-            's' to """\t\n\x0B\f\r\x85\p{Z}"""
+            "d" to """\p{Nd}""",
+            "w" to """\p{L}\p{Nl}\p{M}\p{Nd}\p{Pc}\u200C\u200D""",
+            "s" to """\t\n\x0B\f\r\x85\p{Z}"""
         )
         val LINE_ENDS = setOf('\n'.code, '\r'.code, 0x85, 0x2028, 0x2029)
     }

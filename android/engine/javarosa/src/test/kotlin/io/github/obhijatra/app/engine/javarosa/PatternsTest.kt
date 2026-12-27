@@ -136,6 +136,23 @@ class PatternsTest {
         assertEquals(false, fits("মামা", """\bমা\b.*"""))
     }
 
+    /** Many forms have the first one for e-mail addresses. */
+    @Test
+    fun aDashBesideLettersOrDigitsStandsForItself() {
+        val address = """^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$"""
+        assertTrue(fits("mina.ali-7@post-1.example.org", address))
+        assertEquals(false, fits("mina+ali@example.org", address))
+        assertEquals(false, fits("mina.ali@example", address))
+        for (pattern in listOf("""[+-\w]+""", """[\w-+]+""", """[\w--+]+""", """[-\w+]+""", """[\d-\w+]+""")) {
+            assertNull(pattern, Patterns.problem(pattern))
+            for (text in listOf("a-b", "+7", "মা-1", "_")) assertTrue("$text and $pattern", fits(text, pattern))
+            for (text in listOf(",", ".", "/", " ")) assertEquals("$text and $pattern", false, fits(text, pattern))
+        }
+        assertTrue(fits("ক/2-", """[\d-/\D]+"""))
+        assertEquals(false, fits("1.2", """[\d-/]+"""))
+        assertTrue(fits(",\\", """[+--\\]+"""))
+    }
+
     @Test
     fun whatCannotBeMatchedInOneGoIsRefused() {
         val refused =
