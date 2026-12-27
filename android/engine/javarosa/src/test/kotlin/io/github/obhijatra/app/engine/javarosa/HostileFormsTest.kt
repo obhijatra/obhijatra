@@ -169,6 +169,31 @@ class HostileFormsTest {
     }
 
     @Test
+    fun aRuleForSomethingThatDoesNotApplyIsNoMistake() = runBlocking<Unit> {
+        val applies = "relevant=\"/data/child = 'yes'\""
+        val xml = SmallForm.xml(
+            "<child/><year/><born/>",
+            listOf("child", "year", "born").joinToString("") { SmallForm.input(it) },
+            SmallForm.bind("year", applies) +
+                SmallForm.bind("born", "type=\"date\" $applies calculate=\"date(concat(/data/year, '-01-01'))\"")
+        )
+        SmallForm.load(xml).open().use { session ->
+            session.answer("child", Answer.Text("no"))
+            assertEquals(emptyList<CalculationError>(), session.ruleErrors())
+            assertEquals(emptyList<CalculationError>(), session.finished().errors)
+            session.answer("child", Answer.Text("yes"))
+            session.answer("year", Answer.Text("long ago"))
+            assertEquals(listOf("/data/born"), session.ruleErrors().map { it.path })
+            session.answer("child", Answer.Text("no"))
+            assertEquals(emptyList<CalculationError>(), session.ruleErrors())
+            session.answer("child", Answer.Text("yes"))
+            assertEquals(listOf("/data/born"), session.finished().errors.map { it.path })
+            session.answer("year", Answer.Text("2019"))
+            assertEquals(emptyList<CalculationError>(), session.ruleErrors())
+        }
+    }
+
+    @Test
     fun aListThatCouldNotBeFilteredIsAMistakeUntilItCan() = runBlocking<Unit> {
         val xml = SmallForm.xml(
             "<pattern/><who/>",

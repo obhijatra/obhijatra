@@ -40,9 +40,12 @@ internal class RuleErrors {
         if (found.isNotEmpty()) found.remove(place())
     }
 
-    /** Those in the record as it is now: an entry that was taken out took its mistakes with it. */
+    /**
+     * Those in the record as it is now. An entry that was taken out took its mistakes with it, and what does not apply
+     * is not part of the record: the engine works it out all the same, from answers that are not there.
+     */
     fun of(model: FormModel): List<CalculationError> = found.values
-        .filter { model.nodeAt(it.at) != null }
+        .filter { model.nodeAt(it.at)?.isRelevant == true }
         .map { CalculationError(model.form.watch.places.path(it.at), it.reason) }
 }
 
