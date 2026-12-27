@@ -110,6 +110,9 @@ class SyncAndNoticesTest {
     fun keysAndPin() = notices("notice-keys-pin", Warnings(keysChanged = "wells", leastDigits = 8))
 
     @Test
+    fun serverMayRead() = notices("notice-keys-opened", Warnings(keysChanged = "wells", mayRead = true))
+
+    @Test
     fun offlineAndRoom() = notices(
         "notice-offline-room",
         Warnings(mostDaysOffline = 30, freeBytes = 84_000_000),

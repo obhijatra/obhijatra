@@ -165,6 +165,23 @@ class TrueWordsTest {
     }
 
     @Test
+    fun `that the server wants to read along is not called a change of keys`() = walk(
+        Main.FORMS,
+        { server.addForm("form-1", forAna) },
+        before = {
+            vault.library.acceptSealing("form-1", vault.library.form("form-1")!!.sealingChange!!)
+            server.addForm("form-1")
+            engine.sendNow()
+        }
+    ) {
+        sees(said(R.string.collect_keys_opened))
+        sees(said(R.string.collect_keys_opened_text))
+        seesNo(said(R.string.collect_keys_changed))
+        press(said(R.string.collect_keys_see))
+        assertEquals(WorkPlace.Keys("form-1"), at.last())
+    }
+
+    @Test
     fun `who can read a record is said of the record, and not of its form as it is now`() = walk(
         Main.OUTBOX,
         before = {

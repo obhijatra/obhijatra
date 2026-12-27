@@ -30,7 +30,7 @@ internal class FormsHolder(private val desk: Desk, scope: CoroutineScope) : Main
 
     val state: StateFlow<FormsState> =
         desk.state(scope, FormsState(""), desk.session.now, warnings, page) { now, warnings, page ->
-            FormsState(now.person?.name.orEmpty(), warnings, page)
+            FormsState(now.person?.name.orEmpty(), warnings.about(page.orNull()?.forms.orEmpty()), page)
         }
 
     fun retry() {
@@ -59,13 +59,18 @@ private fun warningsOf(
         refused = sync.refused,
         clockWrong = sync.clockSkewMs != null,
         appTooOld = sync.updateNeeded,
-        keysChanged = sync.keysChanged.firstOrNull(),
         mostDaysOffline = known?.policy?.maxOfflineDays ?: 0,
         leastDigits = known?.policy?.pinMin?.takeIf { known.pinTooShort },
         freeBytes = room?.free,
         earlier = earlier.any { !it.agreed },
         leftover = people.any { it.leftover }
     )
+}
+
+/** Says that the server names other keys for one of the [forms]. That it wants to read along itself weighs more. */
+private fun Warnings.about(forms: List<FormItem>): Warnings {
+    val opened = forms.find { it.keys == KeyQuestion.OPENED }
+    return copy(keysChanged = (opened ?: forms.find { it.keys == KeyQuestion.KEYS })?.id, mayRead = opened != null)
 }
 
 internal val RecordSummary.isDraft: Boolean get() = state == RecordSummary.State.DRAFT
