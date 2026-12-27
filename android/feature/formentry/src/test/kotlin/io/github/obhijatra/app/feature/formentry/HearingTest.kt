@@ -116,4 +116,35 @@ internal class HearingTest : FormTest() {
             }
         }
     }
+
+    // ---- Searching ----
+
+    @Test
+    fun `a search without a hit is told, in a question and in the contents`() {
+        val choices = Array(30) { Triple("v$it", "Village ${it + 1}", "গ্রাম ${it + 1}") }
+        val form = TestForm().choose("village", "Which village?", "কোন গ্রাম?", *choices)
+            .choose("box", "And which one next?", "তারপর কোনটি?", *choices, appearance = "minimal")
+        repeat(MANY) { form.ask("q$it", "Question $it", "প্রশ্ন $it") }
+        show(open(form)) {
+            val ear = listens()
+
+            fun searches() {
+                val told = ear.told {
+                    ui.onNode(hasSetTextAction()).performTextInput("Vilage")
+                    later(400)
+                    await { ui.onAllNodes(hasText(word(R.string.common_no_match))).fetchSemanticsNodes().isNotEmpty() }
+                }
+                assertTrue("$told", "live: ${word(R.string.common_no_match)}" in told)
+            }
+            goTo("village")
+            searches()
+            goTo("box")
+            openList("And which one next?")
+            searches()
+            press(R.string.common_done)
+            menu()
+            press(R.string.fill_contents)
+            searches()
+        }
+    }
 }

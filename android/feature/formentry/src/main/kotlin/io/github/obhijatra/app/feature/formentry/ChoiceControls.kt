@@ -32,6 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.core.designsystem.ButtonKind
 import io.github.obhijatra.app.core.designsystem.DsActionArea
@@ -246,7 +249,7 @@ internal fun ChoicesCover(asked: Asked, onClose: () -> Unit) {
                 item("search") { DsSearchField(query, words(R.string.fill_choice_search)) }
                 if (isMany && asked.chosen.isNotEmpty()) item("chosen") { ChosenLine(asked) }
             }
-            if (found.isEmpty()) item("none") { Text(words(R.string.common_no_match), style = DsType.body) }
+            if (found.isEmpty()) item("none") { NoMatch() }
             items(found, { it.value }) { choice ->
                 ChoiceRow(asked, choice) {
                     // One is enough, and is seen for a moment before the list closes.
@@ -261,6 +264,14 @@ internal fun ChoicesCover(asked: Asked, onClose: () -> Unit) {
         }
     }
 }
+
+/** For a search without a hit. It is read out by itself: whoever types would only find it by looking for it. */
+@Composable
+internal fun NoMatch(modifier: Modifier = Modifier) = Text(
+    words(R.string.common_no_match),
+    modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    style = DsType.body
+)
 
 /** What is chosen already may stand far down, or not be among what was searched for. */
 @Composable

@@ -199,9 +199,7 @@ private fun PartView(form: FillState, part: Part, isAlone: Boolean, focuses: Foc
             DsSearchField(searches.query(part.question.id), words(R.string.fill_choice_search))
             val asked = Asked(form, part.question, focuses, isAlone)
             if (part.question.type == QuestionType.SELECT_MULTIPLE || asked.chosen.isNotEmpty()) ChosenLine(asked)
-            if (searches.listed(part.question).isEmpty()) {
-                Text(words(R.string.common_no_match), style = DsType.body)
-            }
+            if (searches.listed(part.question).isEmpty()) NoMatch()
         }
 
         is Part.Row -> ChoiceRow(Asked(form, part.question, focuses, isAlone), part.choice, modifier)

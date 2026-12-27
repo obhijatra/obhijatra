@@ -44,6 +44,15 @@ class HearingTest {
         }
     }
 
+    @Test
+    fun `a search without a hit is told`() {
+        val forms = (1..9).map { form("$it", WELLS, version = "$it") }
+        onScreen({ FormsScreen(home(page = FormsPage(forms = forms)), frame(), FrameActions()) }) {
+            val told = listens().told { onNode(hasSetTextAction()).performTextInput("wells and waterr") }
+            assertTrue("$told", "live: ${said(R.string.collect_forms_none_found)}" in told)
+        }
+    }
+
     private fun ComposeUiTest.voicesOf(words: String): List<String> =
         onAllNodes(hasText(words), useUnmergedTree = true).fetchSemanticsNodes().last()
             .config[SemanticsProperties.Text]

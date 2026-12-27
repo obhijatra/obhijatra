@@ -136,9 +136,7 @@ private fun Contents(state: FillState, outline: List<OutlineItem>, list: LazyLis
             PaddingValues(vertical = DsTokens.space8),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (found.isEmpty()) {
-                item("none") { Text(words(R.string.common_no_match), Modifier.pageWidth(), style = DsType.body) }
-            }
+            if (found.isEmpty()) item("none") { NoMatch(Modifier.pageWidth()) }
             items(found, { it.id.value }) { item ->
                 ContentsRow(state, item, isHere(state, item)) { state.goTo(item.id, At.Question(item.id)) }
             }
