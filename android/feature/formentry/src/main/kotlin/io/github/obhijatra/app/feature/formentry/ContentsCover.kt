@@ -48,6 +48,7 @@ import io.github.obhijatra.app.core.designsystem.DsShapes
 import io.github.obhijatra.app.core.designsystem.DsTopBar
 import io.github.obhijatra.app.core.designsystem.DsType
 import io.github.obhijatra.app.core.designsystem.Leave
+import io.github.obhijatra.app.core.designsystem.focusRing
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
@@ -183,6 +184,7 @@ private fun ContentsRow(state: FillState, item: OutlineItem, isHere: Boolean, on
             .fillMaxWidth()
             .padding(horizontal = DsTokens.space8)
             .then(ground)
+            .focusRing(DsShapes.s, inside = true)
             .clip(DsShapes.s)
             .clickable(role = Role.Button, onClick = onOpen)
             .heightIn(min = DsTokens.sizeTargetMin)

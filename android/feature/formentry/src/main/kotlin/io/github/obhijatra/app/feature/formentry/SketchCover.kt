@@ -59,6 +59,7 @@ import io.github.obhijatra.app.core.designsystem.DsTextField
 import io.github.obhijatra.app.core.designsystem.DsTopBar
 import io.github.obhijatra.app.core.designsystem.Leave
 import io.github.obhijatra.app.core.designsystem.Tone
+import io.github.obhijatra.app.core.designsystem.focusRing
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
@@ -191,6 +192,7 @@ private fun Inks(chosen: Ink, onChoose: (Ink) -> Unit) = Column(
             Box(
                 Modifier
                     .size(DsTokens.sizeTargetMin)
+                    .focusRing(DsShapes.full)
                     .clip(DsShapes.full)
                     .selectable(ink == chosen, role = Role.RadioButton) { onChoose(ink) }
                     .semantics { contentDescription = name }

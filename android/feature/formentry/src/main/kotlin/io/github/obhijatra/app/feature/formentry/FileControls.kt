@@ -51,6 +51,7 @@ import io.github.obhijatra.app.core.designsystem.DsSpinner
 import io.github.obhijatra.app.core.designsystem.DsStatus
 import io.github.obhijatra.app.core.designsystem.DsType
 import io.github.obhijatra.app.core.designsystem.Tone
+import io.github.obhijatra.app.core.designsystem.focusRing
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.formats
@@ -176,6 +177,7 @@ internal fun AnswerPicture(gallery: Gallery, file: AnswerFile, label: String) {
             shown.picture,
             label,
             Modifier
+                .focusRing(DsShapes.m)
                 .clip(DsShapes.m)
                 // A signature is black on white, and must not lie on a dark ground.
                 .background(Color.White)

@@ -47,6 +47,7 @@ import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsShapes
 import io.github.obhijatra.app.core.designsystem.DsSpinner
 import io.github.obhijatra.app.core.designsystem.Tone
+import io.github.obhijatra.app.core.designsystem.focusRing
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
@@ -84,6 +85,7 @@ private fun FormPicture(gallery: Gallery, name: String, big: String?, about: Str
             shown.picture,
             label,
             Modifier
+                .focusRing(DsShapes.m)
                 .clip(DsShapes.m)
                 .clickable(onClickLabel = words(R.string.fill_picture_larger), role = Role.Button) { isLarge = true }
                 .heightIn(min = DsTokens.sizeTargetMin, max = MOST_HEIGHT)

@@ -172,6 +172,7 @@ private fun Stars(scale: Scale, at: Int?, onChoose: (Int) -> Unit) {
             Box(
                 Modifier
                     .size(DsTokens.sizeTargetMin)
+                    .focusRing(DsShapes.full)
                     .clip(DsShapes.full)
                     .selectable(i == at, role = Role.RadioButton) { onChoose(i) }
                     .semantics { contentDescription = scale.nameOf(i) ?: label },

@@ -55,6 +55,7 @@ import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsShapes
 import io.github.obhijatra.app.core.designsystem.DsSheet
 import io.github.obhijatra.app.core.designsystem.DsType
+import io.github.obhijatra.app.core.designsystem.focusRing
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.formats
@@ -239,6 +240,7 @@ private fun PlaceNumber(at: Int, isRanked: Boolean, label: String, onOpen: () ->
     Box(
         Modifier
             .defaultMinSize(DsTokens.sizeTargetMin, DsTokens.sizeTargetMin)
+            .focusRing(DsShapes.s, inside = true)
             .clip(DsShapes.s)
             .clickable(role = Role.Button, onClick = onOpen)
             .semantics { contentDescription = "$label: $place" },

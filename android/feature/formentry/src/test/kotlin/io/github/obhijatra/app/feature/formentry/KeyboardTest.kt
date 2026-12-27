@@ -93,6 +93,50 @@ internal class KeyboardTest : FormTest() {
         return rows.sumOf { y -> columns.count { x -> picture[x, y] == RING } } > at.width + at.height
     }
 
+    @Test
+    fun `what has the focus is seen to have it`() {
+        val choices = Array(3) { Triple("f$it", "Fruit $it", "ফল $it") }
+        val scale = "start=\"1\" end=\"5\" step=\"1\""
+        val image = "mediatype=\"image/*\""
+        val form = TestForm()
+            .ask("stars", "How good?", "কেমন?", "int", "range", "rating", attributes = scale)
+            .choose("order", "Which first?", "কোনটি আগে?", *choices, tag = "odk:rank")
+            .choose("box", "Which one?", "কোনটি?", *choices, appearance = "minimal")
+            .ask("look", "The well", "নলকূপ", media = mapOf("image" to "well.png"))
+            .ask("drawn", "The pond", "পুকুর", "binary", "upload", "draw", attributes = image)
+            .ask("photo", "A photo", "একটি ছবি", "binary", "upload", attributes = image)
+        show(open(form), TestPhone.with()) {
+            val keys = Keyboard(ui, ::settle)
+            val places = mapOf(
+                "stars" to listOf("3 of 5"),
+                "order" to listOf(word(R.string.fill_rank_place, "label" to "Fruit 0"), "2"),
+                "box" to listOf(word(R.string.fill_choose_one)),
+                "look" to listOf(word(R.string.fill_picture_of, "name" to "The well")),
+                "drawn" to listOf(word(R.string.fill_draw), word(R.string.fill_ink_red)),
+                "photo" to listOf(word(R.string.fill_photo_take), "Click", word(R.string.fill_photo_given))
+            )
+            for ((name, way) in places) {
+                goTo(name)
+                for (words in way) {
+                    keys.goTo(words)
+                    // The two buttons of the design system have had theirs from the beginning.
+                    assertTrue("$name: $words", isRinged(keys))
+                    if (words != way.last()) keys.press(KeyEvent.KEYCODE_ENTER)
+                }
+                state.cover = null
+                keys.press(KeyEvent.KEYCODE_ESCAPE)
+            }
+        }
+        show(open(form)) {
+            state.cover = Cover.Contents
+            settle()
+            val keys = Keyboard(ui, ::settle)
+            await { ui.onAllNodes(hasText("How good?")).fetchSemanticsNodes().isNotEmpty() }
+            keys.goTo("How good?")
+            assertTrue("the contents", isRinged(keys))
+        }
+    }
+
     // ---- What goes away ----
 
     private companion object {
