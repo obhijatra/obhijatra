@@ -31,6 +31,16 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.google\\.testing\\.platform")
             }
         }
+        // Robolectric, only in tests, brings a copy of Android of several hundred megabytes. Maven Central
+        // answers GitHub's computers with "too many requests" for it, for longer than anybody can wait. The same
+        // files, with the signatures of their makers that verification-metadata.xml asks for, are in Google's
+        // public copy of Maven Central. Nothing else may come from there.
+        exclusiveContent {
+            forRepository {
+                maven("https://maven-central.storage-download.googleapis.com/maven2") { name = "MavenCentralCopy" }
+            }
+            filter { includeGroup("org.robolectric") }
+        }
         mavenCentral()
     }
 }
