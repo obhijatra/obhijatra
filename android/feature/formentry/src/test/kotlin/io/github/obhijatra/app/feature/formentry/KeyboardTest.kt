@@ -81,6 +81,23 @@ internal class KeyboardTest : FormTest() {
         }
     }
 
+    // ---- Every question ----
+
+    @Test
+    @Config(qualifiers = "bn-rBD-w320dp-h470dp-xhdpi")
+    fun `everything on every page can be reached`() {
+        show(open(Household.form(), SessionOptions(language = "bn")), TestPhone.with()) {
+            val keys = Keyboard(ui, ::settle)
+            for (name in PAGES) {
+                goTo(name)
+                assertEquals(name, emptyList<String>(), keys.missed())
+            }
+            state.goToEnd()
+            settle()
+            assertEquals("the end", emptyList<String>(), keys.missed())
+        }
+    }
+
     // ---- Where the focus is ----
 
     /** Whether the ring stands round what has the focus, in the window in front. */
