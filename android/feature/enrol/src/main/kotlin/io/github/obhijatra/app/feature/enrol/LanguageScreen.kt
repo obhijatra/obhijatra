@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsCard
@@ -38,11 +39,13 @@ import io.github.obhijatra.app.core.strings.words
 @Composable
 fun LanguageScreen(onChoose: (Language) -> Unit) {
     val scroll = rememberScrollState()
-    DsScreen(topBar = {}, scroll = scroll) {
+    val name = words(R.string.common_product_name)
+    // The way back from joining leads here too. Without a bar the screen has to say its name by itself.
+    DsScreen(topBar = {}, Modifier.semantics { paneTitle = name }, scroll = scroll) {
         DsPage(scroll = scroll, gap = DsTokens.space12) {
             DsMark(Modifier.padding(top = DsTokens.space16))
             Text(
-                words(R.string.common_product_name),
+                name,
                 Modifier.padding(top = DsTokens.space12).semantics { heading() },
                 style = DsType.headlineL
             )

@@ -119,6 +119,13 @@ fun UnlockScreen(state: UnlockState, actions: UnlockActions) {
         topBar = {
             DsTopBar(
                 words(R.string.common_product_name),
+                screen = words(
+                    when {
+                        state.pinLost -> R.string.collect_pin_lost
+                        state.offlineTooLong -> R.string.collect_too_long
+                        else -> R.string.android_pin_enter
+                    }
+                ),
                 actions = {
                     // Where several people work, this is in the list of them.
                     if (state.people.size <= 1) {
