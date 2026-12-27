@@ -26,11 +26,12 @@ class SharedListsTest {
         )
     )
 
-    private fun amongTrees(test: suspend Field.() -> Unit) = atWork({
+    private fun amongTrees(keepDays: Int = 30, test: suspend Field.() -> Unit) = atWork({
         val list = """{"project":"project-1","name":"trees","title":"Trees","properties":["tree_name","height"]}"""
         put("list", "list-1", json(list))
         putTree(OAK, "Oak", "12")
-        addForm("new", """{"name":"New tree"}""", newTreeForm)
+        val settings = """{"auto_send":true,"keep_sent_days":$keepDays,"allow_edit_sent":true}"""
+        addForm("new", """{"name":"New tree","settings":$settings}""", newTreeForm)
         val attachments = """[{"name":"trees.csv","list":"list-1"}]"""
         addForm("visit", """{"name":"Visit a tree","attachments":$attachments}""", visitForm)
     }, test = test)
@@ -348,5 +349,25 @@ class SharedListsTest {
         server.review(made.instance, "received", """{"lists":"done"}""")
         sync()
         assertEquals(listOf("$OAK,Oak,1,1,Oak,12"), plain())
+    }
+
+    /** The item names the newest revision, and nothing here says any more that this one corrected the other. */
+    @Test
+    fun `a change goes also when the record was corrected and no copy of either is kept`() = amongTrees(keepDays = 0) {
+        line = noNetwork
+        val first = registers("Palm", "3")
+        val second = registers("Palm", "4", corrects = first)
+        registers("Palm", "5", corrects = second)
+        val now = "$PALM,Palm 3 m,1,,Palm,3"
+        assertEquals(now, plain().last())
+        direct()
+        server.packages.lists = { "waiting" }
+        repeat(2) { sync() }
+        assertEquals(3 to emptyList<String>(), server.packages.records.size to states())
+        assertEquals("not before the server has dealt with it", now, plain().last())
+        server.putTree(PALM, "Palm", "6", 2)
+        server.review(server.packages.records.keys.last(), "received", """{"lists":"done"}""")
+        sync()
+        assertEquals("$PALM,Palm,2,2,Palm,6", plain().last())
     }
 }

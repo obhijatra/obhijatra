@@ -226,7 +226,8 @@ class Records internal constructor(
             }
         }
 
-        fun itemOf(row: ChangeRow) = known.itemOf(row.instance)?.id ?: items[row.group]
+        fun itemOf(row: ChangeRow) =
+            (listOf(row.instance) + row.later).firstNotNullOfOrNull(known::itemOf)?.id ?: items[row.group]
         val records = known.records.values.map { it.row }.filter { noted(it, told[it.id], before) != it }
         val others = changes.withOtherItem(::itemOf)
         if (records.isNotEmpty() || others.isNotEmpty()) {

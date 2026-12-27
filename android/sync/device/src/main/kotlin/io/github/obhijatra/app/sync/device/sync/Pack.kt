@@ -135,7 +135,9 @@ private class Packing(
                 vault.alone(CHAIN) {
                     val p = link(vault, new)
                     val own = vault.changes.prepare(ChangeRow(record, 0, p.row.seq, row.group, row.instance), changes)
-                    vault.outbox.commit(Packed(p.row, p.before, from, box, body, own, kept, keepDays))
+                    val isEdit = summary.replaces.isNotEmpty()
+                    val earlier = if (isEdit) vault.changes.ofGroup(row.group) else emptyList()
+                    vault.outbox.commit(Packed(p.row, p.before, from, box, body, own, kept, keepDays, earlier))
                 }
             }
         } catch (e: Throwable) {
