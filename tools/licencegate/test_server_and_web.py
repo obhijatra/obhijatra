@@ -474,7 +474,9 @@ class Converter(Folder):
 
         for words in ("This library is licensed under CC BY-SA 4.0", "Creative Commons BY-NC 4.0", "It is under the A" + "GPL.",
                       "License: " + "GPLv3 or MIT", "Dual MIT/" + "GPL", "Free for non-commercial use", "Under the\nElastic License",
-                      "The Software shall be used for Good, not Evil."):
+                      "This part is MPL2", "under the EPLv2", "EUPLv1.2 applies", "It is SSPLv1", "Free for non commercial use",
+                      "Not for commercial use", "GNU Free Documentation License", "CC\u2011BY\u2011SA 4.0",
+                      "It may only be used for Good, not Evil."):
             self.assertIn("refused licence", judge(words) or "", words)
         for words in ("For any purpose, commercial or\nnon-commercial.", "Do as you simply like, by nature.", "Example: display"):
             self.assertIsNone(judge(words), words)

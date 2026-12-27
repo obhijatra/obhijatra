@@ -189,34 +189,38 @@ test('Whoever goes elsewhere while a page is still being fetched gets there', as
     await expect(page).toHaveURL(/\/people$/);
 });
 
-test('A page that never arrived calls nobody back who has gone on meanwhile', async ({ open, owner }) => {
-    const page = await open(owner, '/');
-    let lose = () => {};
-    const lost = new Promise<void>((done) => (lose = done));
-    const script = /\/assets\/Audit\w*-[\w-]+\.js$/;
-    await page.route(script, async (route) => {
-        await lost;
-        await route.abort();
-    });
-    const asked = page.waitForRequest(script);
-    await nav(page).getByRole('link', { name: 'Audit log' }).click();
-    const request = await asked;
-    await nav(page).getByRole('link', { name: 'People', exact: true }).click();
-    await expect(h1(page, 'People')).toBeVisible();
-    const failed = page.waitForEvent('requestfailed', (r) => r === request);
-    lose();
-    await failed;
-    await page.waitForTimeout(500);
-    await expect(page).toHaveURL(/\/people$/);
-    await expect(h1(page, 'People')).toBeVisible();
+for (const [who, from] of [
+    ['has gone on', '/'],
+    ['has decided to stay', '/people'],
+] as const)
+    test(`A page that never arrived calls nobody back who ${who} meanwhile`, async ({ open, owner }) => {
+        const page = await open(owner, from);
+        let lose = () => {};
+        const lost = new Promise<void>((done) => (lose = done));
+        const script = /\/assets\/Audit\w*-[\w-]+\.js$/;
+        await page.route(script, async (route) => {
+            await lost;
+            await route.abort();
+        });
+        const asked = page.waitForRequest(script);
+        await nav(page).getByRole('link', { name: 'Audit log' }).click();
+        const request = await asked;
+        await nav(page).getByRole('link', { name: 'People', exact: true }).click();
+        await expect(h1(page, 'People')).toBeVisible();
+        const failed = page.waitForEvent('requestfailed', (r) => r === request);
+        lose();
+        await failed;
+        await page.waitForTimeout(500);
+        await expect(page).toHaveURL(/\/people$/);
+        await expect(h1(page, 'People')).toBeVisible();
 
-    // Whoever has nearly closed the tab, and then goes on, does not wait for a page that is loaded afresh.
-    await page.evaluate(() => dispatchEvent(new Event('beforeunload')));
-    await page.unroute(script);
-    await page.route(script, (route) => route.abort(), { times: 1 });
-    await nav(page).getByRole('link', { name: 'Audit log' }).click();
-    await expect(h1(page, 'Audit log')).toBeVisible({ timeout: 10_000 });
-});
+        // Whoever has nearly closed the tab, and then goes on, does not wait for a page that is loaded afresh.
+        await page.evaluate(() => dispatchEvent(new Event('beforeunload')));
+        await page.unroute(script);
+        await page.route(script, (route) => route.abort(), { times: 1 });
+        await nav(page).getByRole('link', { name: 'Audit log' }).click();
+        await expect(h1(page, 'Audit log')).toBeVisible({ timeout: 10_000 });
+    });
 
 test('A slow answer is announced calmly', async ({ open, owner }) => {
     const page = await open(owner, '/');

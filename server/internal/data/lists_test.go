@@ -837,6 +837,42 @@ func TestChosenRevisionTakesTheTurnOfTheOther(t *testing.T) {
 	}
 }
 
+// The phone names the household only in a correction, visits it again, and corrects its record once more. The office
+// has corrected the record too, and chooses the last one. What it says of the household gets into the list, although
+// the visit showed the same: that came from the correction that does not count.
+func TestChosenRevisionBringsWhatAVisitShowedBefore(t *testing.T) {
+	for _, c := range []struct {
+		name, visit, last string
+		after             bool
+		want              string
+	}{
+		{"as the correction said", "Selina", "Selina", false, "Selina 3 conflict false waiting 0"},
+		{"the visit comes last", "Selina", "Selina", true, "Selina 3 conflict false waiting 0"},
+		{"the visit changed it", "Hasan", "Hasan", false, "Hasan 3 conflict false waiting 0"},
+		{"the last one changes it", "Selina", "Mina", false, "Mina 3 conflict false waiting 0"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			eachPolicy(t, func(h *household, _ string) {
+				nothing := `create="" update=""`
+				sub := h.arrives(h.version, h.xml("uuid:1", "", nothing, "Rina"))
+				h.corrects(sub, h.xml("uuid:web", "uuid:1", nothing, "Rina"))
+				visit := h.change("uuid:next", "", 2, c.visit)
+				h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "accepted conflict")
+				if !c.after {
+					h.arrives(h.version, visit)
+				}
+				h.sends(h.change("uuid:3", "uuid:2", 3, c.last), "", "accepted conflict")
+				h.settle(sub, 4, 4)
+				if c.after {
+					h.arrives(h.version, visit)
+				}
+				want(t, "the household", h.state(), c.want)
+				h.dealtWith(sub, true)
+			})
+		})
+	}
+}
+
 // The correction counts, but a person has to decide in the list about what it changes there. They are not asked
 // about what the record says when that comes: the correction has taken its place.
 func TestListsOfRecordWhoseCorrectionWaitsForAPerson(t *testing.T) {

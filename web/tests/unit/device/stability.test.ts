@@ -142,7 +142,7 @@ describe('what may happen', () => {
 describe('sizes and waits', () => {
     it('aims at ten seconds per chunk, between 64 KiB and 4 MiB', () => {
         let speed = 0;
-        const pace = new Pace(() => speed);
+        const pace = new Pace({ elapsed: () => 0 }, () => speed);
         expect(pace.chunk).toBe(256 << 10);
         for (const [kbits, chunk] of [
             [1, 64 << 10],
@@ -155,36 +155,72 @@ describe('sizes and waits', () => {
         }
     });
 
-    it('halves the chunk after each one that is lost', () => {
-        const pace = new Pace(() => 100_000);
+    const minute = 60_000;
+    const lost = new DeviceError('no_connection');
+    /** Requests over a line of 100 Mbit/s, unless told otherwise. */
+    const line = () => {
+        let now = 0;
+        const pace = new Pace({ elapsed: () => now }, () => 100_000);
+        const fail = (e: DeviceError, size = pace.chunk) => pace.begin(size).failed(e);
+        const pass = (tookMs = 100, size = pace.chunk) => {
+            const under = pace.begin(size);
+            now += tookMs;
+            under.passed();
+            return pace.chunk;
+        };
+        return { pace, fail, pass, wait: (ms: number) => (now += ms) };
+    };
+    const refused = (status: number) => new DeviceError('server_error', { status });
+
+    it('halves the chunk after each one that is lost, and what is smallest stays', () => {
+        const { pace, fail } = line();
         for (const next of [2 << 20, 1 << 20, 512 << 10, 256 << 10, 128 << 10, 64 << 10, 64 << 10]) {
-            pace.failed(pace.chunk, new DeviceError('no_connection'));
+            fail(lost);
             expect(pace.chunk).toBe(next);
         }
-        pace.passed(1000);
-        expect(pace.chunk).toBe(64 << 10);
-        pace.passed(pace.chunk);
-        expect(pace.chunk).toBe(4 << 20);
+    });
+
+    it('takes larger chunks step by step, and for 15 minutes none as large as the one that was lost', () => {
+        const { fail, pass, wait } = line();
+        for (let i = 0; i < 6; i++) fail(lost);
+        fail(lost, 1000); // which says nothing about the size
+        // The smallest that was lost had 128 KiB.
+        for (let i = 0; i < 5; i++) expect(pass()).toBe(64 << 10);
+        wait(15 * minute);
+        expect(pass(100, 1000)).toBe(64 << 10);
+        // 64 KiB in 8 seconds: twice as much would take too long.
+        expect(pass(8000)).toBe(64 << 10);
+        expect(pass(4000)).toBe(128 << 10);
+        expect(pass()).toBe(256 << 10);
+        fail(lost);
+        expect(pass()).toBe(128 << 10);
+        wait(15 * minute);
+        for (const next of [256 << 10, 512 << 10, 1 << 20, 2 << 20, 4 << 20, 4 << 20])
+            expect(pass()).toBe(next);
     });
 
     it('sends nothing larger again than something on the way lets pass, whatever else gets through', () => {
-        const pace = new Pace(() => 100_000);
-        const refused = (status: number) => new DeviceError('server_error', { status });
-        expect(pace.failed(pace.chunk, refused(413))).toBe(true);
-        expect(pace.failed(pace.chunk, refused(413))).toBe(true);
-        pace.passed(pace.chunk);
-        expect(pace.chunk).toBe(1 << 20);
-        for (let i = 0; i < 4; i++) expect(pace.failed(pace.chunk, refused(413))).toBe(true);
+        const { pace, fail, pass } = line();
+        expect(fail(refused(413))).toBe(true);
+        expect(fail(refused(413))).toBe(true);
+        expect(pass()).toBe(1 << 20);
+        for (let i = 0; i < 4; i++) expect(fail(refused(413))).toBe(true);
         expect(pace.chunk).toBe(64 << 10);
-        expect(pace.failed(pace.chunk, refused(413))).toBe(false);
-        expect(pace.failed(pace.chunk, refused(500))).toBe(false);
+        expect(fail(refused(413))).toBe(false);
+        expect(fail(refused(500))).toBe(false);
+    });
+
+    it('takes a file that is too large in the words of the server for no matter of the pieces', () => {
+        const { pace, fail } = line();
+        expect(fail(new DeviceError('refused', { status: 413, reason: 'too_large' }))).toBe(false);
+        expect(pace.chunk).toBe(4 << 20);
     });
 
     it.each([408, 504])(
         'halves the chunk also when something on the way loses patience with %i',
         (status) => {
-            const pace = new Pace(() => 100_000);
-            pace.failed(pace.chunk, new DeviceError(status === 408 ? 'busy' : 'server_error', { status }));
+            const { pace, fail } = line();
+            fail(status === 408 ? new DeviceError('busy', { status }) : refused(status));
             expect(pace.chunk).toBe(2 << 20);
         },
     );

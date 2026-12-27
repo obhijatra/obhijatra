@@ -189,11 +189,12 @@ async function addColumn(column: FileColumn, name: string) {
     }
 }
 
+/** Whether lines are told apart by the ID that an export writes, unless something else is chosen. */
+const byId = computed(() => Object.values(uses.value).includes(ID) || (!!file.value && isMap(file.value)));
 const keys = computed(() => {
     const used = new Set(Object.values(uses.value));
-    const ids = used.has(ID) || (!!file.value && isMap(file.value));
     return [
-        { value: '', label: l(ids ? 'import_key_id' : 'import_key_none') },
+        { value: '', label: l(byId.value ? 'import_key_id' : 'import_key_none') },
         ...(used.has(LABEL) ? [{ value: LABEL, label: l('import_key_name') }] : []),
         ...list
             .data!.properties.filter((p) => used.has(p))
@@ -295,7 +296,7 @@ useUnsaved(() => !!file.value && busy.value === 'import');
                         </template>
                     </Banner>
                     <Banner v-else-if="strange" tone="neutral">
-                        {{ l('import_strange', { n: data.rows ?? 0 }) }}
+                        {{ l(byId ? 'import_strange_ids' : 'import_strange', { n: data.rows ?? 0 }) }}
                     </Banner>
                     <ImportResult :result="look" />
                     <Banner v-if="broken" tone="error">{{ l('import_stopped', { n: broken.line }) }}</Banner>

@@ -5,6 +5,8 @@ import { nextTick, ref, watch } from 'vue';
 import {
     createRouter,
     createWebHistory,
+    isNavigationFailure,
+    NavigationFailureType,
     type RouteLocationNormalized,
     type RouteRecordRaw,
 } from 'vue-router';
@@ -173,6 +175,11 @@ function waitForHeading(): void {
 
 router.afterEach(async (to, from, failed) => {
     travelling.value = false;
+    // Whoever presses the link of the page they are on wants to stay there.
+    if (isNavigationFailure(failed, NavigationFailureType.duplicated)) {
+        latest = to;
+        wanted = null;
+    }
     if (failed) return;
     wanted = null;
     failure.value = null;

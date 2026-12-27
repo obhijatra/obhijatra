@@ -5,7 +5,7 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
-## 26 December 2026: from a spreadsheet to a checked record
+## 26 and 27 December 2026: from a spreadsheet to a checked record
 
 The parts that were built side by side now work as one: a form goes from a spreadsheet to a browser without internet, the record comes back to the server, and somebody checks it on the website.
 
@@ -41,6 +41,14 @@ The parts that were built side by side now work as one: a form goes from a sprea
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
 - A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.
+- In the feature list "ios" means: proven in WebKit, Safari's engine, by a test. Nothing in it was proven on an iPhone.
+- Shared lists: when a correction that was put aside, a new visit and a further correction meet in one row, the row can be marked for a person to look at although nobody would have to. A row that was given up for a correction says so only in its own mark, not at the record. If a record and its correction both wait for an earlier visit, and a person drops only what the record wants, the correction is passed over when the visit comes; if both wanted the same, nothing says so.
+- In a slow or dead connection a single piece can take up to about 35 minutes before the app gives it up and tries again. After a break of the connection in the middle of a short exchange, the next try can come up to five minutes later.
+- An order to a phone, such as a wipe, cannot be taken back once it is given.
+- A ranking that nobody has to answer is emptied without a message when its list has got a new choice since (`conformance/web-gaps.md`).
+- In a repeat with a number that another answer gives, bringing back about 200 entries at once can take a minute in a form with many formulas.
+- A table on the website with more than 120 records: after the last "Show more" the keyboard goes back to the top of the table.
+- PostgreSQL is accepted only with databases in UTF-8.
 - The collection app shows the licence texts of the website. Those of the libraries in the server program are collected by the licence check, but no page shows them yet.
 - **Open licence questions**, for the owner to decide: the two Python packages pyxform and openpyxl, which are inside the converter, hold a few short pieces that they credit to a forum answer, a blog, two published recipes and a program whose page is closed. Both packages are published under licences that are allowed here. The licence check names each piece in its report (`licensing/reviewed-libraries.yaml`, at the end).
 - The limits of the design are in `docs/security/limits.md`.

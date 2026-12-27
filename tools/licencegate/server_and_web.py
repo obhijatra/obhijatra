@@ -436,12 +436,14 @@ def declared_by_wheel(archive):
 # Refused licences by the short names that people use for them, wherever they stand in a text. The Unlicense
 # speaks of any purpose, "commercial or non-commercial".
 SHORT_NAME = re.compile(
-    r"\b(?:[AL]?GPL(?:v?\d[\d.]*)?|MPL|EPL|EUPL|CDDL|OSL|SSPL|BUSL|FSL|RSAL"
+    r"\b(?:(?:[AL]?GPL|MPL|EPL|EUPL|CDDL|OSL|SSPL|BUSL|FSL|RSAL|GFDL)(?:v?\d[\d.]*)?"
     r"|CC[ -]BY[ -](?:NC|SA|ND)|BY[ -](?:NC|SA|ND)|share[ -]?alike|no[ -]?derivatives|copyleft|proprietary"
-    r"|(?<!commercial or )non-?commercial|commons clause|sustainable use|used for good, not evil"
+    r"|(?<!commercial or )non[ -]?commercial|not for commercial (?:use|purposes?)|commons clause|sustainable use|used for good, not evil"
     r"|(?:general|mozilla|eclipse|(?:server side|european union)) public licen[cs]e"
     r"|(?:business|functional) source licen[cs]e|elastic licen[cs]e|open software licen[cs]e"
-    r"|common development and distribution licen[cs]e)\b", re.IGNORECASE)
+    r"|common development and distribution licen[cs]e|free documentation licen[cs]e)\b", re.IGNORECASE)
+# Other signs that look like the hyphen: one that does not break, dashes and the minus.
+HYPHENS = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-"))
 
 
 def refused_words(rules, entry):
@@ -460,7 +462,7 @@ def refused_words(rules, entry):
         return "its reason under mentions was not written about this text (why, and the sha256 of the text)"
     bare = (line for line in entry["words"].splitlines() if notice_check.BARE_LICENCE_LINE.match(line.strip().lower()))
     found = next(bare, None) or next(iter(notice_check.check_text("LICENSE", entry["words"], rules, {"LICENSE"})), None)
-    if not found and (short := SHORT_NAME.search(" ".join(entry["words"].split()))):
+    if not found and (short := SHORT_NAME.search(" ".join(entry["words"].translate(HYPHENS).split()))):
         found = short.group()
     return f"its text speaks of a refused licence: {found}" if found else None
 

@@ -183,7 +183,7 @@ export class SyncEngine {
         this.autoLock = new AutoLock(vault);
         this.monitor = new Monitor(vault.env, async () => isHome(vault, await this.client.hello()));
         this.client = new Client(vault.env, person.url, person.site, person.requestKey, this.monitor);
-        this.pace = new Pace(() => this.monitor.speed);
+        this.pace = new Pace(vault.env, () => this.monitor.speed);
     }
 
     // ---- For screens ----
@@ -375,8 +375,8 @@ export class SyncEngine {
         if (!left.waiting) return never;
         if (this.isNew(left.due)) return env.now();
         if (outcome.trickling) return Math.min(this.pace.trickleAt, left.nextAt);
-        const { until } = this.sendPause;
-        return Math.min(this.checkAt, left.nextAt, until > env.now() ? until : never);
+        const waits = [this.sendPause.until, this.newsWanted ? this.newsPause.until : 0];
+        return Math.min(this.checkAt, left.nextAt, ...waits.filter((until) => until > env.now()));
     }
 
     /** When the clock was set back, times that were planned before mean nothing any more. */
@@ -530,8 +530,12 @@ export class SyncEngine {
         // Records do not wait until the server can tell news again, or until this device can take them in.
         if (manual || this.newsAreDue()) {
             this.set({ activity: 'receiving' });
+            const further = () => {
+                progress();
+                this.newsPause.progress();
+            };
             try {
-                if (!(await accepted(() => this.news(common)))) this.newsAreDone();
+                if (!(await accepted(() => this.news({ ...common, progress: further })))) this.newsAreDone();
             } catch (e) {
                 if (isCode(e, ...nothingGoes)) throw e;
                 this.newsPause.begin(env, e);
@@ -688,7 +692,9 @@ export class SyncEngine {
             }),
         );
         const now = vault.env.now();
-        const resumeAt = Math.max(this.pause.until, this.sendPause.until);
+        // While something waits to be sent, that news wait as well is no reason why it does.
+        const news = this.newsWanted && outbox.length === 0 ? this.newsPause.until : 0;
+        const resumeAt = Math.max(this.pause.until, this.sendPause.until, news);
         const person = await vault.personRow();
         const counted = outbox.filter((p) => !p.recordIn || p.state === 'attention');
         this.set({

@@ -130,7 +130,8 @@ async function meet(typed: RowDraft, seen: ListRow, draft: RowDraft, mine: strin
         clashes: both.map((c) => ({
             column: c,
             name: columnName(c),
-            now: valueOf(draft, c),
+            now: valueOf(now, c),
+            first: valueOf(draft, c),
             candidates: [
                 { value: valueOf(draft, c), from: l('meanwhile_yours') },
                 {

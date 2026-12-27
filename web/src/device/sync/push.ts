@@ -165,6 +165,7 @@ export class Push {
         let results: PackageResult[] | null;
         const body = jsonBody({ packages });
         this.c.sending(batch.map((p) => p.id));
+        const under = this.c.pace.begin(body.length);
         try {
             const answer = await this.c.client.send({
                 method: 'POST',
@@ -172,9 +173,9 @@ export class Push {
                 body,
             });
             results = readResults(await answer.json(4 << 20));
-            this.c.pace.passed(body.length);
+            under.passed();
         } catch (e) {
-            this.c.pace.failed(body.length, e);
+            under.failed(e);
             await this.blame(e, batch, { alone: true });
             if (!concernsRequest(e)) throw e;
             if (batch.length === 1) return this.fail(batch[0] as PackageRow, e, { alone: true });
@@ -272,6 +273,7 @@ export class Push {
         const body = await this.read(p, i, part.have, length);
         if (!body) return null;
         this.c.sending([p.id]);
+        const under = this.c.pace.begin(length);
         try {
             const res = await this.c.client.send({
                 method: 'PATCH',
@@ -282,7 +284,7 @@ export class Push {
                 expect: [409],
             });
             const answer = await res.json(1 << 20);
-            this.c.pace.passed(length);
+            under.passed();
             const { have, state, receipt } = answer;
             if (state === 'complete' && typeof receipt === 'string') {
                 return { have: part.size, corrected: false, receipt };
@@ -294,7 +296,7 @@ export class Push {
             await this.fail(p, new DeviceError('server_error', { status: res.status }));
             return null;
         } catch (e) {
-            if (this.c.pace.failed(length, e)) return 'smaller';
+            if (under.failed(e)) return 'smaller';
             await this.blame(e, [p]);
             if (!concernsRequest(e)) throw e;
             await this.fail(p, e);

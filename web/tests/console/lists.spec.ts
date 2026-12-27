@@ -207,7 +207,9 @@ test('Two people change the same row at once', async ({ open, owner }) => {
     await his.getByRole('button', { name: 'Save the row' }).click();
     const dialog = his.getByRole('dialog', { name: 'Selina Parvin changed this row while you had it open' });
     await expect(dialog.getByRole('radio')).toHaveCount(3);
-    await dialog.getByRole('radio', { name: /01700-000009/ }).check();
+    // His own is chosen at the start, but the other one is in the list by now.
+    await expect(dialog.getByRole('radio', { name: /01700-000009/ })).toBeChecked();
+    await expect(dialog.getByText(/counts now/)).toHaveText(/^Selina Parvin, .*counts now$/);
     await dialog.getByRole('button', { name: 'Keep these values' }).click();
     await expect(dialog).toBeHidden();
     await expect(his.getByLabel('phone')).toHaveValue('01700-000009');

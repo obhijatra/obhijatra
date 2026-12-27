@@ -564,7 +564,7 @@ func (w *turns) views(row store.Entity, h store.EntityChange, late bool) (v side
 			return v, 0, err
 		}
 		v.gap = made.ID == ""
-		if v.shows(made); made.State == store.ChangeDone {
+		if v.shows(made, nil); made.State == store.ChangeDone {
 			trunk, v.ours = made.Version, asked(made)
 		}
 	}
@@ -572,7 +572,8 @@ func (w *turns) views(row store.Entity, h store.EntityChange, late bool) (v side
 	if err != nil {
 		return v, 0, err
 	}
-	next := max(h.Trunk, 1) // the base of the first change that the device made in this run
+	next := max(h.Trunk, 1)        // the base of the first change that the device made in this run
+	var replaced map[string]string // what the earlier revision wanted whose place this change takes
 	for _, o := range own {
 		if o.Base > h.Base {
 			if o.State == store.ChangeDone {
@@ -592,9 +593,10 @@ func (w *turns) views(row store.Entity, h store.EntityChange, late bool) (v side
 			v.gap, v.sure = true, map[string]bool{}
 		}
 		if next = o.Base + 1; o.Submission == h.Submission && o.Rev != h.Rev {
+			replaced = asked(o)
 			continue
 		}
-		if v.shows(o); o.State == store.ChangeDone {
+		if v.shows(o, replaced); o.State == store.ChangeDone {
 			for _, p := range o.Touched {
 				v.ours[p] = asked(o)[p]
 			}

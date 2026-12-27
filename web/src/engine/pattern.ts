@@ -183,10 +183,12 @@ export function patternOf(text: string): RegExp {
 const DOTS = Array.from('\u093C\u09BC\u0A3C\u0B3C');
 
 /**
- * Whether a pattern names the dot by itself, as `[ক-হ়া-ৌ]` does, or within a range, such as `[অ-ৎ]`. Its author thought
- * of ড় as ড with a dot, while an answer keeps it as one letter.
+ * Whether a pattern names the dot by itself, as `[ক-হ়া-ৌ]` does, within a range, such as `[অ-ৎ]`, or with all signs
+ * that belong to letters, as `[ক-হ\p{M}]` does. Its author thought of ড় as ড with a dot, while an answer keeps it as
+ * one letter.
  */
 export function namesDot(text: string): boolean {
+    if (/\\p(?:M|\{(?:Is)?Mn?\})/.test(text)) return true;
     const written = text.replace(
         /\\(?:u([0-9A-Fa-f]{4})|x\{([0-9A-Fa-f]+)\})/g,
         (_, four?: string, any = '') => String.fromCodePoint(parseInt(four ?? any, 16)),

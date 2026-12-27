@@ -12,6 +12,18 @@ import type { Tab } from './world';
 const minute = 60_000;
 const hour = 60 * minute;
 
+/** Notes how much each piece of a file has. */
+function weigh(f: Field): number[] {
+    const sizes: number[] = [];
+    f.between(
+        at('PATCH', '/packages/', (next) => (tab, url, init) => {
+            sizes.push((init.body as Uint8Array).length >> 10);
+            return next(tab, url, init);
+        }),
+    );
+    return sizes;
+}
+
 const uploads = (f: Field) => f.server.log.filter((l) => /^(POST|PATCH) .*\/packages/.test(l)).length;
 
 /** Requests are broken in this way. */
@@ -118,9 +130,10 @@ describe('on a slow line that breaks now and then', () => {
 
 describe('on a line that carries no request for longer than 30 seconds', () => {
     /** At 60 kbit/s about 220 KB get through in one request. */
-    function impatient(f: Field, how: Break, longest = 30_000): void {
+    function impatient(f: Field, how: Break, perMs = bytesPerMs): void {
+        const longest = 30_000;
         f.between((next) => async (tab, url, init) => {
-            const needs = ((init.body as Uint8Array | null)?.length ?? 0) / bytesPerMs;
+            const needs = ((init.body as Uint8Array | null)?.length ?? 0) / perMs;
             await f.world.slowly(tab, Math.min(needs, longest));
             return (needs > longest ? how(next) : next)(tab, url, init);
         });
@@ -128,20 +141,23 @@ describe('on a line that carries no request for longer than 30 seconds', () => {
     const long = () => randomBytes(5000).toString('hex');
 
     it.each([
-        ['the connection is cut', cut],
-        ['the server loses patience', tooSlow],
-        ['something on the way loses patience', () => async () => answer(504, 'Gateway Time-out')],
-    ])(
+        ['the connection is cut', cut, 20],
+        ['the server loses patience', tooSlow, 20],
+        // It looks like a fault of the server, which one of the records may cause, so each goes alone.
+        ['something on the way loses patience', () => async () => answer(504, 'Gateway Time-out'), 45],
+    ] as const)(
         'many records arrive, although one request with all of them is too much, when %s',
-        async (_, how) => {
+        async (_, how, most) => {
             const f = await Field.ready();
             f.world.network = noNetwork;
             for (let i = 0; i < 40; i++) await f.record({ xml: `<data><name>${long()}</name></data>` });
             f.direct();
             impatient(f, how);
             await f.reopen({ unlock: true });
+            const start = uploads(f);
             expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThan(hour);
             expect(f.server.records.size).toBe(40);
+            expect(uploads(f) - start).toBeLessThan(most);
         },
         60_000,
     );
@@ -162,6 +178,43 @@ describe('on a line that carries no request for longer than 30 seconds', () => {
         expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThan(2 * hour);
     }, 60_000);
 });
+
+it('does not send again and again what a very slow line cannot carry', async () => {
+    const f = await Field.ready();
+    f.world.network = noNetwork;
+    await f.record({ files: { 'photo.jpg': randomBytes(1_000_000) } });
+    f.direct();
+    const sizes = weigh(f);
+    // 27 kbit/s, and whatever takes longer than 30 seconds is cut off.
+    f.between((next) => async (tab, url, init) => {
+        const needs = ((init.body as Uint8Array | null)?.length ?? 0) / 3.4;
+        await f.world.slowly(tab, Math.min(needs, 30_000));
+        if (needs > 30_000) sizes.push(-1);
+        return (needs > 30_000 ? noNetwork : next)(tab, url, init);
+    });
+    await f.reopen({ unlock: true });
+    expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThan(hour);
+    expect(sizes.filter((x) => x > 0).length).toBeLessThan(20);
+    expect(sizes.filter((x) => x < 0).length).toBeLessThan(6);
+}, 60_000);
+
+it('sends other files in large pieces after the server has refused one as too large', async () => {
+    const f = await Field.ready();
+    await f.fast();
+    const sizes = weigh(f);
+    const refuse = at('PATCH', '/packages/', () => async () => answer(413, { code: 'too_large' }));
+    f.between(refuse);
+    await f.record({ files: { 'photo.jpg': randomBytes(6 << 20) } });
+    await f.world.pass(20_000);
+    expect(f.state).toMatchObject({ unsent: 1, error: 'refused' });
+    f.direct();
+    const later = weigh(f);
+    await f.record({ files: { 'photo.jpg': randomBytes(6 << 20) } });
+    expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThan(hour);
+    expect(sizes).toEqual([]);
+    expect(Math.max(...later)).toBe(4096);
+    expect(later.length).toBeLessThan(8);
+}, 60_000);
 
 it('gets a photo past a proxy that takes at most 1 MiB', async () => {
     const f = await Field.ready();
@@ -186,15 +239,50 @@ it('sends finished records while the server cannot give news', async () => {
             return answer(502, 'Bad Gateway');
         }),
     );
+    // Wanted from the beginning, so that a long wait for them is there when the records are finished.
+    await f.reopen({ unlock: true });
     for (let i = 0; i < 4; i++) {
         await inUse(f, 40 * minute);
         const { instance } = await f.record();
-        await f.world.pass(5 * minute);
+        await f.world.pass(2 * minute);
         expect(f.server.records.has(instance)).toBe(true);
     }
     // The news themselves are asked for less and less.
+    expect(asked).toBeGreaterThan(5);
     expect(asked).toBeLessThan(15);
 }, 60_000);
+
+describe('news', () => {
+    it('that come page by page arrive, although something on the way fails after each', async () => {
+        const f = await Field.ready();
+        for (let i = 0; i < 32; i++) f.server.addForm(`news-${i}`);
+        f.server.largestPage = 1;
+        let asked = 0;
+        f.between(
+            at('GET', '/pull', (next) => async (tab, url, init) => {
+                const fails = ++asked % 2 === 0;
+                return fails ? answer(504, 'Gateway Time-out') : next(tab, url, init);
+            }),
+        );
+        await f.reopen({ unlock: true });
+        const all = async () => (await f.do(() => f.vault.library.forms())).length === 33;
+        expect(await timeUntil(f, all)).toBeLessThan(2 * hour);
+    }, 60_000);
+
+    it('are asked for again within two minutes when the first tries fail', async () => {
+        const f = await Field.ready();
+        f.server.addForm('form-2');
+        f.between(at('GET', '/pull', proxyFault));
+        await f.reopen({ unlock: true });
+        await f.world.pass(5000);
+        f.direct();
+        expect(f.state).toMatchObject({ error: 'server_error' });
+        expect(f.state.nextTry - f.world.now).toBeGreaterThan(5000);
+        await f.world.pass(2 * minute);
+        expect(f.state).toMatchObject({ error: null, nextTry: 0 });
+        expect((await f.do(() => f.vault.library.forms())).length).toBe(2);
+    }, 20_000);
+});
 
 describe('a server in trouble is asked less and less', () => {
     it('when it takes no files, although everything else works', async () => {

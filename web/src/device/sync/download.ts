@@ -112,10 +112,12 @@ async function fetchPart(
     from: number,
     length: number,
 ): Promise<number> {
-    const answer = await c.client.send({
-        method: 'GET',
-        path: `/osp/v1/blobs/${file.sha256}`,
-        headers: { Range: `bytes=${from}-${from + length - 1}` },
+    const under = c.pace.begin(length);
+    const headers = { Range: `bytes=${from}-${from + length - 1}` };
+    const path = `/osp/v1/blobs/${file.sha256}`;
+    const answer = await c.client.send({ method: 'GET', path, headers }).catch((e: unknown) => {
+        under.failed(e);
+        throw e;
     });
     // A server or proxy may ignore the range and send the file from its beginning.
     let skip = answer.status === 206 ? 0 : from;
@@ -145,9 +147,9 @@ async function fetchPart(
             if (size >= chunkSize) await store();
             if (have + size === file.size) break;
         }
-        c.pace.passed(length);
+        under.passed();
     } catch (e) {
-        c.pace.failed(length, e);
+        under.failed(e);
         await store();
         throw e;
     }

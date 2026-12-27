@@ -372,6 +372,16 @@ test('A file chosen again after a lost answer is the same import', async ({ open
     await page.reload();
     await choose.setInputFiles(map(['Gidar']));
     await expect(
+        page.getByText(/^The list has 5 rows already, but none with an ID from this file/),
+    ).toBeVisible();
+    const plain = {
+        name: 'wells.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from('label,village\nWell 9,Gidar\n'),
+    };
+    await choose.setInputFiles(plain);
+    await page.getByLabel('How to find rows that are there already').selectOption('');
+    await expect(
         page.getByText(/^The list has 5 rows already, and this file is not compared with them/),
     ).toBeVisible();
 

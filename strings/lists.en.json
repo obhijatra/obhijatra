@@ -211,6 +211,7 @@
   "import_again": "Import another file",
   "import_changed_file": "The list changed since you looked. This is what will happen now.",
   "import_doubt": "Your last import may have arrived",
+  "import_strange_ids": "{n, plural, one {The list has # row already} other {The list has # rows already}}, but none with an ID from this file: every line of it becomes a new row. If some of them are in the list already, choose above another way to find them. Otherwise they will be in the list twice.",
   "import_strange": "{n, plural, one {The list has # row already} other {The list has # rows already}}, and this file is not compared with them: every line of it becomes a new row. If you have imported this file before, choose above how to find rows that are there already. Otherwise they will be in the list twice.",
   "import_doubt_text": "No answer came back, so its rows may be in the list already. Look at the list first, so that no row is in it twice.",
   "line_label_missing": "It has no name.",

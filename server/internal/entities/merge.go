@@ -40,9 +40,13 @@ type sides struct {
 	later map[string]bool
 }
 
-// shows puts a change of the device on top of what it showed.
-func (s *sides) shows(h store.EntityChange) {
+// shows puts a change of the device on top of what it showed. What it sent back as the replaced revision had it is
+// left out: that value came from there, and the revision that takes its place has to bring it once more.
+func (s *sides) shows(h store.EntityChange, replaced map[string]string) {
 	for p, v := range asked(h) {
+		if before, named := replaced[p]; named && before == v {
+			continue
+		}
 		s.seen[p], s.sure[p] = v, true
 		s.guess[p] = h.Alone && h.State != store.ChangeDropped
 		s.refused[p] = h.Alone && h.State == store.ChangeDropped

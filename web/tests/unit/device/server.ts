@@ -143,6 +143,8 @@ export class FakeServer {
     quarantine: (manifest: Json) => string | undefined = () => undefined;
     /** Packages it cannot deal with now, although nothing is wrong with them. */
     fail: (manifest: Json) => string | undefined = () => undefined;
+    /** So many news at most go into one page, whatever a device asks for. */
+    largestPage = Number.POSITIVE_INFINITY;
     /** Whether the changes of lists in a record have been dealt with. */
     lists: (r: Received) => 'waiting' | 'done' = () => 'done';
     /** Counts requests by "METHOD /path". */
@@ -482,7 +484,7 @@ export class FakeServer {
             .sort((a, b) => a.seq - b.seq);
         // A device that was cut off hears only the order to wipe.
         const cut = d.status !== 'active';
-        const items = cut ? [] : waiting.slice(0, Number(q.get('limit')));
+        const items = cut ? [] : waiting.slice(0, Math.min(Number(q.get('limit')), this.largestPage));
         const more = !cut && waiting.length > items.length;
         const orders = this.ordersFor(d)
             .filter(([, { data }]) => !cut || data.type === 'wipe')

@@ -56,6 +56,8 @@ export interface Clash {
     candidates: Candidate[];
     /** The one that counts now, if that is known. */
     now?: string;
+    /** The one to begin with, if not that. */
+    first?: string;
 }
 
 const by = (s: ListRowStep) =>

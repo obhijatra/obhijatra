@@ -8,7 +8,7 @@ import type { Clash } from './draft';
 import { l } from './words';
 
 // For each column in which two changes met: the values with who wrote them, and one to choose. The
-// value that counts now is chosen at the start. The model holds the choices by column.
+// value that counts now is chosen at the start, or the one that is named to be first. The model holds the choices by column.
 const props = defineProps<{ clashes: readonly Clash[] }>();
 const chosen = defineModel<Record<string, string>>({ required: true });
 
@@ -21,7 +21,7 @@ watch(
         for (const c of all)
             picked[c.column] ??= Math.max(
                 0,
-                c.candidates.findIndex((x) => x.value === c.now),
+                c.candidates.findIndex((x) => x.value === (c.first ?? c.now)),
             );
     },
     { immediate: true },
