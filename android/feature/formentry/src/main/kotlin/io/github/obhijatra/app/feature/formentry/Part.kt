@@ -43,8 +43,9 @@ internal sealed interface Part {
         override val key = "search ${question.id.value}"
     }
 
-    data class Row(val question: QuestionNode, val choice: Choice) : Part {
-        override val key = "row ${question.id.value} ${choice.value}"
+    /** @property place where it stands in the list. Its key, because a value may stand there twice. */
+    data class Row(val question: QuestionNode, val choice: Choice, val place: Int) : Part {
+        override val key = "row ${question.id.value} $place"
     }
 
     /** What the overview of a repeat says above its cards. */
@@ -100,7 +101,7 @@ private fun MutableList<Part>.put(node: FormNode, depth: Int, listed: (QuestionN
             add(Part.Question(node, isLast = false))
             if (hasOwnRows(node)) {
                 add(Part.Search(node))
-                listed(node).mapTo(this) { Part.Row(node, it) }
+                listed(node).mapIndexedTo(this) { place, choice -> Part.Row(node, choice, place) }
             }
         }
 
