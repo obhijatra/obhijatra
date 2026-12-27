@@ -81,6 +81,17 @@ suspend fun Vault.addFile(record: String, name: String, content: ByteArray, type
 
 suspend fun Vault.contentOf(file: String): ByteArray = files.content(file).stream().use { it.readBytes() }
 
+/** Makes something unreadable in every row that is chosen, as a worn-out disk does. There has to be one. */
+suspend fun Vault.spoil(table: String, where: String = "1", column: String = "box") {
+    db.spoil(table, where, column)
+    // Otherwise it would come to light only when the app is opened again.
+    trim()
+}
+
+internal suspend fun Store.spoil(table: String, where: String, column: String) = write { tx ->
+    check(tx.execute("UPDATE $table SET $column = zeroblob(length($column)) WHERE $where") > 0)
+}
+
 /** Bytes of any number that are different everywhere. */
 fun madeUp(size: Int) = ByteArray(size) { (it * 31 + (it shr 8) * 7 + (it shr 16) * 13).toByte() }
 

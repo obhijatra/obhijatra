@@ -21,6 +21,7 @@ import io.github.obhijatra.app.sync.device.sync.noNetwork
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.json
 import io.github.obhijatra.app.sync.device.vault.newDraft
+import io.github.obhijatra.app.sync.device.vault.spoil
 import java.io.StringReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -95,6 +96,48 @@ class RealScreensTest {
         seesNo("Pond")
         sees("Well")
         sees(said(R.string.collect_draft_deleted))
+    }
+
+    @Test
+    fun `a draft that cannot be read any more is shown as that, and leaves the others`() = walk(
+        Main.DRAFTS,
+        before = {
+            val lost = vault.newDraft(version = "form-1-v1", title = "Pond")
+            vault.newDraft(version = "form-1-v1", title = "Well")
+            vault.spoil("records", "id = '$lost'")
+        }
+    ) {
+        sees("Well")
+        seesNo("Pond")
+        val name = said(R.string.collect_damaged_record)
+        sees(name)
+        sees(said(R.string.collect_damaged_draft, "about" to "").removePrefix("."))
+        press(said(R.string.collect_draft_delete_what, "title" to name))
+        sees(said(R.string.collect_draft_delete_ask, "title" to name))
+        press(said(R.string.collect_draft_delete))
+        seesNo(name)
+        sees("Well")
+    }
+
+    @Test
+    fun `a finished record that cannot be read any more is still sent, and shown as that`() = walk(
+        Main.OUTBOX,
+        before = {
+            app.line = noNetwork
+            finish("Pond")
+            vault.spoil("records")
+        }
+    ) {
+        val name = said(R.string.collect_damaged_record)
+        press(name)
+        assertTrue(at.last() is WorkPlace.Record)
+        sees(name)
+        back()
+        work.app.direct()
+        press(said(R.string.collect_send_now))
+        sees(said(R.string.collect_sent))
+        sees(name)
+        assertEquals(1, work.server.packages.records.size)
     }
 
     @Test

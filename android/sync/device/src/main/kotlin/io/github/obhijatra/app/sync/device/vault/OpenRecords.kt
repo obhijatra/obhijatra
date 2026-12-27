@@ -5,9 +5,13 @@ package io.github.obhijatra.app.sync.device.vault
 import io.github.obhijatra.app.sync.device.phone.Reader
 import io.github.obhijatra.app.sync.device.sync.ItemKind
 import io.github.obhijatra.app.sync.device.sync.SubmissionItem
+import io.github.obhijatra.app.sync.device.unlessDamaged
 
-/** A record as lists need it: how it is stored, and its title, which can be read only while the store is open. */
-internal class KnownRecord(val row: RecordRow, val head: Head)
+/**
+ * A record as lists need it: how it is stored, and its heading, which can be read only while the store is open. Null
+ * for one that cannot be read any more: it must not hide all the others.
+ */
+internal class KnownRecord(val row: RecordRow, val head: Head?)
 
 /**
  * All records, and what the server says about them, decrypted once after the store was opened. Never the answers. It
@@ -16,12 +20,18 @@ internal class KnownRecord(val row: RecordRow, val head: Head)
 internal class OpenRecords private constructor(
     /** By their IDs; and by group, because records that corrected each other here tell about each other. */
     val records: Shelf<KnownRecord>,
-    private val items: Shelf<SubmissionItem>
+    private val items: Shelf<SubmissionItem>,
+    /** The IDs of items that cannot be read any more. */
+    private val damaged: Set<String>
 ) {
     private constructor() : this(
         Shelf({ it.row.group }, compareBy { it.row.id }),
-        Shelf({ it.instance }, compareBy { it.id })
+        Shelf({ it.instance }, compareBy { it.id }),
+        emptySet()
     )
+
+    /** False if something that the server says about records cannot be read any more. */
+    val isWhole: Boolean get() = damaged.isEmpty()
 
     /** What the server says about a record. One that was corrected elsewhere is found by the ID it had before. */
     fun itemOf(row: RecordRow): SubmissionItem? = itemOf(row.instance) ?: items[row.item]
@@ -30,18 +40,21 @@ internal class OpenRecords private constructor(
 
     fun item(id: String): SubmissionItem? = items[id]
 
-    private fun change(c: VaultContext, records: Map<String, RecordRow?>, items: Map<String, ObjectRow?>) = OpenRecords(
-        this.records.with(records.mapValues { (id, row) -> row?.let { known(c, it, this.records[id]) } }),
-        this.items.with(
-            items.filterKeys { it.startsWith(SUBMISSION) }.entries.associate { (key, row) ->
-                key.removePrefix(SUBMISSION) to row?.let { c.openItem(ItemKind.SUBMISSION, it) }
-            }
+    private fun change(c: VaultContext, records: Map<String, RecordRow?>, items: Map<String, ObjectRow?>): OpenRecords {
+        val rows = items.filterKeys { it.startsWith(SUBMISSION) }.mapKeys { it.key.removePrefix(SUBMISSION) }
+        val read = rows.mapValues { (_, row) ->
+            row?.let { unlessDamaged { c.openItem(ItemKind.SUBMISSION, it) } }
+        }
+        return OpenRecords(
+            this.records.with(records.mapValues { (id, row) -> row?.let { known(c, it, this.records[id]) } }),
+            this.items.with(read),
+            damaged - rows.keys + rows.filter { (id, row) -> row != null && read[id] == null }.keys
         )
-    )
+    }
 
     private fun known(c: VaultContext, row: RecordRow, before: KnownRecord?): KnownRecord {
         val same = before != null && before.row.box.contentEquals(row.box)
-        return KnownRecord(row, if (same) before.head else c.openHead(row))
+        return KnownRecord(row, if (same) before.head else unlessDamaged { c.openHead(row) })
     }
 
     /** The rows of a store that this is made from, still encrypted. */

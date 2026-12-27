@@ -144,7 +144,11 @@ class Vault internal constructor(
         } finally {
             data.destroy()
         }
-        rememberLength(next)
+        try {
+            rememberLength(next)
+        } catch (_: DeviceError) {
+            // The new PIN counts already, and nobody may think that it is still the old one.
+        }
     }
 
     /** Written only when it changes, so that a store on a full disk can still be opened. */
@@ -248,10 +252,21 @@ class Vault internal constructor(
         changePerson { it.with(null).copy(recordKey = null, names = PersonRow.none) }
         lockNow()
         try {
-            registry.off { listOfNotNull(Pins.factorOf(person), record).forEach(phone.keys::delete) }
+            destroyKeys(record)
         } catch (_: DeviceError) {
             // Without the wrapped key they open nothing. Registry.sweepKeys() deletes them later.
         }
+    }
+
+    /**
+     * Locks, and deletes the keys that the phone holds for this person, without a note of it. Nobody can open the
+     * store any more then, whatever is still in it.
+     */
+    internal suspend fun destroyKeys() = destroyKeys(personRow().recordKey)
+
+    private suspend fun destroyKeys(record: String?) {
+        lockNow()
+        registry.off { listOfNotNull(Pins.factorOf(person), record).forEach(phone.keys::delete) }
     }
 
     internal suspend fun close() {

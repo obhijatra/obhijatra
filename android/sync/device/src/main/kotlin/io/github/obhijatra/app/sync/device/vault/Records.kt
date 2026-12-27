@@ -4,6 +4,7 @@ package io.github.obhijatra.app.sync.device.vault
 
 import io.github.obhijatra.app.core.crypto.uuid
 import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.DeviceError.Code.DAMAGED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.EDIT_NOT_ALLOWED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.FORM_CLOSED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.FORM_NOT_READY
@@ -14,6 +15,7 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code.UPDATE_NEEDED
 import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.sync.FormItem
 import io.github.obhijatra.app.sync.device.sync.ItemKind
+import io.github.obhijatra.app.sync.device.unlessDamaged
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 
@@ -33,7 +35,12 @@ data class NewDraft(
     val instance: String,
     val answers: Answers,
     /** The record that this one corrects; see [RecordSummary.mayCorrect]. Its files are copied. */
-    val corrects: String? = null
+    val corrects: String? = null,
+    /**
+     * From [Library.begin] or [Records.toCorrect], for somebody who has the form open. They have begun already, so
+     * nobody asks again whether they may: what the office has changed since then must not cost them their answers.
+     */
+    val begun: OpenForm? = null
 )
 
 data class OpenRecord(val answers: Answers, val summary: RecordSummary)
@@ -43,7 +50,9 @@ internal data class Head(
     val title: String,
     val replaces: String = "",
     /** The rows of lists that this record and its earlier revisions make or change. */
-    val rows: List<String> = emptyList()
+    val rows: List<String> = emptyList(),
+    /** What the form was called when the record, or the first revision of it, was begun; see [Trust.decide]. */
+    val form: FormName? = null
 )
 
 @Serializable
@@ -63,16 +72,14 @@ class Records internal constructor(
      * of an end-to-end encrypted form, and EDIT_NOT_ALLOWED for a correction that the server would not take.
      */
     suspend fun create(draft: NewDraft): String = c.off {
-        val old = draft.corrects?.let { mayCorrect(it) }
-        if (old == null) {
-            if (library.one(ItemKind.FORM, draft.form)?.state != "open") throw DeviceError(FORM_CLOSED)
-            if (appTooOld()) throw DeviceError(UPDATE_NEEDED)
-        }
-        // Nobody should fill in a long form and only then learn that it cannot be sealed.
-        library.formNow(draft.form, draft.version)?.let { library.sealing(it) }
+        val old = draft.corrects?.let { finished(it) }
+        val before = old?.let(::head)
+        val open = draft.begun?.takeIf { it.isOpen && it.version == draft.version }
+        val form = if (open == null) mayBegin(draft, before) else open.form
         val id = uuid()
         val now = c.phone.now()
-        val head = Head(draft.answers.title, old?.instance.orEmpty(), old?.let(::head)?.rows.orEmpty())
+        val head = before?.copy(title = draft.answers.title, replaces = old.instance)
+            ?: Head(draft.answers.title, form = form)
         val row = RecordRow(
             id = id,
             state = RecordState.DRAFT,
@@ -99,12 +106,28 @@ class Records internal constructor(
         id
     }
 
-    private suspend fun mayCorrect(id: String): RecordRow {
-        val old = row(id)
-        if (old == null || old.state == RecordState.DRAFT) throw DeviceError(NOT_FOUND)
-        if (!open(id).summary.mayCorrect) throw DeviceError(EDIT_NOT_ALLOWED)
-        return old
+    /** Throws if the person may not begin this. Returns what its form is called now. */
+    private suspend fun mayBegin(draft: NewDraft, before: Head?): FormName? {
+        if (draft.corrects != null) {
+            if (!open(draft.corrects).summary.mayCorrect) throw DeviceError(EDIT_NOT_ALLOWED)
+        } else {
+            if (library.one(ItemKind.FORM, draft.form)?.state != "open") throw DeviceError(FORM_CLOSED)
+            if (appTooOld()) throw DeviceError(UPDATE_NEEDED)
+        }
+        // Nobody should fill in a long form and only then learn that it cannot be sealed.
+        val form = library.formNow(draft.form, draft.version)
+        form?.let { library.sealing(it, before?.form) }
+        return form?.formName
     }
+
+    private suspend fun finished(id: String): RecordRow =
+        row(id)?.takeIf { it.state != RecordState.DRAFT } ?: throw DeviceError(NOT_FOUND)
+
+    /**
+     * Keeps a finished record here, and the form that it was filled with, for somebody who opens it to correct it:
+     * until they have changed something there is no draft, and its time may come meanwhile.
+     */
+    suspend fun toCorrect(id: String): OpenForm = library.hold(finished(id).version)
 
     /** True when the administrator wants a newer app for new records. */
     suspend fun appTooOld(): Boolean = isOlder(c.app, library.policy().minApp)
@@ -123,17 +146,30 @@ class Records internal constructor(
         c.changed(Topic.RECORDS)
     }
 
-    /** The answers of any record that is still on this phone. */
+    /** The answers of any record that is still on this phone. Throws DAMAGED if they cannot be read any more. */
     suspend fun open(id: String): OpenRecord = c.off {
+        val summary = summary(id)
+        if (summary.damaged) throw DeviceError(DAMAGED)
+        val body = body(id)
+        OpenRecord(Answers(body.xml, summary.title, body.place), summary)
+    }
+
+    /** What a list shows of one record, also if its answers cannot be read any more. */
+    suspend fun summary(id: String): RecordSummary = c.off {
         val progress = c.ledger().progress
         val known = c.records()
         val record = known.records[id] ?: throw DeviceError(NOT_FOUND)
-        val body = body(id)
-        val form = library.one(ItemKind.FORM, record.row.form)
-        val project = form?.let { library.one(ItemKind.PROJECT, it.project) }
-        val summary = Around(known, progress, listOfNotNull(form), listOfNotNull(project))
+        // They only say whether it may be corrected, and come again if they are damaged.
+        val form = unlessDamaged { library.one(ItemKind.FORM, record.row.form) }
+        val project = form?.let { unlessDamaged { library.one(ItemKind.PROJECT, it.project) } }
+        Around(known, progress, listOfNotNull(form), listOfNotNull(project))
             .summaries(known.records.of(record.row.group)).first { it.id == id }
-        OpenRecord(Answers(body.xml, summary.title, body.place), summary)
+    }
+
+    /** Who will be able to open a record that is finished now, or a correction of it; null if that is not known. */
+    suspend fun sealing(id: String): Sealing? = c.off {
+        val row = row(id) ?: throw DeviceError(NOT_FOUND)
+        library.sealingNow(row.form, row.version, head(row).form)
     }
 
     /** Records in the given states, newest first. */
@@ -177,6 +213,8 @@ class Records internal constructor(
         val before = c.db.read { Meta.pull.get(it) } ?: return
         if (before.open) return
         val known = c.records()
+        // One of them would look as if the server did not have its record any more.
+        if (!known.isWhole) return c.fetchAllAgain()
         val told = HashMap<String, Told>()
         // By group, as a record may be deleted here before its changes have been dealt with.
         val items = HashMap<String, String>()
@@ -222,8 +260,8 @@ class Records internal constructor(
     internal suspend fun purge() {
         val now = c.phone.now()
         val due = c.ledger().due(now).ifEmpty { return }
-        // One that the person has sent once more in this moment is not deleted.
-        drop(due) { row -> row.goesAt.let { it != null && it <= now } }
+        // One that the person has sent once more in this moment is not deleted, nor one that may be open.
+        drop(due) { row -> !library.isHeld(row.version) && row.goesAt.let { it != null && it <= now } }
         c.changed(Topic.RECORDS)
     }
 

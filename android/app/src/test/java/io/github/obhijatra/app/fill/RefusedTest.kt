@@ -70,6 +70,30 @@ internal class RefusedTest : FillTest() {
     }
 
     @Test
+    fun `what was begun for a key holder goes on saying so, whatever the server makes of the form`() {
+        val key = TestIdentity.make().recipient
+        val settings = """"settings":{"auto_send":true,"keep_sent_days":30,"allow_edit_sent":true}"""
+        join(publish(change = """{"encryption":{"mode":"e2ee","recipients":["$key"]},$settings}"""))
+        wait { vault.library.acceptSealing("form-1", vault.library.form("form-1")!!.sealingChange!!) }
+        sendOne()
+        val begun = Shown(Task.New("form-1")).arrive()
+        begun.onScreen { answer("Name of the place", "Old Bridge") }
+        until("Saving") { isKept("Old Bridge", at = "works") }
+        begun.close()
+        // Somebody has taken over the server, and wants to read records too.
+        publish(change = """{"xml_form_id":"other","encryption":{"mode":"sealed"},$settings}""")()
+        sync()
+        val ours = listOf(Task.Draft(drafts().single().summary.id), Task.Correct(finished().single().summary.id))
+        ours.forEachIndexed { i, task ->
+            Shown(task, "later-$i").arrive().onScreen { sees(R.string.collect_form_e2ee) }
+        }
+        Shown(Task.New("form-1"), "new").arrive().onScreen {
+            sees("Name of the place")
+            misses(R.string.collect_form_e2ee)
+        }
+    }
+
+    @Test
     fun `a closed form opens by itself as soon as the office opens it again`() {
         join(publish(change = """{"state":"closing"}"""))
         Shown(Task.New("form-1")).arrive().onScreen {

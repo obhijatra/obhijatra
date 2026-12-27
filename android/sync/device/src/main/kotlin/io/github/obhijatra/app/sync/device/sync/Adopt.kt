@@ -3,6 +3,7 @@
 package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.core.crypto.uuid
+import io.github.obhijatra.app.sync.device.each
 import io.github.obhijatra.app.sync.device.vault.Outbox
 import io.github.obhijatra.app.sync.device.vault.Outcome
 import io.github.obhijatra.app.sync.device.vault.PackageRow
@@ -25,16 +26,17 @@ import io.github.obhijatra.app.sync.device.vault.Vault
 /**
  * Moves packages that wait into a later store, for a server that does not know the old device any more. The sealed
  * bytes stay as they are; only a new manifest is signed, by the new device. This needs neither the old PIN nor the
- * old device's rights.
+ * old device's rights. Throws at the end if one of them could not move.
  */
 internal suspend fun adoptPackages(from: Vault, to: Vault) {
     // One that was refused needs a person, unless it can go on by itself.
     val packages =
         from.packages(from.ledger().packages.values.filter { it.state == PackageState.WAITING || it.isLost })
     if (packages.isEmpty()) return
-    to.writing.write { packages.forEach { adoptPackage(from, to, it) } }
+    val fault = to.writing.write { each(packages) { adoptPackage(from, to, it) } }
     from.changed(Topic.RECORDS, Topic.OUTBOX)
     to.changed(Topic.RECORDS, Topic.OUTBOX)
+    fault?.let { throw it }
 }
 
 private suspend fun adoptPackage(from: Vault, to: Vault, old: PackageRow) {
@@ -75,7 +77,7 @@ private suspend fun whereRecordIs(from: Vault, to: Vault, p: PackageRow): String
     else -> if (from.records.row(p.record) != null) from.person else ""
 }
 
-private suspend fun hasBytes(vault: Vault, bytes: String): Boolean =
+internal suspend fun hasBytes(vault: Vault, bytes: String): Boolean =
     vault.ledger().packages.values.any { it.bytes == bytes }
 
 /** Piece by piece: together they may be too much for the memory. */
@@ -93,7 +95,7 @@ private suspend fun dropPackage(from: Vault, p: PackageRow) = from.db.write { tx
 
 /**
  * Tells other stores what became of packages whose records they hold. [vaultOf] returns null for a store that is
- * gone.
+ * gone. Throws at the end if one of them could not be told.
  */
 internal suspend fun passOn(from: Vault, vaultOf: suspend (person: String) -> Vault?) {
     val settled = from.packages(
@@ -101,10 +103,10 @@ internal suspend fun passOn(from: Vault, vaultOf: suspend (person: String) -> Va
     )
     if (settled.isEmpty()) return
     val outboxOnly = from.personRow().wrapping == null
-    for (p in settled) {
+    each(settled) { p ->
         val holder = vaultOf(p.recordIn)
         // One that was refused goes to its record only when nobody is left here to look after it.
-        if (p.state == PackageState.ATTENTION && !outboxOnly && holder != null) continue
+        if (p.state == PackageState.ATTENTION && !outboxOnly && holder != null) return@each
         val outcome = p.outcome ?: Outcome("rejected", p.reason, at = 0)
         if (holder?.records?.row(p.record) != null) {
             holder.writing.write {
@@ -117,7 +119,7 @@ internal suspend fun passOn(from: Vault, vaultOf: suspend (person: String) -> Va
             settleIn(from, p, outcome, outboxOnly)
         }
         from.changed(Topic.RECORDS)
-    }
+    }?.let { throw it }
 }
 
 private suspend fun settleIn(vault: Vault, p: PackageRow, outcome: Outcome, outboxOnly: Boolean) =

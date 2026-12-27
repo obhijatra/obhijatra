@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.sync.device.sync
 
+import io.github.obhijatra.app.sync.device.each
 import io.github.obhijatra.app.sync.device.vault.PackageBrief
 import io.github.obhijatra.app.sync.device.vault.PersonRow
 import io.github.obhijatra.app.sync.device.vault.Pins
@@ -62,20 +63,24 @@ internal fun mustHearOf(old: PersonRow, me: PersonRow, held: Holdings): Boolean 
  * A server that was set up again from an old backup may not know a device any more, and takes nothing from it. When
  * that person has joined again on this phone, the new store takes over what waits. A device that was revoked goes on
  * by itself: the server still takes its finished records.
+ *
+ * What goes wrong in one store does not keep the others from their turn. The first such fault is thrown at the end.
  */
 internal suspend fun rescue(rows: List<PersonRow>, vaultOf: suspend (person: String) -> Vault) {
-    for (row in rows) {
+    val untold = each(rows) { row ->
         passOn(vaultOf(row.id)) { id -> if (rows.any { it.id == id }) vaultOf(id) else null }
     }
-    for (old in rows) {
+    val stayed = each(rows) { old ->
         val heir = heirOf(old, rows)
-        if (heir?.wrapping == null || heir.refused.isNotEmpty()) continue
+        if (heir?.wrapping == null || heir.refused.isNotEmpty()) return@each
         val from = vaultOf(old.id)
         val to = vaultOf(heir.id)
         if (old.refused == LOST_DEVICE) adoptPackages(from, to)
         // Only a store that hears of forms can tell when this one comes back.
         if (old.wrapping == null) {
-            from.packages(holdingsOf(from).packages.filter { it.isLost }).forEach { movePackage(from, to, it) }
+            each(from.packages(holdingsOf(from).packages.filter { it.isLost })) { movePackage(from, to, it) }
+                ?.let { throw it }
         }
     }
+    (untold ?: stayed)?.let { throw it }
 }

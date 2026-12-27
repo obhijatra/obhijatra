@@ -254,7 +254,7 @@ class PressingTest {
             record("x", Stage.WAITING, "Hilltop", form = VISITS)
         var typed by mutableStateOf("")
         onScreen({
-            val found = records.filter { matches(it.title, it.form, typed, "en") }
+            val found = records.filter { matches(it.title.orEmpty(), it.form, typed, "en") }
             OutboxScreen(Loaded.Here(outbox(found).copy(all = records.size)), frame(), actions, { typed = it })
         }) {
             fun search(text: String) {

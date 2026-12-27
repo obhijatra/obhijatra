@@ -5,7 +5,9 @@ package io.github.obhijatra.app.sync.device.sync
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code.LOCKED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.OPEN_ELSEWHERE
+import io.github.obhijatra.app.sync.device.each
 import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.isOwnFault
 import io.github.obhijatra.app.sync.device.vault.Meta
 import io.github.obhijatra.app.sync.device.vault.OwnChange
 import io.github.obhijatra.app.sync.device.vault.PackageState
@@ -31,33 +33,38 @@ internal fun needOpen(vararg vaults: Vault) {
 internal class Move(
     private val from: Vault,
     private val to: Vault,
-    /** The server does not know the old device: it was set up again from a backup. */
-    private val restored: Boolean
+    /**
+     * Not null when the server does not know the old device: it was set up again from a backup, and may have lost
+     * what was sent. So that is sent once more.
+     */
+    private val restored: ClientInfo?
 ) {
     /**
-     * Moves everything but packages that are still waiting. Throws OPEN_ELSEWHERE at the end if a draft was open on
-     * a screen and had to stay. [onProgress] hears of the records moved so far and in all.
+     * Moves everything but packages that are still waiting. Throws at the end if something had to stay: OPEN_ELSEWHERE
+     * for a draft that is open on a screen, or the fault of one that cannot be read or for which there is no room.
+     * [onProgress] hears of the records moved so far and in all.
      */
     suspend fun contents(onProgress: OnProgress) {
         moveChanges()
-        val ids = from.db.read { Tables.records.all(it) }.map { it.id }
+        // Those that are sent once more go in the order in which they were made: a correction after its record.
+        val ids = from.db.read { Tables.records.all(it) }.sortedBy { it.finalAt }.map { it.id }
         var stayed: DeviceError? = null
         ids.forEachIndexed { i, id ->
             try {
                 moveRecord(id)
             } catch (e: DeviceError) {
-                if (!e.isCode(OPEN_ELSEWHERE)) throw e
-                stayed = e
+                if (!e.isOwnFault && !e.isCode(OPEN_ELSEWHERE)) throw e
+                stayed = stayed ?: e
             }
             onProgress(i + 1L, ids.size.toLong())
         }
         // Those that were refused need a person, who from now on works with the later store.
         val refused = from.ledger().packages.values.filter { it.state == PackageState.ATTENTION }
-        from.packages(refused).forEach { movePackage(from, to, it) }
+        val left = each(from.packages(refused)) { movePackage(from, to, it) }
         startPullAgain()
         from.changed(Topic.RECORDS, Topic.ROWS)
         to.changed(Topic.RECORDS, Topic.OUTBOX, Topic.ROWS, Topic.FORMS)
-        stayed?.let { throw it }
+        (stayed ?: left)?.let { throw it }
     }
 
     private suspend fun moveRecord(id: String) {
@@ -73,17 +80,29 @@ internal class Move(
             }
             moveKept(id)
             settleHere(id)
+            if (restored != null && !row.gone) sendLost(id, restored)
             from.records.drop(listOf(id))
         } finally {
             held?.close()
         }
     }
 
+    /**
+     * Sends a record once more that went to the server before that was set up again. The order to send everything
+     * again may have come before this record was here.
+     */
+    private suspend fun sendLost(id: String, client: ClientInfo) {
+        val row = to.records.row(id) ?: return
+        if (row.state != RecordState.SENT || row.sentBy == to.personRow().device) return
+        val kept = to.db.read { Tables.kept.by(it, "record", id) }.firstOrNull()
+        sendOnceMore(to, row, kept, client)
+    }
+
     /** What changes about a record when another device ID looks after it. */
     private fun afterMove(row: RecordRow, receivedIn: Long): RecordRow = when {
         row.state != RecordState.SENT -> row
 
-        !restored -> row.copy(receivedIn = receivedIn)
+        restored == null -> row.copy(receivedIn = receivedIn)
 
         // The server may not have it any more. An edit then has to bring every file again.
         else -> row.copy(receivedIn = receivedIn, item = "", review = "", status = "", reason = "")
@@ -107,6 +126,8 @@ internal class Move(
     /** Sealed bytes of end-to-end encrypted records, which may have to be sent once more. */
     private suspend fun moveKept(record: String) {
         for (p in from.db.read { Tables.kept.by(it, "record", record) }) {
+            // Broken off after it was sent once more, they are on their way there already.
+            if (hasBytes(to, p.bytes)) continue
             to.writing.write {
                 copySealed(from, to, p.bytes)
                 to.db.write { Tables.kept.put(it, p) }
@@ -125,7 +146,7 @@ internal class Move(
             mine.filter { it.place !in taken }.map { (row, change) ->
                 val seen = row.copy(
                     seq = row.seq - BELOW,
-                    item = if (restored) "" else row.item,
+                    item = if (restored != null) "" else row.item,
                     receivedIn = if (row.receivedIn == 0L) 0 else receivedIn
                 )
                 OwnChange(seen, change)

@@ -24,8 +24,8 @@ internal class Around(
     fun summaries(group: List<KnownRecord>): List<RecordSummary> {
         val told = tell(group.map { it.row }, known::itemOf)
         // By the instance that is corrected: the records that do it, oldest first.
-        val corrections = group.filter { it.head.replaces.isNotEmpty() }.sortedBy { it.row.createdAt }
-            .groupBy({ it.head.replaces }, { it.row })
+        val corrections = group.filter { it.replaces.isNotEmpty() }.sortedBy { it.row.createdAt }
+            .groupBy({ it.replaces }, { it.row })
         val sent = group.count { it.row.state == RecordState.SENT }
         return group.map { summary(it, told[it.row.id], corrections[it.row.instance].orEmpty(), sent) }
     }
@@ -47,11 +47,12 @@ internal class Around(
         return RecordSummary(
             id = row.id,
             state = state,
-            title = record.head.title,
+            title = record.head?.title.orEmpty(),
+            damaged = record.head == null,
             form = row.form,
             version = row.version,
             instance = row.instance,
-            replaces = record.head.replaces,
+            replaces = record.replaces,
             createdAt = row.createdAt,
             updatedAt = row.updatedAt,
             finalAt = row.finalAt,
@@ -84,6 +85,8 @@ internal class Around(
         return review.mayEdit || (editor && review.revision <= sent)
     }
 }
+
+private val KnownRecord.replaces: String get() = head?.replaces.orEmpty()
 
 /** True for a project in which the person may correct any record. */
 private val ProjectItem.mayEdit: Boolean get() = "submission.edit" in capabilities

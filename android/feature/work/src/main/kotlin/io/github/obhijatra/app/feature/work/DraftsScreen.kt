@@ -37,24 +37,28 @@ import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.words
 import java.text.Collator
 
-/** @property correction it corrects a record that was finished before. */
+/**
+ * @property title null when it cannot be read any more.
+ * @property correction it corrects a record that was finished before.
+ */
 @Immutable
 data class DraftItem(
     val id: String,
-    val title: String,
+    val title: String?,
     val form: FormName?,
     val changedAt: Long,
     val correction: Boolean = false
 )
 
-/** "Wells and water, changed 3 minutes ago" */
+/** "Wells and water, changed 3 minutes ago", and what to do about one that cannot be read any more. */
 @Composable
 internal fun DraftItem.line(now: Long): String {
     val values = arrayOf<Pair<String, Any>>(
         "form" to form.orRecord(),
         "when" to formats().ago(changedAt, maxOf(now, changedAt))
     )
-    return words(if (correction) R.string.collect_correction_from else R.string.collect_draft_from, *values)
+    val about = words(if (correction) R.string.collect_correction_from else R.string.collect_draft_from, *values)
+    return if (title == null) words(R.string.collect_damaged_draft, "about" to about) else about
 }
 
 /** @property problem the code of what went wrong when a draft was to be deleted, or null. */
@@ -82,7 +86,7 @@ fun DraftsScreen(state: DraftsState, frame: Frame, frameActions: FrameActions, a
     val typed = search.text.toString()
     val speaker = speaker()
     val shown = remember(drafts, typed, order, speaker) {
-        val found = drafts.orEmpty().filter { speaker.matches(it.title, it.form, typed) }
+        val found = drafts.orEmpty().filter { speaker.matches(speaker.titleOf(it.title), it.form, typed) }
         if (order == Order.NAME) found.sortedWith(speaker.byName()) else found.sortedByDescending { it.changedAt }
     }
     UpFor(state.problem, scroll)
@@ -114,11 +118,12 @@ fun DraftsScreen(state: DraftsState, frame: Frame, frameActions: FrameActions, a
                         }
                     }
                     rows(shown, { it.id }) { draft ->
+                        val title = speaker.titleOf(draft.title)
                         DsRow(
-                            draft.title,
+                            title,
                             supporting = draft.line(now),
                             onClick = { frameActions.go(WorkPlace.Draft(draft.id)) },
-                            end = { DeleteButton(draft.title) { asked = draft } }
+                            end = { DeleteButton(title) { asked = draft } }
                         )
                     }
                 }
@@ -132,7 +137,7 @@ fun DraftsScreen(state: DraftsState, frame: Frame, frameActions: FrameActions, a
     }
     asked?.let { draft ->
         DsDialog(
-            words(R.string.collect_draft_delete_ask, "title" to draft.title),
+            words(R.string.collect_draft_delete_ask, "title" to speaker.titleOf(draft.title)),
             words(R.string.collect_draft_delete),
             onConfirm = {
                 asked = null
@@ -147,7 +152,7 @@ fun DraftsScreen(state: DraftsState, frame: Frame, frameActions: FrameActions, a
 
 private fun Context.byName(): Comparator<DraftItem> {
     val letters = Collator.getInstance(resources.configuration.locales[0])
-    return Comparator { a, b -> letters.compare(a.title, b.title) }
+    return Comparator { a, b -> letters.compare(titleOf(a.title), titleOf(b.title)) }
 }
 
 @Composable

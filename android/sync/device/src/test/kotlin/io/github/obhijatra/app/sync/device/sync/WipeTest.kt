@@ -7,7 +7,9 @@ import io.github.obhijatra.app.core.crypto.text
 import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.phone.NetworkFacts
+import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
+import io.github.obhijatra.app.sync.device.vault.Pins
 import io.github.obhijatra.app.sync.device.vault.assertFails
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineStart
@@ -78,6 +80,59 @@ class WipeTest {
         pass(MINUTES)
         assertGone()
         assertEquals(listOf("c-1 done"), server.results)
+    }
+
+    /** The disk is full until [isFreed] says otherwise. Only then can anything be written. */
+    private fun Field.fillDisk(isFreed: (sql: String) -> Boolean) {
+        val before = phone.databases.fault
+        var isFull = true
+        phone.databases.fault = { sql ->
+            before(sql)
+            if (isFreed(sql)) isFull = false
+            if (isFull && sql.substringBefore(' ') !in setOf("SELECT", "BEGIN", "COMMIT", "ROLLBACK", "PRAGMA")) {
+                throw PhoneFault(PhoneFault.Code.STORAGE_FULL)
+            }
+        }
+    }
+
+    @Test
+    fun `needs no room, neither for the order nor for its result`() = atWork {
+        draft(files = mapOf("a.jpg" to noise(100_000)))
+        server.packages.reject = { "unknown_form" }
+        record()
+        sync()
+        reopen(unlock = false)
+        pass(MINUTES)
+        fillDisk { it.startsWith("DELETE") }
+        wipe()
+        pass(hour)
+        device.shown()
+        pass(MINUTES)
+        assertEquals(listOf(0L, 0L, 0L, 1L), counts("records", "bodies", "chunks", "outbox"))
+        assertEquals(1 to 1, state.unsent to state.attention)
+        assertNull(row().wrapping)
+        assertEquals(listOf("c-1 done"), server.results)
+    }
+
+    @Test
+    fun `makes everything unreadable even when nothing at all can be written, and goes on when it can`() = atWork {
+        draft()
+        reopen(unlock = false)
+        pass(MINUTES)
+        var isFull = true
+        fillDisk { !isFull }
+        wipe()
+        pass(hour)
+        device.shown()
+        pass(MINUTES)
+        assertFalse(Pins.factorOf(person) in phone.keys.names())
+        assertEquals(emptyList<String>(), server.results)
+        isFull = false
+        pass(hour)
+        device.shown()
+        pass(MINUTES)
+        assertEquals(listOf("c-1 done"), server.results)
+        assertGone()
     }
 
     @Test

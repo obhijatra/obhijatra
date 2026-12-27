@@ -8,7 +8,10 @@ import io.github.obhijatra.app.sync.device.sync.SubmissionItem
 data class RecordSummary(
     val id: String,
     val state: State,
+    /** "" also for one that is [damaged]. */
     val title: String,
+    /** What is stored of it cannot be read any more. */
+    val damaged: Boolean,
     val form: String,
     val version: String,
     val instance: String,

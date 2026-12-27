@@ -94,6 +94,23 @@ internal class Turns(
         resumeAt = askedToWait
     }
 
+    /**
+     * Asks only whether the server still takes something from this device, and whether it has an order to wipe it. A
+     * person waits for the answer, so this does not wait for its turn. The answer is noted with the person. Throws
+     * what else was wrong.
+     */
+    suspend fun ask() {
+        followSite(vault, client)
+        try {
+            lookForOrders(vault, client)
+            noteRefused(vault, "")
+        } catch (e: DeviceError) {
+            noteCutOff(vault, e)
+            throw e
+        }
+        if (vault.db.read { Meta.wipe.get(it) } != null) one.withLock { wipeIfOrdered(vault) }
+    }
+
     suspend fun take(wish: Wish? = null): Plan = one.withLock {
         val wasOpen = vault.unlocked.value
         val plan = try {

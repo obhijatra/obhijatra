@@ -4,6 +4,7 @@ package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.KeyQuestion
 import io.github.obhijatra.app.sync.device.vault.RecordSummary.State
@@ -46,6 +47,30 @@ class RestoredServerTest {
         assertEquals(listOf("photo"), received(old.first()))
         assertEquals(2, server.packages.stored.size)
         assertEquals(0 to 0, before.state.value.unsent to state.unsent)
+    }
+
+    @Test
+    fun `hands over the others when the disk cannot read one of them, and that one when it can`() = atWork {
+        val who = account
+        line = noNetwork
+        val first = record()
+        val second = record()
+        direct()
+        server.restore(forms = true)
+        sync()
+        val before = phone.databases.fault
+        var isBroken = true
+        phone.databases.fault = { sql ->
+            before(sql)
+            // The pieces of the first record, which are the first that are asked for.
+            if (isBroken && "FROM sealed" in sql && "ORDER BY" in sql) {
+                isBroken = false
+                throw PhoneFault(PhoneFault.Code.STORAGE_UNAVAILABLE)
+            }
+        }
+        join(who)
+        pass(5 * MINUTES)
+        assertEquals(listOf(second.instance, first.instance), server.packages.manifests().map { it.instance })
     }
 
     @Test
@@ -106,7 +131,7 @@ class RestoredServerTest {
     }
 
     @Test
-    fun `brings sent records along, which may be lost, and an edit then takes every file with it`() = atWork {
+    fun `brings sent records along, which may be lost, and sends them once more`() = atWork {
         val who = account
         val sent = record(files = mapOf("a.jpg" to "one".utf8()))
         sync()
@@ -125,9 +150,10 @@ class RestoredServerTest {
         assertEquals(true to true, offered.sameAccount to offered.canOpen)
         assertEquals(0 to 0, offered.waiting to offered.drafts)
         bringOver(old)
-        pass(MINUTES)
+        pass(5 * MINUTES)
+        assertEquals(listOf("one"), received(sent))
         assertEquals(
-            listOf(State.SENT, true, false),
+            listOf(State.SENT, false, true),
             summary(sent.id).run { listOf(state, gone, mayCorrect) }
         )
         assertEquals(
@@ -140,9 +166,6 @@ class RestoredServerTest {
         server.packages.reject = { null }
         server.order("c-1", """{"type":"resend","since":0}""")
         repeat(2) { sync() }
-        assertEquals(listOf("one"), received(sent))
-        sync()
-        assertEquals(false to true, summary(sent.id).run { gone to mayCorrect })
         // For the same package the server has only its old answer.
         assertEquals(State.ATTENTION, summary(later.id).state)
         engine.retry(later.id)
@@ -169,14 +192,91 @@ class RestoredServerTest {
             pass(MINUTES)
             // The keys were accepted for this account, not for one store of it.
             assertEquals(KeyQuestion.NOTHING, vault.library.form("secret")?.question)
-            assertEquals(setOf(waiting.instance), server.packages.records.keys)
-            server.order("c-1", """{"type":"resend","since":0}""")
-            repeat(2) { sync() }
-            assertTrue(sent.instance in server.packages.records)
+            assertEquals(setOf(waiting.instance, sent.instance), server.packages.records.keys)
             val again = server.packages.manifests().single { it.instance == sent.instance }
             assertEquals(before, again["content"])
             assertEquals(listOf("sent", "sent"), states())
         }
+
+    @Test
+    fun `sends once more what comes over after the order to do so was carried out, in the order it was made`() =
+        atWork {
+            val who = account
+            val first = record(files = mapOf("a.jpg" to "one".utf8()))
+            sync()
+            val second = record(corrects = first.id)
+            sync()
+            val old = person
+            server.restore(forms = true)
+            sync()
+            server.order("c-1", """{"type":"resend","since":0}""")
+            join(who)
+            repeat(2) { sync() }
+            assertEquals(listOf("c-1 done"), server.results)
+            assertEquals(0, server.packages.records.size)
+            bringOver(old)
+            pass(5 * MINUTES)
+            assertEquals(listOf(first, second).map { it.instance }, server.packages.manifests().map { it.instance })
+            assertEquals(listOf("one"), received(second))
+            assertEquals(listOf(false, false), records().map { it.gone })
+            assertOnlyMine()
+        }
+
+    @Test
+    fun `asks the server whether it knows the old device, if that has not heard it yet`() = atWork {
+        val who = account
+        val sent = record()
+        sync()
+        val old = person
+        server.restore(forms = true)
+        join(who)
+        bringOver(old)
+        pass(5 * MINUTES)
+        assertTrue(sent.instance in server.packages.records)
+        assertOnlyMine()
+    }
+
+    @Test
+    fun `does not bring back a record that the server did not have any more before that`() = atWork {
+        val who = account
+        val deleted = record()
+        sync()
+        server.startAgain { kind, _ -> kind == "submission" }
+        sync()
+        assertTrue(summary(deleted.id).gone)
+        val old = person
+        server.restore(forms = true)
+        sync()
+        join(who)
+        bringOver(old)
+        pass(5 * MINUTES)
+        assertEquals(0, server.packages.records.size)
+        assertEquals(State.SENT to true, summary(deleted.id).run { state to gone })
+    }
+
+    @Test
+    fun `sends the others once more when there is no room to seal one of them again`() = atWork {
+        val who = account
+        val large = record(files = mapOf("film.mp4" to noise(3 shl 20)))
+        pass(1000)
+        val small = record()
+        fast()
+        repeat(3) { sync() }
+        val old = person
+        server.restore(forms = true)
+        sync()
+        join(who)
+        phone.space = 21L shl 20
+        assertFails(Code.STORAGE_FULL) { bringOver(old) }
+        pass(5 * MINUTES)
+        assertEquals(setOf(small.instance), server.packages.records.keys)
+        phone.space = 10L shl 30
+        bringOver(earlier().single().id)
+        fast()
+        repeat(3) { sync() }
+        assertEquals(setOf(small.instance, large.instance), server.packages.records.keys)
+        assertOnlyMine()
+    }
 
     @Test
     fun `goes on with a draft of an earlier version of the form`() = atWork {
