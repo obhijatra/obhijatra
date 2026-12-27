@@ -4,7 +4,8 @@ name: Android app on an emulator
 
 # Runs the app itself on plain Android (no Google services) with the memory and screen of a cheap phone: the
 # encrypted database, the keys in Android's key store, reading codes, and the first complete path against the
-# real server from this repository. The app is the test app, built with the emulator's processor type.
+# real server from this repository. The app is the test app, built with the emulator's processor type. The tests that
+# need the server's side but no Android run here too.
 # Third-party actions are pinned by full commit ID; Go is checked by SHA-256. No step receives a secret.
 
 on:
@@ -113,6 +114,18 @@ jobs:
         env:
           OBHIJATRA_BIN: ${{ runner.temp }}/obhijatra
         run: android/tools/first_path.sh
+      - name: The published vectors, the shared form tests and the real server, without an emulator
+        # pr.yml has none of the three, so there these tests are skipped. Here they are promised: what is missing is a
+        # failure. Once is enough, because no Android takes part.
+        if: ${{ !cancelled() && matrix.android == '10' }}
+        env:
+          OBHIJATRA_BIN: ${{ runner.temp }}/obhijatra
+        run: |
+          export OBHIJATRA_CONTRACTS="$SERVER_SIDE/contracts"
+          (cd android && ./gradlew --continue \
+            :core:text:test :core:crypto:test :sync:device:test :engine:javarosa:test \
+            :app:testDebugUnitTest --tests '*RealServerPathTest' --tests '*EveryErrorHasWordsTest')
+          python3 -I tools/ci/skipped_tests.py android --none --but SpeedTest --summary "$GITHUB_STEP_SUMMARY"
       - name: Keep the reports and screenshots (7 days)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -122,6 +135,8 @@ jobs:
             android/*/build/reports/androidTests/
             android/*/*/build/reports/androidTests/
             android/*/build/outputs/connected_android_test_additional_output/
+            android/*/build/reports/tests/
+            android/*/*/build/reports/tests/
             android/build/first-path/
             android/build/emulator.log
           retention-days: 7
