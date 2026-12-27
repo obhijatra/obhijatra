@@ -862,6 +862,7 @@ func TestChosenRevisionBringsWhatAVisitShowedBefore(t *testing.T) {
 		{name: "as the correction said", visit: "Selina", last: "Selina", newest: "Selina 3 conflict false"},
 		{name: "the visit comes last", visit: "Selina", last: "Selina", after: true, newest: "Selina 3 conflict false"},
 		{name: "the visit changed it", visit: "Hasan", last: "Hasan", newest: "Hasan 3 conflict false"},
+		{name: "the visit changed it, the last one does not know", visit: "Hasan", last: "Selina", newest: "Hasan 3 conflict false"},
 		{name: "the last one changes it", visit: "Selina", last: "Mina", newest: "Mina 3 conflict false"},
 		{name: "a newer visit puts it back", visit: "Selina", last: "Selina", next: "Rina", newest: "Rina 4 conflict false"},
 		{name: "a newer visit changes it", visit: "Selina", last: "Selina", next: "Hasan", newest: "Hasan 4 conflict false"},
@@ -956,6 +957,39 @@ func TestChosenRevisionRepeatsOrChanges(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The record is corrected twice by itself, with visits after each, before the correction that is chosen.
+func TestChosenRevisionAfterTwoOfTheRecord(t *testing.T) {
+	eachPolicy(t, func(h *household, _ string) {
+		nothing := `create="" update=""`
+		sub := h.arrives(h.version, h.xml("uuid:1", "", nothing, "Rina"))
+		h.corrects(sub, h.xml("uuid:web", "uuid:1", nothing, "Rina"))
+		h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "accepted conflict")
+		h.arrives(h.version, h.change("uuid:first", "", 2, "Selina"))
+		h.sends(h.change("uuid:3", "uuid:1", 3, "Selina"), "", "accepted conflict")
+		h.arrives(h.version, h.change("uuid:second", "", 4, "Selina"))
+		h.sends(h.change("uuid:4", "uuid:3", 5, "Selina"), "", "accepted conflict")
+		h.settle(sub, 5, 5)
+		want(h.t, "the household", h.state(), "Selina 4 conflict false waiting 0")
+		h.dealtWith(sub, true)
+	})
+}
+
+// The first visit changed the household, but waits for its film. What the phone has said since is newer.
+func TestVisitComesAfterTheChosenRevision(t *testing.T) {
+	eachPolicy(t, func(h *household, _ string) {
+		nothing := `create="" update=""`
+		sub := h.arrives(h.version, h.xml("uuid:1", "", nothing, "Rina"))
+		h.corrects(sub, h.xml("uuid:web", "uuid:1", nothing, "Rina"))
+		h.sends(h.change("uuid:2", "uuid:1", 2, "Rina"), "", "accepted conflict")
+		h.arrives(h.version, h.change("uuid:second", "", 3, "Rina"))
+		h.sends(h.change("uuid:3", "uuid:2", 4, "Rina"), "", "accepted conflict")
+		h.settle(sub, 4, 4)
+		h.arrives(h.version, h.change("uuid:first", "", 1, "Mina"))
+		want(h.t, "the household", h.state(), "Rina 4 conflict false waiting 0")
+		h.dealtWith(sub, true)
+	})
 }
 
 // The correction counts, but a person has to decide in the list about what it changes there. They are not asked

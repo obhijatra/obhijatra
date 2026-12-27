@@ -99,7 +99,10 @@ test('the page of a record says that it was sent when the form keeps no copy', a
 
     office.road.open = true;
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
-    await expect(page.getByRole('heading', { name: 'This record has been sent' })).toBeVisible();
+    // The first question after a broken connection can go unanswered; the app asks again after eight seconds.
+    await expect(page.getByRole('heading', { name: 'This record has been sent' })).toBeVisible({
+        timeout: 30_000,
+    });
     await expect(page.getByText('older information')).toHaveCount(0);
     await expect(page.getByText('41', { exact: true })).toHaveCount(0);
     expect(await office.records(homes)).toHaveLength(1);

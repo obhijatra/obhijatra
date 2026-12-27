@@ -94,7 +94,7 @@ func firstSaid(h store.EntityChange, own []store.EntityChange) map[string]moment
 			continue
 		}
 		if earlier && h.Again && !o.Again {
-			clear(since) // it goes back to no revision that said anything of the row
+			since = firstSaid(o, own) // it goes back to no revision that said anything of the row
 		}
 		if !earlier && (h.Again || len(since) == 0) {
 			continue
