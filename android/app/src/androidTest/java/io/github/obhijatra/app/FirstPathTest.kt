@@ -73,9 +73,12 @@ class FirstPathTest {
         path.corrects()
     }
 
-    /** Looks at what the test before has seen. A phone with a slow disk would stand still at every one of these. */
+    /**
+     * Looks at what all the tests before have seen, so its name must be the last one. A phone with a slow disk would
+     * stand still at every one of these.
+     */
     @Test
-    fun mainThreadWaitedForNothing() {
+    fun theMainThreadWaitedForNothing() {
         assumeTrue("Nobody has worked before.", hasJoined)
         val ours = waits.map { it.stackTrace.toList() }.filter { stack ->
             // Opening a file of settings only looks whether its folder is there; the file is read elsewhere.
