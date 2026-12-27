@@ -71,7 +71,8 @@ internal class TestForm(private val title: String = "Household survey") {
         appearance: String? = null,
         rules: String = "",
         hint: Pair<String, String>? = null,
-        picture: String? = null
+        picture: String? = null,
+        sound: String? = null
     ) = ask(
         name,
         en,
@@ -81,7 +82,7 @@ internal class TestForm(private val title: String = "Household survey") {
         rules = rules,
         hint = hint,
         inside = choices.joinToString("") { (value, english, bangla) ->
-            val media = picture?.let { mapOf("image" to it) }.orEmpty()
+            val media = listOfNotNull(picture?.let { "image" to it }, sound?.let { "audio" to it }).toMap()
             "<item><label ${say("$at/$name/$value:label", english, bangla, media)}/><value>$value</value></item>"
         }
     )
