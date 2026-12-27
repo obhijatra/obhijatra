@@ -58,16 +58,26 @@ wait_until_started() {
 }
 wait_until_started
 
+# be <user number> root|unroot: makes adb's part on the phone run as that user. It ends and starts again for this,
+# and just after Android's start it does so by itself too: then the order, or the answer, gets lost.
+be() {
+  for _ in $(seq 20); do
+    if [ "$(timeout 20 "$adb" shell id -u 2> /dev/null)" = "$1" ]; then return; fi
+    timeout 20 "$adb" "$2" > /dev/null 2>&1 || true
+    sleep 3
+  done
+  echo "::error::adb on the phone did not change to user $1 within a minute"
+  exit 1
+}
+
 # What a cheap phone gives one app. The emulator sets this while Android starts, and now and then too late: then
 # every app has only 16 MB. So it is said here, and Android's own programs start once more with it.
-"$adb" root > /dev/null
-sleep 3
-"$adb" wait-for-device shell 'setprop dalvik.vm.heapgrowthlimit 128m && setprop dalvik.vm.heapsize 256m &&
+be 0 root
+"$adb" shell 'setprop dalvik.vm.heapgrowthlimit 128m && setprop dalvik.vm.heapsize 256m &&
   setprop sys.boot_completed 0 && stop && start'
 wait_until_started
-"$adb" unroot > /dev/null
-sleep 3
-"$adb" wait-for-device shell getprop dalvik.vm.heapgrowthlimit
+be 2000 unroot
+"$adb" shell getprop dalvik.vm.heapgrowthlimit
 # Tests wait for what the app does, not for the system's animations.
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   "$adb" shell settings put global "$scale" 0
