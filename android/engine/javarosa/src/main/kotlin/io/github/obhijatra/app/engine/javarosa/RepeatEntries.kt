@@ -50,14 +50,18 @@ internal class RepeatEntries(
     private fun mustHaveRoom(repeat: LiveRepeat) {
         val most = when {
             repeat.entries.size >= Entries.MOST -> Entries.MOST
-            roomInAll() <= 0 -> Entries.MOST_IN_ALL
+            roomFor(repeat) <= 0 -> Entries.MOST_IN_ALL
             else -> return
         }
         val details = mapOf("field" to repeat.item.field, "most" to most.toString())
         throw FormException(FormErrorCode.REPEAT_FULL, details)
     }
 
-    private fun roomInAll(): Int = Entries.MOST_IN_ALL - Entries.countIn(model.root)
+    /** How many more there can be, each with the entries that a new one has within it. */
+    private fun roomFor(repeat: LiveRepeat): Int {
+        val within = Entries.templateOf(repeat.container, repeat.item.name)?.let(Entries::countIn) ?: 0
+        return maxOf(Entries.MOST_IN_ALL - Entries.countIn(model.root), 0) / (within + 1)
+    }
 
     fun takeOut(entry: LiveEntry): TakenOut {
         val repeat = entry.repeat
@@ -119,7 +123,7 @@ internal class RepeatEntries(
         val asked = if (text.isEmpty()) 0.0 else text.toDoubleOrNull() ?: return false
         val wanted = asked.toInt().coerceIn(0, Entries.MOST)
         val lacking = wanted - repeat.entries.size
-        val more = if (lacking > 0) minOf(lacking, maxOf(roomInAll(), 0)) else lacking
+        val more = if (lacking > 0) minOf(lacking, roomFor(repeat)) else lacking
         if (more == 0 || (more > FEW && isDoubtful())) return false
         if (more < 0) shorten(repeat, wanted) else lengthen(repeat, more)
         changes.changeLayout()

@@ -17,7 +17,7 @@ import org.kxml2.kdom.Node
  * is asked to do.
  */
 internal class Skeleton(form: FormParts, private val repeats: Set<String>) {
-    private val root: Element = form.root
+    private val record: Element = EmptyRecord(form.root, repeats).completed()
     private val binds: List<Element> = form.binds.values.filter { form.has(it.ref) }.map(::bindFor)
 
     private fun bindFor(bind: Bind): Element {
@@ -45,7 +45,7 @@ internal class Skeleton(form: FormParts, private val repeats: Set<String>) {
         FormException(FormErrorCode.FORM_UNUSABLE, mapOf("reason" to (e.message ?: e.javaClass.simpleName)), e)
 
     private fun document(): Document {
-        val instance = newElement("instance").with(root)
+        val instance = newElement("instance").with(record)
         val model = newElement("model").with(instance)
         for (bind in binds) model.with(bind)
         val body = html("body")
