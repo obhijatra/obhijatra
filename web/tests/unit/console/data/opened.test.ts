@@ -92,6 +92,12 @@ describe('finding opened records as the server finds the others', () => {
         expect(ids(sorted(household, visits.slice(0, 2), 'visit/income', false))).toBe('ba');
     });
 
+    it('sorts names by the alphabet, also with a letter that has a dot below', () => {
+        const named = ['রাশেদ', 'রা\u09dfহান', 'রানা'].map((name, i) => opened('abc'[i]!, { name }));
+        expect(ids(sorted(household, named, 'name', false))).toBe('cba');
+        expect(ids(sorted(household, named, 'name', true))).toBe('abc');
+    });
+
     it('knows a number however it is written', () => {
         const income = (filter: RecordFilter) =>
             ids(
@@ -121,19 +127,20 @@ describe('finding opened records as the server finds the others', () => {
     it('finds a letter that was typed as one character or as two', () => {
         const [one, two] = ['ম\u09dfমনসিংহ', 'ম\u09af\u09bcমনসিংহ'];
         const read = readRecord(
-            `<data><district>${one}</district><visit><age>${one}</age><water>${one}</water></visit></data>`,
+            `<data><district>${two}</district><visit><age>${two}</age><water>${two}</water></visit></data>`,
             household,
             'v1',
         );
-        expect(read.data).toEqual({ district: two, visit: { age: two, water: one } });
+        expect(read.data).toEqual({ district: one, visit: { age: one, water: two } });
         const all = [opened('a', read.data), opened('b', { district: 'Rangpur' })];
         for (const value of [one, two]) {
             expect(find({ where: { field: 'district', op: 'eq', value } }, all)).toBe('a');
-            expect(find({ where: { field: 'district', op: 'contains', value } }, all)).toBe('a');
+            for (const part of [value, value.slice(0, 2)])
+                expect(find({ where: { field: 'district', op: 'contains', value: part } }, all)).toBe('a');
         }
         // The name of a choice is the form's, letter for letter.
-        expect(find({ where: { field: 'visit/water', op: 'eq', value: one } }, all)).toBe('a');
-        expect(find({ where: { field: 'visit/water', op: 'eq', value: two } }, all)).toBe('');
+        expect(find({ where: { field: 'visit/water', op: 'eq', value: two } }, all)).toBe('a');
+        expect(find({ where: { field: 'visit/water', op: 'eq', value: one } }, all)).toBe('');
     });
 
     it('takes what a form works out for a number too', () => {

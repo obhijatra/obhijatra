@@ -41,9 +41,9 @@ ALTER TABLE lists ADD COLUMN removed {json};
 -- before, or would hold too much), or 'outside' (whoever sent it may not change this row, or may no
 -- longer). A dropped change keeps 'record' when the record was refused, and has 'replaced' when another
 -- revision took its place.
--- again is set when an earlier revision of the record names the row too and the device knows that one,
--- because it made it or because this revision goes back to it: a device does not show such a change as its
--- own. touched names the properties in which a change that is done differed from what the device showed;
+-- again is set when a revision to which this one goes back names the row too: a device does not show such a
+-- change as its own. An earlier revision to which it does not go back makes no difference, also when the same
+-- device made it. touched names the properties in which a change that is done differed from what the device showed;
 -- forms often send back values that nobody touched. A change that made the row touches all that it names,
 -- and so does one with a gap before it, which a person did not want to wait for, as far as the device may
 -- have changed the property in the gap. In one that was passed it names those in which it differed from

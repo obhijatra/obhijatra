@@ -7,6 +7,7 @@ import type { Draft, Finished, FormSession, Question, SessionOptions } from '@/e
 import { type FormSource, OpenForm, type TileSource } from '@/fill';
 import { common, startStrings } from '@/lib/i18n';
 import { errors } from '@/lib/i18n/errors';
+import { composed } from '@/lib/search';
 import PageOverlays from '@/ui/PageOverlays.vue';
 import { startAppearance } from '@/ui/theme/theme';
 import { EVERYTHING } from './everything';
@@ -51,7 +52,8 @@ export interface Asked {
 const asked = JSON.parse(decodeURIComponent(location.hash.slice(1)) || '{"form":"everything"}') as Asked;
 const { form, options = {}, props = {}, now, lastSaved = null, without = [] } = asked;
 const sample = Object.entries(samples).find(([path]) => path.endsWith(`/${form}.xml`));
-const xform = form === 'everything' ? EVERYTHING : ((await sample?.[1]()) ?? form);
+// As the server keeps it.
+const xform = form === 'everything' ? EVERYTHING : composed((await sample?.[1]()) ?? form);
 const files = filesOf(form);
 const source: FormSource = {
     xform,

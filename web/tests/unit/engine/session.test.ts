@@ -545,6 +545,36 @@ describe('a choice that has left its list', () => {
 });
 
 describe('a session', () => {
+    it('has the letters in its drafts and its record that the form has', async () => {
+        const word = 'ব\u09dcবা\u09dcি\u09df';
+        const xform = form({
+            data: `<${word}/><which/>${META}`,
+            body: `${input(word)}<select1 ref="/data/which"><label>Which</label><item><label>A</label><value>${word}</value></item></select1>`,
+            version: word,
+        });
+        const written = await inBrowser(
+            async ({ xform, word }) => {
+                const { engine } = globalThis.tools;
+                const definition = await engine.loadForm({ xform });
+                const session = await engine.createSession(definition, { mode: 'new' });
+                for (const [name, value] of [
+                    [word, word.normalize('NFC')],
+                    ['which', word],
+                ] as const)
+                    (session.find(name) as { setValue?(value: string): void }).setValue!(value);
+                const draft = session.save();
+                const again = await engine.createSession(definition, { mode: 'new', draft });
+                const done = await again.finalise();
+                return [draft.xml, done.ok ? done.record.xml : ''];
+            },
+            { xform, word },
+        );
+        for (const xml of written) {
+            expect(xml).toContain(`version="${word}"`);
+            expect(xml).toContain(`<${word}>${word}</${word}><which>${word}</which>`);
+        }
+    });
+
     it('tells what happens, without the answers', async () => {
         const events = await inBrowser(async (xform) => {
             const { engine } = globalThis.tools;

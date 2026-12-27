@@ -56,6 +56,11 @@ export function isLeaf(node: AnyNode): node is EngineLeaf {
     return 'setEncodedValue' in node;
 }
 
+/** Such as the ID of a row that an entry makes. */
+export function isAttribute(node: AnyNode): boolean {
+    return node.nodeType === 'attribute';
+}
+
 export function isRepeat(node: AnyNode): node is RepeatRangeNode {
     return node.nodeType.startsWith('repeat-range');
 }
@@ -84,7 +89,7 @@ export function* leavesOf(parent: AnyNode): Generator<EngineLeaf> {
     }
 }
 
-/** The same with the attributes that a form writes to, such as the ID of a row that an entry makes. */
+/** The same with the attributes that a form writes to. */
 export function* fieldsOf(parent: AnyNode): Generator<EngineLeaf> {
     for (const child of (parent.currentState.children ?? []) as readonly AnyNode[]) {
         yield* child.currentState.attributes as readonly AnyNode[] as readonly EngineLeaf[];
@@ -125,6 +130,11 @@ export function startOf(node: AnyNode): string {
         readonly definition: { readonly template?: { readonly value?: string } };
     };
     return decoded(node, instanceNode?.value ?? definition.template?.value ?? '');
+}
+
+/** Whether the record that was opened does not have this group: it did not apply. */
+export function isLeftOut(group: AnyNode | null): boolean {
+    return (group as unknown as { readonly instanceNode: object | null } | null)?.instanceNode === null;
 }
 
 /** What the nodes of a session need from it. */

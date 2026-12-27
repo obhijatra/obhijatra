@@ -55,7 +55,7 @@ One form may take 60 seconds and Python may use 512 MB. A worker that needs more
 
 ## Same result as pyxform
 
-For a form written for ODK the XForm is the one that pyxform gives, apart from an ID or a version that we filled in and from letters that can be typed in two ways: all text is brought into the composed form of Unicode, as the server does with every form ([xform-profile.md](../contracts/xform-profile.md), section 3), so the Bangla য় is the same letter whether it was typed as one sign or as two. The workbook keeps what was typed. The tests compare every sample, and copies of the samples with random damage, with the output of a plain pyxform. `RANDOM_FORMS=20000 RANDOM_SEED=2` in front of the command for the Python tests tries more damage.
+For a form written for ODK the XForm is the one that pyxform gives, apart from an ID or a version that we filled in and from letters that can be typed in two ways: all text is brought into the one form in which the server keeps every form ([xform-profile.md](../contracts/xform-profile.md), section 3), so the Bangla য় is the same letter whether it was typed as one sign or as two. The workbook keeps what was typed. The tests compare every sample, and copies of the samples with random damage, with the output of a plain pyxform. `RANDOM_FORMS=20000 RANDOM_SEED=2` in front of the command for the Python tests tries more damage.
 
 Two slips are repaired instead, and listed in `changes`: `label:Bangla` with one colon beside a column with two, which pyxform drops without a word, and a line break inside `indexed-repeat()`, over which it fails.
 

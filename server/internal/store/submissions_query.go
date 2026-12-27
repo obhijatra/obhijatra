@@ -212,7 +212,8 @@ func (k Kind) text(base string, path []string) sqlPart {
 	return part(e, arg)
 }
 
-// order makes text compare by code point, as SQLite always does.
+// order makes text compare by code point, as SQLite always does. What it is given should be composed: in that form
+// ড় comes right after ড, while the one sign for it stands behind the whole alphabet.
 func (k Kind) order(expr string) string {
 	if k == Postgres {
 		return "(" + expr + `) COLLATE "C"`
@@ -355,7 +356,7 @@ func (k Kind) compare(v sqlPart, c Cond) (sqlPart, error) {
 	case len(c.Values) == 0:
 		return sqlPart{}, fmt.Errorf("%w: %s without a value", ErrQuery, c.Op)
 	case c.Op == OpContains:
-		return with("lower("+v.sql+`) LIKE lower(CAST(? AS TEXT)) ESCAPE '\'`, "%"+likeEscapes.Replace(c.Values[0])+"%"), nil
+		return with(k.contains(v.sql), containing(c.Values[0])), nil
 	case c.Numbers:
 		return k.compareNumbers(part(k.Numeric(v.sql), v.args...), c)
 	case c.Amounts:
@@ -408,6 +409,16 @@ func (k Kind) compareNumbers(n sqlPart, c Cond) (sqlPart, error) {
 
 var likeEscapes = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
+// contains asks whether an expression holds a text, whatever its capitals and however its letters were typed: also
+// ড finds ড়, as long as somebody has only typed so far. Its argument is what containing returns.
+func (k Kind) contains(expr string) string {
+	return "lower(" + k.Composed(expr) + `) LIKE lower(CAST(? AS TEXT)) ESCAPE '\'`
+}
+
+func containing(text string) string {
+	return "%" + likeEscapes.Replace(norm.NFC.String(text)) + "%"
+}
+
 // where builds the condition of a whole query.
 func (q SubmissionQuery) where(k Kind) (sqlPart, error) {
 	ps := []sqlPart{part("s.form_id = ?", q.Form)}
@@ -430,9 +441,9 @@ func (q SubmissionQuery) where(k Kind) (sqlPart, error) {
 		ps = append(ps, part("s.received_at <= ?", q.Until))
 	}
 	if q.Search != "" {
-		like := "%" + likeEscapes.Replace(q.Search) + "%"
-		ps = append(ps, part(`(lower(s.title) LIKE lower(CAST(? AS TEXT)) ESCAPE '\'
-			OR s.account_id IN (SELECT a.id FROM accounts a WHERE lower(a.name) LIKE lower(CAST(? AS TEXT)) ESCAPE '\')
+		like := containing(q.Search)
+		ps = append(ps, part(`(`+k.contains("s.title")+`
+			OR s.account_id IN (SELECT a.id FROM accounts a WHERE `+k.contains("a.name")+`)
 			OR s.id = ? OR s.current_instance = ? OR s.root_instance = ?)`, like, like, q.Search, q.Search, q.Search))
 	}
 	c, err := k.cond(q.Where)
@@ -513,7 +524,7 @@ func (k Kind) sortKey(by SubmissionSort) (sqlPart, string, error) {
 		if by.Field.Kind == FieldNumber {
 			return part(k.Numeric(v.sql), v.args...), "number", nil
 		}
-		return part(k.order(fmt.Sprintf("substr(%s, 1, %d)", v.sql, sortTextMax)), v.args...), "text", nil
+		return part(k.order(k.Composed(fmt.Sprintf("substr(%s, 1, %d)", v.sql, sortTextMax))), v.args...), "text", nil
 	}
 	name := by.Column
 	if name == "" {
@@ -528,7 +539,7 @@ func (k Kind) sortKey(by SubmissionSort) (sqlPart, string, error) {
 	case name == "id":
 		return part(c.sql), "text", nil
 	}
-	return part(k.order(fmt.Sprintf("substr(COALESCE(%s, ''), 1, %d)", c.sql, sortTextMax))), "text", nil
+	return part(k.order(k.Composed(fmt.Sprintf("substr(COALESCE(%s, ''), 1, %d)", c.sql, sortTextMax)))), "text", nil
 }
 
 // markNumber is how the databases write the numbers that numeral.Parse accepts: PostgreSQL in full,

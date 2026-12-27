@@ -220,9 +220,9 @@ func TestPeopleAndRoles(t *testing.T) {
 			t.Fatal(name)
 			return Person{}
 		}
-		// A letter that can be typed as one character or as two is kept as two, so that a search finds it.
+		// A letter that can be typed as one character or as two is kept as one, so that a search finds it.
 		var typed Person
-		if owner.ok("POST", "/api/v1/people", PersonNew{Name: "ম\u09dfনা"}, &typed); typed.Name != "ম\u09af\u09bcনা" {
+		if owner.ok("POST", "/api/v1/people", PersonNew{Name: "ম\u09af\u09bcনা"}, &typed); typed.Name != "ম\u09dfনা" {
 			t.Errorf("name %+q", typed.Name)
 		}
 		rina := find("Rina Das")

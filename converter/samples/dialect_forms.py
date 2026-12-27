@@ -86,7 +86,7 @@ wish | clinic | A clinic
 type | name | label::English (en) | label::Bangla (bn) | kobo--matrix_list | relevant
 begin_kobomatrix | stock | Your animals | আপনার পশু | animal |
 integer | number | How many? | কতটি? | |
-integer | sold | How many sold? | কতটি বিক্রি হয়েছে? | | ${number} > 0
+integer | sold | How many sold? | কতটি বিক্রি হয়েছে? | | ${number} > 0
 end_kobomatrix | | | | |
 """,
             "choices": """
@@ -104,11 +104,11 @@ type | name | label::English (en) | label::Bangla (bn) | relevant | appearance
 begin_group | stock | Your animals | আপনার পশু | | field-list
 begin_group | stock_cow | Cows | গরু | |
 integer | cow_number | How many? | কতটি? | |
-integer | cow_sold | How many sold? | কতটি বিক্রি হয়েছে? | ${cow_number} > 0 |
+integer | cow_sold | How many sold? | কতটি বিক্রি হয়েছে? | ${cow_number} > 0 |
 end_group | | | | |
 begin_group | stock_goat | Goats | ছাগল | |
 integer | goat_number | How many? | কতটি? | |
-integer | goat_sold | How many sold? | কতটি বিক্রি হয়েছে? | ${goat_number} > 0 |
+integer | goat_sold | How many sold? | কতটি বিক্রি হয়েছে? | ${goat_number} > 0 |
 end_group | | | | |
 end_group | | | | |
 """,

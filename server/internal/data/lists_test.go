@@ -6,12 +6,14 @@ package data_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/data/datatest"
+	"github.com/obhijatra/obhijatra/server/internal/entities"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
@@ -144,10 +146,64 @@ func (h *household) settle(submission string, rev, newest int64) {
 	h.must(h.svc.Settle(ctx, h.scope(h.manager, authz.SubmissionReview), submission, rev, newest, data.Origin{}))
 }
 
-// set changes how a list deals with what comes in records.
-func (h *household) set(name string, settings store.ListSettings) {
+// corrects does so on the website.
+func (h *household) corrects(submission, xml string) {
 	h.t.Helper()
-	list := ""
+	_, err := h.svc.Correct(ctx, h.scope(h.manager, authz.SubmissionEdit), submission, data.Correction{XML: []byte(xml), Reason: "Checked"}, data.Origin{})
+	h.must(err)
+}
+
+// kept is what a record shows that lists have not taken over, without what the label repeats in households: the
+// revision and the two values.
+func (h *household) kept(submission string) string {
+	h.t.Helper()
+	rec, err := h.svc.Get(ctx, h.scope(h.manager, authz.SubmissionRead), submission)
+	h.must(err)
+	out := []string{}
+	for _, r := range slices.Backward(rec.Revisions) {
+		for _, k := range r.Kept {
+			if k.Name != "households" || k.Property != "label" {
+				out = append(out, fmt.Sprintf("%d %s>%s", r.Rev, k.From, k.To))
+			}
+		}
+	}
+	return fmt.Sprint(out)
+}
+
+// held is what waits for a person in a list.
+func (h *household) held(name string) (list string, held []store.EntityChange) {
+	h.t.Helper()
+	list = h.listNamed(name)
+	h.must(h.s.DB.Read(ctx, func(t *store.Tx) (err error) {
+		held, _, err = h.lists.Held(t, h.scope(h.manager, authz.ListRead), list, "")
+		return err
+	}))
+	return list, held
+}
+
+// waits checks what waits for a person in a list, and why.
+func (h *household) waits(name string, expected ...string) {
+	h.t.Helper()
+	got := []string{}
+	_, held := h.held(name)
+	for _, c := range held {
+		got = append(got, c.Label+" "+c.Reason)
+	}
+	want(h.t, "waiting in "+name, got, expected)
+}
+
+// carryOut does what waits in a list, from top to bottom.
+func (h *household) carryOut(name string) {
+	h.t.Helper()
+	list, held := h.held(name)
+	for _, c := range held {
+		_, err := h.lists.ApplyHeld(ctx, h.scope(h.manager, authz.ListEdit), list, c.ID, "", "")
+		h.must(err)
+	}
+}
+
+func (h *household) listNamed(name string) (list string) {
+	h.t.Helper()
 	h.must(h.s.DB.Read(ctx, func(t *store.Tx) error {
 		ls, err := t.Lists([]string{h.project.project}, false)
 		for _, l := range ls {
@@ -157,7 +213,21 @@ func (h *household) set(name string, settings store.ListSettings) {
 		}
 		return err
 	}))
-	h.must(h.lists.ChangeList(ctx, h.scope(h.manager, authz.ListManage), list, name, settings, ""))
+	return list
+}
+
+// addedByOffice adds a row that belongs to nobody.
+func (h *household) addedByOffice(name, head string) string {
+	h.t.Helper()
+	e, err := h.lists.CreateRow(ctx, h.scope(h.manager, authz.ListEdit), h.listNamed(name), entities.RowNew{Label: head, Data: map[string]string{"head_name": head}}, "")
+	h.must(err)
+	return e.ID
+}
+
+// set changes how a list deals with what comes in records.
+func (h *household) set(name string, settings store.ListSettings) {
+	h.t.Helper()
+	h.must(h.lists.ChangeList(ctx, h.scope(h.manager, authz.ListManage), h.listNamed(name), name, settings, ""))
 }
 
 // approval has the list of people take new rows only from approved records.
@@ -302,6 +372,20 @@ func TestListsOfCorrectionMadeFromEarlierRevision(t *testing.T) {
 	})
 }
 
+// The same where the revision between them does not name the row: what the website has said of it is not what the
+// phone went on from.
+func TestListsOfCorrectionThatNamesTheRowAgain(t *testing.T) {
+	households(t, func(h *household) {
+		sub := h.arrives(h.version, h.change("uuid:1", "", 1, "Salma"))
+		h.corrects(sub, h.change("uuid:web", "uuid:1", 1, "Hasan"))
+		want(t, "without the household", h.sends(h.xml("uuid:2", "uuid:1", `create="" update=""`, "Salma"), "", "accepted conflict"), sub)
+		want(t, "with it", h.sends(h.change("uuid:3", "uuid:2", 1, "Hasan"), "", "accepted conflict"), sub)
+		h.settle(sub, 4, 4)
+		h.is("Salma", 2, "people 0")
+		want(t, "kept", h.kept(sub), "[2 Salma>Hasan 4 Salma>Hasan]")
+	})
+}
+
 // Two people correct one record at the same time. The second correction waits until somebody has settled
 // which one counts, and its changes to lists wait with it.
 func TestListsOfConflict(t *testing.T) {
@@ -355,6 +439,46 @@ func TestVisitAfterCorrectionsOnTheWebsiteAndThePhone(t *testing.T) {
 				next := h.arrives(h.version, h.change("uuid:next", "", 2, "Mina"))
 				want(t, "the household", h.state(), c.want)
 				h.dealtWith(next, true)
+			})
+		})
+	}
+
+	// The record names a wrong household. The phone corrects that twice, each time from the record, because the
+	// first correction was put aside. It shows the second one on top of what came from the server.
+	for _, order := range []string{"settled before the second correction", "settled after it", "both before the record"} {
+		t.Run(order, func(t *testing.T) {
+			households(t, func(h *household) {
+				right := h.row
+				h.row = id.Random()
+				h.arrives(h.version, h.xml("uuid:other", "", `create="1" update=""`, "Babu"))
+				record := h.change("uuid:1", "", 1, "Babu")
+				h.row = right
+				first, second := h.change("uuid:2", "uuid:1", 1, "Salma"), strings.ReplaceAll(h.change("uuid:3", "uuid:1", 1, "Salma"), `"b"`, `"c"`)
+				var sub string
+				if order == "both before the record" {
+					h.sends(first, "", "quarantined original_missing")
+					h.sends(second, "", "quarantined original_missing")
+					sub = h.arrives(h.version, record)
+				} else {
+					h.must(h.forms.Update(ctx, h.form, forms.Change{Name: "Lists", Status: forms.StatusOpen, Access: forms.AccessProject}, h.designer))
+					sub = h.arrives(h.version, record)
+					review := func(state string) {
+						h.must(h.svc.Review(ctx, h.scope(h.manager, authz.SubmissionReview), sub, 1, state, "Which household?", data.Origin{}))
+					}
+					review("approved")
+					want(t, "put aside", h.sends(first, "", "quarantined edit_not_allowed"), sub)
+					if order == "settled before the second correction" {
+						h.settle(sub, 1, 2)
+					}
+					review("has_issues")
+					want(t, "once more", h.arrives(h.version, second), sub)
+				}
+				if order != "settled before the second correction" {
+					h.settle(sub, 3, 3)
+				}
+				h.is("Salma", 2, "people 0")
+				h.arrives(h.version, strings.ReplaceAll(h.change("uuid:next", "", 2, "Mina"), `"b"`, `"c"`))
+				h.is("Mina", 3, "people 0")
 			})
 		})
 	}
@@ -567,16 +691,209 @@ func TestListsOfRecordAfterItsCorrection(t *testing.T) {
 }
 
 // A record that is held back can have been corrected twice: by an edit that is held back with it, and by one
-// that came first and counts already. What the latter has done stays, and a person chooses between them.
+// that came first and counts already. What the latter has done stays, and a person chooses between them. Whatever
+// they choose, the record says where the list has something else.
 func TestListsOfHeldRecordWithTwoCorrections(t *testing.T) {
-	eachPolicy(t, func(h *household, _ string) {
-		h.accept(h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "quarantined original_missing"))
+	for _, website := range []bool{false, true} {
+		t.Run(fmt.Sprint("on the website ", website), func(t *testing.T) {
+			eachPolicy(t, func(h *household, _ string) {
+				for chosen, kept := range map[int64]string{1: "[1 Selina>Salma]", 2: "[2 Selina>Hasan]", 3: "[]"} {
+					h.row = id.Random()
+					name := func(n int) string { return fmt.Sprintf("uuid:%d of %d", n, chosen) }
+					h.arrives(h.version, h.xml(name(0), "", `create="1" update=""`, "Rina"))
+					h.accept(h.sends(h.change(name(2), name(1), 1, "Selina"), "", "quarantined original_missing"))
+					sub := h.sends(h.change(name(1), "", 1, "Salma"), "hash_conflict", "quarantined hash_conflict")
+					if other := h.change(name(3), name(1), 1, "Hasan"); website {
+						h.corrects(sub, other)
+					} else {
+						want(h.t, "the other correction", h.sends(other, "", "quarantined hash_conflict"), sub)
+					}
+					want(h.t, "the household", h.state(), "Selina 2 conflict false waiting 2")
+					h.accept(sub)
+					want(h.t, "the household", h.state(), "Selina 2 conflict false waiting 0")
+					want(h.t, "before a person has chosen", h.kept(sub), "[2 Selina>Hasan]")
+					h.settle(sub, chosen, 3)
+					want(h.t, "the household", h.state(), "Selina 2 conflict false waiting 0")
+					want(h.t, fmt.Sprint("revision ", chosen, " counts"), h.kept(sub), kept)
+					h.dealtWith(sub, true)
+				}
+			})
+		})
+	}
+}
+
+// The correction that counts was put in the bin and brought back before its record was accepted, so a person has to
+// choose. The list has what the correction says, and the record says so if they choose the record.
+func TestListsOfRecordWhoseCorrectionWasInTheBin(t *testing.T) {
+	for chosen, kept := range map[int64]string{1: "[1 Selina>Salma]", 2: "[]"} {
+		t.Run(fmt.Sprint("revision ", chosen, " counts"), func(t *testing.T) {
+			eachPolicy(t, func(h *household, _ string) {
+				early := h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "quarantined original_missing")
+				h.accept(early)
+				sub := h.sends(h.change("uuid:1", "", 1, "Salma"), "hash_conflict", "quarantined hash_conflict")
+				remove := h.scope(h.manager, authz.SubmissionDelete)
+				_, err := h.svc.Delete(ctx, remove, h.form, []string{early}, data.Origin{})
+				h.must(err)
+				_, err = h.svc.Restore(ctx, remove, h.form, []string{early}, data.Origin{})
+				h.must(err)
+				h.accept(sub)
+				want(h.t, "before a person has chosen", h.kept(sub), "[1 Selina>Salma]")
+				h.settle(sub, chosen, 2)
+				h.is("Selina", 2, "people 0")
+				want(h.t, "kept", h.kept(sub), kept)
+			})
+		})
+	}
+}
+
+// The correction that counts already has nothing to do with the household, so the list has it from the record. A
+// second correction of the record is an ordinary one: whatever a person chooses, it says what the list did not take.
+func TestListsOfTwoCorrectionsOfDifferentRows(t *testing.T) {
+	households(t, func(h *household) {
+		h.accept(h.sends(h.xml("uuid:2", "uuid:1", `create="" update=""`, "Rina", id.Random()), "", "quarantined original_missing"))
 		sub := h.sends(h.change("uuid:1", "", 1, "Salma"), "hash_conflict", "quarantined hash_conflict")
-		want(h.t, "the other correction", h.sends(h.change("uuid:3", "uuid:1", 1, "Hasan"), "", "quarantined hash_conflict"), sub)
-		want(h.t, "the household", h.state(), "Selina 2 conflict false waiting 2")
+		want(t, "the other correction", h.sends(h.change("uuid:3", "uuid:1", 1, "Hasan"), "", "quarantined hash_conflict"), sub)
 		h.accept(sub)
-		want(h.t, "the household", h.state(), "Selina 2 conflict false waiting 0")
+		h.settle(sub, 2, 3)
+		h.is("Salma", 2, "people 1")
+		want(t, "kept", h.kept(sub), "[2 30> 2 Karim> 2 Karim> 2 Salma>Hasan]")
 	})
+}
+
+// The same if the record comes while the correction is in the bin, so that both have changed the list. The row is
+// marked where both have changed the same. Where the record had left the row as it was, the record says so.
+func TestListsOfRecordThatCameWhileItsCorrectionWasInTheBin(t *testing.T) {
+	for _, c := range []struct {
+		record string
+		chosen int64
+		row    string
+		kept   string
+	}{
+		{"Salma", 1, "Salma 3 conflict true waiting 0", "[]"},
+		{"Salma", 2, "Salma 3 conflict true waiting 0", "[]"},
+		{"Rina", 1, "Selina 3 conflict false waiting 0", "[1 Selina>Rina]"},
+		{"Rina", 2, "Selina 3 conflict false waiting 0", "[]"},
+	} {
+		t.Run(fmt.Sprint(c.record, ", revision ", c.chosen, " counts"), func(t *testing.T) {
+			households(t, func(h *household) {
+				early := h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "quarantined original_missing")
+				h.accept(early)
+				remove := h.scope(h.manager, authz.SubmissionDelete)
+				_, err := h.svc.Delete(ctx, remove, h.form, []string{early}, data.Origin{})
+				h.must(err)
+				sub := h.arrives(h.version, h.change("uuid:1", "", 1, c.record))
+				_, err = h.svc.Restore(ctx, remove, h.form, []string{early}, data.Origin{})
+				h.must(err)
+				_, err = h.svc.JoinWaiting(ctx)
+				h.must(err)
+				h.settle(sub, c.chosen, 2)
+				want(h.t, "the household", h.state(), c.row)
+				want(h.t, "kept", h.kept(sub), c.kept)
+			})
+		})
+	}
+}
+
+// A person chooses a revision that does not have a row which another revision has added already.
+func TestChosenRevisionDoesNotHaveARow(t *testing.T) {
+	households(t, func(h *household) {
+		sub := h.arrives(h.version, h.change("uuid:1", "", 1, "Salma"))
+		h.corrects(sub, h.change("uuid:web", "uuid:1", 1, "Salma", id.Random()))
+		want(t, "on the phone", h.sends(h.change("uuid:2", "uuid:1", 1, "Salma"), "", "accepted conflict"), sub)
+		h.settle(sub, 2, 3)
+		h.is("Salma", 2, "people 1")
+		want(t, "with the row", h.kept(sub), "[]")
+		want(t, "again", h.sends(h.change("uuid:3", "uuid:1", 1, "Salma"), "", "accepted conflict"), sub)
+		h.settle(sub, 3, 4)
+		h.is("Salma", 2, "people 1")
+		want(t, "without the row", h.kept(sub), "[3 30> 3 Karim> 3 Karim>]")
+	})
+}
+
+// The correction counts and its change waits for a person or for the approval of the record, and then a person
+// chooses another revision. The list takes the change of that one instead.
+func TestChosenRevisionTakesTheTurnOfTheOther(t *testing.T) {
+	for chosen, name := range map[int64]string{1: "Salma", 2: "Hasan"} {
+		t.Run(fmt.Sprint("revision ", chosen, " counts"), func(t *testing.T) {
+			households(t, func(h *household) {
+				h.approval()
+				h.set("households", store.ListSettings{Access: "owner", Conflicts: "newest"})
+				h.row = h.addedByOffice("households", "Rina")
+				karim := id.Random()
+				h.accept(h.sends(h.change("uuid:2", "uuid:1", 1, "Selina", karim), "", "quarantined original_missing"))
+				sub := h.sends(h.change("uuid:1", "", 1, "Salma", karim), "hash_conflict", "quarantined hash_conflict")
+				want(t, "the other correction", h.sends(h.change("uuid:3", "uuid:1", 1, "Hasan", karim), "", "quarantined hash_conflict"), sub)
+				h.accept(sub)
+				h.waits("households", "Selina outside")
+				h.settle(sub, chosen, 3)
+				h.waits("households", name+" outside")
+				h.carryOut("households")
+				h.is(name, 2, "people 0")
+				h.must(h.svc.Review(ctx, h.scope(h.manager, authz.SubmissionReview), sub, chosen, "approved", "", data.Origin{}))
+				h.is(name, 2, "people 1")
+				h.dealtWith(sub, true)
+			})
+		})
+	}
+}
+
+// The correction counts, but a person has to decide in the list about what it changes there. They are not asked
+// about what the record says when that comes: the correction has taken its place.
+func TestListsOfRecordWhoseCorrectionWaitsForAPerson(t *testing.T) {
+	for reason, end := range map[string]string{"outside": "Selina 2 conflict false waiting 0", "exists": "Selina 2 conflict true waiting 0", "deleted": ""} {
+		t.Run(reason, func(t *testing.T) {
+			households(t, func(h *household) {
+				asks := `create="" update="1" baseVersion="1" trunkVersion="1" branchId="b"`
+				switch reason {
+				case "outside":
+					h.set("households", store.ListSettings{Access: "owner", Conflicts: "newest"})
+					h.row = h.addedByOffice("households", "Rina")
+				case "exists":
+					asks = `create="1" update=""`
+				case "deleted":
+					h.must(h.lists.DeleteRow(ctx, h.scope(h.manager, authz.ListEdit), h.listNamed("households"), h.row, ""))
+				}
+				h.accept(h.sends(h.xml("uuid:2", "uuid:1", asks, "Selina"), "", "quarantined original_missing"))
+				sub := h.arrives(h.version, h.xml("uuid:1", "", asks, "Salma"))
+				h.waits("households", "Selina "+reason)
+				h.dealtWith(sub, false)
+				if end == "" {
+					return
+				}
+				h.carryOut("households")
+				want(h.t, "the household", h.state(), end)
+				h.dealtWith(sub, true)
+			})
+		})
+	}
+}
+
+// The record and its correction wait for an earlier visit, and a person decides about the correction in the list.
+// When the visit comes, the record's turn has come if the correction was dropped, and is over if it was carried out.
+func TestListsOfRecordWhoseCorrectionWasDecidedAbout(t *testing.T) {
+	for _, dropped := range []bool{true, false} {
+		t.Run(fmt.Sprint("dropped ", dropped), func(t *testing.T) {
+			eachPolicy(t, func(h *household, _ string) {
+				h.accept(h.sends(h.change("uuid:2", "uuid:1", 2, "Selina"), "", "quarantined original_missing"))
+				sub := h.arrives(h.version, h.change("uuid:1", "", 2, "Salma"))
+				h.waits("households", "Selina earlier", "Salma earlier")
+				list, held := h.held("households")
+				end := "Salma"
+				if edit := h.scope(h.manager, authz.ListEdit); dropped {
+					h.must(h.lists.DropHeld(ctx, edit, list, held[0].ID, ""))
+				} else {
+					end = "Selina"
+					_, err := h.lists.ApplyHeld(ctx, edit, list, held[0].ID, "", "")
+					h.must(err)
+				}
+				h.waits("households", "Salma earlier")
+				h.arrives(h.version, h.change("uuid:first", "", 1, "Babu"))
+				h.is(end, 3, "people 0")
+				want(h.t, "kept", h.kept(sub), "[]")
+				h.dealtWith(sub, true)
+			})
+		})
+	}
 }
 
 // The next visit comes when the correction counts already and its record is still on the phone. The phone shows
@@ -701,6 +1018,29 @@ func TestApprovalOfRecordAfterItsCorrection(t *testing.T) {
 		h.is("Selina", 2, "people 1")
 		h.dealtWith(sub, true)
 	})
+}
+
+// A record that is held back, with its correction, names a new row in both. Whichever counts when a person accepts
+// the record, its row waits for the approval.
+func TestApprovalOfHeldRecordAndItsCorrections(t *testing.T) {
+	for chosen, name := range map[int64]string{1: "Karim", 2: "Karima"} {
+		t.Run(name, func(t *testing.T) {
+			households(t, func(h *household) {
+				h.approval()
+				karim := id.Random()
+				sub := h.sends(h.change("uuid:1", "", 1, "Salma", karim), "hash_conflict", "quarantined hash_conflict")
+				correction := strings.ReplaceAll(h.change("uuid:2", "uuid:1", 1, "Salma", karim), "Karim", "Karima")
+				want(t, "correction", h.sends(correction, "", "quarantined hash_conflict"), sub)
+				want(t, "aside", h.sends(h.change("uuid:3", "uuid:1", 1, "Hasan"), "", "accepted conflict"), sub)
+				h.settle(sub, chosen, 3)
+				h.accept(sub)
+				h.waits("people", name+" approval")
+				h.must(h.svc.Review(ctx, h.scope(h.manager, authz.SubmissionReview), sub, chosen, "approved", "", data.Origin{}))
+				h.is("Salma", 2, "people 1")
+				h.dealtWith(sub, true)
+			})
+		})
+	}
 }
 
 // A data manager who sees the records of one area corrects one, and may not change the list of people, which has

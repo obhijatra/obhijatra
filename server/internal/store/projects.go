@@ -54,7 +54,7 @@ func (t *Tx) Projects(ids []string, all bool) ([]Project, error) {
 		q += ` AND p.id IN (` + In(len(ids)) + `)`
 		args = Args(ids)
 	}
-	err := t.Rows(q+` ORDER BY p.status, p.name, p.id`, args, func(scan func(...any) error) error {
+	err := t.Rows(q+` ORDER BY p.status, `+t.kind.Composed("p.name")+`, p.id`, args, func(scan func(...any) error) error {
 		p, err := scanProject(scan)
 		out = append(out, p)
 		return err

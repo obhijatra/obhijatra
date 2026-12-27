@@ -30,10 +30,10 @@ const text = (value: unknown): string =>
     );
 /** What a form shows is watched by the page and cannot be cloned; this is only data. */
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
-/** As the server keeps what somebody has typed. */
-export const keptForm = <T>(value: T): T =>
+/** Values without what the server tidies up before it keeps them: spaces, and how a letter was typed. */
+const tidied = <T>(value: T): T =>
     JSON.parse(JSON.stringify(value), (_, x: unknown) =>
-        typeof x === 'string' ? composed(x).trim() : x,
+        typeof x === 'string' ? composed(x).trim().replace(/\s+/g, ' ') : x,
     ) as T;
 const same = (a: unknown, b: unknown): boolean => text(a) === text(b);
 
@@ -122,7 +122,7 @@ export function useWhole<T extends object, H extends { revision: string }>(o: {
                 const now = await o.fetch();
                 if (now.revision === before.revision) throw e;
                 const [mine, is] = [copy(o.read()), o.values(now)];
-                const was = tries.some((t) => same(keptForm(t), is)) ? is : o.values(before);
+                const was = tries.some((t) => same(tidied(t), tidied(is))) ? is : o.values(before);
                 seen.value = now;
                 tries = [];
                 show(merged(was, mine, is));

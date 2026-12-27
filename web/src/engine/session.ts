@@ -10,6 +10,7 @@ import {
     HiddenAnswers,
     metaIn,
     openingTagOf,
+    recordXml,
     valuesIn,
     withDeprecatedId,
     type EntriesAside,
@@ -19,11 +20,14 @@ import { FileStore } from './files';
 import type { LayoutItem } from './layout';
 import {
     buildNodes,
+    isAttribute,
     isLeaf,
+    isLeftOut,
     leavesOf,
     Scope,
     write,
     type EngineRepeat,
+    type GroupBlock,
     type InstanceNode,
     type NodeHost,
     type RepeatNode,
@@ -126,6 +130,7 @@ export class Session implements FormSession, NodeHost, TriggerHost {
         this.triggers = new TriggerRunner(form.triggers, this);
         if (this.canWrite) {
             const isOld = options.draft !== undefined || options.record !== undefined;
+            if (isOld && !options.draft) this.addLeftOut(this.nodes, false);
             if (isOld) this.triggers.begin([root], ['opened']);
             else this.beginRecord();
             this.settle();
@@ -141,6 +146,27 @@ export class Session implements FormSession, NodeHost, TriggerHost {
         this.hidden.keepPreloads(this.root);
         this.triggers.begin([this.root], ['record', 'opened']);
         this.hidden.keepFirst(this.root);
+    }
+
+    /**
+     * A finished record leaves out what does not apply. When a correction makes a group apply after all, each of
+     * its repeats has a first entry, as in a new record: without one, nobody would be asked for it.
+     */
+    private addLeftOut(nodes: readonly FormNode[], isWithin: boolean): void {
+        for (const node of nodes) {
+            if (node.kind === 'group') {
+                this.addLeftOut(node.children, isWithin || isLeftOut((node as GroupBlock).engineNode));
+            }
+            if (node.kind !== 'repeat') continue;
+            for (const entry of node.instances) this.addLeftOut(entry.children, false);
+            const { countNode, engineRepeat } = node as RepeatNode;
+            if (!isWithin || countNode) continue;
+            engineRepeat.addInstances(-1, 1);
+            const entries = engineRepeat.currentState.children;
+            // As in JavaRosa its questions have no first answers. Without an ID the row that it makes would be lost.
+            this.triggers.begin(entries, ['entry'], isAttribute);
+            for (const entry of entries) this.hidden.keepFirst(entry);
+        }
     }
 
     private beginEntries(entries: readonly AnyNode[]): void {
@@ -386,7 +412,7 @@ export class Session implements FormSession, NodeHost, TriggerHost {
         await this.root.prepareInstancePayload({ payloadType: 'monolithic' });
         const { found, missing } = this.filesIn(false);
         const record = {
-            xml: this.complete(this.root.instanceState.instanceXML),
+            xml: this.complete(recordXml(this.root)),
             instanceId: this.metaValue('instanceID') ?? '',
             instanceName: this.metaValue('instanceName'),
             files: found,

@@ -19,11 +19,14 @@ interface Moment {
 
 const DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
 const TIME = /^(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[-+]\d{2}(?::?\d{2})?)?$/;
+const NUMBER = /^-?\d+(?:\.\d+)?$/;
 const TIMES_ARE_IN = Date.UTC(1900, 0, 1);
 
 /** Midnight of a day; null when there is no such day. */
 function dayIn(text: string): number | null {
-    const [year = 0, month = 0, day = 0] = DATE.exec(text)?.slice(1).map(Number) ?? [];
+    const written = DATE.exec(text);
+    if (!written) return null;
+    const [year = 0, month = 0, day = 0] = written.slice(1).map(Number);
     const wall = Date.UTC(year, month - 1, day);
     const shown = new Date(wall);
     const exists = shown.getUTCFullYear() === year && shown.getUTCMonth() === month - 1;
@@ -76,6 +79,8 @@ function daysTo({ wall, at }: Moment): number {
 
 /** The number a text stands for; a date is its days since 1970. NaN when it stands for none. */
 export function numberIn(text: string): number {
+    // The engine asks this of every value that a rule reads, and most are plain numbers.
+    if (NUMBER.test(text)) return Number(text);
     if (text.trim() === '') return NaN;
     const moment = read(text);
     return moment ? daysTo(moment) : Number(text.replace(',', '.'));

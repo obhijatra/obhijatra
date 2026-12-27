@@ -81,6 +81,7 @@ internal/disk        folders and files that survive a power cut
 internal/crypto      keys, signatures (ES256), sealing (age), password hashing
 internal/authz       capabilities, roles, the one Decide function, row filters
 internal/audit       hash-chained audit log, with its own queries (the one exception)
+internal/spelling    the one form in which text is kept, however it was typed
 internal/xmlname     which names XML allows, for forms, lists and columns
 internal/xform       reads XForms and records: fields, labels, choices, values. No logic.
 internal/forms       drafts, publishing, versions, attachments

@@ -52,7 +52,7 @@
         <root>
           <item>
             <name>nodi</name>
-            <label>নদীপাড়</label>
+            <label>নদীপাড়</label>
             <zila>uttar</zila>
           </item>
           <item>
@@ -79,14 +79,14 @@
           </item>
         </root>
       </instance>
-      <bind nodeset="/data/jogajog/nam" type="string" constraint="string-length(.) &gt;= 2" jr:constraintMsg="নামটি খুব ছোট" required="true()" jr:requiredMsg="নাম ছাড়া এগোনো যাবে না"/>
-      <bind nodeset="/data/jogajog/phone" type="string" constraint="regex(., '^01[3-9][0-9]{8}$')" jr:constraintMsg="নম্বরটি ঠিক নয়"/>
+      <bind nodeset="/data/jogajog/nam" type="string" constraint="string-length(.) &gt;= 2" jr:constraintMsg="নামটি খুব ছোট" required="true()" jr:requiredMsg="নাম ছাড়া এগোনো যাবে না"/>
+      <bind nodeset="/data/jogajog/phone" type="string" constraint="regex(., '^01[3-9][0-9]{8}$')" jr:constraintMsg="নম্বরটি ঠিক নয়"/>
       <bind nodeset="/data/jogajog/zila" type="string" required="true()"/>
       <bind nodeset="/data/jogajog/upazila" type="string" relevant=" /data/jogajog/zila  != ''"/>
       <bind nodeset="/data/sadasya_talika/mot" type="int" constraint=". &gt;= 1 and . &lt;= 30" jr:constraintMsg="১ থেকে ৩০ এর মধ্যে লিখুন" required="true()"/>
       <bind nodeset="/data/sadasya_talika/mot_bola" readonly="true()" type="string" relevant=" /data/sadasya_talika/mot  &gt; 0"/>
       <bind nodeset="/data/sadasya/s_nam" type="string" required="true()"/>
-      <bind nodeset="/data/sadasya/boyosh" type="int" constraint=". &gt;= 0 and . &lt; 120" jr:constraintMsg="বয়স ঠিক নয়" required="true()"/>
+      <bind nodeset="/data/sadasya/boyosh" type="int" constraint=". &gt;= 0 and . &lt; 120" jr:constraintMsg="বয়স ঠিক নয়" required="true()"/>
       <bind nodeset="/data/sadasya/school" type="string" relevant=" ../boyosh  &gt;= 5 and  ../boyosh  &lt; 18"/>
       <bind nodeset="/data/shishu" type="string" calculate="count( /data/sadasya [ /data/sadasya/boyosh  &lt; 18])"/>
       <bind nodeset="/data/shesh" readonly="true()" type="string"/>
@@ -104,7 +104,7 @@
       </input>
       <input ref="/data/jogajog/phone" appearance="numbers">
         <label>মোবাইল নম্বর</label>
-        <hint>১১ সংখ্যা, 01 দিয়ে শুরু</hint>
+        <hint>১১ সংখ্যা, 01 দিয়ে শুরু</hint>
       </input>
       <select1 ref="/data/jogajog/zila" appearance="minimal">
         <label>জেলা</label>
@@ -137,10 +137,10 @@
           <label>সদস্যের নাম</label>
         </input>
         <input ref="/data/sadasya/boyosh">
-          <label>বয়স</label>
+          <label>বয়স</label>
         </input>
         <select1 ref="/data/sadasya/school">
-          <label><output value=" ../s_nam "/> কি স্কুলে যায়?</label>
+          <label><output value=" ../s_nam "/> কি স্কুলে যায়?</label>
           <itemset nodeset="instance('hyana')/root/item">
             <value ref="name"/>
             <label ref="label"/>

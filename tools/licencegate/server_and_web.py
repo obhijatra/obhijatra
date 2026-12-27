@@ -414,33 +414,54 @@ def fits(declared, licence):
 
 
 def declared_by_wheel(archive):
-    """How a Python package names its licence in its METADATA file: a list, which may be empty."""
-    names = []
+    """How a Python package, and each one packed inside it, names its licence: (its name or None, [names]) for each."""
+    packages = [(None, [])]
     for path in archive.namelist():
+        if not re.search(r"(^|/)[^/]+\.(dist-info/METADATA|egg-info/PKG-INFO|egg-info)$", path):
+            continue
+        data = email.message_from_bytes(archive.read(path))
+        # Some packages put the whole text into "License": its first line is the title.
+        names = [line.strip().splitlines()[0] for line in data.get_all("License", [])
+                 if line.strip() not in ("", "UNKNOWN")]
+        names += data.get_all("License-Expression", [])
+        names += [line.rsplit(" :: ", 1)[-1] for line in data.get_all("Classifier", [])
+                  if line.startswith("License ::") and line != "License :: OSI Approved"]
         if re.fullmatch(r"[^/]+\.dist-info/METADATA", path):
-            data = email.message_from_bytes(archive.read(path))
-            # Some packages put the whole text into "License": its first line is the title.
-            names += [line.strip().splitlines()[0] for line in data.get_all("License", [])
-                      if line.strip() not in ("", "UNKNOWN")]
-            names += data.get_all("License-Expression", [])
-            names += [line.rsplit(" :: ", 1)[-1] for line in data.get_all("Classifier", [])
-                      if line.startswith("License ::") and line != "License :: OSI Approved"]
-    return names
+            packages[0][1].extend(names)
+        else:
+            packages.append((str(data.get("Name") or path), names))
+    return packages
+
+
+# Refused licences by the short names that people use for them, wherever they stand in a text. The Unlicense
+# speaks of any purpose, "commercial or non-commercial".
+SHORT_NAME = re.compile(
+    r"\b(?:[AL]?GPL(?:v?\d[\d.]*)?|MPL|EPL|EUPL|CDDL|OSL|SSPL|BUSL|FSL|RSAL"
+    r"|CC[ -]BY[ -](?:NC|SA|ND)|BY[ -](?:NC|SA|ND)|share[ -]?alike|no[ -]?derivatives|copyleft|proprietary"
+    r"|(?<!commercial or )non-?commercial|commons clause|sustainable use|used for good, not evil"
+    r"|(?:general|mozilla|eclipse|(?:server side|european union)) public licen[cs]e"
+    r"|(?:business|functional) source licen[cs]e|elastic licen[cs]e|open software licen[cs]e"
+    r"|common development and distribution licen[cs]e)\b", re.IGNORECASE)
 
 
 def refused_words(rules, entry):
     """What in the text of a reviewed entry speaks of a refused licence, or None.
 
     A known licence must be the one of the entry. In any other text a refused licence may be named only when "mentions"
-    says why: Python's licence, for example, tells which of its old versions fit the GPL.
+    says why: Python's licence, for example, tells which of its old versions fit the GPL. The reason holds for the text
+    it was written about, and for no later one.
     """
     name = recognise(entry["words"])
     if name:
         return None if name in entry["licence"].split(" AND ") else f"its text is {name}, not {entry['licence']}"
-    if entry.get("mentions"):
-        return None
+    if reason := entry.get("mentions"):
+        if isinstance(reason, dict) and reason.get("why") and reason.get("sha256") == entry["sha256"]:
+            return None
+        return "its reason under mentions was not written about this text (why, and the sha256 of the text)"
     bare = (line for line in entry["words"].splitlines() if notice_check.BARE_LICENCE_LINE.match(line.strip().lower()))
     found = next(bare, None) or next(iter(notice_check.check_text("LICENSE", entry["words"], rules, {"LICENSE"})), None)
+    if not found and (short := SHORT_NAME.search(" ".join(entry["words"].split()))):
+        found = short.group()
     return f"its text speaks of a refused licence: {found}" if found else None
 
 
@@ -450,8 +471,10 @@ def judge_notices(rules, reviewed):
     return [(entry["name"], "notices", False, f"{why} (see {REVIEW})", []) for entry, why in wrong if why]
 
 
-def judge_wheel(rules, wheel, entry, left_out, cache):
-    """What is wrong with the file of a Python package, or None. What the converter leaves out does not count."""
+def judge_wheel(rules, wheel, entry, parts, left_out, cache):
+    """What is wrong with the file of a Python package, or None. What the converter leaves out does not count.
+
+    `parts` are the entries of what is packed inside it."""
     if wrong := refused_words(rules, entry):
         return wrong
     file = cache / wheel["url"].rsplit("/", 1)[-1]
@@ -463,12 +486,17 @@ def judge_wheel(rules, wheel, entry, left_out, cache):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         if not any(is_licence_file(pathlib.PurePosixPath(path)) for path in archive.namelist()):
             return "came without a licence file"
-        names = declared_by_wheel(archive)
+        (_, names), *others = declared_by_wheel(archive)
         if not names and not entry.get("declares_nothing"):
             return f"does not say its own licence: read its files, and note that in {REVIEW} (declares_nothing: true)"
         for declared in names:
             if not fits(declared, entry["licence"]):
                 return f"calls its own licence '{declared}', but it is {entry['licence']} in {REVIEW}"
+        for name, theirs in others:
+            part = next((p for p in parts if p["name"].lower() == name.lower()), None)
+            if part is None or not all(fits(declared, part["licence"]) for declared in theirs):
+                licence = ", ".join(theirs) or "no licence named"
+                return f"holds {name} ({licence}), which {REVIEW} does not list as inside it"
         for path in archive.namelist():
             if path.endswith("/") or path.startswith(tuple(left_out)):
                 continue
@@ -502,7 +530,7 @@ def judge_converter(policy, policy_data, reviewed, bundle, cache):
         elif sorted(wheel.get("alsoHolds") or []) != sorted(part["text"] for part in reviewed.inside(label) if "text" in part):
             wrong = f"has other parts under alsoHolds in converter/bundle.json than in {REVIEW}"
         else:
-            wrong = judge_wheel(rules, wheel, entry, bundle["leftOut"], cache)
+            wrong = judge_wheel(rules, wheel, entry, reviewed.inside(label), bundle["leftOut"], cache)
         results.append((label, "website", not wrong, wrong or entry["licence"], [] if wrong else [entry["words"]]))
         results += [judge_part(policy, part, label) for part in reviewed.inside(label)]
     return results

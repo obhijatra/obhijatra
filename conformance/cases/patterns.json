@@ -62,6 +62,83 @@
         { "expect": { "/data/which": { "relevant": false } } },
         { "finalise": "ok", "record": { "/data/has_number": "no number" } }
       ]
+    },
+    {
+      "name": "a range that ends with a letter with a dot, whichever way it and the answers were typed",
+      "steps": [
+        { "set": { "/data/village": "সালমা", "/data/union": "সালমা", "/data/para": "সালমা" } },
+        {
+          "expect": {
+            "/data/village": { "problem": null },
+            "/data/union": { "problem": null },
+            "/data/para": { "problem": null }
+          }
+        },
+        {
+          "set": {
+            "/data/village": "ব\u09dc রা\u09dfনা",
+            "/data/union": "ব\u09dc রা\u09dfনা",
+            "/data/para": "ব\u09dc রা\u09dfনা"
+          }
+        },
+        {
+          "expect": {
+            "/data/village": { "problem": null },
+            "/data/union": { "problem": null },
+            "/data/para": { "problem": null }
+          }
+        },
+        {
+          "set": {
+            "/data/village": "ব\u09a1\u09bc রা\u09af\u09bcনা",
+            "/data/union": "ব\u09a1\u09bc রা\u09af\u09bcনা",
+            "/data/para": "ব\u09a1\u09bc রা\u09af\u09bcনা"
+          }
+        },
+        {
+          "expect": {
+            "/data/village": { "problem": null, "value": "ব\u09dc রা\u09dfনা" },
+            "/data/union": { "problem": null },
+            "/data/para": { "problem": null }
+          }
+        },
+        { "set": { "/data/village": "Salma", "/data/union": "Salma", "/data/para": "Salma" } },
+        {
+          "expect": {
+            "/data/village": { "problem": "constraint", "message": "Only Bangla letters." },
+            "/data/union": { "problem": "constraint" },
+            "/data/para": { "problem": "constraint" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a letter with a dot is one letter",
+      "steps": [
+        { "set": { "/data/initial": "\u09af\u09bc" } },
+        { "expect": { "/data/initial": { "problem": null, "value": "\u09df" } } }
+      ]
+    },
+    {
+      "name": "a pattern that names the dot below a letter by itself takes the letters that have it",
+      "steps": [
+        { "set": { "/data/ward": "ব\u09a1\u09bc রা\u09af\u09bcনা", "/data/road": "ব\u09a1\u09bc সড\u09bcক" } },
+        {
+          "expect": {
+            "/data/ward": { "problem": null, "value": "ব\u09dc রা\u09dfনা" },
+            "/data/road": { "problem": null, "value": "ব\u09dc স\u09dcক" }
+          }
+        },
+        { "set": { "/data/ward": "ব\u09dc রা\u09dfনা", "/data/road": "ব\u09dc স\u09dcক" } },
+        { "expect": { "/data/ward": { "problem": null }, "/data/road": { "problem": null } } },
+        { "set": { "/data/ward": "ব\u09dc Rayna", "/data/road": "Rayna" } },
+        {
+          "expect": {
+            "/data/ward": { "problem": "constraint", "message": "Only Bangla letters." },
+            "/data/road": { "problem": "constraint" }
+          }
+        }
+      ]
     }
   ]
 }

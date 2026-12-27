@@ -55,8 +55,8 @@ type Revision struct {
 	Differences []RecordDifference
 	// More is set when there are too many differences to list.
 	More bool
-	// Kept are the corrections in this revision that shared lists have not taken over, because the record
-	// had changed the row before.
+	// Kept is what this revision says and shared lists have not taken over, because the record had changed the
+	// row before.
 	Kept []entities.RecordKept
 }
 
@@ -115,7 +115,7 @@ func (s Service) Get(ctx context.Context, sc authz.Scope, id string) (Record, er
 		if out.Revisions, err = sh.revisions(t, id); err != nil {
 			return err
 		}
-		kept, err := entities.Service{Site: s.Site}.PassedOver(t, id)
+		kept, err := entities.Service{Site: s.Site}.PassedOver(t, id, out.Rev)
 		if err != nil {
 			return err
 		}

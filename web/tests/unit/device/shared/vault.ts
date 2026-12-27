@@ -610,6 +610,18 @@ describe('lists', () => {
         );
     });
 
+    it('are ordered by the alphabet when a letter has a dot below', async () => {
+        const { vault } = await newStore();
+        const names = ['রাশেদ', 'রা\u09dfহান', 'রানা', 'রা\u09af\u09bcনা'];
+        await page(
+            vault,
+            names.map((label, i) => row(i, { label })),
+        );
+        const view = await vault.rows.list('list-1');
+        // As the names are kept, their letter য় would stand behind শ.
+        expect(view.find('').map((r) => names.indexOf(r.label))).toEqual([2, 3, 1, 0]);
+    });
+
     it('stay small although they change often', async () => {
         const { vault } = await newStore();
         const all = Array.from({ length: 1500 }, (_, i) => row(i));

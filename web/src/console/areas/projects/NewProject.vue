@@ -35,7 +35,7 @@ const form = useSubmit(
 
 <template>
     <Dialog v-model:open="open" :title="t('project_new')" :firm="form.busy">
-        <form :id="id" class="ui-stack-l" novalidate @submit.prevent="form.submit">
+        <form :id="id" class="ui-stack-l" novalidate :inert="form.busy" @submit.prevent="form.submit">
             <ProjectFields v-model="draft" first :errors="form.errors" />
             <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
         </form>

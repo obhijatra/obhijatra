@@ -105,7 +105,7 @@ function start() {
 }
 onScopeDispose(() => running?.abort());
 watch(
-    () => JSON.stringify([selection.value, form.readable]),
+    () => JSON.stringify([selection.value, form.readable, form.changes]),
     () => {
         start();
         void marked.run();

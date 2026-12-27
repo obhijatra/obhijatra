@@ -87,10 +87,10 @@ test('browsers are named by their maker and their system', () => {
 test('details and limits are kept in one spelling, so that a name typed twice is noticed', () => {
     const [one, two] = ['এলাকা\u09df', 'এলাকা\u09af\u09bc'];
     const lines = [
-        { name: one, value: one },
-        { name: two, value: '' },
+        { name: two, value: two },
+        { name: one, value: '' },
     ];
-    expect(checkLines(lines)).toBe(p('detail_twice', { name: two }));
-    expect(fromLines(lines.slice(0, 1))).toEqual({ [two]: two });
-    expect(detailFor(`home/${one}`)).toBe(two);
+    expect(checkLines(lines)).toBe(p('detail_twice', { name: one }));
+    expect(fromLines(lines.slice(0, 1))).toEqual({ [one]: one });
+    expect(detailFor(`home/${two}`)).toBe(one);
 });

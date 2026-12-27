@@ -99,7 +99,7 @@ func (t *Tx) Lists(projects []string, all bool) ([]List, error) {
 		q += ` AND l.project_id IN (` + In(len(projects)) + `)`
 		args = Args(projects)
 	}
-	err := t.Rows(q+` ORDER BY l.title, l.id`, args, func(scan func(...any) error) error {
+	err := t.Rows(q+` ORDER BY `+t.kind.Composed("l.title")+`, l.id`, args, func(scan func(...any) error) error {
 		l, err := scanList(scan)
 		out = append(out, l)
 		return err
@@ -184,7 +184,7 @@ func (t *Tx) FormLists(project string) ([]FormLists, error) {
 	where := ` WHERE f.project_id = ? AND f.deleted_at IS NULL `
 	var out []FormLists
 	at := map[string]int{}
-	err := t.Rows(`SELECT v.id, f.id, f.name, COALESCE(`+rules+`, 'null')`+from+where+` ORDER BY f.name, v.id`, []any{arg, project},
+	err := t.Rows(`SELECT v.id, f.id, f.name, COALESCE(`+rules+`, 'null')`+from+where+` ORDER BY `+t.kind.Composed("f.name")+`, v.id`, []any{arg, project},
 		func(scan func(...any) error) error {
 			var version, writes string
 			var f FormLists
@@ -979,8 +979,7 @@ type EntityChange struct {
 	Row        string
 	Submission string
 	Rev        int64
-	// Again means that an earlier revision of the record which the device knows names the row too; see the
-	// migration.
+	// Again means that a revision to which this one goes back names the row too; see the migration.
 	Again bool
 	// Alone means that the change came with an edit of a record that is not here; filled when reading.
 	Alone bool
@@ -1283,18 +1282,21 @@ func (t *Tx) DropHeldBack(submission string, rev int64) ([]ChangedRow, error) {
 	return t.dropChanges("", heldBack+` AND h.rev = ?`, submission, rev)
 }
 
-// DropLost drops those of revisions that do not count, until TakeBack.
+// DropLost drops what waits of revisions that do not count, for whatever reason, until TakeBack.
 func (t *Tx) DropLost(submission string, revs []int64) ([]ChangedRow, error) {
 	args := []any{submission, 0}
 	for _, r := range revs {
 		args = append(args, r)
 	}
-	return t.dropChanges("replaced", heldBack+` AND h.rev IN (`+In(len(args)-1)+`)`, args...)
+	return t.dropChanges("replaced", `h.submission_id = ? AND (h.state = 'waiting' OR h.state = 'dropped' AND h.reason = 'record') AND h.rev IN (`+In(len(args)-1)+`)`, args...)
 }
 
-// TakeBack has the changes of a revision wait for a decision again, which another had replaced.
+// TakeBack has the changes of a revision wait for a decision again whose place another had taken. If the other
+// was carried out, that stays as it is.
 func (t *Tx) TakeBack(submission string, rev int64) error {
-	_, err := t.Exec(`UPDATE entity_changes SET state = 'waiting', reason = 'record' WHERE submission_id = ? AND rev = ? AND state = 'dropped' AND reason = 'replaced'`, submission, rev)
+	_, err := t.Exec(`UPDATE entity_changes SET state = 'waiting', reason = 'record' WHERE submission_id = ? AND rev = ? AND (state = 'dropped' AND reason = 'replaced'
+		OR state = 'passed' AND NOT EXISTS (SELECT 1 FROM entity_changes o WHERE o.submission_id = entity_changes.submission_id AND o.entity_id = entity_changes.entity_id
+			AND o.list_id = entity_changes.list_id AND o.state = 'done'))`, submission, rev)
 	return err
 }
 
@@ -1358,14 +1360,14 @@ func (t *Tx) MoveChanges(from string, rev int64, into string, as int64, line []i
 				WHERE h.submission_id = ? AND h.rev = ? AND h.state = 'done')`, into, from, from, rev); err != nil {
 		return err
 	}
-	args := []any{into, as, into, as, 0}
+	args := []any{into, as, into, 0}
 	for _, r := range line {
 		args = append(args, r)
 	}
-	known := In(len(args) - 4)
+	back := In(len(args) - 3)
 	if _, err := t.Exec(`UPDATE entity_changes SET submission_id = ?, rev = ?, again = CASE WHEN EXISTS (SELECT 1 FROM entity_changes b
-				WHERE b.submission_id = ? AND b.list_id = entity_changes.list_id AND b.entity_id = entity_changes.entity_id AND b.rev < ?
-					AND (b.device_id = entity_changes.device_id OR b.rev IN (`+known+`))) THEN 1 ELSE again END
+				WHERE b.submission_id = ? AND b.list_id = entity_changes.list_id AND b.entity_id = entity_changes.entity_id
+					AND b.rev IN (`+back+`)) THEN 1 ELSE again END
 			WHERE submission_id = ? AND rev = ?`, append(args, from, rev)...); err != nil {
 		return err
 	}
@@ -1373,16 +1375,31 @@ func (t *Tx) MoveChanges(from string, rev int64, into string, as int64, line []i
 	return err
 }
 
-// ChangePassedOver is a change that an edit asked for in a row which its record had changed before.
-type ChangePassedOver struct {
+// ChangeInList is a change with the name of its list.
+type ChangeInList struct {
 	EntityChange
 	ListName string
 }
 
 // ChangesPassed lists the changes of a record that were passed over, in the order of the revisions.
-func (t *Tx) ChangesPassed(submission string, limit int) ([]ChangePassedOver, error) {
+func (t *Tx) ChangesPassed(submission string, limit int) ([]ChangeInList, error) {
+	return t.changesInLists(`h.submission_id = ? AND h.state = 'passed'`, `h.rev, h.id`, limit, submission)
+}
+
+// ChangesOfLost lists, for the rows that one of the revisions lost has changed, what of the record was carried out
+// there, in that order, and what revision rev asks for. It goes from row to row.
+func (t *Tx) ChangesOfLost(submission string, rev int64, lost []int64, limit int) ([]ChangeInList, error) {
+	args := []any{submission, rev}
+	for _, r := range lost {
+		args = append(args, r)
+	}
+	return t.changesInLists(`h.submission_id = ? AND (h.state = 'done' OR h.rev = ?) AND EXISTS (SELECT 1 FROM entity_changes o WHERE o.submission_id = h.submission_id
+		AND o.entity_id = h.entity_id AND o.list_id = h.list_id AND o.state = 'done' AND o.rev IN (`+In(len(lost))+`))`, `h.entity_id, h.list_id, h.version, h.id`, limit, args...)
+}
+
+func (t *Tx) changesInLists(which, order string, limit int, args ...any) ([]ChangeInList, error) {
 	names := map[string]string{}
-	err := t.Rows(`SELECT l.id, l.name FROM lists l WHERE l.id IN (SELECT h.list_id FROM entity_changes h WHERE h.submission_id = ? AND h.state = 'passed')`, []any{submission}, func(scan func(...any) error) error {
+	err := t.Rows(`SELECT l.id, l.name FROM lists l WHERE l.id IN (SELECT h.list_id FROM entity_changes h WHERE `+which+`)`, args, func(scan func(...any) error) error {
 		var id, name string
 		err := scan(&id, &name)
 		names[id] = name
@@ -1391,11 +1408,11 @@ func (t *Tx) ChangesPassed(submission string, limit int) ([]ChangePassedOver, er
 	if err != nil || len(names) == 0 {
 		return nil, err
 	}
-	var out []ChangePassedOver
+	var out []ChangeInList
 	err = t.eachEntityChange(func(c EntityChange) error {
-		out = append(out, ChangePassedOver{c, names[c.List]})
+		out = append(out, ChangeInList{c, names[c.List]})
 		return nil
-	}, changeWhole, `h.submission_id = ? AND h.state = 'passed' ORDER BY h.rev, h.id LIMIT ?`, submission, limit)
+	}, changeWhole, which+` ORDER BY `+order+` LIMIT ?`, append(args, limit)...)
 	return out, err
 }
 

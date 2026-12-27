@@ -59,7 +59,7 @@ const totals = useAsync(async (signal) => {
     return { ...asked, summary, compared };
 });
 watch(
-    () => JSON.stringify([selection.value, by.value, day.value, form.readable]),
+    () => JSON.stringify([selection.value, by.value, day.value, form.readable, form.changes]),
     () => void totals.run(),
 );
 

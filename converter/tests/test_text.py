@@ -15,8 +15,13 @@ from obhijatra_converter.convert import convert, next_version
 from obhijatra_converter.numfmt import shown_date, shown_number
 from obhijatra_converter.read import read_workbook
 from obhijatra_converter.report import Report
+from obhijatra_converter.source import composed
 from obhijatra_converter.vocabulary import FUNCTIONS, nearest
 from samples.sample import Sample, spreadsheet
+
+from . import ROOT
+
+_SPELLING = ROOT.parent / "contracts" / "vectors" / "spelling.json"
 
 
 class NumberFormats(unittest.TestCase):
@@ -56,6 +61,17 @@ class Spelling(unittest.TestCase):
     ONE = "হ\u09df"
     TWO = "হ\u09af\u09bc"
 
+    def test_text_is_kept_as_every_program_keeps_it(self) -> None:
+        for example in json.loads(_SPELLING.read_text("utf-8"))["text"]:
+            with self.subTest(example["name"]):
+                self.assertEqual(composed(example["typed"]), example["kept"])
+                self.assertEqual(composed(example["kept"]), example["kept"])
+
+    def test_every_letter_with_a_dot_that_has_a_sign_of_its_own_stays_one(self) -> None:
+        for letter in map(chr, range(0x0900, 0x0E00)):
+            with self.subTest(f"U+{ord(letter):04X}"):
+                self.assertEqual(composed(letter), letter)
+
     def test_a_form_is_the_same_however_its_letters_were_typed(self) -> None:
         def form(word: str) -> dict[str, str]:
             return {
@@ -71,9 +87,16 @@ note                  | n        | ${{{word}}}""",
         results = [_convert(form(word), f"{word}.xlsx", files) for word in (self.ONE, self.TWO)]
         self.assertTrue(results[0]["ok"], results[0]["problems"])
         self.assertEqual(results[0], results[1])
-        self.assertNotIn("\u09df", results[0]["xform"])
-        self.assertEqual(results[0]["settings"]["formId"], self.TWO)
+        self.assertNotIn(self.TWO, results[0]["xform"])
+        self.assertEqual(results[0]["settings"]["formId"], self.ONE)
         self.assertNotIn("media_file_missing", [w["code"] for w in results[0]["warnings"]])
+
+    def test_a_range_of_letters_in_a_pattern_stays(self) -> None:
+        for dda, yya in (("\u09dc", "\u09df"), ("\u09a1\u09bc", "\u09af\u09bc")):
+            survey = f"type | name | label | constraint\ntext | a | A | regex(., '^[ক-হ{dda}-{yya}]+$')"
+            result = _convert({"survey": survey})
+            self.assertTrue(result["ok"], result["problems"])
+            self.assertIn("^[ক-হ\u09dc-\u09df]+$", result["xform"])
 
     def test_a_question_is_found_whichever_way_its_name_was_typed(self) -> None:
         survey = f"type | name | label | relevant\ntext | {self.ONE} | A |\ntext | b | B | ${{{self.TWO}}} = 'x'"

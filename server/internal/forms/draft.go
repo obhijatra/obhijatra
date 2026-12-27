@@ -13,11 +13,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/text/unicode/norm"
-
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
 	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/spelling"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
@@ -206,7 +205,7 @@ func (s Service) prepare(ctx context.Context, project string, d Draft, by By) (p
 	if err := s.compose(ctx, project, files, by); err != nil {
 		return v, nil, err
 	}
-	if d.XForm, _, err = s.composed(ctx, project, d.XForm, 0, by); err != nil {
+	if d.XForm, _, err = s.composed(ctx, project, d.XForm, 0, spelling.XML, by); err != nil {
 		return v, nil, err
 	}
 	form, err := s.read(d.XForm, "xform", xform.MaxBytes)
@@ -259,7 +258,7 @@ func (s Service) uploads(ctx context.Context, project string, d *Draft) ([]store
 	d.Files = slices.Clone(d.Files)
 	for i, f := range d.Files {
 		// The form names its files, and is composed itself.
-		f.Name = norm.NFC.String(f.Name)
+		f.Name = spelling.Kept(f.Name)
 		d.Files[i] = f
 		switch {
 		case !fileName(f.Name):

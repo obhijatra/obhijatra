@@ -250,6 +250,28 @@ func TestTeamOfAProject(t *testing.T) {
 	})
 }
 
+// The letter য় is kept as one sign that stands behind the whole alphabet, but রায়হান belongs between রানা and রাশেদ.
+func TestNamesInTheOrderOfTheAlphabet(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		water := testkit.Project(t, s, "Water")
+		want := []string{"রানা", "রা\u09dfহান", "রাশেদ"}
+		for _, name := range []string{want[2], want[1], want[0]} {
+			testkit.Person(t, s, name, "collector", water)
+		}
+		try(t, s, func(tx *store.Tx) error {
+			team, err := tx.Accounts(water)
+			var got []string
+			for _, a := range team {
+				got = append(got, a.Name)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%q", got)
+			}
+			return err
+		})
+	})
+}
+
 // contracts/osp-v1.md, reason same_instance: an end-to-end encrypted record that was sealed again is
 // kept next to the first. Any other second record with one instance ID is a mistake of the program.
 func TestTwoRecordsWithOneInstance(t *testing.T) {

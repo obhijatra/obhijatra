@@ -9,7 +9,7 @@ import { ensureRoom } from '../vault/storage';
 import type { Vault } from '../vault/vault';
 import { type Conditions, allowed, cargoOf } from './allowed';
 import type { Client } from './client';
-import { type Pace, firstChunk, isDue, waitAfter } from './pace';
+import { type Pace, firstChunk, isDue, largestChunk, waitAfter } from './pace';
 
 export interface DownloadContext {
     vault: Vault;
@@ -95,7 +95,8 @@ async function fetchFile(c: DownloadContext, file: NeededFile): Promise<'done' |
             if (c.pace.trickleAt > now) return 'trickling';
             c.pace.trickle('down', now);
         }
-        const length = Math.min(file.size - have, rule === 'trickle' ? firstChunk : c.pace.chunk);
+        const chunk = Math.min(c.pace.chunk, rule === 'trickle' ? firstChunk : largestChunk);
+        const length = Math.min(file.size - have, chunk);
         have = await fetchPart(c, id, file, have, length);
         if (rule === 'trickle' && have < file.size) return 'trickling';
     }
@@ -144,9 +145,9 @@ async function fetchPart(
             if (size >= chunkSize) await store();
             if (have + size === file.size) break;
         }
-        c.pace.passed();
+        c.pace.passed(length);
     } catch (e) {
-        if (isCode(e, 'no_connection')) c.pace.failed(length);
+        c.pace.failed(length, e);
         await store();
         throw e;
     }

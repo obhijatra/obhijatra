@@ -104,6 +104,11 @@
     max-inline-size: 36rem;
 }
 
+/* What is being made cannot be changed any more; its page opens in a moment. */
+form[inert] > :not(.c-form-actions) {
+    opacity: 0.6;
+}
+
 .c-form-actions {
     display: flex;
     flex-wrap: wrap;

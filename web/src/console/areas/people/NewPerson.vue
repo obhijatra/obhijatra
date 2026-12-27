@@ -59,7 +59,7 @@ const form = useSubmit(
         :above="[{ label: t('people'), to: '/people' }]"
     />
     <AsyncView :of="roles" :lines="8">
-        <form class="c-form" novalidate @submit.prevent="form.submit">
+        <form class="c-form" novalidate :inert="form.busy" @submit.prevent="form.submit">
             <PersonFields v-model="draft" :errors="form.errors" />
             <hr class="c-line" />
             <RoleFields v-model="gift" optional :roles="choices" :errors="form.errors" :details="{}" />

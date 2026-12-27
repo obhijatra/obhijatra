@@ -329,12 +329,13 @@ func (s Service) Accept(ctx context.Context, sc authz.Scope, id, note string, fr
 			return nil
 		}
 		// All that led to the present revision counts, as if the record had never been held back. A
-		// revision in conflict still has to be settled.
-		count, err := revisions(t, id, func(r store.SubmissionRevision) bool { return !r.Conflict })
+		// revision in conflict still has to be settled, and one that a person has not chosen does not count.
+		all, err := t.Revisions(id, 1<<30)
 		if err != nil {
 			return err
 		}
-		return s.acceptLists(t, sc, id, count, now)
+		chosen := leadingTo(all, sub.Rev)
+		return s.acceptLists(t, sc, id, numbersOf(all, func(r store.SubmissionRevision) bool { return chosen[r.Rev] }), now)
 	})
 }
 

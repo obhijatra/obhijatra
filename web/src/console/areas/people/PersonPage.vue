@@ -7,6 +7,7 @@ import type { Attempt } from '@/lib/api/attempt';
 import { ApiError, call } from '@/lib/api/client';
 import type { Person, PersonRole, RoleIn } from '@/lib/api/types.gen';
 import type { Locale } from '@/lib/i18n';
+import { composed } from '@/lib/search';
 import Anchor from '@/ui/Anchor.vue';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
@@ -65,7 +66,12 @@ const whole = useWhole<Shown, Person>({
         { label: p('details'), of: (x) => Object.entries(x.properties).map(([k, v]) => `${k}: ${v}`) },
     ],
     values: ({ name, email, language, properties }) => ({ name, email, language, properties }),
-    read: () => ({ ...draft.value, properties: fromLines(lines.value) }),
+    read: () => ({
+        ...draft.value,
+        name: composed(draft.value.name.trim()),
+        email: draft.value.email.trim().toLowerCase(),
+        properties: fromLines(lines.value),
+    }),
     write({ properties, ...about }) {
         draft.value = about;
         lines.value = toLines(properties);

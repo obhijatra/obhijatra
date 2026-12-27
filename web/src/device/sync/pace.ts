@@ -19,8 +19,10 @@ const trickleEveryMs = 30_000;
  * piece of a large file may go over a connection that is only fair.
  */
 export class Pace {
-    /** Size of a chunk that did not get through; 0 when the last one did. */
+    /** Size of a request that did not get through; 0 once about half of it did. */
     private lost = 0;
+    /** What something on the way lets pass at most, as far as that is known since the app was opened. */
+    private most = largestChunk;
     /** When the next small piece of a large file may go. */
     trickleAt = 0;
     /** Which way the last one went, so that both ways can take turns. */
@@ -33,15 +35,27 @@ export class Pace {
         const speed = this.speed();
         const wanted = speed > 0 ? (speed * 1000 * aimSeconds) / 8 : firstChunk;
         const most = this.lost > 0 ? Math.min(wanted, this.lost / 2) : wanted;
-        return Math.min(largestChunk, Math.max(smallestChunk, Math.floor(most / kib) * kib));
+        return Math.min(this.most, Math.max(smallestChunk, Math.floor(most / kib) * kib));
     }
 
-    failed(size: number): void {
-        this.lost = Math.max(size, smallestChunk);
+    /**
+     * A request of this size did not work. If that can be because it takes too long, or is too large for
+     * something on the way, the next ones are smaller. True if the same is worth another try at once.
+     */
+    failed(size: number, e: unknown): boolean {
+        if (!(e instanceof DeviceError)) return false;
+        const { status } = e.facts;
+        if (e.code === 'no_connection' || status === 408 || status === 504) {
+            this.lost = Math.max(size, smallestChunk);
+        }
+        // For example nginx, which takes no more than 1 MiB unless it is told to.
+        if (status !== 413 || size <= smallestChunk) return false;
+        this.most = Math.max(smallestChunk, Math.floor(size / 2 / kib) * kib);
+        return true;
     }
 
-    passed(): void {
-        this.lost = 0;
+    passed(size: number): void {
+        if (size > this.lost / 2 - kib) this.lost = 0;
     }
 
     trickle(way: 'up' | 'down', now: number): void {

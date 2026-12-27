@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readCode, readLink, readTyped, showCode } from '@/device/sync/link';
+import { ownAddress, readCode, readLink, readTyped, showCode } from '@/device/sync/link';
 import { Field, answer, at, loseAnswer, noNetwork, times } from './field';
 import { TestKey, respond } from './server';
 import { goodPin } from './shared/place';
@@ -61,6 +61,16 @@ describe('codes and links', () => {
         expect(() => readTyped('http://127.0.0.1:8080', '7kq2m-x4t9b')).toThrow('bad_link');
         expect(() => readTyped('not an address', '7kq2m-x4t9b')).toThrow('bad_link');
         expect(() => readTyped('survey.example.org', '123')).toThrow('bad_code');
+    });
+
+    it.each([
+        ['https://survey.example.org/collect/', 'survey.example.org'],
+        ['http://localhost:8080/collect/', 'http://localhost:8080'],
+        ['http://127.0.0.1:8080/collect/', 'http://localhost:8080'],
+        ['http://[::1]/collect/', 'http://localhost'],
+        ['http://192.168.1.20:8080/collect/', 'http://192.168.1.20:8080'],
+    ])('suggests an address that it accepts itself, where there is one: %s', (page, address) => {
+        expect(ownAddress(new URL(page))).toBe(address);
     });
 });
 

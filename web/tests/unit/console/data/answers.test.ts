@@ -67,6 +67,16 @@ describe('questions', () => {
         await setLocale('bn');
         const shown = '105 1.0E7 0105 1.50 12345678901234567'.split(' ').map((x) => say(all, worked, x));
         expect(shown).toEqual(['১০৫', '১০০০০০০০', '0105', '1.50', '12345678901234567']);
+        // The result of a division has as many digits as fit, and is no code.
+        const divided = '23.437499999999996 -0.6666666666666666 1.2345678901234E8 1.4285714285714285E7'.split(
+            ' ',
+        );
+        expect(divided.map((x) => say(all, worked, x))).toEqual([
+            '২৩.৪৩৭৪৯৯৯৯৯৯৯৯৯৯৬',
+            '-০.৬৬৬৬৬৬৬৬৬৬৬৬৬৬৬৬',
+            '১২৩৪৫৬৭৮৯.০১২৩৪',
+            '১৪২৮৫৭১৪.২৮৫৭১৪২৮৫',
+        ]);
     });
 
     it('show a code that stands for several things with all of them', () => {
@@ -312,6 +322,22 @@ describe('the history of a record', () => {
         expect(steps[0]!.kept.map((r) => [r.name, r.row, r.label, r.changes.length])).toEqual([
             ['households', 'salma', 'Salma', 2],
             ['households', 'tuli', '', 1],
+        ]);
+
+        // Once a person has chosen a version, it stands there. The first one has no other place.
+        const chosen = (rev: number) => ({ ...event, kind: 'settled', data: { rev } });
+        const shown = (events: (typeof event)[]) =>
+            historyOf({ revisions: revisions.map((r) => ({ ...r, kept })), events }, shape).map((s) => [
+                s.kept.length,
+                s.differences.length,
+            ]);
+        expect(shown([chosen(2), event])).toEqual([
+            [2, 0],
+            [0, 1],
+        ]);
+        expect(shown([chosen(1), event])).toEqual([
+            [2, 0],
+            [2, 1],
         ]);
     });
 

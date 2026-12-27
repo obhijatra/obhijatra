@@ -13,35 +13,35 @@ import {
 } from './moments';
 import { FROM_QUESTION } from './functions';
 import { fromQuestion, type ListQuestion, type ListTools } from './offers';
-import { patternOf } from './pattern';
+import { namesDot, patternOf } from './pattern';
+import { alsoHidden, readLikeJavaRosa, type Nodes, type Value } from './reading';
+import { JAVAROSA } from './xml';
 
 /**
  * How values turn into numbers, dates and patterns is decided within the engine, in its functions; `number()` is
  * the one it uses itself for every `+`, `<` and `=`. The functions that JavaRosa understands otherwise are
  * replaced there, once for all forms, so that they hold wherever a rule uses them: in calculations, in conditions
- * on other lists, within `if()`, on either side of a comparison. What functions.ts rewrites is the form's words.
+ * on other lists, within `if()`, on either side of a comparison. What functions.ts rewrites is the form's words;
+ * how rules read the answers in a record is in reading.ts.
  */
 
 type Rows = ReturnType<ListTools['rowsOf']>;
-
-/** A value in the engine, as far as it is used here. */
-interface Value {
-    /** What the whole expression is about. */
-    readonly evaluationContextNode: Rows[number];
-    readonly type: 'NODE' | 'STRING' | 'NUMBER' | 'BOOLEAN';
-    toString(): string;
-    toNumber(): number;
-}
+/** What an expression is about. */
+type Context = Nodes<Rows[number]>;
 
 interface Argument {
-    evaluate(context: Value): Value;
+    evaluate(context: Context): Value;
 }
 
-type Work<T> = (context: Value, args: readonly Argument[]) => T;
-type EngineFunction = object;
+type Given = [context: Context, args: readonly Argument[]];
+type Work<T> = (...given: Given) => T;
+type Arity = 'required' | 'optional' | 'variadic';
+interface EngineFunction {
+    call: Work<Value>;
+}
 type FunctionKind<T> = new (
     name: string,
-    signature: readonly { arityType: 'required' | 'optional' }[],
+    signature: readonly { arityType: Arity }[],
     work: Work<T>,
 ) => EngineFunction;
 
@@ -52,6 +52,10 @@ interface Library {
 interface Functions {
     readonly defaultFunctionLibraries: readonly Library[];
     getDefaultImplementation(name: string): EngineFunction | null;
+    getImplementation(
+        context: Context,
+        name: { namespaceURI: string; localName: string },
+    ): EngineFunction | null;
 }
 
 /** The smallest form there is; its record leads to the functions, which all forms share. */
@@ -59,7 +63,10 @@ const EMPTY_FORM = `<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http:
 <model><instance><data id="empty"><a/></data></instance><bind nodeset="/data/a"/></model></h:head><h:body/></h:html>`;
 
 interface Evaluator {
-    readonly xpathEvaluator: { readonly functions: Functions };
+    readonly xpathEvaluator: {
+        readonly functions: Functions;
+        getEvaluationContext(node: object, names: null): { currentContext(): Context };
+    };
     evaluateNodes(path: string, options?: { contextNode?: ListQuestion }): { readonly value: Rows | null };
 }
 
@@ -115,18 +122,22 @@ function lookAgain({ currentState }: EmptyRecord): void {
 }
 
 /** What is given, as a number if it is one and otherwise as text. */
-function given(context: Value, argument: Argument | undefined): string | number {
+function given(context: Context, argument: Argument | undefined): string | number {
     const value = argument?.evaluate(context) ?? context;
     if (value.type === 'BOOLEAN') return '';
     return value.type === 'NUMBER' ? value.toNumber() : value.toString();
 }
 
-const patterns = new Map<string, RegExp>();
+type Fits = (text: string) => boolean;
+
+const patterns = new Map<string, Fits>();
 
 /** A pattern that is put together from answers, or comes from a list, is first seen here. */
-function newPattern(pattern: string): RegExp {
+function newPattern(pattern: string): Fits {
     try {
-        return patternOf(pattern);
+        const whole = patternOf(pattern);
+        const asKept = (text: string) => whole.test(text);
+        return namesDot(pattern) ? (text) => asKept(text) || asKept(text.normalize('NFC')) : asKept;
     } catch (e) {
         throw new SyntaxError(`${pattern}: ${(e as Error).message}`);
     }
@@ -135,44 +146,105 @@ function newPattern(pattern: string): RegExp {
 function matches(text: string, pattern: string): boolean {
     const known = patterns.get(pattern) ?? newPattern(pattern);
     patterns.set(pattern, known);
-    return known.test(text);
+    return known(text);
 }
 
-function replaceIn(functions: Functions): void {
+/** An argument that has been worked out already. */
+const known = <T extends Partial<Value>>(value: T): Argument => ({
+    evaluate: () => value as unknown as Value,
+});
+
+/** `indexed-repeat()` counts all entries, also hidden ones, and takes an index that says nothing for the first. */
+function indexed(context: Context, args: readonly Argument[]): readonly Argument[] {
+    return args.map((a, at) => {
+        if (at === 0) return a;
+        if (at % 2 === 1) return known(alsoHidden(() => a.evaluate(context)));
+        const index = Math.trunc(a.evaluate(context).toNumber());
+        return known({ toNumber: () => Math.max(index || 1, 1) });
+    });
+}
+
+/** `join()` strings the entries of one path together. Each of several texts keeps its place, also an empty one. */
+function joined(context: Context, args: readonly Argument[], nothing: Value): readonly Argument[] {
+    if (args.length < 3) return args;
+    const values = args.map((a) => a.evaluate(context));
+    return values.map((v) => known(v.type === 'NODE' && !(v as Nodes).first() ? nothing : v));
+}
+
+type Tools = ReturnType<typeof toolsFor>;
+
+function toolsFor(functions: Functions) {
     /** A function of the same kind as one that the engine has. */
-    const add = <T>(name: string, like: string, args: number, work: Work<T>) => {
+    const add = <T>(name: string, like: string, arity: readonly Arity[], work: Work<T>) => {
         const Kind = functions.getDefaultImplementation(like)!.constructor as FunctionKind<T>;
         const libraries = functions.defaultFunctionLibraries;
         const library = libraries.find((l) => l.implementations.has(name)) ?? libraries[0]!;
-        const arityType = name === 'number' ? 'optional' : 'required';
-        const signature = Array.from({ length: args }, () => ({ arityType }) as const);
+        const signature = arity.map((arityType) => ({ arityType }));
         library.implementations.set(name, new Kind(name, signature, work));
     };
-    const text = (name: string, args: number, work: Work<string>) => add(name, 'concat', args, work);
-    const number = (name: string, work: Work<number>) => add(name, 'pi', 1, work);
+    const text = (name: string, arity: readonly Arity[], work: Work<string>) =>
+        add(name, 'concat', arity, work);
+    const number = (name: string, arity: readonly Arity[], work: Work<number>) =>
+        add(name, 'pi', arity, work);
+    /** Has a function of the engine work in another way; `its` is the way it had before. */
+    const adapt = (known: EngineFunction, work: (its: Work<Value>, ...given: Given) => Value) => {
+        const its = known.call.bind(known);
+        known.call = (context, args) => work(its, context, args);
+    };
+    return { add, text, number, adapt };
+}
 
-    number('number', (context, [a]) => {
+/** What makes numbers, days and patterns of values. */
+function replaceMakers({ add, text, number }: Tools): void {
+    number('number', ['optional'], (context, [a]) => {
         const value = a?.evaluate(context) ?? context;
         const isText = value.type === 'NODE' || value.type === 'STRING';
         return isText ? numberIn(value.toString()) : value.toNumber();
     });
-    text('today', 0, () => nowText().slice(0, 10));
-    text('now', 0, nowText);
-    text('date', 1, (context, [a]) => dateText(given(context, a)));
-    text('date-time', 1, (context, [a]) => dateTimeText(given(context, a)));
+    text('today', [], () => nowText().slice(0, 10));
+    text('now', [], nowText);
+    text('date', ['required'], (context, [a]) => dateText(given(context, a)));
+    text('date-time', ['required'], (context, [a]) => dateTimeText(given(context, a)));
     for (const name of ['format-date', 'format-date-time']) {
-        text(name, 2, (context, [a, format]) =>
+        text(name, ['required', 'required'], (context, [a, format]) =>
             formatMoment(given(context, a), format!.evaluate(context).toString()),
         );
     }
-    number('decimal-date-time', (context, [a]) => decimalDateTime(given(context, a)));
-    number('decimal-time', (context, [a]) => decimalTime(given(context, a)));
-    add(FROM_QUESTION, 'instance', 1, (context, [path]) =>
-        fromQuestion(context.evaluationContextNode, path!.evaluate(context).toString()),
-    );
-    add('regex', 'not', 2, (context, [a, pattern]) =>
+    number('decimal-date-time', ['required'], (context, [a]) => decimalDateTime(given(context, a)));
+    number('decimal-time', ['required'], (context, [a]) => decimalTime(given(context, a)));
+    add('regex', 'not', ['required', 'required'], (context, [a, pattern]) =>
         matches(a!.evaluate(context).toString(), pattern!.evaluate(context).toString()),
     );
+}
+
+/** What looks for something in the record, where some of it does not apply. */
+function replaceFinders({ add, number, adapt }: Tools, functions: Functions, about: Context): void {
+    const own = (name: string) => functions.getDefaultImplementation(name)!;
+    const nothing = own('concat').call(about, []);
+    readLikeJavaRosa(about, nothing);
+
+    add(FROM_QUESTION, 'instance', ['required'], (context, [path]) =>
+        fromQuestion(context.evaluationContextNode, path!.evaluate(context).toString()),
+    );
+    const [position, distance] = [own('position'), own('distance')];
+    number('position', ['optional'], (context, args) => {
+        if (args.length === 0) return position.call(context, args).toNumber();
+        const [first] = args[0]!.evaluate(context) as Nodes;
+        return first ? position.call(context, [known(first)]).toNumber() : 0;
+    });
+    number('distance', ['required', 'variadic'], (context, args) => {
+        const metres = distance.call(context, args).toNumber();
+        // One place is a way of no length. Between two places of which one is missing nothing can be said.
+        return args.length === 1 ? metres || 0 : metres;
+    });
+    adapt(own('indexed-repeat'), (its, context, args) => its(context, indexed(context, args)));
+    adapt(own('join'), (its, context, args) => its(context, joined(context, args, nothing)));
+    const choiceName = { namespaceURI: JAVAROSA, localName: 'choice-name' };
+    adapt(functions.getImplementation(about, choiceName)!, (its, context, args) => {
+        const values = args.map((a) => known(a.evaluate(context)));
+        // It looks up the question that offers the choice, which may not apply.
+        return alsoHidden(() => its(context, values));
+    });
 }
 
 let taught: Promise<void> | null = null;
@@ -180,7 +252,11 @@ let taught: Promise<void> | null = null;
 /** To be awaited before a form is given to the engine. */
 export function teachEngine(): Promise<void> {
     taught ??= emptyRecord().then((record) => {
-        replaceIn(record.evaluator.xpathEvaluator.functions);
+        const { xpathEvaluator } = record.evaluator;
+        const { functions } = xpathEvaluator;
+        const tools = toolsFor(functions);
+        replaceMakers(tools);
+        replaceFinders(tools, functions, xpathEvaluator.getEvaluationContext(record, null).currentContext());
         completeLists(record);
         lookAgain(record);
     });

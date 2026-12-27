@@ -544,7 +544,12 @@ test('A deleted record waits in the bin, comes back, or is deleted for good with
     await page.getByRole('menuitem', { name: 'Delete' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete record' }).click();
     await expect(page.getByText('1 record is in the bin')).toBeVisible();
+    // Whoever looks into the bin first sees it leave.
+    await page.getByRole('link', { name: 'Bin', exact: true }).click();
+    const there = page.locator('tbody').getByRole('row').filter({ hasText: name });
+    await expect(there).toHaveCount(1);
     await button(page, 'Bring back').click();
+    await expect(there).toHaveCount(0);
     await expect.poll(async () => (await find(owner, field.form, one!)).length).toBe(1);
 
     await owner.call('POST /api/v1/forms/{form}/submissions/delete', {

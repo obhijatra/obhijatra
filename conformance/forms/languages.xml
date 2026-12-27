@@ -49,7 +49,7 @@
             <value>উত্তর দিন।</value>
           </text>
           <text id="/data/goats:label">
-            <value>আপনার কয়টি **ছাগল** আছে?</value>
+            <value>আপনার কয়টি **ছাগল** আছে?</value>
             <value form="audio">jr://audio/goat.mp3</value>
           </text>
           <text id="/data/goats:hint">
@@ -57,7 +57,7 @@
             <value form="guidance">-</value>
           </text>
           <text id="/data/milk:label">
-            <value>দুধ দেয়?</value>
+            <value>দুধ দেয়?</value>
           </text>
           <text id="/data/thanks:label">
             <value><output value=" /data/goats "/>টি ছাগলের জন্য ধন্যবাদ।</value>

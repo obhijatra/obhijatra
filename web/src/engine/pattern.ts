@@ -178,3 +178,22 @@ export function patternOf(text: string): RegExp {
         throw new SyntaxError((e as Error).message.split(': ').at(-1));
     }
 }
+
+/** The signs that stand for the dot below a letter: of Hindi, Bangla, Punjabi and Odia. */
+const DOTS = Array.from('\u093C\u09BC\u0A3C\u0B3C');
+
+/**
+ * Whether a pattern names the dot by itself, as `[ক-হ়া-ৌ]` does, or within a range, such as `[অ-ৎ]`. Its author thought
+ * of ড় as ড with a dot, while an answer keeps it as one letter.
+ */
+export function namesDot(text: string): boolean {
+    const written = text.replace(
+        /\\(?:u([0-9A-Fa-f]{4})|x\{([0-9A-Fa-f]+)\})/g,
+        (_, four?: string, any = '') => String.fromCodePoint(parseInt(four ?? any, 16)),
+    );
+    const ranges = Array.from(
+        written.matchAll(/([^])-([^])/g),
+        ([, from = '', to = '']) => [from, to] as const,
+    );
+    return DOTS.some((dot) => written.includes(dot) || ranges.some(([from, to]) => from <= dot && dot <= to));
+}

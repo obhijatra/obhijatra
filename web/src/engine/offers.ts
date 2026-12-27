@@ -4,6 +4,7 @@
 import type { AnyNode, RankNode, SelectNode } from '@getodk/xforms-engine';
 import { COLUMN, ITEXT_ID, narrowedBy, wholeList } from './itemsets';
 import { leavesOf, startOf } from './nodes';
+import type { SessionMode } from './types';
 import { seenFrom } from './xpath';
 
 /**
@@ -59,6 +60,33 @@ export interface ListQuestion {
         evaluateNodes(path: string, options: object): { readonly value: readonly Row[] | null };
     };
     contextReference(): string;
+}
+
+/** A question that has its choices put in order, while the engine makes it. */
+interface Ranking extends ListQuestion {
+    readonly nodeType: 'rank';
+    /** The engine takes this over once it has read the list for the first time, */
+    valueState: readonly [get: () => readonly string[], set: unknown];
+    /** and then makes this. */
+    readonly mapOptionsByValue?: () => ReadonlyMap<string, unknown>;
+}
+
+function isRanking(question: ListQuestion): question is Ranking {
+    return (question as Partial<Ranking>).nodeType === 'rank';
+}
+
+/**
+ * A ranking is about all choices of its list. When one has left the list or joined it, the engine puts what is new
+ * at the end, in an order that nobody gave. Here there is no answer then, so that the question is asked again.
+ */
+function mustBeWhole(question: Ranking): void {
+    if (question.mapOptionsByValue) return;
+    const [get, set] = question.valueState;
+    const isWhole = (order: readonly string[]) => {
+        const choices = question.mapOptionsByValue!();
+        return order.length === choices.size && order.every((value) => choices.has(value));
+    };
+    question.valueState = [() => (isWhole(get()) ? get() : []), set];
 }
 
 /** Marks a row that is no longer in the list. No column of a list can have this name. */
@@ -129,7 +157,10 @@ export class Offers {
     private goneFrom: GoneFrom | null = null;
 
     /** `ownTexts` are the texts that show an answer from the entry in which the question stands. */
-    constructor(private readonly ownTexts: ReadonlySet<string>) {}
+    constructor(
+        private readonly ownTexts: ReadonlySet<string>,
+        private readonly mode: SessionMode,
+    ) {}
 
     /** Questions that the engine makes from now on offer what this gives for them, and go on doing so. */
     take(goneFrom: GoneFrom): void {
@@ -170,14 +201,24 @@ export class Offers {
     }
 
     /** The rows of the question's list, with those that it offers besides. */
-    complete(question: ListQuestion, rows: readonly Row[], tools: ListTools): readonly Row[] {
+    complete(question: ListQuestion, listed: readonly Row[], tools: ListTools): readonly Row[] {
         const { itemset } = question.definition.bodyElement ?? {};
         const column = itemset?.value.expression ?? '';
+        const rows = isRanking(question) ? this.toRank(question, listed, column) : listed;
         const more = COLUMN.test(column) ? this.rowsFor(question, column, tools) : null;
         if (!more || !this.isStill(question)) return this.spoken(question, rows, tools);
         const there = new Set(rows.map((r) => cellIn(r, column)));
         const gone = Array.from(more).flatMap(([value, row]) => (there.has(value) ? [] : [row]));
         return this.spoken(question, [...rows, ...gone], tools);
+    }
+
+    /** Looking at a record shows what was ranked, not what has joined the list since. */
+    private toRank(question: Ranking, rows: readonly Row[], column: string): readonly Row[] {
+        if (this.mode !== 'view') mustBeWhole(question);
+        if (this.mode !== 'view' || !COLUMN.test(column)) return rows;
+        const [get] = question.valueState;
+        const order = get();
+        return order.length === 0 ? rows : rows.filter((r) => order.includes(cellIn(r, column) ?? ''));
     }
 
     /** A row whose words depend on the question becomes a row of that question. */

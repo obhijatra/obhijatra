@@ -10,9 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/text/unicode/norm"
-
 	"github.com/obhijatra/obhijatra/server/internal/numeral"
+	"github.com/obhijatra/obhijatra/server/internal/spelling"
 )
 
 // convert turns an answer into its JSON value (section 3 of the profile). An answer that does not
@@ -67,9 +66,9 @@ func convert(kind, text string) (v any, ok bool) {
 		return t, true
 	default:
 		// Spaces around a typed answer are part of it.
-		return norm.NFC.String(text), true
+		return spelling.Kept(text), true
 	}
-	return norm.NFC.String(text), false
+	return spelling.Kept(text), false
 }
 
 var (

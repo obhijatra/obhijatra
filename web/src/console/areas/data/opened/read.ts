@@ -3,6 +3,7 @@
 
 import { childElements, JAVAROSA, parseXml } from '@/engine/xml';
 import type { Flag } from '@/lib/api/types.gen';
+import { composed } from '@/lib/search';
 import type { Data } from '../answers';
 import { isNumber } from '../numeral';
 import type { Shape } from '../shape';
@@ -59,7 +60,7 @@ export function readRecord(xml: string, shape: Shape, version: string): OpenReco
                 const chosen = Array.isArray(value) ? value : [value ?? text];
                 if (known && !chosen.every((v) => known.some((c) => c.value === v)))
                     flag(field!.path, 'choice');
-                data[name] = value ?? text.normalize('NFC');
+                data[name] = value ?? composed(text);
             }
         }
         return data;
@@ -103,7 +104,7 @@ export function toValue(type: string, text: string): unknown {
             return t;
     }
     // Spaces around a typed answer are part of it. The same letter can be typed in two ways that look alike.
-    return text.normalize('NFC');
+    return composed(text);
 }
 
 function isDay(t: string): boolean {

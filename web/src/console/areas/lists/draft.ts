@@ -3,6 +3,7 @@
 
 import type { ListRow, ListRowIn, ListRowStep } from '@/lib/api/types.gen';
 import { formatRelative } from '@/lib/i18n';
+import { composed } from '@/lib/search';
 import { columnName, LABEL, valueOf } from './list';
 import { l } from './words';
 
@@ -17,6 +18,12 @@ export const draftOf = (row: Pick<ListRow, 'label' | 'data'>, columns: readonly 
     data: Object.fromEntries(columns.map((c) => [c, row.data[c] ?? ''])),
 });
 
+/** What somebody typed in a row as the server keeps it, so that the two can be compared. */
+export const keptOf = ({ label, data }: RowDraft): RowDraft => ({
+    label: composed(label.trim()),
+    data: Object.fromEntries(Object.entries(data).map(([c, value]) => [c, composed(value)])),
+});
+
 /** What differs between two states of a row, by the names of its columns. */
 export function differences(
     columns: readonly string[],
@@ -25,6 +32,10 @@ export function differences(
 ): string[] {
     return [LABEL, ...columns].filter((c) => valueOf(a, c) !== valueOf(b, c));
 }
+
+/** Some values of a row, by the names of their columns. */
+export const pick = (from: Pick<ListRow, 'label' | 'data'>, columns: readonly string[]) =>
+    Object.fromEntries(columns.map((c) => [c, valueOf(from, c)]));
 
 /** Turns values by the names of their columns into what the server takes. */
 export function changeOf(version: number, values: Record<string, string>): ListRowIn {

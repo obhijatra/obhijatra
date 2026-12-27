@@ -106,7 +106,7 @@ const form = useSubmit(
 <template>
     <PageHeader :title="m('new')" :note="m('new_text')" :above="above('messages')" />
     <AsyncView v-slot="{ data }" :of="team">
-        <form class="c-sections" novalidate @submit.prevent="form.submit">
+        <form class="c-sections" novalidate :inert="form.busy" @submit.prevent="form.submit">
             <PageSection :heading="m('who')" :text="m('who_text')">
                 <p v-if="data.limited">
                     {{ data.people.length ? m('who_limited') : m('who_nobody') }}

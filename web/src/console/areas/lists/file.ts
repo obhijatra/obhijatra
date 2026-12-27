@@ -79,8 +79,7 @@ export async function columnsOf(file: File): Promise<FileColumn[]> {
 
 /** Makes the header of a column into a name that a list can have. */
 export function propertyName(header: string, taken: readonly string[]): string {
-    const plain = header
-        .normalize('NFC')
+    const plain = composed(header)
         .trim()
         .replace(/[^\p{L}\p{M}\p{N}_.-]+/gu, '_')
         .replace(/^[^\p{L}_]+|^__+|_+$/gu, '');

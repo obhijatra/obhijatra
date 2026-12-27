@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+import { composed } from '@/lib/search';
 import { FormError, type FormErrorCode } from './errors';
 
 export const XFORMS = 'http://www.w3.org/2002/xforms';
@@ -68,10 +69,7 @@ export function escapeText(text: string): string {
     return text.replace(/[&<>]/g, (c) => ESCAPES[c] as string);
 }
 
-/** Text as it is stored: composed Unicode, without characters XML cannot hold and without halves of a pair. */
+/** Text as it is stored: composed, without characters XML cannot hold and without halves of a pair. */
 export function cleanText(text: string): string {
-    return text
-        .replace(NOT_XML, '')
-        .replace(/\p{Surrogate}/gu, '')
-        .normalize('NFC');
+    return composed(text.replace(NOT_XML, '').replace(/\p{Surrogate}/gu, ''));
 }

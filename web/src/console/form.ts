@@ -27,6 +27,9 @@ export interface Submit {
  * `known` lists the fields on screen. A refusal of any other one is shown above the button. `work` gets the
  * attempt that this form stands for: hand it to the request, so that pressing twice does nothing twice. A
  * dialog that makes something takes the attempt from its page, see useAttempt.
+ *
+ * A form that makes something new opens another page, or closes, when it is done. It is `:inert="form.busy"`,
+ * so that nobody goes on typing what would be lost then.
  */
 export function useSubmit(
     known: readonly string[],
@@ -48,11 +51,12 @@ export function useSubmit(
     async function submit(e?: Event): Promise<boolean> {
         if (state.busy) return false;
         const form = e?.currentTarget as HTMLElement | undefined;
+        const pressed = form?.ownerDocument.activeElement;
         state.clear();
         const wrong = Object.entries(check()).filter(([, text]) => text);
         if (wrong.length) {
             state.errors = Object.fromEntries(wrong);
-            await toProblem(form);
+            await toProblem(form, pressed);
             return false;
         }
         state.busy = true;
@@ -71,7 +75,7 @@ export function useSubmit(
         } finally {
             state.busy = false;
         }
-        await toProblem(form);
+        await toProblem(form, pressed);
         return false;
     }
     return state;
@@ -98,13 +102,15 @@ export function useAttempt(
     return attempt;
 }
 
-async function toProblem(form: HTMLElement | undefined): Promise<void> {
+/** To the first field that is wrong, or back to where the keyboard was if being inert has cost it its place. */
+async function toProblem(form?: HTMLElement, pressed?: Element | null): Promise<void> {
     await nextTick();
     const wrong = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
     const control = wrong?.matches('input, select, textarea, button')
         ? wrong
         : wrong?.querySelector<HTMLElement>('input, select, textarea, button');
-    control?.focus();
+    if (control) control.focus();
+    else if (pressed && document.activeElement === document.body) (pressed as HTMLElement).focus();
 }
 
 /** A copy of what is in a form, to compare with later. */

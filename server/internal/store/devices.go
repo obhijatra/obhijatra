@@ -177,7 +177,7 @@ type DeviceQuery struct {
 	Limit  int
 }
 
-func (q DeviceQuery) where() (string, []any) {
+func (q DeviceQuery) where(k Kind) (string, []any) {
 	where, args := "1 = 1", []any{}
 	add := func(cond string, v any) { where += " AND " + cond; args = append(args, v) }
 	if q.Account != "" {
@@ -187,8 +187,8 @@ func (q DeviceQuery) where() (string, []any) {
 		add("d.status = ?", q.Status)
 	}
 	if q.Text != "" {
-		like := "%" + likeEscapes.Replace(q.Text) + "%"
-		add(`(lower(a.name) LIKE lower(CAST(? AS TEXT)) ESCAPE '\' OR lower(d.model) LIKE lower(CAST(? AS TEXT)) ESCAPE '\')`, like)
+		like := containing(q.Text)
+		add(`(`+k.contains("a.name")+` OR `+k.contains("d.model")+`)`, like)
 		args = append(args, like)
 	}
 	if q.Before != "" {
@@ -207,7 +207,7 @@ func (t *Tx) Devices(s authz.Scope, now int64, q DeviceQuery) ([]Device, error) 
 	if !s.OK() {
 		return nil, authz.ErrDenied
 	}
-	where, args := q.where()
+	where, args := q.where(t.kind)
 	if p := s.Project(); p != "" {
 		where += ` AND EXISTS (SELECT 1 FROM grants g WHERE g.account_id = d.account_id AND g.project_id = ? AND (g.expires_at IS NULL OR g.expires_at > ?
 			OR NOT EXISTS (SELECT 1 FROM grants o LEFT JOIN projects p ON p.id = o.project_id

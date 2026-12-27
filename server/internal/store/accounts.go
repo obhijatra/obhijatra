@@ -80,7 +80,7 @@ func (t *Tx) Accounts(project string) ([]Account, error) {
 		args = []any{project}
 	}
 	out := []Account{}
-	err := t.Rows(q+` ORDER BY a.name, a.id`, args, func(scan func(...any) error) error {
+	err := t.Rows(q+` ORDER BY `+t.kind.Composed("a.name")+`, a.id`, args, func(scan func(...any) error) error {
 		a, err := scanAccount(scan)
 		out = append(out, a)
 		return err
@@ -257,7 +257,7 @@ func (t *Tx) DeleteCodes(account string) error {
 func (t *Tx) CancelEnrolCodes(now int64) ([]string, error) {
 	var names []string
 	err := t.Rows(`SELECT a.name FROM one_time_codes c JOIN accounts a ON a.id = c.account_id
-		WHERE c.kind = 'enrol' AND c.used_at IS NULL AND c.expires_at > ? ORDER BY a.name, a.id`, []any{now}, func(scan func(...any) error) error {
+		WHERE c.kind = 'enrol' AND c.used_at IS NULL AND c.expires_at > ? ORDER BY `+t.kind.Composed("a.name")+`, a.id`, []any{now}, func(scan func(...any) error) error {
 		var name string
 		err := scan(&name)
 		names = append(names, name)

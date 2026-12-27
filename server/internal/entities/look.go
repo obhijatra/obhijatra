@@ -271,25 +271,23 @@ func (w *turns) again(h store.EntityChange) (bool, error) {
 	line, err := w.line(revision{h.Submission, h.Rev})
 	return slices.ContainsFunc(asks, func(o store.EntityChange) bool {
 		_, back := slices.BinarySearch(line, o.Rev)
-		return o.Rev < h.Rev && (back || h.Device != "" && o.Device == h.Device)
+		return back
 	}), err
 }
 
 // earlier returns what the record of a change had asked for in the row before: in the revision that this one
-// was made from, or else in the newest before that. Revisions that do not count are left out.
+// was made from, or else in the newest to which that goes back. Revisions that do not count are left out.
 func (w *turns) earlier(h store.EntityChange) (store.EntityChange, error) {
 	asks, err := w.asks(h.Submission)
 	if err != nil {
 		return store.EntityChange{}, err
 	}
-	from := h.Rev - 1
-	if line, err := w.line(revision{h.Submission, h.Rev}); err != nil {
+	line, err := w.line(revision{h.Submission, h.Rev})
+	if err != nil {
 		return store.EntityChange{}, err
-	} else if len(line) > 0 {
-		from = line[len(line)-1]
 	}
 	for _, o := range slices.Backward(asks) {
-		if o.Rev <= from && counts(o) {
+		if _, back := slices.BinarySearch(line, o.Rev); back && counts(o) {
 			return w.whole(o.ID)
 		}
 	}

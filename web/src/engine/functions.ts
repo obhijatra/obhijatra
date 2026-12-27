@@ -41,7 +41,8 @@ function halfUp(x: string): string {
 }
 
 export interface FieldFacts {
-    readonly content: 'text' | 'number' | 'calculated' | 'yes-no';
+    /** What is calculated counts as a number unless it says yes or no: a form does not tell. */
+    readonly content: 'text' | 'number' | 'yes-no';
     /** Its type in the form: `date`, `int` and so on. */
     readonly type: string;
 }
@@ -126,14 +127,12 @@ interface Place {
 /**
  * Puts the rules about one field of a form in words that the browser engine knows, with the meaning they have in
  * ODK Collect, by which forms are written and tried out. This is the only place where the words of a rule change;
- * how the engine makes numbers, dates and patterns of values is set in library.ts. Four things differ here:
+ * how the engine makes numbers, dates and patterns of values is set in library.ts. Three things differ here:
  *
  * - names of some functions;
  * - `/data/person/age`, written within an entry of `person`, is that same entry's age in Collect. For the engine
  *   it is the age of everyone, so it is written here as `../age`. The same holds for a path that is given as a
  *   text, to `jr:choice-name()`;
- * - a field on its own as a yes-or-no question is "yes" in Collect when something is in it. For the engine it is
- *   "yes" whenever the field exists, even when it is empty or holds 0;
  * - what a rule writes into a field takes the form that a record has there: 1 for yes, a date for a number of days.
  */
 export class RuleWriter {
@@ -146,7 +145,7 @@ export class RuleWriter {
         const standard = mapExpression(parseExpression(text), (e) =>
             e.kind === 'call' ? (this.standard(e.name, e.args) ?? e) : e,
         );
-        const read = this.read(standard, purpose === 'decides', { at: this.ref, inPredicate: false });
+        const read = this.read(standard, { at: this.ref, inPredicate: false });
         return writeExpression(purpose === 'fills' ? this.filling(read) : read);
     }
 
@@ -230,31 +229,31 @@ export class RuleWriter {
         return repeat === null ? null : `position(${relativePath(this.ref, repeat)})`;
     }
 
-    // ---- Paths, and yes or no ----
+    // ---- Paths ----
 
-    private read(e: Expression, yesOrNo: boolean, place: Place): Expression {
+    private read(e: Expression, place: Place): Expression {
         switch (e.kind) {
             case 'constant':
                 return e;
             case 'minus':
-                return { ...e, of: this.read(e.of, false, place) };
+                return { ...e, of: this.read(e.of, place) };
             case 'brackets':
-                return { ...e, inside: this.read(e.inside, yesOrNo, place) };
+                return { ...e, inside: this.read(e.inside, place) };
             case 'binary':
                 return this.readBinary(e, place);
             case 'call':
-                return { ...e, args: e.args.map((a, i) => this.readArgument(e, a, i, yesOrNo, place)) };
+                return { ...e, args: e.args.map((a, i) => this.readArgument(e, a, i, place)) };
             case 'path':
-                return this.readPath(e, yesOrNo, place);
+                return this.readPath(e, place);
         }
     }
 
-    private readArgument(call: Call, a: Expression, at: number, yesOrNo: boolean, place: Place): Expression {
+    private readArgument(call: Call, a: Expression, at: number, place: Place): Expression {
         // `indexed-repeat(name, person, 2)` names fields and repeats as a whole, then which entry of them.
         const namesAll = call.name === 'indexed-repeat' && (at === 0 || at % 2 === 1);
         if (namesAll) return a;
         const named = call.name === 'jr:choice-name' && at === 1 ? this.namedIn(a, place) : null;
-        return named ?? this.read(a, asksYesOrNo(call, at, yesOrNo), place);
+        return named ?? this.read(a, place);
     }
 
     /** The question in `jr:choice-name(…, '/data/person/village')`, as the text that names it from here. */
@@ -266,9 +265,8 @@ export class RuleWriter {
     }
 
     private readBinary(e: Extract<Expression, { kind: 'binary' }>, place: Place): Expression {
-        const joins = e.operator === 'and' || e.operator === 'or';
-        const left = this.read(e.left, joins, place);
-        const right = this.read(e.right, joins, place);
+        const left = this.read(e.left, place);
+        const right = this.read(e.right, place);
         if (e.operator !== '=' && e.operator !== '!=') return { ...e, left, right };
         // A field worked out as yes or no holds 1 or 0, but some forms compare it with `'true'` or `true()`.
         const leftIsFlag = this.contentOf(e.left, place) === 'yes-no';
@@ -280,7 +278,7 @@ export class RuleWriter {
         };
     }
 
-    private readPath(e: Path, yesOrNo: boolean, place: Place): Expression {
+    private readPath(e: Path, place: Place): Expression {
         const steps: (string | Expression)[] = [];
         let plain = '';
         for (const step of e.steps) {
@@ -290,11 +288,10 @@ export class RuleWriter {
                 continue;
             }
             const at = e.head ? null : pathFrom(place.at, plain);
-            steps.push(this.read(step, false, { at, inPredicate: true }));
+            steps.push(this.read(step, { at, inPredicate: true }));
         }
-        const head = e.head && this.read(e.head, false, place);
-        const path = head ? { ...e, head, steps } : this.localised({ ...e, head, steps }, place);
-        return yesOrNo ? this.filledIn(path, this.contentOf(e, place)) : path;
+        const head = e.head && this.read(e.head, place);
+        return head ? { ...e, head, steps } : this.localised({ ...e, head, steps }, place);
     }
 
     /** `/data/person/age` as the age in this entry, when this is within an entry of `person`. */
@@ -319,16 +316,6 @@ export class RuleWriter {
         const field = path === null ? null : pathFrom(place.at, path);
         return field === null ? undefined : this.facts.fields.get(field)?.content;
     }
-
-    private filledIn(e: Expression, content: ReturnType<RuleWriter['contentOf']>): Expression {
-        if (content === undefined) return e;
-        const path = writeExpression(e);
-        const filled = `string-length(${path}) > 0`;
-        if (content === 'text') return parseExpression(`(${filled})`);
-        // What was calculated can also be the first day of 1970 or midnight, whose number is 0.
-        const notZero = content === 'calculated' ? `string(${path}) != '0'` : `${path} != 0`;
-        return parseExpression(`(${filled} and ${notZero})`);
-    }
 }
 
 type Call = Extract<Expression, { kind: 'call' }>;
@@ -345,14 +332,6 @@ function sharedRepeat(a: string, b: string, repeats: ReadonlySet<string>): strin
         if (repeats.has(at) && `${b}/`.startsWith(`${at}/`)) return at;
     }
     return null;
-}
-
-/** Whether an argument of a call is asked for as yes or no. */
-function asksYesOrNo(call: Call, at: number, yesOrNo: boolean): boolean {
-    if (call.name === 'not' || call.name === 'boolean') return true;
-    if (call.name === 'if') return at === 0 || yesOrNo;
-    if (call.name === 'checklist') return at >= 2;
-    return call.name === 'weighted-checklist' && at >= 2 && at % 2 === 0;
 }
 
 function spelledOut(e: Expression): Expression | null {

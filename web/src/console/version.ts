@@ -61,6 +61,9 @@ const LEAVING = 30_000;
 let left = -LEAVING;
 window.addEventListener('beforeunload', () => (left = Date.now()));
 
+/** Somebody goes on inside the console: they did not leave after all, or thought better of it. */
+export const stays = () => void (left = -LEAVING);
+
 /**
  * Firefox stops fetching scripts as soon as somebody goes to another website or loads a page afresh,
  * long before this page is gone. Whoever is leaving must not be called back, so what went wrong now

@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { RecordOut } from '@/lib/api/types.gen';
 import { errorText, formatDateTime } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
@@ -48,11 +48,14 @@ const columns = computed<Column<RecordOut>[]>(() => [
 const selected = ref<ReadonlySet<string>>(new Set());
 const busy = ref(false);
 const failure = ref<string>();
-function done() {
-    selected.value = new Set();
-    void list.reload();
-    form.recount();
-}
+// Also when the message about a deleted record has brought it back while this page is on screen.
+watch(
+    () => form.changes,
+    () => {
+        selected.value = new Set();
+        void list.reload();
+    },
+);
 
 /** For what is ticked; after a failure the button goes on with the same. */
 const bringBack = computed(() => changeAll('restore', form.form.id, [...selected.value]));
@@ -62,7 +65,7 @@ async function restore() {
     try {
         const n = await bringBack.value();
         showSnack(d('restored', { n }));
-        done();
+        form.recount();
     } catch (e) {
         failure.value = errorText(e);
     } finally {
@@ -81,7 +84,7 @@ async function purge() {
         type: form.form.name,
         work: async () => showSnack(d('purged', { n: await change() })),
     });
-    if (ok) done();
+    if (ok) form.recount();
 }
 </script>
 

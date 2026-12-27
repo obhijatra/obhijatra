@@ -153,7 +153,7 @@
             <value>আপনার নাম</value>
           </text>
           <text id="/data/age:label">
-            <value><output value=" /data/name "/> এর বয়স</value>
+            <value><output value=" /data/name "/> এর বয়স</value>
           </text>
           <text id="/data/weight:label">
             <value>ওজন</value>
@@ -165,7 +165,7 @@
             <value>জন্ম</value>
           </text>
           <text id="/data/tm:label">
-            <value>সময়</value>
+            <value>সময়</value>
           </text>
           <text id="/data/dt:label">
             <value>মুহূর্ত</value>
@@ -228,7 +228,7 @@
             <value>শেষ</value>
           </text>
           <text id="/data/home:label">
-            <value>বাড়ি</value>
+            <value>বাড়ি</value>
           </text>
           <text id="/data/home/road:label">
             <value>রাস্তা</value>

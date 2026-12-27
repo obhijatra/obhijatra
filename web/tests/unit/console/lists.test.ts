@@ -37,7 +37,7 @@ describe('a change that waits', () => {
 describe('a file for a list', () => {
     it('has the columns of the list, whichever way their names were typed', async () => {
         const [one, two] = ['হ\u09df', 'হ\u09af\u09bc'];
-        const columns = await columnsOf(new File([`label,${one}\nPump,1\n`], 'pumps.csv'));
-        expect(guessUses(columns, { properties: [two] } as ListOut)).toEqual({ 0: 'label', 1: two });
+        const columns = await columnsOf(new File([`label,${two}\nPump,1\n`], 'pumps.csv'));
+        expect(guessUses(columns, { properties: [one] } as ListOut)).toEqual({ 0: 'label', 1: one });
     });
 });

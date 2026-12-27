@@ -9,7 +9,7 @@ import type { Vault } from '../vault/vault';
 import { type Conditions, allowed, cargoOf } from './allowed';
 import { type Client, jsonBody } from './client';
 import { type PackageResult, readResults } from './messages';
-import { type Pace, firstChunk, isDue, waitAfter } from './pace';
+import { type Pace, firstChunk, isDue, largestChunk, waitAfter } from './pace';
 import { readSealed } from './pack';
 import { believeReceipt } from './proof';
 import { settlePackage, settleStores, unreadable } from './settle';
@@ -113,7 +113,7 @@ export class Push {
             const batch: PackageRow[] = [];
             const entries: { manifest: string; content?: string }[] = [];
             // One request should not take longer than one chunk.
-            const most = Math.min(largestRequest, Math.max(firstChunk, this.c.pace.chunk));
+            const most = Math.min(largestRequest, this.c.pace.chunk);
             let size = 0;
             while (queue[0] && batch.length < mostPackages) {
                 const entry = await this.entry(queue[0]);
@@ -172,8 +172,9 @@ export class Push {
                 body,
             });
             results = readResults(await answer.json(4 << 20));
+            this.c.pace.passed(body.length);
         } catch (e) {
-            if (isCode(e, 'no_connection')) this.c.pace.failed(body.length);
+            this.c.pace.failed(body.length, e);
             await this.blame(e, batch, { alone: true });
             if (!concernsRequest(e)) throw e;
             if (batch.length === 1) return this.fail(batch[0] as PackageRow, e, { alone: true });
@@ -234,10 +235,11 @@ export class Push {
                 if (this.c.pace.trickleAt > env.now()) return false;
                 this.c.pace.trickle('up', env.now());
             }
-            const chunk = rule === 'trickle' ? firstChunk : this.c.pace.chunk;
+            const chunk = Math.min(this.c.pace.chunk, rule === 'trickle' ? firstChunk : largestChunk);
             const before = part.have;
             const answer = await this.patch(p, i, Math.min(part.size - part.have, chunk));
             if (!answer) return false;
+            if (answer === 'smaller') continue;
             if (answer.receipt !== undefined) {
                 await this.settle(p, answer.receipt);
                 return false;
@@ -259,13 +261,13 @@ export class Push {
 
     /**
      * Sends one piece. Returns what the server has then, or null if it refused this request or there was
-     * nothing to send.
+     * nothing to send. "smaller" when the piece was too large for something on the way.
      */
     private async patch(
         p: PackageRow,
         i: number,
         length: number,
-    ): Promise<{ have: number; corrected: boolean; receipt?: string } | null> {
+    ): Promise<{ have: number; corrected: boolean; receipt?: string } | 'smaller' | null> {
         const part = p.parts[i] as Part;
         const body = await this.read(p, i, part.have, length);
         if (!body) return null;
@@ -280,7 +282,7 @@ export class Push {
                 expect: [409],
             });
             const answer = await res.json(1 << 20);
-            this.c.pace.passed();
+            this.c.pace.passed(length);
             const { have, state, receipt } = answer;
             if (state === 'complete' && typeof receipt === 'string') {
                 return { have: part.size, corrected: false, receipt };
@@ -292,7 +294,7 @@ export class Push {
             await this.fail(p, new DeviceError('server_error', { status: res.status }));
             return null;
         } catch (e) {
-            if (isCode(e, 'no_connection')) this.c.pace.failed(length);
+            if (this.c.pace.failed(length, e)) return 'smaller';
             await this.blame(e, [p]);
             if (!concernsRequest(e)) throw e;
             await this.fail(p, e);

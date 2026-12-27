@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { codeOf, readTyped } from '@/device';
+import { codeOf, ownAddress, readTyped } from '@/device';
 import { common, errorText } from '@/lib/i18n';
 import AppBar from '@/ui/AppBar.vue';
 import Banner from '@/ui/Banner.vue';
@@ -14,7 +14,7 @@ import { ask, isHere } from '../state/joining';
 import { t } from '../words';
 
 // The address and the code as the administrator reads them out.
-const address = ref(location.protocol === 'https:' ? location.host : location.origin);
+const address = ref(ownAddress(location));
 const code = ref('');
 const busy = ref(false);
 const problem = ref<unknown>(null);

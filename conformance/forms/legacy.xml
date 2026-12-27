@@ -34,7 +34,7 @@
         </translation>
         <translation lang="Bangla">
           <text id="about"><value>পরিবার সম্পর্কে</value></text>
-          <text id="children"><value>সন্তান কয়জন?</value></text>
+          <text id="children"><value>সন্তান কয়জন?</value></text>
         </translation>
       </itext>
       <bind nodeset="/old_form/agree" type="select1"/>

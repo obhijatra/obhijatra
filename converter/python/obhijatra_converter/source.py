@@ -7,6 +7,7 @@ A table keeps, for every row and column, where it came from in the spreadsheet. 
 remove rows, so a message about row 7 of what pyxform saw must still point to the person's own cell.
 """
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -27,6 +28,15 @@ _EMPTY_COLUMNS = 20
 _EMPTY_ROWS = 60
 
 _IGNORED = ""
+
+# The letters of India and Bangladesh with a dot below that NFC takes apart, although a keyboard has a key
+# for them: Unicode's composition exclusions for these scripts, by what NFC makes of them.
+_DOTTED = (
+    "\u0958\u0959\u095a\u095b\u095c\u095d\u095e\u095f\u09dc\u09dd\u09df"
+    "\u0a33\u0a36\u0a59\u0a5a\u0a5b\u0a5e\u0b5c\u0b5d"
+)
+_ONE_SIGN = {normalize("NFC", letter): letter for letter in _DOTTED}
+_TWO_SIGNS = re.compile("|".join(_ONE_SIGN))
 
 _ALIASES: dict[str, dict[str, Any]] = {
     "survey": aliases.survey_header,
@@ -329,9 +339,9 @@ def clean(text: str) -> str:
 
 def composed(text: str) -> str:
     """
-    Text in the composed form of Unicode, NFC, as the server keeps forms (contracts/xform-profile.md).
+    Text in the one form in which it is kept, as on the server (contracts/xform-profile.md, section 3).
 
-    The Bangla letters য়, ড় and ঢ় can be typed as one sign or as two that look the same. Names, codes
+    The Bangla letters য়, ড় and ঢ় can be typed as one sign or as two that look the same. Names, codes
     and answers would differ without anybody seeing it.
     """
-    return normalize("NFC", text)
+    return _TWO_SIGNS.sub(lambda two: _ONE_SIGN[two[0]], normalize("NFC", text))

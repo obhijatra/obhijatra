@@ -423,14 +423,54 @@ test('What somebody types into a row while it is being saved does not replace th
     change();
     await expect(page.getByText(/^Saved\. Kamal Uddin had changed other columns meanwhile/)).toBeVisible();
     await expect(page.getByLabel('depth')).toHaveValue('99');
+    // Kamal finds the other village wrong and puts the old one back: that counts, as it is the last word.
+    const saved = await owner.call('GET /api/v1/lists/{list}/rows/{row}', { path });
+    expect(saved.data).toMatchObject({ village: 'Haldia', depth: '55' });
+    await kamal.call('PATCH /api/v1/lists/{list}/rows/{row}', {
+        path,
+        body: { version: saved.version, data: { village: 'Boali' } },
+    });
     await button(page, 'Save the row').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toHaveAccessibleName('Kamal Uddin changed this row while you had it open');
     await dialog.getByRole('radio', { name: /55/ }).check();
     await button(dialog, 'Keep these values').click();
+    await expect(dialog).toHaveCount(0);
     await expect(page.getByLabel('depth')).toHaveValue('55');
     const { data } = await owner.call('GET /api/v1/lists/{list}/rows/{row}', { path });
-    expect(data).toMatchObject({ village: 'Haldia', depth: '55' });
+    expect(data).toMatchObject({ village: 'Boali', depth: '55' });
+});
+
+test('Nobody goes on typing into a row that is being made', async ({ open, owner }) => {
+    const { id: project } = await owner.project('New wells');
+    const settings = {
+        access: 'all',
+        property: '',
+        person_property: '',
+        approval: false,
+        conflicts: 'newest',
+    };
+    const { id: list } = await owner.call('POST /api/v1/projects/{project}/lists', {
+        path: { project },
+        body: { name: 'wells', title: 'Wells', properties: ['village'], settings },
+    });
+    const page = await open(owner, `/projects/${project}/lists/${list}/new`);
+    const rows = `**/lists/${list}/rows`;
+    await page.getByLabel('Name', { exact: true }).fill('Well 1');
+    await page.route(rows, (route) => route.abort());
+    const press = button(page, 'Add the row');
+    await press.press('Enter');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(press).toBeFocused();
+    await page.unroute(rows);
+
+    const answer = await held(page, rows);
+    await press.press('Enter');
+    await expect(page.locator('form')).toHaveAttribute('inert');
+    await page.keyboard.type('Haldia');
+    answer();
+    await expect(page.getByRole('heading', { name: 'Well 1', level: 1 })).toBeVisible();
+    await expect(page.getByLabel('village')).toHaveValue('');
 });
 
 test('A key holder whom somebody else has added stays', async ({ open, owner }) => {

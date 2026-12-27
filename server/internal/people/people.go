@@ -17,13 +17,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"golang.org/x/text/unicode/norm"
-
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/site"
+	"github.com/obhijatra/obhijatra/server/internal/spelling"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
 
@@ -103,7 +102,7 @@ func CleanEmail(e string) (string, error) {
 
 func cleanName(n string) (string, error) {
 	// The same letter can be typed in two ways that look alike, and a search must find both.
-	n = norm.NFC.String(strings.Join(strings.Fields(n), " "))
+	n = spelling.Kept(strings.Join(strings.Fields(n), " "))
 	if n == "" || utf8.RuneCountInString(n) > 120 || !utf8.ValidString(n) {
 		return "", ErrName
 	}
@@ -492,7 +491,7 @@ type RoleGift struct {
 func composed(properties map[string]string) map[string]string {
 	out := make(map[string]string, len(properties))
 	for _, name := range slices.Sorted(maps.Keys(properties)) {
-		out[norm.NFC.String(name)] = norm.NFC.String(properties[name])
+		out[spelling.Kept(name)] = spelling.Kept(properties[name])
 	}
 	return out
 }
@@ -542,7 +541,7 @@ func (s Service) Give(ctx context.Context, who authz.Principal, account string, 
 
 func (s Service) give(t *store.Tx, who authz.Principal, account string, g RoleGift, from Origin) (store.Grant, error) {
 	now := s.Site.Clock.Ms()
-	g.Rows.Field, g.Rows.Property = norm.NFC.String(g.Rows.Field), norm.NFC.String(g.Rows.Property)
+	g.Rows.Field, g.Rows.Property = spelling.Kept(g.Rows.Field), spelling.Kept(g.Rows.Property)
 	out := store.Grant{ID: id.New(), Account: account, Project: g.Project, Role: g.Role, Rows: g.Rows, ExpiresAt: g.ExpiresAt, CreatedAt: now, CreatedBy: who.Account}
 	if account == who.Account && who.Kind != "system" {
 		return out, ErrOwnGrant

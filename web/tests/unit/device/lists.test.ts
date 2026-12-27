@@ -154,6 +154,26 @@ describe('an edit of a record', () => {
         await f.record({ form: 'new', xml: newTree(palm, 'Date palm', '5'), corrects: second.id });
         expect(await plain(f)).toEqual(now);
     });
+
+    // The server judges by the same rule: only the revisions to which an edit goes back count.
+    it('counts again when an earlier one was put aside and the record is corrected once more', async () => {
+        const f = await ready();
+        putRow(f.server, palm, 'Palm', '3');
+        await f.sync();
+        const first = await visits(f, oak, '4');
+        await f.sync();
+        f.server.quarantine = () => 'edit_not_allowed';
+        await visits(f, palm, '4', { corrects: first.id });
+        const tree = async () => (await plain(f)).find((r) => r.startsWith(palm));
+        expect(await tree()).toBe(`${palm},Palm,2,1,Palm,4`);
+        await f.sync();
+        f.server.review(first.instance, 'has_issues', { may_edit: true, lists: 'done' });
+        await f.sync();
+        expect(await tree()).toBe(`${palm},Palm,1,1,Palm,3`);
+        f.server.quarantine = () => undefined;
+        await visits(f, palm, '4', { corrects: first.id });
+        expect(await tree()).toBe(`${palm},Palm,2,1,Palm,4`);
+    });
 });
 
 describe('what this device changed', () => {

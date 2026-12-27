@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { expect, it } from 'vitest';
-import { patternOf } from '@/engine/pattern';
+import { namesDot, patternOf } from '@/engine/pattern';
+import { composed } from '@/lib/search';
 
 // Android's rules, as its documentation of java.util.regex.Pattern gives them (read on 26 December 2026).
 
@@ -47,9 +48,9 @@ it.each([
     [String.raw`(?=.*\d).{3,}`, ['ab1'], ['abc', 'a1']],
     [String.raw`a\Rb`, ['a\r\nb', 'a\nb'], ['a\n\nb']],
 ])('%s', (pattern, fits, others) => {
-    const made = patternOf(pattern);
-    for (const text of fits) expect(made.test(text.normalize('NFC')), text).toBe(true);
-    for (const text of others) expect(made.test(text.normalize('NFC')), text).toBe(false);
+    const made = patternOf(composed(pattern));
+    for (const text of fits) expect(made.test(composed(text)), text).toBe(true);
+    for (const text of others) expect(made.test(composed(text)), text).toBe(false);
 });
 
 it.each([
@@ -71,4 +72,17 @@ it.each([
     'a\\',
 ])('refuses %s, which it cannot run', (pattern) => {
     expect(() => patternOf(pattern)).toThrow(SyntaxError);
+});
+
+it.each([
+    ['[ক-হ\u09BCা-ৌ ]+', true],
+    ['[অ-ৎ ]+', true],
+    [String.raw`[ক-হ\u09BC]+`, true],
+    [String.raw`[\x{985}-\x{9CE}]+`, true],
+    ['[ऄ-ह\u093C]+', true],
+    ['[ক-হা-ৌ ]+', false],
+    ['[ক-হ\u09DC-\u09DFা-ৌ ]+', false],
+    [String.raw`\p{L}{3}-[a-z0-9]+`, false],
+])('knows whether %s names the dot below a letter: %s', (pattern, names) => {
+    expect(namesDot(pattern)).toBe(names);
 });

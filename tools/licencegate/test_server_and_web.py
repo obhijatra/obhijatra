@@ -438,6 +438,17 @@ class Converter(Folder):
         line, entry = self.wheel({"forms/about.py": '__license__ = "GPLv3"'})
         self.assertIn("forms/about.py", self.judge(line, entry)[0][3])
 
+    def test_trap_a_library_packed_inside_a_python_package(self):
+        """It has a METADATA file of its own, or an older egg-info, and may be under another licence."""
+        for file in ("forms/_vendor/x-1.dist-info/METADATA", "forms/_vendor/x.egg-info/PKG-INFO", "x-1.egg-info"):
+            for about, licence, passes in (("License: GPLv3", None, False), ("License: MIT", None, False),
+                                           ("License: GPLv3", "MIT", False), ("License: MIT", "MIT", True)):
+                line, entry = self.wheel({file: f"Name: X\n{about}\n\nText"})
+                part = entry | {"name": "x", "licence": licence, "text": "x", "inside": ["forms@1.0"]}
+                known = self.judge(line | {"alsoHolds": ["x"]}, entry, part) if licence else self.judge(line, entry)
+                result = known[0]
+                self.assertEqual(result[2], passes, (file, about, licence, result[3]))
+
     def test_trap_a_refused_licence_in_the_licence_file(self):
         """The reviewed text is the same one, because somebody pasted it without reading it."""
         gnu = "GNU General " + "Public License"
@@ -448,7 +459,25 @@ class Converter(Folder):
             both = MIT + "\n" + words
             entry |= {"sha256": sha256(both)}
             self.assertIn("refused licence", self.judge(line, entry, text=both)[0][3], words)
-            self.assertTrue(self.judge(line, entry | {"mentions": "only a story"}, text=both)[0][2], words)
+            story = {"sha256": sha256(both), "why": "only a story"}
+            self.assertTrue(self.judge(line, entry | {"mentions": story}, text=both)[0][2], words)
+            # The reason was written about the text before, says nothing, or does not say about which text.
+            for old in (story | {"sha256": sha256(MIT)}, {"sha256": sha256(both)}, "only a story"):
+                self.assertIn("mentions", self.judge(line, entry | {"mentions": old}, text=both)[0][3], words)
+
+    def test_trap_a_refused_licence_under_its_short_name(self):
+        """People write such lines themselves; no known text of a licence is in them."""
+        rules = gate.notice_check.Policy(DATA)
+
+        def judge(words):
+            return gate.refused_words(rules, {"licence": "MIT", "words": MIT + "\n" + words, "sha256": "1"})
+
+        for words in ("This library is licensed under CC BY-SA 4.0", "Creative Commons BY-NC 4.0", "It is under the A" + "GPL.",
+                      "License: " + "GPLv3 or MIT", "Dual MIT/" + "GPL", "Free for non-commercial use", "Under the\nElastic License",
+                      "The Software shall be used for Good, not Evil."):
+            self.assertIn("refused licence", judge(words) or "", words)
+        for words in ("For any purpose, commercial or\nnon-commercial.", "Do as you simply like, by nature.", "Example: display"):
+            self.assertIsNone(judge(words), words)
 
     def test_trap_a_refused_licence_in_a_section_of_the_notices(self):
         """Also for a part inside a package, whose text no file of the package holds."""

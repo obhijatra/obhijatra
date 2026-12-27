@@ -356,6 +356,10 @@ func (w *turns) dropped(submission string, rows []store.ChangedRow) error {
 	}
 	w.written += len(rows) * perLine
 	w.settled[submission] = true
+	if err := w.finish(); err != nil {
+		return err
+	}
+	w.known = about(store.List{}, "") // what was read before still has the changes waiting
 	seen := map[store.ChangedRow]bool{}
 	for _, r := range rows {
 		if seen[r] || w.full() {

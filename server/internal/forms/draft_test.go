@@ -157,7 +157,7 @@ func TestTwoDesigners(t *testing.T) {
 func TestFormsAreKeptInOneSpelling(t *testing.T) {
 	const one, two = "ম\u09dfমনসিংহ", "ম\u09af\u09bcমনসিংহ"
 	each(t, func(d *desk) {
-		typed := xf{id: one, version: "1", questions: []string{one + " string"}, files: []string{one + ".csv"}, list: one}
+		typed := xf{id: two, version: "1", questions: []string{two + " string"}, files: []string{two + ".csv"}, list: two}
 		kept := func(sha, want string) {
 			d.t.Helper()
 			got, err := d.s.Blobs.Read(sha)
@@ -165,11 +165,11 @@ func TestFormsAreKeptInOneSpelling(t *testing.T) {
 				d.t.Errorf("%+q, want %+q, %v", got, want, err)
 			}
 		}
-		texts := map[string]string{one + ".csv": "name,label\n%s,A\n", "b.xml": "<root><item><name>%s</name></item></root>", "c.GeoJSON": `{"features":[{"id":"%s"}]}`}
-		others := map[string]string{"d.csv": one + "\xff", "e.png": one, "f.txt": one}
+		texts := map[string]string{two + ".csv": "name,label\n%s,A\n", "b.xml": "<root><item><name>%s</name></item></root>", "c.GeoJSON": `{"features":[{"id":"%s"}]}`}
+		others := map[string]string{"d.csv": two + "\xff", "e.png": two, "f.txt": two}
 		var files []forms.File
 		for name, text := range texts {
-			files = append(files, forms.File{Name: name, SHA: d.upload(fmt.Sprintf(text, one))})
+			files = append(files, forms.File{Name: name, SHA: d.upload(fmt.Sprintf(text, two))})
 		}
 		for name, text := range others {
 			files = append(files, forms.File{Name: name, SHA: d.upload(text)})
@@ -178,16 +178,16 @@ func TestFormsAreKeptInOneSpelling(t *testing.T) {
 		if err != nil {
 			d.t.Fatal(err)
 		}
-		c, form := d.check(f.ID), strings.ReplaceAll(typed.String(), one, two)
+		c, form := d.check(f.ID), strings.ReplaceAll(typed.String(), two, one)
 		kept(c.Draft.XFormSHA, form)
-		if f.XMLFormID != two || c.Schema.Fields[0].Path != two || c.Draft.XFormSize != int64(len(form)) || len(c.Missing) > 0 {
+		if f.XMLFormID != one || c.Schema.Fields[0].Path != one || c.Draft.XFormSize != int64(len(form)) || len(c.Missing) > 0 {
 			d.t.Errorf("%+q, %+q, %d bytes, without %v", f.XMLFormID, c.Schema.Fields[0].Path, c.Draft.XFormSize, c.Missing)
 		}
 		for _, a := range c.Files {
 			want, plain := others[a.Name], true
 			for name, text := range texts {
-				if a.Name == strings.ReplaceAll(name, one, two) {
-					want, plain = fmt.Sprintf(text, two), false
+				if a.Name == strings.ReplaceAll(name, two, one) {
+					want, plain = fmt.Sprintf(text, one), false
 				}
 			}
 			if kept(a.SHA, want); a.Size != int64(len(want)) || plain && want == "" {
@@ -196,22 +196,69 @@ func TestFormsAreKeptInOneSpelling(t *testing.T) {
 		}
 
 		// The same form again, with a file of the draft: nothing of it is new.
-		if err := d.save(f.ID, typed, forms.File{Name: one + ".csv", SHA: c.Files[0].SHA}); err != nil {
+		if err := d.save(f.ID, typed, forms.File{Name: two + ".csv", SHA: c.Files[0].SHA}); err != nil {
 			d.t.Fatal(err)
 		}
 		if again := d.check(f.ID); again.Draft.XFormSHA != c.Draft.XFormSHA || !again.HasWorkbook {
 			d.t.Error("the form is another one, or has lost its workbook")
 		}
-		if err := d.save(f.ID, typed, forms.File{Name: one + ".csv", SHA: files[0].SHA}, forms.File{Name: two + ".csv", SHA: files[0].SHA}); err == nil {
+		if err := d.save(f.ID, typed, forms.File{Name: two + ".csv", SHA: files[0].SHA}, forms.File{Name: one + ".csv", SHA: files[0].SHA}); err == nil {
 			d.t.Error("two files have the same name")
 		}
 		d.publish(f.ID)
 		d.read(func(tx *store.Tx) error {
-			if lists, err := tx.Lists([]string{d.project}, false); err != nil || len(lists) != 1 || lists[0].Name != two {
+			if lists, err := tx.Lists([]string{d.project}, false); err != nil || len(lists) != 1 || lists[0].Name != one {
 				d.t.Errorf("%+v, %v", lists, err)
 			}
 			return nil
 		})
+	})
+}
+
+// A range of letters, such as [ড়-য়], is broken when its letters are taken apart: the app would refuse the form,
+// or ordinary names.
+func TestARangeOfLettersInAPatternStays(t *testing.T) {
+	const kept = "'^[ক-হ\u09dc-\u09dfা-ৌ ]+$'"
+	each(t, func(d *desk) {
+		for i, typed := range []string{kept, "'^[ক-হ\u09a1\u09bc-\u09af\u09bcা-ৌ ]+$'"} {
+			text := func(pattern string) string {
+				f := xf{id: fmt.Sprint("names", i), version: "1", questions: []string{"name string"}}.String()
+				return strings.Replace(f, `type="string"`, `type="string" constraint="regex(., `+pattern+`)"`, 1)
+			}
+			f, err := d.f.Create(ctx, d.project, "", forms.Draft{XForm: d.upload(text(typed))}, d.by)
+			if err != nil {
+				d.t.Fatal(err)
+			}
+			if got, err := d.s.Blobs.Read(d.check(f.ID).Draft.XFormSHA); err != nil || string(got) != text(kept) {
+				d.t.Errorf("%+q is kept as %+q, %v", typed, got, err)
+			}
+			d.publish(f.ID)
+		}
+	})
+}
+
+// Some programs write Bangla in XML and JSON as codes, and say of the XML that it is ASCII.
+func TestAFileNamedInCodesIsFound(t *testing.T) {
+	each(t, func(d *desk) {
+		for i, code := range []string{"&#2527;", "&#x9DF;", "&#x9AF;&#x9BC;"} {
+			f := xf{id: fmt.Sprint("unions", i), version: "1", questions: []string{"name string"}, files: []string{"ইউনি" + code + "ন.csv", "map.geojson"}}
+			text := strings.Replace(f.String(), `"1.0"`, `"1.0" encoding="us-ascii"`, 1)
+			files := []forms.File{{Name: "ইউনি\u09af\u09bcন.csv", SHA: d.upload("name,label\n")}, {Name: "map.geojson", SHA: d.upload(`{"name":"\u09af\u09bc"}`)}}
+			form, err := d.f.Create(ctx, d.project, "", forms.Draft{XForm: d.upload(text), Files: files}, d.by)
+			if err != nil {
+				d.t.Fatal(err)
+			}
+			c := d.check(form.ID)
+			if len(c.Missing) > 0 {
+				d.t.Errorf("with %s these are missing: %+q", code, c.Missing)
+			}
+			for _, a := range c.Files {
+				if got, err := d.s.Blobs.Read(a.SHA); a.Name == "map.geojson" && (err != nil || string(got) != "{\"name\":\"\u09df\"}") {
+					d.t.Errorf("the map is %+q, %v", got, err)
+				}
+			}
+			d.publish(form.ID)
+		}
 	})
 }
 

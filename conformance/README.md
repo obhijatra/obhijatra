@@ -34,6 +34,7 @@ Forms, and what must happen when they are filled in. The browser app and the And
 
 - `form`: the file in `forms/`.
 - `files`: the files the form came with, as *name in the form*: *file in `lists/`*. A file the form asks for and that is not here is missing.
+- The runner brings the form and its files into the form in which the server keeps text (`contracts/xform-profile.md`, section 3) before it opens them. `patterns.xml` holds a pattern typed the other way on purpose.
 - `refused`: the form must not open. `code` is the reason, `mentions` is a part of the English message, `only` limits this to some platforms.
 - `cases`: each starts a new record. The time stands still at `2026-12-26T10:00:00+06:00`, and the device is set to the time zone Asia/Dhaka, unless `start` says otherwise.
 
@@ -97,4 +98,4 @@ npx vitest run tests/unit/engine/conformance.test.ts
 
 The form engine needs a real browser, which Playwright starts: install it once with `npx playwright install chromium`. `ENGINE_BROWSER=firefox` or `webkit` runs the same tests in another one. The runner is `web/tests/unit/engine/harness.ts`; the format in TypeScript is `format.ts` beside it.
 
-A new form is written as an XLSForm and converted with pyxform. Put the two licence lines at its top. Where a case is about what a function gives, find out what JavaRosa gives before writing down what is expected; `dates.json` and `patterns.json` (in both time zones), `triggers.json`, `choice-names.json`, `first-answers.json`, `full-paths.json`, `nested.json`, `refusal.json` and `dropped.json` were compared with JavaRosa 7.0.0 on 26 December 2026.
+A new form is written as an XLSForm and converted with pyxform. Put the two licence lines at its top. Where a case is about what a function gives, find out what JavaRosa gives before writing down what is expected; `dates.json` and `patterns.json` (in both time zones), `triggers.json`, `choice-names.json`, `first-answers.json`, `full-paths.json`, `nested.json`, `refusal.json` and `dropped.json` were compared with JavaRosa 7.0.0 on 26 December 2026, `applies.json`, `not-asked.json`, `decimals.json`, `corrected.json` and `ranking.json` on 27 December 2026. The last case of `patterns.json` is a rule of our own (`contracts/xform-profile.md`, section 3).

@@ -30,7 +30,8 @@
 #      passes it only while no file of Pyodide is in the built website. After that it needs "text" and the answer:
 #      owner_answer: {date: 2027-01-31, status: approved, record: "where the owner's words are kept"}
 #      Only the owner gives this answer. With any other status, or without a date or a record, the gate fails.
-#   6. "mentions" says why a text speaks of a licence that is refused here, although nothing is under that licence.
+#   6. "mentions" says why a text speaks of a licence that is refused here, although nothing is under that licence. It
+#      holds the sha256 of the text again: a new text has to be read, and gets a reason of its own.
 #   A new version of the carrying package needs a fresh look, so the version is part of the entry.
 #
 # "own_files": work of others in Obhijatra's own files, such as fonts. Every section of THIRD-PARTY-NOTICES.txt must be
@@ -149,7 +150,9 @@ libraries:
     seen_as: ["../src"]
     text: "Pyodide 314.0.8"
     sha256: 2f68993c134e67ca796fdec953a1dcdf845c878e8cbb2090adaaab836f5961d9
-    mentions: "It is the MPL itself, which the owner approved for Pyodide; its text also names the GPL"
+    mentions:
+      sha256: 2f68993c134e67ca796fdec953a1dcdf845c878e8cbb2090adaaab836f5961d9
+      why: "It is the MPL itself, which the owner approved for Pyodide; its text also names the GPL"
     evidence: "https://github.com/pyodide/pyodide/blob/314.0.8/LICENSE"
     checked: 2026-12-26
   - name: "Python"
@@ -158,7 +161,9 @@ libraries:
     inside: ["pyodide@314.0.8"]
     text: "Python 3.14.2"
     sha256: b43b607e37a91f9e6ded4a41c0307b5a730acd82599a82af0b70fb454f0dde0b
-    mentions: "It tells which of Python's old versions fit the GPL; nothing here is under it"
+    mentions:
+      sha256: b43b607e37a91f9e6ded4a41c0307b5a730acd82599a82af0b70fb454f0dde0b
+      why: "It tells which of Python's old versions fit the GPL; nothing here is under it"
     evidence: "https://github.com/python/cpython/blob/v3.14.2/LICENSE"
     checked: 2026-12-26
   - name: "Software inside Python (expat, zlib, libmpdec, mimalloc and others)"
@@ -196,7 +201,9 @@ libraries:
     text: "hiwire 6a1e672"
     sha256: 488acbcc11d83845eaeb6a4465c134fb390b65fc4bf50000784d2335f907d2f8
     note: "By the makers of Pyodide; the version is the one in cpython/Makefile"
-    mentions: "It is the MPL itself, which the owner approved for Pyodide; its text also names the GPL"
+    mentions:
+      sha256: 488acbcc11d83845eaeb6a4465c134fb390b65fc4bf50000784d2335f907d2f8
+      why: "It is the MPL itself, which the owner approved for Pyodide; its text also names the GPL"
     evidence: "https://github.com/pyodide/hiwire/blob/6a1e67280a15d929ebeceee54a6358c9c8d5f697/LICENSE"
     checked: 2026-12-26
   - name: "bzip2"
@@ -367,7 +374,9 @@ libraries:
     text: "et_xmlfile 2.0.0"
     sha256: e32722eab7a349a30d84291ba6391e785b6125c4e048ffb90fbc9132cc432a6a
     note: "MIT, with a part from the Python standard library"
-    mentions: "Python's licence tells which of its old versions fit the GPL; nothing here is under it"
+    mentions:
+      sha256: e32722eab7a349a30d84291ba6391e785b6125c4e048ffb90fbc9132cc432a6a
+      why: "Python's licence tells which of its old versions fit the GPL; nothing here is under it"
     wheel_sha256: 7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa
     evidence: "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl"
     checked: 2026-12-26

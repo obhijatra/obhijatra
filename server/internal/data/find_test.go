@@ -215,17 +215,22 @@ func TestFindIgnoresCase(t *testing.T) {
 }
 
 // The letter য় can be typed as one character or as two, and nobody sees the difference. Answers are
-// stored with two.
+// stored with one.
 func TestFindComposedLetters(t *testing.T) {
 	const one, two = "ম\u09dfমনসিংহ", "ম\u09af\u09bcমনসিংহ"
 	each(t, "", func(w *world) {
-		w.send(w.collector, rec("uuid:a", "", `{"district":"`+two+`","visit":{"water":"`+one+`"}}`), "accepted")
+		r := rec("uuid:a", "", `{"district":"`+one+`","visit":{"water":"`+one+`"}}`)
+		r.Name = two
+		w.send(w.collector, r, "accepted")
 		w.send(w.collector, rec("uuid:b", "", `{"district":"Rangpur"}`), "accepted")
 		for _, typed := range []string{one, two} {
 			for _, f := range []data.RecordFilter{
-				{Field: "district", Op: "eq", Value: typed}, {Field: "district", Op: "contains", Value: typed[:6]}, {Field: "district", Op: "in", Values: []string{"Dhaka", typed}}, {Field: "@title", Op: "eq", Value: "Visit uuid:a"},
+				{Field: "district", Op: "eq", Value: typed}, {Field: "district", Op: "contains", Value: typed[:6]}, {Field: "district", Op: "in", Values: []string{"Dhaka", typed}}, {Field: "@title", Op: "eq", Value: typed},
 			} {
 				want(w.t, fmt.Sprintf("%s %+q", f.Op, typed), instances(w.list(w.manager, data.RecordQuery{RecordSelection: data.RecordSelection{Where: &f}})), "a")
+			}
+			for _, part := range []string{typed, typed[:6]} {
+				want(w.t, fmt.Sprintf("search %+q", part), instances(w.list(w.manager, data.RecordQuery{RecordSelection: data.RecordSelection{Search: part}})), "a")
 			}
 			_, who := datatest.Limited(w.t, w.s, "Limited "+typed, "data-manager", w.project,
 				authz.Rows{Kind: "match", Field: "district", Property: "area"}, map[string]string{"area": typed})

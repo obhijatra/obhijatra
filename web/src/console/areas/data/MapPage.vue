@@ -80,7 +80,7 @@ const state = useAsync(async (signal) => {
     return { points, more: all.more, groups };
 });
 watch(
-    () => JSON.stringify([selection.value, question.value, colour.value, form.readable]),
+    () => JSON.stringify([selection.value, question.value, colour.value, form.readable, form.changes]),
     () => void state.run(),
 );
 

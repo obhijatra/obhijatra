@@ -376,6 +376,37 @@ func TestPagesHoldTogether(t *testing.T) {
 	})
 }
 
+// A page ends at a name, and the next one begins after it: both have to mean the same order.
+func TestRecordsInTheOrderOfTheAlphabet(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		r := newRecords(t, s)
+		for name, id := range map[string]string{"রানা": "1", "রা\u09dfহান": "2", "রা\u09af\u09bcহানা": "3", "রাশেদ": "4"} {
+			r.add(id, store.JSON(map[string]any{"name": name}), func(s *store.Submission) { s.Title = name })
+		}
+		q := store.SubmissionQuery{Form: r.form.ID, Scopes: []authz.Scope{r.all()}}
+		for _, by := range []store.SubmissionSort{{Column: "title"}, {Field: &store.JSONField{Kind: store.FieldText, Path: []string{"name"}}}} {
+			var seen string
+			var after *store.SubmissionMark
+			for range 4 {
+				err := s.DB.Read(context.Background(), func(tx *store.Tx) error {
+					rows, next, err := tx.SubmissionPage(q, by, after, 1)
+					for _, x := range rows {
+						seen += x.ID
+					}
+					after = next
+					return err
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if seen != "1234" {
+				t.Errorf("%+v: %s", by, seen)
+			}
+		}
+	})
+}
+
 func TestReleasingFiles(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
 		r := newRecords(t, s)

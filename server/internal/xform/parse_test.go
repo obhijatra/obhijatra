@@ -119,7 +119,7 @@ func TestParseEveryQuestionType(t *testing.T) {
 			t.Errorf("field %d:\n got %q\nwant %q", i, g, w)
 		}
 	}
-	if l := field(t, s, "age").Label; l[en] != "Age of ${name}" || l[bn] != "${name} এর বয়স" {
+	if l := field(t, s, "age").Label; l[en] != "Age of ${name}" || l[bn] != "${name} এর বয়স" {
 		t.Errorf("%q", l)
 	}
 	// pyxform writes "-" for a translation that is missing.

@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { composed } from '@/lib/search';
 import IconButton from '@/ui/IconButton.vue';
 import { iconOpenInNew, iconVisibility, iconVisibilityOff } from '@/ui/icons/icons';
 import { type Reading, plainDigits } from '../typed';
@@ -21,7 +22,7 @@ function readDigits(text: string): Reading<string> {
 }
 
 function readText(text: string): Reading<string> {
-    const s = text.normalize('NFC');
+    const s = composed(text);
     return { value: s.trim() === '' ? null : s };
 }
 

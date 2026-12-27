@@ -3,6 +3,7 @@
 
 import type { AnyNode, AttributeNode, RepeatInstanceNode, RootNode } from '@getodk/xforms-engine';
 import { shallowReactive } from 'vue';
+import { composed } from '@/lib/search';
 import {
     calculationOf,
     decoded,
@@ -119,9 +120,12 @@ export function draftXml(
     return `${openingTag}${inside}${asideXml(aside)}</${nameOf(root)}>`;
 }
 
+/** The record as text is kept: the engine takes letters such as য় apart when it writes them. */
+export const recordXml = (root: RootNode): string => composed(root.instanceState.instanceXML);
+
 /** The start tag of the record with its names and namespaces, which stay the same while it is open. */
 export function openingTagOf(root: RootNode): string {
-    const tag = /^<[^>]*>/.exec(root.instanceState.instanceXML)?.[0] ?? '';
+    const tag = /^<[^>]*>/.exec(recordXml(root))?.[0] ?? '';
     return tag.endsWith('/>') ? `${tag.slice(0, -2)}>` : tag;
 }
 

@@ -6,6 +6,7 @@ import { ONE_TIME, type HiddenAnswers } from './draft';
 import { CONTROLS } from './layout';
 import { calculationOf, decoded, fieldsOf, isLeaf } from './nodes';
 import type { ListQuestion } from './offers';
+import { alsoHidden, askInstead } from './reading';
 import { ODK, XFORMS } from './xml';
 import { parseExpression, seenFrom } from './xpath';
 
@@ -172,13 +173,21 @@ export class TriggerRunner {
      * which set triggers off, and nothing is hidden yet: questions that do not apply get theirs too, and rules
      * read them. A field that is calculated keeps to its calculation.
      */
-    begin(parts: readonly AnyNode[], starts: readonly Start[]): void {
+    begin(
+        parts: readonly AnyNode[],
+        starts: readonly Start[],
+        isDue: (node: AnyNode) => boolean = () => true,
+    ): void {
         const due = starts.flatMap((start) => this.triggers.atStart[start]);
-        const steps = due.length === 0 ? [] : parts.flatMap((part) => this.firstIn(part, due));
+        const all = due.length === 0 ? [] : parts.flatMap((part) => this.firstIn(part, due));
+        const steps = all.filter(({ node }) => isDue(node));
         if (steps.length === 0) return;
         const cover = this.uncover(parts);
-        this.carryOut(steps);
-        cover();
+        try {
+            this.carryOut(steps);
+        } finally {
+            cover();
+        }
     }
 
     private firstIn(part: AnyNode, due: readonly Trigger[]): Step[] {
@@ -202,7 +211,16 @@ export class TriggerRunner {
         );
         for (const field of partOf.keys()) hidden.keep(field, hidden.valueOf(field));
         const ends = Array.from(fieldsOf(parts[0]!.root), (f) => this.uncoverField(f, partOf.get(f)));
+        ends.push(askInstead((node, isRelevant) => this.applies(node as AnyNode, isRelevant)));
         return () => ends.forEach((end) => end());
+    }
+
+    private applies(node: AnyNode, isRelevant: () => boolean): boolean {
+        for (let at: AnyNode | null = node; at; at = at.parent as AnyNode | null) {
+            if (at === this.uncovered) return true;
+        }
+        this.mayBeBehind = true;
+        return this.covered(isRelevant);
     }
 
     private uncoverField(field: AnyNode, part: AnyNode | undefined): () => void {
@@ -283,7 +301,8 @@ export class TriggerRunner {
     private find(source: AnyNode, target: string): AnyNode | null {
         const { evaluator, contextNode } = inside(source);
         const path = seenFrom(source.currentState.reference, target);
-        const [first, ...others] = evaluator.evaluateNodes(path, { contextNode }).value ?? [];
+        const [first, ...others] =
+            alsoHidden(() => evaluator.evaluateNodes(path, { contextNode })).value ?? [];
         if (!first || !isLeaf(first)) return null;
         if (others.length === 0) return first;
         inside(first).setActionError(new Error(`${target} is in more than one entry of a repeat`));

@@ -61,7 +61,7 @@ func TestDevices(t *testing.T) {
 		var me, boss Me
 		karim.ok("GET", "/api/v1/me", nil, &me)
 		owner.ok("GET", "/api/v1/me", nil, &boss)
-		other, _ := testkit.Person(t, s, "Élodie Ñandú", "collector", schools)
+		other, _ := testkit.Person(t, s, "Élodie Ñandú জ\u09df", "collector", schools)
 
 		a, b := w.addDevice(me.ID, "Phone A"), w.addDevice(me.ID, "Phone B")
 		x, top := w.addDevice(other.ID, "Phone X"), w.addDevice(boss.ID, "Phone Top")
@@ -94,7 +94,7 @@ func TestDevices(t *testing.T) {
 		if got := deviceIDs(page); !slices.Equal(got, []string{a}) {
 			t.Fatal(got)
 		}
-		for query, want := range map[string][]string{"q=karim": {b, a}, "q=phone+x": {x}, "q=%25": {}, "q=nobody": {}, "q=" + url.QueryEscape("ñANDÚ"): {x}, "q=" + url.QueryEscape("e\u0301lodie"): {x}, "q=phone&person=" + me.ID: {b, a}} {
+		for query, want := range map[string][]string{"q=karim": {b, a}, "q=phone+x": {x}, "q=%25": {}, "q=nobody": {}, "q=" + url.QueryEscape("ñANDÚ"): {x}, "q=" + url.QueryEscape("e\u0301lodie"): {x}, "q=" + url.QueryEscape("জ\u09af\u09bc"): {x}, "q=" + url.QueryEscape("জ\u09af"): {x}, "q=phone&person=" + me.ID: {b, a}} {
 			if helper.ok("GET", "/api/v1/devices?"+query, nil, &page); !slices.Equal(deviceIDs(page), want) {
 				t.Errorf("%s: %v, want %v", query, deviceIDs(page), want)
 			}

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Field, RecordFilter, RecordOut, RecordSelection } from '@/lib/api/types.gen';
+import { composed } from '@/lib/search';
 import { answersTo, type Data, entriesOf, isEmpty, walk } from '../answers';
 import { isAmount, isCode, isNumber } from '../numeral';
 import { type Shape, sortOf } from '../shape';
@@ -17,8 +18,7 @@ export interface Opened {
     flagged: boolean;
 }
 
-const composed = (text: string) => text.normalize('NFC');
-const lower = (text: string) => composed(text).toLowerCase();
+const lower = (text: string) => text.normalize('NFC').toLowerCase();
 /** The answers that are codes or names of files: not one letter of what is asked for may change. */
 const EXACT = ['select', 'select1', 'rank', 'barcode', 'binary'];
 
@@ -104,8 +104,16 @@ function compare(field: Field, value: unknown, op: string, wanted: readonly stri
     );
 }
 
-/** The value a list is sorted by; null for records without an answer, which come last. */
-export function sortValue(shape: Shape, { row, data }: Opened, by: string): string | number | null {
+/**
+ * The value a list is sorted by; null for records without an answer, which come last. In NFC, ড় comes right after ড;
+ * the one sign that an answer is kept with stands behind the whole alphabet.
+ */
+function sortValue(shape: Shape, opened: Opened, by: string): string | number | null {
+    const value = valueOf(shape, opened, by);
+    return typeof value === 'string' ? value.normalize('NFC') : value;
+}
+
+function valueOf(shape: Shape, { row, data }: Opened, by: string): string | number | null {
     switch (by) {
         case '@received':
             return row.received_at;

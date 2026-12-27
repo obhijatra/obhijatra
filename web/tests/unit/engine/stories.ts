@@ -5,12 +5,15 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { composed } from '@/lib/search';
 import type { EngineBrowser } from './browser';
 import type { Case, CaseFile } from './format';
 import type { CaseInput } from './harness';
 
 const folder = fileURLToPath(new URL('../../../../conformance/', import.meta.url));
 const text = (path: string) => readFileSync(folder + path, 'utf8');
+/** A form or a list as an app gets it from the server (contracts/xform-profile.md, section 3). */
+const kept = (path: string) => composed(text(path));
 /** Cases that name no time all run at this one. */
 const NOW = '2026-12-26T10:00:00+06:00';
 const ZONE = 'Asia/Dhaka';
@@ -31,10 +34,10 @@ export const stories = readdirSync(`${folder}cases`)
     });
 
 const listsIn = (files: Readonly<Record<string, string>> = {}) =>
-    Object.fromEntries(Object.entries(files).map(([name, path]) => [name, text(`lists/${path}`)]));
+    Object.fromEntries(Object.entries(files).map(([name, path]) => [name, kept(`lists/${path}`)]));
 
 const input = (content: CaseFile, test: Case): CaseInput => ({
-    xform: text(`forms/${content.form}`),
+    xform: kept(`forms/${content.form}`),
     files: listsIn(content.files),
     test: { ...test, steps: test.steps.map((s) => (s.lists ? { ...s, lists: listsIn(s.lists) } : s)) },
 });

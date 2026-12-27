@@ -7,7 +7,7 @@
         {
           "expect": {
             "/data/goats": {
-              "label": "আপনার কয়টি ছাগল আছে?",
+              "label": "আপনার কয়টি ছাগল আছে?",
               "hint": "বাচ্চাও গুনুন।",
               "guidance": null,
               "image": null
@@ -56,7 +56,7 @@
     },
     {
       "name": "an unknown language changes nothing",
-      "steps": [{ "language": "French" }, { "expect": { "/data/milk": { "label": "দুধ দেয়?" } } }]
+      "steps": [{ "language": "French" }, { "expect": { "/data/milk": { "label": "দুধ দেয়?" } } }]
     },
     {
       "name": "a draft opens in the language it was left in",

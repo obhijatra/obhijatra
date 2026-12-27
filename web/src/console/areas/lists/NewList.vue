@@ -114,7 +114,7 @@ const form = useSubmit(
 
 <template>
     <PageHeader :title="l('new')" :note="l('new_text')" :above="above('lists')" />
-    <form class="c-form" novalidate @submit.prevent="form.submit">
+    <form class="c-form" novalidate :inert="form.busy" @submit.prevent="form.submit">
         <RadioGroup
             v-model="start"
             :label="l('start')"

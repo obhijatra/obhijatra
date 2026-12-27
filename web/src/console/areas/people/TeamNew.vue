@@ -109,7 +109,7 @@ const form = useSubmit(
         :above="above('team')"
     />
     <AsyncView :of="roles" :lines="8">
-        <form class="c-form" novalidate @submit.prevent="form.submit">
+        <form class="c-form" novalidate :inert="form.busy" @submit.prevent="form.submit">
             <RadioGroup
                 v-if="others.length"
                 v-model="who"

@@ -27,6 +27,7 @@ It is better to refuse a form than to leave its fields empty without a word.
 | A place at exactly 0, 0 | The engine takes it for "no place". | `gaps` |
 | Whole numbers beyond 2,147,483,647 | Refused when typed; use a text for telephone and identity numbers. | `types.json` |
 | Fields in a finished record that this version of the form does not have | Gone when the record is changed. Change a record with the version of the form it was made with. | `gaps` |
+| A ranking in a finished record or a draft, when the form's list has got a new choice since | Empty when the record is opened to go on with or to correct it. A question that has to be answered is asked again; any other is easily overlooked. | `ranking.json` |
 | An answer from a list that did not apply when a draft was saved, and whose choice has left the list since | Not answered when the question applies again. (An answer that did apply stays; see `kept.json`.) | `gaps` |
 
 ## Plainer than in ODK Collect

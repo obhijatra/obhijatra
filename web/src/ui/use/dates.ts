@@ -88,7 +88,7 @@ const ENGLISH = 'january february march april may june july august september oct
  * The day comes before the month. Null when it is not a date.
  */
 export function readDate(text: string): Day | null {
-    const s = toLatinDigits(text).trim().toLocaleLowerCase();
+    const s = toLatinDigits(text.normalize('NFC')).trim().toLocaleLowerCase();
     const iso = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(s);
     if (iso) return real(Number(iso[1]), Number(iso[2]), Number(iso[3]));
     const m = /^(\d{1,2})[\s/.,-]+(\d{1,2}|[^\d\s/.,-]+)[\s/.,-]+(\d{2}|\d{4})$/.exec(s);

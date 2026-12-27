@@ -418,12 +418,15 @@ export class ListView {
         return out;
     }
 
-    /** The IDs of all rows, ordered by label and then by ID, so that every device has the same order. */
+    /**
+     * The IDs of all rows, ordered by label and then by ID, so that every device has the same order. In NFC, ড় comes
+     * right after ড; the one sign that a label is kept with stands behind the whole alphabet.
+     */
     uuids(): string[] {
         if (this.sorted) return this.sorted;
         const rows = [...new Set([...this.byUuid.keys(), ...this.runs.keys()])].map((uuid) => ({
             uuid,
-            label: this.label(uuid),
+            label: this.label(uuid).normalize('NFC'),
         }));
         const compare = comparison(rows.flatMap((r) => [r.label, r.uuid]));
         rows.sort((a, b) => compare(a.label, b.label) || compare(a.uuid, b.uuid));

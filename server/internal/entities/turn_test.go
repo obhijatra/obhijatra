@@ -348,7 +348,7 @@ func TestEditOfRecord(t *testing.T) {
 		p.is(row, 3, false, vals{"size": "2", "phone": "5"})
 
 		p.read(func(t *store.Tx) error {
-			kept, err := p.PassedOver(t, sub)
+			kept, err := p.PassedOver(t, sub, 4)
 			var got []string
 			for _, k := range kept {
 				got = append(got, fmt.Sprintf("%d %s %q %s: %s>%s", k.Revision, k.Name, k.Label, k.Property, k.From, k.To))

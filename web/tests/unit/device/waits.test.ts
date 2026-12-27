@@ -48,12 +48,19 @@ function poorLine(f: Field, how: Break, every: number): void {
     });
 }
 
+/** Lets time pass while somebody uses the app, or the store would be locked. */
+async function inUse(f: Field, ms: number): Promise<void> {
+    for (let left = ms; left > 0; left -= 5 * minute) {
+        f.tab.act('used');
+        await f.world.pass(Math.min(left, 5 * minute));
+    }
+}
+
 /** Lets time pass until it is so, and says how much of it did. */
 async function timeUntil(f: Field, isSo: () => boolean | Promise<boolean>): Promise<number> {
     const start = f.world.now;
     while (!(await isSo()) && f.world.now - start < 6 * hour) {
-        f.tab.act('used'); // or the store is locked
-        await f.world.pass(5 * minute);
+        await inUse(f, 5 * minute);
     }
     return f.world.now - start;
 }
@@ -108,6 +115,86 @@ describe('on a slow line that breaks now and then', () => {
         60_000,
     );
 });
+
+describe('on a line that carries no request for longer than 30 seconds', () => {
+    /** At 60 kbit/s about 220 KB get through in one request. */
+    function impatient(f: Field, how: Break, longest = 30_000): void {
+        f.between((next) => async (tab, url, init) => {
+            const needs = ((init.body as Uint8Array | null)?.length ?? 0) / bytesPerMs;
+            await f.world.slowly(tab, Math.min(needs, longest));
+            return (needs > longest ? how(next) : next)(tab, url, init);
+        });
+    }
+    const long = () => randomBytes(5000).toString('hex');
+
+    it.each([
+        ['the connection is cut', cut],
+        ['the server loses patience', tooSlow],
+        ['something on the way loses patience', () => async () => answer(504, 'Gateway Time-out')],
+    ])(
+        'many records arrive, although one request with all of them is too much, when %s',
+        async (_, how) => {
+            const f = await Field.ready();
+            f.world.network = noNetwork;
+            for (let i = 0; i < 40; i++) await f.record({ xml: `<data><name>${long()}</name></data>` });
+            f.direct();
+            impatient(f, how);
+            await f.reopen({ unlock: true });
+            expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThan(hour);
+            expect(f.server.records.size).toBe(40);
+        },
+        60_000,
+    );
+
+    it('a large photo arrives, and holds up no record that is finished meanwhile', async () => {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        await f.record({ files: { 'photo.jpg': randomBytes(2_500_000) } });
+        f.direct();
+        impatient(f, cut);
+        await f.reopen({ unlock: true });
+        for (let i = 0; i < 4; i++) {
+            await inUse(f, 20 * minute);
+            const { instance } = await f.record();
+            const waited = await timeUntil(f, () => f.server.records.has(instance));
+            expect(waited).toBeLessThanOrEqual(10 * minute);
+        }
+        expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThan(2 * hour);
+    }, 60_000);
+});
+
+it('gets a photo past a proxy that takes at most 1 MiB', async () => {
+    const f = await Field.ready();
+    f.world.network = noNetwork;
+    await f.record({ files: { 'photo.jpg': randomBytes(5_000_000) } });
+    f.direct();
+    f.between((next) => async (tab, url, init) => {
+        const size = (init.body as Uint8Array | null)?.length ?? 0;
+        await f.world.slowly(tab, size / 500); // 4 Mbit/s
+        return size > 1 << 20 ? answer(413, 'Request Entity Too Large') : next(tab, url, init);
+    });
+    await f.reopen({ unlock: true });
+    expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThanOrEqual(15 * minute);
+}, 60_000);
+
+it('sends finished records while the server cannot give news', async () => {
+    const f = await Field.ready();
+    let asked = 0;
+    f.between(
+        at('GET', '/pull', () => async () => {
+            asked++;
+            return answer(502, 'Bad Gateway');
+        }),
+    );
+    for (let i = 0; i < 4; i++) {
+        await inUse(f, 40 * minute);
+        const { instance } = await f.record();
+        await f.world.pass(5 * minute);
+        expect(f.server.records.has(instance)).toBe(true);
+    }
+    // The news themselves are asked for less and less.
+    expect(asked).toBeLessThan(15);
+}, 60_000);
 
 describe('a server in trouble is asked less and less', () => {
     it('when it takes no files, although everything else works', async () => {

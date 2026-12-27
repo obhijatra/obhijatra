@@ -10,9 +10,10 @@ import Button from '@/ui/Button.vue';
 import TextArea from '@/ui/TextArea.vue';
 import TextField from '@/ui/TextField.vue';
 import { snapshot, useSubmit, useUnsaved } from '../../form';
-import { keptForm, merged } from '../../meanwhile';
+import { merged } from '../../meanwhile';
 import SaveChanges from '../../parts/SaveChanges.vue';
-import { differences, draftOf, type RowDraft } from './draft';
+import { differences, draftOf, keptOf, pick, type RowDraft } from './draft';
+import { LABEL, valueOf } from './list';
 import { l } from './words';
 
 // The name of a row and its values, one field for each column of the list. More fields go into the
@@ -37,14 +38,17 @@ const dirty = computed(() => snapshot(draft.value) !== snapshot(start.value));
 let seen = props.row;
 // When the row is read again, what was typed since it was sent, or shown, stays and is not saved yet.
 watch(start, (now, before) => {
-    const { sent } = props;
+    const { sent, row } = props;
+    const old = sent ? keptOf(sent) : seen!;
     draft.value = draftOf(merged(sent ?? before, draft.value, now), columns);
-    // In a column that somebody else has changed too, what was typed must not go before a question.
-    const theirs = sent && differences(columns, keptForm(sent), now);
-    const asks = theirs
-        ? differences(columns, draft.value, now).some((c) => theirs.includes(c))
-        : dirty.value;
-    if (!asks) seen = props.row;
+    // In a column that somebody else has changed too, what was typed must not go before a question. The
+    // rest is seen as it is now: what is saved already must not count as a change once more.
+    const asks = differences(columns, draft.value, now).filter((c) => valueOf(old, c) !== valueOf(now, c));
+    if (!asks.length) seen = row;
+    else {
+        const { [LABEL]: label = now.label, ...data } = pick(old, asks);
+        seen = { ...row!, version: seen!.version, label, data: { ...now.data, ...data } };
+    }
 });
 
 /** What is on its way to the server. */
@@ -62,7 +66,7 @@ useUnsaved(() => dirty.value && !(form.busy && (!props.row || snapshot(draft.val
 </script>
 
 <template>
-    <form class="c-form" novalidate @submit.prevent="form.submit">
+    <form class="c-form" novalidate :inert="form.busy && !row" @submit.prevent="form.submit">
         <TextField v-model="draft.label" :label="l('row_name')" :error="form.errors['label']" />
         <component
             :is="(row?.data[c] ?? '').length > LONG ? TextArea : TextField"

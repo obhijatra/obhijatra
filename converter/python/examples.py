@@ -47,7 +47,7 @@ _YES_NO = [["yes_no", "yes", "Yes", "হ্যাঁ"], ["yes_no", "no", "No", "
 # By the name of the type, which is also the end of its key in the wording (guide_type_…).
 EXAMPLES: dict[str, tuple[Table, Table]] = {
     "text": ([_row("text", "respondent", "What is your name?", "আপনার নাম কী?")], []),
-    "integer": ([_row("integer", "cows", "How many cows do you have?", "আপনার কয়টি গরু আছে?")], []),
+    "integer": ([_row("integer", "cows", "How many cows do you have?", "আপনার কয়টি গরু আছে?")], []),
     "decimal": ([_row("decimal", "land", "How much land do you farm, in acres?", "কত একর জমি চাষ করেন?")], []),
     "date": ([_row("date", "birth_date", "When was the child born?", "শিশুটির জন্ম কবে?")], []),
     "time": ([_row("time", "market_time", "When does the market open?", "হাট কখন বসে?")], []),
@@ -89,19 +89,19 @@ EXAMPLES: dict[str, tuple[Table, Table]] = {
         [],
     ),
     "note": (
-        [_row("note", "thanks", "Thank the family for their time.", "সময় দেওয়ার জন্য পরিবারটিকে ধন্যবাদ দিন।")],
+        [_row("note", "thanks", "Thank the family for their time.", "সময় দেওয়ার জন্য পরিবারটিকে ধন্যবাদ দিন।")],
         [],
     ),
     "calculate": (
         [
-            _row("integer", "goats", "How many goats?", "কয়টি ছাগল?"),
-            _row("integer", "sheep", "How many sheep?", "কয়টি ভেড়া?"),
+            _row("integer", "goats", "How many goats?", "কয়টি ছাগল?"),
+            _row("integer", "sheep", "How many sheep?", "কয়টি ভেড়া?"),
             _row("calculate", "animals", calculation="coalesce(${goats}, 0) + coalesce(${sheep}, 0)"),
             _row("note", "animals_note", "Animals in all: ${animals}", "মোট পশু: ${animals}"),
         ],
         [],
     ),
-    "geopoint": ([_row("geopoint", "well_place", "Where is the tube well?", "নলকূপটি কোথায়?")], []),
+    "geopoint": ([_row("geopoint", "well_place", "Where is the tube well?", "নলকূপটি কোথায়?")], []),
     "image": (
         [
             _row(
@@ -116,12 +116,12 @@ EXAMPLES: dict[str, tuple[Table, Table]] = {
     ),
     "audio": ([_row("audio", "opinion", "Record what the farmer says.", "কৃষকের কথা রেকর্ড করুন।")], []),
     "video": ([_row("video", "field_video", "Film the field.", "জমিটির ভিডিও করুন।")], []),
-    "file": ([_row("file", "letter", "Attach the letter of the union.", "ইউনিয়নের চিঠিটি যুক্ত করুন।")], []),
+    "file": ([_row("file", "letter", "Attach the letter of the union.", "ইউনিয়নের চিঠিটি যুক্ত করুন।")], []),
     "barcode": ([_row("barcode", "card_code", "Scan the code on the card.", "কার্ডের কোডটি স্ক্যান করুন।")], []),
     "group": (
         [
-            _row("begin_group", "house", "The house", "বাড়ি"),
-            _row("integer", "rooms", "How many rooms?", "কয়টি ঘর?"),
+            _row("begin_group", "house", "The house", "বাড়ি"),
+            _row("integer", "rooms", "How many rooms?", "কয়টি ঘর?"),
             _row("select_one yes_no", "electricity", "Is there electricity?", "বিদ্যুৎ আছে?"),
             _row("end_group"),
         ],
@@ -131,7 +131,7 @@ EXAMPLES: dict[str, tuple[Table, Table]] = {
         [
             _row("begin_repeat", "child", "Child", "শিশু"),
             _row("text", "child_name", "Name of the child", "শিশুর নাম"),
-            _row("integer", "child_age", "Age in years", "বয়স (বছর)"),
+            _row("integer", "child_age", "Age in years", "বয়স (বছর)"),
             _row("end_repeat"),
         ],
         [],
@@ -148,7 +148,7 @@ EXAMPLES: dict[str, tuple[Table, Table]] = {
                 "integer",
                 "boat_age",
                 "How old is the boat, in years?",
-                "নৌকাটির বয়স কত বছর?",
+                "নৌকাটির বয়স কত বছর?",
                 relevant="${has_boat} = 'yes'",
             ),
         ],
@@ -160,9 +160,9 @@ EXAMPLES: dict[str, tuple[Table, Table]] = {
                 "integer",
                 "person_age",
                 "How old are you?",
-                "আপনার বয়স কত?",
+                "আপনার বয়স কত?",
                 constraint=". >= 0 and . <= 120",
-                message=("Write an age from 0 to 120.", "০ থেকে ১২০-এর মধ্যে বয়স লিখুন।"),
+                message=("Write an age from 0 to 120.", "০ থেকে ১২০-এর মধ্যে বয়স লিখুন।"),
             )
         ],
         [],

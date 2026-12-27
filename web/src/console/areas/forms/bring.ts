@@ -101,7 +101,7 @@ export async function bring(
 ): Promise<Brought> {
     if (form.kind === 'xform') {
         // As the server will keep it, so that its ID and the files it names can be compared.
-        const xform = composed(await textOf(form.file));
+        const xform = composed(withLetters(await textOf(form.file)));
         return { ...NOTHING, xform, formId: formIdIn(xform) };
     }
     const input = form.kind === 'workbook' ? form.file : await joined(form.book, form.files);
@@ -141,6 +141,24 @@ const NOTHING: Brought = {
     notes: [],
     formId: '',
 };
+
+/** A code of a letter in XML. The first three only pass over what holds codes as text: comments, CDATA and instructions. */
+const CODE =
+    /<!--[^]*?(?:-->|$)|<!\[CDATA\[[^]*?(?:\]\]>|$)|<\?[^]*?(?:\?>|$)|&#(?:x([\dA-Fa-f]{1,8})|(\d{1,10}));/g;
+
+/** The encoding that a file names, unless it is the one in which it is kept. */
+const ENCODING = /^(\s*<\?xml\s[^>]*?\sencoding\s*=\s*["'])(?!utf-8["'])[^"'>]*/i;
+
+/**
+ * XML in which the letters that stood as numbers, such as &#x9DF;, are written as themselves. All others need their
+ * code: signs of XML itself, halves of a pair, and a stroke that composing would melt into the > before it.
+ */
+const withLetters = (xml: string): string =>
+    xml.replace(ENCODING, '$1UTF-8').replace(CODE, (written, hex?: string, decimal?: string) => {
+        const code = hex ? parseInt(hex, 16) : Number(decimal ?? 0);
+        const stays = code < 0x80 || code > 0x10ffff || code === 0x338 || (code >= 0xd800 && code < 0xe000);
+        return stays ? written : String.fromCodePoint(code);
+    });
 
 /** The form ID of an XForm, or nothing when it cannot be read; the server says what is wrong with it. */
 function formIdIn(xform: string): string {

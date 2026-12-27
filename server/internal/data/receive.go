@@ -14,12 +14,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/text/unicode/norm"
-
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/spelling"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
@@ -314,7 +313,7 @@ func recordTitle(r *xform.Record) string {
 	}
 	// Normalised, because Bangla letters can be typed in two ways that look the same, and people
 	// search in titles.
-	return shorten(norm.NFC.String(strings.Join(strings.Fields(r.Name), " ")), titleMax)
+	return shorten(spelling.Kept(strings.Join(strings.Fields(r.Name), " ")), titleMax)
 }
 
 func storeFiles(files []File) []store.SubmissionFile {

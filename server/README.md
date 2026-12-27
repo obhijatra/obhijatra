@@ -47,7 +47,10 @@ proxy_pass http://127.0.0.1:8080;
 proxy_set_header Host $host;
 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto $scheme;
+client_max_body_size 0;
 ```
+
+The last line is about size: nginx refuses whatever is larger than 1 MB by itself, such as the file of a shared list. With `0` it leaves that to this server, which has a limit of its own for everything it takes in.
 
 These headers are believed only when they come from the server's own computer. If the proxy runs on another one, name it: `--listen 0.0.0.0:8080 --behind-proxy --proxy-address 192.0.2.7` (or a network, `10.0.0.0/8`; several with commas), and let the firewall admit nobody but the proxy to that port. Every request that does not come from the server's own computer and did not reach the proxy over https is refused with `https_needed`. That includes the proxy's own checks of `/healthz`, unless it sends `X-Forwarded-Proto: https` with them.
 

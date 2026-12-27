@@ -44,7 +44,7 @@ export interface Step {
     readonly kept: readonly RowKept[];
 }
 
-/** A row of a shared list that a correction has not changed, with what it would have changed. */
+/** A row of a shared list that a version of the record has not changed, with what it would have changed. */
 export type RowKept = Pick<RecordKept, 'list' | 'name' | 'row' | 'label'> & {
     readonly changes: readonly RecordKept[];
 };
@@ -105,6 +105,9 @@ const byApp = (shape: Shape, path: string) => path.startsWith('meta/') || !!shap
 
 export function historyOf(record: Pick<RecordDetail, 'events' | 'revisions'>, shape: Shape): Step[] {
     const revisions = new Map(record.revisions.map((r): [number, RecordRevision] => [r.revision, r]));
+    // What lists did not take over stands with the newest step about a version: once, and where a person has
+    // chosen it.
+    const told = new Set<RecordRevision>();
     return record.events.map((event, i) => {
         const data = (event.data ?? {}) as Record<string, unknown>;
         let [icon, tone, title] = KINDS[event.kind] ?? [iconInbox, 'neutral', 'h_other'];
@@ -117,9 +120,10 @@ export function historyOf(record: Pick<RecordDetail, 'events' | 'revisions'>, sh
                 [tone, title] = REVIEWED[state];
             }
         }
-        const made = ['edited', 'conflict', 'corrected'].includes(event.kind)
-            ? revisions.get(Number(data['rev']))
-            : undefined;
+        const made = ['edited', 'conflict', 'corrected'].includes(event.kind);
+        const about = made || event.kind === 'settled' ? revisions.get(Number(data['rev'])) : undefined;
+        const kept = about && !told.has(about) ? rowsOf(about.kept) : [];
+        if (about) told.add(about);
         return {
             key: `${event.at} ${event.kind} ${i}`,
             icon,
@@ -128,9 +132,9 @@ export function historyOf(record: Pick<RecordDetail, 'events' | 'revisions'>, sh
             who: event.name,
             at: event.at,
             note: noteOf(event, data),
-            differences: made?.differences.filter((c) => !byApp(shape, c.path)) ?? [],
-            more: made?.more ?? false,
-            kept: rowsOf(made?.kept ?? []),
+            differences: made ? (about?.differences.filter((c) => !byApp(shape, c.path)) ?? []) : [],
+            more: made && !!about?.more,
+            kept,
         };
     });
 }

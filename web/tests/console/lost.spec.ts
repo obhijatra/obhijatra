@@ -196,6 +196,62 @@ test('A correction whose answer got lost is saved once, and nobody was faster', 
     expect(await revisions()).toBe(before + 1);
 });
 
+// The server keeps such a word in one way (contracts/xform-profile.md, section 3), but keyboards write it in two.
+for (const [way, place] of [
+    ['one sign', 'রা\u09dfপুর'],
+    ['two signs', 'রা\u09af\u09bcপুর'],
+] as const)
+    test(`A second try is not the change of somebody else when a letter was typed as ${way}`, async ({
+        open,
+        owner,
+    }) => {
+        const { id: project } = await owner.project(`Two spellings: ${way}`);
+        const settings = {
+            access: 'all',
+            property: '',
+            person_property: '',
+            approval: false,
+            conflicts: 'newest',
+        };
+        const { id: list } = await owner.call('POST /api/v1/projects/{project}/lists', {
+            path: { project },
+            body: { name: 'households', title: 'Households', properties: ['village'], settings },
+        });
+        const { id: row } = await owner.call('POST /api/v1/lists/{list}/rows', {
+            path: { list },
+            body: { label: 'Rahima Khatun', data: { village: 'Boali' } },
+        });
+        const roles = [{ role: 'collector', rows: { kind: 'all' as const } }];
+        const { id: person } = await owner.person({ name: 'Rina Das', roles }, project);
+        const done = /^(The row is saved|The rules are saved|Saved\b)/;
+        const twice = async (
+            address: string,
+            field: string | RegExp,
+            save: string,
+            lost: RegExp,
+            typed: string = place,
+        ) => {
+            const page = await open(owner, address);
+            await page.getByRole('textbox', { name: field, exact: true }).fill(typed);
+            await loseAnswer(page, lost);
+            await button(page, save).click();
+            await noAnswer(page);
+            await button(page, save).click();
+            await expect(page.getByText(done)).toBeVisible();
+            await expect(page.getByRole('dialog')).toHaveCount(0);
+            await page.close();
+        };
+        const at = `/projects/${project}/lists/${list}`;
+        await twice(`${at}/rows/${row}`, 'village', 'Save the row', /\/rows\/[^/]+$/);
+        await twice(`${at}/rules`, 'Name', 'Save the rules', /\/lists\/[^/]+$/);
+        await twice(`/people/${person}`, 'Name', 'Save', /\/people\/[^/]+$/);
+        // The server takes away what is left over: a second space, and capitals in an address.
+        await twice(`${at}/rules`, 'Name', 'Save the rules', /\/lists\/[^/]+$/, `${place}  and around`);
+        await twice(`/people/${person}`, 'Name', 'Save', /\/people\/[^/]+$/, `Rina  ${place}`);
+        const address = `Rina.${way.replace(' ', '.')}@Example.org`;
+        await twice(`/people/${person}`, /^E-mail address/, 'Save', /\/people\/[^/]+$/, address);
+    });
+
 test('An import does not double the list', async ({ open, owner }) => {
     const project = await owner.project('Household survey 2027');
     const settings = {
@@ -316,7 +372,7 @@ test('A file chosen again after a lost answer is the same import', async ({ open
     await page.reload();
     await choose.setInputFiles(map(['Gidar']));
     await expect(
-        page.getByText(/^The list has 5 rows already, and none of them is in this file/),
+        page.getByText(/^The list has 5 rows already, and this file is not compared with them/),
     ).toBeVisible();
 
     // An exported list to which somebody has added a line.

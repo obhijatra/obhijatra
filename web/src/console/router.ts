@@ -16,7 +16,7 @@ import { areas } from './areas';
 import { reachable } from './requests';
 import { me, start, status } from './session';
 import { fromRoute } from './title';
-import { fetchMissed, loadAgain, staying } from './version';
+import { fetchMissed, loadAgain, staying, stays } from './version';
 import { t } from './words';
 
 declare module 'vue-router' {
@@ -106,8 +106,13 @@ export function nextFrom(to: RouteLocationNormalized): string {
 const after = (to: RouteLocationNormalized) =>
     'next' in to.query ? { next: nextFrom(to) } : to.path === '/' ? {} : { next: to.fullPath };
 
+/** Where somebody is going, or went last. What goes wrong on an earlier way must not call them back. */
+let latest: RouteLocationNormalized | undefined;
+
 router.beforeEach(async (to) => {
     travelling.value = true;
+    latest = to;
+    if (!to.redirectedFrom) stays();
     try {
         await start();
     } catch (e) {
@@ -131,9 +136,12 @@ router.beforeEach(async (to) => {
 // The script or the wording of a page did not arrive.
 router.onError(async (e, to, from) => {
     await staying();
+    if (to !== latest) return;
     travelling.value = false;
-    if (await reachable()) {
-        await fetchMissed();
+    const there = await reachable();
+    if (there) await fetchMissed();
+    if (to !== latest) return;
+    if (there) {
         if (!loadAgain(to.fullPath)) failure.value = e;
         return;
     }

@@ -14,11 +14,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"golang.org/x/text/unicode/norm"
-
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/site"
+	"github.com/obhijatra/obhijatra/server/internal/spelling"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xmlname"
 )
@@ -120,7 +119,7 @@ func isText(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune
 // composed brings text into the one spelling that everything inside has, because the same word can be typed
 // in two ways that look alike (contracts/xform-profile.md, section 3). It belongs wherever names, labels and
 // values come in. What is there from before may be spelled as it was typed, so comparing needs it too.
-func composed(s string) string { return norm.NFC.String(s) }
+func composed(s string) string { return spelling.Kept(s) }
 
 // cleanTitle puts a person's wording on one line.
 func cleanTitle(s string) (string, error) {

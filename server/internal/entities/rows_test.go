@@ -260,7 +260,7 @@ func TestLimitedRolesSeeTheirRows(t *testing.T) {
 	})
 }
 
-// The letter য় can be typed as one character or as two, and nobody sees the difference.
+// The letter য় can be typed as one character or as two, and nobody sees the difference. One is what is kept.
 const (
 	oneSign  = "ম\u09dfমনসিংহ"
 	twoSigns = "ম\u09af\u09bcমনসিংহ"
@@ -326,56 +326,56 @@ func TestOneWordTypedInTwoWaysLimitsToTheSameRows(t *testing.T) {
 
 // Forms compare letter for letter, so a list holds one spelling, whoever writes to it and however they type.
 func TestRowsHoldOneSpelling(t *testing.T) {
-	const property, typedProperty = "এলাকা\u09af\u09bc", "এলাকা\u09df"
+	const property, typedProperty = "এলাকা\u09df", "এলাকা\u09af\u09bc"
 	each(t, func(p *place) {
 		edit, manage := p.may(p.manager, authz.ListEdit), p.may(p.manager, authz.ListManage)
-		p.list = p.newList("গ্রাম\u09df", store.ListSettings{Access: "match", Property: typedProperty, PersonProperty: typedProperty}, typedProperty, "geometry")
+		p.list = p.newList("গ্রাম\u09af\u09bc", store.ListSettings{Access: "match", Property: typedProperty, PersonProperty: typedProperty}, typedProperty, "geometry")
 		p.must(p.AddProperties(ctx, manage, p.list.ID, []string{"size", typedProperty}, ""))
 		p.read(func(t *store.Tx) (err error) {
 			p.list, err = t.List(p.list.ID)
 			return err
 		})
-		if rules, err := p.list.Rules(); err != nil || p.list.Name != "গ্রাম\u09af\u09bc" || !slices.Equal(p.list.Properties, []string{property, "geometry", "size"}) || rules.Property != property || rules.PersonProperty != property {
+		if rules, err := p.list.Rules(); err != nil || p.list.Name != "গ্রাম\u09df" || !slices.Equal(p.list.Properties, []string{property, "geometry", "size"}) || rules.Property != property || rules.PersonProperty != property {
 			t.Errorf("the list is %+q, %+q, %+v, %v", p.list.Name, p.list.Properties, rules, err)
 		}
 
-		typed, want := vals{typedProperty: oneSign}, vals{property: twoSigns}
+		typed, want := vals{typedProperty: twoSigns}, vals{property: oneSign}
 		holds := func(how, row string, want vals) {
 			t.Helper()
-			if e := p.get(row); e.Label != twoSigns || !maps.Equal(e.Data, want) {
+			if e := p.get(row); e.Label != oneSign || !maps.Equal(e.Data, want) {
 				t.Errorf("%s: %+q, %+q", how, e.Label, e.Data)
 			}
 		}
-		holds("typed", p.add(oneSign, typed, "").ID, want)
-		label, row := oneSign, p.add("Rina", nil, "")
+		holds("typed", p.add(twoSigns, typed, "").ID, want)
+		label, row := twoSigns, p.add("Rina", nil, "")
 		_, err := p.ChangeRow(ctx, edit, p.list.ID, row.ID, RowChange{Version: 1, Label: &label, Data: typed}, "")
 		p.must(err)
 		holds("changed", row.ID, want)
 
 		csv, geo := id.Random(), id.Random()
-		p.imports("__id,label,"+typedProperty+"\n"+csv+","+oneSign+","+oneSign+"\n", ImportOptions{}, "1: 1+ 0~ 0= 0!")
+		p.imports("__id,label,"+typedProperty+"\n"+csv+","+twoSigns+","+twoSigns+"\n", ImportOptions{}, "1: 1+ 0~ 0= 0!")
 		holds("from a table", csv, want)
-		p.imports("__id,who,where\n"+csv+","+oneSign+","+oneSign+"\n", ImportOptions{Columns: map[int]string{1: "label", 2: typedProperty}}, "1: 0+ 0~ 1= 0!")
-		p.imports(`{"features":[{"id":"`+geo+`","properties":{"label":"`+oneSign+`","`+typedProperty+`":"`+oneSign+`"}}]}`, ImportOptions{Format: "geojson"}, "1: 1+ 0~ 0= 0!")
+		p.imports("__id,who,where\n"+csv+","+twoSigns+","+twoSigns+"\n", ImportOptions{Columns: map[int]string{1: "label", 2: typedProperty}}, "1: 0+ 0~ 1= 0!")
+		p.imports(`{"features":[{"id":"`+geo+`","properties":{"label":"`+twoSigns+`","`+typedProperty+`":"`+twoSigns+`"}}]}`, ImportOptions{Format: "geojson"}, "1: 1+ 0~ 0= 0!")
 		holds("from a map", geo, want)
 
-		made := create(id.Random(), oneSign, vals{property: oneSign})
+		made := create(id.Random(), twoSigns, vals{property: twoSigns})
 		made.List = p.list.Name
 		p.problems(p.send("phone", made))
 		holds("from a record", made.ID, want)
-		changes := update(made.ID, 1, vals{property: "রংপুর", "size": oneSign})
+		changes := update(made.ID, 1, vals{property: "রংপুর", "size": twoSigns})
 		changes.List = p.list.Name
 		p.problems(p.send("phone", changes))
-		holds("from another record", made.ID, vals{property: "রংপুর", "size": twoSigns})
+		holds("from another record", made.ID, vals{property: "রংপুর", "size": oneSign})
 
-		waits := update(id.Random(), 1, vals{property: oneSign})
+		waits := update(id.Random(), 1, vals{property: twoSigns})
 		waits.List = p.list.Name
 		p.problems(p.send("phone", waits))
-		_, err = p.ApplyHeld(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, p.held()[0].ID, oneSign, "")
+		_, err = p.ApplyHeld(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, p.held()[0].ID, twoSigns, "")
 		p.must(err)
 		holds("named by a person", waits.ID, want)
 
-		if got := p.rows(p.manager, Query{Values: vals{typedProperty: oneSign}}); len(got) != 5 {
+		if got := p.rows(p.manager, Query{Values: vals{typedProperty: twoSigns}}); len(got) != 5 {
 			t.Errorf("the filter finds %+q", got)
 		}
 		p.set(store.ListSettings{})

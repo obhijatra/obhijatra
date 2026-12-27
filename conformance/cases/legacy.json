@@ -5,7 +5,7 @@
       "name": "a group without a node has its label, in every language",
       "steps": [
         { "pages": ["/old_form/agree", "/old_form/children", "/old_form/pin"] },
-        { "language": "Bangla", "expect": { "/old_form/children": { "label": "সন্তান কয়জন?" } } }
+        { "language": "Bangla", "expect": { "/old_form/children": { "label": "সন্তান কয়জন?" } } }
       ]
     },
     {

@@ -199,7 +199,7 @@ export class LoadedForm implements FormDefinition {
         const engineForm = options.mode === 'view' ? this.viewForm() : this.fill;
         const result = await engineForm.use();
         try {
-            const offers = new Offers(engineForm.form.ownTexts);
+            const offers = new Offers(engineForm.form.ownTexts, options.mode);
             const batch = new Batch();
             const { xml, aside } = options.draft
                 ? takeAside(options.draft.xml)

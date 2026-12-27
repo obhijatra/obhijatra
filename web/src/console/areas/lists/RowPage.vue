@@ -20,7 +20,7 @@ import PageSection from '../../parts/PageSection.vue';
 import { useProject } from '../../project';
 import { person } from '../../session';
 import { useTitle } from '../../title';
-import { changeOf, type Clash, differences, type RowDraft } from './draft';
+import { changeOf, type Clash, differences, keptOf, pick, type RowDraft } from './draft';
 import GiveRows from './GiveRows.vue';
 import { columnName, useList, useTeam, valueOf } from './list';
 import Meanwhile from './Meanwhile.vue';
@@ -83,12 +83,9 @@ const met = shallowRef<{
     save(chosen: Record<string, string>): Promise<void>;
 }>();
 
-const pick = (from: Pick<ListRow, 'label' | 'data'>, columns: readonly string[]) =>
-    Object.fromEntries(columns.map((c) => [c, valueOf(from, c)]));
-
 const save = ({ label, data }: RowDraft, _: unknown, seen = row.value!) => {
     const typed = { label, data: { ...data } };
-    return store(typed, seen, typed);
+    return store(typed, seen, keptOf(typed));
 };
 
 /** Saves what somebody typed, or `draft` instead of it, in a row that looked like `seen`. */

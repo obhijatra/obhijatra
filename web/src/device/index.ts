@@ -14,7 +14,7 @@ export {
 export { type RecordProgress, SyncEngine, type SyncState } from './engine';
 export { DeviceError, type DeviceErrorCode, codeOf, isCode } from './errors';
 export type { Connection } from './stability/stability';
-export { type EnrolmentLink, readCode, readLink, readTyped, showCode } from './sync/link';
+export { type EnrolmentLink, ownAddress, readCode, readLink, readTyped, showCode } from './sync/link';
 export type * from './sync/messages';
 export type { FormChoice } from './sync/reform';
 export type { Topic } from './vault/context';

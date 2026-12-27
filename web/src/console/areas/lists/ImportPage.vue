@@ -203,7 +203,7 @@ const keys = computed(() => {
 
 /** Lines that are found neither by a column nor by an ID would be in the list twice. */
 const twice = computed(() => doubt.value && !key.value && !!look.value?.created);
-/** The same when a file is imported again after the page was loaded afresh, or on another day. */
+/** Nothing tells whether the rows of the file are in the list already, as after an import on another day. */
 const strange = computed(() => {
     const { created, updated, unchanged } = look.value ?? { created: 0, updated: 0, unchanged: 0 };
     return !twice.value && !key.value && created > 0 && !updated && !unchanged && !!list.data?.rows;

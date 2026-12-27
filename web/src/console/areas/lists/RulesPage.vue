@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ApiError, call } from '@/lib/api/client';
 import type { ListOut, ListSettings } from '@/lib/api/types.gen';
+import { composed } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
@@ -49,7 +50,11 @@ const whole = useWhole<{ title: string; settings: ListSettings }, ListOut>({
         { label: l('meets'), of: (x) => l(`meets_${x.settings.conflicts as 'newest' | 'review'}`) },
     ],
     values: (x) => ({ title: x.title, settings: x.settings }),
-    read: () => ({ title: title.value, settings: rules.value }),
+    // As the server keeps it, or a second try would look like the change of somebody else.
+    read: () => ({
+        title: composed(title.value.trim()),
+        settings: { ...rules.value, person_property: composed(rules.value.person_property.trim()) },
+    }),
     write(x) {
         title.value = x.title;
         rules.value = x.settings;

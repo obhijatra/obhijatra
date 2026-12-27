@@ -15,6 +15,7 @@ import { draftWords, f } from '@/console/areas/forms/words';
 import type { Problem } from '@/converter/types';
 import type { Field, FormVersionDetail, Schema } from '@/lib/api/types.gen';
 import { setLocale } from '@/lib/i18n';
+import examples from '../../../../contracts/vectors/spelling.json';
 
 beforeAll(async () => {
     await setLocale('en');
@@ -88,10 +89,18 @@ test('An XForm has the letters that the server will keep, however they were type
         `<h:html xmlns:h="http://www.w3.org/1999/xhtml" xmlns="http://www.w3.org/2002/xforms"><h:head><model>` +
         `<instance><data id="${word}"/></instance><instance id="p" src="jr://file-csv/${word}.csv"/>` +
         `</model></h:head></h:html>`;
-    const file = new File([xform('হ\u09df')], 'survey.xml');
-    const brought = await bring({ kind: 'xform', file }, { versions: [] }, () => {});
-    expect(brought.xform).toBe(xform('হ\u09af\u09bc'));
-    expect(namedIn(brought.xform!)).toEqual(['হ\u09af\u09bc.csv']);
+    for (const typed of ['হ\u09af\u09bc', 'হ\u09df', 'হ&#2527;', 'হ\u09af&#x9BC;']) {
+        const brought = await bringXForm(xform(typed));
+        expect(brought.xform).toBe(xform('হ\u09df'));
+        expect(namedIn(brought.xform!)).toEqual(['হ\u09df.csv']);
+    }
+});
+
+const bringXForm = (text: string) =>
+    bring({ kind: 'xform', file: new File([text], 'survey.xml') }, { versions: [] }, () => {});
+
+test.each(examples.xml)('An XForm is read as the server keeps it: $name', async ({ typed, kept }) => {
+    for (const text of [typed, kept]) expect((await bringXForm(text)).xform).toBe(kept);
 });
 
 test('A new version is counted from the highest one', () => {

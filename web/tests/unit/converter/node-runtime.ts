@@ -11,7 +11,8 @@ export const repository = fileURLToPath(new URL('../../../../', import.meta.url)
 
 /**
  * Builds the converter when it is out of date and starts it in Node: the same Pyodide and the same
- * compiled Python code as in the browser. The folders converter/ and strings/ are in /repository.
+ * compiled Python code as in the browser. The folders converter/, contracts/ and strings/ are in
+ * /repository.
  */
 export async function startInNode(): Promise<{ runtime: Runtime; shipped: string }> {
     const { folder } = await buildConverter();
@@ -20,7 +21,7 @@ export async function startInNode(): Promise<{ runtime: Runtime; shipped: string
     const pyodide = `${repository}web/node_modules/pyodide/`;
     const runtime = await Runtime.start(loadPyodide, pyodide, code, EMPTY_LOCK);
     const { files } = runtime;
-    for (const name of ['converter', 'strings']) {
+    for (const name of ['converter', 'contracts', 'strings']) {
         files.mkdirTree(`/repository/${name}`);
         files.mount(files.filesystems.NODEFS, { root: `${repository}${name}` }, `/repository/${name}`);
     }

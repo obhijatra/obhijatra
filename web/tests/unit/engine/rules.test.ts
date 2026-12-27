@@ -66,7 +66,7 @@ describe('rules as the browser engine needs them', () => {
         fields: new Map<string, FieldFacts>([
             ['/data/name', { content: 'text', type: 'string' }],
             ['/data/total', { content: 'number', type: 'int' }],
-            ['/data/score', { content: 'calculated', type: 'string' }],
+            ['/data/score', { content: 'number', type: 'string' }],
             ['/data/is_big', { content: 'yes-no', type: 'string' }],
             ['/data/day', { content: 'text', type: 'date' }],
             ['/data/when', { content: 'text', type: 'dateTime' }],
@@ -111,10 +111,9 @@ describe('rules as the browser engine needs them', () => {
     ])('%s, seen from %s', (text, ref, expected) => expect(at(ref, text)).toBe(expected));
 
     it.each([
-        ['/data/name', '(string-length(/data/name) > 0)'],
-        ['/data/total', '(string-length(/data/total) > 0 and /data/total != 0)'],
-        ['/data/score', "(string-length(/data/score) > 0 and string(/data/score) != '0')"],
-        ['not(/data/name)', 'not((string-length(/data/name) > 0))'],
+        // What a field on its own says is read in the engine; see reading.ts and `applies.json`.
+        ['/data/name', '/data/name'],
+        ['not(/data/score) or /data/hh/age', 'not(/data/score) or /data/hh/age'],
         ["/data/is_big = 'true'", "/data/is_big = '1'"],
         ['false() != /data/is_big', "'0' != /data/is_big"],
         ["/data/name = 'true'", "/data/name = 'true'"],

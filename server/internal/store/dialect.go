@@ -112,8 +112,8 @@ func pgTextArray(path []string) string {
 }
 
 // Composed returns an SQL expression for a text expression in the composed form of Unicode (NFC). The same
-// word can be typed in two ways that look alike, and in this form they are equal. It needs the arguments of
-// expr once.
+// word can be typed in two ways that look alike, and in this form they are equal. Names are put in order by it
+// too, because রায়হান then stands between রানা and রাশেদ. It needs the arguments of expr once.
 func (k Kind) Composed(expr string) string {
 	if k == Postgres {
 		return "normalize(" + expr + ", NFC)"

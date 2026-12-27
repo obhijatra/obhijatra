@@ -33,7 +33,7 @@ Evaluate in order; the first that matches wins.
 |---|---|---|
 | offline, checking | nothing | tries, and says plainly if it fails |
 | weak | nothing | record contents, after a warning; files one chunk at a time |
-| fair | pull; record contents; files up to 1 MiB; larger files one 256 KiB chunk every 30 seconds, which also measures speed | everything |
+| fair | pull; record contents; files up to 1 MiB; larger files one chunk of at most 256 KiB every 30 seconds, which also measures speed | everything |
 | good | everything | everything |
 
 Probes run when the app opens, when the system reports a network change and every 5 minutes while something waits, also during the wait after a failure: three, 1.5 seconds apart. One that became due during a transfer is made right after it. An upload chunk starts at 256 KiB, then aims at 10 seconds of the measured speed, between 64 KiB and 4 MiB.

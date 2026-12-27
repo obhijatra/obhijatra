@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import vectors from '../../../../contracts/vectors/stability.json';
+import { DeviceError } from '@/device/errors';
 import { Monitor } from '@/device/stability/monitor';
 import { type Connection, type Samples, judge, speedOf } from '@/device/stability/stability';
 import { allowed } from '@/device/sync/allowed';
@@ -157,12 +158,36 @@ describe('sizes and waits', () => {
     it('halves the chunk after each one that is lost', () => {
         const pace = new Pace(() => 100_000);
         for (const next of [2 << 20, 1 << 20, 512 << 10, 256 << 10, 128 << 10, 64 << 10, 64 << 10]) {
-            pace.failed(pace.chunk);
+            pace.failed(pace.chunk, new DeviceError('no_connection'));
             expect(pace.chunk).toBe(next);
         }
-        pace.passed();
+        pace.passed(1000);
+        expect(pace.chunk).toBe(64 << 10);
+        pace.passed(pace.chunk);
         expect(pace.chunk).toBe(4 << 20);
     });
+
+    it('sends nothing larger again than something on the way lets pass, whatever else gets through', () => {
+        const pace = new Pace(() => 100_000);
+        const refused = (status: number) => new DeviceError('server_error', { status });
+        expect(pace.failed(pace.chunk, refused(413))).toBe(true);
+        expect(pace.failed(pace.chunk, refused(413))).toBe(true);
+        pace.passed(pace.chunk);
+        expect(pace.chunk).toBe(1 << 20);
+        for (let i = 0; i < 4; i++) expect(pace.failed(pace.chunk, refused(413))).toBe(true);
+        expect(pace.chunk).toBe(64 << 10);
+        expect(pace.failed(pace.chunk, refused(413))).toBe(false);
+        expect(pace.failed(pace.chunk, refused(500))).toBe(false);
+    });
+
+    it.each([408, 504])(
+        'halves the chunk also when something on the way loses patience with %i',
+        (status) => {
+            const pace = new Pace(() => 100_000);
+            pace.failed(pace.chunk, new DeviceError(status === 408 ? 'busy' : 'server_error', { status }));
+            expect(pace.chunk).toBe(2 << 20);
+        },
+    );
 
     it('waits 30 seconds, doubling up to 6 hours, spread by 20%', () => {
         expect([1, 2, 3, 10, 11, 5000].map((n) => waitAfter(n, 0.5))).toEqual(

@@ -346,23 +346,25 @@ func (w *turns) passOver(h *store.EntityChange, by word) (passed bool, problem s
 	if err != nil {
 		return false, "", err
 	}
-	passed = slices.ContainsFunc(asks, func(o store.EntityChange) bool {
+	i := slices.IndexFunc(asks, func(o store.EntityChange) bool {
 		switch {
 		case o.Rev == h.Rev || o.State == store.ChangePassed || !counts(o):
 			return false
+		case o.Rev < h.Rev:
+			return true // what counts is that it named the row first
 		case by == overtaken:
-			// The newer revision goes first where its change has been dealt with, or will be with the approval of
-			// the record as it is now. Else the two take their turn as if they had come in their order.
-			return o.State != store.ChangeWaiting || o.Reason == forApproval
+			// The newer revision goes first, also where a person has yet to decide about it. Where it waits for
+			// another change, the two take their turn as if they had come in their order.
+			return o.State != store.ChangeWaiting || o.Reason != forRow && o.Reason != forEarlier
 		}
-		return true // what counts is that it named the row first
+		return o.State == store.ChangeDone
 	})
-	if !passed {
+	if i < 0 {
 		return false, "", nil
 	}
-	h.State, h.Reason = store.ChangePassed, ""
-	if by == overtaken {
-		return true, "", nil // the newer values are there
+	accepted := by == nobody && h.Reason == forRecord
+	if h.State, h.Reason = store.ChangePassed, ""; asks[i].Rev > h.Rev && !accepted {
+		return true, "", nil // the newer values are there, and nobody has chosen this revision instead
 	}
 	before, err := w.earlier(*h)
 	if err != nil {

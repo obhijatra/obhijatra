@@ -54,6 +54,16 @@ export function readTyped(server: string, typed: string): EnrolmentLink {
     return { url, code, fingerprint: '' };
 }
 
+/**
+ * The address under which this page was opened, as somebody would type it. This computer is called
+ * localhost here, because an address without HTTPS is accepted under no other name.
+ */
+export function ownAddress({ protocol, host, hostname, port }: Location | URL): string {
+    if (protocol === 'https:') return host;
+    const here = /^(127\.\d+\.\d+\.\d+|\[::1\])$/.test(hostname);
+    return `${protocol}//${here ? `localhost${port && `:${port}`}` : host}`;
+}
+
 /** Scheme, host and port of an address that may be used for a server. Null if it may not. */
 export function safeOrigin(address: string): string | null {
     try {

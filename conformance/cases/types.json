@@ -37,8 +37,10 @@
       "steps": [
         { "set": { "/data/name": "Cafe\u0301" } },
         { "expect": { "/data/name": { "value": "Caf\u00e9" } } },
+        { "set": { "/data/name": "হ\u09af\u09bc" } },
+        { "expect": { "/data/name": { "value": "হ\u09df" } } },
         { "set": { "/data/name": "হ\u09df" } },
-        { "expect": { "/data/name": { "value": "হ\u09af\u09bc" } } }
+        { "expect": { "/data/name": { "value": "হ\u09df" } } }
       ]
     },
     {

@@ -16,10 +16,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"golang.org/x/text/unicode/norm"
-
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/numeral"
+	"github.com/obhijatra/obhijatra/server/internal/spelling"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
@@ -83,7 +82,7 @@ var recordProperties = map[string]struct {
 // Query checks a selection against the form and prepares it for the database. The permission scopes
 // belong to the query from here on: every one of them must allow a record.
 func (sh *Shape) Query(form string, sel RecordSelection, scopes ...authz.Scope) (store.SubmissionQuery, error) {
-	q := store.SubmissionQuery{Form: form, Scopes: scopes, Search: norm.NFC.String(strings.TrimSpace(sel.Search))}
+	q := store.SubmissionQuery{Form: form, Scopes: scopes, Search: strings.TrimSpace(sel.Search)}
 	if utf8.RuneCountInString(q.Search) > searchMax || !clean(q.Search) {
 		return q, BadQuery{"search", "length"}
 	}
@@ -255,7 +254,7 @@ func (sh *Shape) fieldCond(path string, c store.Cond) (store.Cond, error) {
 func composed(values []string) []string {
 	out := make([]string, len(values))
 	for i, v := range values {
-		out[i] = norm.NFC.String(v)
+		out[i] = spelling.Kept(v)
 	}
 	return out
 }

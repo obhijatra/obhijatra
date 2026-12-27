@@ -7,19 +7,19 @@
         { "page": "/data/jogajog/nam", "next": "problems" },
         {
           "expect": {
-            "/data/jogajog/nam": { "problem": "required", "message": "নাম ছাড়া এগোনো যাবে না", "shown": true }
+            "/data/jogajog/nam": { "problem": "required", "message": "নাম ছাড়া এগোনো যাবে না", "shown": true }
           }
         },
         { "set": { "/data/jogajog/nam": "করিমন" } },
         { "next": "moved", "page": "/data/jogajog/phone" },
         { "set": { "/data/jogajog/phone": "01712" } },
         { "next": "problems" },
-        { "expect": { "/data/jogajog/phone": { "problem": "constraint", "message": "নম্বরটি ঠিক নয়" } } },
+        { "expect": { "/data/jogajog/phone": { "problem": "constraint", "message": "নম্বরটি ঠিক নয়" } } },
         { "set": { "/data/jogajog/phone": "01700000000" } },
         { "next": "moved", "page": "/data/jogajog/zila" },
         { "set": { "/data/jogajog/zila": "uttar" } },
         { "next": "moved", "page": "/data/jogajog/upazila" },
-        { "expect": { "/data/jogajog/upazila": { "choiceLabels": ["নদীপাড়", "হাওর"] } } },
+        { "expect": { "/data/jogajog/upazila": { "choiceLabels": ["নদীপাড়", "হাওর"] } } },
         { "set": { "/data/jogajog/upazila": "haor" } },
         { "next": "moved", "page": "/data/sadasya_talika" },
         { "set": { "/data/sadasya_talika/mot": "31" } },
@@ -40,7 +40,7 @@
         {
           "next": "moved",
           "page": "/data/sadasya[2]/school",
-          "expect": { "/data/sadasya[2]/school": { "label": "রহিমা কি স্কুলে যায়?" } }
+          "expect": { "/data/sadasya[2]/school": { "label": "রহিমা কি স্কুলে যায়?" } }
         },
         { "set": { "/data/sadasya[2]/school": "hya" } },
         { "next": "add_another" },
@@ -51,11 +51,11 @@
           "expect": { "/data/shesh": { "label": "করিমন, আপনার পরিবারে 1 জন শিশু আছে।" } }
         },
         { "next": "moved" },
-        { "set": { "/data/montobbo": "প্রথম লাইন\nদ্বিতীয় লাইন" } },
+        { "set": { "/data/montobbo": "প্রথম লাইন\nদ্বিতীয় লাইন" } },
         { "next": "moved", "page": "end" },
         {
           "finalise": "ok",
-          "xml": "<data id=\"household\" version=\"2026-12\"><jogajog><nam>করিমন</nam><phone>01700000000</phone><zila>uttar</zila><upazila>haor</upazila></jogajog><sadasya_talika><mot>2</mot><mot_bola/></sadasya_talika><sadasya><s_nam>করিমন</s_nam><boyosh>41</boyosh></sadasya><sadasya><s_nam>রহিমা</s_nam><boyosh>9</boyosh><school>hya</school></sadasya><shishu>1</shishu><shesh/><montobbo>প্রথম লাইন\nদ্বিতীয় লাইন</montobbo><meta><instanceID>*</instanceID><instanceName>করিমন (উত্তরপুর)</instanceName></meta></data>"
+          "xml": "<data id=\"household\" version=\"2026-12\"><jogajog><nam>করিমন</nam><phone>01700000000</phone><zila>uttar</zila><upazila>haor</upazila></jogajog><sadasya_talika><mot>2</mot><mot_bola/></sadasya_talika><sadasya><s_nam>করিমন</s_nam><boyosh>41</boyosh></sadasya><sadasya><s_nam>রহিমা</s_nam><boyosh>9</boyosh><school>hya</school></sadasya><shishu>1</shishu><shesh/><montobbo>প্রথম লাইন\nদ্বিতীয় লাইন</montobbo><meta><instanceID>*</instanceID><instanceName>করিমন (উত্তরপুর)</instanceName></meta></data>"
         }
       ]
     },
@@ -63,9 +63,11 @@
       "name": "the same letter typed in two ways is stored in one",
       "steps": [
         { "set": { "/data/jogajog/nam": "পাড\u09BC কো" } },
-        { "expect": { "/data/jogajog/nam": { "value": "পাড\u09BC কো" } } },
+        { "expect": { "/data/jogajog/nam": { "value": "পা\u09DC কো" } } },
         { "set": { "/data/jogajog/nam": "ক\u09C7\u09BE" } },
-        { "expect": { "/data/jogajog/nam": { "value": "ক\u09CB" } } }
+        { "expect": { "/data/jogajog/nam": { "value": "ক\u09CB" } } },
+        { "set": { "/data/jogajog/nam": "\u09AF\u09BC" } },
+        { "expect": { "/data/jogajog/nam": { "value": "\u09DF", "problem": "constraint" } } }
       ]
     }
   ]

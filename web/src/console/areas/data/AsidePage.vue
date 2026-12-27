@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import type { RecordOut } from '@/lib/api/types.gen';
 import { formatDateTime } from '@/lib/i18n';
@@ -46,11 +46,13 @@ const columns = computed<Column<RecordOut>[]>(() => [
 ]);
 const selected = ref<ReadonlySet<string>>(new Set());
 const asking = ref<'accept' | 'refuse' | null>(null);
-function decided() {
-    asking.value = null;
-    selected.value = new Set();
-    void list.reload();
-}
+watch(
+    () => form.changes,
+    () => {
+        selected.value = new Set();
+        void list.reload();
+    },
+);
 </script>
 
 <template>
@@ -81,7 +83,7 @@ function decided() {
         v-if="asking"
         :ids="[...selected]"
         :accept="asking === 'accept'"
-        @done="decided"
+        @done="asking = null"
         @close="asking = null"
     />
 </template>

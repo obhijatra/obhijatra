@@ -156,7 +156,7 @@ func (t *Tx) messages(now int64, near string, nearArgs []any, rest string, args 
 			WHERE m.audience = 'everyone' AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = r.account_id AND `+inTeamOf+`) AND m.id`+in+` GROUP BY r.message_id`, append([]any{now}, Args(ids)...)...),
 		count(func(m *Message, n int64) { m.People += n }, `SELECT p.message_id, COUNT(*) FROM message_people p WHERE p.message_id`+in+` GROUP BY p.message_id`, Args(ids)...),
 		count(func(m *Message, n int64) { m.Received = n }, `SELECT r.message_id, COUNT(*) FROM message_receipts r WHERE r.message_id`+in+` GROUP BY r.message_id`, Args(ids)...),
-		t.Rows(`SELECT x.message_id, x.name FROM (SELECT p.message_id, a.name, ROW_NUMBER() OVER (PARTITION BY p.message_id ORDER BY a.name, a.id) AS n
+		t.Rows(`SELECT x.message_id, x.name FROM (SELECT p.message_id, a.name, ROW_NUMBER() OVER (PARTITION BY p.message_id ORDER BY `+t.kind.Composed("a.name")+`, a.id) AS n
 			FROM message_people p JOIN accounts a ON a.id = p.account_id JOIN messages m ON m.id = p.message_id WHERE m.audience = 'people' AND m.id`+in+near+`) x
 			WHERE x.n <= ? ORDER BY x.message_id, x.n`, append(append(Args(ids), nearArgs...), messageNames), func(scan func(...any) error) error {
 			var id, name string
@@ -191,7 +191,7 @@ func (t *Tx) Receivers(s authz.Scope, m Message, now int64) ([]Receiver, error) 
 	out := []Receiver{}
 	err := t.Rows(`SELECT a.id, a.name, COALESCE(r.at, 0), (SELECT COUNT(*) FROM devices d WHERE d.account_id = a.id AND d.status = 'active')
 		FROM messages m JOIN accounts a ON m.id = ? LEFT JOIN message_receipts r ON r.message_id = m.id AND r.account_id = a.id
-		WHERE `+who+near+` ORDER BY a.name, a.id`, append(args, more...), func(scan func(...any) error) error {
+		WHERE `+who+near+` ORDER BY `+t.kind.Composed("a.name")+`, a.id`, append(args, more...), func(scan func(...any) error) error {
 		var r Receiver
 		err := scan(&r.Account, &r.Name, &r.ReceivedAt, &r.Devices)
 		out = append(out, r)

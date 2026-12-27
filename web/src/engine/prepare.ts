@@ -16,6 +16,7 @@ import { ITEXT_ID, takeItems, takeQuery, takeSearch, type MixedList } from './it
 import { localType, readLayout, type Binds, type LayoutItem } from './layout';
 import { parseAppearance } from './appearance';
 import { fileName } from './text';
+import { HOLDS_NUMBER } from './reading';
 import { takeTriggers, type Triggers } from './triggers';
 import type { AuditSettings, FormDefinition, Language } from './types';
 import { childElements, firstChild, JAVAROSA, ODK, OPENROSA, parseXml, serialiseXml, XFORMS } from './xml';
@@ -330,7 +331,7 @@ function parsed(text: string): Expression | null {
 function contentOf(bind: Element | undefined): FieldFacts['content'] {
     const calculation = bind?.getAttribute('calculate');
     const expression = calculation ? parsed(calculation) : null;
-    if (expression) return canSayYesOrNo(expression) ? 'yes-no' : 'calculated';
+    if (expression) return canSayYesOrNo(expression) ? 'yes-no' : 'number';
     return ['int', 'decimal'].includes(localType(bind)) ? 'number' : 'text';
 }
 
@@ -350,6 +351,10 @@ function factsOf({ body, root, binds }: Parts, version: string): FormFacts {
 function rewriteRules(parts: Parts, version: string): void {
     const facts = factsOf(parts, version);
     const missing = new Set<string>();
+    for (const [ref, bind] of parts.binds) {
+        const { content = 'text' } = facts.fields.get(ref) ?? {};
+        if (content !== 'text') bind.setAttribute(HOLDS_NUMBER, '');
+    }
     for (const { attribute, ref, purpose } of rulesOf(parts)) {
         if (!parsed(attribute.value)) continue;
         const writer = new RuleWriter(facts, ref);

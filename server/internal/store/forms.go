@@ -98,7 +98,7 @@ func (t *Tx) formSummaries(where string, arg any) ([]FormSummary, error) {
 		(SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id AND s.quarantine IS NOT NULL)
 			+ (SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id AND s.deleted_at IS NOT NULL AND s.quarantine IS NULL)
 		FROM forms f LEFT JOIN form_versions v ON v.id = f.current_version_id LEFT JOIN form_versions d ON d.form_id = f.id AND d.state = 'draft'
-		WHERE `+where+` AND `+liveForm+` ORDER BY f.name, f.id`, []any{arg}, func(scan func(...any) error) error {
+		WHERE `+where+` AND `+liveForm+` ORDER BY `+t.kind.Composed("f.name")+`, f.id`, []any{arg}, func(scan func(...any) error) error {
 		var s FormSummary
 		var err error
 		s.Form, err = scanForm(scan, &s.Version, &s.PublishedAt, &s.Draft, &s.DraftVersion, &s.DraftAt, &s.People, &s.Records, &s.LastAt, &s.Kept)
@@ -156,7 +156,7 @@ type FormPerson struct {
 // FormPeople lists who may fill in a form with access "listed", by name.
 func (t *Tx) FormPeople(form string) ([]FormPerson, error) {
 	out := []FormPerson{}
-	err := t.Rows(`SELECT a.id, a.name FROM form_access x JOIN accounts a ON a.id = x.account_id WHERE x.form_id = ? ORDER BY a.name, a.id`,
+	err := t.Rows(`SELECT a.id, a.name FROM form_access x JOIN accounts a ON a.id = x.account_id WHERE x.form_id = ? ORDER BY `+t.kind.Composed("a.name")+`, a.id`,
 		[]any{form}, func(scan func(...any) error) error {
 			var p FormPerson
 			err := scan(&p.ID, &p.Name)

@@ -771,7 +771,9 @@ describe('when it is sent', () => {
         const pieces = [...sent.values()].find((p) => p.length > 3) ?? [];
         expect(pieces.length).toBeGreaterThan(3);
         for (const [i, p] of pieces.entries()) {
-            expect(p.size).toBe(256 << 10);
+            // What this line carries in ten seconds, and never more than 256 KiB.
+            expect(p.size).toBeGreaterThan(128 << 10);
+            expect(p.size).toBeLessThanOrEqual(256 << 10);
             if (i > 0) expect(p.at - (pieces[i - 1]?.at as number)).toBeGreaterThanOrEqual(30_000);
         }
         // "Send now" does not wait.

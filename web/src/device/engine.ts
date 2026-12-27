@@ -528,18 +528,14 @@ export class SyncEngine {
         await hand(() => push.contents());
 
         // Records do not wait until the server can tell news again, or until this device can take them in.
-        let trouble: DeviceError | undefined;
         if (manual || this.newsAreDue()) {
             this.set({ activity: 'receiving' });
             try {
                 if (!(await accepted(() => this.news(common)))) this.newsAreDone();
             } catch (e) {
                 if (isCode(e, ...nothingGoes)) throw e;
-                if (isCode(e, 'server_error')) trouble = e;
-                else {
-                    this.newsPause.begin(env, e);
-                    this.newsWanted = true;
-                }
+                this.newsPause.begin(env, e);
+                this.newsWanted = true;
             }
         }
         const welcome = !refusal && !(await vault.personRow()).refused;
@@ -562,7 +558,6 @@ export class SyncEngine {
         // The form that names the file has probably changed since the last page.
         const outdated = got?.outdated === true;
         if (outdated) this.newsWanted = true;
-        if (trouble) throw trouble;
 
         // The office hears of records that have to wait here, too.
         const toTell = manual || paused || sent.settled > 0;

@@ -47,6 +47,11 @@ test.each([
 test('reads Bangla month names while the page is in Bangla', () => {
     switchLocale('bn');
     expect(read('২৬ ডিসেম্বর ২০২৬')).toBe('2026-12-26');
+    // The last letter but one can be typed as one sign or as two.
+    for (const letter of ['\u09df', '\u09af\u09bc']) {
+        expect(read(`১০ জানু${letter}ারি ২০২৭`)).toBe('2027-01-10');
+        expect(read(`২৮ ফেব্রু${letter}ারি ২০২৭`)).toBe('2027-02-28');
+    }
     expect(monthNames()).toHaveLength(12);
     expect(monthNames()[0]).toBe('জানুয়ারি');
 });

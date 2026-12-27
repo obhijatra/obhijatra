@@ -51,7 +51,7 @@ test('a record from the link to the office with the keyboard alone, in Bangla', 
     await reach(page, page.getByLabel('নাম'));
     await page.keyboard.type('রহিমা খাতুন');
     await press('button', said.next!);
-    await reach(page, page.getByLabel('বয়স'));
+    await reach(page, page.getByLabel('ব\u09dfস'));
     await page.keyboard.type('৪১');
     await press('button', said.next!);
     await press('button', said.next!);

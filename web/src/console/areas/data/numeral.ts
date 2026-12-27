@@ -19,6 +19,10 @@ export const isCode = (number: string): boolean => CODE.test(number);
 /** Whether the value of a text counts and not how it is written. Codes are not like that, nor long numbers. */
 export const isAmount = (text: string): boolean => text.length <= 15 && isNumber(text) && !isCode(text);
 
+/** Whether a person reads a text as a number: also the long result of a division, but not a long code. */
+export const isRead = (text: string): boolean =>
+    isNumber(text) && !isCode(text) && (text.length <= 15 || text.includes('.'));
+
 /** Writes a number the way every program reads it, without losing a digit: 1.0E7 as 10000000, .5 as 0.5. */
 export function plain(text: string): string {
     if (!isNumber(text)) return text;

@@ -108,15 +108,15 @@ func TestDetailsAndLimitsAreKeptInOneSpelling(t *testing.T) {
 		w := newWorld(t, s, c)
 		p := testkit.Project(t, s, "Water")
 		owner := w.as("Rina Das", authz.RoleOwner, "")
-		limit := authz.Rows{Kind: "match", Field: one, Property: one}
-		in := PersonNew{Name: "Karim Ali", Properties: map[string]string{one: one}, Roles: []RoleIn{{Role: "collector", Rows: limit}}}
-		want := map[string]string{two: two}
+		limit := authz.Rows{Kind: "match", Field: two, Property: two}
+		in := PersonNew{Name: "Karim Ali", Properties: map[string]string{two: two}, Roles: []RoleIn{{Role: "collector", Rows: limit}}}
+		want := map[string]string{one: one}
 		var karim Person
 		owner.ok("POST", "/api/v1/projects/"+p+"/team", in, &karim)
 		if !maps.Equal(karim.Properties, want) {
 			t.Errorf("made with %+q", karim.Properties)
 		}
-		if r := karim.Roles[0].Rows; r.Field != two || r.Property != two {
+		if r := karim.Roles[0].Rows; r.Field != one || r.Property != one {
 			t.Errorf("the role is limited by %+q", r)
 		}
 		var now Person

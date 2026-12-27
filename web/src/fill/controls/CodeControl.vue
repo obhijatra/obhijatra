@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { defineAsyncComponent, ref } from 'vue';
+import { composed } from '@/lib/search';
 import Button from '@/ui/Button.vue';
 import { iconQrCodeScanner } from '@/ui/icons/icons';
 import { useFill } from '../context';
@@ -17,7 +18,7 @@ const fill = useFill();
 const scanning = ref(false);
 const field = useTyped(
     () => props.question,
-    (text) => ({ value: text.trim() === '' ? null : text.normalize('NFC').trim() }),
+    (text) => ({ value: text.trim() === '' ? null : composed(text).trim() }),
     (value) => value,
 );
 </script>
