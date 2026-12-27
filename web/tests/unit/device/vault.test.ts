@@ -188,6 +188,51 @@ describe('a device that cannot work out a PIN', () => {
         await (await open()).unlock(goodPin);
         expect(await row()).toMatchObject({ wrongPins: 0, lastWrongAt: 0 });
     });
+
+    it('leaves what another tab has done meanwhile as it is', async () => {
+        const { open, registry, person, place } = await newStore();
+        const row = () => registry.read(['people'], (tx) => tx.objectStore('people').get(person));
+        const [slow, other] = [await open(), await open()];
+        const wrong = () => expect(other.unlock('135790')).rejects.toMatchObject({ code: 'wrong_pin' });
+        /** The slow tab begins a try. What this gives back makes it fail. */
+        const begin = async () => {
+            let fail = () => {};
+            const sign = vi
+                .spyOn(crypto.subtle, 'sign')
+                .mockImplementationOnce(
+                    () => new Promise((_, reject) => (fail = () => reject(new Error('no memory')))),
+                );
+            const end = expect(slow.unlock(goodPin)).rejects.toThrow('no memory');
+            await vi.waitFor(() => expect(sign).toHaveBeenCalled());
+            return async () => {
+                fail();
+                await end;
+                sign.mockRestore();
+            };
+        };
+        for (let i = 0; i < 4; i++) await wrong();
+        place.forward(3_600_000);
+        let failed = await begin();
+        place.forward(3_600_000);
+        await wrong();
+        await failed();
+        expect((await row())?.wrongPins).toBe(5);
+        await expect(other.unlock(goodPin)).rejects.toMatchObject({
+            code: 'pin_wait',
+            facts: { waitMs: 60_000 },
+        });
+
+        place.forward(3_600_000);
+        failed = await begin();
+        place.forward(3_600_000);
+        await other.unlock(goodPin);
+        for (let i = 0; i < 10; i++) {
+            await expect(other.unlock('135790')).rejects.toThrow();
+            place.forward(3_600_000);
+        }
+        await failed();
+        await expect(other.unlock(goodPin)).rejects.toMatchObject({ code: 'pin_locked' });
+    });
 });
 
 describe('a device without space', () => {

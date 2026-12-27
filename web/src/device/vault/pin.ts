@@ -174,7 +174,8 @@ async function takeBack(registry: Database<RegistrySchema>, person: string, now:
     await registry.write(['people'], async (tx) => {
         const row = await tx.objectStore('people').get(person);
         if (!row?.wrongPins) return;
-        // Another tab may have tried since, and its time stays.
+        // Another tab may have tried since. Its time stays, and so does the lock if it has used up the last try.
+        if (row.lastWrongAt !== now && row.wrongPins >= mostWrongPins) return;
         const lastWrongAt = row.lastWrongAt === now ? before : row.lastWrongAt;
         await tx.objectStore('people').put({ ...row, wrongPins: row.wrongPins - 1, lastWrongAt });
     });
