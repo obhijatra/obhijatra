@@ -168,6 +168,44 @@ class BackgroundTest {
     }
 
     @Test
+    fun `begins with large requests again after somebody has opened the app`() = atWork {
+        line = noNetwork
+        val made = record(files = mapOf("photo.jpg" to noise(900_000)))
+        wakeUp()
+        val pieces = mutableListOf<Int>()
+        between(
+            at("PATCH", "/packages/") {
+                { r ->
+                    pieces += r.body?.size ?: 0
+                    noNetwork(r)
+                }
+            }
+        )
+
+        suspend fun visit(): Int {
+            pieces.clear()
+            device.sendInBackground()
+            close()
+            wake()
+            return pieces.first()
+        }
+        val most = 256 * 1024
+        assertEquals(listOf(most, most / 2), listOf(visit(), visit()))
+        // Somebody opens the app where there is no connection at all, so that nothing new is learned.
+        val lines = line
+        line = noNetwork
+        start(person, unlock = true)
+        pass(MINUTES)
+        close()
+        wake()
+        line = lines
+        assertEquals(most, visit())
+        direct()
+        assertEquals(BackgroundResult.DONE, device.sendInBackground())
+        assertTrue(made.instance in server.packages.records)
+    }
+
+    @Test
     fun `keeps large files for Wi-Fi when the person wanted that`() = atWork {
         networkChanged(NetworkFacts(offline = false, metered = true, id = "mobile"))
         vault.setWifiOnly(true)

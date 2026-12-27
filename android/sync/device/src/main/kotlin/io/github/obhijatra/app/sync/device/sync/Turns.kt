@@ -172,7 +172,15 @@ internal class Turns(
 
     private suspend fun recallSizes() {
         if (isRecalled) return
-        vault.db.read { Meta.sizes.get(it) }?.let { pace.recall(it, phone.now(), isOpened) }
+        val was = vault.db.read { Meta.sizes.get(it) }
+        when {
+            was == null -> Unit
+
+            // Whoever opens the app begins with large requests again, and so does the background after that.
+            isOpened -> pace.startAgain()
+
+            else -> pace.recall(was, phone.now())
+        }
         isRecalled = true
     }
 
