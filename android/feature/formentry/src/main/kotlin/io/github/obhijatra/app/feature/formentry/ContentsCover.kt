@@ -115,30 +115,30 @@ private fun Contents(state: FillState, outline: List<OutlineItem>, list: LazyLis
             }
         }
     }
-    val hasSearch = outline.size > MANY
     val here = remember(outline) { outline.indexOfFirst { isHere(state, it) } }
     // A little of what comes before shows that the list goes on upwards.
     LaunchedEffect(Unit) { if (here > BEFORE) list.scrollToItem(here - BEFORE) }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        list,
-        PaddingValues(vertical = DsTokens.space8),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        if (hasSearch) {
-            item("search") {
-                DsSearchField(
-                    query,
-                    words(R.string.fill_contents_search),
-                    Modifier.pageWidth().padding(bottom = DsTokens.space8)
-                )
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Above the list, which begins in the middle of a long form: nobody would look for it far up.
+        if (outline.size > MANY) {
+            DsSearchField(
+                query,
+                words(R.string.fill_contents_search),
+                Modifier.pageWidth().padding(vertical = DsTokens.space8)
+            )
+        }
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f),
+            list,
+            PaddingValues(vertical = DsTokens.space8),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (found.isEmpty()) {
+                item("none") { Text(words(R.string.common_no_match), Modifier.pageWidth(), style = DsType.body) }
             }
-        }
-        if (found.isEmpty()) {
-            item("none") { Text(words(R.string.common_no_match), Modifier.pageWidth(), style = DsType.body) }
-        }
-        items(found, { it.id.value }) { item ->
-            ContentsRow(state, item, isHere(state, item)) { state.goTo(item.id, At.Question(item.id)) }
+            items(found, { it.id.value }) { item ->
+                ContentsRow(state, item, isHere(state, item)) { state.goTo(item.id, At.Question(item.id)) }
+            }
         }
     }
 }
