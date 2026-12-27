@@ -140,6 +140,7 @@ internal class Meta<T>(private val name: String, private val serializer: KSerial
         /** The person's own wish that large files wait for Wi-Fi. What the administrator asks for stands above it. */
         val wifiOnly = Meta("wifiOnly", Boolean.serializer())
         val wipe = Meta("wipe", WipeState.serializer())
+        val resending = Meta("resending", Resending.serializer())
 
         fun clear(tx: Writer) {
             tx.execute("DELETE FROM meta")

@@ -7,6 +7,7 @@ import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code.BAD_PAGE
 import io.github.obhijatra.app.sync.device.DeviceError.Code.NO_CONNECTION
+import io.github.obhijatra.app.sync.device.ifRoom
 import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.vault.Meta
@@ -49,7 +50,7 @@ internal suspend fun pull(vault: Vault, client: Client): List<Order> {
     begin(vault)
     while (true) {
         val state = readState(vault)
-        val page = try {
+        val fetched = try {
             fetchPage(vault, client, state.cursor, limit)
         } catch (e: DeviceError) {
             // A smaller page has a better chance on a bad connection.
@@ -57,7 +58,7 @@ internal suspend fun pull(vault: Vault, client: Client): List<Order> {
             limit = FEWEST_ITEMS
             continue
         }
-        val orders = ordersOf(page)
+        val (page, orders) = fetched
         if (noteWipe(vault, orders)) return orders
         if (!apply(vault, state, page)) {
             begin(vault)
@@ -69,18 +70,17 @@ internal suspend fun pull(vault: Vault, client: Client): List<Order> {
 }
 
 /**
- * Looks for orders while the store is locked, so that a lost phone obeys as well. They are on every page, so one
- * page is enough. Nothing else of it is used; it is fetched again after the next unlock.
+ * Looks for orders while news cannot be stored: the store is locked, or full. So a lost phone obeys as well. They are
+ * on every page, so one page is enough. Nothing else of it is used; it is fetched again.
  */
 internal suspend fun lookForOrders(vault: Vault, client: Client): List<Order> {
-    val orders = ordersOf(fetchPage(vault, client, readState(vault).cursor, limit = 1))
+    val (_, orders) = fetchPage(vault, client, readState(vault).cursor, limit = 1)
     noteWipe(vault, orders)
-    vault.heard()
+    ifRoom { vault.heard() }
     return orders
 }
 
-private fun ordersOf(page: Page): List<Order> =
-    page.items.filter { it.kind == COMMAND && it.put }.map { Order(it.id, readCommand(it.data)) }
+private data class Fetched(val page: Page, val orders: List<Order>)
 
 /** Counts the pulls, so that a receipt can be told to have come before one. */
 private suspend fun begin(vault: Vault) = vault.db.write { tx ->
@@ -91,7 +91,8 @@ private suspend fun begin(vault: Vault) = vault.db.write { tx ->
 private suspend fun readState(vault: Vault): PullState = vault.db.read { Meta.pull.get(it) } ?: PullState()
 
 /** Fetches one page and checks that the site made exactly this page for this request. */
-private suspend fun fetchPage(vault: Vault, client: Client, cursor: String, limit: Int): Page {
+private suspend fun fetchPage(vault: Vault, client: Client, cursor: String, limit: Int): Fetched {
+    val askedAt = vault.phone.now()
     val from = if (cursor.isEmpty()) "" else "cursor=${percentEncoded(cursor)}&"
     val signed = client.send(Request("GET", "/osp/v1/pull?${from}limit=$limit")) { answer ->
         val body = answer.bytes(LARGEST_PAGE)
@@ -101,7 +102,9 @@ private suspend fun fetchPage(vault: Vault, client: Client, cursor: String, limi
     // Without progress this would go on for ever.
     if (page.more && page.cursor == cursor) throw DeviceError(BAD_PAGE)
     forgetOldKey(vault, signed.signedBy)
-    return page
+    val orders = page.items.filter { it.kind == COMMAND && it.put }
+        .map { Order(it.id, readCommand(it.data), ahead = askedAt - page.time) }
+    return Fetched(page, orders)
 }
 
 private fun percentEncoded(text: String): String = text.utf8().joinToString("") { byte ->
