@@ -198,6 +198,91 @@ it('does not send again and again what a very slow line cannot carry', async () 
     expect(sizes.filter((x) => x < 0).length).toBeLessThan(6);
 }, 60_000);
 
+/**
+ * A line with this many bytes in a millisecond, on which no request may take longer than so many seconds. Notes the
+ * sizes in KiB, and those that were cut off below zero.
+ */
+function short(f: Field, perMs: number, seconds: number): number[] {
+    const sizes: number[] = [];
+    f.between((next) => async (tab, url, init) => {
+        const size = (init.body as Uint8Array | null)?.length ?? 0;
+        const lost = size / perMs > seconds * 1000;
+        if (size > 0) sizes.push(Math.round(size / 1024) * (lost ? -1 : 1));
+        await f.world.slowly(tab, Math.min(size / perMs, seconds * 1000));
+        return (lost ? noNetwork : next)(tab, url, init);
+    });
+    return sizes;
+}
+
+it('sends a record in a piece of its own when it is too much together with what is said about it', async () => {
+    const f = await Field.ready();
+    f.world.network = noNetwork;
+    // Sealed about 57 KB, which would be 78 KB in one request with the manifest.
+    await f.record({ xml: `<data><name>${randomBytes(28_000).toString('hex')}</name></data>` });
+    for (let i = 0; i < 3; i++) await f.record();
+    f.direct();
+    // 20 kbit/s: 75 KB get through.
+    const sizes = short(f, 2.5, 30);
+    await f.reopen({ unlock: true });
+    expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThan(hour);
+    expect(sizes.filter((x) => x < 0).length).toBeLessThan(4);
+}, 60_000);
+
+it('gets a photo through when the app is only opened for three minutes at a time', async () => {
+    const f = await Field.ready();
+    f.world.network = noNetwork;
+    await f.record({ files: { 'photo.jpg': randomBytes(1_000_000) } });
+    f.direct();
+    // 32 kbit/s: 100 KB get through.
+    const sizes = short(f, 4, 25);
+    let sittings = 0;
+    do {
+        await f.reopen({ unlock: true });
+        await inUse(f, 3 * minute);
+    } while (f.state.unsent > 0 && ++sittings < 15);
+    expect(f.state.unsent).toBe(0);
+    expect(sizes.filter((x) => x < 0).length).toBeLessThan(6);
+}, 60_000);
+
+it('sends large pieces again soon after a poor line was left for a good one', async () => {
+    const f = await Field.ready();
+    f.world.network = noNetwork;
+    await f.record({ files: { 'video.mp4': randomBytes(12 << 20) } });
+    f.direct();
+    short(f, 4, 25);
+    await f.reopen({ unlock: true });
+    await inUse(f, 5 * minute);
+    f.direct();
+    f.world.networkChanged();
+    await f.fast();
+    const sizes = weigh(f);
+    await inUse(f, minute);
+    expect(f.state.unsent).toBe(0);
+    expect(sizes.length).toBeLessThan(15);
+}, 60_000);
+
+it('fetches a large file of a form in smaller pieces from a line that cuts long answers', async () => {
+    const f = await Field.ready();
+    const file = f.server.addFile(randomBytes(3 << 20));
+    f.server.addForm('form-2', { attachments: [{ name: 'film.mp4', type: 'video/mp4', ...file }] });
+    const asked: number[] = [];
+    f.between(
+        at('GET', '/blobs/', (next) => (tab, url, init) => {
+            const [from = 0, to = 0] = (new Headers(init.headers).get('Range')?.match(/\d+/g) ?? []).map(
+                Number,
+            );
+            const size = to - from + 1;
+            asked.push(Math.round(size / 1024) * (size > 300_000 ? -1 : 1));
+            return (size > 300_000 ? noNetwork : next)(tab, url, init);
+        }),
+    );
+    await f.reopen({ unlock: true });
+    const ready = async () => (await f.do(() => f.vault.library.form('form-2')))?.ready === 'form-2-v1';
+    expect(await timeUntil(f, ready)).toBeLessThan(hour);
+    // Each one that is lost is followed by half as much.
+    expect(asked.filter((x) => x < 0)).toEqual([-2560, -1280, -640]);
+}, 60_000);
+
 it('sends other files in large pieces after the server has refused one as too large', async () => {
     const f = await Field.ready();
     await f.fast();

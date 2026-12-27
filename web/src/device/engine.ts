@@ -183,7 +183,15 @@ export class SyncEngine {
         this.autoLock = new AutoLock(vault);
         this.monitor = new Monitor(vault.env, async () => isHome(vault, await this.client.hello()));
         this.client = new Client(vault.env, person.url, person.site, person.requestKey, this.monitor);
-        this.pace = new Pace(vault.env, () => this.monitor.speed);
+        this.pace = new Pace(
+            vault.env,
+            () => this.monitor.speed,
+            // If it cannot be stored, the next sitting learns it again.
+            (sizes) =>
+                void vault.db
+                    .write(['meta'], (tx) => putMeta(tx.objectStore('meta'), 'sizes', sizes))
+                    .catch(() => {}),
+        );
     }
 
     // ---- For screens ----
@@ -209,6 +217,7 @@ export class SyncEngine {
             this.vault.subscribe((topics) => this.noticed(topics)),
             env.onNetworkChange(() => {
                 this.monitor.networkChanged();
+                this.pace.networkChanged();
                 this.untried = true;
                 this.checkAt = 0;
                 this.wantNews();
@@ -286,6 +295,10 @@ export class SyncEngine {
     // ---- When ----
 
     private async loop(): Promise<void> {
+        const { db } = this.vault;
+        const sizes = db.read(['meta'], (tx) => getMeta(tx.objectStore('meta'), 'sizes'));
+        const learnt = await sizes.catch(() => undefined);
+        if (learnt) this.pace.remember(learnt);
         while (!this.stopping) {
             this.wake = new AbortController();
             const runs = this.manual.splice(0);

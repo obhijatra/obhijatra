@@ -437,9 +437,11 @@ def declared_by_wheel(archive):
 # speaks of any purpose, "commercial or non-commercial".
 SHORT_NAME = re.compile(
     r"\b(?:(?:[AL]?GPL|MPL|EPL|EUPL|CDDL|OSL|SSPL|BUSL|FSL|RSAL|GFDL)(?:v?\d[\d.]*)?"
-    r"|CC[ -]BY[ -](?:NC|SA|ND)|BY[ -](?:NC|SA|ND)|share[ -]?alike|no[ -]?derivatives|copyleft|proprietary"
-    r"|(?<!commercial or )non[ -]?commercial|not for commercial (?:use|purposes?)|commons clause|sustainable use|used for good, not evil"
-    r"|(?:general|mozilla|eclipse|(?:server side|european union)) public licen[cs]e"
+    r"|(?:CC[ -])?BY[ -](?:NC|SA|ND)(?:v?\d[\d.]*)?|BSL[ -]?1\.1|elastic[ -]?2\.0|ELv2"
+    r"|share[ -]?alike|no[ -]?derivatives|copyleft|proprietary"
+    r"|(?<!commercial or )non[ -]?commercial|not for commercial (?:use|purposes?)|commons[ -]clause|sustainable use|used for good, not evil"
+    r"|commercial use is (?:not (?:permitted|allowed)|prohibited|forbidden)"
+    r"|(?:general|mozilla|eclipse|(?:server[ -]side|european union)) public licen[cs]e"
     r"|(?:business|functional) source licen[cs]e|elastic licen[cs]e|open software licen[cs]e"
     r"|common development and distribution licen[cs]e|free documentation licen[cs]e)\b", re.IGNORECASE)
 # Other signs that look like the hyphen: one that does not break, dashes and the minus.

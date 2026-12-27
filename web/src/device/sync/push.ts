@@ -138,8 +138,10 @@ export class Push {
     /** What a request says about one package, or null if its bytes cannot be read. */
     private async entry(p: PackageRow): Promise<{ manifest: string; content?: string } | null> {
         const content = p.parts[0] as Part;
-        // After a failure the content goes up in pieces that can be resumed.
-        const inline = content.size <= Math.min(largestInline, this.c.pace.chunk) && p.attempts === 0;
+        // After a failure the content goes up in pieces that can be resumed, and so does what makes the request
+        // larger than a piece, or a line that carries pieces only would never carry this record.
+        const all = p.manifest.length + (content.size * 4) / 3 + perPackage;
+        const inline = content.size <= largestInline && all <= this.c.pace.chunk && p.attempts === 0;
         if (!inline || content.have === content.size) return { manifest: p.manifest };
         const bytes = await this.read(p, 0, 0, content.size);
         return bytes && { manifest: p.manifest, content: base64url(bytes) };

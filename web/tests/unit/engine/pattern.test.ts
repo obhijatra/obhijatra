@@ -86,6 +86,10 @@ it.each([
     ['[ক-হা-ৌ ]+', false],
     ['[ক-হ\u09DC-\u09DFা-ৌ ]+', false],
     [String.raw`\p{L}{3}-[a-z0-9]+`, false],
+    [String.raw`[ক-হ\p{Mark}]+`, true],
+    [String.raw`[ক-হ\p{gc=Mn}\p{Mc}]+`, true],
+    [String.raw`[ক-হ\p{Nonspacing_Mark}]+`, true],
+    [String.raw`[ক-হ\P{M}]+`, false],
 ])('knows whether %s names the dot below a letter: %s', (pattern, names) => {
     expect(namesDot(pattern)).toBe(names);
 });

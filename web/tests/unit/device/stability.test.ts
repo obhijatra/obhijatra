@@ -8,6 +8,7 @@ import { Monitor } from '@/device/stability/monitor';
 import { type Connection, type Samples, judge, speedOf } from '@/device/stability/stability';
 import { allowed } from '@/device/sync/allowed';
 import { Pace, waitAfter } from '@/device/sync/pace';
+import type { SizeState } from '@/device/vault/schema';
 import { World } from './world';
 
 describe('contracts/vectors/stability.json', () => {
@@ -142,7 +143,7 @@ describe('what may happen', () => {
 describe('sizes and waits', () => {
     it('aims at ten seconds per chunk, between 64 KiB and 4 MiB', () => {
         let speed = 0;
-        const pace = new Pace({ elapsed: () => 0 }, () => speed);
+        const pace = new Pace({ elapsed: () => 0, now: () => 0 }, () => speed);
         expect(pace.chunk).toBe(256 << 10);
         for (const [kbits, chunk] of [
             [1, 64 << 10],
@@ -160,7 +161,15 @@ describe('sizes and waits', () => {
     /** Requests over a line of 100 Mbit/s, unless told otherwise. */
     const line = () => {
         let now = 0;
-        const pace = new Pace({ elapsed: () => now }, () => 100_000);
+        const kept: SizeState[] = [];
+        const env = { elapsed: () => now, now: () => now };
+        const open = () =>
+            new Pace(
+                env,
+                () => 100_000,
+                (sizes) => kept.push(sizes),
+            );
+        const pace = open();
         const fail = (e: DeviceError, size = pace.chunk) => pace.begin(size).failed(e);
         const pass = (tookMs = 100, size = pace.chunk) => {
             const under = pace.begin(size);
@@ -168,7 +177,13 @@ describe('sizes and waits', () => {
             under.passed();
             return pace.chunk;
         };
-        return { pace, fail, pass, wait: (ms: number) => (now += ms) };
+        /** The app was closed and is opened again. */
+        const again = () => {
+            const next = open();
+            next.remember(kept.at(-1) as SizeState);
+            return next;
+        };
+        return { pace, fail, pass, again, kept, wait: (ms: number) => (now += ms) };
     };
     const refused = (status: number) => new DeviceError('server_error', { status });
 
@@ -197,6 +212,35 @@ describe('sizes and waits', () => {
         wait(15 * minute);
         for (const next of [256 << 10, 512 << 10, 1 << 20, 2 << 20, 4 << 20, 4 << 20])
             expect(pass()).toBe(next);
+    });
+
+    it('goes on after the app was closed with what it knows, and stores nothing while nothing is learnt', () => {
+        const { fail, pass, again, kept, wait } = line();
+        pass();
+        expect(kept).toEqual([]);
+        for (let i = 0; i < 5; i++) fail(lost);
+        expect(kept).toHaveLength(5);
+        const next = again();
+        expect(next.chunk).toBe(128 << 10);
+        next.begin(128 << 10).passed();
+        expect(next.chunk).toBe(128 << 10);
+        wait(15 * minute);
+        next.begin(128 << 10).passed();
+        expect(next.chunk).toBe(256 << 10);
+        // The clock was set back by a day.
+        for (let i = 0; i < 2; i++) next.begin(256 << 10).failed(lost);
+        wait(-24 * 60 * minute);
+        next.begin(128 << 10).passed();
+        expect(next.chunk).toBe(256 << 10);
+    });
+
+    it('tries larger chunks at once on another network, but step by step', () => {
+        const { pace, fail, pass } = line();
+        for (let i = 0; i < 6; i++) fail(lost);
+        expect(pass()).toBe(64 << 10);
+        pace.networkChanged();
+        expect(pace.chunk).toBe(64 << 10);
+        for (const next of [128 << 10, 256 << 10, 512 << 10]) expect(pass()).toBe(next);
     });
 
     it('sends nothing larger again than something on the way lets pass, whatever else gets through', () => {

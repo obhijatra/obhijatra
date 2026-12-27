@@ -183,6 +183,15 @@ export interface Rules {
     maxOfflineDays: number;
 }
 
+/** What the lines of this device have carried so far; see Pace. */
+export interface SizeState {
+    /** The most to send at once: half after a request that did not get through, and more again step by step. */
+    limit: number;
+    /** The size of what did not get through, and until when nothing as large goes. */
+    lost: number;
+    until: number;
+}
+
 export interface MetaRows {
     index: Bytes;
     pull: PullState;
@@ -195,6 +204,7 @@ export interface MetaRows {
     resending: { command: string; at: number };
     /** Counts how often own changes of lists were dropped; see rows.ts. */
     runs: number;
+    sizes: SizeState;
     lastSync: number;
     lastCheckIn: number;
     rules: Rules;

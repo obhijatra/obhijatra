@@ -476,9 +476,12 @@ class Converter(Folder):
                       "License: " + "GPLv3 or MIT", "Dual MIT/" + "GPL", "Free for non-commercial use", "Under the\nElastic License",
                       "This part is MPL2", "under the EPLv2", "EUPLv1.2 applies", "It is SSPLv1", "Free for non commercial use",
                       "Not for commercial use", "GNU Free Documentation License", "CC\u2011BY\u2011SA 4.0",
-                      "It may only be used for Good, not Evil."):
+                      "It may only be used for Good, not Evil.", "This part is under Elastic-2.0", "It is under ELv2",
+                      "The Commons-Clause applies", "Under CC-BY-SA4.0", "Under CC-BY-NC4", "BY-NC4.0", "Under BSL 1.1",
+                      "Server-Side Public License", "Commercial use is not permitted."):
             self.assertIn("refused licence", judge(words) or "", words)
-        for words in ("For any purpose, commercial or\nnon-commercial.", "Do as you simply like, by nature.", "Example: display"):
+        for words in ("For any purpose, commercial or\nnon-commercial.", "Do as you simply like, by nature.", "Example: display", "Under BSL-1.0, as Boost is.",
+                      "Commercial use is permitted."):
             self.assertIsNone(judge(words), words)
 
     def test_trap_a_refused_licence_in_a_section_of_the_notices(self):

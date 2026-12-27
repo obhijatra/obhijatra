@@ -452,13 +452,11 @@ describe('sending', () => {
         const { id, instance } = await f.record({ xml, files: { 'video.mp4': video, 'photo.jpg': photo } });
         f.direct();
         let patches = 0;
-        const breaks = at(
-            'PATCH',
-            '/packages/',
-            (next) =>
-                (...args) =>
-                    ++patches % 4 === 0 ? noNetwork(...args) : next(...args),
-        );
+        let bytes = 0;
+        const breaks = at('PATCH', '/packages/', (next) => (tab, url, init) => {
+            bytes += (init.body as Uint8Array).length;
+            return (++patches % 4 === 0 ? noNetwork : next)(tab, url, init);
+        });
         f.between(breaks);
         await f.sync();
         expect(f.state.error).toBe('no_connection');
@@ -469,11 +467,12 @@ describe('sending', () => {
         // The app is closed. What the server has does not go up again.
         await f.reopen({ unlock: false });
         expect(progress(f, id)?.sent).toBe(p?.sent);
-        for (let i = 0; i < 20 && !f.server.records.has(instance); i++) await f.sync();
+        for (let i = 0; i < 60 && !f.server.records.has(instance); i++) await f.sync();
         const got = f.server.records.get(instance);
         expect(got?.xml).toBe(xml);
         expect(got?.files.map((x) => sha256(x.bytes))).toEqual([sha256(photo), sha256(video)]);
-        expect(patches).toBeLessThan(50);
+        // One of four pieces was lost, and nothing else went twice.
+        expect(bytes).toBeLessThan((p?.size ?? 0) * 1.4);
         expect(f.server.stored).toEqual([instance]);
     }, 20_000);
 

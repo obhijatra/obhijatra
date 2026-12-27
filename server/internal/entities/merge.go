@@ -33,6 +33,9 @@ type sides struct {
 	// showing what the record says. If a person has refused the edit, the row never got that value, and the
 	// property is in refused instead.
 	guess, refused map[string]bool
+	// again are the properties that the device showed as an earlier revision of the same record had changed them,
+	// whose place this change takes. It has to bring the value itself, so that does not count as untouched.
+	again map[string]bool
 	// stored is the row as it is now.
 	stored map[string]string
 	// later are the properties that the same device changed after this change, if that was carried out
@@ -40,14 +43,12 @@ type sides struct {
 	later map[string]bool
 }
 
-// shows puts a change of the device on top of what it showed. What it sent back as the replaced revision had it is
-// left out: that value came from there, and the revision that takes its place has to bring it once more.
+// shows puts a change of the device on top of what it showed. replaced is what the earlier revision had changed whose
+// place this change takes.
 func (s *sides) shows(h store.EntityChange, replaced map[string]string) {
 	for p, v := range asked(h) {
-		if before, named := replaced[p]; named && before == v {
-			continue
-		}
-		s.seen[p], s.sure[p] = v, true
+		before, changed := replaced[p]
+		s.seen[p], s.sure[p], s.again[p] = v, true, changed && before == v
 		s.guess[p] = h.Alone && h.State != store.ChangeDropped
 		s.refused[p] = h.Alone && h.State == store.ChangeDropped
 	}
@@ -68,7 +69,7 @@ func merge(s sides, keepStored bool) (values map[string]string, touched []string
 	for _, p := range slices.Sorted(maps.Keys(s.asked)) {
 		want, now := s.asked[p], s.stored[p]
 		gap := s.gap && !s.sure[p] || s.refused[p]
-		if before, known := s.seen[p]; !gap && want == before && (known || !s.unknown) {
+		if before, known := s.seen[p]; !gap && !s.again[p] && want == before && (known || !s.unknown) {
 			continue
 		}
 		touched = append(touched, p)

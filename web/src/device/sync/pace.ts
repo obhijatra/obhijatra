@@ -6,6 +6,7 @@
 
 import type { Env } from '../env';
 import { DeviceError } from '../errors';
+import type { SizeState } from '../vault/schema';
 
 const kib = 1 << 10;
 export const smallestChunk = 64 * kib;
@@ -31,10 +32,7 @@ export interface Under {
  * piece of a large file may go over a connection that is only fair.
  */
 export class Pace {
-    /** The most to send at once: half after a request that did not get through, and more again step by step. */
-    private limit = largestChunk;
-    /** The size of what did not get through, and until when nothing as large goes. */
-    private lost = { size: Number.POSITIVE_INFINITY, until: 0 };
+    private sizes: SizeState = { limit: largestChunk, lost: 0, until: 0 };
     /** What something on the way lets pass at most, as far as that is known since the app was opened. */
     private most = largestChunk;
     /** When the next small piece of a large file may go. */
@@ -42,16 +40,42 @@ export class Pace {
     /** Which way the last one went, so that both ways can take turns. */
     trickled: 'up' | 'down' = 'up';
 
-    /** speed gives kbit/s, or 0 while it is unknown. */
+    /** speed gives kbit/s, or 0 while it is unknown. keep stores what has been learnt about sizes. */
     constructor(
-        private readonly env: Pick<Env, 'elapsed'>,
+        private readonly env: Pick<Env, 'elapsed' | 'now'>,
         private readonly speed: () => number,
+        private readonly keep: (sizes: SizeState) => void = () => {},
     ) {}
+
+    /**
+     * Goes on with what was learnt before the app was closed. Whoever opens it for a few minutes at a time would
+     * else spend them on requests that are too large.
+     */
+    remember(sizes: SizeState): void {
+        this.sizes = { ...sizes, limit: Math.max(smallestChunk, Math.min(sizes.limit, largestChunk)) };
+    }
+
+    /** What did not get through on the last network may get through on this one. The size still grows step by step. */
+    networkChanged(): void {
+        if (this.sizes.until > 0) this.learn({ until: 0 });
+    }
+
+    private learn(news: Partial<SizeState>): void {
+        this.sizes = { ...this.sizes, ...news };
+        this.keep(this.sizes);
+    }
+
+    /** Requests of this size and more do not get through at present, as far as we know. */
+    private get tooLarge(): number {
+        const left = this.sizes.until - this.env.now();
+        // More is left than there ever was when the clock was set back.
+        return left > 0 && left <= lostForMs ? this.sizes.lost : Number.POSITIVE_INFINITY;
+    }
 
     get chunk(): number {
         const speed = this.speed();
         const wanted = speed > 0 ? (speed * aimMs) / 8 : firstChunk;
-        const size = Math.floor(Math.min(wanted, this.limit) / kib) * kib;
+        const size = Math.floor(Math.min(wanted, this.sizes.limit) / kib) * kib;
         return Math.min(this.most, Math.max(smallestChunk, size));
     }
 
@@ -69,12 +93,11 @@ export class Pace {
         if (!(e instanceof DeviceError) || size <= smallestChunk) return false;
         const { status } = e.facts;
         if (e.code === 'no_connection' || status === 408 || status === 504) {
-            this.limit = Math.max(smallestChunk, Math.min(this.limit, size / 2));
-            const now = this.env.elapsed();
-            this.lost = {
-                size: this.lost.until > now ? Math.min(this.lost.size, size) : size,
-                until: now + lostForMs,
-            };
+            this.learn({
+                limit: Math.max(smallestChunk, Math.min(this.sizes.limit, size / 2)),
+                lost: Math.min(this.tooLarge, size),
+                until: this.env.now() + lostForMs,
+            });
         }
         // For example nginx, which takes no more than 1 MiB unless it is told to. In the server's own words the same
         // status is about the file, however small its pieces are.
@@ -85,11 +108,11 @@ export class Pace {
 
     /** Doubles the limit when this shows that twice as much would go in time. */
     private passed(size: number, tookMs: number): void {
-        const now = this.env.elapsed();
-        const next = this.limit * 2;
+        const { limit } = this.sizes;
+        const next = limit * 2;
         const inTime = (size * aimMs) / Math.max(1, tookMs);
-        if (size < this.limit / 2 || inTime < next) return;
-        if (next < this.lost.size || this.lost.until <= now) this.limit = Math.min(next, largestChunk);
+        if (limit === largestChunk || size < limit / 2 || inTime < next || next >= this.tooLarge) return;
+        this.learn({ limit: Math.min(next, largestChunk) });
     }
 
     trickle(way: 'up' | 'down', now: number): void {

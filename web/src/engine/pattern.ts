@@ -188,7 +188,7 @@ const DOTS = Array.from('\u093C\u09BC\u0A3C\u0B3C');
  * one letter.
  */
 export function namesDot(text: string): boolean {
-    if (/\\p(?:M|\{(?:Is)?Mn?\})/.test(text)) return true;
+    if (/\\p(?:M|\{(?:Is|gc=|General_Category=)?(?:Mn?|(?:Nonspacing_)?Mark)\})/.test(text)) return true;
     const written = text.replace(
         /\\(?:u([0-9A-Fa-f]{4})|x\{([0-9A-Fa-f]+)\})/g,
         (_, four?: string, any = '') => String.fromCodePoint(parseInt(four ?? any, 16)),

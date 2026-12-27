@@ -269,7 +269,7 @@ jobs:
     name: ${{ matrix.part }} (${{ matrix.browser }})
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40 # on a slow day Ubuntu's servers alone need 8 minutes for what the browser needs
     strategy:
       fail-fast: false
       matrix:

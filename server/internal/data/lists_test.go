@@ -224,6 +224,19 @@ func (h *household) addedByOffice(name, head string) string {
 	return e.ID
 }
 
+// changedByOffice puts another name into the household, in the list itself.
+func (h *household) changedByOffice(head string) {
+	h.t.Helper()
+	var now store.Entity
+	h.must(h.s.DB.Read(ctx, func(t *store.Tx) (err error) {
+		now, err = h.rowOf(t, "households", h.row)
+		return err
+	}))
+	_, err := h.lists.ChangeRow(ctx, h.scope(h.manager, authz.ListEdit), h.listNamed("households"), h.row,
+		entities.RowChange{Version: now.Version, Label: &head, Data: map[string]string{"head_name": head}}, "")
+	h.must(err)
+}
+
 // set changes how a list deals with what comes in records.
 func (h *household) set(name string, settings store.ListSettings) {
 	h.t.Helper()
@@ -842,17 +855,21 @@ func TestChosenRevisionTakesTheTurnOfTheOther(t *testing.T) {
 // the visit showed the same: that came from the correction that does not count.
 func TestChosenRevisionBringsWhatAVisitShowedBefore(t *testing.T) {
 	for _, c := range []struct {
-		name, visit, last string
-		after             bool
-		want              string
+		name, visit, last, office, next string
+		after                           bool
+		newest, review                  string
 	}{
-		{"as the correction said", "Selina", "Selina", false, "Selina 3 conflict false waiting 0"},
-		{"the visit comes last", "Selina", "Selina", true, "Selina 3 conflict false waiting 0"},
-		{"the visit changed it", "Hasan", "Hasan", false, "Hasan 3 conflict false waiting 0"},
-		{"the last one changes it", "Selina", "Mina", false, "Mina 3 conflict false waiting 0"},
+		{name: "as the correction said", visit: "Selina", last: "Selina", newest: "Selina 3 conflict false"},
+		{name: "the visit comes last", visit: "Selina", last: "Selina", after: true, newest: "Selina 3 conflict false"},
+		{name: "the visit changed it", visit: "Hasan", last: "Hasan", newest: "Hasan 3 conflict false"},
+		{name: "the last one changes it", visit: "Selina", last: "Mina", newest: "Mina 3 conflict false"},
+		{name: "a newer visit puts it back", visit: "Selina", last: "Selina", next: "Rina", newest: "Rina 4 conflict false"},
+		{name: "a newer visit changes it", visit: "Selina", last: "Selina", next: "Hasan", newest: "Hasan 4 conflict false"},
+		{name: "a newer visit after another name", visit: "Selina", last: "Mina", next: "Rina", newest: "Rina 4 conflict false"},
+		{name: "the office changed the row", visit: "Selina", last: "Selina", office: "Hasan", newest: "Selina 4 conflict true", review: "Hasan 4 conflict true"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			eachPolicy(t, func(h *household, _ string) {
+			eachPolicy(t, func(h *household, policy string) {
 				nothing := `create="" update=""`
 				sub := h.arrives(h.version, h.xml("uuid:1", "", nothing, "Rina"))
 				h.corrects(sub, h.xml("uuid:web", "uuid:1", nothing, "Rina"))
@@ -862,15 +879,43 @@ func TestChosenRevisionBringsWhatAVisitShowedBefore(t *testing.T) {
 					h.arrives(h.version, visit)
 				}
 				h.sends(h.change("uuid:3", "uuid:2", 3, c.last), "", "accepted conflict")
+				if c.office != "" {
+					h.changedByOffice(c.office)
+				}
+				if c.next != "" {
+					h.arrives(h.version, h.change("uuid:newer", "", 3, c.next))
+				}
 				h.settle(sub, 4, 4)
 				if c.after {
 					h.arrives(h.version, visit)
 				}
-				want(t, "the household", h.state(), c.want)
+				end := c.newest
+				if policy == "review" && c.review != "" {
+					end = c.review
+				}
+				want(t, "the household", h.state(), end+" waiting 0")
 				h.dealtWith(sub, true)
 			})
 		})
 	}
+}
+
+// A visit shows again what the correction had said that does not count. When the office has changed the row since, the
+// chosen correction does not replace that without a mark.
+func TestChosenRevisionAndTheOffice(t *testing.T) {
+	eachPolicy(t, func(h *household, policy string) {
+		nothing := `create="" update=""`
+		sub := h.arrives(h.version, h.xml("uuid:1", "", nothing, "Rina"))
+		h.corrects(sub, h.xml("uuid:web", "uuid:1", nothing, "Rina"))
+		h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "accepted conflict")
+		h.settle(sub, 2, 3)
+		h.arrives(h.version, h.change("uuid:first", "", 2, "Hasan"))
+		h.arrives(h.version, h.change("uuid:second", "", 3, "Selina"))
+		h.changedByOffice("Hasan")
+		h.sends(h.change("uuid:3", "uuid:2", 4, "Selina"), "", "accepted conflict")
+		h.settle(sub, 4, 4)
+		want(t, "the household", h.state(), map[string]string{"newest": "Selina", "review": "Hasan"}[policy]+" 5 conflict true waiting 0")
+	})
 }
 
 // The correction counts, but a person has to decide in the list about what it changes there. They are not asked

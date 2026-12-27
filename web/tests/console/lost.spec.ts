@@ -374,13 +374,18 @@ test('A file chosen again after a lost answer is the same import', async ({ open
     await expect(
         page.getByText(/^The list has 5 rows already, but none with an ID from this file/),
     ).toBeVisible();
+    // It says that there are other ways, and so there have to be some.
+    const ways = page.getByLabel('How to find rows that are there already');
+    await expect(ways.getByRole('option')).toHaveText([/^By the ID/, 'By the name', 'By village']);
+    await ways.selectOption('By village');
+    await expect(page.getByText(/none with an ID from this file/)).toHaveCount(0);
     const plain = {
         name: 'wells.csv',
         mimeType: 'text/csv',
         buffer: Buffer.from('label,village\nWell 9,Gidar\n'),
     };
     await choose.setInputFiles(plain);
-    await page.getByLabel('How to find rows that are there already').selectOption('');
+    await ways.selectOption('');
     await expect(
         page.getByText(/^The list has 5 rows already, and this file is not compared with them/),
     ).toBeVisible();
@@ -407,6 +412,13 @@ test('A file chosen again after a lost answer is the same import', async ({ open
     await button(page, 'Import 1 row').click();
     await expect(page.getByText(/^1 row was added and 1 was changed/)).toBeVisible();
     expect(await rows(pumps)).toHaveLength(2);
+
+    // A line whose row was changed meanwhile is known all the same.
+    await button(page, 'Import another file').click();
+    const old = `__id,__version,label,village\n${known},1,Well 1,Boali\n,,Well 3,Boali\n`;
+    await choose.setInputFiles({ ...more, buffer: Buffer.from(old) });
+    await expect(page.getByText(/^Somebody changed the row after/)).toBeVisible();
+    await expect(page.getByText(/none with an ID from this file/)).toHaveCount(0);
 });
 
 test('A form chosen again after a lost answer is the same form', async ({ open, owner }) => {

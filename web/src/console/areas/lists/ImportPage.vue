@@ -190,9 +190,15 @@ async function addColumn(column: FileColumn, name: string) {
 }
 
 /** Whether lines are told apart by the ID that an export writes, unless something else is chosen. */
-const byId = computed(() => Object.values(uses.value).includes(ID) || (!!file.value && isMap(file.value)));
+const byId = computed(() => ofMap.value || Object.values(uses.value).includes(ID));
+const ofMap = computed(() => !!file.value && isMap(file.value));
 const keys = computed(() => {
-    const used = new Set(Object.values(uses.value));
+    // What the places of a map say of themselves is only known to the server.
+    const used = new Set(
+        ofMap.value
+            ? [LABEL, ...list.data!.properties.filter((p) => p !== 'geometry')]
+            : Object.values(uses.value),
+    );
     return [
         { value: '', label: l(byId.value ? 'import_key_id' : 'import_key_none') },
         ...(used.has(LABEL) ? [{ value: LABEL, label: l('import_key_name') }] : []),
@@ -204,10 +210,13 @@ const keys = computed(() => {
 
 /** Lines that are found neither by a column nor by an ID would be in the list twice. */
 const twice = computed(() => doubt.value && !key.value && !!look.value?.created);
+const none = { created: 0, updated: 0, unchanged: 0, problems: [] };
 /** Nothing tells whether the rows of the file are in the list already, as after an import on another day. */
 const strange = computed(() => {
-    const { created, updated, unchanged } = look.value ?? { created: 0, updated: 0, unchanged: 0 };
-    return !twice.value && !key.value && created > 0 && !updated && !unchanged && !!list.data?.rows;
+    const { created, updated, unchanged, problems } = look.value ?? none;
+    const known =
+        updated > 0 || unchanged > 0 || problems.some((x) => /^row_(changed|deleted)$/.test(x.code));
+    return !twice.value && !key.value && created > 0 && !known && !!list.data?.rows;
 });
 const good = computed(() => (look.value ? look.value.created + look.value.updated : 0));
 /** The file ended in something that cannot be read, so no line after it was looked at. */
