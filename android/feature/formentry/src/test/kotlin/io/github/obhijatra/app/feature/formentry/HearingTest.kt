@@ -88,4 +88,32 @@ internal class HearingTest : FormTest() {
             assertEquals(listOf(9.0, 10.0, 9.0), listOf(true, true, false).map { slides(it) })
         }
     }
+
+    // ---- Being held up ----
+
+    @Test
+    fun `each time that a question holds somebody up is told`() {
+        val required = "required=\"true()\""
+        val form = TestForm()
+            .ask("name", "Your name", "আপনার নাম", rules = required)
+            .choose("water", "Which water?", "কোন পানি?", *fruits(2), rules = required)
+            .group("both", "Both", "দুটোই", "field-list") {
+                ask("one", "The first", "প্রথমটি", rules = required)
+                ask("two", "The second", "দ্বিতীয়টি", rules = required)
+            }
+        for ((name, mistake) in mapOf(
+            "name" to R.string.fill_answer_missing,
+            "water" to R.string.fill_answer_missing,
+            "both" to R.string.common_fix_problems
+        )) {
+            show(open(form)) {
+                goTo(name)
+                val ear = listens()
+                repeat(3) {
+                    val told = ear.told { next() }
+                    assertTrue("$told", told.any { it.startsWith("focus: ") && word(mistake, "n" to 2) in it })
+                }
+            }
+        }
+    }
 }

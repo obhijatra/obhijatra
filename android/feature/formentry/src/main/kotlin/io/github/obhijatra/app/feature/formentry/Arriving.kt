@@ -3,8 +3,6 @@
 
 package io.github.obhijatra.app.feature.formentry
 
-import android.content.Context
-import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.lazy.LazyListState
@@ -14,6 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import io.github.obhijatra.app.core.designsystem.isReadOut
+import io.github.obhijatra.app.core.designsystem.leaveToBeHeardAgain
 import io.github.obhijatra.app.core.strings.words
 
 /**
@@ -28,6 +29,7 @@ internal fun Arriving(form: FillState, view: View, placeOf: (At) -> Int) {
     val context = LocalContext.current
     val keyboard = WindowInsets.ime
     val density = LocalDensity.current
+    val focus = LocalFocusManager.current
     LaunchedEffect(arrival, view.key) {
         if (arrival.isHandled || form.view.key != view.key) return@LaunchedEffect
         val wasTyping = keyboard.getBottom(density) > 0 && !isReadOut(context)
@@ -45,6 +47,7 @@ internal fun Arriving(form: FillState, view: View, placeOf: (At) -> Int) {
 
             is At.Fault -> listOf(focuses.answer(at.id), focuses.words(at.id), focuses.top)
         }
+        if (arrival.at is At.Fault || arrival.at == At.Problems) focus.leaveToBeHeardAgain(context)
         for (aim in aims) if (focuses.send(aim)) break
     }
 }
@@ -56,6 +59,3 @@ private suspend fun LazyListState.show(index: Int) {
     val shown = layoutInfo.visibleItemsInfo.find { it.index == index }
     if (shown == null || shown.offset < 0) scrollToItem(index)
 }
-
-private fun isReadOut(context: Context): Boolean =
-    context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
