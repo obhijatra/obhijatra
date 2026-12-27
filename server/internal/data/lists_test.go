@@ -975,6 +975,9 @@ func TestLongerLineOfCorrections(t *testing.T) {
 		"a r 1 Selina, v 2 Hasan, b a 2 Mina, s 2, c r 3 Mina, s 5":             "Mina 3 conflict false",
 		"a r 1 Selina, office Hasan, b a 2 Rina, s 4":                           "Rina 3 conflict true",
 		"a r 1 Selina, s 2, office Hasan, b a 2 Selina, s 4":                    "Selina 3 conflict true",
+		"a r 1 Selina, v 2 Hasan, b a 3 Mina, c b 3 Selina, s 5":                "Selina 3 conflict false",
+		"a r 1 Selina, s 2, v 2 Hasan, office Mina, b r 3 Hasan, s 4":           "Mina 4 conflict false",
+		"v 1 Hasan, a r 1 Selina, b a 2 Selina, s 4":                            "Selina 3 conflict true",
 	} {
 		t.Run(steps, func(t *testing.T) {
 			households(t, func(h *household) {

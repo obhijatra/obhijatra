@@ -577,7 +577,15 @@ func (w *turns) views(row store.Entity, h store.EntityChange, late bool) (v side
 		if err != nil {
 			return v, 0, err
 		}
-		v.since = firstSaid(h, line, own)
+		var before []store.EntityChange
+		for _, o := range own {
+			if _, back := slices.BinarySearch(line, o.Rev); back && o.Submission == h.Submission {
+				before = append(before, o)
+			}
+		}
+		slices.SortStableFunc(before, func(a, b store.EntityChange) int { return cmp.Compare(a.Rev, b.Rev) })
+		w.read += len(before) * perLine
+		v.since = firstSaid(h, before)
 	}
 	next := max(h.Trunk, 1) // the base of the first change that the device made in this run
 	for _, o := range own {

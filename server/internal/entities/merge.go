@@ -4,7 +4,6 @@
 package entities
 
 import (
-	"cmp"
 	"maps"
 	"slices"
 
@@ -36,7 +35,7 @@ type sides struct {
 	guess, refused map[string]bool
 	// since is the base version with which the device first said what this change wants, where that was in a revision of
 	// the same record to which this one goes back. What came after that is newer, although this change was made later.
-	since map[string]int64
+	since map[string]moment
 	// aside are the properties that the device showed only as another revision of the same record had them, which does
 	// not count. The row never got that value, so a change that wants it has to bring it.
 	aside map[string]bool
@@ -47,10 +46,17 @@ type sides struct {
 	later map[string]bool
 }
 
+// moment is a base version with which the device said something. again says that this did not raise the version, so what
+// another record says of the same version came after it. Otherwise nobody knows which of the two came first.
+type moment struct {
+	base  int64
+	again bool
+}
+
 // shows puts a change of the device on top of what it showed. aside says that it is another revision of the same record.
 func (s *sides) shows(h store.EntityChange, aside bool) {
 	for p, v := range asked(h) {
-		if first, said := s.since[p]; said && h.Base >= first {
+		if first, said := s.since[p]; said && h.Base >= first.base {
 			continue
 		}
 		if v != s.seen[p] {
@@ -68,44 +74,45 @@ func (s *sides) brings(h store.EntityChange) {
 		return
 	}
 	for _, p := range h.Touched {
-		if first, said := s.since[p]; said && h.Base >= first {
-			s.later[p] = true
+		if first, said := s.since[p]; said && h.Base >= first.base {
+			s.later[p] = s.later[p] || h.Base > first.base || first.again
 			continue
 		}
 		s.ours[p] = asked(h)[p]
 	}
 }
 
-// firstSaid finds out for what a change wants with which base version the device began to say so in the record. line are
-// the revisions to which it goes back, and own is what the device did to the row, in its order. A revision can name the
-// row more than once; it says what all of that says together.
-func firstSaid(h store.EntityChange, line []int64, own []store.EntityChange) map[string]int64 {
-	var before []store.EntityChange
-	for _, o := range own {
-		if _, back := slices.BinarySearch(line, o.Rev); back && o.Submission == h.Submission {
-			before = append(before, o)
-		}
-	}
-	slices.SortStableFunc(before, func(a, b store.EntityChange) int { return cmp.Compare(a.Rev, b.Rev) })
-	since, wants := map[string]int64{}, asked(h)
+// firstSaid finds out for what a change wants with which base version the device began to say so in the record. before is
+// what the revisions to which it goes back wanted of the row, the oldest first. A revision can name the row more than
+// once; it says what all of that says together.
+func firstSaid(h store.EntityChange, before []store.EntityChange) map[string]moment {
+	since, wants := map[string]moment{}, asked(h)
 	for len(before) > 0 {
-		rev, named, same := before[0].Rev, map[string]bool{}, map[string]int64{}
+		rev, named, same := before[0].Rev, map[string]bool{}, map[string]moment{}
 		for ; len(before) > 0 && before[0].Rev == rev; before = before[1:] {
-			for p, value := range asked(before[0]) {
-				if named[p] = true; value != wants[p] {
+			o := before[0]
+			for p, want := range wants {
+				value, names := o.Data[p] // in one spelling already, and there can be many
+				if p == labelField {
+					value, names = o.Label, o.Label != ""
+				}
+				if !names {
+					continue
+				}
+				if named[p] = true; value != want {
 					continue
 				}
 				if _, twice := same[p]; !twice {
-					same[p] = before[0].Base
+					same[p] = moment{o.Base, o.Again}
 				}
 			}
 		}
 		for p := range named {
-			base, still := same[p]
+			first, still := same[p]
 			if _, said := since[p]; !still {
 				delete(since, p)
 			} else if !said {
-				since[p] = base
+				since[p] = first
 			}
 		}
 	}
