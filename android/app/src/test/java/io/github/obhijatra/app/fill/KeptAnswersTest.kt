@@ -74,6 +74,46 @@ internal class KeptAnswersTest : FillTest() {
         for (i in 0..1) assertTrue(received.files.any { Photo(i).bytes.contentEquals(it.bytes) })
     }
 
+    /** Whoever wants to type another number takes the old one away first, and that is a moment without any entry. */
+    @Test
+    fun `a lock while the number is being changed takes nothing, neither answers nor photos`() {
+        join(publish(xform = Forms.wells()))
+        val place = Shown(Task.New("form-1")).arrive()
+        place.onScreen {
+            countThem("2")
+            for ((i, name) in listOf("North well", "South well").withIndex()) {
+                photo = Photo(i)
+                answer("Name of the well", name)
+                takePhoto()
+                pass("A photo of the well")
+            }
+            goBackFrom(word(R.string.fill_end))
+            repeat(2) {
+                goBackFrom("A photo of the well")
+                goBackFrom("Name of the well")
+            }
+            goBackFrom("to fill in.")
+            type("How many wells are there?", "")
+            wait { app.session.lock() }
+        }
+        place.close()
+        unlock()
+        assertTrue(drafts().single().answers.xml, "<many></many>" in drafts().single().answers.xml)
+        assertEquals(2, filesOf(drafts().single()).size)
+        place.again().arrive().onScreen {
+            countThem("3")
+            for (name in listOf("North well", "South well")) {
+                sees(name)
+                pass("Name of the well")
+                sees(R.string.fill_photo_remove)
+                pass("A photo of the well")
+            }
+            sees("Name of the well")
+            misses("South well")
+        }
+        assertEquals(2, filesOf(drafts().single()).size)
+    }
+
     @Test
     fun `what stays taken out is not sent`() {
         join(publish(xform = Forms.wells()))
