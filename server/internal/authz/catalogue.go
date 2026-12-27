@@ -99,8 +99,8 @@ var Catalogue = []Info{
 
 	{MessageSend, "project", "team", false, []Cap{TeamRead}},
 	{HooksManage, "project", "project", true, []Cap{ProjectRead}},
-	{LiveHost, "project", "live", false, []Cap{ProjectRead}},
-	{LiveResults, "project", "live", false, []Cap{ProjectRead}},
+	{LiveHost, "project", "live", false, []Cap{LiveResults}},
+	{LiveResults, "project", "live", true, []Cap{ProjectRead}},
 	{APIKeyCreate, "project", "project", true, []Cap{ProjectRead}},
 }
 
@@ -168,5 +168,5 @@ var Builtin = []Role{
 	{"analyst", "project", "Analyst", "Reads and exports data. Changes nothing.", []Cap{ProjectRead, FormRead, SubmissionRead, SubmissionExport, SubmissionSummary, ListRead, LiveResults}},
 	{"viewer", "project", "Summary viewer", "Sees totals and charts, never single records.", []Cap{ProjectRead, FormRead, SubmissionSummary}},
 	{"collector", "project", "Collector", "Fills in and sends forms.", []Cap{ProjectRead, SubmissionCreate}},
-	{"live-host", "project", "Live session host", "Runs polls, quizzes and audience questions. Not available yet.", []Cap{ProjectRead, LiveHost, LiveResults}},
+	{"live-host", "project", "Live session host", "Runs polls, quizzes and audience questions.", []Cap{ProjectRead, LiveHost, LiveResults}},
 }

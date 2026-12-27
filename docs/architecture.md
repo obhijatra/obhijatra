@@ -3,7 +3,7 @@
 
 # Obhijatra architecture
 
-Obhijatra (অভিযাত্রা) collects data with forms, on phones and in browsers, mostly without internet, and keeps that data in step with a server the organisation runs itself. It will also run live polls, quizzes and audience questions *(not built yet)*.
+Obhijatra (অভিযাত্রা) collects data with forms, on phones and in browsers, mostly without internet, and keeps that data in step with a server the organisation runs itself. It also runs live polls, quizzes and audience questions while people are together.
 
 This file says how the parts fit together, also those that are still to come: they are marked *(not built yet)*, and nobody should plan on them today. What works, and how it was checked, is in [`progress.md`](progress.md) and [`../tracker/`](../tracker/). The reasons are in [`decisions/`](decisions/). The exact formats between the parts are in [`../contracts/`](../contracts/).
 
@@ -15,7 +15,7 @@ This file says how the parts fit together, also those that are still to come: th
 | Admin website | `web/src/console/` | TypeScript, Vue 3 | Any current browser on a computer; usable on a phone |
 | Web collection app | `web/src/collect/` | TypeScript, Vue 3, ODK's `@getodk/xforms-engine` | Browsers; installable on iPhone and iPad from Safari |
 | Public form page *(not built yet)* | `web/src/publicform/` | Same engine as above | Any current browser, no account |
-| Live sessions *(not built yet)* | `web/src/live/`, `server/internal/live/` | TypeScript, Go | Any current browser, no app needed |
+| Live sessions | `web/src/live/`, `server/internal/live/` | TypeScript, Go | Any current browser, no app needed |
 | Form converter | `converter/`, `web/src/converter/` | ODK's pyxform in Pyodide (Python inside the browser) | The form designer's browser |
 | Android app *(not built yet: it opens an empty screen)* | `android/` | Kotlin, Compose, unmodified JavaRosa | Android 10 and newer |
 
@@ -88,6 +88,7 @@ internal/forms       drafts, publishing, versions, attachments
 internal/data        submissions, revisions, review, comments, table queries
 internal/entities    shared lists, cases, conflict rules
 internal/people      accounts, signing in, invitations, roles
+internal/live        polls, quizzes, word clouds, ideas and audience questions, kept in memory while a session runs
 internal/messages    notes from the office to the people of a project
 internal/export      CSV, XLSX, GeoJSON, KML, SPSS and Stata syntax, media ZIP
 internal/osp         the sync protocol with devices
@@ -101,7 +102,6 @@ Not built yet, so that none of it can be used today:
 
 ```
 internal/openrosa    ODK-compatible endpoints, so that the app ODK Collect can be used too
-internal/live        polls, quizzes, questions, present mode
 internal/relay       office server to parent server, with the same sync protocol
 in internal/ops      backup, restore, a check of the data, webhooks (telling other programs), e-mail
 ```

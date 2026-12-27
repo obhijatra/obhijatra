@@ -21,6 +21,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/entities"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
+	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
@@ -155,7 +156,7 @@ func TestJobs(t *testing.T) {
 			t.Fatal(err)
 		}
 		devices := osp.New(s, forms.Service{Site: s}, data.New(s), entities.Service{Site: s})
-		jobs := New(s.Clock, slog.New(slog.DiscardHandler), Jobs(s, devices.Clean))
+		jobs := New(s.Clock, slog.New(slog.DiscardHandler), Jobs(s, devices.Clean, live.New(s).Clean))
 		left := func(want map[string]int64) {
 			t.Helper()
 			if err := s.DB.Read(ctx, func(tx *store.Tx) error {
