@@ -4,6 +4,7 @@ package io.github.obhijatra.app.sync.device.vault
 
 import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.sync.EntityChange
+import io.github.obhijatra.app.sync.device.unlessDamaged
 import kotlinx.serialization.Serializable
 
 // Lists change by the records people make: one form registers a household, and the next one chooses it. The
@@ -68,33 +69,42 @@ private fun placeOf(project: String, list: String, row: String) = "$project\n$li
 internal class OwnRuns(private val changes: Shelf<OwnChange>, project: String, list: String) {
     private val first = placeOf(project, list, "")
 
-    operator fun get(row: String): Run? = changes.of(first + row).ifEmpty { null }?.let(::runOf)
+    operator fun get(row: String): Run? = changes.of(first + row).takeIf(::isWhole)?.let(::runOf)
 
-    operator fun contains(row: String): Boolean = first + row in changes.groups
+    operator fun contains(row: String): Boolean = isWhole(changes.of(first + row))
 
     /** Every run, by row. */
     val all: Map<String, Run> by lazy {
-        changes.groups.filterKeys { it.startsWith(first) }.entries
-            .associate { (place, steps) -> place.removePrefix(first) to runOf(steps) }
+        changes.groups.filter { (place, steps) -> place.startsWith(first) && isWhole(steps) }
+            .entries.associate { (place, steps) -> place.removePrefix(first) to runOf(steps) }
     }
 
     fun isSame(other: OwnRuns): Boolean = first == other.first && changes === other.changes
 
     private fun runOf(steps: List<OwnChange>) = Run(steps.map { it.change })
+
+    /** Of a run that has lost its beginning nobody knows what it lay on. */
+    private fun isWhole(steps: List<OwnChange>): Boolean =
+        steps.firstOrNull()?.change?.let { it.on != null || (it.trunk == 0L && it.base == 0L) } == true
 }
 
-/** All changes of this phone, by record and number, and together those of one row in the order in which they count. */
+/**
+ * All changes of this phone, by record and number, and together those of one row in the order in which they count. One
+ * that is damaged is left out: the server makes it when it has the record.
+ */
 internal fun ownChangesOf(c: VaultContext): LiveCopy<*, Shelf<OwnChange>> = LiveCopy(
     c.db,
     setOf(Tables.changes),
     read = { tx -> Tables.changes.all(tx) },
-    make = { rows -> none.with(rows.associate { Tables.changes.keyOf(it.record, it.n) to c.openChange(it) }) },
+    make = { rows ->
+        none.with(rows.associate { Tables.changes.keyOf(it.record, it.n) to unlessDamaged { c.openChange(it) } })
+    },
     change = { old, edits ->
         old.with(
             edits.of(Tables.changes).mapValues { (key, row) ->
                 // Mostly only what is noted beside the encrypted part has changed.
                 val same = old[key]?.takeIf { row != null && it.row.box.contentEquals(row.box) }
-                row?.let { same?.copy(row = it) ?: c.openChange(it) }
+                row?.let { same?.copy(row = it) ?: unlessDamaged { c.openChange(it) } }
             }
         )
     }

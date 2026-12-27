@@ -9,6 +9,7 @@ import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.words
 import io.github.obhijatra.app.engine.api.Answer
+import io.github.obhijatra.app.engine.api.Choice
 import io.github.obhijatra.app.engine.api.EntryNode
 import io.github.obhijatra.app.engine.api.FormNode
 import io.github.obhijatra.app.engine.api.GeoPoint
@@ -42,6 +43,12 @@ internal fun Context.titleOf(entry: EntrySpot): String = entryTitle(entry.name, 
 
 internal fun nameOf(node: FormNode): String = node.label.said() ?: node.field.substringAfterLast('/')
 
+/** A choice by its name; one that has left its list since it was chosen says so. */
+internal fun Context.titleOf(choice: Choice): String {
+    val name = nameOf(choice)
+    return if (choice.isGone) "$name (${words(R.string.fill_choice_gone)})" else name
+}
+
 internal fun Text?.said(): String? = this?.plain?.takeIf { it.isNotBlank() }
 
 private val LANGUAGE_TAG = Regex("""\s*\([\w-]+\)\s*$""")
@@ -56,7 +63,7 @@ private const val COORDINATE = "%.5f"
 
 /** An answer as people would say it; empty when there is none. */
 internal fun Context.said(question: QuestionNode, answer: Answer? = question.answer): String {
-    val name = { value: String -> question.choices.find { it.value == value }?.label.said() ?: value }
+    val name = { value: String -> question.choices.find { it.value == value }?.let(::titleOf) ?: value }
     val appearance = question.appearance
     return when (answer) {
         null -> ""

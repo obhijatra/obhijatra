@@ -37,6 +37,15 @@ internal class Wordings(private val model: FormModel) {
 
     fun translated(id: String, at: TreeReference): Text? = translations.find(id, language)?.words?.let { text(it, at) }
 
+    /** Whether an answer stands in these words, so that they can be others at any moment. */
+    fun showsAnswers(phrase: Phrase?): Boolean = when (phrase) {
+        null -> false
+        is Phrase.Written -> phrase.wording.fixed == null
+        is Phrase.Listed -> showsAnswers(phrase.id)
+    }
+
+    fun showsAnswers(id: String): Boolean = translations.find(id, language)?.words?.let { it.fixed == null } ?: false
+
     fun guidance(phrase: Phrase?, at: TreeReference): Text? =
         (phrase as? Phrase.Listed)?.let { translations.find(it.id, language)?.guidance }?.let { text(it, at) }
 

@@ -31,9 +31,10 @@ internal class Sounds(private val files: RecordFiles, private val scope: Corouti
 
     fun ofForm(name: String) = toggle("form/$name") { files.formFile(name) }
 
-    fun ofRecord(file: AnswerFile) = if (file.origin ==
-        FileOrigin.FORM
-    ) {
+    /** Whether the sound [name] of the form was the last that could not be played. */
+    fun isFailed(name: String?) = name != null && failed == "form/$name"
+
+    fun ofRecord(file: AnswerFile) = if (file.origin == FileOrigin.FORM) {
         ofForm(file.name)
     } else {
         toggle("record/${file.name}") { files.openFile(file) }

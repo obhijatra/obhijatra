@@ -76,7 +76,7 @@
     <string name="common_working" formatted="false">কাজ চলছে…</string>
     <string name="common_load_failed" formatted="false">এটি আনা যায়নি</string>
     <string name="common_stale" formatted="false">আপনি আগের তথ্য দেখছেন।</string>
-    <string name="common_nothing_here" formatted="false">এখানে এখনও কিছু নেই</string>
+    <string name="common_nothing_here" formatted="false">এখানে এখনো কিছু নেই</string>
     <string name="common_sort" formatted="false">সাজান</string>
     <string name="common_columns" formatted="false">কলাম</string>
     <string name="common_selected" formatted="false">{n}টি বাছাই করা হয়েছে</string>
@@ -92,7 +92,7 @@
     <string name="common_type_to_confirm" formatted="false">নিশ্চিত করতে লিখুন “{text}”</string>
     <string name="common_type_mismatch" formatted="false">লেখাটি মেলেনি। যেমন দেখানো আছে ঠিক তেমনই লিখুন।</string>
     <string name="common_answer" formatted="false">উত্তর</string>
-    <string name="common_group" formatted="false">দল</string>
+    <string name="common_group" formatted="false">গ্রুপ</string>
     <string name="common_share" formatted="false">অংশ</string>
     <string name="common_total" formatted="false">মোট</string>
     <string name="common_range" formatted="false">{from} থেকে {to}</string>
@@ -115,10 +115,10 @@
     <string name="common_state_waiting" formatted="false">পাঠানোর অপেক্ষায়</string>
     <string name="common_state_sending" formatted="false">পাঠানো হচ্ছে</string>
     <string name="common_state_sent" formatted="false">পাঠানো হয়েছে</string>
-    <string name="common_state_headoffice" formatted="false">প্রধান কার্যালয়ে পৌঁছেছে</string>
+    <string name="common_state_headoffice" formatted="false">প্রধান অফিসে পৌঁছেছে</string>
     <string name="common_state_attention" formatted="false">মনোযোগ দরকার</string>
     <string name="common_state_received" formatted="false">যাচাই হয়নি</string>
     <string name="common_state_has_issues" formatted="false">সমস্যা আছে</string>
     <string name="common_state_approved" formatted="false">অনুমোদিত</string>
-    <string name="common_state_rejected" formatted="false">বাতিল করা হয়েছে</string>
+    <string name="common_state_rejected" formatted="false">প্রত্যাখ্যাত</string>
 </resources>

@@ -40,7 +40,7 @@ internal fun settlePackage(tx: Writer, id: String, outcome: Outcome, outboxOnly:
         return Tables.outbox.put(tx, p.copy(state = PackageState.DONE, reason = "", outcome = outcome))
     }
     Tables.outbox.delete(tx, id)
-    val known = receive(tx, p.record, outcome)
+    val known = receive(tx, p, outcome)
     if (known && p.mode == E2EE) {
         Tables.kept.put(tx, p.copy(state = PackageState.DONE, reason = ""))
     } else {
@@ -59,10 +59,10 @@ private fun refuse(tx: Writer, p: PackageRow, reason: String, outboxOnly: Boolea
 }
 
 /** Notes on a record of this store that the server has it. False if the record is not here. */
-private fun receive(tx: Writer, record: String, outcome: Outcome): Boolean {
+private fun receive(tx: Writer, p: PackageRow, outcome: Outcome): Boolean {
     val receivedIn = (Meta.pull.get(tx)?.number ?: 0) + 1
-    noteChanges(tx, record) { it.copy(receivedIn = receivedIn, refused = false) }
-    val row = Tables.records.get(tx, record) ?: return false
+    noteChanges(tx, p.record) { it.copy(receivedIn = receivedIn, refused = false) }
+    val row = Tables.records.get(tx, p.record) ?: return false
     Tables.records.put(
         tx,
         row.copy(
@@ -71,6 +71,7 @@ private fun receive(tx: Writer, record: String, outcome: Outcome): Boolean {
             purgeAt = outcome.at + row.keepDays * DAY,
             status = outcome.status,
             reason = outcome.reason,
+            sentBy = p.device,
             receivedIn = receivedIn,
             gone = false
         )
@@ -87,6 +88,7 @@ internal fun sendsAgain(tx: Writer, p: PackageRow) {
         row.copy(
             state = RecordState.FINAL,
             sentAt = 0,
+            sentBy = "",
             purgeAt = 0,
             status = "",
             reason = "",

@@ -5,6 +5,7 @@ package io.github.obhijatra.app.fill
 
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.OpenRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -142,7 +143,8 @@ internal class SuddenEndTest : FillTest() {
 
     @Test
     fun `finishing, which leaves out what does not apply`() = atEveryStep(
-        atLeast = 5,
+        // The sealed photo, the sealed answers, and the moment in which the draft becomes a finished record.
+        atLeast = 3,
         live = { step ->
             Shown(Task.New("form-1")).arrive().apply {
                 onScreen {
@@ -176,6 +178,39 @@ internal class SuddenEndTest : FillTest() {
         val received = app.server.packages.records.values.single()
         assertTrue(received.xml, "<works>no</works>" in received.xml && "<depth>12" !in received.xml)
         assertTrue(received.files.map { it.bytes }.has(photos[0]))
+    }
+
+    /** Until a record is sealed it is a draft, with everything that a draft has. */
+    @Test
+    fun `finishing breaks off, and the draft moves to a new enrolment as it was`() {
+        join(publish())
+        Shown(Task.New("form-1")).arrive().onScreen {
+            fillIn()
+            goBackFrom(word(R.string.fill_end))
+            goBackFrom("A photo of the well")
+            goBackFrom("How deep is it?")
+            choose("Does it work?", "No")
+            pass("A photo of the well")
+            until("The end as the place") { Place.of(drafts().single().answers.place).at == null }
+            dieAt(3)
+            press(R.string.fill_finalise)
+            until("The end of the app") { isDead }
+        }
+        startAgain()
+        val old = vault.person
+        join()
+        wait {
+            app.device.openEarlier(old, GOOD_PIN)
+            app.device.bringOver(old, vault.person)
+        }
+        val moved = drafts().single()
+        assertTrue(moved.answers.xml, "<works>no</works><depth>12</depth>" in moved.answers.xml)
+        Shown(Task.Draft(moved.summary.id), "moved").arrive().onScreen {
+            goBackFrom(word(R.string.fill_end))
+            goBackFrom("A photo of the well")
+            choose("Does it work?", "Yes")
+            sees("12")
+        }
     }
 
     @Test

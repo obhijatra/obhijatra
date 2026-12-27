@@ -358,6 +358,6 @@ internal class ScreenshotsTest : FormTest() {
                 Triple("deep", "Deep tube well", "গভীর নলকূপ"),
                 picture = "well.png"
             )
-        ) { later(200) }
+        ) { await { state.gallery.pictures.known(Pictures.keyOf("well.png", PictureSide.THUMB)) != null } }
     }
 }

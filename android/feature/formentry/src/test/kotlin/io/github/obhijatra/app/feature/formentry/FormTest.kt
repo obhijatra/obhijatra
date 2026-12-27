@@ -231,11 +231,23 @@ internal class Walk(val ui: ComposeUiTest, val state: FillState) {
         val node = runBlocking { state.session.find(field) }!!.id
         state.goTo(node, At.Question(node))
         settle()
+        awaitPictures()
+    }
+
+    /** They are read by another thread, and what stands below moves down when they come. */
+    private fun awaitPictures() {
+        val names = state.view.page?.questions.orEmpty().mapNotNull { it.media.image }
+        await { names.all { state.gallery.pictures.known(Pictures.keyOf(it, PictureSide.PAGE)) != null } }
     }
 
     /** Scrolls until it is there. */
     fun sees(text: String) {
         val said = hasText(text, substring = true)
+        // The contents come from the engine, which works elsewhere.
+        val loading = word(R.string.common_loading).let { hasText(it) or hasContentDescription(it) }
+
+        fun isLoading() = ui.onAllNodes(loading).fetchSemanticsNodes().isNotEmpty()
+        if (isLoading()) await { !isLoading() }
         scrollTo(said)
         ui.onAllNodes(said).onFirst().assertExists()
     }

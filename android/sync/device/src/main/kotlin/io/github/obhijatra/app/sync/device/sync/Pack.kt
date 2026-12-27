@@ -15,10 +15,11 @@ import io.github.obhijatra.app.core.crypto.uuid
 import io.github.obhijatra.app.core.crypto.writeContent
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.unlessDamaged
+import io.github.obhijatra.app.sync.device.vault.Answers
 import io.github.obhijatra.app.sync.device.vault.ChainState
 import io.github.obhijatra.app.sync.device.vault.Change
 import io.github.obhijatra.app.sync.device.vault.ChangeRow
-import io.github.obhijatra.app.sync.device.vault.Head
 import io.github.obhijatra.app.sync.device.vault.Outbox
 import io.github.obhijatra.app.sync.device.vault.PackageRow
 import io.github.obhijatra.app.sync.device.vault.PackageState
@@ -53,12 +54,15 @@ internal class PackOptions(
     val client: ClientInfo,
     /** Names of the files the record refers to. Left out: every file of the record. */
     val files: Collection<String>? = null,
+    /** The finished answers of a draft. Until they are sealed it stays as it is. Left out: what is stored. */
+    val answers: Answers? = null,
     val onProgress: OnProgress = { _, _ -> }
 )
 
 /**
- * Finishes a draft: seals its files and content, signs the manifest and puts the package in the outbox. The draft
- * becomes a finished record in the same transaction, so there is no moment at which a record is neither.
+ * Finishes a draft: seals its files and content, signs the manifest and puts the package in the outbox. In the same
+ * transaction the draft becomes a finished record with exactly the answers and the files that were sealed, so there
+ * is no moment at which a record is neither. Whatever breaks this off before leaves the draft as it was.
  */
 internal suspend fun finalise(vault: Vault, record: String, o: PackOptions) =
     vault.off { Packing(vault, record, setOf(RecordState.DRAFT), o).run() }
@@ -83,23 +87,26 @@ private class Packing(
     private var total = 0L
 
     suspend fun run() {
-        val (answers, summary) = vault.records.open(record)
+        val (stored, summary) = vault.records.open(record)
+        val answers = o.answers ?: stored
         val row = vault.records.row(record)
         if (row == null || row.state !in from) throw DeviceError(Code.NOT_A_DRAFT)
+        val head = vault.records.head(row)
         val form = vault.records.formOf(record)
-        val (mode, recipients) = vault.library.sealing(
-            vault.library.formNow(row.form, row.version) ?: throw DeviceError(Code.FORM_NOT_READY)
-        )
+        // Keys and settings are those of the form as it is now. The version of the record may have come with others.
+        val formNow = vault.library.formNow(row.form, row.version) ?: throw DeviceError(Code.FORM_NOT_READY)
+        val (mode, recipients) = vault.library.sealing(formNow, begun = head.form)
         if (answers.xml.length > MOST_CONTENT) throw DeviceError(Code.RECORD_TOO_LARGE)
         val files = files()
         // Files that the server has with the record this one corrects need not go again.
         val first = row.state == RecordState.DRAFT
         val known = if (first && mode == SEALED) arrived(row.group, summary.replaces) else null
-        val (rows, changes) = changesOf(row, form, answers.xml)
+        val (rows, changes) = changesOf(row, head.rows, form, answers.xml)
         total = files.sumOf { it.size }
         vault.ensureRoom(files.filter { known == null || it.from != known }.sumOf { it.size })
         val about = vault.registry.lockForm(form)
-        val head = vault.records.lockHead(record, Head(summary.title, summary.replaces, rows))
+        val box = vault.records.lockHead(record, head.copy(title = answers.title, rows = rows))
+        val body = o.answers?.let { vault.records.lockBody(record, it) }
         try {
             vault.writing.write {
                 val parts = seal(answers.xml, files, known, recipients)
@@ -117,11 +124,19 @@ private class Packing(
                     hash = "",
                     bytes = id,
                     parts = parts,
-                    auto = form.settings.autoSend,
+                    // One that was finished before goes once more because somebody asked for it.
+                    auto = !first || formNow.settings.autoSend,
                     createdAt = if (row.finalAt > 0) row.finalAt else vault.phone.now(),
                     about = about
                 )
-                vault.alone(CHAIN) { commit(row, new, form, head, changes, files.map { it.id }.toSet()) }
+                // Settings that come after a record was finished do not count for it.
+                val keepDays = if (first) formNow.settings.keepSentDays else row.keepDays
+                val kept = files.map { it.id }.toSet()
+                vault.alone(CHAIN) {
+                    val p = link(vault, new)
+                    val own = vault.changes.prepare(ChangeRow(record, 0, p.row.seq, row.group, row.instance), changes)
+                    vault.outbox.commit(Packed(p.row, p.before, from, box, body, own, kept, keepDays))
+                }
             }
         } catch (e: Throwable) {
             runCatching { vault.outbox.discard(id) }.exceptionOrNull()?.let(e::addSuppressed)
@@ -136,7 +151,10 @@ private class Packing(
         return names.map { name -> files.find { it.name == name } ?: throw DeviceError(Code.FILE_MISSING) }
     }
 
-    /** The instance of a record on this phone if the server has stored it with every file. */
+    /**
+     * The instance of a record on this phone if the server has stored it with every file, and can read them. It
+     * cannot if that record was for a key holder alone, whatever the form says now.
+     */
     private suspend fun arrived(group: String, instance: String): String? {
         if (instance.isEmpty()) return null
         return vault.records.ofGroup(group)
@@ -145,25 +163,32 @@ private class Packing(
     }
 
     private val RecordRow.isArrived
-        get() = state == RecordState.SENT && !gone && status in setOf("accepted", "duplicate")
+        get() = state == RecordState.SENT && mode == SEALED && !gone && status in setOf("accepted", "duplicate")
 
     /**
      * What a record does to shared lists, and how this phone shows it. A correction changes no row that the record
      * has made or changed before: that row may have moved on since. It counts for other rows.
      */
-    private suspend fun changesOf(row: RecordRow, form: FormItem, xml: String): Pair<List<String>, List<Change>> {
-        val before = vault.records.head(row).rows
+    private suspend fun changesOf(
+        row: RecordRow,
+        before: List<String>,
+        form: FormItem,
+        xml: String
+    ): Pair<List<String>, List<Change>> {
         // Finished again, it does nothing new.
         if (row.state != RecordState.DRAFT) return before to emptyList()
         val read = try {
-            readEntities(vault.library.xform(row.version), xml)
+            unlessDamaged { readEntities(vault.library.xform(row.version), xml) }
         } catch (_: BadXmlException) {
-            // The record matters more than the lists on this phone. The server reads it again.
-            return before to emptyList()
+            null
         }
+        // The record matters more than the lists on this phone. The server reads it again.
+        if (read == null) return before to emptyList()
         val lists = if (read.isEmpty()) emptyList() else vault.library.all(ItemKind.LIST)
         val changes = read.filter { nameOf(it) !in before }.mapNotNull { change ->
-            lists.find { it.project == form.project && it.name == change.list }?.let { vault.rows.overlay(it, change) }
+            // With a list that is damaged the record goes on all the same. The list comes again.
+            lists.find { it.project == form.project && it.name == change.list }
+                ?.let { unlessDamaged { vault.rows.overlay(it, change) } }
         }
         return (before + read.map(::nameOf)).distinct() to changes
     }
@@ -210,20 +235,6 @@ private class Packing(
             done += n
             o.onProgress(done, total)
         }
-    }
-
-    private suspend fun commit(
-        record: RecordRow,
-        new: PackageRow,
-        form: FormItem,
-        head: ByteArray,
-        changes: List<Change>,
-        files: Set<String>
-    ) {
-        val p = link(vault, new)
-        val about = ChangeRow(record.id, 0, p.row.seq, record.group, record.instance)
-        val own = vault.changes.prepare(about, changes)
-        vault.outbox.commit(Packed(p.row, p.before, from, head, own, files, form.settings.keepSentDays))
     }
 }
 

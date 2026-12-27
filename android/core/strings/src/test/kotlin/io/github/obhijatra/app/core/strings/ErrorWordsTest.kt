@@ -77,6 +77,8 @@ class ErrorWordsTest {
             english.words(R.string.device_reason_unknown_form),
             english.reasonWords("unknown_form", waiting = true)
         )
+        // Set aside, because the copy on its way was damaged: a button helps then, not patience.
+        assertTrue("Send again" in english.reasonWords("damaged", waiting = false))
         assertTrue("অফিস" in bangla.reasonWords("conflict", waiting = false))
     }
 }

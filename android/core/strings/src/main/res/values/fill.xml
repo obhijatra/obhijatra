@@ -125,6 +125,7 @@
     <string name="fill_choice_search" formatted="false">Search the choices</string>
     <string name="fill_chosen" formatted="false">Chosen:</string>
     <string name="fill_no_choices" formatted="false">There is nothing to choose from. An earlier answer may decide what is in this list.</string>
+    <string name="fill_choice_gone" formatted="false">no longer in the list</string>
     <string name="fill_image_map_press" formatted="false">Press a part of the picture, or choose from the list.</string>
     <string name="fill_image_map_missing" formatted="false">The picture could not be shown. Choose from the list.</string>
     <string name="fill_map_of_choices" formatted="false">Map of the choices</string>
@@ -282,6 +283,8 @@
     <string name="fill_count_skipped" formatted="false">Skipped</string>
     <string name="fill_count_problems" formatted="false">Problems</string>
     <string name="fill_problems_list" formatted="false">Problems</string>
+    <string name="fill_rules_failed" formatted="false">The form itself has a mistake</string>
+    <string name="fill_rules_failed_text" formatted="false">Its rules for these answers could not be checked: {names}. You can go on all the same. Tell the person who manages the form.</string>
     <string name="fill_no_problems" formatted="false">No problems found</string>
     <string name="fill_no_problems_text" formatted="false">Every required question has an answer.</string>
     <string name="fill_skipped_all" formatted="false">Skipped questions did not apply, because of earlier answers.</string>
@@ -295,6 +298,7 @@
     <string name="fill_about_send" formatted="false">Sends your answers. You cannot change them afterwards.</string>
     <string name="fill_finish_test" formatted="false">Finish the test</string>
     <string name="fill_about_test" formatted="false">Checks the form as if it were real. Nothing is sent or kept.</string>
+    <string name="fill_finishing" formatted="false">Please wait. Photos, sound and video can take some time.</string>
     <string name="fill_finish_failed" formatted="false">This did not work. Your answers are still here.</string>
     <string name="fill_done_collect" formatted="false">Form finalised</string>
     <string name="fill_after_collect" formatted="false">It is locked and waiting in the Outbox.</string>
@@ -319,6 +323,7 @@
     <string name="fill_open_unsafe" formatted="false">It did not pass the safety checks. Ask the person who manages it to check it.</string>
     <string name="fill_open_file" formatted="false">Its file “{name}” is missing or damaged. Get the form again, or ask the person who manages it.</string>
     <string name="fill_open_function" formatted="false">It uses something the app cannot do yet: {functions}. Tell the person who manages the form.</string>
+    <string name="fill_open_pattern" formatted="false">The rule of “{field}” has a pattern that does not work in this app: {pattern}. Ask the person who manages the form to change it.</string>
     <string name="fill_open_record" formatted="false">The record is damaged or belongs to another form.</string>
     <string name="fill_open_broken" formatted="false">There is a mistake in the form. Tell the person who manages it.</string>
     <string name="fill_open_failed" formatted="false">A part of the app could not be loaded. Check the connection and try again.</string>

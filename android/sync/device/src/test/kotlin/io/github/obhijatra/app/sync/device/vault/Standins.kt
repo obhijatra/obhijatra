@@ -12,12 +12,15 @@ import io.github.obhijatra.app.sync.device.sync.settlePackage
 // What the sync does to the store, without a server. Finishing a record and taking a receipt are the real thing;
 // only a pull is played here, as short as it can be, and has its own tests in the folder "sync".
 
-/** Finishes a draft as the app does. [but] names files that the answers do not refer to. */
-internal suspend fun Vault.finish(record: String, but: Set<String> = emptySet()): PackageRow {
+/**
+ * Finishes a draft as the app does. [but] names files that the answers do not refer to; [answers] are the finished
+ * ones, if they are others than those of the draft.
+ */
+internal suspend fun Vault.finish(record: String, but: Set<String> = emptySet(), answers: Answers? = null): PackageRow {
     // Many tests only name their form. Nobody could have filled it in before it was downloaded.
     if (library.missingFiles().any { it.sha256 == sha256(DEFINITION) }) addLibraryFile(DEFINITION.utf8())
     val named = files.list(record).map { it.name } - but
-    finalise(this, record, PackOptions(ClientInfo("0.1.0", "Android 10", "bn"), named))
+    finalise(this, record, PackOptions(ClientInfo("0.1.0", "Android 10", "bn"), named, answers))
     return db.read { Tables.outbox.all(it) }.single { it.record == record }
 }
 

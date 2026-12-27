@@ -23,6 +23,7 @@ import io.github.obhijatra.app.feature.formentry.FormOpening
 import io.github.obhijatra.app.feature.formentry.WayOn
 import io.github.obhijatra.app.feature.formentry.notYet
 import io.github.obhijatra.app.feature.formentry.openingProblem
+import io.github.obhijatra.app.feature.formentry.supportDetails
 import io.github.obhijatra.app.feature.work.shown
 import io.github.obhijatra.app.sync.device.DeviceError
 
@@ -43,7 +44,8 @@ fun FillScreen(holder: FillHolder, modifier: Modifier = Modifier, looks: (@Compo
             now.why.inWords(),
             listOfNotNull(toForms(holder), wayOn(holder, now)),
             holder::back,
-            modifier
+            modifier,
+            details = now.why.forSupport()
         )
 
         is FillStage.Warned -> FormNotOpen(
@@ -75,6 +77,8 @@ internal fun Refusal.inWords(): String = when (this) {
     is Refusal.Unreadable -> LocalContext.current.openingProblem(problem)
     is Refusal.NotYet -> LocalContext.current.notYet(questions).orEmpty()
 }
+
+internal fun Refusal.forSupport(): String? = (this as? Refusal.Unreadable)?.let { supportDetails(it.problem) }
 
 @Composable
 private fun toForms(holder: FillHolder) = WayOn(words(R.string.collect_to_forms), onTake = holder::toForms)

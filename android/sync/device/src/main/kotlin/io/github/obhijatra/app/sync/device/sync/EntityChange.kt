@@ -24,16 +24,19 @@ data class EntityChange(
     val branch: String
 )
 
-/** A part of a form that describes one row: the whole form, a group or a repeat. */
-private class Rule(val at: List<String>) {
+/**
+ * A part of a form that describes one row: the whole form, a group or a repeat. [create] and [update] say what a
+ * record may do at all. Whether it does is for the record to say: a form can make it depend on answers.
+ */
+private class Rule(val at: List<String>, val create: Boolean, val update: Boolean) {
     /** Where each property comes from, seen from there. */
     val from = mutableListOf<Pair<String, List<String>>>()
 }
 
 /**
  * Reads from a finished record what it does to shared lists. The record says which row it is about, and the
- * form says which answers become which properties, as the ODK entities specification has it. Throws
- * [BadXmlException].
+ * form says what may be done to it and which answers become which properties, as the ODK entities specification has
+ * it. Throws [BadXmlException].
  */
 fun readEntities(xform: String, record: String): List<EntityChange> {
     if (ENTITIES !in xform) return emptyList()
@@ -50,7 +53,7 @@ private fun rulesOf(xform: String): Collection<Rule> {
 
     fun look(e: Element, at: List<String>) {
         // A repeat stands in the form twice: as an example and as its first entry.
-        if (entityOf(e) != null) rules[at] = Rule(at)
+        entityOf(e)?.let { rules[at] = Rule(at, it.hasAttribute("create"), it.hasAttribute("update")) }
         for (child in e.elements()) look(child, at + child.localName)
     }
     look(root, listOf(root.localName))
@@ -69,8 +72,8 @@ private fun changeOf(part: Element, rule: Rule): EntityChange? {
     val entity = entityOf(part) ?: return null
     val list = entity.getAttribute("dataset")
     val row = rowId(entity.getAttribute("id"))
-    val create = entity.isTrue("create")
-    val update = entity.isTrue("update")
+    val create = rule.create && entity.isTrue("create")
+    val update = rule.update && entity.isTrue("update")
     if (list.isEmpty() || row.isEmpty() || (!create && !update)) return null
     val values = LinkedHashMap<String, String>()
     for ((property, path) in rule.from) {

@@ -19,7 +19,8 @@ internal class RuleReader(private val facts: FormFacts, private val watch: RuleW
 
     /** @throws FormException when the rule cannot be read */
     fun read(text: String, ref: String, kind: RuleKind, type: String = ""): GuardedRule {
-        val written = rewritten(text, ref, decides = kind != RuleKind.CALCULATE && kind != RuleKind.SHOWN)
+        val fillsDate = kind == RuleKind.CALCULATE && type == "date"
+        val written = rewritten(text, ref, kind != RuleKind.CALCULATE && kind != RuleKind.SHOWN, fillsDate)
         // As ODK Collect writes it; the engine would write `true` and `false`.
         val saysYesOrNo = kind == RuleKind.CALCULATE && XPath.readOrNull(written)?.let(RuleWriter::isYesOrNo) == true
         val words = if (saysYesOrNo) "if($written, 1, 0)" else written
@@ -53,7 +54,7 @@ internal class RuleReader(private val facts: FormFacts, private val watch: RuleW
 
     /** For what is not a rule of its own, such as the source of a list of choices. */
     fun readPlain(text: String, ref: String): XPathExpression =
-        expression(rewritten(text, ref, decides = false), text, ref)
+        expression(rewritten(text, ref, decides = false, fillsDate = false), text, ref)
 
     /** After the last rule: refuses the form with the names of all functions that this app does not have. */
     fun mustKnowAll() {
@@ -62,7 +63,7 @@ internal class RuleReader(private val facts: FormFacts, private val watch: RuleW
         throw FormException(FormErrorCode.FORM_FUNCTION_MISSING, names)
     }
 
-    private fun rewritten(text: String, ref: String, decides: Boolean): String {
+    private fun rewritten(text: String, ref: String, decides: Boolean, fillsDate: Boolean): String {
         if (text.length > MOST_CHARACTERS) {
             val reason = "the rule for \"${Places.field(ref)}\" is longer than $MOST_CHARACTERS characters"
             throw FormException(FormErrorCode.FORM_UNUSABLE, mapOf("reason" to reason))
@@ -70,7 +71,7 @@ internal class RuleReader(private val facts: FormFacts, private val watch: RuleW
         // The engine says best what is wrong with a rule that cannot be read.
         val rule = XPath.readOrNull(text)?.let(XPath::withoutPrefixes) ?: return text
         XPath.visit(rule) { if (it is Expression.Call) look(it, ref) }
-        return XPath.write(RuleWriter(facts, ref).rewrite(rule, decides, missing))
+        return XPath.write(RuleWriter(facts, ref).rewrite(rule, decides, fillsDate, missing))
     }
 
     private fun look(call: Expression.Call, ref: String) {
@@ -82,8 +83,10 @@ internal class RuleReader(private val facts: FormFacts, private val watch: RuleW
 
             "regex" -> XPath.literal(call.args.getOrNull(1))?.let { pattern ->
                 val problem = Patterns.problem(pattern) ?: return
-                val details = mapOf("field" to Places.field(ref), "regex" to pattern, "reason" to problem)
-                throw FormException(FormErrorCode.FORM_PATTERN_UNSAFE, details)
+                val details =
+                    mapOf("field" to Places.field(ref), "pattern" to pattern, "reason" to problem.message.orEmpty())
+                val code = if (problem.isUnsafe) FormErrorCode.FORM_PATTERN_UNSAFE else FormErrorCode.FORM_PATTERN
+                throw FormException(code, details)
             }
         }
     }

@@ -280,9 +280,7 @@ internal fun CodeControl(asked: Asked) {
         asked.form.cover = Cover.Scanner(question.id)
     }
     if (isHidden) {
-        if (asked.answer !=
-            null
-        ) {
+        if (asked.answer != null) {
             DsStatus(words(R.string.fill_scanned), tone = Tone.SUCCESS, icon = DsIcons.CheckCircle)
         }
         return

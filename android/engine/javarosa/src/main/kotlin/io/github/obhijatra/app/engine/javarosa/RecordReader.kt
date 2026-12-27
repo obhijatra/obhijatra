@@ -10,7 +10,12 @@ import org.javarosa.core.model.instance.TreeReference
 import org.kxml2.kdom.Element
 
 /** Puts the answers of a draft or a finished record into the empty record of the form. */
-internal class RecordReader(private val instance: FormInstance, private val fields: Map<String, FieldType>) {
+internal class RecordReader(
+    private val instance: FormInstance,
+    private val fields: Map<String, FieldType>,
+    /** For a draft: gets the entries that were taken out of it. */
+    private val aside: EntriesAside? = null
+) {
     private var entries = 0
 
     /**
@@ -29,14 +34,18 @@ internal class RecordReader(private val instance: FormInstance, private val fiel
         if (node.isLeaf) {
             val type = fields[Places.generic(node.ref)]?.code ?: return
             node.setAnswer(Values.read(Xml.clean(from.words), type))
+            val narrowed: String? = from.getAttributeValue(EntriesAside.NAMESPACE, EntriesAside.NARROWED)
+            narrowed?.let(Narrowing::read)?.let { aside?.narrowed?.put(node, it) }
             return
         }
-        val given = from.elements.groupBy { it.name }
+        val (apart, inside) = from.elements.partition { it.namespace == EntriesAside.NAMESPACE }
+        val given = inside.groupBy { it.name }
         for (name in node.names()) {
             val elements = given[name].orEmpty()
             val template: TreeElement? = node.getChild(name, TreeReference.INDEX_TEMPLATE)
             if (template != null) {
                 setEntries(node, template, elements)
+                setAside(node, template, apart.flatMap { it.elementsNamed(name) }, after = elements.size)
             } else {
                 elements.firstOrNull()?.let { fill(checkNotNull(node.getChild(name, 0)), it) }
             }
@@ -49,7 +58,8 @@ internal class RecordReader(private val instance: FormInstance, private val fiel
 
     private fun setEntries(parent: TreeElement, template: TreeElement, elements: List<Element>) {
         entries += elements.size
-        if (entries > Entries.MOST_IN_ALL) {
+        // A draft was in this phone's memory already. It can have a few more, with those that are set aside.
+        if (aside == null && entries > Entries.MOST_IN_ALL) {
             // To leave the rest out would lose answers without a word.
             val field = Places.field(Places.generic(template.ref))
             throw FormException(
@@ -63,6 +73,16 @@ internal class RecordReader(private val instance: FormInstance, private val fiel
             parent.addChild(entry)
             fill(entry, element)
         }
+    }
+
+    private fun setAside(parent: TreeElement, template: TreeElement, elements: List<Element>, after: Int) {
+        val entries = elements.mapIndexed { i, element ->
+            val entry = Entries.copyOf(template, after + i)
+            entry.setParent(parent)
+            fill(entry, element)
+            entry
+        }
+        aside?.put(parent, template.name, entries)
     }
 
     companion object {

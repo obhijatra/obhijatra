@@ -18,11 +18,11 @@ internal object Patterns {
     }
 
     /** Why a pattern is refused; null when it is not. */
-    fun problem(pattern: String): String? = try {
+    fun problem(pattern: String): BadPattern? = try {
         programOf(pattern)
         null
     } catch (e: BadPattern) {
-        e.message
+        e
     }
 
     /** Whether the whole text fits, as in ODK Collect. */
@@ -30,7 +30,9 @@ internal object Patterns {
         programOf(pattern).fits(text.codePoints().toArray(), deadline)
 
     private fun programOf(pattern: String): PatternProgram {
-        if (pattern.length > MOST_CHARACTERS) throw BadPattern("it is longer than $MOST_CHARACTERS characters")
+        if (pattern.length > MOST_CHARACTERS) {
+            throw BadPattern("it is longer than $MOST_CHARACTERS characters", isUnsafe = true)
+        }
         return known[pattern] ?: PatternProgram.of(PatternReader(pattern).read()).also { known[pattern] = it }
     }
 }
@@ -123,10 +125,10 @@ internal class PatternProgram private constructor(private val steps: List<Step>,
         PatternPlace.NO_WORD_EDGE -> isWord(text, at - 1) == isWord(text, at)
     }
 
-    /** The same characters as `\w`, as in a browser. */
+    /** The same characters as `\w`. */
     private fun isWord(text: IntArray, at: Int): Boolean {
-        val c = text.getOrNull(at)?.takeIf { it < 0x80 }?.toChar() ?: return false
-        return c.isLetterOrDigit() || c == '_'
+        val c = text.getOrNull(at) ?: return false
+        return c == ZERO_WIDTH_NON_JOINER || c == ZERO_WIDTH_JOINER || Character.getType(c).toByte() in OF_WORDS
     }
 
     /** Writes the steps from the last to the first, so that each knows the one after it. */
@@ -134,7 +136,7 @@ internal class PatternProgram private constructor(private val steps: List<Step>,
         val steps = ArrayList<Step>()
 
         fun add(step: Step): Int {
-            if (steps.size >= MOST_STEPS) throw BadPattern("its counts are too large")
+            if (steps.size >= MOST_STEPS) throw BadPattern("its counts are too large", isUnsafe = true)
             steps.add(step)
             return steps.lastIndex
         }
@@ -164,6 +166,14 @@ internal class PatternProgram private constructor(private val steps: List<Step>,
 
     companion object {
         private const val MOST_STEPS = 5000
+        private const val ZERO_WIDTH_NON_JOINER = 0x200C
+        private const val ZERO_WIDTH_JOINER = 0x200D
+        private val OF_WORDS = setOf(
+            Character.UPPERCASE_LETTER, Character.LOWERCASE_LETTER, Character.TITLECASE_LETTER,
+            Character.MODIFIER_LETTER, Character.OTHER_LETTER, Character.LETTER_NUMBER,
+            Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK,
+            Character.DECIMAL_DIGIT_NUMBER, Character.CONNECTOR_PUNCTUATION
+        )
 
         fun of(pattern: PatternPart): PatternProgram {
             val writer = Writer()

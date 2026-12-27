@@ -46,6 +46,26 @@ class EntityChangeTest {
     }
 
     @Test
+    fun `it is no more than the form itself declares, as on the server`() {
+        fun String.asks(attributes: String) = replace(Regex(""" (create|update)="1""""), attributes)
+        val made = newTree(OAK, "Oak", "3")
+        val visited = visit(OAK, "13")
+
+        fun read(form: String, record: String) =
+            readEntities(form, record).map { Triple(it.create, it.update, it.base) }
+        val nothing = emptyList<Triple<Boolean, Boolean, Long>>()
+        assertEquals(nothing, read(newTreeForm, made.asks(""" update="1" baseVersion="4"""")))
+        val both = made.asks(""" create="1" update="1" baseVersion="4"""")
+        assertEquals(listOf(Triple(true, false, 0L)), read(newTreeForm, both))
+        assertEquals(nothing, read(visitForm, visited.asks(""" create="1"""")))
+        assertEquals(listOf(Triple(false, true, 1L)), read(visitForm, visited.asks(" create='1' update='1'")))
+        // Whether it does so this time is for the record to say.
+        val upsert = visitForm.replace("""update="1"""", "create='' update=''")
+        assertEquals(listOf(Triple(true, false, 0L)), read(upsert, visited.asks(" create='1' update=''")))
+        assertEquals(listOf(Triple(false, true, 1L)), read(upsert, visited.asks(" create='' update='1'")))
+    }
+
+    @Test
     fun `it is read for every part of a form that describes a row`() {
         val xform = """<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"
                 xmlns:entities="http://www.opendatakit.org/xforms/entities"><h:head><model>

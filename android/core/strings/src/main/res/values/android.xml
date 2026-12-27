@@ -57,7 +57,6 @@
     <string name="android_capture_scan_why" formatted="false">Android will ask you next. Allow it while you use the app. The camera is on only while you scan a code or take a photo.</string>
     <string name="android_form_leave_ask" formatted="false">Leave this form?</string>
     <string name="android_form_trouble_slow" formatted="false">A rule of this form takes too long, so your last answer was not taken. Try again. If it happens again, tell the person who manages the form.</string>
-    <string name="android_form_trouble_full" formatted="false">There are already {most} entries here. No more can be added.</string>
     <string name="android_form_not_yet" formatted="false">This form asks for something the app cannot do yet: {what}.</string>
     <string name="android_form_not_yet_required" formatted="false">It has to be answered, so this form cannot be finalised with the app. Tell the person who manages the form.</string>
     <string name="android_form_not_yet_optional" formatted="false">You can leave these questions out.</string>
@@ -80,4 +79,5 @@
     <string name="android_form_file_waits_text" formatted="false">Until it is saved, it is lost if the app closes.</string>
     <string name="android_form_file_forget" formatted="false">Go on without it</string>
     <string name="android_form_not_yet_heading" formatted="false">Some questions cannot be answered here</string>
+    <string name="android_question_calendar_not_yet" formatted="false">This question asks for a date in a calendar that the app does not have yet. Give the date in the ordinary calendar.</string>
 </resources>

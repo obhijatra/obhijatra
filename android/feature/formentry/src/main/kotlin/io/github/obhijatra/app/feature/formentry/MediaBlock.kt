@@ -152,7 +152,7 @@ internal fun SoundButton(gallery: Gallery, name: String, about: String, modifier
         ButtonKind.TONAL,
         if (isPlaying) DsIcons.Pause else DsIcons.PlayArrow
     )
-    if (gallery.sounds.failed == "form/$name") {
+    if (gallery.sounds.isFailed(name)) {
         DsNotice(words(R.string.fill_sound_failed, "label" to label), tone = Tone.WARNING)
     }
 }

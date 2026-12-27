@@ -140,7 +140,7 @@ class OutboxTest {
         val p = waiting("a", listOf(madeUp(1))).copy(id = "a", record = id)
 
         fun packed(before: ChainState, from: RecordState) =
-            Packed(p.copy(seq = before.seq + 1), before, setOf(from), row.box, emptyList(), emptySet(), 1)
+            Packed(p.copy(seq = before.seq + 1), before, setOf(from), row.box, null, emptyList(), emptySet(), 1)
         assertFails(NOT_A_DRAFT) { vault.outbox.commit(packed(ChainState(), RecordState.FINAL)) }
         val e = runCatching { vault.outbox.commit(packed(ChainState(4, "x"), RecordState.DRAFT)) }.exceptionOrNull()
         assertTrue("$e", e is IllegalStateException)
@@ -155,6 +155,7 @@ class OutboxTest {
             vault.outbox.chain(),
             setOf(RecordState.FINAL, RecordState.SENT),
             row.box,
+            null,
             emptyList(),
             emptySet(),
             1

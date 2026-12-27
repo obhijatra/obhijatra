@@ -162,7 +162,7 @@ private fun LazyListScope.sent(records: List<RecordItem>, most: Int, onMore: () 
     }
     rows(records.take(most), { it.id }) { record ->
         val line = speaker().reviewLine(record.review)
-        DsRow(record.title, supporting = record.moment(), onClick = { onOpen(record) }, end = {
+        DsRow(speaker().titleOf(record.title), supporting = record.moment(), onClick = { onOpen(record) }, end = {
             if (record.corrected) {
                 DsStatus(RecordState.SENT, text = words(R.string.collect_corrected_short))
             } else {
@@ -200,7 +200,7 @@ private fun LazyListScope.cards(
 @Composable
 private fun RecordCard(record: RecordItem, line: RecordLine, onClick: () -> Unit) = DsCard(onClick = onClick) {
     Column {
-        Text(record.title, style = DsType.titleS)
+        Text(speaker().titleOf(record.title), style = DsType.titleS)
         Text(record.moment(), color = Ds.colours.muted, style = DsType.caption)
     }
     Column(verticalArrangement = Arrangement.spacedBy(DsTokens.space8)) {

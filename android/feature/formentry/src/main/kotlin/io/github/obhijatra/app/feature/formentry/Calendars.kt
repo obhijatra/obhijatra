@@ -37,7 +37,7 @@ internal interface DayCount {
 
 /**
  * The calendar that a question asks for; null for the ordinary one. The Bangla one has no word in XLSForm, so
- * "bangla" is ours. Those of Nepal and Myanmar go by tables that are not here yet: they give the ordinary one.
+ * "bangla" is ours. Those that are [isUnknown] give the ordinary one, and the question says so.
  */
 internal fun Context.dayCountOf(appearance: Appearance): DayCount? {
     if (appearance.others.any { it.equals("bangla", ignoreCase = true) }) return BanglaCount { monthName(it) }
@@ -51,6 +51,10 @@ internal fun Context.dayCountOf(appearance: Appearance): DayCount? {
     }
     return IcuCount(name, resources.configuration.locales[0])
 }
+
+/** The calendars of Nepal and Myanmar go by tables that are not here yet. */
+internal fun isUnknown(calendar: CalendarKind?): Boolean =
+    calendar == CalendarKind.BIKRAM_SAMBAT || calendar == CalendarKind.MYANMAR
 
 /** The ordinary calendar, for questions that ask for a date in parts. */
 internal fun Context.ordinaryCount(): DayCount = IcuCount("gregorian", resources.configuration.locales[0])

@@ -187,18 +187,18 @@ class LibraryTest {
         val item = vault.form().item
         val first = row()
         val later = store.vault(store.addPerson("person-2"))
-        assertNull(later.library.trust.accepted(item))
+        assertNull(later.library.trust.decide(item).accepted)
         later.library.trust.takeOver(first)
-        assertEquals(listOf(holder.recipient), later.library.trust.accepted(item))
+        assertEquals(listOf(holder.recipient), later.library.trust.decide(item).accepted)
         // Two stores of one account share what was accepted until the last of them is gone.
         val twin = store.vault(store.addPerson("person-1") { it.copy(account = first.account) })
-        assertEquals(listOf(holder.recipient), twin.library.trust.accepted(item))
+        assertEquals(listOf(holder.recipient), twin.library.trust.decide(item).accepted)
         vault.library.trust.forget()
-        assertEquals(listOf(holder.recipient), twin.library.trust.accepted(item))
+        assertEquals(listOf(holder.recipient), twin.library.trust.decide(item).accepted)
         vault.forgetKeys()
         twin.library.trust.forget()
-        assertNull(twin.library.trust.accepted(item))
-        assertEquals(listOf(holder.recipient), later.library.trust.accepted(item))
+        assertNull(twin.library.trust.decide(item).accepted)
+        assertEquals(listOf(holder.recipient), later.library.trust.decide(item).accepted)
     }
 
     @Test

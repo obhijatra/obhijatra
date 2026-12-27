@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.core.designsystem.ButtonKind
 import io.github.obhijatra.app.core.designsystem.DsActionArea
@@ -98,8 +100,7 @@ internal fun SelectControl(asked: Asked) {
         question.choices.isEmpty() -> DsNotice(words(R.string.fill_no_choices))
 
         question.appearance.minimal -> {
-            val chosen = asked.chosen
-            val names = question.choices.filter { it.value in chosen }.map(::nameOf)
+            val names = chosenNames(asked)
             val isMany = question.type == QuestionType.SELECT_MULTIPLE
             PickBox(
                 asked.label,
@@ -124,11 +125,25 @@ internal fun SelectControl(asked: Asked) {
 internal fun nameOf(choice: Choice): String = choice.label.said() ?: choice.value
 
 @Composable
+private fun chosenNames(asked: Asked): List<String> {
+    val chosen = asked.chosen
+    return asked.question.choices.filter { it.value in chosen }.map(LocalContext.current::titleOf)
+}
+
+@Composable
 internal fun ChoiceRow(asked: Asked, choice: Choice, modifier: Modifier = Modifier, onChosen: () -> Unit = {}) {
     val isOne = asked.question.type == QuestionType.SELECT_ONE
     val media = choice.media
+    val name = nameOf(choice)
+    val gallery = asked.form.gallery
+    val picture = media.image?.let { pictureOfForm(gallery.pictures, it, PictureSide.THUMB) }
+    val told = listOfNotNull(
+        if (choice.isGone) words(R.string.fill_choice_gone) else null,
+        if (picture == Shown.Missing) words(R.string.fill_file_missing, "name" to media.image.orEmpty()) else null,
+        if (gallery.sounds.isFailed(media.audio)) words(R.string.fill_sound_failed, "label" to name) else null
+    )
     DsOption(
-        nameOf(choice),
+        name,
         choice.value in asked.chosen,
         {
             asked.choose(choice.value, it)
@@ -136,18 +151,19 @@ internal fun ChoiceRow(asked: Asked, choice: Choice, modifier: Modifier = Modifi
         },
         modifier,
         if (isOne) OptionKind.ONE else OptionKind.ANY,
-        picture = if (media == Media.NONE) null else ({ ChoiceMedia(asked.form.gallery, media, nameOf(choice)) })
+        supporting = told.ifEmpty { null }?.joinToString("\n"),
+        picture = if (media == Media.NONE) null else ({ ChoiceMedia(gallery, media.audio, picture, name) })
     )
 }
 
 private val THUMB = 64.dp
 
 @Composable
-private fun ChoiceMedia(gallery: Gallery, media: Media, name: String) = Row(
+private fun ChoiceMedia(gallery: Gallery, sound: String?, picture: Shown?, name: String) = Row(
     horizontalArrangement = Arrangement.spacedBy(DsTokens.space8),
     verticalAlignment = Alignment.CenterVertically
 ) {
-    media.audio?.let { sound ->
+    if (sound != null) {
         val isPlaying = gallery.sounds.playing == "form/$sound"
         DsIconButton(
             if (isPlaying) DsIcons.Pause else DsIcons.PlayArrow,
@@ -155,11 +171,14 @@ private fun ChoiceMedia(gallery: Gallery, media: Media, name: String) = Row(
             { gallery.sounds.ofForm(sound) }
         )
     }
-    media.image?.let {
-        val shown = pictureOfForm(gallery.pictures, it, PictureSide.THUMB)
-        if (shown is Shown.Ready) {
-            Image(shown.picture, null, Modifier.size(THUMB).clip(DsShapes.xs), contentScale = ContentScale.Fit)
-        }
+    when (picture) {
+        is Shown.Ready ->
+            Image(picture.picture, null, Modifier.size(THUMB).clip(DsShapes.xs), contentScale = ContentScale.Fit)
+
+        // Its place is kept, so that no row moves away under a finger when it comes.
+        Shown.Loading -> Spacer(Modifier.size(THUMB))
+
+        Shown.Missing, null -> Unit
     }
 }
 
@@ -246,7 +265,6 @@ internal fun ChoicesCover(asked: Asked, onClose: () -> Unit) {
 /** What is chosen already may stand far down, or not be among what was searched for. */
 @Composable
 internal fun ChosenLine(asked: Asked) {
-    val chosen = asked.chosen
-    val names = asked.question.choices.filter { it.value in chosen }.map(::nameOf)
+    val names = chosenNames(asked)
     if (names.isNotEmpty()) Reading(words(R.string.fill_chosen), formats().list(names))
 }

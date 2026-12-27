@@ -6,6 +6,8 @@ import io.github.obhijatra.app.core.crypto.asText
 import io.github.obhijatra.app.core.crypto.text
 import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
+import io.github.obhijatra.app.sync.device.vault.Meta
+import io.github.obhijatra.app.sync.device.vault.RecordSummary.State
 import io.github.obhijatra.app.sync.device.vault.Tables
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,6 +143,77 @@ class OrdersTest {
         assertEquals(id, packages.last())
         assertEquals(2, packages.size)
         assertTrue(sent.instance in server.packages.records)
+    }
+
+    /** The server is put back to what it had at this time, and asks for everything since then. */
+    private suspend fun Field.goBackTo(backup: Long) {
+        server.packages.forget()
+        server.order("c-1", """{"type":"resend","since":$backup}""")
+        repeat(2) { sync() }
+        assertEquals(listOf("c-1 done"), server.results)
+    }
+
+    @Test
+    fun `resend - allows for a clock that is behind the server's`() = atWork({
+        ahead = 5 * DAYS
+        addForm("form-1")
+    }) {
+        val before = record()
+        sync()
+        pass(MINUTES)
+        val backup = server.now
+        pass(MINUTES)
+        val made = record()
+        sync()
+        goBackTo(backup)
+        assertEquals(setOf(made.instance), server.packages.records.keys)
+        assertEquals(1, packages.size)
+        assertEquals(State.SENT, summary(before.id).state)
+    }
+
+    @Test
+    fun `resend - takes what was finished while the clock was wrong, whatever the clock says now`() = atWork {
+        val wrong = listOf(-20 * DAYS, 20 * DAYS).map { off ->
+            phone.setClock(off)
+            record().also { phone.setClock(-off) }
+        }
+        sync()
+        assertEquals(2, server.packages.records.size)
+        pass(MINUTES)
+        goBackTo(server.now)
+        assertEquals(wrong.map { it.instance }.toSet(), server.packages.records.keys)
+    }
+
+    @Test
+    fun `resend - goes past a record for which there is no room, and sends nothing twice`() = atWork {
+        val small = record()
+        pass(1000)
+        val large = record(files = mapOf("film.mp4" to noise(3 shl 20)))
+        pass(1000)
+        val last = record()
+        fast()
+        repeat(3) { sync() }
+        assertEquals(3, server.packages.records.size)
+        server.packages.reject = { "bad_content" }
+        val refused = record()
+        sync()
+        server.packages.reject = { if (it.instance == refused.instance) "bad_content" else null }
+        server.packages.forget()
+        phone.space = 12L shl 20
+        server.order("c-1", """{"type":"resend","since":0}""")
+        server.order("c-2", """{"type":"dance"}""")
+        repeat(6) { sync() }
+        assertEquals(setOf(small.instance, last.instance), server.packages.records.keys)
+        assertEquals(3, packages.size)
+        assertEquals(State.ATTENTION, summary(refused.id).state)
+        // Nor does it hold back the next order.
+        assertEquals(listOf("c-2"), vault.db.read { Meta.commands.get(it) }?.map { it.id })
+        // As soon as there is room the rest goes, and only then does the office hear that all is done.
+        phone.space = 10L shl 30
+        repeat(3) { sync() }
+        assertEquals(setOf(small.instance, large.instance, last.instance), server.packages.records.keys)
+        assertEquals(4, packages.size)
+        assertEquals(setOf("c-2 unknown", "c-1 done"), server.results.toSet())
     }
 
     @Test

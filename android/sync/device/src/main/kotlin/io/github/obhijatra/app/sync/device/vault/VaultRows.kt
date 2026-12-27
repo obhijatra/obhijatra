@@ -31,6 +31,8 @@ internal data class PullState(
     val open: Boolean = false,
     /** Number of the pull that brought the newest complete state; 0 for none. */
     val wholeIn: Long = 0,
+    /** Something here is damaged, and a complete state is wanted because of that; see VaultContext.fetchAllAgain. */
+    val again: Boolean = false,
     /** Number of the next block of list rows. */
     val nextBlock: Long = 1
 )
@@ -46,6 +48,10 @@ internal data class ChainState(
 /** The result of a command. */
 @Serializable
 internal data class Report(val id: String, val result: String)
+
+/** An order to send again that has been begun, and when. There may be no room yet for all of it. */
+@Serializable
+internal data class Resending(val command: String, val at: Long)
 
 /** An order to wipe that has not been carried out yet. */
 @Serializable
@@ -160,6 +166,8 @@ internal data class RecordRow(
     val group: String,
     /** The server's ID of the "submission" item that tells about it; "" while unknown. */
     val item: String = "",
+    /** The device ID that handed it in; "" while it is not sent. */
+    val sentBy: String = "",
     /** One more than the number of the pull before its receipt came; 0 until there is a receipt. */
     val receivedIn: Long = 0,
     /** The server does not have it any more. */

@@ -39,7 +39,8 @@ fun AnswersScreen(holder: AnswersHolder, modifier: Modifier = Modifier) {
                 WayOn(words(R.string.common_try_again), onTake = holder::retry)
             ),
             holder::back,
-            modifier
+            modifier,
+            details = now.why.forSupport()
         )
 
         is AnswersStage.Open -> OpenAnswers(holder, now, modifier)

@@ -12,6 +12,8 @@ import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code.DAMAGED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.LOCKED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.STORAGE_FULL
+import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.isOwnFault
 import io.github.obhijatra.app.sync.device.phone.Phone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -151,6 +153,33 @@ internal class VaultContext(
 
     /** Names the place of one encrypted value: format version, person, table, row and column. */
     fun place(table: String, row: String, column: String = BOX) = "obhijatra-vault/1|$person|$table|$row|$column"
+
+    // ---- What cannot be read any more ----
+
+    /**
+     * Lets the next pull bring everything once more, because something from the server cannot be read here any more.
+     * Until that has ended, nobody concludes anything from what is missing.
+     */
+    suspend fun fetchAllAgain() {
+        try {
+            db.write { tx ->
+                // Asked for already. What is damaged stays until everything is here.
+                val now = Meta.pull.get(tx)?.takeIf { !it.again } ?: return@write
+                Meta.pull.put(tx, now.copy(cursor = "", open = true, resetting = false, again = true))
+            }
+        } catch (e: DeviceError) {
+            // Whoever comes across it next asks again.
+            if (!e.isOwnFault) throw e
+        }
+    }
+
+    /** What came from the server, once it has been read. When it is damaged, the server is asked for it again. */
+    suspend fun <T> pulled(read: suspend () -> T): T = try {
+        read()
+    } catch (e: DeviceError) {
+        if (e.isCode(DAMAGED)) fetchAllAgain()
+        throw e
+    }
 
     // ---- Space ----
 

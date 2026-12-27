@@ -26,6 +26,7 @@ import io.github.obhijatra.app.sync.device.vault.RecordSummary
 import io.github.obhijatra.app.sync.device.vault.Vault
 import java.time.Duration
 import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,6 +58,7 @@ internal abstract class FillTest {
     val folder = TemporaryFolder()
 
     private val scheduler = TestCoroutineScheduler()
+    private val account = UUID.randomUUID().toString()
     protected lateinit var app: MadeUpApp
     protected lateinit var engine: SyncEngine
     protected val vault: Vault get() = engine.vault
@@ -82,8 +84,13 @@ internal abstract class FillTest {
     /** Somebody has joined, and these forms are on the phone. */
     protected fun join(vararg publish: () -> Unit) {
         publish.forEach { it() }
-        engine = wait { app.join("Rahima Khatun") }
-        wait { engine.sendNow() }
+        join()
+    }
+
+    /** The same person joins, for the first time or once more. */
+    protected fun join() {
+        engine = wait { app.join("Rahima Khatun", account) }
+        sync()
     }
 
     protected fun publish(id: String = "form-1", change: String = "{}", xform: String = Forms.well(id)): () -> Unit =

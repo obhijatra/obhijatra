@@ -12,6 +12,7 @@ import io.github.obhijatra.app.engine.api.FormSource
 internal class TestForm(private val title: String = "Household survey") {
     private val data = StringBuilder()
     private val binds = StringBuilder()
+    private val lists = StringBuilder()
     private val actions = StringBuilder()
     private val body = StringBuilder()
     private val words = linkedMapOf<String, Said>()
@@ -70,7 +71,8 @@ internal class TestForm(private val title: String = "Household survey") {
         appearance: String? = null,
         rules: String = "",
         hint: Pair<String, String>? = null,
-        picture: String? = null
+        picture: String? = null,
+        sound: String? = null
     ) = ask(
         name,
         en,
@@ -80,10 +82,30 @@ internal class TestForm(private val title: String = "Household survey") {
         rules = rules,
         hint = hint,
         inside = choices.joinToString("") { (value, english, bangla) ->
-            val media = picture?.let { mapOf("image" to it) }.orEmpty()
+            val media = listOfNotNull(picture?.let { "image" to it }, sound?.let { "audio" to it }).toMap()
             "<item><label ${say("$at/$name/$value:label", english, bangla, media)}/><value>$value</value></item>"
         }
     )
+
+    /** As [choose], from a list in the form that no longer offers those of [closed]. */
+    fun chooseListed(
+        name: String,
+        en: String,
+        bn: String,
+        choices: Array<Triple<String, String, String>>,
+        closed: Set<String>,
+        tag: String = "select1",
+        appearance: String? = null
+    ) = apply {
+        val rows = choices.joinToString("") { (value, english, bangla) ->
+            say("$name-$value", english, bangla)
+            "<item><itextId>$name-$value</itextId><name>$value</name><open>${if (value in closed) 0 else 1}</open></item>"
+        }
+        lists.append("<instance id=\"$name\"><root>$rows</root></instance>")
+        val nodes = "instance('$name')/root/item[open=1]"
+        val inside = "<itemset nodeset=\"$nodes\"><value ref=\"name\"/><label ref=\"jr:itext(itextId)\"/></itemset>"
+        ask(name, en, bn, tag = tag, appearance = appearance, inside = inside)
+    }
 
     /** Notes where the form is filled in, without a question. */
     fun notePlace(name: String) = apply {
@@ -151,7 +173,7 @@ internal class TestForm(private val title: String = "Household survey") {
             .replace("{{title}}", title)
             .replace("{{words}}", translations)
             .replace("{{data}}", "$data$meta")
-            .replace("{{rules}}", "$binds$naming$actions")
+            .replace("{{rules}}", "$lists$binds$naming$actions")
             .replace("{{body}}", "$body")
     }
 
