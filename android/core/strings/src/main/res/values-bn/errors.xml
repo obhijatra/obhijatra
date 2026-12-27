@@ -15,8 +15,10 @@
     <string name="errors_not_allowed" formatted="false">আপনার ভূমিকায় এই কাজের অনুমতি নেই। দরকার হলে অ্যাডমিনকে বলুন।</string>
     <string name="errors_not_found" formatted="false">এটি আর নেই, অথবা এটি দেখার অনুমতি আপনার নেই। ফিরে গিয়ে তালিকাটি আবার লোড করুন।</string>
     <string name="errors_conflict" formatted="false">এর মধ্যে অন্য কেউ এটি বদলেছেন। ফিরে গিয়ে আবার খুলে বদলটি দেখুন, তারপর আপনারটি করুন।</string>
+    <string name="errors_changed_meanwhile" formatted="false">এর মধ্যে অন্য কেউ এটি বদলেছেন, তাই কিছু সংরক্ষণ হয়নি। পাতাটি আবার লোড করে বদলটি দেখুন, তারপর আপনারটি করুন।</string>
+    <string name="errors_arrived_before" formatted="false">আপনার প্রথম চেষ্টাটি পৌঁছেছিল, শুধু উত্তরটি হারিয়ে গেছে। আবার চেষ্টা করার আগে এখন কী আছে দেখে নিন।</string>
     <string name="errors_project_archived" formatted="false">প্রকল্পটি আর্কাইভ করা আছে, তাই এর ফর্ম বদলানো যায় না। আগে প্রকল্পটি ফিরিয়ে আনুন।</string>
-    <string name="errors_list_new" formatted="false">এই নামের তালিকা প্রকল্পে এখনও নেই। ফর্মটি প্রকাশ করলে তালিকাটি তৈরি হবে।</string>
+    <string name="errors_list_new" formatted="false">এই নামের তালিকা প্রকল্পে এখনো নেই। ফর্মটি প্রকাশ করলে তালিকাটি তৈরি হবে।</string>
     <string name="errors_lists_unfit" formatted="false">ফর্মটি যেভাবে তালিকায় লেখে তা কাজ করবে না। নিচে নাম দেওয়া বিষয়গুলো স্প্রেডশিটে ঠিক করুন, তারপর আবার আপলোড করুন।</string>
     <string name="errors_list_name_invalid" formatted="false">এটি তালিকার নাম হতে পারে না। অক্ষর দিয়ে শুরু করুন; শুধু অক্ষর, সংখ্যা, হাইফেন ও আন্ডারস্কোর চলবে।</string>
     <string name="errors_list_name_taken" formatted="false">প্রকল্পে এই নামেরই একটি তালিকা আছে, শুধু বড় ও ছোট হাতের অক্ষর আলাদা। নামটি হুবহু সেটির মতো লিখুন, অথবা অন্য নাম দিন।</string>
@@ -37,7 +39,7 @@
     <string name="errors_already_set_up" formatted="false">এই সার্ভার আগেই চালু করা হয়েছে। সাইন ইন করুন।</string>
     <string name="errors_last_owner" formatted="false">ইনি সার্ভারের শেষ মালিক। আগে অন্য কাউকে মালিক করুন।</string>
     <string name="errors_own_grant" formatted="false">নিজের ভূমিকা নিজে বদলানো যায় না। অন্য কোনো অ্যাডমিনকে বলুন।</string>
-    <string name="errors_role_in_use" formatted="false">এই ভূমিকা এখনও কারও কারও আছে। আগে তাঁদের অন্য ভূমিকা দিন, তারপর এটি মুছুন।</string>
+    <string name="errors_role_in_use" formatted="false">এই ভূমিকা এখনো কারও কারও আছে। আগে তাঁদের অন্য ভূমিকা দিন, তারপর এটি মুছুন।</string>
     <string name="errors_role_invalid" formatted="false">তালিকা থেকে একটি ভূমিকা বেছে নিন।</string>
     <string name="errors_field_invalid" formatted="false">এই তথ্যটি নেওয়া যাচ্ছে না। দেখে আবার চেষ্টা করুন।</string>
     <string name="errors_required" formatted="false">এটি দিতেই হবে।</string>
@@ -53,8 +55,8 @@
     <string name="errors_row_changed" formatted="false">এর মধ্যে অন্য কেউ এই সারি বদলেছেন। সারিটি আবার খুলে বদলটি দেখুন, তারপর আপনারটি করুন।</string>
     <string name="errors_row_deleted" formatted="false">এই সারি মুছে ফেলা হয়েছে। বদলাতে চাইলে আগে এটি ফিরিয়ে আনুন।</string>
     <string name="errors_row_exists" formatted="false">তালিকায় এই আইডির একটি সারি আগেই আছে। অন্য আইডি দিন, অথবা সেই সারিটি বদলান।</string>
-    <string name="errors_list_in_use" formatted="false">একটি ফর্ম এখনও এই তালিকা ব্যবহার করছে। আগে ফর্ম থেকে তালিকাটি সরিয়ে প্রকাশ করুন, তারপর তালিকাটি মুছুন।</string>
-    <string name="errors_property_in_use" formatted="false">একটি ফর্ম এখনও এই কলাম ব্যবহার করছে। আগে ফর্ম থেকে এটি সরিয়ে প্রকাশ করুন, তারপর কলামটি সরান।</string>
+    <string name="errors_list_in_use" formatted="false">একটি ফর্ম এখনো এই তালিকা ব্যবহার করছে। আগে ফর্ম থেকে তালিকাটি সরিয়ে প্রকাশ করুন, তারপর তালিকাটি মুছুন।</string>
+    <string name="errors_property_in_use" formatted="false">একটি ফর্ম এখনো এই কলাম ব্যবহার করছে। আগে ফর্ম থেকে এটি সরিয়ে প্রকাশ করুন, তারপর কলামটি সরান।</string>
     <string name="errors_property_decides_access" formatted="false">কে কোন সারি দেখবেন তা এই কলাম দিয়ে ঠিক হয়। আগে তালিকার সেটিংসে সেটি বদলান।</string>
     <string name="errors_outside_rows" formatted="false">আপনার ভূমিকায় শুধু কিছু সারি পড়ে, আর এটি সেগুলোর বাইরে চলে যাবে।</string>
     <string name="errors_column_unknown" formatted="false">তালিকায় এই নামের কোনো কলাম নেই। যে কলাম আছে সেটি বেছে নিন, অথবা আগে কলামটি যোগ করুন।</string>
@@ -64,13 +66,13 @@
     <string name="errors_no_draft" formatted="false">এই ফর্মের কোনো খসড়া নেই। আগে একটি ফাইল দিন বা কিছু বদলান।</string>
     <string name="errors_warnings_unconfirmed" formatted="false">এই সংস্করণের সতর্কবার্তাগুলো পড়ুন, তারপর তবুও প্রকাশ করতে চান কি না জানান।</string>
     <string name="errors_dangers_unconfirmed" formatted="false">কিছু বদলের কারণে আগের উত্তর আর কাজে না লাগতে পারে। সেগুলো পড়ুন, তারপর প্রকাশ করতে চান কি না জানান।</string>
-    <string name="errors_not_published" formatted="false">এই ফর্ম এখনও প্রকাশ করা হয়নি। আগে প্রকাশ করুন।</string>
+    <string name="errors_not_published" formatted="false">এই ফর্ম এখনো প্রকাশ করা হয়নি। আগে প্রকাশ করুন।</string>
     <string name="errors_encryption_fixed" formatted="false">এই ফর্ম দিয়ে রেকর্ড সংগ্রহ হয়ে গেছে, তাই এর এনক্রিপশন আর বদলানো যায় না। নতুন একটি ফর্ম তৈরি করুন।</string>
     <string name="errors_lists_encrypted" formatted="false">ফর্মটি প্রকল্পের তালিকায় যোগ করে বা বদলায়, আর এন্ড-টু-এন্ড এনক্রিপশনে সার্ভার তা দেখতে পাবে না। ফর্ম থেকে তালিকাগুলো বাদ দিন, অথবা এনক্রিপশন বন্ধ রাখুন।</string>
-    <string name="errors_lists_encrypted_earlier" formatted="false">ফর্মটির আগের একটি সংস্করণ প্রকল্পের তালিকায় যোগ করে বা বদলায়, আর সেই সংস্করণে পূরণ করা রেকর্ড ফোন থেকে এখনও আসতে পারে। এন্ড-টু-এন্ড এনক্রিপশনে সার্ভার সেই বদল দেখতে পাবে না। এনক্রিপ্ট করা রেকর্ডের জন্য নতুন একটি ফর্ম তৈরি করুন।</string>
+    <string name="errors_lists_encrypted_earlier" formatted="false">ফর্মটির আগের একটি সংস্করণ প্রকল্পের তালিকায় যোগ করে বা বদলায়, আর সেই সংস্করণে পূরণ করা রেকর্ড ফোন থেকে এখনো আসতে পারে। এন্ড-টু-এন্ড এনক্রিপশনে সার্ভার সেই বদল দেখতে পাবে না। এনক্রিপ্ট করা রেকর্ডের জন্য নতুন একটি ফর্ম তৈরি করুন।</string>
     <string name="errors_odk_encryption" formatted="false">এই ফর্মে ODK-র পুরোনো এনক্রিপশন আছে। সার্ভার এমন রেকর্ড পড়তে পারে না; শুধু যাঁর কাছে চাবি আছে তিনি পারেন।</string>
-    <string name="errors_list_missing" formatted="false">এই নামের তালিকা প্রকল্পে এখনও নেই। ফর্ম পূরণ শুরুর আগে তালিকাটি তৈরি করুন।</string>
-    <string name="errors_files_missing" formatted="false">ফর্মটির কিছু ফাইল এখনও দেওয়া হয়নি। নিচে নাম দেওয়া ফাইলগুলো যোগ করুন।</string>
+    <string name="errors_list_missing" formatted="false">এই নামের তালিকা প্রকল্পে এখনো নেই। ফর্ম পূরণ শুরুর আগে তালিকাটি তৈরি করুন।</string>
+    <string name="errors_files_missing" formatted="false">ফর্মটির কিছু ফাইল এখনো দেওয়া হয়নি। নিচে নাম দেওয়া ফাইলগুলো যোগ করুন।</string>
     <string name="errors_file_is_list" formatted="false">ফর্মটি এই ফাইল একটি তালিকা থেকে নেয়, তাই এখানে ডাউনলোড করার কিছু নেই। তালিকাটি খুলুন।</string>
     <string name="errors_form_needed" formatted="false">অ্যাপ রেকর্ডটি এমনভাবে পাঠায়নি যা সার্ভার পড়তে পারে। অ্যাপের নতুন সংস্করণ আছে কি না দেখুন, তারপর আবার চেষ্টা করুন।</string>
     <string name="errors_form_invalid" formatted="false">যা পাঠানো হয়েছে তার কিছু অংশ ঠিকভাবে পৌঁছায়নি। আবার চেষ্টা করুন।</string>
@@ -86,6 +88,7 @@
     <string name="errors_interrupted" formatted="false">সব পৌঁছানোর আগেই সংযোগ কেটে গেছে। আবার চেষ্টা করুন।</string>
     <string name="errors_left" formatted="false">উত্তর আসার আগেই অনুরোধটি থেমে গেছে। আবার চেষ্টা করুন।</string>
     <string name="errors_busy" formatted="false">সার্ভার এখন খুব ব্যস্ত। কিছু সংরক্ষণ হয়নি। কয়েক সেকেন্ড পরে আবার চেষ্টা করুন।</string>
+    <string name="errors_disk_full" formatted="false">সার্ভারের ডিস্ক প্রায় ভরে গেছে, তাই আর কিছু আপলোড করা যাচ্ছে না। কিছু সংরক্ষণ হয়নি। আপনার অ্যাডমিনকে জানান এবং পরে আবার চেষ্টা করুন।</string>
     <string name="errors_account_disabled" formatted="false">এই ব্যক্তির অ্যাকাউন্ট বন্ধ করা আছে। আগে চালু করুন।</string>
     <string name="errors_after_yours" formatted="false">আপনার নিজের ভূমিকা এই দিনের আগেই শেষ হবে। আরও আগের একটি দিন বেছে নিন।</string>
     <string name="errors_address" formatted="false">পুরো ঠিকানা লিখুন: শুরুতে https:// থাকবে, নামের পরে আর কিছু থাকবে না। যেমন https://survey.example.org।</string>
@@ -95,17 +98,16 @@
     <string name="errors_nonce_expired" formatted="false">অনুরোধটি পৌঁছাতে বেশি সময় লেগেছে। আবার চেষ্টা করুন।</string>
     <string name="errors_too_many_attempts" formatted="false">অনেকবার ভুল কোড দেওয়া হয়েছে। এক মিনিট পরে আবার চেষ্টা করুন।</string>
     <string name="errors_key_in_use" formatted="false">এই ডিভাইস আগে থেকেই যুক্ত আছে। আগে অ্যাপ থেকে সংযোগটি সরান, তারপর নতুন কোড দিন।</string>
-    <string name="errors_too_many_open" formatted="false">এই ডিভাইস থেকে অনেক রেকর্ড এখনও আসছে। সেগুলো পৌঁছালে নতুনগুলো পাঠানো যাবে।</string>
+    <string name="errors_too_many_open" formatted="false">এই ডিভাইস থেকে অনেক রেকর্ড এখনো আসছে। সেগুলো পৌঁছালে নতুনগুলো পাঠানো যাবে।</string>
     <string name="errors_wrong_offset" formatted="false">একটি ফাইলের কিছু অংশ পৌঁছায়নি। অ্যাপ নিজেই আবার পাঠাবে।</string>
     <string name="errors_offset_invalid" formatted="false">একটি ফাইলের কিছু অংশ ভুল জায়গায় পৌঁছেছে। অ্যাপ নিজেই আবার পাঠাবে।</string>
     <string name="errors_too_long" formatted="false">এই ফাইলের যতটুকু আসার কথা তার বেশি এসেছে। অ্যাপ নিজেই আবার পাঠাবে।</string>
     <string name="errors_title_invalid" formatted="false">১২০ অক্ষরের মধ্যে এক লাইনে একটি শিরোনাম লিখুন।</string>
-    <string name="errors_label_missing" formatted="false">একটি নাম লিখুন, যাতে মানুষ সারিটি খুঁজে পায়।</string>
+    <string name="errors_label_missing" formatted="false">একটি নাম লিখুন, যাতে সবাই সারিটি খুঁজে পান।</string>
     <string name="errors_label_too_long" formatted="false">নামটি ৫০০ অক্ষরের বেশি। ছোট করুন।</string>
     <string name="errors_row_too_large" formatted="false">এই সারিতে তালিকায় রাখার সীমার চেয়ে বেশি লেখা আছে। সবচেয়ে বড় মানগুলো ছোট করুন।</string>
-    <string name="errors_too_many_rows" formatted="false">ফাইলে ২,০০,০০০-এর বেশি সারি আছে। কয়েকটি ফাইলে ভাগ করে একে একে আমদানি করুন।</string>
+    <string name="errors_too_many_rows" formatted="false">ফাইলে ২,০০,০০০-এর বেশি সারি আছে। কয়েকটি ফাইলে ভাগ করে একে একে ইমপোর্ট করুন।</string>
     <string name="errors_id_invalid" formatted="false">এটি কোনো সারির আইডি নয়। খালি রাখুন, সারিটি নিজে থেকেই একটি আইডি পাবে।</string>
-    <string name="errors_id_taken" formatted="false">এই আইডি অন্য তালিকার একটি সারির। খালি রাখুন, সারিটি নতুন আইডি পাবে।</string>
     <string name="errors_property_unknown" formatted="false">তালিকায় এই নামে কোনো কলাম নেই। কেউ হয়তো সরিয়েছেন: পাতাটি আবার খুলুন।</string>
     <string name="errors_too_many_words" formatted="false">একবারে কম শব্দ দিয়ে খুঁজুন।</string>
     <string name="errors_count" formatted="false">অন্তত একটি বেছে নিন। অনেকগুলো বেছে থাকলে একবারে কম বেছে নিন।</string>
@@ -114,7 +116,7 @@
     <string name="errors_file_empty" formatted="false">ফাইলটি খালি। যে ফাইলের প্রথম লাইনে কলামের নাম আছে সেটি বেছে নিন।</string>
     <string name="errors_file_broken" formatted="false">ফাইলটি পড়া যায় না। CSV UTF-8 হিসেবে সংরক্ষণ করে আবার বেছে নিন।</string>
     <string name="errors_not_utf8" formatted="false">এই ফাইলের অক্ষর ঠিকভাবে আসবে না। Excel-এ File, Save as, CSV UTF-8 বেছে নিয়ে নতুন ফাইলটি দিন।</string>
-    <string name="errors_not_geojson" formatted="false">এটি ফিচারের তালিকাসহ GeoJSON ফাইল নয়। মানচিত্রের প্রোগ্রাম থেকে আবার রপ্তানি করুন।</string>
+    <string name="errors_not_geojson" formatted="false">এটি ফিচারের তালিকাসহ GeoJSON ফাইল নয়। মানচিত্রের প্রোগ্রাম থেকে আবার এক্সপোর্ট করুন।</string>
     <string name="errors_column_twice" formatted="false">ফাইলের দুটি কলাম তালিকার একই কলামে যাচ্ছে। একটির জন্য অন্য জায়গা বেছে নিন।</string>
     <string name="errors_key_column_missing" formatted="false">যে কলাম দেখে সারি চেনা হয়, ফাইলের কোনো কলাম সেখানে যাচ্ছে না। একটি বেছে নিন, অথবা অন্যভাবে সারি চিনুন।</string>
     <string name="errors_message_length" formatted="false">১ থেকে ২,০০০ অক্ষরের মধ্যে একটি বার্তা লিখুন।</string>
@@ -124,7 +126,7 @@
     <string name="errors_record_held" formatted="false">রেকর্ডটি আলাদা রাখা আছে। আগে এটি গ্রহণ করুন, তারপর যাচাই করুন।</string>
     <string name="errors_record_not_held" formatted="false">এই রেকর্ড নিয়ে আগেই কেউ সিদ্ধান্ত নিয়েছেন। কী ঠিক করা হয়েছে দেখতে পাতাটি আবার খুলুন।</string>
     <string name="errors_record_no_conflict" formatted="false">দুটি সংস্করণের মধ্যে একটি আগেই কেউ বেছে নিয়েছেন। ফল দেখতে পাতাটি আবার খুলুন।</string>
-    <string name="errors_record_sealed" formatted="false">রেকর্ডটি এন্ড-টু-এন্ড এনক্রিপ্টেড, তাই এখানে সংশোধন করা যায় না। যিনি সংগ্রহ করেছেন তাঁর কাছে ফেরত পাঠান।</string>
+    <string name="errors_record_sealed" formatted="false">এই ফর্মের উত্তর এন্ড-টু-এন্ড এনক্রিপ্টেড, তাই এখানে সংশোধন করা যায় না। রেকর্ডটি যিনি সংগ্রহ করেছেন তাঁর কাছে ফেরত পাঠান।</string>
     <string name="errors_record_leaves_rows" formatted="false">এই সংশোধনের পরে রেকর্ডটি তথ্যের এমন অংশে চলে যাবে যা আপনি দেখতে পারেন না। যিনি সব দেখতে পারেন তাঁকে বদলাতে বলুন।</string>
     <string name="errors_record_unreadable" formatted="false">সংশোধিত রেকর্ডটি সার্ভার পড়তে পারেনি। পাতাটি আবার খুলে সংশোধনটি আরেকবার করুন।</string>
     <string name="errors_unknown_field" formatted="false">এখানে ব্যবহার করা একটি প্রশ্ন ফর্মে আর নেই। ওই ফিল্টার বা কলামটি সরিয়ে আবার বেছে নিন।</string>
@@ -134,11 +136,12 @@
     <string name="errors_not_in_team" formatted="false">এই ব্যক্তি এর মধ্যে দল ছেড়েছেন। পাতাটি আবার খুলে নতুন করে বেছে নিন।</string>
     <string name="errors_upload_missing" formatted="false">একটি ফাইল পৌঁছায়নি। ফাইলটি আবার যোগ করুন।</string>
     <string name="errors_rights_changed" formatted="false">আপনি এখানে কী কী করতে পারেন তা এইমাত্র বদলেছে, তাই কিছু সংরক্ষণ হয়নি। এখন কী আছে দেখতে পাতাটি আবার লোড করুন, তারপর আবার চেষ্টা করুন।</string>
-    <string name="errors_import_stopped" formatted="false">আমদানি মাঝপথে থেমে গেছে। সে পর্যন্ত সংরক্ষণ হওয়া সারিগুলো তালিকায় আছে। সেগুলো দেখে নিন, তারপর শুধু বাকিগুলো আমদানি করুন।</string>
+    <string name="errors_other_person" formatted="false">এই ব্রাউজারে অন্য কেউ সাইন ইন করেছেন, তাই কিছু করা হয়নি। ওয়েবসাইটটি তাঁর জন্য আবার লোড হচ্ছে।</string>
+    <string name="errors_import_stopped" formatted="false">ইমপোর্ট মাঝপথে থেমে গেছে। সে পর্যন্ত সংরক্ষণ হওয়া সারিগুলো তালিকায় আছে। সেগুলো দেখে নিন, তারপর শুধু বাকিগুলো ইমপোর্ট করুন।</string>
     <string name="errors_role_already_given" formatted="false">এই ব্যক্তির এখানে এই ভূমিকা আগে থেকেই আছে। মেয়াদ বা সারির সীমা বদলাতে আগে ভূমিকাটি তুলে নিন, তারপর আবার দিন।</string>
     <string name="errors_person_needs_second_step" formatted="false">ডিভাইস যুক্ত করার আগে এই ব্যক্তির সাইন ইনে দ্বিতীয় ধাপ লাগবে। আগে ওয়েবসাইটে সাইন ইন করে একটি অথেনটিকেটর অ্যাপ যুক্ত করতে তাঁকে বলুন।</string>
     <string name="errors_https_needed" formatted="false">এই ঠিকানাটি সুরক্ষিত নয়, তাই সার্ভার এখানে কাজ করে না। https:// দিয়ে শুরু হওয়া ঠিকানাটি খুলুন। তা-ই খুলে থাকলে আপনার অ্যাডমিনকে জানান।</string>
-    <string name="errors_person_needed" formatted="false">আপনার ভূমিকায় শুধু কিছু মানুষ পড়েন, তাই সবাইকে একসঙ্গে বার্তা পাঠানো যায় না। যাঁদের পাঠাবেন তাঁদের বেছে নিন।</string>
+    <string name="errors_person_needed" formatted="false">আপনার ভূমিকায় শুধু কিছু ব্যক্তি পড়েন, তাই সবাইকে একসঙ্গে বার্তা পাঠানো যায় না। যাঁদের পাঠাবেন তাঁদের বেছে নিন।</string>
     <string name="errors_person_outside" formatted="false">এই ব্যক্তি আপনার ভূমিকার আওতায় পড়েন না। যাঁর রেকর্ড আপনি দেখতে পারেন এমন কাউকে বেছে নিন।</string>
     <string name="errors_group_and_field" formatted="false">একটি ফিল্টার ব্যবহার করা যাচ্ছে না। সেটি সরিয়ে আবার দিন।</string>
     <string name="errors_op" formatted="false">একটি ফিল্টার ব্যবহার করা যাচ্ছে না। সেটি সরিয়ে আবার দিন।</string>
@@ -171,4 +174,7 @@
     <string name="errors_version_taken" formatted="false">এই সংস্করণ আগেই প্রকাশিত হয়েছে। “settings” শিটে নতুন একটি লিখে ফাইলটি আবার যোগ করুন।</string>
     <string name="errors_file_twice" formatted="false">এখানে দুটি ফাইলের নাম একই। একটি সরিয়ে দিন।</string>
     <string name="errors_file_or_list" formatted="false">এই নামের জন্য হয় একটি ফাইল, নয়তো একটি তালিকা লাগবে, দুটি একসঙ্গে নয়। একটি বেছে নিন।</string>
+    <string name="errors_form_pattern_unsafe" formatted="false">ফর্মের একটি নিয়মে এমন প্যাটার্ন আছে যা যাচাই করতে কয়েক মিনিট লেগে যেতে পারে, তাই ফর্মটি ব্যবহার করা যাচ্ছে না। যিনি ফর্মটি দেখাশোনা করেন, তাঁকে প্যাটার্নটি সহজ করতে বলুন।</string>
+    <string name="errors_repeat_full" formatted="false">{most, plural, one {এখানে শুধু #টি এন্ট্রি দেওয়া যায়, তাই আর যোগ করা যাবে না।} other {এখানে সর্বোচ্চ #টি এন্ট্রি দেওয়া যায়, তাই আর যোগ করা যাবে না।}}</string>
+    <string name="errors_rule_too_slow" formatted="false">ফর্মের একটি নিয়ম হিসাব করতে খুব বেশি সময় লাগছিল, তাই তা থামানো হয়েছে। যিনি ফর্মটি দেখাশোনা করেন, তাঁকে জানান।</string>
 </resources>

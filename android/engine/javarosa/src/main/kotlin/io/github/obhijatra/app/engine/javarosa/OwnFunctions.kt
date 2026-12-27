@@ -6,6 +6,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Date
 import kotlin.math.abs
+import kotlin.math.floor
 import org.javarosa.core.model.condition.EvaluationContext
 import org.javarosa.core.model.condition.IFunctionHandler
 import org.javarosa.core.model.instance.AbstractTreeElement
@@ -33,6 +34,12 @@ internal val OWN_NAMES: Map<String, String> = mapOf(
     // The engine works out the whole list for each name, and changes the answer while it does.
     "jr:choice-name" to "listed-choice-name"
 )
+
+/** Days since 1970 by the calendar and the clock here. Only [RuleWriter] puts these two into a rule. */
+internal const val CALENDAR_DAYS = "calendar-days"
+
+/** The date that is so many days by the calendar after 1970. */
+internal const val CALENDAR_DATE = "calendar-date"
 
 /** What the functions need to know of the session that is open. */
 internal interface RuleSurroundings {
@@ -73,6 +80,11 @@ internal fun ownFunctions(around: RuleSurroundings): List<IFunctionHandler> {
         own("now", 0..0) { _, _ -> Date(around.now()) },
         own("today", 0..0) { _, _ -> startOfDay(around.now()) },
         own("date", 1..1) { args, _ -> dateOf(args[0]) },
+        own(CALENDAR_DAYS, 1..1) { args, _ -> calendarDays(args[0]) },
+        own(CALENDAR_DATE, 1..1) { args, _ ->
+            val given = XPathFuncExpr.unpack(args[0])
+            XPathFuncExpr.toDate(if (given is Double) floor(given) else given, false)
+        },
         own("regex", 2..2) { args, context ->
             fits(textOf(args[0], context), textOf(args[1], context), around.deadline)
         },
@@ -109,7 +121,16 @@ private fun dateOf(value: Any): Any {
     return if (isMoment) startOfDay((number * DAY).toLong()) else XPathFuncExpr.toDate(value, false)
 }
 
+private fun calendarDays(value: Any): Double {
+    val given = XPathFuncExpr.unpack(value)
+    if (given is Double) return given
+    val date = XPathFuncExpr.toDate(given, true) as? Date ?: return Double.NaN
+    val here = Instant.ofEpochMilli(date.time).atZone(ZoneId.systemDefault())
+    return here.toLocalDate().toEpochDay() + here.toLocalTime().toNanoOfDay() / NANOSECONDS_OF_DAY
+}
+
 private const val DAY = 24 * 60 * 60 * 1000.0
+private const val NANOSECONDS_OF_DAY = DAY * 1_000_000
 
 private fun startOfDay(now: Long): Date {
     val zone = ZoneId.systemDefault()

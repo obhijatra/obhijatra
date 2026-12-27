@@ -87,15 +87,9 @@ internal fun EndPage(state: FillState, view: View) {
                 Counts(review)
             }
         }
-        item("problems") {
-            EndLine {
-                if (review.problems.isEmpty()) {
-                    DsNotice(
-                        words(R.string.fill_no_problems_text),
-                        tone = Tone.SUCCESS,
-                        heading = words(R.string.fill_no_problems)
-                    )
-                } else {
+        if (review.problems.isNotEmpty()) {
+            item("problems") {
+                EndLine {
                     Text(
                         words(R.string.common_fix_problems, "n" to review.problems.size),
                         Modifier.readable(view.focuses, view.focuses.problems).semantics { heading() },
@@ -117,10 +111,29 @@ internal fun EndPage(state: FillState, view: View) {
         }
         item("after") {
             EndLine {
+                Verdict(review)
                 skippedWords(review)?.let { Text(it, color = Ds.colours.muted, style = DsType.body) }
                 WhatHappens(state)
             }
         }
+    }
+}
+
+/** That all is well, or that the form itself is wrong, about which the person can do nothing. */
+@Composable
+private fun Verdict(review: Review) {
+    if (review.failed.isNotEmpty()) {
+        DsNotice(
+            words(R.string.fill_rules_failed_text, "names" to formats().list(review.failed)),
+            tone = Tone.WARNING,
+            heading = words(R.string.fill_rules_failed)
+        )
+    } else if (review.problems.isEmpty()) {
+        DsNotice(
+            words(R.string.fill_no_problems_text),
+            tone = Tone.SUCCESS,
+            heading = words(R.string.fill_no_problems)
+        )
     }
 }
 

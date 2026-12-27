@@ -31,19 +31,42 @@ internal enum class Content { TEXT, NUMBER, CALCULATED, YES_OR_NO }
  *   it on its own. In a record that is opened again it is a text, and the text `0` would count as yes;
  * - `/data/person[2]/age`, which says which entry by its number;
  * - `/data/person/age` in the filter of a list from a file means the age in this entry of `person`. The engine
- *   would look at everyone's.
+ *   would look at everyone's;
+ * - ODK's help adds days with `date(decimal-date-time(x) + 30)`. East of Greenwich that would be a day too early,
+ *   because the day there begins before the one in Greenwich. The calendar here is what is meant.
  */
 internal class RuleWriter(private val facts: FormFacts, private val ref: String) {
     /**
-     * [decides] is for rules such as `relevant`, whose answer is yes or no. Functions that this app does not have
-     * are added to [missing].
+     * [decides] is for rules such as `relevant`, whose answer is yes or no, and [fillsDate] for those that give the
+     * value of a date. Functions that this app does not have are added to [missing].
      */
-    fun rewrite(rule: Expression, decides: Boolean, missing: MutableSet<String>): Expression {
+    fun rewrite(rule: Expression, decides: Boolean, fillsDate: Boolean, missing: MutableSet<String>): Expression {
         val standard = XPath.map(rule) { if (it is Call) standard(it) ?: it else it }
         missing.addAll(unknownIn(standard))
         val numbered = XPath.map(standard) { if (it is Path) positional(it) else named(it) }
         val read = read(numbered, decides, Place(ref, isInPredicate = false))
-        return XPath.map(read) { if (it is Call) it.copy(name = OWN_NAMES[it.name] ?: it.name) else it }
+        val counted = XPath.map(read) { if (it is Call && it.name == "date") byCalendar(it.args) ?: it else it }
+        val dated = if (fillsDate) byCalendar(listOf(counted)) ?: counted else counted
+        return XPath.map(dated) { if (it is Call) it.copy(name = OWN_NAMES[it.name] ?: it.name) else it }
+    }
+
+    /**
+     * The date that these days lead to, counted by the calendar; null when no date is turned into days there. What is
+     * given to `format-date()` is a moment and no count of days: it shows the day that this moment has here.
+     */
+    private fun byCalendar(days: List<Expression>): Call? {
+        var hasFound = false
+        val counted = days.map { rule ->
+            XPath.map(rule, stays = { it is Call && it.name in SHOWING_DATES }) { part ->
+                if (part is Call && part.name == "decimal-date-time") {
+                    hasFound = true
+                    part.copy(name = CALENDAR_DAYS)
+                } else {
+                    part
+                }
+            }
+        }
+        return if (hasFound) Call(CALENDAR_DATE, counted) else null
     }
 
     /** Where a part of a rule stands. [at] is the form's field that `.` means there; null within other lists. */
@@ -207,6 +230,8 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
         private val CONDITIONAL =
             mapOf("count-if" to "count", "sum-if" to "sum", "min-if" to "min", "max-if" to "max")
 
+        private val SHOWING_DATES = setOf("format-date", "format-date-time")
+
         /** Date codes that would stop the rule: `%A`, `%B` and `%Z` do not work in ODK Collect either. */
         private val UNKNOWN_DATE_CODE = Regex("%[^YymnbdeaHhMS3W%]")
 
@@ -239,7 +264,7 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
         }
 
         private fun unknownDateCodes(call: Call): List<String> {
-            if (call.name != "format-date" && call.name != "format-date-time") return emptyList()
+            if (call.name !in SHOWING_DATES) return emptyList()
             val codes = XPath.literal(call.args.getOrNull(1)) ?: return emptyList()
             return UNKNOWN_DATE_CODE.findAll(codes).map { "${call.name}(… ${it.value} …)" }.toList()
         }

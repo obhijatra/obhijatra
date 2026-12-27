@@ -4,6 +4,7 @@ package io.github.obhijatra.app.engine.javarosa
 
 import io.github.obhijatra.app.engine.api.Answer
 import io.github.obhijatra.app.engine.api.AnswerFile
+import io.github.obhijatra.app.engine.api.CalculationError
 import io.github.obhijatra.app.engine.api.Draft
 import io.github.obhijatra.app.engine.api.EntryAdded
 import io.github.obhijatra.app.engine.api.EntryRemoved
@@ -45,13 +46,13 @@ internal class JavaRosaFormSession(
     private val isClosed = AtomicBoolean(false)
     private val errors = RuleErrors()
     private val wordings = Wordings(model)
-    private val choices = ChoiceLists(model, wordings, kotlin.random.Random.nextLong())
+    private val choices = OfferedChoices(model, ChoiceLists(model, wordings, kotlin.random.Random.nextLong()))
     private val files = RecordFiles((options.draft?.files ?: options.record?.files).orEmpty(), options.now)
 
     /** Fields in which the form wants the place. */
     private val waitingForPlace = LinkedHashSet<TreeElement>()
     private val changes = RecordChanges(model, choices, waitingForPlace::add)
-    private val start = RecordStart(model, changes, options)
+    private val start = RecordStart(model, changes, choices, options)
     private val tree: LiveTree
     private val entries: RepeatEntries
     private val pages: Pages
@@ -66,8 +67,8 @@ internal class JavaRosaFormSession(
         enter(isWholeForm = true)
         (options.language ?: options.draft?.language)?.let(wordings::use)
         start.open()
-        tree = LiveTree(model)
-        entries = RepeatEntries(model, tree, changes, start)
+        tree = LiveTree(model, start.aside)
+        entries = RepeatEntries(model, tree, changes, choices, start)
         followCounts()
         pages = Pages(tree, options.layout, canWrite) { changes.layoutChanges }
         snapshots = Snapshots(model, wordings, judgement, choices, files, canWrite)
@@ -94,8 +95,7 @@ internal class JavaRosaFormSession(
         val ref = Places.refOf(XPath.withoutPrefixes(question.trim()))
         val item = form.questions[Places.generic(ref.contextualize(here))] ?: return ""
         val node = model.nodesAt(ref, here).firstOrNull() ?: return ""
-        val found = choices.of(item, node.ref).choices(wordings.language).firstOrNull { it.value == value }
-        return found?.label?.plain.orEmpty()
+        return choices.of(item, node).choice(value, node.ref)?.label?.plain.orEmpty()
     }
 
     // ---- Every call ----
@@ -189,7 +189,7 @@ internal class JavaRosaFormSession(
     private fun encoded(node: LiveQuestion, answer: Answer): String = try {
         if (answer is Answer.File && !RecordFiles.isSafe(answer.file.name)) throw Refused("the file name is not safe")
         Answers.encode(node.item.type, answer, node.item.settings.range) {
-            choices.of(node.item, node.element.ref).values
+            choices.of(node.item, node.element).values
         }
     } catch (e: Refused) {
         val details = mapOf("field" to node.item.field, "reason" to e.message.orEmpty())
@@ -318,11 +318,18 @@ internal class JavaRosaFormSession(
 
     override suspend fun problems(): List<FieldProblem> = engine(isWholeForm = true) { overview.problems() }
 
+    override suspend fun ruleErrors(): List<CalculationError> = engine(isWholeForm = true) {
+        // What an answer must be is looked at only when somebody asks.
+        overview.problems()
+        errors.of(model)
+    }
+
     // ---- The record ----
 
     override suspend fun save(): Draft = engine(isWholeForm = true) {
-        val xml = RecordWriter.draft(model.root, form.names, start.replaced)
-        val named = filesIn(alsoHidden = true).mapNotNull(files::own)
+        val aside = entries.aside()
+        val xml = RecordWriter.draft(model.root, form.names, start.replaced, aside)
+        val named = named(filesIn(alsoHidden = true) + aside.files()).mapNotNull(files::own)
         Draft(xml, pages.current()?.let(::pathOf), wordings.language, named)
     }
 
@@ -334,26 +341,27 @@ internal class JavaRosaFormSession(
             return@engine FinaliseResult.Problems(problems)
         }
         if (canWrite) start.finish()
-        val (here, missing) = filesIn(alsoHidden = false).partition { files.own(it) != null }
+        val (here, missing) = named(filesIn(alsoHidden = false)).partition { files.own(it) != null }
         val record = FinishedRecord(
             xml = RecordWriter.record(model.root, form.names, start.replaced),
             instanceId = start.instanceId().orEmpty(),
             instanceName = start.meta("instanceName"),
             files = here.mapNotNull(files::own),
             missingFiles = missing,
-            errors = errors.all()
+            errors = errors.of(model)
         )
         tell(SessionEvent.Finalised(options.now()))
         FinaliseResult.Ready(record)
     }
 
-    /** Names of the files in the record, also in fields that no question asks for, such as `meta/audit`. */
-    private fun filesIn(alsoHidden: Boolean): List<String> = form.fields.filterValues(FieldType::isFile).keys
+    /** What is for a file in the record, also in fields that no question asks for, such as `meta/audit`. */
+    private fun filesIn(alsoHidden: Boolean): List<TreeElement> = form.fields.filterValues(FieldType::isFile).keys
         .flatMap { model.nodesAt(Places.refOf(it)) }
         .filter { alsoHidden || it.isRelevant }
-        .map(Values::written)
-        .filter { it.isNotEmpty() && !RecordFiles.isOfForm(it) }
-        .distinct()
+
+    /** The names of the files that people gave there. */
+    private fun named(fields: List<TreeElement>): List<String> =
+        fields.map(Values::written).filter { it.isNotEmpty() && !RecordFiles.isOfForm(it) }.distinct()
 
     override fun close() {
         if (isClosed.compareAndSet(false, true)) giveBack()

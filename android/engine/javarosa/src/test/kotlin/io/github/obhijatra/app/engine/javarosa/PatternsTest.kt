@@ -21,7 +21,7 @@ class PatternsTest {
     fun patternsFromFormsMeanWhatTheyMeanInJava() {
         for (pattern in PATTERNS) {
             assertNull(pattern, Patterns.problem(pattern))
-            val java = Pattern.compile(pattern)
+            val java = Pattern.compile(pattern, Pattern.UNICODE_CHARACTER_CLASS)
             for (text in TEXTS) {
                 assertEquals("\"$text\" and $pattern", java.matcher(text).matches(), fits(text, pattern))
             }
@@ -34,7 +34,9 @@ class PatternsTest {
      */
     @Test
     fun madeUpPatternsMeanWhatTheyMeanInJava() {
-        compare(ANY_NUMBER) { pattern, text -> Pattern.compile(pattern).matcher(text).matches() }
+        compare(ANY_NUMBER) { pattern, text ->
+            Pattern.compile(pattern, Pattern.UNICODE_CHARACTER_CLASS).matcher(text).matches()
+        }
     }
 
     /** With counts too, against the plainest way to say what a pattern means. */
@@ -100,7 +102,7 @@ class PatternsTest {
         starts.flatMapTo(HashSet()) { endsOf(part, text, it) }
 
     private fun isAt(place: PatternPlace, text: IntArray, at: Int): Boolean {
-        fun isWord(i: Int) = i in text.indices && String(Character.toChars(text[i])).matches(Regex("[A-Za-z0-9_]"))
+        fun isWord(i: Int) = i in text.indices && String(Character.toChars(text[i])).matches(Regex("(?U)\\w"))
         return when (place) {
             PatternPlace.START -> at == 0
             PatternPlace.END -> at == text.size || (at == text.size - 1 && text[at] == '\n'.code)
@@ -120,15 +122,35 @@ class PatternsTest {
         assertTrue("It took $seconds s", seconds < 20)
     }
 
+    /** As in ODK's own app on Android and in the browser app; conformance/differences.md has the rule. */
     @Test
-    fun digitsAreLatinDigitsOnEveryPhone() {
-        // Android's own patterns take the digits of every script for \d.
+    fun lettersDigitsAndSpacesAreThoseOfEveryScript() {
         assertTrue(fits("01712345678", """^01\d{9}$"""))
-        assertEquals(false, fits("০১৭১২৩৪৫৬৭৮", """^\d{11}$"""))
-        assertTrue(fits("০১৭", "^[০-৯]+$"))
-        assertTrue(fits("০১৭", """^\D+$"""))
-        assertTrue(fits("a-1", """[\w-]+"""))
+        assertTrue(fits("০১৭১২৩৪৫৬৭৮", """^\d{11}$"""))
+        assertEquals(false, fits("০১৭১২৩৪৫৬৭৮", "^[0-9]{11}$"))
+        assertEquals(false, fits("০১৭", """^\D+$"""))
+        assertTrue(fits("রহিমা_1-আ", """[\w-]+"""))
         assertTrue(fits("ক খ", """[^\s\d]+\s[^\s\d]+"""))
+        assertTrue(fits("ক\u00A0খ", """\w\s\w"""))
+        assertTrue(fits("মা গো", """\bমা\b.*"""))
+        assertEquals(false, fits("মামা", """\bমা\b.*"""))
+    }
+
+    /** Many forms have the first one for e-mail addresses. */
+    @Test
+    fun aDashBesideLettersOrDigitsStandsForItself() {
+        val address = """^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$"""
+        assertTrue(fits("mina.ali-7@post-1.example.org", address))
+        assertEquals(false, fits("mina+ali@example.org", address))
+        assertEquals(false, fits("mina.ali@example", address))
+        for (pattern in listOf("""[+-\w]+""", """[\w-+]+""", """[\w--+]+""", """[-\w+]+""", """[\d-\w+]+""")) {
+            assertNull(pattern, Patterns.problem(pattern))
+            for (text in listOf("a-b", "+7", "মা-1", "_")) assertTrue("$text and $pattern", fits(text, pattern))
+            for (text in listOf(",", ".", "/", " ")) assertEquals("$text and $pattern", false, fits(text, pattern))
+        }
+        assertTrue(fits("ক/2-", """[\d-/\D]+"""))
+        assertEquals(false, fits("1.2", """[\d-/]+"""))
+        assertTrue(fits(",\\", """[+--\\]+"""))
     }
 
     @Test
@@ -137,6 +159,23 @@ class PatternsTest {
             listOf("""(a)\1""", "(?<=a)b", "(?<!a)b", "a++b", "(?>a+)b", "a{2000}{2000}", "(a", "a)", "[a", "*a", "\\")
         for (pattern in refused) assertNotNull(pattern, Patterns.problem(pattern))
         assertNotNull(Patterns.problem("a".repeat(Patterns.MOST_CHARACTERS + 1)))
+    }
+
+    @Test
+    fun aPatternThatIsNoneIsToldFromOneThatCouldTakeForEver() {
+        val none = listOf("[0-9{11}", "(a", "a)", "[a", "*a", "\\", "a{3,1}", """\y""", "a(?i)b", """\p{Nothing}""")
+        for (pattern in none) assertEquals(pattern, false, Patterns.problem(pattern)?.isUnsafe)
+        val endless = listOf(
+            """(a)\1""",
+            """(?<x>a)\k<x>""",
+            "(?<=a)b",
+            "(?<!a)b",
+            "a++b",
+            "(?>a+)b",
+            "a{2000}{2000}",
+            "a".repeat(Patterns.MOST_CHARACTERS + 1)
+        )
+        for (pattern in endless) assertEquals(pattern, true, Patterns.problem(pattern)?.isUnsafe)
     }
 
     @Test

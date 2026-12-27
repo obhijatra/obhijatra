@@ -89,7 +89,6 @@
   "capture_scan_why": "Android will ask you next. Allow it while you use the app. The camera is on only while you scan a code or take a photo.",
   "form_leave_ask": "Leave this form?",
   "form_trouble_slow": "A rule of this form takes too long, so your last answer was not taken. Try again. If it happens again, tell the person who manages the form.",
-  "form_trouble_full": "There are already {most} entries here. No more can be added.",
   "form_not_yet": "This form asks for something the app cannot do yet: {what}.",
   "form_not_yet_required": "It has to be answered, so this form cannot be finalised with the app. Tell the person who manages the form.",
   "form_not_yet_optional": "You can leave these questions out.",
@@ -111,5 +110,6 @@
   "form_file_waits": "Not saved yet: {question}",
   "form_file_waits_text": "Until it is saved, it is lost if the app closes.",
   "form_file_forget": "Go on without it",
-  "form_not_yet_heading": "Some questions cannot be answered here"
+  "form_not_yet_heading": "Some questions cannot be answered here",
+  "fill_open_pattern": "The rule of “{field}” has a pattern that is written wrongly: {pattern}. Tell the person who manages the form."
 }

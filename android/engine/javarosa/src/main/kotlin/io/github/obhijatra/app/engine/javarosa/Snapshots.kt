@@ -3,6 +3,7 @@
 package io.github.obhijatra.app.engine.javarosa
 
 import io.github.obhijatra.app.engine.api.Answer
+import io.github.obhijatra.app.engine.api.Choice
 import io.github.obhijatra.app.engine.api.EntryNode
 import io.github.obhijatra.app.engine.api.FormNode
 import io.github.obhijatra.app.engine.api.GroupNode
@@ -22,7 +23,7 @@ internal class Snapshots(
     private val model: FormModel,
     private val wordings: Wordings,
     private val judgement: Judgement,
-    private val choices: ChoiceLists,
+    private val choices: OfferedChoices,
     private val files: RecordFiles,
     private val canWrite: Boolean
 ) {
@@ -86,18 +87,15 @@ internal class Snapshots(
             isRequired = node.element.isRequired,
             answer = if (type in FILES) files.find(written)?.let(Answer::File) else Answers.decode(type, written),
             written = written.ifEmpty { null },
-            choices = if (type in
-                LISTS
-            ) {
-                choices.of(node.item, node.element.ref).choices(wordings.language)
-            } else {
-                emptyList()
-            },
+            choices = if (type in LISTS) choicesOf(node) else emptyList(),
             problem = problem,
             error = problem.takeIf { node.isTold },
             status = judgement.statusOf(node, problem?.kind)
         )
     }
+
+    private fun choicesOf(node: LiveQuestion): List<Choice> =
+        choices.of(node.item, node.element).choices(wordings.language, node.element.ref)
 
     /** What is in a field that does not apply is no answer, though it is kept. */
     private fun writtenIn(node: LiveQuestion): String = if (node.isRelevant) Values.written(node.element) else ""
@@ -108,7 +106,7 @@ internal class Snapshots(
         val settings = node.item.settings
         val range = settings.range
         if (range == null || node.item.choices == null) return settings
-        val ticks = choices.of(node.item, node.element.ref).choices(wordings.language)
+        val ticks = choicesOf(node)
             .mapNotNull { choice -> choice.value.toDoubleOrNull()?.let { RangeTick(it, choice.label) } }
         return settings.copy(range = range.copy(ticks = ticks))
     }

@@ -18,6 +18,8 @@ internal data class Review(
     val notRelevant: Int,
     val leftBlank: Int,
     val problems: List<Listed>,
+    /** Questions and fields with a rule that cannot be worked out: a mistake in the form, not of the person. */
+    val failed: List<String>,
     /** The form asks something at all. */
     val hasQuestions: Boolean
 ) {
@@ -49,9 +51,18 @@ internal suspend fun reviewOf(session: FormSession, answers: Answers): Review {
         // Text that cannot be read is a problem, and not left blank.
         (summary.leftBlank - more.size).coerceAtLeast(0),
         (listed + more).sortedBy { place[it.question] ?: Int.MAX_VALUE },
+        failedRules(session),
         outline.any { it.kind == NodeKind.QUESTION }
     )
 }
+
+/** The same rule in each entry of a repeat is one mistake. A field that nobody sees goes by its name in the form. */
+private suspend fun failedRules(session: FormSession): List<String> =
+    session.ruleErrors().map { it.path }.distinctBy { it.replace(POSITION, "") }.map { path ->
+        session.find(path)?.let(::nameOf) ?: path.substringAfterLast('/')
+    }
+
+private val POSITION = Regex("""\[\d+]""")
 
 /** The entries that a question stands in, outermost first. */
 private fun entriesAround(path: String, outline: List<OutlineItem>): List<EntrySpot> {

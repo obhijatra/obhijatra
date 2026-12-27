@@ -126,10 +126,13 @@ enum class ProblemKind { REQUIRED, CONSTRAINT }
 
 data class Choice(
     val value: String,
+    /** The code when the list has no words for it any more. */
     val label: Text,
     val media: Media,
     /** All columns of the choice list, such as `geometry`. */
-    val properties: Map<String, String>
+    val properties: Map<String, String>,
+    /** It is no longer in the list, and is offered because the record holds it. */
+    val isGone: Boolean = false
 )
 
 /** Settings of single questions (XLSForm `parameters`); null where the form says nothing. */

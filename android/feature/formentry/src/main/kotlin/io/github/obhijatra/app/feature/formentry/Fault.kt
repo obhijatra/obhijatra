@@ -80,7 +80,7 @@ internal data class Trouble(
             FormErrorCode.RULE_TOO_SLOW -> Trouble(R.string.android_form_trouble_slow)
 
             FormErrorCode.REPEAT_FULL -> Trouble(
-                R.string.android_form_trouble_full,
+                R.string.errors_repeat_full,
                 listOf("most" to (e.details["most"]?.toIntOrNull() ?: 0))
             )
 
@@ -100,7 +100,10 @@ private val REASONS = mapOf(
     FormErrorCode.FORM_TOO_LARGE to R.string.fill_open_unsafe,
     FormErrorCode.FORM_TOO_DEEP to R.string.fill_open_unsafe,
     FormErrorCode.FORM_HAS_DOCTYPE to R.string.fill_open_unsafe,
-    FormErrorCode.FORM_PATTERN_UNSAFE to R.string.fill_open_unsafe,
+    FormErrorCode.FORM_PATTERN_UNSAFE to R.string.errors_form_pattern_unsafe,
+    FormErrorCode.FORM_PATTERN to R.string.fill_open_pattern,
+    FormErrorCode.RULE_TOO_SLOW to R.string.errors_rule_too_slow,
+    FormErrorCode.FORM_FUNCTION_MISSING to R.string.fill_open_function,
     FormErrorCode.FORM_FILE_MISSING to R.string.fill_open_file,
     FormErrorCode.FORM_FILE_UNREADABLE to R.string.fill_open_file,
     FormErrorCode.RECORD_NOT_XML to R.string.fill_open_record,
@@ -108,9 +111,5 @@ private val REASONS = mapOf(
 )
 
 /** Why a form or a record did not open, for the person who wanted to fill it in. */
-fun Context.openingProblem(e: FormException): String = when (e.code) {
-    FormErrorCode.FORM_FUNCTION_MISSING ->
-        words(R.string.android_form_not_yet, "what" to e.details["functions"].orEmpty())
-
-    else -> words(REASONS[e.code] ?: R.string.fill_open_broken, *e.details.toList().toTypedArray())
-}
+fun Context.openingProblem(e: FormException): String =
+    words(REASONS[e.code] ?: R.string.fill_open_broken, *e.details.toList().toTypedArray())

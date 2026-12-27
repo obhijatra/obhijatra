@@ -71,6 +71,12 @@ interface FormSession : AutoCloseable {
     suspend fun problems(): List<FieldProblem>
 
     /**
+     * Rules of the form that cannot be worked out with the answers of now. They keep nobody from finishing, and only
+     * the form's owner can put them right. They are in [FinishedRecord.errors] too.
+     */
+    suspend fun ruleErrors(): List<CalculationError>
+
+    /**
      * A name for a new photo, recording or other file of this record. Store the file under it, then pass it to
      * [setAnswer] as an [AnswerFile]. The person's own file names can repeat, and can tell too much.
      */

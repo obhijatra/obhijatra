@@ -107,7 +107,7 @@ internal fun Iterable<LiveNode>.everything(): Sequence<LiveNode> =
     asSequence().flatMap { sequenceOf(it) + it.children.everything() }
 
 /** All parts of the form of one session, in the order and grouping of the form's body. */
-internal class LiveTree(private val model: FormModel) {
+internal class LiveTree(private val model: FormModel, private val aside: EntriesAside) {
     /** The nodes of the record by their place in the form, from one entry of a repeat outwards. */
     private class Scope(val ref: String, val element: TreeElement, val outer: Scope?) {
         fun find(ref: String): TreeElement? {
@@ -137,6 +137,9 @@ internal class LiveTree(private val model: FormModel) {
             val repeat = LiveRepeat(newId(), parent, item, container) { model.appliesWithoutEntries(it.ref) }
             scopes[repeat] = scope
             container.getChildrenWithName(item.name).mapTo(repeat.entries) { newEntry(repeat, it, scope) }
+            repeat.aside = aside.of(container, item.name).map { element ->
+                newEntry(repeat, element, scope).also { it.isTakenOut = true }
+            }
             repeat
         }
 

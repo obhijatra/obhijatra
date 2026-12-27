@@ -191,25 +191,29 @@ internal object XPath {
         }
     }
 
-    /** The same expression with every part of it changed, the innermost first. */
-    fun map(e: Expression, change: (Expression) -> Expression): Expression = change(
-        when (e) {
-            is Expression.Constant -> e
+    /** The same expression with every part of it changed, the innermost first. A part that [stays] is left whole. */
+    fun map(e: Expression, stays: (Expression) -> Boolean = { false }, change: (Expression) -> Expression): Expression {
+        fun inner(part: Expression) = map(part, stays, change)
+        if (stays(e)) return e
+        return change(
+            when (e) {
+                is Expression.Constant -> e
 
-            is Expression.Binary -> e.copy(left = map(e.left, change), right = map(e.right, change))
+                is Expression.Binary -> e.copy(left = inner(e.left), right = inner(e.right))
 
-            is Expression.Minus -> e.copy(of = map(e.of, change))
+                is Expression.Minus -> e.copy(of = inner(e.of))
 
-            is Expression.Brackets -> e.copy(inside = map(e.inside, change))
+                is Expression.Brackets -> e.copy(inside = inner(e.inside))
 
-            is Expression.Call -> e.copy(args = e.args.map { map(it, change) })
+                is Expression.Call -> e.copy(args = e.args.map(::inner))
 
-            is Expression.Path -> e.copy(
-                head = e.head?.let { map(it, change) },
-                steps = e.steps.map { if (it is Step.Predicate) Step.Predicate(map(it.rule, change)) else it }
-            )
-        }
-    )
+                is Expression.Path -> e.copy(
+                    head = e.head?.let(::inner),
+                    steps = e.steps.map { if (it is Step.Predicate) Step.Predicate(inner(it.rule)) else it }
+                )
+            }
+        )
+    }
 
     fun visit(e: Expression, look: (Expression) -> Unit) {
         map(e) {
