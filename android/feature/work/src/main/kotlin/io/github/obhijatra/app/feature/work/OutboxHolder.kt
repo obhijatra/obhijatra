@@ -94,7 +94,7 @@ internal fun RecordSummary.shown(
     corrected: Boolean = false
 ): RecordItem = RecordItem(
     id = id,
-    title = title,
+    title = name,
     form = form,
     stage = when (state) {
         RecordSummary.State.ATTENTION -> Stage.ATTENTION

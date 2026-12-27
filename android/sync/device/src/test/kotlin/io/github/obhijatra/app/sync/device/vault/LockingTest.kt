@@ -126,6 +126,17 @@ class LockingTest {
     }
 
     @Test
+    fun `a new PIN counts although its length could not be noted`() = onPhone {
+        val before = phone.databases.fault
+        phone.databases.fault = { if (" INTO settings" in it) throw PhoneFault(PhoneFault.Code.STORAGE_FULL) }
+        vault.changePin(GOOD_PIN, "7192046")
+        phone.databases.fault = before
+        vault.lock()
+        assertFails(WRONG_PIN) { vault.unlock(GOOD_PIN) }
+        vault.unlock("7192046")
+    }
+
+    @Test
     fun `somebody without a connection for too long has to reach the server first`() = onPhone {
         vault.db.write { Meta.rules.put(it, Rules(wifiOnly = false, maxOfflineDays = 7)) }
         vault.heard()

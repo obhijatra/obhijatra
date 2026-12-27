@@ -5,7 +5,9 @@ package io.github.obhijatra.app.sync.device.sync
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code.KEYS_UNAVAILABLE
 import io.github.obhijatra.app.sync.device.DeviceError.Code.NOT_FOUND
+import io.github.obhijatra.app.sync.device.each
 import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.unlessDamaged
 import io.github.obhijatra.app.sync.device.vault.FormVersion
 import io.github.obhijatra.app.sync.device.vault.PackageRow
 import io.github.obhijatra.app.sync.device.vault.Tables
@@ -34,8 +36,9 @@ internal suspend fun reform(vault: Vault) {
     val forms = vault.library.all(ItemKind.FORM)
     val projects = vault.library.all(ItemKind.PROJECT).map { it.id }.toSet()
     try {
-        for (p in packages) {
-            val wanted = vault.registry.openForm(p.about)
+        // One that cannot be read any more, or for which there is no room, does not keep the others here.
+        each(packages) { p ->
+            val wanted = unlessDamaged { vault.registry.openForm(p.about) } ?: return@each
             val form = forms.find { it.project == wanted.project && isSame(it, wanted) }
             if (p.reason == NOT_ALLOWED) {
                 comeBack(vault, p, form, isOpen = wanted.project in projects)
@@ -43,7 +46,7 @@ internal suspend fun reform(vault: Vault) {
                 // Once for each version: the server may have a reason that this phone does not know.
                 sendAsForm(vault, p, form)
             }
-        }
+        }?.let { throw it }
     } catch (e: DeviceError) {
         // Behind a locked screen the phone may not give out the key for the names of forms. The next pull tries again.
         if (!e.isCode(KEYS_UNAVAILABLE)) throw e

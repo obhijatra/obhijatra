@@ -5,6 +5,7 @@ package io.github.obhijatra.app.sync.device.vault
 import io.github.obhijatra.app.core.crypto.sha256
 import io.github.obhijatra.app.sync.device.sync.Encryption
 import io.github.obhijatra.app.sync.device.sync.FormItem
+import io.github.obhijatra.app.sync.device.unlessDamaged
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -69,10 +70,26 @@ internal fun recipientsOf(e: Encryption): List<String> = if (e.mode == E2EE) e.r
 private val listOfKeys = ListSerializer(String.serializer())
 
 internal class Trust(private val registry: Registry, private val person: String) {
-    suspend fun accepted(form: FormItem): List<String>? {
+    /**
+     * The keys that count for a form, and what has to be asked. What cannot be read any more had been accepted once,
+     * so then the person is asked in any case: also when the server says that it may open the records.
+     */
+    suspend fun decide(form: FormItem): Decision {
+        val known = known(form)
+        val decision = decide(known.keys, form.encryption)
+        val asks = !known.isDamaged || decision.question != KeyQuestion.NOTHING
+        return if (asks) decision else decision.copy(question = KeyQuestion.OPENED)
+    }
+
+    /** What the person has accepted. */
+    private class Known(val keys: List<String>?, val isDamaged: Boolean)
+
+    private suspend fun known(form: FormItem): Known {
         val key = keyOf(form)
         val row = registry.db.read { Tables.accepted.get(it, key.site, key.account, key.form) }
-        return row?.let { registry.open(placeOf(it), listOfKeys, it.box) }
+            ?: return Known(null, isDamaged = false)
+        val keys = unlessDamaged { registry.open(placeOf(row), listOfKeys, row.box) }
+        return Known(keys, isDamaged = keys == null)
     }
 
     /** The person trusts these keys, or with null the server itself. */
@@ -80,7 +97,7 @@ internal class Trust(private val registry: Registry, private val person: String)
 
     /** Forgets a key that the server has taken away. If it ever comes back, it is a new one. */
     suspend fun noteTaken(form: FormItem) = registry.trusting.withLock {
-        val old = accepted(form)
+        val old = known(form).keys
         val left = decide(old, form.encryption).accepted
         if (left != null && left.size != old?.size) store(form, left)
     }
@@ -89,9 +106,10 @@ internal class Trust(private val registry: Registry, private val person: String)
     suspend fun takeOver(from: PersonRow) = registry.trusting.withLock {
         val me = registry.person(person)
         for (old in registry.db.read { Tables.accepted.all(it, from.site, from.account) }) {
-            val keys = registry.open(placeOf(old), listOfKeys, old.box)
+            val keys = unlessDamaged { registry.open(placeOf(old), listOfKeys, old.box) }
             val row = old.copy(site = me.site, account = me.account)
-            val box = registry.lock(placeOf(row), listOfKeys, keys)
+            // What cannot be read any more cannot be read there either, so the person is asked again; see decide().
+            val box = keys?.let { registry.lock(placeOf(row), listOfKeys, it) } ?: old.box
             registry.db.write { tx ->
                 if (!Tables.accepted.has(tx, row.site, row.account, row.form)) {
                     Tables.accepted.put(tx, row.copy(box = box))

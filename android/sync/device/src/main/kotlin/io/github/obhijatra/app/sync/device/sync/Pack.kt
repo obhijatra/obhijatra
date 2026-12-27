@@ -15,6 +15,7 @@ import io.github.obhijatra.app.core.crypto.uuid
 import io.github.obhijatra.app.core.crypto.writeContent
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.unlessDamaged
 import io.github.obhijatra.app.sync.device.vault.ChainState
 import io.github.obhijatra.app.sync.device.vault.Change
 import io.github.obhijatra.app.sync.device.vault.ChangeRow
@@ -156,14 +157,17 @@ private class Packing(
         // Finished again, it does nothing new.
         if (row.state != RecordState.DRAFT) return before to emptyList()
         val read = try {
-            readEntities(vault.library.xform(row.version), xml)
+            unlessDamaged { readEntities(vault.library.xform(row.version), xml) }
         } catch (_: BadXmlException) {
-            // The record matters more than the lists on this phone. The server reads it again.
-            return before to emptyList()
+            null
         }
+        // The record matters more than the lists on this phone. The server reads it again.
+        if (read == null) return before to emptyList()
         val lists = if (read.isEmpty()) emptyList() else vault.library.all(ItemKind.LIST)
         val changes = read.filter { nameOf(it) !in before }.mapNotNull { change ->
-            lists.find { it.project == form.project && it.name == change.list }?.let { vault.rows.overlay(it, change) }
+            // With a list that is damaged the record goes on all the same. The list comes again.
+            lists.find { it.project == form.project && it.name == change.list }
+                ?.let { unlessDamaged { vault.rows.overlay(it, change) } }
         }
         return (before + read.map(::nameOf)).distinct() to changes
     }

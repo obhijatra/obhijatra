@@ -4,6 +4,7 @@ package io.github.obhijatra.app.sync.device.vault
 
 import io.github.obhijatra.app.core.crypto.uuid
 import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.DeviceError.Code.DAMAGED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.EDIT_NOT_ALLOWED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.FORM_CLOSED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.FORM_NOT_READY
@@ -14,6 +15,7 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code.UPDATE_NEEDED
 import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.sync.FormItem
 import io.github.obhijatra.app.sync.device.sync.ItemKind
+import io.github.obhijatra.app.sync.device.unlessDamaged
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 
@@ -136,17 +138,24 @@ class Records internal constructor(
         c.changed(Topic.RECORDS)
     }
 
-    /** The answers of any record that is still on this phone. */
+    /** The answers of any record that is still on this phone. Throws DAMAGED if they cannot be read any more. */
     suspend fun open(id: String): OpenRecord = c.off {
+        val summary = summary(id)
+        if (summary.damaged) throw DeviceError(DAMAGED)
+        val body = body(id)
+        OpenRecord(Answers(body.xml, summary.title, body.place), summary)
+    }
+
+    /** What a list shows of one record, also if its answers cannot be read any more. */
+    suspend fun summary(id: String): RecordSummary = c.off {
         val progress = c.ledger().progress
         val known = c.records()
         val record = known.records[id] ?: throw DeviceError(NOT_FOUND)
-        val body = body(id)
-        val form = library.one(ItemKind.FORM, record.row.form)
-        val project = form?.let { library.one(ItemKind.PROJECT, it.project) }
-        val summary = Around(known, progress, listOfNotNull(form), listOfNotNull(project))
+        // They only say whether it may be corrected, and come again if they are damaged.
+        val form = unlessDamaged { library.one(ItemKind.FORM, record.row.form) }
+        val project = form?.let { unlessDamaged { library.one(ItemKind.PROJECT, it.project) } }
+        Around(known, progress, listOfNotNull(form), listOfNotNull(project))
             .summaries(known.records.of(record.row.group)).first { it.id == id }
-        OpenRecord(Answers(body.xml, summary.title, body.place), summary)
     }
 
     /** Records in the given states, newest first. */
@@ -190,6 +199,8 @@ class Records internal constructor(
         val before = c.db.read { Meta.pull.get(it) } ?: return
         if (before.open) return
         val known = c.records()
+        // One of them would look as if the server did not have its record any more.
+        if (!known.isWhole) return c.fetchAllAgain()
         val told = HashMap<String, Told>()
         // By group, as a record may be deleted here before its changes have been dealt with.
         val items = HashMap<String, String>()

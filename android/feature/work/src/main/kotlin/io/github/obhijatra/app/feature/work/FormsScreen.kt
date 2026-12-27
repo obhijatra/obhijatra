@@ -36,9 +36,13 @@ import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.words
 
-/** A record that the office has sent back, with what it wrote about it. */
+/**
+ * A record that the office has sent back, with what it wrote about it.
+ *
+ * @property title null when it cannot be read any more.
+ */
 @Immutable
-data class CorrectionItem(val record: String, val title: String, val form: FormName?, val note: String)
+data class CorrectionItem(val record: String, val title: String?, val form: FormName?, val note: String)
 
 /**
  * @property told the server has said at least once which forms there are. Until then an empty list means nothing.
@@ -127,7 +131,7 @@ private fun LazyListScope.corrections(
                 DsIcons.Flag,
                 Ds.colours.warning,
                 words(R.string.collect_to_correct),
-                c.title,
+                speaker().titleOf(c.title),
                 shortened(c.note).ifEmpty { c.form?.shown().orEmpty() }
             ) { onGo(WorkPlace.Record(c.record)) }
         }
@@ -147,7 +151,7 @@ private fun GoOn(drafts: List<DraftItem>, now: Long, onGo: (WorkPlace) -> Unit) 
         DsIcons.EditNote,
         Ds.colours.muted,
         words(R.string.collect_go_on),
-        newest.title,
+        speaker().titleOf(newest.title),
         newest.line(now),
         quiet = true
     ) { onGo(WorkPlace.Draft(newest.id)) }

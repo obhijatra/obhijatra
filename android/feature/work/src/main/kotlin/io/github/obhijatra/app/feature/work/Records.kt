@@ -10,6 +10,7 @@ import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.reasonWords
 import io.github.obhijatra.app.core.strings.words
+import io.github.obhijatra.app.sync.device.vault.RecordSummary
 
 /** How far a finished record has come: on its way, refused until a person decides, or signed for by the server. */
 enum class Stage { WAITING, ATTENTION, SENT }
@@ -30,6 +31,7 @@ enum class Review {
 /**
  * A finished record.
  *
+ * @property title null when it cannot be read any more.
  * @property form null when the phone does not have the form any more.
  * @property reason why it waits longer, needs attention or was put aside by the server; "" if nothing is wrong.
  * @property arrived how many bytes of [size] the server has.
@@ -41,7 +43,7 @@ enum class Review {
 @Immutable
 data class RecordItem(
     val id: String,
-    val title: String,
+    val title: String?,
     val form: FormName?,
     val stage: Stage,
     val finishedAt: Long,
@@ -55,6 +57,12 @@ data class RecordItem(
     val review: Review = Review.NONE,
     val corrected: Boolean = false
 )
+
+/** What to call a record of which null was read instead of its title. */
+internal fun Context.titleOf(title: String?): String = title ?: words(R.string.collect_damaged_record)
+
+/** Its title for the screens, which say in their own words that one cannot be read any more. */
+internal val RecordSummary.name: String? get() = title.takeUnless { damaged }
 
 /**
  * How far a record has come, in words.

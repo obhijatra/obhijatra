@@ -144,7 +144,11 @@ class Vault internal constructor(
         } finally {
             data.destroy()
         }
-        rememberLength(next)
+        try {
+            rememberLength(next)
+        } catch (_: DeviceError) {
+            // The new PIN counts already, and nobody may think that it is still the old one.
+        }
     }
 
     /** Written only when it changes, so that a store on a full disk can still be opened. */

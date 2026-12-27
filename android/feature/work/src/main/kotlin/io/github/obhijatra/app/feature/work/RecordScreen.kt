@@ -114,7 +114,7 @@ fun RecordScreen(state: RecordScreenState, actions: RecordActions) {
     var asked by remember { mutableStateOf<FormChoice?>(null) }
     UpFor(state.problem, scroll)
     SubScreen(
-        page?.record?.title ?: words(R.string.collect_record),
+        page?.let { speaker.titleOf(it.record.title) } ?: words(R.string.collect_record),
         actions.back,
         scroll,
         subtitle = page?.record?.form?.shown(),

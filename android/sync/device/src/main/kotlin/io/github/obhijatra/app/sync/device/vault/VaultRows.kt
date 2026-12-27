@@ -31,6 +31,8 @@ internal data class PullState(
     val open: Boolean = false,
     /** Number of the pull that brought the newest complete state; 0 for none. */
     val wholeIn: Long = 0,
+    /** Something here is damaged, and a complete state is wanted because of that; see VaultContext.fetchAllAgain. */
+    val again: Boolean = false,
     /** Number of the next block of list rows. */
     val nextBlock: Long = 1
 )

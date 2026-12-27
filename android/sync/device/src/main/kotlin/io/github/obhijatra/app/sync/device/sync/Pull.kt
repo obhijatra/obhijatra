@@ -145,6 +145,7 @@ private suspend fun apply(vault: Vault, state: PullState, page: Page): Boolean {
                 whole = now.whole || ends,
                 wholeIn = if (ends) now.number else now.wholeIn,
                 open = page.more,
+                again = now.again && !ends,
                 nextBlock = ready.nextBlock
             )
         )

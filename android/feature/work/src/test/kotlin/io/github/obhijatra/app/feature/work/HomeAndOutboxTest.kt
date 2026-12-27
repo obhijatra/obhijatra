@@ -61,7 +61,7 @@ class HomeAndOutboxTest {
         app.between { next -> { r -> (if (n++ % 6 == 5) loseAnswer(next) else next)(r).also { delay(700) } } }
         app.phone.network.facts.value = NetworkFacts(offline = false, metered = false, id = "wifi-2")
         val all = outbox.state.here(120.minutes) { it.sent.size == 3 }
-        assertEquals(listOf("Ferry", "Pond", "Well"), all.sent.map { it.title }.sorted())
+        assertEquals(listOf("Ferry", "Pond", "Well"), all.sent.mapNotNull { it.title }.sorted())
         val seen = pages.mapNotNull { it.orNull() }
         assertEquals("each arrives by itself", listOf(0, 1, 2, 3), seen.map { it.sent.size }.distinct())
         assertTrue("nothing goes missing on the way", seen.all { it.sent.size + it.waiting.size == 3 })

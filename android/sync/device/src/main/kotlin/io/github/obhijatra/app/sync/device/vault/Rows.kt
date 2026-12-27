@@ -7,6 +7,7 @@ import io.github.obhijatra.app.core.crypto.hmacSha256
 import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code.NOT_FOUND
+import io.github.obhijatra.app.sync.device.each
 import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.sync.EntityChange
@@ -228,9 +229,12 @@ class Rows internal constructor(
     private fun <T> lock(table: String, list: String, n: Long, serializer: KSerializer<T>, value: T) =
         c.lockJson(table, "$list|$n", serializer, value)
 
-    /** A block that is not there was merged since the list was opened; see [fresh]. */
-    private fun <T> open(table: String, list: String, n: Long, serializer: KSerializer<T>, box: ByteArray?): T =
-        c.openJson(table, "$list|$n", serializer, box ?: throw DeviceError(NOT_FOUND))
+    /**
+     * A block that is not there was merged since the list was opened; see [fresh]. Nobody may work with a list that
+     * lacks rows, so with a damaged block it stays closed until the server has sent it again.
+     */
+    private suspend fun <T> open(table: String, list: String, n: Long, serializer: KSerializer<T>, box: ByteArray?): T =
+        c.pulled { c.openJson(table, "$list|$n", serializer, box ?: throw DeviceError(NOT_FOUND)) }
 
     // ---- Tidying ----
 
@@ -238,7 +242,8 @@ class Rows internal constructor(
     internal suspend fun tidy() = c.off {
         if (nextBlock() != tidied) {
             val lists = c.db.read { Tables.blocks.all(it) }.groupBy { it.list }
-            for (list in lists.keys) if (list != REMOVED) while (tidyList(list)) c.opened()
+            // One that is damaged comes again, and is tidied then.
+            each(lists.keys - REMOVED) { while (tidyList(it)) c.opened() }?.let { return@off }
             val removed = lists[REMOVED].orEmpty()
             if (removed.size >= ENOUGH_TO_MERGE) tidyRemoved(removed)
             tidied = nextBlock()

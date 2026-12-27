@@ -14,6 +14,7 @@ import io.github.obhijatra.app.sync.device.sync.FormItem
 import io.github.obhijatra.app.sync.device.sync.ItemKind
 import io.github.obhijatra.app.sync.device.sync.Policy
 import io.github.obhijatra.app.sync.device.sync.readForm
+import io.github.obhijatra.app.sync.device.unlessDamaged
 import java.io.InputStream
 import java.text.Collator
 import kotlinx.serialization.builtins.serializer
@@ -65,12 +66,16 @@ class Library internal constructor(
 
     // ---- Any object ----
 
-    suspend fun <T> all(kind: ItemKind<T>): List<T> = c.off {
-        c.db.read { Tables.objects.all(it, kind.name) }.map { c.openItem(kind, it) }
+    /** One that is damaged is left out; the server sends it again. */
+    suspend fun <T : Any> all(kind: ItemKind<T>): List<T> = c.off {
+        val rows = c.db.read { Tables.objects.all(it, kind.name) }
+        val all = rows.mapNotNull { unlessDamaged { c.openItem(kind, it) } }
+        if (all.size < rows.size) c.fetchAllAgain()
+        all
     }
 
     suspend fun <T> one(kind: ItemKind<T>, id: String): T? = c.off {
-        c.db.read { Tables.objects.get(it, kind.name, id) }?.let { c.openItem(kind, it) }
+        c.db.read { Tables.objects.get(it, kind.name, id) }?.let { c.pulled { c.openItem(kind, it) } }
     }
 
     /** What the administrator asks of this app. */
@@ -96,9 +101,13 @@ class Library internal constructor(
 
     // ---- Settings made on this phone ----
 
-    /** A setting that a screen has stored, encrypted like the answers. */
+    /**
+     * A setting that a screen has stored, encrypted like the answers. Null also for one that is damaged: nothing
+     * depends on a setting.
+     */
     suspend fun setting(name: String): String? = c.off {
-        c.db.read { Tables.settings.get(it, name) }?.let { c.openJson(SETTINGS, name, String.serializer(), it.box) }
+        val row = c.db.read { Tables.settings.get(it, name) }
+        row?.let { unlessDamaged { c.openJson(SETTINGS, name, String.serializer(), it.box) } }
     }
 
     suspend fun setSetting(name: String, value: String) {
@@ -125,10 +134,10 @@ class Library internal constructor(
      * and FORM_NOT_READY when the server names no key.
      */
     internal suspend fun sealing(form: FormItem): SealFor {
-        val (accepted, question) = decide(trust.accepted(form), form.encryption)
+        val (accepted, question) = trust.decide(form)
         if (accepted != null) return SealFor(E2EE, accepted)
-        if (question == KeyQuestion.FIRST) throw DeviceError(KEYS_NOT_ACCEPTED)
-        if (question != KeyQuestion.NOTHING) throw DeviceError(FORM_NOT_READY)
+        if (question == KeyQuestion.NONE_LEFT) throw DeviceError(FORM_NOT_READY)
+        if (question != KeyQuestion.NOTHING) throw DeviceError(KEYS_NOT_ACCEPTED)
         // A later version of the server may know more ways than this app does.
         if (form.encryption.mode != SEALED) throw DeviceError(UPDATE_NEEDED)
         return SealFor(SEALED, siteKeys())
@@ -219,6 +228,8 @@ class Library internal constructor(
     internal suspend fun tidy() = alone {
         c.off {
             val keep = forms().flatMap { listOf(it.item.versionId, it.ready) }.toSet()
+            // Some form is damaged, and comes again. Until then nobody knows what it needs.
+            if (c.db.read { Meta.pull.get(it) }?.open == true) return@off
             val kept = c.db.write { tx ->
                 val (needed, old) = Tables.versions.all(tx).partition {
                     it.id in keep || isHeld(it.id) || Tables.records.countBy(tx, "version", it.id) > 0
@@ -226,7 +237,9 @@ class Library internal constructor(
                 old.forEach { Tables.versions.delete(tx, it.id) }
                 needed
             }
-            val needed = kept.flatMap { neededFiles(openVersion(it)) }.map { files.idFor(it.sha256) }.toSet()
+            // Of a damaged version nobody knows which files it needs, so then all of them stay.
+            val versions = kept.map { unlessDamaged { openVersion(it) } ?: return@off }
+            val needed = versions.flatMap(::neededFiles).map { files.idFor(it.sha256) }.toSet()
             files.remove(c.db.read { Tables.files.by(it, "owner", LIBRARY) }.map { it.id }.filter { it !in needed })
         }
     }
@@ -253,12 +266,11 @@ class Library internal constructor(
     }
 
     private suspend fun summary(item: FormItem, have: Set<String>): FormSummary = c.off {
-        val versions = c.db.read { Tables.versions.by(it, "form", item.id) }.sortedByDescending { it.order }
-        val (accepted, question) = decide(trust.accepted(item), item.encryption)
+        val (accepted, question) = trust.decide(item)
         val asked = describe(item.encryption.mode, recipientsOf(item.encryption))
         FormSummary(
             item = item,
-            ready = versions.firstOrNull { isReady(openVersion(it), have) }?.id,
+            ready = newestReady(item, have),
             missing = neededFiles(item).filter { files.idFor(it.sha256) !in have }.sumOf { it.size },
             sealing = accepted?.let { describe(E2EE, it) } ?: asked,
             question = question,
@@ -266,6 +278,16 @@ class Library internal constructor(
                 question in setOf(KeyQuestion.FIRST, KeyQuestion.KEYS, KeyQuestion.OPENED)
             }
         )
+    }
+
+    private suspend fun newestReady(item: FormItem, have: Set<String>): String? {
+        for (row in c.db.read { Tables.versions.by(it, "form", item.id) }.sortedByDescending { it.order }) {
+            val version = unlessDamaged { openVersion(row) }
+            // Only the newest one can come again.
+            if (version == null && row.id == item.versionId) c.fetchAllAgain()
+            if (version != null && isReady(version, have)) return row.id
+        }
+        return null
     }
 
     private suspend fun isReady(item: FormItem, have: Set<String>): Boolean {

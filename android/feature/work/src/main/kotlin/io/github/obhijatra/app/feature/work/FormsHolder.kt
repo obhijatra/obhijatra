@@ -44,7 +44,7 @@ private fun pageOf(forms: FormsHere, records: RecordsHere) = FormsPage(
     forms = forms.all,
     projects = forms.projects,
     drafts = records.draftsOf(forms),
-    corrections = records.toCorrect.map { CorrectionItem(it.id, it.title, forms.nameOf(it.form), it.note) }
+    corrections = records.toCorrect.map { CorrectionItem(it.id, it.name, forms.nameOf(it.form), it.note) }
 )
 
 private fun warningsOf(
@@ -72,5 +72,5 @@ internal val RecordSummary.isDraft: Boolean get() = state == RecordSummary.State
 
 /** What was begun, with the newest first. */
 internal fun RecordsHere.draftsOf(forms: FormsHere): List<DraftItem> = drafts.map {
-    DraftItem(it.id, it.title, forms.nameOf(it.form), it.updatedAt, correction = it.replaces.isNotEmpty())
+    DraftItem(it.id, it.name, forms.nameOf(it.form), it.updatedAt, correction = it.replaces.isNotEmpty())
 }
