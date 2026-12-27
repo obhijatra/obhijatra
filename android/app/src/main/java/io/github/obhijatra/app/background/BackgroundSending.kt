@@ -4,6 +4,8 @@
 package io.github.obhijatra.app.background
 
 import android.content.Context
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -16,6 +18,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.await
 import androidx.work.workDataOf
 import io.github.obhijatra.app.sync.device.Device
 import io.github.obhijatra.app.sync.device.DeviceError
@@ -84,10 +87,15 @@ class BackgroundSending(private val context: Context, private val scope: Corouti
         WorkManager.getInstance(context).enqueueUniqueWork(ONCE, policy, work)
     }
 
+    /** Only large files are left, which are not to go over a metered network. They go when the phone finds another. */
+    internal suspend fun whenOnWifi() {
+        WorkManager.getInstance(context).enqueueUniqueWork(ON_WIFI, ExistingWorkPolicy.KEEP, wifi()).await()
+    }
+
     /** What is asked for says nothing about people or records: Android writes it down unsealed. */
     internal fun oneTime(isUrgent: Boolean): OneTimeWorkRequest {
         val work = OneTimeWorkRequestBuilder<SendingWorker>()
-            .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
+            .setConstraints(needing(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, FIRST_WAIT_MINUTES, TimeUnit.MINUTES)
         when {
             !isUrgent -> work.setInitialDelay(LATER_MINUTES, TimeUnit.MINUTES)
@@ -99,12 +107,29 @@ class BackgroundSending(private val context: Context, private val scope: Corouti
         return work.build()
     }
 
-    internal fun periodic(): PeriodicWorkRequest {
-        val constraints = Constraints(requiredNetworkType = NetworkType.CONNECTED, requiresBatteryNotLow = true)
-        return PeriodicWorkRequestBuilder<SendingWorker>(EVERY_HOURS, TimeUnit.HOURS)
-            .setConstraints(constraints)
+    internal fun wifi(): OneTimeWorkRequest = OneTimeWorkRequestBuilder<SendingWorker>()
+        .setConstraints(needing(NetworkType.UNMETERED).build())
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, FIRST_WAIT_MINUTES, TimeUnit.MINUTES)
+        .setInputData(workDataOf(SendingWorker.IS_ON_WIFI to true))
+        .build()
+
+    internal fun periodic(): PeriodicWorkRequest =
+        PeriodicWorkRequestBuilder<SendingWorker>(EVERY_HOURS, TimeUnit.HOURS)
+            .setConstraints(needing(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build())
             .setInputData(workDataOf(SendingWorker.IS_REGULAR to true))
             .build()
+
+    /**
+     * WorkManager by itself would ask for a network from which Android reaches the internet. An office with only the
+     * organisation's server has none, and the app finds out by itself whether it reaches the server. A plain request,
+     * on the other hand, would refuse a VPN.
+     */
+    private fun needing(network: NetworkType): Constraints.Builder {
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        if (network == NetworkType.UNMETERED) request.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        return Constraints.Builder().setRequiredNetworkRequest(request.build(), network)
     }
 
     /** Only while somebody uses this phone: otherwise there is nobody to send for, and no server to ask. */
@@ -120,6 +145,7 @@ class BackgroundSending(private val context: Context, private val scope: Corouti
 
     internal companion object {
         const val ONCE = "send"
+        const val ON_WIFI = "send over Wi-Fi"
         const val REGULARLY = "send regularly"
         const val EVERY_HOURS = 4L
 

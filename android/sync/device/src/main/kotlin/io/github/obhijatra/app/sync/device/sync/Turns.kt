@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.sync.device.sync
 
+import io.github.obhijatra.app.sync.device.BackgroundResult
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.SyncState.Activity
@@ -137,10 +138,30 @@ internal class Turns(
         plan
     }
 
-    /** True if something is still to be done that does not need the person. */
-    suspend fun isAnythingLeft(): Boolean {
-        val wipe = vault.db.read { Meta.wipe.get(it) } != null
-        return wipe || look().run { nextIn < Plan.NEVER || due.isNotEmpty() } || hasReports()
+    /** What is still to be done that does not need the person. */
+    suspend fun whatIsLeft(): BackgroundResult {
+        val isOrdered = vault.db.read { Meta.wipe.get(it) } != null || hasReports()
+        val waiting = waiting()
+        return when {
+            isOrdered -> BackgroundResult.LATER
+            waiting.isEmpty() -> BackgroundResult.DONE
+            holdsFiles(wish = null) && lackOnlyLargeFiles(waiting) -> BackgroundResult.NEEDS_WIFI
+            else -> BackgroundResult.LATER
+        }
+    }
+
+    /** True if the server has everything else of these packages. */
+    private suspend fun lackOnlyLargeFiles(packages: List<PackageBrief>): Boolean {
+        val instances = packages.map { it.instance }.toSet()
+        // A correction follows what it corrects, so it waits for the same.
+        val first = packages.filter { it.replaces !in instances }
+        return vault.db.read { tx ->
+            first.all { p ->
+                Tables.outbox.get(tx, p.id)?.parts.orEmpty().withIndex().all { (i, part) ->
+                    part.have == part.size || (i > 0 && cargoOf(part.size) == Cargo.LARGE_FILE)
+                }
+            }
+        }
     }
 
     private suspend fun work(wish: Wish?): Plan {
@@ -212,14 +233,23 @@ internal class Turns(
 
     /** Asked before every piece: the network and the rule may both change in the middle of a file. */
     private suspend fun conditions(wish: Wish?): Conditions {
-        val needWifi = vault.db.read { Meta.rules.get(it)?.wifiOnly == true || Meta.wifiOnly.get(it) == true }
-        val metered = phone.network.facts.value.metered && wish?.overMobileData != true
-        return Conditions(monitor.refresh(), manual = wish != null, holdFiles = metered && needWifi)
+        val holdFiles = holdsFiles(wish)
+        return Conditions(monitor.refresh(), manual = wish != null, holdFiles)
     }
+
+    /** True if large files wait for another network than this one. */
+    private suspend fun holdsFiles(wish: Wish?): Boolean {
+        val needWifi = vault.db.read { Meta.rules.get(it)?.wifiOnly == true || Meta.wifiOnly.get(it) == true }
+        return needWifi && phone.network.facts.value.metered && wish?.overMobileData != true
+    }
+
+    /** Packages that go by themselves, now or later. */
+    private suspend fun waiting(): List<PackageBrief> =
+        vault.ledger().packages.values.filter { it.state == PackageState.WAITING && it.auto }
 
     private suspend fun look(): Work {
         val now = phone.now()
-        val packages = vault.ledger().packages.values.filter { it.state == PackageState.WAITING && it.auto }
+        val packages = waiting()
         val (due, later) = packages.partition { isDue(it.nextAt, now) }
         val files = if (vault.unlocked.value) vault.library.missingFiles().size else 0
         return Work(

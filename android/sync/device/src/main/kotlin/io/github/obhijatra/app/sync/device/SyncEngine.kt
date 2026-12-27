@@ -148,9 +148,9 @@ class SyncEngine internal constructor(
 
     /**
      * Does what can be done now, without waiting for a better time. Safe while the engine is also running, because
-     * both take their turns one after the other. True if something is left that does not need the person.
+     * both take their turns one after the other. Says what is left that does not need the person.
      */
-    internal suspend fun runInBackground(): Boolean {
+    internal suspend fun runInBackground(): BackgroundResult {
         val work = own.async {
             // Nobody watched the network while the app was closed.
             monitor.giveAnotherChance()
@@ -162,7 +162,7 @@ class SyncEngine internal constructor(
                 plan = turns.take()
             }
             if (plan.isOver) isOver()
-            !plan.isOver && isAnythingLeft()
+            if (plan.isOver) BackgroundResult.DONE else whatIsLeft()
         }
         try {
             work.join()
@@ -170,14 +170,14 @@ class SyncEngine internal constructor(
             work.cancel()
         }
         // An engine that was stopped meanwhile, because the person was removed, has nothing left to do.
-        return !work.isCancelled && work.await()
+        return if (work.isCancelled) BackgroundResult.DONE else work.await()
     }
 
-    private suspend fun isAnythingLeft(): Boolean = try {
-        turns.isAnythingLeft()
+    private suspend fun whatIsLeft(): BackgroundResult = try {
+        turns.whatIsLeft()
     } catch (_: DeviceError) {
         // The disk may do better next time.
-        true
+        BackgroundResult.LATER
     }
 
     // ---- When ----

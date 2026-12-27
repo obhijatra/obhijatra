@@ -12,26 +12,39 @@ import kotlinx.coroutines.CancellationException
 
 /** Sends what is waiting on this phone and asks for news. Nobody needs a PIN for that, and nothing is shown. */
 internal class SendingWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
-    override suspend fun doWork(): Result = if (send() || inputData.getBoolean(IS_REGULAR, false)) {
+    private val app get() = applicationContext as ObhijatraApp
+
+    override suspend fun doWork(): Result {
         // What comes again in a few hours anyway need not be tried again before.
-        Result.success()
-    } else {
-        Result.retry()
+        val isRegular = inputData.getBoolean(IS_REGULAR, false)
+        return when (send()) {
+            BackgroundResult.DONE -> Result.success()
+
+            BackgroundResult.NEEDS_WIFI -> when {
+                // It has lost the Wi-Fi on the way, and will only be started on the next.
+                inputData.getBoolean(IS_ON_WIFI, false) -> Result.retry()
+
+                // Until then every other try would only wake the phone.
+                else -> Result.success().also { app.background.whenOnWifi() }
+            }
+
+            BackgroundResult.LATER -> if (isRegular) Result.success() else Result.retry()
+        }
     }
 
-    /** False if something is left that may go later. */
-    private suspend fun send(): Boolean = try {
-        (applicationContext as ObhijatraApp).graph().device.sendInBackground() == BackgroundResult.DONE
+    private suspend fun send(): BackgroundResult = try {
+        app.graph().device.sendInBackground()
     } catch (e: CancellationException) {
         // Android needs the phone for something else, and starts this again later. Whatever was sent stays sent.
         throw e
     } catch (_: Exception) {
         // Nobody is here who could be told, and the app shows it when it is opened. WorkManager would write the whole
         // error into the phone's log.
-        false
+        BackgroundResult.LATER
     }
 
     internal companion object {
         const val IS_REGULAR = "regular"
+        const val IS_ON_WIFI = "wifi"
     }
 }

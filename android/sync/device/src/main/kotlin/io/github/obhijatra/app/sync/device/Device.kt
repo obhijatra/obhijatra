@@ -291,20 +291,19 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
     suspend fun sendInBackground(): BackgroundResult = registry.off {
         prepare()
         quietly { together() }
-        val later = coroutineScope {
+        val ends = coroutineScope {
             registry.people().map { row -> async { runInBackground(row.id) } }.awaitAll()
         }
         // What was heard now may concern the store of a later enrolment.
         quietly { together() }
-        if (later.any { it }) BackgroundResult.LATER else BackgroundResult.DONE
+        ends.maxOrNull() ?: BackgroundResult.DONE
     }
 
-    /** True if something is left to do later. */
-    private suspend fun runInBackground(person: String): Boolean = try {
+    private suspend fun runInBackground(person: String): BackgroundResult = try {
         engine(person).runInBackground()
     } catch (e: DeviceError) {
         // The person was removed meanwhile, or the store cannot be read now.
-        !e.isCode(DeviceError.Code.NOT_FOUND)
+        if (e.isCode(DeviceError.Code.NOT_FOUND)) BackgroundResult.DONE else BackgroundResult.LATER
     }
 
     /** Ends everything, for good: after this another Device must be made. */
