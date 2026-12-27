@@ -18,7 +18,7 @@ import org.junit.Test
 
 /**
  * The letter য় can be typed as one sign or as two that look the same. Whichever a keyboard or a code gives, the
- * record holds the two, and what is searched for is found.
+ * record holds the one, as forms and their lists do, and what is searched for is found.
  */
 internal class LettersTest : FormTest() {
     private val one = "\u09DF"
@@ -31,7 +31,7 @@ internal class LettersTest : FormTest() {
 
     private val form = TestForm()
         .ask("name", "Which hamlet is it?", "এটি কোন পাড়া?")
-        .ask("same", "It is Moyna's", "এটি ম${one}নার", tag = "input", rules = "relevant=\"/data/name = 'ম${two}না'\"")
+        .ask("same", "It is Moyna's", "এটি ম${one}নার", tag = "input", rules = "relevant=\"/data/name = 'ম${one}না'\"")
         .ask("notes", "What did you see?", "কী দেখলেন?", appearance = "multiline")
         .ask("code", "Which code is on the door?", "দরজায় কোন কোড আছে?", type = "barcode", tag = "input")
         .choose("village", "Which village is it?", "এটি কোন গ্রাম?", *villages)
@@ -45,32 +45,32 @@ internal class LettersTest : FormTest() {
 
     @Test
     fun `what is typed or scanned goes into the record in one way`() {
-        val phone = Phone(scanner = { _, onCode -> DsButton("Read", { onCode(" ঘর-ম${one}না ") }) })
+        val phone = Phone(scanner = { _, onCode -> DsButton("Read", { onCode(" ঘর-ম${two}না ") }) })
         val state = open(form)
         show(state, phone) {
             goTo("name")
-            type("ম${one}না")
+            type("ম${two}না")
             next()
-            assertEquals(Answer.Text("ম${two}না"), state.answer("name"))
+            assertEquals(Answer.Text("ম${one}না"), state.answer("name"))
             // The form compares it with the letter written the other way.
             assertEquals("same", state.view.page!!.questions.single().field)
             goTo("notes")
             type("ভ$one, ভ$two")
             goTo("code")
-            assertEquals(Answer.Text("ভ$two, ভ$two"), state.answer("notes"))
+            assertEquals(Answer.Text("ভ$one, ভ$one"), state.answer("notes"))
             press(R.string.fill_scan)
             press("Read")
-            assertEquals(Answer.Text("ঘর-ম${two}না"), state.answer("code"))
-            type("ঘর-$one")
+            assertEquals(Answer.Text("ঘর-ম${one}না"), state.answer("code"))
+            type("ঘর-$two")
             // Whoever looks again finds what was typed, and nothing is wrong with it.
             goTo("name")
-            assertEquals(Answer.Text("ঘর-$two"), state.answer("code"))
-            sees("ম${two}না")
+            assertEquals(Answer.Text("ঘর-$one"), state.answer("code"))
+            sees("ম${one}না")
         }
         state.leave()
         until { host.hasLeft }
-        assertFalse(host.drafts.last().xml.contains(one))
-        assertTrue(host.drafts.last().xml.contains("<name>ম${two}না</name>"))
+        assertFalse(host.drafts.last().xml.contains(two))
+        assertTrue(host.drafts.last().xml.contains("<name>ম${one}না</name>"))
     }
 
     @Test

@@ -5,10 +5,11 @@ package io.github.obhijatra.app.feature.formentry
 
 import androidx.annotation.StringRes
 import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.core.text.composed
+import io.github.obhijatra.app.core.text.withDotsApart
 import io.github.obhijatra.app.engine.api.Answer
 import io.github.obhijatra.app.engine.api.GeoPoint
 import java.math.BigDecimal
-import java.text.Normalizer
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalTime
@@ -23,8 +24,6 @@ internal sealed interface Reading {
     /** It is no answer; [words] tell the person how to put it right. */
     data class Wrong(@param:StringRes val words: Int) : Reading
 }
-
-internal fun composed(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFC)
 
 /** ০-৯, ٠-٩ and ۰-۹ as 0-9; everything else stays. */
 internal fun plainDigits(text: String): String = String(
@@ -197,10 +196,10 @@ private val JOINERS = Regex("[\u200B-\u200D\uFEFF]")
 private val SPACES = Regex("""\s+""")
 
 /**
- * For looking something up: the same letters whatever way they were typed. Bangla য় and ড় can be stored in two
- * ways, joiners are invisible, and ১২ is 12.
+ * For looking something up: the same letters whatever way they were typed. Bangla য় and ড় can be typed in two
+ * ways, and ড finds ড় as well; joiners are invisible, and ১২ is 12.
  */
-internal fun forSearch(text: String): String = plainDigits(composed(text)).replace(JOINERS, "").lowercase()
+internal fun forSearch(text: String): String = plainDigits(withDotsApart(text)).replace(JOINERS, "").lowercase()
 
 /** Those of [items] whose text has every word of the [query], in their own order. [textOf] is made [forSearch]. */
 internal fun <T> found(items: List<T>, query: String, textOf: (T) -> String): List<T> {

@@ -8,8 +8,7 @@ import androidx.compose.runtime.Immutable
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.words
-import java.text.Normalizer
-import java.util.Locale
+import io.github.obhijatra.app.core.text.forSearch
 
 /** What the person has to be asked about the keys of a form that is encrypted end to end. */
 enum class KeyQuestion {
@@ -94,10 +93,10 @@ internal data class ProjectForms(val id: String, val name: String, val forms: Li
 internal fun byProject(forms: List<FormItem>, projects: Map<String, String>): List<ProjectForms> = forms
     .groupBy { it.project }
     .map { (id, theirs) -> ProjectForms(id, projects[id].orEmpty(), theirs.sortedBy { !it.open }) }
-    .sortedBy { fold(it.name) }
+    .sortedBy { forSearch(it.name) }
 
 /** Whether a name holds what somebody typed. Capitals do not matter, nor how a letter is put together. */
-internal fun matches(name: String, search: String): Boolean = fold(search.trim()) in fold(name)
+internal fun matches(name: String, search: String): Boolean = forSearch(search.trim()) in forSearch(name)
 
 /** Whether a record is called by what somebody typed, or its form is. */
 internal fun matches(title: String, form: FormName?, search: String, language: String): Boolean =
@@ -105,5 +104,3 @@ internal fun matches(title: String, form: FormName?, search: String, language: S
 
 internal fun Context.matches(title: String, form: FormName?, search: String): Boolean =
     matches(title, form, search, resources.configuration.locales[0].language)
-
-private fun fold(text: String) = Normalizer.normalize(text, Normalizer.Form.NFC).lowercase(Locale.ROOT)
