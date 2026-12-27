@@ -118,15 +118,16 @@ internal fun SketchCover(asked: Asked, sheet: Sheet, onClose: () -> Unit) {
         }
     ) {
         DsPage {
-            Example(words(if (isSignature) R.string.fill_sign_here else R.string.fill_draw_here))
+            val here = words(if (isSignature) R.string.fill_sign_here else R.string.fill_draw_here)
+            Example(here)
             when (under) {
                 null -> {
                     val paper = if (isSignature) Sheet.SIGNATURE else Sheet.DRAWING
-                    Paper(sheet, ink, null, paper.width.toFloat() / paper.height)
+                    Paper(sheet, ink, null, paper.width.toFloat() / paper.height, here)
                 }
 
                 is Shown.Ready ->
-                    Paper(sheet, ink, under.picture, under.picture.width.toFloat() / under.picture.height)
+                    Paper(sheet, ink, under.picture, under.picture.width.toFloat() / under.picture.height, here)
 
                 Shown.Loading -> DsLoading(words(R.string.common_loading))
 
@@ -146,8 +147,7 @@ internal fun SketchCover(asked: Asked, sheet: Sheet, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Paper(sheet: Sheet, ink: Ink, under: ImageBitmap?, shape: Float) {
-    val here = words(R.string.fill_draw_here)
+private fun Paper(sheet: Sheet, ink: Ink, under: ImageBitmap?, shape: Float, here: String) {
     val current by rememberUpdatedState(ink)
     Canvas(
         Modifier

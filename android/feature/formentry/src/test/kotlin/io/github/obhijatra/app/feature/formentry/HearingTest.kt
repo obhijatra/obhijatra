@@ -89,6 +89,34 @@ internal class HearingTest : FormTest() {
         }
     }
 
+    // ---- What covers the form ----
+
+    @Test
+    fun `what covers the form is told, and a signature is not called a drawing`() {
+        val form = TestForm().ask("look", "The well", "নলকূপ", media = mapOf("image" to "well.png")).ask(
+            "sign",
+            "Please sign",
+            "সই করুন",
+            "binary",
+            "upload",
+            "signature",
+            attributes = "mediatype=\"image/*\""
+        )
+        show(open(form)) {
+            goTo("look")
+            val picture = word(R.string.fill_picture_of, "name" to "The well")
+            assertEquals(
+                listOf("screen: $picture"),
+                listens().told { sign(R.string.fill_picture_of, "name" to "The well") }
+            )
+            sign(R.string.common_close)
+            goTo("sign")
+            assertEquals(listOf("screen: ${word(R.string.fill_sign)}"), listens().told { press(R.string.fill_sign) })
+            val said = listens().screen()
+            assertTrue("$said", word(R.string.fill_sign_here) in said && word(R.string.fill_draw_here) !in said)
+        }
+    }
+
     // ---- Being held up ----
 
     @Test

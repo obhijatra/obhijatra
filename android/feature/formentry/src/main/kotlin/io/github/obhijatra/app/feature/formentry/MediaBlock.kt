@@ -34,6 +34,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -105,7 +107,13 @@ private val WAITING_HEIGHT = 160.dp
 @Composable
 internal fun LargePicture(label: String, onClose: () -> Unit, picture: @Composable () -> Shown) {
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Ds.colours.surface).safeDrawingPadding()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Ds.colours.surface)
+                .safeDrawingPadding()
+                .semantics { paneTitle = label }
+        ) {
             Row(Modifier.fillMaxWidth().padding(DsTokens.space4), Arrangement.End) {
                 DsIconButton(DsIcons.Close, words(R.string.common_close), onClose)
             }
