@@ -13,6 +13,7 @@ import org.kxml2.kdom.Element
 internal class RecordStart(
     private val model: FormModel,
     private val changes: RecordChanges,
+    private val choices: OfferedChoices,
     private val options: SessionOptions
 ) {
     private val form = model.form
@@ -28,29 +29,33 @@ internal class RecordStart(
         val record = (options.draft?.xml ?: options.record?.xml)?.let { RecordReader.parse(it, form.id) }
         if (record == null) startNew() else startFrom(record)
         if (options.mode == SessionMode.VIEW) return
-        if (record == null) changes.carryOut(Moment.FIRST_LOAD)
-        changes.carryOut(Moment.LOAD)
+        val moments = if (record == null) listOf(Moment.FIRST_LOAD, Moment.LOAD) else listOf(Moment.LOAD)
+        begin(listOf(model.root), moments.flatMap { form.actionsAt(it, "/${form.rootName}") }, emptyList())
         changes.dropAllMissing()
         if (instanceId() == null) setMeta("instanceID", newId())
     }
 
     private fun startNew() {
-        for (preload in form.preloads) for (node in nodesOf(preload)) fill(node, preload)
+        for (preload in form.preloads) {
+            for (node in nodesOf(preload)) {
+                textFor(preload).takeIf(String::isNotEmpty)?.let { put(node, it, preload.ref) }
+            }
+        }
         for ((field, text) in options.prefill) {
             val ref = "/${form.rootName}/$field"
             // Two records with one ID would replace each other on the server.
-            val type = form.fields[ref]
-            if (type == null || ref == form.instanceId) continue
-            for (node in model.nodesAt(Places.refOf(ref))) node.setAnswer(Values.read(Xml.clean(text), type.code))
+            if (ref == form.instanceId) continue
+            for (node in model.nodesAt(Places.refOf(ref))) put(node, text, ref)
         }
         model.workOutAll()
     }
 
     private fun startFrom(record: Element) {
         RecordReader(model.instance, form.fields, aside.takeIf { options.draft != null }).read(record)
+        choices.narrowedThen.putAll(aside.narrowed)
         form.watch.keeping = Keeping.CHANCE
         try {
-            changes.takeIn(listOf(model.root), model::workOutAll)
+            choices.arriving(listOf(model.root), model::workOutAll)
         } finally {
             form.watch.keeping = Keeping.NOTHING
         }
@@ -61,21 +66,24 @@ internal class RecordStart(
         if (old != null && metaNode("deprecatedID") != null) setMeta("deprecatedID", old) else replaced = old
     }
 
-    /** An entry that was just added. */
-    fun openEntry(entry: TreeElement) {
-        val place = Places.generic(entry.ref)
-        for (preload in form.preloads.filter { it.ref.startsWith("$place/") }) {
-            for (node in model.nodesAt(Places.refOf(preload.ref), entry.ref)) {
-                fill(node, preload)
-                model.workOut(node.ref)
+    /** Entries that were just added to the repeat at [place]. */
+    fun openEntries(place: String, entries: List<TreeElement>) =
+        begin(entries, form.actionsAt(Moment.NEW_REPEAT, place), form.preloads.filter { it.ref.startsWith("$place/") })
+
+    /** What the device puts in comes first: the form's first answers can come from it. */
+    private fun begin(parts: List<TreeElement>, actions: List<FormAction>, preloads: List<Preload>) {
+        if (actions.isEmpty() && preloads.isEmpty()) return
+        changes.begin(parts) {
+            for (part in parts) {
+                for (preload in preloads) putIn(preload, part)
+                for (action in actions) changes.carryOut(action, part.ref)
             }
         }
-        for (action in form.actions) {
-            if (Moment.NEW_REPEAT in action.moments &&
-                "${action.ref}/".startsWith("$place/")
-            ) {
-                changes.carryOut(action, entry.ref)
-            }
+    }
+
+    private fun putIn(preload: Preload, part: TreeElement) {
+        for (node in model.nodesAt(Places.refOf(preload.ref), part.ref)) {
+            textFor(preload).takeIf(String::isNotEmpty)?.let { changes.putIn(node, it) }
         }
     }
 
@@ -90,16 +98,18 @@ internal class RecordStart(
 
     private fun nodesOf(preload: Preload): List<TreeElement> = model.nodesAt(Places.refOf(preload.ref))
 
-    private fun fill(node: TreeElement, preload: Preload) {
-        val text = when (preload.source) {
-            "timestamp" -> if (preload.setting == "start") Values.moment(options.now()) else ""
-            "date" -> if (preload.setting == "today") Values.day(options.now()) else ""
-            "uid" -> newId()
-            "property" -> property(preload.setting)
-            else -> ""
-        }
-        val type = form.fields[preload.ref] ?: return
-        if (text.isNotEmpty()) node.setAnswer(Values.read(Xml.clean(text), type.code))
+    /** Before the rules are worked out for the first time. */
+    private fun put(node: TreeElement, text: String, ref: String) {
+        val type = form.fields[ref] ?: return
+        node.setAnswer(Values.read(Xml.clean(text), type.code))
+    }
+
+    private fun textFor(preload: Preload): String = when (preload.source) {
+        "timestamp" -> if (preload.setting == "start") Values.moment(options.now()) else ""
+        "date" -> if (preload.setting == "today") Values.day(options.now()) else ""
+        "uid" -> newId()
+        "property" -> property(preload.setting)
+        else -> ""
     }
 
     private fun property(name: String): String = when (name.substringAfter("uri:")) {

@@ -21,7 +21,14 @@ internal class RecordChanges(
     /** A question whose answers come from a list, and the fields on which it depends what is in the list. */
     private class Watcher(val question: QuestionItem, val fields: Set<String>)
 
+    /** A first answer, and the fields that were worked out because of it. */
+    private class First(val ref: TreeReference, val place: String, val changed: Set<String>)
+
     private val form = model.form
+    private val beginning = Beginning(model)
+
+    /** While a record or an entry begins: what has been written so far. */
+    private var first: MutableList<First>? = null
     private val reach = HashMap<String, Reach>()
     private val watchers = form.layout.all().filterIsInstance<QuestionItem>().mapNotNull(::watcherOf).toList()
     private var depth = 0
@@ -34,7 +41,12 @@ internal class RecordChanges(
         layoutChanges++
     }
 
-    fun write(node: TreeElement, text: String) {
+    fun write(node: TreeElement, text: String) = write(node, text, setsOff = true)
+
+    /** For what the device puts in by itself: it is no answer that sets anything off. */
+    fun putIn(node: TreeElement, text: String) = write(node, Xml.clean(text), setsOff = false)
+
+    private fun write(node: TreeElement, text: String, setsOff: Boolean) {
         if (Values.written(node) == text || depth > MOST_IN_A_ROW) return
         val place = Places.generic(node.ref)
         node.setAnswer(Values.read(text, form.fields[place]?.code ?: RuleReader.dataType("")))
@@ -42,14 +54,49 @@ internal class RecordChanges(
         try {
             val worked = workOut(node.ref, place)
             if (worked.any { (it.triggerable.expr as? GuardedRule)?.kind == RuleKind.RELEVANT }) changeLayout()
-            for (action in form.actions) {
-                if (action.question == place && Moment.VALUE_CHANGED in action.moments) carryOut(action, node.ref)
+            if (setsOff) {
+                for (action in form.actions) {
+                    if (action.question == place && Moment.VALUE_CHANGED in action.moments) carryOut(action, node.ref)
+                }
             }
-            val changed = worked.flatMapTo(hashSetOf(place)) { rule -> rule.triggerable.targets.map(Places::generic) }
-            val from = if (reach[place] == Reach.EVERY_ENTRY) TreeReference.rootRef() else node.ref
-            for (watcher in watchers) if (watcher.fields.any { it in changed }) dropMissing(watcher.question, from)
+            val changed = changedBy(worked, place)
+            first?.add(First(node.ref, place, changed)) ?: dropMissing(node.ref, place, changed)
         } finally {
             depth--
+        }
+    }
+
+    private fun changedBy(worked: Collection<QuickTriggerable>, place: String): Set<String> =
+        worked.flatMapTo(hashSetOf(place)) { rule -> rule.triggerable.targets.map(Places::generic) }
+
+    /** Lets the form write first answers into the record or these new entries, and all else follow: see [Beginning]. */
+    fun begin(parts: List<TreeElement>, work: () -> Unit) {
+        val written = ArrayList<First>()
+        first = written
+        val wasHidden = try {
+            beginning.withNothingHidden(parts, work)
+        } finally {
+            first = null
+        }
+        if (wasHidden && written.size > A_FEW) {
+            workOutAllAgain()
+            return dropAllMissing()
+        }
+        for (answer in written) {
+            val changed =
+                if (wasHidden) changedBy(workOut(answer.ref, answer.place), answer.place) else answer.changed
+            dropMissing(answer.ref, answer.place, changed)
+        }
+    }
+
+    /** What came by chance or from the clock stays as it is. */
+    fun workOutAllAgain() {
+        val watch = form.watch
+        watch.keeping = Keeping.CHANCE_AND_TIME
+        try {
+            model.workOutAll()
+        } finally {
+            watch.keeping = Keeping.NOTHING
         }
     }
 
@@ -94,9 +141,6 @@ internal class RecordChanges(
 
     // ---- Answers that are no longer in the list ----
 
-    /** Answers from a draft or a finished record: they stay, even where the list has lost the choice since. */
-    fun takeIn(below: List<TreeElement>, work: () -> Unit) = choices.arriving(below, work)
-
     private fun watcherOf(question: QuestionItem): Watcher? {
         val source = question.choices as? ChoiceSource.Listed ?: return null
         val around = generateSequence(question.ref) { it.substringBeforeLast('/') }.takeWhile { it.isNotEmpty() }
@@ -108,6 +152,11 @@ internal class RecordChanges(
         for (question in form.layout.all()) {
             if (question is QuestionItem) dropMissing(question, TreeReference.rootRef())
         }
+    }
+
+    private fun dropMissing(ref: TreeReference, place: String, changed: Set<String>) {
+        val from = if (reach[place] == Reach.EVERY_ENTRY) TreeReference.rootRef() else ref
+        for (watcher in watchers) if (watcher.fields.any { it in changed }) dropMissing(watcher.question, from)
     }
 
     /** Takes answers out that the list no longer has: a village, after another district was chosen. */
@@ -124,5 +173,8 @@ internal class RecordChanges(
     private companion object {
         /** Actions that set each other off without end stop here. */
         const val MOST_IN_A_ROW = 20
+
+        /** For more first answers than this it is quicker to work out the whole form than what follows each. */
+        const val A_FEW = 20
     }
 }

@@ -41,6 +41,9 @@ private class Writing(
             Xml.escapeAttribute(written(node, i), xml)
             xml.append('"')
         }
+        aside.narrowed[node]?.takeUnless(Narrowing::isEmpty)?.let {
+            xml.append(" $ASIDE:${EntriesAside.NARROWED}=\"").append(it.write()).append('"')
+        }
         xml.append('>')
         if (node.isLeaf) {
             Xml.escape(Values.written(node), xml)

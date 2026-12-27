@@ -78,6 +78,12 @@ internal class RuleWatch(val places: Places) : RuleSurroundings {
     /** Which calculations stay as they are while everything is worked out again. */
     var keeping = Keeping.NOTHING
 
+    /** While a record or an entry begins, first answers can come from questions that do not apply: see [Beginning]. */
+    var hidesNothing = false
+
+    /** Whether a question would have been hidden meanwhile. */
+    var wouldHide = false
+
     override fun now(): Long = host?.now() ?: System.currentTimeMillis()
 
     override fun table(fileName: String): ListTable = files.table(fileName)
@@ -123,13 +129,18 @@ internal class GuardedRule(
                 else -> XPathFuncExpr.toBoolean(value)
             }
             watch.errors.clear { placeOf(at) }
-            result
+            if (kind == RuleKind.RELEVANT && watch.hidesNothing) applies(result) else result
         } catch (e: RuntimeException) {
             if (e.isTooSlow) throw RuleTooSlow()
             // What goes wrong in a text shows on the screen; it is not in the record.
             if (kind != RuleKind.SHOWN) watch.errors.put(placeOf(at), at, e)
             kind.fallback
         }
+    }
+
+    private fun applies(result: Any): Boolean {
+        if (result == false) watch.wouldHide = true
+        return true
     }
 
     override fun evalReadable(model: DataInstance<*>?, evalContext: EvaluationContext): String =

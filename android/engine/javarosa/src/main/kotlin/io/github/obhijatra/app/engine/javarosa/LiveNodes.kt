@@ -72,9 +72,6 @@ internal class LiveEntry(
     override val children: List<LiveNode> by lazy(LazyThreadSafetyMode.NONE) { build(this) }
 
     var isTakenOut = false
-
-    /** It was set aside when the draft was opened: its answers have not been in this record yet. */
-    var isFromDraft = false
     override val isThere: Boolean get() = !isTakenOut && repeat.isThere
 
     /** 1 for the first. */
@@ -141,10 +138,7 @@ internal class LiveTree(private val model: FormModel, private val aside: Entries
             scopes[repeat] = scope
             container.getChildrenWithName(item.name).mapTo(repeat.entries) { newEntry(repeat, it, scope) }
             repeat.aside = aside.of(container, item.name).map { element ->
-                newEntry(repeat, element, scope).also {
-                    it.isTakenOut = true
-                    it.isFromDraft = true
-                }
+                newEntry(repeat, element, scope).also { it.isTakenOut = true }
             }
             repeat
         }

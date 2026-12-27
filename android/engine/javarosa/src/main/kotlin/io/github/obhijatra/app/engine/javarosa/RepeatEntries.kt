@@ -15,6 +15,7 @@ internal class RepeatEntries(
     private val model: FormModel,
     private val tree: LiveTree,
     private val changes: RecordChanges,
+    private val choices: OfferedChoices,
     private val start: RecordStart
 ) {
     private val hasNeighbours = model.form.rules.any { it.rule.seesOtherEntries }
@@ -40,7 +41,7 @@ internal class RepeatEntries(
         val entry = tree.entryFor(repeat, element)
         repeat.entries.add(index, entry)
         if (index < repeat.entries.lastIndex) arrange(repeat) else followNeighbours()
-        start.openEntry(element)
+        start.openEntries(repeat.item.ref, listOf(element))
         changes.changeLayout()
         return entry
     }
@@ -60,6 +61,7 @@ internal class RepeatEntries(
     fun takeOut(entry: LiveEntry): TakenOut {
         val repeat = entry.repeat
         val index = repeat.entries.indexOf(entry)
+        choices.leaving(listOf(entry.element))
         model.remove(repeat.item.ref, entry.element)
         repeat.entries.removeAt(index)
         entry.isTakenOut = true
@@ -73,29 +75,19 @@ internal class RepeatEntries(
         mustHaveRoom(removal.repeat)
         removal.entry.isTakenOut = false
         removal.repeat.entries.add(minOf(removal.index, removal.repeat.entries.size), removal.entry)
-        arrange(removal.repeat)
+        choices.arriving(listOf(removal.entry.element)) { arrange(removal.repeat) }
         changes.changeLayout()
         changes.dropAllMissing()
     }
 
     private fun arrange(repeat: LiveRepeat) {
         Entries.arrange(repeat.container, repeat.item.name, repeat.entries.map { it.element })
-        workOutAll()
+        changes.workOutAllAgain()
     }
 
     /** The engine does not work out rules again that look at another entry than their own. */
     private fun followNeighbours() {
-        if (hasNeighbours) workOutAll()
-    }
-
-    private fun workOutAll() {
-        val watch = model.form.watch
-        watch.keeping = Keeping.CHANCE_AND_TIME
-        try {
-            model.workOutAll()
-        } finally {
-            watch.keeping = Keeping.NOTHING
-        }
+        if (hasNeighbours) changes.workOutAllAgain()
     }
 
     // ---- Repeats whose number of entries follows an answer ----
@@ -135,6 +127,7 @@ internal class RepeatEntries(
 
     private fun shorten(repeat: LiveRepeat, wanted: Int) {
         val last = repeat.entries.subList(wanted, repeat.entries.size)
+        choices.leaving(last.map { it.element })
         last.forEach { it.isTakenOut = true }
         repeat.aside = last + repeat.aside
         last.clear()
@@ -142,23 +135,33 @@ internal class RepeatEntries(
         changes.dropAllMissing()
     }
 
-    /** Entries that were there before come back with their answers. */
     private fun lengthen(repeat: LiveRepeat, more: Int) {
         val back = repeat.aside.take(more)
-        repeat.aside = repeat.aside.drop(more)
+        if (back.isNotEmpty()) bringBack(repeat, back)
+        if (back.size < more) addNew(repeat, more - back.size)
+    }
+
+    /** Entries that were there before come back with their answers. */
+    private fun bringBack(repeat: LiveRepeat, back: List<LiveEntry>) {
+        repeat.aside = repeat.aside.drop(back.size)
         back.forEach { it.isTakenOut = false }
         repeat.entries.addAll(back)
-        val new = List(more - back.size) { newEntry(repeat, repeat.entries.size + it) }
+        choices.arriving(back.map { it.element }) { arrange(repeat) }
+        changes.dropAllMissing()
+    }
+
+    private fun addNew(repeat: LiveRepeat, number: Int) {
+        val new = List(number) { newEntry(repeat, repeat.entries.size + it) }
         new.mapTo(repeat.entries) { tree.entryFor(repeat, it) }
-        val arriving = back.filter { it.isFromDraft }
-        arriving.forEach { it.isFromDraft = false }
-        if (arriving.isEmpty()) arrange(repeat) else changes.takeIn(arriving.map { it.element }) { arrange(repeat) }
-        if (back.isNotEmpty()) changes.dropAllMissing()
-        new.forEach(start::openEntry)
+        arrange(repeat)
+        start.openEntries(repeat.item.ref, new)
     }
 
     /** All that is set aside at this moment, also within other entries that are. */
-    fun aside(): EntriesAside = EntriesAside().also { collectAside(tree.nodes, it) }
+    fun aside(): EntriesAside = EntriesAside().also {
+        collectAside(tree.nodes, it)
+        it.narrowed.putAll(choices.narrowedThen)
+    }
 
     private fun collectAside(nodes: List<LiveNode>, into: EntriesAside) {
         for (node in nodes) {

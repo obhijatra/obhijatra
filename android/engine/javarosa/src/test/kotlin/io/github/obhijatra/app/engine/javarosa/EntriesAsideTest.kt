@@ -150,6 +150,39 @@ class EntriesAsideTest {
     }
 
     @Test
+    fun anAnswerThatAnotherAnswerRulesOutMeanwhileGoesAlsoInADraft() = runBlocking<Unit> {
+        val select = "<select1 ref=\"/data/visit/house\"><label>house</label>" +
+            "<itemset nodeset=\"instance('h')/root/item[village = /data/village]\">" +
+            "<value ref=\"name\"/><label ref=\"label\"/></itemset></select1>"
+        val rows = listOf("h1" to "Pond, 1+1 & more", "h2" to "Road").joinToString("") { (name, village) ->
+            "<item><name>$name</name><label>$name</label><village>${village.replace("&", "&amp;")}</village></item>"
+        }
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<village/><n/><visit><house/></visit>",
+                input("village") + input("n") + repeat("visit", select, "jr:count=\"/data/n\""),
+                bind("n", "type=\"int\""),
+                "<instance id=\"h\"><root>$rows</root></instance>"
+            )
+        )
+        // The other village is chosen before the draft is saved, or in the draft, or not at all.
+        for ((before, after) in listOf(true to false, false to true, false to false)) {
+            form.start()
+            words("village", "Pond, 1+1 & more")
+            number("n", 1)
+            now.answer("/data/visit[1]/house", Answer.One("h1"))
+            number("n", 0)
+            if (before) words("village", "Road")
+            repeat(2) { form.again() }
+            if (after) words("village", "Road")
+            number("n", 1)
+            val question = now.question("/data/visit[1]/house")
+            assertEquals(if (before || after) null else "h1", question.written)
+            assertFalse(question.choices.any { it.isGone })
+        }
+    }
+
+    @Test
     fun aFieldOfTheFormMayBeCalledTheSame() = runBlocking<Unit> {
         val form = SmallForm.load(
             SmallForm.xml(

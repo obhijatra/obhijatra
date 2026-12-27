@@ -34,6 +34,8 @@ internal class RecordReader(
         if (node.isLeaf) {
             val type = fields[Places.generic(node.ref)]?.code ?: return
             node.setAnswer(Values.read(Xml.clean(from.words), type))
+            val narrowed: String? = from.getAttributeValue(EntriesAside.NAMESPACE, EntriesAside.NARROWED)
+            narrowed?.let(Narrowing::read)?.let { aside?.narrowed?.put(node, it) }
             return
         }
         val (apart, inside) = from.elements.partition { it.namespace == EntriesAside.NAMESPACE }

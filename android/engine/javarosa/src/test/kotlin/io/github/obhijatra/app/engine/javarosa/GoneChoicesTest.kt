@@ -174,6 +174,57 @@ class GoneChoicesTest {
     }
 
     @Test
+    fun onlyAnAnswerThatEveryChoiceHasToEqualRulesOneOut() = runBlocking<Unit> {
+        val certain = listOf(
+            "[village = /data/village]" to true,
+            "[status = 'open' and (/data/village = village)]" to true,
+            "[status = 'open'][village = current()/../village]" to true,
+            "[village = /data/village or status = 'open']" to false,
+            "[village != /data/village]" to false,
+            "[selected(/data/village, village)]" to false,
+            "[starts-with(village, /data/village)]" to false,
+            "[village = concat(/data/village, '')]" to false
+        )
+        for ((filter, isCertain) in certain) {
+            val form =
+                SmallForm.xml("<village/><who/>", input("village") + select("who", filter), model = list)
+            val record = SavedRecord("<data id=\"test\"><village>pond</village><who>h9</who><meta/></data>")
+            load(form, "h1,One,pond,").open(SessionOptions(SessionMode.EDIT, record = record)).use { session ->
+                assertEquals(filter, "h9", session.question("who").written)
+                session.answer("village", Answer.Text("road"))
+                assertEquals(filter, if (isCertain) null else "h9", session.question("who").written)
+                session.answer("village", Answer.Text("pond"))
+                assertTrue(filter, "h9 (gone)" in session.choices("who"))
+            }
+        }
+    }
+
+    @Test
+    fun anEntryThatIsPutBackKeepsAnAnswerThatNothingRulesOutForCertain() = runBlocking<Unit> {
+        val filter = "[selected(/data/villages, village)]"
+        val form = SmallForm.xml(
+            "<villages/><visit><who/><side/><next/></visit>",
+            input("villages") + repeat(
+                "visit",
+                select("visit/who", filter) + input("visit/side") + select("visit/next", "[village = /data/villages]")
+            ),
+            model = list
+        )
+        load(form, "h1,One,pond,\nh2,Two,road,").open().use { session ->
+            session.answer("villages", Answer.Text("pond"))
+            session.answer("/data/visit[1]/who", Answer.One("h1"))
+            session.answer("/data/visit[1]/next", Answer.One("h1"))
+            val visits = session.find("/data/visit") as RepeatNode
+            val taken = session.removeEntry(visits.entries.single().id).removal
+            session.answer("villages", Answer.Text("road"))
+            session.putBack(taken)
+            assertEquals("h1", session.question("/data/visit[1]/who").written)
+            assertEquals(listOf("Two", "One (gone)"), session.choices("/data/visit[1]/who"))
+            assertNull(session.question("/data/visit[1]/next").written)
+        }
+    }
+
+    @Test
     fun aRuleGetsItsWordsFromTheBeginningOn() = runBlocking<Unit> {
         val form = SmallForm.xml(
             "<who/><called/><old/>",

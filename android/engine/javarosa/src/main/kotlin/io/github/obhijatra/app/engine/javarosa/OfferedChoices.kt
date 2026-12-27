@@ -11,28 +11,38 @@ import org.javarosa.core.model.instance.TreeReference
 /**
  * What each question offers: the choices of its list, and those that its answer holds although the list has lost them
  * since the answer was given, such as a household that has been visited or a colleague who has left. Only the question
- * that holds one offers it, so that the answer stays until a person changes it.
+ * that holds one offers it, so that the answer stays until a person changes it, or changes an answer that rules it out
+ * for certain: a household of one village is no answer once another village is chosen.
  */
 internal class OfferedChoices(private val model: FormModel, private val lists: ChoiceLists) {
-    /** An answer that came with a record, and what the filter of its list looked at then. */
-    private class Arrived(val answer: String, val given: List<List<String>>)
+    /** An answer that came into the record from elsewhere, and what narrowed its list down when it was given. */
+    private class Arrived(val answer: String, val narrowed: Narrowing)
+
+    /** Choices that a list has lost, and what narrowed the list down when one of them was the answer. */
+    private class Gone(val values: List<String>, val narrowed: Narrowing)
 
     private class Completed(val listed: LoadedChoices, val all: LoadedChoices)
 
     private val questions = model.form.layout.all().filterIsInstance<QuestionItem>().filter { it.isFromList }.toList()
     private val arrived = IdentityHashMap<TreeElement, Arrived>()
-    private val gone = IdentityHashMap<TreeElement, List<String>>()
+    private val gone = IdentityHashMap<TreeElement, Gone>()
     private val completed = IdentityHashMap<TreeElement, Completed>()
     private var isArriving = false
 
+    /** For the answers in entries that are not in the record at this moment: what narrowed their lists down. */
+    val narrowedThen = IdentityHashMap<TreeElement, Narrowing>()
+
     fun of(question: QuestionItem, node: TreeElement): LoadedChoices {
         val listed = lists.of(question, node.ref)
-        if (isArriving) return completed(question, listed, lostFrom(listed, question, node))
+        // At these moments the lists are not yet what they will be, so nothing follows from what they lack.
+        if (isArriving || model.form.watch.hidesNothing) {
+            return completed(question, listed, lostFrom(listed, question, node))
+        }
         if (arrived.isNotEmpty() && node.isRelevant) arrived.remove(node)?.let { settle(it, question, node, listed) }
-        val held = gone[node] ?: return listed
+        val held = goneFrom(question, node) ?: return listed
         val known = completed[node]
         if (known != null && known.listed === listed) return known.all
-        return completed(question, listed, held.filter { it !in listed }).also {
+        return completed(question, listed, held.values.filter { it !in listed }).also {
             completed[node] = Completed(listed, it)
         }
     }
@@ -40,9 +50,13 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
     private fun completed(question: QuestionItem, listed: LoadedChoices, more: List<String>): LoadedChoices =
         if (more.isEmpty()) listed else WithGone(listed, more) { value, at -> lists.gone(question, value, at) }
 
+    /** What the question offers beside its list, unless an answer rules it out at this moment. */
+    private fun goneFrom(question: QuestionItem, node: TreeElement): Gone? =
+        gone[node]?.takeUnless { it.narrowed.isRuledOut(lists.narrowing(question, node.ref)) }
+
     /**
-     * Lets answers come into the record, below these nodes, from a draft or a finished record. [work] makes the rules
-     * follow.
+     * Lets answers come into the record, below these nodes: from a draft or a finished record, or with an entry that
+     * comes back. [work] makes the rules follow.
      */
     fun arriving(below: List<TreeElement>, work: () -> Unit) {
         isArriving = true
@@ -51,23 +65,39 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
         } finally {
             isArriving = false
         }
+        forEachAnswer(below) { question, node ->
+            val narrowed = narrowedThen.remove(node) ?: narrowingOf(question, node)
+            arrived[node] = Arrived(Values.written(node), narrowed)
+        }
+    }
+
+    /** For entries that are about to be taken out, but may come back. */
+    fun leaving(below: List<TreeElement>) = forEachAnswer(below) { question, node ->
+        narrowedThen[node] = arrived.remove(node)?.narrowed ?: narrowingOf(question, node)
+    }
+
+    private fun forEachAnswer(below: List<TreeElement>, act: (QuestionItem, TreeElement) -> Unit) {
         for (question in questions) {
             val ref = Places.refOf(question.ref)
             for (node in below.flatMap { model.nodesAt(ref, it.ref) }) {
-                val answer = Values.written(node)
-                if (answer.isNotEmpty()) arrived[node] = Arrived(answer, lists.givenFor(question, node.ref))
+                if (Values.written(node).isNotEmpty()) act(question, node)
             }
         }
     }
 
-    /**
-     * Whether a list has lost a choice shows only when its question applies. If a person has changed an answer by then
-     * that the list depends on, the choice left the list because of that, and goes.
-     */
+    /** A question that does not apply is often hidden together with the answers that its list depends on. */
+    private fun narrowingOf(question: QuestionItem, node: TreeElement): Narrowing =
+        lists.narrowing(question, node.ref, alsoHidden = !node.isRelevant)
+
+    /** Whether a list has lost a choice shows only when its question applies. */
     private fun settle(arrived: Arrived, question: QuestionItem, node: TreeElement, listed: LoadedChoices) {
-        if (arrived.answer != Values.written(node) || arrived.given != lists.givenFor(question, node.ref)) return
+        if (arrived.answer != Values.written(node)) return
+        if (arrived.narrowed.isRuledOut(lists.narrowing(question, node.ref))) return
         val lost = lostFrom(listed, question, node)
-        if (lost.isNotEmpty()) gone[node] = lost
+        if (lost.isEmpty()) return
+        val before = goneFrom(question, node)?.values.orEmpty()
+        gone[node] = Gone((before + lost).distinct(), arrived.narrowed)
+        completed.remove(node)
     }
 
     private fun lostFrom(listed: LoadedChoices, question: QuestionItem, node: TreeElement): List<String> =

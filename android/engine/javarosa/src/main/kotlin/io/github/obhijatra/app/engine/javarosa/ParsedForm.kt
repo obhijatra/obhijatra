@@ -37,6 +37,10 @@ internal class ParsedForm(
     /** Where a record says which one it is. */
     val instanceId: String get() = "/$rootName/meta/instanceID"
 
+    /** What the form writes by itself at this moment into the part of the record at [place], in this order. */
+    fun actionsAt(moment: Moment, place: String): List<FormAction> =
+        actions.filter { moment in it.moments && "${it.ref}/".startsWith("$place/") }
+
     /** The questions and notes by their place. */
     val questions: Map<String, QuestionItem> =
         layout.all().filterIsInstance<QuestionItem>().associateBy { it.ref }

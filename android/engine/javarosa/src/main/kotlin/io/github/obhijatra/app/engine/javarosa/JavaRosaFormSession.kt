@@ -52,7 +52,7 @@ internal class JavaRosaFormSession(
     /** Fields in which the form wants the place. */
     private val waitingForPlace = LinkedHashSet<TreeElement>()
     private val changes = RecordChanges(model, choices, waitingForPlace::add)
-    private val start = RecordStart(model, changes, options)
+    private val start = RecordStart(model, changes, choices, options)
     private val tree: LiveTree
     private val entries: RepeatEntries
     private val pages: Pages
@@ -68,7 +68,7 @@ internal class JavaRosaFormSession(
         (options.language ?: options.draft?.language)?.let(wordings::use)
         start.open()
         tree = LiveTree(model, start.aside)
-        entries = RepeatEntries(model, tree, changes, start)
+        entries = RepeatEntries(model, tree, changes, choices, start)
         followCounts()
         pages = Pages(tree, options.layout, canWrite) { changes.layoutChanges }
         snapshots = Snapshots(model, wordings, judgement, choices, files, canWrite)

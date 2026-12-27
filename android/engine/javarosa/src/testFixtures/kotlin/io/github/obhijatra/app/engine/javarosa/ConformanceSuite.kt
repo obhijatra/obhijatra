@@ -76,9 +76,11 @@ class ConformanceSuite(private val folder: File) {
 
     private suspend fun run(file: Json, case: Json) {
         val start = case.map("start")
-        val source = FormSource(form(file), files(file), start["lastSaved"] as String?)
+        val run = ConformanceRun(start) { newer ->
+            JavaRosaFormEngine().load(FormSource(form(file), files(file, newer), start["lastSaved"] as String?))
+        }
         @Suppress("UNCHECKED_CAST")
-        ConformanceRun(JavaRosaFormEngine().load(source), start).run(case.any("steps") as List<Map<String, Any?>>)
+        run.run(case.any("steps") as List<Map<String, Any?>>)
     }
 
     private suspend fun mustRefuse(file: Json) {
@@ -116,8 +118,8 @@ class ConformanceSuite(private val folder: File) {
     fun largestForm(): ByteArray = File(folder, "forms").walk().filter { it.extension == "xml" }.maxBy(File::length)
         .readBytes()
 
-    private fun files(json: Json): FormFiles {
-        val files = json.map("files").mapValues { (_, name) -> File(folder, "lists/$name") }
+    private fun files(json: Json, newer: Map<String, Any?> = emptyMap()): FormFiles {
+        val files = (json.map("files") + newer).mapValues { (_, name) -> File(folder, "lists/$name") }
         return FormFiles { name -> files[name]?.inputStream() }
     }
 

@@ -29,17 +29,31 @@ internal class FormAction(
 internal class Preload(val ref: String, val source: String, val setting: String)
 
 internal class ActionReader(private val form: FormParts, private val rules: RuleReader) {
+    private val repeats = form.inBody("repeat")
+
+    /**
+     * In the order in which they are carried out. What a form writes for an entry comes before what it writes for the
+     * entries within it, which can read it; pyxform puts it after them.
+     */
     fun actions(): List<FormAction> = (form.model.everythingInside() + form.body.everythingInside())
         .filter {
             (it.name == "setvalue" && it.namespace == XFORMS) || (it.name == "setgeopoint" && it.namespace == ODK)
         }
+        .sortedBy { action -> repeats.indexOf(around(action).firstOrNull { it.name == "repeat" }) }
         .mapNotNull(::action)
+
+    private fun around(element: Element): Sequence<Element> =
+        generateSequence(element.parent as? Element) { it.parent as? Element }
 
     private fun action(element: Element): FormAction? {
         val ref = FormParts.refOf(element)?.takeIf(form::has) ?: return null
         val events = eventsOf(element)
-        val moments =
-            Moment.entries.filter { it.event in events || (it == Moment.LOAD && XFORMS_READY in events) }.toSet()
+        val isCalculated = form.bindOf(ref).setting("calculate") != null
+        val moments = Moment.entries
+            .filter { it.event in events || (it == Moment.LOAD && XFORMS_READY in events) }
+            // A field that is worked out keeps to its calculation.
+            .filterNot { isCalculated && it in STARTS }
+            .toSet()
         if (moments.isEmpty()) return null
         val takesPlace = element.name == "setgeopoint"
         val rule = element.setting("value")?.takeIf { !takesPlace }
@@ -64,5 +78,6 @@ internal class ActionReader(private val form: FormParts, private val rules: Rule
 
     private companion object {
         const val XFORMS_READY = "xforms-ready"
+        val STARTS = setOf(Moment.FIRST_LOAD, Moment.LOAD, Moment.NEW_REPEAT)
     }
 }

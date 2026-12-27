@@ -26,7 +26,9 @@ internal sealed interface ChoiceSource {
         /** The label is not the words themselves, but their ID in the form's translations. */
         val isTextId: Boolean,
         val order: Order?,
-        ref: String
+        ref: String,
+        /** The answers that every choice has to equal: see [Narrowing]. */
+        val narrowedBy: List<TreeReference>
     ) : ChoiceSource {
         /** Fields of the record that the filter of the list looks at. */
         val watched: List<TreeReference> =
@@ -76,8 +78,13 @@ internal class ChoiceReader(
         val list = ((nodes as? Expression.Path)?.head as? Expression.Call)?.takeIf { it.name == "instance" }
         XPath.literal(list?.args?.firstOrNull())?.let { lists.mustHaveColumn(it, value) }
         val expression = rules.readPlain(nodes?.let(XPath::write) ?: source, ref)
-        val all = (nodes as? Expression.Path)?.let { rules.readPlain(XPath.write(withoutFilter(it)), ref) }
-        return ChoiceSource.Listed(expression, all ?: expression, list == null, value, label, isTextId, order, ref)
+        val path = nodes as? Expression.Path
+        val all = path?.let { rules.readPlain(XPath.write(withoutFilter(it)), ref) } ?: expression
+        val narrowedBy = path?.let(XPath::withoutPrefixes)?.let { Narrowing.placesIn(it as Expression.Path, ref) }
+        return ChoiceSource.Listed(
+            expression, all, list == null, value, label, isTextId, order, ref,
+            narrowedBy.orEmpty().map(Places::refOf)
+        )
     }
 
     private fun withoutFilter(nodes: Expression.Path): Expression =

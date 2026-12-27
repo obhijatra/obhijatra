@@ -110,11 +110,15 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
         return if (source.order == null) answers else answers + seedOf(source.order, at)
     }
 
-    /** What has been given for the fields that the filter looks at, whether or not they apply at this moment. */
-    fun givenFor(question: QuestionItem, at: TreeReference): List<List<String>> =
-        (question.choices as? ChoiceSource.Listed)?.watched.orEmpty().map { ref ->
-            model.nodesAt(ref, at).map(Values::written)
+    /** The answers that narrow the list of this question down now, of those that apply or of all. */
+    fun narrowing(question: QuestionItem, at: TreeReference, alsoHidden: Boolean = false) = Narrowing(
+        (question.choices as? ChoiceSource.Listed)?.narrowedBy.orEmpty().map { ref ->
+            model.nodesAt(ref, at)
+                .filter { alsoHidden || it.isRelevant }
+                .map(Values::written)
+                .filter(String::isNotEmpty)
         }
+    )
 
     private fun written(source: ChoiceSource.Written) = ListedChoices(
         source.items.map { it.value },
