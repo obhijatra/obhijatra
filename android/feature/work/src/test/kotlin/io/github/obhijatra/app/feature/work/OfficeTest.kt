@@ -108,9 +108,13 @@ class OfficeTest {
         list.actions.search("tree 29")
         val found = list.state.here { it.found.size < 50 }
         assertEquals(11 to false, found.found.size to found.more)
+        // Whoever has typed something is told how many there are of that.
+        list.actions.search("tree 1")
+        val many = list.state.here { it.search == "tree 1" }
+        assertEquals(Triple(50, 111, true), Triple(many.found.size, many.size, many.more))
         // Another search begins with a short page again.
         list.actions.search("")
-        assertEquals(50, list.state.here { it.found.size > 11 }.found.size)
+        assertEquals(50, list.state.here { it.search.isEmpty() }.found.size)
 
         // The office adds one that is looked for at this moment.
         list.actions.search("palm")
