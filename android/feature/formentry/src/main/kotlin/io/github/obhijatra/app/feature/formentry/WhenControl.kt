@@ -19,6 +19,7 @@ import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsButton
 import io.github.obhijatra.app.core.designsystem.DsIconButton
 import io.github.obhijatra.app.core.designsystem.DsIcons
+import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsType
 import io.github.obhijatra.app.core.strings.DateStyle
 import io.github.obhijatra.app.core.strings.Formats
@@ -49,6 +50,7 @@ internal fun WhenControl(asked: Asked) {
     if (field.boxes.size > 1) FaultLine(asked)
     val both = hasDate && hasTime
     if (hasDate) {
+        if (isUnknown(appearance.calendar)) DsNotice(words(R.string.android_question_calendar_not_yet))
         val label = if (both) words(R.string.fill_date) else null
         if (count == null) DateBox(asked, field, label) else DateParts(asked, field, count, parts)
     }
