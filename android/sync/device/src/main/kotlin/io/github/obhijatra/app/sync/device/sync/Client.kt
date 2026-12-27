@@ -96,8 +96,20 @@ internal class Client(
     var clockSkew: Long? = null
         private set
 
+    /** The phone did not take whoever answered the last sign of life for the server. */
+    @Volatile
+    private var isRefused = false
+
     /** Asks the server who it is, as the probe of the connection check. */
-    suspend fun hello(): Hello = sayHello(phone, url, PROBE_TIMEOUT_MS).also { remember(it.nonce) }
+    suspend fun hello(): Hello {
+        isRefused = false
+        try {
+            return sayHello(phone, url, PROBE_TIMEOUT_MS).also { remember(it.nonce) }
+        } catch (e: DeviceError) {
+            isRefused = e.isCode(Code.CERTIFICATE_REFUSED)
+            throw e
+        }
+    }
 
     /**
      * After signs of life that did not come back: what stands between the app and the server although there is a
@@ -106,6 +118,7 @@ internal class Client(
     suspend fun barrier(): Code? = when {
         phone.network.facts.value.offline -> null
         phone.network.keepsAppFrom(hostOf(url)) -> Code.LOCAL_NETWORK_CLOSED
+        isRefused -> Code.CERTIFICATE_REFUSED
         else -> null
     }
 
@@ -138,8 +151,8 @@ internal class Client(
             val request = HttpRequest(r.method, url + r.path, headers, r.body)
             request(phone, request, BASE_TIMEOUT_MS + minOf(size, FIRST_CHUNK) / SLOWEST_BYTES_PER_MS)
         } catch (e: DeviceError) {
-            // That the phone does not let the app through says nothing about the line.
-            if (!e.isCode(Code.LOCAL_NETWORK_CLOSED)) witness?.request(ok = false, ms = phone.elapsed() - start)
+            // With any other error the phone itself has said no, which tells nothing about the line.
+            if (e.isCode(Code.NO_CONNECTION)) witness?.request(ok = false, ms = phone.elapsed() - start)
             throw e
         }
         val ms = phone.elapsed() - start

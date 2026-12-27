@@ -2,14 +2,22 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.core.network
 
+import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.isCode
+import java.io.IOException
 import java.net.InetAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.tls.HandshakeCertificates
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
@@ -59,7 +67,7 @@ class ConnectionsTest {
 
     @Test
     fun refusesACertificateThatTheSystemDoesNotTrust() = runBlocking {
-        failsWithIOException { OkHttpHttp().send(get(server().address())) }
+        refusesCertificate { OkHttpHttp().send(get(server().address())) }
     }
 
     @Test
@@ -67,14 +75,33 @@ class ConnectionsTest {
         val day = Certificates::daysFromNow
         for ((from, to) in listOf(day(-30) to day(-1), day(1) to day(30))) {
             val server = server(Certificates.server(validFrom = from, validTo = to))
-            failsWithIOException { trustingHttp().send(get(server.address())) }
+            refusesCertificate { trustingHttp().send(get(server.address())) }
         }
     }
 
     @Test
     fun refusesTheCertificateOfAnotherServer() = runBlocking {
         val server = server(Certificates.server(host = "elsewhere.example"))
-        failsWithIOException { trustingHttp().send(get(server.address())) }
+        refusesCertificate { trustingHttp().send(get(server.address())) }
+    }
+
+    /** The person is told to look at the date of the phone, so a line that breaks must not end there. */
+    @Test
+    fun aHandshakeThatBreaksOffSaysNothingAboutTheCertificate() = runBlocking {
+        val server = ServerSocket(0, 1, loopbackAddress).also { open += it }
+        thread(isDaemon = true) { server.accept().use { it.getInputStream().read() } }
+        val error = assertThrows(IOException::class.java) {
+            runBlocking { trustingHttp().send(get("https://localhost:${server.localPort}/")) }
+        }
+        assertFalse("$error", error.isCode(Code.CERTIFICATE_REFUSED))
+    }
+
+    /** It has an error of its own: only here the date of the phone or the authority can be the reason. */
+    private suspend fun refusesCertificate(work: suspend () -> Unit) = try {
+        work()
+        fail("The certificate was accepted")
+    } catch (e: IOException) {
+        assertTrue("$e", e.isCode(Code.CERTIFICATE_REFUSED))
     }
 
     @Test

@@ -126,5 +126,16 @@ class ClosedNetworkTest {
         assertNull(sync.copy(error = Code.NO_CONNECTION).shown(filesHeld = false).barrier)
     }
 
+    @Test
+    fun `whoever has a certificate that is not accepted reads so, and is asked for nothing`() {
+        val shown = SyncState(unsent = 2, error = Code.CERTIFICATE_REFUSED, nextTry = NOW).shown(filesHeld = false)
+        val words = speaker().errorWords("certificate_refused")
+        assertEquals(words, speaker().whyWaiting(shown))
+        onOutbox(frame(shown)) {
+            onNodeWithText(words, substring = true).assertExists()
+            onNodeWithText(heading).assertDoesNotExist()
+        }
+    }
+
     private fun speaker() = RuntimeEnvironment.getApplication()
 }

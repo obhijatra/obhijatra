@@ -51,6 +51,9 @@ private class Work(
     val waiting: Boolean
 )
 
+/** What keeps the app from its server although there is a network, and what only a person can change. */
+private val barriers = setOf(Code.LOCAL_NETWORK_CLOSED, Code.CERTIFICATE_REFUSED)
+
 /**
  * Decides what to do for one person, does it, and says when to look again. One turn at a time, whoever asks for it:
  * the loop of the open app, the person, or the phone's background work. Everything here runs on one thread at a
@@ -274,14 +277,14 @@ internal class Turns(
         if (isBetter) startAfresh(byPerson = false)
     }
 
-    /** Nothing is wrong with the line, so what the check has seen of it is worth nothing. */
+    /** Nothing is wrong with the line itself, so what the check has seen of it is worth nothing. */
     private fun stopAt(barrier: Code): Nothing {
         monitor.giveAnotherChance()
         throw DeviceError(barrier, ErrorFacts(status = 0))
     }
 
-    /** Other faults stay on the screen until something has got through; this one is known to be over. */
-    private fun forgetBarrier() = state.set { if (it.error == Code.LOCAL_NETWORK_CLOSED) it.copy(error = null) else it }
+    /** Other faults stay on the screen until something has got through; these are known to be over. */
+    private fun forgetBarrier() = state.set { if (it.error in barriers) it.copy(error = null) else it }
 
     /** Asked before every piece: the network and the rule may both change in the middle of a file. */
     private suspend fun conditions(wish: Wish?): Conditions {

@@ -6,7 +6,8 @@ package io.github.obhijatra.app.sync.device.phone
 interface Http {
     /**
      * Sends a request and returns when the head of the answer is here. Throws java.io.IOException when there
-     * is no answer. Cancelling the coroutine cuts the connection.
+     * is no answer; a DeviceError with CERTIFICATE_REFUSED when somebody is there whom the phone does not take for the
+     * server. Cancelling the coroutine cuts the connection.
      */
     suspend fun send(request: HttpRequest): HttpAnswer
 }

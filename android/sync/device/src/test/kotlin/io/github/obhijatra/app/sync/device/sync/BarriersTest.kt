@@ -4,6 +4,7 @@ package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.core.crypto.uuid
 import io.github.obhijatra.app.sync.device.BackgroundResult
+import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.SyncState.Activity
 import io.github.obhijatra.app.sync.device.phone.NetworkFacts
@@ -116,5 +117,32 @@ class BarriersTest {
         assertFails(Code.LOCAL_NETWORK_CLOSED) { device.enrol(link) }
         direct()
         device.enrol(link)
+    }
+
+    /** A date that is far wrong and an authority that the phone does not know end in the same error. */
+    @Test
+    fun `tells a certificate that the phone does not accept from a missing connection`() = atWork {
+        val link = readLink(server.link(server.newCode(uuid(), "Another Collector")))
+        line = { throw DeviceError(Code.CERTIFICATE_REFUSED) }
+        val made = record()
+        pass(MINUTES)
+        assertEquals(1, state.unsent)
+        assertEquals(Code.CERTIFICATE_REFUSED, state.error)
+        assertEquals(Code.CERTIFICATE_REFUSED, sync().error)
+        assertFails(Code.CERTIFICATE_REFUSED) { device.enrol(link) }
+        direct()
+        pass(6 * MINUTES)
+        assertNull(state.error)
+        assertTrue(made.instance in server.packages.records)
+    }
+
+    @Test
+    fun `says no more of the certificate when it is only the line`() = atWork {
+        line = { throw DeviceError(Code.CERTIFICATE_REFUSED) }
+        record()
+        assertEquals(Code.CERTIFICATE_REFUSED, sync().error)
+        line = noNetwork
+        pass(6 * MINUTES)
+        assertTrue("${state.error}", state.error != Code.CERTIFICATE_REFUSED)
     }
 }
