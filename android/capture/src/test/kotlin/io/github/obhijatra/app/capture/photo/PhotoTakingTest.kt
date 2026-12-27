@@ -65,6 +65,8 @@ class PhotoTakingTest {
         assertTrue(taking.failed)
         taking.take { RawPhoto("no picture".toByteArray(), 0) }
         assertTrue(taking.failed)
+        taking.take { throw OutOfMemoryError() }
+        assertTrue(taking.failed)
         assertEquals(PhotoStep.Aiming, taking.step)
 
         taking.take { RawPhoto(Samples.packed(60, 40), 0) }

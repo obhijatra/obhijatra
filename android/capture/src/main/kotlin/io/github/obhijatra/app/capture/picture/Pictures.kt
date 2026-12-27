@@ -9,6 +9,7 @@ import io.github.obhijatra.app.capture.CapturedFile
 import io.github.obhijatra.app.capture.FileInMemory
 import io.github.obhijatra.app.capture.JPEG
 import io.github.obhijatra.app.capture.PNG
+import io.github.obhijatra.app.capture.ifItFits
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
@@ -56,22 +57,25 @@ internal class PictureElsewhere(private val resolver: ContentResolver, private v
  * that is wished. One that is small enough keeps every px: what is hidden is cut out while the file is read. Any
  * other is drawn anew, which leaves everything but the picture behind, whatever kind of file it was.
  *
- * Throws UnknownPicture for a file that is no picture this phone can read, and IOException when reading fails.
+ * Throws UnknownPicture for a file that is no picture this phone can read, TooLargeHere for one that its memory has no
+ * room for, and IOException when reading fails.
  */
 internal suspend fun cleanPicture(source: PictureSource, wish: PictureWish, name: String? = null): CapturedFile =
-    withContext(Dispatchers.IO) {
-        val jpeg = source.open().use(Jpeg::read)
-        val side = if (jpeg != null) jpeg.longestSide else source.open().use(Png::longestSide) ?: 0
-        val fits = side > 0 && side <= (wish.maxPixels ?: Int.MAX_VALUE)
-        val open: () -> InputStream = when {
-            wish.keepPlace -> source::open
-            jpeg != null -> { -> Jpeg.cleaned(open = source::open) }
-            else -> { -> Png(source.open()) }
-        }
-        val type = if (jpeg != null) JPEG else PNG
-        val cleaned = if (fits) cleanedFile(name, type, open) else null
-        cleaned ?: drawnAnew(source, wish, name, isPng = jpeg == null && side > 0, jpeg?.exifForUpright())
+    withContext(Dispatchers.IO) { ifItFits { clean(source, wish, name) } }
+
+private fun clean(source: PictureSource, wish: PictureWish, name: String?): CapturedFile {
+    val jpeg = source.open().use(Jpeg::read)
+    val side = if (jpeg != null) jpeg.longestSide else source.open().use(Png::longestSide) ?: 0
+    val fits = side > 0 && side <= (wish.maxPixels ?: Int.MAX_VALUE)
+    val open: () -> InputStream = when {
+        wish.keepPlace -> source::open
+        jpeg != null -> { -> Jpeg.cleaned(open = source::open) }
+        else -> { -> Png(source.open()) }
     }
+    val type = if (jpeg != null) JPEG else PNG
+    val cleaned = if (fits) cleanedFile(name, type, open) else null
+    return cleaned ?: drawnAnew(source, wish, name, isPng = jpeg == null && side > 0, jpeg?.exifForUpright())
+}
 
 /** Null when the file breaks off or makes no sense, which only reading it to its end can tell. */
 private fun cleanedFile(name: String?, type: String, open: () -> InputStream): CapturedFile? = try {

@@ -68,7 +68,13 @@ class FilePickerTest {
 
     /** Another app that keeps files. */
     class Shelf : ContentProvider() {
-        class Item(val type: String?, val bytes: ByteArray?, val tellsSize: Boolean = true)
+        class Item(
+            val type: String?,
+            val bytes: ByteArray?,
+            val tellsSize: Boolean = true,
+            /** Stands for a picture that the memory of the phone has no room for. */
+            val isHuge: Boolean = false
+        )
 
         val items = mutableMapOf<String, Item>()
 
@@ -88,6 +94,7 @@ class FilePickerTest {
         }
 
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            if (items[uri.lastPathSegment]?.isHuge == true) throw OutOfMemoryError()
             val bytes = items[uri.lastPathSegment]?.bytes ?: throw FileNotFoundException()
             val file = File.createTempFile("shelf", null, context!!.cacheDir).apply { writeBytes(bytes) }
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
@@ -189,6 +196,13 @@ class FilePickerTest {
         put("IMG_5.jpg", Shelf.Item("image/jpeg", null))
         choose("image/*", PictureWish())
         assertEquals(FileProblem.Unreadable, problem())
+    }
+
+    @Test
+    fun aPhotoThatThePhoneHasNoRoomForIsRefusedAndTheAppLivesOn() {
+        put("IMG_6.jpg", Shelf.Item("image/jpeg", ByteArray(1), isHuge = true))
+        choose("image/*", PictureWish())
+        assertEquals(FileProblem.TooLargeHere, problem())
     }
 
     @Test
