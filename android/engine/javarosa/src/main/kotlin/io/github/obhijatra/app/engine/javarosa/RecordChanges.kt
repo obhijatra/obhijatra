@@ -5,6 +5,7 @@ package io.github.obhijatra.app.engine.javarosa
 import io.github.obhijatra.app.engine.javarosa.OfferedChoices.Companion.heldIn
 import io.github.obhijatra.app.engine.javarosa.OfferedChoices.Companion.isFromList
 import org.javarosa.core.model.QuickTriggerable
+import org.javarosa.core.model.data.IAnswerData
 import org.javarosa.core.model.instance.TreeElement
 import org.javarosa.core.model.instance.TreeReference
 
@@ -47,9 +48,11 @@ internal class RecordChanges(
     fun putIn(node: TreeElement, text: String) = write(node, Xml.clean(text), setsOff = false)
 
     private fun write(node: TreeElement, text: String, setsOff: Boolean) {
-        if (Values.written(node) == text || depth > MOST_IN_A_ROW) return
         val place = Places.generic(node.ref)
-        node.setAnswer(Values.read(text, form.fields[place]?.code ?: RuleReader.dataType("")))
+        val type = form.fields[place]?.code ?: RuleReader.dataType("")
+        val data: IAnswerData? = Values.read(text, type)
+        if (Values.written(node) == Values.inField(data, type) || depth > MOST_IN_A_ROW) return
+        node.setAnswer(data)
         depth++
         try {
             val worked = workOut(node.ref, place)

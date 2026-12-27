@@ -188,9 +188,10 @@ internal class JavaRosaFormSession(
 
     private fun encoded(node: LiveQuestion, answer: Answer): String = try {
         if (answer is Answer.File && !RecordFiles.isSafe(answer.file.name)) throw Refused("the file name is not safe")
-        Answers.encode(node.item.type, answer, node.item.settings.range) {
+        val text = Answers.encode(node.item.type, answer, node.item.settings.range) {
             choices.of(node.item, node.element).values
         }
+        Values.inField(text, node.element.dataType)
     } catch (e: Refused) {
         val details = mapOf("field" to node.item.field, "reason" to e.message.orEmpty())
         throw FormException(FormErrorCode.ANSWER_INVALID, details, e)

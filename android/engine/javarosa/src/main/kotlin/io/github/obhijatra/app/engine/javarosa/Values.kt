@@ -48,10 +48,10 @@ internal object Values {
         return BigDecimal(number.toString()).stripTrailingZeros().toPlainString()
     }
 
-    /** `23.8`, and `8.0` for a whole one, as every program writes coordinates. */
-    fun coordinate(number: Double): String {
+    /** `23.8`, and `8.0` for a whole one, as every program writes decimals and coordinates into a record. */
+    fun decimal(number: Double): String {
         val text = text(number)
-        return if ('.' in text) text else "$text.0"
+        return if ('.' in text || number.isNaN() || number.isInfinite()) text else "$text.0"
     }
 
     fun moment(milliseconds: Long): String = write(MOMENT, milliseconds)
@@ -62,15 +62,29 @@ internal object Values {
         format.format(Instant.ofEpochMilli(milliseconds).atZone(ZoneId.systemDefault()))
 
     /** What the record holds for this node: its text, empty when there is none. */
-    fun written(node: TreeElement): String {
+    fun written(node: TreeElement): String = inField(node.value, node.dataType)
+
+    /**
+     * The same as a rule reads it, that makes a text of it: "You said 5 taka", although the record has `5.0` in a field
+     * for decimals.
+     */
+    fun inRules(node: TreeElement): String {
         val data: IAnswerData? = node.value
-        return if (data == null) "" else written(data, node.dataType)
+        return (data?.value as? Number)?.let { text(it.toDouble()) } ?: written(node)
     }
 
-    private fun written(data: IAnswerData, type: Int): String = when {
+    /** [text] as a field of this type holds it: `5.0` for `5`, where decimals can be. */
+    fun inField(text: String, type: Int): String = inField(read(text, type), type)
+
+    fun inField(data: IAnswerData?, type: Int): String = when {
+        data == null -> ""
+
         // A date that was worked out and has no type of its own: a day, a time or a moment, whichever it looks like.
         type == Constants.DATATYPE_TEXT && data is DateTimeData && data !is AsWritten ->
             XPathFuncExpr.toString(data.value)
+
+        type == Constants.DATATYPE_DECIMAL && data !is AsWritten && data.value is Number ->
+            decimal((data.value as Number).toDouble())
 
         else -> written(data)
     }
@@ -89,10 +103,9 @@ internal object Values {
     }
 
     /** What a rule gave, as a field of this type would hold it. */
-    fun written(value: Any, type: Int): String = IAnswerData.wrapData(value, type)?.let { written(it, type) }.orEmpty()
+    fun written(value: Any, type: Int): String = inField(IAnswerData.wrapData(value, type), type)
 
-    private fun point(data: GeoPointData): String =
-        (data.value as DoubleArray).joinToString(" ", transform = ::coordinate)
+    private fun point(data: GeoPointData): String = (data.value as DoubleArray).joinToString(" ", transform = ::decimal)
 
     /**
      * What a record says about a node of this type, for the engine; null when it is empty. A text that does not

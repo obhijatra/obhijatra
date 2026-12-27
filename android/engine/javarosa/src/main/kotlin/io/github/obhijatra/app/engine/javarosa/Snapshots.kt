@@ -63,7 +63,7 @@ internal class Snapshots(
         node.id, pathOf(node), node.item.field, labelOf(node), node.item.appearance,
         node.isRelevant, node.isVisible(canWrite), wordings.media(node.item.label),
         wordings.text(node.item.hint, node.element.ref), wordings.guidance(node.item.hint, node.element.ref),
-        writtenIn(node).ifEmpty { null }
+        if (node.isRelevant) Values.inRules(node.element).ifEmpty { null } else null
     )
 
     private fun question(node: LiveQuestion): QuestionNode {
