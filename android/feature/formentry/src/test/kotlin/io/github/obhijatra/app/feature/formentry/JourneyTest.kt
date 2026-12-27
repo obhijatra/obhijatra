@@ -106,7 +106,7 @@ internal class JourneyTest : FormTest() {
             settle()
             next()
             press(R.string.fill_sign)
-            ui.onNodeWithContentDescription(word(R.string.fill_draw_here)).performTouchInput { swipeRight() }
+            ui.onNodeWithContentDescription(word(R.string.fill_sign_here)).performTouchInput { swipeRight() }
             settle()
             press(R.string.common_done)
             await { state.cover == null }
