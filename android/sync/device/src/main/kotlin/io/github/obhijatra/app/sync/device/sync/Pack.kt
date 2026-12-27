@@ -138,7 +138,10 @@ private class Packing(
         return names.map { name -> files.find { it.name == name } ?: throw DeviceError(Code.FILE_MISSING) }
     }
 
-    /** The instance of a record on this phone if the server has stored it with every file. */
+    /**
+     * The instance of a record on this phone if the server has stored it with every file, and can read them. It
+     * cannot if that record was for a key holder alone, whatever the form says now.
+     */
     private suspend fun arrived(group: String, instance: String): String? {
         if (instance.isEmpty()) return null
         return vault.records.ofGroup(group)
@@ -147,7 +150,7 @@ private class Packing(
     }
 
     private val RecordRow.isArrived
-        get() = state == RecordState.SENT && !gone && status in setOf("accepted", "duplicate")
+        get() = state == RecordState.SENT && mode == SEALED && !gone && status in setOf("accepted", "duplicate")
 
     /**
      * What a record does to shared lists, and how this phone shows it. A correction changes no row that the record

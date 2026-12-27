@@ -88,6 +88,26 @@ class EditsTest {
     }
 
     @Test
+    fun `files go with it when the first record was for a key holder and the form no longer is`() = atWork({
+        addForm("form-1", """{"encryption":{"mode":"e2ee","recipients":["${identity.recipient}"]}}""")
+    }) {
+        accept()
+        val first = record(files = mapOf("a.jpg" to "one".utf8()))
+        sync()
+        server.addForm("form-1", """{"encryption":{"mode":"sealed"}}""")
+        sync()
+        accept()
+        // The server can read the correction, but not the photo that came before.
+        val second = record(corrects = first.id)
+        sync()
+        assertEquals(1, filesSent)
+        assertEquals("one", text(filesOf(second).getValue("a.jpg")))
+        record(corrects = second.id)
+        sync()
+        assertEquals(0, filesSent)
+    }
+
+    @Test
     fun `files go with it when it is sealed again after a refusal`() = atWork {
         val first = record(files = mapOf("a.jpg" to "one".utf8()))
         sync()
