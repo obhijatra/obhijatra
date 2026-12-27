@@ -213,6 +213,29 @@ class EntriesAsideTest {
     }
 
     @Test
+    fun aDraftOpensHoweverManyEntriesItHolds() = runBlocking<Unit> {
+        val cows = repeat("hh/cow", input("hh/cow/tag"), "jr:count=\"/data/hh/cows\"")
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<n/><hh><cows/><cow><tag/></cow></hh><m/><p><q/></p>",
+                input("n") + repeat("hh", input("hh/cows") + cows, "jr:count=\"/data/n\"") + input("m") +
+                    repeat("p", input("p/q"), "jr:count=\"/data/m\""),
+                bind("n", "type=\"int\"") + bind("hh/cows", "type=\"int\"") + bind("m", "type=\"int\"")
+            )
+        )
+        form.start()
+        number("n", 10)
+        for (i in 1..10) number("/data/hh[$i]/cows", 900)
+        number("n", 5)
+        number("m", 1000)
+        form.again()
+        number("n", 10)
+        form.again()
+        assertEquals(900, (now.find("/data/hh[10]/cow") as RepeatNode).entries.size)
+        assertEquals(1000, (now.find("/data/p") as RepeatNode).entries.size)
+    }
+
+    @Test
     fun aFieldOfTheFormMayBeCalledTheSame() = runBlocking<Unit> {
         val form = SmallForm.load(
             SmallForm.xml(

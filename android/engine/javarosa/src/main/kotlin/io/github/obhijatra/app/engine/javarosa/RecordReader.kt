@@ -58,7 +58,8 @@ internal class RecordReader(
 
     private fun setEntries(parent: TreeElement, template: TreeElement, elements: List<Element>) {
         entries += elements.size
-        if (entries > Entries.MOST_IN_ALL) {
+        // A draft was in this phone's memory already. It can have a few more, with those that are set aside.
+        if (aside == null && entries > Entries.MOST_IN_ALL) {
             // To leave the rest out would lose answers without a word.
             val field = Places.field(Places.generic(template.ref))
             throw FormException(
@@ -74,7 +75,6 @@ internal class RecordReader(
         }
     }
 
-    /** Not counted against the limit: a draft that this app wrote must open again. */
     private fun setAside(parent: TreeElement, template: TreeElement, elements: List<Element>, after: Int) {
         val entries = elements.mapIndexed { i, element ->
             val entry = Entries.copyOf(template, after + i)
