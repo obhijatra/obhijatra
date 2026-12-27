@@ -2,15 +2,22 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.sync.device.vault
 
+import io.github.obhijatra.app.core.text.forSearch
+import io.github.obhijatra.app.core.text.withDotsApart
 import java.io.InputStream
-import java.text.Normalizer
 
 /** A row in a list to choose from. */
-data class RowName(val uuid: String, val label: String)
+data class RowName(val uuid: String, val label: String) {
+    /** The label as it is put in order. Mostly that is the label itself, so that it is not in memory twice. */
+    internal val spelled: String = withDotsApart(label).let { if (it == label) label else it }
+}
 
-/** Ordered by label and then by ID, so that every phone has the same order. */
+/**
+ * Ordered by label and then by ID, so that every phone has the same order. In NFC, ড় comes right after ড; the one sign
+ * that a label is kept with stands behind the whole alphabet.
+ */
 internal val byLabel = Comparator<RowName> { a, b ->
-    compareCodePoints(a.label, b.label).takeIf { it != 0 } ?: compareCodePoints(a.uuid, b.uuid)
+    compareCodePoints(a.spelled, b.spelled).takeIf { it != 0 } ?: compareCodePoints(a.uuid, b.uuid)
 }
 
 /**
@@ -49,8 +56,8 @@ class ListView internal constructor(
      * list, like [uuids], so neither is called on the main thread.
      */
     fun find(text: String, limit: Int = 50): List<RowName> {
-        val wanted = fold(text)
-        return names.asSequence().filter { wanted in fold(it.label) }.take(limit).toList()
+        val wanted = forSearch(text)
+        return names.asSequence().filter { wanted in forSearch(it.label) }.take(limit).toList()
     }
 
     /** The IDs of all rows, in the order of the list. */
@@ -91,5 +98,3 @@ internal fun compareCodePoints(a: String, b: String): Int {
 }
 
 private fun rank(c: Char) = if (c.isSurrogate()) c.code + 0x10000 else c.code
-
-private fun fold(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFC).lowercase()

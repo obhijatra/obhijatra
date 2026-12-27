@@ -181,10 +181,14 @@ class Library internal constructor(
         form(id)?.let { form -> FormToFill(form, form.ready?.let { openForms.open(it, form.item.formName) }) }
     }
 
-    /** Keeps a version here, and the sent records that were filled with it, until it is closed. */
-    internal suspend fun hold(version: String): OpenForm = alone { openForms.open(version) }
+    /** Keeps a version here, and the sent record that was filled with it, until it is closed. */
+    internal suspend fun hold(version: String, record: String): OpenForm = alone {
+        openForms.open(version, record = record)
+    }
 
     internal fun isHeld(version: String): Boolean = openForms.isOpen(version)
+
+    internal fun isBeingCorrected(record: String): Boolean = openForms.isBeingCorrected(record)
 
     /** What a record needs to be opened again: the version it was filled with, under the ID its form had. */
     suspend fun version(id: String): FormItem? = c.off { c.db.read { Tables.versions.get(it, id) }?.let(::openVersion) }

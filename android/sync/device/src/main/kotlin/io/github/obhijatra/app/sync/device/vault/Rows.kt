@@ -12,6 +12,7 @@ import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.sync.EntityChange
 import io.github.obhijatra.app.sync.device.sync.ListItem
+import io.github.obhijatra.app.sync.device.unlessDamaged
 import java.io.InputStream
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -124,15 +125,20 @@ class Rows internal constructor(
     }
 
     /**
-     * How this phone will show a change that a finished record makes, or null if it must not. The next form
-     * continues from what is shown, and the server follows that back version by version. So a change is shown
-     * only on exactly the row that its form had: on the run that is there, or as the first of a new one.
-     * Otherwise the server's row is shown until it has dealt with the record.
+     * How this phone will show the changes that a finished record makes to one list, without those that it must not
+     * show. The next form continues from what is shown, and the server follows that back version by version. So a
+     * change is shown only on exactly the row that its form had: on the run that is there, or as the first of a new
+     * one. Otherwise the server's row is shown until it has dealt with the record. A record can have thousands, so
+     * the list is opened once.
      */
-    internal suspend fun overlay(list: ListItem, change: EntityChange): Change? =
-        fresh(list.id) { view -> overlayOn(view, list, change) }
+    internal suspend fun overlay(list: ListItem, changes: List<EntityChange>): List<Change> = fresh(list.id) { view ->
+        val branches = branches()
+        // Rows of the same block one after the other, because only the values of one block are in memory.
+        changes.sortedBy { view.pulled.placeOrEnd(it.row) }
+            .mapNotNull { unlessDamaged { overlayOn(view, list, it, branches) } }
+    }
 
-    private suspend fun overlayOn(view: ListView, list: ListItem, from: EntityChange): Change? {
+    private suspend fun overlayOn(view: ListView, list: ListItem, from: EntityChange, branches: Branches): Change? {
         val made = Change(
             list.project,
             list.name,
@@ -150,7 +156,7 @@ class Rows internal constructor(
             if (!from.update || !same || (from.base != first && from.branch != run.branch)) return null
             return made.copy(trunk = run.trunk, branch = run.branch).differing(from, run.at(from.base))
         }
-        val fresh = made.copy(branch = from.branch.ifEmpty { branches().of(made.trunk) })
+        val fresh = made.copy(branch = from.branch.ifEmpty { branches.of(made.trunk) })
         if (!view.has(from.row)) {
             // A change of a row that is not there would bring back what the server took away, and the server does
             // not make rows without a label either.

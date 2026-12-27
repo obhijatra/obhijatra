@@ -138,37 +138,54 @@ private suspend fun fetchPart(
     progress: () -> Unit
 ): Long {
     val range = mapOf("Range" to "bytes=$from-${from + length - 1}")
-    return x.client.send(Request("GET", "/osp/v1/blobs/${file.sha256}", headers = range)) { answer ->
-        // A server or proxy may ignore the range and send the file from its beginning.
-        var skip = if (answer.status == 206) 0L else from
-        var have = from
-        val waiting = ByteArrayOutputStream()
-
-        suspend fun store() {
-            if (waiting.size() == 0) return
-            have = x.vault.files.append(id, waiting.toByteArray())
-            waiting.reset()
-            progress()
-        }
-        try {
-            answer.pieces { piece ->
-                val passed = minOf(skip, piece.size.toLong()).toInt()
-                skip -= passed
-                val room = file.size - have - waiting.size()
-                waiting.write(piece, passed, minOf((piece.size - passed).toLong(), room).toInt())
-                if (waiting.size() >= PIECE) store()
-                have + waiting.size() < file.size
+    val underWay = x.pace.begin(length)
+    try {
+        return x.client.send(Request("GET", "/osp/v1/blobs/${file.sha256}", headers = range)) { answer ->
+            store(x, id, file, from, answer, progress).also { have ->
+                if (have == from) throw DeviceError(REFUSED, ErrorFacts(status = answer.status))
+                // Less than was asked for shows nothing.
+                if (have - from >= length) underWay.passed()
             }
-        } catch (e: DeviceError) {
-            if (e.isCode(NO_CONNECTION)) {
-                x.pace.failed(length)
-                store()
-            }
-            throw e
         }
-        store()
-        x.pace.passed(have - from)
-        if (have == from) throw DeviceError(REFUSED, ErrorFacts(status = answer.status))
-        have
+    } catch (e: DeviceError) {
+        underWay.failed(e)
+        throw e
     }
+}
+
+/** Stores what an answer brings of a file from this place on. Returns how much of the file is here then. */
+private suspend fun store(
+    x: Exchange,
+    id: String,
+    file: NeededFile,
+    from: Long,
+    answer: Answer,
+    progress: () -> Unit
+): Long {
+    // A server or proxy may ignore the range and send the file from its beginning.
+    var skip = if (answer.status == 206) 0L else from
+    var have = from
+    val waiting = ByteArrayOutputStream()
+
+    suspend fun store() {
+        if (waiting.size() == 0) return
+        have = x.vault.files.append(id, waiting.toByteArray())
+        waiting.reset()
+        progress()
+    }
+    try {
+        answer.pieces { piece ->
+            val passed = minOf(skip, piece.size.toLong()).toInt()
+            skip -= passed
+            val room = file.size - have - waiting.size()
+            waiting.write(piece, passed, minOf((piece.size - passed).toLong(), room).toInt())
+            if (waiting.size() >= PIECE) store()
+            have + waiting.size() < file.size
+        }
+    } catch (e: DeviceError) {
+        if (e.isCode(NO_CONNECTION)) store()
+        throw e
+    }
+    store()
+    return have
 }

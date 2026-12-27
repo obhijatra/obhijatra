@@ -62,13 +62,16 @@ private suspend fun carryOut(vault: Vault, order: Order, client: ClientInfo) {
 /** The orders that have not been carried out yet. For others the report was lost: it goes once more. */
 private suspend fun outstanding(vault: Vault, orders: List<Order>): List<Order> {
     if (orders.isEmpty()) return orders
-    return vault.db.write { tx ->
-        val done = Meta.commands.get(tx).orEmpty().associateBy { it.id }
-        val reports = Meta.reports.get(tx).orEmpty()
-        val lost = orders.mapNotNull { done[it.id] }.filter { report -> reports.none { it.id == report.id } }
-        if (lost.isNotEmpty()) Meta.reports.put(tx, reports + lost)
-        orders.filter { it.id !in done }
+    val done = vault.db.read { Meta.commands.get(it) }.orEmpty().associateBy { it.id }
+    // Without room for that, the server names them again. What it orders now may not wait for it.
+    ifRoom {
+        vault.db.write { tx ->
+            val reports = Meta.reports.get(tx).orEmpty()
+            val lost = orders.mapNotNull { done[it.id] }.filter { report -> reports.none { it.id == report.id } }
+            if (lost.isNotEmpty()) Meta.reports.put(tx, reports + lost)
+        }
     }
+    return orders.filter { it.id !in done }
 }
 
 /**

@@ -127,11 +127,11 @@ internal class Push(
      */
     private suspend fun announce() {
         open.clear()
-        val queue = ArrayDeque(due())
+        val queue = ArrayDeque(due().map { it.id })
         var next = nextOf(queue)
         while (next != null && allowed(Cargo.DATA, x.conditions()) != Leave.NO) {
             val batch = mutableListOf<Entry>()
-            // A line that breaks early would never carry more than one chunk at a time.
+            // One request should not take longer than one chunk.
             val most = mostAtOnce()
             while (next != null && batch.size < MOST_PACKAGES) {
                 val alone = next.row.alone || batch.any { it.row.alone }
@@ -140,7 +140,12 @@ internal class Push(
                 announced += next.row.id
                 next = nextOf(queue)
             }
-            post(batch)
+            val tooLarge = post(batch)
+            if (tooLarge.isNotEmpty()) {
+                // The next one was made for larger requests, too.
+                queue.addAll(0, (tooLarge + listOfNotNull(next)).map { it.row.id })
+                next = nextOf(queue)
+            }
             parts { i, _ -> i == 0 }
         }
     }
@@ -148,9 +153,9 @@ internal class Push(
     private fun mostAtOnce() = minOf(LARGEST_REQUEST, x.pace.chunk)
 
     /** The next one that still waits and can be read. Only what goes with the next request is in memory. */
-    private suspend fun nextOf(queue: ArrayDeque<PackageBrief>): Entry? {
+    private suspend fun nextOf(queue: ArrayDeque<String>): Entry? {
         while (true) {
-            val (id) = queue.removeFirstOrNull() ?: return null
+            val id = queue.removeFirstOrNull() ?: return null
             val row = vault.db.read { Tables.outbox.get(it, id) }
             if (row?.state == PackageState.WAITING) entry(row)?.let { return it }
         }
@@ -161,7 +166,8 @@ internal class Push(
         val content = p.parts.first()
         // After a failure the content goes up in pieces that can be resumed, and so does what would be too much for
         // one request.
-        val fits = content.size <= LARGEST_INLINE && p.manifest.length + textSize(content.size) <= mostAtOnce()
+        val whole = p.manifest.length + textSize(content.size) + PER_PACKAGE
+        val fits = content.size <= LARGEST_INLINE && whole <= mostAtOnce()
         if (!fits || p.attempts > 0 || content.have == content.size) return Entry(p, null)
         return read(p, 0, 0, content.size)?.let { Entry(p, base64url(it)) }
     }
@@ -180,19 +186,24 @@ internal class Push(
         null
     }
 
-    private suspend fun post(batch: List<Entry>) {
+    /** Sends one request. Returns what was too large for something on the way and is to go again in smaller ones. */
+    private suspend fun post(batch: List<Entry>): List<Entry> {
         val body = jsonBody(buildJsonObject { put("packages", JsonArray(batch.map { it.json() })) })
         sending(batch.map { it.row.id }.toSet())
+        val underWay = x.pace.begin(body.size.toLong())
         val results = try {
             x.client.send(Request("POST", "/osp/v1/packages", body)) { readResults(it.json(MOST_RESULTS)) }
         } catch (e: DeviceError) {
-            if (e.isCode(Code.NO_CONNECTION)) x.pace.failed(body.size.toLong())
+            val isSmallerPossible = batch.size > 1 || batch.single().content != null
+            if (underWay.failed(e) && isSmallerPossible) return batch
             blame(e, batch.map { it.row }) { it.copy(alone = true) }
-            if (!concernsRequest(e)) throw e
-            if (batch.size == 1) return fail(batch.single().row, e) { it.copy(alone = true) }
+            if (!e.concernsRequest) throw e
             // One of them is the trouble. Alone, the others still get through.
-            return batch.forEach { post(listOf(it)) }
+            if (batch.size > 1) return batch.flatMap { post(listOf(it)) }
+            fail(batch.single().row, e) { it.copy(alone = true) }
+            return emptyList()
         }
+        underWay.passed()
         val expected = batch.map { it.row.id }
         if (results?.map { it.packageId } != expected) throw DeviceError(Code.SERVER_ERROR, ErrorFacts(status = 200))
         served = true
@@ -200,6 +211,7 @@ internal class Push(
             val p = entry.row
             learn(if (p.alone) update(p) { it.copy(alone = false) } else p, result)
         }
+        return emptyList()
     }
 
     private suspend fun learn(p: PackageRow, r: PackageResult) {
@@ -243,6 +255,7 @@ internal class Push(
     /** Sends one part as far as the connection allows. False when the package is done or has to wait. */
     private suspend fun upload(id: String, i: Int): Boolean {
         var corrections = 0
+        var goesAtOnce = false
         while (true) {
             val p = open[id] ?: return false
             val part = p.parts[i]
@@ -251,11 +264,13 @@ internal class Push(
             if (leave == Leave.NO) return false
             if (leave == Leave.TRICKLE) {
                 trickling = true
-                if (x.pace.trickleWait > 0) return false
+                if (x.pace.trickleWait > 0 && !goesAtOnce) return false
                 x.pace.trickle(Way.UP)
             }
             val chunk = if (leave == Leave.TRICKLE) x.pace.trickle else x.pace.chunk
             val stored = patch(p, i, minOf(part.size - part.have, chunk)) ?: return false
+            goesAtOnce = stored === tooLarge
+            if (goesAtOnce) continue
             if (stored.receipt != null) {
                 settle(p, stored.receipt)
                 return false
@@ -279,10 +294,14 @@ internal class Push(
     /** What the server has after one piece. [corrected] means that it had something else than this phone thought. */
     private class Stored(val have: Long, val corrected: Boolean, val receipt: String? = null)
 
+    /** The piece was too large for something on the way. It is to go again at once, and smaller. */
+    private val tooLarge = Stored(have = 0, corrected = false)
+
     /** Sends one piece. Null if the server refused this request, or if there was nothing to send. */
     private suspend fun patch(p: PackageRow, i: Int, length: Long): Stored? {
         val part = p.parts[i]
         val piece = read(p, i, part.have, length) ?: return null
+        val underWay = x.pace.begin(length)
         val stored = try {
             sending(setOf(p.id))
             val request = Request(
@@ -296,7 +315,7 @@ internal class Push(
             )
             x.client.send(request) { answer ->
                 val said = answer.json(MOST_ANSWER)
-                x.pace.passed(length)
+                underWay.passed()
                 val receipt = said["receipt"].asText()
                 if (said["state"].asText() == "complete" && receipt != null) {
                     Stored(part.size, corrected = false, receipt)
@@ -305,9 +324,9 @@ internal class Push(
                 }
             }
         } catch (e: DeviceError) {
-            if (e.isCode(Code.NO_CONNECTION)) x.pace.failed(length)
+            if (underWay.failed(e)) return tooLarge
             blame(e, listOf(p))
-            if (!concernsRequest(e)) throw e
+            if (!e.concernsRequest) throw e
             fail(p, e)
             return null
         }
@@ -388,18 +407,3 @@ internal class Push(
 
 /** The size of so many bytes when they are written as text. */
 private fun textSize(bytes: Long) = (bytes * 4 + 2) / 3
-
-private val DeviceError.isServerBroken get() = isCode(Code.SERVER_ERROR) && (facts.status ?: 0) >= 500
-
-/** The server cannot take in records now. What else it has to say may still come through. */
-internal val DeviceError.takesNone: Boolean get() = isCode(Code.BUSY) || isServerBroken
-
-/** The server has too much of this device that is not complete yet. It says so of one package at a time. */
-private const val TOO_MANY_OPEN = "too_many_open"
-
-/** True for refusals that concern this one request, not the device or the connection. */
-private fun concernsRequest(e: DeviceError): Boolean = when (e.code) {
-    Code.REFUSED -> true
-    Code.BUSY -> e.facts.reason == TOO_MANY_OPEN
-    else -> e.isCode(Code.SERVER_ERROR) && e.facts.status in 400..499
-}
