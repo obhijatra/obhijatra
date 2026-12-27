@@ -41,9 +41,7 @@ private class Writing(
             Xml.escapeAttribute(written(node, i), xml)
             xml.append('"')
         }
-        aside.narrowed[node]?.takeUnless(Narrowing::isEmpty)?.let {
-            xml.append(" $ASIDE:${EntriesAside.NARROWED}=\"").append(it.write()).append('"')
-        }
+        aside.narrowed[node]?.takeUnless(Narrowing::isEmpty)?.let(::addNarrowed)
         xml.append('>')
         if (node.isLeaf) {
             Xml.escape(Values.written(node), xml)
@@ -58,12 +56,17 @@ private class Writing(
         xml.append("</").append(names.tag).append('>')
     }
 
+    /** The prefix is declared here as well: a draft that uses one without saying what it is cannot be opened again. */
+    private fun addNarrowed(narrowed: Narrowing) {
+        xml.append(" $PREFIX $ASIDE:${EntriesAside.NARROWED}=\"").append(narrowed.write()).append('"')
+    }
+
     /** With a prefix of its own, so that the names inside mean what they mean outside. */
     private fun addAside(node: TreeElement, names: RecordNames, level: Int) {
         val repeats = aside.of(node)
         if (repeats.isEmpty()) return
         val tag = "$ASIDE:${EntriesAside.NAME}"
-        xml.append("<$tag xmlns:$ASIDE=\"${EntriesAside.NAMESPACE}\">")
+        xml.append("<$tag $PREFIX>")
         for ((name, entries) in repeats) for (entry in entries) write(entry, names.child(name), level + 1)
         xml.append("</$tag>")
     }
@@ -86,6 +89,7 @@ private class Writing(
     private companion object {
         const val TEMPLATE = "template"
         const val ASIDE = "obhijatra"
+        const val PREFIX = "xmlns:$ASIDE=\"${EntriesAside.NAMESPACE}\""
         const val META_LEVEL = 1
     }
 }

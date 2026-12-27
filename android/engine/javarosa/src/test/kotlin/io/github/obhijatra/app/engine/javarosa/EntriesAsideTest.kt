@@ -183,6 +183,36 @@ class EntriesAsideTest {
     }
 
     @Test
+    fun aDraftOpensAgainWhenAnEntryCameBackWithoutAnAnswerFromAList() = runBlocking<Unit> {
+        val select = { name: String, filter: String ->
+            "<select1 ref=\"/data/$name\"><label>$name</label><itemset nodeset=\"instance('h')/root/item$filter\">" +
+                "<value ref=\"name\"/><label ref=\"name\"/></itemset></select1>"
+        }
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<village/><head/><n/><p><of/><note/></p>",
+                input("village") + select("head", "") + input("n") + repeat(
+                    "p",
+                    select("p/of", "[village = /data/village]") + input("p/note"),
+                    "jr:count=\"/data/n\""
+                ),
+                bind("n", "type=\"int\"") + bind("p/of", "type=\"string\" calculate=\"/data/head\""),
+                "<instance id=\"h\"><root><item><name>h1</name><village>Pond</village></item></root></instance>"
+            )
+        )
+        form.start()
+        words("village", "Pond")
+        now.answer("head", Answer.One("h1"))
+        number("n", 1)
+        words("/data/p[1]/note", "precious")
+        number("n", 0)
+        now.answer("head", null)
+        number("n", 1)
+        form.again()
+        assertEquals("precious", now.question("/data/p[1]/note").written)
+    }
+
+    @Test
     fun aFieldOfTheFormMayBeCalledTheSame() = runBlocking<Unit> {
         val form = SmallForm.load(
             SmallForm.xml(
