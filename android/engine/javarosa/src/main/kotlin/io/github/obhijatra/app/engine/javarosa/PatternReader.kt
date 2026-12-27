@@ -157,7 +157,7 @@ internal class PatternReader(private val pattern: String) {
 
     private fun described(text: String): PatternPart {
         val compiled = try {
-            Pattern.compile(text, flags)
+            Pattern.compile(MarkNames.shortened(text), flags)
         } catch (e: PatternSyntaxException) {
             throw BadPattern(e.description)
         }

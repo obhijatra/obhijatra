@@ -128,9 +128,32 @@ class PatternsTest {
             "[ক-হ\\p{Mc}]+" to false,
             "[ক-হা-ৌ ]+" to false,
             "[ক-হ\u09DC-\u09DFা-ৌ ]+" to false,
-            "\\p{L}{3}-[a-z0-9]+" to false
+            "\\p{L}{3}-[a-z0-9]+" to false,
+            "[ক-হ\\p{Mark}]+" to true,
+            "[ক-হ\\p{gc=Mn}\\p{Mc}]+" to true,
+            "[ক-হ\\p{Nonspacing_Mark}]+" to true,
+            "[ক-হ\\P{M}]+" to false
         )
         for ((pattern, isNamed) in expected) assertEquals(pattern, isNamed, Patterns.namesDot(pattern))
+    }
+
+    /** Android takes these names as they come. Java, which runs this test, knows none but the first two. */
+    @Test
+    fun allSignsOfLettersCanBeAskedForByEachOfTheirNames() {
+        val para = "\u09AA\u09BE\u09DC\u09BE"
+        val all = listOf(
+            "gc=M", "General_Category=Mn", "Mark", "mark", "IsMark", "gc=Mark", "General_Category=Mark",
+            "Nonspacing_Mark", "nonspacing mark", "gc=Nonspacing_Mark", "general category = Nonspacing-Mark", "mn"
+        )
+        for (name in all) {
+            assertTrue(name, Patterns.namesDot("[ক-হা-ৌ\\p{$name}]+"))
+            assertTrue(name, fits(para, "[ক-হা-ৌ\\p{$name}]+"))
+            assertTrue("$name outside a class", fits(para, "পা(?:ড\\p{$name})\u09BE"))
+            assertTrue("anything but $name", fits(para.take(1), "\\P{$name}"))
+        }
+        for (name in listOf("Mc", "gc=Mc", "L", "gc=Lu", "IsBengali")) {
+            assertEquals(name, false, Patterns.namesDot("[ক-হ\\p{$name}]+"))
+        }
     }
 
     @Test
