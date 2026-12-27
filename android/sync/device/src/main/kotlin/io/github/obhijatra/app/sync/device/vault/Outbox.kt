@@ -87,6 +87,7 @@ internal class Outbox(private val c: VaultContext) {
                 finalAt = if (record.finalAt > 0) record.finalAt else row.createdAt,
                 updatedAt = row.createdAt,
                 sentAt = 0,
+                sentBy = "",
                 purgeAt = 0,
                 keepDays = packed.keepDays,
                 status = "",

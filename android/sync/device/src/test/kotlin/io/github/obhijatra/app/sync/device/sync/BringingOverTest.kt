@@ -3,8 +3,10 @@
 package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.core.crypto.utf8
+import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.RecordSummary.State
+import io.github.obhijatra.app.sync.device.vault.assertFails
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -80,6 +82,8 @@ class BringingOverTest {
                 val old = person
                 val work = work()
                 if (isLost) server.restore(forms = true) else server.packages.fail = { "busy" }
+                // What it had before it was set up again has to come once more, and everything only once.
+                if (isLost) server.packages.stored.clear()
                 sync()
                 if (isLost) join() else join(who)
                 hasDied = diesAt(step, old)
@@ -107,6 +111,46 @@ class BringingOverTest {
 
     @Test
     fun `loses and doubles nothing at any step, when the server has lost the old device`() = atEveryStep(isLost = true)
+
+    @Test
+    fun `a record that arrives while its store is brought over is known to have arrived`() = atWork {
+        val who = account
+        line = noNetwork
+        val made = record()
+        val draft = draft()
+        val old = person
+        direct()
+        server.packages.fail = { "busy" }
+        join(who)
+        device.openEarlier(old, GOOD_PIN)
+        val before = device.engine(old)
+        before.vault.records.hold(draft.id).use {
+            assertFails(Code.OPEN_ELSEWHERE) { device.bringOver(old, person) }
+        }
+        // The record has moved, and its package goes from the old store in the very moment of the second try.
+        server.packages.fail = { null }
+        device.bringOver(old, person)
+        assertTrue(made.instance in server.packages.records)
+        assertEquals(State.SENT, summary(made.id).state)
+        assertEquals(State.DRAFT, summary(draft.id).state)
+        assertOnlyMine()
+    }
+
+    @Test
+    fun `one that cannot be read any more does not keep the others in the earlier store`() = atWork {
+        val who = account
+        val made = List(3) { draft() }
+        val sent = record()
+        sync()
+        val old = person
+        val bad = made[1].id
+        vault.db.write { tx -> tx.execute("UPDATE bodies SET box = zeroblob(length(box)) WHERE id = ?", bad) }
+        join(who)
+        repeat(2) { assertFails(Code.DAMAGED) { bringOver(old) } }
+        assertEquals((made.map { it.id } + sent.id).toSet() - bad, records().map { it.id }.toSet())
+        // It is offered again, so the person sees that something has stayed.
+        assertEquals(1, earlier().single().drafts)
+    }
 
     private companion object {
         const val STEPS = 7

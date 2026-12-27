@@ -63,7 +63,9 @@ class LostAccountTest {
         pass(MINUTES)
         assertEquals(devices.single(), senderOf(lost.waiting))
         assertEquals(State.SENT, summary(lost.waiting.id).state)
-        assertEquals(State.SENT to true, summary(lost.sent.id).run { state to gone })
+        // The server may have lost it, so it goes once more.
+        assertEquals(State.SENT to false, summary(lost.sent.id).run { state to gone })
+        assertEquals(listOf("one"), received(lost.sent))
         engine.finalise(lost.draft.id)
         pass(MINUTES)
         assertTrue(lost.draft.instance in server.packages.records)
@@ -82,6 +84,7 @@ class LostAccountTest {
             assertEquals(0 to 1, left.waiting to left.drafts)
             reopen(unlock = true)
             bringOver(lost.old)
+            // The server has this one from the new device, and does not get it again.
             assertEquals(State.SENT, summary(lost.waiting.id).state)
             assertEquals(State.DRAFT, summary(lost.draft.id).state)
             assertTrue(earlier().isEmpty())

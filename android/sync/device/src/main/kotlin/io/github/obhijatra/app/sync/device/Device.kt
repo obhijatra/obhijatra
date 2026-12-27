@@ -21,6 +21,7 @@ import io.github.obhijatra.app.sync.device.sync.isReplaced
 import io.github.obhijatra.app.sync.device.sync.mayBeEarlier
 import io.github.obhijatra.app.sync.device.sync.mustHearOf
 import io.github.obhijatra.app.sync.device.sync.needOpen
+import io.github.obhijatra.app.sync.device.sync.passOn
 import io.github.obhijatra.app.sync.device.sync.rescue
 import io.github.obhijatra.app.sync.device.sync.strip
 import io.github.obhijatra.app.sync.device.vault.EnrolmentRow
@@ -52,6 +53,10 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** So long the person waits at most until an earlier store has heard whether the server knows it. */
+private const val ANSWER_WITHIN_MS = 10_000L
 
 /**
  * Everything the app keeps on this phone: who uses it, and a [SyncEngine] for each. One for the whole app, also for
@@ -197,7 +202,8 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
      * until its finished records are handed in. [withoutPin] brings over only finished records; the rest stays, in
      * case the PIN is found again. If no PIN opens it any more, this notes that the person knows it, and the rest is
      * deleted at a later start. If this is interrupted, call it again. Throws OPEN_ELSEWHERE when a draft is open on
-     * another screen; the others have moved then.
+     * another screen, DAMAGED when something cannot be read any more, and STORAGE_FULL when there was no room for
+     * something. That has stayed then, and everything else has moved.
      */
     suspend fun bringOver(
         earlier: String,
@@ -214,15 +220,25 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
         if (!withoutPin) needOpen(from, to.vault)
         moving.withLock {
             setHeir(earlier, person)
-            val restored = old.refused == LOST_DEVICE
-            if (restored) adoptPackages(from, to.vault)
+            val isLost = isLost(old)
+            // One that cannot move now is tried again at every start, and must not keep the rest here.
+            if (isLost) each(listOf(from)) { adoptPackages(it, to.vault) }
             if (withoutPin) return@withLock
             to.vault.library.trust.takeOver(old)
-            Move(from, to.vault, restored).contents(onProgress)
+            Move(from, to.vault, about().takeIf { isLost }).contents(onProgress)
             if (!eraseIfSent(earlier)) strip(from)
         }
         list.show()
         to.askForNews()
+    }
+
+    /**
+     * Whether the server does not know this device any more. One that has not been refused may not have asked since the
+     * server was set up again, and after the move there is nobody left to ask.
+     */
+    private suspend fun isLost(old: PersonRow): Boolean {
+        if (old.refused.isEmpty()) withTimeoutOrNull(ANSWER_WITHIN_MS) { engine(old.id).sendNow() }
+        return registry.person(old.id).refused == LOST_DEVICE
     }
 
     /** The person has said that an earlier store is not theirs. It is not offered to them again. */
@@ -245,12 +261,13 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
         open.getOrPut(person) {
             val row = registry.person(person)
             val vault = Vault(person, registry, options.version, options.work)
-            val about = { ClientInfo(options.version, options.about.os, options.language()) }
             // If this is interrupted, the engine asks again after the next start.
             val isOver = { own.launch { quietly { moving.withLock { eraseIfSent(person) } } }.let {} }
-            Open(SyncEngine(vault, row, own, options.work, about, isOver), listen(vault))
+            Open(SyncEngine(vault, row, own, options.work, ::about, isOver), listen(vault))
         }.engine
     }
+
+    private fun about() = ClientInfo(options.version, options.about.os, options.language())
 
     /** Hears when something about a person has changed that may concern the other stores as well. */
     private fun listen(vault: Vault): Job = own.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -327,6 +344,8 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
     private suspend fun eraseIfSent(person: String): Boolean {
         val engine = engine(person)
         if (holdingsOf(engine.vault).packages.isNotEmpty()) return false
+        // The record of a package may have moved, and only this store knows yet that the server has it.
+        passOn(engine.vault) { id -> if (registry.people().any { it.id == id }) engine(id).vault else null }
         withContext(NonCancellable) { erase(person, engine) }
         return true
     }
@@ -370,11 +389,11 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
      */
     private suspend fun clearReplaced() = moving.withLock {
         val rows = registry.people()
-        for (row in rows.filter { heirOf(it, rows) != null }) {
+        each(rows.filter { heirOf(it, rows) != null }) { row ->
             val held = holdingsOf(engine(row.id).vault)
             val isKnown = held.drafts == 0 || row.heir.isNotEmpty()
             if (held.isEmpty || (isReplaced(row, rows) && isKnown)) eraseIfSent(row.id)
-        }
+        }?.let { throw it }
     }
 
     /** For work that is done again anyway if it fails. */
