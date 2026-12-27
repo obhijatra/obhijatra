@@ -55,6 +55,29 @@ class CalendarDatesTest {
         }
     }
 
+    /** The day is written out already within the rule, from the moment at which it begins here. */
+    @Test
+    fun aDateThatIsWrittenOutInAnotherWayStaysTheSame() = runBlocking<Unit> {
+        val shown = "format-date(decimal-date-time(/data/day) + 7, '%Y-%m-%d')"
+        val form = SmallForm.xml(
+            "<day/><field/><inside/><at/>",
+            input("day"),
+            bind("day", "type=\"date\"") + bind("field", "type=\"date\" calculate=\"$shown\"") +
+                bind("inside", "type=\"string\" calculate=\"date($shown)\"") +
+                bind("at", "type=\"date\" calculate=\"${shown.replace("format-date", "format-date-time")}\"")
+        )
+        for (zone in listOf("Asia/Dhaka", "Europe/London", "America/New_York", "Pacific/Auckland")) {
+            TimeZone.setDefault(TimeZone.getTimeZone(zone))
+            SmallForm.load(form).open().use { session ->
+                session.answer("/data/day", Answer.Date("2026-12-26"))
+                val xml = session.finished().xml
+                for (name in listOf("field", "inside", "at")) {
+                    assertEquals("$zone $name", "2027-01-02", xml.substringAfter("<$name>").substringBefore("</"))
+                }
+            }
+        }
+    }
+
     @Test
     fun beforeTheYearThatDaysAreCountedFrom() = runBlocking<Unit> {
         for (zone in listOf("Asia/Dhaka", "Europe/London", "America/New_York")) {

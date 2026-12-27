@@ -50,11 +50,14 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
         return XPath.map(dated) { if (it is Call) it.copy(name = OWN_NAMES[it.name] ?: it.name) else it }
     }
 
-    /** The date that these days lead to, counted by the calendar; null when no date is turned into days there. */
+    /**
+     * The date that these days lead to, counted by the calendar; null when no date is turned into days there. What is
+     * given to `format-date()` is a moment and no count of days: it shows the day that this moment has here.
+     */
     private fun byCalendar(days: List<Expression>): Call? {
         var hasFound = false
         val counted = days.map { rule ->
-            XPath.map(rule) { part ->
+            XPath.map(rule, stays = { it is Call && it.name in SHOWING_DATES }) { part ->
                 if (part is Call && part.name == "decimal-date-time") {
                     hasFound = true
                     part.copy(name = CALENDAR_DAYS)
@@ -227,6 +230,8 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
         private val CONDITIONAL =
             mapOf("count-if" to "count", "sum-if" to "sum", "min-if" to "min", "max-if" to "max")
 
+        private val SHOWING_DATES = setOf("format-date", "format-date-time")
+
         /** Date codes that would stop the rule: `%A`, `%B` and `%Z` do not work in ODK Collect either. */
         private val UNKNOWN_DATE_CODE = Regex("%[^YymnbdeaHhMS3W%]")
 
@@ -259,7 +264,7 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
         }
 
         private fun unknownDateCodes(call: Call): List<String> {
-            if (call.name != "format-date" && call.name != "format-date-time") return emptyList()
+            if (call.name !in SHOWING_DATES) return emptyList()
             val codes = XPath.literal(call.args.getOrNull(1)) ?: return emptyList()
             return UNKNOWN_DATE_CODE.findAll(codes).map { "${call.name}(… ${it.value} …)" }.toList()
         }
