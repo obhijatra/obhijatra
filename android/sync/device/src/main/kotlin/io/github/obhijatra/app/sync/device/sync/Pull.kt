@@ -23,6 +23,7 @@ import io.github.obhijatra.app.sync.device.vault.VersionRow
 
 /** Far more than a page of the server holds, which ends it at about 256 KiB. */
 private const val LARGEST_PAGE = 16 shl 20
+private const val USUAL_PAGE = 256L shl 10
 private const val FEWEST_ITEMS = 100
 private const val MOST_ITEMS = 1000
 
@@ -44,8 +45,11 @@ private val topics = mapOf(
     "submission" to Topic.RECORDS
 )
 
-/** Fetches everything that changed. Needs the open store. Returns the orders of the last page. */
-internal suspend fun pull(vault: Vault, client: Client): List<Order> {
+/**
+ * Fetches everything that changed. Needs the open store. Returns the orders of the last page. [progress] is told of
+ * every page that brought something new.
+ */
+internal suspend fun pull(vault: Vault, client: Client, progress: () -> Unit): List<Order> {
     var limit = FEWEST_ITEMS
     begin(vault)
     while (true) {
@@ -60,10 +64,12 @@ internal suspend fun pull(vault: Vault, client: Client): List<Order> {
         }
         val (page, orders) = fetched
         if (noteWipe(vault, orders)) return orders
+        if (page.items.size > orders.size) vault.ensureRoomForNotes(USUAL_PAGE)
         if (!apply(vault, state, page)) {
             begin(vault)
             continue
         }
+        if (page.items.size > orders.size) progress()
         if (!page.more) return orders
         limit = minOf(MOST_ITEMS, limit * 2)
     }

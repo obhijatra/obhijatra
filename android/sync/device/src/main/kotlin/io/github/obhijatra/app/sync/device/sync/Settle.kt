@@ -19,8 +19,14 @@ private const val DAY = 24 * 3_600_000L
 internal const val UNKNOWN_FORM = "unknown_form"
 internal const val NOT_ALLOWED = "not_allowed"
 
+/** No refusal: the sealed bytes on this phone cannot be read any more. They can be made again from the answers. */
+internal const val UNREADABLE = "damaged"
+
 /** The reasons of a refusal that can pass by themselves: the form, or the person's role, may come back. */
 internal fun mayPass(reason: String): Boolean = reason == UNKNOWN_FORM || reason == NOT_ALLOWED
+
+/** True if the server will never take a package that needs a person for this reason. */
+internal fun isFinal(reason: String): Boolean = !mayPass(reason) && reason != UNREADABLE
 
 /** True for a package that goes on by itself when its form or the person's role comes back; see Reform.kt. */
 internal val PackageRow.isLost: Boolean get() = isLost(state, reason)
@@ -49,13 +55,13 @@ internal fun settlePackage(tx: Writer, id: String, outcome: Outcome, outboxOnly:
 }
 
 private fun refuse(tx: Writer, p: PackageRow, reason: String, outboxOnly: Boolean) {
-    if (outboxOnly && p.recordIn.isEmpty() && !mayPass(reason)) {
+    if (outboxOnly && p.recordIn.isEmpty() && isFinal(reason)) {
         Tables.outbox.delete(tx, p.id)
         Tables.sealed.delete(tx, p.bytes)
         return
     }
     Tables.outbox.put(tx, p.copy(state = PackageState.ATTENTION, reason = reason))
-    if (!mayPass(reason)) noteChanges(tx, p.record) { it.copy(refused = true) }
+    if (isFinal(reason)) noteChanges(tx, p.record) { it.copy(refused = true) }
 }
 
 /** Notes on a record of this store that the server has it. False if the record is not here. */

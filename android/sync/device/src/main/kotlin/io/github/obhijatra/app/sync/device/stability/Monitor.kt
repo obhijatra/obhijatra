@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val PROBES_AT_ONCE = 3
+private const val ENOUGH_BACK = 2
 private const val BETWEEN_PROBES_MS = 1500L
 private const val SLOWEST_PROBE_MS = 8000L
 
@@ -54,6 +55,11 @@ class Monitor(private val network: Network, private val elapsed: () -> Long, pri
 
     private val checking = Mutex()
 
+    /** At least two of the three probes of the last check came back. Whatever else was sent says nothing here. */
+    @Volatile
+    var gotThrough = false
+        private set
+
     @Volatile
     private var checksDone = 0
 
@@ -78,6 +84,17 @@ class Monitor(private val network: Network, private val elapsed: () -> Long, pri
         judge(Samples(elapsed(), offline, verdict.value, probes, requests, transfers)).also { verdict.value = it }
     }
 
+    /**
+     * The system has just started work because there is a network now. What failed before then says little, so a
+     * connection that looked bad is judged anew, as in an app that was not running.
+     */
+    fun giveAnotherChance() = synchronized(lock) {
+        when (refresh()) {
+            Connection.GOOD, Connection.FAIR -> {}
+            else -> startAgain()
+        }
+    }
+
     /** Sends three probes and judges the connection. Whoever asks during a check gets the result of that one. */
     suspend fun check(): Connection {
         val before = checksDone
@@ -100,19 +117,25 @@ class Monitor(private val network: Network, private val elapsed: () -> Long, pri
 
     /** Three on the same network: after a move the count begins again. */
     private suspend fun sendProbes() {
+        gotThrough = false
         var on: Stay? = null
-        var counted = 0
+        val back = mutableListOf<Boolean>()
         repeat(MOST_PROBES) { sent ->
             if (sent > 0) delay(BETWEEN_PROBES_MS)
             if (network.facts.value.offline) return
-            if (stayNow() !== on) counted = 0
+            if (stayNow() !== on) back.clear()
             on = stayNow()
-            sendProbe()
-            if (stayNow() === on && ++counted == PROBES_AT_ONCE) return
+            val isBack = sendProbe()
+            if (stayNow() === on) back += isBack
+            if (back.size == PROBES_AT_ONCE) {
+                gotThrough = back.count { it } >= ENOUGH_BACK
+                return
+            }
         }
     }
 
-    private suspend fun sendProbe() {
+    /** True if it came back in time. */
+    private suspend fun sendProbe(): Boolean {
         val start = elapsed()
         val right = try {
             withTimeoutOrNull(SLOWEST_PROBE_MS) { probe() } == true
@@ -122,7 +145,9 @@ class Monitor(private val network: Network, private val elapsed: () -> Long, pri
         }
         val rtt = elapsed() - start
         // An answer that takes longer proves nothing, however right it is.
-        learn(rtt) { now -> probes.addNewest(Probe(now, right && rtt <= SLOWEST_PROBE_MS, rtt), NEWEST_RESULTS) }
+        val isBack = right && rtt <= SLOWEST_PROBE_MS
+        learn(rtt) { now -> probes.addNewest(Probe(now, isBack, rtt), NEWEST_RESULTS) }
+        return isBack
     }
 
     /** Adds something that took [ms] milliseconds until now, unless it began on another network. */
@@ -139,9 +164,11 @@ class Monitor(private val network: Network, private val elapsed: () -> Long, pri
     }
 
     private fun noticeMove() {
-        val here = network.facts.value.id
-        if (here == stay.network) return
-        stay = Stay(here, elapsed())
+        if (network.facts.value.id != stay.network) startAgain()
+    }
+
+    private fun startAgain() {
+        stay = Stay(network.facts.value.id, elapsed())
         probes.clear()
         requests.clear()
         transfers.clear()

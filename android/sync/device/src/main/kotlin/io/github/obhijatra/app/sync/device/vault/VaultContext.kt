@@ -183,17 +183,19 @@ internal class VaultContext(
 
     // ---- Space ----
 
-    /** Fails early when a file will not fit, instead of filling the disk first. Small things are always tried. */
-    fun ensureRoom(bytes: Long) {
-        if (bytes > SMALL && bytes + RESERVE > phone.freeSpace()) throw DeviceError(STORAGE_FULL)
+    /** Fails early when something will not fit, instead of filling the disk first. Answers are always tried. */
+    fun ensureRoom(bytes: Long, leave: Long = FOR_ANSWERS) {
+        if (bytes > 0 && bytes + leave > phone.freeSpace()) throw DeviceError(STORAGE_FULL)
     }
 
-    private companion object {
-        const val BOX = "box"
-        const val SMALL = 1L shl 20
+    companion object {
+        private const val BOX = "box"
 
-        /** Always left, so that answers can still be saved after a large video. */
-        const val RESERVE = 20L shl 20
+        /** Files leave this much, so that answers can still be saved, and records be sent, which makes room. */
+        private const val FOR_ANSWERS = 20L shl 20
+
+        /** What is sealed to be sent, and news from the server, leave this much for what the app has to note. */
+        const val FOR_NOTES = FOR_ANSWERS / 2
     }
 }
 

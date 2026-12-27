@@ -13,6 +13,7 @@ import io.github.obhijatra.app.sync.device.vault.json
 import io.github.obhijatra.app.sync.device.vault.with
 import java.io.IOException
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 
 /** What a server answers. */
@@ -23,9 +24,13 @@ class Reply(
     /** The connection breaks after so many bytes of the body. */
     val cutAt: Int = Int.MAX_VALUE,
     /** It does not break there, but nothing more comes. */
-    val stalls: Boolean = false
+    val stalls: Boolean = false,
+    /** Every 64 KiB of the body are on their way for so many milliseconds. */
+    val pieceTakes: Long = 0
 ) {
-    fun cut(at: Int, stalls: Boolean = false) = Reply(status, body, headers, at, stalls)
+    fun cut(at: Int, stalls: Boolean = false) = Reply(status, body, headers, at, stalls, pieceTakes)
+
+    fun slowly(pieceTakes: Long) = Reply(status, body, headers, cutAt, stalls, pieceTakes)
 }
 
 fun reply(body: JsonObject, headers: Map<String, String> = emptyMap(), status: Int = 200) =
@@ -43,6 +48,7 @@ class ArrivingAnswer(private val reply: Reply) : HttpAnswer {
         if (at >= reply.cutAt) if (reply.stalls) awaitCancellation() else throw IOException("connection reset")
         if (at == reply.body.size) return null
         val end = minOf(reply.body.size, reply.cutAt, at + PIECE)
+        if (reply.pieceTakes > 0) delay(reply.pieceTakes * (end - at) / PIECE)
         return reply.body.copyOfRange(at, end).also { at = end }
     }
 

@@ -3,12 +3,16 @@
 package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.DeviceError.Code.DAMAGED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.FILE_DAMAGED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.NO_CONNECTION
 import io.github.obhijatra.app.sync.device.DeviceError.Code.REFUSED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.SERVER_ERROR
+import io.github.obhijatra.app.sync.device.DeviceError.Code.STORAGE_FULL
 import io.github.obhijatra.app.sync.device.ErrorFacts
+import io.github.obhijatra.app.sync.device.ifRoom
 import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.isOwnFault
 import io.github.obhijatra.app.sync.device.vault.LIBRARY
 import io.github.obhijatra.app.sync.device.vault.Label
 import io.github.obhijatra.app.sync.device.vault.NeededFile
@@ -22,8 +26,10 @@ internal class Exchange(
     val vault: Vault,
     val client: Client,
     val pace: Pace,
-    /** Read before every piece: the connection may change in the middle. */
-    val conditions: () -> Conditions
+    /** Told whenever something has arrived, here or on the server, that was not there before. */
+    val progress: () -> Unit,
+    /** Asked before every piece: the network, or the rule about it, may change in the middle of a file. */
+    val conditions: suspend () -> Conditions
 )
 
 /** Files that were refused or arrived damaged, by hash. What is known about them is forgotten with the app. */
@@ -34,9 +40,9 @@ internal class Troubled {
 
     fun isDue(sha256: String, elapsed: Long): Boolean = files[sha256]?.let { it.nextAt <= elapsed } ?: true
 
-    /** Notes one more failure and says how many there were. */
-    fun add(sha256: String, elapsed: Long, random: Double): Int {
-        val failures = (files[sha256]?.failures ?: 0) + 1
+    /** Notes one more failure and says how many there were in a row, which [begins] with this one after progress. */
+    fun add(sha256: String, elapsed: Long, random: Double, begins: Boolean): Int {
+        val failures = if (begins) 1 else (files[sha256]?.failures ?: 0) + 1
         files[sha256] = Trouble(failures, elapsed + waitAfter(failures, random))
         return failures
     }
@@ -63,8 +69,13 @@ internal suspend fun download(x: Exchange, troubled: Troubled): DownloadOutcome 
     val phone = x.vault.phone
     for (file in x.vault.library.missingFiles()) {
         if (!troubled.isDue(file.sha256, phone.elapsed())) continue
+        var isFurther = false
+        val progress = {
+            isFurther = true
+            x.progress()
+        }
         try {
-            when (fetchFile(x, file)) {
+            when (fetchFile(x, file, progress)) {
                 End.DONE -> x.vault.changed(Topic.FORMS)
 
                 End.TRICKLING -> {
@@ -76,19 +87,25 @@ internal suspend fun download(x: Exchange, troubled: Troubled): DownloadOutcome 
                 End.NOT_ALLOWED -> break
             }
         } catch (e: DeviceError) {
-            // A file that the server will not give, or that arrives damaged, must not hold up the others.
-            if (!e.isCode(REFUSED, FILE_DAMAGED, SERVER_ERROR)) throw e
+            // A file that the server will not give, that arrives damaged or that does not fit must not hold up the
+            // others, nor the records that are still to be sent.
+            if (!e.isOwnFault && !e.isCode(REFUSED, FILE_DAMAGED, SERVER_ERROR)) throw e
             out.error = e
-            val failures = troubled.add(file.sha256, phone.elapsed(), phone.random())
+            // What is here of it cannot be gone on with.
+            if (e.isCode(DAMAGED)) ifRoom { x.vault.files.remove(listOf(x.vault.files.idFor(file.sha256))) }
+            // That more of it came does not count when all of it has to come again.
+            val begins = isFurther && !e.isCode(DAMAGED, FILE_DAMAGED)
+            val failures = troubled.add(file.sha256, phone.elapsed(), phone.random(), begins)
             if (e.facts.status == 404 && failures == 1) out.outdated = true
-            // The server itself may be in trouble. The other files have their turn next time.
-            if (e.isCode(SERVER_ERROR)) break
+            // The server itself may be in trouble. The other files have their turn next time. When this one does not
+            // fit, the others are larger.
+            if (e.isCode(SERVER_ERROR, STORAGE_FULL)) break
         }
     }
     return out
 }
 
-private suspend fun fetchFile(x: Exchange, file: NeededFile): End {
+private suspend fun fetchFile(x: Exchange, file: NeededFile, progress: () -> Unit): End {
     val files = x.vault.files
     val id = files.idFor(file.sha256)
     var have = files.row(id)?.takeIf { it.size == file.size }?.have ?: run {
@@ -103,8 +120,8 @@ private suspend fun fetchFile(x: Exchange, file: NeededFile): End {
             if (x.pace.trickleWait > 0) return End.TRICKLING
             x.pace.trickle(Way.DOWN)
         }
-        val length = minOf(file.size - have, if (leave == Leave.TRICKLE) FIRST_CHUNK else x.pace.chunk)
-        have = fetchPart(x, id, file, have, length)
+        val length = minOf(file.size - have, if (leave == Leave.TRICKLE) x.pace.trickle else x.pace.chunk)
+        have = fetchPart(x, id, file, have, length, progress)
         if (leave == Leave.TRICKLE && have < file.size) return End.TRICKLING
     }
     if (!files.accept(id, file.sha256)) throw DeviceError(FILE_DAMAGED)
@@ -112,7 +129,14 @@ private suspend fun fetchFile(x: Exchange, file: NeededFile): End {
 }
 
 /** Fetches some bytes and stores what arrives, even if the connection breaks half-way. */
-private suspend fun fetchPart(x: Exchange, id: String, file: NeededFile, from: Long, length: Long): Long {
+private suspend fun fetchPart(
+    x: Exchange,
+    id: String,
+    file: NeededFile,
+    from: Long,
+    length: Long,
+    progress: () -> Unit
+): Long {
     val range = mapOf("Range" to "bytes=$from-${from + length - 1}")
     return x.client.send(Request("GET", "/osp/v1/blobs/${file.sha256}", headers = range)) { answer ->
         // A server or proxy may ignore the range and send the file from its beginning.
@@ -121,8 +145,10 @@ private suspend fun fetchPart(x: Exchange, id: String, file: NeededFile, from: L
         val waiting = ByteArrayOutputStream()
 
         suspend fun store() {
-            if (waiting.size() > 0) have = x.vault.files.append(id, waiting.toByteArray())
+            if (waiting.size() == 0) return
+            have = x.vault.files.append(id, waiting.toByteArray())
             waiting.reset()
+            progress()
         }
         try {
             answer.pieces { piece ->
@@ -141,7 +167,7 @@ private suspend fun fetchPart(x: Exchange, id: String, file: NeededFile, from: L
             throw e
         }
         store()
-        x.pace.passed()
+        x.pace.passed(have - from)
         if (have == from) throw DeviceError(REFUSED, ErrorFacts(status = answer.status))
         have
     }

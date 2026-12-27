@@ -171,6 +171,14 @@ internal class Field(val test: TestScope, private val folder: File, known: MadeU
         quiet()
     }
 
+    /** Lets this much time pass while the person goes on using the app, so that it does not lock. */
+    suspend fun passInUse(ms: Long) {
+        for (left in ms downTo 1 step MINUTES) {
+            engine.used()
+            pass(minOf(left, MINUTES))
+        }
+    }
+
     /** Lets everything happen that can happen now. */
     fun quiet() = test.testScheduler.runCurrent()
 

@@ -5,10 +5,15 @@ package io.github.obhijatra.app.sync.device.sync
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.SyncState.Activity
+import io.github.obhijatra.app.sync.device.each
+import io.github.obhijatra.app.sync.device.ifRoom
 import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.isOwnFault
+import io.github.obhijatra.app.sync.device.phone.Phone
 import io.github.obhijatra.app.sync.device.vault.Meta
 import io.github.obhijatra.app.sync.device.vault.Topic
 import io.github.obhijatra.app.sync.device.vault.Vault
+import kotlinx.coroutines.CancellationException
 
 internal const val MINUTE = 60_000L
 internal const val HOUR = 60 * MINUTE
@@ -19,28 +24,46 @@ internal const val CHECK_EVERY_MS = 5 * MINUTE
 /** Answers with which the server cuts off this device or its person. */
 private val cutOff = arrayOf(Code.UNKNOWN_DEVICE, Code.DEVICE_REVOKED, Code.ACCOUNT_DISABLED)
 
+/** Faults of news that end the whole exchange: nothing else would get through, or the store has been locked. */
+private val nothingGoes = arrayOf(
+    Code.LOCKED,
+    Code.NO_CONNECTION,
+    Code.BUSY,
+    Code.UNKNOWN_DEVICE,
+    Code.BAD_SIGNATURE,
+    Code.NONCE_EXPIRED
+)
+
 /** Says when news from the server are to be fetched. */
-internal class NewsTimer(private val elapsed: () -> Long) {
+internal class NewsTimer(private val phone: Phone) {
     /** Every wish has a number, so that one which comes while news are being fetched is not lost. */
     private var asked = 1
     private var heard = 0
     private var nextAt = 0L
 
+    /** Set while this phone cannot deal with the news. Records do not wait for that. */
+    val pause = Pause(phone)
+
     val isWanted: Boolean get() = asked != heard
-    val isDue: Boolean get() = isWanted || nextAt <= elapsed()
+    val isDue: Boolean get() = pause.isOver && (isWanted || nextAt <= phone.elapsed())
 
     /** News are wanted, but not more often than every few minutes, unless it is [urgent]. */
     fun ask(urgent: Boolean = false) {
-        if (urgent) nextAt = 0
-        if (nextAt <= elapsed()) asked++
+        if (urgent) {
+            nextAt = 0
+            pause.cut(byPerson = false)
+        }
+        if (nextAt <= phone.elapsed()) asked++
     }
 
-    /** Fetches news with [work], after which they are not wanted for a while, unless it throws. */
+    /** Fetches news with [work], after which they are not wanted for a while. If it throws, they are. */
     suspend fun fetch(work: suspend () -> Unit) {
+        if (!isWanted) asked++
         val wish = asked
         work()
+        pause.end()
         heard = wish
-        if (asked == wish) nextAt = elapsed() + CHECK_EVERY_MS
+        if (asked == wish) nextAt = phone.elapsed() + CHECK_EVERY_MS
     }
 }
 
@@ -51,14 +74,17 @@ internal class RoundOutcome(
     /** Another exchange has something to do at once. */
     val again: Boolean,
     /** The newest fault that did not end the exchange. */
-    val error: DeviceError?
+    val error: Throwable?
 )
 
 /** Exchanges with the server, in the order that brings the most over a connection that may break at any time. */
 internal class SyncRound(
     private val x: Exchange,
+    private val receipts: Receipts,
     private val troubled: Troubled,
     private val news: NewsTimer,
+    /** Set while the server takes in no records. News and orders do not wait for that. */
+    private val records: Pause,
     private val about: () -> ClientInfo,
     private val tell: (Activity) -> Unit,
     private val sending: (packages: Set<String>) -> Unit
@@ -68,42 +94,66 @@ internal class SyncRound(
     /** Set once the server has said that it does not accept this device. */
     private var refusal: DeviceError? = null
 
+    /** False once the server has said that it takes in no more records now. */
+    private var takesRecords = true
+
+    /** It said so in this exchange, and because of this device. */
+    private var isTurnedAway = false
+
+    /** It said so in this exchange, and because of itself. */
+    private var hasPaused = false
+
     /**
      * One exchange. A device that was cut off is still allowed to hand in finished records, and an order to wipe may
-     * wait for it, so a refusal of one part does not end the rest. [manual] fetches news and checks in at any rate.
+     * wait for it, so a refusal of one part does not end the rest. Nor does a server that has no room for records.
+     * [manual] fetches news and checks in at any rate.
      */
     suspend fun run(manual: Boolean): RoundOutcome {
         refusal = null
-        val push = Push(x, sending)
+        takesRecords = records.isOver
+        isTurnedAway = false
+        hasPaused = false
+        val push = Push(x, receipts, sending) {
+            x.progress()
+            records.progress()
+        }
         tell(Activity.SENDING)
-        val takesRecords = accepted { push.contents() }
+        hand { push.contents() }
 
-        // Records do not wait until the server can tell news again.
-        val noNews = if (manual || news.isDue) fetchNews() else null
+        // Records do not wait until this phone can take in the news, and this exchange not for a server without any.
+        val trouble = if (manual || news.isDue) fetchNews() else null
         val welcome = refusal == null && vault.personRow().refused.isEmpty()
 
         tell(Activity.SENDING)
-        var sent = if (takesRecords) push.files(Cargo.SMALL_FILE) else PushOutcome()
+        hand { push.files(Cargo.SMALL_FILE) }
         // On a fair connection only one large file gets a piece at a time, so both ways take turns.
         val downFirst = x.pace.trickled == Way.UP
         var got = if (downFirst) receive(welcome) else null
         tell(Activity.SENDING)
-        if (takesRecords) sent = push.files(Cargo.LARGE_FILE)
+        hand { push.files(Cargo.LARGE_FILE) }
+        val sent = push.outcome()
+        if (takesRecords && sent.served) records.end()
         if (!downFirst) got = receive(welcome)
+        // Some forms want no copy of a record kept once it is sent.
+        if (sent.settled > 0) ifRoom { vault.records.purge() }
         // The form that names the file has probably changed since the last page.
         val outdated = got?.outdated == true
         if (outdated) news.ask(urgent = true)
-        noNews?.let { throw it }
+        trouble?.let { throw it }
 
-        accepted { report(manual || sent.settled > 0) }
-        refusal?.let { noteRefused(vault, it.code.key) }
-        // Nothing is taken from this device at all, so there is no hurry.
-        refusal?.let { if (!takesRecords) throw it }
-        if (welcome) vault.db.write { Meta.lastSync.put(it, vault.phone.now()) }
+        // The office hears of records that have to wait here, too.
+        accepted { ifRoom { report(manual || hasPaused || sent.settled > 0) } }
+        refusal?.let {
+            ifRoom { noteRefused(vault, it.code.key) }
+            // Nothing is taken from this device at all, so there is no hurry.
+            if (isTurnedAway) throw it
+        }
+        val fault = refusal ?: records.fault ?: news.pause.fault
+        if (welcome && fault == null) ifRoom { vault.db.write { Meta.lastSync.put(it, vault.phone.now()) } }
         return RoundOutcome(
             trickling = got?.trickling == true || sent.trickling,
             again = sent.unblocked || outdated,
-            error = refusal ?: sent.error ?: got?.error
+            error = fault ?: sent.error ?: got?.error
         )
     }
 
@@ -117,16 +167,33 @@ internal class SyncRound(
         false
     }
 
-    /** Gives back a fault that concerns only the news. */
-    private suspend fun fetchNews(): DeviceError? {
-        tell(Activity.RECEIVING)
-        return try {
-            news.fetch { accepted { hearNews() } }
-            null
+    /** Hands in records for as long as the server takes any. */
+    private suspend fun hand(work: suspend () -> Unit) {
+        if (!takesRecords) return
+        try {
+            takesRecords = accepted(work)
+            isTurnedAway = !takesRecords
         } catch (e: DeviceError) {
-            if (!e.isCode(Code.SERVER_ERROR, Code.BAD_PAGE, Code.REFUSED)) throw e
-            e
+            if (!e.takesNone) throw e
+            records.begin(e)
+            takesRecords = false
+            hasPaused = true
         }
+    }
+
+    /** Returns the fault of a server that cannot give news: everything waits for that, once this exchange is done. */
+    private suspend fun fetchNews(): Exception? {
+        tell(Activity.RECEIVING)
+        try {
+            news.fetch { accepted { hearNews() } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e.isCode(*nothingGoes)) throw e
+            if (e.isCode(Code.SERVER_ERROR)) return e
+            news.pause.begin(e)
+        }
+        return null
     }
 
     /**
@@ -134,18 +201,30 @@ internal class SyncRound(
      */
     private suspend fun hearNews() {
         val open = vault.unlocked.value
-        val orders = if (open) pull(vault, x.client) else lookForOrders(vault, x.client)
+        var fault: DeviceError? = null
+        val orders = try {
+            if (open) pull(vault, x.client, x.progress) else lookForOrders(vault, x.client)
+        } catch (e: DeviceError) {
+            if (!open || !e.isOwnFault) throw e
+            // An order is obeyed also when nothing else of the news can be stored.
+            fault = e
+            lookForOrders(vault, x.client)
+        }
         // The server answered, so whatever it had against this device is settled.
-        noteRefused(vault, "")
+        ifRoom { noteRefused(vault, "") }
         if (wipeIfOrdered(vault)) return
-        if (open) {
-            vault.records.noteReviews()
-            vault.library.tidy()
-            vault.rows.tidy()
-            reform(vault)
+        if (open && fault == null) {
+            val steps = listOf<suspend () -> Unit>(
+                { vault.records.noteReviews() },
+                { vault.library.tidy() },
+                { vault.rows.tidy() },
+                { reform(vault) }
+            )
+            fault = each(steps) { step -> step() }
         }
         // Last, because one of the orders may lock the store.
         obey(vault, orders, about())
+        fault?.let { throw it }
     }
 
     private suspend fun receive(welcome: Boolean): DownloadOutcome? {

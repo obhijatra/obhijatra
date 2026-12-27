@@ -3,11 +3,14 @@
 
 package io.github.obhijatra.app.background
 
+import android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET
+import android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED
+import android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN
+import android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.BackoffPolicy
 import androidx.work.ListenableWorker.Result
-import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
@@ -16,7 +19,9 @@ import androidx.work.workDataOf
 import io.github.obhijatra.app.MadeUpObhijatra
 import io.github.obhijatra.app.Opening
 import io.github.obhijatra.app.sync.device.SyncEngine
+import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import io.github.obhijatra.app.sync.device.sync.noNetwork
+import io.github.obhijatra.app.sync.device.vault.addFile
 import io.github.obhijatra.app.sync.device.vault.newDraft
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -33,6 +38,7 @@ class BackgroundSendingTest {
     private val app: MadeUpObhijatra = ApplicationProvider.getApplicationContext()
     private val manager = WorkManager.getInstance(app)
     private val once get() = workOf(BackgroundSending.ONCE)
+    private val onWifi get() = workOf(BackgroundSending.ON_WIFI)
     private val regular get() = workOf(BackgroundSending.REGULARLY)
     private val received get() = app.below.server.packages.records.size
 
@@ -56,10 +62,25 @@ class BackgroundSendingTest {
         }
     }
 
-    private fun work(regular: Boolean = false): Result {
-        val input = workDataOf(SendingWorker.IS_REGULAR to regular)
+    private fun work(regular: Boolean = false, onWifi: Boolean = false): Result {
+        val input = workDataOf(SendingWorker.IS_REGULAR to regular, SendingWorker.IS_ON_WIFI to onWifi)
         val worker = TestListenableWorkerBuilder<SendingWorker>(app).setInputData(input).build()
         return app.run { worker.doWork() }
+    }
+
+    /**
+     * Not for the internet that Android has reached itself: the server may stand in an office without any. Nor may a
+     * VPN stand in the way.
+     */
+    private fun assertAsksFor(work: WorkInfo, vararg what: Int) {
+        val request = work.constraints.requiredNetworkRequest!!
+        val all = listOf(
+            NET_CAPABILITY_INTERNET,
+            NET_CAPABILITY_NOT_METERED,
+            NET_CAPABILITY_VALIDATED,
+            NET_CAPABILITY_NOT_VPN
+        )
+        assertEquals(what.toList(), all.filter(request::hasCapability))
     }
 
     @Test
@@ -78,7 +99,7 @@ class BackgroundSendingTest {
         app.until("it is asked for") { regular != null }
         val work = regular!!
         assertEquals(TimeUnit.HOURS.toMillis(4), work.periodicityInfo?.repeatIntervalMillis)
-        assertEquals(NetworkType.CONNECTED, work.constraints.requiredNetworkType)
+        assertAsksFor(work, NET_CAPABILITY_INTERNET)
         assertTrue(work.constraints.requiresBatteryNotLow())
         assertNull("nothing waits", once)
 
@@ -93,7 +114,7 @@ class BackgroundSendingTest {
         finishOffline(join())
         app.until("it is asked for") { once != null }
         assertEquals(TimeUnit.MINUTES.toMillis(10), once!!.initialDelayMillis)
-        assertEquals(NetworkType.CONNECTED, once!!.constraints.requiredNetworkType)
+        assertAsksFor(once!!, NET_CAPABILITY_INTERNET)
         assertFalse(once!!.constraints.requiresBatteryNotLow())
     }
 
@@ -143,6 +164,35 @@ class BackgroundSendingTest {
     }
 
     @Test
+    fun largeFilesThatNeedWifiWakeThePhoneOnceItIsThere() {
+        val engine = join()
+        app.below.server.addForm("form-1")
+        app.below.phone.network.facts.value = NetworkFacts(offline = false, metered = true, id = "mobile")
+        app.run {
+            engine.sendNow()
+            engine.vault.setWifiOnly(true)
+            app.below.line = noNetwork
+            val record = engine.vault.newDraft("form-1", "form-1-v1")
+            engine.vault.addFile(record, "film.mp4", ByteArray(1_100_000))
+            engine.finalise(record)
+        }
+        assertEquals("the answers wait, too", Result.retry(), work())
+        assertNull(onWifi)
+        app.below.direct()
+        assertEquals("nothing is left that could go now", Result.success(), work())
+        val asked = onWifi!!
+        assertAsksFor(asked, NET_CAPABILITY_INTERNET, NET_CAPABILITY_NOT_METERED)
+        assertEquals("comes again on Wi-Fi only", Result.retry(), work(onWifi = true))
+        assertEquals(Result.success(), work(regular = true))
+        assertEquals("is asked for once", asked.id, onWifi!!.id)
+        assertEquals(0, received)
+
+        app.below.phone.network.facts.value = NetworkFacts(offline = false, metered = false, id = "wifi")
+        WorkManagerTestInitHelper.getTestDriver(app)!!.setAllConstraintsMet(asked.id)
+        app.until("it is there") { received == 1 && onWifi == null }
+    }
+
+    @Test
     fun sendsWithoutAnybodyAndWithoutAPin() {
         val engine = join()
         finishOffline(engine)
@@ -170,6 +220,7 @@ class BackgroundSendingTest {
             assertEquals(isUrgent, request.workSpec.expedited)
             assertEquals(BackoffPolicy.EXPONENTIAL, request.workSpec.backoffPolicy)
         }
+        assertEquals(setOf(SendingWorker.IS_ON_WIFI), app.background.wifi().workSpec.input.keyValueMap.keys)
         assertEquals(setOf(SendingWorker.IS_REGULAR), app.background.periodic().workSpec.input.keyValueMap.keys)
     }
 }

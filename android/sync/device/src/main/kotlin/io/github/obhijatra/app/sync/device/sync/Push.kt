@@ -7,7 +7,9 @@ import io.github.obhijatra.app.core.crypto.base64url
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.ErrorFacts
+import io.github.obhijatra.app.sync.device.ifRoom
 import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.isOwnFault
 import io.github.obhijatra.app.sync.device.vault.Outcome
 import io.github.obhijatra.app.sync.device.vault.PackageBrief
 import io.github.obhijatra.app.sync.device.vault.PackageRow
@@ -33,24 +35,37 @@ private const val MOST_ANSWER = 1 shl 20
 /** A server that says more often than this that it has something else is not believed. */
 private const val MOST_CORRECTIONS = 3
 
+/** So often the storage may fail to give sealed bytes before they count as lost. */
+private const val MOST_READS = 3
+
 /** What is left to do after one run over the outbox. */
 internal class PushOutcome(
     /** Records for which a receipt came: sent, or refused for good. */
-    val settled: Int = 0,
+    val settled: Int,
     /** A large file is waiting for its next small piece. */
-    val trickling: Boolean = false,
+    val trickling: Boolean,
     /** Corrections may go now that the records they correct have arrived. */
-    val unblocked: Boolean = false,
+    val unblocked: Boolean,
+    /** The server dealt with something, or nothing waits for it to. Otherwise this run says nothing about it. */
+    val served: Boolean,
     /** The newest fault that concerned one package only. */
-    val error: DeviceError? = null
+    val error: DeviceError?
 )
 
-/** One run over the outbox. Everything here works while the store is locked. [sending] hears what is on its way. */
-internal class Push(private val x: Exchange, private val sending: (packages: Set<String>) -> Unit) {
+/** One run over the outbox. Everything here works while the store is locked. */
+internal class Push(
+    private val x: Exchange,
+    private val receipts: Receipts,
+    /** Told which packages are on their way now. */
+    private val sending: (packages: Set<String>) -> Unit,
+    /** Told whenever the server has more of the records than before. */
+    private val progress: () -> Unit
+) {
     private val vault = x.vault
     private val phone = vault.phone
     private var settled = 0
     private var trickling = false
+    private var served = false
     private var error: DeviceError? = null
 
     /** Packages that the server knows and that lack something, in order. */
@@ -59,6 +74,9 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
 
     /** Sends the answers themselves. They all go before any file. */
     suspend fun contents() {
+        val unstored = receipts.waiting.size
+        error = receipts.catchUp()
+        settled = unstored - receipts.waiting.size
         do {
             // A correction may go only after the record it corrects, so go round again after a success.
             val before = settled
@@ -67,15 +85,19 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
     }
 
     /** Sends the files of one kind of the packages that [contents] has announced. */
-    suspend fun files(kind: Cargo): PushOutcome {
-        parts { i, part -> i > 0 && cargoOf(part.size) == kind }
+    suspend fun files(kind: Cargo) = parts { i, part -> i > 0 && cargoOf(part.size) == kind }
+
+    suspend fun outcome(): PushOutcome {
         val unblocked = settled > 0 && due().any { it.id !in announced }
-        return PushOutcome(settled, trickling, unblocked, error)
+        return PushOutcome(settled, trickling, unblocked, served || waiting().none { it.auto }, error)
     }
+
+    private suspend fun waiting(): List<PackageBrief> =
+        vault.ledger().packages.values.filter { it.state == PackageState.WAITING && it.id !in receipts.waiting }
 
     /** Packages whose turn it is, in the order in which they were made. */
     private suspend fun due(): List<PackageBrief> {
-        val waiting = vault.ledger().packages.values.filter { it.state == PackageState.WAITING }
+        val waiting = waiting()
         val instances = waiting.map { it.instance }.toSet()
         val manual = x.conditions().manual
         val now = phone.now()
@@ -109,10 +131,10 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
         var next = nextOf(queue)
         while (next != null && allowed(Cargo.DATA, x.conditions()) != Leave.NO) {
             val batch = mutableListOf<Entry>()
-            // One request should not take longer than one chunk.
-            val most = minOf(LARGEST_REQUEST, maxOf(FIRST_CHUNK, x.pace.chunk))
+            // A line that breaks early would never carry more than one chunk at a time.
+            val most = mostAtOnce()
             while (next != null && batch.size < MOST_PACKAGES) {
-                val alone = next.row.attempts > 0 || batch.any { it.row.attempts > 0 }
+                val alone = next.row.alone || batch.any { it.row.alone }
                 if (batch.isNotEmpty() && (alone || batch.sumOf { it.size } + next.size > most)) break
                 batch += next
                 announced += next.row.id
@@ -123,28 +145,39 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
         }
     }
 
-    /** The next one that still waits. Only what goes with the next request is in memory. */
+    private fun mostAtOnce() = minOf(LARGEST_REQUEST, x.pace.chunk)
+
+    /** The next one that still waits and can be read. Only what goes with the next request is in memory. */
     private suspend fun nextOf(queue: ArrayDeque<PackageBrief>): Entry? {
         while (true) {
             val (id) = queue.removeFirstOrNull() ?: return null
             val row = vault.db.read { Tables.outbox.get(it, id) }
-            if (row?.state == PackageState.WAITING) return entry(row)
+            if (row?.state == PackageState.WAITING) entry(row)?.let { return it }
         }
     }
 
-    private suspend fun entry(p: PackageRow): Entry {
+    /** What a request says about one package, or null if its bytes cannot be read. */
+    private suspend fun entry(p: PackageRow): Entry? {
         val content = p.parts.first()
-        // After a failure the content goes up in pieces that can be resumed.
-        val inline = content.size <= minOf(LARGEST_INLINE, x.pace.chunk) && p.attempts == 0
-        if (!inline || content.have == content.size) return Entry(p, null)
-        val bytes = try {
-            vault.outbox.read(p, 0, 0, content.size.toInt())
-        } catch (e: DeviceError) {
-            // Damaged here. It gets no further than upload(), which leaves the others alone.
-            if (!e.isCode(Code.DAMAGED)) throw e
-            return Entry(p, null)
-        }
-        return Entry(p, base64url(bytes))
+        // After a failure the content goes up in pieces that can be resumed, and so does what would be too much for
+        // one request.
+        val fits = content.size <= LARGEST_INLINE && p.manifest.length + textSize(content.size) <= mostAtOnce()
+        if (!fits || p.attempts > 0 || content.have == content.size) return Entry(p, null)
+        return read(p, 0, 0, content.size)?.let { Entry(p, base64url(it)) }
+    }
+
+    /**
+     * Sealed bytes of one part, or null if they cannot be read. Then only this package stops. It is tried again while
+     * the storage may only have been out of reach. Bytes that are lost need a person, who can have them made again
+     * from the answers.
+     */
+    private suspend fun read(p: PackageRow, part: Int, from: Long, length: Long): ByteArray? = try {
+        vault.outbox.read(p, part, from, length.toInt())
+    } catch (e: DeviceError) {
+        if (!e.isOwnFault) throw e
+        val isLost = e.isCode(Code.DAMAGED) || (e.isCode(Code.STORAGE_UNAVAILABLE) && p.attempts + 1 >= MOST_READS)
+        if (isLost) giveUp(p) else fail(p, e)
+        null
     }
 
     private suspend fun post(batch: List<Entry>) {
@@ -154,15 +187,19 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
             x.client.send(Request("POST", "/osp/v1/packages", body)) { readResults(it.json(MOST_RESULTS)) }
         } catch (e: DeviceError) {
             if (e.isCode(Code.NO_CONNECTION)) x.pace.failed(body.size.toLong())
-            blame(e, batch.map { it.row })
+            blame(e, batch.map { it.row }) { it.copy(alone = true) }
             if (!concernsRequest(e)) throw e
-            if (batch.size == 1) return fail(batch.single().row, e)
+            if (batch.size == 1) return fail(batch.single().row, e) { it.copy(alone = true) }
             // One of them is the trouble. Alone, the others still get through.
             return batch.forEach { post(listOf(it)) }
         }
         val expected = batch.map { it.row.id }
         if (results?.map { it.packageId } != expected) throw DeviceError(Code.SERVER_ERROR, ErrorFacts(status = 200))
-        batch.zip(results).forEach { (entry, result) -> learn(entry.row, result) }
+        served = true
+        for ((entry, result) in batch.zip(results)) {
+            val p = entry.row
+            learn(if (p.alone) update(p) { it.copy(alone = false) } else p, result)
+        }
     }
 
     private suspend fun learn(p: PackageRow, r: PackageResult) {
@@ -175,7 +212,8 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
             "incomplete" -> {
                 val have = r.missing.associate { it.sha256 to it.have }
                 val parts = p.parts.map { it.copy(have = minOf(it.size, have[it.sha256] ?: it.size)) }
-                val known = update(p) { it.copy(parts = parts) }
+                // The answer to a piece may have been lost, but not the piece.
+                val known = arrived(p, parts, isMore = parts.zip(p.parts).any { (now, old) -> now.have > old.have })
                 if (parts.any { it.have < it.size }) {
                     open[p.id] = known
                 } else {
@@ -216,23 +254,22 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
                 if (x.pace.trickleWait > 0) return false
                 x.pace.trickle(Way.UP)
             }
-            val chunk = if (leave == Leave.TRICKLE) FIRST_CHUNK else x.pace.chunk
+            val chunk = if (leave == Leave.TRICKLE) x.pace.trickle else x.pace.chunk
             val stored = patch(p, i, minOf(part.size - part.have, chunk)) ?: return false
             if (stored.receipt != null) {
                 settle(p, stored.receipt)
                 return false
             }
             val have = minOf(part.size, stored.have)
-            val now = update(p) {
-                it.copy(
-                    parts = it.parts.mapIndexed { n, old -> if (n == i) old.copy(have = have) else old },
-                    reason = if (have > part.have) "" else it.reason
-                )
-            }
+            val parts = p.parts.mapIndexed { n, old -> if (n == i) old.copy(have = have) else old }
+            val now = arrived(p, parts, isMore = have > part.have)
             open[id] = now
             if (have <= part.have && (!stored.corrected || ++corrections > MOST_CORRECTIONS)) {
-                // The server threw the part away because its hash was wrong, or keeps changing its mind.
-                fail(now, DeviceError(Code.SERVER_ERROR, ErrorFacts(status = 409)))
+                // The server threw the part away because its hash was wrong, or keeps changing its mind. That all of
+                // it arrived is no reason to send all of it again soon, every time.
+                fail(now, DeviceError(Code.SERVER_ERROR, ErrorFacts(status = 409))) {
+                    it.copy(thrownAway = it.thrownAway + 1, attempts = it.thrownAway)
+                }
                 return false
             }
             if (leave == Leave.TRICKLE) return false
@@ -242,11 +279,11 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
     /** What the server has after one piece. [corrected] means that it had something else than this phone thought. */
     private class Stored(val have: Long, val corrected: Boolean, val receipt: String? = null)
 
-    /** Sends one piece. Null if the server refused this request. */
+    /** Sends one piece. Null if the server refused this request, or if there was nothing to send. */
     private suspend fun patch(p: PackageRow, i: Int, length: Long): Stored? {
         val part = p.parts[i]
+        val piece = read(p, i, part.have, length) ?: return null
         val stored = try {
-            val piece = vault.outbox.read(p, i, part.have, length.toInt())
             sending(setOf(p.id))
             val request = Request(
                 method = "PATCH",
@@ -259,7 +296,7 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
             )
             x.client.send(request) { answer ->
                 val said = answer.json(MOST_ANSWER)
-                x.pace.passed()
+                x.pace.passed(length)
                 val receipt = said["receipt"].asText()
                 if (said["state"].asText() == "complete" && receipt != null) {
                     Stored(part.size, corrected = false, receipt)
@@ -274,53 +311,72 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
             fail(p, e)
             return null
         }
-        if (stored == null) fail(p, DeviceError(Code.SERVER_ERROR, ErrorFacts(status = 200)))
+        if (stored == null) fail(p, DeviceError(Code.SERVER_ERROR, ErrorFacts(status = 200))) else served = true
         return stored
     }
 
     // ---- Outcomes ----
 
-    /** Acts on a receipt that the site signed for exactly this manifest. Any other is as good as none. */
-    private suspend fun settle(p: PackageRow, message: String) {
-        val person = vault.personRow()
-        val receipt = believeReceipt(person, p.id, p.hash, message) ?: return fail(p, DeviceError(Code.BAD_RECEIPT))
-        open.remove(p.id)
-        val outcome = Outcome(receipt.status, receipt.reason, at = phone.now())
-        val holder = vault.db.write { tx ->
-            Tables.outbox.get(tx, p.id)?.recordIn.also {
-                settlePackage(tx, p.id, outcome, outboxOnly = person.wrapping == null)
-            }
-        }
-        settled++
-        vault.changed(Topic.RECORDS, Topic.ROWS)
-        // The record is in another store of this person, which has to hear about it.
-        if (!holder.isNullOrEmpty()) vault.changed(Topic.PEOPLE)
+    /** Notes what the server has of a package. If that [isMore] than before, the next failure is the first again. */
+    private suspend fun arrived(p: PackageRow, parts: List<Part>, isMore: Boolean): PackageRow {
+        if (isMore) progress()
+        return update(p) { (if (isMore) it.copy(attempts = 0, reason = "") else it).copy(parts = parts) }
     }
 
-    /** Lets one package wait, longer after every failure, without holding up the others. */
-    private suspend fun fail(p: PackageRow, fault: DeviceError) {
+    /** Acts on a receipt that the site signed for exactly this manifest. Any other is as good as none. */
+    private suspend fun settle(p: PackageRow, message: String) {
+        val receipt = believeReceipt(vault.personRow(), p.id, p.hash, message)
+            ?: return fail(p, DeviceError(Code.BAD_RECEIPT))
+        open.remove(p.id)
+        progress()
+        try {
+            receipts.store(p.id, Outcome(receipt.status, receipt.reason, at = phone.now()))
+            settled++
+        } catch (e: DeviceError) {
+            if (!e.isOwnFault) throw e
+            error = e
+        }
+    }
+
+    /**
+     * Lets one package wait, longer after every failure, without holding up the others. [note] changes what else is
+     * known about it.
+     */
+    private suspend fun fail(p: PackageRow, fault: DeviceError, note: (PackageRow) -> PackageRow = { it }) {
         error = fault
         open.remove(p.id)
         sending(emptySet())
+        val random = phone.random()
         update(p) {
-            val attempts = it.attempts + 1
-            val wait = waitAfter(attempts, phone.random(), fault.facts.waitMs ?: 0)
-            it.copy(
+            val noted = note(it)
+            val attempts = noted.attempts + 1
+            noted.copy(
                 attempts = attempts,
-                nextAt = phone.now() + wait,
+                nextAt = phone.now() + waitAfter(attempts, random, fault.facts.waitMs ?: 0),
                 reason = fault.facts.reason ?: fault.code.key
             )
         }
     }
 
-    /** After a fault inside the server these packages go last and alone: one of them may cause it. */
-    private suspend fun blame(e: DeviceError, packages: List<PackageRow>) {
-        if (e.isCode(Code.SERVER_ERROR) && (e.facts.status ?: 0) >= 500) packages.forEach { fail(it, e) }
+    /** Lets one package wait until a person has it made again, or asks to try it once more. */
+    private suspend fun giveUp(p: PackageRow) {
+        error = DeviceError(Code.DAMAGED)
+        open.remove(p.id)
+        sending(emptySet())
+        update(p) { it.copy(state = PackageState.ATTENTION, reason = UNREADABLE) }
+    }
+
+    /** After a fault inside the server these packages go last: one of them may cause it. */
+    private suspend fun blame(e: DeviceError, packages: List<PackageRow>, note: (PackageRow) -> PackageRow = { it }) {
+        if (e.isServerBroken) packages.forEach { fail(it, e, note) }
     }
 
     /** Changes a package here and in the store, where other things about it may have changed meanwhile. */
     private suspend fun update(p: PackageRow, change: (PackageRow) -> PackageRow): PackageRow {
-        vault.db.write { tx -> Tables.outbox.get(tx, p.id)?.let { Tables.outbox.put(tx, change(it)) } }
+        // Sending does not depend on it: the server says what it has when it is asked again.
+        ifRoom {
+            vault.db.write { tx -> Tables.outbox.get(tx, p.id)?.let { Tables.outbox.put(tx, change(it)) } }
+        }
         vault.changed(Topic.RECORDS)
         return change(p)
     }
@@ -330,6 +386,20 @@ internal class Push(private val x: Exchange, private val sending: (packages: Set
     }
 }
 
+/** The size of so many bytes when they are written as text. */
+private fun textSize(bytes: Long) = (bytes * 4 + 2) / 3
+
+private val DeviceError.isServerBroken get() = isCode(Code.SERVER_ERROR) && (facts.status ?: 0) >= 500
+
+/** The server cannot take in records now. What else it has to say may still come through. */
+internal val DeviceError.takesNone: Boolean get() = isCode(Code.BUSY) || isServerBroken
+
+/** The server has too much of this device that is not complete yet. It says so of one package at a time. */
+private const val TOO_MANY_OPEN = "too_many_open"
+
 /** True for refusals that concern this one request, not the device or the connection. */
-private fun concernsRequest(e: DeviceError): Boolean =
-    e.isCode(Code.REFUSED, Code.DAMAGED) || (e.isCode(Code.SERVER_ERROR) && e.facts.status in 400..499)
+private fun concernsRequest(e: DeviceError): Boolean = when (e.code) {
+    Code.REFUSED -> true
+    Code.BUSY -> e.facts.reason == TOO_MANY_OPEN
+    else -> e.isCode(Code.SERVER_ERROR) && e.facts.status in 400..499
+}

@@ -98,10 +98,13 @@ data class ServerFacts(
 /** The answer to a code that was accepted. The next step is choosing a PIN: [Device.createVault]. */
 data class Enrolment(val id: String, val person: String, val siteName: String)
 
-/** How work in the background ended. */
+/** How work in the background ended. What comes later here outweighs what comes before it. */
 enum class BackgroundResult {
     /** Nothing is waiting on this phone that could go by itself. */
     DONE,
+
+    /** All that is waiting are large files that are not to go over a metered network such as mobile data. */
+    NEEDS_WIFI,
 
     /** Something is waiting for a better connection, or for the time of its next try. */
     LATER

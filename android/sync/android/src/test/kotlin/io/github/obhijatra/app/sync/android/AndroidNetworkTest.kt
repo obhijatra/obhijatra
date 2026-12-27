@@ -65,6 +65,41 @@ class AndroidNetworkTest {
     }
 
     @Test
+    fun aNetworkThatAndroidKeepsFromTheAppIsNone() {
+        val facts = AndroidNetwork(context).facts
+        val free = capabilities(NET_CAPABILITY_INTERNET, NET_CAPABILITY_NOT_METERED)
+        val wifi: Network = ShadowNetwork.newInstance(7)
+        tell { onAvailable(wifi) }
+        tell { onCapabilitiesChanged(wifi, free) }
+        tell { onBlockedStatusChanged(wifi, false) }
+        val onWifi = facts.value
+        assertEquals(NetworkFacts(offline = false, metered = false, id = "${wifi.networkHandle}"), onWifi)
+
+        tell { onBlockedStatusChanged(wifi, true) }
+        assertEquals(none, facts.value)
+        tell { onCapabilitiesChanged(wifi, capabilities(NET_CAPABILITY_INTERNET)) }
+        assertEquals("What changes meanwhile does not open it", none, facts.value)
+        tell { onBlockedStatusChanged(wifi, false) }
+        assertEquals("and is not forgotten", onWifi.copy(metered = true), facts.value)
+    }
+
+    @Test
+    fun aBlockEndsWithItsNetwork() {
+        val facts = AndroidNetwork(context).facts
+        val wifi: Network = ShadowNetwork.newInstance(7)
+        tell { onCapabilitiesChanged(wifi, capabilities(NET_CAPABILITY_INTERNET)) }
+        tell { onBlockedStatusChanged(wifi, true) }
+        val mobile: Network = ShadowNetwork.newInstance(8)
+        tell { onAvailable(mobile) }
+        tell { onCapabilitiesChanged(mobile, capabilities(NET_CAPABILITY_INTERNET)) }
+        assertEquals("${mobile.networkHandle}", facts.value.id)
+        tell { onBlockedStatusChanged(mobile, true) }
+        tell { onLost(mobile) }
+        tell { onBlockedStatusChanged(mobile, false) }
+        assertEquals(none, facts.value)
+    }
+
+    @Test
     fun theFactsAreRightFromTheStart() {
         val network = checkNotNull(system.activeNetwork)
         shadowOf(system).setNetworkCapabilities(network, capabilities(NET_CAPABILITY_INTERNET))

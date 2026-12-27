@@ -246,7 +246,7 @@ private fun empty(tx: Writer, order: WipeState?) {
     Tables.kept.clear(tx)
     for (p in Tables.outbox.all(tx)) {
         // The server refused this one for good, and there is nobody left who could change it.
-        val lost = p.state == PackageState.ATTENTION && !p.isLost && p.recordIn.isEmpty()
+        val lost = p.state == PackageState.ATTENTION && isFinal(p.reason) && p.recordIn.isEmpty()
         if (!lost && order?.records != DROP) continue
         Tables.outbox.delete(tx, p.id)
         Tables.sealed.delete(tx, p.bytes)

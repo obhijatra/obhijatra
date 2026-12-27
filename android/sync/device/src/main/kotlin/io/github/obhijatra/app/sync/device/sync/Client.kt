@@ -27,12 +27,17 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-private const val HELLO_TIMEOUT_MS = 8000L
+/** A sign of life that takes longer than this shows no connection that is worth using without being asked to. */
+internal const val PROBE_TIMEOUT_MS = 8000L
 
 /** A body from which nothing has come for this long is given up. */
 private const val STALL_MS = 30_000L
 
-/** Requests may take this long, plus the time their bodies need at the slowest useful speed. */
+/**
+ * Requests may take this long, plus the time their bodies need at the slowest useful speed. Larger chunks than the
+ * first go only over lines that take them in about ten seconds, so they get no more time than that one: otherwise a
+ * line that stands still would hold up everything for half an hour.
+ */
 private const val BASE_TIMEOUT_MS = 30_000L
 private const val SLOWEST_BYTES_PER_MS = 2
 
@@ -90,8 +95,8 @@ internal class Client(
     var clockSkew: Long? = null
         private set
 
-    /** Asks the server who it is. Also the probe of the connection check. */
-    suspend fun hello(): Hello = sayHello(phone, url).also { remember(it.nonce) }
+    /** Asks the server who it is, as the probe of the connection check. */
+    suspend fun hello(): Hello = sayHello(phone, url, PROBE_TIMEOUT_MS).also { remember(it.nonce) }
 
     /**
      * Sends a signed request and gives its answer to [read]. A nonce that has expired is replaced once. Throws a
@@ -99,7 +104,10 @@ internal class Client(
      */
     suspend fun <T> send(r: Request, read: suspend (Answer) -> T): T {
         val known = nonce
-        if (known == null || phone.elapsed() - known.at > NONCE_LIFE_MS) hello()
+        if (known == null || phone.elapsed() - known.at > NONCE_LIFE_MS) {
+            // This belongs to the request, which is not worth less because the line is slow.
+            remember(sayHello(phone, url, BASE_TIMEOUT_MS).nonce)
+        }
         val answer = try {
             once(r)
         } catch (e: DeviceError) {
@@ -117,7 +125,7 @@ internal class Client(
         val start = phone.elapsed()
         val http = try {
             val request = HttpRequest(r.method, url + r.path, headers, r.body)
-            request(phone, request, BASE_TIMEOUT_MS + size / SLOWEST_BYTES_PER_MS)
+            request(phone, request, BASE_TIMEOUT_MS + minOf(size, FIRST_CHUNK) / SLOWEST_BYTES_PER_MS)
         } catch (e: DeviceError) {
             witness?.request(ok = false, ms = phone.elapsed() - start)
             throw e
@@ -156,18 +164,23 @@ internal class Client(
 }
 
 /** Asks for something that needs no identity. */
-internal suspend fun <T> askOpenly(phone: Phone, url: String, read: suspend (Answer) -> T): T =
-    Answer(phone, request(phone, HttpRequest("GET", url), HELLO_TIMEOUT_MS), j = "").use { answer ->
-        if (answer.status != 200) throw refusal(answer)
-        read(answer)
-    }
-
-internal suspend fun sayHello(phone: Phone, url: String): Hello = askOpenly(phone, "$url/osp/v1/hello") { answer ->
-    val hello = readHello(answer.json(MOST_HELLO))
-        ?: throw DeviceError(Code.SERVER_ERROR, ErrorFacts(status = answer.status))
-    if (1L !in hello.osp) throw DeviceError(Code.NOT_SUPPORTED)
-    hello
+internal suspend fun <T> askOpenly(
+    phone: Phone,
+    url: String,
+    timeoutMs: Long = BASE_TIMEOUT_MS,
+    read: suspend (Answer) -> T
+): T = Answer(phone, request(phone, HttpRequest("GET", url), timeoutMs), j = "").use { answer ->
+    if (answer.status != 200) throw refusal(answer)
+    read(answer)
 }
+
+internal suspend fun sayHello(phone: Phone, url: String, timeoutMs: Long): Hello =
+    askOpenly(phone, "$url/osp/v1/hello", timeoutMs) { answer ->
+        val hello = readHello(answer.json(MOST_HELLO))
+            ?: throw DeviceError(Code.SERVER_ERROR, ErrorFacts(status = answer.status))
+        if (1L !in hello.osp) throw DeviceError(Code.NOT_SUPPORTED)
+        hello
+    }
 
 /** Sends with a time limit, which ends when the head of the answer is here; bodies have their own. */
 private suspend fun request(phone: Phone, request: HttpRequest, timeoutMs: Long): HttpAnswer {

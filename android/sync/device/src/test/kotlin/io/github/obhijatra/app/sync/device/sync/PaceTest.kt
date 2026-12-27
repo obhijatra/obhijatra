@@ -47,14 +47,36 @@ class PaceTest {
     }
 
     @Test
-    fun `halves the chunk after each one that is lost`() {
+    fun `halves the chunk after each one that is lost, and doubles it after three that were not`() {
         val pace = Pace({ 0 }) { 100_000.0 }
         for (kib in listOf(2048, 1024, 512, 256, 128, 64, 64)) {
             pace.failed(pace.chunk)
             assertEquals(kib * 1024L, pace.chunk)
         }
-        pace.passed()
+        for (kib in listOf(64, 64, 128, 128, 128, 256)) {
+            pace.passed(pace.chunk)
+            assertEquals(kib * 1024L, pace.chunk)
+        }
+        // Smaller ones prove nothing.
+        repeat(10) { pace.passed(pace.chunk / 2) }
+        assertEquals(256 * 1024L, pace.chunk)
+        pace.startAgain()
         assertEquals(4096 * 1024L, pace.chunk)
+    }
+
+    @Test
+    fun `learns nothing about sizes from a small request that is lost`() {
+        val pace = Pace({ 0 }) { 100_000.0 }
+        pace.failed(2000)
+        assertEquals(4096 * 1024L, pace.chunk)
+    }
+
+    @Test
+    fun `lets a large file trickle in pieces that the line can carry`() {
+        val pace = Pace({ 0 }) { 100.0 }
+        assertEquals(256 * 1024L, pace.trickle)
+        pace.failed(pace.trickle)
+        assertEquals(128 * 1024L, pace.trickle)
     }
 
     @Test

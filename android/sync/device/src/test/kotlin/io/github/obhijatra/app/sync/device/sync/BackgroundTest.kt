@@ -93,6 +93,18 @@ class BackgroundTest {
     }
 
     @Test
+    fun `sends at the first visit with a connection, however bad it was a moment ago`() = atWork {
+        line = noNetwork
+        val made = record()
+        // The app is not on the screen, but Android has not ended it.
+        repeat(3) { assertEquals(BackgroundResult.LATER, device.sendInBackground()) }
+        direct()
+        pass(MINUTES)
+        assertEquals(BackgroundResult.DONE, device.sendInBackground())
+        assertTrue(made.instance in server.packages.records)
+    }
+
+    @Test
     fun `leaves a busy server alone for as long as it asks`() = atWork {
         line = noNetwork
         val made = record()
@@ -130,8 +142,14 @@ class BackgroundTest {
         val small = record()
         val large = record(files = mapOf("video.mp4" to noise(1_100_000)))
         wakeUp()
-        assertEquals(BackgroundResult.LATER, device.sendInBackground())
+        line = noNetwork
+        assertEquals("the small ones wait, too", BackgroundResult.LATER, device.sendInBackground())
+        direct()
+        assertEquals(BackgroundResult.NEEDS_WIFI, device.sendInBackground())
         assertEquals(setOf(small.instance), server.packages.records.keys)
+        val asked = server.log.size
+        assertEquals(BackgroundResult.NEEDS_WIFI, device.sendInBackground())
+        assertTrue("${server.log.size - asked} requests", server.log.size - asked < 10)
         networkChanged(NetworkFacts(offline = false, metered = false, id = "wifi-1"))
         while (device.sendInBackground() == BackgroundResult.LATER) pass(15 * MINUTES)
         assertTrue(large.instance in server.packages.records)

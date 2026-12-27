@@ -33,15 +33,40 @@ internal class AndroidNetwork(context: Context) : Network {
         return facts(network, system.getNetworkCapabilities(network) ?: return none)
     }
 
+    /** Android calls these one after the other, always on the same thread. */
     private inner class Listener : ConnectivityManager.NetworkCallback() {
-        /** Android calls this for every new network, too. */
+        private var last = none
+
+        /**
+         * Android keeps the network from this app, to save data or the battery while nobody looks at it. The network
+         * is still the same then, but nothing gets through.
+         */
+        private var isBlocked = false
+
+        /** Whether it is blocked is told anew for every network, soon after this. */
+        override fun onAvailable(network: SystemNetwork) {
+            isBlocked = false
+        }
+
+        /** Android calls this for every new network, too, and also while it is blocked. */
         override fun onCapabilitiesChanged(network: SystemNetwork, capabilities: NetworkCapabilities) {
-            current.value = facts(network, capabilities)
+            last = facts(network, capabilities)
+            tell()
+        }
+
+        override fun onBlockedStatusChanged(network: SystemNetwork, blocked: Boolean) {
+            isBlocked = blocked
+            tell()
         }
 
         /** Only called when no other network has taken over. */
         override fun onLost(network: SystemNetwork) {
-            current.value = none
+            last = none
+            tell()
+        }
+
+        private fun tell() {
+            current.value = if (isBlocked) none else last
         }
     }
 

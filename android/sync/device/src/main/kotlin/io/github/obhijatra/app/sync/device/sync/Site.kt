@@ -53,7 +53,7 @@ internal val PersonRow.movedTo: String?
 internal suspend fun followSite(vault: Vault, client: Client): Boolean {
     val address = vault.personRow().movedTo ?: return false
     val hello = try {
-        sayHello(vault.phone, address)
+        sayHello(vault.phone, address, PROBE_TIMEOUT_MS)
     } catch (_: DeviceError) {
         return false
     }

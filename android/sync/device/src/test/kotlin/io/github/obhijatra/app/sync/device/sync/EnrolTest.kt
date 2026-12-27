@@ -263,7 +263,7 @@ class EnrolTest {
         line = { awaitCancellation() }
         val start = phone.now()
         assertFails(Code.NO_CONNECTION) { device.enrol(link) }
-        assertEquals(8000L, phone.now() - start)
+        assertEquals(30_000L, phone.now() - start)
     }
 
     @Test
