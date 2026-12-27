@@ -216,6 +216,8 @@ class SyncEngine internal constructor(
 
     private fun networkChanged() {
         turns.moved()
+        // Whether large files wait is also a matter of the network.
+        keeper.noticed(emptySet())
         turns.news.ask()
         wake.trySend(Unit)
     }

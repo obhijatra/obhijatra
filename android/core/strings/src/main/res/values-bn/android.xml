@@ -38,6 +38,12 @@
     <string name="android_keys_until_opened" formatted="false">আপনি তা মেনে না নেওয়া পর্যন্ত রেকর্ড শুধু এগুলো দিয়েই এনক্রিপ্ট হবে।</string>
     <string name="android_keys_not_intended" formatted="false">এটি মেনে নেবেন না। অ্যাডমিনকে জানান। রেকর্ড এখনো শুধু নিচের চাবিগুলো দিয়েই এনক্রিপ্ট হচ্ছে।</string>
     <string name="android_sync_look" formatted="false">নতুন ফর্ম ও বার্তা আছে কি না দেখুন</string>
+    <string name="android_forms_wifi" formatted="false">ফর্মের বড় ফাইল ওয়াই-ফাইয়ের অপেক্ষায়</string>
+    <string name="android_forms_wifi_text" formatted="false">ফর্মের বড় ফাইল ওয়াই-ফাইয়ের জন্য অপেক্ষা করছে। এগুলো এলে তবেই নতুন ফর্ম বা ফর্মের নতুন সংস্করণ ব্যবহার করা যাবে।</string>
+    <string name="android_form_wifi_text" formatted="false">এই ফর্মের আরও {size} আনা বাকি, আর বড় ফাইল ওয়াই-ফাইয়ের জন্য অপেক্ষা করে। চাইলে এবার মোবাইল ডেটায় আনতে পারেন। মোবাইল ডেটার খরচ হতে পারে।</string>
+    <string name="android_form_newer_wifi" formatted="false">নতুন সংস্করণ ওয়াই-ফাইয়ের অপেক্ষায়</string>
+    <string name="android_mobile_files" formatted="false">এবার বড় ফাইলের জন্য মোবাইল ডেটা ব্যবহার করুন</string>
+    <string name="android_mobile_fetch" formatted="false">এখনই মোবাইল ডেটায় আনুন</string>
     <string name="android_earlier_only_finished" formatted="false">এই রেকর্ডগুলো শেষ করা। এখনো অফিসে পাঠানো যাবে।</string>
     <string name="android_capture_camera_other" formatted="false">অন্য ক্যামেরা ব্যবহার করুন</string>
     <string name="android_capture_camera_refused" formatted="false">ক্যামেরা ব্যবহারের অনুমতি দেওয়া হয়নি।</string>

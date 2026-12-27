@@ -38,6 +38,12 @@
     <string name="android_keys_until_opened" formatted="false">Until you accept that, records are encrypted only for these.</string>
     <string name="android_keys_not_intended" formatted="false">Do not accept it. Tell your administrator. Records are still encrypted only for the keys below.</string>
     <string name="android_sync_look" formatted="false">Look for new forms and messages</string>
+    <string name="android_forms_wifi" formatted="false">Large files of forms wait for Wi-Fi</string>
+    <string name="android_forms_wifi_text" formatted="false">Large files of forms wait for Wi-Fi. A new form, or a new version of one, can be used once they are here.</string>
+    <string name="android_form_wifi_text" formatted="false">This form still needs {size}, and large files wait for Wi-Fi. You can fetch them over mobile data this time. Your operator may charge you for the data.</string>
+    <string name="android_form_newer_wifi" formatted="false">A newer version waits for Wi-Fi</string>
+    <string name="android_mobile_files" formatted="false">Use mobile data for large files this time</string>
+    <string name="android_mobile_fetch" formatted="false">Fetch over mobile data now</string>
     <string name="android_earlier_only_finished" formatted="false">These records are finished and can still be sent to the office.</string>
     <string name="android_capture_camera_other" formatted="false">Use the other camera</string>
     <string name="android_capture_camera_refused" formatted="false">The camera is not allowed.</string>

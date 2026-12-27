@@ -102,7 +102,9 @@ private fun pageOf(mine: RecordSummary, all: RecordsHere, forms: FormsHere, more
         corrects = all.all.find { it.instance == mine.replaces }?.id,
         correction = all.byId[mine.correctedBy]?.let { CorrectionOf(it.id, finished = !it.isDraft) },
         mayCorrect = mine.mayCorrect,
-        endToEnd = forms.all.any { it.id == mine.form && it.endToEnd },
+        // How the record was sealed stays true whatever becomes of its form.
+        endToEnd = mine.mode == E2EE,
+        hasKeysToSee = mine.mode == E2EE && forms.all.any { it.id == mine.form && it.endToEnd },
         listsWaiting = mine.lists == "waiting",
         elsewhere = mine.elsewhere,
         gone = mine.gone,

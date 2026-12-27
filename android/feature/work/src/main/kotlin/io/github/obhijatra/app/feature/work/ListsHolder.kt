@@ -40,9 +40,10 @@ internal class ListHolder(desk: Desk, scope: CoroutineScope, list: String) : Wor
         val item = desk.vault.listItem(list)
         val entries = desk.vault.rows.list(list)
         val (text, most) = asked
-        // One more than is shown says whether there are more.
-        val found = entries.find(text, most + 1).map { EntryItem(it.uuid, it.label) }
-        ListPage(list, item.shown, entries.size, found.take(most), more = found.size > most, text)
+        // How many there are is said of what was looked for, and not of the whole list.
+        val found = entries.find(text, Int.MAX_VALUE)
+        val shown = found.take(most).map { EntryItem(it.uuid, it.label) }
+        ListPage(list, item.shown, found.size, shown, more = found.size > most, text)
     }
     val state: StateFlow<Loaded<ListPage>> = here.shown
 

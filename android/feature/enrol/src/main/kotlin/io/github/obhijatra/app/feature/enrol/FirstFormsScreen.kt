@@ -41,23 +41,31 @@ data class FirstFormsState(
     val looking: Boolean = false,
     /** The code of the last error, unless it is only that there is no connection. */
     val problem: String? = null
-)
+) {
+    /** A form cannot be used yet, because a large file of it waits for Wi-Fi. */
+    val waitsForWifi: Boolean get() = forms.orEmpty().any { it.held && !it.ready }
+}
 
 /**
  * @property missing bytes still to come; 0 when the form is ready to be filled in.
  * @property titles what the form is called in languages for which it has a name of its own, by their code ("bn").
+ * @property held a large file of it waits for Wi-Fi.
  */
 data class ComingForm(
     val name: String,
     val ready: Boolean,
     val missing: Long = 0,
-    val titles: Map<String, String> = emptyMap()
+    val titles: Map<String, String> = emptyMap(),
+    val held: Boolean = false
 )
 
 interface FirstFormsActions {
     fun goToForms()
 
     fun lookNow()
+
+    /** The person has agreed to that, for this once. */
+    fun fetchOverMobileData()
 }
 
 /** The end of joining: the forms come to the phone, for which nobody has to wait here. */
@@ -69,7 +77,7 @@ fun FirstFormsScreen(state: FirstFormsState, actions: FirstFormsActions) {
     val heading = when {
         forms?.isEmpty() == true -> R.string.collect_forms_none
         allHere -> R.string.android_first_ready
-        stuck -> R.string.android_first_waiting
+        stuck || state.waitsForWifi -> R.string.android_first_waiting
         else -> R.string.collect_first_heading
     }
     BackHandler(onBack = actions::goToForms)
@@ -79,7 +87,9 @@ fun FirstFormsScreen(state: FirstFormsState, actions: FirstFormsActions) {
         null,
         {
             DsActionArea {
-                if ((forms?.isEmpty() == true || stuck) && !allHere) {
+                if (state.waitsForWifi) {
+                    DsButton(words(R.string.android_mobile_fetch), actions::fetchOverMobileData, busy = state.looking)
+                } else if ((forms?.isEmpty() == true || stuck) && !allHere) {
                     DsButton(words(R.string.collect_look_now), actions::lookNow, busy = state.looking)
                 }
                 DsButton(words(R.string.collect_to_forms), actions::goToForms, kind = ButtonKind.FILLED)
@@ -111,6 +121,8 @@ private fun ColumnScope.Coming(state: FirstFormsState) {
 
         state.problem != null -> DsNotice(errorWords(state.problem), tone = Tone.WARNING)
 
+        state.waitsForWifi -> DsNotice(words(R.string.android_forms_wifi_text), icon = DsIcons.Schedule)
+
         else -> Text(words(R.string.collect_first_text))
     }
     if (known) {
@@ -119,7 +131,9 @@ private fun ColumnScope.Coming(state: FirstFormsState) {
         DsProgress(words(R.string.collect_join_asking), null)
     }
     if (!state.offline && state.problem == null) {
-        if (state.metered) {
+        if (state.waitsForWifi) {
+            Text(words(R.string.collect_send_mobile_hint), color = Ds.colours.muted)
+        } else if (state.metered) {
             DsNotice(words(R.string.android_first_mobile_data), icon = DsIcons.SignalCellularAlt)
         }
         Text(words(R.string.android_first_no_need_to_wait), color = Ds.colours.muted)
@@ -145,6 +159,7 @@ private fun FormRow(form: ComingForm, offline: Boolean) {
         supporting = when {
             form.ready -> null
             offline -> words(R.string.collect_state_offline)
+            form.held -> words(R.string.collect_state_wifi)
             form.missing > 0 -> words(R.string.collect_form_coming, "size" to missing)
             else -> words(R.string.collect_form_coming_list)
         },

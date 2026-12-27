@@ -15,6 +15,8 @@ import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsType
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.errorWords
+import io.github.obhijatra.app.core.strings.formats
+import io.github.obhijatra.app.core.strings.reasonWords
 import io.github.obhijatra.app.core.strings.words
 import io.github.obhijatra.app.feature.formentry.AfterFinishing
 import io.github.obhijatra.app.feature.formentry.FormFiller
@@ -26,6 +28,7 @@ import io.github.obhijatra.app.feature.formentry.openingProblem
 import io.github.obhijatra.app.feature.formentry.supportDetails
 import io.github.obhijatra.app.feature.work.shown
 import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.vault.RecordSummary.State
 
 /**
  * Filling in a form, over the whole screen: a new record, a draft or a correction.
@@ -38,15 +41,24 @@ fun FillScreen(holder: FillHolder, modifier: Modifier = Modifier, looks: (@Compo
     when (val now = stage) {
         FillStage.Opening -> FormOpening(words(R.string.collect_filling), holder::back, modifier)
 
-        is FillStage.Refused -> FormNotOpen(
-            words(R.string.collect_filling),
-            words(R.string.collect_fill_failed),
-            now.why.inWords(),
-            listOfNotNull(toForms(holder), wayOn(holder, now)),
-            holder::back,
-            modifier,
-            details = now.why.forSupport()
-        )
+        is FillStage.Refused -> {
+            val holds by holder.holdsLargeFiles.collectAsStateWithLifecycle(false)
+            val waits = (now.why as? Refusal.Told)?.largeMissing?.takeIf { it > 0 && holds }
+            val why = if (waits == null) {
+                now.why.inWords()
+            } else {
+                words(R.string.android_form_wifi_text, "size" to formats().bytes(waits))
+            }
+            FormNotOpen(
+                words(R.string.collect_filling),
+                words(R.string.collect_fill_failed),
+                listOfNotNull(why, now.problem?.let { errorWords(it.key, triesAgain = false) }).joinToString("\n"),
+                listOfNotNull(toForms(holder), if (waits == null) wayOn(holder, now) else overMobileData(holder, now)),
+                holder::back,
+                modifier,
+                details = now.why.forSupport()
+            )
+        }
 
         is FillStage.Warned -> FormNotOpen(
             words(R.string.collect_filling),
@@ -68,6 +80,8 @@ fun FillScreen(holder: FillHolder, modifier: Modifier = Modifier, looks: (@Compo
             looks = looks,
             swipes = now.swipes
         )
+
+        is FillStage.Finished -> Finished(holder, now, modifier)
     }
 }
 
@@ -83,6 +97,10 @@ internal fun Refusal.forSupport(): String? = (this as? Refusal.Unreadable)?.let 
 @Composable
 private fun toForms(holder: FillHolder) = WayOn(words(R.string.collect_to_forms), onTake = holder::toForms)
 
+@Composable
+private fun overMobileData(holder: FillHolder, refused: FillStage.Refused) =
+    WayOn(words(R.string.android_mobile_fetch), refused.isBusy) { holder.fetch(overMobileData = true) }
+
 /** What helps with this very reason; null where nothing does. */
 @Composable
 private fun wayOn(holder: FillHolder, refused: FillStage.Refused): WayOn? {
@@ -94,7 +112,7 @@ private fun wayOn(holder: FillHolder, refused: FillStage.Refused): WayOn? {
         DeviceError.Code.UPDATE_NEEDED -> WayOn(words(R.string.collect_update_look), onTake = holder::newVersion)
 
         DeviceError.Code.FORM_NOT_READY ->
-            WayOn(words(R.string.collect_look_now), refused.isBusy, holder::fetch)
+            WayOn(words(R.string.collect_look_now), refused.isBusy) { holder.fetch() }
 
         DeviceError.Code.FORM_CLOSED,
         DeviceError.Code.NOT_FOUND,
@@ -112,16 +130,25 @@ private fun subtitleOf(open: FillStage.Open): String? = listOfNotNull(
     words(R.string.collect_form_e2ee).takeIf { open.isSealed }
 ).joinToString(" · ").ifEmpty { null }
 
+/** What comes after a finished record that the person has not turned away from yet. */
 @Composable
-private fun afterFinishing(holder: FillHolder, open: FillStage.Open): AfterFinishing {
+private fun whatComes(holder: FillHolder, isByHand: Boolean): String {
     val isOffline by holder.isOffline.collectAsStateWithLifecycle(false)
-    val heading = if (open.isCorrection) R.string.collect_finished_correction else R.string.collect_finished
-    val text = when {
-        open.isByHand -> R.string.collect_finished_by_hand
-        isOffline -> R.string.collect_finished_offline
-        else -> R.string.collect_finished_text
-    }
-    return AfterFinishing(words(heading), words(text)) {
+    return words(
+        when {
+            isByHand -> R.string.collect_finished_by_hand
+            isOffline -> R.string.collect_finished_offline
+            else -> R.string.collect_finished_text
+        }
+    )
+}
+
+private fun headingOf(isCorrection: Boolean) =
+    if (isCorrection) R.string.collect_finished_correction else R.string.collect_finished
+
+@Composable
+private fun afterFinishing(holder: FillHolder, open: FillStage.Open) =
+    AfterFinishing(words(headingOf(open.isCorrection)), whatComes(holder, open.isByHand)) {
         if (open.isCorrection) {
             DsButton(words(R.string.common_close), holder::back, kind = ButtonKind.FILLED)
         } else {
@@ -134,4 +161,27 @@ private fun afterFinishing(holder: FillHolder, open: FillStage.Open): AfterFinis
             )
         }
     }
+
+/** The same after the app was locked or ended meanwhile, with what has become of the record since. */
+@Composable
+private fun Finished(holder: FillHolder, now: FillStage.Finished, modifier: Modifier) {
+    val (heading, text) = when (now.record?.state) {
+        null -> R.string.collect_handed_in to words(R.string.collect_handed_in_text)
+        State.SENT -> R.string.collect_handed_in to ""
+        State.ATTENTION -> R.string.collect_state_attention to reasonWords(now.record.reason, waiting = false)
+        else -> headingOf(now.isCorrection) to whatComes(holder, now.isByHand)
+    }
+    FormNotOpen(
+        now.name?.shown() ?: words(R.string.collect_filling),
+        words(heading),
+        listOfNotNull(now.record?.title, text).filter { it.isNotEmpty() }.joinToString("\n"),
+        if (now.isCorrection) {
+            listOf(WayOn(words(R.string.common_close), onTake = holder::back))
+        } else {
+            listOf(toForms(holder), WayOn(words(R.string.collect_fill_another), onTake = holder::another))
+        },
+        holder::back,
+        modifier,
+        if (now.record?.state == State.ATTENTION) DsIcons.Error else DsIcons.CheckCircle
+    )
 }

@@ -104,6 +104,21 @@ class FormsAndNoticesTest {
     }
 
     @Test
+    fun `a form that waits for Wi-Fi says so, and leads to where it can be fetched all the same`() {
+        val film = form("f", WELLS, ready = false, missing = 3_000_000, lacksLargeFile = true)
+        assertEquals("Large files wait for Wi-Fi", context.note(film, held = true))
+        assertTrue("3 MB" in context.note(film, held = false))
+        assertEquals(WorkPlace.NewRecord("f"), film.leadsTo(held = true))
+        assertNull(film.leadsTo(held = false))
+        assertNull(film.leadsTo(tooOld = true, held = true))
+        // This one is only on its way.
+        assertNull(film.copy(lacksLargeFile = false).leadsTo(held = true))
+        val newer = film.copy(ready = true)
+        assertEquals("Version 3 · A newer version waits for Wi-Fi", context.note(newer, held = true))
+        assertEquals("Version 3 · A newer version is being fetched", context.note(newer, held = false))
+    }
+
+    @Test
     fun `the time without a connection is spoken of only near its end`() {
         assertNull(daysLeft(DAY, 30, 2 * DAY))
         assertEquals(6, daysLeft(DAY, 30, 25 * DAY))

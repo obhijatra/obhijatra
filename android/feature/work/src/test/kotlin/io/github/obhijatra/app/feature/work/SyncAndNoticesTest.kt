@@ -25,7 +25,10 @@ class SyncAndNoticesTest {
 
     /** A sheet over the list of drafts, opened as people open it. */
     private fun sheet(name: String, frame: Frame, looks: List<Look> = FEW, before: ComposeUiTest.() -> Unit = {}) {
-        val line = listOf("sent", "wait", "attention", "পাঠানো", "নিরাপদে", "নজর", "server", "সার্ভার")
+        val line = listOf(
+            "sent", "wait", "attention", "পাঠানো", "নিরাপদে", "নজর", "server", "সার্ভার", "fetched", "আনা হচ্ছে",
+            "Wi-Fi", "ওয়াই-ফাই", "No connection", "সংযোগ নেই"
+        )
             .map { hasText(it, substring = true) }
             .reduce { a, b -> a or b }
         val open: ComposeUiTest.() -> Unit = {
@@ -56,6 +59,27 @@ class SyncAndNoticesTest {
         frame(WAITING.copy(attention = 1, connection = Connection.GOOD, nextTry = NOW + 7 * MINUTE))
     )
 
+    /** Nothing waits but a record that only the person can move, and somebody has just looked for news. */
+    @Test
+    fun onlyAttention() = sheet(
+        "sync-attention-only",
+        frame(WAITING.copy(unsent = 1, attention = 1, connection = Connection.GOOD), SendNow(finished = true))
+    )
+
+    private val formsHeld = Sending(Connection.GOOD, lastSync = NOW, formsComing = true, formsHeld = true)
+
+    @Test
+    fun formsWaitForWifi() {
+        sheet("sync-forms-held", frame(formsHeld), Look.All)
+        sheet("sync-all-held", frame(formsHeld.copy(unsent = 2, filesHeld = true)))
+    }
+
+    @Test
+    fun formsAreMissing() {
+        sheet("sync-forms-coming", frame(formsHeld.copy(formsHeld = false)))
+        sheet("sync-forms-offline", frame(formsHeld.copy(connection = Connection.OFFLINE, formsHeld = false)))
+    }
+
     @Test
     fun didNotWork() = sheet(
         "sync-failed",
@@ -84,6 +108,9 @@ class SyncAndNoticesTest {
 
     @Test
     fun keysAndPin() = notices("notice-keys-pin", Warnings(keysChanged = "wells", leastDigits = 8))
+
+    @Test
+    fun serverMayRead() = notices("notice-keys-opened", Warnings(keysChanged = "wells", mayRead = true))
 
     @Test
     fun offlineAndRoom() = notices(

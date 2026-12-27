@@ -85,9 +85,10 @@ internal fun form(
     open: Boolean = true,
     ready: Boolean = true,
     missing: Long = 0,
+    lacksLargeFile: Boolean = false,
     endToEnd: Boolean = false,
     keys: KeyQuestion = KeyQuestion.NONE
-) = FormItem(id, name, project, version, open, ready, missing, endToEnd, keys, hasKeys = endToEnd)
+) = FormItem(id, name, project, version, open, ready, missing, lacksLargeFile, endToEnd, keys, hasKeys = endToEnd)
 
 internal val FORMS = listOf(
     form("wells", WELLS),

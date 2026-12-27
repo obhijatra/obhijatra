@@ -109,6 +109,7 @@ internal fun RecordSummary.shown(
     onTheWay = progress?.state == RecordProgress.State.SENDING,
     nextTry = progress?.nextAt ?: 0,
     byHand = progress?.byHand == true,
+    hasLargeFile = progress?.hasLargeFile == true,
     review = Review.of(review),
     corrected = corrected
 )

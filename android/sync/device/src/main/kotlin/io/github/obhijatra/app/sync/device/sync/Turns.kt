@@ -297,10 +297,7 @@ internal class Turns(
     }
 
     /** True if large files wait for another network than this one. */
-    private suspend fun holdsFiles(wish: Wish?): Boolean {
-        val needWifi = vault.db.read { Meta.rules.get(it)?.wifiOnly == true || Meta.wifiOnly.get(it) == true }
-        return needWifi && phone.network.facts.value.metered && wish?.overMobileData != true
-    }
+    private suspend fun holdsFiles(wish: Wish?): Boolean = wish?.overMobileData != true && vault.holdsLargeFiles()
 
     /** Packages that go by themselves, now or later. */
     private suspend fun waiting(): List<PackageBrief> =

@@ -10,9 +10,11 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code.FORM_NOT_READY
 import io.github.obhijatra.app.sync.device.DeviceError.Code.KEYS_NOT_ACCEPTED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.NOT_COMPARED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.UPDATE_NEEDED
+import io.github.obhijatra.app.sync.device.sync.Cargo
 import io.github.obhijatra.app.sync.device.sync.FormItem
 import io.github.obhijatra.app.sync.device.sync.ItemKind
 import io.github.obhijatra.app.sync.device.sync.Policy
+import io.github.obhijatra.app.sync.device.sync.cargoOf
 import io.github.obhijatra.app.sync.device.sync.readForm
 import io.github.obhijatra.app.sync.device.unlessDamaged
 import java.io.InputStream
@@ -30,6 +32,8 @@ data class FormSummary(
     val ready: String?,
     /** Bytes still to be downloaded for the current version. */
     val missing: Long,
+    /** Among them is a large file, for which the form may have to wait until there is Wi-Fi. */
+    val lacksLargeFile: Boolean,
     /** Who can open the records of this form that are finished now. */
     val sealing: Sealing,
     val question: KeyQuestion,
@@ -285,10 +289,12 @@ class Library internal constructor(
     private suspend fun summary(item: FormItem, have: Set<String>): FormSummary = c.off {
         val decision = trust.decide(item)
         val asked = describe(item.encryption.mode, recipientsOf(item.encryption))
+        val missing = neededFiles(item).filter { files.idFor(it.sha256) !in have }
         FormSummary(
             item = item,
             ready = newestReady(item, have),
-            missing = neededFiles(item).filter { files.idFor(it.sha256) !in have }.sumOf { it.size },
+            missing = missing.sumOf { it.size },
+            lacksLargeFile = missing.any { cargoOf(it.size) == Cargo.LARGE_FILE },
             sealing = describe(item, decision),
             question = decision.question,
             sealingChange = asked.takeIf {

@@ -34,10 +34,12 @@ class SendingWordsTest {
         reason: String = "",
         onTheWay: Boolean = false,
         nextTry: Long = 0,
-        byHand: Boolean = false
+        byHand: Boolean = false,
+        hasLargeFile: Boolean = false
     ) = RecordItem(
         "r", "Record", null, Stage.WAITING, NOW,
-        reason = reason, arrived = arrived, size = size, onTheWay = onTheWay, nextTry = nextTry, byHand = byHand
+        reason = reason, arrived = arrived, size = size, onTheWay = onTheWay, nextTry = nextTry, byHand = byHand,
+        hasLargeFile = hasLargeFile
     )
 
     private fun of(record: RecordItem, sending: Sending = calm) = context.recordLine(record, sending, NOW)
@@ -54,6 +56,14 @@ class SendingWordsTest {
         assertEquals("Not connected with the server yet", line(calm.copy(lastSync = 0)).text)
         assertEquals("No connection. You can go on working", line(calm.copy(connection = Connection.OFFLINE)).text)
         assertEquals("Forms are being fetched", line(calm.copy(formsComing = true)).text)
+    }
+
+    @Test
+    fun `the line does not say that forms are fetched while they wait for Wi-Fi`() {
+        val held = calm.copy(formsComing = true, formsHeld = true)
+        assertEquals(Standing(RecordState.WAITING, "Large files of forms wait for Wi-Fi"), line(held))
+        assertEquals("No connection. You can go on working", line(held.copy(connection = Connection.OFFLINE)).text)
+        assertEquals("1 record waiting to be sent", line(held.copy(unsent = 1)).text)
     }
 
     @Test
@@ -104,7 +114,9 @@ class SendingWordsTest {
     fun `a record is sent only when the server has signed for it`() {
         assertEquals("Files are still to be sent", of(waiting(arrived = 1_000_000)).text)
         val held = calm.copy(filesHeld = true)
-        assertEquals("Large files wait for Wi-Fi", of(waiting(arrived = 250_000), held).text)
+        assertEquals("Large files wait for Wi-Fi", of(waiting(arrived = 250_000, hasLargeFile = true), held).text)
+        // Another record holds the large file, and this one goes on.
+        assertEquals("Files are still to be sent", of(waiting(arrived = 250_000), held).text)
         assertEquals("Ready to send", of(waiting(), held).text)
         assertEquals("Sent", of(waiting().copy(stage = Stage.SENT)).text)
     }

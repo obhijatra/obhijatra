@@ -42,7 +42,9 @@ private fun count(tx: Reader, at: Long): Counted {
             val needsPerson = p.state == PackageState.ATTENTION
             val state = if (needsPerson) RecordProgress.State.ATTENTION else RecordProgress.State.WAITING
             val (sent, size) = p.parts.sumOf { it.have } to p.parts.sumOf { it.size }
-            p.record to RecordProgress(state, sent, size, p.reason, p.nextAt, byHand = !p.auto)
+            // The answers come first, and never wait for another network.
+            val large = p.parts.drop(1).any { it.have < it.size && it.size > 1 shl 20 }
+            p.record to RecordProgress(state, sent, size, p.reason, p.nextAt, byHand = !p.auto, hasLargeFile = large)
         },
         unsent = (finished + counted).toSet().size,
         attention = outbox.count { it.state == PackageState.ATTENTION },

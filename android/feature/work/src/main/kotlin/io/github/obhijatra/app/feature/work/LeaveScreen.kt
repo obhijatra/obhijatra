@@ -36,6 +36,7 @@ import io.github.obhijatra.app.core.strings.words
  * @property drafts how many of them would be lost, and [sent] how many records that the server has would only go from
  * this phone. Null until they are counted.
  * @property unsent finished records that the server does not have. While there are any, nobody can leave.
+ * @property attention those of them that are sent only once the person has done something about them.
  * @property sending they are being sent because the person asked for it.
  * @property leaving the person is being removed.
  * @property problem the code of why that did not work, or null.
@@ -47,19 +48,28 @@ data class LeaveState(
     val drafts: Int? = 0,
     val sent: Int? = 0,
     val unsent: Int = 0,
+    val attention: Int = 0,
     val sending: Boolean = false,
     val leaving: Boolean = false,
     val problem: String? = null
 ) {
     /** A record may have been finished, or refused, since [unsent] was counted. */
     val mustSend: Boolean get() = unsent > 0 || problem == UNSENT
+
+    /** Sending would change nothing: each of them waits for the person. */
+    val mustLook: Boolean get() = attention > 0 && attention == unsent
 }
 
 /** The error of a store that nobody may leave yet. */
 private const val UNSENT = "unsent_records"
 
 /** @property leave is called once the person has confirmed it. */
-class LeaveActions(val back: () -> Unit = {}, val sendNow: () -> Unit = {}, val leave: () -> Unit = {})
+class LeaveActions(
+    val back: () -> Unit = {},
+    val sendNow: () -> Unit = {},
+    val toOutbox: () -> Unit = {},
+    val leave: () -> Unit = {}
+)
 
 /** Takes one person and everything of theirs off this phone. */
 @Composable
@@ -71,7 +81,7 @@ fun LeaveScreen(state: LeaveState, actions: LeaveActions) {
         words(R.string.collect_leave),
         actions.back,
         scroll,
-        actions = { Foot(state, actions.sendNow) { asked = true } }
+        actions = { Foot(state, actions) { asked = true } }
     ) {
         RowsPage(scroll) {
             // How many are unsent says more than that some are.
@@ -81,10 +91,15 @@ fun LeaveScreen(state: LeaveState, actions: LeaveActions) {
             if (state.unsent > 0) {
                 part("unsent") {
                     DsNotice(
-                        words(R.string.collect_leave_unsent_text),
+                        words(R.string.collect_leave_unsent_text, "n" to state.unsent),
                         tone = Tone.WARNING,
                         heading = words(R.string.collect_leave_unsent, "n" to state.unsent)
                     )
+                }
+            }
+            if (state.attention > 0) {
+                part("attention") {
+                    DsNotice(words(R.string.collect_line_attention, "n" to state.attention), tone = Tone.ERROR)
                 }
             }
             part("intro") {
@@ -129,11 +144,18 @@ private fun Lost(icon: DsIcon, text: String) =
     }
 
 @Composable
-private fun Foot(state: LeaveState, onSend: () -> Unit, onLeave: () -> Unit) = DsActionArea {
-    if (state.mustSend) {
+private fun Foot(state: LeaveState, actions: LeaveActions, onLeave: () -> Unit) = DsActionArea {
+    if (state.mustLook) {
+        DsButton(
+            words(R.string.collect_handed_in_back),
+            actions.toOutbox,
+            kind = ButtonKind.FILLED,
+            icon = DsIcons.Outbox
+        )
+    } else if (state.mustSend) {
         DsButton(
             words(R.string.collect_send_now),
-            onSend,
+            actions.sendNow,
             kind = ButtonKind.FILLED,
             icon = DsIcons.Send,
             busy = state.sending

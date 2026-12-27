@@ -184,6 +184,18 @@ class FormsTest {
     }
 
     @Test
+    fun whatWaitsForWifiCanBeFetchedAllTheSame() {
+        val held = coming.copy(metered = true, forms = coming.forms.orEmpty().map { it.copy(held = !it.ready) })
+        firstForms(held, "fetchOverMobileData") {
+            assertGone("Fetching your forms")
+            // Nothing goes over mobile data before somebody says so.
+            assertGone("This goes over mobile data. Your operator may charge you for it.")
+            onNodeWithText("Large files wait for Wi-Fi").assertExists()
+            press("Fetch over mobile data now")
+        }
+    }
+
+    @Test
     fun withoutAConnectionOneCanLookAgain() = firstForms(coming.copy(offline = true), "lookNow") {
         assertGone("Fetching your forms")
         onNodeWithText("Your forms are not here yet").assertIsDisplayed()

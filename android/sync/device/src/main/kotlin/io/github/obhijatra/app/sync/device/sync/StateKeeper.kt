@@ -70,6 +70,7 @@ internal class StateKeeper(private val vault: Vault) {
         val last = vault.db.read { Meta.lastSync.get(it) }
         val offlineTooLong = vault.offlineTooLong()
         val refused = vault.personRow().refused
+        val holdsLargeFiles = vault.holdsLargeFiles()
         set { old ->
             old.copy(
                 locked = !vault.unlocked.value,
@@ -79,7 +80,8 @@ internal class StateKeeper(private val vault: Vault) {
                 progress = ledger.progress.with(onTheirWay(ledger)),
                 lastSync = last ?: 0,
                 offlineTooLong = offlineTooLong,
-                refused = refused
+                refused = refused,
+                holdsLargeFiles = holdsLargeFiles
             )
         }
     }
@@ -98,8 +100,15 @@ internal class StateKeeper(private val vault: Vault) {
             val changed = vault.library.forms()
                 .filter { it.question == KeyQuestion.KEYS || it.question == KeyQuestion.OPENED }
                 .map { it.id }
-            val missing = vault.library.missingFiles().size
-            set { it.copy(updateNeeded = updateNeeded, keysChanged = changed, formFilesMissing = missing) }
+            val missing = vault.library.missingFiles()
+            set {
+                it.copy(
+                    updateNeeded = updateNeeded,
+                    keysChanged = changed,
+                    formFilesMissing = missing.size,
+                    largeFormFileMissing = missing.any { file -> cargoOf(file.size) == Cargo.LARGE_FILE }
+                )
+            }
         } catch (e: DeviceError) {
             formsChanged = true
             throw e
