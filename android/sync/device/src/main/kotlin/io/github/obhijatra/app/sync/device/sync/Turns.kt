@@ -11,6 +11,8 @@ import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.stability.Connection
 import io.github.obhijatra.app.sync.device.stability.Monitor
 import io.github.obhijatra.app.sync.device.vault.Meta
+import io.github.obhijatra.app.sync.device.vault.PackageBrief
+import io.github.obhijatra.app.sync.device.vault.PackageRow
 import io.github.obhijatra.app.sync.device.vault.PackageState
 import io.github.obhijatra.app.sync.device.vault.Tables
 import io.github.obhijatra.app.sync.device.vault.Vault
@@ -239,14 +241,22 @@ internal class Turns(
         isUntried = false
         listOf(everything, records, news.pause).forEach { it.cut(byPerson) }
         troubled.clear()
-        val held = vault.ledger().packages.values.filter { it.nextAt > 0 }.ifEmpty { return }
+        val held = vault.ledger().packages.values.filter { it.nextAt > 0 || it.isUnreadable }.ifEmpty { return }
+        val device = vault.personRow().device
         ifRoom {
             vault.db.write { tx ->
-                for ((id) in held) {
-                    Tables.outbox.get(tx, id)?.let { Tables.outbox.put(tx, it.copy(attempts = 0, nextAt = 0)) }
-                }
+                held.mapNotNull { Tables.outbox.get(tx, it.id) }.forEach { Tables.outbox.put(tx, it.afresh(device)) }
             }
         }
+    }
+
+    private val PackageBrief.isUnreadable get() = state == PackageState.ATTENTION && reason == UNREADABLE
+
+    private fun PackageRow.afresh(device: String): PackageRow {
+        val again = copy(attempts = 0, nextAt = 0)
+        // The storage may have been out of reach for a time, so its bytes get another chance.
+        val isUnreadable = state == PackageState.ATTENTION && reason == UNREADABLE && this.device == device
+        return if (isUnreadable) again.copy(state = PackageState.WAITING, reason = "") else again
     }
 
     private suspend fun failed(e: Exception, wasOpen: Boolean): Plan {

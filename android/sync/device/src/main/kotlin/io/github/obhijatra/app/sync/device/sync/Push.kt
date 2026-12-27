@@ -8,6 +8,7 @@ import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.ErrorFacts
 import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.isOwnFault
 import io.github.obhijatra.app.sync.device.vault.Outcome
 import io.github.obhijatra.app.sync.device.vault.PackageBrief
 import io.github.obhijatra.app.sync.device.vault.PackageRow
@@ -32,6 +33,9 @@ private const val MOST_ANSWER = 1 shl 20
 
 /** A server that says more often than this that it has something else is not believed. */
 private const val MOST_CORRECTIONS = 3
+
+/** So often the storage may fail to give sealed bytes before they count as lost. */
+private const val MOST_READS = 3
 
 /** What is left to do after one run over the outbox. */
 internal class PushOutcome(
@@ -136,29 +140,37 @@ internal class Push(
 
     private fun mostAtOnce() = minOf(LARGEST_REQUEST, x.pace.chunk)
 
-    /** The next one that still waits. Only what goes with the next request is in memory. */
+    /** The next one that still waits and can be read. Only what goes with the next request is in memory. */
     private suspend fun nextOf(queue: ArrayDeque<PackageBrief>): Entry? {
         while (true) {
             val (id) = queue.removeFirstOrNull() ?: return null
             val row = vault.db.read { Tables.outbox.get(it, id) }
-            if (row?.state == PackageState.WAITING) return entry(row)
+            if (row?.state == PackageState.WAITING) entry(row)?.let { return it }
         }
     }
 
-    private suspend fun entry(p: PackageRow): Entry {
+    /** What a request says about one package, or null if its bytes cannot be read. */
+    private suspend fun entry(p: PackageRow): Entry? {
         val content = p.parts.first()
         // After a failure the content goes up in pieces that can be resumed, and so does what would be too much for
         // one request.
         val fits = content.size <= LARGEST_INLINE && p.manifest.length + textSize(content.size) <= mostAtOnce()
         if (!fits || p.attempts > 0 || content.have == content.size) return Entry(p, null)
-        val bytes = try {
-            vault.outbox.read(p, 0, 0, content.size.toInt())
-        } catch (e: DeviceError) {
-            // Damaged here. It gets no further than upload(), which leaves the others alone.
-            if (!e.isCode(Code.DAMAGED)) throw e
-            return Entry(p, null)
-        }
-        return Entry(p, base64url(bytes))
+        return read(p, 0, 0, content.size)?.let { Entry(p, base64url(it)) }
+    }
+
+    /**
+     * Sealed bytes of one part, or null if they cannot be read. Then only this package stops. It is tried again while
+     * the storage may only have been out of reach. Bytes that are lost need a person, who can have them made again
+     * from the answers.
+     */
+    private suspend fun read(p: PackageRow, part: Int, from: Long, length: Long): ByteArray? = try {
+        vault.outbox.read(p, part, from, length.toInt())
+    } catch (e: DeviceError) {
+        if (!e.isOwnFault) throw e
+        val isLost = e.isCode(Code.DAMAGED) || (e.isCode(Code.STORAGE_UNAVAILABLE) && p.attempts + 1 >= MOST_READS)
+        if (isLost) giveUp(p) else fail(p, e)
+        null
     }
 
     private suspend fun post(batch: List<Entry>) {
@@ -260,11 +272,11 @@ internal class Push(
     /** What the server has after one piece. [corrected] means that it had something else than this phone thought. */
     private class Stored(val have: Long, val corrected: Boolean, val receipt: String? = null)
 
-    /** Sends one piece. Null if the server refused this request. */
+    /** Sends one piece. Null if the server refused this request, or if there was nothing to send. */
     private suspend fun patch(p: PackageRow, i: Int, length: Long): Stored? {
         val part = p.parts[i]
+        val piece = read(p, i, part.have, length) ?: return null
         val stored = try {
-            val piece = vault.outbox.read(p, i, part.have, length.toInt())
             sending(setOf(p.id))
             val request = Request(
                 method = "PATCH",
@@ -342,12 +354,16 @@ internal class Push(
         }
     }
 
+    /** Lets one package wait until a person has it made again, or asks to try it once more. */
+    private suspend fun giveUp(p: PackageRow) {
+        error = DeviceError(Code.DAMAGED)
+        open.remove(p.id)
+        sending(emptySet())
+        update(p) { it.copy(state = PackageState.ATTENTION, reason = UNREADABLE) }
+    }
+
     /** After a fault inside the server these packages go last: one of them may cause it. */
-    private suspend fun blame(
-        e: DeviceError,
-        packages: List<PackageRow>,
-        note: (PackageRow) -> PackageRow = { it }
-    ) {
+    private suspend fun blame(e: DeviceError, packages: List<PackageRow>, note: (PackageRow) -> PackageRow = { it }) {
         if (e.isServerBroken) packages.forEach { fail(it, e, note) }
     }
 
@@ -376,7 +392,7 @@ private const val TOO_MANY_OPEN = "too_many_open"
 
 /** True for refusals that concern this one request, not the device or the connection. */
 private fun concernsRequest(e: DeviceError): Boolean = when (e.code) {
-    Code.REFUSED, Code.DAMAGED -> true
+    Code.REFUSED -> true
     Code.BUSY -> e.facts.reason == TOO_MANY_OPEN
     else -> e.isCode(Code.SERVER_ERROR) && e.facts.status in 400..499
 }
