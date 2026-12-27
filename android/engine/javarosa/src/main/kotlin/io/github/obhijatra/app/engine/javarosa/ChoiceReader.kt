@@ -38,9 +38,11 @@ internal sealed interface ChoiceSource {
         private fun fieldsIn(rule: XPathExpression, ref: String): List<TreeReference> =
             XPathConditional(rule).getTriggers(Places.refOf(ref)).filter { it.instanceName == null }
 
-        /** Where each entry holds what is chosen by it, such as the name of a person. */
-        private fun valuesIn(ref: String): List<TreeReference> =
-            fieldsIn(allNodes, ref).map { Places.refOf("${Places.generic(it)}/$value") }
+        /** Where each entry holds what is chosen by it, such as the name of a person. Nowhere when that is no field. */
+        private fun valuesIn(ref: String): List<TreeReference> {
+            if (!value.split('/').all { SearchCall.COLUMN.matches(it.removePrefix("@")) }) return emptyList()
+            return fieldsIn(allNodes, ref).map { Places.refOf("${Places.generic(it)}/$value") }
+        }
     }
 
     /** A random order; the same each time when there is a [seed]. */

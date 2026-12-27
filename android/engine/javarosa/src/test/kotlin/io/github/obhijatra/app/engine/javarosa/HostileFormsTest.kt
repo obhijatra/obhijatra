@@ -230,6 +230,24 @@ class HostileFormsTest {
         }
     }
 
+    /** Such a list shows no choices. That is no reason to refuse the whole form. */
+    @Test
+    fun aListOfEntriesWhoseValueIsNoFieldDoesNotStopTheForm() = runBlocking<Unit> {
+        for (value in listOf("/data/p/name", "x y", "text()", "position(..)", "current()/name", "../p/name", "")) {
+            val form = SmallForm.load(
+                SmallForm.xml(
+                    "<p><name/></p><who/>",
+                    SmallForm.repeat("p", SmallForm.input("p/name")) + "<select1 ref=\"/data/who\"><label>who</label>" +
+                        "<itemset nodeset=\"/data/p\"><value ref=\"$value\"/><label ref=\"name\"/></itemset></select1>"
+                )
+            )
+            form.open().use { session ->
+                session.answer("/data/p[1]/name", Answer.Text("Asha"))
+                assertEquals(value, "Asha", session.question("/data/p[1]/name").written)
+            }
+        }
+    }
+
     @Test
     fun rulesNestedWithoutEndAreRefused() = runBlocking<Unit> {
         for (rule in listOf(
