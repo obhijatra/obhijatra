@@ -5,6 +5,7 @@ package io.github.obhijatra.app.feature.work
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.feature.work.WorkPlace.Main
 import io.github.obhijatra.app.sync.device.session.MadeUpApp
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -31,6 +32,12 @@ class TrueWordsTest {
         before: suspend AtWork.() -> Unit,
         act: Walk.() -> Unit
     ) = walk(folder, from, office, before, act)
+
+    /** Opens the sheet about sending from the line at the top. */
+    private fun Walk.opensTheSheet(line: String) {
+        press(line)
+        sees(said(R.string.collect_sync_title))
+    }
 
     @Test
     fun `whoever leaves with a refused record is led to it, and can leave once it is sent`() = walk(
@@ -73,5 +80,21 @@ class TrueWordsTest {
         press(said(R.string.collect_send_now))
         sees(said(R.string.collect_leave_unsent, "n" to 1))
         sees(said(R.string.collect_handed_in_back))
+    }
+
+    @Test
+    fun `not everything has been sent as long as a record needs attention`() = walk(
+        Main.FORMS,
+        before = {
+            server.packages.reject = { "bad_content" }
+            finish("Pond")
+            engine.sendNow()
+        }
+    ) {
+        opensTheSheet(said(R.string.collect_line_attention, "n" to 1))
+        seesNo(said(R.string.collect_sync_nothing))
+        press(said(R.string.android_sync_look))
+        seesNo(said(R.string.collect_sync_done))
+        seesNo(said(R.string.collect_sync_nothing))
     }
 }

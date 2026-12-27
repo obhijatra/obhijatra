@@ -92,8 +92,15 @@ private fun HowItGoes(last: SendNow, sending: Sending) {
     val over = last.finished && !last.busy
     when {
         over && last.error != null -> DsNotice(errorWords(last.error), tone = Tone.WARNING)
-        over && sending.waiting == 0 -> DsNotice(words(R.string.collect_sync_done), tone = Tone.SUCCESS)
+
+        over && sending.unsent == 0 -> DsNotice(words(R.string.collect_sync_done), tone = Tone.SUCCESS)
+
         sending.waiting > 0 -> Text(speaker().whyWaiting(sending), style = DsType.body)
+
+        // A record that waits for the person does not go by itself.
+        sending.attention > 0 ->
+            Text(words(R.string.collect_line_attention, "n" to sending.attention), style = DsType.body)
+
         else -> Text(words(R.string.collect_sync_nothing), style = DsType.body)
     }
 }

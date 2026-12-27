@@ -56,6 +56,13 @@ class SyncAndNoticesTest {
         frame(WAITING.copy(attention = 1, connection = Connection.GOOD, nextTry = NOW + 7 * MINUTE))
     )
 
+    /** Nothing waits but a record that only the person can move, and somebody has just looked for news. */
+    @Test
+    fun onlyAttention() = sheet(
+        "sync-attention-only",
+        frame(WAITING.copy(unsent = 1, attention = 1, connection = Connection.GOOD), SendNow(finished = true))
+    )
+
     @Test
     fun didNotWork() = sheet(
         "sync-failed",
