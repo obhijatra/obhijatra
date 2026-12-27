@@ -41,6 +41,10 @@ internal class ParsedForm(
     fun actionsAt(moment: Moment, place: String): List<FormAction> =
         actions.filter { moment in it.moments && "${it.ref}/".startsWith("$place/") }
 
+    /** The repeats whose number of entries follows an answer. */
+    val countedRepeats: List<String> =
+        layout.all().filterIsInstance<RepeatItem>().filter { it.count != null }.map { it.ref }.toList()
+
     /** The questions and notes by their place. */
     val questions: Map<String, QuestionItem> =
         layout.all().filterIsInstance<QuestionItem>().associateBy { it.ref }
