@@ -118,6 +118,9 @@ class BusyServerTest {
         server.addMessage("m-1", "Hello")
         sync()
         assertTrue("${state.error}", state.error != null)
+        val soon = record()
+        passInUse(5000)
+        assertTrue(soon.instance in server.packages.records)
         // The waits have become long by now.
         passInUse(DAYS)
         val made = record(files = mapOf("a.jpg" to photo))
