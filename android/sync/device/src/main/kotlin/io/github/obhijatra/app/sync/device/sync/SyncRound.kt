@@ -235,12 +235,12 @@ internal class SyncRound(
         return download(x, troubled)
     }
 
-    /** Checks in when there is something to tell, and once an hour. */
+    /** Checks in when there is something to tell, once an hour, and once more when that did not work. */
     private suspend fun report(news: Boolean) {
         val (told, last) = vault.db.read { Meta.reports.get(it).orEmpty() to (Meta.lastCheckIn.get(it) ?: 0) }
         // A clock that was set back must not keep it silent.
         val passed = vault.phone.now() - last
-        if (!news && told.isEmpty() && passed in 0..HOUR) return
+        if (!news && told.isEmpty() && reports.fault == null && passed in 0..HOUR) return
         try {
             checkIn(vault, x.client, about())
             reports.end()

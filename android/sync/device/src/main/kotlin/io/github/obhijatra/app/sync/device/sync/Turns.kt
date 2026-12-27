@@ -212,7 +212,7 @@ internal class Turns(
         }
 
         val work = look()
-        if (!manual && !work.waiting) return Plan(Plan.NEVER)
+        if (!manual && !work.waiting) return Plan(reports.wait)
         // A record that was finished a moment ago does not wait for the next regular check.
         if (isNew(work.due)) checkAt = 0
         if (manual || checkAt <= phone.elapsed()) check()
@@ -228,7 +228,7 @@ internal class Turns(
 
         val left = look()
         return when {
-            !left.waiting -> Plan(Plan.NEVER)
+            !left.waiting -> Plan(reports.wait)
             isNew(left.due) -> Plan(0)
             trickling -> Plan(minOf(pace.trickleWait, left.nextIn), trickling = true)
             else -> Plan(minOf(waitUntil(checkAt), left.nextIn, listOf(records, news.pause, reports).minOf { it.wait }))
@@ -293,7 +293,9 @@ internal class Turns(
         return Work(
             due = due.map { it.id }.toSet(),
             nextIn = later.minOfOrNull { it.nextAt - now } ?: Plan.NEVER,
-            waiting = news.isWanted || packages.isNotEmpty() || files > 0 || hasReports()
+            waiting = news.isWanted || packages.isNotEmpty() || files > 0 || hasReports() ||
+                // While that waits, it alone is no reason to look at the connection every few minutes.
+                (reports.fault != null && reports.isOver)
         )
     }
 

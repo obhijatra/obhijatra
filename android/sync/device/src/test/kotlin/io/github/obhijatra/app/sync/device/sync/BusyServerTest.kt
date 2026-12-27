@@ -174,6 +174,36 @@ class BusyServerTest {
         recordsGo { between(at("POST", "/checkin", always { answer(500) })) }
 
     @Test
+    fun `a check-in that did not work is made again soon, also when nothing else is to be done`() = atWork {
+        passInUse(6 * MINUTES)
+        between(at("POST", "/checkin", times(2, always { answer(500) })))
+        val made = record()
+        pass(5000)
+        assertTrue(made.instance in server.packages.records)
+        assertEquals(Code.SERVER_ERROR, state.error)
+        val before = server.devices.values.single().checkIns.size
+        // Two waits, and then the next regular look at the connection.
+        pass(6 * MINUTES)
+        assertEquals(before + 1, server.devices.values.single().checkIns.size)
+        assertEquals(null to 0L, state.error to state.nextTry)
+        assertTrue(state.lastSync > phone.now() - 6 * MINUTES)
+        val requests = server.log.size
+        passInUse(30 * MINUTES)
+        assertEquals("then nothing is to be done", requests, server.log.size)
+    }
+
+    @Test
+    fun `a server that never takes a check-in costs less and less while nothing else is to be done`() = atWork {
+        passInUse(6 * MINUTES)
+        var tries = 0
+        between(at("POST", "/checkin", always { answer(500).also { tries++ } }))
+        record()
+        pass(12 * 60 * MINUTES)
+        assertTrue("$tries tries", tries in 8..14)
+        assertTrue("${server.log.size} requests", asked("GET /hello") < 4 * tries + 20)
+    }
+
+    @Test
     fun `news and reports that a server cannot take are tried less and less while records go`() = atWork {
         val asked = mutableMapOf("/pull" to 0, "/checkin" to 0)
         for ((path, method) in listOf("/pull" to "GET", "/checkin" to "POST")) {
