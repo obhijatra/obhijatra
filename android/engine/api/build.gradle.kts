@@ -2,7 +2,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // The form-engine facade (Wave 1 step 1): plain Kotlin types the rest of the app uses to fill forms.
 // It must never use JavaRosa (tools/ci/check_engine_boundary.py enforces that) and has no library
-// dependencies of its own (its CI-written gradle.lockfile shows exactly what it resolves).
+// dependencies of its own (its CI-written gradle.lockfile shows exactly what it resolves), only :core:text,
+// which it hands on to the engine behind it: both must keep text in the same form.
 plugins {
     alias(libs.plugins.kotlin.jvm)
     // Android's Lint for a plain Kotlin module.
@@ -36,6 +37,10 @@ if (providers.gradleProperty("obhijatra.trap.jdk21").orNull == "engine-api") {
 lint {
     abortOnError = true
     warningsAsErrors = false
+}
+
+dependencies {
+    api(project(":core:text"))
 }
 
 // Exact library versions are pinned in gradle.lockfile (written by CI, never by hand).

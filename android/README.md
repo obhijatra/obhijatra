@@ -9,6 +9,7 @@ A native app in Kotlin and Compose for Android 10 and newer. It joins an organis
 
 | Module               | What it does                                                                                        | Runs without a phone |
 | -------------------- | --------------------------------------------------------------------------------------------------- | -------------------- |
+| `core/text`          | The one form in which text is kept, compared, put in order and searched                             | yes                  |
 | `core/crypto`        | Strict JSON, signed messages, sealed packages, the PIN, encrypted boxes                             | yes                  |
 | `core/network`       | HTTPS                                                                                               | yes                  |
 | `engine/api`         | What the app knows about forms: screens, questions, answers, mistakes                               | yes                  |

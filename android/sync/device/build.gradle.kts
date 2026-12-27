@@ -41,6 +41,7 @@ lint {
 
 dependencies {
     api(project(":core:crypto"))
+    implementation(project(":core:text"))
     api(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
 

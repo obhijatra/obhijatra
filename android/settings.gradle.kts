@@ -41,8 +41,9 @@ include(":app")
 // the only module that uses JavaRosa. Plain Kotlin modules, so their tests run without Android.
 include(":engine:api", ":engine:javarosa")
 // Plain Kotlin modules, so that everything that protects or moves data is tested without a phone:
-// signing, sealing and the PIN; HTTPS; the store on the phone, sync and corrections.
-include(":core:crypto", ":core:network", ":sync:device")
+// signing, sealing and the PIN; HTTPS; the store on the phone, sync and corrections. core/text is the one
+// form in which all of them, and the form engine, keep and compare text.
+include(":core:text", ":core:crypto", ":core:network", ":sync:device")
 // Android modules: what the phone itself gives (the database, the key store, the network's state), the
 // look, the wording, and the screens.
 include(":sync:android", ":capture", ":core:designsystem", ":core:strings")
