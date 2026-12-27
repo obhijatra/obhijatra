@@ -119,6 +119,8 @@ class FormsTest {
     ) {
         assertGone("Nothing is left from before", "Everything you made on this device is in the app.")
         onNodeWithText("the drafts from before can no longer be opened", substring = true).assertIsDisplayed()
+        // Nothing waits here, so nothing is promised.
+        onNodeWithText("can still be sent", substring = true).assertDoesNotExist()
         press("Go to the forms")
     }
 
@@ -139,6 +141,16 @@ class FormsTest {
         change = { copy(left = null, looked = false) }
     ) {
         assertGone("Nothing is left from before", "Go to the forms", "Send the finished records")
+    }
+
+    @Test
+    fun whatIsLeftAndCannotBeReadKeepsNobodyFromTheForms() = earlier(
+        EarlierStage.WITHOUT_PIN,
+        "later",
+        change = { copy(left = null, looked = false, problem = "storage_unavailable") }
+    ) {
+        assertGone("Nothing is left from before")
+        press("Go to the forms")
     }
 
     // ---- The first forms ----

@@ -142,11 +142,12 @@ fun EarlierScreen(state: EarlierState, actions: EarlierActions) {
             when {
                 !state.looked -> if (state.problem != null) {
                     DsNotice(errorWords(state.problem, triesAgain = false), tone = Tone.ERROR)
+                    ToForms(actions)
                 }
 
                 left == null && state.isLocked -> {
                     Locked()
-                    DsButton(words(R.string.collect_to_forms), actions::later, kind = ButtonKind.FILLED)
+                    ToForms(actions)
                 }
 
                 left == null -> DsEmpty(
@@ -168,6 +169,10 @@ fun EarlierScreen(state: EarlierState, actions: EarlierActions) {
 /** Drafts are lost with the PIN, so nobody may read here that everything is in the app. */
 @Composable
 private fun Locked() = DsNotice(words(R.string.android_earlier_locked), tone = Tone.ERROR)
+
+@Composable
+private fun ToForms(actions: EarlierActions) =
+    DsButton(words(R.string.collect_to_forms), actions::later, kind = ButtonKind.FILLED)
 
 @Composable
 private fun ColumnScope.Moving(moved: Moved, left: LeftBehind) {
