@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** What the screens with keys report: choosing a PIN, and entering it. */
@@ -43,7 +44,8 @@ class PinTest {
     fun givingUpAfterJoiningIsAskedOnceMore() = choosing(PinStage.WHY, "stopJoining") {
         goBack()
         onNodeWithText("Stop joining?").assertIsDisplayed()
-        press("Cancel")
+        assertGone("Cancel")
+        press("Continue")
         assertEquals(emptyList<String>(), calls)
         press("Stop joining")
         // Now it is there twice: on the page and in the question.
@@ -196,6 +198,17 @@ class PinTest {
         unlocking(change = { copy(triesFromBefore = 6) }) {
             onNodeWithText("tries left", substring = true).assertDoesNotExist()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun theLastTriesAreReadFirstOnASmallPhoneWithLargeLetters() {
+        RuntimeEnvironment.setFontScale(2f)
+        unlocking(change = { copy(triesFromBefore = 1) }) {
+            onNodeWithText("You have 1 try left", substring = true).assertIsDisplayed()
+        }
+        // Without a warning it is the end of the keys that is in sight.
+        unlocking { onNodeWithContentDescription("Unlock").assertIsDisplayed() }
     }
 
     @Test

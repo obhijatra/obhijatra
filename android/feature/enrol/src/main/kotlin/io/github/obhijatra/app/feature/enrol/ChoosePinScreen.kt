@@ -107,6 +107,8 @@ fun ChoosePinScreen(state: ChoosePinState, actions: ChoosePinActions) {
             },
             { asksToStop = false },
             text = words(R.string.collect_join_stop_text),
+            // "Cancel" could mean the joining as well.
+            dismiss = words(R.string.common_continue),
             dangerous = true
         )
     }

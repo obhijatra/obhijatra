@@ -103,12 +103,15 @@ interface UnlockActions {
 /** From here on tries are counted down in words; before that the number would only frighten. */
 internal const val FEW_TRIES = 5
 
+private val UnlockState.fewFromBefore get() = triesFromBefore?.takeIf { it <= FEW_TRIES }
+
 /** Asks who is there and for their PIN. */
 @Composable
 fun UnlockScreen(state: UnlockState, actions: UnlockActions) {
     var sheet by rememberSaveable { mutableStateOf<UnlockSheet?>(null) }
     val asksForPin = !state.pinLost && !state.offlineTooLong
-    val scroll = keysInSight(readFirst = !asksForPin || state.emptied || state.waitMs > 0)
+    val isWarned = state.emptied || state.waitMs > 0 || state.fewFromBefore != null
+    val scroll = keysInSight(readFirst = !asksForPin || isWarned)
     val who: @Composable () -> Unit = {
         Who(state.person, asksForPin, if (state.people.size > 1) ({ sheet = UnlockSheet.PEOPLE }) else null)
     }
@@ -207,8 +210,9 @@ private fun PinMessage(state: UnlockState) {
             style = DsType.title
         )
     }
-    if (state.triesFromBefore != null && state.triesFromBefore <= FEW_TRIES && !state.busy) {
-        DsNotice(words(R.string.android_pin_tries_left, "n" to state.triesFromBefore), tone = Tone.WARNING)
+    val few = state.fewFromBefore
+    if (few != null && !state.busy) {
+        DsNotice(words(R.string.android_pin_tries_left, "n" to few), tone = Tone.WARNING)
     }
     if (state.waitMs > 0) {
         // Not read out each second: whoever wants to know how long it still takes touches it.
