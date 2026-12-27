@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { computed, reactive, readonly, watchEffect } from 'vue';
+import { computed, reactive, readonly, shallowRef, watchEffect } from 'vue';
 
 /** Text sizes a person can choose, in per cent of what the browser is set to. */
 export const TEXT_SIZES = [100, 115, 130, 160, 200] as const;
@@ -34,8 +34,15 @@ function read(): void {
 /** What the person chose; every part is "follow the system" until they do. */
 export const appearance = readonly(chosen);
 
+/** A look that belongs to the page and not to the person, such as that of the screen in a room. */
+const given = shallowRef<{ scheme: Scheme; fontSize: string } | null>(null);
+export function giveLook(look: typeof given.value): void {
+    given.value = look;
+}
+
 /** The colour scheme on screen now. */
 export const scheme = computed<Scheme>(() => {
+    if (given.value) return given.value.scheme;
     const dark = chosen.scheme ? chosen.scheme === 'dark' : system.dark;
     const high = chosen.contrast ? chosen.contrast === 'high' : system.contrast;
     return `${dark ? 'dark' : 'light'}${high ? '-hc' : ''}`;
@@ -81,7 +88,7 @@ export function startAppearance(): void {
     watchEffect(() => {
         const root = document.documentElement;
         root.dataset.kdsScheme = scheme.value;
-        root.style.fontSize = chosen.text === 100 ? '' : `${chosen.text}%`;
+        root.style.fontSize = given.value?.fontSize ?? (chosen.text === 100 ? '' : `${chosen.text}%`);
         themeColour.content = getComputedStyle(root).getPropertyValue('--kds-color-surface').trim();
     });
 }
