@@ -382,7 +382,7 @@ func (p *place) overtaken(correction []xform.EntityChange, meanwhile func(), rec
 		if err := p.Moved(t, early, 1, sub, 2); err != nil {
 			return err
 		}
-		problems, err := p.AcceptLate(t, sub, 1, 2)
+		problems, err := p.AcceptLate(t, sub, []int64{1}, 2)
 		p.problems(problems)
 		return err
 	})

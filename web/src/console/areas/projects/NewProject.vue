@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { ref, useId, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import type { Attempt } from '@/lib/api/attempt';
 import { call } from '@/lib/api/client';
 import { common } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
@@ -13,6 +14,7 @@ import { t } from '../../words';
 import { COLOURS, type ProjectDraft } from './draft';
 import ProjectFields from './ProjectFields.vue';
 
+const props = defineProps<{ attempt: Attempt }>();
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
 const id = useId();
@@ -27,6 +29,7 @@ const form = useSubmit(
         await router.replace(`/projects/${made.id}`);
     },
     () => ({ name: draft.value.name.trim() ? undefined : t('project_name_empty') }),
+    props.attempt,
 );
 </script>
 

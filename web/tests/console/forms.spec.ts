@@ -176,6 +176,11 @@ test('Text files with commas, and a finished XForm, become forms too', async ({ 
     ] as const) {
         await spreadsheet(page).setInputFiles(file('broken.xml', text, 'text/xml'));
         await expect(page.getByRole('alert')).toContainText(says);
+        // Whoever tries the same once more is told the same: nothing has arrived before.
+        const answer = page.waitForResponse((r) => r.url().endsWith(`/projects/${project.id}/forms`));
+        await button(page, 'Try again').click();
+        expect((await answer).status()).toBe(422);
+        await expect(page.getByRole('alert')).toContainText(says);
     }
 });
 

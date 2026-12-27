@@ -297,7 +297,7 @@ type EntityVersion struct {
 	OwnerName  string // filled when reading
 	At         int64
 	// Parallel means that there are versions between Trunk and this one that do not belong to Branch.
-	// It is filled when reading.
+	// EachEntityVersion fills it in.
 	Parallel bool
 }
 
@@ -323,35 +323,52 @@ const writeBatch = 200
 // SaveEntities writes rows of one list, adds to their history and lets devices know. Each row may
 // appear once. The caller must have read the rows after LockLists.
 func (t *Tx) SaveEntities(l List, writes []EntityWrite) error {
-	rules, err := l.Rules()
-	if err != nil {
-		return err
-	}
 	for chunk := range slices.Chunk(slices.Clone(writes), writeBatch) {
-		for i := range chunk {
-			if chunk[i].Was == 0 {
-				chunk[i].Row.Key = id.New()
-			}
-		}
-		if err := t.insertEntities(l, rules, chunk); err != nil {
-			return err
-		}
-		if err := t.insertEntityVersions(chunk); err != nil {
-			return err
-		}
 		var put, gone []string
-		for _, w := range chunk {
+		for i := range chunk {
+			w := &chunk[i]
+			if w.Was == 0 {
+				w.Row.Key = id.New()
+			}
 			if w.Row.DeletedAt > 0 {
 				gone = append(gone, w.Row.Key)
 			} else {
 				put = append(put, w.Row.Key)
 			}
 		}
+		if err := t.writeEntities(l, chunk); err != nil {
+			return err
+		}
 		if err := errors.Join(t.changeMany("entity", put, l.Project, "put"), t.changeMany("entity", gone, l.Project, "delete")); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// SaveEntity is SaveEntities for one row, which has a key already. Call EntitiesChanged for it before the
+// transaction ends.
+func (t *Tx) SaveEntity(l List, w EntityWrite) error { return t.writeEntities(l, []EntityWrite{w}) }
+
+// EntitiesChanged lets devices know of rows, named by their keys. None may be there twice.
+func (t *Tx) EntitiesChanged(project string, keys []string) error {
+	for chunk := range slices.Chunk(keys, writeBatch) {
+		if err := t.changeMany("entity", chunk, project, "put"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *Tx) writeEntities(l List, writes []EntityWrite) error {
+	rules, err := l.Rules()
+	if err != nil {
+		return err
+	}
+	if err := t.insertEntities(l, rules, writes); err != nil {
+		return err
+	}
+	return t.insertEntityVersions(writes)
 }
 
 func (t *Tx) insertEntities(l List, rules ListSettings, writes []EntityWrite) error {
@@ -594,11 +611,11 @@ var errEnough = errors.New("enough")
 
 // MovedAwayBy reports whether a row is outside of what someone may see only because of records of their
 // own: they sent all changes since the last version that they might see, or all there ever were. Of a row
-// with very many such changes it says no. read is about how many bytes of its history had to be looked at.
-func (t *Tx) MovedAwayBy(account string, may RowAccess, key string) (moved bool, read int, err error) {
+// with very many such changes it says no. looked is at how many versions it had to look, and read how many bytes
+// they have, more or less.
+func (t *Tx) MovedAwayBy(account string, may RowAccess, key string) (moved bool, looked, read int, err error) {
 	shown, args := may.version(t.kind)
 	args = append(args, account, key, versionsShown)
-	n := 0
 	err = t.Rows(`SELECT CASE WHEN `+shown+` THEN 1 ELSE 0 END, CASE WHEN v.source = 'record' AND v.account_id = ? THEN 1 ELSE 0 END, `+t.kind.jsonSize("v.data")+`
 		FROM entity_versions v WHERE v.entity = ? ORDER BY v.version DESC LIMIT ?`, args, func(scan func(...any) error) error {
 		var seen, own bool
@@ -606,7 +623,7 @@ func (t *Tx) MovedAwayBy(account string, may RowAccess, key string) (moved bool,
 		if err := scan(&seen, &own, &size); err != nil {
 			return err
 		}
-		n++
+		looked++
 		read += size
 		if moved = seen || own; seen || !own {
 			return errEnough
@@ -614,9 +631,9 @@ func (t *Tx) MovedAwayBy(account string, may RowAccess, key string) (moved bool,
 		return nil
 	})
 	if errors.Is(err, errEnough) {
-		return moved, read, nil
+		return moved, looked, read, nil
 	}
-	return moved && n < versionsShown, read, err
+	return moved && looked < versionsShown, looked, read, err
 }
 
 // EverAllowed returns those of some rows, by their keys, of which any version was allowed.
@@ -841,9 +858,11 @@ func (t *Tx) entities(where string, args []any, ids []string, each func(Entity))
 
 // EntityByID returns one row of a list, also a deleted one.
 func (t *Tx) EntityByID(list, id string) (Entity, error) {
-	row := t.tx.QueryRowContext(t.ctx, t.kind.rebind(`SELECT `+entityCols+entityFrom+`WHERE e.list_id = ? AND e.entity_id = ?`), list, id)
-	e, _, err := scanEntity(row.Scan)
-	return e, err
+	found, err := t.EntitiesByID(list, []string{id})
+	if e, ok := found[id]; ok || err != nil {
+		return e, err
+	}
+	return Entity{}, ErrNotFound
 }
 
 // EntityKeys pages through the keys of a list's rows in their order.
@@ -912,11 +931,13 @@ func (t *Tx) EntitiesWithValue(list, property string) (int64, error) {
 }
 
 const versionCols = `v.version, v.action, COALESCE(v.base_version, 0), COALESCE(v.trunk_version, 0), COALESCE(v.branch_id, ''), v.label, v.data, v.changed, COALESCE(v.clashes, '[]'), v.conflict,
-	v.source, COALESCE(v.submission_id, ''), COALESCE(v.account_id, ''), COALESCE(a.name, ''), COALESCE(v.device_id, ''), COALESCE(v.owner_id, ''), COALESCE(o.name, ''), v.at,
-	EXISTS (SELECT 1 FROM entity_versions w WHERE w.entity = v.entity AND w.version > v.trunk_version AND w.version < v.version AND (v.branch_id IS NULL OR w.branch_id IS NULL OR w.branch_id <> v.branch_id))`
+	v.source, COALESCE(v.submission_id, ''), COALESCE(v.account_id, ''), COALESCE(a.name, ''), COALESCE(v.device_id, ''), COALESCE(v.owner_id, ''), COALESCE(o.name, ''), v.at, `
 
-func (t *Tx) eachEntityVersion(each func(EntityVersion), rest string, args ...any) error {
-	return t.Rows(`SELECT `+versionCols+` FROM entity_versions v LEFT JOIN accounts a ON a.id = v.account_id LEFT JOIN accounts o ON o.id = v.owner_id WHERE `+rest, args,
+// parallel fills in EntityVersion.Parallel. It may have to go through all versions of a row.
+const parallel = `EXISTS (SELECT 1 FROM entity_versions w WHERE w.entity = v.entity AND w.version > v.trunk_version AND w.version < v.version AND (v.branch_id IS NULL OR w.branch_id IS NULL OR w.branch_id <> v.branch_id))`
+
+func (t *Tx) eachEntityVersion(each func(EntityVersion), parallel, rest string, args ...any) error {
+	return t.Rows(`SELECT `+versionCols+parallel+` FROM entity_versions v LEFT JOIN accounts a ON a.id = v.account_id LEFT JOIN accounts o ON o.id = v.owner_id WHERE `+rest, args,
 		func(scan func(...any) error) error {
 			var v EntityVersion
 			var data, changed, clashes string
@@ -936,14 +957,14 @@ func (t *Tx) eachEntityVersion(each func(EntityVersion), rest string, args ...an
 // the newest), newest first.
 func (t *Tx) EachEntityVersion(key string, before int64, limit int, each func(EntityVersion)) error {
 	if before > 0 {
-		return t.eachEntityVersion(each, `v.entity = ? AND v.version < ? ORDER BY v.version DESC LIMIT ?`, key, before, limit)
+		return t.eachEntityVersion(each, parallel, `v.entity = ? AND v.version < ? ORDER BY v.version DESC LIMIT ?`, key, before, limit)
 	}
-	return t.eachEntityVersion(each, `v.entity = ? ORDER BY v.version DESC LIMIT ?`, key, limit)
+	return t.eachEntityVersion(each, parallel, `v.entity = ? ORDER BY v.version DESC LIMIT ?`, key, limit)
 }
 
-// EntityVersion returns one version of a row, which is named by its key.
+// EntityVersion returns one version of a row, which is named by its key. Parallel is not filled in.
 func (t *Tx) EntityVersion(key string, version int64) (out EntityVersion, err error) {
-	err = t.eachEntityVersion(func(v EntityVersion) { out = v }, `v.entity = ? AND v.version = ?`, key, version)
+	err = t.eachEntityVersion(func(v EntityVersion) { out = v }, `0`, `v.entity = ? AND v.version = ?`, key, version)
 	if err == nil && out.Version == 0 {
 		err = ErrNotFound
 	}
@@ -958,7 +979,8 @@ type EntityChange struct {
 	Row        string
 	Submission string
 	Rev        int64
-	// Again means that an earlier revision of the record names the row too.
+	// Again means that an earlier revision of the record which the device knows names the row too; see the
+	// migration.
 	Again bool
 	// Alone means that the change came with an edit of a record that is not here; filled when reading.
 	Alone bool
@@ -974,8 +996,8 @@ type EntityChange struct {
 	Label    string
 	Data     map[string]string
 	Account  string
-	Name     string // of Account, filled when reading
-	RowLabel string // what the row is called now, empty when there is none; filled when reading
+	Name     string // of Account; EachHeldEntity fills it in
+	RowLabel string // what the row is called now, empty when there is none; also filled in there
 	NewLabel string // what a person calls the row that a change without a label makes; not kept here
 	Device   string
 	MadeAt   int64
@@ -1031,32 +1053,41 @@ const heldShown = `h.state = 'waiting' AND h.reason <> 'record' AND NOT (` + not
 const heldUntil = `CASE WHEN h.reason = 'create' AND EXISTS (SELECT 1 FROM entity_changes m LEFT JOIN submissions s ON s.id = m.submission_id WHERE m.list_id = h.list_id AND m.entity_id = h.entity_id
 	AND m.reason = 'approval' AND m.state <> 'dropped' AND COALESCE(s.review, '') <> 'rejected' AND s.deleted_at IS NULL) THEN NULL ELSE h.expires_at END`
 
-func (t *Tx) eachEntityChange(each func(EntityChange) error, rest string, args ...any) error {
-	return t.Rows(`SELECT h.id, h.list_id, h.entity_id, COALESCE(h.submission_id, ''), h.rev, h.again,
-		EXISTS (SELECT 1 FROM submission_revisions r WHERE r.submission_id = h.submission_id AND r.rev = 1 AND r.replaces IS NOT NULL), h.state, h.reason, h.may_create, h.may_update, h.base_version, h.trunk_version,
-		COALESCE(h.branch_id, ''), h.label, h.data, COALESCE(h.account_id, ''), COALESCE(a.name, ''), COALESCE(h.device_id, ''), h.made_at, h.held_at, COALESCE(`+heldUntil+`, 0), COALESCE(h.version, 0), h.touched, COALESCE(e.label, '')
-		FROM entity_changes h LEFT JOIN accounts a ON a.id = h.account_id LEFT JOIN entities e ON e.list_id = h.list_id AND e.entity_id = h.entity_id WHERE `+rest, args,
-		func(scan func(...any) error) error {
-			var c EntityChange
-			var data, touched string
-			if err := scan(&c.ID, &c.List, &c.Row, &c.Submission, &c.Rev, &c.Again, &c.Alone, &c.State, &c.Reason, &c.Create, &c.Update, &c.Base, &c.Trunk,
-				&c.Branch, &c.Label, &data, &c.Account, &c.Name, &c.Device, &c.MadeAt, &c.HeldAt, &c.ExpiresAt, &c.Version, &touched, &c.RowLabel); err != nil {
-				return err
-			}
-			if err := errors.Join(json.Unmarshal([]byte(data), &c.Data), json.Unmarshal([]byte(touched), &c.Touched)); err != nil {
-				return err
-			}
-			return each(c)
-		})
+// What is read of a change: changeHead leaves out what it wants to have in the row, which can be long, and
+// changeShown adds what people are shown with it.
+const (
+	changeCols = `SELECT h.id, h.list_id, h.entity_id, COALESCE(h.submission_id, ''), h.rev, h.again, h.state, h.reason, h.may_create, h.may_update, h.base_version, h.trunk_version,
+		COALESCE(h.branch_id, ''), COALESCE(h.account_id, ''), COALESCE(h.device_id, ''), h.made_at, h.held_at, COALESCE(h.version, 0), `
+	changeWant = `EXISTS (SELECT 1 FROM submission_revisions r WHERE r.submission_id = h.submission_id AND r.rev = 1 AND r.replaces IS NOT NULL), h.label, h.data, h.touched, `
+	changeHead = changeCols + `0, '', '{}', '[]', 0, '', '' FROM entity_changes h WHERE `
+
+	changeWhole = changeCols + changeWant + `COALESCE(h.expires_at, 0), '', '' FROM entity_changes h WHERE `
+	changeShown = changeCols + changeWant + `COALESCE(` + heldUntil + `, 0), COALESCE(a.name, ''), COALESCE(e.label, '')
+		FROM entity_changes h LEFT JOIN accounts a ON a.id = h.account_id LEFT JOIN entities e ON e.list_id = h.list_id AND e.entity_id = h.entity_id WHERE `
+)
+
+func (t *Tx) eachEntityChange(each func(EntityChange) error, what, rest string, args ...any) error {
+	return t.Rows(what+rest, args, func(scan func(...any) error) error {
+		var c EntityChange
+		var data, touched string
+		if err := scan(&c.ID, &c.List, &c.Row, &c.Submission, &c.Rev, &c.Again, &c.State, &c.Reason, &c.Create, &c.Update, &c.Base, &c.Trunk,
+			&c.Branch, &c.Account, &c.Device, &c.MadeAt, &c.HeldAt, &c.Version, &c.Alone, &c.Label, &data, &touched, &c.ExpiresAt, &c.Name, &c.RowLabel); err != nil {
+			return err
+		}
+		if err := errors.Join(json.Unmarshal([]byte(data), &c.Data), json.Unmarshal([]byte(touched), &c.Touched)); err != nil {
+			return err
+		}
+		return each(c)
+	})
 }
 
-func (t *Tx) entityChanges(rest string, args ...any) (out []EntityChange, err error) {
-	err = t.eachEntityChange(func(c EntityChange) error { out = append(out, c); return nil }, rest, args...)
+func (t *Tx) entityChanges(what, rest string, args ...any) (out []EntityChange, err error) {
+	err = t.eachEntityChange(func(c EntityChange) error { out = append(out, c); return nil }, what, rest, args...)
 	return out, err
 }
 
-func (t *Tx) entityChange(rest string, args ...any) (EntityChange, error) {
-	cs, err := t.entityChanges(rest+` LIMIT 1`, args...)
+func (t *Tx) entityChange(what, rest string, args ...any) (EntityChange, error) {
+	cs, err := t.entityChanges(what, rest+` LIMIT 1`, args...)
 	switch {
 	case err != nil:
 		return EntityChange{}, err
@@ -1069,12 +1100,12 @@ func (t *Tx) entityChange(rest string, args ...any) (EntityChange, error) {
 // EachHeldEntity calls each for the changes that a list waits with and people may decide about, oldest
 // first, after the one with ID after.
 func (t *Tx) EachHeldEntity(list, after string, limit int, each func(EntityChange) error) error {
-	return t.eachEntityChange(each, `h.list_id = ? AND h.id > ? AND `+heldShown+` ORDER BY h.id LIMIT ?`, list, after, limit)
+	return t.eachEntityChange(each, changeShown, `h.list_id = ? AND h.id > ? AND `+heldShown+` ORDER BY h.id LIMIT ?`, list, after, limit)
 }
 
 // HeldEntity returns one of the changes that EachHeldEntity finds.
 func (t *Tx) HeldEntity(list, id string) (EntityChange, error) {
-	return t.entityChange(`h.id = ? AND h.list_id = ? AND `+heldShown, id, list)
+	return t.entityChange(changeShown, `h.id = ? AND h.list_id = ? AND `+heldShown, id, list)
 }
 
 // firstOfBranch finds changes that a device made to a version of a row that came from this server, or to
@@ -1082,42 +1113,53 @@ func (t *Tx) HeldEntity(list, id string) (EntityChange, error) {
 // the first counts from there.
 const firstOfBranch = `(h.branch_id IS NULL OR h.base_version <= CASE WHEN h.trunk_version > 0 THEN h.trunk_version ELSE 1 END)`
 
-const changeBefore = `SELECT 1 FROM entity_changes b WHERE b.state <> 'waiting' AND b.again = 0 AND b.list_id = `
-
-// ofEdit finds changes that an edit asked for in a row which its record had changed before, and that the row
-// therefore never got. A device does not show them. One that was passed over because an edit had changed the
-// row already is not among them: that one the device does show.
-const ofEdit = `(h.state = 'passed' AND h.again = 1)`
+const changeBefore = `SELECT 1 FROM entity_changes b WHERE b.state IN ('done', 'dropped', 'passed') AND b.again = 0 AND b.list_id = `
 
 // waitsForOther finds changes that wait for their row or for the change before them.
 const waitsForOther = `h.state = 'waiting' AND h.reason IN ('create', 'earlier')`
 
-// ReadyChanges returns the IDs of changes to a row that is here that do not have to wait any longer, in the
-// order in which the device made them. More can become ready when these are dealt with; see ChangesOnTop.
-func (t *Tx) ReadyChanges(list, row string, limit int) ([]string, error) {
-	return t.changeIDs(`h.list_id = ? AND h.entity_id = ? AND `+waitsForOther+`
-		AND (`+firstOfBranch+` OR EXISTS (`+changeBefore+`h.list_id AND b.entity_id = h.entity_id AND b.branch_id = h.branch_id AND b.base_version = h.base_version - 1))
-		ORDER BY h.base_version, h.id LIMIT ?`, list, row, limit)
+// ReadyChanges returns the IDs of up to limit changes to a row that is here that do not have to wait any longer,
+// in the order in which the device made them. More can become ready when these are dealt with; see
+// ChangesOnTop. looked is how many that wait it has looked at. It does not look at more than 10,000.
+func (t *Tx) ReadyChanges(list, row string, limit int) (ids []string, looked int, err error) {
+	err = t.Rows(`SELECT h.id, CASE WHEN `+firstOfBranch+` OR EXISTS (`+changeBefore+`h.list_id AND b.entity_id = h.entity_id AND b.branch_id = h.branch_id AND b.base_version = h.base_version - 1) THEN 1 ELSE 0 END
+		FROM entity_changes h WHERE h.list_id = ? AND h.entity_id = ? AND `+waitsForOther+` ORDER BY h.base_version, h.id LIMIT 10000`, []any{list, row}, func(scan func(...any) error) error {
+		var id string
+		var ready bool
+		if err := scan(&id, &ready); err != nil {
+			return err
+		}
+		if looked++; ready {
+			ids = append(ids, id)
+		}
+		if len(ids) == limit {
+			return errEnough
+		}
+		return nil
+	})
+	if errors.Is(err, errEnough) {
+		err = nil
+	}
+	return ids, looked, err
 }
 
 // ChangesOnTop returns the IDs of those that a device made to a row right after this one, which has been dealt
-// with, and that waited for it.
-func (t *Tx) ChangesOnTop(c EntityChange) ([]string, error) {
-	return t.changeIDs(`h.list_id = ? AND h.entity_id = ? AND h.branch_id = ? AND h.base_version = ? AND `+waitsForOther+` ORDER BY h.id`, c.List, c.Row, c.Branch, c.Base+1)
-}
-
-func (t *Tx) changeIDs(rest string, args ...any) (ids []string, err error) {
-	err = t.Rows(`SELECT h.id FROM entity_changes h WHERE `+rest, args, func(scan func(...any) error) error {
-		var id string
-		err := scan(&id)
-		ids = append(ids, id)
-		return err
-	})
+// with, and that waited for it. Of very many it returns the first.
+func (t *Tx) ChangesOnTop(c EntityChange) (ids []string, err error) {
+	err = t.Rows(`SELECT h.id FROM entity_changes h WHERE h.list_id = ? AND h.entity_id = ? AND h.branch_id = ? AND h.base_version = ? AND `+waitsForOther+` ORDER BY h.id LIMIT 1000`,
+		[]any{c.List, c.Row, c.Branch, c.Base + 1}, func(scan func(...any) error) error {
+			var id string
+			err := scan(&id)
+			ids = append(ids, id)
+			return err
+		})
 	return ids, err
 }
 
 // EntityChange returns one change.
-func (t *Tx) EntityChange(id string) (EntityChange, error) { return t.entityChange(`h.id = ?`, id) }
+func (t *Tx) EntityChange(id string) (EntityChange, error) {
+	return t.entityChange(changeWhole, `h.id = ?`, id)
+}
 
 // ChangeBefore reports whether the change that a device made to a row just before this one, which is not
 // the first of its branch, has been dealt with. ReadyChanges applies the same rule.
@@ -1128,75 +1170,148 @@ func (t *Tx) ChangeBefore(c EntityChange) (bool, error) {
 // BranchChanges lists the changes to a row that a device made in one run, in the order in which it made
 // them. Of very many it returns the last.
 func (t *Tx) BranchChanges(list, row, branch string) ([]EntityChange, error) {
-	const most = 1000
 	if branch == "" {
 		return nil, nil
 	}
-	out, err := t.entityChanges(`h.list_id = ? AND h.entity_id = ? AND h.branch_id = ? AND NOT `+ofEdit+` ORDER BY h.base_version DESC, h.id DESC LIMIT ?`, list, row, branch, most)
+	out, err := t.entityChanges(changeWhole, `h.list_id = ? AND h.entity_id = ? AND h.branch_id = ? ORDER BY h.base_version DESC, h.id DESC LIMIT 1000`, list, row, branch)
 	slices.Reverse(out)
 	return out, err
 }
 
-// ChangesDone lists the changes from records that were made to a row, oldest first.
-func (t *Tx) ChangesDone(list, row string) ([]EntityChange, error) {
-	return t.entityChanges(`h.list_id = ? AND h.entity_id = ? AND h.state = 'done' ORDER BY h.version`, list, row)
+// DoneChanged returns, for each change from a record that was made to a row, the properties that it changed;
+// see EntityChange.Touched. Here and below, a row to which more than 10,000 things have happened is no row that
+// anybody works with, and not all of them are read.
+func (t *Tx) DoneChanged(list, row string) (touched [][]string, err error) {
+	err = t.Rows(`SELECT h.touched FROM entity_changes h WHERE h.list_id = ? AND h.entity_id = ? AND h.state = 'done' LIMIT 10000`, []any{list, row}, func(scan func(...any) error) error {
+		var v string
+		if err := scan(&v); err != nil {
+			return err
+		}
+		var one []string
+		err := json.Unmarshal([]byte(v), &one)
+		touched = append(touched, one)
+		return err
+	})
+	return touched, err
 }
 
-// ChangeThatMakes returns the change with which a device made a row itself, as the device shows it. When
-// several records make the same row, it is the one from that device, or else the one that was carried out.
-func (t *Tx) ChangeThatMakes(list, row, device string) (EntityChange, error) {
-	return t.entityChange(`h.list_id = ? AND h.entity_id = ? AND h.may_create = 1 AND h.base_version = 0 AND NOT `+ofEdit+`
-		ORDER BY CASE WHEN h.device_id = ? THEN 0 ELSE 1 END, h.again, CASE WHEN h.state = 'done' THEN 0 ELSE 1 END, h.id`, list, row, device)
+// ChangesThatMake lists the changes with which devices made a row themselves, without what they want.
+func (t *Tx) ChangesThatMake(list, row string) ([]EntityChange, error) {
+	return t.entityChanges(changeHead, `h.list_id = ? AND h.entity_id = ? AND h.may_create = 1 AND h.base_version = 0 ORDER BY h.id LIMIT 10000`, list, row)
 }
 
-// MadeByUpdate reports whether a row is there only because a person carried out a change to it, while the
-// record that makes it had not arrived. It may still come.
-func (t *Tx) MadeByUpdate(list, row string) (bool, error) {
-	made, err := t.exists(`SELECT 1 FROM entity_changes h JOIN entities e ON e.list_id = h.list_id AND e.entity_id = h.entity_id
-		JOIN entity_versions v ON v.entity = e.id AND v.version = h.version
-		WHERE h.list_id = ? AND h.entity_id = ? AND h.state = 'done' AND v.action = 'create' AND (h.may_create = 0 OR h.base_version > 0)`, list, row)
-	if err != nil || !made {
-		return false, err
+// MadeByUpdate reports whether a row began with a change to it, which a person carried out while the record
+// that makes the row had not arrived.
+func (t *Tx) MadeByUpdate(row Entity) (bool, error) {
+	return t.exists(`SELECT 1 FROM (SELECT w.version, w.submission_id FROM entity_versions w WHERE w.entity = ? ORDER BY w.version LIMIT 1) v
+		JOIN entity_changes h ON h.submission_id = v.submission_id AND h.version = v.version
+		WHERE h.entity_id = ? AND h.list_id = ? AND h.state = 'done' AND (h.may_create = 0 OR h.base_version > 0)`, row.Key, row.ID, row.List)
+}
+
+// ChangesAsked lists what the revisions of a record have asked for in a row, in their order, without what the
+// changes want.
+func (t *Tx) ChangesAsked(submission, list, row string) ([]EntityChange, error) {
+	out, err := t.entityChanges(changeHead, `h.submission_id = ? AND h.entity_id = ? AND h.list_id = ? ORDER BY h.rev DESC, h.id DESC LIMIT 10000`, submission, row, list)
+	slices.Reverse(out)
+	return out, err
+}
+
+// EachChangeAsked calls each for the same, the newest first, with what the changes want.
+func (t *Tx) EachChangeAsked(submission, list, row string, each func(EntityChange) error) error {
+	return t.eachEntityChange(each, changeWhole, `h.submission_id = ? AND h.entity_id = ? AND h.list_id = ? ORDER BY h.rev DESC, h.id DESC`, submission, row, list)
+}
+
+// RevisionOrigin says from which revision of a record another was made.
+type RevisionOrigin struct {
+	Rev                int64
+	Instance, Replaces string
+}
+
+// RevisionOrigins lists the origins of all revisions of a record, in their order.
+func (t *Tx) RevisionOrigins(submission string) (out []RevisionOrigin, err error) {
+	err = t.Rows(`SELECT r.rev, r.instance_id, COALESCE(r.replaces, '') FROM submission_revisions r WHERE r.submission_id = ? ORDER BY r.rev`, []any{submission}, func(scan func(...any) error) error {
+		var r RevisionOrigin
+		err := scan(&r.Rev, &r.Instance, &r.Replaces)
+		out = append(out, r)
+		return err
+	})
+	return out, err
+}
+
+// heldBack finds the changes of a record that wait for a decision about it, or that were dropped because it was
+// refused.
+const heldBack = `h.submission_id = ? AND h.state IN ('waiting', 'dropped') AND h.reason = 'record'`
+
+// ChangesHeldBack lists the changes of one revision that wait for a decision about the record or the revision,
+// or that were dropped because the record was refused, in the order in which it asked for them.
+func (t *Tx) ChangesHeldBack(submission string, rev int64) ([]EntityChange, error) {
+	return t.entityChanges(changeWhole, heldBack+` AND h.rev = ? ORDER BY h.id`, submission, rev)
+}
+
+const toApprove = `h.submission_id = ? AND h.state = 'waiting' AND h.reason = 'approval'`
+
+// ChangesToApprove lists the new rows that wait for the approval of a record.
+func (t *Tx) ChangesToApprove(submission string) ([]EntityChange, error) {
+	return t.entityChanges(changeWhole, toApprove+` ORDER BY h.rev, h.id`, submission)
+}
+
+// ChangedRow names a row of a list for which other changes may have waited.
+type ChangedRow struct{ List, Row string }
+
+func (t *Tx) dropChanges(reason, which string, args ...any) (rows []ChangedRow, err error) {
+	err = t.Rows(`UPDATE entity_changes AS h SET state = 'dropped', reason = ? WHERE `+which+` RETURNING list_id, entity_id`, append([]any{reason}, args...), func(scan func(...any) error) error {
+		var r ChangedRow
+		err := scan(&r.List, &r.Row)
+		rows = append(rows, r)
+		return err
+	})
+	return rows, err
+}
+
+// DropChanges drops the changes of a record that wait, for whatever reason.
+func (t *Tx) DropChanges(submission string) ([]ChangedRow, error) {
+	return t.dropChanges("", `h.submission_id = ? AND h.state = 'waiting'`, submission)
+}
+
+// DropRefused drops those that ChangesHeldBack finds, of all revisions. It still finds them.
+func (t *Tx) DropRefused(submission string) ([]ChangedRow, error) {
+	return t.dropChanges("record", heldBack, submission)
+}
+
+// DropHeldBack drops them for good, those of one revision.
+func (t *Tx) DropHeldBack(submission string, rev int64) ([]ChangedRow, error) {
+	return t.dropChanges("", heldBack+` AND h.rev = ?`, submission, rev)
+}
+
+// DropLost drops those of revisions that do not count, until TakeBack.
+func (t *Tx) DropLost(submission string, revs []int64) ([]ChangedRow, error) {
+	args := []any{submission, 0}
+	for _, r := range revs {
+		args = append(args, r)
 	}
-	came, err := t.exists(`SELECT 1 FROM entity_changes h WHERE h.list_id = ? AND h.entity_id = ? AND h.state = 'done' AND h.may_create = 1 AND h.base_version = 0`, list, row)
-	return !came, err
+	return t.dropChanges("replaced", heldBack+` AND h.rev IN (`+In(len(args)-1)+`)`, args...)
 }
 
-// ChangedByRevision reports whether another revision of the record of a change has changed the same row,
-// or will: what counts is that it named the row first. Revisions that do not count are left out.
-func (t *Tx) ChangedByRevision(c EntityChange) (bool, error) {
-	return t.exists(`SELECT 1 FROM entity_changes h WHERE h.submission_id = ? AND h.entity_id = ? AND h.list_id = ? AND h.rev <> ? AND h.state <> 'passed' AND h.reason NOT IN ('record', 'replaced')`,
-		c.Submission, c.Row, c.List, c.Rev)
+// TakeBack has the changes of a revision wait for a decision again, which another had replaced.
+func (t *Tx) TakeBack(submission string, rev int64) error {
+	_, err := t.Exec(`UPDATE entity_changes SET state = 'waiting', reason = 'record' WHERE submission_id = ? AND rev = ? AND state = 'dropped' AND reason = 'replaced'`, submission, rev)
+	return err
 }
 
-// NamedBefore reports whether an earlier revision of the record of a change names the same row.
-func (t *Tx) NamedBefore(c EntityChange) (bool, error) {
-	return t.exists(`SELECT 1 FROM entity_changes h WHERE h.submission_id = ? AND h.entity_id = ? AND h.list_id = ? AND h.rev < ?`, c.Submission, c.Row, c.List, c.Rev)
+// DropUnapproved drops those that ChangesToApprove finds of all revisions but one, which has replaced them.
+func (t *Tx) DropUnapproved(submission string, but int64) ([]ChangedRow, error) {
+	return t.dropChanges("replaced", toApprove+` AND h.rev <> ?`, submission, but)
 }
 
-// EarlierRevision returns what the record of a change had asked for in the same row before: in the revision
-// that this one replaces, or else in the newest before that. Revisions that do not count are left out.
-func (t *Tx) EarlierRevision(c EntityChange) (EntityChange, error) {
-	replaced := c.Rev - 1
-	err := t.Row(`SELECT b.rev FROM submission_revisions r JOIN submission_revisions b ON b.submission_id = r.submission_id AND b.instance_id = r.replaces
-		WHERE r.submission_id = ? AND r.rev = ? ORDER BY b.rev LIMIT 1`, []any{c.Submission, c.Rev}, &replaced)
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return EntityChange{}, err
-	}
-	return t.entityChange(`h.submission_id = ? AND h.entity_id = ? AND h.list_id = ? AND h.rev <= ? AND h.reason NOT IN ('record', 'replaced') ORDER BY h.rev DESC, h.id DESC`,
-		c.Submission, c.Row, c.List, min(replaced, c.Rev-1))
+// DropToApprove drops all of them, for good.
+func (t *Tx) DropToApprove(submission string) ([]ChangedRow, error) {
+	return t.dropChanges("", toApprove, submission)
 }
 
-// MadeBefore lists what earlier revisions of the record of a change asked for in the same row, where they would
-// have made it, the newest first, whatever became of it.
-func (t *Tx) MadeBefore(c EntityChange) ([]EntityChange, error) {
-	return t.entityChanges(`h.submission_id = ? AND h.entity_id = ? AND h.list_id = ? AND h.rev < ? AND h.may_create = 1 ORDER BY h.rev DESC, h.id DESC`, c.Submission, c.Row, c.List, c.Rev)
-}
-
-// ChangesOf lists the changes of a record that wait, or that were dropped because the record was refused or
-// another revision took their place, in the order in which it asked for them.
-func (t *Tx) ChangesOf(submission string) ([]EntityChange, error) {
-	return t.entityChanges(`h.submission_id = ? AND (h.state = 'waiting' OR h.state = 'dropped' AND h.reason IN ('record', 'replaced')) ORDER BY h.rev, h.id`, submission)
+// CountHeldBack counts the changes of a record that wait for a person's word about the record or a revision.
+func (t *Tx) CountHeldBack(submission string) (n int, err error) {
+	err = t.Row(`SELECT COUNT(*) FROM entity_changes WHERE submission_id = ? AND state = 'waiting' AND reason = 'record'`, []any{submission}, &n)
+	return n, err
 }
 
 // ChangesWait reports whether a change of a record still waits. New rows of a rejected record do not.
@@ -1235,16 +1350,23 @@ func (t *Tx) ForgetChanges(submission string) error {
 }
 
 // MoveChanges gives another record what a revision has asked of shared lists, now that the revision is the
-// one with the number as of that record. Move the earlier revisions first.
-func (t *Tx) MoveChanges(from string, rev int64, into string, as int64) error {
+// one with the number as of that record. Move the earlier revisions first. line are the revisions that it goes
+// back to; see EntityChange.Again.
+func (t *Tx) MoveChanges(from string, rev int64, into string, as int64, line []int64) error {
 	if _, err := t.Exec(`UPDATE entity_versions SET submission_id = ? WHERE submission_id = ?
 			AND entity IN (SELECT e.id FROM entity_changes h JOIN entities e ON e.list_id = h.list_id AND e.entity_id = h.entity_id
 				WHERE h.submission_id = ? AND h.rev = ? AND h.state = 'done')`, into, from, from, rev); err != nil {
 		return err
 	}
+	args := []any{into, as, into, as, 0}
+	for _, r := range line {
+		args = append(args, r)
+	}
+	known := In(len(args) - 4)
 	if _, err := t.Exec(`UPDATE entity_changes SET submission_id = ?, rev = ?, again = CASE WHEN EXISTS (SELECT 1 FROM entity_changes b
-				WHERE b.submission_id = ? AND b.list_id = entity_changes.list_id AND b.entity_id = entity_changes.entity_id AND b.rev < ?) THEN 1 ELSE again END
-			WHERE submission_id = ? AND rev = ?`, into, as, into, as, from, rev); err != nil {
+				WHERE b.submission_id = ? AND b.list_id = entity_changes.list_id AND b.entity_id = entity_changes.entity_id AND b.rev < ?
+					AND (b.device_id = entity_changes.device_id OR b.rev IN (`+known+`))) THEN 1 ELSE again END
+			WHERE submission_id = ? AND rev = ?`, append(args, from, rev)...); err != nil {
 		return err
 	}
 	_, err := t.Exec(`UPDATE entity_records SET submission_id = ?, rev = ? WHERE submission_id = ? AND rev = ?`, into, as, from, rev)
@@ -1273,7 +1395,7 @@ func (t *Tx) ChangesPassed(submission string, limit int) ([]ChangePassedOver, er
 	err = t.eachEntityChange(func(c EntityChange) error {
 		out = append(out, ChangePassedOver{c, names[c.List]})
 		return nil
-	}, `h.submission_id = ? AND h.state = 'passed' ORDER BY h.rev, h.id LIMIT ?`, submission, limit)
+	}, changeWhole, `h.submission_id = ? AND h.state = 'passed' ORDER BY h.rev, h.id LIMIT ?`, submission, limit)
 	return out, err
 }
 

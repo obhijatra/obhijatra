@@ -10,6 +10,7 @@ import Button from '@/ui/Button.vue';
 import TextArea from '@/ui/TextArea.vue';
 import TextField from '@/ui/TextField.vue';
 import { snapshot, useSubmit, useUnsaved } from '../../form';
+import { merged } from '../../meanwhile';
 import SaveChanges from '../../parts/SaveChanges.vue';
 import { draftOf, type RowDraft } from './draft';
 import { l } from './words';
@@ -20,28 +21,29 @@ const props = defineProps<{
     list: ListOut;
     /** Left out for a new row. */
     row?: ListRow | undefined;
+    /** What was sent from here to make `row` as it is now. */
+    sent?: RowDraft | undefined;
     button: string;
     cancel?: string | undefined;
-    save: (draft: RowDraft, attempt: Attempt) => Promise<unknown>;
+    save: (draft: RowDraft, attempt: Attempt, seen?: ListRow) => Promise<unknown>;
 }>();
 
 const LONG = 60;
 const columns = props.list.properties;
-const start = () => draftOf(props.row ?? { label: '', data: {} }, columns);
-const draft = ref(start());
-const saved = ref(snapshot(draft.value));
-const dirty = computed(() => snapshot(draft.value) !== saved.value);
-watch(
-    () => props.row,
-    () => {
-        draft.value = start();
-        saved.value = snapshot(draft.value);
-    },
-);
+const start = computed(() => draftOf(props.row ?? { label: '', data: {} }, columns));
+const draft = ref(draftOf(start.value, columns)); // a copy, which the fields write in
+const dirty = computed(() => snapshot(draft.value) !== snapshot(start.value));
+/** The row as it was when somebody began to type. What others change after that is told when they save. */
+let seen = props.row;
+// When the row is read again, what was typed since it was sent, or shown, stays and is not saved yet.
+watch(start, (now, before) => {
+    draft.value = draftOf(merged(props.sent ?? before, draft.value, now), columns);
+    if (props.sent || !dirty.value) seen = props.row;
+});
 
 const form = useSubmit(
     ['label', 'owner', ...columns.map((c) => `data.${c}`)],
-    (attempt) => props.save(draft.value, attempt),
+    (attempt) => props.save(draft.value, attempt, seen),
     () => ({ label: draft.value.label.trim() ? undefined : l('name_empty') }),
 );
 useUnsaved(() => dirty.value && !form.busy);

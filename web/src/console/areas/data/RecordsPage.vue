@@ -24,6 +24,7 @@ import ColumnsDialog from './ColumnsDialog.vue';
 import { DECISIONS } from './decisions';
 import FilterBar from './FilterBar.vue';
 import { selectionOf, type State, useAsked } from './filters';
+import { useAttempt } from '../../form';
 import { rememberList, useForm } from './form';
 import RecordMarks from './RecordMarks.vue';
 import ReviewDialog from './ReviewDialog.vue';
@@ -159,6 +160,10 @@ watch(
 );
 
 const reviewing = ref<State | null>(null);
+const review = useAttempt(() => list.rows, {
+    open: () => reviewing.value !== null,
+    read: () => Promise.all([list.reload(), reviews.run()]),
+});
 function reviewed() {
     reviewing.value = null;
     selected.value = new Set();
@@ -262,6 +267,7 @@ const acts = computed(() => can('submission.review') || can('submission.delete')
         v-if="reviewing"
         :ids="[...selected]"
         :state="reviewing"
+        :attempt="review"
         @done="reviewed"
         @close="reviewing = null"
     />

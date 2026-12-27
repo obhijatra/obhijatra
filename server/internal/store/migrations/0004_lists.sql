@@ -41,12 +41,13 @@ ALTER TABLE lists ADD COLUMN removed {json};
 -- before, or would hold too much), or 'outside' (whoever sent it may not change this row, or may no
 -- longer). A dropped change keeps 'record' when the record was refused, and has 'replaced' when another
 -- revision took its place.
--- again is set when an earlier revision of the record names the row too: a device does not show such a
--- change as its own. touched names the properties in which a change that is done differed from what the
--- device showed; forms often send back values that nobody touched. A change that made the row touches all
--- that it names, and so does one with a gap before it, which a person did not want to wait for, as far as
--- the device may have changed the property in the gap. In one that was passed it names those in which it
--- differed from the earlier revision.
+-- again is set when an earlier revision of the record names the row too and the device knows that one,
+-- because it made it or because this revision goes back to it: a device does not show such a change as its
+-- own. touched names the properties in which a change that is done differed from what the device showed;
+-- forms often send back values that nobody touched. A change that made the row touches all that it names,
+-- and so does one with a gap before it, which a person did not want to wait for, as far as the device may
+-- have changed the property in the gap. In one that was passed it names those in which it differed from
+-- the earlier revision.
 CREATE TABLE entity_changes (
   id TEXT PRIMARY KEY,
   list_id TEXT NOT NULL REFERENCES lists (id),
@@ -71,9 +72,14 @@ CREATE TABLE entity_changes (
   version {int},
   touched {json} NOT NULL
 );
-CREATE INDEX entity_changes_row ON entity_changes (list_id, entity_id, branch_id, base_version);
-CREATE INDEX entity_changes_record ON entity_changes (submission_id, entity_id);
+-- Everybody else waits while the changes of a record are carried out, so what is looked for then is found
+-- without going through all that was ever asked for in the row, or by the record.
+CREATE INDEX entity_changes_row ON entity_changes (list_id, entity_id, branch_id, base_version, state, again);
+CREATE INDEX entity_changes_record ON entity_changes (submission_id, entity_id, list_id, rev);
 CREATE INDEX entity_changes_waiting ON entity_changes (list_id, id) WHERE state = 'waiting';
+CREATE INDEX entity_changes_row_waiting ON entity_changes (list_id, entity_id, base_version, id) WHERE state = 'waiting';
+CREATE INDEX entity_changes_record_waiting ON entity_changes (submission_id, reason) WHERE state = 'waiting';
+CREATE INDEX entity_changes_makes ON entity_changes (list_id, entity_id) WHERE may_create = 1;
 
 -- Revisions of records whose changes to lists have been read, so that doing it again changes nothing.
 CREATE TABLE entity_records (submission_id TEXT NOT NULL, rev {int} NOT NULL, problems {json} NOT NULL, at {int} NOT NULL, PRIMARY KEY (submission_id, rev));

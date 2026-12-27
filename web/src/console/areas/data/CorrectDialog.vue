@@ -11,6 +11,7 @@ import Button from '@/ui/Button.vue';
 import Dialog from '@/ui/Dialog.vue';
 import TextArea from '@/ui/TextArea.vue';
 import { useSubmit } from '../../form';
+import { useForm } from './form';
 import { d } from './words';
 
 // Asks why a record was corrected and sends the correction.
@@ -21,19 +22,28 @@ const props = defineProps<{
     kept: readonly SessionFile[];
     attempt: Attempt;
 }>();
-const emit = defineEmits<{ saved: []; close: [] }>();
+/** `first`: an earlier try had arrived with these answers, so there was nothing left to save. */
+const emit = defineEmits<{ saved: [first: boolean]; close: [] }>();
+const { records } = useForm();
 const open = ref(true);
 watch(open, (is) => is || emit('close'));
 
 const MOST = 2000;
 const reason = ref('');
-/** Somebody else has changed the record since this page was opened. */
-const late = ref(false);
+/** Why the correction does not fit the record any more: somebody else has changed it, or an earlier try. */
+const late = ref<'correct_late' | 'correct_first'>();
+
+/** What an earlier try has made of the record. As long as the form is open, its ID stays the same. */
+async function earlier() {
+    const { revisions } = await records.record(props.id);
+    const found = revisions.find((r) => r.instance === props.record.instanceId);
+    return found && { same: (await records.xml(props.id, found.revision)) === props.record.xml };
+}
 
 const submit = useSubmit(
     ['reason'],
     async () => {
-        late.value = false;
+        late.value = undefined;
         const { files, xml } = props.record;
         const keep = files.filter((f) => props.kept.includes(f)).map((f) => f.name);
         // The server reads the parts in this order.
@@ -48,10 +58,14 @@ const submit = useSubmit(
             const to = address(route, { path: { submission: props.id } });
             await send('POST', to, { body }, { attempt: props.attempt });
         } catch (e) {
-            late.value = e instanceof ApiError && e.code === 'record_changed';
+            if (!(e instanceof ApiError && ['record_changed', 'arrived_before'].includes(e.code))) throw e;
+            const first = await earlier();
+            if (first?.same) return emit('saved', true);
+            if (first) late.value = 'correct_first';
+            else if (e.code === 'record_changed') late.value = 'correct_late';
             throw e;
         }
-        emit('saved');
+        emit('saved', false);
     },
     () => ({
         reason: !reason.value.trim()
@@ -74,9 +88,7 @@ const submit = useSubmit(
                 :limit="MOST"
                 :error="submit.errors.reason"
             />
-            <Banner v-if="late" tone="error" :heading="d('correct_late')">{{
-                d('correct_late_text')
-            }}</Banner>
+            <Banner v-if="late" tone="error" :heading="d(late)">{{ d(`${late}_text`) }}</Banner>
             <Banner v-else-if="submit.failure" tone="error">{{ submit.failure }}</Banner>
         </form>
         <template #actions="{ close }">

@@ -99,6 +99,8 @@ type Tx struct {
 	ctx   context.Context
 	after []func(context.Context)
 	only  bool // for reading
+	// kept are the statements that have run before; see with.
+	kept map[string]*sql.Stmt
 }
 
 // Reading says that nothing can be saved in this transaction: it is one of Read.
@@ -294,7 +296,7 @@ func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, until tim
 			_ = tx.Rollback()
 		}
 	}()
-	t := &Tx{tx: tx, kind: d.kind, ctx: ctx, only: opts != nil && opts.ReadOnly}
+	t := &Tx{tx: tx, kind: d.kind, ctx: ctx, only: opts != nil && opts.ReadOnly, kept: map[string]*sql.Stmt{}}
 	if err := turn(t); err != nil {
 		return err
 	}
@@ -312,16 +314,71 @@ func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, until tim
 }
 
 // Exec runs a statement and returns how many rows it changed.
-func (t *Tx) Exec(query string, args ...any) (int64, error) {
+func (t *Tx) Exec(query string, args ...any) (n int64, err error) {
 	if err := checkText(args); err != nil {
 		return 0, err
 	}
-	res, err := t.tx.ExecContext(t.ctx, t.kind.rebind(query), args...)
-	if err != nil {
-		return 0, wrap(err)
+	err = t.with(query, len(args) > 0, func(s runner) error {
+		res, err := s.ExecContext(t.ctx, args...)
+		if err == nil {
+			n, err = res.RowsAffected()
+		}
+		return err
+	})
+	return n, wrap(err)
+}
+
+// runner is a statement that can run.
+type runner interface {
+	ExecContext(ctx context.Context, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, args ...any) *sql.Row
+}
+
+// once is a statement that the database reads anew each time.
+type once struct {
+	tx    *sql.Tx
+	query string
+}
+
+func (o once) ExecContext(ctx context.Context, args ...any) (sql.Result, error) {
+	return o.tx.ExecContext(ctx, o.query, args...)
+}
+
+func (o once) QueryContext(ctx context.Context, args ...any) (*sql.Rows, error) {
+	return o.tx.QueryContext(ctx, o.query, args...)
+}
+
+func (o once) QueryRowContext(ctx context.Context, args ...any) *sql.Row {
+	return o.tx.QueryRowContext(ctx, o.query, args...)
+}
+
+// maxKept is how many statements a transaction keeps.
+const maxKept = 100
+
+// with runs a statement. SQLite takes longer to read most of ours than to do what they say, so a transaction
+// keeps them until it ends. The driver of PostgreSQL does so by itself.
+func (t *Tx) with(query string, again bool, run func(runner) error) error {
+	if t.kind == Postgres || !again {
+		return run(once{t.tx, t.kind.rebind(query)})
 	}
-	n, err := res.RowsAffected()
-	return n, err
+	s, known := t.kept[query]
+	if !known {
+		var err error
+		if s, err = t.tx.PrepareContext(t.ctx, query); err != nil {
+			return wrap(err)
+		}
+	}
+	// While one of its rows is looked at, the same statement cannot run a second time.
+	delete(t.kept, query)
+	defer func() {
+		if _, twice := t.kept[query]; twice || len(t.kept) >= maxKept {
+			_ = s.Close()
+			return
+		}
+		t.kept[query] = s
+	}()
+	return run(s)
 }
 
 // MustChange is Exec that returns ErrNotFound when no row changed.
@@ -341,8 +398,7 @@ func (t *Tx) Row(query string, args []any, dest ...any) error {
 	if err := checkText(args); err != nil {
 		return err
 	}
-	err := t.tx.QueryRowContext(t.ctx, t.kind.rebind(query), args...).Scan(dest...)
-	return wrap(err)
+	return wrap(t.with(query, true, func(s runner) error { return s.QueryRowContext(t.ctx, args...).Scan(dest...) }))
 }
 
 // Rows calls each for every row. Scan inside each with the function it is given.
@@ -350,17 +406,19 @@ func (t *Tx) Rows(query string, args []any, each func(scan func(dest ...any) err
 	if err := checkText(args); err != nil {
 		return err
 	}
-	rows, err := t.tx.QueryContext(t.ctx, t.kind.rebind(query), args...)
-	if err != nil {
-		return wrap(err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		if err := each(rows.Scan); err != nil {
-			return err
+	return t.with(query, true, func(s runner) error {
+		rows, err := s.QueryContext(t.ctx, args...)
+		if err != nil {
+			return wrap(err)
 		}
-	}
-	return wrap(rows.Err())
+		defer rows.Close()
+		for rows.Next() {
+			if err := each(rows.Scan); err != nil {
+				return err
+			}
+		}
+		return wrap(rows.Err())
+	})
 }
 
 // checkText refuses on both databases what PostgreSQL cannot store. SQLite would keep it, and the

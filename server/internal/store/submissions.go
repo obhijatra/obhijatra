@@ -342,6 +342,7 @@ type WaitingEdit struct {
 	Held      bool
 	Revisions int64
 	Size      int64 // bytes of content in all revisions
+	Changes   int64 // to shared lists, held back with it
 }
 
 // WaitingEdits lists records that began as an edit of this instance and have not been deleted, first those
@@ -350,7 +351,8 @@ type WaitingEdit struct {
 // the reasons apart are not.
 func (t *Tx) WaitingEdits(form, instance, account string, apart []string, limit int) ([]WaitingEdit, error) {
 	var out []WaitingEdit
-	err := t.Rows(`SELECT s.id, CASE WHEN s.quarantine IS NULL THEN 0 ELSE 1 END, COUNT(*), SUM(length(a.content))
+	err := t.Rows(`SELECT s.id, CASE WHEN s.quarantine IS NULL THEN 0 ELSE 1 END, COUNT(*), SUM(length(a.content)),
+			(SELECT COUNT(*) FROM entity_changes h WHERE h.submission_id = s.id AND h.state = 'waiting' AND h.reason = 'record')
 		FROM submission_revisions r JOIN submissions s ON s.id = r.submission_id JOIN submission_revisions a ON a.submission_id = s.id
 		WHERE r.form_id = ? AND r.replaces = ? AND r.rev = 1 AND s.deleted_at IS NULL
 			AND (s.quarantine NOT IN (`+In(len(apart))+`) OR s.quarantine IS NULL AND s.account_id = ?)
@@ -358,10 +360,26 @@ func (t *Tx) WaitingEdits(form, instance, account string, apart []string, limit 
 		ORDER BY CASE WHEN s.account_id = ? THEN 0 ELSE 1 END, CASE WHEN s.quarantine IS NULL THEN 0 ELSE 1 END, s.received_at, s.id LIMIT ?`,
 		append(append([]any{form, instance}, Args(apart)...), account, account, limit), func(scan func(...any) error) error {
 			var w WaitingEdit
-			err := scan(&w.ID, &w.Held, &w.Revisions, &w.Size)
+			err := scan(&w.ID, &w.Held, &w.Revisions, &w.Size, &w.Changes)
 			out = append(out, w)
 			return err
 		})
+	return out, err
+}
+
+// CountingEdits lists the records that began as an edit of this one and count beside it, because a person let
+// them, if both are of the same person.
+func (t *Tx) CountingEdits(submission string) ([]string, error) {
+	var out []string
+	err := t.Rows(`SELECT DISTINCT s.id FROM submission_revisions o JOIN submissions p ON p.id = o.submission_id
+		JOIN submission_revisions r ON r.form_id = o.form_id AND r.replaces = o.instance_id AND r.rev = 1
+		JOIN submissions s ON s.id = r.submission_id AND s.id <> p.id AND s.account_id = p.account_id
+		WHERE o.submission_id = ? AND s.quarantine IS NULL AND s.deleted_at IS NULL ORDER BY s.id`, []any{submission}, func(scan func(...any) error) error {
+		var id string
+		err := scan(&id)
+		out = append(out, id)
+		return err
+	})
 	return out, err
 }
 
@@ -373,28 +391,17 @@ func (t *Tx) KeepApart(form, instance string, except []string, was, reason strin
 	return err
 }
 
-// EditsToJoin lists records that began as an edit of a record that is here by now: those that are held back
-// for this reason, and those that count beside a record of the same person that counts too.
+// EditsToJoin lists records that began as an edit of a record that is here by now: those that count beside a
+// record of the same person that counts too, and after them those that are held back for this reason.
 func (t *Tx) EditsToJoin(reason string) ([]string, error) {
-	return t.editsHere(`(s.quarantine = ? OR `+bothCount+`)`, reason)
-}
-
-// EditsBeside lists those of them that count beside this record.
-func (t *Tx) EditsBeside(id string) ([]string, error) {
-	return t.editsHere(`p.id = ? AND `+bothCount, id)
-}
-
-const bothCount = `s.quarantine IS NULL AND p.quarantine IS NULL AND p.deleted_at IS NULL AND p.account_id = s.account_id`
-
-// editsHere lists records s that began as an edit of another record p, first those that count.
-func (t *Tx) editsHere(which string, args ...any) ([]string, error) {
 	var out []string
 	err := t.Rows(`SELECT s.id FROM submission_revisions r JOIN submissions s ON s.id = r.submission_id
 		JOIN submission_revisions o ON o.form_id = r.form_id AND o.instance_id = r.replaces AND o.submission_id <> r.submission_id
 		JOIN submissions p ON p.id = o.submission_id
-		WHERE r.replaces IS NOT NULL AND r.rev = 1 AND s.deleted_at IS NULL AND `+which+`
+		WHERE r.replaces IS NOT NULL AND r.rev = 1 AND s.deleted_at IS NULL AND (s.quarantine = ?
+			OR s.quarantine IS NULL AND p.quarantine IS NULL AND p.deleted_at IS NULL AND p.account_id = s.account_id)
 		GROUP BY s.id, s.quarantine, s.received_at
-		ORDER BY CASE WHEN s.quarantine IS NULL THEN 0 ELSE 1 END, s.received_at, s.id`, args, func(scan func(...any) error) error {
+		ORDER BY CASE WHEN s.quarantine IS NULL THEN 0 ELSE 1 END, s.received_at, s.id`, []any{reason}, func(scan func(...any) error) error {
 		var id string
 		err := scan(&id)
 		out = append(out, id)

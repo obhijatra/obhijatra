@@ -15,15 +15,12 @@ import (
 )
 
 // MaxChanges is how many changes one record may make to rows, and maxChangesOfRow how many to one of them.
+// MaxHeldBack is how many of all its revisions can wait for a person's word, since that lets them go on in one go.
 const (
 	MaxChanges      = 5000
 	maxChangesOfRow = 100
+	MaxHeldBack     = 4 * MaxChanges
 )
-
-// maxBytes is how many bytes of rows one record may write, and how many may be read to judge its changes. The
-// history keeps the whole row with every change, so without a limit a small record that names a large row many
-// times would fill the disk, or keep everybody else waiting.
-const maxBytes = 64 << 20
 
 // Apply takes in what a revision of a record asks of the project's lists, in the same transaction that
 // stores the revision. A change that cannot be made (unknown list, missing label) is reported in
@@ -49,21 +46,33 @@ func (s Service) Apply(t *store.Tx, project string, changes []xform.EntityChange
 	if problems, err := t.EntityRecord(from.Submission, from.Rev); !errors.Is(err, store.ErrNotFound) {
 		return problems, err
 	}
+	w := s.turns(t)
 	if from.Rev > 1 && !from.Waits {
-		if err := s.approveOnly(t, from.Submission, from.Rev); err != nil {
+		if err := w.approveOnly(from.Submission, from.Rev); err != nil {
 			return nil, err
 		}
 	}
+	most := MaxChanges
+	if from.Waits {
+		n, err := t.CountHeldBack(from.Submission)
+		if err != nil {
+			return nil, err
+		}
+		most = max(0, min(most, MaxHeldBack-n))
+	}
 	var found report
-	if len(changes) > MaxChanges {
-		found.add("too_many_rows", changes[MaxChanges].List)
-		changes = changes[:MaxChanges]
+	if len(changes) > most {
+		found.add("too_many_rows", changes[most].List)
+		changes = changes[:most]
+	}
+	for _, c := range changes {
+		w.ahead += perChange + rowSize(c.Label, c.Values)
 	}
 	now := s.Site.Clock.Ms()
 	lists := map[string]store.List{}
 	many := map[string]int{}
-	w := s.turns(t)
 	for _, c := range byRow(changes, func(c xform.EntityChange) string { return c.List + "|" + cleanID(c.ID) }) {
+		w.ahead -= perChange + rowSize(c.Label, c.Values)
 		if c.Undeclared {
 			found.add("not_declared", c.List)
 		}
@@ -104,10 +113,11 @@ func (s Service) Apply(t *store.Tx, project string, changes []xform.EntityChange
 		for _, code := range tidy(l, c, &h) {
 			found.add(code, l.Name)
 		}
-		if h.Rev > 1 {
-			if h.Again, err = t.NamedBefore(h); err != nil {
-				return nil, err
-			}
+		if err := w.turnTo(l, h.Row); err != nil {
+			return nil, err
+		}
+		if h.Again, err = w.again(h); err != nil {
+			return nil, err
 		}
 		if from.Waits {
 			h.State, h.Reason = store.ChangeWaiting, forRecord
@@ -116,13 +126,13 @@ func (s Service) Apply(t *store.Tx, project string, changes []xform.EntityChange
 			}
 			continue
 		}
-		code, err := w.carryOut(l, h, nobody)
+		code, err := w.take(&h, nobody)
 		if err != nil {
 			return nil, err
 		}
 		found.add(code, l.Name)
 	}
-	if err := w.finish(); err != nil {
+	if err := w.end(); err != nil {
 		return nil, err
 	}
 	return found, t.SaveEntityRecord(from.Submission, from.Rev, found, now)
@@ -164,32 +174,51 @@ func tidy(l store.List, c xform.EntityChange, h *store.EntityChange) (problems [
 // were dropped because the record was refused are among them. The problems are like those of Apply. Like
 // Apply, it and the functions below belong before audit.Append.
 func (s Service) Accept(t *store.Tx, submission string, revs []int64) (problems []string, err error) {
-	var found report
-	for _, rev := range slices.Sorted(slices.Values(revs)) {
-		if err := s.approveOnly(t, submission, rev); err != nil {
-			return nil, err
-		}
-		more, err := s.turns(t).carryOutAll(submission, func(h store.EntityChange) bool { return h.Reason == forRecord && h.Rev == rev }, nobody)
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range more {
-			if !slices.Contains(found, p) {
-				found = append(found, p)
-			}
-		}
-	}
-	return found, nil
-}
-
-// AcceptLate is Accept for a revision that came after a correction of it which counts already, present. What
-// the correction has changed in a list, or will change, stays as it is.
-func (s Service) AcceptLate(t *store.Tx, submission string, rev, present int64) (problems []string, err error) {
-	problems, err = s.turns(t).carryOutAll(submission, func(h store.EntityChange) bool { return h.Reason == forRecord && h.Rev == rev }, overtaken)
-	if err != nil {
+	if err := t.LockLists(); err != nil {
 		return nil, err
 	}
-	return problems, s.approveOnly(t, submission, present)
+	w := s.turns(t)
+	var found report
+	for _, rev := range slices.Sorted(slices.Values(revs)) {
+		if err := w.approveOnly(submission, rev); err != nil {
+			return nil, err
+		}
+		if err := w.accept(submission, rev, nobody, &found); err != nil {
+			return nil, err
+		}
+	}
+	return found, w.end()
+}
+
+// AcceptLate is Accept for revisions that came after a correction of one of them which counts already, present.
+// What the correction has changed in a list stays as it is.
+func (s Service) AcceptLate(t *store.Tx, submission string, revs []int64, present int64) (problems []string, err error) {
+	if err := t.LockLists(); err != nil {
+		return nil, err
+	}
+	w := s.turns(t)
+	var found report
+	for _, rev := range slices.Sorted(slices.Values(revs)) {
+		if err := w.accept(submission, rev, overtaken, &found); err != nil {
+			return nil, err
+		}
+	}
+	if err := w.approveOnly(submission, present); err != nil {
+		return nil, err
+	}
+	return found, w.end()
+}
+
+// accept carries out what one revision has asked for while it was held back.
+func (w *turns) accept(submission string, rev int64, by word, found *report) error {
+	var all []store.EntityChange
+	if !w.full() {
+		var err error
+		if all, err = w.t.ChangesHeldBack(submission, rev); err != nil {
+			return err
+		}
+	}
+	return w.carryOut(submission, all, by, found, func() ([]store.ChangedRow, error) { return w.t.DropHeldBack(submission, rev) })
 }
 
 // Moved is for a revision that has become part of another record, with the number as.
@@ -197,43 +226,27 @@ func (s Service) Moved(t *store.Tx, from string, rev int64, into string, as int6
 	if err := t.LockLists(); err != nil {
 		return err
 	}
-	return t.MoveChanges(from, rev, into, as)
+	line, err := s.turns(t).line(revision{into, as})
+	if err != nil {
+		return err
+	}
+	return t.MoveChanges(from, rev, into, as, line)
 }
 
 // Refuse drops the changes that waited for a person's word about a record, because the record was
 // refused. Accept can still carry them out.
 func (s Service) Refuse(t *store.Tx, submission string) error {
-	return s.dropAll(t, submission, func(h store.EntityChange) bool { return h.Reason == forRecord }, forRecord)
+	return s.drop(t, submission, func() ([]store.ChangedRow, error) { return t.DropRefused(submission) })
 }
 
 // Settle is for a person's choice between the revisions of a record. It drops the changes of the lost
 // ones. Those of revision rev, which counts now, go on waiting for Accept, also when another revision had
 // taken their place before.
 func (s Service) Settle(t *store.Tx, submission string, rev int64, lost []int64) error {
-	if err := s.dropAll(t, submission, func(h store.EntityChange) bool { return h.Reason == forRecord && slices.Contains(lost, h.Rev) }, isReplaced); err != nil {
+	if err := s.drop(t, submission, func() ([]store.ChangedRow, error) { return t.DropLost(submission, lost) }); err != nil {
 		return err
 	}
-	all, err := t.ChangesOf(submission)
-	if err != nil {
-		return err
-	}
-	w := s.turns(t)
-	for _, h := range all {
-		if h.Reason != isReplaced || h.Rev != rev {
-			continue
-		}
-		h.State, h.Reason = store.ChangeWaiting, forRecord
-		if err := w.note(&h); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// approveOnly makes revision rev the only one whose new rows wait for the approval of the record, because
-// people approve the record as it is now.
-func (s Service) approveOnly(t *store.Tx, submission string, rev int64) error {
-	return s.dropAll(t, submission, func(h store.EntityChange) bool { return h.Reason == forApproval && h.Rev != rev }, isReplaced)
+	return t.TakeBack(submission, rev)
 }
 
 // Reviewed makes the new rows that waited for the approval of a record. Call it in the transaction that
@@ -244,87 +257,119 @@ func (s Service) Reviewed(t *store.Tx, submission, review string, by authz.Princ
 	if review != "approved" {
 		return nil, nil
 	}
+	if err := t.LockLists(); err != nil {
+		return nil, err
+	}
 	w := s.turns(t)
 	w.approver = by
-	return w.carryOutAll(submission, func(h store.EntityChange) bool { return h.Reason == forApproval }, reviewer)
+	all, err := t.ChangesToApprove(submission)
+	if err != nil {
+		return nil, err
+	}
+	var found report
+	if err := w.carryOut(submission, all, reviewer, &found, func() ([]store.ChangedRow, error) { return t.DropToApprove(submission) }); err != nil {
+		return nil, err
+	}
+	return found, w.end()
 }
 
 // Purge drops the changes of a record that still wait, and the answers in all that never reached a list,
 // because the record is being deleted for good.
 func (s Service) Purge(t *store.Tx, submission string) error {
-	if err := s.dropAll(t, submission, func(h store.EntityChange) bool { return h.State == store.ChangeWaiting }, ""); err != nil {
+	if err := s.drop(t, submission, func() ([]store.ChangedRow, error) { return t.DropChanges(submission) }); err != nil {
 		return err
 	}
 	return t.ForgetChanges(submission)
 }
 
-func (w *turns) carryOutAll(submission string, pick func(store.EntityChange) bool, by word) (problems []string, err error) {
-	t := w.t
-	if err := t.LockLists(); err != nil {
-		return nil, err
+// carryOut carries out changes of a record that waited. Beyond the limits, leave drops the rest.
+func (w *turns) carryOut(submission string, all []store.EntityChange, by word, found *report, leave func() ([]store.ChangedRow, error)) error {
+	w.ahead = 0
+	for _, h := range all {
+		w.read += perLine + changeSize(h)
+		w.ahead += perChange + changeSize(h)
 	}
-	all, err := t.ChangesOf(submission)
-	if err != nil {
-		return nil, err
-	}
-	var found report
 	for _, h := range byRow(all, rowOf) {
-		if !pick(h) {
-			continue
+		if w.ahead -= perChange + changeSize(h); w.full() {
+			break
 		}
-		l, deleted, err := t.AnyList(h.List)
+		l, err := w.anyList(h.List)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		code := ""
-		switch {
-		case deleted:
-			code = "list_unknown"
-		case w.full():
-			code = "too_many_rows"
-		}
-		if code != "" {
-			found.add(code, l.Name)
+		code := "list_unknown"
+		if l.deleted {
 			h.State, h.Reason = store.ChangeDropped, ""
-			if err := w.note(&h); err != nil {
-				return nil, err
-			}
-			continue
+			err = w.note(&h)
+		} else if err = w.turnTo(l.List, h.Row); err == nil {
+			code, err = w.take(&h, by)
 		}
-		if code, err = w.carryOut(l, h, by); err != nil {
-			return nil, err
+		if err != nil {
+			return err
 		}
 		found.add(code, l.Name)
 	}
-	return found, w.finish()
-}
-
-func (s Service) dropAll(t *store.Tx, submission string, pick func(store.EntityChange) bool, reason string) error {
-	if err := t.LockLists(); err != nil {
-		return err
+	if !w.full() {
+		return nil
 	}
-	all, err := t.ChangesOf(submission)
-	if err != nil {
-		return err
-	}
-	all = slices.DeleteFunc(all, func(h store.EntityChange) bool { return !pick(h) })
-	w := s.turns(t)
-	for _, h := range all {
-		h.State, h.Reason = store.ChangeDropped, reason
-		if err := w.note(&h); err != nil {
-			return err
-		}
-	}
-	all = slices.CompactFunc(byRow(all, rowOf), func(a, b store.EntityChange) bool { return rowOf(a) == rowOf(b) })
-	for _, h := range all {
-		l, deleted, err := t.AnyList(h.List)
+	rows, err := leave()
+	for _, r := range rows {
+		l, err := w.anyList(r.List)
 		if err != nil {
 			return err
 		}
-		if deleted {
+		found.add("too_many_rows", l.Name)
+		w.settled[submission] = true
+	}
+	return err
+}
+
+func (s Service) drop(t *store.Tx, submission string, which func() ([]store.ChangedRow, error)) error {
+	if err := t.LockLists(); err != nil {
+		return err
+	}
+	rows, err := which()
+	if err != nil {
+		return err
+	}
+	w := s.turns(t)
+	if err := w.dropped(submission, rows); err != nil {
+		return err
+	}
+	return w.end()
+}
+
+// approveOnly makes revision rev the only one whose new rows wait for the approval of the record, because
+// people approve the record as it is now.
+func (w *turns) approveOnly(submission string, rev int64) error {
+	rows, err := w.t.DropUnapproved(submission, rev)
+	if err != nil {
+		return err
+	}
+	return w.dropped(submission, rows)
+}
+
+// dropped lets the changes go on that waited for some of a record which were dropped, in these rows.
+func (w *turns) dropped(submission string, rows []store.ChangedRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	w.written += len(rows) * perLine
+	w.settled[submission] = true
+	seen := map[store.ChangedRow]bool{}
+	for _, r := range rows {
+		if seen[r] || w.full() {
 			continue
 		}
-		if err := w.release(l, h.Row); err != nil {
+		seen[r] = true
+		l, err := w.anyList(r.List)
+		if err != nil {
+			return err
+		}
+		if l.deleted {
+			continue
+		}
+		if err := w.release(l.List, r.Row); err != nil {
 			return err
 		}
 	}

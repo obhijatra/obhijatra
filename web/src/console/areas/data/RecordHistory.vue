@@ -38,7 +38,11 @@ const answer = (path: string, value: unknown) => {
 const MOST = 2000;
 const writing = ref(false);
 const comment = ref('');
-const attempt = useAttempt(() => props.record);
+const attempt = useAttempt(() => props.record, {
+    open: () => writing.value,
+    read: () => emit('changed'),
+});
+let sent = '';
 const field = useTemplateRef<{ focus(): void }>('field');
 /** In code, because browsers heed `autofocus` only once for each page they load. */
 async function write() {
@@ -49,9 +53,12 @@ async function write() {
 const submit = useSubmit(
     ['note'],
     async () => {
+        const note = comment.value.trim();
+        if (note !== sent) attempt.over(); // another text is another comment
+        sent = note;
         await call('POST /api/v1/submissions/{submission}/comments', {
             path: { submission: props.record.record.id },
-            body: { note: comment.value.trim() },
+            body: { note },
             attempt,
         });
         comment.value = '';
@@ -66,6 +73,10 @@ const submit = useSubmit(
               : undefined,
     }),
 );
+function stop() {
+    writing.value = false;
+    submit.clear();
+}
 </script>
 
 <template>
@@ -93,7 +104,7 @@ const submit = useSubmit(
             <Banner v-if="submit.failure" tone="error">{{ submit.failure }}</Banner>
             <div class="ui-cluster">
                 <Button kind="tonal" type="submit" :busy="submit.busy">{{ d('comment_do') }}</Button>
-                <Button kind="text" @click="writing = false">{{ common('cancel') }}</Button>
+                <Button kind="text" :disabled="submit.busy" @click="stop">{{ common('cancel') }}</Button>
             </div>
         </form>
         <ol class="d-history">

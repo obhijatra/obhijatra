@@ -216,13 +216,15 @@ export interface Look {
  * Problems reported in the browser's console because the test provokes them. The second is axe, which
  * reads the style sheets again and cannot while the connection is cut. The others are Firefox: when a page
  * is left while its fonts are on their way, about how Pyodide was compiled, about a damaged form that a
- * test hands in, and about a damaged record and a cut download, although the page deals with both.
+ * test hands in, about a damaged record and a cut download, although the page deals with both, and about
+ * scripts that it stops fetching when somebody goes to another page.
  */
 const expected = new RegExp(
     [
         'Failed to load resource',
         "^Couldn't load preload assets",
         'downloadable font: download failed',
+        'Loading failed for the module with source',
         "WebAssembly exception handling 'try' instruction",
         'XML Parsing Error',
         'ReadableStream: .Error: invalid tag',

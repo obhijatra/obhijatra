@@ -19,8 +19,8 @@ type What = 'delete' | 'restore' | 'purge';
 export function inPortions(
     ids: readonly string[],
     work: (some: string[], attempt: Attempt) => Promise<{ changed: number }>,
+    attempt = new Attempt(),
 ): () => Promise<number> {
-    const attempt = new Attempt();
     let left = [...ids];
     let changed = 0;
     return async () => {

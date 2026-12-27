@@ -11,6 +11,7 @@ import { iconAdd } from '@/ui/icons/icons';
 import PageHeader from '@/ui/PageHeader.vue';
 import SearchField from '@/ui/SearchField.vue';
 import { useAsync } from '@/ui/use/async';
+import { useAttempt } from '../../form';
 import { asList } from '../../list';
 import ProjectTable from '../../parts/ProjectTable.vue';
 import { can } from '../../session';
@@ -36,6 +37,7 @@ const table = asList(projects, (all) =>
 const adding = computed(() => 'new' in route.query && can('projects.create'));
 const add = () => router.push({ query: { new: null } });
 const close = () => router.replace({ query: {} });
+const making = useAttempt(() => projects.data, { open: () => adding.value, read: () => projects.run() });
 </script>
 
 <template>
@@ -66,5 +68,5 @@ const close = () => router.replace({ query: {} });
             <Chip :pressed="archived" @click="archived = !archived">{{ t('archived_show') }}</Chip>
         </template>
     </ProjectTable>
-    <NewProject v-if="adding" @close="close" />
+    <NewProject v-if="adding" :attempt="making" @close="close" />
 </template>

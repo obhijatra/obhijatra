@@ -41,9 +41,9 @@ func (noLists) Settle(*store.Tx, string, int64, []int64) error      { return nil
 func (noLists) Reviewed(*store.Tx, string, string, authz.Principal) ([]string, error) {
 	return nil, nil
 }
-func (noLists) Purge(*store.Tx, string) error                                { return nil }
-func (noLists) Moved(*store.Tx, string, int64, string, int64) error          { return nil }
-func (noLists) AcceptLate(*store.Tx, string, int64, int64) ([]string, error) { return nil, nil }
+func (noLists) Purge(*store.Tx, string) error                                  { return nil }
+func (noLists) Moved(*store.Tx, string, int64, string, int64) error            { return nil }
+func (noLists) AcceptLate(*store.Tx, string, []int64, int64) ([]string, error) { return nil, nil }
 
 // records is a server with a form and two records: "a" from Rangpur by Karim, "b" from Dhaka by
 // Rina. The "XML" is JSON; see datatest.ReadJSON.

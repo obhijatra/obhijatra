@@ -89,6 +89,22 @@ func (h *household) is(head string, version int64, people string) {
 	}))
 }
 
+// state is the name in the list, how often the household was changed, whether two people did, and what waits.
+func (h *household) state() (state string) {
+	h.t.Helper()
+	h.must(h.s.DB.Read(ctx, func(t *store.Tx) error {
+		e, err := h.rowOf(t, "households", h.row)
+		if err != nil {
+			return err
+		}
+		var waiting int64
+		err = t.Row(`SELECT COUNT(*) FROM entity_changes WHERE list_id = ? AND entity_id = ? AND state = 'waiting'`, []any{e.List, e.ID}, &waiting)
+		state = fmt.Sprintf("%s %d conflict %v waiting %d", e.Data["head_name"], e.Version, e.Conflict, waiting)
+		return err
+	}))
+	return state
+}
+
 func (h *household) dealtWith(submission string, yes bool) {
 	h.t.Helper()
 	h.must(h.s.DB.Read(ctx, func(t *store.Tx) error {
@@ -128,20 +144,35 @@ func (h *household) settle(submission string, rev, newest int64) {
 	h.must(h.svc.Settle(ctx, h.scope(h.manager, authz.SubmissionReview), submission, rev, newest, data.Origin{}))
 }
 
-// approval has the list of people take new rows only from approved records.
-func (h *household) approval() {
+// set changes how a list deals with what comes in records.
+func (h *household) set(name string, settings store.ListSettings) {
 	h.t.Helper()
-	people := ""
+	list := ""
 	h.must(h.s.DB.Read(ctx, func(t *store.Tx) error {
 		ls, err := t.Lists([]string{h.project.project}, false)
 		for _, l := range ls {
-			if l.Name == "people" {
-				people = l.ID
+			if l.Name == name {
+				list = l.ID
 			}
 		}
 		return err
 	}))
-	h.must(h.lists.ChangeList(ctx, h.scope(h.manager, authz.ListManage), people, "People", store.ListSettings{Approval: true}, ""))
+	h.must(h.lists.ChangeList(ctx, h.scope(h.manager, authz.ListManage), list, name, settings, ""))
+}
+
+// approval has the list of people take new rows only from approved records.
+func (h *household) approval() { h.t.Helper(); h.set("people", store.ListSettings{Approval: true}) }
+
+// eachPolicy runs a test with both ways of dealing with two changes to one row.
+func eachPolicy(t *testing.T, fn func(h *household, policy string)) {
+	for _, policy := range []string{"newest", "review"} {
+		t.Run(policy, func(t *testing.T) {
+			households(t, func(h *household) {
+				h.set("households", store.ListSettings{Conflicts: policy})
+				fn(h, policy)
+			})
+		})
+	}
 }
 
 // limited is a data manager who sees only some rows.
@@ -300,6 +331,52 @@ func TestListsOfConflict(t *testing.T) {
 	})
 }
 
+// The record does not name the household, and somebody on the website and the phone both add a change to it. The
+// phone does not know of the website's, so its next visit does not wait for anything, whichever counts.
+func TestVisitAfterCorrectionsOnTheWebsiteAndThePhone(t *testing.T) {
+	for _, c := range []struct {
+		name, by string
+		counts   int64
+		want     string
+	}{
+		{"no branch, the phone's counts", `create="" update="1" baseVersion="1"`, 3, "Mina 3 conflict true waiting 0"},
+		{"no branch, the website's counts", `create="" update="1" baseVersion="1"`, 2, "Mina 3 conflict true waiting 0"},
+		{"other branch, the phone's counts", `create="" update="1" baseVersion="1" trunkVersion="1" branchId="web"`, 3, "Mina 3 conflict true waiting 0"},
+		{"other branch, the website's counts", `create="" update="1" baseVersion="1" trunkVersion="1" branchId="web"`, 2, "Mina 3 conflict true waiting 0"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			households(t, func(h *household) {
+				sub := h.arrives(h.version, h.xml("uuid:1", "", `create="" update=""`, "Rina"))
+				correct := h.xml("uuid:web", "uuid:1", c.by, "Hasan")
+				_, err := h.svc.Correct(ctx, h.scope(h.manager, authz.SubmissionEdit), sub, data.Correction{XML: []byte(correct), Reason: "Checked"}, data.Origin{})
+				h.must(err)
+				want(t, "on the phone", h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "accepted conflict"), sub)
+				h.settle(sub, c.counts, 3)
+				next := h.arrives(h.version, h.change("uuid:next", "", 2, "Mina"))
+				want(t, "the household", h.state(), c.want)
+				h.dealtWith(next, true)
+			})
+		})
+	}
+}
+
+// The same when the phone's correction came before the record and counts already, and the two become one record
+// only after the correction on the website.
+func TestVisitAfterCorrectionThatJoinsACorrectedRecord(t *testing.T) {
+	households(t, func(h *household) {
+		h.accept(h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "quarantined original_missing"))
+		sub := h.sends(h.xml("uuid:1", "", `create="" update=""`, "Rina"), "hash_conflict", "quarantined hash_conflict")
+		correct := h.xml("uuid:web", "uuid:1", `create="" update="1" baseVersion="1"`, "Hasan")
+		_, err := h.svc.Correct(ctx, h.scope(h.manager, authz.SubmissionEdit), sub, data.Correction{XML: []byte(correct), Reason: "Checked"}, data.Origin{})
+		h.must(err)
+		h.accept(sub)
+		want(h.t, "the household", h.state(), "Selina 2 conflict false waiting 0")
+		h.arrives(h.version, h.change("uuid:next", "", 2, "Mina"))
+		want(h.t, "after the visit", h.state(), "Mina 3 conflict false waiting 0")
+		h.dealtWith(sub, true)
+	})
+}
+
 // The correction of a record that is held back waits like the record. Accepting it is as if it had never
 // been held back.
 func TestListsOfCorrectionToHeldRecord(t *testing.T) {
@@ -443,34 +520,62 @@ func TestCorrectionNamesARowOfOtherPeople(t *testing.T) {
 }
 
 // A person let the correction count before its record came. The record then changes nothing that the
-// correction has changed, and adds the rows that only the record has.
+// correction has changed, and adds the rows that only the record has. It is the same when a person has to
+// let the record count too.
 func TestListsOfRecordAfterItsCorrection(t *testing.T) {
-	households(t, func(h *household) {
-		karim, tuli, hasan := id.Random(), id.Random(), id.Random()
-		early := h.sends(h.change("uuid:2", "uuid:1", 1, "Selina", karim, tuli), "", "quarantined original_missing")
-		h.accept(early)
-		h.is("Selina", 2, "people 2")
-		sub := h.arrives(h.version, h.change("uuid:1", "", 1, "Salma", karim, hasan))
-		h.is("Selina", 2, "people 3")
-		h.dealtWith(sub, true)
-		want(t, "history", h.events(sub), "edited received accepted received")
-		rec, err := h.svc.Get(ctx, h.scope(h.manager, authz.SubmissionRead), sub)
-		h.must(err)
-		want(t, "counts", rec.CurrentInstance, "uuid:2")
-		for _, r := range rec.Revisions {
-			want(t, "corrections that the list did not take", len(r.Kept), 0)
-		}
-		h.must(h.s.DB.Read(ctx, func(t *store.Tx) error {
-			e, err := h.rowOf(t, "households", h.row)
-			h.must(err)
-			v, err := t.EntityVersion(e.Key, 2)
-			want(h.t, "the row was changed by", v.Submission, sub)
-			return err
-		}))
-		// The phone shows Salma, which the next visit sends back untouched.
-		next := h.arrives(h.version, h.change("uuid:next", "", 2, "Salma", id.Random()))
-		h.is("Selina", 3, "people 4")
-		h.dealtWith(next, true)
+	for _, held := range []bool{false, true} {
+		t.Run(fmt.Sprint("held back ", held), func(t *testing.T) {
+			eachPolicy(t, func(h *household, _ string) {
+				t := h.t
+				karim, tuli, hasan := id.Random(), id.Random(), id.Random()
+				early := h.sends(h.change("uuid:2", "uuid:1", 1, "Selina", karim, tuli), "", "quarantined original_missing")
+				h.accept(early)
+				h.is("Selina", 2, "people 2")
+				record, history := h.change("uuid:1", "", 1, "Salma", karim, hasan), "edited received accepted received"
+				var sub string
+				if held {
+					sub, history = h.sends(record, "hash_conflict", "quarantined hash_conflict"), "edited accepted received accepted received"
+					h.is("Selina", 2, "people 2")
+					h.dealtWith(sub, false)
+					h.accept(sub)
+				} else {
+					sub = h.arrives(h.version, record)
+				}
+				h.is("Selina", 2, "people 3")
+				h.dealtWith(sub, true)
+				want(t, "history", h.events(sub), history)
+				rec, err := h.svc.Get(ctx, h.scope(h.manager, authz.SubmissionRead), sub)
+				h.must(err)
+				want(t, "counts", rec.CurrentInstance, "uuid:2")
+				for _, r := range rec.Revisions {
+					want(t, "corrections that the list did not take", len(r.Kept), 0)
+				}
+				h.must(h.s.DB.Read(ctx, func(t *store.Tx) error {
+					e, err := h.rowOf(t, "households", h.row)
+					h.must(err)
+					v, err := t.EntityVersion(e.Key, 2)
+					want(h.t, "the row was changed by", v.Submission, sub)
+					return err
+				}))
+				// The phone shows Salma, which the next visit sends back untouched.
+				next := h.arrives(h.version, h.change("uuid:next", "", 2, "Salma", id.Random()))
+				h.is("Selina", 3, "people 4")
+				h.dealtWith(next, true)
+			})
+		})
+	}
+}
+
+// A record that is held back can have been corrected twice: by an edit that is held back with it, and by one
+// that came first and counts already. What the latter has done stays, and a person chooses between them.
+func TestListsOfHeldRecordWithTwoCorrections(t *testing.T) {
+	eachPolicy(t, func(h *household, _ string) {
+		h.accept(h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "quarantined original_missing"))
+		sub := h.sends(h.change("uuid:1", "", 1, "Salma"), "hash_conflict", "quarantined hash_conflict")
+		want(h.t, "the other correction", h.sends(h.change("uuid:3", "uuid:1", 1, "Hasan"), "", "quarantined hash_conflict"), sub)
+		want(h.t, "the household", h.state(), "Selina 2 conflict false waiting 2")
+		h.accept(sub)
+		want(h.t, "the household", h.state(), "Selina 2 conflict false waiting 0")
 	})
 }
 
@@ -508,6 +613,78 @@ func TestVisitBetweenCorrectionAndItsRecord(t *testing.T) {
 		// Now the phone's own word is known.
 		visit("uuid:14", 2, "Mina")
 		row("new row, changed again", "Mina 3 true")
+	})
+}
+
+// A person has refused the correction, so nobody else has changed the row and there is nothing to look at. The
+// record goes on being unknown until it arrives, so all that the visit says counts as changed, also what the
+// refused correction has said.
+func TestVisitAfterRefusedCorrection(t *testing.T) {
+	eachPolicy(t, func(h *household, _ string) {
+		n := 0
+		for _, c := range []struct{ visit, want string }{
+			{"Mina", "Mina 3 conflict false waiting 0"},
+			{"Selina", "Selina 3 conflict false waiting 0"}, // as the refused correction
+			{"Salma", "Salma 3 conflict false waiting 0"},   // as the record
+			{"Rina", "Rina 3 conflict false waiting 0"},     // as the list
+		} {
+			for _, visitFirst := range []bool{false, true} {
+				n++
+				h.row = id.Random()
+				h.arrives(h.version, h.xml(fmt.Sprint("uuid:made ", n), "", `create="1" update=""`, "Rina"))
+				record, correction := fmt.Sprint("uuid:record ", n), fmt.Sprint("uuid:correction ", n)
+				visit := func() { h.arrives(h.version, h.change(fmt.Sprint("uuid:visit ", n), "", 2, c.visit)) }
+				early := h.sends(h.change(correction, record, 1, "Selina"), "", "quarantined original_missing")
+				if visitFirst {
+					visit()
+					want(h.t, "before the refusal", h.state(), "Rina 1 conflict false waiting 2")
+				}
+				h.refuse(early)
+				if !visitFirst {
+					visit()
+				}
+				h.arrives(h.version, h.change(record, "", 1, "Salma"))
+				want(h.t, fmt.Sprintf("visit %s, before the refusal: %v", c.visit, visitFirst), h.state(), c.want)
+			}
+		}
+	})
+}
+
+// The phone visits a household, makes a record of it, corrects that and visits it again. The first visit comes
+// last, because of a video, and the correction before the record, so that a person lets it count. However the
+// others come, the list ends as if all had come in their order.
+func TestVisitBeforeRecordComesAfterItsCorrection(t *testing.T) {
+	eachPolicy(t, func(h *household, _ string) {
+		for n, order := range []string{"record last first", "record first last", "last record first", "in order"} {
+			h.row = id.Random()
+			name := func(what string) string { return fmt.Sprint("uuid:", what, " ", n) }
+			h.arrives(h.version, h.xml(name("made"), "", `create="1" update=""`, "Rina"))
+			sends := map[string]func(){
+				"first":  func() { h.arrives(h.version, h.change(name("first"), "", 1, "Babu")) },
+				"record": func() { h.arrives(h.version, h.change(name("record"), "", 2, "Salma")) },
+				"last":   func() { h.arrives(h.version, h.change(name("last"), "", 3, "Mina")) },
+			}
+			correction := h.change(name("correction"), name("record"), 2, "Selina")
+			if order == "in order" {
+				sends["first"]()
+				sends["record"]()
+				h.arrives(h.version, correction)
+				sends["last"]()
+			} else {
+				h.accept(h.sends(correction, "", "quarantined original_missing"))
+				before, after, _ := strings.Cut(order, "first")
+				for _, what := range strings.Fields(before) {
+					sends[what]()
+				}
+				// All wait for the first visit.
+				want(h.t, order, h.state(), fmt.Sprint("Rina 1 conflict false waiting ", 1+len(strings.Fields(before))))
+				sends["first"]()
+				for _, what := range strings.Fields(after) {
+					sends[what]()
+				}
+			}
+			want(h.t, order, h.state(), "Mina 4 conflict false waiting 0")
+		}
 	})
 }
 

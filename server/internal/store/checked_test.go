@@ -83,7 +83,7 @@ var unchecked = map[string]int{
 	"people/people.go":   1, // that somebody tried a password goes into the audit log in any case
 	"site/files.go":      2, // files on the disk are noted, and removed when nothing refers to them
 	"entities/import.go": 1, // how far an import came that had to stop
-	"data/receive.go":    1, // an edit that waited for a record joins it, whoever has sent that
+	"data/join.go":       1, // an edit that waited for a record joins it, whoever has sent or accepted that
 	"httpapi/attempt.go": 1, // the answer to what was saved already
 }
 

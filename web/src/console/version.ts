@@ -56,6 +56,19 @@ export async function fetchMissed(): Promise<void> {
     missed.clear();
 }
 
+/** Longer than another website takes to answer on a slow line. */
+const LEAVING = 30_000;
+let left = -LEAVING;
+window.addEventListener('beforeunload', () => (left = Date.now()));
+
+/**
+ * Firefox stops fetching scripts as soon as somebody goes to another website or loads a page afresh,
+ * long before this page is gone. Whoever is leaving must not be called back, so what went wrong now
+ * counts only when the page is still here afterwards, such as after a download.
+ */
+export const staying = () =>
+    new Promise<void>((done) => setTimeout(done, Math.max(0, left + LEAVING - Date.now())));
+
 const TRIED = 'obhijatra.loaded-again';
 
 /**

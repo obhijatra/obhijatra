@@ -18,6 +18,7 @@ import { showSnack } from '@/ui/snackbar';
 import { useAttempt, useUnsaved } from '../../form';
 import PageSection from '../../parts/PageSection.vue';
 import { useProject } from '../../project';
+import { sameFiles } from '../../samefiles';
 import { columnsOf, type FileColumn, guessUses, ID, isMap, MAX_FILE, takeOver, type Uses } from './file';
 import ImportColumns from './ImportColumns.vue';
 import ImportResult from './ImportResult.vue';
@@ -44,6 +45,8 @@ const doubt = ref(false);
 /** Whether the file was sent only to look at it; trying again asks for the same. */
 const looked = ref(true);
 const attempt = new Attempt();
+/** The file that was sent to be imported last. */
+let sent: File[] = [];
 const result = useTemplateRef<HTMLElement>('result');
 let running: AbortController | undefined;
 
@@ -61,7 +64,6 @@ async function take(chosen: File, given?: Uses) {
     errors.value = {};
     failure.value = undefined;
     skip.value = false;
-    attempt.over(); // another file is another import
     if (doubt.value) await list.run();
     columns.value = isMap(chosen) ? [] : await columnsOf(chosen);
     if (!isMap(chosen) && !columns.value.length) {
@@ -108,6 +110,11 @@ async function run(dry: boolean): Promise<void> {
         });
         const url = address('POST /api/v1/lists/{list}/import', { path: { list: id } });
         const init = { body: file.value!, signal: mine.signal };
+        if (!dry) {
+            // Another file is another import, and the same one chosen again is not.
+            if (!(await sameFiles(sent, [file.value!]))) attempt.over();
+            sent = [file.value!];
+        }
         const res = await send('POST', `${url}?${query}`, init, dry ? {} : { attempt });
         const out = (await res.json()) as ListImportOut;
         if (running !== mine) return;
@@ -128,10 +135,10 @@ async function run(dry: boolean): Promise<void> {
         await nextTick();
         if (!dry) result.value?.focus();
     } catch (e) {
+        doubt.value ||= attempt.unseen;
         if (running !== mine) return;
         busy.value = '';
         look.value = undefined;
-        if (!dry) doubt.value ||= e instanceof ApiError && (e.status === 0 || e.status >= 500);
         if (e instanceof ApiError && ['import_stopped', 'arrived_before'].includes(e.code)) {
             // At least a part of the file is in the list now, so it must not be sent once more.
             file.value = undefined;
@@ -194,6 +201,8 @@ const keys = computed(() => {
     ];
 });
 
+/** Lines that are found neither by a column nor by an ID would be in the list twice. */
+const twice = computed(() => doubt.value && !key.value && !!look.value?.created);
 const good = computed(() => (look.value ? look.value.created + look.value.updated : 0));
 /** The file ended in something that cannot be read, so no line after it was looked at. */
 const broken = computed(() =>
@@ -274,6 +283,12 @@ useUnsaved(() => !!file.value && busy.value === 'import');
                 </Banner>
                 <template v-if="look">
                     <Banner v-if="outdated" tone="warning">{{ l('import_changed_file') }}</Banner>
+                    <Banner v-if="twice" tone="warning" :heading="l('import_doubt')">
+                        {{ l('import_doubt_text') }}
+                        <template #actions>
+                            <Button :to="at('lists', id)">{{ l('import_show') }}</Button>
+                        </template>
+                    </Banner>
                     <ImportResult :result="look" />
                     <Banner v-if="broken" tone="error">{{ l('import_stopped', { n: broken.line }) }}</Banner>
                     <Banner v-else-if="!good" tone="neutral">{{ l('import_nothing') }}</Banner>

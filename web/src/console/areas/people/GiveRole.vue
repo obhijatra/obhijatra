@@ -20,6 +20,7 @@ const props = defineProps<{
     roles: readonly RoleOut[];
     questions?: readonly Question[] | undefined;
     mayAddDetail?: boolean | undefined;
+    attempt: Attempt;
     /** Sends the role, after adding to the person's details what its limit compares with. */
     give: (role: RoleIn, detail: Record<string, string> | null, attempt: Attempt) => Promise<unknown>;
 }>();
@@ -41,6 +42,7 @@ const form = useSubmit(
         open.value = false;
     },
     () => checkGift(gift.value, role.value),
+    props.attempt,
 );
 </script>
 

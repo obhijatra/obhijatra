@@ -33,14 +33,15 @@ import { p } from './words';
 // changed here, and new ones made (?from=<role> starts with a copy).
 const route = useRoute();
 const router = useRouter();
-const id = route.params['role'] as string | undefined;
+/** A new role gets it when it has been made; the person may be writing in it still. */
+const id = ref(route.params['role'] as string | undefined);
 const from = route.query['from'];
 
 const draft = ref({ name: '', description: '', scope: 'project', can: [] as Cap[] });
 const all = useAsync(async (signal) => {
     const out = await call('GET /api/v1/roles', { signal });
-    const start = out.roles.find((r) => r.id === (id ?? from));
-    whole.offer(id && start ? start : copyOf(start));
+    const start = out.roles.find((r) => r.id === (id.value ?? from));
+    whole.offer(id.value && start ? start : copyOf(start));
     return out;
 });
 
@@ -83,7 +84,7 @@ const whole = useWhole<Shown, RoleOut>({
     },
     async fetch() {
         const out = await call('GET /api/v1/roles', {});
-        const now = out.roles.find((r) => r.id === id);
+        const now = out.roles.find((r) => r.id === id.value);
         if (!now) throw new ApiError(404, 'not_found');
         all.set(out);
         return now;
@@ -91,15 +92,15 @@ const whole = useWhole<Shown, RoleOut>({
     send(values, { revision }) {
         const known = new Set(offered.value.map((c) => c.id));
         const body = { ...values, can: (Object.keys(values.can) as Cap[]).filter((c) => known.has(c)) };
-        return id
-            ? call('PUT /api/v1/roles/{role}', { path: { role: id }, body: { ...body, revision } })
+        return id.value
+            ? call('PUT /api/v1/roles/{role}', { path: { role: id.value }, body: { ...body, revision } })
             : call('POST /api/v1/roles', { body, attempt: making });
     },
 });
 
-const role = computed(() => all.data?.roles.find((r) => r.id === id));
+const role = computed(() => all.data?.roles.find((r) => r.id === id.value));
 const fixed = computed(() => !can('roles.manage') || role.value?.builtin === true);
-useTitle(() => (id ? roleName(role.value) : p('role_new')));
+useTitle(() => (id.value ? roleName(role.value) : p('role_new')));
 
 let done = false;
 useUnsaved(() => !done && !fixed.value && whole.dirty);
@@ -136,9 +137,15 @@ const hint = (c: Info) => (c.sensitive ? p('cap_sensitive') : undefined);
 const form = useSubmit(
     ['name', 'description', 'can'],
     async () => {
-        await whole.save();
-        done = true;
-        await router.push('/people/roles');
+        const saved = await whole.save();
+        if (whole.dirty) {
+            const { roles, catalogue } = all.data!;
+            all.set({ roles: [...roles.filter((r) => r.id !== saved.id), saved], catalogue });
+            id.value = saved.id;
+        } else {
+            done = true;
+            await router.push('/people/roles');
+        }
         showSnack(t('saved'));
     },
     () => ({
@@ -153,7 +160,7 @@ async function remove() {
         text: p('role_delete_text'),
         confirm: p('role_delete'),
         danger: true,
-        work: () => call('DELETE /api/v1/roles/{role}', { path: { role: id! } }),
+        work: () => call('DELETE /api/v1/roles/{role}', { path: { role: id.value! } }),
     });
     if (!gone) return;
     done = true;
@@ -197,6 +204,7 @@ async function remove() {
                 <RadioGroup
                     v-if="!id"
                     v-model="draft.scope"
+                    :disabled="form.busy"
                     :label="p('role_scope')"
                     :options="[
                         {
@@ -237,6 +245,7 @@ async function remove() {
                 <div class="c-form-actions">
                     <SaveChanges :fresh="!id" :dirty="whole.dirty" :busy="form.busy" />
                     <Button kind="text" to="/people/roles">{{ common('cancel') }}</Button>
+                    <span v-if="id && whole.dirty" class="ui-caption ui-muted">{{ t('not_saved_yet') }}</span>
                     <Button v-if="id" kind="danger-text" class="c-form-end" @click="remove">
                         {{ p('role_delete') }}
                     </Button>

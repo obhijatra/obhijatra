@@ -315,21 +315,17 @@ func (s Service) Accept(ctx context.Context, sc authz.Scope, id, note string, fr
 				return err
 			}
 		}
-		// An edit of it may count already. Then the two become one, and what the edit has done to shared
-		// lists stays.
-		edits, err := t.EditsBeside(id)
+		if err := t.RecordChanged(sub.ID); err != nil {
+			return err
+		}
+		// What the record asks of shared lists goes on waiting if a correction of it counts already, until the
+		// two are one; see Receive.
+		edits, err := counting(t, sub)
 		if err != nil {
 			return err
 		}
-		joined := false
-		for _, e := range edits {
-			done, err := s.join(t, e)
-			if err != nil {
-				return err
-			}
-			joined = joined || done
-		}
-		if joined {
+		if len(edits) > 0 {
+			s.joinAfter(t, edits)
 			return nil
 		}
 		// All that led to the present revision counts, as if the record had never been held back. A
@@ -338,10 +334,7 @@ func (s Service) Accept(ctx context.Context, sc authz.Scope, id, note string, fr
 		if err != nil {
 			return err
 		}
-		if err := s.acceptLists(t, sc, id, count, now); err != nil {
-			return err
-		}
-		return t.RecordChanged(sub.ID)
+		return s.acceptLists(t, sc, id, count, now)
 	})
 }
 

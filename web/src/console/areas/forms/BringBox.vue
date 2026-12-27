@@ -10,6 +10,7 @@ import Button from '@/ui/Button.vue';
 import FileDrop from '@/ui/FileDrop.vue';
 import ProgressBar from '@/ui/ProgressBar.vue';
 import { useUnsaved } from '../../form';
+import { sameFiles } from '../../samefiles';
 import { bring, type Brought, sortFiles, stopConverter } from './bring';
 import NoteList from './NoteList.vue';
 import { line } from './notes';
@@ -38,11 +39,12 @@ const chosen = shallowRef<File[]>([]);
 let others: File[] = [];
 let turn = 0;
 const attempt = new Attempt();
+/** The files that were saved, or may have been, last. */
+let sent: File[] = [];
 
 async function take(files: File[]) {
     chosen.value = files;
     result.value = null;
-    attempt.over(); // another file is another form
     await go();
 }
 
@@ -64,6 +66,10 @@ async function go() {
         }
         if (result.value.xform === null) return;
         phase.value = 'save';
+        // Another file is another form, and the same one chosen again is not, unless it was refused: then
+        // nothing was saved.
+        if (!attempt.unseen || !(await sameFiles(sent, chosen.value))) attempt.over();
+        sent = chosen.value;
         const next = await props.save(result.value, others, attempt);
         result.value = null;
         phase.value = null;

@@ -5,7 +5,6 @@ package entities
 
 import (
 	"cmp"
-	"errors"
 	"maps"
 	"slices"
 
@@ -37,12 +36,16 @@ func (s Service) PassedOver(t *store.Tx, submission string) ([]RecordKept, error
 		return nil, err
 	}
 	var out []RecordKept
+	w := s.turns(t)
 	for _, c := range changes {
 		if len(c.Touched) == 0 {
 			continue
 		}
-		before, err := t.EarlierRevision(c.EntityChange)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
+		if err := w.turnTo(store.List{ID: c.List}, c.Row); err != nil {
+			return nil, err
+		}
+		before, err := w.earlier(c.EntityChange)
+		if err != nil {
 			return nil, err
 		}
 		from, to := asked(before), asked(c.EntityChange)

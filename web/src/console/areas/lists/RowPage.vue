@@ -18,6 +18,7 @@ import { useAsync } from '@/ui/use/async';
 import { useAttempt } from '../../form';
 import PageSection from '../../parts/PageSection.vue';
 import { useProject } from '../../project';
+import { person } from '../../session';
 import { useTitle } from '../../title';
 import { changeOf, type Clash, differences, type RowDraft } from './draft';
 import GiveRows from './GiveRows.vue';
@@ -43,6 +44,8 @@ const fetchSteps = (before?: number, signal?: AbortSignal) =>
         ...(signal ? { signal } : {}),
     });
 
+/** What was in the form when it was sent, once that is saved. */
+let sent: RowDraft | undefined;
 const found = useAsync(async (signal) => {
     const [row, history] = await Promise.all([fetchRow(signal), fetchSteps(undefined, signal)]);
     // What people disagree about may lie further back than the first page.
@@ -51,7 +54,9 @@ const found = useAsync(async (signal) => {
         history.steps.push(...older.steps);
         history.more = older.more;
     }
-    return { row, ...history };
+    const from = sent;
+    sent = undefined;
+    return { row, sent: from, ...history };
 });
 const row = computed(() => found.data?.row);
 useTitle(() => row.value?.label ?? l('row'));
@@ -81,14 +86,13 @@ const met = shallowRef<{
 const pick = (from: Pick<ListRow, 'label' | 'data'>, columns: readonly string[]) =>
     Object.fromEntries(columns.map((c) => [c, valueOf(from, c)]));
 
-const save = (draft: RowDraft) => store(row.value!, draft);
+const save = ({ label, data }: RowDraft, _: unknown, seen = row.value!) => {
+    const typed = { label, data: { ...data } };
+    return store(typed, seen, typed);
+};
 
-/** Saves what somebody changed in a row that looked like `seen`. */
-async function store(
-    seen: ListRow,
-    draft: Pick<ListRow, 'label' | 'data'>,
-    done = l('row_saved'),
-): Promise<void> {
+/** Saves what somebody typed, or `draft` instead of it, in a row that looked like `seen`. */
+async function store(typed: RowDraft, seen: ListRow, draft: RowDraft, done = l('row_saved')): Promise<void> {
     const columns = list.data!.properties;
     const mine = differences(columns, seen, draft);
     try {
@@ -97,25 +101,33 @@ async function store(
             body: changeOf(seen.version, pick(draft, mine)),
         });
     } catch (e) {
-        if (e instanceof ApiError && e.code === 'row_changed') return meet(seen, draft, mine);
+        if (e instanceof ApiError && e.code === 'row_changed') return meet(typed, seen, draft, mine);
         throw e;
     }
     met.value = undefined;
+    sent = typed;
     await found.run();
     showSnack(done);
 }
 
-async function meet(seen: ListRow, draft: Pick<ListRow, 'label' | 'data'>, mine: string[]): Promise<void> {
-    const [now, history] = await Promise.all([fetchRow(), fetchSteps()]);
-    const last: ListRowStep | undefined = history.steps[0];
+async function meet(typed: RowDraft, seen: ListRow, draft: RowDraft, mine: string[]): Promise<void> {
+    const [now, { steps }] = await Promise.all([fetchRow(), fetchSteps()]);
+    const since = steps.filter((s) => s.version > seen.version);
+    // After a lost answer it can be the person's own try that has changed the row.
+    const own = (s?: ListRowStep) => s?.by === person().id && s.source !== 'record';
+    const last = since.find((s) => !own(s));
     const name = last?.by_name || l('somebody');
-    const both = mine.filter((c) => ![valueOf(seen, c), valueOf(draft, c)].includes(valueOf(now, c)));
+    const both = mine.filter(
+        (c) =>
+            ![valueOf(seen, c), valueOf(draft, c)].includes(valueOf(now, c)) &&
+            !own(since.find((s) => s.changed.includes(c))),
+    );
     const merged = (chosen: Record<string, string>) => {
         const all = { ...pick(draft, mine), ...chosen };
         const { label = now.label, ...data } = all;
         return { label, data: { ...now.data, ...data } };
     };
-    if (!both.length) return store(now, merged({}), l('meanwhile_merged', { name }));
+    if (!both.length) return store(typed, now, merged({}), last && l('meanwhile_merged', { name }));
     met.value = {
         name,
         clashes: both.map((c) => ({
@@ -130,7 +142,7 @@ async function meet(seen: ListRow, draft: Pick<ListRow, 'label' | 'data'>, mine:
                 },
             ],
         })),
-        save: (chosen) => store(now, merged(chosen)),
+        save: (chosen) => store(typed, now, merged(chosen)),
     };
 }
 
@@ -207,7 +219,14 @@ async function restore() {
                 <Banner v-else class="c-after-head" tone="warning">{{ l('clash_title') }}</Banner>
             </template>
             <PageSection :heading="l('values')" :text="l('values_text')">
-                <RowForm v-if="may" :list="x" :row="data.row" :button="l('row_save')" :save="save" />
+                <RowForm
+                    v-if="may"
+                    :list="x"
+                    :row="data.row"
+                    :sent="data.sent"
+                    :button="l('row_save')"
+                    :save="save"
+                />
                 <ValueList
                     v-else-if="x.properties.length"
                     :values="x.properties.map((c) => ({ name: c, text: data.row.data[c] || l('blank') }))"

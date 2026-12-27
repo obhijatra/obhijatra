@@ -35,7 +35,7 @@ type Service struct {
 type Lists interface {
 	Apply(t *store.Tx, project string, changes []xform.EntityChange, from entities.Source) (problems []string, err error)
 	Accept(t *store.Tx, submission string, revs []int64) (problems []string, err error)
-	AcceptLate(t *store.Tx, submission string, rev, present int64) (problems []string, err error)
+	AcceptLate(t *store.Tx, submission string, revs []int64, present int64) (problems []string, err error)
 	Refuse(t *store.Tx, submission string) error
 	Settle(t *store.Tx, submission string, rev int64, lost []int64) error
 	Reviewed(t *store.Tx, submission, review string, by authz.Principal) (problems []string, err error)

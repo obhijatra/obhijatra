@@ -173,6 +173,22 @@ test('The first page waits for a server that does not answer yet', async ({ open
     await expect(h1(page, 'People')).toBeVisible();
 });
 
+test('Whoever goes elsewhere while a page is still being fetched gets there', async ({ open, owner }) => {
+    const page = await open(owner, '/');
+    // The script of the audit log is on its way, and so is the page that the person wants instead.
+    await page.route(/\/assets\/Audit\w*-[\w-]+\.js$/, () => {}, { times: 1 });
+    await page.route('**/people', async (route) => {
+        await new Promise((done) => setTimeout(done, 1500));
+        await route.fallback();
+    });
+    const asked = page.waitForRequest(/\/assets\/Audit/);
+    await nav(page).getByRole('link', { name: 'Audit log' }).click();
+    await asked;
+    await page.goto('/people');
+    await expect(h1(page, 'People')).toBeVisible();
+    await expect(page).toHaveURL(/\/people$/);
+});
+
 test('A slow answer is announced calmly', async ({ open, owner }) => {
     const page = await open(owner, '/');
     await page.clock.install();

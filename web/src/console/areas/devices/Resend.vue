@@ -14,7 +14,10 @@ import { useSubmit } from '../../form';
 import { d } from './words';
 
 // Asks the device to send its records once more. Mounted while it is on screen.
-const props = defineProps<{ save: (since: number, attempt: Attempt) => Promise<unknown> }>();
+const props = defineProps<{
+    attempt: Attempt;
+    save: (since: number, attempt: Attempt) => Promise<unknown>;
+}>();
 const emit = defineEmits<{ close: []; done: [] }>();
 const open = ref(true);
 watch(open, () => emit('close'));
@@ -30,6 +33,7 @@ const form = useSubmit(
         emit('done');
     },
     () => ({ day: all.value || day.value ? undefined : d('resend_day_needed') }),
+    props.attempt,
 );
 </script>
 

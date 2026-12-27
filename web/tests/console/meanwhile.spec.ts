@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Locator, Page } from '@playwright/test';
+import type { Cap } from '../../src/lib/api/types.gen';
 import { makeKey } from './forms-keys';
 import { Desk } from './forms-kit';
 import { expect, OWNER, Someone, test } from './site';
@@ -10,6 +11,16 @@ import { expect, OWNER, Someone, test } from './site';
 
 const button = (page: Page | Locator, name: string) => page.getByRole('button', { name, exact: true });
 const save = (page: Page) => button(page, 'Save').click();
+/** Holds back the next change that is sent to this address, until what this gives is called. */
+async function held(page: Page, address: string): Promise<() => void> {
+    let go = () => {};
+    const waiting = new Promise<void>((done) => (go = done));
+    await page.route(address, async (route) => {
+        if (route.request().method() !== 'GET') await waiting;
+        await route.continue();
+    });
+    return go;
+}
 const news = (page: Page) => page.getByRole('status').filter({ hasText: 'Somebody else has changed this' });
 
 test('Correcting somebody who was switched off meanwhile does not switch them on again', async ({
@@ -250,12 +261,7 @@ test('What somebody writes while the first change is being saved stays', async (
     const path = { project: project.id };
     const page = await open(owner, `/projects/${project.id}/settings`);
     const about = page.getByLabel('What it is about');
-    let arrive = () => {};
-    const typed = new Promise<void>((done) => (arrive = done));
-    await page.route(`**/api/v1/projects/${project.id}`, async (route) => {
-        if (route.request().method() === 'PUT') await typed;
-        await route.continue();
-    });
+    const arrive = await held(page, `**/api/v1/projects/${project.id}`);
     await page.getByLabel('Name', { exact: true }).fill('Jute mills 2027');
     await save(page);
     await about.fill('Workers and wages');
@@ -269,6 +275,111 @@ test('What somebody writes while the first change is being saved stays', async (
         name: 'Jute mills 2027',
         description: 'Workers and wages',
     });
+});
+
+test('What somebody writes about a role while it is being saved stays', async ({ open, owner }) => {
+    const can: Cap[] = ['project.read', 'form.read'];
+    const role = await owner.call('POST /api/v1/roles', {
+        body: { name: 'Bookkeeper', description: 'Old', scope: 'project', can },
+    });
+    const roles = async (name: string) =>
+        (await owner.call('GET /api/v1/roles')).roles.filter((r) => r.name.startsWith(name));
+    const about = (page: Page) => page.getByLabel('What it is for');
+
+    const page = await open(owner, `/people/roles/${role.id}`);
+    const change = await held(page, `**/api/v1/roles/${role.id}`);
+    await page.getByLabel('Name of the role').fill('Bookkeeper of the district');
+    await save(page);
+    await about(page).fill('For the accounts');
+    change();
+    await expect(page.getByRole('heading', { level: 1, name: 'Bookkeeper of the district' })).toBeVisible();
+    await expect(about(page)).toHaveValue('For the accounts');
+    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await save(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Roles' })).toBeVisible();
+    expect(await roles('Bookkeeper')).toMatchObject([
+        { name: 'Bookkeeper of the district', description: 'For the accounts' },
+    ]);
+
+    // A role that is only being made is made once, and what was written meanwhile is added to it.
+    await page.goto('/people/roles/new');
+    const making = await held(page, '**/api/v1/roles');
+    await page.getByLabel('Name of the role').fill('Donor');
+    await page.getByRole('checkbox').first().check();
+    await save(page);
+    await about(page).fill('For those who pay');
+    making();
+    await expect(page.getByRole('heading', { level: 1, name: 'Donor' })).toBeVisible();
+    await expect(about(page)).toHaveValue('For those who pay');
+    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await save(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Roles' })).toBeVisible();
+    expect(await roles('Donor')).toMatchObject([{ name: 'Donor', description: 'For those who pay' }]);
+});
+
+test('What somebody types into a row while it is being saved stays', async ({ open, owner }) => {
+    const project = await owner.project('Deep wells');
+    const collector = { role: 'collector', rows: { kind: 'all' } };
+    await owner.person({ name: 'Rahima Khatun', roles: [collector] }, project.id);
+    const settings = {
+        access: 'all',
+        property: '',
+        person_property: '',
+        approval: false,
+        conflicts: 'newest',
+    };
+    const { id: list } = await owner.call('POST /api/v1/projects/{project}/lists', {
+        path: { project: project.id },
+        body: { name: 'wells', title: 'Wells', properties: ['village', 'depth'], settings },
+    });
+    const { id: row } = await owner.call('POST /api/v1/lists/{list}/rows', {
+        path: { list },
+        body: { label: 'Well 1', data: { village: 'Boali', depth: '10' } },
+    });
+    const page = await open(owner, `/projects/${project.id}/lists/${list}/rows/${row}`);
+    const change = await held(page, `**/rows/${row}`);
+    const press = button(page, 'Save the row');
+    await page.getByLabel('village').fill('Haldia');
+    await page.getByLabel('Name', { exact: true }).fill(' Well 7 ');
+    await press.click();
+    await page.getByLabel('depth').fill('99');
+    change();
+    await expect(page.getByText('The row is saved')).toBeVisible();
+    await expect(page.getByLabel('depth')).toHaveValue('99');
+    // What the server has made of the rest is what is there now.
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Well 7');
+    await expect(press).toBeEnabled();
+    await press.click();
+    await expect(press).toBeDisabled();
+    const saved = await owner.call('GET /api/v1/lists/{list}/rows/{row}', { path: { list, row } });
+    expect(saved.data).toMatchObject({ village: 'Haldia', depth: '99' });
+
+    // Nor does anything else on the page take away what is being typed, or hide what others have changed.
+    const kamal = await owner.colleague(
+        { name: 'Kamal Uddin', roles: [{ role: 'project-manager', rows: { kind: 'all' } }] },
+        project.id,
+    );
+    await page.getByLabel('depth').fill('100');
+    await kamal.call('PATCH /api/v1/lists/{list}/rows/{row}', {
+        path: { list, row },
+        body: { version: saved.version, data: { village: 'Gidari', depth: '101' } },
+    });
+    await button(page, 'Give to someone').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('combobox', { name: 'Person' }).click();
+    await page.getByRole('option', { name: /Rahima Khatun/ }).click();
+    await button(dialog, 'Give').click();
+    await expect(page.getByText('Given to Rahima Khatun.')).toBeVisible();
+    await expect(page.getByLabel('depth')).toHaveValue('100');
+    await expect(page.getByLabel('village')).toHaveValue('Gidari');
+    await press.click();
+    await expect(dialog).toHaveAccessibleName('Kamal Uddin changed this row while you had it open');
+    await expect(dialog.getByRole('radio')).toHaveCount(3);
+    await dialog.getByRole('radio', { name: /101/ }).check();
+    await button(dialog, 'Keep these values').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByLabel('depth')).toHaveValue('101');
+    await expect(press).toBeDisabled();
 });
 
 test('A key holder whom somebody else has added stays', async ({ open, owner }) => {

@@ -25,6 +25,10 @@ CREATE INDEX packages_chain ON packages (device_id, seq);
 CREATE INDEX submissions_own ON submissions (account_id, id);
 -- The same for the rows of a shared list. Without it every page would sort the whole list.
 CREATE INDEX entities_pull ON entities (list_id, id);
+-- To find a row by its ID in the list. Keep it the last index that begins with list_id: while there are few rows,
+-- PostgreSQL takes all of those to be as good for that and chooses the newest, and it can keep to its choice for a
+-- while after the list has grown.
+CREATE UNIQUE INDEX entities_row ON entities (list_id, entity_id);
 
 -- To find the records that came with an instance ID that was here already. They are few.
 CREATE INDEX submission_revisions_duplicate ON submission_revisions (form_id, instance_id) WHERE duplicate = 1;

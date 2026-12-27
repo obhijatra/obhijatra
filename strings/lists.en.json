@@ -210,6 +210,8 @@
   "import_show": "Show the list",
   "import_again": "Import another file",
   "import_changed_file": "The list changed since you looked. This is what will happen now.",
+  "import_doubt": "Your last import may have arrived",
+  "import_doubt_text": "No answer came back, so its rows may be in the list already. Look at the list first, so that no row is in it twice.",
   "line_label_missing": "It has no name.",
   "line_label_too_long": "The name is longer than 500 letters.",
   "line_text_invalid": "It holds a character that cannot be stored. Type the value again.",

@@ -14,18 +14,27 @@ function randomName(): string {
  * name, and the server does nothing twice under one name: it answers as it did before, or with
  * `arrived_before` when something else is asked for now.
  *
- * It belongs to the page or the dialog on which somebody presses, and is gone with it: who opens the page
- * once more wants another thing.
+ * The name is dropped when it is done, when the person has seen what is there now, or when they want another
+ * thing. It belongs to the page on which somebody presses, also for the dialogs on it, and is gone with that:
+ * who opens the page once more sees what is there.
  */
 export class Attempt {
     private held: string | undefined;
+    /** It was asked for without an answer, so it may be there, and the person has not seen it yet. */
+    unseen = false;
 
     get name(): string {
         return (this.held ??= randomName());
     }
 
-    /** It is done, or the person knows that it was. What comes next is another thing. */
+    /** It is done, or the person has seen whether it was. What comes next is another thing. */
     over(): void {
+        this.told();
+        this.unseen = false;
+    }
+
+    /** The person knows that it arrived. What they ask for after that is another thing. */
+    told(): void {
         this.held = undefined;
     }
 }

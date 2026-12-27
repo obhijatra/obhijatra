@@ -338,7 +338,7 @@ CREATE TABLE lists (
 CREATE UNIQUE INDEX lists_name ON lists (project_id, name) WHERE deleted_at IS NULL;
 
 -- entity_id is the row's ID in forms and records. Files and forms bring it along, so another list may have
--- the same; id is the server's own.
+-- the same; id is the server's own. In one list there are no two; see entities_row.
 CREATE TABLE entities (
   id TEXT PRIMARY KEY,
   list_id TEXT NOT NULL REFERENCES lists (id),
@@ -350,8 +350,7 @@ CREATE TABLE entities (
   owner_id TEXT,
   created_at {int} NOT NULL,
   updated_at {int} NOT NULL,
-  deleted_at {int},
-  UNIQUE (list_id, entity_id)
+  deleted_at {int}
 );
 
 CREATE TABLE entity_versions (

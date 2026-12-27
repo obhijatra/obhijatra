@@ -16,7 +16,7 @@ import { areas } from './areas';
 import { reachable } from './requests';
 import { me, start, status } from './session';
 import { fromRoute } from './title';
-import { fetchMissed, loadAgain } from './version';
+import { fetchMissed, loadAgain, staying } from './version';
 import { t } from './words';
 
 declare module 'vue-router' {
@@ -130,6 +130,7 @@ router.beforeEach(async (to) => {
 
 // The script or the wording of a page did not arrive.
 router.onError(async (e, to, from) => {
+    await staying();
     travelling.value = false;
     if (await reachable()) {
         await fetchMissed();

@@ -13,6 +13,7 @@ import (
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/entities"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
 
@@ -26,8 +27,9 @@ const sourceDevice = "device"
 // Everybody else waits while the revisions of a record move to another one. So there is a limit to what may
 // wait for one record; the rest stays apart, for a person.
 const (
-	maxWaiting     = 50       // revisions
-	maxWaitingSize = 32 << 20 // bytes of content
+	maxWaiting        = 50       // revisions
+	maxWaitingSize    = 32 << 20 // bytes of content
+	maxWaitingChanges = entities.MaxHeldBack
 )
 
 // foundAgain are the reasons that say how an edit fits the record it changes. They are looked at again when
@@ -38,15 +40,48 @@ var foundAgain = []string{ReasonConflict, ReasonNotAllowed, ReasonInBin, ReasonN
 // tooMany says that there are more.
 func waitingFor(t *store.Tx, in Incoming) (waiting []store.WaitingEdit, tooMany bool, err error) {
 	all, err := t.WaitingEdits(in.Form.ID, in.Instance, in.Account, []string{ReasonSameInstance, ReasonTooMany}, maxWaiting+1)
-	var revisions, size int64
+	var revisions, size, changes int64
 	for _, w := range all {
-		if revisions+w.Revisions > maxWaiting || size+w.Size > maxWaitingSize {
+		if revisions+w.Revisions > maxWaiting || size+w.Size > maxWaitingSize || changes+w.Changes > maxWaitingChanges {
 			tooMany = true
 			continue
 		}
-		waiting, revisions, size = append(waiting, w), revisions+w.Revisions, size+w.Size
+		waiting, revisions, size, changes = append(waiting, w), revisions+w.Revisions, size+w.Size, changes+w.Changes
 	}
 	return waiting, tooMany, err
+}
+
+// joinAfter takes in edits once the transaction has been saved. Their record is here whatever becomes of them,
+// and whoever sent or accepted it may have gone by then.
+func (s Service) joinAfter(t *store.Tx, edits []string) {
+	if len(edits) == 0 {
+		return
+	}
+	t.After(func(ctx context.Context) {
+		if _, err := s.joinAll(store.Unchecked(ctx), edits); err != nil {
+			s.Site.Log.Error("an edit could not join its record; it will be tried again", "error", err)
+		}
+	})
+}
+
+// counting lists the edits of a record that count already, so that join will make them part of it.
+func counting(t *store.Tx, sub store.SubmissionRow) (edits []string, err error) {
+	all, err := t.CountingEdits(sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range all {
+		first, err := t.Revision(id, 1)
+		if err != nil {
+			return nil, err
+		}
+		if of, err := meant(t, sub.Form, first.Replaces, first.Account); err != nil {
+			return nil, err
+		} else if of == sub.ID {
+			edits = append(edits, id)
+		}
+	}
+	return edits, nil
 }
 
 // joinAll takes in edits whose record is here now, each in a transaction of its own: one that fails does
@@ -220,7 +255,7 @@ func leadingTo(rs []store.SubmissionRevision, rev int64) map[int64]bool {
 // its review, unless the record has been changed in another way since, or counted while the edit was in the
 // bin. Then a person has to choose.
 func (s Service) takeCounting(t *store.Tx, edit, into store.SubmissionRow, rs []store.SubmissionRevision, now int64) error {
-	waited, err := revisions(t, into.ID, func(r store.SubmissionRevision) bool { return !r.Conflict })
+	came, err := revisions(t, into.ID, func(r store.SubmissionRevision) bool { return !r.Conflict })
 	if err != nil {
 		return err
 	}
@@ -246,15 +281,10 @@ func (s Service) takeCounting(t *store.Tx, edit, into store.SubmissionRow, rs []
 	if err := s.taken(t, edit, into, last, now); err != nil {
 		return err
 	}
-	// What the record asks of shared lists has waited until now, so that it does not get in the way of what
-	// the edit has done already.
-	for _, rev := range slices.Backward(waited) {
-		problems, err := s.lists().AcceptLate(t, into.ID, rev, last.Rev)
-		if err := s.noteLists(t, into.ID, into.Account, problems, err, now); err != nil {
-			return err
-		}
-	}
-	return nil
+	// What the record asks of shared lists has waited until now, so that it does not get in the way of
+	// what the edit has done already.
+	problems, err := s.lists().AcceptLate(t, into.ID, came, last.Rev)
+	return s.noteLists(t, into.ID, into.Account, problems, err, now)
 }
 
 // leftToPerson reports whether an edit that is held back must not be joined by itself, because of what a person did

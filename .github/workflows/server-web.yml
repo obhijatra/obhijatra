@@ -65,9 +65,13 @@ jobs:
       # Their files say "!race": 100,000 rows, 50 phones and rows of 1 MB take too long under the race detector.
       - name: Tests with a lot of data, which the step before leaves out, on both databases
         working-directory: server
-        run: >-
-          go test -timeout 10m -run '^(TestLongListOnManyPhones|TestLongListsAreFast|TestLargeRows|TestLargeRowsThatARecordMayNotChange)$'
-          ./internal/osp ./internal/httpapi ./internal/entities
+        run: |
+          go test -timeout 10m -run '^(TestLongListOnManyPhones|TestLongListsAreFast)$' ./internal/osp ./internal/httpapi
+          go test -timeout 10m -run '^(TestLargeRows|TestLargeRowsThatARecordMayNotChange)$' ./internal/entities
+          go test -timeout 10m -run '^(TestLargeRecordGoesThroughWhole|TestLargeRecordCorrectedManyTimes)$' ./internal/entities
+          go test -timeout 10m -run '^(TestCorrectionsOfARecordThatNamesRowsManyTimes|TestRecordsThatMakeAndChangeTheSameRowsManyTimes)$' ./internal/entities
+          go test -timeout 10m -run '^(TestLongRunOfChangesToManyRows|TestRecordComesAfterVeryManyChangesToItsRows|TestRecordChangesManyRowsWithALongHistory)$' ./internal/entities
+          go test -timeout 10m -run '^(TestCorrectionsOfARecordWithManyPeople|TestManyCorrectionsBeforeTheirRecord)$' ./internal/data
       - name: Known weaknesses in the libraries (govulncheck)
         working-directory: server
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

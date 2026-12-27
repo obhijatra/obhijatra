@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Page } from '@playwright/test';
-import { test } from './fieldwork';
+import { find, test } from './fieldwork';
+import { Phone, publish, visitForm, visits } from './phone';
 import { askForPassword, expect, PASSWORD, Someone } from './site';
 
 // On a weak connection something is done, but the answer gets lost, and the person tries again.
@@ -31,6 +32,16 @@ const loseAnswer = (page: Page, address: RegExp) =>
             throw new TypeError('Failed to fetch');
         };
     }, address);
+
+/** A project of its own with a few records, for a test that changes them. */
+async function visited(owner: Someone, name: string, count: number) {
+    const { id: project } = await owner.project(name);
+    const form = await publish(owner, project, name, visitForm);
+    const phone = await Phone.connect(owner, project, 'Rina Das');
+    await phone.send(form, visits(0, count));
+    const ids = (await find(owner, form, '')).map((r) => r.id);
+    return { project, form, ids, at: (id: string) => `/projects/${project}/data/${form}/${id}` };
+}
 
 test('A message is sent once, however often somebody presses', async ({ open, owner }) => {
     const { id } = await owner.project('Flood warning');
@@ -239,4 +250,337 @@ test('An import does not double the list', async ({ open, owner }) => {
     await button(page, 'Try again').click();
     await expect(page.getByText(/^1 row was added and 1 was changed/)).toBeVisible();
     expect(await rows()).toBe(5);
+});
+
+test('A file chosen again after a lost answer is the same import', async ({ open, owner }) => {
+    const project = await owner.project('Wells of the union');
+    const settings = {
+        access: 'all',
+        property: '',
+        person_property: '',
+        approval: false,
+        conflicts: 'newest',
+    };
+    const make = (name: string) =>
+        owner.call('POST /api/v1/projects/{project}/lists', {
+            path: { project: project.id },
+            body: { name, title: name, properties: ['village', 'geometry'], settings },
+        });
+    const rows = async (list: string) =>
+        (await owner.call('GET /api/v1/lists/{list}/rows', { path: { list } })).rows;
+    const map = (villages: string[]) => ({
+        name: 'wells.geojson',
+        mimeType: 'application/geo+json',
+        buffer: Buffer.from(
+            JSON.stringify({
+                type: 'FeatureCollection',
+                features: villages.map((village, i) => ({
+                    type: 'Feature',
+                    properties: { label: `Well ${i + 1}`, village },
+                    geometry: { type: 'Point', coordinates: [89.5 + i / 100, 25.3] },
+                })),
+            }),
+        ),
+    });
+    const doubt = 'Your last import may have arrived';
+
+    const { id: wells } = await make('wells');
+    const page = await open(owner, `/projects/${project.id}/lists/${wells}/import`);
+    const choose = page.locator('input[type=file]');
+    await choose.setInputFiles(map(['Boali', 'Boali', 'Haldia']));
+    await expect(page.getByText(doubt)).toHaveCount(0);
+    await loseAnswer(page, /\/import\?.*dry_run=false/);
+    await button(page, 'Import 3 rows').click();
+    await noAnswer(page);
+    expect(await rows(wells)).toHaveLength(3);
+    await choose.setInputFiles(map(['Boali', 'Boali', 'Haldia']));
+    await expect(page.getByText(doubt)).toBeVisible();
+    await button(page, 'Import 3 rows').click();
+    await expect(page.getByText(/^3 rows were added and none was changed/)).toBeVisible();
+    expect(await rows(wells)).toHaveLength(3);
+
+    // Another map of the same size is another import, and whoever has it is warned first.
+    await button(page, 'Import another file').click();
+    await choose.setInputFiles(map(['Boali']));
+    await expect(page.getByText(doubt)).toHaveCount(0);
+    await loseAnswer(page, /\/import\?.*dry_run=false/);
+    await button(page, 'Import 1 row').click();
+    await noAnswer(page);
+    await choose.setInputFiles(map(['Gidar']));
+    await expect(page.getByText(doubt)).toBeVisible();
+    await button(page, 'Import 1 row').click();
+    await expect(page.getByText(/^1 row was added/)).toBeVisible();
+    expect(await rows(wells)).toHaveLength(5);
+
+    // An exported list to which somebody has added a line.
+    const { id: pumps } = await make('pumps');
+    const { id: known } = await owner.call('POST /api/v1/lists/{list}/rows', {
+        path: { list: pumps },
+        body: { label: 'Well 1', data: { village: 'Boali' } },
+    });
+    const more = {
+        name: 'pumps.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(`__id,label,village\n${known},Well 1,Haldia\n,Well 2,Boali\n`),
+    };
+    await page.goto(`/projects/${project.id}/lists/${pumps}/import`);
+    await choose.setInputFiles(more);
+    await loseAnswer(page, /\/import\?.*dry_run=false/);
+    await button(page, 'Import 2 rows').click();
+    await noAnswer(page);
+    expect(await rows(pumps)).toHaveLength(2);
+    await choose.setInputFiles(more);
+    await expect(page.getByText(doubt)).toBeVisible();
+    await button(page, 'Import 1 row').click();
+    await expect(page.getByText(/^1 row was added and 1 was changed/)).toBeVisible();
+    expect(await rows(pumps)).toHaveLength(2);
+});
+
+test('A form chosen again after a lost answer is the same form', async ({ open, owner }) => {
+    const { id } = await owner.project('Visits of the union');
+    const page = await open(owner, `/projects/${id}/forms/new`);
+    const choose = page.locator('input[type=file]');
+    const form = { name: 'visit.xml', mimeType: 'text/xml', buffer: Buffer.from(visitForm) };
+    await loseAnswer(page, /\/forms$/);
+    await choose.setInputFiles(form);
+    await noAnswer(page);
+    await choose.setInputFiles(form);
+    await expect(page).toHaveURL(/\/forms\/[^/]+\/draft$/);
+    const forms = await owner.call('GET /api/v1/projects/{project}/forms', { path: { project: id } });
+    expect(forms).toHaveLength(1);
+});
+
+test('A new project whose answer got lost is in the list when the dialog closes', async ({ open, owner }) => {
+    const named = async (name: string) =>
+        (await owner.call('GET /api/v1/projects')).filter((p) => p.name === name).length;
+    const page = await open(owner, '/projects');
+    const dialog = page.getByRole('dialog', { name: 'New project' });
+    const make = async (name: string) => {
+        await button(page, 'New project').click();
+        await dialog.getByLabel('Name', { exact: true }).fill(name);
+        await dialog.getByRole('button', { name: 'Create the project' }).click();
+    };
+    await expect(button(page, 'New project')).toBeVisible();
+    await loseAnswer(page, /\/projects$/);
+    await make('River erosion');
+    await noAnswer(page);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('link', { name: 'River erosion' })).toBeVisible();
+    // Whoever has seen it there and makes another one gets another one.
+    await make('River erosion');
+    await expect(h1(page, 'River erosion')).toBeVisible();
+    expect(await named('River erosion')).toBe(2);
+
+    // As long as the list cannot be read, the same project is the same project.
+    await page.goto('/projects');
+    await expect(button(page, 'New project')).toBeVisible();
+    await loseAnswer(page, /\/projects$/);
+    await make('Char lands');
+    await noAnswer(page);
+    const cut = (url: URL) => url.pathname === '/api/v1/projects' || url.pathname === '/healthz';
+    await page.route(cut, (route) => (route.request().method() === 'GET' ? route.abort() : route.continue()));
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByText(/^The server cannot be reached/).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Char lands' })).toHaveCount(0);
+    await make('Char lands');
+    await expect(h1(page, 'Char lands')).toBeVisible();
+    expect(await named('Char lands')).toBe(1);
+});
+
+test('What a dialog has asked for without an answer is on the page when it closes', async ({
+    open,
+    owner,
+}) => {
+    const { project, ids, at } = await visited(owner, 'Flood shelters', 1);
+    // A role for somebody in the team.
+    const { id: rahima } = await owner.person(
+        { name: 'Rahima Khatun', roles: [{ role: 'viewer', rows: { kind: 'all' } }] },
+        project,
+    );
+    const page = await open(owner, `/projects/${project}/team/${rahima}`);
+    const dialog = page.getByRole('dialog');
+    await button(page, 'Give another role').click();
+    await dialog.getByLabel('Role', { exact: true }).selectOption({ label: 'Analyst' });
+    await loseAnswer(page, /\/roles$/);
+    await dialog.getByRole('button', { name: 'Give a role' }).click();
+    await noAnswer(page);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('Analyst')).toBeVisible();
+
+    // Orders to a device.
+    const { devices } = await owner.call('GET /api/v1/projects/{project}/devices', {
+        path: { project: project },
+    });
+    await page.goto(`/projects/${project}/devices/${devices[0]!.id}`);
+    const lock = page.getByRole('alertdialog');
+    await button(page, 'Lock the app').click();
+    await loseAnswer(page, /\/commands$/);
+    await lock.getByRole('button', { name: 'Lock the app' }).click();
+    await noAnswer(page);
+    await lock.getByRole('button', { name: 'Cancel' }).click();
+    const orders = page.getByRole('region', { name: 'Orders' }).getByRole('listitem');
+    await expect(orders).toHaveCount(1);
+    await expect(orders).toContainText('Lock the app');
+
+    // What should be corrected in a record.
+    await page.goto(at(ids[0]!));
+    await button(page, 'Send back').click();
+    await dialog.getByLabel('What should be corrected?').fill('Is there really no tube well?');
+    await loseAnswer(page, /\/review$/);
+    await dialog.getByRole('button', { name: 'Send back' }).click();
+    await noAnswer(page);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('region', { name: 'Review' })).toContainText('Is there really no tube well?');
+});
+
+test('A comment is written once, also when the record is approved in between', async ({ open, owner }) => {
+    const { ids, at } = await visited(owner, 'Ferry crossings', 1);
+    const id = ids[0]!;
+    const comments = async () => {
+        const detail = await owner.call('GET /api/v1/submissions/{submission}', { path: { submission: id } });
+        return detail.events.flatMap((e) => (e.data as { text?: string }).text ?? []);
+    };
+    const page = await open(owner, at(id));
+    const history = page.getByRole('region', { name: 'History' });
+    await button(page, 'Write a comment').click();
+    await loseAnswer(page, /\/comments$/);
+    await history.getByLabel('Comment').fill('Asked the uncle.');
+    await button(page, 'Add the comment').click();
+    await noAnswer(page);
+    expect(await comments()).toContain('Asked the uncle.');
+    await button(page, 'Approve').click();
+    await expect(history.getByRole('listitem').filter({ hasText: 'Asked the uncle.' })).toHaveCount(1);
+    await expect(history.getByLabel('Comment')).toHaveValue('Asked the uncle.');
+    await button(page, 'Add the comment').click();
+    await expect(history.getByLabel('Comment')).toHaveCount(0);
+    expect((await comments()).filter((note) => note === 'Asked the uncle.')).toHaveLength(1);
+
+    // Another text is another comment.
+    await button(page, 'Write a comment').click();
+    await loseAnswer(page, /\/comments$/);
+    await history.getByLabel('Comment').fill('Phoned the aunt.');
+    await button(page, 'Add the comment').click();
+    await noAnswer(page);
+    await history.getByLabel('Comment').fill('Phoned the neighbour.');
+    await button(page, 'Add the comment').click();
+    await expect(history.getByRole('listitem').filter({ hasText: 'Phoned the' })).toHaveCount(2);
+
+    // Whoever gives up sees that it is there.
+    await button(page, 'Write a comment').click();
+    await loseAnswer(page, /\/comments$/);
+    await history.getByLabel('Comment').fill('Nobody at home.');
+    await button(page, 'Add the comment').click();
+    await noAnswer(page);
+    await history.getByRole('button', { name: 'Cancel' }).click();
+    await expect(history.getByRole('listitem').filter({ hasText: 'Nobody at home.' })).toHaveCount(1);
+});
+
+test('Whoever looks at the answers again after a lost answer is not told that somebody was faster', async ({
+    open,
+    owner,
+}) => {
+    const { ids, at } = await visited(owner, 'Seed stores', 3);
+    const correcting = async (id: string, income: string) => {
+        const page = await open(owner, `${at(id)}/correct`);
+        await page.getByLabel('Income last month, in taka').fill(income);
+        await button(page, 'Next').click();
+        await button(page, 'Save correction').click();
+        const dialog = page.getByRole('dialog', { name: 'Why was it corrected?' });
+        await dialog.getByLabel('Reason').fill('Phoned the family.');
+        await loseAnswer(page, /\/revisions$/);
+        await dialog.getByRole('button', { name: 'Save the correction' }).click();
+        await expect(dialog.getByText(/^The server cannot be reached/)).toBeVisible();
+        await dialog.getByRole('button', { name: 'Back' }).click();
+        await expect(dialog).toHaveCount(0);
+        return { page, dialog };
+    };
+    const now = (id: string) =>
+        owner.call('GET /api/v1/submissions/{submission}', { path: { submission: id } });
+
+    for (const [id, reason] of [
+        [ids[0]!, 'Phoned the family.'],
+        [ids[1]!, 'Phoned the family twice.'],
+    ] as const) {
+        const { page, dialog } = await correcting(id, '8123');
+        const { revision } = (await now(id)).record;
+        await button(page, 'Save correction').click();
+        await dialog.getByLabel('Reason').fill(reason);
+        await dialog.getByRole('button', { name: 'Save the correction' }).click();
+        await expect(page.getByText('The correction is saved')).toBeVisible();
+        await expect(page.getByRole('region', { name: 'History' })).toContainText('Phoned the family.');
+        expect((await now(id)).record.revision).toBe(revision);
+    }
+
+    // What was changed after the first try is not in the record, and that is said.
+    const id = ids[2]!;
+    const { page, dialog } = await correcting(id, '8123');
+    await button(page, 'Previous').click();
+    await page.getByLabel('Income last month, in taka').fill('9999');
+    await button(page, 'Next').click();
+    await button(page, 'Save correction').click();
+    await dialog.getByLabel('Reason').fill('Phoned the family.');
+    for (let i = 0; i < 2; i++) {
+        await dialog.getByRole('button', { name: 'Save the correction' }).click();
+        await expect(dialog.getByText('Your first correction is saved')).toBeVisible();
+        await expect(dialog.getByText('Somebody was faster')).toHaveCount(0);
+    }
+    expect(JSON.stringify((await now(id)).data)).toMatch(/"income":"8123(\.0)?"/);
+});
+
+test('A row whose answer got lost is saved, and nobody else had changed it', async ({ open, owner }) => {
+    const project = await owner.project('Hand pumps of Haldia');
+    const settings = {
+        access: 'all',
+        property: '',
+        person_property: '',
+        approval: false,
+        conflicts: 'newest',
+    };
+    const { id: list } = await owner.call('POST /api/v1/projects/{project}/lists', {
+        path: { project: project.id },
+        body: { name: 'pumps', title: 'Pumps', properties: ['village', 'depth'], settings },
+    });
+    const { id: row } = await owner.call('POST /api/v1/lists/{list}/rows', {
+        path: { list },
+        body: { label: 'Pump 1', data: { village: 'Boali', depth: '10' } },
+    });
+    const page = await open(owner, `/projects/${project.id}/lists/${list}/rows/${row}`);
+    const lose = async (village: string) => {
+        await loseAnswer(page, new RegExp(`/rows/${row}$`));
+        await page.getByLabel('village').fill(village);
+        await button(page, 'Save the row').click();
+        await noAnswer(page);
+    };
+    const values = async () =>
+        (await owner.call('GET /api/v1/lists/{list}/rows/{row}', { path: { list, row } })).data;
+    await lose('Haldia');
+    await button(page, 'Save the row').click();
+    await expect(page.getByText('The row is saved')).toBeVisible();
+    await expect(page.getByText(/had changed other columns/)).toHaveCount(0);
+    expect(await values()).toMatchObject({ village: 'Haldia', depth: '10' });
+
+    // What the person thinks better of counts, without a question about their own first try.
+    await lose('Gidar');
+    await page.getByLabel('village').fill('Gidari');
+    await button(page, 'Save the row').click();
+    await expect(page.getByLabel('village')).toHaveValue('Gidari');
+    await expect(button(page, 'Save the row')).toBeDisabled();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await values()).toMatchObject({ village: 'Gidari' });
+
+    // Somebody else who was there in between is still named.
+    const kamal = await owner.colleague(
+        { name: 'Kamal Uddin', roles: [{ role: 'project-manager', rows: { kind: 'all' } }] },
+        project.id,
+    );
+    await lose('Boali');
+    const { version } = await kamal.call('GET /api/v1/lists/{list}/rows/{row}', { path: { list, row } });
+    await kamal.call('PATCH /api/v1/lists/{list}/rows/{row}', {
+        path: { list, row },
+        body: { version, data: { depth: '12' } },
+    });
+    await button(page, 'Save the row').click();
+    await expect(page.getByText(/^Saved\. Kamal Uddin had changed other columns meanwhile/)).toBeVisible();
+    expect(await values()).toMatchObject({ village: 'Boali', depth: '12' });
 });

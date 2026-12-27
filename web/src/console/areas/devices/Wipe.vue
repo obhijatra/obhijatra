@@ -17,6 +17,7 @@ import { d } from './words';
 // Orders the device to delete what it keeps, after saying what is lost. Mounted while it is on screen.
 const props = defineProps<{
     device: DeviceOut;
+    attempt: Attempt;
     save: (records: 'send' | 'drop', attempt: Attempt) => Promise<unknown>;
 }>();
 const emit = defineEmits<{ close: []; done: [] }>();
@@ -34,6 +35,7 @@ const form = useSubmit(
         emit('done');
     },
     () => ({ typed: same() ? undefined : common('type_mismatch') }),
+    props.attempt,
 );
 </script>
 

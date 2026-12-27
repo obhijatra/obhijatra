@@ -50,14 +50,17 @@ func (s Service) ApplyHeld(ctx context.Context, may authz.Scope, list, held, lab
 			}
 		}
 		w := s.turns(t)
-		problem, err := w.carryOut(l, h, person)
+		if err := w.turnTo(l, h.Row); err != nil {
+			return err
+		}
+		problem, err := w.take(&h, person)
 		if err != nil {
 			return err
 		}
 		if problem != "" {
 			return Refused{Code: problem}
 		}
-		if err := w.finish(); err != nil {
+		if err := w.end(); err != nil {
 			return err
 		}
 		out, err = t.EntityByID(l.ID, h.Row)
@@ -75,7 +78,10 @@ func (s Service) DropHeld(ctx context.Context, may authz.Scope, list, held, ip s
 		if err := w.note(&h); err != nil {
 			return err
 		}
-		return w.release(l, h.Row)
+		if err := w.release(l, h.Row); err != nil {
+			return err
+		}
+		return w.end()
 	})
 }
 

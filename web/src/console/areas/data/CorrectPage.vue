@@ -49,6 +49,9 @@ const found = useAsync(async (signal) => {
         layout: 'single',
         record: { xml, files },
         language: form.shape.language,
+        onEvent: ({ type }) => {
+            if (type === 'change' || type === 'add' || type === 'remove') last = null;
+        },
     };
     return { detail, source, options, files };
 });
@@ -58,6 +61,8 @@ const title = computed(() => (found.data ? recordTitle(found.data.detail.record)
 useTitle(() => [d('correct'), title.value].filter(Boolean).join(' – '));
 const back = () => form.at([id]);
 
+/** The finished record, until somebody changes an answer: with every try to finish it the end time is new. */
+let last: Finished | null = null;
 /** The answers being changed, and how they were when the form had opened. */
 let begun: { session: FormSession; xml: string } | null = null;
 const opened = ({ session }: OpenedForm) => (begun = { session, xml: session.save().xml });
@@ -77,9 +82,10 @@ const attempt = new Attempt();
 /** The corrected record, while the person says why; answered by the dialog. */
 const finished = ref<{ record: Finished; end: (error?: unknown) => void } | null>(null);
 function finalise(record: Finished): Promise<void> {
+    last ??= record;
     return new Promise((resolve, reject) => {
         finished.value = {
-            record,
+            record: last!,
             end: (error) => {
                 finished.value = null;
                 if (error) reject(error);
@@ -89,10 +95,10 @@ function finalise(record: Finished): Promise<void> {
     });
 }
 const notYet = () => finished.value?.end(new DOMException('', 'AbortError'));
-function saved() {
+function saved(first: boolean) {
     finished.value?.end();
     form.recount();
-    showSnack(d('correct_saved'));
+    showSnack(d(first ? 'correct_first_saved' : 'correct_saved'));
     leave();
 }
 </script>

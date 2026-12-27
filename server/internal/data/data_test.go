@@ -76,8 +76,8 @@ func (l *lists) Accept(_ *store.Tx, submission string, revs []int64) ([]string, 
 	return l.problems, nil
 }
 
-func (l *lists) AcceptLate(t *store.Tx, submission string, rev, _ int64) ([]string, error) {
-	return l.Accept(t, submission, []int64{rev})
+func (l *lists) AcceptLate(t *store.Tx, submission string, revs []int64, _ int64) ([]string, error) {
+	return l.Accept(t, submission, revs)
 }
 
 func (l *lists) Refuse(*store.Tx, string) error { return nil }

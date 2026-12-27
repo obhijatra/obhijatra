@@ -3,7 +3,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { Attempt } from '@/lib/api/attempt';
 import type { DeviceCommand } from '@/lib/api/types.gen';
 import { formatBytes, formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/i18n';
 import Anchor from '@/ui/Anchor.vue';
@@ -17,6 +16,7 @@ import PageHeader from '@/ui/PageHeader.vue';
 import { showSnack } from '@/ui/snackbar';
 import { useAsync } from '@/ui/use/async';
 import { deviceName } from '../../devices';
+import { useAttempt } from '../../form';
 import PageSection from '../../parts/PageSection.vue';
 import { useTitle } from '../../title';
 import { t } from '../../words';
@@ -36,7 +36,10 @@ useTitle(() => (device.data ? deviceName(device.data) : d('device')));
 
 const name = computed(() => deviceName(x.value));
 const active = computed(() => x.value.status === 'active');
-const asked = ref<'resend' | 'wipe' | 'cut'>();
+const asked = ref<'lock' | 'resend' | 'wipe' | 'cut'>();
+const ordering = (what: typeof asked.value) =>
+    useAttempt(() => device.data, { open: () => asked.value === what, read: () => device.run() });
+const orders = { lock: ordering('lock'), resend: ordering('resend'), wipe: ordering('wipe') };
 
 /** What is on it, as it said itself; the last three only when there are any. */
 const records = computed(() => {
@@ -92,13 +95,14 @@ async function done(said: string) {
     await device.run();
 }
 async function lock() {
-    const attempt = new Attempt();
+    asked.value = 'lock';
     const yes = await confirm({
         title: d('lock_title', { device: name.value }),
         text: d('lock_text', { name: x.value.person_name }),
         confirm: d('lock'),
-        work: () => place.order(id, { type: 'lock' }, attempt),
+        work: () => place.order(id, { type: 'lock' }, orders.lock),
     });
+    asked.value = undefined;
     if (yes) await done(d('ordered'));
 }
 </script>
@@ -191,12 +195,14 @@ async function lock() {
         </template>
         <Resend
             v-if="asked === 'resend'"
+            :attempt="orders.resend"
             :save="(since, attempt) => place.order(id, { type: 'resend', since }, attempt)"
             @close="asked = undefined"
             @done="done(d('ordered'))"
         />
         <Wipe
             v-if="asked === 'wipe'"
+            :attempt="orders.wipe"
             :device="x"
             :save="(records, attempt) => place.order(id, { type: 'wipe', records }, attempt)"
             @close="asked = undefined"

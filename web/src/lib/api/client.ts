@@ -120,13 +120,16 @@ export function send(
             // The connection can break in the middle of an answer too, and then it is lost.
             if (attempt) await res.clone().arrayBuffer();
         } catch (e) {
+            if (attempt) attempt.unseen = true;
             if (e instanceof DOMException && e.name === 'AbortError') throw e;
             throw new ApiError(0, 'no_connection');
         }
         const refusal = res.ok ? null : await problem(res);
         // Any other refusal says nothing about an earlier try: the server may have asked for the password
         // before it looked. And what is refused was not done, so it can be done under the same name.
-        if (!refusal || refusal.code === 'arrived_before') attempt?.over();
+        if (!refusal) attempt?.over();
+        else if (refusal.code === 'arrived_before') attempt?.told();
+        else if (attempt && refusal.status >= 500) attempt.unseen = true;
         if (refusal) throw refusal;
         return res;
     };

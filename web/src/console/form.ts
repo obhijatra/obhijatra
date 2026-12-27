@@ -25,14 +25,15 @@ export interface Submit {
  * keyboard where the first problem is.
  *
  * `known` lists the fields on screen. A refusal of any other one is shown above the button. `work` gets the
- * attempt that this form stands for: hand it to the request, so that pressing twice does nothing twice.
+ * attempt that this form stands for: hand it to the request, so that pressing twice does nothing twice. A
+ * dialog that makes something takes the attempt from its page, see useAttempt.
  */
 export function useSubmit(
     known: readonly string[],
     work: (attempt: Attempt) => Promise<unknown>,
     check: () => Record<string, string | undefined> = () => ({}),
+    attempt = new Attempt(),
 ): Submit {
-    const attempt = new Attempt();
     const state = reactive({
         busy: false,
         failure: undefined as string | undefined,
@@ -77,12 +78,23 @@ export function useSubmit(
 }
 
 /**
- * An attempt for a button or a form that stays on the page. Once `of` has been read again, the person sees
- * whether the last try arrived, and what they press then is about the thing as it is now.
+ * An attempt that a page holds for a button on it, or for a dialog or a box that can be closed. Once `shown`
+ * has been read again after a lost answer, the person sees whether the last try arrived, and what they press
+ * then is about the thing as it is now. While the dialog is open they do not: what they wrote is still in it,
+ * and so is the message that it did not work. When it closes after a lost answer, `read` reads the page again.
  */
-export function useAttempt(of: () => unknown): Attempt {
+export function useAttempt(
+    shown: () => unknown,
+    dialog?: { open: () => boolean; read: () => unknown },
+): Attempt {
     const attempt = new Attempt();
-    watch(of, () => attempt.over());
+    watch(shown, () => {
+        if (attempt.unseen && !dialog?.open()) attempt.over();
+    });
+    if (dialog)
+        watch(dialog.open, (open) => {
+            if (!open && attempt.unseen) void dialog.read();
+        });
     return attempt;
 }
 

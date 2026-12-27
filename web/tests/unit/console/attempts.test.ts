@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { useSubmit } from '@/console/form';
+import { nextTick, ref, shallowRef } from 'vue';
+import { useAttempt, useSubmit } from '@/console/form';
+import { sameFiles } from '@/console/samefiles';
 import { undo } from '@/console/undo';
 import { Attempt } from '@/lib/api/attempt';
 import { call, send } from '@/lib/api/client';
@@ -71,6 +73,91 @@ test('a page that is opened anew wants another thing, also at the same address',
     await first.submit();
     expect(names[1]).not.toBe(names[0]);
     expect(names[2]).toBe(names[0]);
+});
+
+test('a dialog keeps the name until its page has been read again after it was closed', async () => {
+    const [page, open] = [shallowRef({}), ref(true)];
+    const read = vi.fn();
+    const attempt = useAttempt(() => page.value, { open: () => open.value, read });
+    const names = server('lost', 'lost', 'lost', 200);
+    await message(attempt);
+    page.value = {}; // for another reason: the text and the failure are still in the dialog
+    await nextTick();
+    expect(read).not.toHaveBeenCalled();
+    open.value = false;
+    await nextTick();
+    expect(read).toHaveBeenCalledTimes(1);
+    open.value = true; // before the page has come
+    await message(attempt);
+    page.value = {};
+    await nextTick();
+    await message(attempt);
+    expect(new Set(names).size).toBe(1);
+    open.value = false;
+    await nextTick();
+    page.value = {};
+    await nextTick();
+    await message(attempt);
+    expect(names[3]).not.toBe(names[0]);
+});
+
+test('a page is read again when a dialog closes after a lost answer, and only then', async () => {
+    const page = shallowRef({});
+    const after = async (...ends: End[]) => {
+        const open = ref(true);
+        const read = vi.fn();
+        const attempt = useAttempt(() => page.value, { open: () => open.value, read });
+        server(...ends);
+        for (const _ of ends) await message(attempt);
+        open.value = false;
+        await nextTick();
+        return read.mock.calls.length;
+    };
+    expect(await after(200)).toBe(0);
+    expect(await after(422)).toBe(0);
+    expect(await after('lost', 200)).toBe(0);
+    expect(await after('lost')).toBe(1);
+    expect(await after(502)).toBe(1);
+    // Whoever is told that it arrived has not seen it yet.
+    expect(await after('lost', 'arrived_before')).toBe(1);
+});
+
+test('a page that is read again while its button is at work changes nothing about the name', async () => {
+    const page = shallowRef({});
+    const attempt = useAttempt(() => page.value);
+    let cut!: (why: Error) => void;
+    vi.stubGlobal('fetch', () => new Promise((_, lose) => (cut = lose)));
+    const { name } = attempt;
+    const pressed = message(attempt);
+    page.value = {};
+    await nextTick();
+    cut(new TypeError('Failed to fetch'));
+    await pressed;
+    expect(attempt).toMatchObject({ name, unseen: true });
+    page.value = {};
+    await nextTick();
+    expect(attempt.name).not.toBe(name);
+});
+
+test('files are the same when their names and what is in them are', async () => {
+    const file = (text: string, name = 'wells.csv') => new File([text], name);
+    const long = 'a'.repeat((1 << 20) + 5);
+    expect(await sameFiles([file(long), file('')], [file(long), file('')])).toBe(true);
+    for (const [a, b] of [
+        [[file('x')], []],
+        [[file('x')], [file('y')]],
+        [[file(long)], [file(`${long.slice(1)}b`)]],
+        [[file('x')], [file('x', 'pumps.csv')]],
+        [
+            [file('x'), file('y')],
+            [file('y'), file('x')],
+        ],
+    ] as const)
+        expect(await sameFiles(a, b)).toBe(false);
+    const gone = Object.assign(file('x'), {
+        slice: () => ({ arrayBuffer: () => Promise.reject(new Error()) }),
+    });
+    expect(await sameFiles([gone], [file('x')])).toBe(false);
 });
 
 test('what only looks has no name', async () => {

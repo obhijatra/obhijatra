@@ -15,6 +15,7 @@ import { iconAdd, iconSmartphone } from '@/ui/icons/icons';
 import PageHeader from '@/ui/PageHeader.vue';
 import { showSnack } from '@/ui/snackbar';
 import { useAsync } from '@/ui/use/async';
+import { useAttempt } from '../../form';
 import NotFound from '../../frame/NotFound.vue';
 import DeviceCode from '../../parts/DeviceCode.vue';
 import PageSection from '../../parts/PageSection.vue';
@@ -51,6 +52,7 @@ useTitle(() => person.value?.name ?? p('person'));
 const myself = me().id === id;
 const may = can('team.manage') && !myself;
 const giving = ref(false);
+const gift = useAttempt(() => found.data, { open: () => giving.value, read: () => found.run() });
 const connecting = ref(false);
 const added = computed(() => 'added' in route.query);
 const collector = computed(() => !!person.value && collects(person.value, roles.value));
@@ -168,6 +170,7 @@ const connect = () =>
                 :roles="roles.filter((r) => r.scope === 'project')"
                 :questions="questions.data"
                 :may-add-detail="onSite('people.manage')"
+                :attempt="gift"
                 :give="give"
                 @close="giving = false"
             />

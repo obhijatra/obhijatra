@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -279,6 +280,50 @@ func TestCheckIDs(t *testing.T) {
 				SELECT id, 1, form_id, ?, version_id, ?, '', `+json+`, 'web', 0 FROM submissions`, wide, []byte("x"), "[]")
 			return err
 		})
+	})
+}
+
+// A transaction keeps its statements. One that failed, or whose rows nobody read to the end, runs again like new,
+// and so does one inside itself, which PostgreSQL does not allow.
+func TestSameStatementAgain(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		enough := errors.New("enough")
+		err := s.DB.Write(context.Background(), func(tx *store.Tx) error {
+			numbers := func(from int, each func(n int) error) error {
+				return tx.Rows(`SELECT v.n FROM (SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3) v WHERE v.n >= ? ORDER BY v.n`, []any{from}, func(scan func(...any) error) error {
+					var n int
+					return errors.Join(scan(&n), each(n))
+				})
+			}
+			all := func(from int) (got []int, err error) {
+				err = numbers(from, func(n int) error { got = append(got, n); return nil })
+				return got, err
+			}
+			if err := numbers(1, func(int) error { return enough }); !errors.Is(err, enough) {
+				t.Errorf("stopped with %v", err)
+			}
+			for from := 1; from <= 3; from++ {
+				if got, err := all(from); err != nil || len(got) != 4-from || got[0] != from {
+					t.Errorf("from %d: %v, %v", from, got, err)
+				}
+			}
+			if tx.Kind() == store.Postgres {
+				return nil
+			}
+			var got []int
+			err := numbers(1, func(n int) error {
+				inside, err := all(n)
+				got = append(got, len(inside))
+				return err
+			})
+			if fmt.Sprint(got) != "[3 2 1]" {
+				t.Errorf("one inside itself: %v", got)
+			}
+			return err
+		})
+		if err != nil {
+			t.Error(err)
+		}
 	})
 }
 

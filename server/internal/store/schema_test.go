@@ -179,6 +179,25 @@ func TestIndexesForLargeTables(t *testing.T) {
 	})
 }
 
+// PostgreSQL can make a plan while a list is empty and keep to it when a record has just filled the list. Going
+// through the whole list for each row then would keep everybody else waiting.
+func TestRowsAreFoundByTheirIDInAnEmptyList(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		try(t, s, func(tx *store.Tx) error {
+			if tx.Kind() == store.Postgres {
+				if _, err := tx.Exec(`SET LOCAL enable_seqscan = off`); err != nil {
+					return err
+				}
+			}
+			plan, err := planOf(tx, `SELECT * FROM entities e WHERE e.list_id = 'x' AND e.entity_id IN ('y')`)
+			if !strings.Contains(plan, "entities_row") {
+				t.Errorf("goes through the list:\n%s", plan)
+			}
+			return err
+		})
+	})
+}
+
 // planOf returns how the database means to carry out a query.
 func planOf(tx *store.Tx, query string, args ...any) (string, error) {
 	explain := "EXPLAIN QUERY PLAN "

@@ -17,7 +17,7 @@ import ListRow from '@/ui/ListRow.vue';
 import PageHeader from '@/ui/PageHeader.vue';
 import { showSnack } from '@/ui/snackbar';
 import { useAsync } from '@/ui/use/async';
-import { useSubmit, useUnsaved } from '../../form';
+import { useAttempt, useSubmit, useUnsaved } from '../../form';
 import NotFound from '../../frame/NotFound.vue';
 import { useWhole } from '../../meanwhile';
 import ChangedMeanwhile from '../../parts/ChangedMeanwhile.vue';
@@ -101,6 +101,7 @@ const inProject = (project: string) =>
         .join(', ');
 
 const giving = ref(false);
+const gift = useAttempt(() => found.data, { open: () => giving.value, read: () => found.run() });
 async function give(body: RoleIn, _: unknown, attempt: Attempt) {
     found.set(await call('POST /api/v1/people/{person}/roles', { path, body, attempt }));
     showSnack(p('role_given'));
@@ -266,6 +267,7 @@ async function turn() {
             v-if="giving"
             :person="person"
             :roles="(roles.data?.roles ?? []).filter((r) => r.scope === 'site')"
+            :attempt="gift"
             :give="give"
             @close="giving = false"
         />

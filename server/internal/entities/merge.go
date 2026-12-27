@@ -30,13 +30,23 @@ type sides struct {
 	gap  bool
 	sure map[string]bool
 	// guess are the properties for which seen is what an edit says whose record is not here. The device goes on
-	// showing what the record says.
-	guess map[string]bool
+	// showing what the record says. If a person has refused the edit, the row never got that value, and the
+	// property is in refused instead.
+	guess, refused map[string]bool
 	// stored is the row as it is now.
 	stored map[string]string
 	// later are the properties that the same device changed after this change, if that was carried out
 	// already.
 	later map[string]bool
+}
+
+// shows puts a change of the device on top of what it showed.
+func (s *sides) shows(h store.EntityChange) {
+	for p, v := range asked(h) {
+		s.seen[p], s.sure[p] = v, true
+		s.guess[p] = h.Alone && h.State != store.ChangeDropped
+		s.refused[p] = h.Alone && h.State == store.ChangeDropped
+	}
 }
 
 // merge works out, property by property, which values change. A property counts as changed by the
@@ -46,13 +56,14 @@ type sides struct {
 // What a device showed is not always known; then every property counts as touched, and whatever is in the
 // row already as somebody else's. A property that may have changed in a gap counts as touched too, so that what
 // fills the gap later does not undo it; if the change brings the value that the row had before the gap, the
-// row stays as others have left it. And where only an edit is known and not its record, any other value than
-// that of the edit is a clash: the device may have sent back what it showed.
+// row stays as others have left it. The same holds where a person has refused an edit and its record is not here.
+// Where such an edit counts, any other value than that of the edit is a clash: the device may have sent back what
+// it showed.
 func merge(s sides, keepStored bool) (values map[string]string, touched []string, clashes []store.Clash) {
 	values = map[string]string{}
 	for _, p := range slices.Sorted(maps.Keys(s.asked)) {
 		want, now := s.asked[p], s.stored[p]
-		gap := s.gap && !s.sure[p]
+		gap := s.gap && !s.sure[p] || s.refused[p]
 		if before, known := s.seen[p]; !gap && want == before && (known || !s.unknown) {
 			continue
 		}

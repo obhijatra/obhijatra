@@ -33,6 +33,10 @@ const busy = ref<State | null>(null);
 const failure = ref<string>();
 const asking = ref<State | null>(null);
 const attempt = useAttempt(() => props.record);
+const answer = useAttempt(() => props.record, {
+    open: () => asking.value !== null,
+    read: () => emit('changed'),
+});
 async function put(to: State) {
     // The note goes with the state: it tells the collector what to correct.
     const [was, note] = [state.value, last.value?.note ?? ''];
@@ -125,6 +129,7 @@ function done() {
             :ids="[record.record.id]"
             :revision="record.record.revision"
             :state="asking"
+            :attempt="answer"
             @done="done"
             @stale="emit('changed')"
             @close="asking = null"

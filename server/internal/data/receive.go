@@ -4,7 +4,6 @@
 package data
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -175,14 +174,7 @@ func (s Service) Receive(t *store.Tx, who authz.Principal, in Incoming) (Outcome
 			return Outcome{}, err
 		}
 	}
-	if len(edits) > 0 {
-		t.After(func(ctx context.Context) {
-			// The record is here whatever becomes of the edits, and whoever sent it may have gone by now.
-			if _, err := s.joinAll(store.Unchecked(ctx), edits); err != nil {
-				s.Site.Log.Error("an edit could not join its record; it will be tried again", "error", err)
-			}
-		})
-	}
+	s.joinAfter(t, edits)
 	return out, nil
 }
 
@@ -409,18 +401,25 @@ func (s Service) addRevision(t *store.Tx, who authz.Principal, from Origin, sub 
 // replaced returns the record that an edit corrects, locked. If several came with that instance ID, it is
 // the one of the person who sent the edit: they cannot have meant another.
 func (s Service) replaced(t *store.Tx, form store.Form, instance, account string) (store.SubmissionRow, error) {
-	rs, err := t.RevisionsByInstance(form.ID, instance)
+	id, err := meant(t, form.ID, instance, account)
 	if err != nil {
 		return store.SubmissionRow{}, err
 	}
-	if len(rs) == 0 {
-		return store.SubmissionRow{}, store.ErrNotFound
-	}
-	r := rs[max(0, slices.IndexFunc(rs, func(r store.SubmissionRevision) bool { return r.Account == account }))]
-	if err := t.LockSubmissions([]string{r.Submission}); err != nil {
+	if err := t.LockSubmissions([]string{id}); err != nil {
 		return store.SubmissionRow{}, err
 	}
-	return anyRecord(t, r.Submission, form.Project)
+	return anyRecord(t, id, form.Project)
+}
+
+func meant(t *store.Tx, form, instance, account string) (id string, err error) {
+	rs, err := t.RevisionsByInstance(form, instance)
+	if err != nil {
+		return "", err
+	}
+	if len(rs) == 0 {
+		return "", store.ErrNotFound
+	}
+	return rs[max(0, slices.IndexFunc(rs, func(r store.SubmissionRevision) bool { return r.Account == account }))].Submission, nil
 }
 
 // anyRecord reads a record without looking at anyone's rights.

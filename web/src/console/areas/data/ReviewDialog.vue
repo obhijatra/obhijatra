@@ -23,6 +23,7 @@ const props = defineProps<{
     state: State;
     /** For one record that is open: which state of it the person has read. */
     revision?: number;
+    attempt: Attempt;
 }>();
 /** `stale` when somebody has changed the open record since. */
 const emit = defineEmits<{ done: []; close: []; stale: [] }>();
@@ -55,12 +56,15 @@ function end(said: string) {
     emit('done');
 }
 
-const many = inPortions(props.ids, (ids, attempt) =>
-    call('POST /api/v1/forms/{form}/submissions/review', {
-        path: { form: form.id },
-        body: { ids, state: props.state, note: note.value.trim() },
-        attempt,
-    }),
+const many = inPortions(
+    props.ids,
+    (ids, attempt) =>
+        call('POST /api/v1/forms/{form}/submissions/review', {
+            path: { form: form.id },
+            body: { ids, state: props.state, note: note.value.trim() },
+            attempt,
+        }),
+    props.attempt,
 );
 
 const submit = useSubmit(
@@ -80,11 +84,17 @@ const submit = useSubmit(
                   ? d('note_long')
                   : undefined,
     }),
+    props.attempt,
 );
 </script>
 
 <template>
-    <Dialog v-model:open="open" size="s" :title="d(decision.ask as 'bulk_approve', { n })">
+    <Dialog
+        v-model:open="open"
+        size="s"
+        :firm="submit.busy"
+        :title="d(decision.ask as 'bulk_approve', { n })"
+    >
         <form id="data-review" class="ui-stack" novalidate @submit.prevent="submit.submit">
             <p>{{ d(decision.text as 'bulk_approve_text', { n }) }}</p>
             <TextArea
@@ -98,7 +108,7 @@ const submit = useSubmit(
             <Banner v-if="submit.failure" tone="error">{{ submit.failure }}</Banner>
         </form>
         <template #actions="{ close }">
-            <Button kind="text" @click="close">{{ common('cancel') }}</Button>
+            <Button kind="text" :disabled="submit.busy" @click="close">{{ common('cancel') }}</Button>
             <Button kind="filled" type="submit" form="data-review" :busy="submit.busy">
                 {{ d(decision.act) }}
             </Button>
