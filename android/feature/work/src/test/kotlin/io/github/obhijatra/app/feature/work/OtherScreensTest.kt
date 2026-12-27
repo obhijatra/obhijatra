@@ -272,6 +272,16 @@ class OtherScreensTest {
     }
 
     @Test
+    fun leavingWithRefusedRecords() {
+        picture("leave-attention") {
+            LeaveScreen(LeaveState(person(), site(), sent = 14, unsent = 1, attention = 1), LeaveActions())
+        }
+        picture("leave-attention-more") {
+            LeaveScreen(LeaveState(person(), site(), sent = 14, unsent = 3, attention = 2), LeaveActions())
+        }
+    }
+
+    @Test
     fun leavingBeforeItIsCounted() = picture("leave-soon") {
         LeaveScreen(LeaveState(person(), site(), drafts = null, sent = null), LeaveActions())
     }

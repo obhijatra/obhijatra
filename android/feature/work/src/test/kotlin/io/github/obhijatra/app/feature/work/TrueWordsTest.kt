@@ -1,0 +1,77 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package io.github.obhijatra.app.feature.work
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.sync.device.session.MadeUpApp
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * What the screens say about records and forms is true, also when something has gone wrong or has to wait, and there is
+ * always a way on.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class TrueWordsTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private fun walk(
+        from: WorkPlace,
+        office: MadeUpApp.() -> Unit = { server.addForm("form-1") },
+        before: suspend AtWork.() -> Unit,
+        act: Walk.() -> Unit
+    ) = walk(folder, from, office, before, act)
+
+    @Test
+    fun `whoever leaves with a refused record is led to it, and can leave once it is sent`() = walk(
+        WorkPlace.Leave,
+        before = {
+            server.packages.reject = { "bad_content" }
+            finish("Pond")
+            engine.sendNow()
+        }
+    ) {
+        sees(said(R.string.collect_leave_unsent, "n" to 1))
+        sees(said(R.string.collect_line_attention, "n" to 1))
+        // Nothing but the person can move this one, so there is no button that would do nothing.
+        seesNo(said(R.string.collect_send_now))
+        press(said(R.string.collect_handed_in_back))
+        press("Pond")
+        assertTrue(at.last() is WorkPlace.Record)
+        work.server.packages.reject = { null }
+        press(said(R.string.collect_send_again))
+        goTo(WorkPlace.Leave)
+        seesNo(said(R.string.collect_line_attention, "n" to 1))
+        sees(said(R.string.collect_leave_yes))
+    }
+
+    @Test
+    fun `whoever leaves with a refused record and another one sends what can be sent first`() = walk(
+        WorkPlace.Leave,
+        before = {
+            server.packages.reject = { "bad_content" }
+            finish("Pond")
+            engine.sendNow()
+            server.packages.reject = { null }
+            server.packages.fail = { "busy" }
+            finish("Well")
+        }
+    ) {
+        sees(said(R.string.collect_leave_unsent, "n" to 2))
+        sees(said(R.string.collect_line_attention, "n" to 1))
+        work.server.packages.fail = { null }
+        press(said(R.string.collect_send_now))
+        sees(said(R.string.collect_leave_unsent, "n" to 1))
+        sees(said(R.string.collect_handed_in_back))
+    }
+}
