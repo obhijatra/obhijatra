@@ -4,6 +4,7 @@ package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.SyncState.Activity
+import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import io.github.obhijatra.app.sync.device.stability.Connection
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import kotlin.time.Duration.Companion.minutes
@@ -80,6 +81,24 @@ class WaitsTest {
         reopen(unlock = true)
         val took = timeUntil { state.unsent == 0 } / MINUTES
         assertTrue("$took minutes", took < 180)
+    }
+
+    @Test
+    fun `a network that Android had kept from the app is as good as a new one`() = atWork {
+        val wifi = phone.network.facts.value
+        val made = record()
+        for (minutes in listOf(6, 31, 61)) {
+            // Data Saver cuts off an app that is not on the screen.
+            networkChanged(NetworkFacts(offline = true, metered = false, id = ""))
+            line = noNetwork
+            record()
+            passInUse(minutes * MINUTES)
+            direct()
+            networkChanged(wifi)
+            pass(MINUTES / 2)
+            assertEquals("after $minutes minutes", 0, state.unsent)
+        }
+        assertTrue(made.instance in server.packages.records)
     }
 
     private fun formFilesCome(how: Change) = atWork(timeout = 3.minutes) {

@@ -153,6 +153,7 @@ class SyncEngine internal constructor(
     internal suspend fun runInBackground(): Boolean {
         val work = own.async {
             // Nobody watched the network while the app was closed.
+            monitor.giveAnotherChance()
             turns.moved()
             turns.news.ask()
             var plan = turns.take()

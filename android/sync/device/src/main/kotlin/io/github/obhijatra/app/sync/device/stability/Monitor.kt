@@ -84,6 +84,17 @@ class Monitor(private val network: Network, private val elapsed: () -> Long, pri
         judge(Samples(elapsed(), offline, verdict.value, probes, requests, transfers)).also { verdict.value = it }
     }
 
+    /**
+     * The system has just started work because there is a network now. What failed before then says little, so a
+     * connection that looked bad is judged anew, as in an app that was not running.
+     */
+    fun giveAnotherChance() = synchronized(lock) {
+        when (refresh()) {
+            Connection.GOOD, Connection.FAIR -> {}
+            else -> startAgain()
+        }
+    }
+
     /** Sends three probes and judges the connection. Whoever asks during a check gets the result of that one. */
     suspend fun check(): Connection {
         val before = checksDone
@@ -153,9 +164,11 @@ class Monitor(private val network: Network, private val elapsed: () -> Long, pri
     }
 
     private fun noticeMove() {
-        val here = network.facts.value.id
-        if (here == stay.network) return
-        stay = Stay(here, elapsed())
+        if (network.facts.value.id != stay.network) startAgain()
+    }
+
+    private fun startAgain() {
+        stay = Stay(network.facts.value.id, elapsed())
         probes.clear()
         requests.clear()
         transfers.clear()

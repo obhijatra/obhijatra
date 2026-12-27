@@ -93,6 +93,18 @@ class BackgroundTest {
     }
 
     @Test
+    fun `sends at the first visit with a connection, however bad it was a moment ago`() = atWork {
+        line = noNetwork
+        val made = record()
+        // The app is not on the screen, but Android has not ended it.
+        repeat(3) { assertEquals(BackgroundResult.LATER, device.sendInBackground()) }
+        direct()
+        pass(MINUTES)
+        assertEquals(BackgroundResult.DONE, device.sendInBackground())
+        assertTrue(made.instance in server.packages.records)
+    }
+
+    @Test
     fun `leaves a busy server alone for as long as it asks`() = atWork {
         line = noNetwork
         val made = record()
