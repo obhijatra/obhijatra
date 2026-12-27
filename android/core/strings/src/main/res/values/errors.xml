@@ -174,4 +174,7 @@
     <string name="errors_version_taken" formatted="false">This version has been published already. Write a new one on the sheet “settings” and add the file again.</string>
     <string name="errors_file_twice" formatted="false">Two files here have the same name. Remove one of them.</string>
     <string name="errors_file_or_list" formatted="false">This name needs either a file or a shared list, not both. Choose one of them.</string>
+    <string name="errors_form_pattern_unsafe" formatted="false">A rule of this form has a pattern that can take minutes to check, so the form cannot be used. Ask the person who manages it to make the pattern simpler.</string>
+    <string name="errors_repeat_full" formatted="false">{most, plural, one {There can be only # entry here, so no more can be added.} other {There can be at most # entries here, so no more can be added.}}</string>
+    <string name="errors_rule_too_slow" formatted="false">A rule of this form took too long to work out, so it was stopped. Tell the person who manages the form.</string>
 </resources>

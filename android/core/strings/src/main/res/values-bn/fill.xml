@@ -65,8 +65,8 @@
     <string name="fill_show_typed" formatted="false">যা লেখা হয়েছে তা দেখুন</string>
     <string name="fill_hide_typed" formatted="false">যা লেখা হয়েছে তা লুকান</string>
     <string name="fill_open_link" formatted="false">লিংকটি খুলুন</string>
-    <string name="fill_other_app" formatted="false">এই প্রশ্নের উত্তর অন্য একটি অ্যাপ থেকে আসার কথা। এখান থেকে সেই অ্যাপ এখনও খোলা যায় না। উত্তরটি নিজে লিখুন।</string>
-    <string name="fill_printer" formatted="false">এই প্রশ্ন থেকে প্রিন্ট হওয়ার কথা। অ্যাপ এখনও তা করতে পারে না।</string>
+    <string name="fill_other_app" formatted="false">এই প্রশ্নের উত্তর অন্য একটি অ্যাপ থেকে আসার কথা। এখান থেকে সেই অ্যাপ এখনো খোলা যায় না। উত্তরটি নিজে লিখুন।</string>
+    <string name="fill_printer" formatted="false">এই প্রশ্ন থেকে প্রিন্ট হওয়ার কথা। অ্যাপ এখনো তা করতে পারে না।</string>
     <string name="fill_reads_as" formatted="false">অভিযাত্রা এটি পড়ছে:</string>
     <string name="fill_one_less" formatted="false">একটি কমান</string>
     <string name="fill_one_more" formatted="false">একটি বাড়ান</string>
@@ -246,7 +246,7 @@
     <string name="fill_a_audio" formatted="false">অডিও</string>
     <string name="fill_a_video" formatted="false">ভিডিও</string>
     <string name="fill_a_file" formatted="false">ফাইল</string>
-    <string name="fill_no_background_sound" formatted="false">এই ফর্ম পূরণের সময় নিজে থেকে অডিও রেকর্ড হওয়ার কথা। অ্যাপ এখনও তা পারে না। রেকর্ড দরকার হলে শুরু করার আগে সুপারভাইজারকে জিজ্ঞেস করুন।</string>
+    <string name="fill_no_background_sound" formatted="false">এই ফর্ম পূরণের সময় নিজে থেকে অডিও রেকর্ড হওয়ার কথা। অ্যাপ এখনো তা পারে না। রেকর্ড দরকার হলে শুরু করার আগে সুপারভাইজারকে জিজ্ঞাসা করুন।</string>
     <string name="fill_scan" formatted="false">কোড স্ক্যান করুন</string>
     <string name="fill_scan_again" formatted="false">আবার স্ক্যান করুন</string>
     <string name="fill_scanned" formatted="false">কোডটি পড়া হয়েছে।</string>
@@ -322,7 +322,7 @@
     <string name="fill_open_heading" formatted="false">ফর্মটি খোলা যাচ্ছে না</string>
     <string name="fill_open_unsafe" formatted="false">এটি নিরাপত্তা যাচাইয়ে টেকেনি। যিনি ফর্মটি দেখাশোনা করেন, তাঁকে দেখতে বলুন।</string>
     <string name="fill_open_file" formatted="false">এর “{name}” ফাইলটি নেই বা নষ্ট। ফর্মটি আবার নিন, অথবা যিনি এটি দেখাশোনা করেন তাঁকে জানান।</string>
-    <string name="fill_open_function" formatted="false">এতে এমন কিছু আছে যা অ্যাপ এখনও পারে না: {functions}। যিনি ফর্মটি দেখাশোনা করেন তাঁকে জানান।</string>
+    <string name="fill_open_function" formatted="false">এতে এমন কিছু আছে যা অ্যাপ এখনো পারে না: {functions}। যিনি ফর্মটি দেখাশোনা করেন তাঁকে জানান।</string>
     <string name="fill_open_pattern" formatted="false">“{field}” প্রশ্নের নিয়মে একটি প্যাটার্ন ভুলভাবে লেখা আছে: {pattern}। যিনি ফর্মটি দেখাশোনা করেন, তাঁকে জানান।</string>
     <string name="fill_open_record" formatted="false">রেকর্ডটি নষ্ট, অথবা অন্য ফর্মের।</string>
     <string name="fill_open_broken" formatted="false">ফর্মটিতে ভুল আছে। যিনি এটি দেখাশোনা করেন, তাঁকে জানান।</string>

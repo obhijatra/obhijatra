@@ -22,9 +22,9 @@
     <string name="device_refused" formatted="false">সার্ভার এটি নেয়নি। বারবার এমন হলে অ্যাডমিনকে জানান।</string>
     <string name="device_bad_link" formatted="false">এটি এই অ্যাপের লিংক নয়। অ্যাডমিনের দেওয়া কোড স্ক্যান করুন, অথবা ঠিকানা ও কোড লিখুন।</string>
     <string name="device_bad_code" formatted="false">কোডটি সম্পূর্ণ নয়। এতে অক্ষর ও অঙ্ক মিলিয়ে ১০টি থাকে।</string>
-    <string name="device_code_invalid" formatted="false">কোডটি আগে ব্যবহার হয়েছে বা পুরনো হয়ে গেছে। নতুন কোড চেয়ে নিন।</string>
+    <string name="device_code_invalid" formatted="false">কোডটি আগে ব্যবহার হয়েছে বা পুরোনো হয়ে গেছে। নতুন কোড চেয়ে নিন।</string>
     <string name="device_too_many_attempts" formatted="false">অনেকবার ভুল কোড দেওয়া হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।</string>
-    <string name="device_not_supported" formatted="false">এই ঠিকানায় অভিযাত্রার সার্ভার নেই, অথবা সেটি এই অ্যাপের জন্য বেশি পুরনো। ঠিকানাটি দেখে নিন।</string>
+    <string name="device_not_supported" formatted="false">এই ঠিকানায় অভিযাত্রার সার্ভার নেই, অথবা সেটি এই অ্যাপের জন্য বেশি পুরোনো। ঠিকানাটি দেখে নিন।</string>
     <string name="device_wrong_site" formatted="false">যে সার্ভার আপনাকে কোড দিয়েছে, এটি সেটি নয়। আর এগোবেন না, অ্যাডমিনকে জানান।</string>
     <string name="device_not_compared" formatted="false">এই পর্দার অক্ষরগুলো অ্যাডমিনের পর্দার সঙ্গে মিলিয়ে দেখুন, তারপর নিশ্চিত করুন।</string>
     <string name="device_key_in_use" formatted="false">সার্ভার এই ডিভাইসটি আগে থেকেই চেনে। নতুন কোড দিয়ে আবার চেষ্টা করুন।</string>
@@ -37,7 +37,7 @@
     <string name="device_bad_page" formatted="false">উত্তরটি আপনার সার্ভার থেকে আসেনি, তাই অ্যাপ তা নেয়নি। অন্য সংযোগে চেষ্টা করুন। বারবার এমন হলে অ্যাডমিনকে জানান।</string>
     <string name="device_bad_receipt" formatted="false">সার্ভার রেকর্ডটি পেয়েছে, এমন প্রমাণ আসেনি। তাই রেকর্ডটি ডিভাইসে থাকছে এবং আবার পাঠানো হবে।</string>
     <string name="device_file_damaged" formatted="false">এই ফর্মের একটি ফাইল নষ্ট হয়ে এসেছে। অ্যাপ নিজেই আবার আনবে।</string>
-    <string name="device_form_not_ready" formatted="false">ফর্মটি এখনও পুরো ডাউনলোড হয়নি। ইন্টারনেটে যুক্ত হয়ে তৈরি হওয়া পর্যন্ত অপেক্ষা করুন।</string>
+    <string name="device_form_not_ready" formatted="false">ফর্মটি এখনো পুরো ডাউনলোড হয়নি। ইন্টারনেটে যুক্ত হয়ে তৈরি হওয়া পর্যন্ত অপেক্ষা করুন।</string>
     <string name="device_form_closed" formatted="false">এই ফর্মে এখন নতুন রেকর্ড নেওয়া হচ্ছে না। যেগুলো শুরু করেছেন, সেগুলো শেষ করে পাঠাতে পারবেন।</string>
     <string name="device_keys_not_accepted" formatted="false">এই ফর্মের রেকর্ড শুধু চাবি যাঁদের কাছে আছে তাঁরাই পড়তে পারেন। আগে চাবির দায়িত্বে থাকা ব্যক্তির সঙ্গে চাবিগুলো মিলিয়ে নিন, তারপর এগিয়ে যান।</string>
     <string name="device_update_needed" formatted="false">আপনার সংস্থা অ্যাপের নতুন সংস্করণ চায়। সেটি ইনস্টল করে কাজ চালিয়ে যান। যা শুরু করেছেন তা শেষ করে পাঠাতে পারবেন।</string>
@@ -58,7 +58,8 @@
     <string name="device_reason_account_disabled" formatted="false">আপনার অ্যাকাউন্ট বন্ধ হওয়ার পরে রেকর্ডটি পাঠানো হয়েছে। অফিস এ বিষয়ে সিদ্ধান্ত নেবে।</string>
     <string name="device_reason_form_deleted" formatted="false">আপনি কাজ করার সময় ফর্মটি মুছে ফেলা হয়েছে। রেকর্ডটি রাখা আছে, অফিস এটি দেখবে।</string>
     <string name="device_reason_record_deleted" formatted="false">যে রেকর্ডটি আপনি সংশোধন করেছেন, অফিস সেটি মুছে দিয়েছিল। সংশোধনটি নিয়ে অফিস সিদ্ধান্ত নেবে।</string>
-    <string name="device_reason_original_missing" formatted="false">এটি যে রেকর্ডের সংশোধন, সার্ভার সেটি এখনও পায়নি। সেটি পৌঁছালে ঠিক হয়ে যাবে।</string>
+    <string name="device_reason_original_missing" formatted="false">এটি যে রেকর্ডের সংশোধন, সার্ভার সেটি এখনো পায়নি। সেটি পৌঁছালে ঠিক হয়ে যাবে।</string>
+    <string name="device_reason_too_many_edits" formatted="false">একই রেকর্ডের জন্য অনেক বেশি সংশোধন অপেক্ষা করছিল, তাই এটি আলাদা রাখা হয়েছে। অফিস এটি দেখবে।</string>
     <string name="device_reason_edit_not_allowed" formatted="false">সংশোধনটি পৌঁছানোর সময় রেকর্ডটি আর বদলানো যেত না। অফিস এ বিষয়ে সিদ্ধান্ত নেবে।</string>
     <string name="device_reason_file_missing" formatted="false">আগের রেকর্ডের একটি ছবি বা রেকর্ডিং সার্ভারে নেই। অফিস এটি দেখবে।</string>
     <string name="device_reason_same_instance" formatted="false">একই আইডির আরেকটি রেকর্ড সার্ভারে আছে। অফিস দুটিই দেখবে।</string>
@@ -72,6 +73,7 @@
     <string name="device_reason_cannot_open" formatted="false">সার্ভার রেকর্ডটি খুলতে পারেনি। আবার পাঠান; কাজ না হলে অ্যাডমিনকে জানান।</string>
     <string name="device_reason_bad_content" formatted="false">রেকর্ডটি যেমন লেখা হয়েছিল তেমন পৌঁছায়নি। আবার পাঠান; কাজ না হলে অ্যাডমিনকে জানান।</string>
     <string name="device_reason_damaged" formatted="false">এই রেকর্ডের যে কপি পাঠানোর কথা, সেটি আর পড়া যাচ্ছে না। আপনার উত্তর থেকে নতুন কপি বানাতে “আবার পাঠান” চাপুন। কাজ না হলে সুপারভাইজারকে জানান, আর অ্যাপটি মুছবেন না।</string>
+    <string name="device_reason_too_many_open" formatted="false">এই ডিভাইসের আরও কিছু রেকর্ড সার্ভারে অর্ধেক পৌঁছেছে, আগে সেগুলোর বাকি অংশ দরকার। এটি পরে নিজেই আবার পাঠানোর চেষ্টা হবে।</string>
     <string name="device_reason_hash_conflict" formatted="false">একই আইডির ভিন্ন একটি রেকর্ড সার্ভারে আছে। অ্যাডমিনকে জানান।</string>
     <string name="device_reason_unknown" formatted="false">রেকর্ডটির দিকে নজর দেওয়া দরকার। সুপারভাইজারকে জানান।</string>
 </resources>

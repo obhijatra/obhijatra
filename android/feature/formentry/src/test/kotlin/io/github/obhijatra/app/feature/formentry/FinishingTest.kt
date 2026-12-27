@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import io.github.obhijatra.app.core.designsystem.testing.Look
 import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.engine.api.FormErrorCode
 import io.github.obhijatra.app.engine.api.FormException
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -38,6 +39,8 @@ internal class FinishingTest : FormTest() {
         .ask("pattern", "How are the codes written?", "কোড কীভাবে লেখা হয়?")
         .ask("code", "Code of the well", "নলকূপের কোড", rules = "constraint=\"regex(., /data/pattern)\"")
         .calculate("same", "regex('x', /data/pattern)")
+
+    private val context get() = RuntimeEnvironment.getApplication()
 
     private fun Walk.mistake() {
         type("(x")
@@ -77,7 +80,7 @@ internal class FinishingTest : FormTest() {
             next()
             next()
             // The draft is safe by then; only what comes after it fails.
-            later(1_000)
+            assertTrue(wait { state.keep() })
             host.failure = IOException("full")
             press(R.string.fill_finalise)
             sees(R.string.fill_finish_failed)
@@ -112,14 +115,33 @@ internal class FinishingTest : FormTest() {
 
     @Test
     fun `a pattern that is none is named when the form is refused`() {
+        val said = whyNot("regex(., '[0-9{4}')")
+        assertTrue(said, "“code”" in said && "[0-9{4}" in said)
+        assertFalse(said, "browser" in said)
+    }
+
+    @Test
+    fun `one that could take minutes has words of its own`() =
+        assertEquals(context.getString(R.string.errors_form_pattern_unsafe), whyNot("regex(., '(a)\\1+')"))
+
+    private fun whyNot(rule: String): String {
         val refused = try {
-            open(TestForm().ask("code", "Code", "কোড", rules = "constraint=\"regex(., '[0-9{4}')\""))
+            open(TestForm().ask("code", "Code", "কোড", rules = "constraint=\"$rule\""))
             null
         } catch (e: FormException) {
             e
         }
-        val said = RuntimeEnvironment.getApplication().openingProblem(refused!!)
-        assertTrue(said, "“code”" in said && "[0-9{4}" in said)
-        assertFalse(said, "browser" in said)
+        return context.openingProblem(refused!!)
+    }
+
+    @Test
+    fun `rules that take too long and repeats that are full are told in words`() {
+        val slow = FormException(FormErrorCode.RULE_TOO_SLOW)
+        assertEquals(context.getString(R.string.errors_rule_too_slow), context.openingProblem(slow))
+        val full = FormException(FormErrorCode.REPEAT_FULL, mapOf("field" to "well", "most" to "1000"))
+        assertEquals(
+            "There can be at most 1,000 entries here, so no more can be added.",
+            context.words(Trouble.of(full))
+        )
     }
 }

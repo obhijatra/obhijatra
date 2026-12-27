@@ -121,6 +121,9 @@
     <string name="collect_kind_correction" formatted="false">Correction of an earlier record</string>
     <string name="collect_finished_at" formatted="false">Finished</string>
     <string name="collect_sent_at" formatted="false">Sent</string>
+    <string name="collect_handed_in" formatted="false">This record has been sent</string>
+    <string name="collect_handed_in_text" formatted="false">The office has it. Its copy was removed from this device, as the office has set for this form. You do not need to fill it in again.</string>
+    <string name="collect_handed_in_back" formatted="false">Go to the outbox</string>
     <string name="collect_files" formatted="false">Photos and files</string>
     <string name="collect_answers" formatted="false">Answers</string>
     <string name="collect_filling" formatted="false">Fill in a form</string>
@@ -301,7 +304,7 @@
     <string name="collect_leave_unsent" formatted="false">{n, plural, one {# finished record has not been sent} other {# finished records have not been sent}}</string>
     <string name="collect_leave_unsent_text" formatted="false">They belong to your organisation. Send them first; you can leave after that.</string>
     <string name="collect_leave_ask" formatted="false">Remove {name} from this device?</string>
-    <string name="collect_leave_text" formatted="false">{drafts, plural, =0 {No drafts} one {# draft} other {# drafts}} and {sent, plural, =0 {no sent records} one {# sent record} other {# sent records}} are deleted here. This cannot be undone.</string>
+    <string name="collect_leave_text" formatted="false">{drafts, plural, =0 {{sent, plural, =0 {There are no drafts and no sent records to delete here.} one {# sent record is deleted here.} other {# sent records are deleted here.}}} one {{sent, plural, =0 {{drafts} draft is deleted here.} one {{drafts} draft and # sent record are deleted here.} other {{drafts} draft and # sent records are deleted here.}}} other {{sent, plural, =0 {{drafts} drafts are deleted here.} one {{drafts} drafts and # sent record are deleted here.} other {{drafts} drafts and # sent records are deleted here.}}}} This cannot be undone.</string>
     <string name="collect_leave_yes" formatted="false">Remove from this device</string>
     <string name="collect_left" formatted="false">{name} has been removed from this device</string>
     <string name="collect_about_what" formatted="false">Surveys that work without a connection</string>
