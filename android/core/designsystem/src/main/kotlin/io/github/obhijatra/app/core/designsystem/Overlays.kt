@@ -41,6 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -67,10 +72,15 @@ fun DsSheet(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sheet = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val close = { scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }.let {} }
     ModalBottomSheet(
         onDismiss,
-        modifier,
+        modifier.movedByKeys(scroll) { scroll.viewportSize }.onKeyEvent {
+            // Dialogs and menus know this key by themselves.
+            (it.key == Key.Escape && it.type == KeyEventType.KeyUp).also { isEscape -> if (isEscape) close() }
+        },
         sheetState = sheet,
         sheetMaxWidth = DsTokens.sizeSheetMax,
         shape = RoundedCornerShape(topStart = DsTokens.radiusXl, topEnd = DsTokens.radiusXl),
@@ -85,16 +95,12 @@ fun DsSheet(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(title, Modifier.weight(1f).semantics { heading() }, style = DsType.title)
-            DsIconButton(
-                DsIcons.Close,
-                words(R.string.common_close),
-                { scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() } }
-            )
+            DsIconButton(DsIcons.Close, words(R.string.common_close), close)
         }
         Column(
             Modifier
                 .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = DsTokens.space24)
                 .padding(top = DsTokens.space8, bottom = DsTokens.space24),
             verticalArrangement = Arrangement.spacedBy(DsTokens.space16),
@@ -127,10 +133,12 @@ fun DsDialog(
     content: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     val colours = Ds.colours
+    val scroll = rememberScrollState()
     // Android's own width for dialogs is too narrow on small phones and leaves no margin on others.
     BasicAlertDialog(onDismiss, modifier, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier
+                .movedByKeys(scroll) { scroll.viewportSize }
                 .padding(DsTokens.space16)
                 .widthIn(max = DsTokens.sizeDialogMax)
                 .fillMaxWidth()
@@ -143,7 +151,7 @@ fun DsDialog(
                 .padding(DsTokens.space24)
         ) {
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                Modifier.weight(1f, fill = false).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(DsTokens.space12)
             ) {
                 Text(title, Modifier.semantics { heading() }, style = DsType.title)

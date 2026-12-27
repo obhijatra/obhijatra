@@ -1,0 +1,119 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package io.github.obhijatra.app.core.designsystem
+
+import android.view.KeyEvent
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import io.github.obhijatra.app.core.designsystem.testing.Keyboard
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The parts in the hands of somebody who has a keyboard, or a switch that sends its keys, and does not touch. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en-rGB-w320dp-h470dp-xhdpi")
+class KeyboardTest {
+    private fun show(content: @Composable () -> Unit, check: ComposeUiTest.(Keyboard) -> Unit) = runComposeUiTest {
+        setContent { DsTheme(content = content) }
+        waitForIdle()
+        check(Keyboard(this, ::waitForIdle))
+    }
+
+    // ---- The PIN ----
+
+    private var pin by mutableStateOf("")
+    private val confirmed = mutableListOf<String>()
+
+    @Composable
+    private fun Pad(enabled: Boolean = true) = Column {
+        DsButton("Another person", { confirmed += "another person" })
+        DsPinPad(
+            pin.length,
+            { pin += it },
+            { pin = pin.dropLast(1) },
+            enabled = enabled,
+            confirm = "Unlock",
+            onConfirm = { confirmed += pin }
+        )
+    }
+
+    // ---- Pages to read ----
+
+    private val scroll = ScrollState(0)
+
+    @Composable
+    private fun Lines() = repeat(LINES) { Text("Line ${it + 1}", Modifier.testTag("line $it")) }
+
+    @Test
+    fun aPageOfTextMovesByTheArrowsAndByWholePagesWithoutALineLeftOut() = show({
+        DsScreen(
+            { DsTopBar("Licences", leave = Leave.BACK) },
+            scroll = scroll,
+            actions = { DsActionArea { DsButton("They are the same", {}) } }
+        ) { DsPage(scroll = scroll) { Lines() } }
+    }) { keys ->
+        // Down leads from the bar to the buttons first, and from there there is only the text left to move.
+        keys.press(KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue("the arrows do not move the page", scroll.value > 0)
+        while (scroll.value > 0) keys.press(KeyEvent.KEYCODE_PAGE_UP)
+
+        val seen = mutableSetOf<Int>()
+        val top = onNodeWithText("Licences").getBoundsInRoot().bottom
+        val foot = onNodeWithText("They are the same").getBoundsInRoot().top
+        repeat(LINES) {
+            for (line in 0 until LINES) {
+                val at = onNodeWithTag("line $line").getBoundsInRoot()
+                if (at.height > 0.dp && at.top >= top && at.bottom <= foot) seen += line
+            }
+            keys.press(KeyEvent.KEYCODE_PAGE_DOWN)
+        }
+        assertEquals(scroll.maxValue, scroll.value)
+        assertEquals((0 until LINES).toList(), seen.sorted())
+    }
+
+    @Test
+    fun theWordsOfASheetCanBeReadToTheEndAndEscapeClosesIt() = show({
+        DsSheet("Forgotten", { confirmed += "closed" }, actions = { DsButton("Enter a code", {}) }) { Lines() }
+    }) { keys ->
+        repeat(LINES) { keys.press(KeyEvent.KEYCODE_PAGE_DOWN) }
+        onNodeWithTag("line ${LINES - 1}").assertIsDisplayed()
+        keys.press(KeyEvent.KEYCODE_ESCAPE)
+        assertEquals(listOf("closed"), confirmed)
+    }
+
+    @Test
+    fun theWordsOfAQuestionCanBeReadToTheEnd() = show({
+        DsDialog("Delete?", "Delete draft", {}, {}) { Lines() }
+    }) { keys ->
+        repeat(LINES) { keys.press(KeyEvent.KEYCODE_PAGE_DOWN) }
+        onNodeWithTag("line ${LINES - 1}").assertIsDisplayed()
+    }
+
+    private companion object {
+        const val LINES = 40
+    }
+}

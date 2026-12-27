@@ -1,0 +1,58 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package io.github.obhijatra.app.core.designsystem
+
+import android.view.KeyEvent as AndroidKey
+import android.view.View
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+
+/**
+ * Lets a keyboard move what [scroll] moves, also where nothing in it can have the focus: words that are only read could
+ * not be reached otherwise. The arrows go from one thing to press to the next first, and move the page after the last.
+ *
+ * @param height how many pixels of the content are seen at once.
+ */
+@Composable
+internal fun Modifier.movedByKeys(scroll: ScrollableState, height: () -> Int): Modifier {
+    val focus = LocalFocusManager.current
+    val line = with(LocalDensity.current) { LINE.toPx() }
+    return onKeyEvent {
+        val isDown = it.key == Key.PageDown || it.key == Key.DirectionDown
+        val by = when (it.key) {
+            // A line that was cut off at the edge is whole on the next page.
+            Key.PageDown, Key.PageUp -> maxOf(height() / 2f, height() - line)
+
+            Key.DirectionDown, Key.DirectionUp -> {
+                val way = if (isDown) FocusDirection.Down else FocusDirection.Up
+                if (it.type == KeyEventType.KeyDown && focus.moveFocus(way)) return@onKeyEvent true
+                line
+            }
+
+            else -> return@onKeyEvent false
+        }
+        it.type == KeyEventType.KeyDown && scroll.dispatchRawDelta(if (isDown) by else -by) != 0f
+    }
+}
+
+/** A line of text with the largest letters, and a little more. */
+private val LINE = 64.dp

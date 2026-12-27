@@ -31,9 +31,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -59,8 +62,9 @@ fun DsScreen(
     content: @Composable BoxScope.() -> Unit
 ) {
     val keyboard by keyboardRoom()
+    var height by remember { mutableIntStateOf(0) }
     Scaffold(
-        modifier,
+        if (scroll == null) modifier else modifier.movedByKeys(scroll) { height },
         topBar = {
             CompositionLocalProvider(LocalLifted provides (scroll?.canScrollBackward == true), content = topBar)
         },
@@ -85,7 +89,10 @@ fun DsScreen(
         contentColor = Ds.colours.onSurface,
         contentWindowInsets = WindowInsets.safeDrawing
     ) { bars ->
-        Box(Modifier.fillMaxSize().padding(bars).consumeWindowInsets(bars), content = content)
+        Box(
+            Modifier.fillMaxSize().padding(bars).consumeWindowInsets(bars).onSizeChanged { height = it.height },
+            content = content
+        )
     }
 }
 
