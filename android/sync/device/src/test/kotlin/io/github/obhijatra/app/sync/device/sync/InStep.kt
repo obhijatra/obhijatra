@@ -72,6 +72,8 @@ private suspend fun Field.shown(lists: List<String>): List<Any?> = listOf(
 
 /** Reads everything again. It must say the same as what was changed step by step until now. */
 internal suspend fun Field.assertSameWhenReadAgain(message: String, vararg lists: String) = undisturbed {
+    // What the phone is storing at this moment would be a difference between the two looks.
+    quiet()
     val before = shown(lists.toList())
     vault.trim()
     assertEquals(message, shown(lists.toList()), before)
