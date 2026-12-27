@@ -157,6 +157,36 @@ class FirstAnswersTest {
         }
     }
 
+    /** Each looked for the one who was chosen among all of them, and the number was refused as a rule too slow. */
+    @Test
+    fun aThousandPeopleWhoComeAtOnceAreLookedThroughOnce() = runBlocking<Unit> {
+        val eldest = "<select1 ref=\"/data/eldest\"><label>eldest</label>" +
+            "<itemset nodeset=\"/data/p[./age &gt; 15]\"><value ref=\"name\"/><label ref=\"name\"/></itemset></select1>"
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<n/><p><name/><age/></p><eldest/>",
+                input("n") + repeat(
+                    "p",
+                    input("p/name") + input("p/age") +
+                        first("p/name", "concat('P', position(..))", "odk-instance-first-load odk-new-repeat"),
+                    "jr:count=\"/data/n\""
+                ) + eldest,
+                bind("n", "type=\"int\"") + bind("p/age", "type=\"int\"")
+            )
+        )
+        form.open().use { session ->
+            session.answer("n", Answer.Number(1.0))
+            session.answer("/data/p[1]/age", Answer.Number(70.0))
+            session.answer("eldest", Answer.One("P1"))
+            val started = System.nanoTime()
+            session.answer("n", Answer.Number(1000.0))
+            val seconds = (System.nanoTime() - started) / 1e9
+            assertEquals("P1000", session.written("/data/p[1000]/name"))
+            assertEquals("P1", session.written("eldest"))
+            assertTrue("It took $seconds s", seconds < 2)
+        }
+    }
+
     private companion object {
         val META = Regex("<meta>.*</meta>")
     }
