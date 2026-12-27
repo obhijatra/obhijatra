@@ -71,6 +71,26 @@ class EveryoneTest {
         assertTrue("screen: Enter your PIN" in ear.told { clock.waitFor { app.session.lock() }.also { rest() } })
     }
 
+    /** The focus is there already, and what does not change is not said. */
+    @Test
+    fun theSameMistakeIsToldAgain() {
+        var state by mutableStateOf(JoinTypeState(Samples.SECOND, typed(), typed()))
+        val actions = object : JoinTypeActions {
+            override fun back() = Unit
+
+            override fun goOn() {
+                state = state.copy(problem = "bad_code")
+            }
+        }
+        shown({ JoinTypeScreen(state, actions) }) {
+            val ear = ScreenReader(mainClock, ::waitForIdle)
+            repeat(3) {
+                val told = ear.told { press("Continue") }.last()
+                assertTrue(told, told.startsWith("focus: This code is not complete."))
+            }
+        }
+    }
+
     @Test
     fun eachWrongPINIsTold() {
         val asked = Samples(bangla = false).unlock

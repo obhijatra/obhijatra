@@ -9,10 +9,15 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -22,6 +27,7 @@ import io.github.obhijatra.app.core.designsystem.DsButton
 import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsTextField
 import io.github.obhijatra.app.core.designsystem.Tone
+import io.github.obhijatra.app.core.designsystem.leaveToBeHeardAgain
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.errorWords
@@ -54,15 +60,30 @@ fun JoinTypeScreen(state: JoinTypeState, actions: JoinTypeActions) {
     val whole = holdsCode(state.address.text)
     val wrongAddress = state.problem == "bad_link"
     val wrongCode = state.problem == "bad_code" && !whole
-    LaunchedEffect(state.problem) {
-        if (wrongAddress) address.requestFocus()
-        if (wrongCode) code.requestFocus()
+    // Counted, because the second time may end in the same mistake.
+    var presses by remember { mutableIntStateOf(0) }
+    val goOn = {
+        presses++
+        actions.goOn()
+    }
+    val focus = LocalFocusManager.current
+    val context = LocalContext.current
+    LaunchedEffect(state.problem, presses) {
+        val wrong = if (wrongAddress) {
+            address
+        } else if (wrongCode) {
+            code
+        } else {
+            return@LaunchedEffect
+        }
+        focus.leaveToBeHeardAgain(context)
+        wrong.requestFocus()
     }
     StepPage(
         state.step,
         words(R.string.collect_join_type),
         actions::back,
-        { DsActionArea { DsButton(words(R.string.common_continue), actions::goOn, kind = ButtonKind.FILLED) } }
+        { DsActionArea { DsButton(words(R.string.common_continue), goOn, kind = ButtonKind.FILLED) } }
     ) {
         Text(words(R.string.collect_join_type_intro))
         if (state.problem != null && !wrongAddress && !wrongCode) {
@@ -79,7 +100,7 @@ fun JoinTypeScreen(state: JoinTypeState, actions: JoinTypeActions) {
                 keyboardType = KeyboardType.Uri,
                 imeAction = if (whole) ImeAction.Go else ImeAction.Next
             ),
-            onDone = if (whole) actions::goOn else null
+            onDone = if (whole) goOn else null
         )
         if (whole) {
             Text(words(R.string.android_join_link_has_code))
@@ -96,7 +117,7 @@ fun JoinTypeScreen(state: JoinTypeState, actions: JoinTypeActions) {
                     keyboardType = KeyboardType.Ascii,
                     imeAction = ImeAction.Go
                 ),
-                onDone = actions::goOn,
+                onDone = goOn,
                 code = true
             )
         }
