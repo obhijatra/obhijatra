@@ -28,6 +28,23 @@ internal class HearingTest : FormTest() {
     private fun rank(count: Int) =
         TestForm().choose("order", "Which first?", "কোনটি আগে?", *fruits(count), tag = "odk:rank")
 
+    // ---- Putting in order ----
+
+    @Test
+    fun `where a choice went is told, also in a list that is longer than the screen`() {
+        for (count in listOf(3, 8)) {
+            show(open(rank(count))) {
+                val ear = listens()
+                assertTrue("(no words)" !in ear.screen())
+                for (place in 1..2) {
+                    val told = ear.told { sign(R.string.fill_rank_down, "label" to "Fruit 1") }
+                    val words = word(R.string.fill_rank_moved, "label" to "Fruit 1", "place" to place + 1, "n" to count)
+                    assertEquals(listOf("live: $words"), told)
+                }
+            }
+        }
+    }
+
     // ---- A scale ----
 
     private fun scale(end: Int) = TestForm().ask(

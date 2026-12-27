@@ -14,8 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,6 +43,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.obhijatra.app.core.designsystem.ButtonKind
 import io.github.obhijatra.app.core.designsystem.Ds
@@ -66,7 +71,9 @@ internal fun RankControl(asked: Asked) {
         val byValue = choices.associateBy { it.value }
         ranked.orEmpty().mapNotNull { byValue[it] } + choices.filter { it.value !in ranked.orEmpty() }
     }
-    var said by remember { mutableStateOf("") }
+
+    /** Which choice was moved last, and the words for that. */
+    var moved by remember { mutableStateOf<Pair<String, String>?>(null) }
     val context = LocalContext.current
 
     fun move(from: Int, to: Int) {
@@ -74,7 +81,7 @@ internal fun RankControl(asked: Asked) {
         val order = items.toMutableList().apply { add(to, removeAt(from)) }
         asked.give(Answer.Several(order.map { it.value }))
         val values = arrayOf("label" to nameOf(items[from]), "place" to to + 1, "n" to order.size)
-        said = context.words(R.string.fill_rank_moved, *values)
+        moved = items[from].value to context.words(R.string.fill_rank_moved, *values)
     }
     FaultLine(asked)
     if (items.isEmpty()) return DsNotice(words(R.string.fill_no_choices))
@@ -82,7 +89,10 @@ internal fun RankControl(asked: Asked) {
     val drag = remember(asked.question.id) { Dragging() }
     Column(verticalArrangement = Arrangement.spacedBy(DsTokens.space8)) {
         items.forEachIndexed { i, choice ->
-            key(choice.value) { RankRow(choice, i, items.size, ranked != null, drag, ::move) }
+            key(choice.value) {
+                val said = moved?.takeIf { it.first == choice.value }?.second.orEmpty()
+                RankRow(choice, i, items.size, ranked != null, said, drag, ::move)
+            }
         }
     }
     // An order that is right as it stands has to be given too: nobody can tell it from one not looked at.
@@ -94,12 +104,6 @@ internal fun RankControl(asked: Asked) {
             icon = DsIcons.Check
         )
     }
-    Box(
-        Modifier.semantics {
-            liveRegion = LiveRegionMode.Polite
-            contentDescription = said
-        }
-    )
 }
 
 /** The row under the finger, and where it would go. */
@@ -135,12 +139,14 @@ private class Dragging {
     }
 }
 
+/** @param said read out when it changes, for the row that has just been moved. */
 @Composable
 private fun RankRow(
     choice: Choice,
     at: Int,
     count: Int,
     isRanked: Boolean,
+    said: String,
     drag: Dragging,
     onMove: (Int, Int) -> Unit
 ) {
@@ -152,9 +158,13 @@ private fun RankRow(
     var isPlacing by rememberSaveable { mutableStateOf(false) }
     val move by rememberUpdatedState(onMove)
     val isHeld = drag.from == at
+    val inView = remember { BringIntoViewRequester() }
+    // It may have been moved off the screen, and what is not there Android does not read out either.
+    LaunchedEffect(said) { if (said.isNotEmpty()) inView.bringIntoView() }
     Row(
         Modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(inView)
             .zIndex(if (isHeld) 1f else 0f)
             .graphicsLayer { translationY = drag.offsetOf(at, gap) }
             .onSizeChanged { drag.heights[at] = it.height }
@@ -164,6 +174,14 @@ private fun RankRow(
             .padding(vertical = DsTokens.space4),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (said.isNotEmpty()) {
+            Box(
+                Modifier.size(1.dp).semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = said
+                }
+            )
+        }
         PlaceNumber(at, isRanked, words(R.string.fill_rank_place, "label" to name)) { isPlacing = true }
         Column(
             Modifier.weight(1f).padding(vertical = DsTokens.space8).semantics(mergeDescendants = true) {}
