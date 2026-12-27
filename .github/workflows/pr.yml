@@ -65,9 +65,10 @@ jobs:
       - name: Supply-chain gates (every project and build variant), unit tests, Lint, debug and release APKs
         working-directory: android
         # Every module's tests, except the engine's: those run below, once for each version of JavaRosa.
-        # Lint for the app also reads the modules that the app is made of.
+        # Lint for the app also reads the modules that the app is made of. After a failure the rest still runs
+        # (--continue), so that one run tells everything; the step fails all the same.
         run: >-
-          ./gradlew
+          ./gradlew --continue
           obhijatraGates
           :core:crypto:test :core:network:test :sync:device:test
           testDebugUnitTest

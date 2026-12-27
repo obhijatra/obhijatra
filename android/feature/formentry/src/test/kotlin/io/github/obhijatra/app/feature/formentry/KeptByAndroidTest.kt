@@ -11,9 +11,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.obhijatra.app.core.designsystem.DsSheet
 import io.github.obhijatra.app.core.designsystem.DsTheme
@@ -114,8 +111,6 @@ internal class KeptByAndroidTest : FormTest() {
             press("Read")
             menu()
             press(R.string.fill_contents)
-            // The list begins where the person is, which is below the search.
-            ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasSetTextAction())
             type("Bicycle")
             later(1_000)
             keepsNothingOf(
