@@ -6,15 +6,18 @@ package io.github.obhijatra.app
 /** Something that a form says in both of its languages. */
 class Said(val english: String, val bangla: String)
 
-/** A small made-up form with the kinds of questions that most forms have. One question depends on the one before. */
+/**
+ * A small made-up form with the kinds of questions that most forms have. One question depends on the one before. Its
+ * words are spelled as the server keeps them, with য় as one sign: these are what the tests look for on the screen.
+ */
 object WaterPoint {
     val title = Said("Water points", "পানির উৎস")
-    val name = Said("Name of the place", "জায়গার নাম")
+    val name = Said("Name of the place", "জায়গার নাম")
     val works = Said("Does it work?", "এটি কি কাজ করে?")
     val yes = Said("Yes, it gives water", "হ্যাঁ, পানি আসে")
     val no = Said("No", "না")
     val depth = Said("How deep is it, in metres?", "এটি কত মিটার গভীর?")
-    val visited = Said("When were you there?", "আপনি কবে সেখানে গিয়েছিলেন?")
+    val visited = Said("When were you there?", "আপনি কবে সেখানে গিয়েছিলেন?")
     val photo = Said("A photo of it", "এর একটি ছবি")
 
     /** In the order in which they are asked when it works. */
