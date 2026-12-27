@@ -53,6 +53,14 @@ class HearingTest {
         }
     }
 
+    @Test
+    fun `the name of each language is read with the voice for it`() {
+        onScreen({ SettingsScreen(SettingsState(Language.ENGLISH), SettingsActions()) }) {
+            press(said(R.string.common_language))
+            for (language in Language.entries) assertEquals(listOf(language.tag), voicesOf(said(language.ownName)))
+        }
+    }
+
     private fun ComposeUiTest.voicesOf(words: String): List<String> =
         onAllNodes(hasText(words), useUnmergedTree = true).fetchSemanticsNodes().last()
             .config[SemanticsProperties.Text]

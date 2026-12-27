@@ -105,6 +105,17 @@ class EveryoneTest {
         }
     }
 
+    /** One of the two is never the language of the phone. */
+    @Test
+    fun bothLanguagesAreReadWithTheirOwnVoice() = shown({ LanguageScreen {} }) {
+        fun voices(words: String) = onNodeWithText(words, useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsProperties.Text].flatMap { it.spanStyles }.flatMap { it.item.localeList.orEmpty() }
+            .map { it.toLanguageTag() }
+        for (words in listOf("একটি ভাষা বেছে নিন", "বাংলা")) assertEquals(listOf("bn-BD"), voices(words))
+        for (words in listOf("Choose a language", "English")) assertEquals(listOf("en-GB"), voices(words))
+        for (question in listOf("একটি ভাষা বেছে নিন", "Choose a language")) onNodeWithText(question).assert(isHeading())
+    }
+
     // ---- With a keyboard alone ----
 
     /** Every step, on the smallest screen with the largest letters: what has the focus must be seen as well. */

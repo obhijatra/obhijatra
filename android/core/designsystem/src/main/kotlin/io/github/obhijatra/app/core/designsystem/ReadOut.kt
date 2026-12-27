@@ -19,6 +19,17 @@ fun isReadOut(context: Context): Boolean =
     context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
 
 /**
+ * Words that are not in the language of the app, so marked that a screen reader takes the right voice for them. The
+ * language of all other words Android knows by itself.
+ */
+fun String.spokenIn(language: Language): AnnotatedString =
+    AnnotatedString(this, SpanStyle(localeList = LocaleList(language.tag)))
+
+/** The name of a language in itself: "বাংলা". */
+@Composable
+fun ownName(language: Language): AnnotatedString = words(language.ownName).spokenIn(language)
+
+/**
  * Before the focus is sent to a mistake: where it is there already, a screen reader would say nothing, as if the button
  * did not work. Others keep the focus, because with it the phone's keyboard would close and open again.
  */

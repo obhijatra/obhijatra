@@ -27,6 +27,8 @@ import io.github.obhijatra.app.core.designsystem.DsPage
 import io.github.obhijatra.app.core.designsystem.DsScreen
 import io.github.obhijatra.app.core.designsystem.DsSheet
 import io.github.obhijatra.app.core.designsystem.DsType
+import io.github.obhijatra.app.core.designsystem.ownName
+import io.github.obhijatra.app.core.designsystem.spokenIn
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.core.strings.R
@@ -51,17 +53,15 @@ fun LanguageScreen(onChoose: (Language) -> Unit) {
             )
             Text(words(R.string.collect_about_what), color = Ds.colours.muted, style = DsType.bodyL)
             // Not more room than this: on a small phone with large text the second language must still look in.
-            Column(
-                Modifier.padding(top = DsTokens.space24, bottom = DsTokens.space4).semantics { heading() }
-            ) {
-                Text(words(R.string.android_language_ask_bangla), style = DsType.title)
-                Text(words(R.string.android_language_ask_english), style = DsType.title)
+            Column(Modifier.padding(top = DsTokens.space24, bottom = DsTokens.space4)) {
+                Question(R.string.android_language_ask_bangla, Language.BANGLA)
+                Question(R.string.android_language_ask_english, Language.ENGLISH)
             }
             // Bangla first: whoever reads only Bangla should not have to look past a word they cannot read.
             for (language in listOf(Language.BANGLA, Language.ENGLISH)) {
                 DsCard(onClick = { onChoose(language) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(words(language.ownName), Modifier.weight(1f), style = DsType.title)
+                        Text(ownName(language), Modifier.weight(1f), style = DsType.title)
                         DsIcon(DsIcons.ChevronRight, colour = Ds.colours.muted)
                     }
                 }
@@ -74,13 +74,17 @@ fun LanguageScreen(onChoose: (Language) -> Unit) {
     }
 }
 
+@Composable
+private fun Question(words: Int, language: Language) =
+    Text(words(words).spokenIn(language), Modifier.semantics { heading() }, style = DsType.title)
+
 /** The same choice later on, for somebody at a locked phone who reads the other language. */
 @Composable
 internal fun LanguageSheet(shown: Language, onChoose: (Language) -> Unit, onDismiss: () -> Unit) {
     DsSheet(words(R.string.common_language), onDismiss) {
         Column(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(DsTokens.space12)) {
             for (language in listOf(Language.BANGLA, Language.ENGLISH)) {
-                DsOption(words(language.ownName), language == shown, { onChoose(language) })
+                DsOption(ownName(language), language == shown, { onChoose(language) })
             }
         }
     }

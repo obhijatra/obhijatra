@@ -25,6 +25,7 @@ import io.github.obhijatra.app.core.designsystem.DsSwitch
 import io.github.obhijatra.app.core.designsystem.DsTopBar
 import io.github.obhijatra.app.core.designsystem.Leave
 import io.github.obhijatra.app.core.designsystem.Tone
+import io.github.obhijatra.app.core.designsystem.ownName
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.core.strings.R
@@ -181,7 +182,7 @@ internal val COLOURS = listOf(null, false, true)
 
 @Composable
 private fun LanguageSheet(chosen: Language, onChoose: (Language) -> Unit, onDone: () -> Unit) =
-    ChoiceSheet(R.string.common_language, BANGLA_FIRST, chosen, { words(it.ownName) }, onChoose, onDone)
+    ChoiceSheet(R.string.common_language, BANGLA_FIRST, chosen, { ownName(it) }, onChoose, onDone)
 
 @Composable
 private fun ColourSheet(now: Appearance, onChange: (Appearance) -> Unit, onDone: () -> Unit) = ChoiceSheet(

@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
@@ -108,10 +109,12 @@ enum class OptionKind { ONE, ANY }
 /**
  * An option that can be chosen by pressing anywhere on it. Put options of the kind ONE in a column with
  * `Modifier.selectableGroup()`, so that screen readers can say "2 of 5".
+ *
+ * @param text a String, or an AnnotatedString for words in another language, see [spokenIn].
  */
 @Composable
 fun DsOption(
-    text: String,
+    text: CharSequence,
     chosen: Boolean,
     onChoose: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -153,7 +156,11 @@ fun DsOption(
     ) {
         if (kind == OptionKind.ONE) RadioDot(chosen) else TickBox(chosen)
         Column(Modifier.weight(1f)) {
-            Text(text, color = colours.onSurface, style = DsType.bodyL.copy(fontWeight = colours.rowWeight))
+            Text(
+                text as? AnnotatedString ?: AnnotatedString("$text"),
+                color = colours.onSurface,
+                style = DsType.bodyL.copy(fontWeight = colours.rowWeight)
+            )
             if (supporting != null) {
                 Text(supporting, color = if (chosen) colours.onSelected else colours.muted, style = DsType.caption)
             }

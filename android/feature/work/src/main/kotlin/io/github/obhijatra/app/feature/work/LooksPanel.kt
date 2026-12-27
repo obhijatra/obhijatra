@@ -14,6 +14,7 @@ import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsLabel
 import io.github.obhijatra.app.core.designsystem.DsOption
 import io.github.obhijatra.app.core.designsystem.DsSwitch
+import io.github.obhijatra.app.core.designsystem.ownName
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.core.strings.R
@@ -42,7 +43,7 @@ fun LooksPanel(looks: Looks, onChange: (Looks) -> Unit) {
             supporting = words(R.string.common_high_visibility_hint),
             margin = 0.dp
         )
-        OneOf(R.string.common_language, BANGLA_FIRST, looks.language, { words(it.ownName) }) {
+        OneOf(R.string.common_language, BANGLA_FIRST, looks.language, { ownName(it) }) {
             onChange(looks.copy(language = it))
         }
         if (looks.language == Language.BANGLA) {
@@ -57,8 +58,13 @@ fun LooksPanel(looks: Looks, onChange: (Looks) -> Unit) {
 }
 
 @Composable
-private fun <T> OneOf(label: Int, all: List<T>, chosen: T, name: @Composable (T) -> String, onChoose: (T) -> Unit) =
-    Column(Modifier.selectableGroup(), Arrangement.spacedBy(DsTokens.space8)) {
-        DsLabel(words(label))
-        for (one in all) DsOption(name(one), one == chosen, { if (one != chosen) onChoose(one) })
-    }
+private fun <T> OneOf(
+    label: Int,
+    all: List<T>,
+    chosen: T,
+    name: @Composable (T) -> CharSequence,
+    onChoose: (T) -> Unit
+) = Column(Modifier.selectableGroup(), Arrangement.spacedBy(DsTokens.space8)) {
+    DsLabel(words(label))
+    for (one in all) DsOption(name(one), one == chosen, { if (one != chosen) onChoose(one) })
+}
