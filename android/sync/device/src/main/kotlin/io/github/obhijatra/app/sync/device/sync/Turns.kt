@@ -85,6 +85,7 @@ internal class Turns(
 
     /** The network on which we were when we last heard of one. */
     private var network = phone.network.facts.value.id
+    private var wasMetered = phone.network.facts.value.metered
 
     /**
      * Nothing has been tried on this connection since somebody opened the app, since the phone reported another
@@ -108,11 +109,14 @@ internal class Turns(
     fun moved() {
         monitor.refresh()
         checkAt = 0
-        val here = phone.network.facts.value.id
-        if (here == network) return
-        network = here
+        val here = phone.network.facts.value
+        if (here.id == network) return
+        network = here.id
         isUntried = true
-        pace.startAgain()
+        if (here.offline) return
+        // Mobile data have another ID after every gap in the signal, but they are the same line.
+        if (wasMetered && !here.metered) pace.startAgain()
+        wasMetered = here.metered
     }
 
     /**
