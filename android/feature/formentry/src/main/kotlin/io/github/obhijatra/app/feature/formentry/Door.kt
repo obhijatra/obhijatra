@@ -53,7 +53,8 @@ fun FormNotOpen(
     icon: DsIcon = DsIcons.Error,
     details: String? = null
 ) = DsScreen(
-    { DsTopBar(title, leave = Leave.BACK, onLeave = onLeave) },
+    // Whoever hears the app was already told [title], while the form was on its way.
+    { DsTopBar(title, screen = heading, leave = Leave.BACK, onLeave = onLeave) },
     modifier,
     actions = {
         DsActionArea {
