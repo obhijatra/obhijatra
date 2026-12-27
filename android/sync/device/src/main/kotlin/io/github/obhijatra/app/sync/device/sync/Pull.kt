@@ -76,8 +76,8 @@ internal suspend fun pull(vault: Vault, client: Client, progress: () -> Unit): L
 }
 
 /**
- * Looks for orders while news cannot be stored: the store is locked, or the phone full. So a lost phone obeys as well.
- * They are on every page, so one page is enough. Nothing else of it is used; it is fetched again.
+ * Looks for orders while news cannot be stored: the store is locked, or full. So a lost phone obeys as well. They are
+ * on every page, so one page is enough. Nothing else of it is used; it is fetched again.
  */
 internal suspend fun lookForOrders(vault: Vault, client: Client): List<Order> {
     val orders = ordersOf(fetchPage(vault, client, readState(vault).cursor, limit = 1))
