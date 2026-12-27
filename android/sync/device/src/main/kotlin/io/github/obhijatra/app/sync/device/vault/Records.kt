@@ -127,7 +127,7 @@ class Records internal constructor(
      * Keeps a finished record here, and the form that it was filled with, for somebody who opens it to correct it:
      * until they have changed something there is no draft, and its time may come meanwhile.
      */
-    suspend fun toCorrect(id: String): OpenForm = library.hold(finished(id).version)
+    suspend fun toCorrect(id: String): OpenForm = library.hold(finished(id).version, id)
 
     /** True when the administrator wants a newer app for new records. */
     suspend fun appTooOld(): Boolean = isOlder(c.app, library.policy().minApp)
@@ -260,8 +260,8 @@ class Records internal constructor(
     internal suspend fun purge() {
         val now = c.phone.now()
         val due = c.ledger().due(now).ifEmpty { return }
-        // One that the person has sent once more in this moment is not deleted, nor one that may be open.
-        drop(due) { row -> !library.isHeld(row.version) && row.goesAt.let { it != null && it <= now } }
+        // One that the person has sent once more in this moment is not deleted, nor one that they have open.
+        drop(due) { row -> !library.isBeingCorrected(row.id) && row.goesAt.let { it != null && it <= now } }
         c.changed(Topic.RECORDS)
     }
 

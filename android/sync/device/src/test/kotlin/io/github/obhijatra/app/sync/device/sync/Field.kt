@@ -267,6 +267,21 @@ internal class Field(val test: TestScope, private val folder: File, known: MadeU
     }
 }
 
+/** The disk is full once [isFilled] says so, until [isFreed] says otherwise. Only then can anything be written. */
+internal fun Field.fillDisk(isFilled: () -> Boolean = { true }, isFreed: (sql: String) -> Boolean) {
+    val before = phone.databases.fault
+    var isFull = true
+    phone.databases.fault = { sql ->
+        before(sql)
+        if (isFilled() && isFreed(sql)) isFull = false
+        if (isFilled() && isFull &&
+            sql.substringBefore(' ') !in setOf("SELECT", "BEGIN", "COMMIT", "ROLLBACK", "PRAGMA")
+        ) {
+            throw PhoneFault(PhoneFault.Code.STORAGE_FULL)
+        }
+    }
+}
+
 /** Lets [work] happen on a phone that has not joined the server yet. Its files are gone afterwards. */
 internal suspend fun TestScope.onNewPhone(server: MadeUpServer? = null, work: suspend Field.() -> Unit) {
     val folder = Files.createTempDirectory("phone").toFile()

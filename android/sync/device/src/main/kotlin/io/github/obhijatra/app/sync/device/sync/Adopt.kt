@@ -4,6 +4,7 @@ package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.core.crypto.uuid
 import io.github.obhijatra.app.sync.device.each
+import io.github.obhijatra.app.sync.device.ifRoom
 import io.github.obhijatra.app.sync.device.vault.Outbox
 import io.github.obhijatra.app.sync.device.vault.Outcome
 import io.github.obhijatra.app.sync.device.vault.PackageRow
@@ -115,6 +116,7 @@ internal suspend fun passOn(from: Vault, vaultOf: suspend (person: String) -> Va
             }
             dropPackage(from, p)
             holder.changed(Topic.RECORDS, Topic.ROWS)
+            ifRoom { holder.records.purge() }
         } else {
             settleIn(from, p, outcome, outboxOnly)
         }

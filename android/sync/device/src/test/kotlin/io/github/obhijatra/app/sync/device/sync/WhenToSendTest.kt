@@ -136,7 +136,8 @@ class WhenToSendTest {
         assertFalse(large.instance in server.packages.records)
         assertEquals(Connection.FAIR, state.connection)
         val pieces = sent.values.first { it.size > 3 }
-        assertEquals(setOf(256 shl 10), pieces.map { it.size }.toSet())
+        // What this line carries in ten seconds, and never more than 256 KiB.
+        assertTrue("${pieces.map { it.size }}", pieces.all { it.size in (129 shl 10)..(256 shl 10) })
         assertTrue(pieces.zipWithNext { a, b -> b.at - a.at }.all { it >= 30_000 })
         // "Send now" does not wait.
         sync()

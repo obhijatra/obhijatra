@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.sync.device.stability
 
-import java.io.File
-import kotlinx.serialization.json.Json
+import io.github.obhijatra.app.sync.device.vectors
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -13,7 +12,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class StabilityTest {
@@ -54,17 +52,4 @@ class StabilityTest {
     private fun JsonObject.number(name: String) = getValue(name).jsonPrimitive.long
 
     private fun JsonObject.flag(name: String) = getValue(name).jsonPrimitive.boolean
-
-    /**
-     * Reads a file of test vectors: from the contracts folder that OBHIJATRA_CONTRACTS names, where it must
-     * be, or else from this repository, which does not have all of them yet.
-     */
-    private fun vectors(name: String): JsonObject {
-        val named = System.getenv("OBHIJATRA_CONTRACTS")
-        val contracts = named?.let(::File) ?: generateSequence(File("").absoluteFile) { it.parentFile }
-            .map { it.resolve("contracts") }.first { it.resolve("stability-v1.md").exists() }
-        val file = contracts.resolve("vectors/$name")
-        if (named == null) assumeTrue("vectors/$name is not in this repository yet", file.exists())
-        return Json.parseToJsonElement(file.readText()).jsonObject
-    }
 }

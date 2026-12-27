@@ -41,7 +41,7 @@ internal class NewsTimer(private val phone: Phone) {
     private var heard = 0
     private var nextAt = 0L
 
-    /** Set while this phone cannot deal with the news. Records do not wait for that. */
+    /** Set while the server cannot give news, or this phone cannot deal with them. Records do not wait for that. */
     val pause = Pause(phone)
 
     val isWanted: Boolean get() = asked != heard
@@ -85,6 +85,8 @@ internal class SyncRound(
     private val news: NewsTimer,
     /** Set while the server takes in no records. News and orders do not wait for that. */
     private val records: Pause,
+    /** Set while the server cannot be told how this phone is doing. Nothing else waits for that. */
+    private val reports: Pause,
     private val about: () -> ClientInfo,
     private val tell: (Activity) -> Unit,
     private val sending: (packages: Set<String>) -> Unit
@@ -120,8 +122,8 @@ internal class SyncRound(
         tell(Activity.SENDING)
         hand { push.contents() }
 
-        // Records do not wait until this phone can take in the news, and this exchange not for a server without any.
-        val trouble = if (manual || news.isDue) fetchNews() else null
+        // Records do not wait until the server can tell news again, or until this phone can take them in.
+        if (manual || news.isDue) fetchNews()
         val welcome = refusal == null && vault.personRow().refused.isEmpty()
 
         tell(Activity.SENDING)
@@ -134,21 +136,18 @@ internal class SyncRound(
         val sent = push.outcome()
         if (takesRecords && sent.served) records.end()
         if (!downFirst) got = receive(welcome)
-        // Some forms want no copy of a record kept once it is sent.
-        if (sent.settled > 0) ifRoom { vault.records.purge() }
         // The form that names the file has probably changed since the last page.
         val outdated = got?.outdated == true
         if (outdated) news.ask(urgent = true)
-        trouble?.let { throw it }
 
         // The office hears of records that have to wait here, too.
-        accepted { ifRoom { report(manual || hasPaused || sent.settled > 0) } }
+        if (manual || reports.isOver) accepted { ifRoom { report(manual || hasPaused || sent.settled > 0) } }
         refusal?.let {
             ifRoom { noteRefused(vault, it.code.key) }
             // Nothing is taken from this device at all, so there is no hurry.
             if (isTurnedAway) throw it
         }
-        val fault = refusal ?: records.fault ?: news.pause.fault
+        val fault = refusal ?: records.fault ?: news.pause.fault ?: reports.fault
         if (welcome && fault == null) ifRoom { vault.db.write { Meta.lastSync.put(it, vault.phone.now()) } }
         return RoundOutcome(
             trickling = got?.trickling == true || sent.trickling,
@@ -181,8 +180,8 @@ internal class SyncRound(
         }
     }
 
-    /** Returns the fault of a server that cannot give news: everything waits for that, once this exchange is done. */
-    private suspend fun fetchNews(): Exception? {
+    /** Nothing else waits for the news, unless nothing else would get through either. */
+    private suspend fun fetchNews() {
         tell(Activity.RECEIVING)
         try {
             news.fetch { accepted { hearNews() } }
@@ -190,10 +189,8 @@ internal class SyncRound(
             throw e
         } catch (e: Exception) {
             if (e.isCode(*nothingGoes)) throw e
-            if (e.isCode(Code.SERVER_ERROR)) return e
             news.pause.begin(e)
         }
-        return null
     }
 
     /**
@@ -203,7 +200,7 @@ internal class SyncRound(
         val open = vault.unlocked.value
         var fault: DeviceError? = null
         val orders = try {
-            if (open) pull(vault, x.client, x.progress) else lookForOrders(vault, x.client)
+            if (open) pull(vault, x.client, ::newsArrived) else lookForOrders(vault, x.client)
         } catch (e: DeviceError) {
             if (!open || !e.isOwnFault) throw e
             // An order is obeyed also when nothing else of the news can be stored.
@@ -227,6 +224,11 @@ internal class SyncRound(
         fault?.let { throw it }
     }
 
+    private fun newsArrived() {
+        x.progress()
+        news.pause.progress()
+    }
+
     private suspend fun receive(welcome: Boolean): DownloadOutcome? {
         if (!welcome || !vault.unlocked.value) return null
         tell(Activity.RECEIVING)
@@ -235,10 +237,17 @@ internal class SyncRound(
 
     /** Checks in when there is something to tell, and once an hour. */
     private suspend fun report(news: Boolean) {
-        val (reports, last) = vault.db.read { Meta.reports.get(it).orEmpty() to (Meta.lastCheckIn.get(it) ?: 0) }
+        val (told, last) = vault.db.read { Meta.reports.get(it).orEmpty() to (Meta.lastCheckIn.get(it) ?: 0) }
         // A clock that was set back must not keep it silent.
         val passed = vault.phone.now() - last
-        if (news || reports.isNotEmpty() || passed !in 0..HOUR) checkIn(vault, x.client, about())
+        if (!news && told.isEmpty() && passed in 0..HOUR) return
+        try {
+            checkIn(vault, x.client, about())
+            reports.end()
+        } catch (e: DeviceError) {
+            if (!e.isServerBroken && !e.concernsRequest) throw e
+            reports.begin(e)
+        }
     }
 }
 

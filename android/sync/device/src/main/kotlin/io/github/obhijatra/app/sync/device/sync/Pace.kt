@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.sync.device.sync
 
+import io.github.obhijatra.app.sync.device.DeviceError
 import kotlin.math.roundToLong
 
 // How much to send at once, and how long to wait after a failure (contracts/osp-v1.md, section 7, and
@@ -11,10 +12,10 @@ private const val KIB = 1L shl 10
 internal const val SMALLEST_CHUNK = 64 * KIB
 internal const val FIRST_CHUNK = 256 * KIB
 internal const val LARGEST_CHUNK = 4096 * KIB
-private const val AIM_SECONDS = 10
+private const val AIM_MS = 10_000L
 
-/** So many chunks have to get through before one of twice the size is tried on a line that has broken. */
-private const val ENOUGH_PASSED = 3
+/** For this long nothing as large goes again as what did not get through. */
+private const val LOST_FOR_MS = 15 * 60_000L
 private const val TRICKLE_EVERY_MS = 30_000L
 
 internal enum class Way { UP, DOWN }
@@ -24,11 +25,15 @@ internal enum class Way { UP, DOWN }
  * large file may go over a connection that is only fair. [speed] gives kbit/s, or 0 while it is unknown.
  */
 internal class Pace(private val elapsed: () -> Long, private val speed: () -> Double) {
-    /** No larger one is tried for now, because one of twice this size did not get through. */
-    private var most = LARGEST_CHUNK
+    /** The most to send at once: half after a request that did not get through, and more again step by step. */
+    private var limit = LARGEST_CHUNK
 
-    /** How many of that size have got through since. */
-    private var passed = 0
+    /** The size of what did not get through, and until when nothing as large goes. */
+    private var lost = Long.MAX_VALUE
+    private var lostUntil = 0L
+
+    /** What something on the way lets pass at most, as far as that is known since the app was opened. */
+    private var most = LARGEST_CHUNK
     private var trickledAt: Long? = null
 
     /** Which way the last small piece of a large file went, so that both ways can take turns. */
@@ -38,34 +43,56 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
     val chunk: Long
         get() {
             val speed = speed()
-            val wanted = if (speed > 0) (speed * 1000 * AIM_SECONDS / 8).toLong() else FIRST_CHUNK
-            return (minOf(wanted, most) / KIB * KIB).coerceIn(SMALLEST_CHUNK, LARGEST_CHUNK)
+            val wanted = if (speed > 0) (speed * AIM_MS / 8).toLong() else FIRST_CHUNK
+            return minOf(most, maxOf(SMALLEST_CHUNK, minOf(wanted, limit) / KIB * KIB))
         }
 
     /** Size of a small piece of a large file. */
-    val trickle: Long get() = minOf(FIRST_CHUNK, most)
+    val trickle: Long get() = minOf(FIRST_CHUNK, chunk)
 
     /** Milliseconds until the next small piece of a large file may go. */
     val trickleWait: Long
         get() = trickledAt?.let { (it + TRICKLE_EVERY_MS - elapsed()).coerceAtLeast(0) } ?: 0
 
-    /** A request of this [size] got lost. If even a small one does, its size was not the trouble. */
-    fun failed(size: Long) {
-        passed = 0
-        if (size > SMALLEST_CHUNK) most = minOf(most, maxOf(size / 2, SMALLEST_CHUNK))
+    /** To be called when a request of this [size] begins. What it gives is to be told how that ended. */
+    fun begin(size: Long) = UnderWay(size, since = elapsed())
+
+    inner class UnderWay(private val size: Long, private val since: Long) {
+        /** Twice as much may go next time if this shows that it would be in time. */
+        fun passed() {
+            val now = elapsed()
+            val next = limit * 2
+            val inTime = size * AIM_MS / maxOf(1, now - since)
+            if (size < limit / 2 || inTime < next) return
+            if (next < lost || lostUntil <= now) limit = minOf(next, LARGEST_CHUNK)
+        }
+
+        /**
+         * It did not work. If that can be because it takes too long, or is too large for something on the way, the
+         * next ones are smaller. True if the same is worth another try at once.
+         */
+        fun failed(e: DeviceError): Boolean {
+            // What is as small as can be does not fail because of its size.
+            if (size <= SMALLEST_CHUNK) return false
+            if (e.isTooSlow) {
+                limit = minOf(limit, maxOf(size / 2, SMALLEST_CHUNK))
+                val now = elapsed()
+                lost = if (lostUntil > now) minOf(lost, size) else size
+                lostUntil = now + LOST_FOR_MS
+            }
+            if (!e.isTooLargeOnTheWay) return false
+            most = maxOf(size / 2 / KIB * KIB, SMALLEST_CHUNK)
+            return true
+        }
     }
 
-    /** One of this [size] got through. A smaller one than what is tried says nothing about larger ones. */
-    fun passed(size: Long) {
-        if (size / KIB * KIB < chunk || ++passed < ENOUGH_PASSED) return
-        passed = 0
-        most = minOf(most * 2, LARGEST_CHUNK)
-    }
-
-    /** This is another line: nobody knows yet what it can carry. */
+    /**
+     * This is another line, and nobody knows yet what it can carry. What a proxy lets pass stays as it is: that may
+     * stand in front of the server.
+     */
     fun startAgain() {
-        passed = 0
-        most = LARGEST_CHUNK
+        limit = LARGEST_CHUNK
+        lostUntil = 0
     }
 
     fun trickle(way: Way) {
