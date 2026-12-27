@@ -1,0 +1,27 @@
+{
+  "form": "entity-new.xml",
+  "cases": [
+    {
+      "name": "a new entry for a list",
+      "steps": [
+        { "set": { "/data/name": "Mango", "/data/height": "3", "/data/keep": "yes" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/meta/entity/@dataset": "trees",
+            "/data/meta/entity/@create": "1",
+            "/data/meta/entity/@id": { "matches": "[0-9a-f-]{36}" },
+            "/data/meta/entity/label": "Mango 3 m"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a condition decides whether it is made",
+      "steps": [
+        { "set": { "/data/name": "Mango", "/data/height": "3", "/data/keep": "no" } },
+        { "finalise": "ok", "record": { "/data/meta/entity/@create": "0" } }
+      ]
+    }
+  ]
+}

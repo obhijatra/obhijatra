@@ -5,6 +5,54 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 26 and 27 December 2026: from a spreadsheet to a checked record
+
+The parts that were built side by side now work as one: a form goes from a spreadsheet to a browser without internet, the record comes back to the server, and somebody checks it on the website.
+
+**Built**
+
+- **Forms.** A spreadsheet in the XLSForm format becomes a form inside the browser. Mistakes are explained in plain words, with the cell. Files that belong to a form, versions, trying a form before it is published, and keys for end-to-end encryption.
+- **Filling in.** A collection app in the browser that works without internet: joining with a code or a link, a PIN, forms with every type of question that the form engine supports, unfinished and waiting records, corrections that the office asks for, shared lists, messages.
+- **Sync.** Records travel signed and encrypted a second time, and arrive once, also when the connection breaks in the middle.
+- **Records.** A table, one record with its files and history, checking, corrections, two versions side by side, a bin, charts, a map, checks, and export as CSV, Excel, JSON, GeoJSON, SPSS and Stata.
+- **Shared lists.** Made on the website or by a form; rows from a CSV file with a look at what the import would change; search, history, giving rows to people. When two people changed the same value of a row, one of the two counts, by the setting of the list; the website keeps both and marks the row until a person has looked. A change that arrives before the one it builds on waits for it, and after 5 days a person decides.
+- **Devices.** Who has which phone or browser, when it was last in contact, what it has not sent yet, and what is wrong with it in plain words. Codes to connect devices, one by one or on a printed sheet. Lock, ask to send again, disconnect, and wipe.
+- **Messages** to a team, to a role or to certain people, with who has received them.
+- **Website for the people who manage it**: first set-up, signing in, people and roles, projects, settings, and the log of who did what. English and Bangla; light, dark and high contrast; letters up to twice the size; usable with the keyboard alone.
+- The wording of the website (`strings/`). The Bangla is a draft that nobody has approved yet.
+
+**How it is checked**
+
+- The server's tests run on SQLite and on PostgreSQL.
+- The website is tried in a real browser against the real server program: every flow with its errors, people without the right, a lost connection and two people at once. axe-core, a program that looks for barriers for people with disabilities, checks each page in several sizes, colours and languages.
+- Small stories about filling in forms, and forms that must be refused (`conformance/`), say what the browser must do. They are told in Chromium, Firefox and WebKit; the Android app has to pass the same ones.
+- GitHub makes the converter, the website and the server program once for every change, and tries them in Chromium, Firefox and WebKit, the browser engine of Safari. Pictures of what fails are kept for seven days.
+- Everything that is passed on names its authors: `PROVENANCE.csv`, `THIRD-PARTY-NOTICES.txt`, and a licence check that now also covers the Python packages of the converter.
+
+**Found by separate reviews, and corrected**
+
+- People who had not written the code reviewed the server, the website and the checks themselves. A second one confirmed 95 faults, 21 of them serious. The worst: a collector could fetch rows of a shared list outside their own area; an encrypted correction could blank a readable record; answers that depend on dates, times or patterns came out wrong in the browser; a record could be deleted after a wipe although it had never been sent; saving an old page could switch a switched-off account on again; no check stopped a red change to the website or the server.
+- Somebody else then tried every correction on the joined version. That brought smaller faults, among them one where two corrections had met; they are corrected too.
+
+**Open**
+
+- **No outside expert has audited anything.** Do not use it for real data yet.
+- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, drawing a form on the screen instead of in a spreadsheet, a command for backup and restore, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
+- A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
+- What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.
+- In the feature list "ios" means: proven in WebKit, Safari's engine, by a test. Nothing in it was proven on an iPhone.
+- Shared lists: when a correction that was put aside, a new visit and a further correction meet in one row, the row can be marked for a person to look at although nobody would have to. A row that was given up for a correction says so only in its own mark, not at the record. If a record and its correction both wait for an earlier visit, and a person drops only what the record wants, the correction is passed over when the visit comes; if both wanted the same, nothing says so. If a person lets one correction count and later another one that the phone had made from the record itself, only the first changes the list; the record says so if the two differ, but not if they say the same and a visit in between has changed the row. When a person carries out changes by hand although an earlier visit is missing, or puts aside a further correction made from the record itself, a correction that only repeats an earlier one can count as newer than a visit between the two.
+- In a slow or dead connection a single piece can take up to about 35 minutes before the app gives it up and tries again. After a break of the connection in the middle of a short exchange, the next try can come up to five minutes later.
+- An order to a phone, such as a wipe, cannot be taken back once it is given.
+- A ranking that nobody has to answer is emptied without a message when its list has got a new choice since (`conformance/web-gaps.md`).
+- In a repeat with a number that another answer gives, bringing back about 200 entries at once can take a minute in a form with many formulas.
+- A table on the website with more than 120 records: after the last "Show more" the keyboard goes back to the top of the table.
+- PostgreSQL is accepted only with databases in UTF-8.
+- The collection app shows the licence texts of the website. Those of the libraries in the server program are collected by the licence check, but no page shows them yet.
+- **Open licence questions**, for the owner to decide: the two Python packages pyxform and openpyxl, which are inside the converter, hold a few short pieces that they credit to a forum answer, a blog, two published recipes and a program whose page is closed. Both packages are published under licences that are allowed here. The licence check names each piece in its report (`licensing/reviewed-libraries.yaml`, at the end).
+- The limits of the design are in `docs/security/limits.md`.
+
 ## 26 December 2026: the server core and the plan for all platforms
 
 **Built**
@@ -27,10 +75,4 @@ Newest first. Facts only: what was built, how it was checked, what is still open
 
 - **A second review** of the corrected version, again with every point checked by someone else, confirmed 45 smaller faults and none that was serious. Examples: a visitor who asks for much and reads nothing could fill the server's memory; whoever could make a device code for a collector could read shared lists that they may not see; changes could wait for ever behind a dead connection to PostgreSQL; the contracts did not say what happens to waiting records after a device is connected again, or to a shared list when a record is edited. Each correction was checked by someone who had not written it, in up to four rounds. What is left on purpose is in `docs/security/limits.md`.
 
-**Open**
-
-- No feature is marked as passing yet: the parts are not joined, and no outside expert has audited anything.
-- **Not built yet:** the Android app is an empty screen (the form engine behind it runs in tests only) and the website is a placeholder page. Forms, form conversion, records, review, tables and charts, shared lists and cases, sync, export, backup and restore, links between office and cloud servers, and live sessions do not exist yet, on any platform.
-- Test vectors named in the contracts but not written yet: `content.json`, `age.json` and `stability.json`. None exist yet for the sync messages.
-- The licence texts are not yet shown to people who use the product. The checks on Windows cover four packages, not the whole server.
-- Nothing has been measured on a Raspberry Pi or a low-end phone.
+What was open then and still is stands in the section above.

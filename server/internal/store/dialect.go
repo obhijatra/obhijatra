@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/ncruces/go-sqlite3"
+
+	"github.com/obhijatra/obhijatra/server/internal/numeral"
 )
 
 // Kind is the database product.
@@ -69,6 +71,15 @@ func (k Kind) JSONText(column string, path ...string) (string, any) {
 	return "CAST(json_extract(" + column + ", ?) AS TEXT)", sqlitePath(path)
 }
 
+// jsonSize returns an SQL expression for how many bytes a JSON column takes, more or less. Neither database
+// reads the value for it.
+func (k Kind) jsonSize(column string) string {
+	if k == Postgres {
+		return "pg_column_size(" + column + ")"
+	}
+	return "octet_length(" + column + ")"
+}
+
 // JSONListHas returns an SQL condition that is true when the list at path holds the text value, and
 // the arguments it needs. A single text counts as a list of one. It is never NULL.
 func (k Kind) JSONListHas(column string, path []string, value string) (string, []any) {
@@ -100,6 +111,16 @@ func pgTextArray(path []string) string {
 	return "{" + strings.Join(q, ",") + "}"
 }
 
+// Composed returns an SQL expression for a text expression in the composed form of Unicode (NFC). The same
+// word can be typed in two ways that look alike, and in this form they are equal. Names are put in order by it
+// too, because রায়হান then stands between রানা and রাশেদ. It needs the arguments of expr once.
+func (k Kind) Composed(expr string) string {
+	if k == Postgres {
+		return "normalize(" + expr + ", NFC)"
+	}
+	return "composed(" + expr + ")"
+}
+
 // JSONParam returns the placeholder to use when writing JSON text into a JSON column.
 func (k Kind) JSONParam() string {
 	if k == Postgres {
@@ -109,13 +130,37 @@ func (k Kind) JSONParam() string {
 }
 
 // Numeric returns an SQL expression that is the number in a text expression, or NULL if the text is
-// not one, such as a date or a phone number. It needs the arguments of expr once.
+// not one, such as a date or a phone number. It needs the arguments of expr once. What a number is, is
+// decided in package numeral, for both databases and for the rest of the program.
 func (k Kind) Numeric(expr string) string {
-	test, number := `v ~ '^-?[0-9]+(\.[0-9]+)?$'`, "numeric"
 	if k == SQLite {
-		test, number = "(v GLOB '[0-9]*' OR v GLOB '-[0-9]*') AND substr(v, 2) NOT GLOB '*[^0-9.]*' AND v GLOB '*[0-9]' AND v NOT GLOB '*.*.*'", "REAL"
+		return "answer_number(" + expr + ")"
 	}
-	return "(SELECT CASE WHEN " + test + " THEN CAST(v AS " + number + ") END FROM (SELECT " + expr + " AS v) q)"
+	return pgNumber(expr, "")
+}
+
+// Amount is Numeric, but NULL also for codes such as 007.
+func (k Kind) Amount(expr string) string {
+	if k == SQLite {
+		return "answer_amount(" + expr + ")"
+	}
+	return pgNumber(expr, " AND v !~ '"+numeral.CodePattern+"'")
+}
+
+func pgNumber(expr, and string) string {
+	return fmt.Sprintf("(SELECT CASE WHEN length(v) <= %d AND v ~ '%s'%s THEN CAST(v AS numeric) END FROM (SELECT %s AS v) q)", numeral.Max, numeral.Pattern, and, expr)
+}
+
+// numberParam returns the placeholder and the argument for the number in a text.
+func (k Kind) numberParam(text string) (string, any, error) {
+	n, ok := numeral.Parse(text)
+	switch {
+	case !ok:
+		return "", nil, fmt.Errorf("%w: %q is not a number", ErrQuery, text)
+	case k == Postgres:
+		return "CAST(? AS numeric)", text, nil
+	}
+	return "?", n, nil
 }
 
 func wrap(err error) error {

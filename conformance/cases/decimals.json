@@ -1,0 +1,65 @@
+{
+  "form": "decimals.xml",
+  "cases": [
+    {
+      "name": "rules and labels read a whole number without its .0, and the record keeps it",
+      "steps": [
+        { "expect": { "/data/first": { "value": "5 5" } } },
+        { "set": { "/data/price": "5" } },
+        { "expect": { "/data/said": { "label": "You said 5 taka." }, "/data/noted": { "value": "Tk 5" } } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/price": "5.0",
+            "/data/written": "Tk 5",
+            "/data/same": "5",
+            "/data/length": "1",
+            "/data/digits": "1",
+            "/data/joined": "5 and 5",
+            "/data/is_five": "1",
+            "/data/twice": "10",
+            "/data/fee": "5.0",
+            "/data/worked_out": "5.0",
+            "/data/first": "5 5",
+            "/data/noted": "Tk 5",
+            "/data/copy": "5.0"
+          }
+        },
+        { "set": { "/data/price": "2.50" } },
+        { "expect": { "/data/said": { "label": "You said 2.5 taka." } } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/price": "2.5",
+            "/data/written": "Tk 2.5",
+            "/data/same": "2.5",
+            "/data/length": "3",
+            "/data/digits": "0",
+            "/data/joined": "2.5 and 5",
+            "/data/is_five": "0",
+            "/data/twice": "5",
+            "/data/noted": "Tk 2.5",
+            "/data/copy": "2.5"
+          }
+        },
+        { "set": { "/data/price": "-20" } },
+        {
+          "finalise": "ok",
+          "record": { "/data/price": "-20.0", "/data/written": "Tk -20", "/data/same": "-20" }
+        }
+      ]
+    },
+    {
+      "name": "a rule about an answer itself reads it that way too",
+      "steps": [
+        { "set": { "/data/price": "1200" } },
+        { "problems": {} },
+        { "set": { "/data/price": "12000" } },
+        { "problems": { "/data/price": "constraint" } },
+        { "set": { "/data/price": "0" } },
+        { "problems": {} },
+        { "finalise": "ok", "record": { "/data/price": "0.0", "/data/same": "0", "/data/length": "1" } }
+      ]
+    }
+  ]
+}

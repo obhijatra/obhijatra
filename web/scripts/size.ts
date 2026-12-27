@@ -7,8 +7,8 @@
 import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
 import type { ShippedPart } from './shipped.ts';
+import { sentSize } from './vite-packed.ts';
 
 export type Budgets = Record<string, { firstLoad: number; withFormEngine?: number }>;
 export type Parts = Record<string, ShippedPart>;
@@ -31,7 +31,12 @@ export function filesNamedIn(html: string, page: string): string[] {
 /** Checks every page: a table, and what is wrong. */
 export function checkSizes(dist: string, parts: Parts, budgets: Budgets) {
     const problems: string[] = [];
-    const lines = ['## Size of the website', '', '| Page | kB after gzip | Allowed |', '|---|---|---|'];
+    const lines = [
+        '## Size of the website',
+        '',
+        '| Page | kB that a browser fetches (gzip) | Allowed |',
+        '|---|---|---|',
+    ];
 
     const pages = readdirSync(dist, { recursive: true, encoding: 'utf8' })
         .map((file) => file.replaceAll('\\', '/'))
@@ -43,7 +48,7 @@ export function checkSizes(dist: string, parts: Parts, budgets: Budgets) {
         for (const file of files) for (const next of parts[file]?.imports ?? []) files.add(next);
         let size = 0;
         for (const file of files) {
-            if (existsSync(join(dist, file))) size += gzipSync(readFileSync(join(dist, file))).length;
+            if (existsSync(join(dist, file))) size += sentSize(join(dist, file));
             else problems.push(`${file} is not in the built website`);
         }
         return size / 1000;

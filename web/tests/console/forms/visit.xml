@@ -1,0 +1,202 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms">
+  <h:head>
+    <h:title>Household visit</h:title>
+    <model>
+      <itext>
+        <translation lang="English (en)" default="true()">
+          <text id="place"><value>Place</value></text>
+          <text id="place/district"><value>District</value></text>
+          <text id="place/union"><value>Union</value></text>
+          <text id="place/village"><value>Village</value></text>
+          <text id="place/spot"><value>Where the house is</value></text>
+          <text id="family"><value>Family</value></text>
+          <text id="family/head"><value>Name of the head of the household</value></text>
+          <text id="family/phone"><value>Mobile number</value></text>
+          <text id="family/size"><value>How many people live here?</value></text>
+          <text id="member"><value>Household member</value></text>
+          <text id="member/name"><value>Name</value></text>
+          <text id="member/age"><value>Age</value></text>
+          <text id="member/sex"><value>Sex</value></text>
+          <text id="living"><value>Living</value></text>
+          <text id="living/income"><value>Income last month, in taka</value></text>
+          <text id="living/crops"><value>What does the family grow?</value></text>
+          <text id="living/water"><value>Is there a tube well?</value></text>
+          <text id="living/plot"><value>The plot beside the house</value></text>
+          <text id="living/planted"><value>When was the rice planted?</value></text>
+          <text id="proof"><value>Pictures and sound</value></text>
+          <text id="proof/house"><value>Photo of the house</value></text>
+          <text id="proof/voice"><value>What the family says</value></text>
+          <text id="proof/signature"><value>Signature</value></text>
+          <text id="remark"><value>Remarks</value></text>
+          <text id="district=gaibandha"><value>Gaibandha</value></text>
+          <text id="district=kurigram"><value>Kurigram</value></text>
+          <text id="union=kanchipara"><value>Kanchipara</value></text>
+          <text id="union=fazlupur"><value>Fazlupur</value></text>
+          <text id="union=gazaria"><value>Gazaria</value></text>
+          <text id="union=haldia"><value>Haldia</value></text>
+          <text id="union=raomari"><value>Raomari</value></text>
+          <text id="union=jatrapur"><value>Jatrapur</value></text>
+          <text id="sex=female"><value>Female</value></text>
+          <text id="sex=male"><value>Male</value></text>
+          <text id="sex=other"><value>Another</value></text>
+          <text id="crops=rice"><value>Rice</value></text>
+          <text id="crops=jute"><value>Jute</value></text>
+          <text id="crops=maize"><value>Maize</value></text>
+          <text id="crops=vegetables"><value>Vegetables</value></text>
+          <text id="crops=none"><value>Nothing</value></text>
+          <text id="yes=yes"><value>Yes</value></text>
+          <text id="yes=no"><value>No</value></text>
+        </translation>
+        <translation lang="বাংলা (bn)">
+          <text id="place"><value>জায়গা</value></text>
+          <text id="place/district"><value>জেলা</value></text>
+          <text id="place/union"><value>ইউনিয়ন</value></text>
+          <text id="place/village"><value>গ্রাম</value></text>
+          <text id="place/spot"><value>বাড়ির অবস্থান</value></text>
+          <text id="family"><value>পরিবার</value></text>
+          <text id="family/head"><value>পরিবারের প্রধানের নাম</value></text>
+          <text id="family/phone"><value>মোবাইল নম্বর</value></text>
+          <text id="family/size"><value>এখানে কতজন থাকেন?</value></text>
+          <text id="member"><value>পরিবারের সদস্য</value></text>
+          <text id="member/name"><value>নাম</value></text>
+          <text id="member/age"><value>বয়স</value></text>
+          <text id="member/sex"><value>লিঙ্গ</value></text>
+          <text id="living"><value>জীবিকা</value></text>
+          <text id="living/income"><value>গত মাসের আয়, টাকায়</value></text>
+          <text id="living/crops"><value>পরিবারটি কী চাষ করে?</value></text>
+          <text id="living/water"><value>নলকূপ আছে কি?</value></text>
+          <text id="living/plot"><value>বাড়ির পাশের জমি</value></text>
+          <text id="living/planted"><value>ধান কবে রোপণ করা হয়েছে?</value></text>
+          <text id="proof"><value>ছবি ও শব্দ</value></text>
+          <text id="proof/house"><value>বাড়ির ছবি</value></text>
+          <text id="proof/voice"><value>পরিবারের কথা</value></text>
+          <text id="proof/signature"><value>স্বাক্ষর</value></text>
+          <text id="remark"><value>মন্তব্য</value></text>
+          <text id="district=gaibandha"><value>গাইবান্ধা</value></text>
+          <text id="district=kurigram"><value>কুড়িগ্রাম</value></text>
+          <text id="union=kanchipara"><value>কঞ্চিপাড়া</value></text>
+          <text id="union=fazlupur"><value>ফজলুপুর</value></text>
+          <text id="union=gazaria"><value>গজারিয়া</value></text>
+          <text id="union=haldia"><value>হলদিয়া</value></text>
+          <text id="union=raomari"><value>রৌমারী</value></text>
+          <text id="union=jatrapur"><value>যাত্রাপুর</value></text>
+          <text id="sex=female"><value>নারী</value></text>
+          <text id="sex=male"><value>পুরুষ</value></text>
+          <text id="sex=other"><value>অন্য</value></text>
+          <text id="crops=rice"><value>ধান</value></text>
+          <text id="crops=jute"><value>পাট</value></text>
+          <text id="crops=maize"><value>ভুট্টা</value></text>
+          <text id="crops=vegetables"><value>সবজি</value></text>
+          <text id="crops=none"><value>কিছুই না</value></text>
+          <text id="yes=yes"><value>হ্যাঁ</value></text>
+          <text id="yes=no"><value>না</value></text>
+        </translation>
+      </itext>
+      <instance>
+        <data id="household-visit" version="1">
+          <start/>
+          <end/>
+          <place><district/><union/><village/><spot/></place>
+          <family><head/><phone/><size/></family>
+          <member jr:template=""><name/><age/><sex/></member>
+          <living><income/><crops/><water/><plot/><planted/></living>
+          <proof><house/><voice/><signature/></proof>
+          <remark/>
+          <meta><instanceID/><instanceName/></meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/start" type="dateTime" jr:preload="timestamp" jr:preloadParams="start"/>
+      <bind nodeset="/data/end" type="dateTime" jr:preload="timestamp" jr:preloadParams="end"/>
+      <bind nodeset="/data/place/district" type="string" required="true()"/>
+      <bind nodeset="/data/place/union" type="string"/>
+      <bind nodeset="/data/place/village" type="string"/>
+      <bind nodeset="/data/place/spot" type="geopoint"/>
+      <bind nodeset="/data/family/head" type="string" required="true()"/>
+      <bind nodeset="/data/family/phone" type="string"/>
+      <bind nodeset="/data/family/size" type="int" constraint=". &gt; 0 and . &lt;= 30" jr:constraintMsg="Between 1 and 30 people."/>
+      <bind nodeset="/data/member/name" type="string"/>
+      <bind nodeset="/data/member/age" type="int"/>
+      <bind nodeset="/data/member/sex" type="string"/>
+      <bind nodeset="/data/living/income" type="decimal"/>
+      <bind nodeset="/data/living/crops" type="string"/>
+      <bind nodeset="/data/living/water" type="string"/>
+      <bind nodeset="/data/living/plot" type="geoshape"/>
+      <bind nodeset="/data/living/planted" type="date"/>
+      <bind nodeset="/data/proof/house" type="binary"/>
+      <bind nodeset="/data/proof/voice" type="binary"/>
+      <bind nodeset="/data/proof/signature" type="binary"/>
+      <bind nodeset="/data/remark" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+      <bind nodeset="/data/meta/instanceName" type="string" calculate="concat( /data/family/head , ', ', /data/place/village )"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/place">
+      <label ref="jr:itext('place')"/>
+      <select1 ref="/data/place/district">
+        <label ref="jr:itext('place/district')"/>
+        <item><label ref="jr:itext('district=gaibandha')"/><value>gaibandha</value></item>
+        <item><label ref="jr:itext('district=kurigram')"/><value>kurigram</value></item>
+      </select1>
+      <select1 ref="/data/place/union">
+        <label ref="jr:itext('place/union')"/>
+        <item><label ref="jr:itext('union=kanchipara')"/><value>kanchipara</value></item>
+        <item><label ref="jr:itext('union=fazlupur')"/><value>fazlupur</value></item>
+        <item><label ref="jr:itext('union=gazaria')"/><value>gazaria</value></item>
+        <item><label ref="jr:itext('union=haldia')"/><value>haldia</value></item>
+        <item><label ref="jr:itext('union=raomari')"/><value>raomari</value></item>
+        <item><label ref="jr:itext('union=jatrapur')"/><value>jatrapur</value></item>
+      </select1>
+      <input ref="/data/place/village"><label ref="jr:itext('place/village')"/></input>
+      <input ref="/data/place/spot"><label ref="jr:itext('place/spot')"/></input>
+    </group>
+    <group ref="/data/family">
+      <label ref="jr:itext('family')"/>
+      <input ref="/data/family/head"><label ref="jr:itext('family/head')"/></input>
+      <input ref="/data/family/phone" appearance="numbers"><label ref="jr:itext('family/phone')"/></input>
+      <input ref="/data/family/size"><label ref="jr:itext('family/size')"/></input>
+    </group>
+    <group ref="/data/member">
+      <label ref="jr:itext('member')"/>
+      <repeat nodeset="/data/member">
+        <input ref="/data/member/name"><label ref="jr:itext('member/name')"/></input>
+        <input ref="/data/member/age"><label ref="jr:itext('member/age')"/></input>
+        <select1 ref="/data/member/sex">
+          <label ref="jr:itext('member/sex')"/>
+          <item><label ref="jr:itext('sex=female')"/><value>female</value></item>
+          <item><label ref="jr:itext('sex=male')"/><value>male</value></item>
+          <item><label ref="jr:itext('sex=other')"/><value>other</value></item>
+        </select1>
+      </repeat>
+    </group>
+    <group ref="/data/living">
+      <label ref="jr:itext('living')"/>
+      <input ref="/data/living/income"><label ref="jr:itext('living/income')"/></input>
+      <select ref="/data/living/crops">
+        <label ref="jr:itext('living/crops')"/>
+        <item><label ref="jr:itext('crops=rice')"/><value>rice</value></item>
+        <item><label ref="jr:itext('crops=jute')"/><value>jute</value></item>
+        <item><label ref="jr:itext('crops=maize')"/><value>maize</value></item>
+        <item><label ref="jr:itext('crops=vegetables')"/><value>vegetables</value></item>
+        <item><label ref="jr:itext('crops=none')"/><value>none</value></item>
+      </select>
+      <select1 ref="/data/living/water">
+        <label ref="jr:itext('living/water')"/>
+        <item><label ref="jr:itext('yes=yes')"/><value>yes</value></item>
+        <item><label ref="jr:itext('yes=no')"/><value>no</value></item>
+      </select1>
+      <input ref="/data/living/plot"><label ref="jr:itext('living/plot')"/></input>
+      <input ref="/data/living/planted"><label ref="jr:itext('living/planted')"/></input>
+    </group>
+    <group ref="/data/proof">
+      <label ref="jr:itext('proof')"/>
+      <upload ref="/data/proof/house" mediatype="image/*"><label ref="jr:itext('proof/house')"/></upload>
+      <upload ref="/data/proof/voice" mediatype="audio/*"><label ref="jr:itext('proof/voice')"/></upload>
+      <upload ref="/data/proof/signature" mediatype="image/*" appearance="signature"><label ref="jr:itext('proof/signature')"/></upload>
+    </group>
+    <input ref="/data/remark" appearance="multiline"><label ref="jr:itext('remark')"/></input>
+  </h:body>
+</h:html>

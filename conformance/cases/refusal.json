@@ -1,0 +1,68 @@
+{
+  "form": "refusal.xml",
+  "cases": [
+    {
+      "name": "first answers read what is hidden, and what depends on it stays hidden",
+      "steps": [
+        {
+          "expect": {
+            "/data/forms": { "value": "3" },
+            "/data/register/owner": { "relevant": false },
+            "/data/person[1]/note": { "value": "Asked: " },
+            "/data/person[1]/why": { "relevant": false },
+            "/data/team": { "choices": [] }
+          },
+          "problems": {}
+        },
+        { "set": { "/data/consent": "no", "/data/person[1]/agrees": "no" } },
+        { "add": "/data/person" },
+        { "expect": { "/data/person[2]/why": { "relevant": false } } },
+        { "set": { "/data/person[2]/agrees": "no" } },
+        {
+          "expect": {
+            "/data/register/owner": { "relevant": false },
+            "/data/person[2]/why": { "relevant": false },
+            "/data/team": { "choices": [] }
+          },
+          "problems": {}
+        },
+        {
+          "finalise": "ok",
+          "record": { "/data/register": null, "/data/person[1]/why": null, "/data/person[2]/why": null }
+        }
+      ]
+    },
+    {
+      "name": "it shows as soon as it applies",
+      "steps": [
+        { "set": { "/data/consent": "yes", "/data/person[1]/agrees": "yes" } },
+        {
+          "expect": {
+            "/data/register/size": { "value": "2" },
+            "/data/register/owner": { "relevant": true, "problem": "required" },
+            "/data/person[1]/why": { "relevant": true, "problem": "required" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a first answer can use the words of a choice from a list that a hidden answer narrows down",
+      "steps": [
+        { "expect": { "/data/sign": { "value": "For Red team" } } },
+        { "set": { "/data/consent": "yes" } },
+        { "expect": { "/data/talk/title": { "value": "A talk by the Singing group" } } }
+      ]
+    },
+    {
+      "name": "a list follows when an answer that narrows it down comes or goes, also after its words were looked up",
+      "only": ["web"],
+      "steps": [
+        { "expect": { "/data/team": { "choices": [] }, "/data/helpers": { "choices": [] } } },
+        { "set": { "/data/consent": "yes" } },
+        { "expect": { "/data/team": { "choices": ["t1"] }, "/data/helpers": { "choices": ["t1"] } } },
+        { "set": { "/data/consent": "no" } },
+        { "expect": { "/data/team": { "choices": [] }, "/data/helpers": { "choices": [] } } }
+      ]
+    }
+  ]
+}

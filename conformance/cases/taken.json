@@ -1,0 +1,81 @@
+{
+  "form": "taken.xml",
+  "files": { "houses.csv": "houses.csv" },
+  "cases": [
+    {
+      "name": "a choice that another entry has taken is not offered again",
+      "steps": [
+        { "set": { "/data/visit[1]/house": "h1" } },
+        { "add": "/data/visit" },
+        {
+          "expect": {
+            "/data/visit[1]/house": { "value": "h1", "choices": ["h1", "h2", "h3"] },
+            "/data/visit[2]/house": { "choices": ["h2", "h3"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "one more entry leaves the answers alone whose choices have left the list",
+      "steps": [
+        { "set": { "/data/visit[1]/house": "h2" } },
+        { "add": "/data/visit" },
+        { "set": { "/data/visit[2]/house": "h3" } },
+        { "finalise": "ok" },
+        { "lists": { "houses.csv": "houses-later.csv" }, "edit": true },
+        { "add": "/data/visit" },
+        { "set": { "/data/visit[3]/house": "h4" } },
+        {
+          "expect": {
+            "/data/visit[1]/house": { "value": "h2", "choices": ["h1", "h2"], "gone": ["h2"] },
+            "/data/visit[2]/house": { "value": "h3", "choices": ["h1", "h3"], "gone": ["h3"] },
+            "/data/visit[3]/house": { "value": "h4", "choices": ["h1", "h4"], "gone": [] }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/visit[1]/house": "h2",
+            "/data/visit[2]/house": "h3",
+            "/data/visit[3]/house": "h4",
+            "/data/taken": "h2 h3 h4"
+          }
+        }
+      ]
+    },
+    {
+      "name": "so does an entry that is taken out and put back, which keeps its own as well",
+      "steps": [
+        { "set": { "/data/visit[1]/house": "h2" } },
+        { "add": "/data/visit" },
+        { "set": { "/data/visit[2]/house": "h3" } },
+        { "lists": { "houses.csv": "houses-later.csv" }, "reopen": true },
+        { "remove": "/data/visit[2]" },
+        { "expect": { "/data/visit[1]/house": { "value": "h2", "gone": ["h2"] } } },
+        { "undo": true },
+        {
+          "expect": {
+            "/data/visit[1]/house": { "value": "h2", "gone": ["h2"] },
+            "/data/visit[2]/house": { "value": "h3", "gone": ["h3"] }
+          }
+        },
+        { "set": { "/data/visit[1]/house": "h4" } },
+        {
+          "finalise": "ok",
+          "record": { "/data/visit[1]/house": "h4", "/data/visit[2]/house": "h3", "/data/taken": "h4 h3" }
+        }
+      ]
+    },
+    {
+      "name": "an answer stays, marked, when it is not certain that an earlier answer rules it out",
+      "steps": [
+        { "set": { "/data/villages": "pond" } },
+        { "set": { "/data/first": "h2" } },
+        { "lists": { "houses.csv": "houses-later.csv" }, "reopen": true },
+        { "set": { "/data/villages": "pond road" } },
+        { "expect": { "/data/first": { "value": "h2", "choices": ["h1", "h4", "h2"], "gone": ["h2"] } } },
+        { "finalise": "ok", "record": { "/data/first": "h2" } }
+      ]
+    }
+  ]
+}

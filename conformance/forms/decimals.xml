@@ -1,0 +1,73 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Whole numbers in questions that take decimals</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="decimals" version="1">
+          <price/>
+          <said/>
+          <written/>
+          <same/>
+          <length/>
+          <digits/>
+          <joined/>
+          <is_five/>
+          <twice/>
+          <fee>5</fee>
+          <worked_out/>
+          <first/>
+          <noted/>
+          <copy/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/price" type="decimal" constraint="string-length(.) &lt;= 4" jr:constraintMsg="At most four characters"/>
+      <bind nodeset="/data/said" readonly="true()" type="string"/>
+      <bind nodeset="/data/written" type="string" calculate="concat('Tk ',  /data/price )"/>
+      <bind nodeset="/data/same" type="string" calculate=" /data/price "/>
+      <bind nodeset="/data/length" type="string" calculate="string-length( /data/price )"/>
+      <bind nodeset="/data/digits" type="string" calculate="if(regex( /data/price , '[0-9]+'), 1, 0)"/>
+      <bind nodeset="/data/joined" type="string" calculate="join(' and ',  /data/price ,  /data/fee )"/>
+      <bind nodeset="/data/is_five" type="string" calculate="if( /data/price  = 5 and  /data/price  = '5', 1, 0)"/>
+      <bind nodeset="/data/twice" type="string" calculate=" /data/price  * 2"/>
+      <bind nodeset="/data/fee" type="decimal"/>
+      <bind nodeset="/data/worked_out" type="decimal"/>
+      <setvalue ref="/data/worked_out" event="odk-instance-first-load" value="2 + 3"/>
+      <bind nodeset="/data/first" type="string"/>
+      <setvalue ref="/data/first" event="odk-instance-first-load" value="concat( /data/fee , ' ',  /data/worked_out )"/>
+      <bind nodeset="/data/noted" type="string"/>
+      <bind nodeset="/data/copy" type="decimal"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/price">
+      <label>What does it cost?</label>
+      <setvalue ref="/data/noted" event="xforms-value-changed" value="concat('Tk ',  /data/price )"/>
+      <setvalue ref="/data/copy" event="xforms-value-changed" value=" /data/price "/>
+    </input>
+    <input ref="/data/said">
+      <label>You said <output value=" /data/price "/> taka.</label>
+    </input>
+    <input ref="/data/fee">
+      <label>Fee</label>
+    </input>
+    <input ref="/data/worked_out">
+      <label>Fee and tax</label>
+    </input>
+    <input ref="/data/first">
+      <label>First answer</label>
+    </input>
+    <input ref="/data/noted">
+      <label>Noted when the price is given</label>
+    </input>
+    <input ref="/data/copy">
+      <label>The price again</label>
+    </input>
+  </h:body>
+</h:html>

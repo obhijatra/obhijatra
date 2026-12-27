@@ -1,0 +1,102 @@
+{
+  "form": "dropped.xml",
+  "files": { "houses.csv": "houses.csv" },
+  "cases": [
+    {
+      "name": "a question that has to be answered is asked again when its answer drops out",
+      "steps": [
+        { "set": { "/data/village": "pond" } },
+        { "set": { "/data/house": "h1", "/data/seen": "h1 h2", "/data/visit[1]/at": "h2" } },
+        { "problems": {} },
+        { "set": { "/data/village": "road" } },
+        {
+          "expect": {
+            "/data/house": { "value": null, "problem": "required", "message": "Which house is it?" },
+            "/data/seen": { "value": null },
+            "/data/visit[1]/at": { "value": null, "problem": "required" }
+          }
+        },
+        { "finalise": "problems" },
+        { "set": { "/data/house": "h3", "/data/seen": "h3", "/data/visit[1]/at": "h3" } },
+        { "finalise": "ok", "record": { "/data/house": "h3", "/data/seen": "h3", "/data/visit[1]/at": "h3" } }
+      ]
+    },
+    {
+      "name": "it is asked again in a draft that was closed and opened too",
+      "steps": [
+        { "set": { "/data/village": "pond" } },
+        { "set": { "/data/house": "h1", "/data/seen": "h1 h2", "/data/visit[1]/at": "h2" } },
+        { "reopen": true },
+        { "problems": {} },
+        { "set": { "/data/village": "road" } },
+        {
+          "expect": {
+            "/data/house": { "value": null, "problem": "required", "message": "Which house is it?" },
+            "/data/visit[1]/at": { "value": null, "problem": "required" }
+          }
+        },
+        { "finalise": "problems" }
+      ]
+    },
+    {
+      "name": "it is asked again in a record that is corrected, also where the choice had left the list before",
+      "steps": [
+        { "set": { "/data/village": "pond" } },
+        { "set": { "/data/house": "h2", "/data/seen": "h1 h2", "/data/visit[1]/at": "h1" } },
+        { "finalise": "ok" },
+        { "lists": { "houses.csv": "houses-later.csv" }, "edit": true },
+        {
+          "expect": { "/data/house": { "value": "h2", "gone": ["h2"], "problem": null } },
+          "problems": {}
+        },
+        { "set": { "/data/village": "road" } },
+        {
+          "expect": {
+            "/data/house": { "value": null, "choices": [], "gone": [], "problem": "required" },
+            "/data/visit[1]/at": { "value": null, "problem": "required" }
+          }
+        },
+        { "finalise": "problems" }
+      ]
+    },
+    {
+      "name": "it is asked again where the answer was filled in beforehand",
+      "start": { "prefill": { "village": "pond", "house": "h1" } },
+      "steps": [
+        { "expect": { "/data/house": { "value": "h1", "problem": null } } },
+        { "set": { "/data/village": "road" } },
+        { "expect": { "/data/house": { "value": null, "problem": "required" } } }
+      ]
+    },
+    {
+      "name": "a question with several choices is asked again when all of them drop out",
+      "only": ["web"],
+      "steps": [
+        { "set": { "/data/village": "pond" } },
+        { "set": { "/data/seen": "h1 h2" } },
+        { "set": { "/data/village": "road" } },
+        { "expect": { "/data/seen": { "value": null, "problem": "required" } } },
+        { "set": { "/data/village": "pond" } },
+        { "set": { "/data/seen": "h1 h2" } },
+        { "reopen": true },
+        { "set": { "/data/village": "road" } },
+        { "expect": { "/data/seen": { "value": null, "problem": "required" } } }
+      ]
+    },
+    {
+      "name": "an answer that breaks a rule takes the problem with it when it drops out",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"dropped\" version=\"1\"><village>pond</village><house>h1</house><seen>h1</seen><other>h1</other><visit><at>h1</at></visit><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        { "problems": { "/data/other": "constraint" } },
+        { "set": { "/data/village": "road" } },
+        { "expect": { "/data/other": { "value": null, "problem": null } } },
+        { "set": { "/data/house": "h3", "/data/seen": "h3", "/data/visit[1]/at": "h3" } },
+        { "problems": {} },
+        { "finalise": "ok", "record": { "/data/other": "" } }
+      ]
+    }
+  ]
+}

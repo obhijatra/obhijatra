@@ -1,0 +1,4 @@
+{
+  "note": "Bangla wording is a draft until a named person who reads and writes Bangla well has approved it. Every key that is not listed here is a draft. An approval holds for the exact text: when the text changes, it is a draft again. Written by web/scripts/check-strings.mjs --approve.",
+  "bn": {}
+}

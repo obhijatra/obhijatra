@@ -108,8 +108,19 @@ func (g *tsGen) structRef(t reflect.Type) string {
 	g.names[name] = t
 	var b strings.Builder
 	b.WriteString("{\n")
+	g.fields(&b, t)
+	b.WriteString("}")
+	g.bodies[name] = b.String()
+	return name
+}
+
+func (g *tsGen) fields(b *strings.Builder, t reflect.Type) {
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
+		if f.Anonymous {
+			g.fields(b, f.Type) // JSON puts its fields beside the others
+			continue
+		}
 		tag := strings.Split(f.Tag.Get("json"), ",")
 		if tag[0] == "-" || !f.IsExported() {
 			continue
@@ -123,7 +134,4 @@ func (g *tsGen) structRef(t reflect.Type) string {
 		}
 		b.WriteString("  " + tag[0] + opt + ": " + g.ref(f.Type) + ";\n")
 	}
-	b.WriteString("}")
-	g.bodies[name] = b.String()
-	return name
 }

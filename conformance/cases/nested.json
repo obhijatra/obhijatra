@@ -1,0 +1,49 @@
+{
+  "form": "nested.xml",
+  "cases": [
+    {
+      "name": "first answers in an entry within a new entry read the first answers around it",
+      "steps": [
+        { "add": "/data/house" },
+        { "add": "/data/house[2]/person" },
+        {
+          "expect": {
+            "/data/house[1]/person[1]/number": { "value": "H1-1" },
+            "/data/house[2]/code": { "value": "H2" },
+            "/data/house[2]/person[1]/number": { "value": "H2-1" },
+            "/data/house[2]/person[2]/number": { "value": "H2-2" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "so do the inner entries that a number asks for",
+      "steps": [
+        { "add": "/data/house" },
+        {
+          "expect": {
+            "/data/house[1]/room[1]/door": { "value": "H1/1" },
+            "/data/house[2]/room[1]/door": { "value": "H2/1" },
+            "/data/house[2]/room[2]/door": { "value": "H2/2" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "what the device puts in is in every entry, and first answers read it",
+      "steps": [
+        { "add": "/data/house" },
+        {
+          "expect": {
+            "/data/house[1]/until": { "value": "2026-12-27" },
+            "/data/house[2]/until": { "value": "2026-12-27" }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": { "/data/house[1]/came": "2026-12-26", "/data/house[2]/came": "2026-12-26" }
+        }
+      ]
+    }
+  ]
+}

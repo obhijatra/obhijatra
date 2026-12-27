@@ -1,0 +1,67 @@
+{
+  "form": "houses.xml",
+  "files": { "houses.csv": "houses.csv" },
+  "cases": [
+    {
+      "name": "a draft keeps an answer whose choice has left the list since",
+      "steps": [
+        { "set": { "/data/village": "pond", "/data/visits": "1" } },
+        { "set": { "/data/visit[1]/house": "h2", "/data/visit[1]/seen": "h1 h2 h3" } },
+        { "lists": { "houses.csv": "houses-later.csv" }, "reopen": true },
+        {
+          "expect": {
+            "/data/visit[1]/house": { "value": "h2", "choices": ["h1", "h4", "h2"], "gone": ["h2"] },
+            "/data/visit[1]/seen": { "value": "h1 h2 h3", "gone": ["h2", "h3"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "an entry that was set aside keeps such an answer too",
+      "steps": [
+        { "set": { "/data/village": "pond", "/data/visits": "2" } },
+        { "set": { "/data/visit[2]/house": "h2", "/data/visit[2]/seen": "h1 h2 h3" } },
+        { "set": { "/data/visit[2]/side": "pond", "/data/visit[2]/next": "h2" } },
+        { "set": { "/data/visits": "1" } },
+        { "lists": { "houses.csv": "houses-later.csv" }, "reopen": true },
+        { "set": { "/data/visits": "2" } },
+        {
+          "expect": {
+            "/data/visit[1]/house": { "choices": ["h1", "h4"], "gone": [] },
+            "/data/visit[2]/house": { "value": "h2", "choices": ["h1", "h4", "h2"], "gone": ["h2"] },
+            "/data/visit[2]/seen": { "value": "h1 h2 h3", "gone": ["h2", "h3"] },
+            "/data/visit[2]/next": { "value": "h2", "choices": ["h1", "h4", "h2"], "gone": ["h2"] }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/visit[2]/house": "h2",
+            "/data/visit[2]/seen": "h1 h2 h3",
+            "/data/visit[2]/next": "h2"
+          }
+        },
+        { "set": { "/data/visit[2]/side": "road" } },
+        { "expect": { "/data/visit[2]/next": { "value": null, "choices": [], "gone": [] } } }
+      ]
+    },
+    {
+      "name": "an entry comes back without an answer that an earlier answer rules out by now",
+      "steps": [
+        { "set": { "/data/village": "pond", "/data/visits": "2" } },
+        { "set": { "/data/visit[2]/house": "h2", "/data/visit[2]/seen": "h2" } },
+        { "set": { "/data/visit[2]/side": "pond", "/data/visit[2]/next": "h2" } },
+        { "set": { "/data/visits": "1" } },
+        { "set": { "/data/village": "road" } },
+        { "set": { "/data/visits": "2" } },
+        {
+          "expect": {
+            "/data/visit[2]/house": { "value": null, "choices": ["h3"], "gone": [] },
+            "/data/visit[2]/seen": { "value": "h2", "gone": [] },
+            "/data/visit[2]/next": { "value": "h2", "choices": ["h1", "h2"], "gone": [] }
+          }
+        }
+      ]
+    }
+  ]
+}

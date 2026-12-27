@@ -70,6 +70,16 @@ func TestProjectCounts(t *testing.T) {
 			if err := errors.Join(addRecords(tx, water, 5, 9, 7, -20), addRecords(tx, water)); err != nil {
 				return err
 			}
+			// Put aside, so in no list until somebody decides, and those of a form that is gone.
+			if err := errors.Join(addRecords(tx, water, 30), addRecords(tx, water, 40)); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE submissions SET quarantine = 'revoked' WHERE received_at = 30`); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE forms SET deleted_at = 1 WHERE id = (SELECT form_id FROM submissions WHERE received_at = 40)`); err != nil {
+				return err
+			}
 			ps, err := tx.Projects(nil, true)
 			if err != nil {
 				return err
@@ -83,7 +93,7 @@ func TestProjectCounts(t *testing.T) {
 			if p := ps[0]; p.Forms != 0 || p.Submissions != 0 || p.LastAt != 0 {
 				t.Errorf("empty project: %+v", p)
 			}
-			if p := ps[1]; p.Forms != 2 || p.Submissions != 3 || p.LastAt != 9 {
+			if p := ps[1]; p.Forms != 3 || p.Submissions != 3 || p.LastAt != 9 {
 				t.Errorf("project with records: %+v", p)
 			}
 			return nil
@@ -151,6 +161,7 @@ func TestIndexesForLargeTables(t *testing.T) {
 				`SELECT COUNT(*), MAX(received_at) FROM submissions WHERE project_id = 'x' AND deleted_at IS NULL`: "submissions_project",
 				`SELECT 1 FROM submissions WHERE version_id = 'x'`:                                                 "submissions_version",
 				`SELECT 1 FROM package_blobs WHERE sha256 = 'x'`:                                                   "package_blobs_sha",
+				`SELECT SUM(have) FROM package_blobs WHERE device_id = 'x' AND have > 0`:                           "package_blobs_have",
 				`SELECT * FROM audit_log WHERE object_id = 'x' ORDER BY seq DESC LIMIT 50`:                         "audit_log_object",
 				`SELECT * FROM audit_log WHERE actor_id = 'x' ORDER BY seq DESC LIMIT 50`:                          "audit_log_actor",
 				`SELECT * FROM audit_log WHERE project_id = 'x' ORDER BY seq DESC LIMIT 50`:                        "audit_log_project",
@@ -164,6 +175,25 @@ func TestIndexesForLargeTables(t *testing.T) {
 				}
 			}
 			return nil
+		})
+	})
+}
+
+// PostgreSQL can make a plan while a list is empty and keep to it when a record has just filled the list. Going
+// through the whole list for each row then would keep everybody else waiting.
+func TestRowsAreFoundByTheirIDInAnEmptyList(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		try(t, s, func(tx *store.Tx) error {
+			if tx.Kind() == store.Postgres {
+				if _, err := tx.Exec(`SET LOCAL enable_seqscan = off`); err != nil {
+					return err
+				}
+			}
+			plan, err := planOf(tx, `SELECT * FROM entities e WHERE e.list_id = 'x' AND e.entity_id IN ('y')`)
+			if !strings.Contains(plan, "entities_row") {
+				t.Errorf("goes through the list:\n%s", plan)
+			}
+			return err
 		})
 	})
 }
@@ -214,6 +244,28 @@ func TestTeamOfAProject(t *testing.T) {
 			plan, err := planOf(tx, `SELECT a.name FROM accounts a`+store.InProject, water)
 			if tx.Kind() == store.SQLite && strings.Contains(plan, "SCAN a") {
 				t.Errorf("the plan goes through everyone:\n%s", plan)
+			}
+			return err
+		})
+	})
+}
+
+// The letter য় is kept as one sign that stands behind the whole alphabet, but রায়হান belongs between রানা and রাশেদ.
+func TestNamesInTheOrderOfTheAlphabet(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		water := testkit.Project(t, s, "Water")
+		want := []string{"রানা", "রা\u09dfহান", "রাশেদ"}
+		for _, name := range []string{want[2], want[1], want[0]} {
+			testkit.Person(t, s, name, "collector", water)
+		}
+		try(t, s, func(tx *store.Tx) error {
+			team, err := tx.Accounts(water)
+			var got []string
+			for _, a := range team {
+				got = append(got, a.Name)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%q", got)
 			}
 			return err
 		})

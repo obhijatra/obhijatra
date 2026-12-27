@@ -1,0 +1,68 @@
+{
+  "form": "rows.xml",
+  "cases": [
+    {
+      "name": "an entry that a smaller number took out comes back as the same row",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"rows\" version=\"1\"><members>2</members><member><name>Ann</name><meta><entity dataset=\"people\" create=\"1\" id=\"11111111-1111-4111-8111-111111111111\"><label>Ann</label></entity></meta></member><member><name>Bob</name><meta><entity dataset=\"people\" create=\"1\" id=\"22222222-2222-4222-8222-222222222222\"><label>Bob</label></entity></meta></member><plot><crop/><meta><entity dataset=\"plots\" create=\"1\" id=\"33333333-3333-4333-8333-333333333333\"><label/></entity></meta></plot><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        { "set": { "/data/members": "1" } },
+        { "set": { "/data/members": "3" } },
+        { "set": { "/data/member[3]/name": "Cem" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/member[1]/meta/entity/@id": "11111111-1111-4111-8111-111111111111",
+            "/data/member[2]/meta/entity/@id": "22222222-2222-4222-8222-222222222222",
+            "/data/member[2]/meta/entity/@dataset": "people",
+            "/data/member[2]/meta/entity/@create": "1",
+            "/data/member[2]/meta/entity/label": "Bob",
+            "/data/member[3]/meta/entity/@id": { "matches": "(?!22222222|11111111)[0-9a-f-]{36}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "it does so too when the draft was closed in between",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"rows\" version=\"1\"><members>2</members><member><name>Ann</name><meta><entity dataset=\"people\" create=\"1\" id=\"11111111-1111-4111-8111-111111111111\"><label>Ann</label></entity></meta></member><member><name>Bob</name><meta><entity dataset=\"people\" create=\"1\" id=\"22222222-2222-4222-8222-222222222222\"><label>Bob</label></entity></meta></member><plot><crop/><meta><entity dataset=\"plots\" create=\"1\" id=\"33333333-3333-4333-8333-333333333333\"><label/></entity></meta></plot><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        { "set": { "/data/members": "1" } },
+        { "reopen": true },
+        { "set": { "/data/members": "2" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/member[2]/name": "Bob",
+            "/data/member[2]/meta/entity/@id": "22222222-2222-4222-8222-222222222222"
+          }
+        }
+      ]
+    },
+    {
+      "name": "an entry that is taken out and put back stays the same row",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"rows\" version=\"1\"><members>0</members><plot><crop>rice</crop><meta><entity dataset=\"plots\" create=\"1\" id=\"33333333-3333-4333-8333-333333333333\"><label>rice</label></entity></meta></plot><plot><crop>jute</crop><meta><entity dataset=\"plots\" create=\"1\" id=\"44444444-4444-4444-8444-444444444444\"><label>jute</label></entity></meta></plot><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        { "remove": "/data/plot[1]" },
+        { "undo": true },
+        { "add": "/data/plot", "after": "/data/plot[1]" },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/plot[1]/crop": "rice",
+            "/data/plot[1]/meta/entity/@id": "33333333-3333-4333-8333-333333333333",
+            "/data/plot[2]/meta/entity/@id": { "matches": "(?!33333333|44444444)[0-9a-f-]{36}" },
+            "/data/plot[3]/meta/entity/@id": "44444444-4444-4444-8444-444444444444"
+          }
+        }
+      ]
+    }
+  ]
+}

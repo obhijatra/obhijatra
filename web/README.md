@@ -3,15 +3,27 @@
 
 # web/
 
-The website that the server carries. Four parts that never load each other's code: the admin website (`src/console`), the collection app (`src/collect`), public forms (`src/publicform`) and live sessions (`src/live`).
+The website that the server carries. Four parts that never load each other's code: the admin website ([`src/console`](src/console/README.md)), the collection app ([`src/collect`](src/collect/README.md)), public forms (`src/publicform`) and live sessions (`src/live`).
 
 ```bash
 npm ci --ignore-scripts
 npm run dev      # development server; expects the Go server on port 8080
-npm run check    # types, lint, formatting
+npm run check    # types, lint, wording, formatting
+npm run format   # puts the formatting right
 npm test         # unit tests
 npm run build    # into server/internal/webui/dist
+npm run e2e      # the website in a browser, against the real server (needs Go and `npx playwright install chromium`)
+npm run e2e:collect   # the collection app in Chromium, Firefox and WebKit, against the real server
+npm run e2e:ui   # the components and sample pages of gallery/ in a browser
+npm run e2e:fill # filling in forms, in three browsers; also e2e:device, and e2e:converter in Chromium
 node scripts/size.ts    # after a build: is each page small enough? (budgets in size-budgets.json)
+```
+
+`BROWSERS=firefox,webkit` in front of a browser test runs it there; without it the console and the gallery use Chromium. GitHub runs them in Chromium, Firefox and WebKit, the browser engine of Safari, and keeps pictures and traces of what fails for seven days: [`tools/ci/browsers.sh`](../tools/ci/browsers.sh) says which part runs what. The converter's own tests (`e2e:converter`) are the exception: they run in Chromium only, and refuse another browser. That a spreadsheet becomes a form in the other two is seen by the tests of the console. To repeat one part here:
+
+```bash
+(cd server && go build -o ../obhijatra ./cmd/obhijatra)    # after npm run build
+tools/ci/browsers.sh test console-2-of-4 firefox
 ```
 
 The build writes `shipped.json`: which packages each built file holds. The size check reads it, and so does the licence check (run it from the main folder after a build):

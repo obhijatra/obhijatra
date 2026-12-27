@@ -22,8 +22,23 @@ func TestAddressOfTheServer(t *testing.T) {
 		"https://survey.example.org/%zz":   false,
 		"javascript://survey.example.org/": false,
 	} {
-		if validAddress(text) != good {
+		if ValidAddress(text) != good {
 			t.Errorf("%s: %v", text, !good)
+		}
+	}
+}
+
+func TestLargestFile(t *testing.T) {
+	s := DefaultSettings()
+	s.Name = "Test Trust"
+	if s.Policy.MaxFileBytes != 499<<20 {
+		t.Errorf("by default %d bytes", s.Policy.MaxFileBytes)
+	}
+	const tooFar = "policy.max_file_bytes"
+	for size, field := range map[int64]string{499 << 20: "", 1 << 20: "", 1<<20 - 1: tooFar, 499<<20 + 1: tooFar, 0: tooFar} {
+		s.Policy.MaxFileBytes = size
+		if got, _ := s.Check(); got != field {
+			t.Errorf("%d bytes: %q, want %q", size, got, field)
 		}
 	}
 }

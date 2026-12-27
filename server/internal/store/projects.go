@@ -54,7 +54,7 @@ func (t *Tx) Projects(ids []string, all bool) ([]Project, error) {
 		q += ` AND p.id IN (` + In(len(ids)) + `)`
 		args = Args(ids)
 	}
-	err := t.Rows(q+` ORDER BY p.status, p.name, p.id`, args, func(scan func(...any) error) error {
+	err := t.Rows(q+` ORDER BY p.status, `+t.kind.Composed("p.name")+`, p.id`, args, func(scan func(...any) error) error {
 		p, err := scanProject(scan)
 		out = append(out, p)
 		return err
@@ -92,7 +92,8 @@ func (t *Tx) CountProjects(ps []Project) error {
 	if err != nil {
 		return err
 	}
-	return t.Rows(`SELECT project_id, COUNT(*), MAX(received_at) FROM submissions WHERE deleted_at IS NULL AND project_id IN (`+In(len(ids))+`) GROUP BY project_id`,
+	return t.Rows(`SELECT f.project_id, COUNT(*), MAX(s.received_at) FROM forms f JOIN submissions s ON s.form_id = f.id
+		WHERE f.deleted_at IS NULL AND `+counts+` AND f.project_id IN (`+In(len(ids))+`) GROUP BY f.project_id`,
 		ids, func(scan func(...any) error) error {
 			var id string
 			var records, last int64

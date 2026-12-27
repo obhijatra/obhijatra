@@ -1,0 +1,174 @@
+{
+  "form": "applies.xml",
+  "cases": [
+    {
+      "name": "nobody is counted who was not asked, and what depends on them does not hold the record back",
+      "steps": [
+        { "expect": { "/data/person": { "relevant": false }, "/data/head": { "relevant": false } } },
+        { "set": { "/data/consent": "no" } },
+        {
+          "expect": {
+            "/data/head": { "relevant": false },
+            "/data/nobody": { "relevant": true, "label": "We have written down 0 people." }
+          },
+          "problems": {}
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/people": "0",
+            "/data/earners": "0",
+            "/data/average": "",
+            "/data/well_off": "0",
+            "/data/schools": "",
+            "/data/all_jobs": "0",
+            "/data/head": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an average is over those who were asked",
+      "steps": [
+        { "set": { "/data/consent": "yes", "/data/head": "Asha" } },
+        {
+          "set": {
+            "/data/person[1]/name": "Asha",
+            "/data/person[1]/age": "40",
+            "/data/person[1]/income": "10"
+          }
+        },
+        { "add": "/data/person" },
+        { "set": { "/data/person[2]/name": "Babul", "/data/person[2]/age": "7" } },
+        { "set": { "/data/person[2]/school": "Lake school" } },
+        { "add": "/data/person" },
+        {
+          "set": {
+            "/data/person[3]/name": "Champa",
+            "/data/person[3]/age": "30",
+            "/data/person[3]/income": "30"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/people": "3",
+            "/data/earners": "2",
+            "/data/average": "20",
+            "/data/well_off": "1",
+            "/data/schools": "Lake school",
+            "/data/person[1]/jobs": "1",
+            "/data/person[2]/jobs": "0",
+            "/data/all_jobs": "2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a grown-up who turns out to be a child is no longer counted among the earners",
+      "steps": [
+        { "set": { "/data/consent": "yes", "/data/head": "Asha" } },
+        { "set": { "/data/person[1]/age": "40", "/data/person[1]/income": "10" } },
+        { "add": "/data/person" },
+        { "set": { "/data/person[2]/age": "61" } },
+        { "set": { "/data/person[2]/income": "50" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/earners": "2",
+            "/data/average": "30",
+            "/data/well_off": "1",
+            "/data/schools": "",
+            "/data/all_jobs": "2"
+          }
+        },
+        { "set": { "/data/person[2]/age": "16" } },
+        { "set": { "/data/person[2]/school": "Lake school" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/earners": "1",
+            "/data/average": "10",
+            "/data/well_off": "0",
+            "/data/schools": "Lake school",
+            "/data/all_jobs": "1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a refusal afterwards takes everyone out of the numbers, and a yes brings them back",
+      "steps": [
+        { "set": { "/data/consent": "yes", "/data/head": "Asha" } },
+        {
+          "set": {
+            "/data/person[1]/name": "Asha",
+            "/data/person[1]/age": "40",
+            "/data/person[1]/income": "10"
+          }
+        },
+        { "add": "/data/person" },
+        { "set": { "/data/person[2]/name": "Babul", "/data/person[2]/age": "7" } },
+        { "set": { "/data/person[2]/school": "Lake school" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/people": "2",
+            "/data/earners": "1",
+            "/data/schools": "Lake school",
+            "/data/all_jobs": "1",
+            "/data/head": "Asha"
+          }
+        },
+        { "set": { "/data/consent": "no" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/people": "0",
+            "/data/earners": "0",
+            "/data/average": "",
+            "/data/schools": "",
+            "/data/all_jobs": "0",
+            "/data/head": null
+          }
+        },
+        { "reopen": true },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/people": "0",
+            "/data/earners": "0",
+            "/data/average": "",
+            "/data/schools": "",
+            "/data/all_jobs": "0",
+            "/data/head": null
+          }
+        },
+        { "set": { "/data/consent": "yes" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/people": "2",
+            "/data/earners": "1",
+            "/data/average": "10",
+            "/data/schools": "Lake school",
+            "/data/all_jobs": "1",
+            "/data/head": "Asha"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a first answer is worked out before anything is hidden, a later one is not",
+      "steps": [
+        { "expect": { "/data/visit[1]/known": { "value": "1" } } },
+        { "add": "/data/visit" },
+        { "expect": { "/data/visit[2]/known": { "value": "0" } } },
+        { "set": { "/data/consent": "yes", "/data/head": "Asha" } },
+        { "add": "/data/person" },
+        { "add": "/data/visit" },
+        { "expect": { "/data/visit[3]/known": { "value": "2" } } }
+      ]
+    }
+  ]
+}
