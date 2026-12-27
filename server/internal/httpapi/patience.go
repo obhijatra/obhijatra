@@ -26,11 +26,15 @@ const (
 // arrives. Without one, a visitor could hold any number of connections by sending the start of a
 // request and then nothing. It works for handlers that never read the body too, because the server
 // itself waits for the rest before it takes the next request.
+//
+// Time in which the handler does something else does not count: a busy server must not tell people
+// that they are too slow, instead of what is really wrong with their request.
 func limitBody(w http.ResponseWriter, r *http.Request, patience time.Duration) {
 	if r.Body == nil || r.Body == http.NoBody {
 		return
 	}
-	b := &patientBody{ReadCloser: r.Body, c: http.NewResponseController(w), start: time.Now(), patience: patience}
+	now := time.Now()
+	b := &patientBody{ReadCloser: r.Body, c: http.NewResponseController(w), start: now, left: now, patience: patience}
 	b.move()
 	r.Body = b
 }
@@ -38,14 +42,18 @@ func limitBody(w http.ResponseWriter, r *http.Request, patience time.Duration) {
 type patientBody struct {
 	io.ReadCloser
 	c        *http.ResponseController
-	start    time.Time
+	start    time.Time // of the request, moved on by the time in which nobody read
+	left     time.Time // when the last Read ended
 	patience time.Duration
 	got      int64
-	set      time.Time
+	set      time.Time // the deadline
 }
 
 func (b *patientBody) Read(p []byte) (int, error) {
+	b.start = b.start.Add(time.Since(b.left))
+	b.move()
 	n, err := b.ReadCloser.Read(p)
+	b.left = time.Now()
 	b.got += int64(n)
 	switch {
 	case errors.Is(err, io.EOF):

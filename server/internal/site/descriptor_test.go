@@ -24,12 +24,16 @@ func TestDescriptorHoldsOnlyAnAddressThatWasSet(t *testing.T) {
 		} {
 			s.Config.PublicURL = c.option
 			testkit.Settings(t, s, func(n *site.Settings) { n.URL = c.settings })
-			d, err := s.Descriptor()
+			keys, err := s.ReadSignKeys(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, err := s.Descriptor(keys, keys.Current)
 			if err != nil {
 				t.Fatal(err)
 			}
 			var got map[string]any
-			if err := crypto.Verify(d, crypto.KindSite, s.Signer().JWK(), &got); err != nil {
+			if err := crypto.Verify(d, crypto.KindSite, keys.Current.JWK(), &got); err != nil {
 				t.Fatal(err)
 			}
 			if got["url"] != c.want {

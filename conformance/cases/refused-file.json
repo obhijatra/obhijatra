@@ -1,0 +1,8 @@
+{
+  "form": "refused/file.xml",
+  "refused": {
+    "code": "form_file_missing",
+    "mentions": "places.xml"
+  },
+  "cases": []
+}

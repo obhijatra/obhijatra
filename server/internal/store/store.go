@@ -94,10 +94,22 @@ func (d *DB) Close() error { return errors.Join(d.r.Close(), d.w.Close()) }
 
 // Tx is an open transaction. All its methods take ? placeholders.
 type Tx struct {
-	tx   *sql.Tx
-	kind Kind
-	ctx  context.Context
+	tx    *sql.Tx
+	kind  Kind
+	ctx   context.Context
+	after []func(context.Context)
+	only  bool // for reading
+	// kept are the statements that have run before; see with.
+	kept map[string]*sql.Stmt
 }
+
+// Reading says that nothing can be saved in this transaction: it is one of Read.
+func (t *Tx) Reading() bool { return t.only }
+
+// After makes Write call fn once the transaction has been saved, and before it returns. It is for work that
+// follows from a change and may fail without undoing it. The context fn gets does not end when the person
+// who asked for the change leaves. If the program ends before fn does, nobody calls it again.
+func (t *Tx) After(fn func(context.Context)) { t.after = append(t.after, fn) }
 
 // Read runs fn on one consistent snapshot. Writing inside it fails. It does not wait for changes, but
 // ends with ErrBusy if there is no connection for it within half a minute, or a new one gets no answer.
@@ -120,7 +132,61 @@ func (d *DB) Read(ctx context.Context, fn func(*Tx) error) error {
 // outside the transaction that a second run would trip over. A change that does not get its turn
 // within half a minute ends with ErrBusy, whether others were before it or the connection is dead.
 func (d *DB) Write(ctx context.Context, fn func(*Tx) error) error {
-	return d.write(ctx, d.limits.busy, fn)
+	var last *Tx
+	err := d.write(ctx, d.limits.busy, func(t *Tx) error {
+		last = t
+		if err := t.Check(); err != nil {
+			return err
+		}
+		return fn(t)
+	})
+	if err != nil {
+		return err
+	}
+	for _, next := range last.after {
+		next(context.WithoutCancel(ctx))
+	}
+	return nil
+}
+
+// checkKey finds the check that Checked put into a context.
+type checkKey struct{}
+
+// Checked returns a context for what one person asked for; check says, as an error, that they may no
+// longer do it. Changes wait for each other, and in that time the person may be switched off or lose a
+// role. So under this context Write runs check first in every transaction, where nothing can change any
+// more before the change is saved. No service has to remember that: it only passes on its context.
+func Checked(ctx context.Context, check func(*Tx) error) context.Context {
+	return context.WithValue(ctx, checkKey{}, check)
+}
+
+// Also returns ctx with one more check, which runs after the one that ctx has.
+func Also(ctx context.Context, check func(*Tx) error) context.Context {
+	return Checked(ctx, func(t *Tx) error {
+		if before, ok := ctx.Value(checkKey{}).(func(*Tx) error); ok {
+			if err := before(t); err != nil {
+				return err
+			}
+		}
+		return check(t)
+	})
+}
+
+// Unchecked is ctx without the check. It is for what the server does on its own account and must also do
+// when the rights of the person have just ended: clearing up, and noting what happened. Say why at each
+// call; a test knows them all.
+func Unchecked(ctx context.Context) context.Context {
+	return context.WithValue(ctx, checkKey{}, nil)
+}
+
+// Check runs the check of Checked, if there is one. Write does so by itself. Call it in Read when much is
+// read for one person in many parts, so that they do not get the rest after they lost the right to it.
+func (t *Tx) Check() error {
+	check, ok := t.ctx.Value(checkKey{}).(func(*Tx) error)
+	if !ok {
+		return nil
+	}
+	return check(t)
 }
 
 // What has become of a change that slow looks for the cause of.
@@ -230,7 +296,7 @@ func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, until tim
 			_ = tx.Rollback()
 		}
 	}()
-	t := &Tx{tx: tx, kind: d.kind, ctx: ctx}
+	t := &Tx{tx: tx, kind: d.kind, ctx: ctx, only: opts != nil && opts.ReadOnly, kept: map[string]*sql.Stmt{}}
 	if err := turn(t); err != nil {
 		return err
 	}
@@ -248,16 +314,71 @@ func (d *DB) run(ctx context.Context, db *sql.DB, opts *sql.TxOptions, until tim
 }
 
 // Exec runs a statement and returns how many rows it changed.
-func (t *Tx) Exec(query string, args ...any) (int64, error) {
+func (t *Tx) Exec(query string, args ...any) (n int64, err error) {
 	if err := checkText(args); err != nil {
 		return 0, err
 	}
-	res, err := t.tx.ExecContext(t.ctx, t.kind.rebind(query), args...)
-	if err != nil {
-		return 0, wrap(err)
+	err = t.with(query, len(args) > 0, func(s runner) error {
+		res, err := s.ExecContext(t.ctx, args...)
+		if err == nil {
+			n, err = res.RowsAffected()
+		}
+		return err
+	})
+	return n, wrap(err)
+}
+
+// runner is a statement that can run.
+type runner interface {
+	ExecContext(ctx context.Context, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, args ...any) *sql.Row
+}
+
+// once is a statement that the database reads anew each time.
+type once struct {
+	tx    *sql.Tx
+	query string
+}
+
+func (o once) ExecContext(ctx context.Context, args ...any) (sql.Result, error) {
+	return o.tx.ExecContext(ctx, o.query, args...)
+}
+
+func (o once) QueryContext(ctx context.Context, args ...any) (*sql.Rows, error) {
+	return o.tx.QueryContext(ctx, o.query, args...)
+}
+
+func (o once) QueryRowContext(ctx context.Context, args ...any) *sql.Row {
+	return o.tx.QueryRowContext(ctx, o.query, args...)
+}
+
+// maxKept is how many statements a transaction keeps.
+const maxKept = 100
+
+// with runs a statement. SQLite takes longer to read most of ours than to do what they say, so a transaction
+// keeps them until it ends. The driver of PostgreSQL does so by itself.
+func (t *Tx) with(query string, again bool, run func(runner) error) error {
+	if t.kind == Postgres || !again {
+		return run(once{t.tx, t.kind.rebind(query)})
 	}
-	n, err := res.RowsAffected()
-	return n, err
+	s, known := t.kept[query]
+	if !known {
+		var err error
+		if s, err = t.tx.PrepareContext(t.ctx, query); err != nil {
+			return wrap(err)
+		}
+	}
+	// While one of its rows is looked at, the same statement cannot run a second time.
+	delete(t.kept, query)
+	defer func() {
+		if _, twice := t.kept[query]; twice || len(t.kept) >= maxKept {
+			_ = s.Close()
+			return
+		}
+		t.kept[query] = s
+	}()
+	return run(s)
 }
 
 // MustChange is Exec that returns ErrNotFound when no row changed.
@@ -277,8 +398,7 @@ func (t *Tx) Row(query string, args []any, dest ...any) error {
 	if err := checkText(args); err != nil {
 		return err
 	}
-	err := t.tx.QueryRowContext(t.ctx, t.kind.rebind(query), args...).Scan(dest...)
-	return wrap(err)
+	return wrap(t.with(query, true, func(s runner) error { return s.QueryRowContext(t.ctx, args...).Scan(dest...) }))
 }
 
 // Rows calls each for every row. Scan inside each with the function it is given.
@@ -286,17 +406,19 @@ func (t *Tx) Rows(query string, args []any, each func(scan func(dest ...any) err
 	if err := checkText(args); err != nil {
 		return err
 	}
-	rows, err := t.tx.QueryContext(t.ctx, t.kind.rebind(query), args...)
-	if err != nil {
-		return wrap(err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		if err := each(rows.Scan); err != nil {
-			return err
+	return t.with(query, true, func(s runner) error {
+		rows, err := s.QueryContext(t.ctx, args...)
+		if err != nil {
+			return wrap(err)
 		}
-	}
-	return wrap(rows.Err())
+		defer rows.Close()
+		for rows.Next() {
+			if err := each(rows.Scan); err != nil {
+				return err
+			}
+		}
+		return wrap(rows.Err())
+	})
 }
 
 // checkText refuses on both databases what PostgreSQL cannot store. SQLite would keep it, and the

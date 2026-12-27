@@ -1,0 +1,110 @@
+{
+  "form": "functions-more.xml",
+  "cases": [
+    {
+      "name": "times and moments",
+      "steps": [
+        { "set": { "/data/at": "14:05:00", "/data/moment": "2026-12-26T14:05:06+06:00" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/part": "0.5868",
+            "/data/clock": "26 12 26 Sat 14 000",
+            "/data/moment_day": "2026-12-26",
+            "/data/seconds": "1798272306"
+          }
+        }
+      ]
+    },
+    {
+      "name": "every kind of digest",
+      "steps": [
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/md5": "900150983cd24fb0d6963f7d28e17f72",
+            "/data/sha1": "qZk+NkcGgWq6PiVxeFDCbJzQ2J0=",
+            "/data/sha384": "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7",
+            "/data/sha512": "3a81oZNherrMQXNJriBBMRLm+k6JqX6iCp7u5ktV05ohkpkqJ0/BqDa6PCOj/uu9RU1EI2Q86A4qmslPpUyknw=="
+          }
+        }
+      ]
+    },
+    {
+      "name": "chance and IDs",
+      "steps": [
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/chance": { "matches": "0\\.\\d+(E-?\\d+)?" },
+            "/data/short_id": { "matches": "[A-Za-z0-9-]{12}" },
+            "/data/long_id": { "matches": "[0-9a-f-]{36}" },
+            "/data/first_id": { "matches": "[0-9a-f-]{36}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "halves, fractions and what is not a number",
+      "steps": [
+        { "set": { "/data/word": "অভিযাত্রা" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/half": "3 -2 0 7",
+            "/data/cents": "1.01 -1.25 12.34 1234567.9",
+            "/data/tens": "1300 19901234567890120",
+            "/data/text": "0.25",
+            "/data/nothing": "Infinity",
+            "/data/not_a_number": "",
+            "/data/piece": "িযাত্রা"
+          }
+        }
+      ]
+    },
+    {
+      "name": "yes and no inside other functions",
+      "steps": [
+        { "set": { "/data/word": "boat" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/long_word": "1",
+            "/data/said_first": "0",
+            "/data/said_once": "1",
+            "/data/said_no": "0",
+            "/data/compared": "long"
+          }
+        }
+      ]
+    },
+    {
+      "name": "yes or nothing",
+      "steps": [
+        { "set": { "/data/word": "x" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/long_word": "",
+            "/data/said_first": "1",
+            "/data/said_no": "1",
+            "/data/compared": "short"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a list that follows an answer of the same entry",
+      "steps": [
+        { "add": "/data/trip" },
+        { "set": { "/data/trip[1]/how": "bus", "/data/trip[2]/how": "boat" } },
+        {
+          "expect": {
+            "/data/trip[1]/where": { "choices": ["road"] },
+            "/data/trip[2]/where": { "choices": ["jetty"] }
+          }
+        }
+      ]
+    }
+  ]
+}

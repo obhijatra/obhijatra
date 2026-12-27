@@ -1,0 +1,12 @@
+{
+  "form": "refused/search.xml",
+  "files": {
+    "plants.csv": "plants.csv"
+  },
+  "refused": {
+    "code": "form_unusable",
+    "mentions": "plant",
+    "only": ["web"]
+  },
+  "cases": []
+}

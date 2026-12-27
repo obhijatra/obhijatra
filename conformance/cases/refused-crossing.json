@@ -1,0 +1,9 @@
+{
+  "form": "refused/crossing.xml",
+  "refused": {
+    "code": "form_function_missing",
+    "mentions": "intersects()",
+    "only": ["web"]
+  },
+  "cases": []
+}

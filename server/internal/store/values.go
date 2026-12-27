@@ -91,6 +91,28 @@ func (t *Tx) SiteKeys(purpose string) ([]SiteKey, error) {
 	return out, err
 }
 
+// ForgetSignKeys removes signing keys that no device counts on any more, except the newest. A device that
+// was cut off counts as well: it may still be sending what it had finished.
+func (t *Tx) ForgetSignKeys() error {
+	_, err := t.Exec(`DELETE FROM site_keys WHERE purpose = 'sign' AND kid NOT IN (SELECT sign_kid FROM devices)
+		AND created_at < (SELECT MAX(created_at) FROM site_keys WHERE purpose = 'sign')`)
+	return err
+}
+
+// DevicesOnOtherKeys counts the active devices for which the server signs with another key than this.
+func (t *Tx) DevicesOnOtherKeys(kid string) (n int64, err error) {
+	return n, t.Row(`SELECT COUNT(*) FROM devices WHERE status = 'active' AND sign_kid <> ?`, []any{kid}, &n)
+}
+
+// GiveUpOtherKeys leaves one signing key and has the server use it for every device.
+func (t *Tx) GiveUpOtherKeys(kid string) error {
+	if _, err := t.Exec(`UPDATE devices SET sign_kid = ? WHERE sign_kid <> ?`, kid, kid); err != nil {
+		return err
+	}
+	_, err := t.Exec(`DELETE FROM site_keys WHERE purpose = 'sign' AND kid <> ?`, kid)
+	return err
+}
+
 // CreateSiteKey saves a new key pair.
 func (t *Tx) CreateSiteKey(k SiteKey) error {
 	_, err := t.Exec(`INSERT INTO site_keys (kid, purpose, public, secret, created_at) VALUES (?, ?, ?, ?, ?)`, k.KID, k.Purpose, k.Public, k.Secret, k.CreatedAt)

@@ -10,6 +10,7 @@ import re
 import sys
 import tempfile
 import unittest
+import zipfile
 
 import yaml
 
@@ -18,13 +19,14 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 import server_and_web as gate  # noqa: E402
 from licence_texts import recognise  # noqa: E402
-from licencegate import Policy  # noqa: E402
+from licencegate import PASSING, Policy  # noqa: E402
 
 DATA = yaml.safe_load((ROOT / "licensing/policy.yaml").read_text(encoding="utf-8"))
 POLICY = Policy(DATA, yaml.safe_load((ROOT / "licensing/exceptions.yaml").read_text(encoding="utf-8")))
 TEXTS = {file.stem: file.read_text(encoding="utf-8") for file in (HERE / "fixtures/texts").iterdir()}
 MIT = TEXTS["MIT"]
 NOTHING = gate.Reviewed({}, "")
+RULE = "=" * 80
 WASM = '"AGFzbQEAAAABBgFg"'
 # Kept apart from the invented holders below, which would otherwise look like real notices to tools/snippetcheck.
 MARK, RESERVED = "Copyright (c)", "All rights " + "reserved."
@@ -204,7 +206,16 @@ class NpmPackages(Folder):
 
     def test_needs_a_build_first(self):
         with self.assertRaises(SystemExit):
-            gate.shipped_packages(self.root)
+            gate.shipped_packages(self.root, self.root / "site")
+
+    def test_the_list_of_packages_belongs_to_the_built_website(self):
+        """The tests of the converter once wrote a list of their own over it, and the gate judged a part of the website."""
+        self.package("a")
+        self.put("site/assets/a.js", "")
+        self.assertEqual(self.judge(["a"])[0], {})
+        self.put("site/assets/b.js", "")
+        with self.assertRaisesRegex(SystemExit, "b.js"):
+            self.judge(["a"])
 
     def test_shipped_package_that_is_not_locked(self):
         self.package("a")
@@ -277,7 +288,8 @@ class NpmPackages(Folder):
         no_text = {key: part[key] for key in part.keys() - {"text", "sha256"}} | {"no_text": "later"}
 
         def refused(entry, shipped="other"):
-            reviewed = gate.Reviewed({"libraries": [entry]}, "=" * 80 + "\nP\n" + "=" * 80 + "\nTerms of P.\n")
+            notices = f"{RULE}\nP\n{RULE}\nTerms of P.\n" if "text" in entry else ""
+            reviewed = gate.Reviewed({"libraries": [entry]}, notices)
             return self.judge([shipped, "a"], reviewed)[0].get("p 1, inside pyodide@1.0.0")
 
         self.package("a")
@@ -302,6 +314,220 @@ class NpmPackages(Folder):
         self.assertEqual(set(self.judge(["a", "firebase"])[0]), {name + "@1.0.0" for name in names})
 
 
+class Notices(unittest.TestCase):
+    """THIRD-PARTY-NOTICES.txt holds nothing that nobody has reviewed."""
+
+    START = "What this is.\n"
+
+    def read(self, texts, own=(), libraries=(), change=lambda notices: notices):
+        notices = self.START + "".join(f"\n{RULE}\n{name}\n{RULE}\n{text}\n" for name, text in texts)
+        return gate.Reviewed({"own_files": list(own), "libraries": list(libraries),
+                              "introduction_sha256": sha256(self.START.strip())}, change(notices))
+
+    def test_every_section_needs_a_review(self):
+        fonts = {"name": "fonts", "licence": "OFL-1.1", "text": "Fonts", "sha256": sha256("Terms of A.")}
+        library = {"name": "b", "version": "1", "licence": "MIT", "text": "B", "sha256": sha256("Terms of B.")}
+        both = [("Fonts", "Terms of A."), ("B", "Terms of B.")]
+        self.read(both, [fonts], [library])
+        for texts, own, libraries in ((both, [], [library]), (both, [fonts], []), ([("Fonts", "New terms.")], [fonts], []),
+                                      ([], [fonts], []), ([("Fonts", "Hidden terms."), *both], [fonts], [library])):
+            with self.assertRaises(SystemExit):
+                self.read(texts, own, libraries)
+
+    def test_trap_a_section_that_the_gate_could_miss(self):
+        """Each of these once passed without a word."""
+        entry = {"name": "b", "version": "1", "licence": "MIT", "text": "B", "sha256": sha256("Terms of B.")}
+        hidden = "GNU GENERAL PUBLIC " + "LICENSE"
+        for more in (f"\n{RULE}\nTwo lines\nof heading\n{RULE}\n{hidden}\n", f"\n{RULE}\nNo second rule\n{hidden}\n",
+                     f"\n{RULE}\n\nEmpty line\n{RULE}\n{hidden}\n", f"\n{RULE}\nSpace\n{RULE} \n{hidden}\n",
+                     f"\n{RULE} \nSpace\n{RULE}\n{hidden}\n", f"\n{RULE}=\nLonger\n{RULE}=\n{hidden}\n"):
+            with self.assertRaises(SystemExit, msg=more):
+                self.read([("B", "Terms of B.")], libraries=[entry], change=lambda notices: notices + more)
+        with self.assertRaises(SystemExit):
+            self.read([("B", "Terms of B.")], libraries=[entry], change=lambda notices: hidden + "\n" + notices)
+        self.read([("B", "Terms of B.")], libraries=[entry])
+
+
+class Converter(Folder):
+    def wheel(self, files=(), name="forms", licence="MIT"):
+        """Puts an invented package where the build puts them: (its line in converter/bundle.json, its review)."""
+        path = self.root / f"{name}-1.0-py3-none-any.whl"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr(f"{name}/__init__.py", "")
+            archive.writestr(f"{name}-1.0.dist-info/licenses/LICENSE", MIT)
+            files = {f"{name}-1.0.dist-info/METADATA": f"Name: {name}\nLicense: MIT\n"} | dict(files)
+            for file, content in files.items():
+                archive.writestr(file, content)
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        both = {"name": name, "version": "1.0", "licence": licence}
+        line = both | {"url": f"https://a.example/{path.name}", "sha256": digest}
+        return line, both | {"text": f"{name} 1.0", "sha256": sha256(MIT.strip()), "wheel_sha256": digest}
+
+    def judge(self, line, *entries, left_out=(), text=MIT):
+        notices = "".join(f"{RULE}\n{entry['text']}\n{RULE}\n{text}\n" for entry in entries)
+        bundle = {"wheels": [line], "leftOut": list(left_out)}
+        return gate.judge_converter(POLICY, DATA, gate.Reviewed({"libraries": list(entries)}, notices), bundle, self.root)
+
+    def test_a_python_package_needs_a_reviewed_text(self):
+        line, entry = self.wheel()
+        self.assertEqual(self.judge(line, entry), [("forms@1.0", "website", True, "MIT", [MIT.strip()])])
+        self.assertFalse(self.judge(line)[0][2])
+        self.assertFalse(self.judge(line, entry | {"version": "0.9"})[0][2])
+        self.assertTrue(self.judge(*self.wheel(licence="MIT AND PSF-2.0"))[0][2])
+
+    def test_both_files_name_the_same_allowed_licence(self):
+        line, entry = self.wheel()
+        self.assertFalse(self.judge(line | {"licence": "BSD-2-Clause"}, entry)[0][2])
+        for refused in ("GPL-3.0-only", "MIT AND GPL-3.0-only"):
+            self.assertFalse(self.judge(line | {"licence": refused}, entry | {"licence": refused})[0][2])
+
+    def test_trap_another_file_under_the_same_name(self):
+        line, entry = self.wheel()
+        other, changed = self.wheel({"forms/more.py": "print()"})
+        self.assertIn("not the reviewed file", self.judge(other, entry)[0][3])
+        self.assertIn("not the reviewed file", self.judge(line, entry)[0][3], "the file on the disk is another one")
+        self.assertIn("not the reviewed file", self.judge(line, changed)[0][3])
+        self.assertTrue(self.judge(other, changed)[0][2])
+        del changed["wheel_sha256"]
+        self.assertFalse(self.judge(other, changed)[0][2])
+        (self.root / "forms-1.0-py3-none-any.whl").unlink()
+        self.assertIn("run npm run build", self.judge(line, entry)[0][3])
+
+    def test_trap_refused_code_inside_an_allowed_package(self):
+        """Like the two folders of lark that converter/bundle.json leaves out."""
+        files = {"forms/hook/a.py": "# Distributed under the terms of the GNU General " + "Public License (version 2)",
+                 "forms/hook/b.py": "# SPDX-License-" + "Identifier: (GPL-2.0-or-later WITH Bootloader-exception)",
+                 "forms/tools/c.py": "#  subject to the terms of the Mozilla\n#  Public " + "License, v. 2.0.",
+                 "forms/tools/d.jar": b"PK\0\3"}
+        for file, content in files.items():
+            line, entry = self.wheel({file: content})
+            self.assertIn(file, self.judge(line, entry)[0][3])
+            self.assertTrue(self.judge(line, entry, left_out=["forms/hook/", "forms/tools/"])[0][2], file)
+        line, entry = self.wheel(files)
+        self.assertFalse(self.judge(line, entry, left_out=["forms/hook/"])[0][2])
+
+    def test_trap_a_licence_file_with_other_words_than_the_reviewed_ones(self):
+        for file in ("forms-1.0.dist-info/LICENCE.python", "forms/vendored/COPYING"):
+            line, entry = self.wheel({file: "Do as you like."})
+            self.assertIn(file, self.judge(line, entry)[0][3])
+            both = MIT + "\nDo as you like."
+            self.assertTrue(self.judge(line, entry | {"sha256": sha256(both)}, text=both)[0][2])
+
+    def test_trap_a_package_that_gives_itself_another_licence(self):
+        """A new version under another licence, for which somebody changed the fingerprints but not the licence."""
+        about = "forms-1.0.dist-info/METADATA"
+        for content in ("License-Expression: GPL-3.0-only", "License: GPLv3", "License: The MIT License\nLicense: MPL-2.0",
+                        "Classifier: License :: OSI Approved :: GNU General " + "Public License v3 (GPLv3)",
+                        "License-Expression: MIT AND GPL-3.0-only", "License-Expression: Apache-2.0",
+                        "Classifier: License :: Other/Proprietary License"):
+            line, entry = self.wheel({about: f"Name: forms\n{content}\n\nText"})
+            self.assertIn("calls its own licence", self.judge(line, entry)[0][3], content)
+        for content in ("License: MIT", "License-Expression: MIT OR GPL-3.0-only", "License: The MIT License (MIT)",
+                        "License: (MIT or Apache-2.0)", "License: UNKNOWN\nLicense: MIT",
+                        "Classifier: License :: OSI Approved\nClassifier: License :: OSI Approved :: MIT License"):
+            line, entry = self.wheel({about: f"Name: forms\n{content}\n\nLicense: GPLv3"})
+            self.assertTrue(self.judge(line, entry)[0][2], content)
+        for content in ("License: UNKNOWN", "Summary: License: MIT", "Classifier: License :: OSI Approved"):
+            line, entry = self.wheel({about: f"Name: forms\n{content}\n\nLicense: MIT"})
+            self.assertIn("does not say its own licence", self.judge(line, entry)[0][3], content)
+            self.assertTrue(self.judge(line, entry | {"declares_nothing": True})[0][2], content)
+        for name, licence in (("ISC License (ISCL)", "ISC"), ("BSD License", "BSD-3-Clause AND MIT"), ("PSFL", "PSF-2.0"),
+                              ("Boost Software License 1.0 (BSL-1.0)", "BSL-1.0"), ("zlib/libpng License", "Zlib")):
+            self.assertTrue(gate.fits(name, licence), name)
+            self.assertFalse(gate.fits(name, "MIT"), name)
+        line, entry = self.wheel({"forms/about.py": '__license__ = "GPLv3"'})
+        self.assertIn("forms/about.py", self.judge(line, entry)[0][3])
+
+    def test_trap_a_library_packed_inside_a_python_package(self):
+        """It has a METADATA file of its own, or an older egg-info, and may be under another licence."""
+        for file in ("forms/_vendor/x-1.dist-info/METADATA", "forms/_vendor/x.egg-info/PKG-INFO", "x-1.egg-info"):
+            for about, licence, passes in (("License: GPLv3", None, False), ("License: MIT", None, False),
+                                           ("License: GPLv3", "MIT", False), ("License: MIT", "MIT", True)):
+                line, entry = self.wheel({file: f"Name: X\n{about}\n\nText"})
+                part = entry | {"name": "x", "licence": licence, "text": "x", "inside": ["forms@1.0"]}
+                known = self.judge(line | {"alsoHolds": ["x"]}, entry, part) if licence else self.judge(line, entry)
+                result = known[0]
+                self.assertEqual(result[2], passes, (file, about, licence, result[3]))
+
+    def test_trap_a_refused_licence_in_the_licence_file(self):
+        """The reviewed text is the same one, because somebody pasted it without reading it."""
+        gnu = "GNU General " + "Public License"
+        free = "This program is free " + "software: you can " + "redistribute it and/or " + "modify it as you like."
+        for words in (f"{gnu.upper()}\nVersion 3", "Mozilla Public " + "License Version 2.0", free,
+                      f"Forms is licensed under the {gnu} v3.", "GPL-3.0-" + "only"):
+            line, entry = self.wheel({"forms-1.0.dist-info/licenses/LICENSE.txt": words})
+            both = MIT + "\n" + words
+            entry |= {"sha256": sha256(both)}
+            self.assertIn("refused licence", self.judge(line, entry, text=both)[0][3], words)
+            story = {"sha256": sha256(both), "why": "only a story"}
+            self.assertTrue(self.judge(line, entry | {"mentions": story}, text=both)[0][2], words)
+            # The reason was written about the text before, says nothing, or does not say about which text.
+            for old in (story | {"sha256": sha256(MIT)}, {"sha256": sha256(both)}, "only a story"):
+                self.assertIn("mentions", self.judge(line, entry | {"mentions": old}, text=both)[0][3], words)
+
+    def test_trap_a_refused_licence_under_its_short_name(self):
+        """People write such lines themselves; no known text of a licence is in them."""
+        rules = gate.notice_check.Policy(DATA)
+
+        def judge(words):
+            return gate.refused_words(rules, {"licence": "MIT", "words": MIT + "\n" + words, "sha256": "1"})
+
+        for words in ("This library is licensed under CC BY-SA 4.0", "Creative Commons BY-NC 4.0", "It is under the A" + "GPL.",
+                      "License: " + "GPLv3 or MIT", "Dual MIT/" + "GPL", "Free for non-commercial use", "Under the\nElastic License",
+                      "This part is MPL2", "under the EPLv2", "EUPLv1.2 applies", "It is SSPLv1", "Free for non commercial use",
+                      "Not for commercial use", "GNU Free Documentation License", "CC\u2011BY\u2011SA 4.0",
+                      "It may only be used for Good, not Evil.", "This part is under Elastic-2.0", "It is under ELv2",
+                      "The Commons-Clause applies", "Under CC-BY-SA4.0", "Under CC-BY-NC4", "BY-NC4.0", "Under BSL 1.1",
+                      "Server-Side Public License", "Commercial use is not permitted."):
+            self.assertIn("refused licence", judge(words) or "", words)
+        for words in ("For any purpose, commercial or\nnon-commercial.", "Do as you simply like, by nature.", "Example: display", "Under BSL-1.0, as Boost is.",
+                      "Commercial use is permitted."):
+            self.assertIsNone(judge(words), words)
+
+    def test_trap_a_refused_licence_in_a_section_of_the_notices(self):
+        """Also for a part inside a package, whose text no file of the package holds."""
+        entry = {"name": "b", "version": "1", "licence": "MIT", "text": "B", "inside": ["forms@1.0"]}
+        rules = gate.notice_check.Policy(DATA)
+        for words, passes in ((MIT, True), ("From b.\n\n" + MIT, True), ("GNU GENERAL PUBLIC " + "LICENSE\nVersion 3", False),
+                              ("GPL-3.0-" + "only", False)):
+            notices = f"{RULE}\nB\n{RULE}\n{words}\n"
+            reviewed = gate.Reviewed({"libraries": [entry | {"sha256": sha256(words.strip())}]}, notices)
+            self.assertEqual([result[2] for result in gate.judge_notices(rules, reviewed)], [] if passes else [False], words)
+        reviewed = gate.Reviewed({"libraries": [entry | {"licence": "Zlib", "sha256": sha256(MIT.strip())}]},
+                                 f"{RULE}\nB\n{RULE}\n{MIT}\n")
+        self.assertIn("its text is MIT", gate.judge_notices(rules, reviewed)[0][3], "a known text of another licence")
+
+    def test_the_converter_brings_the_same_notices(self):
+        """converter/build.mjs writes the sections under alsoHolds into the converter's own licence file."""
+        line, entry = self.wheel()
+        part = entry | {"name": "pattern", "text": "pattern", "inside": ["forms@1.0"]}
+        self.assertIn("alsoHolds", self.judge(line, entry, part)[0][3])
+        self.assertIn("alsoHolds", self.judge(line | {"alsoHolds": ["other"]}, entry, part)[0][3])
+        self.assertTrue(self.judge(line | {"alsoHolds": ["pattern"]}, entry, part)[0][2])
+
+    def test_trap_a_package_without_a_licence_file(self):
+        line, entry = self.wheel()
+        path = self.root / "forms-1.0-py3-none-any.whl"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("forms/__init__.py", "")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertIn("without a licence file", self.judge(line | {"sha256": digest}, entry | {"wheel_sha256": digest})[0][3])
+
+    def test_parts_of_a_python_package_are_judged_too(self):
+        line, entry = self.wheel()
+        part = entry | {"name": "pattern", "text": "pattern", "licence": "Apache-2.0", "inside": ["forms@1.0"]}
+        line["alsoHolds"] = ["pattern"]
+        self.assertEqual([result[:4] for result in self.judge(line, entry, part)],
+                         [("forms@1.0", "website", True, "MIT"),
+                          ("pattern 1.0, inside forms@1.0", "website", True, "Apache-2.0")])
+        self.assertFalse(self.judge(line, entry, part | {"licence": "GPL-3.0-only"})[1][2])
+
+    def test_google_services_are_refused_by_name(self):
+        for name in ("google-cloud-storage", "firebase_admin", "Google_Api_Core", "googleapis-common-protos"):
+            line, entry = self.wheel(name=name)
+            self.assertEqual(self.judge(line, entry)[0][2:4], (False, gate.GOOGLE), name)
+
+
 class Repository(unittest.TestCase):
     def test_reviewed_libraries(self):
         """The list can be read, every stored text is the reviewed one, and every licence is allowed or waits."""
@@ -311,13 +537,36 @@ class Repository(unittest.TestCase):
             allowed = gate.accepted(POLICY, entry["licence"]) or gate.approved_to_ship(DATA, entry["name"], entry["licence"])
             self.assertNotEqual(allowed, bool(entry.get("waiting_for_owner")), entry["name"])
             self.assertTrue(entry["evidence"].startswith("https://"), entry["name"])
+        # Letters are the one work that the policy allows under a licence for fonts.
+        for entry in data["own_files"]:
+            for part in entry["licence"].split(" AND "):
+                self.assertIn(POLICY.classify(part), PASSING + ("NOT-FOR-CODE",) * ("font" in entry["name"]), entry["name"])
+
+    def test_no_notice_names_a_refused_licence(self):
+        """A line like this once stood below the texts of the fonts, and was false."""
+        named = re.compile(r"^\W*(?:SPDX-)?Licen[cs]e(?:-Identifier)?:\s*(.+)", re.IGNORECASE)
+        for number, line in enumerate((ROOT / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8").splitlines(), 1):
+            for licence in re.findall(r"[\w.+-]+", (named.match(line) or [None, ""])[1]):
+                self.assertNotEqual(POLICY.classify(licence), "DENY", f"line {number}: {line}")
+
+    def test_the_converters_packages_are_the_reviewed_ones(self):
+        """The gate itself also opens the files, which are there only after a build."""
+        libraries = yaml.safe_load((ROOT / gate.REVIEW).read_text(encoding="utf-8"))["libraries"]
+        reviewed = {(entry["name"], entry["version"]): entry for entry in libraries}
+        bundle = json.loads((ROOT / "converter/bundle.json").read_text(encoding="utf-8"))
+        for wheel in bundle["wheels"]:
+            entry = reviewed[wheel["name"], wheel["version"]]
+            self.assertEqual((wheel["sha256"], wheel["licence"], wheel["url"]),
+                             (entry["wheel_sha256"], entry["licence"], entry["evidence"]), wheel["name"])
 
     def test_no_library_is_from_google_today(self):
         packages = json.loads((ROOT / "web/package-lock.json").read_text(encoding="utf-8"))["packages"]
-        self.assertEqual([path for path in packages if gate.GOOGLE_NPM.search(path.rsplit("node_modules/", 1)[-1])], [])
+        self.assertEqual([path for path in packages if gate.GOOGLE_NAME.search(path.rsplit("node_modules/", 1)[-1])], [])
         modules = re.findall(r"^\t(\S+) v", (ROOT / "server/go.mod").read_text(encoding="utf-8"), re.MULTILINE)
         self.assertTrue(modules)
         self.assertEqual([path for path in modules if gate.GOOGLE_GO.search(path)], [])
+        wheels = json.loads((ROOT / "converter/bundle.json").read_text(encoding="utf-8"))["wheels"]
+        self.assertEqual([wheel["name"] for wheel in wheels if gate.GOOGLE_NAME.search(wheel["name"].lower())], [])
 
 
 if __name__ == "__main__":

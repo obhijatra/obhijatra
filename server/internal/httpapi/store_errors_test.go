@@ -24,7 +24,7 @@ func TestTextTheDatabaseCannotHoldIsNotAServerFault(t *testing.T) {
 				t.Errorf("%s: %d", path, status)
 			}
 		}
-		if status, _ := b.do("POST", "/api/v1/projects", ProjectIn{Name: "Ka\x00rim"}); status < 400 || status >= 500 {
+		if status, _ := b.do("POST", "/api/v1/projects", ProjectNew{Name: "Ka\x00rim"}); status < 400 || status >= 500 {
 			t.Errorf("project with a zero character: %d", status)
 		}
 		if got := truncate("Caf\xe9Browser", 300); got != "CafBrowser" {

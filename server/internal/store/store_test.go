@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -17,7 +18,10 @@ import (
 	"sync"
 	"testing"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/numeral"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
@@ -157,7 +161,10 @@ func TestNumericAgrees(t *testing.T) {
 		try(t, s, func(tx *store.Tx) error {
 			for text, want := range map[string]string{
 				"12": "12", "41": "41", "-3.5": "-3.5", "0": "0", "007": "7", "10.250": "10.25",
-				"2026-12-26": "", "017-5551": "", "1.2.3": "", "-": "", "5.": "", "": "", ".5": "", "-.5": "", "x": "", "1e3": "", "--1": "", "1-": "", " 1": "", "1 ": "", "1\n": "", "\u09e7\u09e8": "",
+				"2026-12-26": "", "017-5551": "", "1.2.3": "", "-": "", ".": "", "": "", "x": "", "--1": "", "1-": "", " 1": "", "1 ": "", "1\n": "", "\u09e7\u09e8": "",
+				"5.": "5", ".5": "0.5", "-.5": "-0.5", "+5": "5", "1e3": "1000", "1.0E7": "10000000", "1.23456785E7": "12345678.5", "5.0E-4": "0.0005", "1e+007": "10000000",
+				"1e99": "1" + strings.Repeat("0", 99), "1e100": "", "5.0E-324": "", "0x1p4": "", "NaN": "", "Infinity": "", "1_000": "",
+				strings.Repeat("0", 99) + "7": "7", strings.Repeat("0", 100) + "7": "", "1." + strings.Repeat("3", 17_000): "", strings.Repeat("9", 140_000): "",
 			} {
 				var got sql.NullFloat64
 				if err := tx.Row(`SELECT `+tx.Kind().Numeric("CAST(? AS TEXT)"), []any{text}, &got); err != nil {
@@ -168,8 +175,35 @@ func TestNumericAgrees(t *testing.T) {
 					say = strconv.FormatFloat(got.Float64, 'f', -1, 64)
 				}
 				if say != want {
-					t.Errorf("%q: got %q, want %q", text, say, want)
+					t.Errorf("%.40q: got %q, want %q", text, say, want)
 				}
+				if err := tx.Row(`SELECT `+tx.Kind().Amount("CAST(? AS TEXT)"), []any{text}, &got); err != nil {
+					return err
+				}
+				if number := want != ""; got.Valid != (number && !numeral.IsCode(text)) {
+					t.Errorf("%.40q: an amount %v", text, got.Valid)
+				}
+			}
+			return nil
+		})
+	})
+}
+
+func TestComposedAgrees(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		try(t, s, func(tx *store.Tx) error {
+			for _, text := range []string{"", "Hat", "ম\u09dfমনসিংহ", "ম\u09af\u09bcমনসিংহ", "\u09c7\u09be", "e\u0301", "\u00e9", "ＡＢ", "\U0001f468\u200d\U0001f469"} {
+				var got string
+				if err := tx.Row(`SELECT `+tx.Kind().Composed("CAST(? AS TEXT)"), []any{text}, &got); err != nil {
+					return err
+				}
+				if want := norm.NFC.String(text); got != want {
+					t.Errorf("%+q: got %+q, want %+q", text, got, want)
+				}
+			}
+			var none bool
+			if err := tx.Row(`SELECT `+tx.Kind().Composed("CAST(NULL AS TEXT)")+` IS NULL`, nil, &none); err != nil || !none {
+				t.Errorf("no text: %v %v", none, err)
 			}
 			return nil
 		})
@@ -246,6 +280,50 @@ func TestCheckIDs(t *testing.T) {
 				SELECT id, 1, form_id, ?, version_id, ?, '', `+json+`, 'web', 0 FROM submissions`, wide, []byte("x"), "[]")
 			return err
 		})
+	})
+}
+
+// A transaction keeps its statements. One that failed, or whose rows nobody read to the end, runs again like new,
+// and so does one inside itself, which PostgreSQL does not allow.
+func TestSameStatementAgain(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		enough := errors.New("enough")
+		err := s.DB.Write(context.Background(), func(tx *store.Tx) error {
+			numbers := func(from int, each func(n int) error) error {
+				return tx.Rows(`SELECT v.n FROM (SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3) v WHERE v.n >= ? ORDER BY v.n`, []any{from}, func(scan func(...any) error) error {
+					var n int
+					return errors.Join(scan(&n), each(n))
+				})
+			}
+			all := func(from int) (got []int, err error) {
+				err = numbers(from, func(n int) error { got = append(got, n); return nil })
+				return got, err
+			}
+			if err := numbers(1, func(int) error { return enough }); !errors.Is(err, enough) {
+				t.Errorf("stopped with %v", err)
+			}
+			for from := 1; from <= 3; from++ {
+				if got, err := all(from); err != nil || len(got) != 4-from || got[0] != from {
+					t.Errorf("from %d: %v, %v", from, got, err)
+				}
+			}
+			if tx.Kind() == store.Postgres {
+				return nil
+			}
+			var got []int
+			err := numbers(1, func(n int) error {
+				inside, err := all(n)
+				got = append(got, len(inside))
+				return err
+			})
+			if fmt.Sprint(got) != "[3 2 1]" {
+				t.Errorf("one inside itself: %v", got)
+			}
+			return err
+		})
+		if err != nil {
+			t.Error(err)
+		}
 	})
 }
 

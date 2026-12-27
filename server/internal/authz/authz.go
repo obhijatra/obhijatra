@@ -5,7 +5,10 @@ package authz
 
 import (
 	"errors"
+	"maps"
 	"slices"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // ErrDenied means the person may not do this.
@@ -226,10 +229,10 @@ func holds(p Principal, c Cap, g Grant, same func(Rows) bool) bool {
 }
 
 // sameRecords reports whether r shows p and someone with these properties the same records. An empty
-// property matches nothing, so it is never the same as anything.
+// property matches nothing, so it is never the same as anything. The database compares composed text as well.
 func sameRecords(p Principal, r Rows, properties map[string]string) bool {
-	v := p.Properties[r.Property]
-	return r.Kind == "match" && v != "" && v == properties[r.Property]
+	v := norm.NFC.String(p.Properties[r.Property])
+	return r.Kind == "match" && v != "" && v == norm.NFC.String(properties[r.Property])
 }
 
 // Lasting returns p with only the roles that end no earlier than until (0 is never).
@@ -272,6 +275,19 @@ func OnlyCollects(caps []Cap) bool {
 		}
 	}
 	return true
+}
+
+// SameRights reports whether two looks at who is asking, at different moments, found the same person with
+// the same rights. With a project, only the roles that count there matter: in it, and on the whole site.
+func SameRights(a, b Principal, project string) bool {
+	here := func(p Principal) []Grant {
+		return slices.DeleteFunc(slices.Clone(p.Grants), func(g Grant) bool { return project != "" && g.Project != "" && g.Project != project })
+	}
+	return a.Kind == b.Kind && a.Account == b.Account && a.Device == b.Device && a.OnlyProject == b.OnlyProject &&
+		(a.Only == nil) == (b.Only == nil) && slices.Equal(a.Only, b.Only) && maps.Equal(a.Properties, b.Properties) &&
+		slices.EqualFunc(here(a), here(b), func(x, y Grant) bool {
+			return x.Project == y.Project && x.Role == y.Role && x.Rows == y.Rows && x.ExpiresAt == y.ExpiresAt && slices.Equal(x.Caps, y.Caps)
+		})
 }
 
 func siteWide(p Principal, c Cap) bool {

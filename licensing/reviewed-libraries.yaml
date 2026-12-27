@@ -21,16 +21,30 @@
 #      Without a text, "no_text" says why none is needed.
 #   3. "inside" lists the packages (name@version) that carry it; leave it out for a package of its own.
 #      "seen_as" gives the name that the source map uses when it is not the package name.
-#   4. "waiting_for_owner: true" marks a part of Pyodide whose licence the policy does not allow by itself. The gate
+#   4. A Python package of the converter also needs "wheel_sha256", the SHA-256 of its file. Before you change it, look
+#      through the new file for parts under another licence, and list them as "inside" it. The gate compares the licence
+#      here with the one that the package gives itself, and wants a licence file in it.
+#      "declares_nothing: true" stands for a package whose METADATA names no licence: you have read its files.
+#      converter/bundle.json lists the same parts under "alsoHolds", because the converter brings its own licence file.
+#   5. "waiting_for_owner: true" marks a part of Pyodide whose licence the policy does not allow by itself. The gate
 #      passes it only while no file of Pyodide is in the built website. After that it needs "text" and the answer:
 #      owner_answer: {date: 2027-01-31, status: approved, record: "where the owner's words are kept"}
 #      Only the owner gives this answer. With any other status, or without a date or a record, the gate fails.
+#   6. "mentions" says why a text speaks of a licence that is refused here, although nothing is under that licence. It
+#      holds the sha256 of the text again: a new text has to be read, and gets a reason of its own.
 #   A new version of the carrying package needs a fresh look, so the version is part of the entry.
+#
+# "own_files": work of others in Obhijatra's own files, such as fonts. Every section of THIRD-PARTY-NOTICES.txt must be
+#   the "text" of an entry here or under "libraries"; the gate refuses one that nobody has reviewed. Each file also has
+#   a row in PROVENANCE.csv.
+#
+# "introduction_sha256" is that of the text before the first section of THIRD-PARTY-NOTICES.txt, so that no licence text
+#   can stand there unseen.
 #
 # "questions_for_the_owner" are printed by the gate on every run until they are answered and removed.
 
 schema: obhijatra-reviewed-libraries/1
-updated: 2026-12-26
+updated: 2026-12-27
 
 licence_files:
   - library: hash-wasm
@@ -136,6 +150,9 @@ libraries:
     seen_as: ["../src"]
     text: "Pyodide 314.0.8"
     sha256: 2f68993c134e67ca796fdec953a1dcdf845c878e8cbb2090adaaab836f5961d9
+    mentions:
+      sha256: 2f68993c134e67ca796fdec953a1dcdf845c878e8cbb2090adaaab836f5961d9
+      why: "It is the MPL itself, which the owner approved for Pyodide; its text also names the GPL"
     evidence: "https://github.com/pyodide/pyodide/blob/314.0.8/LICENSE"
     checked: 2026-12-26
   - name: "Python"
@@ -144,6 +161,9 @@ libraries:
     inside: ["pyodide@314.0.8"]
     text: "Python 3.14.2"
     sha256: b43b607e37a91f9e6ded4a41c0307b5a730acd82599a82af0b70fb454f0dde0b
+    mentions:
+      sha256: b43b607e37a91f9e6ded4a41c0307b5a730acd82599a82af0b70fb454f0dde0b
+      why: "It tells which of Python's old versions fit the GPL; nothing here is under it"
     evidence: "https://github.com/python/cpython/blob/v3.14.2/LICENSE"
     checked: 2026-12-26
   - name: "Software inside Python (expat, zlib, libmpdec, mimalloc and others)"
@@ -181,6 +201,9 @@ libraries:
     text: "hiwire 6a1e672"
     sha256: 488acbcc11d83845eaeb6a4465c134fb390b65fc4bf50000784d2335f907d2f8
     note: "By the makers of Pyodide; the version is the one in cpython/Makefile"
+    mentions:
+      sha256: 488acbcc11d83845eaeb6a4465c134fb390b65fc4bf50000784d2335f907d2f8
+      why: "It is the MPL itself, which the owner approved for Pyodide; its text also names the GPL"
     evidence: "https://github.com/pyodide/hiwire/blob/6a1e67280a15d929ebeceee54a6358c9c8d5f697/LICENSE"
     checked: 2026-12-26
   - name: "bzip2"
@@ -289,5 +312,158 @@ libraries:
     note: "Only in the files that write barcodes, which Obhijatra does not use"
     evidence: "https://github.com/zint/zint/blob/master/backend/library.c"
     checked: 2026-12-26
+  # The Python packages of the form converter (converter/bundle.json). They are fetched for the build, checked by
+  # their SHA-256 and packed into one file, so no list of the website names them. Each brings its licence text. The
+  # gate opens each file and looks for refused licences in all that converter/bundle.json does not leave out.
+  - name: "pyxform"
+    version: "5.0.0"
+    licence: "BSD-2-Clause AND Apache-2.0"
+    text: "pyxform 5.0.0"
+    sha256: 4b45c43747c9b51d16eebc779b5857e678e2110aff82798a7c23e6556f53fc30
+    note: "BSD-2-Clause, with one pattern under Apache-2.0 (next entry)"
+    declares_nothing: true
+    wheel_sha256: 92e469b3dc528a408554502faa3efcda23cd19a122e3136fe34d0f2efb787395
+    evidence: "https://files.pythonhosted.org/packages/15/7c/7f188027e525a862100df673a8519dcf8853cbc1d086f2fe0fd9317395ce/pyxform-5.0.0-py3-none-any.whl"
+    checked: 2026-12-26
+  - name: "eulxml"
+    version: "2e1a9f7"
+    licence: "Apache-2.0"
+    inside: ["pyxform@5.0.0"]
+    text: "eulxml (a pattern in pyxform 5.0.0)"
+    sha256: bb9a5f63052ff48872ae72a0f0e515fd9c6aac4e182a18f7d86d770d213ed8c5
+    note: "Named in a comment of pyxform/parsing/expression.py, which is lost when the converter is built"
+    evidence: "https://github.com/emory-libraries/eulxml/blob/2e1a9f71ffd1fd455bd8326ec82125e333b352e0/eulxml/xpath/lexrules.py"
+    checked: 2026-12-26
+  - name: "lark"
+    version: "1.3.1"
+    licence: "MIT"
+    text: "lark 1.3.1"
+    sha256: 8079b74d712d5fca7494f57424ae4a22e4ed581a96c6bb8d0571148b69d6fcf5
+    wheel_sha256: c629b661023a014c37da873b4ff58a817398d12635d3bbb2c5a03be7fe5d1e12
+    evidence: "https://files.pythonhosted.org/packages/82/3d/14ce75ef66813643812f3093ab17e46d3a206942ce7376d31ec2d36229e7/lark-1.3.1-py3-none-any.whl"
+    checked: 2026-12-26
+  - name: "openpyxl"
+    version: "3.1.5"
+    licence: "MIT"
+    text: "openpyxl 3.1.5"
+    sha256: f8c13d10da2cc8481651b64200469f3317018fe52dfee7aca5eaeb8ebf3d6c54
+    wheel_sha256: 5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2
+    evidence: "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl"
+    checked: 2026-12-26
+  - name: "Deprecated"
+    version: "in openpyxl 3.1.5"
+    licence: "MIT"
+    inside: ["openpyxl@3.1.5"]
+    text: "Deprecated (a function in openpyxl 3.1.5)"
+    sha256: 5379949c43177726f032e6332f3290d6d47977f2a336094c2ab9c4db64cc931e
+    note: "Named in a comment of openpyxl/compat/__init__.py, which is lost when the converter is built. The text is the one in Deprecated-1.2.14-py2.py3-none-any.whl"
+    evidence: "https://pypi.org/project/Deprecated/1.2.14/"
+    checked: 2026-12-26
+  - name: "Excel formula parser by E. W. Bachtal"
+    version: "in openpyxl 3.1.5"
+    licence: "MIT"
+    inside: ["openpyxl@3.1.5"]
+    text: "Excel formula parser by E. W. Bachtal (a file in openpyxl 3.1.5)"
+    sha256: 47bbdcd6ace7b3503164957744e72e7114f557b30f4d7b7127a8955797a2b348
+    note: "openpyxl/formula/tokenizer.py names the version of 2004, whose page closed in 2025, so its own terms could not be read. The author's version of 2007 is under MIT"
+    evidence: "https://github.com/PHPOffice/PhpSpreadsheet/blob/master/src/PhpSpreadsheet/Calculation/FormulaParser.php"
+    checked: 2026-12-26
+  - name: "et_xmlfile"
+    version: "2.0.0"
+    licence: "MIT AND PSF-2.0"
+    text: "et_xmlfile 2.0.0"
+    sha256: e32722eab7a349a30d84291ba6391e785b6125c4e048ffb90fbc9132cc432a6a
+    note: "MIT, with a part from the Python standard library"
+    mentions:
+      sha256: e32722eab7a349a30d84291ba6391e785b6125c4e048ffb90fbc9132cc432a6a
+      why: "Python's licence tells which of its old versions fit the GPL; nothing here is under it"
+    wheel_sha256: 7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa
+    evidence: "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl"
+    checked: 2026-12-26
+  - name: "ElementTree"
+    version: "in et_xmlfile 2.0.0"
+    licence: "PSF-2.0"
+    inside: ["et_xmlfile@2.0.0"]
+    text: "ElementTree (a file in et_xmlfile 2.0.0)"
+    sha256: 0e7e459324e29a3a4fdba25081e579bcee8cd16c49878c125ca2707b0f25afe7
+    note: "'Licensed to PSF under a Contributor Agreement', and published by Python under its licence. The older notice of its author asks to be repeated, so it is"
+    evidence: "https://github.com/python/cpython/blob/v3.14.2/Lib/xml/etree/ElementTree.py"
+    checked: 2026-12-26
+  - name: "defusedxml"
+    version: "0.7.1"
+    licence: "PSF-2.0"
+    text: "defusedxml 0.7.1"
+    sha256: c3d108ad1285178cfa15bc88c1a8aeebfd1ddae3e3b622ea61eadf1fdbb2d4fa
+    wheel_sha256: a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61
+    evidence: "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl"
+    checked: 2026-12-26
 
-questions_for_the_owner: []
+  # The libraries of the Android app whose files bring no licence text. The gate of the app itself judges the licence of
+  # every library in it (tools/licencegate/licencegate.py, android/app/licences.txt); here stand only the texts.
+  - name: "net.zetetic:sqlcipher-android"
+    version: "4.22.0"
+    licence: "BSD-3-Clause"
+    text: "SQLCipher for Android 4.22.0 (net.zetetic:sqlcipher-android)"
+    sha256: 8b74fe76058b589400afcf7fe6e6f3d2d7f73343b513881ffb9a6db212e965ee
+    evidence: "https://github.com/sqlcipher/sqlcipher-android/blob/v4.22.0/LICENSE"
+    checked: 2026-12-27
+  - name: "SQLCipher"
+    version: "4.22.0"
+    licence: "BSD-3-Clause"
+    inside: ["net.zetetic:sqlcipher-android@4.22.0"]
+    text: "SQLCipher 4.22.0, inside SQLCipher for Android (net.zetetic:sqlcipher-android)"
+    sha256: e635d3647b73c208837e7263a777f670556d002abe6c7c66fb457b302c6fb06f
+    evidence: "https://github.com/sqlcipher/sqlcipher/blob/v4.22.0/LICENSE.md"
+    checked: 2026-12-27
+  - name: "net.sf.kxml:kxml2"
+    version: "2.3.0"
+    licence: "MIT"
+    text: "kXML 2.3.0 (net.sf.kxml:kxml2)"
+    sha256: d70c35b92f47dfd79ba64683fae6b9ecb343aefbafea2e639220f938aafb127c
+    evidence: "https://github.com/stefanhaustein/kxml2/blob/master/license.txt"
+    checked: 2026-12-27
+  - name: "org.slf4j:slf4j-api"
+    version: "1.7.33"
+    licence: "MIT"
+    text: "SLF4J 1.7.33 (org.slf4j:slf4j-api)"
+    sha256: 7510e4991e2fafe50379b5aef282c30cd1b8c28dc9b810308be82a7bb4cec25c
+    evidence: "https://github.com/qos-ch/slf4j/blob/v_1.7.33/LICENSE.txt"
+    checked: 2026-12-27
+  - name: "LibYuv"
+    version: "as in CameraX 1.7.0"
+    licence: "BSD-3-Clause"
+    inside: ["androidx.camera:camera-core@1.7.0"]
+    text: "LibYuv, inside CameraX 1.7.0 (androidx.camera:camera-core)"
+    sha256: 0e82ab484ee60076a78e87678f415c5973cb4f888eaee63074ee1cfda33cb244
+    evidence: "https://chromium.googlesource.com/libyuv/libyuv/+/refs/heads/main/LICENSE"
+    checked: 2026-12-27
+
+introduction_sha256: 982ecca1184244f3791a6ad85bfbb2d4494c4e993d755f99fd5bee1fb4a03455
+
+own_files:
+  - name: "icons, and the Nepali and Myanmar calendars"
+    licence: "Apache-2.0 AND MIT"
+    text: "Work of others in Obhijatra's own files"
+    sha256: aa9027853233601fc4b7fac7046dba57395378805b39c29051d1bcabd671c32d
+    checked: 2026-12-26
+  - name: "fonts of the website"
+    licence: "OFL-1.1"
+    text: "Noto Sans and Noto Sans Bengali (fonts of the website)"
+    sha256: 57dca7d7eed4b4246bb25c1deef06c96691fe61b4ab622cefe727d3db2704947
+    note: "The terms are word for word those of https://openfontlicense.org/documents/OFL.txt"
+    checked: 2026-12-26
+  - name: "fonts and icons of the Android app"
+    licence: "OFL-1.1 AND Apache-2.0"
+    text: "Work of others in the Android app's own files"
+    sha256: e7d2c7627ad27898d7f8f836ad0523e1b2dbba6561fb9cf1a69f06035fd56c70
+    note: "The text of both licences stands in other sections of the same file"
+    checked: 2026-12-27
+
+questions_for_the_owner:
+  - "pyxform 5.0.0, in the converter: survey_element.py holds about eight lines that it credits to an answer on Stack
+    Overflow (CC BY-SA), and validators/util.py a function that it credits to a blog, without a licence. pyxform itself
+    is published under BSD-2-Clause."
+  - "openpyxl 3.1.5, in the converter: formula/tokenizer.py is based on a program of 2004 whose page is closed; the
+    author's version of 2007 is under MIT, and that notice is passed on. utils/indexed_list.py and descriptors/base.py
+    are based on published recipes (ActiveState 52303, Python Cookbook), whose terms could not be read. openpyxl itself
+    is published under MIT."

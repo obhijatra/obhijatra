@@ -1,0 +1,159 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms" xmlns:entities="http://www.opendatakit.org/xforms/entities">
+  <h:head>
+    <h:title>A refusal that is corrected</h:title>
+    <model odk:xforms-version="1.0.0" entities:entities-version="2025.1.0">
+      <instance>
+        <data id="corrected" version="1">
+          <consent/>
+          <home>
+            <rooms>3</rooms>
+            <person jr:template="">
+              <name/>
+              <age/>
+              <code/>
+              <work>
+                <job jr:template="">
+                  <what/>
+                </job>
+                <job>
+                  <what/>
+                </job>
+              </work>
+              <meta>
+                <entity dataset="people" create="1" id="">
+                  <label/>
+                </entity>
+              </meta>
+            </person>
+            <person>
+              <name/>
+              <age/>
+              <code/>
+              <work>
+                <job>
+                  <what/>
+                </job>
+              </work>
+              <meta>
+                <entity dataset="people" create="1" id="">
+                  <label/>
+                </entity>
+              </meta>
+            </person>
+            <animals>2</animals>
+            <animal jr:template="">
+              <kind/>
+            </animal>
+            <animal>
+              <kind/>
+            </animal>
+          </home>
+          <field jr:template="">
+            <crop/>
+          </field>
+          <field>
+            <crop/>
+          </field>
+          <people/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="yes_no">
+        <root>
+          <item>
+            <name>yes</name>
+            <label>Yes</label>
+          </item>
+          <item>
+            <name>no</name>
+            <label>No</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/consent" type="string" required="true()"/>
+      <bind nodeset="/data/home" relevant=" /data/consent  = 'yes'"/>
+      <bind nodeset="/data/home/rooms" type="int"/>
+      <bind nodeset="/data/home/person/name" type="string" required="true()"/>
+      <bind nodeset="/data/home/person/age" type="int" entities:saveto="age"/>
+      <bind nodeset="/data/home/person/code" type="string"/>
+      <setvalue ref="/data/home/person/code" event="odk-instance-first-load" value="concat('P', position(..))"/>
+      <bind nodeset="/data/home/person/work" relevant=" ../age  &gt; 17"/>
+      <bind nodeset="/data/home/person/work/job/what" type="string" required="true()"/>
+      <bind nodeset="/data/home/person/meta/entity/@id" readonly="true()" type="string"/>
+      <setvalue ref="/data/home/person/meta/entity/@id" event="odk-instance-first-load" value="uuid()"/>
+      <bind nodeset="/data/home/person/meta/entity/label" calculate=" ../../../name " readonly="true()" type="string"/>
+      <bind nodeset="/data/home/animals" type="int"/>
+      <bind nodeset="/data/home/animal/kind" type="string"/>
+      <bind nodeset="/data/field" relevant=" /data/consent  = 'yes'"/>
+      <bind nodeset="/data/field/crop" type="string"/>
+      <bind nodeset="/data/people" type="string" calculate="count( /data/home/person )"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/consent">
+      <label>May we ask about your household?</label>
+      <itemset nodeset="instance('yes_no')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <group ref="/data/home">
+      <label>Household</label>
+      <input ref="/data/home/rooms">
+        <label>Rooms</label>
+      </input>
+      <group ref="/data/home/person">
+        <label>Person</label>
+        <repeat nodeset="/data/home/person">
+          <input ref="/data/home/person/name">
+            <label>Name</label>
+          </input>
+          <input ref="/data/home/person/age">
+            <label>Age</label>
+          </input>
+          <input ref="/data/home/person/code">
+            <label>Code</label>
+          </input>
+          <group ref="/data/home/person/work">
+            <label>Work</label>
+            <group ref="/data/home/person/work/job">
+              <label>Job</label>
+              <repeat nodeset="/data/home/person/work/job">
+                <input ref="/data/home/person/work/job/what">
+                  <label>What is the job?</label>
+                </input>
+              </repeat>
+            </group>
+          </group>
+          <setvalue ref="/data/home/person/code" event="odk-new-repeat" value="concat('P', position(..))"/>
+          <setvalue ref="/data/home/person/meta/entity/@id" event="odk-new-repeat" value="uuid()"/>
+        </repeat>
+      </group>
+      <input ref="/data/home/animals">
+        <label>How many animals?</label>
+      </input>
+      <group ref="/data/home/animal">
+        <label>Animal</label>
+        <repeat nodeset="/data/home/animal" jr:count=" /data/home/animals ">
+          <input ref="/data/home/animal/kind">
+            <label>Kind</label>
+          </input>
+        </repeat>
+      </group>
+    </group>
+    <group ref="/data/field">
+      <label>Field</label>
+      <repeat nodeset="/data/field">
+        <input ref="/data/field/crop">
+          <label>Crop</label>
+        </input>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

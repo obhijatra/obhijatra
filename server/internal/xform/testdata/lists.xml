@@ -1,0 +1,135 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- An invented form that creates and updates entities at the top, in a group and in a repeat, as pyxform 5.0.0 writes it. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms" xmlns:entities="http://www.opendatakit.org/xforms/entities">
+  <h:head>
+    <h:title>Household lists</h:title>
+    <model odk:xforms-version="1.0.0" entities:entities-version="2025.1.0">
+      <instance>
+        <data id="lists" version="3">
+          <household/>
+          <head/>
+          <well>
+            <spot/>
+            <meta>
+              <entity dataset="wells" create="1" id="">
+                <label/>
+              </entity>
+            </meta>
+          </well>
+          <member jr:template="">
+            <full_name/>
+            <hello/>
+            <body>
+              <age/>
+              <skills/>
+            </body>
+            <meta>
+              <entity dataset="people" create="1" id="">
+                <label/>
+              </entity>
+            </meta>
+          </member>
+          <member>
+            <full_name/>
+            <hello/>
+            <body>
+              <age/>
+              <skills/>
+            </body>
+            <meta>
+              <entity dataset="people" create="1" id="">
+                <label/>
+              </entity>
+            </meta>
+          </member>
+          <meta>
+            <entity dataset="households" create="1" update="1" baseVersion="" trunkVersion="" branchId="" id="">
+              <label/>
+            </entity>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="households" src="jr://file-csv/households.csv"/>
+      <instance id="skill">
+        <root>
+          <item>
+            <name>sew</name>
+            <label>Sewing</label>
+          </item>
+          <item>
+            <name>fish</name>
+            <label>Fishing</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/household" type="string"/>
+      <bind nodeset="/data/head" type="string" entities:saveto="head_name"/>
+      <bind nodeset="/data/well/spot" type="geopoint" entities:saveto="geometry"/>
+      <bind nodeset="/data/well/meta/entity/@id" readonly="true()" type="string"/>
+      <setvalue ref="/data/well/meta/entity/@id" event="odk-instance-first-load" value="uuid()"/>
+      <bind nodeset="/data/well/meta/entity/label" calculate="concat('Well of ',  /data/head )" readonly="true()" type="string"/>
+      <bind nodeset="/data/member/full_name" type="string" entities:saveto="full_name"/>
+      <bind nodeset="/data/member/hello" readonly="true()" type="string"/>
+      <bind nodeset="/data/member/body/age" type="int" entities:saveto="age"/>
+      <bind nodeset="/data/member/body/skills" type="string" entities:saveto="skills"/>
+      <bind nodeset="/data/member/meta/entity/@create" calculate=" ../../../body/age  &gt; 0" readonly="true()" type="string"/>
+      <bind nodeset="/data/member/meta/entity/@id" readonly="true()" type="string"/>
+      <setvalue ref="/data/member/meta/entity/@id" event="odk-instance-first-load" value="uuid()"/>
+      <bind nodeset="/data/member/meta/entity/label" calculate=" ../../../full_name " readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@create" calculate=" /data/household  = ''" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@update" calculate=" /data/household  != ''" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@baseVersion" calculate="instance('households')/root/item[name= /data/household ]/__version" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@trunkVersion" calculate="instance('households')/root/item[name= /data/household ]/__trunkVersion" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@branchId" calculate="instance('households')/root/item[name= /data/household ]/__branchId" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@id" readonly="true()" type="string" calculate=" /data/household "/>
+      <bind nodeset="/data/meta/entity/label" calculate=" /data/head " readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/household">
+      <label>Which household?</label>
+      <itemset nodeset="instance('households')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <input ref="/data/head">
+      <label>Head of household</label>
+    </input>
+    <group ref="/data/well">
+      <label>Well</label>
+      <input ref="/data/well/spot">
+        <label>Where is the well?</label>
+      </input>
+    </group>
+    <group ref="/data/member">
+      <label>Member</label>
+      <repeat nodeset="/data/member">
+        <input ref="/data/member/full_name">
+          <label>Name of a member of <output value=" /data/head "/></label>
+        </input>
+        <input ref="/data/member/hello">
+          <label>Hello <output value=" ../full_name "/></label>
+        </input>
+        <group ref="/data/member/body">
+          <label>Body</label>
+          <input ref="/data/member/body/age">
+            <label>Age</label>
+          </input>
+          <select ref="/data/member/body/skills">
+            <label>Skills</label>
+            <itemset nodeset="instance('skill')/root/item">
+              <value ref="name"/>
+              <label ref="label"/>
+            </itemset>
+          </select>
+        </group>
+        <setvalue ref="/data/member/meta/entity/@id" event="odk-new-repeat" value="uuid()"/>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

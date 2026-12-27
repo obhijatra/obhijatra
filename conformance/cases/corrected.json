@@ -1,0 +1,114 @@
+{
+  "form": "corrected.xml",
+  "cases": [
+    {
+      "name": "the first person is asked for, as in a new record",
+      "steps": [
+        { "set": { "/data/consent": "no" } },
+        { "finalise": "ok", "record": { "/data/home": null, "/data/people": "0" } },
+        { "edit": true },
+        { "problems": {} },
+        { "set": { "/data/consent": "yes" } },
+        {
+          "expect": {
+            "/data/home/person": { "entries": 1 },
+            "/data/home/person[1]/name": { "required": true },
+            "/data/home/person[1]/code": { "value": null },
+            "/data/home/rooms": { "value": "3" }
+          },
+          "problems": { "/data/home/person[1]/name": "required" }
+        },
+        { "go": "/data/home/rooms" },
+        { "next": "moved", "page": "/data/home/person" },
+        { "next": "moved", "page": "/data/home/person[1]/name" },
+        { "next": "problems" },
+        { "finalise": "problems" },
+        { "set": { "/data/home/person[1]/name": "Asha" } },
+        { "add": "/data/home/person" },
+        { "set": { "/data/home/person[2]/name": "Babul" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/home/person[1]/name": "Asha",
+            "/data/home/person[2]/name": "Babul",
+            "/data/home/person[2]/code": "P2",
+            "/data/people": "2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the person makes a row with an ID",
+      "steps": [
+        { "set": { "/data/consent": "no" } },
+        { "finalise": "ok" },
+        { "edit": true },
+        { "set": { "/data/consent": "yes" } },
+        { "set": { "/data/home/person[1]/name": "Asha" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/home/person[1]/meta/entity/@id": { "matches": "[0-9a-f-]{36}" },
+            "/data/home/person[1]/meta/entity/label": "Asha"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a group within an entry that applies after all has a first entry in its repeat, too",
+      "steps": [
+        { "set": { "/data/consent": "yes" } },
+        { "set": { "/data/home/person[1]/name": "Asha", "/data/home/person[1]/age": "16" } },
+        { "finalise": "ok", "record": { "/data/home/person[1]/work": null } },
+        { "edit": true },
+        { "set": { "/data/home/person[1]/age": "61" } },
+        {
+          "expect": { "/data/home/person[1]/work/job": { "entries": 1 } },
+          "problems": { "/data/home/person[1]/work/job[1]/what": "required" }
+        }
+      ]
+    },
+    {
+      "name": "a repeat that follows a number has as many entries as that says, and one with a condition of its own has none",
+      "steps": [
+        { "set": { "/data/consent": "no" } },
+        { "finalise": "ok" },
+        { "edit": true },
+        { "set": { "/data/consent": "yes" } },
+        { "expect": { "/data/home/animal": { "entries": 2 }, "/data/field": { "entries": 0 } } }
+      ]
+    },
+    {
+      "name": "nothing is added where a person took all entries out, or while the refusal stands",
+      "steps": [
+        { "set": { "/data/consent": "yes" } },
+        { "remove": "/data/home/person[1]" },
+        { "finalise": "ok", "record": { "/data/people": "0" } },
+        { "edit": true },
+        { "expect": { "/data/home/person": { "entries": 0 } }, "problems": {} },
+        { "set": { "/data/consent": "no" } },
+        { "finalise": "ok" },
+        { "edit": true },
+        { "finalise": "ok", "record": { "/data/home": null, "/data/people": "0" } }
+      ]
+    },
+    {
+      "name": "a draft of the correction keeps the first entry",
+      "steps": [
+        { "set": { "/data/consent": "no" } },
+        { "finalise": "ok" },
+        { "edit": true },
+        { "set": { "/data/consent": "yes" } },
+        { "set": { "/data/home/person[1]/name": "Asha" } },
+        { "reopen": true },
+        {
+          "expect": {
+            "/data/home/person": { "entries": 1 },
+            "/data/home/person[1]/name": { "value": "Asha" }
+          },
+          "problems": {}
+        }
+      ]
+    }
+  ]
+}

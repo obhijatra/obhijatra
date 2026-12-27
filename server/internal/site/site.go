@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
@@ -41,8 +42,10 @@ type Config struct {
 	DatabaseConnections int
 	// PublicURL is the address people use, for example https://survey.example.org.
 	PublicURL string
-	Clock     clock.Clock
-	Log       *slog.Logger
+	// KeepFree is how many bytes of the disk with Data stay free; see Site.Room. 0 leaves it to the operator.
+	KeepFree int64
+	Clock    clock.Clock
+	Log      *slog.Logger
 }
 
 // Site is an open server.
@@ -55,13 +58,22 @@ type Site struct {
 	Config Config
 	// ID never changes once made.
 	ID string
+	// Free is disk.Free. Tests put their own in its place.
+	Free func(dir string) (int64, error)
 
-	signer  *crypto.Signer
 	sealers []*crypto.Sealer
+
+	signing  sync.Mutex
+	signers  map[string]*crypto.Signer // those read so far, by ID
+	newest   *crypto.Signer            // of those, made at newestAt
+	newestAt int64
 
 	mu       sync.RWMutex
 	settings Settings
 	reading  sync.Mutex // held while the settings are read from the database and put in use
+
+	full    atomic.Bool // what Room said last
+	unknown sync.Once   // FreeSpace has said that it does not work
 
 	open  context.Context // ends when the site is closed
 	close context.CancelFunc
@@ -89,14 +101,20 @@ type Policy struct {
 	LockAfterS     int    `json:"lock_after_s"`
 	MaxOfflineDays int    `json:"max_offline_days"`
 	MediaNetwork   string `json:"media_network"`
-	MinApp         string `json:"min_app"`
+	// MaxFileBytes is the largest file a record may hold, before it is sealed.
+	MaxFileBytes int64  `json:"max_file_bytes"`
+	MinApp       string `json:"min_app"`
 }
+
+// MaxFile is the highest limit for one file, 499 MiB: sealed, it must stay within the 500 MiB that no
+// file may exceed (contracts/osp-v1.md, section 8).
+const MaxFile = 499 << 20
 
 // DefaultSettings are used until an administrator changes them.
 func DefaultSettings() Settings {
 	return Settings{
 		Languages: []string{"en", "bn"}, SecondStep: "nobody", SessionIdleMinutes: 60, SessionHours: 12,
-		Policy: Policy{PINMin: 6, LockAfterS: 900, MaxOfflineDays: 30, MediaNetwork: "any", MinApp: "0.1.0"},
+		Policy: Policy{PINMin: 6, LockAfterS: 900, MaxOfflineDays: 30, MediaNetwork: "any", MaxFileBytes: MaxFile, MinApp: "0.1.0"},
 	}
 }
 
@@ -105,7 +123,7 @@ func (s Settings) Check() (field, reason string) {
 	switch {
 	case strings.TrimSpace(s.Name) == "" || len([]rune(s.Name)) > 100:
 		return "name", "length"
-	case s.URL != "" && !validAddress(s.URL):
+	case s.URL != "" && !ValidAddress(s.URL):
 		return "url", "address"
 	case len(s.Languages) == 0:
 		return "languages", "required"
@@ -123,13 +141,15 @@ func (s Settings) Check() (field, reason string) {
 		return "policy.max_offline_days", "range"
 	case s.Policy.MediaNetwork != "any" && s.Policy.MediaNetwork != "wifi":
 		return "policy.media_network", "choice"
+	case s.Policy.MaxFileBytes < 1<<20 || s.Policy.MaxFileBytes > MaxFile:
+		return "policy.max_file_bytes", "range"
 	}
 	return "", ""
 }
 
-// validAddress says whether text can be the server's address: https (or http on this computer), a
+// ValidAddress says whether text can be the server's address: https (or http on this computer), a
 // host and perhaps a port. Devices sign the path of every request, so there is no path before it.
-func validAddress(text string) bool {
+func ValidAddress(text string) bool {
 	u, err := url.Parse(text)
 	if err != nil || u.Host == "" || u.User != nil || strings.TrimSuffix(text, "/") != u.Scheme+"://"+u.Host {
 		return false
@@ -147,6 +167,9 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	}
 	if c.Log == nil {
 		c.Log = slog.Default()
+	}
+	if c.KeepFree < 0 {
+		return nil, errors.New("-keep-free (OBHIJATRA_KEEP_FREE) must be a number of megabytes, 0 or more")
 	}
 	if err := disk.MkdirAll(c.Data); err != nil {
 		return nil, err
@@ -179,9 +202,10 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings()}
+	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings(), signers: map[string]*crypto.Signer{}, Free: disk.Free}
 	s.open, s.close = context.WithCancel(context.WithoutCancel(ctx))
 	if s.Blobs, err = blob.Open(filepath.Join(c.Data, "files"), keys); err == nil {
+		s.Blobs.Now, s.Blobs.Room = c.Clock, s.Room
 		err = s.prepare(ctx, fresh && c.DatabaseURL != "")
 	}
 	if err != nil {
@@ -285,25 +309,6 @@ func (s *Site) readyMadeRoles(t *store.Tx, now int64) error {
 	return nil
 }
 
-func (s *Site) loadSigner(t *store.Tx, now int64) error {
-	keys, err := t.SiteKeys("sign")
-	if err != nil {
-		return err
-	}
-	if len(keys) > 0 {
-		secret, err := s.Keys.DecryptSecret("site_keys|secret|"+keys[0].KID, keys[0].Secret)
-		if err != nil {
-			return err
-		}
-		s.signer, err = crypto.ParseSigner(secret)
-		return err
-	}
-	if s.signer, err = crypto.NewSigner(); err != nil {
-		return err
-	}
-	return s.saveKey(t, "sign", s.signer.KID(), store.JSON(s.signer.JWK()), s.signer.Secret(), now)
-}
-
 func (s *Site) loadSealers(t *store.Tx, now int64) error {
 	keys, err := t.SiteKeys("seal")
 	if err != nil {
@@ -339,9 +344,6 @@ func (s *Site) saveKey(t *store.Tx, purpose, kid, public string, secret []byte, 
 	}
 	return t.CreateSiteKey(store.SiteKey{KID: kid, Purpose: purpose, Public: public, Secret: enc, CreatedAt: now})
 }
-
-// Signer signs messages for devices.
-func (s *Site) Signer() *crypto.Signer { return s.signer }
 
 // Sealers open content that devices sealed to this site, newest key first.
 func (s *Site) Sealers() []*crypto.Sealer { return s.sealers }
@@ -383,7 +385,7 @@ func (s *Site) SaveSettings(ctx context.Context, change func(t *store.Tx, old Se
 		if err := t.PutSetting("site.settings", n, s.Clock.Ms()); err != nil {
 			return err
 		}
-		if err := t.Changed("site", s.ID, "", ""); err != nil {
+		if err := s.Describe(t); err != nil {
 			return err
 		}
 		complete = true
@@ -450,16 +452,42 @@ func (s *Site) Address() string {
 	return strings.TrimRight(cmp.Or(s.Settings().URL, s.Config.PublicURL), "/")
 }
 
-// Descriptor is the site's signed description of itself for devices. Devices move to the address in it,
-// so that is only ever an address that was set here. The one in a request is chosen by whoever sent the
-// request on, and signing that would let a single bad network move phones away for good.
-func (s *Site) Descriptor() (string, error) {
+// Host is the part of Address that names the server: its name, and the port if there is one. It is empty
+// when no address was set.
+func (s *Site) Host() string {
+	_, host, _ := strings.Cut(s.Address(), "://")
+	return host
+}
+
+// describedKey holds when what Descriptor says last changed.
+const describedKey = "site.described"
+
+// Describe has every device hear what Descriptor says now. Call it with each change to that. Devices
+// ignore a description older than the one they have, so its time only ever goes forward, also when the
+// clock was put back.
+func (s *Site) Describe(t *store.Tx) error {
+	var before int64
+	if err := t.Setting(describedKey, &before); err != nil {
+		return err
+	}
+	now := s.Clock.Ms()
+	return errors.Join(t.PutSetting(describedKey, max(now, before+1), now), t.Changed("site", s.ID, "", ""))
+}
+
+// Descriptor is the site's signed description of itself for devices that trust the key by. While that is
+// not the newest, it also names the newest, and the device trusts both from then on. Devices move to the
+// address in it, so that is only ever an address that was set here. The one in a request is chosen by
+// whoever sent the request on, and signing that would let a single bad network move phones away for good.
+func (s *Site) Descriptor(keys SignKeys, by *crypto.Signer) (string, error) {
 	d := map[string]any{
 		"v": 1, "id": s.ID, "name": s.Settings().Name,
-		"jwk": s.signer.JWK(), "seal": s.Recipients(), "iat": s.Clock.Ms(),
+		"jwk": by.JWK(), "seal": s.Recipients(), "iat": keys.described,
+	}
+	if by != keys.Current {
+		d["next_jwk"] = keys.Current.JWK()
 	}
 	if u := s.Address(); u != "" {
 		d["url"] = u
 	}
-	return s.signer.Sign(crypto.KindSite, d)
+	return by.Sign(crypto.KindSite, d)
 }

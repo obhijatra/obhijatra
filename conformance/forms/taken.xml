@@ -1,0 +1,81 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Houses that others have not chosen</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="taken" version="1">
+          <villages/>
+          <first/>
+          <visit jr:template="">
+            <house/>
+            <own/>
+            <remark/>
+          </visit>
+          <visit>
+            <house/>
+            <own/>
+            <remark/>
+          </visit>
+          <taken/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="houses" src="jr://file-csv/houses.csv"/>
+      <instance id="village">
+        <root>
+          <item>
+            <name>pond</name>
+            <label>Pond side</label>
+          </item>
+          <item>
+            <name>road</name>
+            <label>Road side</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/villages" type="string"/>
+      <bind nodeset="/data/first" type="string"/>
+      <bind nodeset="/data/visit/house" type="string"/>
+      <bind nodeset="/data/visit/own" type="string" calculate=" ../house "/>
+      <bind nodeset="/data/visit/remark" type="string"/>
+      <bind nodeset="/data/taken" type="string" calculate="join(' ',  /data/visit/house )"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select ref="/data/villages">
+      <label>Which villages?</label>
+      <itemset nodeset="instance('village')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select>
+    <select1 ref="/data/first">
+      <label>First house</label>
+      <itemset nodeset="instance('houses')/root/item[status = 'open' and selected( /data/villages , village)]">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <group ref="/data/visit">
+      <label>Visit</label>
+      <repeat nodeset="/data/visit">
+        <select1 ref="/data/visit/house">
+          <label>Which house?</label>
+          <itemset nodeset="instance('houses')/root/item[status = 'open' and (name =  current()/../own  or not(selected( /data/taken , name)))]">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+        <input ref="/data/visit/remark">
+          <label>Remark</label>
+        </input>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

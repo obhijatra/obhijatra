@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"path"
 	"strings"
-	"time"
 )
 
 // The website is built by "npm run build" in web/ and copied here before the program is built.
@@ -42,6 +41,7 @@ func Handler() http.Handler {
 }
 
 func handler(root fs.FS) http.Handler {
+	files := list(root)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -52,18 +52,8 @@ func handler(root fs.FS) http.Handler {
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self), accelerometer=(self), magnetometer=(self), payment=(), usb=()")
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if f := open(root, name); f != nil {
-			defer func() { _ = f.Close() }()
-			// Built files carry a hash of their content in their name, so they never change.
-			if strings.HasPrefix(name, "assets/") || strings.HasPrefix(name, "tools/") {
-				h.Set("Cache-Control", "public, max-age=31536000, immutable")
-			} else {
-				h.Set("Cache-Control", "no-cache")
-			}
-			if strings.HasSuffix(name, ".webmanifest") {
-				h.Set("Content-Type", "application/manifest+json")
-			}
-			http.ServeContent(w, r, name, time.Time{}, f)
+		if f, ok := files[name]; ok {
+			f.serve(w, r, root)
 			return
 		}
 		if strings.HasPrefix(name, "assets/") || strings.HasPrefix(name, "tools/") {
@@ -72,15 +62,12 @@ func handler(root fs.FS) http.Handler {
 		}
 		for _, p := range pages {
 			if strings.HasPrefix(r.URL.Path, p.prefix) || r.URL.Path+"/" == p.prefix {
-				f := open(root, p.file)
-				if f == nil {
+				f, ok := files[p.file]
+				if !ok {
 					http.Error(w, "The website is not part of this build. Build it with: npm run build, in web/.", http.StatusNotFound)
 					return
 				}
-				defer func() { _ = f.Close() }()
-				h.Set("Cache-Control", "no-cache")
-				h.Set("Content-Type", "text/html; charset=utf-8")
-				http.ServeContent(w, r, "index.html", time.Time{}, f)
+				f.serve(w, r, root)
 				return
 			}
 		}

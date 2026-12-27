@@ -1,0 +1,103 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Houses and the people in them</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="nested" version="1">
+          <house jr:template="">
+            <code/>
+            <came/>
+            <until/>
+            <rooms/>
+            <person jr:template="">
+              <number/>
+              <name/>
+            </person>
+            <person>
+              <number/>
+              <name/>
+            </person>
+            <room jr:template="">
+              <door/>
+            </room>
+            <room>
+              <door/>
+            </room>
+          </house>
+          <house>
+            <code/>
+            <came/>
+            <until/>
+            <rooms/>
+            <person>
+              <number/>
+              <name/>
+            </person>
+            <room>
+              <door/>
+            </room>
+          </house>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/house/code" type="string"/>
+      <setvalue ref="/data/house/code" event="odk-instance-first-load" value="concat('H', position(..))"/>
+      <bind nodeset="/data/house/came" jr:preload="date" type="date" jr:preloadParams="today"/>
+      <bind nodeset="/data/house/until" type="date"/>
+      <setvalue ref="/data/house/until" event="odk-instance-first-load" value=" ../came  + 1"/>
+      <bind nodeset="/data/house/rooms" type="int"/>
+      <setvalue ref="/data/house/rooms" event="odk-instance-first-load" value="1 + 1"/>
+      <bind nodeset="/data/house/person/number" type="string"/>
+      <setvalue ref="/data/house/person/number" event="odk-instance-first-load" value="concat( ../../code , '-', position(..))"/>
+      <bind nodeset="/data/house/person/name" type="string"/>
+      <bind nodeset="/data/house/room/door" type="string"/>
+      <setvalue ref="/data/house/room/door" event="odk-instance-first-load" value="concat( ../../code , '/', position(..))"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/house">
+      <label>House</label>
+      <repeat nodeset="/data/house">
+        <input ref="/data/house/code">
+          <label>Code of the house</label>
+        </input>
+        <input ref="/data/house/until">
+          <label>Until</label>
+        </input>
+        <input ref="/data/house/rooms">
+          <label>Rooms</label>
+        </input>
+        <group ref="/data/house/person">
+          <label>Person</label>
+          <repeat nodeset="/data/house/person">
+            <input ref="/data/house/person/number">
+              <label>Number</label>
+            </input>
+            <input ref="/data/house/person/name">
+              <label>Name</label>
+            </input>
+            <setvalue ref="/data/house/person/number" event="odk-new-repeat" value="concat( ../../code , '-', position(..))"/>
+          </repeat>
+        </group>
+        <group ref="/data/house/room">
+          <label>Room</label>
+          <repeat nodeset="/data/house/room" jr:count=" ../rooms ">
+            <input ref="/data/house/room/door">
+              <label>Door</label>
+            </input>
+            <setvalue ref="/data/house/room/door" event="odk-new-repeat" value="concat( ../../code , '/', position(..))"/>
+          </repeat>
+        </group>
+        <setvalue ref="/data/house/code" event="odk-new-repeat" value="concat('H', position(..))"/>
+        <setvalue ref="/data/house/until" event="odk-new-repeat" value=" ../came  + 1"/>
+        <setvalue ref="/data/house/rooms" event="odk-new-repeat" value="1 + 1"/>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>
