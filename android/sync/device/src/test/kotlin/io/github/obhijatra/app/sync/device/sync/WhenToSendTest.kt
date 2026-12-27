@@ -155,6 +155,47 @@ class WhenToSendTest {
     }
 
     @Test
+    fun `goes by what the form says when a record is finished, whatever its version said before`() = atWork {
+        val made = draft()
+        pass(MINUTES)
+        val settings = """"settings":{"auto_send":false,"keep_sent_days":2,"allow_edit_sent":false}"""
+        server.addForm("form-1", """{"version_id":"form-1-v2",$settings}""", "<h:html>the second</h:html>")
+        sync()
+        engine.finalise(made.id)
+        pass(5 * MINUTES)
+        assertEquals(0 to true, server.packages.records.size to progress(made.id)?.byHand)
+        sync()
+        assertEquals(listOf("sent"), states())
+        // What the form says later does not count for it any more.
+        server.addForm("form-1", """{"version_id":"form-1-v3"}""", "<h:html>the third</h:html>")
+        sync()
+        phone.sleep(3 * DAYS)
+        reopen(unlock = true)
+        pass(1000)
+        assertEquals(emptyList<String>(), states())
+    }
+
+    @Test
+    fun `sends a record again by itself that the server asks for, and keeps it no longer than before`() = atWork({
+        addForm("form-1", """{"settings":{"auto_send":false,"keep_sent_days":2,"allow_edit_sent":false}}""")
+    }) {
+        record()
+        sync()
+        assertEquals(1, server.packages.manifests().size)
+        server.addForm("form-1", """{"settings":{"auto_send":false,"keep_sent_days":30,"allow_edit_sent":false}}""")
+        server.order("c-1", """{"type":"resend","since":0}""")
+        // The order comes while the app is locked, and is carried out as soon as it can be.
+        pass(20 * MINUTES)
+        vault.unlock(GOOD_PIN)
+        pass(MINUTES)
+        assertEquals(2 to listOf("sent"), server.packages.manifests().size to states())
+        phone.sleep(3 * DAYS)
+        reopen(unlock = true)
+        pass(1000)
+        assertEquals(emptyList<String>(), states())
+    }
+
+    @Test
     fun `keeps files over 1 MiB for Wi-Fi when the administrator wants that`() = atWork({
         addForm("form-1")
         describe("""{"media_network":"wifi"}""")
@@ -244,6 +285,17 @@ class WhenToSendTest {
         assertEquals(emptyList<String>(), states())
         // The form's own file is still there.
         assertEquals(1, vault.db.read { Tables.chunks.files(it) }.size)
+    }
+
+    @Test
+    fun `deletes it as soon as it is sent when the form says so`() = atWork({
+        addForm("form-1", """{"settings":{"auto_send":true,"keep_sent_days":0,"allow_edit_sent":false}}""")
+    }) {
+        val made = record(files = mapOf("photo.jpg" to photo))
+        sync()
+        assertTrue(made.instance in server.packages.records)
+        vault.records.purge()
+        assertEquals(emptyList<String>() to 0, states() to state.unsent)
     }
 
     @Test

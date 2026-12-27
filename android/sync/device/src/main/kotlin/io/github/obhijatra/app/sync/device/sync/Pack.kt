@@ -88,10 +88,9 @@ private class Packing(
         if (row == null || row.state !in from) throw DeviceError(Code.NOT_A_DRAFT)
         val head = vault.records.head(row)
         val form = vault.records.formOf(record)
-        val (mode, recipients) = vault.library.sealing(
-            vault.library.formNow(row.form, row.version) ?: throw DeviceError(Code.FORM_NOT_READY),
-            begun = head.form
-        )
+        // Keys and settings are those of the form as it is now. The version of the record may have come with others.
+        val formNow = vault.library.formNow(row.form, row.version) ?: throw DeviceError(Code.FORM_NOT_READY)
+        val (mode, recipients) = vault.library.sealing(formNow, begun = head.form)
         if (answers.xml.length > MOST_CONTENT) throw DeviceError(Code.RECORD_TOO_LARGE)
         val files = files()
         // Files that the server has with the record this one corrects need not go again.
@@ -119,11 +118,14 @@ private class Packing(
                     hash = "",
                     bytes = id,
                     parts = parts,
-                    auto = form.settings.autoSend,
+                    // One that was finished before goes once more because somebody asked for it.
+                    auto = !first || formNow.settings.autoSend,
                     createdAt = if (row.finalAt > 0) row.finalAt else vault.phone.now(),
                     about = about
                 )
-                vault.alone(CHAIN) { commit(row, new, form, box, changes, files.map { it.id }.toSet()) }
+                // Settings that come after a record was finished do not count for it.
+                val keepDays = if (first) formNow.settings.keepSentDays else row.keepDays
+                vault.alone(CHAIN) { commit(row, new, keepDays, box, changes, files.map { it.id }.toSet()) }
             }
         } catch (e: Throwable) {
             runCatching { vault.outbox.discard(id) }.exceptionOrNull()?.let(e::addSuppressed)
@@ -227,7 +229,7 @@ private class Packing(
     private suspend fun commit(
         record: RecordRow,
         new: PackageRow,
-        form: FormItem,
+        keepDays: Int,
         box: ByteArray,
         changes: List<Change>,
         files: Set<String>
@@ -235,7 +237,7 @@ private class Packing(
         val p = link(vault, new)
         val about = ChangeRow(record.id, 0, p.row.seq, record.group, record.instance)
         val own = vault.changes.prepare(about, changes)
-        vault.outbox.commit(Packed(p.row, p.before, from, box, own, files, form.settings.keepSentDays))
+        vault.outbox.commit(Packed(p.row, p.before, from, box, own, files, keepDays))
     }
 }
 
