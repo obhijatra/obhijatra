@@ -28,7 +28,7 @@ internal class WaysBackTest : WholeApp() {
         }
         assertFalse(model.places.now.value.mayGoBack)
         hand.goBack()
-        assertTrue("Android has the app put away", window.get().isFinishing || window.get().isTaskRoot)
+        assertTrue("Android has the app put away", window.get().isFinishing)
         arrivesAt(Main.FORMS)
     }
 
