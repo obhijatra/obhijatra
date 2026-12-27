@@ -198,9 +198,13 @@ for (const [who, from] of [
         let lose = () => {};
         const lost = new Promise<void>((done) => (lose = done));
         const script = /\/assets\/Audit\w*-[\w-]+\.js$/;
+        // The script does not arrive until it is fetched by itself or for a page that is loaded afresh. One rule for
+        // the whole test: a page asked for just when Playwright stops watching requests never came, once on GitHub.
+        let afresh = false;
+        page.on('request', (r) => void (afresh ||= r.isNavigationRequest()));
         await page.route(script, async (route) => {
             await lost;
-            await route.abort();
+            await (afresh || route.request().resourceType() === 'fetch' ? route.continue() : route.abort());
         });
         const asked = page.waitForRequest(script);
         await nav(page).getByRole('link', { name: 'Audit log' }).click();
@@ -216,8 +220,6 @@ for (const [who, from] of [
 
         // Whoever has nearly closed the tab, and then goes on, does not wait for a page that is loaded afresh.
         await page.evaluate(() => dispatchEvent(new Event('beforeunload')));
-        await page.unroute(script);
-        await page.route(script, (route) => route.abort(), { times: 1 });
         await nav(page).getByRole('link', { name: 'Audit log' }).click();
         await expect(h1(page, 'Audit log')).toBeVisible({ timeout: 10_000 });
     });

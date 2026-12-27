@@ -189,7 +189,8 @@ describe('a device that cannot work out a PIN', () => {
         expect(await row()).toMatchObject({ wrongPins: 0, lastWrongAt: 0 });
     });
 
-    it('leaves what another tab has done meanwhile as it is', async () => {
+    /** A slow tab whose try fails when the test wants it to, and another one that works. */
+    async function twoTabs() {
         const { open, registry, person, place } = await newStore();
         const row = () => registry.read(['people'], (tx) => tx.objectStore('people').get(person));
         const [slow, other] = [await open(), await open()];
@@ -210,6 +211,11 @@ describe('a device that cannot work out a PIN', () => {
                 sign.mockRestore();
             };
         };
+        return { slow, other, wrong, begin, row, place };
+    }
+
+    it('leaves what another tab has done meanwhile as it is', async () => {
+        const { other, wrong, begin, row, place } = await twoTabs();
         for (let i = 0; i < 4; i++) await wrong();
         place.forward(3_600_000);
         let failed = await begin();
@@ -222,16 +228,35 @@ describe('a device that cannot work out a PIN', () => {
             facts: { waitMs: 60_000 },
         });
 
+        // The right PIN has begun a new count, to which the late one does not belong.
         place.forward(3_600_000);
         failed = await begin();
         place.forward(3_600_000);
         await other.unlock(goodPin);
-        for (let i = 0; i < 10; i++) {
-            await expect(other.unlock('135790')).rejects.toThrow();
+        for (let i = 0; i < 9; i++) {
+            await wrong();
             place.forward(3_600_000);
         }
         await failed();
+        expect((await row())?.wrongPins).toBe(9);
+        await expect(other.unlock('135790')).rejects.toMatchObject({ code: 'pin_locked' });
         await expect(other.unlock(goodPin)).rejects.toMatchObject({ code: 'pin_locked' });
+    });
+
+    it('does not lock the store before ten PINs were wrong', async () => {
+        const { slow, other, wrong, begin, row, place } = await twoTabs();
+        for (let i = 0; i < 8; i++) {
+            await wrong();
+            place.forward(3_600_000);
+        }
+        const failed = await begin();
+        place.forward(3_600_000);
+        await expect(other.unlock('135790')).rejects.toMatchObject({ code: 'pin_locked' });
+        await failed();
+        expect((await row())?.wrongPins).toBe(9);
+        place.forward(3_600_000);
+        await slow.unlock(goodPin);
+        expect(await row()).toMatchObject({ wrongPins: 0, lastWrongAt: 0 });
     });
 });
 

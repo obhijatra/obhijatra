@@ -132,7 +132,7 @@ export async function tryPin(
     if (!row.factor || !row.wrapping) throw new DeviceError('not_found');
     const wrapped = { id: row.id, factor: row.factor, wrapping: row.wrapping };
     const key = await unwrapDataKey(wrapped, pin, exportable).catch(async (error) => {
-        await takeBack(registry, person, now, before).catch(() => {});
+        await takeBack(registry, row, before).catch(() => {});
         throw error;
     });
     if (!key) {
@@ -142,7 +142,8 @@ export async function tryPin(
     }
     await registry.write(['people'], async (tx) => {
         const row = await tx.objectStore('people').get(person);
-        if (row) await tx.objectStore('people').put({ ...row, wrongPins: 0, lastWrongAt: 0 });
+        if (!row) return;
+        await tx.objectStore('people').put({ ...row, wrongPins: 0, lastWrongAt: 0, pinRun: row.pinRun + 1 });
     });
     return key;
 }
@@ -170,13 +171,15 @@ async function countTry(
     return { row, before };
 }
 
-async function takeBack(registry: Database<RegistrySchema>, person: string, now: number, before: number) {
+/**
+ * Takes back a try that came to nothing. Another tab may have tried since: its try stays counted, and so does its
+ * time. If it had the right PIN, the count has begun afresh and this try is not in it any more.
+ */
+async function takeBack(registry: Database<RegistrySchema>, mine: PersonRow, before: number) {
     await registry.write(['people'], async (tx) => {
-        const row = await tx.objectStore('people').get(person);
-        if (!row?.wrongPins) return;
-        // Another tab may have tried since. Its time stays, and so does the lock if it has used up the last try.
-        if (row.lastWrongAt !== now && row.wrongPins >= mostWrongPins) return;
-        const lastWrongAt = row.lastWrongAt === now ? before : row.lastWrongAt;
+        const row = await tx.objectStore('people').get(mine.id);
+        if (!row || row.pinRun !== mine.pinRun) return;
+        const lastWrongAt = row.lastWrongAt === mine.lastWrongAt ? before : row.lastWrongAt;
         await tx.objectStore('people').put({ ...row, wrongPins: row.wrongPins - 1, lastWrongAt });
     });
 }

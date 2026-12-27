@@ -63,6 +63,7 @@ export async function newStore(o: { slowPin?: boolean } = {}) {
             wrapping: await wrapDataKey(await newDataKey(), id, normalisePin(goodPin), factor, cost),
             wrongPins: 0,
             lastWrongAt: 0,
+            pinRun: 0,
             refused: '',
             lastPull: 0,
             heir: '',
