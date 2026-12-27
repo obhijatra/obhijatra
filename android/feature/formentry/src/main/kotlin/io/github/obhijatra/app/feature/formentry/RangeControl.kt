@@ -73,6 +73,7 @@ import java.math.RoundingMode
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /** The steps of a scale, which may run downwards and have decimals. */
 internal class Scale(settings: RangeSettings?) {
@@ -231,10 +232,13 @@ private fun ScaleSlider(scale: Scale, at: Int?, label: String, hasTicks: Boolean
             .semantics {
                 contentDescription = label
                 stateDescription = said
-                val now = (shown ?: scale.rest).toFloat()
-                progressBarRangeInfo = ProgressBarRangeInfo(now, 0f..scale.steps.toFloat(), max(0, scale.steps - 1))
+                val now = shown ?: scale.rest
+                progressBarRangeInfo =
+                    ProgressBarRangeInfo(now.toFloat(), 0f..scale.steps.toFloat(), max(0, scale.steps - 1))
                 setProgress {
-                    give(it.roundToInt().coerceIn(0, scale.steps))
+                    // Between only two places a screen reader goes a twentieth of the way, which is meant as a step.
+                    val to = if (scale.steps == 1) now + sign(it - now).toInt() else it.roundToInt()
+                    give(to.coerceIn(0, scale.steps))
                     true
                 }
             }

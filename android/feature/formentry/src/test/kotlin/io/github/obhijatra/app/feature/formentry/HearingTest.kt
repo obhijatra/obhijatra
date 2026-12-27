@@ -1,0 +1,64 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package io.github.obhijatra.app.feature.formentry
+
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import io.github.obhijatra.app.core.designsystem.testing.ScreenReader
+import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.engine.api.Answer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/** What is said without being asked for, and how things are called, for somebody who does not see the form. */
+@Config(sdk = [36], qualifiers = "en-rGB-w320dp-h470dp-xhdpi")
+internal class HearingTest : FormTest() {
+    private fun Walk.listens() = ScreenReader(ui.mainClock, ::settle)
+
+    private fun fruits(count: Int) = Array(count) { Triple("f${it + 1}", "Fruit ${it + 1}", "ফল ${it + 1}") }
+
+    private fun rank(count: Int) =
+        TestForm().choose("order", "Which first?", "কোনটি আগে?", *fruits(count), tag = "odk:rank")
+
+    // ---- A scale ----
+
+    private fun scale(end: Int) = TestForm().ask(
+        "s",
+        "How satisfied?",
+        "কত সন্তুষ্ট?",
+        "int",
+        "range",
+        attributes = "start=\"0\" end=\"$end\" step=\"1\""
+    )
+
+    private fun Walk.answered() = (state.view.page!!.questions.single().answer as Answer.Number).value
+
+    private fun Walk.slides(forward: Boolean): Double {
+        val way = if (forward) AccessibilityAction.ACTION_SCROLL_FORWARD else AccessibilityAction.ACTION_SCROLL_BACKWARD
+        listens().act("How satisfied?", way.id)
+        return answered()
+    }
+
+    @Test
+    fun `a screen reader moves a scale by one step, also between only two`() {
+        show(open(scale(1))) { assertEquals(listOf(1.0, 0.0, 1.0), listOf(true, false, true).map { slides(it) }) }
+        show(open(scale(10))) {
+            fun setTo(place: Float): Double {
+                ui.onNode(hasContentDescription("How satisfied?"))
+                    .performSemanticsAction(SemanticsActions.SetProgress) { move -> check(move(place)) }
+                settle()
+                return answered()
+            }
+            assertEquals(listOf(5.0, 8.0), listOf(5.4f, 7.6f).map(::setTo))
+            assertEquals(listOf(9.0, 10.0, 9.0), listOf(true, true, false).map { slides(it) })
+        }
+    }
+}
