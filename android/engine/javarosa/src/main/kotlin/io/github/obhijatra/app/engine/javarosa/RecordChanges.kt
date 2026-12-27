@@ -26,8 +26,8 @@ internal class RecordChanges(
             question.type == QuestionType.RANK && (question.choices as ChoiceSource.Listed).isFromRecord
     }
 
-    /** An answer of which [left] was left when its list lost what it held. */
-    class Dropped(val node: TreeElement, val answer: String, val left: String)
+    /** What was written because lists had lost what answers held: an answer that is gone, and what followed from it. */
+    class Lost(val node: TreeElement, val before: String, val after: String)
 
     /** A first answer, and the fields that were worked out because of it. */
     private class First(val ref: TreeReference, val place: String, val changed: Set<String>)
@@ -40,7 +40,7 @@ internal class RecordChanges(
     private val reach = HashMap<String, Reach>()
     private val watchers = form.layout.all().filterIsInstance<QuestionItem>().mapNotNull(::watcherOf).toList()
     private var depth = 0
-    private var dropped: MutableList<Dropped>? = null
+    private var lost: MutableList<Lost>? = null
 
     /** Rises when a page may have come or gone. */
     var layoutChanges = 0
@@ -59,7 +59,10 @@ internal class RecordChanges(
         val place = Places.generic(node.ref)
         val type = form.fields[place]?.code ?: RuleReader.dataType("")
         val data: IAnswerData? = Values.read(text, type)
-        if (Values.written(node) == Values.inField(data, type) || depth > MOST_IN_A_ROW) return
+        val before = Values.written(node)
+        val after = Values.inField(data, type)
+        if (before == after || depth > MOST_IN_A_ROW) return
+        lost?.add(Lost(node, before, after))
         node.setAnswer(data)
         depth++
         try {
@@ -200,33 +203,36 @@ internal class RecordChanges(
                 values.toSet() == offered.values.toSet() -> values
                 else -> emptyList()
             }
-            if (right.size < values.size) drop(node, right.joinToString(" "))
+            if (right.size < values.size) write(node, right.joinToString(" "))
             choices.noteNarrowing(question, node)
         }
     }
 
-    private fun drop(node: TreeElement, left: String) {
-        dropped?.add(Dropped(node, Values.written(node), left))
-        write(node, left)
-    }
-
-    /** Gives the answers that went with what [work] did, for the case that it is undone. */
-    fun droppedBy(work: () -> Unit): List<Dropped> {
-        val found = ArrayList<Dropped>()
-        dropped = found
+    /** The same, and gives what was lost by it, for the case that a person takes back what was the cause. */
+    fun dropAllMissingAndTell(): List<Lost> {
+        val found = ArrayList<Lost>()
+        lost = found
         try {
-            work()
+            dropAllMissing()
         } finally {
-            dropped = null
+            lost = null
         }
         return found
     }
 
-    /** Answers that a person has not given anew since. */
-    fun restore(answers: List<Dropped>) {
-        for (it in answers) {
-            val isInRecord = model.nodeAt(it.node.ref) === it.node
-            if (isInRecord && Values.written(it.node) == it.left) write(it.node, it.answer, setsOff = false)
+    /**
+     * Brings back what a person has not answered anew since, the last loss first, because one can have led to another.
+     * No list is looked at before all of it is back, so [dropAllMissing] has to follow.
+     */
+    fun bringBack(answers: List<Lost>) {
+        first = ArrayList()
+        try {
+            for (it in answers.asReversed()) {
+                val isInRecord = model.nodeAt(it.node.ref) === it.node
+                if (isInRecord && Values.written(it.node) == it.after) write(it.node, it.before, setsOff = false)
+            }
+        } finally {
+            first = null
         }
     }
 

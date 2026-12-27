@@ -7,12 +7,12 @@ import io.github.obhijatra.app.engine.api.FormException
 import io.github.obhijatra.app.engine.api.Removal
 import org.javarosa.core.model.instance.TreeElement
 
-/** An entry that a person took out, where it was, and the answers elsewhere that named something in it. */
+/** An entry that a person took out, where it was, and what was lost elsewhere because answers named something in it. */
 internal class TakenOut(
     val repeat: LiveRepeat,
     val entry: LiveEntry,
     val index: Int,
-    val dropped: List<RecordChanges.Dropped>
+    val lost: List<RecordChanges.Lost>
 ) : Removal
 
 /** Adds entries to repeats and takes them out, also by the answer that says how many there are. */
@@ -73,7 +73,7 @@ internal class RepeatEntries(
         entry.isTakenOut = true
         followNeighbours()
         changes.changeLayout()
-        return TakenOut(repeat, entry, index, changes.droppedBy(changes::dropAllMissing))
+        return TakenOut(repeat, entry, index, changes.dropAllMissingAndTell())
     }
 
     fun putBack(removal: TakenOut) {
@@ -81,7 +81,7 @@ internal class RepeatEntries(
         removal.entry.isTakenOut = false
         removal.repeat.entries.add(minOf(removal.index, removal.repeat.entries.size), removal.entry)
         choices.arriving(listOf(removal.entry.element)) { arrange(removal.repeat) }
-        changes.restore(removal.dropped)
+        changes.bringBack(removal.lost)
         changes.changeLayout()
         changes.dropAllMissing()
     }
