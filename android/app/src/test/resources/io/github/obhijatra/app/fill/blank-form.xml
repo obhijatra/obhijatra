@@ -3,7 +3,8 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <!-- The frame around the made-up forms of the tests. The comments in it are replaced by their parts. -->
 <h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"
-    xmlns:jr="http://openrosa.org/javarosa" xmlns:odk="http://www.opendatakit.org/xforms">
+    xmlns:jr="http://openrosa.org/javarosa" xmlns:odk="http://www.opendatakit.org/xforms"
+    xmlns:entities="http://www.opendatakit.org/xforms/entities">
     <h:head>
         <h:title><!--title--></h:title>
         <model odk:xforms-version="1.0.0">
