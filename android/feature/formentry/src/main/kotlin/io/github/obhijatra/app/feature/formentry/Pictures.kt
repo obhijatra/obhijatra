@@ -7,8 +7,15 @@ import android.graphics.ImageDecoder
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import io.github.obhijatra.app.capture.TooLargeHere
+import io.github.obhijatra.app.capture.ifItFits
+import io.github.obhijatra.app.core.designsystem.DsNotice
+import io.github.obhijatra.app.core.designsystem.Tone
+import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.core.strings.words
 import io.github.obhijatra.app.engine.api.AnswerFile
 import io.github.obhijatra.app.engine.api.FileOrigin
 import java.io.IOException
@@ -37,24 +44,25 @@ internal class Pictures(private val files: RecordFiles) {
     /** They are read again when they are shown the next time. */
     fun forget() = cache.evictAll()
 
-    /** Null when it is missing, cannot be read now or is no picture. */
-    suspend fun ofForm(name: String, side: Int): ImageBitmap? = load(keyOf(name, side), side) { files.formFile(name) }
+    suspend fun ofForm(name: String, side: Int): Shown = load(keyOf(name, side), side) { files.formFile(name) }
 
-    suspend fun ofRecord(file: AnswerFile, side: Int): ImageBitmap? {
+    suspend fun ofRecord(file: AnswerFile, side: Int): Shown {
         if (file.origin == FileOrigin.FORM) return ofForm(file.name, side)
         return load(keyOf(file, side), side) { files.openFile(file) }
     }
 
-    private suspend fun load(key: String, side: Int, open: suspend () -> InputStream?): ImageBitmap? {
-        cache[key]?.let { return it }
+    private suspend fun load(key: String, side: Int, open: suspend () -> InputStream?): Shown {
+        cache[key]?.let { return Shown.Ready(it) }
         val picture = withContext(Dispatchers.IO) {
             try {
-                open()?.use { decode(it.readBytes(), side) }
+                open()?.use { ifItFits { decode(InMemory.of(it).whole(), side) } }
+            } catch (_: TooLargeHere) {
+                return@withContext Shown.TooLarge
             } catch (_: IOException) {
                 null
-            }
-        } ?: return null
-        cache.put(key, picture)
+            }?.let(Shown::Ready) ?: Shown.Missing
+        }
+        if (picture is Shown.Ready) cache.put(key, picture.picture)
         return picture
     }
 
@@ -89,7 +97,11 @@ internal class Pictures(private val files: RecordFiles) {
 internal sealed interface Shown {
     data object Loading : Shown
 
+    /** It is not there, cannot be read now or is no picture. */
     data object Missing : Shown
+
+    /** The memory of this phone has no room for it. */
+    data object TooLarge : Shown
 
     data class Ready(val picture: ImageBitmap) : Shown
 }
@@ -98,7 +110,7 @@ internal sealed interface Shown {
 internal fun pictureOfForm(pictures: Pictures, name: String, side: Int): Shown {
     val known = pictures.known(Pictures.keyOf(name, side))
     return produceState(known?.let(Shown::Ready) ?: Shown.Loading, name, side) {
-        value = pictures.ofForm(name, side)?.let(Shown::Ready) ?: Shown.Missing
+        value = pictures.ofForm(name, side)
     }.value
 }
 
@@ -106,6 +118,15 @@ internal fun pictureOfForm(pictures: Pictures, name: String, side: Int): Shown {
 internal fun pictureOfRecord(pictures: Pictures, file: AnswerFile, side: Int): Shown {
     val known = pictures.known(Pictures.keyOf(file, side))
     return produceState(known?.let(Shown::Ready) ?: Shown.Loading, file, side) {
-        value = pictures.ofRecord(file, side)?.let(Shown::Ready) ?: Shown.Missing
+        value = pictures.ofRecord(file, side)
     }.value
 }
+
+/** Said in place of a picture that is larger than the memory of the phone has room for. */
+@Composable
+internal fun TooLargeToShow(modifier: Modifier = Modifier) = DsNotice(
+    words(R.string.android_question_too_large_here),
+    modifier,
+    Tone.WARNING,
+    heading = words(R.string.common_load_failed)
+)

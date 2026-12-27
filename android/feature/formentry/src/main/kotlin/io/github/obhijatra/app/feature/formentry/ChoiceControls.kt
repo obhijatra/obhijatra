@@ -140,10 +140,13 @@ internal fun ChoiceRow(asked: Asked, choice: Choice, modifier: Modifier = Modifi
     val name = nameOf(choice)
     val gallery = asked.form.gallery
     val picture = media.image?.let { pictureOfForm(gallery.pictures, it, PictureSide.THUMB) }
+    val isSilent = gallery.sounds.isFailed(media.audio)
+    val hasNoRoom = picture == Shown.TooLarge || (isSilent && gallery.sounds.isTooLarge)
     val told = listOfNotNull(
         if (choice.isGone) words(R.string.fill_choice_gone) else null,
         if (picture == Shown.Missing) words(R.string.fill_file_missing, "name" to media.image.orEmpty()) else null,
-        if (gallery.sounds.isFailed(media.audio)) words(R.string.fill_sound_failed, "label" to name) else null
+        if (isSilent) words(R.string.fill_sound_failed, "label" to name) else null,
+        if (hasNoRoom) words(R.string.android_question_too_large_here) else null
     )
     DsOption(
         name,
@@ -181,7 +184,7 @@ private fun ChoiceMedia(gallery: Gallery, sound: String?, picture: Shown?, name:
         // Its place is kept, so that no row moves away under a finger when it comes.
         Shown.Loading -> Spacer(Modifier.size(THUMB))
 
-        Shown.Missing, null -> Unit
+        Shown.Missing, Shown.TooLarge, null -> Unit
     }
 }
 

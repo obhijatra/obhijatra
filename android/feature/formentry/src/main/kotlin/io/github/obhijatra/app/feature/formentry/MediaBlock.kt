@@ -83,6 +83,8 @@ private fun FormPicture(gallery: Gallery, name: String, big: String?, about: Str
 
         Shown.Missing -> DsNotice(words(R.string.fill_file_missing, "name" to name), tone = Tone.WARNING)
 
+        Shown.TooLarge -> TooLargeToShow()
+
         is Shown.Ready -> Image(
             shown.picture,
             label,
@@ -120,6 +122,7 @@ internal fun LargePicture(label: String, onClose: () -> Unit, picture: @Composab
             when (val shown = picture()) {
                 Shown.Loading -> DsLoading(words(R.string.common_loading), Modifier.weight(1f))
                 Shown.Missing -> DsNotice(words(R.string.common_load_failed), Modifier.padding(DsTokens.spacePage))
+                Shown.TooLarge -> TooLargeToShow(Modifier.padding(DsTokens.spacePage))
                 is Shown.Ready -> Spread(shown, label, Modifier.weight(1f))
             }
         }
@@ -162,7 +165,5 @@ internal fun SoundButton(gallery: Gallery, name: String, about: String, modifier
         ButtonKind.TONAL,
         if (isPlaying) DsIcons.Pause else DsIcons.PlayArrow
     )
-    if (gallery.sounds.isFailed(name)) {
-        DsNotice(words(R.string.fill_sound_failed, "label" to label), tone = Tone.WARNING)
-    }
+    SoundFault(gallery.sounds, "form/$name", label)
 }

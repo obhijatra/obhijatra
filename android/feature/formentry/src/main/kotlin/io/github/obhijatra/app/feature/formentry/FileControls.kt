@@ -72,6 +72,7 @@ internal fun FileProblem.words(context: Context, most: Long): String = when (thi
     FileProblem.WrongKind -> context.words(R.string.fill_file_wrong_kind)
     FileProblem.Empty -> context.words(R.string.fill_file_empty)
     FileProblem.TooLarge -> context.words(R.string.fill_file_too_large, "size" to context.formats.bytes(most))
+    FileProblem.TooLargeHere -> context.words(R.string.android_question_too_large_here)
     FileProblem.UnknownPicture -> context.words(R.string.fill_photo_unknown)
     FileProblem.Unreadable -> context.words(R.string.android_question_file_unreadable)
     FileProblem.NoWindow -> context.words(R.string.android_question_no_file_window)
@@ -173,6 +174,8 @@ internal fun AnswerPicture(gallery: Gallery, file: AnswerFile, label: String) {
 
         Shown.Missing -> DsNotice(words(R.string.fill_file_not_here), tone = Tone.WARNING)
 
+        Shown.TooLarge -> TooLargeToShow()
+
         is Shown.Ready -> Image(
             shown.picture,
             label,
@@ -262,9 +265,7 @@ private fun RecordSound(gallery: Gallery, file: AnswerFile, name: String) {
         { gallery.sounds.ofRecord(file) },
         icon = if (isPlaying) DsIcons.Pause else DsIcons.PlayArrow
     )
-    if (gallery.sounds.failed == key) {
-        DsNotice(words(R.string.fill_sound_failed, "label" to name), tone = Tone.WARNING)
-    }
+    SoundFault(gallery.sounds, key, name)
 }
 
 /** The text of a barcode or QR code: scanned, or typed when the code is damaged. */

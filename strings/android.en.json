@@ -110,5 +110,6 @@
   "form_file_forget": "Go on without it",
   "form_not_yet_heading": "Some questions cannot be answered here",
   "fill_open_pattern": "The rule of “{field}” has a pattern that does not work in this app: {pattern}. Ask the person who manages the form to change it.",
-  "question_calendar_not_yet": "This question asks for a date in a calendar that the app does not have yet. Give the date in the ordinary calendar."
+  "question_calendar_not_yet": "This question asks for a date in a calendar that the app does not have yet. Give the date in the ordinary calendar.",
+  "question_too_large_here": "This file is too large to open on this device."
 }
