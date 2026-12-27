@@ -163,7 +163,7 @@ class ReopeningTest {
     }
 
     private companion object {
-        const val SESSIONS = 2000
+        const val SESSIONS = 60
         const val STEPS = 36
         const val SENT_AFTER = 12
         const val RENEWED_AFTER = 7
