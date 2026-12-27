@@ -154,9 +154,9 @@ class PaceTest {
         val learned = checkNotNull(first.pace.learned(clock))
         assertNull("nothing new", first.pace.learned(clock))
 
-        fun after(minutes: Long, opened: Boolean = false) = Requests().apply {
+        fun after(minutes: Long) = Requests().apply {
             now = 5000
-            pace.recall(learned, clock + minutes * MINUTES, opened)
+            pace.recall(learned, clock + minutes * MINUTES)
         }
         with(after(10)) {
             assertEquals(listOf(1024L, 1024L), listOf(chunk, pass()))
@@ -164,11 +164,7 @@ class PaceTest {
             assertEquals("what a proxy lets pass", 2048, pass())
             assertEquals(2048, pass())
         }
-        with(after(20, opened = true)) {
-            assertEquals(1024, chunk)
-            assertEquals("also in the background from now on", 4096 * 1024L, pace.learned(clock)?.most)
-            assertEquals(listOf(2048L, 4096L), listOf(pass(), pass()))
-        }
+        assertEquals(2048, after(20).pass())
         // The clock was set back meanwhile.
         with(after(-DAYS / MINUTES)) {
             now += 15 * MINUTES
