@@ -212,6 +212,15 @@ class PressingOtherScreensTest {
     }
 
     @Test
+    fun `an entry of a list may have any word for its ID`() {
+        val found = listOf("search", "more", "stale").map { EntryItem(it, "Called $it") }
+        val page = ListPage("l1", "Schools", 900, found, more = true)
+        val here = Loaded.Here(page, stale = "damaged")
+        onScreen({ ListScreen(here, ListActions({ gone += it })) }) { for (entry in found) press(entry.label) }
+        assertEquals(found.map { WorkPlace.Entry("l1", it.id) }, gone)
+    }
+
+    @Test
     fun `messages and lists open what was pressed`() {
         val messages = listOf(MessageItem("m1", "The ferry", "Dipu", NOW, unread = true))
         onScreen({ MessagesScreen(Loaded.Here(messages), PageActions({ gone += it })) }) { press("The ferry") }

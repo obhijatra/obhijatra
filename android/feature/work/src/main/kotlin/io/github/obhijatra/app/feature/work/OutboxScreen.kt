@@ -188,7 +188,7 @@ private fun LazyListScope.cards(
     onOpen: (RecordItem) -> Unit
 ) {
     for (record in records.take(most)) {
-        item(record.id, "card") {
+        item("card ${record.id}", "card") {
             Column(
                 Modifier.pageWidth().padding(horizontal = DsTokens.spacePage).padding(bottom = DsTokens.space12)
             ) { RecordCard(record, speaker().recordLine(record, sending, now)) { onOpen(record) } }
