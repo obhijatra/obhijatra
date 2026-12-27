@@ -10,7 +10,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * needs the version, and it would go as soon as a newer one is here. So it stays for as long as it is open, and with
  * it the sent records that were filled with it: one of them may be about to be corrected.
  */
-class OpenForm internal constructor(val version: String, private val letGo: () -> Unit) : AutoCloseable {
+class OpenForm internal constructor(
+    val version: String,
+    /** What the form was called when a new record of it was begun; null for a correction. See [Head.form]. */
+    internal val form: FormName?,
+    private val letGo: () -> Unit
+) : AutoCloseable {
     private val isClosed = AtomicBoolean()
     internal val isOpen: Boolean get() = !isClosed.get()
 
@@ -32,9 +37,9 @@ internal class OpenForms {
     /** How many have each of them open. */
     private val counts = ConcurrentHashMap<String, Int>()
 
-    fun open(version: String): OpenForm {
+    fun open(version: String, form: FormName? = null): OpenForm {
         counts.merge(version, 1, Int::plus)
-        return OpenForm(version) { counts.computeIfPresent(version) { _, n -> (n - 1).takeIf { it > 0 } } }
+        return OpenForm(version, form) { counts.computeIfPresent(version) { _, n -> (n - 1).takeIf { it > 0 } } }
     }
 
     fun isOpen(version: String): Boolean = counts.containsKey(version)

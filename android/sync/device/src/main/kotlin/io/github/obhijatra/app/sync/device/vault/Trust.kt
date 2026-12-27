@@ -7,6 +7,7 @@ import io.github.obhijatra.app.sync.device.sync.Encryption
 import io.github.obhijatra.app.sync.device.sync.FormItem
 import io.github.obhijatra.app.sync.device.unlessDamaged
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 
@@ -61,6 +62,12 @@ internal fun decide(accepted: List<String>?, now: Encryption): Decision {
     return Decision(left.ifEmpty { accepted }, question)
 }
 
+/** What makes a form the same form, whatever ID the server gives it: its project and its name there. */
+@Serializable
+internal data class FormName(val project: String, val xmlFormId: String)
+
+internal val FormItem.formName: FormName get() = FormName(project, xmlFormId)
+
 internal const val E2EE = "e2ee"
 internal const val SEALED = "sealed"
 
@@ -73,9 +80,13 @@ internal class Trust(private val registry: Registry, private val person: String)
     /**
      * The keys that count for a form, and what has to be asked. What cannot be read any more had been accepted once,
      * so then the person is asked in any case: also when the server says that it may open the records.
+     *
+     * [begun] is what the form was called when a record of it was begun. What was accepted under that name counts for
+     * the record: a server that somebody has taken over may put a form of another name in its place.
      */
-    suspend fun decide(form: FormItem): Decision {
-        val known = known(form)
+    suspend fun decide(form: FormItem, begun: FormName? = null): Decision {
+        val before = begun?.let { known(it) }?.takeIf { it.keys != null || it.isDamaged }
+        val known = before ?: known(form.formName)
         val decision = decide(known.keys, form.encryption)
         val asks = !known.isDamaged || decision.question != KeyQuestion.NOTHING
         return if (asks) decision else decision.copy(question = KeyQuestion.OPENED)
@@ -84,7 +95,7 @@ internal class Trust(private val registry: Registry, private val person: String)
     /** What the person has accepted. */
     private class Known(val keys: List<String>?, val isDamaged: Boolean)
 
-    private suspend fun known(form: FormItem): Known {
+    private suspend fun known(form: FormName): Known {
         val key = keyOf(form)
         val row = registry.db.read { Tables.accepted.get(it, key.site, key.account, key.form) }
             ?: return Known(null, isDamaged = false)
@@ -93,13 +104,13 @@ internal class Trust(private val registry: Registry, private val person: String)
     }
 
     /** The person trusts these keys, or with null the server itself. */
-    suspend fun accept(form: FormItem, keys: List<String>?) = registry.trusting.withLock { store(form, keys) }
+    suspend fun accept(form: FormItem, keys: List<String>?) = registry.trusting.withLock { store(form.formName, keys) }
 
     /** Forgets a key that the server has taken away. If it ever comes back, it is a new one. */
     suspend fun noteTaken(form: FormItem) = registry.trusting.withLock {
-        val old = known(form).keys
+        val old = known(form.formName).keys
         val left = decide(old, form.encryption).accepted
-        if (left != null && left.size != old?.size) store(form, left)
+        if (left != null && left.size != old?.size) store(form.formName, left)
     }
 
     /** Takes over what the same person accepted under another account. What is known here stays. */
@@ -128,7 +139,7 @@ internal class Trust(private val registry: Registry, private val person: String)
         }
     }
 
-    private suspend fun store(form: FormItem, keys: List<String>?) {
+    private suspend fun store(form: FormName, keys: List<String>?) {
         val key = keyOf(form)
         val box = keys?.let { registry.lock(placeOf(key), listOfKeys, it) }
         registry.db.write { tx ->
@@ -140,8 +151,7 @@ internal class Trust(private val registry: Registry, private val person: String)
         }
     }
 
-    /** What makes a form the same form, whatever ID the server gives it: its project and its name. */
-    private suspend fun keyOf(form: FormItem): AcceptedRow {
+    private suspend fun keyOf(form: FormName): AcceptedRow {
         val me = registry.person(person)
         return AcceptedRow(me.site, me.account, sha256("${form.project}|${form.xmlFormId}"))
     }

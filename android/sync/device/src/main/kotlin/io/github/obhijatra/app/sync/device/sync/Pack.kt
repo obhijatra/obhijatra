@@ -19,7 +19,6 @@ import io.github.obhijatra.app.sync.device.unlessDamaged
 import io.github.obhijatra.app.sync.device.vault.ChainState
 import io.github.obhijatra.app.sync.device.vault.Change
 import io.github.obhijatra.app.sync.device.vault.ChangeRow
-import io.github.obhijatra.app.sync.device.vault.Head
 import io.github.obhijatra.app.sync.device.vault.Outbox
 import io.github.obhijatra.app.sync.device.vault.PackageRow
 import io.github.obhijatra.app.sync.device.vault.PackageState
@@ -87,20 +86,22 @@ private class Packing(
         val (answers, summary) = vault.records.open(record)
         val row = vault.records.row(record)
         if (row == null || row.state !in from) throw DeviceError(Code.NOT_A_DRAFT)
+        val head = vault.records.head(row)
         val form = vault.records.formOf(record)
         val (mode, recipients) = vault.library.sealing(
-            vault.library.formNow(row.form, row.version) ?: throw DeviceError(Code.FORM_NOT_READY)
+            vault.library.formNow(row.form, row.version) ?: throw DeviceError(Code.FORM_NOT_READY),
+            begun = head.form
         )
         if (answers.xml.length > MOST_CONTENT) throw DeviceError(Code.RECORD_TOO_LARGE)
         val files = files()
         // Files that the server has with the record this one corrects need not go again.
         val first = row.state == RecordState.DRAFT
         val known = if (first && mode == SEALED) arrived(row.group, summary.replaces) else null
-        val (rows, changes) = changesOf(row, form, answers.xml)
+        val (rows, changes) = changesOf(row, head.rows, form, answers.xml)
         total = files.sumOf { it.size }
         vault.ensureRoom(files.filter { known == null || it.from != known }.sumOf { it.size })
         val about = vault.registry.lockForm(form)
-        val head = vault.records.lockHead(record, Head(summary.title, summary.replaces, rows))
+        val box = vault.records.lockHead(record, head.copy(rows = rows))
         try {
             vault.writing.write {
                 val parts = seal(answers.xml, files, known, recipients)
@@ -122,7 +123,7 @@ private class Packing(
                     createdAt = if (row.finalAt > 0) row.finalAt else vault.phone.now(),
                     about = about
                 )
-                vault.alone(CHAIN) { commit(row, new, form, head, changes, files.map { it.id }.toSet()) }
+                vault.alone(CHAIN) { commit(row, new, form, box, changes, files.map { it.id }.toSet()) }
             }
         } catch (e: Throwable) {
             runCatching { vault.outbox.discard(id) }.exceptionOrNull()?.let(e::addSuppressed)
@@ -152,8 +153,12 @@ private class Packing(
      * What a record does to shared lists, and how this phone shows it. A correction changes no row that the record
      * has made or changed before: that row may have moved on since. It counts for other rows.
      */
-    private suspend fun changesOf(row: RecordRow, form: FormItem, xml: String): Pair<List<String>, List<Change>> {
-        val before = vault.records.head(row).rows
+    private suspend fun changesOf(
+        row: RecordRow,
+        before: List<String>,
+        form: FormItem,
+        xml: String
+    ): Pair<List<String>, List<Change>> {
         // Finished again, it does nothing new.
         if (row.state != RecordState.DRAFT) return before to emptyList()
         val read = try {
@@ -220,14 +225,14 @@ private class Packing(
         record: RecordRow,
         new: PackageRow,
         form: FormItem,
-        head: ByteArray,
+        box: ByteArray,
         changes: List<Change>,
         files: Set<String>
     ) {
         val p = link(vault, new)
         val about = ChangeRow(record.id, 0, p.row.seq, record.group, record.instance)
         val own = vault.changes.prepare(about, changes)
-        vault.outbox.commit(Packed(p.row, p.before, from, head, own, files, form.settings.keepSentDays))
+        vault.outbox.commit(Packed(p.row, p.before, from, box, own, files, form.settings.keepSentDays))
     }
 }
 

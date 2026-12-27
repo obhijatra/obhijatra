@@ -131,10 +131,10 @@ class Library internal constructor(
 
     /**
      * How to seal a record of this form now. Throws KEYS_NOT_ACCEPTED as long as the person has not been asked,
-     * and FORM_NOT_READY when the server names no key.
+     * and FORM_NOT_READY when the server names no key. [begun] is what the form was called when the record was begun.
      */
-    internal suspend fun sealing(form: FormItem): SealFor {
-        val (accepted, question) = trust.decide(form)
+    internal suspend fun sealing(form: FormItem, begun: FormName? = null): SealFor {
+        val (accepted, question) = trust.decide(form, begun)
         if (accepted != null) return SealFor(E2EE, accepted)
         if (question == KeyQuestion.NONE_LEFT) throw DeviceError(FORM_NOT_READY)
         if (question != KeyQuestion.NOTHING) throw DeviceError(KEYS_NOT_ACCEPTED)
@@ -142,6 +142,10 @@ class Library internal constructor(
         if (form.encryption.mode != SEALED) throw DeviceError(UPDATE_NEEDED)
         return SealFor(SEALED, siteKeys())
     }
+
+    /** Who will be able to open a record that is finished now; null if nothing is known of its form any more. */
+    internal suspend fun sealingNow(form: String, version: String, begun: FormName?): Sealing? =
+        formNow(form, version)?.let { describe(it, trust.decide(it, begun)) }
 
     /**
      * The person has compared the keys with their holder. Give back the change that was shown: if the server has
@@ -168,7 +172,7 @@ class Library internal constructor(
 
     /** The form to begin a record with; null if it is not here. Nothing takes its version away before it is held. */
     suspend fun begin(id: String): FormToFill? = alone {
-        form(id)?.let { FormToFill(it, it.ready?.let(openForms::open)) }
+        form(id)?.let { form -> FormToFill(form, form.ready?.let { openForms.open(it, form.item.formName) }) }
     }
 
     /** Keeps a version here, and the sent records that were filled with it, until it is closed. */
@@ -266,16 +270,16 @@ class Library internal constructor(
     }
 
     private suspend fun summary(item: FormItem, have: Set<String>): FormSummary = c.off {
-        val (accepted, question) = trust.decide(item)
+        val decision = trust.decide(item)
         val asked = describe(item.encryption.mode, recipientsOf(item.encryption))
         FormSummary(
             item = item,
             ready = newestReady(item, have),
             missing = neededFiles(item).filter { files.idFor(it.sha256) !in have }.sumOf { it.size },
-            sealing = accepted?.let { describe(E2EE, it) } ?: asked,
-            question = question,
+            sealing = describe(item, decision),
+            question = decision.question,
             sealingChange = asked.takeIf {
-                question in setOf(KeyQuestion.FIRST, KeyQuestion.KEYS, KeyQuestion.OPENED)
+                decision.question in setOf(KeyQuestion.FIRST, KeyQuestion.KEYS, KeyQuestion.OPENED)
             }
         )
     }
@@ -320,6 +324,9 @@ internal fun <T> VaultContext.openItem(kind: ItemKind<T>, row: ObjectRow): T =
     kind.read(row.id, openJson(OBJECTS, "${row.kind}|${row.id}", JsonObject.serializer(), row.box))
 
 private fun describe(mode: String, keys: List<String>) = Sealing(mode, keys.map(::fingerprintOf))
+
+private fun describe(form: FormItem, decision: Decision): Sealing =
+    decision.accepted?.let { describe(E2EE, it) } ?: describe(form.encryption.mode, recipientsOf(form.encryption))
 
 private fun neededFiles(item: FormItem): List<NeededFile> =
     listOf(NeededFile(item.xform.sha256, item.xform.size, "application/xml", "form.xml")) +

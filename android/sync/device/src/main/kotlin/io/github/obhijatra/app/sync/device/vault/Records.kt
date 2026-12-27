@@ -50,7 +50,9 @@ internal data class Head(
     val title: String,
     val replaces: String = "",
     /** The rows of lists that this record and its earlier revisions make or change. */
-    val rows: List<String> = emptyList()
+    val rows: List<String> = emptyList(),
+    /** What the form was called when the record, or the first revision of it, was begun; see [Trust.decide]. */
+    val form: FormName? = null
 )
 
 @Serializable
@@ -71,10 +73,13 @@ class Records internal constructor(
      */
     suspend fun create(draft: NewDraft): String = c.off {
         val old = draft.corrects?.let { finished(it) }
-        if (draft.begun?.isOpen != true || draft.begun.version != draft.version) mayBegin(draft)
+        val before = old?.let(::head)
+        val open = draft.begun?.takeIf { it.isOpen && it.version == draft.version }
+        val form = if (open == null) mayBegin(draft, before) else open.form
         val id = uuid()
         val now = c.phone.now()
-        val head = Head(draft.answers.title, old?.instance.orEmpty(), old?.let(::head)?.rows.orEmpty())
+        val head = before?.copy(title = draft.answers.title, replaces = old.instance)
+            ?: Head(draft.answers.title, form = form)
         val row = RecordRow(
             id = id,
             state = RecordState.DRAFT,
@@ -101,7 +106,8 @@ class Records internal constructor(
         id
     }
 
-    private suspend fun mayBegin(draft: NewDraft) {
+    /** Throws if the person may not begin this. Returns what its form is called now. */
+    private suspend fun mayBegin(draft: NewDraft, before: Head?): FormName? {
         if (draft.corrects != null) {
             if (!open(draft.corrects).summary.mayCorrect) throw DeviceError(EDIT_NOT_ALLOWED)
         } else {
@@ -109,7 +115,9 @@ class Records internal constructor(
             if (appTooOld()) throw DeviceError(UPDATE_NEEDED)
         }
         // Nobody should fill in a long form and only then learn that it cannot be sealed.
-        library.formNow(draft.form, draft.version)?.let { library.sealing(it) }
+        val form = library.formNow(draft.form, draft.version)
+        form?.let { library.sealing(it, before?.form) }
+        return form?.formName
     }
 
     private suspend fun finished(id: String): RecordRow =
@@ -156,6 +164,12 @@ class Records internal constructor(
         val project = form?.let { unlessDamaged { library.one(ItemKind.PROJECT, it.project) } }
         Around(known, progress, listOfNotNull(form), listOfNotNull(project))
             .summaries(known.records.of(record.row.group)).first { it.id == id }
+    }
+
+    /** Who will be able to open a record that is finished now, or a correction of it; null if that is not known. */
+    suspend fun sealing(id: String): Sealing? = c.off {
+        val row = row(id) ?: throw DeviceError(NOT_FOUND)
+        library.sealingNow(row.form, row.version, head(row).form)
     }
 
     /** Records in the given states, newest first. */

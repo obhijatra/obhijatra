@@ -20,6 +20,7 @@ import io.github.obhijatra.app.sync.device.vault.FormSummary
 import io.github.obhijatra.app.sync.device.vault.KeyQuestion
 import io.github.obhijatra.app.sync.device.vault.OpenForm
 import io.github.obhijatra.app.sync.device.vault.RecordSummary
+import io.github.obhijatra.app.sync.device.vault.Sealing
 
 /** Everything that is known about a record before its form is opened. */
 internal class Plan(
@@ -38,7 +39,7 @@ internal class Plan(
     val request: String = "",
     /** What the record has been called in lists, or "". */
     val title: String = "",
-    /** Not even the server can read the records of this form. */
+    /** Not even the server can read this record. */
     val isSealed: Boolean,
     /** The office wants that people send the records of this form themselves. */
     val isByHand: Boolean,
@@ -76,7 +77,7 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
             begun.version,
             now.called,
             options(SessionMode.NEW),
-            isSealed = now.isSealed,
+            isSealed = now.sealing.isSealed,
             isByHand = now.isByHand,
             begun = begun
         )
@@ -100,7 +101,7 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
             isCorrection = mode == SessionMode.EDIT,
             request = originalOf(summary)?.note.orEmpty(),
             title = summary.title,
-            isSealed = form.isSealed,
+            isSealed = vault.records.sealing(record).isSealed,
             isByHand = form.isByHand,
             arrived = place.arriving?.let { arrived(it, files, answers.xml) }
         )
@@ -108,8 +109,8 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
 
     /** The correction of this record that was begun and is still a draft, or null. */
     suspend fun begun(record: String): String? {
-        val by = vault.records.open(record).summary.correctedBy.ifEmpty { return null }
-        return by.takeIf { vault.records.open(it).summary.state == RecordSummary.State.DRAFT }
+        val by = vault.records.summary(record).correctedBy.ifEmpty { return null }
+        return by.takeIf { vault.records.summary(it).state == RecordSummary.State.DRAFT }
     }
 
     private suspend fun correction(record: String): Plan {
@@ -128,7 +129,7 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
             isCorrection = true,
             request = summary.note,
             title = summary.title,
-            isSealed = form.isSealed,
+            isSealed = vault.records.sealing(record).isSealed,
             isByHand = form.isByHand,
             begun = begun
         )
@@ -159,5 +160,5 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
 private fun AccountItem.property(name: String): String? = properties[name]?.takeIf { it.isNotEmpty() }
 
 internal val FormSummary.called: FormName get() = FormName(item.name, item.titles)
-private val FormSummary?.isSealed: Boolean get() = this?.sealing?.mode == "e2ee"
+private val Sealing?.isSealed: Boolean get() = this?.mode == "e2ee"
 private val FormSummary?.isByHand: Boolean get() = this?.item?.settings?.autoSend == false
