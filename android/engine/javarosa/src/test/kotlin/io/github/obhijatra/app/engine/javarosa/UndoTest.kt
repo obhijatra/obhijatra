@@ -48,8 +48,9 @@ class UndoTest {
         }
     }
 
+    /** Nobody answers when a list loses a choice, so it sets nothing off: see `triggers.json`. */
     @Test
-    fun whatTheFormClearedBecauseOfALostAnswerIsBackToo() = runBlocking<Unit> {
+    fun whatTheFormClearsWithAnAnswerStaysWhenOnlyTheListLosesIt() = runBlocking<Unit> {
         val clear = "<setvalue ref=\"/data/why\" event=\"xforms-value-changed\"/>"
         val form = SmallForm.load(
             SmallForm.xml(
@@ -63,7 +64,7 @@ class UndoTest {
             session.answer("head", Answer.One("Asha"))
             session.text("why", "She has the land")
             val removal = session.removeEntry(session.people().entries[0].id).removal
-            assertEquals(listOf(null, null), session.written("head", "why"))
+            assertEquals(listOf(null, "She has the land"), session.written("head", "why"))
             session.putBack(removal)
             assertEquals(listOf("Asha", "She has the land"), session.written("head", "why"))
 

@@ -34,6 +34,9 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
      */
     val narrowed = IdentityHashMap<TreeElement, Narrowing>()
 
+    /** For looking at the lists of many entries at one moment. */
+    fun <T> whileNothingChanges(look: () -> T): T = lists.whileNothingChanges(look)
+
     fun of(question: QuestionItem, node: TreeElement): LoadedChoices {
         val listed = lists.of(question, node.ref)
         // At these moments the lists are not yet what they will be, so nothing follows from what they lack.
@@ -135,7 +138,7 @@ private class WithGone(
     private val gone: List<String>,
     private val choiceFor: (String, TreeReference) -> Choice
 ) : LoadedChoices {
-    override val values: List<String> = listed.values + gone
+    override val values: List<String> by lazy(LazyThreadSafetyMode.NONE) { listed.values + gone }
 
     override fun contains(value: String): Boolean = value in listed || value in gone
 

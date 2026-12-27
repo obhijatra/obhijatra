@@ -79,6 +79,7 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
     private class Whole(val firstRows: Map<String, TreeElement>, val hasRepeats: Boolean)
 
     private val whole = HashMap<ChoiceSource, Whole>()
+    private var entries: EntriesByValue? = null
 
     fun of(question: QuestionItem, at: TreeReference): LoadedChoices = of(question.choices, at)
 
@@ -87,13 +88,26 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
 
         is ChoiceSource.Written -> keep(source, emptyList()) { written(source) }
 
-        // Entries change with every answer, and there are few.
+        // Entries change with every answer.
         is ChoiceSource.Listed -> if (source.isFromRecord) {
-            listed(source, at)
+            entries?.of(source, at) { listed(source, at) } ?: listed(source, at)
         } else {
             keep(source, keyOf(source, at)) {
                 listed(source, at)
             }
+        }
+    }
+
+    /**
+     * For looking at many lists at one moment, such as whom each of a thousand people has named: then it is asked for
+     * each name alone whether a list from the record has it.
+     */
+    fun <T> whileNothingChanges(look: () -> T): T {
+        entries = EntriesByValue(model, ::cell)
+        try {
+            return look()
+        } finally {
+            entries = null
         }
     }
 
@@ -106,12 +120,14 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
         return choices
     }
 
-    /** The answers that the filter of the list looks at. */
+    /** The answers that the filter of the list looks at, and from where when it looks at those in other entries. */
     private fun keyOf(source: ChoiceSource.Listed, at: TreeReference): List<Any> {
+        val from = if (source.seesOtherEntries) TreeReference.rootRef() else at
         val answers = source.watched.map { ref ->
-            model.nodesAt(ref, at).map { if (it.isRelevant) Values.written(it) else "" }
+            model.nodesAt(ref, from).map { if (it.isRelevant) Values.written(it) else "" }
         }
-        return if (source.order == null) answers else answers + seedOf(source.order, at)
+        val place = if (source.seesOtherEntries) listOf(at.toString(true)) else emptyList()
+        return answers + place + if (source.order == null) emptyList() else listOf(seedOf(source.order, at))
     }
 
     /** The answers that narrow the list of this question down now, of those that apply or of all. */

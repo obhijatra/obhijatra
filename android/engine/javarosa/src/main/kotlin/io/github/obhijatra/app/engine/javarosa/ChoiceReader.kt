@@ -5,6 +5,7 @@ package io.github.obhijatra.app.engine.javarosa
 import org.javarosa.core.model.instance.TreeReference
 import org.javarosa.xpath.XPathConditional
 import org.javarosa.xpath.expr.XPathExpression
+import org.javarosa.xpath.expr.XPathPathExpr
 import org.kxml2.kdom.Element
 
 /** Where the choices of a question come from. */
@@ -30,8 +31,15 @@ internal sealed interface ChoiceSource {
         /** The answers that every choice has to equal: see [Narrowing]. */
         val narrowedBy: List<TreeReference>,
         /** The rows that equal these answers, whatever else the filter asks; null when there are no such answers. */
-        val certain: Listed?
+        val certain: Listed?,
+        /** Its filter looks at entries around the question other than the one that the question is in. */
+        val seesOtherEntries: Boolean,
+        /** Its filter decides about each row by itself, and not by the place of the row among the others. */
+        goesByRow: Boolean
     ) : ChoiceSource {
+        /** The way to the entries that are choices, when each can be asked for alone whether it is offered. */
+        val way: TreeReference? = if (isFromRecord && goesByRow) (nodes as? XPathPathExpr)?.reference else null
+
         /** Fields of the record that the list follows: those that its filter looks at, and the values in its entries. */
         val watched: List<TreeReference> = fieldsIn(nodes, ref) + if (isFromRecord) valuesIn(ref) else emptyList()
 
@@ -87,21 +95,46 @@ internal class ChoiceReader(
         if (nodes != null && nodes !is Expression.Path) throw unsupportedChoices(ref, source)
         val list = ((nodes as? Expression.Path)?.head as? Expression.Call)?.takeIf { it.name == "instance" }
         XPath.literal(list?.args?.firstOrNull())?.let { lists.mustHaveColumn(it, value) }
-        val expression = rules.readPlain(nodes?.let(XPath::write) ?: source, ref)
-        val path = nodes as? Expression.Path
-        val all = path?.let { rules.readPlain(XPath.write(filtered(it) { emptyList() }), ref) } ?: expression
+        val path = (nodes as? Expression.Path)?.let { if (list == null) withAllEntries(it) else it }
+        val expression = rules.readPlain(path?.let(XPath::write) ?: source, ref)
+        val all = path?.let { rules.readPlain(XPath.write(allOf(it, isFromRecord = list == null)), ref) } ?: expression
         val narrowedBy = path?.let(XPath::withoutPrefixes)?.let { Narrowing.placesIn(it as Expression.Path, ref) }
             .orEmpty().map(Places::refOf)
 
+        val seesOthers = nodes != null && rules.seesOthers(nodes, ref)
+        val goesByRow = path != null && path.steps.all { it !is Step.Predicate || goesByRow(it.rule) }
+
         fun rows(nodes: XPathExpression, order: ChoiceSource.Order?, certain: ChoiceSource.Listed?) =
-            ChoiceSource.Listed(nodes, all, list == null, value, label, isTextId, order, ref, narrowedBy, certain)
+            ChoiceSource.Listed(
+                nodes, all, list == null, value, label, isTextId, order, ref, narrowedBy, certain, seesOthers, goesByRow
+            )
         if (path == null || narrowedBy.isEmpty()) return rows(expression, order, null)
         val certain = rules.readPlain(XPath.write(filtered(path) { Narrowing.certainOf(it, ref) }), ref)
         return rows(expression, order, rows(certain, null, null))
     }
 
+    /** Not so for `[1]` and `[position() < 3]`. */
+    private fun goesByRow(filter: Expression): Boolean {
+        var looksAtPlaces = false
+        XPath.visit(filter) { if (it is Expression.Call && it.name in PLACES) looksAtPlaces = true }
+        return !looksAtPlaces && RuleWriter.isYesOrNo(filter)
+    }
+
+    /** Every row that the list ever offers. */
+    private fun allOf(nodes: Expression.Path, isFromRecord: Boolean): Expression.Path =
+        filtered(nodes) { emptyList() }.let { if (isFromRecord) withAllEntries(it) else it }
+
+    /**
+     * To the engine a path without a filter means the entry that the question itself is in. A list is about all of
+     * them, also when a form asks for `/data/person` as it stands.
+     */
+    private fun withAllEntries(nodes: Expression.Path): Expression.Path = when (nodes.steps.lastOrNull()) {
+        is Step.Predicate -> nodes
+        else -> nodes.copy(steps = nodes.steps + Step.Predicate(Expression.Call("true", emptyList())))
+    }
+
     /** The same list with other filters. */
-    private fun filtered(nodes: Expression.Path, change: (Step.Predicate) -> List<Step>): Expression = nodes.copy(
+    private fun filtered(nodes: Expression.Path, change: (Step.Predicate) -> List<Step>): Expression.Path = nodes.copy(
         steps = nodes.steps.flatMap { if (it is Step.Predicate && !it.picksList) change(it) else listOf(it) }
     )
 
@@ -182,6 +215,7 @@ internal class ChoiceReader(
         const val EXTERNAL_FILE = "itemsets.csv"
         const val LABEL_IN = "label::"
         const val LIST_NAME = "list_name"
+        val PLACES = setOf("position", "last")
         val QUERY = Regex("""^\s*instance\(\s*(['"])(.*?)\1\s*\)/root/item([\s\S]*)$""")
         val TEXT_ID = Regex("""^\s*jr:itext\((\s*[^)'"\s][^)'"]*)\)\s*$""")
         val WHOLE_NUMBER = Regex("""-?\d+""")
