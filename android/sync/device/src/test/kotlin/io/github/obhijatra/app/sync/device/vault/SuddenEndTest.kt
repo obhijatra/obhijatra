@@ -220,6 +220,10 @@ class SuddenEndTest {
 
     // ---- Finishing a record ----
 
+    /** With an answer to a question that does not apply any more, and where the person was. */
+    private val unfinished = Answers("<data><hidden>12</hidden></data>", "Unfinished", "the end")
+    private val finished = Answers(visit(OAK, "13", ShownRow("1", "1", "branch")), "Finished")
+
     /** A record with files that also changes a list, and another one that waits already. */
     private suspend fun Place.richDraft(): String {
         vault.addForm("new", newTreeForm)
@@ -228,19 +232,19 @@ class SuddenEndTest {
         val oak = PulledRow("id-of-oak", OAK, "Oak", 1, mapOf("tree_name" to "Oak", "height" to "12"))
         vault.pull(Pulled(mapOf("list-1" to listOf(oak)), objects = listOf(Triple("list", "list-1", list))))
         vault.finish(vault.newDraft("visit", "visit-v1", before))
-        val id = vault.newDraft("visit", "visit-v1", visit(OAK, "13", ShownRow("1", "1", "branch")))
+        val id = unfinished.run { vault.newDraft("visit", "visit-v1", xml, title, place) }
         vault.addFile(id, "photo.jpg", madeUp(PIECE + 5))
         vault.addFile(id, "left out.jpg", madeUp(7))
         return id
     }
 
-    private suspend fun Vault.finishIt(id: String) = finish(id, but = setOf("left out.jpg"))
+    private suspend fun Vault.finishIt(id: String) = finish(id, but = setOf("left out.jpg"), finished)
 
     private suspend fun Vault.height() = rows.row("list-1", OAK)?.data?.get("height")
 
     /** The record is a draft with everything, or a finished one with everything, and nothing in between. */
     private suspend fun Place.assertWhole(id: String): State {
-        val summary = vault.records.open(id).summary
+        val (answers, summary) = vault.records.open(id)
         val packages = vault.db.read { Tables.outbox.all(it) }.sortedBy { it.seq }
         val chain = vault.outbox.chain()
         val names = vault.files.list(id).map { it.name }
@@ -248,11 +252,13 @@ class SuddenEndTest {
         assertEquals(packages.last().hash, chain.last)
         assertEquals(packages.map { it.bytes }.toSet(), vault.db.read { Tables.sealed.files(it) }.toSet())
         if (summary.state == State.DRAFT) {
+            assertEquals(unfinished, answers)
             assertEquals(1, packages.size)
             assertEquals(listOf("left out.jpg", "photo.jpg"), names)
             assertEquals(0L to "12", vault.count("changes") to vault.height())
         } else {
             assertEquals(State.WAITING, summary.state)
+            assertEquals(finished, answers)
             assertEquals(2, packages.size)
             assertEquals(listOf("photo.jpg"), names)
             assertEquals(1L to "13", vault.count("changes") to vault.height())
@@ -264,7 +270,7 @@ class SuddenEndTest {
                 siteIdentity.open(sealed)
             }
             val content = parseStrictObject(opened[0])
-            assertEquals(vault.records.open(id).answers.xml, content["instance"].asText())
+            assertEquals(finished.xml, content["instance"].asText())
             assertArrayEquals(madeUp(PIECE + 5), opened[1])
         }
         assertEquals(names.size + 2L, vault.count("files"))

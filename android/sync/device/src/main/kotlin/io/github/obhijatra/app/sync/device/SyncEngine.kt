@@ -16,6 +16,7 @@ import io.github.obhijatra.app.sync.device.sync.formChoices
 import io.github.obhijatra.app.sync.device.sync.isHome
 import io.github.obhijatra.app.sync.device.sync.packAgain
 import io.github.obhijatra.app.sync.device.sync.sendAs
+import io.github.obhijatra.app.sync.device.vault.Answers
 import io.github.obhijatra.app.sync.device.vault.AutoLock
 import io.github.obhijatra.app.sync.device.vault.PersonRow
 import io.github.obhijatra.app.sync.device.vault.Topic
@@ -88,14 +89,18 @@ class SyncEngine internal constructor(
     }
 
     /**
-     * Finishes a draft: seals and signs it and puts it in the outbox. [files] names those that the answers refer to;
-     * without it every file of the record goes along. [onProgress] hears of the bytes sealed so far and in all.
+     * Finishes a draft: seals and signs it and puts it in the outbox. A draft says more than a finished record, such
+     * as answers to questions that do not apply now: [answers] are the finished ones, and take the place of those of
+     * the draft in the moment in which it is finished. Whatever breaks this off before leaves the draft as it was.
+     * [files] names those that the answers refer to; without it every file of the record goes along. [onProgress]
+     * hears of the bytes sealed so far and in all.
      */
     suspend fun finalise(
         record: String,
         files: Collection<String>? = null,
+        answers: Answers? = null,
         onProgress: (done: Long, total: Long) -> Unit = { _, _ -> }
-    ) = finalise(vault, record, PackOptions(about(), files, onProgress))
+    ) = finalise(vault, record, PackOptions(about(), files, answers, onProgress))
 
     /**
      * Tries a record again that needs attention. It is sealed and signed afresh from the copy on this phone, so this

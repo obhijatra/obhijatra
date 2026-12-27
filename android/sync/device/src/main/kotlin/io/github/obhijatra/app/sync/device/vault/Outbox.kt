@@ -23,6 +23,8 @@ internal class Packed(
     val from: Set<RecordState>,
     /** The record's new head, encrypted. */
     val head: ByteArray,
+    /** The answers that were sealed, encrypted; null when they are those that are stored. */
+    val body: BodyRow?,
     val changes: List<ChangeRow>,
     /** The files that the record names. Others are photos that were taken and then left out of the answers. */
     val files: Set<String>,
@@ -80,6 +82,7 @@ internal class Outbox(private val c: VaultContext) {
         noteChanges(tx, record.id) { it.copy(receivedIn = 0, refused = false) }
         packed.changes.forEach { Tables.changes.put(tx, it) }
         Tables.outbox.put(tx, row)
+        packed.body?.let { Tables.bodies.put(tx, it) }
         Tables.records.put(
             tx,
             record.copy(

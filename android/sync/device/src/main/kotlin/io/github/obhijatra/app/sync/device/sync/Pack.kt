@@ -16,6 +16,7 @@ import io.github.obhijatra.app.core.crypto.writeContent
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.unlessDamaged
+import io.github.obhijatra.app.sync.device.vault.Answers
 import io.github.obhijatra.app.sync.device.vault.ChainState
 import io.github.obhijatra.app.sync.device.vault.Change
 import io.github.obhijatra.app.sync.device.vault.ChangeRow
@@ -53,12 +54,15 @@ internal class PackOptions(
     val client: ClientInfo,
     /** Names of the files the record refers to. Left out: every file of the record. */
     val files: Collection<String>? = null,
+    /** The finished answers of a draft. Until they are sealed it stays as it is. Left out: what is stored. */
+    val answers: Answers? = null,
     val onProgress: OnProgress = { _, _ -> }
 )
 
 /**
- * Finishes a draft: seals its files and content, signs the manifest and puts the package in the outbox. The draft
- * becomes a finished record in the same transaction, so there is no moment at which a record is neither.
+ * Finishes a draft: seals its files and content, signs the manifest and puts the package in the outbox. In the same
+ * transaction the draft becomes a finished record with exactly the answers and the files that were sealed, so there
+ * is no moment at which a record is neither. Whatever breaks this off before leaves the draft as it was.
  */
 internal suspend fun finalise(vault: Vault, record: String, o: PackOptions) =
     vault.off { Packing(vault, record, setOf(RecordState.DRAFT), o).run() }
@@ -83,7 +87,8 @@ private class Packing(
     private var total = 0L
 
     suspend fun run() {
-        val (answers, summary) = vault.records.open(record)
+        val (stored, summary) = vault.records.open(record)
+        val answers = o.answers ?: stored
         val row = vault.records.row(record)
         if (row == null || row.state !in from) throw DeviceError(Code.NOT_A_DRAFT)
         val head = vault.records.head(row)
@@ -100,7 +105,8 @@ private class Packing(
         total = files.sumOf { it.size }
         vault.ensureRoom(files.filter { known == null || it.from != known }.sumOf { it.size })
         val about = vault.registry.lockForm(form)
-        val box = vault.records.lockHead(record, head.copy(rows = rows))
+        val box = vault.records.lockHead(record, head.copy(title = answers.title, rows = rows))
+        val body = o.answers?.let { vault.records.lockBody(record, it) }
         try {
             vault.writing.write {
                 val parts = seal(answers.xml, files, known, recipients)
@@ -125,7 +131,12 @@ private class Packing(
                 )
                 // Settings that come after a record was finished do not count for it.
                 val keepDays = if (first) formNow.settings.keepSentDays else row.keepDays
-                vault.alone(CHAIN) { commit(row, new, keepDays, box, changes, files.map { it.id }.toSet()) }
+                val kept = files.map { it.id }.toSet()
+                vault.alone(CHAIN) {
+                    val p = link(vault, new)
+                    val own = vault.changes.prepare(ChangeRow(record, 0, p.row.seq, row.group, row.instance), changes)
+                    vault.outbox.commit(Packed(p.row, p.before, from, box, body, own, kept, keepDays))
+                }
             }
         } catch (e: Throwable) {
             runCatching { vault.outbox.discard(id) }.exceptionOrNull()?.let(e::addSuppressed)
@@ -224,20 +235,6 @@ private class Packing(
             done += n
             o.onProgress(done, total)
         }
-    }
-
-    private suspend fun commit(
-        record: RecordRow,
-        new: PackageRow,
-        keepDays: Int,
-        box: ByteArray,
-        changes: List<Change>,
-        files: Set<String>
-    ) {
-        val p = link(vault, new)
-        val about = ChangeRow(record.id, 0, p.row.seq, record.group, record.instance)
-        val own = vault.changes.prepare(about, changes)
-        vault.outbox.commit(Packed(p.row, p.before, from, box, own, files, keepDays))
     }
 }
 

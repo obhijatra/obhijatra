@@ -330,7 +330,7 @@ class Records internal constructor(
         return c.openJson(BODIES, id, Body.serializer(), row.box)
     }
 
-    private fun lockBody(id: String, a: Answers) =
+    internal fun lockBody(id: String, a: Answers) =
         BodyRow(id, c.lockJson(BODIES, id, Body.serializer(), Body(a.xml, a.place)))
 
     private companion object {
