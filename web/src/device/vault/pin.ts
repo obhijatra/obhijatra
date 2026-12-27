@@ -118,7 +118,8 @@ async function wrappingKey(pin: string, salt: Wrapping['salt'], factor: CryptoKe
 
 /**
  * Tries a PIN. The try is counted before the PIN is checked, so closing the tab at the right moment
- * does not give a free guess.
+ * does not give a free guess. A try in which the device could not work out the PIN at all, for example
+ * for want of memory, is taken back: it says nothing about the PIN, and ten of them would lock the store.
  */
 export async function tryPin(
     registry: Database<RegistrySchema>,
@@ -127,13 +128,13 @@ export async function tryPin(
     now: number,
     exportable = false,
 ): Promise<CryptoKey> {
-    const row = await countTry(registry, person, now);
+    const { row, before } = await countTry(registry, person, now);
     if (!row.factor || !row.wrapping) throw new DeviceError('not_found');
-    const key = await unwrapDataKey(
-        { id: row.id, factor: row.factor, wrapping: row.wrapping },
-        pin,
-        exportable,
-    );
+    const wrapped = { id: row.id, factor: row.factor, wrapping: row.wrapping };
+    const key = await unwrapDataKey(wrapped, pin, exportable).catch(async (error) => {
+        await takeBack(registry, person, now, before).catch(() => {});
+        throw error;
+    });
     if (!key) {
         const triesLeft = mostWrongPins - row.wrongPins;
         if (triesLeft === 0) throw new DeviceError('pin_locked');
@@ -146,21 +147,37 @@ export async function tryPin(
     return key;
 }
 
-async function countTry(registry: Database<RegistrySchema>, person: string, now: number): Promise<PersonRow> {
-    const { row, waitMs } = await registry.write(['people'], async (tx) => {
+/** Counts a try. before is when the last one was. */
+async function countTry(
+    registry: Database<RegistrySchema>,
+    person: string,
+    now: number,
+): Promise<{ row: PersonRow; before: number }> {
+    const { row, before, waitMs } = await registry.write(['people'], async (tx) => {
         const row = await tx.objectStore('people').get(person);
         if (!row) throw new DeviceError('not_found');
         if (row.wrongPins >= mostWrongPins) throw new DeviceError('pin_locked');
         const waitMs = waitLeft(row, now);
+        const before = row.lastWrongAt;
         if (waitMs === 0) row.wrongPins++;
         // While waiting the time stays as it is, unless the clock was moved back: then the wait starts
         // again from now, instead of lasting until the clock catches up.
         if (waitMs === 0 || now < row.lastWrongAt) row.lastWrongAt = now;
         await tx.objectStore('people').put(row);
-        return { row, waitMs };
+        return { row, before, waitMs };
     });
     if (waitMs > 0) throw new DeviceError('pin_wait', { waitMs });
-    return row;
+    return { row, before };
+}
+
+async function takeBack(registry: Database<RegistrySchema>, person: string, now: number, before: number) {
+    await registry.write(['people'], async (tx) => {
+        const row = await tx.objectStore('people').get(person);
+        if (!row?.wrongPins) return;
+        // Another tab may have tried since, and its time stays.
+        const lastWrongAt = row.lastWrongAt === now ? before : row.lastWrongAt;
+        await tx.objectStore('people').put({ ...row, wrongPins: row.wrongPins - 1, lastWrongAt });
+    });
 }
 
 /** Milliseconds until the next try is allowed. */

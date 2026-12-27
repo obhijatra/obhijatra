@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 // The other end of background.ts: slow work away from the screen's thread.
-import type { FromWorker, ToWorker } from './background';
+import type { FromWorker, Part, ToWorker } from './background';
 import type { Bytes } from './encoding';
 
 const scope = self as unknown as {
@@ -20,8 +20,19 @@ scope.addEventListener('message', (e) => {
     else void work(m);
 });
 
-async function work(m: Extract<ToWorker, { type: 'stretch' | 'seal' | 'open' }>) {
+const get: Record<Part, () => Promise<unknown>> = {
+    stretching: () => import('./stretching'),
+    sealing: () => import('./sealing'),
+    opening: () => import('./opening'),
+};
+
+async function work(m: Extract<ToWorker, { type: 'get' | 'stretch' | 'seal' | 'open' }>) {
     try {
+        if (m.type === 'get') {
+            await get[m.part]();
+            scope.postMessage({ type: 'done', result: null });
+            return;
+        }
         if (m.type === 'stretch') {
             const { stretch } = await import('./stretching');
             scope.postMessage({ type: 'done', result: await stretch(m.pin, m.salt, m.cost) });

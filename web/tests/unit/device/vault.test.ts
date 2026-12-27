@@ -167,6 +167,29 @@ const reset = (world: World, person: string) =>
         }),
     );
 
+describe('a device that cannot work out a PIN', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('does not count that as a wrong one', async () => {
+        const { open, registry, person, place } = await newStore();
+        const row = () => registry.read(['people'], (tx) => tx.objectStore('people').get(person));
+        for (let i = 0; i < 3; i++)
+            await expect((await open()).unlock('135790')).rejects.toMatchObject({ code: 'wrong_pin' });
+        const before = await row();
+        place.forward(60_000);
+        const sign = vi
+            .spyOn(crypto.subtle, 'sign')
+            .mockRejectedValue(new Error('could not allocate memory'));
+        for (let i = 0; i < 12; i++)
+            await expect((await open()).unlock(goodPin)).rejects.toThrow('could not allocate memory');
+        expect(sign).toHaveBeenCalledTimes(12);
+        expect(await row()).toEqual(before);
+        sign.mockRestore();
+        await (await open()).unlock(goodPin);
+        expect(await row()).toMatchObject({ wrongPins: 0, lastWrongAt: 0 });
+    });
+});
+
 describe('a device without space', () => {
     it('says so, keeps what was there and leaves no litter, whichever write fails', async () => {
         let failures = 0;
