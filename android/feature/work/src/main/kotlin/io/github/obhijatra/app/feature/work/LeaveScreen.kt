@@ -91,7 +91,7 @@ fun LeaveScreen(state: LeaveState, actions: LeaveActions) {
             if (state.unsent > 0) {
                 part("unsent") {
                     DsNotice(
-                        words(R.string.collect_leave_unsent_text),
+                        words(R.string.collect_leave_unsent_text, "n" to state.unsent),
                         tone = Tone.WARNING,
                         heading = words(R.string.collect_leave_unsent, "n" to state.unsent)
                     )

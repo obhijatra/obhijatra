@@ -302,7 +302,7 @@
     <string name="collect_leave_sent" formatted="false">{n, plural, =0 {এই ডিভাইসে পাঠানো কোনো রেকর্ড নেই।} other {পাঠানো #টি রেকর্ড এই ডিভাইস থেকে সরবে, তবে অফিসের কাছে থাকবে।}}</string>
     <string name="collect_leave_again" formatted="false">আবার যুক্ত হতে নতুন কোড লাগবে।</string>
     <string name="collect_leave_unsent" formatted="false">{n, plural, other {শেষ করা #টি রেকর্ড এখনো পাঠানো হয়নি}}</string>
-    <string name="collect_leave_unsent_text" formatted="false">এগুলো আপনার সংস্থার। আগে পাঠান; তারপর ছাড়তে পারবেন।</string>
+    <string name="collect_leave_unsent_text" formatted="false">{n, plural, one {এটি আপনার সংস্থার। আগে পাঠান; তারপর ছাড়তে পারবেন।} other {এগুলো আপনার সংস্থার। আগে পাঠান; তারপর ছাড়তে পারবেন।}}</string>
     <string name="collect_leave_ask" formatted="false">{name}-কে এই ডিভাইস থেকে সরাবেন?</string>
     <string name="collect_leave_text" formatted="false">{drafts, plural, =0 {{sent, plural, =0 {এখানে মুছে ফেলার মতো কোনো খসড়া বা পাঠানো রেকর্ড নেই।} other {পাঠানো #টি রেকর্ড এখান থেকে মুছে যাবে।}}} other {{sent, plural, =0 {{drafts}টি খসড়া এখান থেকে মুছে যাবে।} other {{drafts}টি খসড়া ও পাঠানো #টি রেকর্ড এখান থেকে মুছে যাবে।}}}} এটি আর ফেরানো যাবে না।</string>
     <string name="collect_leave_yes" formatted="false">এই ডিভাইস থেকে সরান</string>

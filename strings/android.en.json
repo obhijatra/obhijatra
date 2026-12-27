@@ -62,6 +62,7 @@
   "collect_update_needed_text": "Install the new version of the app. Until then you cannot begin new records. What you have begun can still be finished and sent.",
   "collect_corrected_text": "The answers here are those from before the correction.",
   "collect_newer_elsewhere_text": "The office has the newer answers. Those here are the ones from this device.",
+  "collect_leave_unsent_text": "{n, plural, one {It belongs to your organisation. Send it first; you can leave after that.} other {They belong to your organisation. Send them first; you can leave after that.}}",
   "collect_leave_intro": "If you go on, {name} is removed from this device and can no longer work for {site} on it.",
   "collect_licences_failed": "The licences could not be opened.",
   "collect_moved_text": "From now on it is {address}. What is on this device cannot be taken along: finish your drafts and send everything here first. Then ask for a new code and join there.",
