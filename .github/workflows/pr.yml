@@ -198,6 +198,7 @@ jobs:
         with:
           name: android-screenshots
           path: |
+            android/app/build/outputs/roborazzi/
             android/core/designsystem/build/outputs/roborazzi/
             android/feature/*/build/outputs/roborazzi/
           retention-days: 7
