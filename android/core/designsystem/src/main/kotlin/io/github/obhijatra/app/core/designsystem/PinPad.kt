@@ -3,6 +3,7 @@
 
 package io.github.obhijatra.app.core.designsystem
 
+import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,10 +20,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -42,7 +50,7 @@ import io.github.obhijatra.app.core.strings.words
 
 /**
  * Large keys for the PIN, so that the phone's keyboard with its suggestions stays away. It is told only how many
- * digits there are, never which.
+ * digits there are, never which. Whoever has a keyboard types the digits there, wherever the focus is.
  *
  * @param length how many dots to show at least. A longer PIN gets more of them.
  * @param wrong the PIN just entered was not right; say what to do in words as well.
@@ -60,6 +68,24 @@ fun DsPinPad(
     confirm: String? = null,
     onConfirm: () -> Unit = {}
 ) {
+    val confirmKey = remember { FocusRequester() }
+    val mayEnd = enabled && entered > 0
+    var isTyped by remember { mutableStateOf(false) }
+    OtherKeys { key, isHeld ->
+        val digit = digitOf(key)
+        when {
+            digit != null -> if (enabled && !isHeld) onDigit(digit).also { isTyped = true }
+            key == KeyEvent.KEYCODE_DEL -> if (mayEnd) onErase()
+            key != KeyEvent.KEYCODE_ENTER && key != KeyEvent.KEYCODE_NUMPAD_ENTER -> return@OtherKeys false
+            mayEnd && confirm != null && !isHeld -> onConfirm()
+        }
+        true
+    }
+    // Enter ends what was typed. Without this it would press whatever had the focus before.
+    LaunchedEffect(entered) {
+        if (isTyped && mayEnd && confirm != null) confirmKey.requestFocus()
+        isTyped = false
+    }
     Column(
         modifier.widthIn(max = 336.dp).alpha(if (enabled) 1f else 0.5f),
         verticalArrangement = Arrangement.spacedBy(DsTokens.space8),
@@ -74,7 +100,7 @@ fun DsPinPad(
                 SignKey(
                     DsIcons.Backspace,
                     words(R.string.collect_pin_erase),
-                    enabled && entered > 0,
+                    mayEnd,
                     Color.Transparent,
                     Ds.colours.onSurface,
                     onErase
@@ -88,14 +114,21 @@ fun DsPinPad(
                 SignKey(
                     DsIcons.ArrowForward,
                     confirm,
-                    enabled && entered > 0,
+                    mayEnd,
                     Ds.colours.primary,
                     Ds.colours.onPrimary,
-                    onConfirm
+                    onConfirm,
+                    Modifier.focusRequester(confirmKey)
                 )
             }
         }
     }
+}
+
+private fun digitOf(key: Int): Int? = when (key) {
+    in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> key - KeyEvent.KEYCODE_0
+    in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> key - KeyEvent.KEYCODE_NUMPAD_0
+    else -> null
 }
 
 @Composable
@@ -142,11 +175,11 @@ private fun RowScope.SignKey(
     enabled: Boolean,
     ground: Color,
     ink: Color,
-    onPress: () -> Unit
+    onPress: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Key(enabled, ground, onPress, Modifier.semantics { contentDescription = label }.alpha(if (enabled) 1f else 0.38f)) {
-        DsIcon(sign, size = 28.dp, colour = ink)
-    }
+    val looks = modifier.semantics { contentDescription = label }.alpha(if (enabled) 1f else 0.38f)
+    Key(enabled, ground, onPress, looks) { DsIcon(sign, size = 28.dp, colour = ink) }
 }
 
 @Composable

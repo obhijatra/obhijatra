@@ -56,3 +56,21 @@ internal fun Modifier.movedByKeys(scroll: ScrollableState, height: () -> Int): M
 
 /** A line of text with the largest letters, and a little more. */
 private val LINE = 64.dp
+
+/**
+ * Hears the keys that nothing on the screen has wanted, whatever has the focus, and also while the phone is being
+ * touched and nothing has it. [onKey] gets the code of each key when it goes down, and whether it is being held. It
+ * says whether it has used it.
+ */
+@Composable
+internal fun OtherKeys(onKey: (key: Int, isHeld: Boolean) -> Boolean) {
+    val view = LocalView.current
+    val current by rememberUpdatedState(onKey)
+    DisposableEffect(view) {
+        val listener = View.OnUnhandledKeyEventListener { _, event ->
+            event.action == AndroidKey.ACTION_DOWN && current(event.keyCode, event.repeatCount > 0)
+        }
+        view.addOnUnhandledKeyEventListener(listener)
+        onDispose { view.removeOnUnhandledKeyEventListener(listener) }
+    }
+}

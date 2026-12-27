@@ -84,4 +84,48 @@ class EveryoneTest {
             }
         }
     }
+
+    // ---- With a keyboard alone ----
+
+    /** Every step, on the smallest screen with the largest letters: what has the focus must be seen as well. */
+    private fun joinsByKeys(language: Int) = inTheHand({ server.addForm("form-1") }) {
+        val keys = Keyboard(screen, ::rest)
+        keys.choose(said(language))
+        keys.choose(said(R.string.collect_join_type))
+        keys.goTo(said(R.string.collect_server_address))
+        keys.type("survey.example.org")
+        // The key that goes on leads to the code, and a mistake back to it.
+        keys.press(KeyEvent.KEYCODE_ENTER)
+        assertTrue(keys.focused.orEmpty(), said(R.string.collect_code) in keys.focused.orEmpty())
+        keys.press(KeyEvent.KEYCODE_ENTER)
+        assertTrue(keys.focused.orEmpty(), said(R.string.device_bad_code) in keys.focused.orEmpty())
+        keys.type(app.server.newCode(name = "Asim Pahar"))
+        keys.press(KeyEvent.KEYCODE_ENTER)
+        keys.choose(said(R.string.collect_compare_yes))
+        keys.choose(said(R.string.collect_pin_choose))
+        repeat(2) {
+            keys.type(NEW_PIN)
+            keys.press(KeyEvent.KEYCODE_ENTER)
+        }
+        pass(20_000)
+        keys.choose(said(R.string.collect_to_forms))
+        sees(WORK)
+
+        clock.waitFor { app.session.lock() }
+        rest()
+        keys.type(OTHER_PIN)
+        keys.press(KeyEvent.KEYCODE_ENTER)
+        screen.assertSaid(said(R.string.collect_pin_wrong))
+        keys.type(NEW_PIN)
+        keys.press(KeyEvent.KEYCODE_ENTER)
+        sees(WORK)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rGB-w320dp-h470dp-xhdpi", fontScale = 2f)
+    fun aKeyboardAloneLeadsToTheForms() = joinsByKeys(R.string.android_language_english)
+
+    @Test
+    @Config(qualifiers = "bn-rBD-w320dp-h470dp-xhdpi", fontScale = 2f)
+    fun aKeyboardAloneLeadsToTheFormsInBangla() = joinsByKeys(R.string.android_language_bangla)
 }

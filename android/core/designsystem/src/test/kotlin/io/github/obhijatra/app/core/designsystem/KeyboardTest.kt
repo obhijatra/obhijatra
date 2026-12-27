@@ -61,6 +61,44 @@ class KeyboardTest {
         )
     }
 
+    @Test
+    fun aPINIsTypedAndConfirmedBySomebodyWhoHasTouchedTheScreenBefore() = show({ Pad() }) { keys ->
+        keys.type("4829")
+        assertEquals("4829", pin)
+        keys.press(KeyEvent.KEYCODE_DEL)
+        assertEquals("482", pin)
+        keys.press(KeyEvent.KEYCODE_NUMPAD_9, KeyEvent.KEYCODE_NUMPAD_1, KeyEvent.KEYCODE_NUMPAD_5)
+        keys.press(KeyEvent.KEYCODE_ENTER)
+        assertEquals(listOf("482915"), confirmed)
+    }
+
+    @Test
+    fun digitsAreTypedWhereverTheFocusIsAndEnterEndsThem() = show({ Pad() }) { keys ->
+        keys.goTo("Another person")
+        keys.type("482915")
+        assertEquals("482915", pin)
+        assertEquals("Unlock", keys.focused)
+        keys.press(KeyEvent.KEYCODE_ENTER)
+        assertEquals(listOf("482915"), confirmed)
+    }
+
+    @Test
+    fun theKeysOnTheScreenCanBePressedByEnter() = show({ Pad() }) { keys ->
+        keys.choose("7")
+        assertEquals("7", pin)
+        assertEquals("7", keys.focused)
+    }
+
+    @Test
+    fun nothingIsTypedWhileThePINIsBeingLookedAt() = show({ Pad(enabled = false) }) { keys ->
+        pin = "482915"
+        keys.type("7")
+        keys.press(KeyEvent.KEYCODE_DEL)
+        assertEquals("482915", pin)
+        keys.press(KeyEvent.KEYCODE_ENTER)
+        assertTrue(confirmed.none { it == "482915" })
+    }
+
     // ---- Pages to read ----
 
     private val scroll = ScrollState(0)
