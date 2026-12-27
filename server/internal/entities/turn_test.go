@@ -445,6 +445,43 @@ func TestRecordOvertakenByItsCorrectionLetsOthersGoOn(t *testing.T) {
 	})
 }
 
+// A record names a row twice, for example in a repeat. The last correction only repeats what the one before it had said
+// in either of the two, so the visit in between is newer.
+func TestSettledRecordNamesARowTwice(t *testing.T) {
+	for _, c := range []struct {
+		name                        string
+		second, twice, third, again vals
+		want                        vals
+	}{
+		{"two properties", vals{"size": "5"}, vals{"phone": "1"}, vals{"size": "5"}, vals{"phone": "2"}, vals{"size": "7", "phone": "2"}},
+		{"one property", vals{"size": "5"}, vals{"size": "6"}, vals{"size": "5"}, vals{"size": "6"}, vals{"size": "7"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			each(t, func(p *place) {
+				row, sub := p.add("Rina", vals{"size": "1"}, "").ID, id.New()
+				from := func(rev int64, waits bool) Source {
+					return Source{Submission: sub, Rev: rev, Device: "a", Waits: waits}
+				}
+				p.sendRev(from(1, false))
+				p.sendRev(from(2, true), offline("x", 1, update(row, 1, c.second)), offline("x", 1, update(row, 1, c.twice)))
+				p.sendAll(id.New(), "a", offline("x", 1, update(row, 2, vals{"size": "7"})))
+				p.sendRev(from(3, true), offline("x", 1, update(row, 3, c.third)), offline("x", 1, update(row, 3, c.again)))
+				p.write(func(t *store.Tx) error {
+					if err := p.Settle(t, sub, 3, []int64{2}); err != nil {
+						return err
+					}
+					_, err := p.Accept(t, sub, []int64{3})
+					return err
+				})
+				if e := p.get(row); !maps.Equal(e.Data, c.want) || e.Conflict {
+					t.Errorf("%+v", e)
+				}
+				p.settled(sub, true)
+			})
+		})
+	}
+}
+
 // Two revisions of one record are in conflict, and both change the same row of a list.
 func TestSettledRecord(t *testing.T) {
 	each(t, func(p *place) {

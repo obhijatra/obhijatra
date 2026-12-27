@@ -959,21 +959,49 @@ func TestChosenRevisionRepeatsOrChanges(t *testing.T) {
 	}
 }
 
-// The record is corrected twice by itself, with visits after each, before the correction that is chosen.
-func TestChosenRevisionAfterTwoOfTheRecord(t *testing.T) {
-	eachPolicy(t, func(h *household, _ string) {
-		nothing := `create="" update=""`
-		sub := h.arrives(h.version, h.xml("uuid:1", "", nothing, "Rina"))
-		h.corrects(sub, h.xml("uuid:web", "uuid:1", nothing, "Rina"))
-		h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "accepted conflict")
-		h.arrives(h.version, h.change("uuid:first", "", 2, "Selina"))
-		h.sends(h.change("uuid:3", "uuid:1", 3, "Selina"), "", "accepted conflict")
-		h.arrives(h.version, h.change("uuid:second", "", 4, "Selina"))
-		h.sends(h.change("uuid:4", "uuid:3", 5, "Selina"), "", "accepted conflict")
-		h.settle(sub, 5, 5)
-		want(h.t, "the household", h.state(), "Selina 4 conflict false waiting 0")
-		h.dealtWith(sub, true)
-	})
+// The phone corrects a record more than twice before anybody chooses. Each step is what
+// a correction (from which one) or a visit (v) says with which version of the row, or a person's choice (s).
+func TestLongerLineOfCorrections(t *testing.T) {
+	for steps, end := range map[string]string{
+		"a r 1 Selina, b a 2 Mina, c b 2 Selina, s 5":                           "Selina 2 conflict false",
+		"a r 1 Selina, b a 2 Mina, office Hasan, c b 2 Selina, s 5":             "Selina 3 conflict true",
+		"a r 1 Selina, b a 2 Mina, v 2 Selina, c b 3 Selina, s 5":               "Selina 3 conflict false",
+		"a r 1 Selina, s 2, v 2 Selina, b r 3 Selina, c b 4 Selina, s 5":        "Selina 3 conflict false",
+		"a r 1 Selina, s 2, v 2 Hasan, b r 3 Selina, c b 4 Selina, s 5":         "Selina 3 conflict false",
+		"a r 1 Selina, v 2 Selina, b r 3 Selina, v 4 Selina, c b 5 Selina, s 5": "Selina 4 conflict false",
+		"a r 1 Selina, s 2, b r 2 Selina, s 2, c r 3 Selina, s 5":               "Selina 2 conflict false",
+		"a r 1 Selina, v 2 Hasan, b a 3 Selina, c b 3 Selina, s 5":              "Hasan 3 conflict false",
+		"a r 1 Selina, v 2 Hasan, b a 3 Selina, c b 3 Mina, s 4":                "Hasan 3 conflict false",
+		"a r 1 Selina, v 2 Hasan, b a 2 Mina, s 2, c r 3 Mina, s 5":             "Mina 3 conflict false",
+		"a r 1 Selina, office Hasan, b a 2 Rina, s 4":                           "Rina 3 conflict true",
+		"a r 1 Selina, s 2, office Hasan, b a 2 Selina, s 4":                    "Selina 3 conflict true",
+	} {
+		t.Run(steps, func(t *testing.T) {
+			households(t, func(h *household) {
+				nothing := `create="" update=""`
+				says := func(instance, replaces, base, head string) string {
+					return h.xml(instance, replaces, fmt.Sprintf(`create="" update="1" baseVersion="%s" trunkVersion="1" branchId="b"`, base), head)
+				}
+				sub, newest := h.arrives(h.version, h.xml("uuid:r", "", nothing, "Rina")), int64(2)
+				h.corrects(sub, h.xml("uuid:web", "uuid:r", nothing, "Rina"))
+				for _, step := range strings.Split(steps, ", ") {
+					switch f := strings.Fields(step); f[0] {
+					case "office":
+						h.changedByOffice(f[1])
+					case "s":
+						h.settle(sub, int64(f[1][0]-'0'), newest)
+					case "v":
+						h.arrives(h.version, says("uuid:visit"+f[1], "", f[1], f[2]))
+					default:
+						newest++
+						h.sends(says("uuid:"+f[0], "uuid:"+f[1], f[2], f[3]), "", "accepted conflict")
+					}
+				}
+				want(t, "the household", h.state(), end+" waiting 0")
+				want(t, "kept", h.kept(sub), "[]")
+			})
+		})
+	}
 }
 
 // The first visit changed the household, but waits for its film. What the phone has said since is newer.

@@ -4,6 +4,7 @@
 package entities
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 
@@ -33,9 +34,12 @@ type sides struct {
 	// showing what the record says. If a person has refused the edit, the row never got that value, and the
 	// property is in refused instead.
 	guess, refused map[string]bool
-	// since says when the device first said what this change wants, where that was in an earlier revision of the same
-	// record whose place this one takes. What came after that is newer, although this change was made later still.
-	since map[string]moment
+	// since is the base version with which the device first said what this change wants, where that was in a revision of
+	// the same record to which this one goes back. What came after that is newer, although this change was made later.
+	since map[string]int64
+	// aside are the properties that the device showed only as another revision of the same record had them, which does
+	// not count. The row never got that value, so a change that wants it has to bring it.
+	aside map[string]bool
 	// stored is the row as it is now.
 	stored map[string]string
 	// later are the properties that the same device changed after this change, if that was carried out
@@ -43,23 +47,14 @@ type sides struct {
 	later map[string]bool
 }
 
-// moment is a place among the changes that a device made to a row.
-type moment struct {
-	base int64
-	// again says that the change did not raise the version on the device, so that the next one has the same base.
-	again bool
-}
-
-// reachedBy reports whether a change was made at this moment or later.
-func (m moment) reachedBy(h store.EntityChange) bool {
-	return h.Base > m.base || h.Base == m.base && !(m.again && h.Again)
-}
-
-// shows puts a change of the device on top of what it showed.
-func (s *sides) shows(h store.EntityChange) {
+// shows puts a change of the device on top of what it showed. aside says that it is another revision of the same record.
+func (s *sides) shows(h store.EntityChange, aside bool) {
 	for p, v := range asked(h) {
-		if first, said := s.since[p]; said && first.reachedBy(h) {
+		if first, said := s.since[p]; said && h.Base >= first {
 			continue
+		}
+		if v != s.seen[p] {
+			s.aside[p] = aside
 		}
 		s.seen[p], s.sure[p] = v, true
 		s.guess[p] = h.Alone && h.State != store.ChangeDropped
@@ -73,7 +68,7 @@ func (s *sides) brings(h store.EntityChange) {
 		return
 	}
 	for _, p := range h.Touched {
-		if first, said := s.since[p]; said && first.reachedBy(h) {
+		if first, said := s.since[p]; said && h.Base >= first {
 			s.later[p] = true
 			continue
 		}
@@ -81,33 +76,36 @@ func (s *sides) brings(h store.EntityChange) {
 	}
 }
 
-// firstSaid finds out since when the device has said what this change wants, if that began with an earlier revision of
-// the same record. own is what the device did to the row, in its order. A correction of that revision has its values
-// from there, whatever the row has shown since. One that is made from the record once more has them from the row, if
-// that still showed what the revision had said.
-func firstSaid(h store.EntityChange, own []store.EntityChange) map[string]moment {
-	since := map[string]moment{}
-	wants := asked(h)
+// firstSaid finds out for what a change wants with which base version the device began to say so in the record. line are
+// the revisions to which it goes back, and own is what the device did to the row, in its order. A revision can name the
+// row more than once; it says what all of that says together.
+func firstSaid(h store.EntityChange, line []int64, own []store.EntityChange) map[string]int64 {
+	var before []store.EntityChange
 	for _, o := range own {
-		earlier := o.Submission == h.Submission && o.Rev < h.Rev
-		if o.Base > h.Base || o.Submission == h.Submission && !earlier || !h.Again && o.Again {
-			continue
+		if _, back := slices.BinarySearch(line, o.Rev); back && o.Submission == h.Submission {
+			before = append(before, o)
 		}
-		if earlier && h.Again && !o.Again {
-			since = firstSaid(o, own) // it goes back to no revision that said anything of the row
+	}
+	slices.SortStableFunc(before, func(a, b store.EntityChange) int { return cmp.Compare(a.Rev, b.Rev) })
+	since, wants := map[string]int64{}, asked(h)
+	for len(before) > 0 {
+		rev, named, same := before[0].Rev, map[string]bool{}, map[string]int64{}
+		for ; len(before) > 0 && before[0].Rev == rev; before = before[1:] {
+			for p, value := range asked(before[0]) {
+				if named[p] = true; value != wants[p] {
+					continue
+				}
+				if _, twice := same[p]; !twice {
+					same[p] = before[0].Base
+				}
+			}
 		}
-		if !earlier && (h.Again || len(since) == 0) {
-			continue
-		}
-		before := asked(o)
-		for p, value := range wants {
-			was, named := before[p]
-			_, said := since[p]
-			switch {
-			case named && was != value:
+		for p := range named {
+			base, still := same[p]
+			if _, said := since[p]; !still {
 				delete(since, p)
-			case named && earlier && !said:
-				since[p] = moment{o.Base, o.Again}
+			} else if !said {
+				since[p] = base
 			}
 		}
 	}
@@ -129,7 +127,7 @@ func merge(s sides, keepStored bool) (values map[string]string, touched []string
 	for _, p := range slices.Sorted(maps.Keys(s.asked)) {
 		want, now := s.asked[p], s.stored[p]
 		gap := s.gap && !s.sure[p] || s.refused[p]
-		if before, known := s.seen[p]; !gap && want == before && (known || !s.unknown) {
+		if before, known := s.seen[p]; !gap && !s.aside[p] && want == before && (known || !s.unknown) {
 			continue
 		}
 		touched = append(touched, p)
