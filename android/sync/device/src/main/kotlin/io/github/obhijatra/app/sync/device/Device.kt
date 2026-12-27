@@ -223,7 +223,8 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
             val isLost = isLost(old)
             // One that cannot move now is tried again at every start, and must not keep the rest here.
             if (isLost) each(listOf(from)) { adoptPackages(it, to.vault) }
-            if (withoutPin) return@withLock
+            // It may just have heard an order to wipe it. Then nothing is left but what it still hands in.
+            if (withoutPin || registry.person(earlier).wrapping == null) return@withLock
             to.vault.library.trust.takeOver(old)
             Move(from, to.vault, about().takeIf { isLost }).contents(onProgress)
             if (!eraseIfSent(earlier)) strip(from)
@@ -237,7 +238,7 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
      * server was set up again, and after the move there is nobody left to ask.
      */
     private suspend fun isLost(old: PersonRow): Boolean {
-        if (old.refused.isEmpty()) withTimeoutOrNull(ANSWER_WITHIN_MS) { engine(old.id).sendNow() }
+        if (old.refused.isEmpty()) quietly { withTimeoutOrNull(ANSWER_WITHIN_MS) { engine(old.id).askIfKnown() } }
         return registry.person(old.id).refused == LOST_DEVICE
     }
 

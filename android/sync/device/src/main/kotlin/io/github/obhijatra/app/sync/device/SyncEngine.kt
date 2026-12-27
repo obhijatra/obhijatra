@@ -145,6 +145,16 @@ class SyncEngine internal constructor(
     /** Asks for news at the next chance, for example because records came from another store. */
     internal fun askForNews() = ask(urgent = true)
 
+    /** Asks whether the server still knows this device, and sends nothing. See [Turns.ask]. */
+    internal suspend fun askIfKnown() {
+        val asking = own.async { turns.ask() }
+        try {
+            asking.await()
+        } finally {
+            asking.cancel()
+        }
+    }
+
     /**
      * Does what can be done now, without waiting for a better time. Safe while the engine is also running, because
      * both take their turns one after the other. True if something is left that does not need the person.

@@ -9,8 +9,11 @@ import io.github.obhijatra.app.sync.device.vault.RecordSummary.State
 import io.github.obhijatra.app.sync.device.vault.assertFails
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -127,12 +130,38 @@ class BringingOverTest {
         before.vault.records.hold(draft.id).use {
             assertFails(Code.OPEN_ELSEWHERE) { device.bringOver(old, person) }
         }
-        // The record has moved, and its package goes from the old store in the very moment of the second try.
+        // The record has moved, and its package goes from the old store during the second try, which waits for a word
+        // of the server at that time.
         server.packages.fail = { null }
-        device.bringOver(old, person)
+        between(at("GET", "/pull") { next -> { request -> next(request).also { delay(8000) } } })
+        coroutineScope {
+            launch { before.sendNow() }
+            yield()
+            device.bringOver(old, person)
+        }
         assertTrue(made.instance in server.packages.records)
         assertEquals(State.SENT, summary(made.id).state)
         assertEquals(State.DRAFT, summary(draft.id).state)
+        assertOnlyMine()
+    }
+
+    @Test
+    fun `an order to wipe the earlier store is obeyed before anything comes over`() = atWork {
+        val who = account
+        record()
+        sync()
+        draft()
+        line = noNetwork
+        val waiting = record()
+        val old = person
+        direct()
+        join(who)
+        server.order("c-1", """{"type":"wipe","records":"send"}""", devices.first())
+        bringOver(old)
+        assertEquals(emptyList<String>(), states())
+        pass(5 * MINUTES)
+        assertEquals(devices.first(), senderOf(waiting))
+        assertEquals(emptyList<String>(), states())
         assertOnlyMine()
     }
 
