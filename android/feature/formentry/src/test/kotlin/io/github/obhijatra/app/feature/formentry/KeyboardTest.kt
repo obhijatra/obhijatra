@@ -139,6 +139,24 @@ internal class KeyboardTest : FormTest() {
 
     // ---- What goes away ----
 
+    @Test
+    fun `the focus stays at the question when what had it goes away`() {
+        val fruits = Array(3) { Triple("f$it", "Fruit $it", "ফল $it") }
+        val form = TestForm().choose("order", "Which first?", "কোনটি আগে?", *fruits, tag = "odk:rank")
+            .ask("place", "Where is it?", "কোথায়?", "geopoint")
+        show(open(form), TestPhone.with()) {
+            val keys = Keyboard(ui, ::settle)
+            keys.choose(word(R.string.fill_rank_keep))
+            assertEquals("Which first?", keys.focused)
+            repeat(2) { keys.choose(word(R.string.fill_rank_down, "label" to "Fruit 0")) }
+            // It is the last one now, and the arrow cannot be pressed any more.
+            assertEquals("Which first?", keys.focused)
+            goTo("place")
+            keys.choose(word(R.string.fill_place_type))
+            assertEquals("Where is it?", keys.focused)
+        }
+    }
+
     private companion object {
         val RING = DsSchemeLight.colorFocusRing
 
