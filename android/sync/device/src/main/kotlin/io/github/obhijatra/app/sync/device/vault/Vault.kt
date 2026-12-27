@@ -58,6 +58,7 @@ class Vault internal constructor(
     val rows: Rows = Rows(c, changes) { library.one(ItemKind.LIST, it) }
     val library: Library = Library(c, files, rows, Trust(registry, person)) { registry.person(person).seal }
     val records: Records = Records(c, files, library, changes)
+    val lastAnswers: LastAnswers = LastAnswers(c, records, library)
 
     val unlocked: StateFlow<Boolean> = c.unlocked.asStateFlow()
 

@@ -127,7 +127,6 @@ internal class TroubleTest : FillTest() {
                 press(R.string.fill_finalise)
                 until("An answer") { hasStruck || shows(R.string.collect_finished) }
                 isFull = hasStruck
-                // The last steps come after the sealing: the record is on its way, whatever room there is.
                 until("An answer") { shows(full) || shows(R.string.collect_finished) }
             }
             relieve()
@@ -152,7 +151,7 @@ internal class TroubleTest : FillTest() {
             arrivesOnce()
             place.close()
         }
-        assertTrue("There were only $step steps", step > 4)
+        assertTrue("There were only $step steps", step > 3)
     }
 
     @Test

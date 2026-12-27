@@ -116,6 +116,12 @@ class Library internal constructor(
         c.changed(Topic.SETTINGS)
     }
 
+    internal suspend fun dropSetting(name: String) {
+        if (!c.db.read { Tables.settings.has(it, name) }) return
+        c.db.write { Tables.settings.delete(it, name) }
+        c.changed(Topic.SETTINGS)
+    }
+
     // ---- Who can open records ----
 
     /**
@@ -227,11 +233,13 @@ class Library internal constructor(
     /**
      * Deletes versions that nobody needs any more, and then files that no version needs. Needed are the newest
      * version of each form, the one before it until the newest is here in full, every version that a record on this
-     * phone was filled with, and those that are open.
+     * phone was filled with, and those that are open. With a form go the answers that its next record would have
+     * begun with.
      */
     internal suspend fun tidy() = alone {
         c.off {
-            val keep = forms().flatMap { listOf(it.item.versionId, it.ready) }.toSet()
+            val forms = forms()
+            val keep = forms.flatMap { listOf(it.item.versionId, it.ready) }.toSet()
             // Some form is damaged, and comes again. Until then nobody knows what it needs.
             if (c.db.read { Meta.pull.get(it) }?.open == true) return@off
             val kept = c.db.write { tx ->
@@ -239,6 +247,7 @@ class Library internal constructor(
                     it.id in keep || isHeld(it.id) || Tables.records.countBy(tx, "version", it.id) > 0
                 }
                 old.forEach { Tables.versions.delete(tx, it.id) }
+                LastAnswers.forgetOthers(tx, forms.mapTo(HashSet()) { it.id })
                 needed
             }
             // Of a damaged version nobody knows which files it needs, so then all of them stay.

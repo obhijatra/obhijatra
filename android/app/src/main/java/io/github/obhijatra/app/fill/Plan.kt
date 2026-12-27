@@ -46,7 +46,9 @@ internal class Plan(
     /** A photo that was stored just before the app ended. */
     val arrived: ArrivedFile? = null,
     /** While there is no draft: the form is kept for this record. */
-    val begun: OpenForm? = null
+    val begun: OpenForm? = null,
+    /** For a new record: what the last one said, as some forms begin with that. */
+    val last: String? = null
 ) {
     /** Nothing of this record exists yet. */
     val isNew: Boolean get() = record == null && corrects == null
@@ -79,7 +81,8 @@ internal class Planner(private val engine: SyncEngine, private val device: Strin
             options(SessionMode.NEW),
             isSealed = now.sealing.isSealed,
             isByHand = now.isByHand,
-            begun = begun
+            begun = begun,
+            last = vault.lastAnswers.of(now)
         )
     }
 
