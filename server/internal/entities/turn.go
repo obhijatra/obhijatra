@@ -537,7 +537,7 @@ func (w *turns) mergeInto(row *store.Entity, h *store.EntityChange, late, keepSt
 // this server. The base version alone does not say: a device that makes several changes offline counts
 // them, so its "version 3" may be another than ours.
 func (w *turns) views(row store.Entity, h store.EntityChange, late bool) (v sides, trunk int64, err error) {
-	v = sides{stored: fields(row.Label, row.Data), seen: map[string]string{}, ours: map[string]string{}, sure: map[string]bool{}, guess: map[string]bool{}, refused: map[string]bool{}, again: map[string]bool{}, later: map[string]bool{}}
+	v = sides{stored: fields(row.Label, row.Data), seen: map[string]string{}, ours: map[string]string{}, sure: map[string]bool{}, guess: map[string]bool{}, refused: map[string]bool{}, later: map[string]bool{}}
 	if !h.Update {
 		// Whoever makes a row has seen nothing of it, and all that was changed in it came later.
 		if late {
@@ -564,7 +564,7 @@ func (w *turns) views(row store.Entity, h store.EntityChange, late bool) (v side
 			return v, 0, err
 		}
 		v.gap = made.ID == ""
-		if v.shows(made, nil); made.State == store.ChangeDone {
+		if v.shows(made); made.State == store.ChangeDone {
 			trunk, v.ours = made.Version, asked(made)
 		}
 	}
@@ -572,8 +572,8 @@ func (w *turns) views(row store.Entity, h store.EntityChange, late bool) (v side
 	if err != nil {
 		return v, 0, err
 	}
-	next := max(h.Trunk, 1)        // the base of the first change that the device made in this run
-	var replaced map[string]string // what the earlier revision changed whose place this change takes
+	v.since = firstSaid(h, own)
+	next := max(h.Trunk, 1) // the base of the first change that the device made in this run
 	for _, o := range own {
 		// An edit of a record that has changed the row before does not raise the version, so what another record says
 		// of the same version was made after it.
@@ -594,15 +594,10 @@ func (w *turns) views(row store.Entity, h store.EntityChange, late bool) (v side
 		if o.Base > next {
 			v.gap, v.sure = true, map[string]bool{}
 		}
-		if next = o.Base + 1; o.Submission == h.Submission && o.Rev != h.Rev {
-			replaced = asked(o)
-			maps.DeleteFunc(replaced, func(p, value string) bool { return value == v.seen[p] })
-			continue
-		}
-		if v.shows(o, replaced); o.State == store.ChangeDone {
-			for _, p := range o.Touched {
-				v.ours[p] = asked(o)[p]
-			}
+		next = o.Base + 1
+		// The device goes on showing what an earlier revision of the record has said, also when that does not count.
+		if v.shows(o); o.Submission != h.Submission || o.Rev == h.Rev {
+			v.brings(o)
 		}
 	}
 	if h.Branch != "" && h.Base > next {

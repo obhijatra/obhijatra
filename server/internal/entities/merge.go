@@ -33,9 +33,9 @@ type sides struct {
 	// showing what the record says. If a person has refused the edit, the row never got that value, and the
 	// property is in refused instead.
 	guess, refused map[string]bool
-	// again are the properties that the device showed as an earlier revision of the same record had changed them,
-	// whose place this change takes. It has to bring the value itself, so that does not count as untouched.
-	again map[string]bool
+	// since says when the device first said what this change wants, where that was in an earlier revision of the same
+	// record whose place this one takes. What came after that is newer, although this change was made later still.
+	since map[string]moment
 	// stored is the row as it is now.
 	stored map[string]string
 	// later are the properties that the same device changed after this change, if that was carried out
@@ -43,15 +43,75 @@ type sides struct {
 	later map[string]bool
 }
 
-// shows puts a change of the device on top of what it showed. replaced is what the earlier revision had changed whose
-// place this change takes.
-func (s *sides) shows(h store.EntityChange, replaced map[string]string) {
+// moment is a place among the changes that a device made to a row.
+type moment struct {
+	base int64
+	// again says that the change did not raise the version on the device, so that the next one has the same base.
+	again bool
+}
+
+// reachedBy reports whether a change was made at this moment or later.
+func (m moment) reachedBy(h store.EntityChange) bool {
+	return h.Base > m.base || h.Base == m.base && !(m.again && h.Again)
+}
+
+// shows puts a change of the device on top of what it showed.
+func (s *sides) shows(h store.EntityChange) {
 	for p, v := range asked(h) {
-		before, changed := replaced[p]
-		s.seen[p], s.sure[p], s.again[p] = v, true, changed && before == v
+		if first, said := s.since[p]; said && first.reachedBy(h) {
+			continue
+		}
+		s.seen[p], s.sure[p] = v, true
 		s.guess[p] = h.Alone && h.State != store.ChangeDropped
 		s.refused[p] = h.Alone && h.State == store.ChangeDropped
 	}
+}
+
+// brings puts what a change of the device has changed in the row on top of what the row would be.
+func (s *sides) brings(h store.EntityChange) {
+	if h.State != store.ChangeDone {
+		return
+	}
+	for _, p := range h.Touched {
+		if first, said := s.since[p]; said && first.reachedBy(h) {
+			s.later[p] = true
+			continue
+		}
+		s.ours[p] = asked(h)[p]
+	}
+}
+
+// firstSaid finds out since when the device has said what this change wants, if that began with an earlier revision of
+// the same record. own is what the device did to the row, in its order. A correction of that revision has its values
+// from there, whatever the row has shown since. One that is made from the record once more has them from the row, if
+// that still showed what the revision had said.
+func firstSaid(h store.EntityChange, own []store.EntityChange) map[string]moment {
+	since := map[string]moment{}
+	wants := asked(h)
+	for _, o := range own {
+		earlier := o.Submission == h.Submission && o.Rev < h.Rev
+		if o.Base > h.Base || o.Submission == h.Submission && !earlier || !h.Again && o.Again {
+			continue
+		}
+		if earlier && h.Again && !o.Again {
+			clear(since) // it goes back to no revision that said anything of the row
+		}
+		if !earlier && (h.Again || len(since) == 0) {
+			continue
+		}
+		before := asked(o)
+		for p, value := range wants {
+			was, named := before[p]
+			_, said := since[p]
+			switch {
+			case named && was != value:
+				delete(since, p)
+			case named && earlier && !said:
+				since[p] = moment{o.Base, o.Again}
+			}
+		}
+	}
+	return since
 }
 
 // merge works out, property by property, which values change. A property counts as changed by the
@@ -69,7 +129,7 @@ func merge(s sides, keepStored bool) (values map[string]string, touched []string
 	for _, p := range slices.Sorted(maps.Keys(s.asked)) {
 		want, now := s.asked[p], s.stored[p]
 		gap := s.gap && !s.sure[p] || s.refused[p]
-		if before, known := s.seen[p]; !gap && !s.again[p] && want == before && (known || !s.unknown) {
+		if before, known := s.seen[p]; !gap && want == before && (known || !s.unknown) {
 			continue
 		}
 		touched = append(touched, p)

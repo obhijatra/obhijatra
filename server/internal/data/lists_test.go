@@ -866,6 +866,8 @@ func TestChosenRevisionBringsWhatAVisitShowedBefore(t *testing.T) {
 		{name: "a newer visit puts it back", visit: "Selina", last: "Selina", next: "Rina", newest: "Rina 4 conflict false"},
 		{name: "a newer visit changes it", visit: "Selina", last: "Selina", next: "Hasan", newest: "Hasan 4 conflict false"},
 		{name: "a newer visit after another name", visit: "Selina", last: "Mina", next: "Rina", newest: "Rina 4 conflict false"},
+		{name: "back to the first name", visit: "Selina", last: "Rina", newest: "Rina 3 conflict false"},
+		{name: "back to the first name, and the office", visit: "Selina", last: "Rina", office: "Hasan", newest: "Rina 4 conflict true", review: "Hasan 4 conflict true"},
 		{name: "the office changed the row", visit: "Selina", last: "Selina", office: "Hasan", newest: "Selina 4 conflict true", review: "Hasan 4 conflict true"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -900,22 +902,60 @@ func TestChosenRevisionBringsWhatAVisitShowedBefore(t *testing.T) {
 	}
 }
 
-// A visit shows again what the correction had said that does not count. When the office has changed the row since, the
-// chosen correction does not replace that without a mark.
-func TestChosenRevisionAndTheOffice(t *testing.T) {
-	eachPolicy(t, func(h *household, policy string) {
-		nothing := `create="" update=""`
-		sub := h.arrives(h.version, h.xml("uuid:1", "", nothing, "Rina"))
-		h.corrects(sub, h.xml("uuid:web", "uuid:1", nothing, "Rina"))
-		h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "accepted conflict")
-		h.settle(sub, 2, 3)
-		h.arrives(h.version, h.change("uuid:first", "", 2, "Hasan"))
-		h.arrives(h.version, h.change("uuid:second", "", 3, "Selina"))
-		h.changedByOffice("Hasan")
-		h.sends(h.change("uuid:3", "uuid:2", 4, "Selina"), "", "accepted conflict")
-		h.settle(sub, 4, 4)
-		want(t, "the household", h.state(), map[string]string{"newest": "Selina", "review": "Hasan"}[policy]+" 5 conflict true waiting 0")
-	})
+// The office puts the first correction aside. The phone hears of it, but goes on showing what it had said as long as a
+// visit is on its way, and corrects the record itself once more.
+func TestCorrectionMadeFromTheRecordOnceMore(t *testing.T) {
+	for _, c := range []struct{ visit, last, office, end string }{
+		{"Selina", "Selina", "", "Selina 3 conflict false"},
+		{"Hasan", "Selina", "", "Selina 3 conflict false"},
+		{"Selina", "Mina", "", "Mina 3 conflict false"},
+		{"Selina", "Selina", "Hasan", "Selina 4 conflict true"},
+	} {
+		t.Run(fmt.Sprint(c.visit, " ", c.last, " ", c.office), func(t *testing.T) {
+			households(t, func(h *household) {
+				nothing := `create="" update=""`
+				sub := h.arrives(h.version, h.xml("uuid:1", "", nothing, "Rina"))
+				h.corrects(sub, h.xml("uuid:web", "uuid:1", nothing, "Rina"))
+				h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "accepted conflict")
+				h.settle(sub, 2, 3)
+				h.arrives(h.version, h.change("uuid:next", "", 2, c.visit))
+				if c.office != "" {
+					h.changedByOffice(c.office)
+				}
+				h.sends(h.change("uuid:3", "uuid:1", 3, c.last), "", "accepted conflict")
+				h.settle(sub, 4, 4)
+				want(t, "the household", h.state(), c.end+" waiting 0")
+			})
+		})
+	}
+}
+
+// What the chosen correction only repeats is as old as the correction before it. The visits after that are newer, and
+// so is what the office has changed in the list since; only what the phone says anew in the last one counts over them.
+func TestChosenRevisionRepeatsOrChanges(t *testing.T) {
+	for _, c := range []struct{ second, last, end string }{
+		{"Selina", "Selina", "Hasan 5 conflict false"},
+		{"Mina", "Mina", "Hasan 5 conflict false"},
+		{"Selina", "Mina", "Mina 5 conflict true"},
+	} {
+		t.Run(c.second+" "+c.last, func(t *testing.T) {
+			households(t, func(h *household) {
+				nothing := `create="" update=""`
+				sub := h.arrives(h.version, h.xml("uuid:1", "", nothing, "Rina"))
+				h.corrects(sub, h.xml("uuid:web", "uuid:1", nothing, "Rina"))
+				h.sends(h.change("uuid:2", "uuid:1", 1, "Selina"), "", "accepted conflict")
+				h.settle(sub, 2, 3)
+				h.arrives(h.version, h.change("uuid:first", "", 2, "Karima"))
+				h.sends(h.change("uuid:3", "uuid:2", 3, c.second), "", "accepted conflict")
+				h.settle(sub, 2, 4)
+				h.arrives(h.version, h.change("uuid:second", "", 3, "Babu"))
+				h.changedByOffice("Hasan")
+				h.sends(h.change("uuid:4", "uuid:3", 4, c.last), "", "accepted conflict")
+				h.settle(sub, 5, 5)
+				want(t, "the household", h.state(), c.end+" waiting 0")
+			})
+		})
+	}
 }
 
 // The correction counts, but a person has to decide in the list about what it changes there. They are not asked

@@ -171,8 +171,10 @@ test('A record is saved as XML and the next one in the table is one step away', 
     field,
 }) => {
     const page = await open(owner, `/projects/${field.project}/data/${field.form}?q=karim&sort=@title`);
-    const names = await page.getByRole('table').getByRole('link').allInnerTexts();
-    await page.getByRole('table').getByRole('link').first().click();
+    const records = page.getByRole('table').getByRole('link');
+    await expect(records.first()).toBeVisible();
+    const names = await records.allInnerTexts();
+    await records.first().click();
     await expect(page.getByText(`1 of ${names.length}`)).toBeVisible();
     await page.getByRole('link', { name: 'Next record' }).click();
     await expect(page.getByText(`2 of ${names.length}`)).toBeVisible();
@@ -522,7 +524,7 @@ test('A record with the ID of another one is compared with it, and then refused'
     await expect(answers).toHaveCount(1);
     await expect(answers).toContainText('7310');
     await page.getByRole('switch', { name: 'Show equal answers too' }).check();
-    expect(await answers.count()).toBeGreaterThan(5);
+    await expect.poll(() => answers.count()).toBeGreaterThan(5);
 
     await page.getByRole('link', { name: 'Go to the record' }).first().click();
     await button(page, 'Refuse').click();
