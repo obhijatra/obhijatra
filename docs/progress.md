@@ -22,16 +22,16 @@ The Android app is no longer an empty screen. A person joins a server with it, f
 - Every change runs the tests of the app on GitHub. Most of them use a made-up phone and a made-up server, whose connection breaks and whose clock turns as a test needs it.
 - 251 small stories about filling in forms, the same as for the browser (`conformance/`), run with two versions of JavaRosa, the form engine, and on virtual phones with Android 10 and Android 17.
 - On these two virtual phones, with the memory and the screen of a cheap one, the app also joins the real server program, sends a record, corrects it and sends a photo from the camera. The encrypted store and the reading of codes are tried there as well.
-- `tracker/features.json` names the tests for each of the 156 features that count as passing on Android. The other 418 count as failing, also those that are only partly there or that no test shows, such as drawing on a photo.
+- `tracker/features.json` names the tests for each of the 159 features that count as passing on Android. The other 415 count as failing, also those that are only partly there or that no test shows, such as drawing on a photo.
 
 **What is missing in the app**
 
-- *Recording sound or film.* A file that is on the phone already can be chosen. A form that asks for a new recording, or for sound in the background, is opened, but the app says what it cannot do.
-- *Lines and areas, and choosing a place on a map.* There is no map. A place comes from the phone or is typed as coordinates.
+- *Recording sound or film.* A file that is on the phone already can be chosen. When a form asks for a new recording, or for sound in the background, the app says that it cannot do this. A form that always insists on a new recording stays closed.
+- *Lines and areas, and choosing a place on a map.* There is no map. A place comes from the phone or is typed as coordinates. A form that always insists on a line or an area stays closed as well.
 - *Choosing by touching a picture.* The choices stand in a list instead. So do choices that a form wants as a table, in columns or along a line.
 - *The Nepali and the Myanmar calendar.* The app asks for the ordinary date and says so. The Ethiopian, Coptic, Islamic, Persian and Buddhist calendars are there, but no test has chosen a day in them on the screen.
 - *Starting other apps, printing, and videos that belong to a question.* The app says so at the question. Sounds of a question do not start by themselves.
-- *The log of how a form was filled in* (`audit`), and following the way of a person in the background.
+- *The log of how a form was filled in* (`audit`), and following the way of a person in the background. **The app does not say so:** a form that asks for the log opens like any other, and the record comes without it.
 - *Notifications.* Whoever does not open the app does not hear of a message or a correction.
 - *A way without a server:* forms and records cannot be handed over as files. A finished record cannot be deleted by hand, nor used as the start of a new one.
 - *Live sessions.*
