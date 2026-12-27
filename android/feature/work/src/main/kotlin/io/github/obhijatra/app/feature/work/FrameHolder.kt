@@ -81,6 +81,7 @@ internal fun SyncState.shown(): Sending {
         attention = attention,
         drafts = drafts,
         formsComing = formFilesMissing > 0,
+        formsHeld = holdsLargeFiles && largeFormFileMissing,
         lastSync = lastSync,
         nextTry = nextTry,
         filesHeld = holdsLargeFiles && waiting.any { it.hasLargeFile },

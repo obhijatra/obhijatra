@@ -100,8 +100,15 @@ internal class StateKeeper(private val vault: Vault) {
             val changed = vault.library.forms()
                 .filter { it.question == KeyQuestion.KEYS || it.question == KeyQuestion.OPENED }
                 .map { it.id }
-            val missing = vault.library.missingFiles().size
-            set { it.copy(updateNeeded = updateNeeded, keysChanged = changed, formFilesMissing = missing) }
+            val missing = vault.library.missingFiles()
+            set {
+                it.copy(
+                    updateNeeded = updateNeeded,
+                    keysChanged = changed,
+                    formFilesMissing = missing.size,
+                    largeFormFileMissing = missing.any { file -> cargoOf(file.size) == Cargo.LARGE_FILE }
+                )
+            }
         } catch (e: DeviceError) {
             formsChanged = true
             throw e

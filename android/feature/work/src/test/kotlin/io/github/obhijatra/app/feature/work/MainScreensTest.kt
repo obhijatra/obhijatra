@@ -59,6 +59,17 @@ class MainScreensTest {
     }
 
     @Test
+    fun formsWaitForWifi() = picture("forms-held") {
+        val forms = listOf(
+            form("1", WELLS, ready = false, missing = 3_400_000, lacksLargeFile = true),
+            form("2", VISITS, missing = 2_400_000, lacksLargeFile = true),
+            form("3", HOUSES)
+        )
+        val sending = Sending(Connection.GOOD, lastSync = NOW, formsComing = true, formsHeld = true)
+        FormsScreen(home(page = FormsPage(forms = forms, projects = projects())), frame(sending), none)
+    }
+
+    @Test
     fun formsWithSearch() = picture("forms-search") {
         val forms = (1..9).map { form("$it", listOf(WELLS, VISITS, HOUSES)[it % 3], version = "$it") }
         FormsScreen(home(page = FormsPage(forms = forms, projects = projects())), frame(), none)

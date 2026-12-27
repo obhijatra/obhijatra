@@ -128,6 +128,7 @@ private suspend fun FormSummary.shown(library: Library): FormItem {
         open = item.state == "open",
         ready = ready != null,
         missing = missing,
+        lacksLargeFile = lacksLargeFile,
         endToEnd = sealing.mode == E2EE,
         keys = KeyQuestion.of(question.name.lowercase()),
         hasKeys = sealing.keys.isNotEmpty() && question != Asked.FIRST

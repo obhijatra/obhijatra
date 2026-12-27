@@ -124,6 +124,26 @@ class FirstFormsHolderTest {
     }
 
     @Test
+    fun `a form with a large file that waits for Wi-Fi says so, and comes over mobile data when asked`() = joined({
+        below.phone.network.facts.value = NetworkFacts(offline = false, metered = true, id = "mobile")
+        server.describe("""{"media_network":"wifi"}""")
+        val film = server.addFile(ByteArray(2_000_000) { (it % 251).toByte() }).toString().removePrefix("{")
+        server.addForm("form-1", """{"attachments":[{"name":"how.mp4","type":"video/mp4",$film]}""")
+    }) {
+        waits()
+        assertTrue(shown.waitsForWifi)
+        assertEquals(listOf(true to 2_000_000L), shown.forms?.map { it.held to it.missing })
+        // Looking again does not help, and does not cost anything either.
+        at<FirstFormsHolder>().lookNow()
+        waits()
+        assertTrue(shown.waitsForWifi)
+        at<FirstFormsHolder>().fetchOverMobileData()
+        waits()
+        assertFalse(shown.waitsForWifi)
+        assertTrue(checkNotNull(shown.forms).single().ready)
+    }
+
+    @Test
     fun `asking twice asks once`() = joined({ server.addForm("form-1") }) {
         waits()
         val before = server.log.size

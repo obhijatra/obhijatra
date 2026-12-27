@@ -59,4 +59,25 @@ class HeldFilesTest {
         engine.sendNow(overMobileData = true)
         assertTrue(film.instance in server.packages.records)
     }
+
+    @Test
+    fun `a form says whether a large file of it is still missing`() = atWork({
+        describe("""{"media_network":"wifi"}""")
+        addForm("photos", """{"attachments":[${attachment("map.jpg", "image/jpeg", addFile(small))}]}""")
+    }) {
+        networkChanged(mobile)
+        val film = attachment("how.mp4", "video/mp4", server.addFile(large))
+        val picture = attachment("map.jpg", "image/jpeg", server.addFile(noise(1000)))
+        server.addForm("film", """{"attachments":[$film,$picture]}""")
+        server.addForm("photos", """{"version_id":"photos-v2","attachments":[$film]}""", "second version")
+        engine.sendNow()
+        assertEquals(1 to true, state.formFilesMissing to state.largeFormFileMissing)
+        val (first, newer) = listOf("film", "photos").map { checkNotNull(vault.library.form(it)) }
+        assertEquals(listOf(null, large.size.toLong(), true), first.run { listOf(ready, missing, lacksLargeFile) })
+        assertEquals(listOf("photos-v1", true), newer.run { listOf(ready, lacksLargeFile) })
+        engine.sendNow(overMobileData = true)
+        assertEquals(0 to false, state.formFilesMissing to state.largeFormFileMissing)
+        val now = listOf("film", "photos").map { checkNotNull(vault.library.form(it)) }
+        assertEquals(listOf("film-v1" to false, "photos-v2" to false), now.map { it.ready to it.lacksLargeFile })
+    }
 }

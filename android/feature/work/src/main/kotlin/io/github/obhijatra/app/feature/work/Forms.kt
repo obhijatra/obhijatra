@@ -41,6 +41,7 @@ enum class KeyQuestion {
  * @property open it takes new records; otherwise what was begun can still be finished.
  * @property ready a version is here in full.
  * @property missing bytes still to be fetched for the newest version.
+ * @property lacksLargeFile among them is a file that is large enough to wait for Wi-Fi.
  * @property endToEnd only the holders of its keys can read its records.
  * @property hasKeys the person has accepted keys for it.
  */
@@ -53,13 +54,20 @@ data class FormItem(
     val open: Boolean = true,
     val ready: Boolean = true,
     val missing: Long = 0,
+    val lacksLargeFile: Boolean = false,
     val endToEnd: Boolean = false,
     val keys: KeyQuestion = KeyQuestion.NONE,
     val hasKeys: Boolean = false
 )
 
-/** What stands under the name of a form: what is wrong with it, or which version it is. */
-internal fun Context.note(form: FormItem): String = when {
+/**
+ * What stands under the name of a form: what is wrong with it, or which version it is.
+ *
+ * @param held large files of forms wait for Wi-Fi now.
+ */
+internal fun Context.note(form: FormItem, held: Boolean = false): String = when {
+    !form.ready && form.lacksLargeFile && held -> words(R.string.collect_state_wifi)
+
     !form.ready && form.missing > 0 -> words(R.string.collect_form_coming, "size" to formats.bytes(form.missing))
 
     !form.ready -> words(R.string.collect_form_coming_list)
@@ -72,14 +80,21 @@ internal fun Context.note(form: FormItem): String = when {
 
     else -> listOfNotNull(
         words(R.string.collect_form_version, "version" to formats.digits(form.version.ifEmpty { "1" })),
-        words(R.string.collect_form_newer).takeIf { form.missing > 0 },
+        when {
+            form.lacksLargeFile && held -> words(R.string.android_form_newer_wifi)
+            form.missing > 0 -> words(R.string.collect_form_newer)
+            else -> null
+        },
         words(R.string.collect_form_e2ee).takeIf { form.endToEnd }
     ).joinToString(" · ")
 }
 
-/** Where pressing a form leads: nowhere while nothing can be begun with it, or with an app that is [tooOld]. */
-internal fun FormItem.leadsTo(tooOld: Boolean = false): WorkPlace? = when {
-    tooOld || !ready || !open -> null
+/**
+ * Where pressing a form leads: nowhere while nothing can be begun with it, or with an app that is [tooOld]. If large
+ * files of forms are [held], the page of a form that lacks one offers to fetch it all the same.
+ */
+internal fun FormItem.leadsTo(tooOld: Boolean = false, held: Boolean = false): WorkPlace? = when {
+    tooOld || !open || (!ready && !(lacksLargeFile && held)) -> null
     keys == KeyQuestion.FIRST -> WorkPlace.Keys(id)
     keys == KeyQuestion.NONE_LEFT && !hasKeys -> null
     else -> WorkPlace.NewRecord(id)

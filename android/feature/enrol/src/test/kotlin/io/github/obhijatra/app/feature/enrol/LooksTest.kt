@@ -354,6 +354,11 @@ class LooksTest {
     fun firstOverMobileData() = first("first-mobile-data") { copy(metered = true) }
 
     @Test
+    fun firstHeld() = first("first-held") {
+        copy(metered = true, forms = forms.orEmpty().map { f -> f.copy(held = !f.ready) })
+    }
+
+    @Test
     fun firstOffline() = first("first-offline") { copy(offline = true) }
 
     @Test

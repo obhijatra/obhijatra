@@ -127,6 +127,43 @@ class TrueWordsTest {
         assertEquals(1, work.server.packages.records.size)
     }
 
+    /** The form "The film" waits for Wi-Fi, because a film belongs to it. */
+    private suspend fun AtWork.formWithAFilm() {
+        onMobileData()
+        val file = server.addFile(ByteArray(3_000_000) { (it % 251).toByte() })
+        val film = """{"name":"how.mp4","type":"video/mp4",${file.toString().removePrefix("{")}"""
+        server.addForm("film", """{"name":"The film","attachments":[$film]}""")
+        engine.sendNow()
+    }
+
+    @Test
+    fun `large files of forms wait for Wi-Fi, which is said, and are fetched over mobile data when asked`() = walk(
+        Main.FORMS,
+        before = { formWithAFilm() }
+    ) {
+        sees(said(R.string.collect_state_wifi))
+        seesNo(said(R.string.collect_line_forms_coming))
+        opensTheSheet(said(R.string.android_forms_wifi))
+        sees(said(R.string.android_forms_wifi_text))
+        press(said(R.string.android_sync_look))
+        seesNo(said(R.string.collect_sync_done))
+        seesNo(said(R.string.collect_sync_nothing))
+        press(said(R.string.android_mobile_files))
+        press(said(R.string.android_sync_look))
+        sees(said(R.string.collect_sync_done))
+        seesNo(said(R.string.android_mobile_files))
+        soon { assertEquals("film-v1", vault.library.form("film")?.ready) }
+    }
+
+    @Test
+    fun `a form that waits for Wi-Fi leads to its page, where it can be fetched`() = walk(
+        Main.FORMS,
+        before = { formWithAFilm() }
+    ) {
+        press("The film")
+        assertEquals(WorkPlace.NewRecord("film"), at.last())
+    }
+
     @Test
     fun `who can read a record is said of the record, and not of its form as it is now`() = walk(
         Main.OUTBOX,

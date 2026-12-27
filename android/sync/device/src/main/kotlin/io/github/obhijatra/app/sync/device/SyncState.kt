@@ -43,6 +43,8 @@ data class SyncState(
     val progress: Map<String, RecordProgress> = emptyMap(),
     /** Files that forms still lack. Known only while the store is open. */
     val formFilesMissing: Int = 0,
+    /** One of them is a large one. */
+    val largeFormFileMissing: Boolean = false,
     /** Large files, of records and of forms, wait for another network than the one the phone is on now. */
     val holdsLargeFiles: Boolean = false,
     /** When everything was last exchanged without a fault, by the phone's clock; 0 for never. */

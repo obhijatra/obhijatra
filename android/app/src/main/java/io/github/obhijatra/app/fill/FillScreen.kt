@@ -15,6 +15,7 @@ import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsType
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.errorWords
+import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.reasonWords
 import io.github.obhijatra.app.core.strings.words
 import io.github.obhijatra.app.feature.formentry.AfterFinishing
@@ -40,15 +41,24 @@ fun FillScreen(holder: FillHolder, modifier: Modifier = Modifier, looks: (@Compo
     when (val now = stage) {
         FillStage.Opening -> FormOpening(words(R.string.collect_filling), holder::back, modifier)
 
-        is FillStage.Refused -> FormNotOpen(
-            words(R.string.collect_filling),
-            words(R.string.collect_fill_failed),
-            now.why.inWords(),
-            listOfNotNull(toForms(holder), wayOn(holder, now)),
-            holder::back,
-            modifier,
-            details = now.why.forSupport()
-        )
+        is FillStage.Refused -> {
+            val holds by holder.holdsLargeFiles.collectAsStateWithLifecycle(false)
+            val waits = (now.why as? Refusal.Told)?.largeMissing?.takeIf { it > 0 && holds }
+            val why = if (waits == null) {
+                now.why.inWords()
+            } else {
+                words(R.string.android_form_wifi_text, "size" to formats().bytes(waits))
+            }
+            FormNotOpen(
+                words(R.string.collect_filling),
+                words(R.string.collect_fill_failed),
+                listOfNotNull(why, now.problem?.let { errorWords(it.key, triesAgain = false) }).joinToString("\n"),
+                listOfNotNull(toForms(holder), if (waits == null) wayOn(holder, now) else overMobileData(holder, now)),
+                holder::back,
+                modifier,
+                details = now.why.forSupport()
+            )
+        }
 
         is FillStage.Warned -> FormNotOpen(
             words(R.string.collect_filling),
@@ -87,6 +97,10 @@ internal fun Refusal.forSupport(): String? = (this as? Refusal.Unreadable)?.let 
 @Composable
 private fun toForms(holder: FillHolder) = WayOn(words(R.string.collect_to_forms), onTake = holder::toForms)
 
+@Composable
+private fun overMobileData(holder: FillHolder, refused: FillStage.Refused) =
+    WayOn(words(R.string.android_mobile_fetch), refused.isBusy) { holder.fetch(overMobileData = true) }
+
 /** What helps with this very reason; null where nothing does. */
 @Composable
 private fun wayOn(holder: FillHolder, refused: FillStage.Refused): WayOn? {
@@ -98,7 +112,7 @@ private fun wayOn(holder: FillHolder, refused: FillStage.Refused): WayOn? {
         DeviceError.Code.UPDATE_NEEDED -> WayOn(words(R.string.collect_update_look), onTake = holder::newVersion)
 
         DeviceError.Code.FORM_NOT_READY ->
-            WayOn(words(R.string.collect_look_now), refused.isBusy, holder::fetch)
+            WayOn(words(R.string.collect_look_now), refused.isBusy) { holder.fetch() }
 
         DeviceError.Code.FORM_CLOSED,
         DeviceError.Code.NOT_FOUND,

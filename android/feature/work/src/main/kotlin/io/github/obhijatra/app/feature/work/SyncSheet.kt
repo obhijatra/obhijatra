@@ -48,7 +48,7 @@ internal fun SyncSheet(frame: Frame, onSendNow: (overMobileData: Boolean) -> Uni
                 // Nothing to send, but the office may have something new.
                 DsButton(
                     words(R.string.android_sync_look),
-                    { onSendNow(false) },
+                    { onSendNow(mobile && sending.formsHeld) },
                     icon = DsIcons.Sync,
                     busy = frame.sendNow.busy
                 )
@@ -74,9 +74,9 @@ internal fun SyncSheet(frame: Frame, onSendNow: (overMobileData: Boolean) -> Uni
                 }
             )
         )
-        if (sending.waiting > 0 && sending.filesHeld) {
+        if (sending.filesHeld || sending.formsHeld) {
             DsSwitch(
-                words(R.string.collect_send_mobile),
+                words(if (sending.formsHeld) R.string.android_mobile_files else R.string.collect_send_mobile),
                 mobile,
                 { mobile = it },
                 supporting = words(R.string.collect_send_mobile_hint),
@@ -86,14 +86,16 @@ internal fun SyncSheet(frame: Frame, onSendNow: (overMobileData: Boolean) -> Uni
     }
 }
 
-/** What came of pressing "Send now". Before that, and when it has no news, why something waits. */
+/** What came of pressing "Send now". Before that, and when it has no news, what waits and why. */
 @Composable
 private fun HowItGoes(last: SendNow, sending: Sending) {
     val over = last.finished && !last.busy
+    val isAllDone = sending.unsent == 0 && !sending.formsComing
+    val isOffline = sending.connection == Connection.OFFLINE
     when {
         over && last.error != null -> DsNotice(errorWords(last.error), tone = Tone.WARNING)
 
-        over && sending.unsent == 0 -> DsNotice(words(R.string.collect_sync_done), tone = Tone.SUCCESS)
+        over && isAllDone -> DsNotice(words(R.string.collect_sync_done), tone = Tone.SUCCESS)
 
         sending.waiting > 0 -> Text(speaker().whyWaiting(sending), style = DsType.body)
 
@@ -101,7 +103,16 @@ private fun HowItGoes(last: SendNow, sending: Sending) {
         sending.attention > 0 ->
             Text(words(R.string.collect_line_attention, "n" to sending.attention), style = DsType.body)
 
-        else -> Text(words(R.string.collect_sync_nothing), style = DsType.body)
+        isAllDone -> Text(words(R.string.collect_sync_nothing), style = DsType.body)
+
+        // Then what forms need is not being fetched either.
+        isOffline -> Text(words(R.string.collect_line_offline), style = DsType.body)
+    }
+    when {
+        sending.formsHeld -> Text(words(R.string.android_forms_wifi_text), style = DsType.body)
+
+        sending.formsComing && !isOffline ->
+            Text(words(R.string.collect_line_forms_coming), style = DsType.body)
     }
 }
 

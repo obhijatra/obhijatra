@@ -6,6 +6,7 @@ package io.github.obhijatra.app.fill
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.errorWords
 import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.phone.TestIdentity
 import io.github.obhijatra.app.sync.device.sync.noNetwork
@@ -50,6 +51,34 @@ internal class RefusedTest : FillTest() {
         }
         sync()
         assertTrue("<village>bridge</village>" in app.server.packages.records.values.single().xml)
+    }
+
+    @Test
+    fun `a form with a large file waits for Wi-Fi, or comes over mobile data when somebody wants that`() {
+        val file = app.server.addFile(ByteArray(3_000_000) { (it % 251).toByte() })
+        val film = """{"name":"how.mp4","type":"video/mp4",${file.toString().removePrefix("{")}"""
+        app.server.describe("""{"media_network":"wifi"}""")
+        val network = app.phone.network.facts
+        network.value = NetworkFacts(offline = false, metered = true, id = "mobile")
+        join(publish(change = """{"attachments":[$film]}"""))
+        val place = Shown(Task.New("form-1")).arrive()
+        place.onScreen {
+            sees("This form still needs 3 MB, and large files wait for Wi-Fi")
+            misses(R.string.collect_look_now)
+            shoot("waits-for-wifi")
+            // Without a connection this does not work, which is said.
+            app.line = noNetwork
+            press(R.string.android_mobile_fetch)
+            says("no_connection")
+            // Whoever comes to Wi-Fi need not decide anything, and is not told to wait for it.
+            network.value = NetworkFacts(offline = false, metered = false, id = "wifi-2")
+            sees(R.string.collect_look_now)
+            misses("wait for Wi-Fi")
+            network.value = NetworkFacts(offline = false, metered = true, id = "mobile")
+            app.direct()
+            press(R.string.android_mobile_fetch)
+            sees("Name of the place")
+        }
     }
 
     @Test

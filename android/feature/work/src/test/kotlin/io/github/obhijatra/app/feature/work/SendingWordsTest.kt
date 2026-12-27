@@ -59,6 +59,14 @@ class SendingWordsTest {
     }
 
     @Test
+    fun `the line does not say that forms are fetched while they wait for Wi-Fi`() {
+        val held = calm.copy(formsComing = true, formsHeld = true)
+        assertEquals(Standing(RecordState.WAITING, "Large files of forms wait for Wi-Fi"), line(held))
+        assertEquals("No connection. You can go on working", line(held.copy(connection = Connection.OFFLINE)).text)
+        assertEquals("1 record waiting to be sent", line(held.copy(unsent = 1)).text)
+    }
+
+    @Test
     fun `without a connection nothing is said to be fetched, and nobody without forms is told to go on`() {
         val offline = calm.copy(connection = Connection.OFFLINE, formsComing = true)
         assertEquals("No connection. You can go on working", line(offline).text)
