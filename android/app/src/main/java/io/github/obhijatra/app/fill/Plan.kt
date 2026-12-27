@@ -164,4 +164,4 @@ private fun AccountItem.property(name: String): String? = properties[name]?.take
 
 internal val FormSummary.called: FormName get() = FormName(item.name, item.titles)
 private val Sealing?.isSealed: Boolean get() = this?.mode == "e2ee"
-private val FormSummary?.isByHand: Boolean get() = this?.item?.settings?.autoSend == false
+internal val FormSummary?.isByHand: Boolean get() = this?.item?.settings?.autoSend == false

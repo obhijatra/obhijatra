@@ -132,7 +132,6 @@ internal class RefusedTest : FillTest() {
         val sent = finished().single().summary.id
         val whys = listOf(
             Task.New("nothing") to DeviceError.Code.NOT_FOUND,
-            Task.Draft(sent) to DeviceError.Code.NOT_A_DRAFT,
             Task.Correct(sent) to DeviceError.Code.EDIT_NOT_ALLOWED
         )
         whys.forEachIndexed { i, (task, why) ->

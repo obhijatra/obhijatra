@@ -92,7 +92,7 @@ internal class SuddenEndTest : FillTest() {
 
     /** The person opens the app again, sees everything, completes it and sends it. */
     private fun goOn(place: Shown, end: Hand.() -> Unit = Hand::finish) {
-        if (place.stage == FillStage.Refused(Refusal.Told(DeviceError.Code.NOT_A_DRAFT))) {
+        if (place.stage is FillStage.Finished) {
             assertTrue(drafts().isEmpty())
         } else {
             // A photo that was stored just before the end comes to its question now.

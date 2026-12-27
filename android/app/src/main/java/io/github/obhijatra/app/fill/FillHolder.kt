@@ -16,6 +16,7 @@ import io.github.obhijatra.app.sync.device.SyncEngine
 import io.github.obhijatra.app.sync.device.deviceCode
 import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.stability.Connection
+import io.github.obhijatra.app.sync.device.vault.RecordSummary
 import io.github.obhijatra.app.sync.device.vault.Topic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +59,17 @@ sealed interface FillStage {
         /** It goes only when the person presses "Send now". */
         val isByHand: Boolean,
         val swipes: Boolean
+    ) : FillStage
+
+    /** The record that was filled in here is finished, and the person has come back since. */
+    data class Finished(
+        val form: String,
+        /** Null when the phone does not have the form any more. */
+        val name: FormName?,
+        val isCorrection: Boolean,
+        val isByHand: Boolean,
+        /** Null once the server has it and no copy is kept on this phone. */
+        val record: RecordSummary?
     ) : FillStage
 }
 
@@ -138,10 +150,11 @@ class FillHolder(
 
     /** One more record of the same form. */
     fun another() {
-        val done = filling ?: return
+        val done = filling
+        val form = done?.plan?.form ?: (stages.value as? FillStage.Finished)?.form ?: return
         filling = null
         stages.value = FillStage.Opening
-        task = Task.New(done.plan.form)
+        task = Task.New(form)
         open(read = done, isAgain = true)
     }
 
@@ -175,8 +188,15 @@ class FillHolder(
             // What was open here lets go of its draft first.
             before?.cancelAndJoin()
             try {
-                if (isAgain) visits.again(read!!.plan.form)
-                task = visits.now(task)
+                if (isAgain) visits.again((task as Task.New).form)
+                task = when (val found = visits.now(task)) {
+                    is Found.ToFillIn -> found.task
+
+                    is Found.Finished -> {
+                        stages.value = found.shown()
+                        return@launch
+                    }
+                }
                 val next = Filling.open(engine, host, visits, task, forms, read)
                 filling = next
                 next.use { fill(it) }
@@ -189,6 +209,11 @@ class FillHolder(
                 if (!e.isCode(DeviceError.Code.LOCKED)) refuse(Refusal.Told(e.deviceCode))
             }
         }
+    }
+
+    private suspend fun Found.Finished.shown(): FillStage {
+        val known = vault.library.form(form)
+        return FillStage.Finished(form, known?.called, isCorrection, known.isByHand, record)
     }
 
     private fun refuse(why: Refusal) {
