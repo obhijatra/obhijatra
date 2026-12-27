@@ -40,6 +40,7 @@
     <string name="errors_last_owner" formatted="false">ইনি সার্ভারের শেষ মালিক। আগে অন্য কাউকে মালিক করুন।</string>
     <string name="errors_own_grant" formatted="false">নিজের ভূমিকা নিজে বদলানো যায় না। অন্য কোনো অ্যাডমিনকে বলুন।</string>
     <string name="errors_role_in_use" formatted="false">এই ভূমিকা এখনো কারও কারও আছে। আগে তাঁদের অন্য ভূমিকা দিন, তারপর এটি মুছুন।</string>
+    <string name="errors_role_name_taken" formatted="false">এই নামে একটি ভূমিকা আগে থেকেই আছে। অন্য একটি নাম দিন।</string>
     <string name="errors_role_invalid" formatted="false">তালিকা থেকে একটি ভূমিকা বেছে নিন।</string>
     <string name="errors_field_invalid" formatted="false">এই তথ্যটি নেওয়া যাচ্ছে না। দেখে আবার চেষ্টা করুন।</string>
     <string name="errors_required" formatted="false">এটি দিতেই হবে।</string>

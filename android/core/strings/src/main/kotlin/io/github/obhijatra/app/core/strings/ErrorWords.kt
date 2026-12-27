@@ -35,15 +35,18 @@ fun errorWords(code: String, triesAgain: Boolean = true): String {
  * Why a record waits, needs attention, or is looked at by the office: the reason that the store keeps with it. ""
  * when there is none.
  *
- * @param waiting the record is still on its way, so that the reason may be an error of the device layer.
+ * @param waiting the record is still on its way and is tried again by itself, whatever the reason: an error of the
+ * device layer, or the code with which the server put it off.
  */
 fun Context.reasonWords(reason: String, waiting: Boolean): String = when {
     reason.isEmpty() -> ""
 
-    else ->
-        (if (waiting) wordsFor("device", reason) else null)
+    waiting ->
+        wordsFor("device", PUT_OFF[reason] ?: reason)
             ?: wordsFor("device_reason", reason)
-            ?: words(R.string.device_reason_unknown)
+            ?: words(R.string.device_server_error)
+
+    else -> wordsFor("device_reason", reason) ?: words(R.string.device_reason_unknown)
 }
 
 /** The same inside a composable. */
@@ -56,6 +59,9 @@ fun reasonWords(reason: String, waiting: Boolean): String {
 
 /** Where a code is looked up, in this order: several codes stand in both of the first two. */
 private val AREAS = listOf("device", "errors", "android_error")
+
+/** Answers of the server that are not in the area "device", or mean something else there: this device has no record. */
+private val PUT_OFF = mapOf("too_fast" to "busy", "too_slow" to "busy", "not_found" to "server_error")
 
 /** Codes whose words in the area "device" promise that the app tries again. */
 private val WHEN_ASKED = mapOf(

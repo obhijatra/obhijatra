@@ -5,6 +5,7 @@ package io.github.obhijatra.app.lock
 
 import android.os.Build
 import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
 import android.view.inputmethod.TextAttribute
@@ -19,9 +20,14 @@ import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 
 /**
- * Calls [onType] for everything that is typed in the fields of [content], in dialogs and sheets as well. The keyboard
- * on the screen is another app: touching it is no touch for this one, and somebody who writes a long answer would seem
- * to have gone away.
+ * Stands between the fields of [content], in dialogs and sheets as well, and the keyboard on the screen, which is
+ * another app.
+ *
+ * [onType] is called for everything that is typed. Touching the keyboard is no touch for this app, and somebody who
+ * writes a long answer would seem to have gone away.
+ *
+ * The keyboard is asked to learn nothing. Names and illnesses would otherwise stay in its dictionary, outside the
+ * encrypted store, and come up as suggestions in other apps. It is only a request: a keyboard may ignore it.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -30,7 +36,12 @@ fun NoticesTyping(onType: () -> Unit, content: @Composable () -> Unit) {
     val interceptor = remember {
         PlatformTextInputInterceptor { request, next ->
             next.startInputMethod(
-                PlatformTextInputMethodRequest { info -> Listening(request.createInputConnection(info)) { typed() } }
+                PlatformTextInputMethodRequest { info ->
+                    // The field fills in its own wishes first, and would take this one out again.
+                    val field = request.createInputConnection(info)
+                    info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                    Listening(field) { typed() }
+                }
             )
         }
     }

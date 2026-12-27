@@ -10,6 +10,7 @@ import io.github.obhijatra.app.sync.device.vault.Topic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 
 /** One finished [record]. Its answers are read by the pages that show them. */
 internal class RecordHolder(private val desk: Desk, scope: CoroutineScope, private val record: String) : WorkHolder {
@@ -33,14 +34,29 @@ internal class RecordHolder(private val desk: Desk, scope: CoroutineScope, priva
         }
     }
 
+    private val seen: StateFlow<Seen> = desk.state(
+        scope,
+        Seen(),
+        Seen(page.value),
+        flow {
+            var last = lastSeen()
+            page.collect {
+                last = Seen(it, last)
+                emit(last)
+            }
+        }
+    )
+
+    private fun lastSeen() = seen.value
+
     val state: StateFlow<RecordScreenState> =
-        desk.state(scope, RecordScreenState(), desk.sending, page, desk.errands.running, problem) {
+        desk.state(scope, RecordScreenState(), desk.sending, seen, desk.errands.running, problem) {
                 sending,
-                page,
+                seen,
                 running,
                 problem
             ->
-            RecordScreenState(sending, page, busy = errand in running, problem)
+            RecordScreenState(sending, seen.page, busy = errand in running, problem, handedIn = seen.handedIn())
         }
 
     val actions = RecordActions(
@@ -63,6 +79,14 @@ internal class RecordHolder(private val desk: Desk, scope: CoroutineScope, priva
         prepare()
         desk.engine.sendNow()
     }
+}
+
+/** @property last what the record was when it was here for the last time. */
+private data class Seen(val page: Loaded<RecordPage> = Loaded.Soon, val last: RecordItem? = page.orNull()?.record) {
+    constructor(page: Loaded<RecordPage>, before: Seen) : this(page, page.orNull()?.record ?: before.last)
+
+    /** A finished record leaves this phone only once the server has it, so one that was here a moment ago was sent. */
+    fun handedIn(): RecordItem? = last.takeIf { (page as? Loaded.Failed)?.code == NOT_FOUND }
 }
 
 /** What only this screen needs. */

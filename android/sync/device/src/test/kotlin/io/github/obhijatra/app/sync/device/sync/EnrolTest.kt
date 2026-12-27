@@ -49,8 +49,10 @@ class EnrolTest {
             id = person,
             name = "Rahima Test",
             siteName = "Test Organisation",
+            nameDamaged = false,
             pinLocked = false,
             waitMs = 0,
+            triesLeft = null,
             leftover = false,
             refused = "",
             newer = ""

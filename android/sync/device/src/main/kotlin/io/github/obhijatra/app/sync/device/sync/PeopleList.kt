@@ -5,7 +5,6 @@ package io.github.obhijatra.app.sync.device.sync
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.Person
-import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.vault.PersonRow
 import io.github.obhijatra.app.sync.device.vault.Pins
 import io.github.obhijatra.app.sync.device.vault.Registry
@@ -18,12 +17,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** Names for the lock screen, which must be readable before anybody has typed a PIN. */
 @Serializable
-internal class Names(val person: String, val site: String)
+internal class Names(val person: String, val site: String, @Transient val damaged: Boolean = false)
 
 private val noNames = Names("", "")
+private val damagedNames = Names("", "", damaged = true)
 
 /** Who uses this phone, for screens. */
 internal class PeopleList(private val registry: Registry) {
@@ -46,8 +47,10 @@ internal class PeopleList(private val registry: Registry) {
                 id = row.id,
                 name = names.person,
                 siteName = names.site,
+                nameDamaged = names.damaged,
                 pinLocked = Pins.isPinLocked(row),
                 waitMs = registry.pins.waitLeft(row),
+                triesLeft = Pins.triesLeft(row),
                 leftover = row.wrapping == null || isReplaced(row, rows),
                 refused = row.refused,
                 newer = heirOf(row, rows)?.id.orEmpty()
@@ -79,9 +82,14 @@ internal class PeopleList(private val registry: Registry) {
         return try {
             registry.open(placeOf(row.id), Names.serializer(), row.names)
         } catch (e: DeviceError) {
-            // Behind a locked screen the phone may not give out the key. Device.shown() asks again.
-            if (!e.isCode(Code.KEYS_UNAVAILABLE, Code.DAMAGED)) throw e
-            noNames
+            when (e.code) {
+                // Behind a locked screen the phone may not give out the key. Device.shown() asks again.
+                Code.KEYS_UNAVAILABLE -> noNames
+
+                Code.DAMAGED -> damagedNames
+
+                else -> throw e
+            }
         }
     }
 

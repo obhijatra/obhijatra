@@ -162,6 +162,22 @@ class RealScreensTest {
     }
 
     @Test
+    fun `a record of which the form keeps no copy says that it was sent, and not that it is missing`() = walk(
+        Main.OUTBOX,
+        { server.addForm("form-1", KEEPS_NOTHING) },
+        before = { finish("Pond") }
+    ) {
+        press("Pond")
+        soon { sendAndClear() }
+        sees(said(R.string.collect_handed_in))
+        sees("Pond")
+        seesNo(said(R.string.common_load_failed))
+        press(said(R.string.collect_handed_in_back))
+        assertEquals(listOf<WorkPlace>(Main.OUTBOX), at)
+        seesNo("Pond")
+    }
+
+    @Test
     fun `messages are opened from the last main screen and are read then`() = walk(Main.MORE) {
         press(said(R.string.collect_messages))
         sees(said(R.string.collect_messages_none))

@@ -131,6 +131,8 @@ class EarlierHolderTest {
         assertEquals(EarlierStage.PIN, shown.stage)
         var tries = 0
         while (shown.stage == EarlierStage.PIN) {
+            // Counted here too: with the last one the drafts are lost for good.
+            assertEquals(6 - tries, shown.left?.triesLeft)
             check(tries++ < 10)
             pass(3_600_000)
             // So long a pause may have locked the new store as well.

@@ -135,7 +135,7 @@
     <string name="collect_finished_by_hand" formatted="false">এই ফর্মের রেকর্ড নিজে থেকে পাঠানো হয় না। আউটবক্সে “এখনই পাঠান” চাপলে তবেই যায়।</string>
     <string name="collect_fill_another" formatted="false">আরেকটি পূরণ করুন</string>
     <string name="collect_help_drafts" formatted="false">প্রতিটি পরিবর্তনের পরেই উত্তর রাখা হয়। যেকোনো সময় বের হতে পারেন, পরে “খসড়া” থেকে আবার শুরু করবেন।</string>
-    <string name="collect_keys" formatted="false">রেকর্ড কারা পড়তে পারেন</string>
+    <string name="collect_keys" formatted="false">কারা রেকর্ড পড়তে পারেন</string>
     <string name="collect_keys_intro" formatted="false">এই ফর্মের রেকর্ড এন্ড-টু-এন্ড এনক্রিপ্ট করা হয়: এই চাবিগুলোর কোনোটি যাঁর কাছে আছে শুধু তিনিই পড়তে পারেন। সার্ভারও পারে না।</string>
     <string name="collect_keys_new" formatted="false">সার্ভার নতুন চাবির কথা বলছে</string>
     <string name="collect_keys_new_text" formatted="false">যাঁর কাছে চাবি আছে তাঁকে ফোন করে অক্ষরগুলো পড়ে শোনাতে বলুন। সবগুলো মিললে তবেই চাবি মেনে নিন।</string>
@@ -258,7 +258,7 @@
     <string name="collect_chosen" formatted="false">বাছাই করা</string>
     <string name="collect_too_long" formatted="false">অনেক দিন সংযোগ নেই</string>
     <string name="collect_too_long_text" formatted="false">আপনার সংস্থার নিয়মে এই ডিভাইসকে মাঝে মাঝে সার্ভারের সঙ্গে যোগাযোগ করতে হয়। ইন্টারনেটে যুক্ত করুন, তারপর পিন দিন। কিছুই হারায়নি।</string>
-    <string name="collect_connect_now" formatted="false">এখনই সংযোগ করুন</string>
+    <string name="collect_connect_now" formatted="false">এখনই যুক্ত করুন</string>
     <string name="collect_locked_sending" formatted="false">অ্যাপ লক থাকলেও পাঠানো চলতে থাকে।</string>
     <string name="collect_enter_code" formatted="false">নতুন কোড দিন</string>
     <string name="collect_join" formatted="false">সার্ভারে যুক্ত হোন</string>
@@ -385,7 +385,7 @@
     <string name="collect_earlier_none" formatted="false">আগের কিছু বাকি নেই</string>
     <string name="collect_earlier_none_text" formatted="false">এই ডিভাইসে আপনার তৈরি সবকিছু অ্যাপে আছে।</string>
     <string name="collect_send_as" formatted="false">ফর্মটি এখন অন্য প্রকল্পে আছে</string>
-    <string name="collect_send_as_text" formatted="false">এই রেকর্ডের ফর্মটি সার্ভার আর চেনে না, তবে একই ফর্ম এই প্রকল্পগুলোতে আছে। কোনটি ঠিক তা সুপারভাইজারকে জিজ্ঞাসা করে বেছে নিন।</string>
+    <string name="collect_send_as_text" formatted="false">এই রেকর্ডের ফর্মটি সার্ভার আর চেনে না, তবে একই ফর্ম এখানে আছে। কোন প্রকল্পটি ঠিক তা সুপারভাইজারকে জিজ্ঞাসা করে বেছে নিন।</string>
     <string name="collect_send_as_ask" formatted="false">{project} প্রকল্পে “{form}” হিসেবে পাঠাবেন?</string>
     <string name="collect_send_as_ask_text" formatted="false">তখন ওই প্রকল্পের রেকর্ড যাঁরা দেখতে পারেন তাঁরা সবাই এটিও দেখতে পাবেন। এটি আর ফেরত নেওয়া যাবে না।</string>
     <string name="collect_send_as_yes" formatted="false">সেখানে পাঠান</string>

@@ -188,5 +188,9 @@ internal class Pins(private val registry: Registry) {
 
         /** After so many wrong PINs the store is locked for good. Finished records are still sent. */
         fun isPinLocked(row: PersonRow): Boolean = row.wrongPins >= MOST_WRONG_PINS
+
+        /** How many are left after wrong ones; null when there was none, or none is left. */
+        fun triesLeft(row: PersonRow): Int? =
+            if (row.wrongPins == 0 || isPinLocked(row)) null else MOST_WRONG_PINS - row.wrongPins
     }
 }

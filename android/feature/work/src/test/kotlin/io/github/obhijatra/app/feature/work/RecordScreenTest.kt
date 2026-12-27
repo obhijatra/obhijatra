@@ -124,6 +124,11 @@ class RecordScreenTest {
     }
 
     @Test
+    fun handedInWhileOpen() = picture("record-handed-in", Look.All) {
+        RecordScreen(RecordScreenState(page = Loaded.Failed("not_found"), handedIn = coming()), RecordActions())
+    }
+
+    @Test
     fun notThere() = picture("record-failed") {
         RecordScreen(RecordScreenState(page = Loaded.Failed("not_found")), RecordActions())
     }

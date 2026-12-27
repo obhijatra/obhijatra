@@ -54,6 +54,11 @@ data class UnlockState(
     val busy: Boolean = false,
     /** After a wrong PIN: how many tries are left. */
     val triesLeft: Int? = null,
+    /**
+     * How many tries wrong PINs from before have left, as long as no try on this screen has an answer. Perhaps it was
+     * a child at home: the person must not find out by losing the last one.
+     */
+    val triesFromBefore: Int? = null,
     /** Milliseconds until the next try is allowed, counted down by whoever makes this state; 0 for now. */
     val waitMs: Long = 0,
     /** The code of any other error. */
@@ -71,7 +76,8 @@ data class UnlockState(
     val emptied: Boolean = false
 )
 
-data class PersonName(val id: String, val name: String, val site: String)
+/** @property damaged the name is "", and nothing brings it back. */
+data class PersonName(val id: String, val name: String, val site: String, val damaged: Boolean = false)
 
 /** @property state one of ATTENTION, SENDING, OFFLINE and WAITING. */
 data class Unsent(val count: Int, val state: RecordState)
@@ -95,14 +101,17 @@ interface UnlockActions {
 }
 
 /** From here on tries are counted down in words; before that the number would only frighten. */
-private const val FEW_TRIES = 5
+internal const val FEW_TRIES = 5
+
+private val UnlockState.fewFromBefore get() = triesFromBefore?.takeIf { it <= FEW_TRIES }
 
 /** Asks who is there and for their PIN. */
 @Composable
 fun UnlockScreen(state: UnlockState, actions: UnlockActions) {
     var sheet by rememberSaveable { mutableStateOf<UnlockSheet?>(null) }
     val asksForPin = !state.pinLost && !state.offlineTooLong
-    val scroll = keysInSight(readFirst = !asksForPin || state.emptied || state.waitMs > 0)
+    val isWarned = state.emptied || state.waitMs > 0 || state.fewFromBefore != null
+    val scroll = keysInSight(readFirst = !asksForPin || isWarned)
     val who: @Composable () -> Unit = {
         Who(state.person, asksForPin, if (state.people.size > 1) ({ sheet = UnlockSheet.PEOPLE }) else null)
     }
@@ -200,6 +209,10 @@ private fun PinMessage(state: UnlockState) {
             textAlign = TextAlign.Center,
             style = DsType.title
         )
+    }
+    val few = state.fewFromBefore
+    if (few != null && !state.busy) {
+        DsNotice(words(R.string.android_pin_tries_left, "n" to few), tone = Tone.WARNING)
     }
     if (state.waitMs > 0) {
         // Not read out each second: whoever wants to know how long it still takes touches it.

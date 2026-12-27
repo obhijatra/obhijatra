@@ -322,7 +322,7 @@
     <string name="fill_open_heading" formatted="false">ফর্মটি খোলা যাচ্ছে না</string>
     <string name="fill_open_unsafe" formatted="false">এটি নিরাপত্তা যাচাইয়ে টেকেনি। যিনি ফর্মটি দেখাশোনা করেন, তাঁকে দেখতে বলুন।</string>
     <string name="fill_open_file" formatted="false">এর “{name}” ফাইলটি নেই বা নষ্ট। ফর্মটি আবার নিন, অথবা যিনি এটি দেখাশোনা করেন তাঁকে জানান।</string>
-    <string name="fill_open_function" formatted="false">এতে এমন কিছু আছে যা অ্যাপ এখনো পারে না: {functions}। যিনি ফর্মটি দেখাশোনা করেন তাঁকে জানান।</string>
+    <string name="fill_open_function" formatted="false">এতে এমন কিছু আছে যা অ্যাপ এখনো পারে না: {functions}। যিনি ফর্মটি দেখাশোনা করেন, তাঁকে জানান।</string>
     <string name="fill_open_pattern" formatted="false">“{field}” প্রশ্নের নিয়মে এমন একটি প্যাটার্ন আছে যা এই অ্যাপে কাজ করে না: {pattern}। যিনি ফর্মটি দেখাশোনা করেন, তাঁকে এটি বদলাতে বলুন।</string>
     <string name="fill_open_record" formatted="false">রেকর্ডটি নষ্ট, অথবা অন্য ফর্মের।</string>
     <string name="fill_open_broken" formatted="false">ফর্মটিতে ভুল আছে। যিনি এটি দেখাশোনা করেন, তাঁকে জানান।</string>

@@ -40,6 +40,7 @@
     <string name="errors_last_owner" formatted="false">This is the last owner of the server. Make someone else an owner first.</string>
     <string name="errors_own_grant" formatted="false">You cannot change your own role. Ask another administrator to do it.</string>
     <string name="errors_role_in_use" formatted="false">People still have this role. Give them another role first, then delete it.</string>
+    <string name="errors_role_name_taken" formatted="false">A role with this name exists already. Choose another name.</string>
     <string name="errors_role_invalid" formatted="false">Choose a role from the list.</string>
     <string name="errors_field_invalid" formatted="false">This answer cannot be used. Check it and try again.</string>
     <string name="errors_required" formatted="false">This is needed. Fill it in.</string>

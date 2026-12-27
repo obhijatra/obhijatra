@@ -28,6 +28,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -106,9 +107,11 @@ internal abstract class WholeApp {
     /** What Android keeps of the app when it needs the memory for another one, and ends it. */
     protected fun endedByAndroid(): Bundle {
         val kept = Bundle()
-        // It never does so while the app is on the screen, nor at the moment in which it leaves it.
+        // It never does so while the app is on the screen, nor at the moment in which it leaves it. What is saved then
+        // is saved on several threads, and for some of them only real time counts.
         window.pause().stop()
-        passes(1.seconds)
+        val left = TimeSource.Monotonic.markNow()
+        app.until("a second has gone by") { left.elapsedNow() > 1.seconds }
         window.saveInstanceState(kept).destroy()
         app.endAndStartAgain()
         return kept
@@ -164,8 +167,13 @@ internal abstract class WholeApp {
 
     /** Leaves out what may be left out, from the page that is shown to the end. */
     protected fun fillsInTheRest() = hand.run {
-        while (!shows(R.string.fill_end)) {
+        while (true) {
+            until("a page of the form is there") { shows(R.string.common_next) || shows(R.string.fill_end) }
+            if (shows(R.string.fill_end)) break
+            val page = onTheScreen()
             press(R.string.common_next)
+            // The engine has a thread of its own, so the old page and its button stay for a moment.
+            until("the next page is there") { onTheScreen() != page }
             settle()
         }
         finish(R.string.fill_finalise, R.string.collect_finished)

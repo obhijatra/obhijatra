@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +28,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,7 +104,8 @@ private fun ContentsCover(state: FillState) {
 
 @Composable
 private fun Contents(state: FillState, outline: List<OutlineItem>, list: LazyListState) {
-    val query = rememberTextFieldState()
+    // Not rememberTextFieldState, which would hand it to Android: people look for what they have entered.
+    val query = retain { TextFieldState() }
     val found by produceState(outline, outline) {
         val texts by lazy { outline.associateWith { forSearch(it.label.said() ?: it.path) } }
         snapshotFlow { query.text.toString() }.collectLatest { text ->

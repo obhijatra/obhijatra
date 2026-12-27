@@ -109,6 +109,7 @@ class UnlockHolder(
             // Until the app has taken the lock away, its keys do not come back.
             busy = mine.busy || now.working != null,
             triesLeft = mine.triesLeft,
+            triesFromBefore = person?.triesLeft?.takeIf { mine.triesLeft == null },
             problem = mine.problem,
             pinLost = mine.pinLost || person?.pinLocked == true,
             offlineTooLong = mine.offlineTooLong || sync?.offlineTooLong == true,
@@ -120,7 +121,7 @@ class UnlockHolder(
         return Shown(state, mine.next)
     }
 
-    private fun nameOf(person: Person) = PersonName(person.id, person.name, person.siteName)
+    private fun nameOf(person: Person) = PersonName(person.id, person.name, person.siteName, person.nameDamaged)
 
     private fun secondsLeft(next: ComparableTimeMark?): Long {
         val left = next?.let { -it.elapsedNow().inWholeMilliseconds } ?: 0

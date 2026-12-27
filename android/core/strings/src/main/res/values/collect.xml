@@ -385,7 +385,7 @@
     <string name="collect_earlier_none" formatted="false">Nothing is left from before</string>
     <string name="collect_earlier_none_text" formatted="false">Everything you made on this device is in the app.</string>
     <string name="collect_send_as" formatted="false">The form is in another project now</string>
-    <string name="collect_send_as_text" formatted="false">The server no longer knows the form of this record, but it has the same form in these projects. Ask your supervisor which one is right, then choose it.</string>
+    <string name="collect_send_as_text" formatted="false">The server no longer knows the form of this record, but it has the same one here. Ask your supervisor which project is right, then choose it.</string>
     <string name="collect_send_as_ask" formatted="false">Send it as “{form}” in {project}?</string>
     <string name="collect_send_as_ask_text" formatted="false">Everybody who may see the records of that project can then see this one. You cannot take it back.</string>
     <string name="collect_send_as_yes" formatted="false">Send it there</string>
