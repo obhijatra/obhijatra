@@ -31,6 +31,8 @@ class ManifestTest {
         val needed = setOf(
             permission.INTERNET,
             permission.ACCESS_NETWORK_STATE,
+            // Since Android 17, for a server in the same network as the phone. See AndroidNetwork.keepsAppFrom.
+            permission.ACCESS_LOCAL_NETWORK,
             permission.CAMERA,
             permission.ACCESS_FINE_LOCATION,
             permission.ACCESS_COARSE_LOCATION,
@@ -46,13 +48,13 @@ class ManifestTest {
             listOfNotNull(facts.activities, facts.services, facts.receivers, facts.providers)
                 .flatMap { it.asList() }
         val open = parts.filter { it.exported }.map { it.name }.toSet()
-        // The second is an empty window for tests that no real app has; the third only Android itself may call.
-        val expected = setOf(
+        // Only Android itself may call the second. Tests have an empty window that no real app has.
+        val always = setOf(
             MainActivity::class.java.name,
-            "androidx.activity.ComponentActivity",
             "androidx.work.impl.background.systemjob.SystemJobService"
         )
-        assertEquals(expected, open)
+        val inTests = "androidx.activity.ComponentActivity"
+        assertEquals(if (BuildConfig.DEBUG) always + inTests else always, open)
         val jobs = facts.services!!.single { it.name.endsWith("SystemJobService") }
         assertEquals("android.permission.BIND_JOB_SERVICE", jobs.permission)
     }

@@ -88,4 +88,10 @@
     <string name="android_form_file_forget" formatted="false">এটি ছাড়াই এগিয়ে যান</string>
     <string name="android_form_not_yet_heading" formatted="false">কিছু প্রশ্নের উত্তর এখানে দেওয়া যাবে না</string>
     <string name="android_question_calendar_not_yet" formatted="false">এই প্রশ্নে এমন একটি ক্যালেন্ডারের তারিখ চাওয়া হয়েছে, যা অ্যাপে এখনো নেই। সাধারণ ক্যালেন্ডারের তারিখ লিখুন।</string>
+    <string name="android_error_local_network_closed" formatted="false">এই নেটওয়ার্কে থাকা আপনার সংস্থার সার্ভারে অ্যান্ড্রয়েড এই অ্যাপকে পৌঁছাতে দিচ্ছে না। এই অ্যাপের সেটিংস খুলে “অনুমতি” (Permissions), তারপর “আশেপাশের ডিভাইস” (Nearby devices) চাপুন এবং অনুমতি দিন।</string>
+    <string name="android_capture_network_ask" formatted="false">সার্ভারে পৌঁছাতে আপনার অনুমতি লাগবে</string>
+    <string name="android_capture_network_why" formatted="false">এই ফোন যে নেটওয়ার্কে আছে, সার্ভারও সেখানেই। আপনার অনুমতি ছাড়া অ্যান্ড্রয়েড কোনো অ্যাপকে এমন নেটওয়ার্কে পৌঁছাতে দেয় না। এবার অ্যান্ড্রয়েড আপনার অনুমতি চাইবে; সেখানে আশেপাশের ডিভাইসের কথা লেখা থাকতে পারে। অনুমতি দিন। শুধু আপনার সংস্থার সার্ভারে পৌঁছাতে অ্যাপ এটি ব্যবহার করে।</string>
+    <string name="android_capture_network_refused" formatted="false">এই নেটওয়ার্কে সার্ভারে পৌঁছানোর অনুমতি দেওয়া হয়নি।</string>
+    <string name="android_capture_network_blocked" formatted="false">এই নেটওয়ার্কে সার্ভারে পৌঁছানোর অনুমতি দেওয়া নেই, আর অ্যান্ড্রয়েড আবার জিজ্ঞাসা করবে না। এই অ্যাপের সেটিংস খুলে “অনুমতি” (Permissions), তারপর “আশেপাশের ডিভাইস” (Nearby devices) চাপুন এবং অনুমতি দিন।</string>
+    <string name="android_error_certificate_refused" formatted="false">সার্ভার যে সার্টিফিকেট দিয়ে নিজের পরিচয় প্রমাণ করে, এই ফোন তা গ্রহণ করছে না। এই ফোনের তারিখ ও সময় দেখুন। সেগুলো ঠিক থাকলে অন্য নেটওয়ার্কে চেষ্টা করুন, অথবা আপনার অ্যাডমিনকে জানান।</string>
 </resources>

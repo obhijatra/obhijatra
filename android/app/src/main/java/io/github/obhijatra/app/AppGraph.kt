@@ -71,7 +71,7 @@ class AppGraph(
             lateinit var phone: Phone
             // Without encryption only to this phone itself, and only in test builds: a server on the computer that the
             // phone or the emulator is connected to. network_security_config.xml says the same.
-            val plain = if (BuildConfig.DEBUG) setOf("localhost") else emptySet()
+            val plain = if (BuildConfig.SERVER_ON_THIS_PHONE) setOf("localhost") else emptySet()
             phone = AndroidPhone(app, OkHttpHttp(plain) { phone.network.facts.value.id })
             val options = DeviceOptions(BuildConfig.VERSION_NAME, aboutThisPhone(), { languageCode(app) })
             return AppGraph(phone, Session(Device(phone, scope, options), scope, KeptLastPerson(app)), scope)

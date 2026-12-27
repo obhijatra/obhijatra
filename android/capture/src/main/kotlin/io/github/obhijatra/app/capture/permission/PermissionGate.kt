@@ -30,7 +30,14 @@ enum class PermissionReason(
 ) {
     ScanCode(PhonePermission.Camera, R.string.android_capture_scan_ask, R.string.android_capture_scan_why),
     TakePhoto(PhonePermission.Camera, R.string.android_capture_photo_ask, R.string.android_capture_photo_why),
-    RecordPlace(PhonePermission.Place, R.string.android_capture_place_ask, R.string.android_capture_place_why)
+    RecordPlace(PhonePermission.Place, R.string.android_capture_place_ask, R.string.android_capture_place_why),
+
+    /** Only after a failure of which the phone says that this is the reason. */
+    ReachServer(
+        PhonePermission.LocalNetwork,
+        R.string.android_capture_network_ask,
+        R.string.android_capture_network_why
+    )
 }
 
 /**
@@ -101,11 +108,13 @@ private fun problemOf(permission: PhonePermission, status: PermissionStatus): In
     PermissionStatus.Refused -> when (permission) {
         PhonePermission.Camera -> R.string.android_capture_camera_refused
         PhonePermission.Place -> R.string.android_capture_place_refused
+        PhonePermission.LocalNetwork -> R.string.android_capture_network_refused
     }
 
     PermissionStatus.Blocked -> when (permission) {
         PhonePermission.Camera -> R.string.android_capture_camera_blocked
         PhonePermission.Place -> R.string.android_capture_place_blocked
+        PhonePermission.LocalNetwork -> R.string.android_capture_network_blocked
     }
 
     PermissionStatus.OnlyApproximate -> R.string.android_capture_place_approximate

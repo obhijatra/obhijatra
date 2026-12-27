@@ -102,7 +102,7 @@ fun OutboxScreen(
                     val open = { record: RecordItem -> actions.go(WorkPlace.Record(record.id)) }
                     val more = { drawn += 100 }
                     attention(here.attention, frame.sending, now, drawn, more, open)
-                    waiting(here.waiting, frame, now, drawn, more, open, sendNow)
+                    waiting(here.waiting, frame, now, drawn, more, open, actions, sendNow)
                     sent(here.sent, drawn, more, open)
                     if (here.unseen > 0) {
                         part("unseen", above = DsTokens.space8) {
@@ -113,7 +113,7 @@ fun OutboxScreen(
             }
         }
     }
-    if (asking) SyncSheet(frame, actions.sendNow, onDismiss = { asking = false })
+    if (asking) SyncSheet(frame, actions, onDismiss = { asking = false })
 }
 
 private fun LazyListScope.attention(
@@ -137,12 +137,17 @@ private fun LazyListScope.waiting(
     most: Int,
     onMore: () -> Unit,
     onOpen: (RecordItem) -> Unit,
+    actions: FrameActions,
     onSendNow: () -> Unit
 ) {
     if (records.isEmpty()) return
     part("waiting", above = DsTokens.space8) {
         DsHeading(words(R.string.collect_waiting))
-        Quiet(speaker().whyWaiting(frame.sending))
+        if (frame.sending.networkClosed) {
+            NetworkNotice(actions.networkOpened)
+        } else {
+            Quiet(speaker().whyWaiting(frame.sending))
+        }
         DsButton(
             words(R.string.collect_send_now),
             onSendNow,
@@ -188,7 +193,7 @@ private fun LazyListScope.cards(
     onOpen: (RecordItem) -> Unit
 ) {
     for (record in records.take(most)) {
-        item(record.id, "card") {
+        item("card ${record.id}", "card") {
             Column(
                 Modifier.pageWidth().padding(horizontal = DsTokens.spacePage).padding(bottom = DsTokens.space12)
             ) { RecordCard(record, speaker().recordLine(record, sending, now)) { onOpen(record) } }

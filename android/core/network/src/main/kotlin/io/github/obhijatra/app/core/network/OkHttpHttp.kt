@@ -2,11 +2,16 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.core.network
 
+import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.ErrorFacts
 import io.github.obhijatra.app.sync.device.phone.Http
 import io.github.obhijatra.app.sync.device.phone.HttpAnswer
 import io.github.obhijatra.app.sync.device.phone.HttpRequest
 import java.io.IOException
+import java.security.cert.CertificateException
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
@@ -59,7 +64,11 @@ class OkHttpHttp internal constructor(
         val prepared = prepare(request, head)
         // Reading the system's certificates takes a while the first time.
         val call = withContext(Dispatchers.IO) { clientHere() }.newCall(prepared)
-        val answer = call.blocking(late = HttpAnswer::close) { OkHttpAnswer(call, call.execute(), head) }
+        val answer = try {
+            call.blocking(late = HttpAnswer::close) { OkHttpAnswer(call, call.execute(), head) }
+        } catch (e: IOException) {
+            throw if (isAboutCertificate(e)) DeviceError(Code.CERTIFICATE_REFUSED, ErrorFacts(status = 0), e) else e
+        }
         if (answer.isRedirect) {
             answer.close()
             throw IOException("The answer was a redirect")
@@ -111,6 +120,15 @@ class OkHttpHttp internal constructor(
         .writeTimeout(0, TimeUnit.SECONDS)
         .addNetworkInterceptor(HeadKeeper)
         .apply(adjust)
+
+    /**
+     * Not every fault of TLS: a line that breaks during the handshake ends in an SSLException too. Only a certificate
+     * that was looked at and refused shows that somebody answers and that the date or the authority may be wrong.
+     */
+    private fun isAboutCertificate(e: IOException): Boolean {
+        val causes = generateSequence<Throwable>(e) { it.cause }
+        return causes.any { it is CertificateException || it is SSLPeerUnverifiedException }
+    }
 
     /** MODERN_TLS is TLS 1.2 and 1.3. */
     private fun connectionSpecs() = buildList {

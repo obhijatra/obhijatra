@@ -93,4 +93,15 @@ class TestPhone(
 /** The phone is on Wi-Fi until a test says otherwise. */
 class TestNetwork : Network {
     override val facts = MutableStateFlow(NetworkFacts(offline = false, metered = false, id = "wifi-1"))
+
+    /** The host from which the phone keeps the app. */
+    var closedTo: String? = null
+
+    /** The hosts about which the app has asked. */
+    val asked = mutableListOf<String>()
+
+    override suspend fun keepsAppFrom(host: String): Boolean {
+        asked += host
+        return host == closedTo
+    }
 }

@@ -5,6 +5,11 @@
 
     <!-- To exchange forms and records with the organisation's own server. Nothing else is ever contacted. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+      Since Android 17: to reach that server when it is in the same network as the phone, such as in an office whose
+      internet is down. Nobody is asked for it before a request to such a server has failed without it.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- To see whether there is a connection and whether it costs money by the byte, before sending. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 </manifest>

@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.obhijatra.app.core.designsystem.DsSheet
 import io.github.obhijatra.app.core.designsystem.DsTheme
@@ -111,6 +112,8 @@ internal class KeptByAndroidTest : FormTest() {
             press("Read")
             menu()
             press(R.string.fill_contents)
+            // The questions come from the engine, and until then there is nothing to type into.
+            await { ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
             type("Bicycle")
             later(1_000)
             keepsNothingOf(

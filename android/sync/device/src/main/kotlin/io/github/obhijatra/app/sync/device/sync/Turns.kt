@@ -5,6 +5,7 @@ package io.github.obhijatra.app.sync.device.sync
 import io.github.obhijatra.app.sync.device.BackgroundResult
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.ErrorFacts
 import io.github.obhijatra.app.sync.device.SyncState.Activity
 import io.github.obhijatra.app.sync.device.deviceCode
 import io.github.obhijatra.app.sync.device.ifRoom
@@ -49,6 +50,9 @@ private class Work(
     /** Anything at all: then the connection is checked now and then. */
     val waiting: Boolean
 )
+
+/** What keeps the app from its server although there is a network, and what only a person can change. */
+private val barriers = setOf(Code.LOCAL_NETWORK_CLOSED, Code.CERTIFICATE_REFUSED)
 
 /**
  * Decides what to do for one person, does it, and says when to look again. One turn at a time, whoever asks for it:
@@ -124,6 +128,7 @@ internal class Turns(
         if (here.id == network) return
         network = here.id
         isUntried = true
+        forgetBarrier()
         if (here.offline) return
         // Mobile data have another ID after every gap in the signal, but they are the same line.
         if (wasMetered && !here.metered) pace.startAgain()
@@ -285,10 +290,23 @@ internal class Turns(
         var now = monitor.check()
         // What was found out about the old address says nothing about the new one.
         if (following.await() && now != Connection.GOOD) now = monitor.check()
-        if (!monitor.gotThrough) isUntried = true
+        if (!monitor.gotThrough) {
+            isUntried = true
+            client.barrier()?.let { stopAt(it) }
+        }
+        forgetBarrier()
         val isBetter = if (now == Connection.GOOD) before != Connection.GOOD else now == Connection.FAIR && isUntried
         if (isBetter) startAfresh(byPerson = false)
     }
+
+    /** Nothing is wrong with the line itself, so what the check has seen of it is worth nothing. */
+    private fun stopAt(barrier: Code): Nothing {
+        monitor.giveAnotherChance()
+        throw DeviceError(barrier, ErrorFacts(status = 0))
+    }
+
+    /** Other faults stay on the screen until something has got through; these are known to be over. */
+    private fun forgetBarrier() = state.set { if (it.error in barriers) it.copy(error = null) else it }
 
     /** Asked before every piece: the network and the rule may both change in the middle of a file. */
     private suspend fun conditions(wish: Wish?): Conditions {
