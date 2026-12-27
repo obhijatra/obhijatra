@@ -7,6 +7,7 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.ErrorFacts
 import io.github.obhijatra.app.sync.device.stability.Connection
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** What may go over which connection, in what sizes, and after what waits (contracts/stability-v1.md). */
@@ -141,6 +142,38 @@ class PaceTest {
     fun `learns nothing about sizes from a small request that is lost`() = with(Requests()) {
         fail(lost, size = 2000)
         assertEquals(4096, chunk)
+    }
+
+    @Test
+    fun `an app that starts again goes on with what was learned`() {
+        val first = Requests()
+        first.fail(refused(413))
+        first.fail(lost)
+        assertEquals(1024, first.chunk)
+        val clock = 1_000_000_000L
+        val learned = checkNotNull(first.pace.learned(clock))
+        assertNull("nothing new", first.pace.learned(clock))
+
+        fun after(minutes: Long, opened: Boolean = false) = Requests().apply {
+            now = 5000
+            pace.recall(learned, clock + minutes * MINUTES, opened)
+        }
+        with(after(10)) {
+            assertEquals(listOf(1024L, 1024L), listOf(chunk, pass()))
+            now += 5 * MINUTES
+            assertEquals("what a proxy lets pass", 2048, pass())
+            assertEquals(2048, pass())
+        }
+        with(after(20, opened = true)) {
+            assertEquals(1024, chunk)
+            assertEquals("also in the background from now on", 4096 * 1024L, pace.learned(clock)?.most)
+            assertEquals(listOf(2048L, 4096L), listOf(pass(), pass()))
+        }
+        // The clock was set back meanwhile.
+        with(after(-DAYS / MINUTES)) {
+            now += 15 * MINUTES
+            assertEquals(2048, pass())
+        }
     }
 
     @Test

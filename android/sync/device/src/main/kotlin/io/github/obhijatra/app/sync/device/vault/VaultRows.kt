@@ -61,6 +61,16 @@ internal data class WipeState(
     val records: String
 )
 
+/** What was learned about the size of requests, for an app that starts again; see Pace. */
+@Serializable
+internal data class LearnedSizes(
+    val limit: Long,
+    val lost: Long,
+    /** By the phone's clock. */
+    val lostUntil: Long,
+    val most: Long
+)
+
 /** Those of the administrator's rules that also count while the store is locked. */
 @Serializable
 internal data class Rules(val wifiOnly: Boolean, val maxOfflineDays: Int)

@@ -71,6 +71,10 @@ internal class Turns(
     private val receipts = Receipts(vault)
     private val one = Mutex()
 
+    /** False until this knows what was learned about the size of requests before the app started. */
+    private var isRecalled = false
+    private var isOpened = false
+
     private var checkAt = 0L
     private var purgeAt = 0L
 
@@ -105,6 +109,7 @@ internal class Turns(
     /** Somebody has opened the app. That the phone starts it to work in the background is something else. */
     fun opened() {
         isUntried = true
+        isOpened = true
     }
 
     /**
@@ -160,8 +165,24 @@ internal class Turns(
                 )
             }
         }
+        noteSizes()
         state.read()
         plan
+    }
+
+    private suspend fun recallSizes() {
+        if (isRecalled) return
+        vault.db.read { Meta.sizes.get(it) }?.let { pace.recall(it, phone.now(), isOpened) }
+        isRecalled = true
+    }
+
+    private suspend fun noteSizes() {
+        val learned = pace.learned(phone.now()) ?: return
+        try {
+            vault.db.write { Meta.sizes.put(it, learned) }
+        } catch (_: DeviceError) {
+            // The app that starts next learns it anew.
+        }
     }
 
     /** When something that failed is tried again, in the time of the clock; 0 if nothing waits for that. */
@@ -202,6 +223,7 @@ internal class Turns(
     private suspend fun work(wish: Wish?): Plan {
         val manual = wish != null
         turnedAt = phone.elapsed()
+        recallSizes()
         if (manual) startAfresh(byPerson = true)
         wipeIfOrdered(vault)
         if (isOver()) return Plan(Plan.NEVER, isOver = true)

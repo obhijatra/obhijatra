@@ -3,6 +3,7 @@
 package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.vault.LearnedSizes
 import kotlin.math.roundToLong
 
 // How much to send at once, and how long to wait after a failure (contracts/osp-v1.md, section 7, and
@@ -32,9 +33,12 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
     private var lost = Long.MAX_VALUE
     private var lostUntil = 0L
 
-    /** What something on the way lets pass at most, as far as that is known since the app was opened. */
+    /** What something on the way lets pass at most, as far as that is known since somebody opened the app. */
     private var most = LARGEST_CHUNK
     private var trickledAt: Long? = null
+
+    /** Something of this has changed since [learned] was asked last. */
+    private var isNew = false
 
     /** Which way the last small piece of a large file went, so that both ways can take turns. */
     var trickled = Way.UP
@@ -64,7 +68,9 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
             val next = limit * 2
             val inTime = size * AIM_MS / maxOf(1, now - since)
             if (size < limit / 2 || inTime < next) return
-            if (next < lost || lostUntil <= now) limit = minOf(next, LARGEST_CHUNK)
+            if (limit == LARGEST_CHUNK || (next >= lost && lostUntil > now)) return
+            limit = minOf(next, LARGEST_CHUNK)
+            isNew = true
         }
 
         /**
@@ -79,10 +85,12 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
                 val now = elapsed()
                 lost = if (lostUntil > now) minOf(lost, size) else size
                 lostUntil = now + LOST_FOR_MS
+                isNew = true
             }
             if (!e.isTooLargeOnTheWay) return false
             // A manifest alone can be larger than what is known to pass.
             most = minOf(most, maxOf(size / 2 / KIB * KIB, SMALLEST_CHUNK))
+            isNew = true
             return true
         }
     }
@@ -94,6 +102,26 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
     fun startAgain() {
         limit = LARGEST_CHUNK
         lostUntil = 0
+        isNew = true
+    }
+
+    /**
+     * What was learned, if that has changed since this was asked last. Android ends an app in the background after
+     * every try, and one that begins with large requests again each time never gets a file over a line that cuts them.
+     * [now] is the time by the phone's clock, which goes on when the phone is switched off.
+     */
+    fun learned(now: Long): LearnedSizes? {
+        if (!isNew) return null
+        isNew = false
+        return LearnedSizes(limit, lost, lostUntil = now + lostUntil - elapsed(), most)
+    }
+
+    /** Goes on with what was [learned]. When somebody [opened] the app, a proxy gets another chance, for good. */
+    fun recall(was: LearnedSizes, now: Long, opened: Boolean) {
+        limit = was.limit
+        lost = was.lost
+        lostUntil = elapsed() + (was.lostUntil - now).coerceIn(0, LOST_FOR_MS)
+        if (opened) isNew = was.most < most else most = was.most
     }
 
     fun trickle(way: Way) {
