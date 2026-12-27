@@ -199,7 +199,7 @@ class OrdersTest {
         sync()
         server.packages.reject = { if (it.instance == refused.instance) "bad_content" else null }
         server.packages.forget()
-        phone.space = 21L shl 20
+        phone.space = 12L shl 20
         server.order("c-1", """{"type":"resend","since":0}""")
         server.order("c-2", """{"type":"dance"}""")
         repeat(6) { sync() }

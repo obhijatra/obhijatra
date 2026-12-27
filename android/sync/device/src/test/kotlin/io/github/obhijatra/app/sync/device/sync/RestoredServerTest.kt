@@ -266,7 +266,7 @@ class RestoredServerTest {
         server.restore(forms = true)
         sync()
         join(who)
-        phone.space = 21L shl 20
+        phone.space = 12L shl 20
         assertFails(Code.STORAGE_FULL) { bringOver(old) }
         pass(5 * MINUTES)
         assertEquals(setOf(small.instance), server.packages.records.keys)
