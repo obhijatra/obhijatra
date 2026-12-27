@@ -121,6 +121,9 @@
     <string name="collect_kind_correction" formatted="false">Correction of an earlier record</string>
     <string name="collect_finished_at" formatted="false">Finished</string>
     <string name="collect_sent_at" formatted="false">Sent</string>
+    <string name="collect_handed_in" formatted="false">This record has been sent</string>
+    <string name="collect_handed_in_text" formatted="false">The office has it. Its copy was removed from this device, as the office has set for this form. You do not need to fill it in again.</string>
+    <string name="collect_handed_in_back" formatted="false">Go to the outbox</string>
     <string name="collect_files" formatted="false">Photos and files</string>
     <string name="collect_answers" formatted="false">Answers</string>
     <string name="collect_filling" formatted="false">Fill in a form</string>

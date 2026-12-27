@@ -16,6 +16,7 @@ import io.github.obhijatra.app.sync.device.vault.newDraft
 import java.io.Reader
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -113,6 +114,19 @@ internal class AtWork(val app: MadeUpApp, val engine: SyncEngine, val host: Test
     fun <T> watch(state: StateFlow<T>): List<T> = mutableListOf<T>().also { seen ->
         places.launch { state.collect { seen += it } }
     }
+}
+
+/** The settings of a form that sends when it is told to, and keeps no copy of what was sent. */
+internal const val KEEPS_NOTHING = """{"settings":{"auto_send":false,"keep_sent_days":0,"allow_edit_sent":true}}"""
+
+/** Sends everything while the person goes on using the app, and clears away what need not be kept any more. */
+internal suspend fun AtWork.sendAndClear() {
+    val using = stay()
+    engine.sendNow()
+    // Copies are looked through once an hour.
+    delay(1.hours)
+    engine.sendNow()
+    using.cancel()
 }
 
 /** Finishes a record of the form that [atWork] has given, with a photo of so many bytes if there is to be one. */

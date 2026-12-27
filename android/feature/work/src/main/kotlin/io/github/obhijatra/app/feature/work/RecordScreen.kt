@@ -6,6 +6,7 @@ package io.github.obhijatra.app.feature.work
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
@@ -15,10 +16,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import io.github.obhijatra.app.core.designsystem.ButtonKind
 import io.github.obhijatra.app.core.designsystem.DsActionArea
 import io.github.obhijatra.app.core.designsystem.DsButton
 import io.github.obhijatra.app.core.designsystem.DsDialog
+import io.github.obhijatra.app.core.designsystem.DsEmpty
 import io.github.obhijatra.app.core.designsystem.DsHeading
 import io.github.obhijatra.app.core.designsystem.DsIcon
 import io.github.obhijatra.app.core.designsystem.DsIcons
@@ -86,13 +92,16 @@ data class RecordPage(
 /**
  * @property busy it is being sent because the person asked for it.
  * @property problem the code of what went wrong with that, or null.
+ * @property handedIn what the record was until a moment ago, if it was sent while the page was open and the form keeps
+ *   no copies.
  */
 @Immutable
 data class RecordScreenState(
     val sending: Sending = Sending(),
     val page: Loaded<RecordPage> = Loaded.Soon,
     val busy: Boolean = false,
-    val problem: String? = null
+    val problem: String? = null,
+    val handedIn: RecordItem? = null
 )
 
 class RecordActions(
@@ -110,19 +119,26 @@ fun RecordScreen(state: RecordScreenState, actions: RecordActions) {
     val scroll = rememberLazyListState()
     val now = rememberNow()
     val page = state.page.orNull()
+    val record = page?.record ?: state.handedIn
     val speaker = speaker()
     var asked by remember { mutableStateOf<FormChoice?>(null) }
     UpFor(state.problem, scroll)
     SubScreen(
-        page?.record?.title ?: words(R.string.collect_record),
+        record?.title ?: words(R.string.collect_record),
         actions.back,
         scroll,
-        subtitle = page?.record?.form?.shown(),
+        subtitle = record?.form?.shown(),
         actions = page?.takeIf { it.hasActions() }?.let { { Foot(it, state.busy, actions) } }
     ) {
         RowsPage(scroll) {
             if (page == null) {
-                item("page") { WhenHere(state.page, actions.retry) {} }
+                item("page") {
+                    if (state.handedIn != null) {
+                        HandedIn { actions.go(WorkPlace.Main.OUTBOX) }
+                    } else {
+                        WhenHere(state.page, actions.retry) {}
+                    }
+                }
                 return@RowsPage
             }
             stale(state.page, actions.retry)
@@ -142,6 +158,20 @@ fun RecordScreen(state: RecordScreenState, actions: RecordActions) {
     }
     asked?.let { SendAsQuestion(it, { asked = null }) { actions.sendAs(it.form) } }
 }
+
+/** Nobody may think that it was lost, and fill it in again. */
+@Composable
+private fun HandedIn(onGo: () -> Unit) = DsEmpty(
+    words(R.string.collect_handed_in),
+    Modifier
+        .pageWidth()
+        .padding(horizontal = DsTokens.spacePage)
+        .semantics { liveRegion = LiveRegionMode.Polite },
+    text = words(R.string.collect_handed_in_text),
+    icon = DsIcons.CloudDone,
+    action = words(R.string.collect_handed_in_back),
+    onAction = onGo
+)
 
 private fun LazyListScope.howFar(page: RecordPage, speaker: Context, line: RecordLine) {
     val record = page.record

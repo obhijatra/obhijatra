@@ -121,6 +121,9 @@
     <string name="collect_kind_correction" formatted="false">আগের রেকর্ডের সংশোধন</string>
     <string name="collect_finished_at" formatted="false">শেষ হয়েছে</string>
     <string name="collect_sent_at" formatted="false">পাঠানো হয়েছে</string>
+    <string name="collect_handed_in" formatted="false">রেকর্ডটি পাঠানো হয়েছে</string>
+    <string name="collect_handed_in_text" formatted="false">অফিস এটি পেয়েছে। এই ফর্মের জন্য অফিসের ঠিক করা নিয়ম অনুযায়ী ডিভাইস থেকে এর কপি মুছে ফেলা হয়েছে। এটি আবার পূরণ করতে হবে না।</string>
+    <string name="collect_handed_in_back" formatted="false">আউটবক্সে যান</string>
     <string name="collect_files" formatted="false">ছবি ও ফাইল</string>
     <string name="collect_answers" formatted="false">উত্তর</string>
     <string name="collect_filling" formatted="false">ফর্ম পূরণ</string>

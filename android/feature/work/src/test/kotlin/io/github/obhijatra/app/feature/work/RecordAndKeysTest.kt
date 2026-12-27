@@ -133,6 +133,27 @@ class RecordAndKeysTest {
         assertTrue(record.page { it.gone }.gone)
     }
 
+    @Test
+    fun `a record that is sent while it is open, and of which no copy is kept, was handed in`() =
+        atWork(KEEPS_NOTHING) {
+            val id = finish("Pond")
+            val open = look(id)
+            open.page()
+            // The person has gone on from this one to its answers, and comes back to it later.
+            val below: RecordHolder = open(WorkPlace.Record(id))
+            below.page()
+            sendAndClear()
+            for (record in listOf(open, below)) {
+                val gone = record.state.until { it.handedIn != null }
+                assertEquals("Pond" to Loaded.Failed("not_found"), gone.handedIn?.title to gone.page)
+            }
+            // Of what was never here nothing can be said.
+            assertNull(look(id).state.until { it.page is Loaded.Failed }.handedIn)
+            app.session.lock()
+            delay(1_000)
+            assertEquals(List(2) { RecordScreenState() }, listOf(open, below).map { it.state.value })
+        }
+
     // ---- Keys ----
 
     private val ana = TestIdentity.make()
