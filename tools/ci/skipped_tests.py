@@ -5,8 +5,8 @@
 
 Plain English: a test that lacks something, such as the server program, is skipped, and Gradle still says that all
 is well. This reads the reports that Gradle's tests have left (build/test-results) and names every skipped test with
-its reason. With --none a skipped test is a failure, for the runs that give the tests all they need; --but names
-classes that may be skipped there too. Finding no reports at all is always a failure.
+its reason. With --none a skipped test is a failure, for the runs that give the tests all they need. Finding no
+reports at all is always a failure.
 """
 
 import argparse
@@ -35,7 +35,6 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("folders", nargs="+", help="where to look for build/test-results")
     parser.add_argument("--none", action="store_true", help="fail when a test was skipped")
-    parser.add_argument("--but", action="append", default=[], metavar="CLASS", help="a class that may be skipped")
     parser.add_argument("--summary", help="a file to add the list to, such as $GITHUB_STEP_SUMMARY")
     given = parser.parse_args(arguments)
     ran, skipped = read(given.folders)
@@ -48,9 +47,8 @@ def main(arguments=None):
     if ran + len(skipped) == 0:
         print("::error::there are no reports of tests")
         return 1
-    missing = [where for where, _, _ in skipped if where not in given.but]
-    if given.none and missing:
-        print(f"::error::{len(missing)} tests were skipped, although this run promises them all they need")
+    if given.none and skipped:
+        print(f"::error::{len(skipped)} tests were skipped, although this run promises them all they need")
         return 1
     return 0
 

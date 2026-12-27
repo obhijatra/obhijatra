@@ -45,11 +45,10 @@ class SkippedTestsTests(unittest.TestCase):
             self.assertIn("- SpeedTest: how fast (switched off)", text)
 
     def test_where_everything_was_promised_a_skipped_test_fails(self):
-        self.report("engine", RAN, OFF)
-        self.assertEqual(self.run_it("--none")[0], 1)
-        self.assertEqual(self.run_it("--none", "--but", "SpeedTest")[0], 0)
+        self.report("engine", RAN)
+        self.assertEqual(self.run_it("--none")[0], 0)
         self.report("sync/device", SKIPPED)
-        self.assertEqual(self.run_it("--none", "--but", "SpeedTest")[0], 1)
+        self.assertEqual(self.run_it("--none")[0], 1)
 
     def test_no_reports_are_no_success(self):
         self.assertEqual(self.run_it()[0], 1)
