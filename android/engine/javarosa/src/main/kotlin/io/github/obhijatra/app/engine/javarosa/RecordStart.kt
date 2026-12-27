@@ -52,7 +52,7 @@ internal class RecordStart(
 
     private fun startFrom(record: Element) {
         RecordReader(model.instance, form.fields, aside.takeIf { options.draft != null }).read(record)
-        choices.narrowedThen.putAll(aside.narrowed)
+        choices.narrowed.putAll(aside.narrowed)
         form.watch.keeping = Keeping.CHANCE
         try {
             choices.arriving(listOf(model.root), model::workOutAll)

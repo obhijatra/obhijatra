@@ -174,6 +174,48 @@ class GoneChoicesTest {
     }
 
     @Test
+    fun whatIsRuledOutWhileItsQuestionDoesNotApplyIsGoneWhenItDoes() = runBlocking<Unit> {
+        val who = select("p/who", "[village = /data/village]")
+        val form = load(
+            SmallForm.xml(
+                "<village/><n/><p><ask/><who/></p>",
+                input("village") + input("n") + repeat("p", input("p/ask") + who, "jr:count=\"/data/n\""),
+                bind("n", "type=\"int\"") + bind("p/who", "type=\"string\" relevant=\"../ask = 'yes'\""),
+                list
+            ),
+            "h1,One,pond,\nh2,Two,road,"
+        )
+        val number = { value: Double -> Answer.Number(value) }
+        val ways = listOf<suspend (FormSession) -> FormSession>(
+            { it },
+            { form.open(again(it.save())) },
+            { session -> form.open(again(form.open(again(session.save())).save())) },
+            { session -> session.also { for (n in listOf(0.0, 1.0)) it.answer("n", number(n)) } },
+            { session ->
+                session.answer("n", number(0.0))
+                form.open(again(session.save())).also { it.answer("n", number(1.0)) }
+            }
+        )
+        for ((at, way) in ways.withIndex()) {
+            for ((village, expected) in listOf("road" to null, "pond" to "h1")) {
+                val begun = form.open()
+                begun.answer("village", Answer.Text("pond"))
+                begun.answer("n", number(1.0))
+                begun.answer("/data/p[1]/ask", Answer.Text("yes"))
+                begun.answer("/data/p[1]/who", Answer.One("h1"))
+                begun.answer("/data/p[1]/ask", Answer.Text("no"))
+                begun.answer("village", Answer.Text("road"))
+                begun.answer("village", Answer.Text(village))
+                val session = way(begun)
+                session.answer("/data/p[1]/ask", Answer.Text("yes"))
+                assertEquals("way $at to $village", expected, session.question("/data/p[1]/who").written)
+                assertEquals(false, session.question("/data/p[1]/who").choices.any { it.isGone })
+                begun.close()
+            }
+        }
+    }
+
+    @Test
     fun onlyAnAnswerThatEveryChoiceHasToEqualRulesOneOut() = runBlocking<Unit> {
         val certain = listOf(
             "[village = /data/village]" to true,

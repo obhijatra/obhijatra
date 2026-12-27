@@ -167,6 +167,7 @@ internal class RecordChanges(
             if (values.isEmpty() || !node.isRelevant) continue
             val offered = choices.of(question, node)
             if (values.any { it !in offered }) write(node, values.filter { it in offered }.joinToString(" "))
+            choices.noteNarrowing(question, node)
         }
     }
 

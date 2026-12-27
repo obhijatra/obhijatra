@@ -13,7 +13,7 @@ import org.javarosa.core.model.instance.TreeElement
 internal class EntriesAside {
     private val byParent = IdentityHashMap<TreeElement, MutableMap<String, List<TreeElement>>>()
 
-    /** What narrowed the lists down from which the answers in these entries were taken. */
+    /** What narrowed the lists down from which answers were taken, for those that wait here or do not apply. */
     val narrowed = IdentityHashMap<TreeElement, Narrowing>()
 
     fun put(parent: TreeElement, repeat: String, entries: List<TreeElement>) {
@@ -38,7 +38,7 @@ internal class EntriesAside {
         const val NAME = "aside"
         const val NAMESPACE = "urn:obhijatra:draft"
 
-        /** An attribute of an answer in such an entry. */
+        /** An attribute of an answer in such an entry, or of one that does not apply. */
         const val NARROWED = "narrowed"
     }
 }

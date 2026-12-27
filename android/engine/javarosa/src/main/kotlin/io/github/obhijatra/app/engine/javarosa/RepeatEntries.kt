@@ -160,7 +160,7 @@ internal class RepeatEntries(
     /** All that is set aside at this moment, also within other entries that are. */
     fun aside(): EntriesAside = EntriesAside().also {
         collectAside(tree.nodes, it)
-        it.narrowed.putAll(choices.narrowedThen)
+        it.narrowed.putAll(choices.narrowed)
     }
 
     private fun collectAside(nodes: List<LiveNode>, into: EntriesAside) {

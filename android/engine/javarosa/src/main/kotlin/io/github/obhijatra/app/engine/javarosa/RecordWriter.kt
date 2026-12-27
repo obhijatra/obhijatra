@@ -27,11 +27,11 @@ private class Writing(
     private val xml = StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
 
     fun of(root: TreeElement, names: RecordNames): String {
-        write(root, names, level = 0)
+        write(root, names, level = 0, isAside = false)
         return xml.toString()
     }
 
-    private fun write(node: TreeElement, names: RecordNames, level: Int) {
+    private fun write(node: TreeElement, names: RecordNames, level: Int, isAside: Boolean) {
         if (node.mult == TreeReference.INDEX_TEMPLATE || !(isDraft || node.isRelevant)) return
         xml.append('<').append(names.tag).append(names.declarations)
         for (i in 0 until node.attributeCount) {
@@ -41,7 +41,7 @@ private class Writing(
             Xml.escapeAttribute(written(node, i), xml)
             xml.append('"')
         }
-        aside.narrowed[node]?.takeUnless(Narrowing::isEmpty)?.let(::addNarrowed)
+        if (isAside || !node.isRelevant) addNarrowed(node)
         xml.append('>')
         if (node.isLeaf) {
             Xml.escape(Values.written(node), xml)
@@ -49,7 +49,7 @@ private class Writing(
             addAside(node, names, level)
             for (i in 0 until node.numChildren) {
                 val child: TreeElement = node.getChildAt(i)
-                write(child, names.child(child.name), level + 1)
+                write(child, names.child(child.name), level + 1, isAside)
                 if (level == META_LEVEL && node.name == "meta" && child.name == "instanceID") addReplaced(names)
             }
         }
@@ -57,7 +57,8 @@ private class Writing(
     }
 
     /** The prefix is declared here as well: a draft that uses one without saying what it is cannot be opened again. */
-    private fun addNarrowed(narrowed: Narrowing) {
+    private fun addNarrowed(node: TreeElement) {
+        val narrowed = aside.narrowed[node]?.takeUnless { it.isEmpty || Values.written(node).isEmpty() } ?: return
         xml.append(" $PREFIX $ASIDE:${EntriesAside.NARROWED}=\"").append(narrowed.write()).append('"')
     }
 
@@ -67,7 +68,9 @@ private class Writing(
         if (repeats.isEmpty()) return
         val tag = "$ASIDE:${EntriesAside.NAME}"
         xml.append("<$tag $PREFIX>")
-        for ((name, entries) in repeats) for (entry in entries) write(entry, names.child(name), level + 1)
+        for ((name, entries) in repeats) {
+            for (entry in entries) write(entry, names.child(name), level + 1, isAside = true)
+        }
         xml.append("</$tag>")
     }
 

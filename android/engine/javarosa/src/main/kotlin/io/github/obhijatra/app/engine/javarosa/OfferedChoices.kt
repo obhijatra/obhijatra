@@ -15,22 +15,24 @@ import org.javarosa.core.model.instance.TreeReference
  * for certain: a household of one village is no answer once another village is chosen.
  */
 internal class OfferedChoices(private val model: FormModel, private val lists: ChoiceLists) {
-    /** An answer that came into the record from elsewhere, and what narrowed its list down when it was given. */
-    private class Arrived(val answer: String, val narrowed: Narrowing)
-
     /** Choices that a list has lost, and what narrowed the list down when one of them was the answer. */
     private class Gone(val values: List<String>, val narrowed: Narrowing)
 
     private class Completed(val listed: LoadedChoices, val all: LoadedChoices)
 
     private val questions = model.form.layout.all().filterIsInstance<QuestionItem>().filter { it.isFromList }.toList()
-    private val arrived = IdentityHashMap<TreeElement, Arrived>()
+
+    /** Answers that came into the record from elsewhere, until their questions apply. */
+    private val arrived = IdentityHashMap<TreeElement, String>()
     private val gone = IdentityHashMap<TreeElement, Gone>()
     private val completed = IdentityHashMap<TreeElement, Completed>()
     private var isArriving = false
 
-    /** For the answers in entries that are not in the record at this moment: what narrowed their lists down. */
-    val narrowedThen = IdentityHashMap<TreeElement, Narrowing>()
+    /**
+     * What narrowed the list down when each answer was right for the last time. It counts for those that do not apply
+     * or are not in the record at this moment: meanwhile the person can change what rules them out.
+     */
+    val narrowed = IdentityHashMap<TreeElement, Narrowing>()
 
     fun of(question: QuestionItem, node: TreeElement): LoadedChoices {
         val listed = lists.of(question, node.ref)
@@ -66,14 +68,20 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
             isArriving = false
         }
         forEachAnswer(below) { question, node ->
-            val narrowed = narrowedThen.remove(node) ?: narrowingOf(question, node)
-            arrived[node] = Arrived(Values.written(node), narrowed)
+            if (node !in narrowed) narrowed[node] = narrowingOf(question, node)
+            arrived[node] = Values.written(node)
         }
     }
 
     /** For entries that are about to be taken out, but may come back. */
     fun leaving(below: List<TreeElement>) = forEachAnswer(below) { question, node ->
-        narrowedThen[node] = arrived.remove(node)?.narrowed ?: narrowingOf(question, node)
+        val isSettled = arrived.remove(node) == null
+        if (node !in narrowed || (isSettled && node.isRelevant)) narrowed[node] = narrowingOf(question, node)
+    }
+
+    /** For an answer to a question that applies, after its list has been asked for it. */
+    fun noteNarrowing(question: QuestionItem, node: TreeElement) {
+        if (Values.written(node).isNotEmpty()) narrowed[node] = lists.narrowing(question, node.ref)
     }
 
     private fun forEachAnswer(below: List<TreeElement>, act: (QuestionItem, TreeElement) -> Unit) {
@@ -90,13 +98,13 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
         lists.narrowing(question, node.ref, alsoHidden = !node.isRelevant)
 
     /** Whether a list has lost a choice shows only when its question applies. */
-    private fun settle(arrived: Arrived, question: QuestionItem, node: TreeElement, listed: LoadedChoices) {
-        if (arrived.answer != Values.written(node)) return
-        if (arrived.narrowed.isRuledOut(lists.narrowing(question, node.ref))) return
+    private fun settle(answer: String, question: QuestionItem, node: TreeElement, listed: LoadedChoices) {
+        val then = narrowed[node] ?: return
+        if (answer != Values.written(node) || then.isRuledOut(lists.narrowing(question, node.ref))) return
         val lost = lostFrom(listed, question, node)
         if (lost.isEmpty()) return
         val before = goneFrom(question, node)?.values.orEmpty()
-        gone[node] = Gone((before + lost).distinct(), arrived.narrowed)
+        gone[node] = Gone((before + lost).distinct(), then)
         completed.remove(node)
     }
 
