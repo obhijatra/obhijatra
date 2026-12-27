@@ -137,7 +137,7 @@ internal class RecordChanges(
     }
 
     private fun valueOf(rule: GuardedRule, target: TreeElement): String =
-        Values.written(model.value(rule, target.ref), target.dataType)
+        Xml.clean(Values.written(model.value(rule, target.ref), target.dataType))
 
     // ---- Answers that are no longer in the list ----
 

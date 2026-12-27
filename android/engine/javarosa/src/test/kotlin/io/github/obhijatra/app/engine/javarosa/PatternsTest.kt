@@ -111,6 +111,43 @@ class PatternsTest {
         }
     }
 
+    /** The same patterns as in the tests of the browser app. */
+    @Test
+    fun onlyAPatternThatNamesTheDotBelowALetterGetsASecondTry() {
+        val expected = mapOf(
+            "[ক-হ\u09BCা-ৌ ]+" to true,
+            "[ক-হ\\u09BC]+" to true,
+            "[ক-হ\\x{09BC}]+" to true,
+            "[অ-ৎ ]+" to true,
+            "[\\x{985}-\\x{9CE}]+" to true,
+            "[ऄ-ह\u093C]+" to true,
+            "[ऄ-ॏ]+" to true,
+            "^(?:[ক-হ]\\p{M}*)+$" to true,
+            "[ক-হ\\p{IsMn}\\p{Mc}]+" to true,
+            "[ক-হ\\pM]+" to true,
+            "[ক-হ\\p{Mc}]+" to false,
+            "[ক-হা-ৌ ]+" to false,
+            "[ক-হ\u09DC-\u09DFা-ৌ ]+" to false,
+            "\\p{L}{3}-[a-z0-9]+" to false
+        )
+        for ((pattern, isNamed) in expected) assertEquals(pattern, isNamed, Patterns.namesDot(pattern))
+    }
+
+    @Test
+    fun aLetterWithItsDotFitsEitherWayWhereAPatternNamesTheDot() {
+        val para = "\u09AA\u09BE\u09DC\u09BE"
+        val dot = "\u09BC"
+        for (named in listOf(dot, "\\u09BC", "\\x{9BC}", "\\p{M}", "\\p{Mn}")) {
+            assertTrue(named, fits(para, "[ক-হা-ৌ$named]+"))
+        }
+        assertTrue("outside a class", fits(para, "পাড\\x{09BC}া"))
+        assertTrue("as one letter", fits(para, "[ক-হ\u09DC-\u09DFা-ৌ]+"))
+        assertEquals("a pattern without it", false, fits(para, "[ক-হা-ৌ]+"))
+        assertEquals("nor with one more sign than there are letters", false, fits(para, ".{5}"))
+        assertEquals("nor by counting", false, fits(para, "[ক-হ$dotা-ৌ]{4}"))
+        assertTrue("two signs for the letter", fits(para, "[ক-হ$dotা-ৌ]{5}"))
+    }
+
     @Test
     fun aPatternThatTakesOthersYearsIsQuick() {
         val text = "a".repeat(5_000)

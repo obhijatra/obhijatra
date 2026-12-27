@@ -268,7 +268,7 @@ class HostileFormsTest {
     fun answersAreStoredWithoutWhatXmlCannotHold() = runBlocking<Unit> {
         SmallForm.load(SmallForm.xml("<name/>", SmallForm.input("name"))).open().use { session ->
             session.answer("name", Answer.Text("a\u0000b\uD800c &amp; <x> \u09AF\u09BC"))
-            assertTrue("<name>abc &amp;amp; &lt;x&gt; \u09AF\u09BC</name>" in session.finished().xml)
+            assertTrue("<name>abc &amp;amp; &lt;x&gt; \u09DF</name>" in session.finished().xml)
             session.answer("name", Answer.Text(""))
             assertNull(session.question("name").answer)
         }
