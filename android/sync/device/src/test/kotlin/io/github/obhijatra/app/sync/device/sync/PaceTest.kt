@@ -126,6 +126,9 @@ class PaceTest {
             repeat(4) { assertEquals(true, fail(refused(413))) }
             assertEquals(64, chunk)
             assertEquals("nothing smaller is tried", false, fail(refused(413)))
+            // The manifest of a record with hundreds of files goes as it is.
+            fail(refused(413), size = 250 * 1024)
+            assertEquals(64, chunk)
         }
 
     @Test

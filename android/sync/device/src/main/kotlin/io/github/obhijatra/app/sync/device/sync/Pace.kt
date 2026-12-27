@@ -81,7 +81,8 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
                 lostUntil = now + LOST_FOR_MS
             }
             if (!e.isTooLargeOnTheWay) return false
-            most = maxOf(size / 2 / KIB * KIB, SMALLEST_CHUNK)
+            // A manifest alone can be larger than what is known to pass.
+            most = minOf(most, maxOf(size / 2 / KIB * KIB, SMALLEST_CHUNK))
             return true
         }
     }
