@@ -24,13 +24,18 @@ export type FromWorker =
 /** Turns a PIN into key material without freezing the screen. */
 export async function stretchPin(pin: string, salt: Bytes, cost: StretchCost): Promise<Bytes> {
     const worker = await startWorker();
-    if (!worker) return (await import('./stretching')).stretch(pin, salt, cost);
-    try {
-        return (await converse(worker, { type: 'stretch', pin, salt, cost })) as Bytes;
-    } finally {
-        // Ending the worker also frees the memory in which the PIN was.
-        worker.terminate();
+    if (worker) {
+        try {
+            return (await converse(worker, { type: 'stretch', pin, salt, cost })) as Bytes;
+        } catch {
+            // It did not get its part of the app: Firefox has asked for it past the service worker, without a
+            // connection. Nobody is to be locked out for that, so this thread does it.
+        } finally {
+            // Ending the worker also frees the memory in which the PIN was.
+            worker.terminate();
+        }
     }
+    return (await import('./stretching')).stretch(pin, salt, cost);
 }
 
 export interface Sealer {

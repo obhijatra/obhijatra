@@ -297,7 +297,11 @@ test('After a decision the keyboard goes on with the next change, and the page s
     const page = await open(owner, `/projects/${village.project}/lists/${village.list}/decide`);
     const house = (n: number) => page.getByRole('article', { name: `House ${n}` });
     const drop = async (n: number) => {
-        await house(n).getByRole('button', { name: 'Drop it' }).press('Enter');
+        const button = house(n).getByRole('button', { name: 'Drop it' });
+        // Whoever presses it sees it; Safari's engine scrolls to it only a moment after the focus.
+        await button.scrollIntoViewIfNeeded();
+        await expect(button).toBeInViewport();
+        await button.press('Enter');
         const sure = page.getByRole('alertdialog').getByRole('button', { name: 'Drop it' });
         await expect(sure).toBeVisible();
         const at = (await house(n).boundingBox())!.y;

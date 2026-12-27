@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { Decrypter, generateHybridIdentity, identityToRecipient } from 'age-encryption';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { aboutDevice } from '@/device/about';
-import { openSealer } from '@/device/crypto/background';
+import { openSealer, stretchPin } from '@/device/crypto/background';
 import { base64url, fromBase64url, utf8 } from '@/device/crypto/encoding';
 import { sha256, sha256Base64url, sha256OfPieces } from '@/device/crypto/hash';
 import { newSigningKey, publicJwk, sign, thumbprint, verify, verifySelfSigned } from '@/device/crypto/jws';
@@ -35,6 +35,30 @@ describe('compared with Node', () => {
             for (let at = 0; at < bytes.length; at += 33_333) yield bytes.subarray(at, at + 33_333);
         };
         expect(await sha256OfPieces(pieces())).toBe(nodeHash(bytes));
+    });
+});
+
+describe('a worker that does not get its part of the app', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('does not lock anybody out', async () => {
+        const ended = vi.fn();
+        class Lost extends EventTarget {
+            constructor() {
+                super();
+                this.says({ type: 'ready' });
+            }
+            postMessage = () => this.says({ type: 'failed', message: 'error loading module' });
+            terminate = ended;
+            private says = (data: object) =>
+                setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data })));
+        }
+        vi.stubGlobal('Worker', Lost);
+        const cost = { memory: 64, passes: 1, lanes: 1 };
+        const got = await stretchPin('580264', utf8('somesaltsomesalt'), cost);
+        vi.unstubAllGlobals();
+        expect(got).toEqual(await stretchPin('580264', utf8('somesaltsomesalt'), cost));
+        expect(ended).toHaveBeenCalledOnce();
     });
 });
 
