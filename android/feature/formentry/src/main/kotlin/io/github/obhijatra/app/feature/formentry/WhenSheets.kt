@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,8 +89,9 @@ internal fun PickSheet(
 @Composable
 internal fun DateSheet(chosen: LocalDate?, title: String, onDismiss: () -> Unit, onChoose: (LocalDate) -> Unit) {
     val shown = chosen ?: LocalDate.now()
-    var year by rememberSaveable { mutableIntStateOf(shown.year) }
-    var month by rememberSaveable { mutableIntStateOf(shown.monthValue) }
+    // Not saved: these are parts of an answer, and Android would keep them outside the store.
+    var year by retain { mutableIntStateOf(shown.year) }
+    var month by retain { mutableIntStateOf(shown.monthValue) }
 
     fun step(months: Long) = YearMonth.of(year, month).plusMonths(months).let {
         year = it.year.coerceIn(1, 9999)
@@ -205,8 +207,9 @@ private fun Modifier.wider(by: Dp) = layout { measurable, constraints ->
 @Composable
 internal fun TimeSheet(chosen: LocalTime?, onDismiss: () -> Unit, onChoose: (LocalTime) -> Unit) {
     val formats = formats()
-    var hour by rememberSaveable { mutableStateOf(chosen?.hour) }
-    var minute by rememberSaveable { mutableStateOf(chosen?.minute) }
+    // Not saved, as in DateSheet.
+    var hour by retain { mutableStateOf(chosen?.hour) }
+    var minute by retain { mutableStateOf(chosen?.minute) }
 
     fun two(n: Int) = formats.digits("%02d".format(Locale.ROOT, n))
     DsSheet(

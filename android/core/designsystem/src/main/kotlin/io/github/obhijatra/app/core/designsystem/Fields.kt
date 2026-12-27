@@ -59,8 +59,8 @@ import io.github.obhijatra.app.core.strings.words
 /**
  * A line or a box to write in. Its words stand above it, so that neither the keyboard nor a hand covers them.
  *
- * @param state holds the text. `remember` it, not `rememberTextFieldState`: that one writes what people type into
- * the phone's saved state, outside the vault.
+ * @param state holds the text. `remember` or `retain` it, not `rememberTextFieldState`: that one writes what people
+ * type into the phone's saved state, outside the vault.
  * @param required true and false add the words "Required" and "Optional"; null adds nothing.
  * @param error what is wrong and how to put it right, a whole sentence.
  * @param limit the most characters. People may type more and are told how many are too many.

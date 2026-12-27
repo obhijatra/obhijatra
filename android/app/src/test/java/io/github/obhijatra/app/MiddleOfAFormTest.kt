@@ -3,6 +3,8 @@
 
 package io.github.obhijatra.app
 
+import io.github.obhijatra.app.core.designsystem.testing.assertNotKept
+import io.github.obhijatra.app.core.designsystem.testing.everythingIn
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.feature.work.WorkPlace.Main
 import io.github.obhijatra.app.places.Place
@@ -45,6 +47,27 @@ internal class MiddleOfAFormTest : WholeApp() {
         hand.next(WaterPoint.depth)
         fillsInTheRest()
         assertEquals("nothing was begun twice", 1, records())
+    }
+
+    @Test
+    fun `Android is given no part of an answer to keep`() {
+        works()
+        beginsARecord("Three Palms")
+        hand.choose(WaterPoint.works, WaterPoint.no)
+        hand.sees(WaterPoint.visited)
+        hand.type("03/04/1987")
+        hand.press(R.string.common_date_choose)
+        hand.sees("April 1987")
+        // Turning the phone changes nothing: this much stays in the app's own memory.
+        hand.press(R.string.common_month_previous)
+        turn("w800dp-h360dp-land-xhdpi")
+        hand.sees("March 1987")
+        val kept = endedByAndroid()
+        assertNotKept(everythingIn(kept), "Three Palms", "1987", 1987)
+        // Which sheet was open may be kept. What it shows comes from the store again.
+        open(saved = kept)
+        unlocks()
+        hand.sees("April 1987")
     }
 
     @Test
