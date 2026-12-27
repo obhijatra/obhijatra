@@ -96,7 +96,7 @@ fun DsTextField(
     val focused by source.collectIsFocusedAsState()
     BasicTextField(
         state,
-        modifier.fillMaxWidth().fieldSemantics(label.takeIf { hideLabel }, error),
+        modifier.fillMaxWidth().fieldSemantics(label.takeIf { hideLabel }, error).leftByTab(),
         enabled = enabled,
         readOnly = readOnly,
         inputTransformation = input,

@@ -54,6 +54,22 @@ internal fun Modifier.movedByKeys(scroll: ScrollableState, height: () -> Int): M
     }
 }
 
+/**
+ * Lets Tab lead out of a box for several lines, to the next thing or back to the one before, as Android's own boxes do.
+ * Compose would write a tab into the text, and whoever has only a keyboard would never get out again.
+ */
+@Composable
+internal fun Modifier.leftByTab(): Modifier {
+    val focus = LocalFocusManager.current
+    return onPreviewKeyEvent {
+        if (it.key != Key.Tab || it.isCtrlPressed || it.isAltPressed) return@onPreviewKeyEvent false
+        if (it.type == KeyEventType.KeyDown) {
+            focus.moveFocus(if (it.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+        }
+        true
+    }
+}
+
 /** A line of text with the largest letters, and a little more. */
 private val LINE = 64.dp
 

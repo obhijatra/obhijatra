@@ -99,6 +99,28 @@ class KeyboardTest {
         assertTrue(confirmed.none { it == "482915" })
     }
 
+    // ---- Boxes ----
+
+    @Test
+    fun tabLeadsOutOfABoxForSeveralLinesAndBackIntoIt() {
+        val text = TextFieldState("One")
+        show({
+            Column {
+                DsButton("Before", {})
+                DsTextField(text, "Story", lines = TextFieldLineLimits.MultiLine(minHeightInLines = 3))
+                DsButton("After", {})
+            }
+        }) { keys ->
+            keys.goTo("Story")
+            keys.press(KeyEvent.KEYCODE_ENTER)
+            keys.press(KeyEvent.KEYCODE_TAB)
+            assertEquals("After", keys.focused)
+            repeat(2) { keys.press(KeyEvent.KEYCODE_TAB, held = KeyEvent.META_SHIFT_ON) }
+            assertEquals("Before", keys.focused)
+            assertEquals("One\n", text.text.toString())
+        }
+    }
+
     // ---- Pages to read ----
 
     private val scroll = ScrollState(0)
