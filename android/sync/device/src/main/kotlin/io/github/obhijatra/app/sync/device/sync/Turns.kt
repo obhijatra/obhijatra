@@ -222,7 +222,8 @@ internal class Turns(
         // Checked first, because a connection that turns good ends the wait after failures.
         if (!manual && !everything.isOver) return Plan(waitUntil(minOf(everything.until, checkAt)))
         val conditions = suspend { conditions(wish) }
-        if (allowed(Cargo.DATA, conditions()) == Leave.NO) return Plan(waitUntil(checkAt))
+        // When the wait of a record ends the connection is looked at again, as for one that was just finished.
+        if (allowed(Cargo.DATA, conditions()) == Leave.NO) return Plan(minOf(waitUntil(checkAt), work.nextIn))
         val trickling = exchange(conditions, manual)
         everything.end()
         if (isOver()) return Plan(Plan.NEVER, isOver = true)
