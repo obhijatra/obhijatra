@@ -136,8 +136,6 @@ internal class SyncRound(
         val sent = push.outcome()
         if (takesRecords && sent.served) records.end()
         if (!downFirst) got = receive(welcome)
-        // Some forms want no copy of a record kept once it is sent.
-        if (sent.settled > 0) ifRoom { vault.records.purge() }
         // The form that names the file has probably changed since the last page.
         val outdated = got?.outdated == true
         if (outdated) news.ask(urgent = true)
