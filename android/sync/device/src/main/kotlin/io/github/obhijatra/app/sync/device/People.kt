@@ -26,10 +26,17 @@ data class Person(
     /** "" while the phone does not give out the key for names, and for a store that was wiped. */
     val name: String,
     val siteName: String,
+    /** The names are damaged and stay "", so there is no use in waiting for them. The PIN may still open the store. */
+    val nameDamaged: Boolean,
     /** After ten wrong PINs only a new code gives access again. */
     val pinLocked: Boolean,
     /** Milliseconds until a PIN may be tried again. When they are over, the list of people changes by itself. */
     val waitMs: Long,
+    /**
+     * How many more wrong PINs the store stands before it is locked for good; null when the last one was right, or
+     * none is left. Somebody else may have used up the others, so the person has to hear of the last ones first.
+     */
+    val triesLeft: Int?,
     /**
      * Nobody can open this store any more: its data was wiped, or its PIN is lost and the person has joined again.
      * It is kept only until its sealed records are sent, so screens need not offer it.
@@ -63,6 +70,8 @@ data class Earlier(
      * good, and only what is [waiting] is still sent.
      */
     val canOpen: Boolean,
+    /** As in [Person]. */
+    val triesLeft: Int?,
     /** Finished records that wait there, and when the first and the last were finished; 0 if none. */
     val waiting: Int,
     val finishedFrom: Long,

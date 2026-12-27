@@ -24,6 +24,7 @@
     <string name="android_join_joining" formatted="false">এই ডিভাইস যুক্ত করা হচ্ছে</string>
     <string name="android_join_slow" formatted="false">সংযোগ ধীর, তাই সময় লাগছে। অপেক্ষা করতে পারেন, অথবা থামিয়ে পরে একই কোড দিয়ে আবার চেষ্টা করতে পারেন।</string>
     <string name="android_pin_enter" formatted="false">আপনার পিন দিন</string>
+    <string name="android_pin_tries_left" formatted="false">{n, plural, other {আর #বার চেষ্টা করতে পারবেন; তারপর এই ডিভাইসের তথ্য আর খোলা যাবে না।}}</string>
     <string name="android_pin_start_over" formatted="false">অন্য পিন বেছে নিন</string>
     <string name="android_first_ready" formatted="false">আপনার ফর্ম এসে গেছে</string>
     <string name="android_first_ready_text" formatted="false">এখন থেকে সংযোগ ছাড়াই কাজ করতে পারবেন।</string>
@@ -74,6 +75,7 @@
     <string name="android_time_other_minutes" formatted="false">অন্য মিনিটের জন্য সময়টি লিখুন।</string>
     <string name="android_place_go_without" formatted="false">অবস্থান ছাড়াই এগিয়ে যান</string>
     <string name="android_place_height" formatted="false">{n} মিটার</string>
+    <string name="android_earlier_tries_left" formatted="false">{n, plural, other {আর #বার চেষ্টা করতে পারবেন; তারপর আগের খসড়া ও রেকর্ড আর খোলা যাবে না।}}</string>
     <string name="android_earlier_locked" formatted="false">অনেকবার ভুল পিন দেওয়া হয়েছে, তাই আগের খসড়াগুলো আর খোলা যাবে না। শেষ করা রেকর্ডগুলো এখনো পাঠানো যাবে।</string>
     <string name="android_form_file_waits" formatted="false">এখনো সংরক্ষিত হয়নি: {question}</string>
     <string name="android_form_file_waits_text" formatted="false">সংরক্ষণের আগে অ্যাপ বন্ধ হলে এটি হারিয়ে যাবে।</string>

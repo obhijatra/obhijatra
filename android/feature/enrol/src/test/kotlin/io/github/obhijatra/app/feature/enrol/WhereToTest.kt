@@ -12,7 +12,7 @@ import org.junit.Test
 /** Where the app begins, and where somebody comes without having pressed anything. */
 class WhereToTest {
     private val nobody = Now(started = true)
-    private val asim = Person("1", "Asim Pahar", "Seven Wells Survey", false, 0, false, "", "")
+    private val asim = Person("1", "Asim Pahar", "Seven Wells Survey", false, false, 0, null, false, "", "")
     private val locked = Now(started = true, people = listOf(asim), person = asim)
     private val unfinished = Enrolment("e", "Bela Nodi", "Seven Wells Survey")
     private val opening = Here(opening = true)

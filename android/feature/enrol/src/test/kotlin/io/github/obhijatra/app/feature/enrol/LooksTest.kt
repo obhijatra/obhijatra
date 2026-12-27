@@ -241,6 +241,17 @@ class LooksTest {
     fun unlockWait() = unlock("unlock-wait") { copy(triesLeft = 5, waitMs = 272_000) }
 
     @Test
+    fun unlockLastTry() = unlock("unlock-last-try") { copy(triesFromBefore = 1) }
+
+    @Test
+    fun unlockLastTriesWait() = unlock("unlock-last-tries-wait") { copy(triesFromBefore = 3, waitMs = 872_000) }
+
+    @Test
+    fun unlockWithoutAName() = unlock("unlock-without-a-name") {
+        copy(person = it.nameless, people = listOf(it.bela, it.nameless))
+    }
+
+    @Test
     fun unlockProblem() = unlock("unlock-problem") { copy(problem = "damaged") }
 
     @Test
@@ -276,6 +287,11 @@ class LooksTest {
 
     @Test
     fun earlierWrongPin() = earlier("earlier-wrong-pin") { copy(wrongPin = "wrong_pin") }
+
+    @Test
+    fun earlierLastTries() = earlier("earlier-last-tries") {
+        copy(it.left.copy(triesLeft = 2), wrongPin = "wrong_pin")
+    }
 
     @Test
     fun earlierMoving() = earlier("earlier-moving") {

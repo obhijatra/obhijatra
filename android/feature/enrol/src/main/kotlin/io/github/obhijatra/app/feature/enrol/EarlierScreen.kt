@@ -76,7 +76,9 @@ data class LeftBehind(
     val finishedTo: Long,
     val drafts: Int,
     /** False when the old store can be opened by nobody any more, so that no PIN is asked for. */
-    val canOpen: Boolean
+    val canOpen: Boolean,
+    /** How many tries wrong PINs have left, just now or long ago; null when there were none. */
+    val triesLeft: Int? = null
 )
 
 data class Moved(val part: Int, val whole: Int)
@@ -190,7 +192,12 @@ private fun ColumnScope.Left(state: EarlierState, left: LeftBehind, actions: Ear
             Text(words(R.string.collect_earlier_who_text))
         }
 
-        EarlierStage.PIN -> OldPin(state, actions)
+        EarlierStage.PIN -> {
+            if (left.triesLeft != null && left.triesLeft <= FEW_TRIES) {
+                DsNotice(words(R.string.android_earlier_tries_left, "n" to left.triesLeft), tone = Tone.WARNING)
+            }
+            OldPin(state, actions)
+        }
 
         EarlierStage.WITHOUT_PIN -> when {
             left.canOpen && left.waiting == 0 -> R.string.collect_earlier_nothing

@@ -85,6 +85,17 @@ class FormsTest {
     }
 
     @Test
+    fun theLastTriesOfTheOldPinAreSaid() {
+        val warning = "after that, the drafts and records from before can no longer be opened."
+        earlier(EarlierStage.PIN, change = { copy(left = samples.left.copy(triesLeft = 1)) }) {
+            onNodeWithText("You have 1 try left; $warning").assertIsDisplayed()
+        }
+        earlier(EarlierStage.PIN, change = { copy(left = samples.left.copy(triesLeft = 6)) }) {
+            onNodeWithText(warning, substring = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun withoutThePinTheFinishedRecordsStillReachTheOffice() =
         earlier(EarlierStage.WITHOUT_PIN, "remembered", "bringFinished") {
             press("I remember the PIN")

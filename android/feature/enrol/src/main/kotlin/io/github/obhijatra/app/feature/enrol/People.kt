@@ -54,13 +54,16 @@ internal fun Who(person: PersonName, middle: Boolean, onChange: (() -> Unit)?) {
         ) {
             Initials(person.name)
             Column {
-                Text(person.name, style = DsType.titleS)
+                Text(person.toRead(), style = DsType.titleS)
                 Text(person.site, color = Ds.colours.muted, style = DsType.caption)
             }
         }
         if (onChange != null) DsButton(words(R.string.collect_someone_else), onChange, icon = DsIcons.Group)
     }
 }
+
+@Composable
+private fun PersonName.toRead(): String = if (damaged) words(R.string.collect_damaged_name) else name
 
 @Composable
 private fun Initials(name: String) {
@@ -70,7 +73,11 @@ private fun Initials(name: String) {
         Modifier.size(size).background(Ds.colours.tonal, DsShapes.full).clearAndSetSemantics {},
         contentAlignment = Alignment.Center
     ) {
-        Text(letters, color = Ds.colours.onTonal, softWrap = false, style = DsType.label)
+        if (letters.isEmpty()) {
+            DsIcon(DsIcons.Person, colour = Ds.colours.onTonal)
+        } else {
+            Text(letters, color = Ds.colours.onTonal, softWrap = false, style = DsType.label)
+        }
     }
 }
 
@@ -100,7 +107,7 @@ internal fun PeopleSheet(
             for (person in people) {
                 val here = person.id == chosen
                 DsRow(
-                    person.name,
+                    person.toRead(),
                     supporting = person.site,
                     icon = DsIcons.Person,
                     onClick = { onChoose(person.id) },

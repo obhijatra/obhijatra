@@ -179,6 +179,7 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
                 siteName = names.site,
                 sameAccount = isSamePerson(old, me),
                 canOpen = old.wrapping != null && !Pins.isPinLocked(old),
+                triesLeft = Pins.triesLeft(old),
                 waiting = held.packages.size,
                 finishedFrom = held.packages.minOfOrNull { it.createdAt } ?: 0,
                 finishedTo = held.packages.maxOfOrNull { it.createdAt } ?: 0,

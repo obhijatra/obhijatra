@@ -6,8 +6,10 @@ package io.github.obhijatra.app.feature.enrol
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertEquals
@@ -174,6 +176,35 @@ class PinTest {
         unlocking(change = { copy(triesLeft = 1) }) {
             assertSaid("1 try left")
         }
+    }
+
+    @Test
+    fun theLastTriesAreSaidBeforeAnybodyTypes() {
+        val warning = "You have 1 try left; after that, what is on this device can no longer be opened."
+        unlocking("digit 5", change = { copy(triesFromBefore = 1) }) {
+            onNodeWithText("Enter your PIN").assertIsDisplayed()
+            onNodeWithText(warning).assertIsDisplayed()
+            assertGone("This PIN is not right. $warning")
+            press("5")
+        }
+        calls.clear()
+        // Also while the wait counts down, and not while there are many.
+        unlocking(change = { copy(triesFromBefore = 5, waitMs = 272_000) }) {
+            onNodeWithText("You have 5 tries left", substring = true).assertIsDisplayed()
+            onNodeWithText("You can try again in 4:32.", substring = true).assertIsDisplayed()
+        }
+        unlocking(change = { copy(triesFromBefore = 6) }) {
+            onNodeWithText("tries left", substring = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aDamagedNameIsSaid() = unlocking(
+        change = { copy(person = samples.nameless, people = listOf(samples.asim, samples.nameless)) }
+    ) {
+        onNodeWithText("This name cannot be read any more").assertIsDisplayed()
+        press("Someone else")
+        onAllNodesWithText("This name cannot be read any more").assertCountEquals(2)
     }
 
     @Test

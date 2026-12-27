@@ -24,6 +24,7 @@
     <string name="android_join_joining" formatted="false">Connecting this device</string>
     <string name="android_join_slow" formatted="false">The connection is slow, so this takes longer. You can wait, or stop and try again later with the same code.</string>
     <string name="android_pin_enter" formatted="false">Enter your PIN</string>
+    <string name="android_pin_tries_left" formatted="false">{n, plural, one {You have # try left; after that, what is on this device can no longer be opened.} other {You have # tries left; after that, what is on this device can no longer be opened.}}</string>
     <string name="android_pin_start_over" formatted="false">Choose another PIN</string>
     <string name="android_first_ready" formatted="false">Your forms are here</string>
     <string name="android_first_ready_text" formatted="false">From now on you can work without a connection.</string>
@@ -74,6 +75,7 @@
     <string name="android_time_other_minutes" formatted="false">For other minutes, type the time.</string>
     <string name="android_place_go_without" formatted="false">Go on without the location</string>
     <string name="android_place_height" formatted="false">{n} m</string>
+    <string name="android_earlier_tries_left" formatted="false">{n, plural, one {You have # try left; after that, the drafts and records from before can no longer be opened.} other {You have # tries left; after that, the drafts and records from before can no longer be opened.}}</string>
     <string name="android_earlier_locked" formatted="false">There were too many wrong PINs, so the drafts from before can no longer be opened. Finished records can still be sent.</string>
     <string name="android_form_file_waits" formatted="false">Not saved yet: {question}</string>
     <string name="android_form_file_waits_text" formatted="false">Until it is saved, it is lost if the app closes.</string>

@@ -102,6 +102,24 @@ class UnlockHolderTest {
     }
 
     @Test
+    fun `whoever comes back later is told how many tries are left`() = locked {
+        assertNull(shown.triesFromBefore)
+        repeat(9) {
+            triesWrong()
+            pass(shown.waitMs)
+        }
+        // As long as the screen can say that the last PIN was wrong, it says that.
+        assertEquals(1 to null, shown.triesLeft to shown.triesFromBefore)
+        openAgain()
+        assertEquals(null to 1, shown.triesLeft to shown.triesFromBefore)
+        assertEquals(1, UnlockHolder(session, place, below.scope, this, time).state.value.triesFromBefore)
+        unlocks()
+        assertNotNull(now.working)
+        openAgain()
+        assertEquals(null to null, shown.triesLeft to shown.triesFromBefore)
+    }
+
+    @Test
     fun `the wait counts down by itself and then lets the next try through`() = locked {
         repeat(4) { triesWrong() }
         assertEquals(6 to 30_000L, shown.triesLeft to shown.waitMs)
@@ -172,12 +190,12 @@ class UnlockHolderTest {
         lock.choose(shown.people.first().id)
         quiet()
         assertEquals("Asim Pahar", shown.person.name)
-        assertEquals(null to 0L, shown.triesLeft to shown.waitMs)
+        assertEquals(Triple(null, null, 0L), shown.run { Triple(triesLeft, triesFromBefore, waitMs) })
         lock.digit(1)
         lock.choose(shown.people.last().id)
         quiet()
         assertEquals("Bela Nodi" to 0, shown.person.name to shown.entered)
-        assertEquals(30_000L, shown.waitMs)
+        assertEquals(Triple(null, 6, 30_000L), shown.run { Triple(triesLeft, triesFromBefore, waitMs) })
         lock.choose(shown.people.first().id)
         quiet()
         unlocks()
@@ -283,6 +301,15 @@ class UnlockHolderTest {
         unlocks()
         assertEquals("storage_unavailable" to false, shown.problem to shown.busy)
         below.phone.databases.fault = {}
+        unlocks()
+        assertNotNull(now.working)
+    }
+
+    @Test
+    fun `a damaged name does not keep anybody out`() = locked {
+        below.phone.databases.open("registry").write { it.execute("UPDATE people SET names = x'00'") }
+        openAgain()
+        assertEquals("" to true, shown.person.run { name to damaged })
         unlocks()
         assertNotNull(now.working)
     }

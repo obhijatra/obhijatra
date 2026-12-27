@@ -20,6 +20,7 @@ internal class Samples(bangla: Boolean) {
         if (bangla) "শ্রাবণী আকাশলীনা মেঘমালা" else "Srabani Akashlina Meghmala",
         if (bangla) "উত্তর বিলের পানি ও স্বাস্থ্য গবেষণা" else "Northern Lakes Water and Health Research"
     )
+    val nameless = PersonName("4", "", "", damaged = true)
     val forms = if (bangla) {
         listOf("কুয়ার যত্ন", "বাজারদর, সাপ্তাহিক", "বিদ্যালয় পরিদর্শন")
     } else {

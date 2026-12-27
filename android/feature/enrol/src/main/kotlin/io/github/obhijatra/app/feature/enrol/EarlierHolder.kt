@@ -68,7 +68,7 @@ class EarlierHolder(
             old != null && old.canOpen && !t.forgotten -> EarlierStage.PIN
             else -> EarlierStage.WITHOUT_PIN
         }
-        val left = old?.run { LeftBehind(name, waiting, finishedFrom, finishedTo, drafts, canOpen) }
+        val left = old?.run { LeftBehind(name, waiting, finishedFrom, finishedTo, drafts, canOpen, triesLeft) }
         return EarlierState(left, stage, pin, t.wrongPin, t.problem, t.busy, t.moved, looked = t.left != null)
     }
 
