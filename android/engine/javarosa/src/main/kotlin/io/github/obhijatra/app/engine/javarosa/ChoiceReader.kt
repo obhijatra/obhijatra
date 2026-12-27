@@ -32,9 +32,15 @@ internal sealed interface ChoiceSource {
         /** The rows that equal these answers, whatever else the filter asks; null when there are no such answers. */
         val certain: Listed?
     ) : ChoiceSource {
-        /** Fields of the record that the filter of the list looks at. */
-        val watched: List<TreeReference> =
-            XPathConditional(nodes).getTriggers(Places.refOf(ref)).filter { it.instanceName == null }
+        /** Fields of the record that the list follows: those that its filter looks at, and the values in its entries. */
+        val watched: List<TreeReference> = fieldsIn(nodes, ref) + if (isFromRecord) valuesIn(ref) else emptyList()
+
+        private fun fieldsIn(rule: XPathExpression, ref: String): List<TreeReference> =
+            XPathConditional(rule).getTriggers(Places.refOf(ref)).filter { it.instanceName == null }
+
+        /** Where each entry holds what is chosen by it, such as the name of a person. */
+        private fun valuesIn(ref: String): List<TreeReference> =
+            fieldsIn(allNodes, ref).map { Places.refOf("${Places.generic(it)}/$value") }
     }
 
     /** A random order; the same each time when there is a [seed]. */
