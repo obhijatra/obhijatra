@@ -245,7 +245,8 @@ internal class SyncRound(
             checkIn(vault, x.client, about())
             reports.end()
         } catch (e: DeviceError) {
-            if (!e.isServerBroken && !e.concernsRequest) throw e
+            // A server that can write nothing down takes no records either, but may still have news and orders.
+            if (!e.takesNone && !e.concernsRequest) throw e
             reports.begin(e)
         }
     }

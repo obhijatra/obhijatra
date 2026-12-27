@@ -21,10 +21,11 @@ class BusyServerTest {
 
     // ---- Records cannot go: news and orders do ----
 
+    /** Days with a question every few minutes: that takes a slow computer more than a moment. */
     private fun hearsOrders(method: String, path: String, refusal: Reply) = atWork({
         addForm("form-1")
         describe("""{"max_offline_days":3}""")
-    }) {
+    }, timeout = 1.minutes) {
         between(at(method, path, always { refusal }))
         val made = List(2) { record(files = mapOf("$it.jpg" to noise(300_000, it))) }
         pass(MINUTES)
@@ -59,6 +60,18 @@ class BusyServerTest {
     @Test
     fun `hears orders and news while the server stumbles over a record`() =
         hearsOrders("POST", "/packages", answer(500))
+
+    @Test
+    fun `hears news every few minutes also from a server that can write nothing down for hours`() = atWork {
+        for (path in listOf("/packages", "/checkin")) between(at("POST", path, always { busy }))
+        record()
+        passInUse(12 * 60 * MINUTES)
+        val before = asked("GET /pull")
+        server.addMessage("m-1", "The server is full")
+        passInUse(11 * MINUTES)
+        assertEquals(1, vault.library.unread().size)
+        assertTrue(asked("GET /pull") - before in 2..3)
+    }
 
     @Test
     fun `asks for room no more often than the server allows, and tells the office soon`() = atWork {
