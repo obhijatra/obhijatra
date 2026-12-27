@@ -97,7 +97,7 @@ private class Packing(
         val known = if (first && mode == SEALED) arrived(row.group, summary.replaces) else null
         val (rows, changes) = changesOf(row, form, answers.xml)
         total = files.sumOf { it.size }
-        vault.ensureRoom(files.filter { known == null || it.from != known }.sumOf { it.size })
+        vault.ensureRoomForNotes(files.filter { known == null || it.from != known }.sumOf { it.size })
         val about = vault.registry.lockForm(form)
         val head = vault.records.lockHead(record, Head(summary.title, summary.replaces, rows))
         try {

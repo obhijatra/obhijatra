@@ -128,10 +128,10 @@ class Files internal constructor(private val c: VaultContext, private val policy
                 val next = if (piece.size < PIECE) null else content.upTo(PIECE).takeIf { it.isNotEmpty() }
                 have += piece.size
                 if (have > most) throw DeviceError(FILE_TOO_LARGE)
+                if (file.size == null) c.ensureRoom(piece.size.toLong())
                 val box = c.lock(CHUNKS, "${file.id}|$n", piece, column(last = next == null))
                 c.db.write { Tables.chunks.put(it, file.id, n, box = box) }
                 piece = next ?: break
-                if (file.size == null) c.ensureRoom(2L * PIECE)
                 n++
             }
             val done = row.copy(have = have, size = have, complete = true)

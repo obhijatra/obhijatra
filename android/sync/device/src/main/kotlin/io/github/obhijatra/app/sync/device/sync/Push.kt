@@ -7,6 +7,7 @@ import io.github.obhijatra.app.core.crypto.base64url
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.ErrorFacts
+import io.github.obhijatra.app.sync.device.ifRoom
 import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.isOwnFault
 import io.github.obhijatra.app.sync.device.vault.Outcome
@@ -54,6 +55,7 @@ internal class PushOutcome(
 /** One run over the outbox. Everything here works while the store is locked. */
 internal class Push(
     private val x: Exchange,
+    private val receipts: Receipts,
     /** Told which packages are on their way now. */
     private val sending: (packages: Set<String>) -> Unit,
     /** Told whenever the server has more of the records than before. */
@@ -72,6 +74,9 @@ internal class Push(
 
     /** Sends the answers themselves. They all go before any file. */
     suspend fun contents() {
+        val unstored = receipts.waiting.size
+        error = receipts.catchUp()
+        settled = unstored - receipts.waiting.size
         do {
             // A correction may go only after the record it corrects, so go round again after a success.
             val before = settled
@@ -84,13 +89,15 @@ internal class Push(
 
     suspend fun outcome(): PushOutcome {
         val unblocked = settled > 0 && due().any { it.id !in announced }
-        val waiting = vault.ledger().packages.values.any { it.state == PackageState.WAITING && it.auto }
-        return PushOutcome(settled, trickling, unblocked, served || !waiting, error)
+        return PushOutcome(settled, trickling, unblocked, served || waiting().none { it.auto }, error)
     }
+
+    private suspend fun waiting(): List<PackageBrief> =
+        vault.ledger().packages.values.filter { it.state == PackageState.WAITING && it.id !in receipts.waiting }
 
     /** Packages whose turn it is, in the order in which they were made. */
     private suspend fun due(): List<PackageBrief> {
-        val waiting = vault.ledger().packages.values.filter { it.state == PackageState.WAITING }
+        val waiting = waiting()
         val instances = waiting.map { it.instance }.toSet()
         val manual = x.conditions().manual
         val now = phone.now()
@@ -318,20 +325,17 @@ internal class Push(
 
     /** Acts on a receipt that the site signed for exactly this manifest. Any other is as good as none. */
     private suspend fun settle(p: PackageRow, message: String) {
-        val person = vault.personRow()
-        val receipt = believeReceipt(person, p.id, p.hash, message) ?: return fail(p, DeviceError(Code.BAD_RECEIPT))
+        val receipt = believeReceipt(vault.personRow(), p.id, p.hash, message)
+            ?: return fail(p, DeviceError(Code.BAD_RECEIPT))
         open.remove(p.id)
-        val outcome = Outcome(receipt.status, receipt.reason, at = phone.now())
-        val holder = vault.db.write { tx ->
-            Tables.outbox.get(tx, p.id)?.recordIn.also {
-                settlePackage(tx, p.id, outcome, outboxOnly = person.wrapping == null)
-            }
-        }
-        settled++
         progress()
-        vault.changed(Topic.RECORDS, Topic.ROWS)
-        // The record is in another store of this person, which has to hear about it.
-        if (!holder.isNullOrEmpty()) vault.changed(Topic.PEOPLE)
+        try {
+            receipts.store(p.id, Outcome(receipt.status, receipt.reason, at = phone.now()))
+            settled++
+        } catch (e: DeviceError) {
+            if (!e.isOwnFault) throw e
+            error = e
+        }
     }
 
     /**
@@ -369,7 +373,10 @@ internal class Push(
 
     /** Changes a package here and in the store, where other things about it may have changed meanwhile. */
     private suspend fun update(p: PackageRow, change: (PackageRow) -> PackageRow): PackageRow {
-        vault.db.write { tx -> Tables.outbox.get(tx, p.id)?.let { Tables.outbox.put(tx, change(it)) } }
+        // Sending does not depend on it: the server says what it has when it is asked again.
+        ifRoom {
+            vault.db.write { tx -> Tables.outbox.get(tx, p.id)?.let { Tables.outbox.put(tx, change(it)) } }
+        }
         vault.changed(Topic.RECORDS)
         return change(p)
     }

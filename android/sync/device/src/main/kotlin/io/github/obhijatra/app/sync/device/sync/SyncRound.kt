@@ -80,6 +80,7 @@ internal class RoundOutcome(
 /** Exchanges with the server, in the order that brings the most over a connection that may break at any time. */
 internal class SyncRound(
     private val x: Exchange,
+    private val receipts: Receipts,
     private val troubled: Troubled,
     private val news: NewsTimer,
     /** Set while the server takes in no records. News and orders do not wait for that. */
@@ -112,7 +113,7 @@ internal class SyncRound(
         takesRecords = records.isOver
         isTurnedAway = false
         hasPaused = false
-        val push = Push(x, sending) {
+        val push = Push(x, receipts, sending) {
             x.progress()
             records.progress()
         }
@@ -141,14 +142,14 @@ internal class SyncRound(
         trouble?.let { throw it }
 
         // The office hears of records that have to wait here, too.
-        accepted { report(manual || hasPaused || sent.settled > 0) }
+        accepted { ifRoom { report(manual || hasPaused || sent.settled > 0) } }
         refusal?.let {
-            noteRefused(vault, it.code.key)
+            ifRoom { noteRefused(vault, it.code.key) }
             // Nothing is taken from this device at all, so there is no hurry.
             if (isTurnedAway) throw it
         }
         val fault = refusal ?: records.fault ?: news.pause.fault
-        if (welcome && fault == null) vault.db.write { Meta.lastSync.put(it, vault.phone.now()) }
+        if (welcome && fault == null) ifRoom { vault.db.write { Meta.lastSync.put(it, vault.phone.now()) } }
         return RoundOutcome(
             trickling = got?.trickling == true || sent.trickling,
             again = sent.unblocked || outdated,
@@ -210,7 +211,7 @@ internal class SyncRound(
             lookForOrders(vault, x.client)
         }
         // The server answered, so whatever it had against this device is settled.
-        noteRefused(vault, "")
+        ifRoom { noteRefused(vault, "") }
         if (wipeIfOrdered(vault)) return
         if (open && fault == null) {
             val steps = listOf<suspend () -> Unit>(

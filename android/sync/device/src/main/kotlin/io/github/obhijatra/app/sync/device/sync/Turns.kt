@@ -67,6 +67,7 @@ internal class Turns(
     private val phone = vault.phone
     private val pace = Pace(phone::elapsed) { monitor.speed }
     private val troubled = Troubled()
+    private val receipts = Receipts(vault)
     private val one = Mutex()
 
     private var checkAt = 0L
@@ -181,6 +182,7 @@ internal class Turns(
     private suspend fun exchange(conditions: suspend () -> Conditions, manual: Boolean): Boolean {
         val round = SyncRound(
             Exchange(vault, client, pace, everything::progress, conditions),
+            receipts,
             troubled,
             news,
             records,

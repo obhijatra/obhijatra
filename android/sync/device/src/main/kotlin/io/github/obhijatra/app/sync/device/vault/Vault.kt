@@ -219,6 +219,9 @@ class Vault internal constructor(
     /** Throws STORAGE_FULL early when so many bytes will not fit. */
     internal fun ensureRoom(bytes: Long) = c.ensureRoom(bytes)
 
+    /** The same for what is to be sent and for news, which need not leave as much as files do. */
+    internal fun ensureRoomForNotes(bytes: Long) = c.ensureRoom(bytes, VaultContext.FOR_NOTES)
+
     internal suspend fun personRow(): PersonRow = registry.person(person)
 
     /** Changes what this phone keeps about the person and their server. */

@@ -7,6 +7,7 @@ import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code.BAD_PAGE
 import io.github.obhijatra.app.sync.device.DeviceError.Code.NO_CONNECTION
+import io.github.obhijatra.app.sync.device.ifRoom
 import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.vault.Meta
@@ -22,6 +23,7 @@ import io.github.obhijatra.app.sync.device.vault.VersionRow
 
 /** Far more than a page of the server holds, which ends it at about 256 KiB. */
 private const val LARGEST_PAGE = 16 shl 20
+private const val USUAL_PAGE = 256L shl 10
 private const val FEWEST_ITEMS = 100
 private const val MOST_ITEMS = 1000
 
@@ -62,6 +64,7 @@ internal suspend fun pull(vault: Vault, client: Client, progress: () -> Unit): L
         }
         val orders = ordersOf(page)
         if (noteWipe(vault, orders)) return orders
+        if (page.items.size > orders.size) vault.ensureRoomForNotes(USUAL_PAGE)
         if (!apply(vault, state, page)) {
             begin(vault)
             continue
@@ -73,13 +76,13 @@ internal suspend fun pull(vault: Vault, client: Client, progress: () -> Unit): L
 }
 
 /**
- * Looks for orders while the store is locked, so that a lost phone obeys as well. They are on every page, so one
- * page is enough. Nothing else of it is used; it is fetched again after the next unlock.
+ * Looks for orders while news cannot be stored: the store is locked, or the phone full. So a lost phone obeys as well.
+ * They are on every page, so one page is enough. Nothing else of it is used; it is fetched again.
  */
 internal suspend fun lookForOrders(vault: Vault, client: Client): List<Order> {
     val orders = ordersOf(fetchPage(vault, client, readState(vault).cursor, limit = 1))
     noteWipe(vault, orders)
-    vault.heard()
+    ifRoom { vault.heard() }
     return orders
 }
 

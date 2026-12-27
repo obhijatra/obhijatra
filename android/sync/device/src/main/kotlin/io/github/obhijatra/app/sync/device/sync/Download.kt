@@ -3,12 +3,16 @@
 package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.DeviceError.Code.DAMAGED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.FILE_DAMAGED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.NO_CONNECTION
 import io.github.obhijatra.app.sync.device.DeviceError.Code.REFUSED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.SERVER_ERROR
+import io.github.obhijatra.app.sync.device.DeviceError.Code.STORAGE_FULL
 import io.github.obhijatra.app.sync.device.ErrorFacts
+import io.github.obhijatra.app.sync.device.ifRoom
 import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.isOwnFault
 import io.github.obhijatra.app.sync.device.vault.LIBRARY
 import io.github.obhijatra.app.sync.device.vault.Label
 import io.github.obhijatra.app.sync.device.vault.NeededFile
@@ -83,15 +87,19 @@ internal suspend fun download(x: Exchange, troubled: Troubled): DownloadOutcome 
                 End.NOT_ALLOWED -> break
             }
         } catch (e: DeviceError) {
-            // A file that the server will not give, or that arrives damaged, must not hold up the others.
-            if (!e.isCode(REFUSED, FILE_DAMAGED, SERVER_ERROR)) throw e
+            // A file that the server will not give, that arrives damaged or that does not fit must not hold up the
+            // others, nor the records that are still to be sent.
+            if (!e.isOwnFault && !e.isCode(REFUSED, FILE_DAMAGED, SERVER_ERROR)) throw e
             out.error = e
+            // What is here of it cannot be gone on with.
+            if (e.isCode(DAMAGED)) ifRoom { x.vault.files.remove(listOf(x.vault.files.idFor(file.sha256))) }
             // That more of it came does not count when all of it has to come again.
-            val begins = isFurther && !e.isCode(FILE_DAMAGED)
+            val begins = isFurther && !e.isCode(DAMAGED, FILE_DAMAGED)
             val failures = troubled.add(file.sha256, phone.elapsed(), phone.random(), begins)
             if (e.facts.status == 404 && failures == 1) out.outdated = true
-            // The server itself may be in trouble. The other files have their turn next time.
-            if (e.isCode(SERVER_ERROR)) break
+            // The server itself may be in trouble. The other files have their turn next time. When this one does not
+            // fit, the others are larger.
+            if (e.isCode(SERVER_ERROR, STORAGE_FULL)) break
         }
     }
     return out

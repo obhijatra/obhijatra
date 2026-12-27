@@ -165,11 +165,14 @@ class FilesTest {
         phone.space = 20L shl 20
         // The size is not known, so it is noticed on the way.
         assertFails(STORAGE_FULL) { vault.files.add(record, "c.mp4", "", madeUpStream(6L shl 20)) }
-        // Small things are always tried.
+        // Many small files fill a phone as well.
+        assertFails(STORAGE_FULL) { vault.files.add(record, "d.jpg", "", madeUpStream(10)) }
+        assertFails(STORAGE_FULL) { vault.addFile(record, "e.jpg", madeUp(10)) }
+        assertEquals(listOf("a.jpg"), vault.files.list(record).map { it.name })
+        assertEquals(1, vault.pieces())
+        // Answers are always tried.
         phone.space = 0
-        vault.addFile(record, "d.jpg", madeUp(10))
-        assertEquals(listOf("a.jpg", "d.jpg"), vault.files.list(record).map { it.name })
-        assertEquals(2, vault.pieces())
+        vault.records.save(record, Answers("<data/>", "later"))
     }
 
     @Test
