@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "android/**"
+      - "conformance/**"
       - "contracts/**"
       - "server/**"
       - "strings/**"
@@ -59,23 +60,8 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Install Go (checked by SHA-256)
         run: tools/ci/install_toolchain.sh go
-      - name: Take the server's side from its own pull request until it is on main
-        # Its sync service and the form tests that both apps share come with pull request 51. One state of it,
-        # named here: the app is brought in line with a newer one first, and this line changes with it.
-        env:
-          SERVER_STATE: 0585c946333cd8e0d60ae51cf1507984c85aba77
-        run: |
-          side="$GITHUB_WORKSPACE"
-          if [ ! -d conformance/cases ]; then
-            # Not in $RUNNER_TEMP: the assets of an app leave out whatever lies below a folder named "_…".
-            side="$HOME/server-side"
-            git fetch --quiet --depth 1 origin "$SERVER_STATE"
-            git worktree add --quiet "$side" FETCH_HEAD
-          fi
-          echo "SERVER_SIDE=$side" >> "$GITHUB_ENV"
-          echo "OBHIJATRA_CONFORMANCE=$side/conformance" >> "$GITHUB_ENV"
       - name: Build the server
-        run: cd "$SERVER_SIDE/server" && go build -trimpath -o "$RUNNER_TEMP/obhijatra" ./cmd/obhijatra
+        run: cd server && go build -trimpath -o "$RUNNER_TEMP/obhijatra" ./cmd/obhijatra
       - name: Build the test apps
         working-directory: android
         run: >-
