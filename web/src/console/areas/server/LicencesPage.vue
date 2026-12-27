@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { licencesURL } from '@/converter';
 import { send } from '@/lib/api/client';
 import AsyncView from '@/ui/AsyncView.vue';
 import EmptyState from '@/ui/EmptyState.vue';
@@ -11,16 +12,22 @@ import SearchField from '@/ui/SearchField.vue';
 import { useAsync } from '@/ui/use/async';
 import { can } from '../../session';
 import { t } from '../../words';
-import { sectionsOf } from './licences';
+import { programsOf, sectionsOf } from './licences';
 import { s } from './words';
 
 // The work of others inside the program. Their licences ask that everybody who has the program can read them.
 const all = useAsync(async (signal) => {
-    const read = async (url: string) => sectionsOf(await (await send('GET', url, { signal })).text());
-    const [server, website] = await Promise.all([read('/api/v1/licences'), read('/collect/licences.txt')]);
+    const read = async (url: string) => (await send('GET', url, { signal })).text();
+    const tools = licencesURL();
+    const [server, website, converter] = await Promise.all([
+        read('/api/v1/licences').then(sectionsOf),
+        read('/collect/licences.txt').then(sectionsOf),
+        tools ? read(tools).then(programsOf) : [],
+    ]);
     return [
         { id: 'server', heading: s('licences_server'), items: server },
         { id: 'website', heading: s('licences_website'), items: website },
+        { id: 'converter', heading: s('licences_converter'), items: converter },
     ];
 });
 const wanted = ref('');

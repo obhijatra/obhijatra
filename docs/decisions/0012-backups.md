@@ -1,0 +1,12 @@
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+
+# 0012 A backup is one encrypted file, opened by a code, and is read back each time
+
+27 December 2026. Accepted.
+
+**Decision.** The server makes its own backups while it runs: one file with the rows of the database, all stored files, the certificates and the key file. It is encrypted with the same means as everything else (age, post-quantum). A code that the server makes, or a key of the organisation, opens it; the key file inside is encrypted once more, only for that code or key. The website makes the code count only after the person has typed its last four characters from their own note. Each backup is read back completely and, when there is room, its rows are put into a new database, before it gets its name. The server makes one by itself every day or week, keeps a chosen number, warns on the overview when the last good one is old, and copies the database before a new version of the program changes it. Putting back is done on the server itself with `obhijatra restore`, never on the website. The format is `contracts/backup-v1.md`.
+
+**Why.** Small offices have nobody who looks after a server. What has to be remembered is forgotten, and a backup that was never read is a hope. One file is easy to carry to another building. Rows as JSON lists, and not a copy of the database file, can be put back into either kind of database and by later versions. The code is random, because a pass phrase that people think up can be guessed by whoever has the file, and the server can make backups without knowing it.
+
+**Turned down.** A copy of the database file with a second one of the files (two things that must fit together, only for SQLite, and useless without the key file); a pass phrase of one's own (weak, or forgotten); a backup that only the key file opens (whoever loses the computer usually loses both, so it is allowed but the website asks for a code first); restoring on the website (one stolen password could replace everything, and a new server has nobody who could sign in); sending backups to a cloud store by itself (needs accounts and keys of others; a folder that another program copies does the same, and `--backups` can be on another disk); copying only what changed since the last one (smaller, but one damaged file then spoils all that follow; to be looked at again when sites have more than about 100 GB of photos).

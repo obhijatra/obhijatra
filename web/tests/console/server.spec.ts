@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { askForPassword, expect, OWNER, PASSWORD, type Server, Someone, test } from './site';
+import { find } from './fieldwork';
+import { Phone, publish, visit, visitForm } from './phone';
+import { askForPassword, expect, OWNER, PASSWORD, Server, Someone, test } from './site';
 
 // The pages about the server itself. Backups belong to a whole site, so each test has a site of its own.
 
@@ -180,6 +184,51 @@ test('The overview says that backups are missing once there is something to lose
     const page = await open(owner, '/', {}, fresh);
     await expect(page.getByRole('link', { name: 'Server', exact: true })).toBeVisible();
     await expect(page.getByText('There are no backups yet')).toHaveCount(0);
+
+    const { id: project } = await owner.project('Household survey 2027');
+    const form = await publish(owner, project, 'Household visit', visitForm);
+    await (await Phone.connect(owner, project, 'Mizan Rahman')).send(form, [visit(1)]);
+    await page.reload();
+    await expect(page.getByText('There are no backups yet')).toBeVisible();
+    await page.getByRole('link', { name: 'Go to the backups' }).click();
+    await expect(page.getByRole('link', { name: 'Set up backups' })).toBeVisible();
+});
+
+test('A server that was lost comes back on another computer from one file and the code', async ({
+    fresh,
+    open,
+}, info) => {
+    const owner = await owned(fresh);
+    const { id: project } = await owner.project('Household survey 2027');
+    const form = await publish(owner, project, 'Household visit', visitForm);
+    const phone = await Phone.connect(owner, project, 'Mizan Rahman');
+    await phone.send(form, [visit(1, { files: true })]);
+    const code = await locked(owner);
+    const { items } = await owner.call('GET /api/v1/backups');
+    const file = await owner.http.get(`/api/v1/backups/${items[0]!.name}`);
+    const path = info.outputPath('backup.zip');
+    writeFileSync(path, await file.body());
+    // This record is newer than the backup. The server that comes back has never heard of it.
+    await phone.send(form, [visit(2)]);
+    await fresh.stop();
+
+    const folder = mkdtempSync(join(tmpdir(), 'obhijatra-other-'));
+    const said = run(
+        ['restore', '--data', join(folder, 'data'), '--keys', join(folder, 'keys.json'), path],
+        `${code}\n`,
+    );
+    expect(said).toContain('Put back Gaibandha field office: 2 people, 1 project, 1 record');
+    const other = await Server.start(folder);
+    try {
+        const same = await Someone.enter(other, OWNER.email, OWNER.password);
+        const [record] = await find(same, form, '');
+        const page = await open(same, `/projects/${project}/data/${form}/${record!.id}`, {}, other);
+        await expect(page.locator('h1')).toContainText(record!.title);
+        const picture = page.locator('main img').first();
+        await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    } finally {
+        await other.stop();
+    }
 });
 
 test('Who only looks after the server sees no backups, and a collector sees no server at all', async ({
@@ -226,4 +275,6 @@ test('The licence texts can be searched and read', async ({ owner, open }) => {
     );
     await page.getByRole('searchbox').fill('nothing is called this');
     await expect(names).toHaveCount(0);
+    await page.getByRole('searchbox').fill('pyxform');
+    await expect(names.last()).toContainText('pyxform 5');
 });

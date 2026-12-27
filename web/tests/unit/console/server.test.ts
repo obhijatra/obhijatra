@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, test } from 'vitest';
 import { pathOf, reason } from '@/console/areas/server/backups';
-import { sectionsOf } from '@/console/areas/server/licences';
+import { programsOf, sectionsOf } from '@/console/areas/server/licences';
 import { s } from '@/console/areas/server/words';
 
 beforeAll(() => s.load());
@@ -21,6 +21,17 @@ test('The licence texts of the server are taken apart by name, and nothing of th
     const letters = (of: string) => of.replace(/[\s=]/g, '').length;
     const introduction = file.slice(0, file.indexOf('='.repeat(80)));
     expect(letters(introduction) + letters(all.map((l) => l.name + l.text).join(''))).toBe(letters(file));
+});
+
+test('So are those of the converter', () => {
+    const line = `\n${'-'.repeat(80)}\n\n`;
+    const all = programsOf(
+        ['About it.\n', 'one 1.0 (MIT), compiled from the published files.\nTerms\n', 'two 2 (MIT)\n'].join(
+            line,
+        ),
+    );
+    expect(all.map((l) => l.name)).toEqual(['one 1.0 (MIT)', 'two 2 (MIT)']);
+    expect(all[0]!.text).toMatch(/^one 1\.0 .*Terms$/s);
 });
 
 test('A file without names in it has no sections', () => {

@@ -32,8 +32,8 @@ export class Server {
         public url: string,
     ) {}
 
-    static async start(): Promise<Server> {
-        const folder = mkdtempSync(join(tmpdir(), 'obhijatra-site-'));
+    /** With a folder, `data` and `keys.json` are in it already, for example from a backup. */
+    static async start(folder = mkdtempSync(join(tmpdir(), 'obhijatra-site-'))): Promise<Server> {
         const program = spawn(
             process.env.OBHIJATRA_E2E_SERVER!,
             [
@@ -80,6 +80,7 @@ export class Server {
     }
 
     async stop(): Promise<void> {
+        if (this.program.exitCode !== null) return; // the test has stopped it itself
         const gone = new Promise((r) => this.program.once('exit', r));
         this.program.kill('SIGTERM');
         await gone;

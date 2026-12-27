@@ -30,6 +30,24 @@ const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src
 	"media-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'self' blob:; " +
 	"form-action 'self'; base-uri 'none'; object-src 'none'"
 
+// Texts returns the files of the website with such a name; the converter for spreadsheets is in a folder that is
+// called after its content.
+func Texts(pattern string) ([]string, error) {
+	names, err := fs.Glob(dist, "dist/"+pattern)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, name := range names {
+		b, err := dist.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, string(b))
+	}
+	return out, nil
+}
+
 // Handler serves files and pages. Unknown addresses get the page of their part, which shows
 // "not found" itself.
 func Handler() http.Handler {

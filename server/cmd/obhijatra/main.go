@@ -30,11 +30,13 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/entities"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/httpapi"
+	"github.com/obhijatra/obhijatra/server/internal/licences"
 	"github.com/obhijatra/obhijatra/server/internal/ops"
 	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
+	"github.com/obhijatra/obhijatra/server/internal/webui"
 )
 
 const usage = `Obhijatra server
@@ -50,6 +52,7 @@ Commands:
   after-restore       put devices and people right after the data was put back in another way
   change-signing-key  give the server a new key to sign messages for phones and browsers with
   version             show the version
+  licences            show the terms of the libraries by others that are in this program
 
 Run "obhijatra <command> -h" for the options of a command.
 `
@@ -86,11 +89,28 @@ func run(ctx context.Context, out io.Writer, args []string) error {
 	case "version", "--version", "-v":
 		_, err := fmt.Fprintln(out, "obhijatra", site.Version)
 		return err
+	case "licences":
+		return showLicences(out)
 	case "help", "--help", "-h":
 		_, err := fmt.Fprint(out, usage)
 		return err
 	}
 	return fmt.Errorf("unknown command %q; run obhijatra help", args[0])
+}
+
+// showLicences prints the texts that have to go wherever the program goes: also to somebody who never opens the
+// website.
+func showLicences(out io.Writer) error {
+	parts := []string{licences.Text}
+	for _, name := range []string{"collect/licences.txt", "tools/*/licences.txt"} {
+		texts, err := webui.Texts(name)
+		if err != nil {
+			return err
+		}
+		parts = append(parts, texts...)
+	}
+	_, err := io.WriteString(out, strings.Join(parts, "\n\n"))
+	return err
 }
 
 func env(name, fallback string) string {

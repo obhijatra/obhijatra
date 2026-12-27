@@ -30,6 +30,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
+	"github.com/obhijatra/obhijatra/server/internal/webui"
 )
 
 func quiet(t *testing.T) *bytes.Buffer {
@@ -294,6 +295,22 @@ func TestAfterRestore(t *testing.T) {
 	}
 	if out, err := command(t.Context(), dir, "after-restore"); err != nil || !strings.Contains(out, during) {
 		t.Error(err, out)
+	}
+}
+
+func TestLicences(t *testing.T) {
+	var out bytes.Buffer
+	if err := run(t.Context(), &out, []string{"licences"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Go and its standard library", "github.com/jackc/pgx/v5", "github.com/ncruces/go-sqlite3"} {
+		if !strings.Contains(out.String(), name) {
+			t.Errorf("%s is missing", name)
+		}
+	}
+	// Those of the website are there when the website is in the program, which it is not in every test.
+	if texts, err := webui.Texts("collect/licences.txt"); err != nil || len(texts) == 1 && !strings.Contains(out.String(), texts[0]) {
+		t.Error("the texts of the website are missing", err)
 	}
 }
 

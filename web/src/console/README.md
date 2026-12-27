@@ -72,7 +72,7 @@ const lists = useAsync((signal) =>
 - **`waiting`** gives the overview what waits for the signed-in person in one project, for example records to be approved.
 - **`meta.whole`** is for a page inside a project that has a heading of its own: the tabs and the project's name are left out. Begin it with `<PageHeader :above="above('lists')">`.
 - **`meta.strings`** on a route brings the wording of another area along; `areas/messages` uses it for the names of roles.
-- **`order`** puts entries in their place. Navigation: overview 10, projects 20, people 30, devices 40, audit log 80, settings 90. Tabs: forms 10, data 20, lists 30, team 40, devices 50, messages 60, settings 70. Their names are already in `strings/console.*.json`.
+- **`order`** puts entries in their place. Navigation: overview 10, projects 20, people 30, devices 40, audit log 80, server 85, settings 90. Tabs: forms 10, data 20, lists 30, team 40, devices 50, messages 60, settings 70. Their names are already in `strings/console.*.json`.
 
 ## On a page
 

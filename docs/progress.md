@@ -5,6 +5,25 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 27 December 2026: a server that somebody without training can keep safe
+
+**Built**
+
+- **Backups.** The server copies everything into one encrypted file while people go on working, by itself every night or week, and again before a new version changes the database. It reads each file back from start to end and puts the rows into a new database once. A code that is shown once, or a key of the organisation, opens it.
+- **Putting back.** `obhijatra restore` tests a backup or puts it back, on the same computer or a new one, also from the built-in database into PostgreSQL and the other way round. What was there is moved aside, not deleted.
+- **The page "Server"** on the website: backups with their timetable, the room on the disk, work that is not finished, the version, and the licence texts of all libraries, which `obhijatra licences` shows too. The overview warns when backups are missing, failed or old.
+
+**How it is checked**
+
+- On both databases: every table comes back as it was; a changed, cut or mixed-up file is refused; files that the server itself had lost are named, and older backups are then kept; nothing readable shows in a backup; people can send records while one is made.
+- In a browser, against the real program: a server with a record and a photo is backed up and thrown away; a new one is made from the file and the code, and shows both. The phone then sends the record that was newer than the backup once more (tested without a browser).
+
+**Open**
+
+- The largest backup tried holds a few megabytes. How long one takes with many gigabytes of photos is not measured yet.
+- A backup always holds everything. With much more than 100 GB of photos, a daily one takes much room and time.
+- Backups on the same disk as the data do not help when that disk breaks. The website says so, and does not carry them anywhere by itself.
+
 ## 26 and 27 December 2026: from a spreadsheet to a checked record
 
 The parts that were built side by side now work as one: a form goes from a spreadsheet to a browser without internet, the record comes back to the server, and somebody checks it on the website.
@@ -37,7 +56,7 @@ The parts that were built side by side now work as one: a form goes from a sprea
 **Open**
 
 - **No outside expert has audited anything.** Do not use it for real data yet.
-- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, drawing a form on the screen instead of in a spreadsheet, a command for backup and restore, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, drawing a form on the screen instead of in a spreadsheet, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
 - A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.
@@ -49,7 +68,6 @@ The parts that were built side by side now work as one: a form goes from a sprea
 - In a repeat with a number that another answer gives, bringing back about 200 entries at once can take a minute in a form with many formulas.
 - A table on the website with more than 120 records: after the last "Show more" the keyboard goes back to the top of the table.
 - PostgreSQL is accepted only with databases in UTF-8.
-- The collection app shows the licence texts of the website. Those of the libraries in the server program are collected by the licence check, but no page shows them yet.
 - **Open licence questions**, for the owner to decide: the two Python packages pyxform and openpyxl, which are inside the converter, hold a few short pieces that they credit to a forum answer, a blog, two published recipes and a program whose page is closed. Both packages are published under licences that are allowed here. The licence check names each piece in its report (`licensing/reviewed-libraries.yaml`, at the end).
 - The limits of the design are in `docs/security/limits.md`.
 

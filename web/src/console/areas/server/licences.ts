@@ -17,3 +17,12 @@ export function sectionsOf(file: string): Licence[] {
         all.push({ name: parts[i]!.trim(), text: parts[i + 1]!.trim() });
     return all;
 }
+
+/** The same for the file of the converter: lines of "-" between the programs, which begin with their names. */
+export function programsOf(file: string): Licence[] {
+    const [, ...parts] = file.split(`\n${'-'.repeat(80)}\n\n`);
+    return parts.map((part) => {
+        const end = part.indexOf('\n');
+        return { name: part.slice(0, end).replace(/\), .*$/, ')'), text: part.trim() };
+    });
+}
