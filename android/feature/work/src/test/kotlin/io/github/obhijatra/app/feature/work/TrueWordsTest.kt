@@ -6,6 +6,7 @@ package io.github.obhijatra.app.feature.work
 import androidx.compose.ui.test.ExperimentalTestApi
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.feature.work.WorkPlace.Main
+import io.github.obhijatra.app.sync.device.phone.TestIdentity
 import io.github.obhijatra.app.sync.device.session.MadeUpApp
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -25,6 +26,9 @@ import org.robolectric.annotation.Config
 class TrueWordsTest {
     @get:Rule
     val folder = TemporaryFolder()
+
+    private val ana = TestIdentity.make()
+    private val forAna = """{"encryption":{"mode":"e2ee","recipients":["${ana.recipient}"]}}"""
 
     private fun walk(
         from: WorkPlace,
@@ -96,5 +100,32 @@ class TrueWordsTest {
         press(said(R.string.android_sync_look))
         seesNo(said(R.string.collect_sync_done))
         seesNo(said(R.string.collect_sync_nothing))
+    }
+
+    @Test
+    fun `who can read a record is said of the record, and not of its form as it is now`() = walk(
+        Main.OUTBOX,
+        before = {
+            finish("Pond")
+            engine.sendNow()
+            server.addForm("form-1", forAna)
+            engine.sendNow()
+            vault.library.acceptSealing("form-1", vault.library.form("form-1")!!.sealingChange!!)
+            finish("Well")
+            engine.sendNow()
+        }
+    ) {
+        press("Pond")
+        sees(said(R.string.collect_answers))
+        seesNo(said(R.string.collect_encryption_e2ee))
+        back()
+        press("Well")
+        sees(said(R.string.collect_encryption_e2ee))
+        sees(said(R.string.collect_keys_see))
+        // The form is taken away. The record is still what it was, but there are no keys to be seen any more.
+        work.server.delete("form", "form-1")
+        soon { engine.sendNow() }
+        sees(said(R.string.collect_encryption_e2ee))
+        seesNo(said(R.string.collect_keys_see))
     }
 }
