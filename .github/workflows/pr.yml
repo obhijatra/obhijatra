@@ -66,12 +66,13 @@ jobs:
         working-directory: android
         # Every module's tests, except the engine's: those run below, once for each version of JavaRosa.
         # Lint for the app also reads the modules that the app is made of. After a failure the rest still runs
-        # (--continue), so that one run tells everything; the step fails all the same.
+        # (--continue), so that one run tells everything; the step fails all the same. The release has tests of its
+        # own for what only it has (android/app/build.gradle.kts).
         run: >-
           ./gradlew --continue
           obhijatraGates
           :core:text:test :core:crypto:test :core:network:test :sync:device:test
-          testDebugUnitTest
+          testDebugUnitTest :app:testReleaseUnitTest
           :app:lintDebug
           :app:assembleDebug :app:assembleRelease
       - name: Licence gate (every library inside the app)

@@ -32,11 +32,20 @@ GitHub Actions builds and tests everything on every pull request (`.github/workf
 
 ```bash
 ./gradlew :app:assembleDebug                      # the test app, "Obhijatra TEST"
-./gradlew testDebugUnitTest test                  # all tests that need no phone
+./gradlew testDebugUnitTest test                  # all tests that need no phone, and those of the release
 ./gradlew obhijatraGates                          # the checks on every library (CLAUDE.md)
 python3 core/strings/tools/generate.py            # after changing strings/
 ```
 
 `-Pobhijatra.emulator=true` adds the processor type of a PC's emulator. Such an app is only for tests.
+
+R8 shrinks and renames the app that people get, and what the app looks up by a name may be lost on the way. So there is a third build besides `debug` and `release`: `shrunk` is the release under the ID and the name of a test app. `android/tools/first_path.sh` tries either of the two on an emulator:
+
+```bash
+./gradlew -Pobhijatra.emulator=true -Pobhijatra.test.build=shrunk :app:assembleShrunk :app:assembleShrunkAndroidTest
+OBHIJATRA_BIN=<the server program> tools/first_path.sh shrunk
+```
+
+Some tests need the real server (`OBHIJATRA_BIN`), the published examples (`OBHIJATRA_CONTRACTS`) or the form tests that both apps share (`OBHIJATRA_CONFORMANCE`), and are skipped without them. The run on the emulator gives them all three and fails if one of them is skipped; `python3 ../tools/ci/skipped_tests.py .` names those that were.
 
 Screenshots of the screens are written to `build/outputs/roborazzi/` of each module by its tests.

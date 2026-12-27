@@ -4,8 +4,9 @@ name: Android app on an emulator
 
 # Runs the app itself on plain Android (no Google services) with the memory and screen of a cheap phone: the
 # encrypted database, the keys in Android's key store, reading codes, and the first complete path against the
-# real server from this repository. The app is the test app, built with the emulator's processor type. The tests that
-# need the server's side but no Android run here too.
+# real server from this repository. The app is the test app, built with the emulator's processor type; on one of the
+# two Androids also the app as people get it, shrunk and renamed by R8, under an ID and a name for tests and signed
+# with a key that GitHub's computer makes for itself. The tests that need the server's side but no Android run here too.
 # Third-party actions are pinned by full commit ID; Go is checked by SHA-256. No step receives a secret.
 
 on:
@@ -85,6 +86,13 @@ jobs:
           :capture:assembleDebugAndroidTest
           :feature:formentry:assembleDebugAndroidTest
           :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Build the app as people get it, and its tests
+        # Once is enough: how R8 shrinks the app does not depend on the phone.
+        if: ${{ matrix.android == '17' }}
+        working-directory: android
+        run: >-
+          ./gradlew -Pobhijatra.emulator=true -Pobhijatra.test.build=shrunk
+          :app:assembleShrunk :app:assembleShrunkAndroidTest
       - name: Let the emulator use the processor's help (KVM)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' > "$RUNNER_TEMP/99-kvm.rules"
@@ -113,7 +121,12 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           OBHIJATRA_BIN: ${{ runner.temp }}/obhijatra
-        run: android/tools/first_path.sh
+        run: android/tools/first_path.sh debug
+      - name: The app as people get it, against the real server
+        if: ${{ !cancelled() && matrix.android == '17' }}
+        env:
+          OBHIJATRA_BIN: ${{ runner.temp }}/obhijatra
+        run: android/tools/first_path.sh shrunk
       - name: The published vectors, the shared form tests and the real server, without an emulator
         # pr.yml has none of the three, so there these tests are skipped. Here they are promised: what is missing is a
         # failure. Once is enough, because no Android takes part.
