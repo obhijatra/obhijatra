@@ -75,10 +75,14 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
 
     private val kept = HashMap<ChoiceSource, ArrayDeque<Kept>>()
 
-    /** The first row for each value of the lists that were searched for a choice that has gone. */
-    private val whole = HashMap<ChoiceSource, Map<String, TreeElement>>()
+    /** Lists that were searched for a choice that has gone, without their filters. */
+    private class Whole(val firstRows: Map<String, TreeElement>, val hasRepeats: Boolean)
 
-    fun of(question: QuestionItem, at: TreeReference): LoadedChoices = when (val source = question.choices) {
+    private val whole = HashMap<ChoiceSource, Whole>()
+
+    fun of(question: QuestionItem, at: TreeReference): LoadedChoices = of(question.choices, at)
+
+    private fun of(source: ChoiceSource?, at: TreeReference): LoadedChoices = when (source) {
         null -> LoadedChoices.NONE
 
         is ChoiceSource.Written -> keep(source, emptyList()) { written(source) }
@@ -158,23 +162,25 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
         source.label?.let { cell(row, it) }.orEmpty()
 
     /**
-     * A choice that the list of this question does not offer: with its words if any row still has it, and otherwise with
+     * A choice that the list of this question does not offer: with its words if a row still has them, and otherwise with
      * its code.
      */
     fun gone(question: QuestionItem, value: String, at: TreeReference): Choice {
         val source = question.choices as? ChoiceSource.Listed
-        val row = source?.let { rowsByValue(it, at)[value] }
-        val choice = row?.let { choiceOf(source, it, at) } ?: Choice(value, Text.of(value), Media.NONE, emptyMap())
+        val choice = source?.let { inWhole(it, value, at) } ?: Choice(value, Text.of(value), Media.NONE, emptyMap())
         return choice.copy(isGone = true)
     }
 
-    private fun rowsByValue(source: ChoiceSource.Listed, at: TreeReference): Map<String, TreeElement> {
-        fun load(): Map<String, TreeElement> {
-            val rows = HashMap<String, TreeElement>()
-            for (row in rowsOf(source, source.allNodes, at)) rows.putIfAbsent(cell(row, source.value), row)
-            return rows
-        }
-        return if (source.isFromRecord) load() else whole.getOrPut(source, ::load)
+    /** Where every village counts its houses from 1, a value alone does not say which house is meant. */
+    private fun inWhole(source: ChoiceSource.Listed, value: String, at: TreeReference): Choice? {
+        val all = if (source.isFromRecord) wholeOf(source, at) else whole.getOrPut(source) { wholeOf(source, at) }
+        if (all.hasRepeats && source.certain != null) return of(source.certain, at).choice(value, at)
+        return all.firstRows[value]?.let { choiceOf(source, it, at) }
+    }
+
+    private fun wholeOf(source: ChoiceSource.Listed, at: TreeReference): Whole {
+        val rows = rowsOf(source, source.allNodes, at).groupBy { cell(it, source.value) } - ""
+        return Whole(rows.mapValues { it.value.first() }, hasRepeats = rows.any { it.value.size > 1 })
     }
 
     private fun wordsOf(label: String, isTextId: Boolean, at: TreeReference): Text? = when {

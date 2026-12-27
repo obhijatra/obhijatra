@@ -40,14 +40,20 @@ internal class Narrowing(private val answers: List<List<String>>) {
         }
 
         /** The answers that narrow down what the question at [ref] offers, by their places in the form. */
-        fun placesIn(nodes: Expression.Path, ref: String): List<String> = nodes.steps
-            .filterIsInstance<Step.Predicate>()
-            .flatMap { allOf(it.rule) }
-            .mapNotNull { rule ->
+        fun placesIn(nodes: Expression.Path, ref: String): List<String> =
+            nodes.steps.filterIsInstance<Step.Predicate>().flatMap { conditionsIn(it, ref) }.map { it.second }
+
+        /** What is left of a filter without the conditions that do not say for certain what is right. */
+        fun certainOf(filter: Step.Predicate, ref: String): List<Step> =
+            conditionsIn(filter, ref).map { Step.Predicate(it.first) }
+
+        /** The conditions of such answers, each with the place of its answer. */
+        private fun conditionsIn(filter: Step.Predicate, ref: String): List<Pair<Expression, String>> =
+            allOf(filter.rule).mapNotNull { rule ->
                 if (rule !is Expression.Binary || rule.operator != "=") return@mapNotNull null
                 val (answer, column) =
                     if (isAnswer(rule.left)) rule.left to rule.right else rule.right to rule.left
-                if (readsAnswer(column)) null else placeOf(answer, ref)
+                if (readsAnswer(column)) null else placeOf(answer, ref)?.let { rule to it }
             }
 
         /** The conditions that have to hold all together. */

@@ -28,7 +28,9 @@ internal sealed interface ChoiceSource {
         val order: Order?,
         ref: String,
         /** The answers that every choice has to equal: see [Narrowing]. */
-        val narrowedBy: List<TreeReference>
+        val narrowedBy: List<TreeReference>,
+        /** The rows that equal these answers, whatever else the filter asks; null when there are no such answers. */
+        val certain: Listed?
     ) : ChoiceSource {
         /** Fields of the record that the filter of the list looks at. */
         val watched: List<TreeReference> =
@@ -79,16 +81,21 @@ internal class ChoiceReader(
         XPath.literal(list?.args?.firstOrNull())?.let { lists.mustHaveColumn(it, value) }
         val expression = rules.readPlain(nodes?.let(XPath::write) ?: source, ref)
         val path = nodes as? Expression.Path
-        val all = path?.let { rules.readPlain(XPath.write(withoutFilter(it)), ref) } ?: expression
+        val all = path?.let { rules.readPlain(XPath.write(filtered(it) { emptyList() }), ref) } ?: expression
         val narrowedBy = path?.let(XPath::withoutPrefixes)?.let { Narrowing.placesIn(it as Expression.Path, ref) }
-        return ChoiceSource.Listed(
-            expression, all, list == null, value, label, isTextId, order, ref,
-            narrowedBy.orEmpty().map(Places::refOf)
-        )
+            .orEmpty().map(Places::refOf)
+
+        fun rows(nodes: XPathExpression, order: ChoiceSource.Order?, certain: ChoiceSource.Listed?) =
+            ChoiceSource.Listed(nodes, all, list == null, value, label, isTextId, order, ref, narrowedBy, certain)
+        if (path == null || narrowedBy.isEmpty()) return rows(expression, order, null)
+        val certain = rules.readPlain(XPath.write(filtered(path) { Narrowing.certainOf(it, ref) }), ref)
+        return rows(expression, order, rows(certain, null, null))
     }
 
-    private fun withoutFilter(nodes: Expression.Path): Expression =
-        nodes.copy(steps = nodes.steps.filter { it is Step.Word || it.picksList })
+    /** The same list with other filters. */
+    private fun filtered(nodes: Expression.Path, change: (Step.Predicate) -> List<Step>): Expression = nodes.copy(
+        steps = nodes.steps.flatMap { if (it is Step.Predicate && !it.picksList) change(it) else listOf(it) }
+    )
 
     /** Tells the lists in one file apart, as [external] does. */
     private val Step.picksList: Boolean

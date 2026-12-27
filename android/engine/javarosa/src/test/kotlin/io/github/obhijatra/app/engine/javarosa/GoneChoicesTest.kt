@@ -286,6 +286,40 @@ class GoneChoicesTest {
         }
     }
 
+    /** Every village counts its houses from 1, so the number alone does not say which house it was. */
+    @Test
+    fun aValueThatSeveralRowsHaveGetsTheWordsOfItsOwnRowOrNone() = runBlocking<Unit> {
+        val filter = "[village = /data/village][status = 'open']"
+        val form = SmallForm.xml(
+            "<village/><who/><name/>",
+            input("village") + select("who", filter),
+            bind("name", "calculate=\"jr:choice-name(/data/who, '/data/who')\""),
+            list
+        )
+        val before = "1,Pond One,pond,open\n2,Pond Two,pond,open\n1,Road One,road,open\n2,Road Two,road,open"
+        val draft = load(form, before).open().use { session ->
+            session.answer("village", Answer.Text("road"))
+            session.answer("who", Answer.One("1"))
+            session.save()
+        }
+        val rows = mapOf(
+            before.replace("Road One,road,open", "Road One,road,visited") to "Road One",
+            before.replace("1,Road One,road,open\n", "") to "1",
+            // With one house left for each number, it is still the house that it was.
+            "1,Pond One,pond,open\n2,Road Two,road,open\n1,Road One,road,visited" to "Road One"
+        )
+        for ((later, name) in rows) {
+            load(form, later).open(again(draft)).use { session ->
+                assertEquals(listOf("Road Two", "$name (gone)"), session.choices("who"))
+                assertTrue(name, "<name>$name</name>" in session.finished().xml)
+            }
+        }
+        // Here each number stands for one house, which has come to another village. Empty rows say nothing.
+        load(form, "1,Road One,hill,open\n2,Road Two,road,open\n,,,\n,,,").open(again(draft)).use { session ->
+            assertEquals(listOf("Road Two", "Road One (gone)"), session.choices("who"))
+        }
+    }
+
     @Test
     fun aFileWithSeveralListsGivesTheWordsOfTheRightOne() = runBlocking<Unit> {
         val body = "<input ref=\"/data/who\" query=\"instance('village')/root/item[status = 'open']\">" +
