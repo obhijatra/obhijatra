@@ -83,9 +83,15 @@ internal class Turns(
     /** Set while the server takes in no records. News and orders do not wait for that. */
     private val records = Pause(phone)
 
+    /** Set while the server cannot be told how this phone is doing. Nothing else waits for that. */
+    private val reports = Pause(phone)
+
     /** The network on which we were when we last heard of one. */
     private var network = phone.network.facts.value.id
     private var wasMetered = phone.network.facts.value.metered
+
+    /** Finished records that the server does not have, when it was last decided what to do. */
+    private var isUnsent = false
 
     /**
      * Nothing has been tried on this connection since somebody opened the app, since the phone reported another
@@ -146,17 +152,25 @@ internal class Turns(
             failed(e, wasOpen)
         } finally {
             state.sending(emptySet())
-            val left = maxOf(everything.until, records.until) - phone.elapsed()
             state.set {
                 it.copy(
                     activity = Activity.IDLE,
-                    nextTry = if (left > 0) phone.now() + left else 0,
+                    nextTry = nextTry(),
                     clockSkewMs = client.clockSkew
                 )
             }
         }
         state.read()
         plan
+    }
+
+    /** When something that failed is tried again, in the time of the clock; 0 if nothing waits for that. */
+    private fun nextTry(): Long {
+        val waits = mutableListOf(everything, records)
+        // While something waits to be sent, that news wait as well is no reason why it does.
+        if (!isUnsent) waits += listOf(news.pause, reports)
+        val left = waits.maxOf { it.until } - phone.elapsed()
+        return if (left > 0) phone.now() + left else 0
     }
 
     /** What is still to be done that does not need the person. */
@@ -216,7 +230,7 @@ internal class Turns(
             !left.waiting -> Plan(Plan.NEVER)
             isNew(left.due) -> Plan(0)
             trickling -> Plan(minOf(pace.trickleWait, left.nextIn), trickling = true)
-            else -> Plan(minOf(waitUntil(checkAt), left.nextIn, minOf(records.wait, news.pause.wait)))
+            else -> Plan(minOf(waitUntil(checkAt), left.nextIn, listOf(records, news.pause, reports).minOf { it.wait }))
         }
     }
 
@@ -228,6 +242,7 @@ internal class Turns(
             troubled,
             news,
             records,
+            reports,
             about,
             tell = { activity -> state.set { it.copy(activity = activity) } },
             sending = state::sending
@@ -270,6 +285,7 @@ internal class Turns(
 
     private suspend fun look(): Work {
         val now = phone.now()
+        isUnsent = vault.ledger().packages.values.any { it.isUnsent }
         val packages = waiting()
         val (due, later) = packages.partition { isDue(it.nextAt, now) }
         val files = if (vault.unlocked.value) vault.library.missingFiles().size else 0
@@ -292,7 +308,7 @@ internal class Turns(
     /** Forgets earlier failures: the person asked, or the connection has become good or is untried. */
     private suspend fun startAfresh(byPerson: Boolean) {
         isUntried = false
-        listOf(everything, records, news.pause).forEach { it.cut(byPerson) }
+        listOf(everything, records, news.pause, reports).forEach { it.cut(byPerson) }
         troubled.clear()
         val held = vault.ledger().packages.values.filter { it.nextAt > 0 || it.isUnreadable }.ifEmpty { return }
         val device = vault.personRow().device

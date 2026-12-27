@@ -53,6 +53,9 @@ class MadeUpServer(private val clock: () -> Long, var url: String = "https://sur
     var identity: TestIdentity = siteIdentity
     var seal = listOf(identity.recipient)
 
+    /** So many news at most go into one page, whatever a phone asks for. */
+    var largestPage = Int.MAX_VALUE
+
     /** How far the server's clock is ahead of the phone's. */
     var ahead = 0L
     val now: Long get() = clock() + ahead
@@ -347,7 +350,7 @@ class MadeUpServer(private val clock: () -> Long, var url: String = "https://sur
             .sortedBy { it.seq }
         // A phone that was cut off hears only the order to wipe.
         val cut = d.status != "active"
-        val items = if (cut) emptyList() else waiting.take(query.getValue("limit").toInt())
+        val items = if (cut) emptyList() else waiting.take(minOf(query.getValue("limit").toInt(), largestPage))
         val more = !cut && waiting.size > items.size
         val orders = ordersFor(d).filter { (_, data) -> !cut || data["type"].asText() == "wipe" }
             .map { (id, data) -> item("command", id, data) }

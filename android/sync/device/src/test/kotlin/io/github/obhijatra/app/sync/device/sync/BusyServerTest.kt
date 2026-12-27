@@ -7,6 +7,7 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.PackageState
+import kotlin.time.Duration.Companion.minutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -146,6 +147,73 @@ class BusyServerTest {
         // It is asked less and less.
         passInUse(DAYS)
         assertTrue("$tries tries", tries in 5..15)
+    }
+
+    @Test
+    fun `sends a record at once although the server cannot give news`() =
+        recordsGo { between(at("GET", "/pull", always { answer(502, "Bad Gateway") })) }
+
+    @Test
+    fun `sends a record at once although the office cannot be told how the phone is doing`() =
+        recordsGo { between(at("POST", "/checkin", always { answer(500) })) }
+
+    @Test
+    fun `news and reports that a server cannot take are tried less and less while records go`() = atWork {
+        val asked = mutableMapOf("/pull" to 0, "/checkin" to 0)
+        for ((path, method) in listOf("/pull" to "GET", "/checkin" to "POST")) {
+            between(at(method, path, always { answer(502, "Bad Gateway").also { asked.merge(path, 1, Int::plus) } }))
+        }
+        // Wanted from the beginning, so that a long wait for them is there when the records are finished.
+        reopen(unlock = true)
+        repeat(4) {
+            passInUse(40 * MINUTES)
+            val made = record()
+            passInUse(2 * MINUTES)
+            assertTrue(made.instance in server.packages.records)
+        }
+        assertTrue("$asked", asked.values.all { it in 5..14 })
+    }
+
+    @Test
+    fun `says when news are tried again only while nothing waits to be sent`() = atWork {
+        between(at("GET", "/pull", always { answer(502, "Bad Gateway") }))
+        server.addForm("form-2")
+        reopen(unlock = true)
+        passInUse(20 * MINUTES)
+        assertEquals(Code.SERVER_ERROR, state.error)
+        assertTrue(state.nextTry > phone.now())
+        between(at("POST", "/packages", always { answer(429, """{"code":"too_many_open"}""") }))
+        record()
+        pass(MINUTES)
+        assertEquals("it waits by itself", 1 to 0L, state.unsent to state.nextTry)
+    }
+
+    @Test
+    fun `news that come page by page arrive, although something on the way fails after each`() =
+        atWork(timeout = 1.minutes) {
+            repeat(32) { server.addForm("news-$it") }
+            server.largestPage = 1
+            var asked = 0
+            between(
+                at("GET", "/pull") { next -> { r -> if (++asked % 2 == 0) answer(504, "Time-out") else next(r) } }
+            )
+            reopen(unlock = true)
+            passInUse(2 * 60 * MINUTES)
+            assertEquals("after $asked tries", 33, vault.library.forms().size)
+        }
+
+    @Test
+    fun `news are asked for again within two minutes when the first tries fail`() = atWork {
+        server.addForm("form-2")
+        between(at("GET", "/pull", always { answer(502, "Bad Gateway") }))
+        reopen(unlock = true)
+        pass(5000)
+        direct()
+        assertEquals(Code.SERVER_ERROR, state.error)
+        assertTrue(state.nextTry - phone.now() > 5000)
+        passInUse(2 * MINUTES)
+        assertEquals(null to 0L, state.error to state.nextTry)
+        assertEquals(2, vault.library.forms().size)
     }
 
     // ---- Another network ----
