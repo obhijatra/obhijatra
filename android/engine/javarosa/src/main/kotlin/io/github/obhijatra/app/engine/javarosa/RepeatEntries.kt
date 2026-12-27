@@ -7,8 +7,13 @@ import io.github.obhijatra.app.engine.api.FormException
 import io.github.obhijatra.app.engine.api.Removal
 import org.javarosa.core.model.instance.TreeElement
 
-/** An entry that a person took out, and where it was. */
-internal class TakenOut(val repeat: LiveRepeat, val entry: LiveEntry, val index: Int) : Removal
+/** An entry that a person took out, where it was, and what was lost elsewhere because answers named something in it. */
+internal class TakenOut(
+    val repeat: LiveRepeat,
+    val entry: LiveEntry,
+    val index: Int,
+    val lost: List<RecordChanges.Lost>
+) : Removal
 
 /** Adds entries to repeats and takes them out, also by the answer that says how many there are. */
 internal class RepeatEntries(
@@ -42,6 +47,7 @@ internal class RepeatEntries(
         repeat.entries.add(index, entry)
         if (index < repeat.entries.lastIndex) arrange(repeat) else followNeighbours()
         start.openEntries(repeat.item.ref, listOf(element))
+        changes.entriesCame(repeat.item.ref)
         changes.changeLayout()
         return entry
     }
@@ -67,8 +73,7 @@ internal class RepeatEntries(
         entry.isTakenOut = true
         followNeighbours()
         changes.changeLayout()
-        changes.dropAllMissing()
-        return TakenOut(repeat, entry, index)
+        return TakenOut(repeat, entry, index, changes.dropAllMissingAndTell())
     }
 
     fun putBack(removal: TakenOut) {
@@ -76,6 +81,7 @@ internal class RepeatEntries(
         removal.entry.isTakenOut = false
         removal.repeat.entries.add(minOf(removal.index, removal.repeat.entries.size), removal.entry)
         choices.arriving(listOf(removal.entry.element)) { arrange(removal.repeat) }
+        changes.bringBack(removal.lost)
         changes.changeLayout()
         changes.dropAllMissing()
     }
@@ -155,6 +161,7 @@ internal class RepeatEntries(
         new.mapTo(repeat.entries) { tree.entryFor(repeat, it) }
         arrange(repeat)
         start.openEntries(repeat.item.ref, new)
+        changes.entriesCame(repeat.item.ref)
     }
 
     /** All that is set aside at this moment, also within other entries that are. */

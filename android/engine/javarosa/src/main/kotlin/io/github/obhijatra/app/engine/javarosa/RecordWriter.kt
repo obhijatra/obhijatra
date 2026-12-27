@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
+import io.github.obhijatra.app.core.text.composed
 import org.javarosa.core.model.instance.TreeElement
 import org.javarosa.core.model.instance.TreeReference
 
@@ -44,7 +45,8 @@ private class Writing(
         if (isAside || !node.isRelevant) addNarrowed(node)
         xml.append('>')
         if (node.isLeaf) {
-            Xml.escape(Values.written(node), xml)
+            // Also what the form has put together from a letter and a dot.
+            Xml.escape(composed(Values.written(node)), xml)
         } else {
             addAside(node, names, level)
             for (i in 0 until node.numChildren) {
@@ -86,7 +88,7 @@ private class Writing(
     private fun written(node: TreeElement, attribute: Int): String {
         val at: TreeElement? =
             node.getAttribute(node.getAttributeNamespace(attribute), node.getAttributeName(attribute))
-        return at?.let(Values::written).orEmpty()
+        return composed(at?.let(Values::written).orEmpty())
     }
 
     private companion object {

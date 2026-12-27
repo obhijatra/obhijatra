@@ -63,7 +63,7 @@ internal class Snapshots(
         node.id, pathOf(node), node.item.field, labelOf(node), node.item.appearance,
         node.isRelevant, node.isVisible(canWrite), wordings.media(node.item.label),
         wordings.text(node.item.hint, node.element.ref), wordings.guidance(node.item.hint, node.element.ref),
-        writtenIn(node).ifEmpty { null }
+        if (node.isRelevant) Values.inRules(node.element).ifEmpty { null } else null
     )
 
     private fun question(node: LiveQuestion): QuestionNode {
@@ -94,8 +94,13 @@ internal class Snapshots(
         )
     }
 
-    private fun choicesOf(node: LiveQuestion): List<Choice> =
-        choices.of(node.item, node.element).choices(wordings.language, node.element.ref)
+    private fun choicesOf(node: LiveQuestion): List<Choice> {
+        val offered = choices.of(node.item, node.element).choices(wordings.language, node.element.ref)
+        if (canWrite || node.item.type != QuestionType.RANK) return offered
+        // What has joined the list since was not ranked.
+        val ranked = Answers.valuesIn(writtenIn(node)).ifEmpty { return offered }.toSet()
+        return offered.filter { it.value in ranked }
+    }
 
     /** What is in a field that does not apply is no answer, though it is kept. */
     private fun writtenIn(node: LiveQuestion): String = if (node.isRelevant) Values.written(node.element) else ""

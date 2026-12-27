@@ -152,7 +152,7 @@ private fun joined(texts: List<String>, separator: String): String {
 
 private const val MOST_CHARACTERS = 250_000
 
-/** A value as a rule writes it into a text. For a field that is its text in the record; of several, the first one's. */
+/** A value as a rule writes it into a text. For a field that is what is in it; of several, the first one's. */
 internal fun textOf(value: Any?, context: EvaluationContext): String = when (value) {
     is XPathNodeset -> value.references.firstOrNull()?.let { writtenAt(it, context) }.orEmpty()
     is Double -> Values.text(value)
@@ -161,5 +161,5 @@ internal fun textOf(value: Any?, context: EvaluationContext): String = when (val
 
 private fun writtenAt(ref: TreeReference, context: EvaluationContext): String {
     val node: AbstractTreeElement<*>? = context.resolveReference(ref)
-    return (node as? TreeElement)?.let(Values::written).orEmpty()
+    return (node as? TreeElement)?.let(Values::inRules).orEmpty()
 }

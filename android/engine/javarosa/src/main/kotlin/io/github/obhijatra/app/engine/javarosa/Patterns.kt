@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
+import io.github.obhijatra.app.core.text.withDotsApart
+
 /**
  * Matches texts with the patterns of a form (`regex`) in a time that grows evenly with the length of the text.
  *
@@ -13,27 +15,57 @@ internal object Patterns {
     const val MOST_CHARACTERS = 512
     private const val MOST_KEPT = 200
 
-    private val known = object : LinkedHashMap<String, PatternProgram>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<String, PatternProgram>): Boolean = size > MOST_KEPT
+    private class Known(val program: PatternProgram, val namesDot: Boolean)
+
+    private val known = object : LinkedHashMap<String, Known>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, Known>): Boolean = size > MOST_KEPT
     }
 
     /** Why a pattern is refused; null when it is not. */
     fun problem(pattern: String): BadPattern? = try {
-        programOf(pattern)
+        read(pattern)
         null
     } catch (e: BadPattern) {
         e
     }
 
-    /** Whether the whole text fits, as in ODK Collect. */
-    fun fits(text: String, pattern: String, deadline: Deadline): Boolean =
-        programOf(pattern).fits(text.codePoints().toArray(), deadline)
+    /**
+     * Whether the whole text fits, as in ODK Collect. For a pattern that names the dot below a letter by itself it may
+     * also fit with such letters taken apart (contracts/xform-profile.md, section 3).
+     */
+    fun fits(text: String, pattern: String, deadline: Deadline): Boolean {
+        val read = read(pattern)
+        if (read.program.fits(text.codePoints().toArray(), deadline)) return true
+        val apart = if (read.namesDot) withDotsApart(text) else text
+        return apart != text && read.program.fits(apart.codePoints().toArray(), deadline)
+    }
 
-    private fun programOf(pattern: String): PatternProgram {
+    private fun read(pattern: String): Known {
         if (pattern.length > MOST_CHARACTERS) {
             throw BadPattern("it is longer than $MOST_CHARACTERS characters", isUnsafe = true)
         }
-        return known[pattern] ?: PatternProgram.of(PatternReader(pattern).read()).also { known[pattern] = it }
+        return known.getOrPut(pattern) { Known(PatternProgram.of(PatternReader(pattern).read()), namesDot(pattern)) }
+    }
+
+    /** The signs for the dot below a letter: of Devanagari, Bangla, Gurmukhi and Odia. */
+    private const val DOTS = "\u093C\u09BC\u0A3C\u0B3C"
+    private val ALL_MARKS = Regex("""\\p(?:M|\{(?:Is)?Mn?\})""")
+    private val CODE = Regex("""\\(?:u([0-9A-Fa-f]{4})|x\{([0-9A-Fa-f]{1,6})\})""")
+    private val RANGE = Regex("""([\s\S])-([\s\S])""")
+
+    /**
+     * Whether a pattern names that dot as a sign of its own: as itself or as its code, within a range such as `[অ-ৎ]`,
+     * or with all signs that belong to letters, as `[ক-হ\p{M}]` does. Its author thought of ড় as ড with a dot, while an
+     * answer keeps it as one letter.
+     */
+    fun namesDot(pattern: String): Boolean {
+        if (ALL_MARKS.containsMatchIn(pattern)) return true
+        val written = CODE.replace(pattern) { code ->
+            val number = code.groupValues.drop(1).first(String::isNotEmpty).toInt(radix = 16)
+            if (Character.isValidCodePoint(number)) String(Character.toChars(number)) else ""
+        }
+        val ranges = RANGE.findAll(written).map { it.groupValues[1]..it.groupValues[2] }.toList()
+        return DOTS.any { dot -> dot in written || ranges.any { dot.toString() in it } }
     }
 }
 

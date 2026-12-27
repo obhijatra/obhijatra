@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
+import io.github.obhijatra.app.engine.api.QuestionType
 import io.github.obhijatra.app.engine.javarosa.OfferedChoices.Companion.heldIn
 import io.github.obhijatra.app.engine.javarosa.OfferedChoices.Companion.isFromList
 import org.javarosa.core.model.QuickTriggerable
+import org.javarosa.core.model.data.IAnswerData
 import org.javarosa.core.model.instance.TreeElement
 import org.javarosa.core.model.instance.TreeReference
 
@@ -18,20 +20,29 @@ internal class RecordChanges(
     /** The rules for a field in one entry can look at other entries, or at a total that others look at again. */
     private enum class Reach { OWN_ENTRY, EVERY_ENTRY }
 
-    /** A question whose answers come from a list, and the fields on which it depends what is in the list. */
-    private class Watcher(val question: QuestionItem, val fields: Set<String>)
+    /** A question whose answers come from a list, and the fields on which it depends what is in the [list]. */
+    private class Watcher(val question: QuestionItem, val list: Set<String>, around: List<String>) {
+        val fields = list + around
+        val ref = Places.refOf(question.ref)
+        val ranksEntries =
+            question.type == QuestionType.RANK && (question.choices as ChoiceSource.Listed).isFromRecord
+    }
 
-    /** A first answer, and the fields that were worked out because of it. */
-    private class First(val ref: TreeReference, val place: String, val changed: Set<String>)
+    /** What was written because lists had lost what answers held: an answer that is gone, and what followed from it. */
+    class Lost(val node: TreeElement, val before: String, val after: String)
+
+    /** A new answer, and with it the fields that were worked out because of it. */
+    private class Change(val ref: TreeReference, val place: String, val fields: Set<String>)
 
     private val form = model.form
     private val beginning = Beginning(model)
 
     /** While a record or an entry begins: what has been written so far. */
-    private var first: MutableList<First>? = null
+    private var first: MutableList<Change>? = null
     private val reach = HashMap<String, Reach>()
     private val watchers = form.layout.all().filterIsInstance<QuestionItem>().mapNotNull(::watcherOf).toList()
     private var depth = 0
+    private var lost: MutableList<Lost>? = null
 
     /** Rises when a page may have come or gone. */
     var layoutChanges = 0
@@ -47,9 +58,14 @@ internal class RecordChanges(
     fun putIn(node: TreeElement, text: String) = write(node, Xml.clean(text), setsOff = false)
 
     private fun write(node: TreeElement, text: String, setsOff: Boolean) {
-        if (Values.written(node) == text || depth > MOST_IN_A_ROW) return
         val place = Places.generic(node.ref)
-        node.setAnswer(Values.read(text, form.fields[place]?.code ?: RuleReader.dataType("")))
+        val type = form.fields[place]?.code ?: RuleReader.dataType("")
+        val data: IAnswerData? = Values.read(text, type)
+        val before = Values.written(node)
+        val after = Values.inField(data, type)
+        if (before == after || depth > MOST_IN_A_ROW) return
+        lost?.add(Lost(node, before, after))
+        node.setAnswer(data)
         depth++
         try {
             val worked = workOut(node.ref, place)
@@ -59,8 +75,8 @@ internal class RecordChanges(
                     if (action.question == place && Moment.VALUE_CHANGED in action.moments) carryOut(action, node.ref)
                 }
             }
-            val changed = changedBy(worked, place)
-            first?.add(First(node.ref, place, changed)) ?: dropMissing(node.ref, place, changed)
+            val change = Change(node.ref, place, changedBy(worked, place))
+            first?.add(change) ?: dropMissing(listOf(change))
         } finally {
             depth--
         }
@@ -71,7 +87,7 @@ internal class RecordChanges(
 
     /** Lets the form write first answers into the record or these new entries, and all else follow: see [Beginning]. */
     fun begin(parts: List<TreeElement>, work: () -> Unit) {
-        val written = ArrayList<First>()
+        val written = ArrayList<Change>()
         first = written
         val wasHidden = try {
             beginning.withNothingHidden(parts, work)
@@ -82,12 +98,11 @@ internal class RecordChanges(
             workOutAllAgain()
             return dropAllMissing()
         }
-        for (answer in written) {
-            val changed =
-                if (wasHidden) changedBy(workOut(answer.ref, answer.place), answer.place) else answer.changed
-            dropMissing(answer.ref, answer.place, changed)
-        }
+        dropMissing(if (wasHidden) written.map(::workedOutAgain) else written)
     }
+
+    private fun workedOutAgain(change: Change) =
+        Change(change.ref, change.place, changedBy(workOut(change.ref, change.place), change.place))
 
     /** What came by chance or from the clock stays as it is. */
     fun workOutAllAgain() {
@@ -137,37 +152,100 @@ internal class RecordChanges(
     }
 
     private fun valueOf(rule: GuardedRule, target: TreeElement): String =
-        Values.written(model.value(rule, target.ref), target.dataType)
+        Xml.clean(Values.written(model.value(rule, target.ref), target.dataType))
 
     // ---- Answers that are no longer in the list ----
 
     private fun watcherOf(question: QuestionItem): Watcher? {
         val source = question.choices as? ChoiceSource.Listed ?: return null
-        val around = generateSequence(question.ref) { it.substringBeforeLast('/') }.takeWhile { it.isNotEmpty() }
-        return Watcher(question, (source.watched.map(Places::generic) + around).toSet())
+        val watched = source.watched.map(Places::generic)
+        // Those who belong to a household that refuses leave the list of its people, and the ranking of them is no more.
+        val hiding = if (question.type == QuestionType.RANK) watched.flatMap(::withParents) else watched
+        return Watcher(question, hiding.toSet(), withParents(question.ref))
     }
+
+    private fun withParents(place: String): List<String> =
+        generateSequence(place) { it.substringBeforeLast('/') }.takeWhile { it.isNotEmpty() }.toList()
 
     /** After everything was worked out again. */
     fun dropAllMissing() {
         for (question in form.layout.all()) {
-            if (question is QuestionItem) dropMissing(question, TreeReference.rootRef())
+            if (question is QuestionItem) dropMissing(question, Places.refOf(question.ref))
         }
     }
 
-    private fun dropMissing(ref: TreeReference, place: String, changed: Set<String>) {
-        val from = if (reach[place] == Reach.EVERY_ENTRY) TreeReference.rootRef() else ref
-        for (watcher in watchers) if (watcher.fields.any { it in changed }) dropMissing(watcher.question, from)
+    /** New entries are choices at once when the form itself gives them their values: a ranking then lacks them. */
+    fun entriesCame(repeat: String) {
+        for (watcher in watchers) {
+            if (watcher.ranksEntries && watcher.fields.any { it.startsWith("$repeat/") }) {
+                dropMissing(watcher.question, watcher.ref)
+            }
+        }
     }
 
-    /** Takes answers out that the list no longer has: a village, after another district was chosen. */
-    private fun dropMissing(question: QuestionItem, from: TreeReference) {
+    /** Looks at each list once, however many answers it follows from: a thousand entries can begin with one each. */
+    private fun dropMissing(changes: List<Change>) {
+        for (watcher in watchers) {
+            val places = changes.filter { change -> watcher.fields.any { it in change.fields } }
+                .mapTo(LinkedHashSet()) { placeAfter(it, watcher) }
+            val fewest = if (watcher.ref in places) setOf(watcher.ref) else places
+            fewest.forEach { dropMissing(watcher.question, it) }
+        }
+    }
+
+    private fun placeAfter(change: Change, watcher: Watcher): TreeReference {
+        // Who is ranked by one person of a household can be ranked by each of the others.
+        val ranksIt = watcher.ranksEntries && watcher.list.any { it in change.fields }
+        val isAnywhere = ranksIt || reach[change.place] == Reach.EVERY_ENTRY
+        return if (isAnywhere) watcher.ref else watcher.ref.contextualize(change.ref)
+    }
+
+    /**
+     * Takes answers out that the list no longer has: a village, after another district was chosen. A ranking is about
+     * all choices of its list. When one has left it or joined it, what is left would be an order that nobody gave, so
+     * the question is asked again.
+     */
+    private fun dropMissing(question: QuestionItem, place: TreeReference) {
         if (!question.isFromList) return
-        for (node in model.nodesAt(Places.refOf(question.ref), from)) {
+        for (node in model.nodesAt(place)) {
             val values = heldIn(question, node)
             if (values.isEmpty() || !node.isRelevant) continue
             val offered = choices.of(question, node)
-            if (values.any { it !in offered }) write(node, values.filter { it in offered }.joinToString(" "))
+            val right = when {
+                question.type != QuestionType.RANK -> values.filter { it in offered }
+                values.toSet() == offered.values.toSet() -> values
+                else -> emptyList()
+            }
+            if (right.size < values.size) write(node, right.joinToString(" "))
             choices.noteNarrowing(question, node)
+        }
+    }
+
+    /** The same, and gives what was lost by it, for the case that a person takes back what was the cause. */
+    fun dropAllMissingAndTell(): List<Lost> {
+        val found = ArrayList<Lost>()
+        lost = found
+        try {
+            dropAllMissing()
+        } finally {
+            lost = null
+        }
+        return found
+    }
+
+    /**
+     * Brings back what a person has not answered anew since, the last loss first, because one can have led to another.
+     * No list is looked at before all of it is back, so [dropAllMissing] has to follow.
+     */
+    fun bringBack(answers: List<Lost>) {
+        first = ArrayList()
+        try {
+            for (it in answers.asReversed()) {
+                val isInRecord = model.nodeAt(it.node.ref) === it.node
+                if (isInRecord && Values.written(it.node) == it.after) write(it.node, it.before, setsOff = false)
+            }
+        } finally {
+            first = null
         }
     }
 

@@ -227,7 +227,7 @@ internal class PatternReader(private val pattern: String) {
         val COUNT = Regex("""\{(\d{1,4})(,?)(\d{0,4})\}""")
         val NAMED = Regex("""\?<[A-Za-z][A-Za-z0-9]*>""")
         val LOOKS_BACK = Regex("""\?(?:<[=!]|>)""")
-        val LONG_ESCAPE = Regex("""\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4})""")
+        val LONG_ESCAPE = Regex("""\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|x\{[0-9A-Fa-f]{1,6}\})""")
         const val SHORT_ESCAPES = "dDwWsShHvtnrfae"
 
         /** What stands for many characters, with the dashes beside it; or any other character with a backslash. */

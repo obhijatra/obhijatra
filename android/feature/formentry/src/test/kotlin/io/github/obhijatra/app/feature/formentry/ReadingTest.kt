@@ -134,6 +134,7 @@ class ReadingTest {
         // Bangla ড় as one sign and as ড with a dot under it.
         assertEquals(listOf(names[0]), search("বড\u09BC"))
         assertEquals(listOf(names[0]), search("ব\u09DCা"))
+        assertEquals("a part of the letter", listOf(names[0]), search("বড"))
         assertEquals(listOf(names[2]), search("গ্\u200Dরাম ১২"))
         assertEquals(listOf(names[1], names[2]), search("12"))
         assertEquals(listOf(names[1]), search("১২ vill"))

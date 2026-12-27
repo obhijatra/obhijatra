@@ -219,12 +219,12 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
         for (step in column.split('/')) {
             node = if (step.startsWith("@")) node?.getAttribute(null, step.substring(1)) else node?.getChild(step, 0)
         }
-        return node?.let(Values::written).orEmpty()
+        return node?.let(Values::inRules).orEmpty()
     }
 
     private fun propertiesOf(row: TreeElement): Map<String, String> {
         if (row is RowElement) return row.table.rowAt(row.row)
-        return Entries.childrenOf(row).filter { it.isLeaf }.associate { it.name to Values.written(it) }
+        return Entries.childrenOf(row).filter { it.isLeaf }.associate { it.name to Values.inRules(it) }
     }
 
     private companion object {

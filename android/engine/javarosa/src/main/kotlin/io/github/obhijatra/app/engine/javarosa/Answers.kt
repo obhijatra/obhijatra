@@ -136,7 +136,7 @@ internal object Answers {
         if (accuracy.isNaN() || accuracy.isInfinite() || accuracy < 0) throw Refused("the accuracy is not a number")
         return listOf(point.latitude, point.longitude, altitude, accuracy).joinToString(
             " ",
-            transform = Values::coordinate
+            transform = Values::decimal
         )
     }
 
