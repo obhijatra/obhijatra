@@ -43,10 +43,36 @@ internal class DoorTest {
         { done += "leave" }
     )
 
+    /** What a form says that somebody made by hand, with a mistake in it. */
+    @Composable
+    private fun Broken() = FormNotOpen(
+        words(R.string.collect_filling),
+        words(R.string.collect_fill_failed),
+        words(R.string.fill_open_broken),
+        listOf(WayOn(words(R.string.collect_to_forms)) { done += "forms" }),
+        { done += "leave" },
+        details = "form_expression: /data/household/member/age > ="
+    )
+
     private fun word(id: Int) = RuntimeEnvironment.getApplication().getString(id)
 
     @Test
     fun `everyone can read why a form does not open`() = Look.All.forEach { showIn(it, "not-open") { Refused() } }
+
+    @Test
+    fun `whoever manages the form can be told which mistake it is`() {
+        runComposeUiTest {
+            setContent { DsTheme { Broken() } }
+            onNodeWithText("form_expression", substring = true).assertDoesNotExist()
+            onNodeWithText(word(R.string.fill_open_details)).performClick()
+            onNodeWithText("form_expression: /data/household/member/age > =").assertExists()
+        }
+        for (look in listOf(Look.English, Look.Bangla, Look.BanglaSmallLarge, Look.Dark)) {
+            showIn(look, "not-open-broken", before = {
+                onNodeWithText(word(R.string.fill_open_details)).performClick()
+            }) { Broken() }
+        }
+    }
 
     @Test
     fun `everything that can be done is a button`() = runComposeUiTest {

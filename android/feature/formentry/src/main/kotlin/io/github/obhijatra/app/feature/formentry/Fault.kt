@@ -113,3 +113,8 @@ private val REASONS = mapOf(
 /** Why a form or a record did not open, for the person who wanted to fill it in. */
 fun Context.openingProblem(e: FormException): String =
     words(REASONS[e.code] ?: R.string.fill_open_broken, *e.details.toList().toTypedArray())
+
+/** What the words of [openingProblem] leave out: which rule, question or file of the form it is about. */
+fun supportDetails(e: FormException): String = e.message.orEmpty().take(MOST_DETAILS)
+
+private const val MOST_DETAILS = 500

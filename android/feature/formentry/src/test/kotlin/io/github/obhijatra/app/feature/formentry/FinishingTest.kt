@@ -22,6 +22,7 @@ import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
@@ -115,23 +116,33 @@ internal class FinishingTest : FormTest() {
 
     @Test
     fun `a pattern that is none is named when the form is refused`() {
-        val said = whyNot("regex(., '[0-9{4}')")
-        assertTrue(said, "“code”" in said && "[0-9{4}" in said)
-        assertFalse(said, "browser" in said)
+        // The first is none; the second is one elsewhere, so nobody may say that it is written wrongly.
+        for (pattern in listOf("[0-9{4}", "(?s)a.b")) {
+            val said = whyNot("regex(., '$pattern')")
+            assertTrue(said, "“code”" in said && pattern in said)
+            assertFalse(said, "browser" in said || "wrongly" in said)
+        }
     }
 
     @Test
     fun `one that could take minutes has words of its own`() =
         assertEquals(context.getString(R.string.errors_form_pattern_unsafe), whyNot("regex(., '(a)\\1+')"))
 
-    private fun whyNot(rule: String): String {
-        val refused = try {
-            open(TestForm().ask("code", "Code", "কোড", rules = "constraint=\"$rule\""))
-            null
-        } catch (e: FormException) {
-            e
-        }
-        return context.openingProblem(refused!!)
+    @Test
+    fun `where the words only say that there is a mistake, the details say which`() {
+        val broken = refused("/data/name =")
+        assertEquals(context.getString(R.string.fill_open_broken), context.openingProblem(broken))
+        assertEquals("form_expression: /data/name =", supportDetails(broken))
+        val nowhere = refused("instance('nowhere')/root/item[name = 'x']/label = 'x'")
+        assertEquals(context.getString(R.string.fill_open_broken), context.openingProblem(nowhere))
+        assertTrue(supportDetails(nowhere), "nowhere" in supportDetails(nowhere))
+    }
+
+    private fun whyNot(rule: String): String = context.openingProblem(refused(rule))
+
+    private fun refused(rule: String): FormException {
+        val form = TestForm().ask("code", "Code", "কোড", rules = "constraint=\"$rule\"")
+        return assertThrows(FormException::class.java) { open(form) }
     }
 
     @Test

@@ -323,7 +323,7 @@
     <string name="fill_open_unsafe" formatted="false">It did not pass the safety checks. Ask the person who manages it to check it.</string>
     <string name="fill_open_file" formatted="false">Its file “{name}” is missing or damaged. Get the form again, or ask the person who manages it.</string>
     <string name="fill_open_function" formatted="false">It uses something the app cannot do yet: {functions}. Tell the person who manages the form.</string>
-    <string name="fill_open_pattern" formatted="false">The rule of “{field}” has a pattern that is written wrongly: {pattern}. Tell the person who manages the form.</string>
+    <string name="fill_open_pattern" formatted="false">The rule of “{field}” has a pattern that does not work in this app: {pattern}. Ask the person who manages the form to change it.</string>
     <string name="fill_open_record" formatted="false">The record is damaged or belongs to another form.</string>
     <string name="fill_open_broken" formatted="false">There is a mistake in the form. Tell the person who manages it.</string>
     <string name="fill_open_failed" formatted="false">A part of the app could not be loaded. Check the connection and try again.</string>

@@ -111,5 +111,5 @@
   "form_file_waits_text": "Until it is saved, it is lost if the app closes.",
   "form_file_forget": "Go on without it",
   "form_not_yet_heading": "Some questions cannot be answered here",
-  "fill_open_pattern": "The rule of “{field}” has a pattern that is written wrongly: {pattern}. Tell the person who manages the form."
+  "fill_open_pattern": "The rule of “{field}” has a pattern that does not work in this app: {pattern}. Ask the person who manages the form to change it."
 }

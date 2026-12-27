@@ -3,11 +3,20 @@
 
 package io.github.obhijatra.app.feature.formentry
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
 import io.github.obhijatra.app.core.designsystem.ButtonKind
+import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsActionArea
 import io.github.obhijatra.app.core.designsystem.DsButton
 import io.github.obhijatra.app.core.designsystem.DsEmpty
@@ -17,6 +26,7 @@ import io.github.obhijatra.app.core.designsystem.DsLoading
 import io.github.obhijatra.app.core.designsystem.DsPage
 import io.github.obhijatra.app.core.designsystem.DsScreen
 import io.github.obhijatra.app.core.designsystem.DsTopBar
+import io.github.obhijatra.app.core.designsystem.DsType
 import io.github.obhijatra.app.core.designsystem.Leave
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
@@ -30,6 +40,7 @@ class WayOn(val label: String, val isBusy: Boolean = false, val onTake: () -> Un
  *
  * @param text whole sentences.
  * @param ways one or two; the last one is what most people will want.
+ * @param details for the person who manages the form, in English on every phone; see [supportDetails].
  */
 @Composable
 fun FormNotOpen(
@@ -39,7 +50,8 @@ fun FormNotOpen(
     ways: List<WayOn>,
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
-    icon: DsIcon = DsIcons.Error
+    icon: DsIcon = DsIcons.Error,
+    details: String? = null
 ) = DsScreen(
     { DsTopBar(title, leave = Leave.BACK, onLeave = onLeave) },
     modifier,
@@ -52,7 +64,25 @@ fun FormNotOpen(
         }
     }
 ) {
-    DsPage { DsEmpty(heading, text = text, icon = icon) }
+    DsPage {
+        DsEmpty(heading, text = text, icon = icon)
+        details?.let { Details(it) }
+    }
+}
+
+/** What the person who manages the form needs to find the mistake; whoever fills it in passes it on. */
+@Composable
+private fun Details(text: String) {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    Column {
+        QuietButton(
+            words(R.string.fill_open_details),
+            { isOpen = !isOpen },
+            Modifier.semantics { if (isOpen) collapse { true } else expand { true } },
+            trailing = if (isOpen) DsIcons.KeyboardArrowUp else DsIcons.ExpandMore
+        )
+        if (isOpen) Text(text, color = Ds.colours.muted, style = DsType.body)
+    }
 }
 
 /** A form or a record is on its way. Most are here before anyone could see a sign of that, which would only flicker. */

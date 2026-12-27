@@ -145,6 +145,8 @@ internal class RefusedTest : FillTest() {
         assertTrue((broken.stage as FillStage.Refused).why is Refusal.Unreadable)
         broken.onScreen {
             sees(R.string.collect_fill_failed)
+            press(R.string.fill_open_details)
+            sees("form_not_xml")
             shoot("unreadable")
             press(R.string.collect_to_forms)
         }
