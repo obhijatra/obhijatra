@@ -43,6 +43,7 @@ var unnamed = []string{
 	"POST /api/v1/logout",
 	"POST /api/v1/projects/{project}/uploads", // the same content is the same file
 	"GET /api/v1/lists/{list}/export",         // changes nothing; its example is there for the audit log
+	"GET /api/v1/backups/{name}",              // hands out the file once more, and the audit log says so
 }
 
 // The answer to the first try was lost on the way, so the page asks again. That holds for every route,

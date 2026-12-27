@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+import { readFileSync } from 'node:fs';
+import { beforeAll, expect, test } from 'vitest';
+import { pathOf, reason } from '@/console/areas/server/backups';
+import { sectionsOf } from '@/console/areas/server/licences';
+import { s } from '@/console/areas/server/words';
+
+beforeAll(() => s.load());
+
+test('The licence texts of the server are taken apart by name, and nothing of them is lost', () => {
+    const file = readFileSync('../server/internal/licences/licences.txt', 'utf8');
+    const all = sectionsOf(file);
+    expect(all.length).toBeGreaterThan(10);
+    expect(all.map((l) => l.name).join('\n')).toContain('Go and its standard library');
+    for (const { name, text } of all) {
+        expect(name).not.toBe('');
+        expect(text.length, name).toBeGreaterThan(100);
+    }
+    const letters = (of: string) => of.replace(/[\s=]/g, '').length;
+    const introduction = file.slice(0, file.indexOf('='.repeat(80)));
+    expect(letters(introduction) + letters(all.map((l) => l.name + l.text).join(''))).toBe(letters(file));
+});
+
+test('A file without names in it has no sections', () => {
+    expect(sectionsOf('')).toEqual([]);
+    expect(sectionsOf('Only words')).toEqual([]);
+});
+
+test('Where a backup is, is written as the system of the server writes it', () => {
+    expect(pathOf('/var/lib/obhijatra/backups', 'a.zip')).toBe('/var/lib/obhijatra/backups/a.zip');
+    expect(pathOf('C:\\ProgramData\\Obhijatra\\backups', 'a.zip')).toBe(
+        'C:\\ProgramData\\Obhijatra\\backups\\a.zip',
+    );
+});
+
+test('A reason that this website does not know yet still gets words', () => {
+    expect(reason('room')).not.toBe(reason('folder'));
+    expect(reason('something-new')).toBe(reason('another'));
+});

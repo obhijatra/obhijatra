@@ -29,8 +29,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
 	"github.com/obhijatra/obhijatra/server/internal/data"
+	"github.com/obhijatra/obhijatra/server/internal/ops"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
@@ -40,10 +42,15 @@ import (
 type API struct {
 	Site   *site.Site
 	People people.Service
+	// Backups makes the backups that somebody asks for.
+	Backups *backup.Runner
+	// Chores are the small jobs of the server. It may be nil.
+	Chores *ops.Scheduler
 
-	mux    *http.ServeMux
-	routes []routeInfo
-	limit  *limiter
+	started int64
+	mux     *http.ServeMux
+	routes  []routeInfo
+	limit   *limiter
 	// TrustProxy says that a proxy in front encrypts. The visitor's address, and whether they came over
 	// https, are then taken from X-Forwarded-For and X-Forwarded-Proto, but only in requests from Proxies.
 	TrustProxy bool
@@ -59,7 +66,7 @@ func New(s *site.Site) *API { return newAPI(s, data.New(s)) }
 
 // newAPI is New with a record service of the caller's own, for tests.
 func newAPI(s *site.Site, records data.Service) *API {
-	a := &API{Site: s, People: people.Service{Site: s}, mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, look: defaultLook, Proxies: Loopback}
+	a := &API{Site: s, People: people.Service{Site: s}, Backups: backup.New(s), started: s.Clock.Ms(), mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, look: defaultLook, Proxies: Loopback}
 	a.accountRoutes()
 	a.peopleRoutes()
 	a.projectRoutes()

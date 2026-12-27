@@ -3,7 +3,7 @@
 
 import type { Page } from '@playwright/test';
 import { inspect, LOOKS, words } from './looks';
-import { askForPassword, type Look, OWNER, PASSWORD, Server, Someone, test } from './site';
+import { askForPassword, expect, type Look, OWNER, PASSWORD, Server, Someone, test } from './site';
 import { totp } from './totp';
 
 // Every page of the console in several sizes, languages and colours; see looks.ts.
@@ -23,6 +23,9 @@ interface Town {
     rahima: string;
     role: string;
     link: string;
+    /** With a code that opens its backups, a backup, and one that was cut short. */
+    saved: Server;
+    keeper: Someone;
     /** Servers at their very beginning: one nobody has set up, one with its owner alone. */
     bare: Server;
     young: Server;
@@ -113,12 +116,21 @@ const it = test.extend<object, { town: Town }>({
                 path: { person: rahima.id },
             });
 
-            const [bare, young, strict] = await Promise.all([Server.start(), Server.start(), Server.start()]);
-            await Promise.all([young.setUp(), strict.setUp()]);
+            const [bare, young, strict, saved] = await Promise.all([
+                Server.start(),
+                Server.start(),
+                Server.start(),
+                Server.start(),
+            ]);
+            await Promise.all([young.setUp(), strict.setUp(), saved.setUp()]);
             const first = await Someone.enter(young, OWNER.email, OWNER.password);
             const asked = await Someone.enter(strict, OWNER.email, OWNER.password);
             const settings = await asked.call('GET /api/v1/settings');
             await asked.put('PUT /api/v1/settings', { body: { ...settings, second_step: 'everyone' } });
+            const keeper = await Someone.enter(saved, OWNER.email, OWNER.password);
+            const { since } = await keeper.call('POST /api/v1/backups/code');
+            await keeper.call('POST /api/v1/backups/code/kept', { body: { since } });
+            await expect.poll(async () => (await keeper.call('GET /api/v1/backups')).items.length).toBe(1);
             await use({
                 site,
                 owner,
@@ -137,8 +149,10 @@ const it = test.extend<object, { town: Town }>({
                 first,
                 strict,
                 asked,
+                saved,
+                keeper,
             });
-            await Promise.all([bare.stop(), young.stop(), strict.stop()]);
+            await Promise.all([bare.stop(), young.stop(), strict.stop(), saved.stop()]);
         },
         { scope: 'worker' },
     ],
@@ -254,6 +268,35 @@ const SCENES: Record<string, Scene> = {
             await page.locator('.ui-banner').waitFor();
         },
     },
+    server: { who: (t) => t.keeper, on: (t) => t.saved, at: '/server' },
+    'server-new': { at: '/server' },
+    backups: { who: (t) => t.keeper, on: (t) => t.saved, at: '/server/backups' },
+    'backup-delete': {
+        who: (t) => t.keeper,
+        on: (t) => t.saved,
+        at: '/server/backups',
+        act: (page) => page.locator('.ui-list').getByRole('button').last().click(),
+    },
+    'backup-code': { at: '/server/backups/code' },
+    'backup-code-made': {
+        at: '/server/backups/code',
+        act: async (page, say) => {
+            await button(page, say('code_make')).click();
+            await page.locator('.ui-code').waitFor();
+            await button(page, say('code_use')).click();
+        },
+    },
+    'backup-key': {
+        at: '/server/backups/code',
+        act: async (page, say) => {
+            await page.getByRole('radio', { name: say('with_key') }).check();
+            await button(page, say('key_use')).click();
+        },
+    },
+    licences: {
+        at: '/server/licences',
+        act: (page) => page.locator('.c-licences summary').first().click(),
+    },
     account: { at: '/account' },
     'account-second-step': { at: '/account/second-step' },
     'account-second-step-on': { who: (t) => t.guarded, at: '/account/second-step' },
@@ -313,7 +356,7 @@ for (const [name, scene] of Object.entries(SCENES)) {
     it(name, async ({ town, open }) => {
         it.setTimeout(240_000);
         for (const look of LOOKS) {
-            const say = words(look.language ?? 'en', 'common', 'people', 'console');
+            const say = words(look.language ?? 'en', 'server', 'common', 'people', 'console');
             const who = scene.who ? scene.who(town, look) : town.owner;
             const on = scene.on?.(town) ?? town.site;
             const at = typeof scene.at === 'string' ? scene.at : scene.at(town);

@@ -160,7 +160,11 @@ func (b *browser) opened(path string, body []byte) []byte {
 			now = all.Roles[i]
 		}
 	} else {
-		_, out := b.do("GET", strings.TrimSuffix(path, "/encryption"), nil)
+		page := strings.TrimSuffix(path, "/encryption")
+		if path == "/api/v1/backups/settings" {
+			page = "/api/v1/backups"
+		}
+		_, out := b.do("GET", page, nil)
 		_ = json.Unmarshal(out, &now)
 	}
 	in["revision"], _ = json.Marshal(now.Revision)

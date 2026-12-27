@@ -413,6 +413,12 @@ func (t *Tx) FinishPackage(k PackageKey, state, receipt string, at int64) error 
 	return err
 }
 
+// Arriving counts the packages of which only a part has arrived. since is when the oldest of them began.
+func (t *Tx) Arriving() (packages, since int64, err error) {
+	err = t.Row(`SELECT COUNT(*), COALESCE(MIN(created_at), 0) FROM packages WHERE state = 'incomplete'`, nil, &packages, &since)
+	return packages, since, err
+}
+
 // StalePackages lists incomplete packages with partly received files that nothing was added to since
 // the given time.
 func (t *Tx) StalePackages(before int64, limit int) ([]PackageKey, error) {

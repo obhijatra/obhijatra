@@ -108,6 +108,40 @@ func (s *Store) Put(ctx context.Context, r io.Reader, limit int64) (sha string, 
 	return sha, size, nil
 }
 
+// Take gives this store a file of another one, which must have the same keys. Where the disk can do that, both
+// then share it, and it takes no more room. Files never change, so neither sees anything of the other.
+func (s *Store) Take(from *Store, sha string) error {
+	if !ValidHash(sha) {
+		return ErrNotFound
+	}
+	to := s.path(sha)
+	if err := disk.MkdirAll(filepath.Dir(to)); err != nil {
+		return err
+	}
+	err := os.Link(from.path(sha), to)
+	if err == nil || errors.Is(err, fs.ErrExist) {
+		return disk.SyncDir(filepath.Dir(to))
+	}
+	f, err := os.Open(from.path(sha))
+	if errors.Is(err, fs.ErrNotExist) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	tmp, err := os.CreateTemp(s.Incoming(), "put-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = io.Copy(tmp, f)
+	if err := errors.Join(err, tmp.Sync(), tmp.Close()); err != nil {
+		return err
+	}
+	return s.keep(tmp.Name(), sha)
+}
+
 func (s *Store) room() error {
 	if s.Room == nil {
 		return nil

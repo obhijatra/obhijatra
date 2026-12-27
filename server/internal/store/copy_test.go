@@ -1,0 +1,174 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package store_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/obhijatra/obhijatra/server/internal/site"
+	"github.com/obhijatra/obhijatra/server/internal/store"
+	"github.com/obhijatra/obhijatra/server/internal/testkit"
+)
+
+// A backup holds the tables that Tables names. One that it forgot would be lost without anyone noticing.
+func TestEveryTableIsCopied(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		q := `SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`
+		if s.DB.Kind() == store.Postgres {
+			q = `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() ORDER BY table_name`
+		}
+		err := s.DB.Read(t.Context(), func(tx *store.Tx) error {
+			var there, named []string
+			err := tx.Rows(q, nil, func(scan func(...any) error) error {
+				var name string
+				err := scan(&name)
+				there = append(there, name)
+				return err
+			})
+			if err != nil {
+				return err
+			}
+			tables, err := tx.Tables()
+			if err != nil {
+				return err
+			}
+			for _, table := range tables {
+				named = append(named, table.Name)
+			}
+			slices.Sort(named)
+			if there = slices.DeleteFunc(there, func(n string) bool { return n == "schema_migrations" }); !slices.Equal(there, named) {
+				t.Errorf("there are:\n%q\nand named are:\n%q", there, named)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// From each database into the same and into the other one.
+func TestCopyingADatabase(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		water := testkit.Project(t, s, "Water “ও” পানি")
+		testkit.Person(t, s, "Rina Das", "project-manager", water)
+		err := s.DB.Write(t.Context(), func(tx *store.Tx) error { return addRecords(tx, water, slices.Repeat([]int64{5}, 700)...) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		was := testkit.Rows(t, s.DB)
+		if len(was["submissions"]) != 700 || len(was["site_keys"]) != 2 {
+			t.Fatal("the test has too little in its database")
+		}
+		copyTo := func(t *testing.T, c store.Config, fail error) (*store.DB, error) {
+			t.Helper()
+			var steps []int
+			var tables []store.Table
+			err := s.DB.Read(t.Context(), func(tx *store.Tx) (err error) {
+				steps, err = tx.Steps()
+				if err == nil {
+					tables, err = tx.Tables()
+				}
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return store.Fresh(t.Context(), c, steps, func(tx *store.Tx) error {
+				for _, table := range tables {
+					add, flush, err := tx.Fill(table.Name, table.Columns)
+					if err != nil {
+						return err
+					}
+					err = s.DB.Read(t.Context(), func(from *store.Tx) error {
+						return from.Copy(table, func(row []any) error { return add(row) })
+					})
+					if err := errors.Join(err, flush()); err != nil {
+						return err
+					}
+				}
+				return fail
+			})
+		}
+		check := func(t *testing.T, c store.Config) {
+			t.Helper()
+			broken := errors.New("broken off")
+			if _, err := copyTo(t, c, broken); !errors.Is(err, broken) {
+				t.Fatal(err)
+			}
+			if c.URL == "" { // a scratch file cannot take anything back, so whoever makes one throws it away
+				c.Path += "2"
+			}
+			db, err := copyTo(t, c, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if got := testkit.Rows(t, db); !reflect.DeepEqual(got, was) {
+				for name := range was {
+					if !reflect.DeepEqual(got[name], was[name]) {
+						t.Errorf("%s: %d rows, want %d", name, len(got[name]), len(was[name]))
+					}
+				}
+			}
+			if err := db.Migrate(t.Context()); err != nil {
+				t.Error(err)
+			}
+			if _, err := copyTo(t, c, nil); !errors.Is(err, store.ErrInUse) {
+				t.Error("filled a database that is in use:", err)
+			}
+		}
+		t.Run("to sqlite", func(t *testing.T) {
+			check(t, store.Config{Path: filepath.Join(t.TempDir(), "new.db"), Key: bytes.Repeat([]byte{7}, 64), Scratch: true, Log: slog.New(slog.DiscardHandler)})
+		})
+		if url := testkit.Postgres(t); url != "" {
+			t.Run("to postgresql", func(t *testing.T) { check(t, store.Config{URL: url, Log: slog.New(slog.DiscardHandler)}) })
+		}
+	})
+}
+
+func TestDatabaseOfANewerVersion(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		err := s.DB.Write(t.Context(), func(tx *store.Tx) error {
+			left, err := tx.Pending()
+			if err != nil || len(left) != 0 {
+				t.Errorf("still to do: %v, %v", left, err)
+			}
+			if _, err := tx.Exec(`DELETE FROM schema_migrations WHERE n = 10`); err != nil {
+				return err
+			}
+			if left, err = tx.Pending(); err != nil || !slices.Equal(left, []int{10}) {
+				t.Errorf("still to do: %v, %v", left, err)
+			}
+			_, err = tx.Exec(`INSERT INTO schema_migrations (n, name) VALUES (10, 'back'), (9999, 'later')`)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = s.DB.Read(context.Background(), func(tx *store.Tx) error {
+			_, err := tx.Pending()
+			if _, tables := tx.Tables(); !errors.Is(tables, store.ErrNewer) {
+				t.Error("tables:", tables)
+			}
+			return err
+		})
+		if !errors.Is(err, store.ErrNewer) {
+			t.Error("pending:", err)
+		}
+		if err := s.DB.Migrate(t.Context()); !errors.Is(err, store.ErrNewer) {
+			t.Error("migrate:", err)
+		}
+	})
+	if _, err := store.Fresh(t.Context(), store.Config{}, []int{1, 9999}, nil); !errors.Is(err, store.ErrNewer) {
+		t.Error("fresh:", err)
+	}
+}

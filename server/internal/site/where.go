@@ -4,16 +4,75 @@
 package site
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
+
+	"github.com/obhijatra/obhijatra/server/internal/disk"
+)
+
+// What is in the data folder.
+const (
+	DatabaseFile = "obhijatra.db" // the built-in database
+	FilesFolder  = "files"
+	CertsFolder  = "certificates"
+	lockFile     = "lock"
+	brokenOff    = "restore-not-finished"
 )
 
 // file is the built-in database.
-func (c Config) file() string { return filepath.Join(c.Data, "obhijatra.db") }
+func (c Config) file() string { return filepath.Join(c.Data, DatabaseFile) }
+
+// ErrRunning means that a server is running with this data.
+var ErrRunning = errors.New("a server is running with this data; stop it first")
+
+// Lock keeps others from running a server with the same data, or from putting back a backup under a running
+// one, until the result is closed or the program ends. Where the disk knows no locks it does nothing but say
+// so in the log.
+func (c Config) Lock() (io.Closer, error) {
+	if err := disk.MkdirAll(c.Data); err != nil {
+		return nil, err
+	}
+	l, err := disk.Lock(filepath.Join(c.Data, lockFile))
+	switch {
+	case errors.Is(err, disk.ErrLocked):
+		return nil, fmt.Errorf("%s: %w", full(c.Data), ErrRunning)
+	case errors.Is(err, errors.ErrUnsupported):
+		cmp.Or(c.Log, slog.Default()).Warn("this disk knows no locks, so nothing stops a second server with the same data", "data", full(c.Data))
+		return io.NopCloser(nil), nil
+	case err != nil:
+		return nil, err
+	}
+	return l, nil
+}
+
+// Unfinished notes that the data folder is half old and half new, for as long as that is so. Open refuses
+// such a folder.
+func (c Config) Unfinished(so bool) error {
+	file := filepath.Join(c.Data, brokenOff)
+	if !so {
+		return errors.Join(os.Remove(file), disk.SyncDir(c.Data))
+	}
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close(), disk.SyncDir(c.Data))
+}
+
+// BackupFolder is where the backups are.
+func (c Config) BackupFolder() string {
+	if c.Backups != "" {
+		return full(c.Backups)
+	}
+	return filepath.Join(filepath.Dir(full(c.Data)), "obhijatra-backups")
+}
 
 func missing(file string) bool {
 	_, err := os.Stat(file)

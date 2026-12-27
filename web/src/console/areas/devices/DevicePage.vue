@@ -241,19 +241,4 @@ async function lock() {
 .c-problems .ui-icon {
     color: var(--kds-color-warning);
 }
-
-.c-facts {
-    display: grid;
-    grid-template-columns: min(13rem, 40%) minmax(0, 1fr);
-    gap: var(--kds-space-8) var(--kds-space-24);
-}
-
-.c-facts > dt {
-    color: var(--kds-color-on-surface-variant);
-}
-
-.c-facts > dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-}
 </style>

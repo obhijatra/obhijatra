@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { call } from '@/lib/api/client';
 import type { ProjectOut } from '@/lib/api/types.gen';
 import { formatDateTime } from '@/lib/i18n';
@@ -18,20 +18,20 @@ import { asList } from '../../list';
 import ProjectTable from '../../parts/ProjectTable.vue';
 import { can, person } from '../../session';
 import { t } from '../../words';
-import { diskWarning } from './disk';
 import FirstSteps from './FirstSteps.vue';
+import { serverWarnings, type Warning } from './server';
 
 const projects = useAsync((signal) => call('GET /api/v1/projects', { signal }));
 const active = computed(() => (projects.data ?? []).filter((p) => p.status === 'active'));
 const table = asList(projects, () => active.value);
 
-/** What is wrong with the server's own disk, for whoever looks after the server. */
-const disk = ref<ReturnType<typeof diskWarning>>();
+/** What is wrong with the server itself, for whoever looks after it. */
+const server = shallowRef<Warning[]>([]);
 /** What waits for this person in all projects, in the words of the area it belongs to. */
 const waiting = useAsync(
     async (signal) => {
         const items = await call('GET /api/v1/waiting', { signal, background: true });
-        disk.value = diskWarning(items);
+        server.value = serverWarnings(items);
         const shown = areas.filter((a) => items.some((x) => a.waiting?.[x.kind]));
         await Promise.all(shown.map((a) => a.strings.load()));
         return items.flatMap((x) => {
@@ -68,6 +68,10 @@ const records = computed(() =>
         0,
     ),
 );
+/** On a new server there is nothing yet that a backup could save, and other things come first. */
+const warnings = computed(() =>
+    server.value.filter((w) => w.to !== '/server/backups' || records.value !== 0),
+);
 const opened = Date.now();
 </script>
 
@@ -81,7 +85,12 @@ const opened = Date.now();
         "
     />
     <div class="ui-stack-l c-overview">
-        <Banner v-if="disk" :tone="disk.tone" :heading="disk.heading">{{ disk.text }}</Banner>
+        <Banner v-for="w in warnings" :key="w.heading" :tone="w.tone" :heading="w.heading">
+            {{ w.text }}
+            <template v-if="w.to" #actions>
+                <Button kind="text" :to="w.to">{{ t('backup_open') }}</Button>
+            </template>
+        </Banner>
         <FirstSteps v-if="projects.data && can('projects.create') && !records" :projects="active" />
         <section v-if="waits.length" class="ui-stack-s">
             <h2 class="ui-title">{{ t('waits') }}</h2>

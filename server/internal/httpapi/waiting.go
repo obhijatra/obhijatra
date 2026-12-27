@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/messages"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -17,14 +18,16 @@ type WaitingOut struct {
 	// Kind is "aside" (records held back), "conflicts" (records changed twice), "devices" (with a
 	// problem), "list" (rows and changes to decide) or "message" (not received after a day). About the
 	// server itself it is "disk_low" (its disk will soon be too full) or "disk_full" (nothing more is
-	// taken in from devices, and no uploads or imports).
+	// taken in from devices, and no uploads or imports), and for its backups "backup_none" (nobody has set
+	// them up), "backup_failed" (the last one) or "backup_old" (there was no good one for long).
 	Kind string `json:"kind"`
 	// Project is empty for what is about the server itself.
 	Project string `json:"project"`
 	// ID and Name are those of the form, list or message. The others have neither.
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// Count is how many there are, and for the disk how many bytes are free.
+	// Count is how many there are, for the disk how many bytes are free, and for backups when the last good
+	// one was made, 0 for never.
 	Count int64 `json:"count"`
 }
 
@@ -33,6 +36,11 @@ func (a *API) waitingRoutes() {
 	route(a, "GET /api/v1/waiting", SignedIn(), func(r *Req, _ None) (out []WaitingOut, err error) {
 		out = a.shortOfRoom(r.Who)
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
+			late, err := a.backupConcern(t, r.Who)
+			if err != nil {
+				return err
+			}
+			out = append(out, late...)
 			ps, err := t.Projects(authz.Projects(r.Who))
 			if err != nil {
 				return err
@@ -68,6 +76,26 @@ func (a *API) shortOfRoom(who authz.Principal) []WaitingOut {
 		kind = "disk_full"
 	}
 	return []WaitingOut{{Kind: kind, Count: free}}
+}
+
+// backupConcern warns whoever looks after the backups when something is wrong with them.
+func (a *API) backupConcern(t *store.Tx, who authz.Principal) ([]WaitingOut, error) {
+	if !authz.Can(who, authz.BackupManage, "") {
+		return nil, nil
+	}
+	p, err := backup.ReadPlan(t)
+	if err != nil {
+		return nil, err
+	}
+	concern := p.Concern(a.Site.Clock())
+	if concern == "" {
+		return nil, nil
+	}
+	w := WaitingOut{Kind: "backup_" + concern}
+	if p.State.Good != nil {
+		w.Count = p.State.Good.At
+	}
+	return []WaitingOut{w}, nil
 }
 
 func (a *API) waitingIn(t *store.Tx, who authz.Principal, project string, add func(kind, id, name string, n int64)) error {
