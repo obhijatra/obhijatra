@@ -70,7 +70,7 @@ internal fun SideBySide(modifier: Modifier = Modifier, gap: Dp = DsTokens.space1
  * thing itself, or [inside] where that would be cut off, as in rows from edge to edge.
  */
 @Composable
-internal fun Modifier.focusRing(shape: Shape, inside: Boolean = false): Modifier =
+fun Modifier.focusRing(shape: Shape, inside: Boolean = false): Modifier =
     this then FocusRingElement(shape, inside, Ds.colours.focus)
 
 private data class FocusRingElement(val shape: Shape, val inside: Boolean, val colour: Color) :

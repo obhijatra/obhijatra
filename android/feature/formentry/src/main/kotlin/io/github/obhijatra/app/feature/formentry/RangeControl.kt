@@ -4,6 +4,7 @@
 package io.github.obhijatra.app.feature.formentry
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -29,9 +30,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,6 +59,7 @@ import io.github.obhijatra.app.core.designsystem.DsOption
 import io.github.obhijatra.app.core.designsystem.DsShapes
 import io.github.obhijatra.app.core.designsystem.DsSheet
 import io.github.obhijatra.app.core.designsystem.DsType
+import io.github.obhijatra.app.core.designsystem.focusRing
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.Formats
 import io.github.obhijatra.app.core.strings.R
@@ -179,7 +190,8 @@ private fun Stars(scale: Scale, at: Int?, onChoose: (Int) -> Unit) {
 
 /**
  * A line with a thumb, which is not there until someone has touched it, so that nobody takes where it would stand
- * for an answer. The engine hears of it when the finger is up.
+ * for an answer. The engine hears of it when the finger is up. On a keyboard the arrows to both sides move the thumb;
+ * up and down lead on to what stands above and below.
  */
 @Composable
 private fun ScaleSlider(scale: Scale, at: Int?, label: String, hasTicks: Boolean, onGive: (Int) -> Unit) {
@@ -189,10 +201,33 @@ private fun ScaleSlider(scale: Scale, at: Int?, label: String, hasTicks: Boolean
     val shown = held ?: at
     val give by rememberUpdatedState(onGive)
     val said = shown?.let { scale.said(it, formats) } ?: words(R.string.fill_slider_empty)
+    val letGo = {
+        held?.let { give(it) }
+        held = null
+    }
+    val isTouched = LocalInputModeManager.current.inputMode == InputMode.Touch
     Canvas(
         Modifier
             .fillMaxWidth()
             .height(DsTokens.sizeInputMin)
+            .focusRing(DsShapes.s)
+            .onKeyEvent {
+                // Not what was last drawn: a key that is held is quicker.
+                val stands = held ?: at ?: scale.rest
+                val to = when (it.key) {
+                    Key.DirectionLeft -> stands - 1
+                    Key.DirectionRight -> stands + 1
+                    Key.MoveHome -> 0
+                    Key.MoveEnd -> scale.steps
+                    else -> return@onKeyEvent false
+                }
+                if (it.type == KeyEventType.KeyDown) held = to.coerceIn(0, scale.steps) else letGo()
+                true
+            }
+            .onFocusChanged { if (!it.isFocused) letGo() }
+            // "Next" on the phone's own keyboard leads from one box to type in to the next, and past this.
+            .focusProperties { canFocus = !isTouched }
+            .focusable()
             .semantics {
                 contentDescription = label
                 stateDescription = said
@@ -222,8 +257,7 @@ private fun ScaleSlider(scale: Scale, at: Int?, label: String, hasTicks: Boolean
                         held = placeAt(it.position.x)
                         it.consume()
                     }
-                    held?.let { give(it) }
-                    held = null
+                    letGo()
                 }
             }
     ) {
