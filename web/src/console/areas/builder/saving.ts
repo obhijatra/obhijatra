@@ -72,6 +72,7 @@ export async function openBuilding(
     const book = from.has_workbook
         ? ((await (await send('GET', partOf(form.id, from.version.id, 'workbook'), of)).json()) as Workbook)
         : null;
+    const nameOf = (field: { path: string }) => field.path.split('/').at(-1)!;
     const fields = (inUse?.schema?.fields ?? []).filter((field) => !field.meta);
     return {
         book,
@@ -84,8 +85,12 @@ export async function openBuilding(
         inUse: newest ?? '',
         lists,
         published: {
-            names: new Set(fields.map(({ path: at }) => at.split('/').at(-1)!)),
-            codes: new Set(fields.flatMap(({ choices }) => choices?.map(({ value }) => value) ?? [])),
+            names: new Set(fields.map(nameOf)),
+            codes: new Map(
+                fields.flatMap((field) =>
+                    field.choices ? [[nameOf(field), new Set(field.choices.map(({ value }) => value))]] : [],
+                ),
+            ),
             versions: versions.map((v) => v.version),
             formId: newest ? form.xml_form_id : '',
         },

@@ -15,7 +15,7 @@ import ChoiceRow from './ChoiceRow.vue';
 import ChoiceTable from './ChoiceTable.vue';
 import PasteChoices from './PasteChoices.vue';
 import { useRows } from './rows';
-import { pictureLanguage, shownLanguage } from './shown';
+import { picturesIn, shownLanguage } from './shown';
 
 // The choices of one list, to be edited: below each other as people will see them, or as a table with a column for
 // each language.
@@ -47,7 +47,7 @@ const code = computed(() =>
 const lines = computed(() => {
     const { book } = editor;
     const main = languagesOf(book)[0]!.name;
-    const pictures = pictureLanguage(editor, language.value);
+    const picture = picturesIn(book, language.value);
     return shown.value.map((x) => {
         const wording = wordingOf(book, x.row, 'label', language.value);
         return {
@@ -57,7 +57,7 @@ const lines = computed(() => {
             wording,
             instead: wording ? '' : wordingOf(book, x.row, 'label', main) || wordingOf(book, x.row, 'label'),
             note: ties.value.map((y) => called(y.from, wordingOf(book, x.row, y.key))).join(', '),
-            picture: wordingOf(book, x.row, 'image', pictures),
+            picture: picture(x.row),
             problem: problems.value.get(x.id) ?? '',
         };
     });

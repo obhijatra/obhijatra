@@ -93,6 +93,12 @@ const ELSEWHERE = new Set([
     'Income',
     'Phoned the family: the age was typed wrong',
     'Question about boats added',
+    // What stands in the cells of a form.
+    '-',
+    'Specify other',
+    'disabled',
+    'true',
+    'yes',
 ]);
 const quoted = (text: string) =>
     [...text.matchAll(/“([^“”{}]+)”/g)].map((m) => m[1]!).filter((q) => !q.includes('#'));

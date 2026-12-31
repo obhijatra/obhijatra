@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { computed, inject, type InjectionKey, reactive, shallowRef, watch } from 'vue';
-import { common } from '@/lib/i18n';
+import { common, formatList } from '@/lib/i18n';
 import { matches } from '@/lib/search';
 import { closeSnack, showSnack } from '@/ui/snackbar';
 import { clipNow, copyClip } from './copying';
@@ -328,10 +328,12 @@ export function createActs(editor: Editor, open: (id: number) => void): Acts {
             const clip = given === undefined ? await clipNow() : given;
             if (clip === 'closed') return showSnack(b('paste_keys', { keys: keys('ctrl', 'V') }));
             let fresh: number[] = [];
+            let left: readonly string[] = [];
             if (clip)
                 editor.change((book) => {
                     const pasted = pasteClip(book, clip, to);
                     fresh = pasted.ids;
+                    left = pasted.left;
                     return pasted.book;
                 });
             if (!fresh.length) return showSnack(b('paste_nothing'));
@@ -340,7 +342,12 @@ export function createActs(editor: Editor, open: (id: number) => void): Acts {
             goTo(fresh[0]!);
             if (fresh.length > 1) chosen.value = new Set(fresh);
             else editor.open = fresh[0]!;
-            snack(b('pasted', { n: fresh.length, name: name(fresh[0]!) }));
+            const what = { n: fresh.length, name: name(fresh[0]!) };
+            snack(
+                left.length
+                    ? b('pasted_left', { ...what, languages: formatList([...left]) })
+                    : b('pasted', what),
+            );
         },
 
         undo() {

@@ -7,14 +7,13 @@ import IconButton from '@/ui/IconButton.vue';
 import { iconClose, iconError, iconImage } from '@/ui/icons/icons';
 import type { Option } from '@/ui/options';
 import { useEditor } from '../editor';
-import { setChoice } from '../model/choices';
 import type { Place } from '../model/choices';
 import { c } from '../words';
 import { useCode } from './code';
 import MoveHandle from './MoveHandle.vue';
 import PictureField from './PictureField.vue';
 import type { Step } from './rows';
-import { pictureLanguage, shownLanguage } from './shown';
+import { setPicture, shownLanguage } from './shown';
 import WordingInput from './WordingInput.vue';
 
 // One choice as a row of a table. `texts` are its cells, one for each column.
@@ -72,8 +71,7 @@ function paste(e: ClipboardEvent, from: number) {
     emit('fill', from, text);
 }
 function choosePicture(file: string) {
-    const language = pictureLanguage(editor, shownLanguage(editor));
-    editor.change((book) => setChoice(book, props.id, 'image', file, language));
+    editor.change((book) => setPicture(book, props.id, file, shownLanguage(editor)));
 }
 </script>
 

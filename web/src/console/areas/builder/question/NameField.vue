@@ -1,11 +1,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import { composed } from '@/lib/search';
 import { confirm } from '@/ui/dialogs';
 import Icon from '@/ui/Icon.vue';
 import { iconExpandMore } from '@/ui/icons/icons';
+import { showSnack } from '@/ui/snackbar';
 import TextField from '@/ui/TextField.vue';
 import { useEditor } from '../editor';
 import { isName, renameItem, takenNames, type Use, usesOf } from '../model/names';
@@ -28,12 +29,18 @@ const found = useFound(() => props.item);
 const name = ref(props.item.name);
 const wrong = ref<string>();
 watch(
-    () => props.item.name,
-    (now) => {
+    () => [props.item.id, props.item.name] as const,
+    ([id, now], [before, old]) => {
+        if (id !== before) sayKept(old);
         name.value = now;
         wrong.value = undefined;
     },
 );
+onBeforeUnmount(() => sayKept(props.item.name));
+/** Somebody goes on although the name was refused: it would change back without a word. */
+function sayKept(its: string) {
+    if (wrong.value) showSnack(q('name_kept', { to: name.value.trim(), name: its }));
+}
 const published = computed(() => session.published.names.has(props.item.name));
 
 /** The question in between takes the keyboard, which leaves the field once more. */

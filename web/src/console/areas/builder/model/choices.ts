@@ -145,6 +145,17 @@ export const usersOf = (book: Workbook, list: string): readonly number[] => user
 
 const OTHER = /\s+(?:or specify other|or_other|or other)$/;
 
+export type KnownCodes = ReadonlyMap<string, ReadonlySet<string>>;
+
+/**
+ * The codes of a list that stand in records already. `known` holds those of each published question, by its name: the
+ * same code in another list, such as "1" or "yes", is something else.
+ */
+export function codesInRecords(book: Workbook, list: string, known?: KnownCodes): ReadonlySet<string> {
+    const { byId } = outlineOf(book);
+    return new Set(usersOf(book, list).flatMap((id) => [...(known?.get(byId.get(id)!.name) ?? [])]));
+}
+
 /** Writes another list, or whether people can write in another answer, and leaves the words of the type as they are. */
 export function setSource(
     book: Workbook,
@@ -199,7 +210,7 @@ function firstNumber(codes: ReadonlySet<string>): string | undefined {
 function newCode(
     wording: string,
     taken: ReadonlySet<string>,
-    published?: ReadonlySet<string>,
+    inRecords: ReadonlySet<string>,
     first = firstNumber(taken),
 ): string {
     const code = codeFrom(wording, taken);
@@ -207,7 +218,7 @@ function newCode(
     const digits = first.startsWith('0') ? first.length : 1;
     for (let n = Number(first); ; n++) {
         const next = `${n}`.padStart(digits, '0');
-        if (!taken.has(next) && !published?.has(next)) return next;
+        if (!taken.has(next) && !inRecords.has(next)) return next;
     }
 }
 
@@ -427,7 +438,7 @@ export function setChoice(
     key: string,
     text: string,
     language: string | null = null,
-    { published }: { published?: ReadonlySet<string> } = {},
+    { published }: { published?: KnownCodes } = {},
 ): Workbook {
     if (key === 'name') return renameChoice(book, id, text);
     const found = choiceOf(book, id);
@@ -436,13 +447,14 @@ export function setChoice(
     const next = withValue(book, 'choices', choice.row, key, text, language);
     if (key !== 'label' || next === book) return next;
     const taken = takenIn(list, id);
+    const inRecords = codesInRecords(book, list.name, published);
     const old = wordingOf(book, choice.row, 'label', language);
     const follows = choice.name
         ? choice.name === codeFrom(old, taken) &&
-          !published?.has(choice.name) &&
+          !inRecords.has(choice.name) &&
           !isNamed(book, list.name, choice.name)
         : true;
-    return follows ? withValue(next, 'choices', choice.row, 'name', newCode(text, taken, published)) : next;
+    return follows ? withValue(next, 'choices', choice.row, 'name', newCode(text, taken, inRecords)) : next;
 }
 
 export function removeChoices(book: Workbook, ids: readonly number[]): Workbook {
@@ -677,8 +689,9 @@ export function pasteChoices(
     pasted: string | Pasted,
     at: number | null,
     language: string | null,
-    published?: ReadonlySet<string>,
+    published?: KnownCodes,
 ): Workbook {
+    const inRecords = codesInRecords(book, list, published);
     const { columns, rows } = typeof pasted === 'string' ? readChoices(pasted, [language], language) : pasted;
     const filled = rows.filter((row) => columns.some((c, i) => c && row[i]));
     const more = columns.flatMap((c, i) =>
@@ -697,7 +710,7 @@ export function pasteChoices(
     const fresh = filled.flatMap((row): SheetRow[] => {
         const code =
             (own < 0 ? '' : row[own]) ||
-            newCode(wording ? (row[wording.i] ?? '') : '', taken, published, first);
+            newCode(wording ? (row[wording.i] ?? '') : '', taken, inRecords, first);
         const id = own < 0 ? undefined : byCode.get(code);
         if (id !== undefined) {
             known.push({ id, row });
@@ -735,8 +748,9 @@ export function fillChoices(
     id: number,
     columns: readonly Place[],
     text: string,
-    published?: ReadonlySet<string>,
+    published?: KnownCodes,
 ): Workbook {
+    const inRecords = codesInRecords(book, list, published);
     const table = readTable(text);
     const before = listsOf(book).get(list)?.choices ?? [];
     const first = before.findIndex((x) => x.id === id);
@@ -754,7 +768,7 @@ export function fillChoices(
         });
         const wording = columns.findIndex((c) => c.key === 'label');
         if (name || columns.slice(0, cells.length).some((c, j) => c.key === 'name' && cells[j])) return;
-        const code = newCode(cells[wording] ?? '', taken, published);
+        const code = newCode(cells[wording] ?? '', taken, inRecords);
         taken.add(code);
         next = withValue(next, 'choices', row, 'name', code);
     });

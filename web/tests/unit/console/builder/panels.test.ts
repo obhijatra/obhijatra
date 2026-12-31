@@ -20,6 +20,7 @@ import { t } from '@/fill/wording';
 import { common, startStrings } from '@/lib/i18n';
 import { errors } from '@/lib/i18n/errors';
 import PageOverlays from '@/ui/PageOverlays.vue';
+import { closeSnack, snack } from '@/ui/snackbar';
 import { book, column, id, sheet, table } from './forms';
 import { sampleForms } from './panelSamples';
 
@@ -248,6 +249,19 @@ describe('the name', () => {
         await page.key(page.find('Name in the data'), 'Escape');
         expect(page.find('Name in the data').value).toBe('নাম');
         expect(page.editor.book).toBe(form);
+    });
+
+    it('says that the old one stays when somebody goes on with a name that was refused', async () => {
+        const page = await show(form, 'নাম');
+        closeSnack();
+        await page.leave(await page.type('Name in the data', 'two words'));
+        expect(snack.value).toBeNull();
+        close();
+        expect(snack.value?.text).toBe('“two words” cannot be taken as a name. It is still “নাম”.');
+        closeSnack();
+        await show(form, 'নাম');
+        close();
+        expect(snack.value).toBeNull();
     });
 
     it('asks once before it changes a name that is in records already', async () => {

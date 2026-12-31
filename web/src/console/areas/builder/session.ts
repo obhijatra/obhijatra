@@ -5,6 +5,7 @@ import { inject, type InjectionKey } from 'vue';
 import type { Problem, SheetRole, Workbook } from '@/converter/types';
 import type { FormOut, ListName } from '@/lib/api/types.gen';
 import type { Attached } from '../forms/save';
+import type { KnownCodes } from './model/choices';
 import type { Differences } from './model/differences';
 
 // What is around the form on screen: its files, what is wrong with it, and whether the server has it.
@@ -86,12 +87,12 @@ export interface Session {
     /** An address at which the page can show one of the files; null when there is none of this name. */
     addressOf(name: string): Promise<string | null>;
     /**
-     * What was published already and stands in records: the names of the questions and the codes of the choices.
-     * And its versions, newest first.
+     * What was published already and stands in records: the names of the questions, and the codes of the choices of
+     * each by its name. And its versions, newest first.
      */
     readonly published: {
         names: ReadonlySet<string>;
-        codes: ReadonlySet<string>;
+        codes: KnownCodes;
         versions: readonly string[];
         formId: string;
     };

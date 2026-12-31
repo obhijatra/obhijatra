@@ -81,6 +81,13 @@ function go(spot: Spot) {
                     <div>
                         <p class="problems-what">{{ text }}</p>
                         <p v-if="fix" class="ui-muted">{{ fix }}</p>
+                        <Button
+                            v-if="problem.code === 'media_file_unused'"
+                            kind="text"
+                            class="c-flush"
+                            @click="session.removeFile(String(problem.args['file']))"
+                            >{{ s('file_remove') }}</Button
+                        >
                         <template
                             v-for="{ spot, name } in where.slice(0, more.has(problem) ? undefined : PLACES)"
                             :key="name"

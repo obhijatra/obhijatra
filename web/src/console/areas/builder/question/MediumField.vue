@@ -27,6 +27,7 @@ import { useField, useFound, useLanguages } from './opened';
 
 // One picture, sound or film of a question, as people will see it. A file that is chosen here goes along with the form.
 const props = defineProps<{ item: Item; medium: Medium }>();
+const emit = defineEmits<{ removed: [] }>();
 const editor = useEditor();
 const session = useSession();
 const { languages, current } = useLanguages();
@@ -119,6 +120,7 @@ function act(id: string) {
     else {
         own = own && id === 'remove';
         put(id === 'remove' ? '' : file.value);
+        if (id === 'remove') emit('removed');
     }
 }
 

@@ -3,12 +3,13 @@
 
 import { computed, type ComputedRef, type Ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { shownList } from './choices/shown';
 import type { Editor } from './editor';
 import type { Part } from './place';
 import { isKept } from './titles';
 
-// The address of the builder says which part of it is open, and which question: ?part=choices, ?q=12. On a small screen
-// a question is a page of its own, so that "back" leads to the outline.
+// The address of the builder says which part of it is open, and which question or list: ?part=choices&list=crops, ?q=12.
+// On a small screen a question or a list is a page of its own, so that "back" leads to the outline or to the lists.
 
 export const PARTS: readonly Part[] = ['questions', 'choices', 'languages', 'settings'];
 export type Shown = Part | 'try';
@@ -80,7 +81,14 @@ export function useAddress(editor: Editor, wide: Readonly<Ref<boolean>>): Addres
         shown,
         paged: computed(() => !wide.value && shown.value === 'questions' && editor.open !== null),
         to,
-        go: (part) => router.push(of(part, part === 'questions' && wide.value ? placeOf(editor.open) : null)),
+        go(part) {
+            const { path, query } = of(
+                part,
+                part === 'questions' && wide.value ? placeOf(editor.open) : null,
+            );
+            const list = part === 'choices' && shownList.value?.list;
+            return router.push({ path, query: { ...query, ...(list && { list }) } });
+        },
         leave() {
             const { back } = (history.state ?? {}) as { back?: unknown };
             if (back === to('questions')) router.back();

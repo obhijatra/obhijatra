@@ -178,6 +178,21 @@ describe('a picture, a sound or a film', () => {
         expect(fileFor(next, a, 'image', 'বাংলা (bn)')).toBe('ক.png');
     });
 
+    it('goes to wording without a language as well, when that stands beside a named one', () => {
+        const both = book(
+            sheet('survey', 'type | name | label | label::বাংলা (bn)', [['text', 'a', 'Name', 'নাম']]),
+        );
+        const next = setForAll(both, id(both, 'a'), 'image', 'a.png');
+        const a = itemOf(next, 'a');
+        expect(mediumFor(next, a, 'image')).toBe('all');
+        for (const language of [null, 'বাংলা (bn)'])
+            expect(textFor(next, a, 'image', language)).toBe('a.png');
+        // One that stands in the plain column alone is not seen in the other language.
+        const one = setForOne(next, a, 'image', '', 'বাংলা (bn)');
+        expect(fileFor(one, itemOf(one, 'a'), 'image', 'বাংলা (bn)')).toBe('');
+        expect(fileFor(one, itemOf(one, 'a'), 'image', null)).toBe('a.png');
+    });
+
     it('gets a name of its own when another file has the same', () => {
         const file = (name: string, text: string) => new File([text], name, { lastModified: 1 });
         const there = [

@@ -196,6 +196,7 @@ defineExpose({ focus: () => area.value?.focus() });
 
 <template>
     <div class="formula">
+        <!-- A box with several lines may not be a "combobox"; that the list is open is said by the line at the end. -->
         <Field
             v-slot="{ attrs }"
             :label="label"
@@ -209,11 +210,8 @@ defineExpose({ focus: () => area.value?.focus() });
                     :value="text"
                     class="ui-box-code formula-area"
                     rows="1"
-                    role="combobox"
-                    aria-multiline="true"
                     aria-autocomplete="list"
                     aria-haspopup="listbox"
-                    :aria-expanded="open"
                     :aria-controls="open ? listId : undefined"
                     :aria-activedescendant="open ? `${listId}-${active}` : undefined"
                     autocapitalize="off"

@@ -3,15 +3,22 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import TextField from '@/ui/TextField.vue';
+import { useEditor } from '../editor';
+import { choiceOf, codesInRecords } from '../model/choices';
 import { useSession } from '../session';
 import { c } from '../words';
 import { useCode } from './code';
 
 // The code of a choice, which stands in the records.
 const props = defineProps<{ id: number }>();
+const editor = useEditor();
 const session = useSession();
 const { now, text, problem, take } = useCode(() => props.id);
-const hint = computed(() => c(session.published.codes.has(now.value) ? 'code_published' : 'code_text'));
+const hint = computed(() => {
+    const list = choiceOf(editor.book, props.id)?.list.name ?? '';
+    const known = codesInRecords(editor.book, list, session.published.codes).has(now.value);
+    return c(known ? 'code_published' : 'code_text');
+});
 </script>
 
 <template>

@@ -68,6 +68,7 @@
   "copied": "{n, plural, one {“{name}” is copied} other {# copied}}",
   "cut_done": "{n, plural, one {Go to its new place and paste it there} other {Go to the new place of the # and paste them there}}",
   "pasted": "{n, plural, one {“{name}” is pasted} other {# pasted}}",
+  "pasted_left": "{n, plural, one {“{name}” is pasted} other {# pasted}}, but without the wording in {languages}: this form does not have it",
   "paste_nothing": "There are no questions to paste. Copy some first, here, in another form or in a spreadsheet.",
   "paste_keys": "The browser does not hand over what was copied. Press {keys} instead.",
   "keys_walk": "Go through the questions",

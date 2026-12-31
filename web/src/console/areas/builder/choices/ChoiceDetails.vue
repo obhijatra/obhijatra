@@ -13,7 +13,7 @@ import { titleOf } from '../titles';
 import { c } from '../words';
 import CodeField from './CodeField.vue';
 import PictureField from './PictureField.vue';
-import { optionsOf, pictureLanguage, shownLanguage } from './shown';
+import { optionsOf, pictureHeaders, picturesIn, setPicture, shownLanguage } from './shown';
 import TextCell from './TextCell.vue';
 
 // What else there is about one choice: its code, a picture, its wording in the other languages, and the columns
@@ -33,10 +33,9 @@ const put = (key: string, value: string, language: string | null = null) =>
 
 const language = computed(() => shownLanguage(editor));
 const others = computed(() => languagesOf(editor.book).filter((x) => x.name !== language.value));
-const inLanguage = computed(() => pictureLanguage(editor, language.value));
 const picture = computed({
-    get: () => text('image', inLanguage.value),
-    set: (name) => put('image', name, inLanguage.value),
+    get: () => (found.value ? picturesIn(editor.book, language.value)(found.value.choice.row) : ''),
+    set: (name) => editor.change((book) => setPicture(book, props.id, name, language.value)),
 });
 
 const ties = computed(() => {
@@ -49,10 +48,13 @@ const ties = computed(() => {
 });
 /** The other columns that this list uses. */
 const more = computed(() => {
-    const shown = new Set(
-        ties.value.map((x) => headerFor(x.key)).concat(headerFor('image', inLanguage.value)),
-    );
-    return columnsIn(editor.book, found.value?.list.name ?? '')
+    if (!found.value) return [];
+    const { choice, list } = found.value;
+    const shown = new Set([
+        ...ties.value.map((x) => headerFor(x.key)),
+        ...pictureHeaders(editor.book, [choice.row], language.value),
+    ]);
+    return columnsIn(editor.book, list.name)
         .map((x) => ({ ...x, header: headerFor(x.key, x.language) }))
         .filter((x) => !shown.has(x.header));
 });

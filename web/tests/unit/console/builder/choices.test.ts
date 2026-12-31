@@ -203,23 +203,34 @@ describe('a choice', () => {
         expect(codes(pasted, 'often')).toEqual(['1', '2', '99', '3', '4']);
         // In records 3 stands for a choice that has gone.
         const start = addChoice(numbered(['1', '2']), 'often');
-        const published = new Set(['1', '2', '3']);
+        const published = new Map([['q', new Set(['1', '2', '3'])]]);
         const named = setChoice(start.book, start.id, 'label', 'Never', null, { published });
         expect(codes(named, 'often')).toEqual(['1', '2', '4']);
+        // But not when it is a question with another list that has it.
+        const other = new Map([['other', new Set(['1', '2', '3'])]]);
+        const free = setChoice(start.book, start.id, 'label', 'Never', null, { published: other });
+        expect(codes(free, 'often')).toEqual(['1', '2', '3']);
         // It stays while somebody goes on typing.
         expect(codes(setChoice(named, start.id, 'label', 'Never at all'), 'often').at(-1)).toBe('4');
     });
 
     it('keeps its code once a rule, a start value, a filter, a record or a person has said what it is', () => {
         const b = crops();
-        const label = (id: number, book = b, published = new Set<string>()) =>
+        const label = (id: number, book = b, published = new Map<string, Set<string>>()) =>
             codes(setChoice(book, id, 'label', 'Something else', null, { published }), 'crops');
         // In no rule: it follows.
         expect(label(choice(b, 'crops', 'jute'))).toEqual(['rice', 'jute', 'lentil']);
         const plain = setSource(b, named(b, 'grows'), { list: 'yes_no' });
         expect(label(choice(plain, 'crops', 'jute'), plain)).toEqual(['rice', 'something_else', 'lentil']);
         expect(label(choice(b, 'crops', 'rice'))).toEqual(['rice', 'jute', 'lentil']);
-        expect(label(choice(plain, 'crops', 'jute'), plain, new Set(['jute']))[1]).toBe('jute');
+        const asked = book(
+            sheet('survey', ['type', 'name'], [['select_one crops', 'q']]),
+            b.sheets.find((x) => x.role === 'choices')!,
+        );
+        const inRecords = (question: string) =>
+            label(choice(asked, 'crops', 'jute'), asked, new Map([[question, new Set(['jute'])]]))[1];
+        expect(inRecords('q')).toBe('jute');
+        expect(inRecords('another')).toBe('something_else');
         // "lentil" was not made from "Lentils".
         expect(label(choice(b, 'crops', 'lentil'))).toEqual(['rice', 'jute', 'lentil']);
     });

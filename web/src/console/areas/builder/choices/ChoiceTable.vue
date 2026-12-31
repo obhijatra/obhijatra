@@ -16,7 +16,7 @@ import { titleOf } from '../titles';
 import { c } from '../words';
 import ChoiceTableRow, { type TableColumn } from './ChoiceTableRow.vue';
 import type { useRows } from './rows';
-import { optionsOf, pictureLanguage, sayGone, shownLanguage } from './shown';
+import { optionsOf, pictureHeaders, picturesIn, sayGone, shownLanguage } from './shown';
 
 // A list of choices as a table: a column for each language, and the ones by which filters choose. A piece of a
 // spreadsheet can be pasted over it from any cell on.
@@ -48,7 +48,11 @@ const columns = computed((before?: TableColumn[]): TableColumn[] => {
     const ties = props.rows.ties.value;
     const own = new Set([
         ...ties.map((x) => headerFor(x.key)),
-        headerFor('image', pictureLanguage(editor, language)),
+        ...pictureHeaders(
+            book,
+            props.rows.all.value.map((x) => x.row),
+            language,
+        ),
     ]);
     const more = [...columnsIn(book, props.list), ...added.value.map((key) => ({ key, language: null }))];
     const now: TableColumn[] = [
@@ -93,10 +97,7 @@ function textsOf(at: number): string[] {
     texts.set(row, { of: sheet.columns, columns: columns.value, texts: found });
     return found;
 }
-const picture = (at: number) => {
-    const sheet = sheetOf(editor.book, 'choices')!;
-    return valueOf(sheet, sheet.rows[at], 'image', pictureLanguage(editor, shownLanguage(editor)));
-};
+const picture = computed(() => picturesIn(editor.book, shownLanguage(editor)));
 
 function put(id: number, { key, language, header }: TableColumn, text: string) {
     editor.change(

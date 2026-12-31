@@ -27,10 +27,18 @@ async function add(medium: string) {
     await nextTick();
     fresh.value?.[0]?.choose();
 }
+
+/** The keyboard goes on where another one can be added, not to the top of the page. */
+const button = useTemplateRef<HTMLElement>('button');
+async function toButton() {
+    await nextTick();
+    if (!button.value?.parentElement?.contains(document.activeElement))
+        button.value?.querySelector('button')?.focus();
+}
 </script>
 
 <template>
-    <MediumField v-for="medium in there" :key="medium" :item="item" :medium="medium" />
+    <MediumField v-for="medium in there" :key="medium" :item="item" :medium="medium" @removed="toButton" />
     <template v-for="medium in absent" :key="medium">
         <div v-if="medium === wanted" hidden>
             <MediumField ref="fresh" :item="item" :medium="medium" />

@@ -81,7 +81,7 @@ onMounted(async () => {
 
 <template>
     <PageHeader :title="f('add')" :note="f('add_text')" :above="above('forms')" />
-    <PageSection :heading="f('make')" :text="f('make_text')">
+    <PageSection :heading="f('make_here')" :text="f('make_here_text')">
         <form class="form-new ui-stack" novalidate :inert="making.busy" @submit.prevent="making.submit">
             <TextField
                 v-model="title"

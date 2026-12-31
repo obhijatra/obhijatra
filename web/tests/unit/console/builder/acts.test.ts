@@ -196,6 +196,17 @@ describe('Cutting and pasting', () => {
         expect([...acts.chosen].map(has)).toEqual(editor.outline.items.slice(-2).map((item) => item.name));
         expect(snack.value?.text).toContain('2');
     });
+    it('says which language of another form stays out, because this one does not have it', async () => {
+        const { editor, acts, ids } = start();
+        const other = book(
+            sheet('survey', 'type | name | label::Bangla (bn) | label::French (fr)', [
+                ['text', 'well', 'নলকূপ', 'Puits'],
+            ]),
+        );
+        await acts.paste(ids('village')[0]!, clipOf(other, [id(other, 'well')]));
+        expect(snack.value?.text).toContain('without the wording in French (fr)');
+        expect(table(editor.book).join()).not.toContain('Puits');
+    });
     it('says that there is nothing to paste', async () => {
         const { editor, acts } = start();
         const before = editor.book;

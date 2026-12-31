@@ -5,8 +5,8 @@
  * What browsers write in their console about speed or about a test itself. Everything else that they
  * write there counts as a fault of a page. In order: WebKit and Chromium about a script that was fetched
  * ahead and not needed yet, or fetched again because the app that works without internet took over in
- * between; Firefox about its own driver, which looks at a page before all of it is there, and about lists
- * that draw only the rows in view.
+ * between; Firefox about its own driver, which looks at a page before all of it is there, about lists that
+ * draw only the rows in view, and about pages that a test opens one after the other without a press.
  */
 const HINTS = new RegExp(
     [
@@ -14,6 +14,7 @@ const HINTS = new RegExp(
         'cross-world service worker resource mismatch',
         'Layout was forced before the page was fully loaded',
         'use a scroll-linked positioning effect',
+        'has been classified as a bounce tracker',
     ].join('|'),
 );
 

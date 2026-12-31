@@ -73,8 +73,11 @@ function choose(to: Doing, question: string) {
     });
 }
 
-const put = (key: string, text: string) =>
-    editor.change((book) => setWritten(book, props.written.id, key, text), `${key} ${props.written.id}`);
+const put = (key: string, text: string, typing = '') =>
+    editor.change(
+        (book) => setWritten(book, props.written.id, key, text),
+        `${key} ${props.written.id} ${typing}`,
+    );
 
 /** Where its formulas stand: in the repeat whose answers they use, or at the end of the form. */
 const place = computed(() => savedIn(editor.book, props.written.list).at(-1)?.item.id ?? -1);
@@ -101,9 +104,9 @@ async function ask(key: string) {
     await nextTick();
     rules[key]?.focus();
 }
-function putRule(key: string, text: string) {
+function putRule(key: string, text: string, typing: string) {
     asked.value.add(key);
-    put(key, text);
+    put(key, text, typing);
 }
 
 /** The converter names the row; here it is this list. */
@@ -197,7 +200,7 @@ function remove() {
                     :column="x.key"
                     :label="x.label"
                     :model-value="x.text"
-                    @update:model-value="(text) => putRule(x.key, text)"
+                    @update:model-value="(text, typing) => putRule(x.key, text, typing)"
                 />
             </template>
             <div v-else>

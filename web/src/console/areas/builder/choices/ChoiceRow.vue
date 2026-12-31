@@ -94,7 +94,6 @@ function paste(e: ClipboardEvent) {
                 class="choice-more ui-press"
                 :aria-expanded="open"
                 :aria-controls="open ? `${id}-more` : undefined"
-                :aria-label="c('details_of', { name })"
                 @click="emit('toggle')"
             >
                 <Icon v-if="picture" :icon="iconImage" size="s" />
@@ -102,6 +101,7 @@ function paste(e: ClipboardEvent) {
                     <span>{{ code || c('code_none') }}</span>
                     <span v-if="note" class="choice-note">{{ note }}</span>
                 </span>
+                <span class="ui-visually-hidden">{{ c('details_of', { name }) }}</span>
                 <Icon :icon="iconExpandMore" size="s" class="choice-arrow" />
             </button>
             <IconButton

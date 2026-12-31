@@ -194,10 +194,7 @@ test('A published version has its spreadsheet, begins the next draft, and can be
     await expect(page.getByText(/^Version \d{10} is published$/)).toBeVisible(converted);
 
     // Its spreadsheet is made of what was on the screen.
-    await page
-        .getByRole('link', { name: /^\d{10}$/ })
-        .first()
-        .click();
+    await page.getByRole('link', { name: /^\d{10} In use$/ }).click();
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         page.getByRole('link', { name: 'Download: Spreadsheet' }).click(),
@@ -207,7 +204,7 @@ test('A published version has its spreadsheet, begins the next draft, and can be
 
     // The first change makes a draft; the version stays as it is.
     const version = page.url();
-    await page.getByRole('link', { name: 'Edit on the screen' }).click();
+    await button(page, 'Edit on the screen').click();
     await expect(state(page)).toHaveText('No changes yet');
     await write(page, 'Who is the owner', 'Whose is it?');
     await saved(page);

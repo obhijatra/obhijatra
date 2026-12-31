@@ -11,6 +11,7 @@ import SegmentedControl from '@/ui/SegmentedControl.vue';
 import { type Acts, useActs } from './acts';
 import { useEditor } from './editor';
 import { holds } from './model/moving';
+import { sheetOf } from './model/sheets';
 import { type Family, type TypeInfo, TYPES } from './model/types';
 import { titleOf } from './titles';
 import { familyName, typeName, typeText } from './typeWords';
@@ -93,7 +94,11 @@ function found(all: readonly TypeInfo[], text: string): TypeInfo[] {
         : all.filter((info) => texts(info).some((words) => matches(words, text)));
 }
 const sections = computed((): Section[] => {
-    const all = [...TYPES.values()].filter(({ type }) => !FOREIGN.has(type));
+    // This one takes its lists from a sheet that only some old spreadsheets have.
+    const external = !!sheetOf(editor.book, 'external_choices');
+    const all = [...TYPES.values()].filter(
+        ({ type }) => !FOREIGN.has(type) && (external || type !== 'select_one_external'),
+    );
     const text = search.value;
     const parts = text
         ? [
