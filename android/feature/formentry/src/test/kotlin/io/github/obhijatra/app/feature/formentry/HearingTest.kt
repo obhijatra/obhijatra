@@ -117,7 +117,8 @@ internal class HearingTest : FormTest() {
             goTo("sign")
             assertEquals(listOf("screen: ${word(R.string.fill_sign)}"), listens().told { press(R.string.fill_sign) })
             val said = listens().screen()
-            assertTrue("$said", word(R.string.fill_sign_here) in said && word(R.string.fill_draw_here) !in said)
+            assertEquals("$said", 1, said.count { it == word(R.string.fill_sign_here) })
+            assertTrue("$said", word(R.string.fill_draw_here) !in said)
         }
     }
 
