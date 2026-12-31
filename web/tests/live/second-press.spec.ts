@@ -148,6 +148,8 @@ test('pressing twice on an entry leaves the next one alone, and a reply is there
     await expect(page.getByText('It disappears for everybody.')).toBeVisible();
     await button(page.getByRole('alertdialog').or(page.getByRole('dialog')), 'Delete').click();
     await expect(waits).toHaveCount(0);
+    // The list can lose the reply a moment before the question about it has its answer and goes.
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
 
     await twice(page, button(page, 'Answered').first());
     const states = (await e.items(ask, 'shown')).map((i) => i.state).sort();
