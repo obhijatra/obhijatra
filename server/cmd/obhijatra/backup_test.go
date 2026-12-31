@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -47,6 +48,47 @@ func types(t *testing.T, text string) {
 }
 
 var codeLine = regexp.MustCompile(`(?m)^    ([0-9A-Z]{4}(?:-[0-9A-Z]{4}){5})$`)
+
+// The installer may undo a restore of its own that broke off, but not one that a person began. The note says which it is.
+func TestTheNoteSaysWhoPutsABackupBack(t *testing.T) {
+	quiet(t)
+	dir := t.TempDir()
+	_ = open(t, dir).Close()
+	if out, err := command(t.Context(), dir, "backup"); err != nil {
+		t.Fatal(out, err)
+	}
+	made, err := filepath.Glob(filepath.Join(dir, "obhijatra-backups", "*.zip"))
+	if err != nil || len(made) != 1 {
+		t.Fatal(made, err)
+	}
+	for _, installer := range []bool{true, false} {
+		t.Setenv(byInstaller, map[bool]string{true: "1"}[installer])
+		ctx, stop := context.WithCancel(t.Context())
+		// It breaks off when the data is in its place, and only the last step is missing.
+		err := run(ctx, when{"Put back", stop}, []string{"restore", "--replace", "--data", filepath.Join(dir, "data"), "--keys", filepath.Join(dir, "keys.json"), "--database", "", made[0]})
+		stop()
+		var note struct {
+			ByInstaller bool `json:"by_installer"`
+		}
+		step, err2 := (site.Config{Data: filepath.Join(dir, "data")}).Restore(&note)
+		if err == nil || err2 != nil || step != site.RestoreAfter || note.ByInstaller != installer {
+			t.Errorf("by the installer: %v; %v %v %q %+v", installer, err, err2, step, note)
+		}
+	}
+}
+
+// when does something as soon as a text is written.
+type when struct {
+	says string
+	do   func()
+}
+
+func (w when) Write(b []byte) (int, error) {
+	if strings.Contains(string(b), w.says) {
+		w.do()
+	}
+	return len(b), nil
+}
 
 func TestBackupAndRestore(t *testing.T) {
 	quiet(t)

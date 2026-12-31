@@ -159,6 +159,8 @@ func TestAWayBackThatFailsSaysWhereTheDataIs(t *testing.T) {
 			if try.noCopy {
 				c.once("1.1.0 backup", false)
 			}
+			// Another server has its copies in the same folder, and its clock is wrong.
+			writeBackup(t, filepath.Join(c.service.Backups, "obhijatra-2031-01-01-0900.zip"), "0.9.0", 9e12)
 			i, out := c.installer("1.1.0", "yes\nyes\n")
 			err := i.GoBack(t.Context(), try.database)
 			if err == nil || !strings.Contains(err.Error(), try.says) || try.off == (c.runs == "1.1.0") {
