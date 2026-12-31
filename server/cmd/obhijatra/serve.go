@@ -216,9 +216,9 @@ func serve(ctx context.Context, args []string) (err error) {
 		return errors.Join(listening, err)
 	}
 	if o.log != "" {
-		stopLog, err := logTo(o.log)
-		if err != nil {
-			return err
+		stopLog, err2 := logTo(o.log)
+		if err2 != nil {
+			return err2
 		}
 		defer stopLog()
 		defer func() {
@@ -235,6 +235,14 @@ func serve(ctx context.Context, args []string) (err error) {
 	c.Locked = true
 	note := running.Begin(c.Data, site.Version)
 	defer func() { note.End(err) }()
+	// Whoever stops a server that is still starting wants that, and it is no fault that somebody has to hear of.
+	asked, started := ctx, false
+	defer func() {
+		if !started && asked.Err() != nil {
+			slog.Info("stopped while it was starting", "error", err)
+			err = nil
+		}
+	}()
 	if listening != nil {
 		return listening
 	}
@@ -302,6 +310,7 @@ func serve(ctx context.Context, args []string) (err error) {
 	defer cleaning.Wait()
 	defer stopCleaning()
 	return w.run(ctx, h, func(address string) {
+		started = true
 		s.Log.Info("ready", "address", cmp.Or(w.shown, address))
 		state := running.State{Listens: address, Address: c.PublicURL, Proxied: o.proxy}
 		if w.office != nil {

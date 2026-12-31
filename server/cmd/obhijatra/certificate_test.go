@@ -173,9 +173,17 @@ func TestAPortThatAnotherProgramHas(t *testing.T) {
 		"--listen":      {"--listen", other.Addr().String()},
 		"--office-page": {"--office", "127.0.0.1", "--listen", freePort(t), "--office-page", other.Addr().String()},
 	} {
-		_, err := command(t.Context(), t.TempDir(), "serve", args...)
+		dir := t.TempDir()
+		log := filepath.Join(dir, "log.txt")
+		if err := os.Mkdir(filepath.Join(dir, "data"), 0o700); err != nil { // the first start with a mistake leaves nothing behind
+			t.Fatal(err)
+		}
+		_, err := command(t.Context(), dir, "serve", append(args, "--log", log)...)
 		if err == nil || !strings.Contains(err.Error(), "has the port "+port+" already") || !strings.Contains(err.Error(), "with "+option+".") {
 			t.Error(option, err)
+		}
+		if said, err := os.ReadFile(log); err != nil || !strings.Contains(string(said), "the server has ended") {
+			t.Errorf("the log does not say why: %s %v", said, err)
 		}
 	}
 	d, err := (&serving{listen: other.Addr().String(), domain: "survey.example.org"}).open(t.Context())

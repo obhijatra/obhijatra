@@ -125,31 +125,35 @@ func TestGoingOnAfterARestore(t *testing.T) {
 	defer func() { site.Version = was }()
 	self := filepath.Join(dir, "download")
 	own := install.Command(self) + " install"
-	for _, x := range []struct{ was, now, says, version string }{
-		{"", "", "\n  " + service.Sudo + "obhijatra start\n", "1.1.0"},
-		{"postgres://x/first", "postgres://x/first", "\n  " + service.Sudo + "obhijatra start\n", "1.1.0"},
-		{"", "postgres://u:secret@x/new", "\n  " + service.Sudo + "obhijatra install --database <", "1.1.0"},
-		{"postgres://x/first", "postgres://u:secret@x/new", "\n  " + service.Sudo + "obhijatra install --database <", "1.1.0"},
-		{"postgres://x/first", "", "\n  " + service.Sudo + "obhijatra install --database=\n", "1.1.0"},
+	for _, x := range []struct {
+		was, now, says, version string
+		fits                    bool
+	}{
+		{"", "", "\n  " + service.Sudo + "obhijatra start\n", "1.1.0", true},
+		{"", "", "\n  " + service.Sudo + "obhijatra start\n", "1.0.5", true}, // with the same tables
+		{"postgres://x/first", "postgres://x/first", "\n  " + service.Sudo + "obhijatra start\n", "1.1.0", true},
+		{"", "postgres://u:secret@x/new", "\n  " + service.Sudo + "obhijatra install --database <", "1.1.0", true},
+		{"postgres://x/first", "postgres://u:secret@x/new", "\n  " + service.Sudo + "obhijatra install --database <", "1.1.0", true},
+		{"postgres://x/first", "", "\n  " + service.Sudo + "obhijatra install --database=\n", "1.1.0", true},
 		// The installed one does not run, or has other tables.
-		{"", "", "older version 1.1.0:\n\n  " + own + "\n", "1.2.0"},
-		{"", "postgres://u:secret@x/new", "older version 1.1.0:\n\n  " + own + " --database <", "1.2.0"},
-		{"", "", "starts it:\n\n  " + own + "\n", "1.0.0"},
-		{"", "", "put back:\n\n  " + own + "\n", ""},
-		{"postgres://x/first", "", "put back:\n\n  " + own + " --database=\n", ""},
+		{"", "", "older version 1.1.0:\n\n  " + own + "\n", "1.2.0", true},
+		{"", "postgres://u:secret@x/new", "older version 1.1.0:\n\n  " + own + " --database <", "1.2.0", true},
+		{"", "", "starts it:\n\n  " + own + "\n", "1.0.0", false},
+		{"", "", "put back:\n\n  " + own + "\n", "", false},
+		{"postgres://x/first", "", "put back:\n\n  " + own + " --database=\n", "", false},
 	} {
 		kept := map[string]string{"OBHIJATRA_DATA": at.Data, "OBHIJATRA_KEYS": at.KeyFile, "OBHIJATRA_DATABASE": x.was}
 		c := at
 		c.DatabaseURL = x.now
-		text := goOnWith(c, kept, self, x.version)
+		text := goOnWith(c, kept, self, x.version, x.fits)
 		if !strings.Contains(text, x.says) || strings.Contains(text, "secret") {
 			t.Errorf("from %q to %q: %s", x.was, x.now, text)
 		}
-		if x.version < "1.1.0" && strings.Contains(text, "obhijatra start") {
+		if !x.fits && strings.Contains(text, "obhijatra start") {
 			t.Errorf("starts %q: %s", x.version, text)
 		}
 		c.Data = filepath.Join(dir, "elsewhere")
-		if text := goOnWith(c, kept, self, x.version); text != "" {
+		if text := goOnWith(c, kept, self, x.version, x.fits); text != "" {
 			t.Error("the installed server has nothing to do with it:", text)
 		}
 	}

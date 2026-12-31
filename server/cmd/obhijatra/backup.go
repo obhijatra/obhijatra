@@ -175,6 +175,7 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 	c.Locked, c.BeforeUpdate = true, nil // the backup itself is the way back
 	c.ByInstaller = os.Getenv(byInstaller) != ""
 	r, err := b.Restore(ctx, *c, *replace)
+	err = user.denied(*c, err)
 	switch {
 	case errors.Is(err, backup.ErrThere):
 		data := *c
@@ -202,15 +203,17 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 		if err != nil {
 			return err
 		}
-		_, err = io.WriteString(out, goOnWith(*c, kept, i.Self, i.Installed(ctx)))
+		version, fits := i.Installed(ctx, c.Data, c.KeyFile, c.DatabaseURL)
+		_, err = io.WriteString(out, goOnWith(*c, kept, i.Self, version, fits))
 		return err
 	}
 	return nil
 }
 
 // goOnWith says how the server that is installed with these options gets the data that was put back. It says nothing
-// if the backup went to another place. self is this program, and version that of the installed one, if it works.
-func goOnWith(c site.Config, kept map[string]string, self, version string) string {
+// if the backup went to another place. self is this program, and version that of the installed one, if it works; fits
+// says whether that can use the data.
+func goOnWith(c site.Config, kept map[string]string, self, version string, fits bool) string {
 	for name, at := range map[string]string{"DATA": c.Data, "KEYS": c.KeyFile} {
 		if at, err := filepath.Abs(at); err != nil || at != kept[settings.Prefix+name] {
 			return ""
@@ -234,12 +237,12 @@ func goOnWith(c site.Config, kept map[string]string, self, version string) strin
 	this := install.Command(self) + " install" + database
 	switch {
 	case version == "":
-		return text + ". Its program is gone or does not work. This puts the present one in its place, and starts it with the data that was put back:\n\n  " + this + "\n"
+		return text + ". Its program is gone or does not work. This puts version " + site.Version + " in its place, and starts it with the data that was put back:\n\n  " + this + "\n"
 	case changes.Compare(version, site.Version) > 0:
 		// Often this older one is here because the newer one does not run, and that has changed the database once already.
 		return fmt.Sprintf("%s. Its program is the newer version %s, which changes the database for itself when it starts. To go on with this older version %s:\n\n  %s\n\nOr, only if the newer one works on this computer:\n\n  %s\n", text, version, site.Version, this, start)
-	case version != site.Version:
-		return fmt.Sprintf("%s. Its program is version %s, and that cannot use what version %s has put back. This puts the present one in its place, and starts it:\n\n  %s\n", text, version, site.Version, this)
+	case !fits:
+		return fmt.Sprintf("%s. Its program is version %s, and that cannot use what version %s has put back. This puts the newer one in its place, and starts it:\n\n  %s\n", text, version, site.Version, this)
 	}
 	return text + ". This starts it with the data that was put back:\n\n  " + start + "\n"
 }

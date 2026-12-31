@@ -56,6 +56,20 @@ func (c Config) Lock() (io.Closer, error) {
 	return l, nil
 }
 
+// Used says whether a server runs with this data now, whatever it answers, or a command that lets no other work beside
+// it. It leaves nothing behind.
+func (c Config) Used() bool {
+	name := filepath.Join(c.Data, lockFile)
+	if _, err := os.Stat(name); err != nil {
+		return false
+	}
+	l, err := disk.Lock(name)
+	if err == nil {
+		_ = l.Close()
+	}
+	return errors.Is(err, disk.ErrLocked)
+}
+
 // How far a backup is that is being put back.
 const (
 	// RestoreMoving means that the data folder may be half old and half new.

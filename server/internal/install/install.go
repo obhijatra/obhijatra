@@ -98,6 +98,8 @@ type Installer struct {
 	Check func(Options) (address string, open bool, err error)
 	// Answers asks the server that has written this whether it is there.
 	Answers func(context.Context, running.State) error
+	// Used says whether a server has this data folder now, even if it does not answer.
+	Used func(data string) bool
 	// Patience is how long a service may take before the server in it says something.
 	Patience time.Duration
 }
@@ -164,7 +166,7 @@ func (i *Installer) Install(ctx context.Context, chosen Options) error {
 	if err != nil {
 		return err
 	}
-	if err := i.unended(plan); err != nil {
+	if err := i.unended(ctx, plan); err != nil {
 		return err
 	}
 	if there && was != nil {
@@ -199,7 +201,7 @@ func (i *Installer) refuse(ctx context.Context, data, old string) error {
 	switch {
 	case err == nil && before == i.Version:
 		return fmt.Errorf("%s. To go back to the version before, use: %sobhijatra go-back", is, service.Sudo)
-	case i.answers(ctx, data) || starts(data):
+	case i.Used(data) || i.answers(ctx, data):
 		if err == nil {
 			is += fmt.Sprintf(" and runs. This brings back the one before, %s: %sobhijatra go-back", before, service.Sudo)
 		} else {
@@ -213,7 +215,7 @@ func (i *Installer) refuse(ctx context.Context, data, old string) error {
 // usable returns false and an error that says what to do if a newer version has changed the database. With true an
 // error only means that nobody knows.
 func (i *Installer) usable(ctx context.Context, o Options, p service.Plan) (bool, error) {
-	is, err := i.look(ctx, o)
+	is, err := i.look(ctx, i.Self, o)
 	if err != nil || is.Fits {
 		return true, err
 	}
@@ -283,7 +285,7 @@ func (i *Installer) moved(ctx context.Context, was, next Options) error {
 		return nil
 	}
 	empty := func(o Options) (bool, error) {
-		is, err := i.look(ctx, o)
+		is, err := i.look(ctx, i.Self, o)
 		return is.Empty, err
 	}
 	if nothing, err := empty(was); err == nil && nothing {
@@ -360,7 +362,7 @@ func begun(data string) (step string, own bool, database string, err error) {
 
 // unended returns an error if a person was putting a backup back, and that has not ended. To undo it here would take
 // away what they have just put back.
-func (i *Installer) unended(p service.Plan) error {
+func (i *Installer) unended(ctx context.Context, p service.Plan) error {
 	step, own, into, err := begun(p.Data)
 	if step == "" || own {
 		return err
@@ -370,11 +372,11 @@ func (i *Installer) unended(p service.Plan) error {
 		return err
 	}
 	command := service.Sudo + "obhijatra"
-	if !there(p.Program) {
-		command = Command(i.Self)
+	if v, err := i.versionOf(ctx, p.Program); err != nil || changes.Compare(v, i.Version) > 0 {
+		command = Command(i.Self) // the one that is installed is gone, or it would change the database for itself
 	}
 	// Without an option these commands work on what the installed server uses. The backup may go to another place.
-	where, database, after := "", "", ""
+	where, database, after, again := "", "", "", "Then run this again"
 	for option, at := range map[string]string{optData: p.Data, optKeys: p.Keys} {
 		if kept[option] != at {
 			where = " --data " + quoted(p.Data) + " --keys " + quoted(p.Keys)
@@ -392,15 +394,23 @@ func (i *Installer) unended(p service.Plan) error {
 		database = " --database <address of the database " + into + ">"
 		after = ", without the name of that other database: it stays half done. To put the backup back later, make one more new, empty database"
 	}
+	if database != "" {
+		again = fmt.Sprintf("Then this starts the server with it:\n\n  %s install%s%s", command, where, database)
+	}
 	undo := fmt.Sprintf("If what was here before that should come back instead:\n\n  %s restore --undo%s\n\nThen run this again%s", command, where, after)
 	if step == site.RestoreAfter {
-		return fmt.Errorf("a backup was put back in %s, and only its last step is missing. This does it:\n\n  %s after-restore%s%s\n\nThen run this again. %s", p.Data, command, where, database, undo)
+		return fmt.Errorf("a backup was put back in %s, and only its last step is missing. This does it:\n\n  %s after-restore%s%s\n\n%s\n\n%s", p.Data, command, where, database, again, undo)
 	}
-	again := "with the same command as before"
+	once := "with the same command as before"
 	if into != "" {
-		again = "into one more new, empty database"
+		once = "into one more new, empty database"
 	}
-	return fmt.Errorf("a backup was being put back in %s, and that broke off. Put it back once more, %s, and then run this again. %s", p.Data, again, undo)
+	if where == "" {
+		again = "At its end it says how to go on"
+	} else {
+		again = "Then run this again"
+	}
+	return fmt.Errorf("a backup was being put back in %s, and that broke off. Put it back once more, %s. %s.\n\n%s", p.Data, once, again, undo)
 }
 
 // mend undoes a restore that a step of this package began and that broke off, and returns true if there was one. Before
@@ -409,7 +419,7 @@ func (i *Installer) mend(ctx context.Context, p service.Plan) (bool, error) {
 	if step, own, _, err := begun(p.Data); step == "" || err != nil {
 		return false, err
 	} else if !own {
-		return false, i.unended(p)
+		return false, i.unended(ctx, p)
 	}
 	if _, err := i.Program(ctx, nil, i.Self, "restore", "--undo", "--data", p.Data, "--keys", p.Keys); err != nil {
 		return false, fmt.Errorf("a backup was being put back, and that broke off. It cannot be undone: %w", err)
@@ -734,8 +744,8 @@ type Inspection struct {
 }
 
 // look is inspect for options that nobody has kept yet.
-func (i *Installer) look(ctx context.Context, o Options) (out Inspection, err error) {
-	text, err := i.Program(ctx, nil, i.Self, "inspect", "--data", o[optData], "--keys", o[optKeys], "--database", o[optDatabase])
+func (i *Installer) look(ctx context.Context, program string, o Options) (out Inspection, err error) {
+	text, err := i.Program(ctx, nil, program, "inspect", "--data", o[optData], "--keys", o[optKeys], "--database", o[optDatabase])
 	if err != nil {
 		return out, err
 	}
@@ -750,10 +760,16 @@ func (i *Installer) inspect(ctx context.Context, program string, since int64) (o
 	return out, json.Unmarshal([]byte(text), &out)
 }
 
-// Installed returns the version of the program that is installed, or "" if it is gone or does not work.
-func (i *Installer) Installed(ctx context.Context) string {
-	v, _ := i.versionOf(ctx, i.Machine.Places().Program)
-	return v
+// Installed returns the version of the program that is installed, or "" if it is gone or does not work, and whether it
+// can use the data that is there.
+func (i *Installer) Installed(ctx context.Context, data, keys, database string) (version string, fits bool) {
+	program := i.Machine.Places().Program
+	version, err := i.versionOf(ctx, program)
+	if err != nil {
+		return "", false
+	}
+	is, err := i.look(ctx, program, Options{optData: data, optKeys: keys, optDatabase: database})
+	return version, err == nil && is.Fits
 }
 
 func (i *Installer) versionOf(ctx context.Context, program string) (string, error) {
@@ -839,12 +855,6 @@ func (i *Installer) answers(ctx context.Context, data string) bool {
 	return err == nil && s.State == running.Ready && i.Answers(ctx, s) == nil
 }
 
-// starts says whether a server with this data is just starting.
-func starts(data string) bool {
-	s, ago, err := running.Read(data)
-	return err == nil && s.State == running.Starting && ago < running.Silent
-}
-
 // Start starts the server that is installed, and waits until it answers.
 func (i *Installer) Start(ctx context.Context) error {
 	if err := i.Machine.Admin("start"); err != nil {
@@ -863,7 +873,7 @@ func (i *Installer) Start(ctx context.Context) error {
 		return nil
 	}
 	s, ago, err := running.Read(data)
-	starting := err == nil && s.State == running.Starting && ago < running.Silent
+	starting := err == nil && s.State == running.Starting && ago < running.Silent && i.Used(data)
 	if starting {
 		i.say("The server is starting already.")
 		_, err = i.wait(ctx, data, "", s.Started)
@@ -963,7 +973,7 @@ func (i *Installer) GoBack(ctx context.Context, database string) error {
 	if err != nil {
 		return fmt.Errorf("the version before is here, but does not work: %w", err)
 	}
-	if err := i.unended(p); err != nil {
+	if err := i.unended(ctx, p); err != nil {
 		return err
 	}
 	if step, _, _, _ := begun(p.Data); step != "" {

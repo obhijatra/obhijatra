@@ -115,6 +115,25 @@ func TestCommandsOfAnAdministrator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Somebody has worked in there as administrator. What the message names puts it right.
+	certificates := filepath.Join(data, "certificates")
+	if err := errors.Join(os.MkdirAll(certificates, 0o700), os.WriteFile(filepath.Join(certificates, "mine"), nil, 0o600), os.Chown(certificates, 0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	out, err := run(0, "restore", "--replace", file)
+	if err == nil || strings.Count(out, "\n  sudo ") != 2 {
+		t.Fatal(out, err)
+	}
+	for line := range strings.Lines(out) {
+		if command, ok := strings.CutPrefix(strings.TrimSpace(line), "sudo "); ok {
+			if out, err := exec.CommandContext(t.Context(), "sh", "-c", command).CombinedOutput(); err != nil { //nolint:gosec // what was just printed
+				t.Fatal(command, string(out), err)
+			}
+		}
+	}
+	if out, err := run(0, "restore", "--replace", file); err != nil {
+		t.Fatal(out, err)
+	}
 	// The key file would come where that user cannot write.
 	data, keys = filepath.Join(home, "second", "data"), filepath.Join(top, "keys.json")
 	if out, err := run(0, "restore", file); err == nil || !strings.Contains(out, "--keys") {

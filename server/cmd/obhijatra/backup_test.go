@@ -15,6 +15,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
+	"github.com/obhijatra/obhijatra/server/internal/running"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
 )
@@ -306,6 +307,24 @@ func TestTwoServersWithTheSameData(t *testing.T) {
 		t.Error(out, err)
 	}
 	_ = l.Close()
+}
+
+// Whoever stops a server that is still starting must not read later that it failed. The next start would take that for
+// its own.
+func TestStoppedWhileStarting(t *testing.T) {
+	log := quiet(t)
+	dir := t.TempDir()
+	if err := startOnce(t, log, dir, "-listen", "127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if out, err := command(ctx, dir, "serve", "--listen", "127.0.0.1:0"); err != nil {
+		t.Error(out, err)
+	}
+	if s, _, err := running.Read(filepath.Join(dir, "data")); err != nil || s.State != "" {
+		t.Errorf("%+v %v", s, err)
+	}
 }
 
 // The server that somebody updates copies its database before it changes it.

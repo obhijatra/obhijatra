@@ -323,6 +323,13 @@ def main() -> None:
         shelf = Shelf(folder / "shelf")
         update = {"OBHIJATRA_RELEASES": shelf.address}
 
+        step("Another program has the port, so the server does not start, and then nobody starts it by itself")
+        with socket.create_server(("127.0.0.1", PORT)):
+            said = run(programs["1.0.0"], "install", "--yes", "--listen", f"127.0.0.1:{PORT}", works=False)
+        must(f"has the port {PORT} already" in said, "wrong reason")
+        time.sleep(8)  # Windows would do it after five seconds
+        must(not processes(), "it runs, although nobody has started it")
+
         step("Install")
         said = run(programs["1.0.0"], "install", "--yes", "--listen", f"127.0.0.1:{PORT}")
         code = re.search(r"Set-up code:\s+(\S+)", said)

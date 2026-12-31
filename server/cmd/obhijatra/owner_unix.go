@@ -119,5 +119,14 @@ func (o *owner) keep(c site.Config) error {
 	return nil
 }
 
+// denied says what to do if that user may not touch a part of the data: somebody has worked in there as administrator.
+func (o *owner) denied(c site.Config, err error) error {
+	if o == nil || !errors.Is(err, fs.ErrPermission) {
+		return err
+	}
+	return fmt.Errorf("%w. The user %s needs all of the data in %s. This gives it back:\n\n  sudo chown -R %s %q\n  sudo chmod -R u+rwX %q\n\nThen run this again",
+		err, o.name, c.Data, o.name, c.Data, c.Data)
+}
+
 // ofAdministrator says that what this program writes belongs to an administrator.
 func ofAdministrator() bool { return os.Geteuid() == 0 }

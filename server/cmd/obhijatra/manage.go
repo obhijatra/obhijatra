@@ -49,7 +49,8 @@ func installer(out io.Writer, yes bool) (*install.Installer, error) {
 				return err
 			}
 			return nil // it runs, and a new start would not bring the certificate
-		}}
+		},
+		Used: func(data string) bool { return site.Config{Data: data}.Used() }}
 	if st, err := os.Stdin.Stat(); err == nil && st.Mode()&os.ModeCharDevice != 0 {
 		i.In = bufio.NewReader(os.Stdin)
 	}
@@ -59,6 +60,10 @@ func installer(out io.Writer, yes bool) (*install.Installer, error) {
 			// Everybody on this computer can see with what a program was started, and the address holds a password.
 			env = append(env, settings.Prefix+"DATABASE="+args[n+1])
 			args = slices.Delete(slices.Clone(args), n, n+2)
+		}
+		if slices.Contains(args, "inspect") && slices.Contains(args, "--data") {
+			// All of it is named, and the file with the options is for administrators: "restore" is none any more.
+			env = append(env, settings.PathOption+"=")
 		}
 		c := exec.CommandContext(ctx, program, args...)
 		service.Apart(c) // whoever types Ctrl-C tells this program, and it may need the other one for its way back

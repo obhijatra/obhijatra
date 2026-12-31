@@ -3,7 +3,7 @@
 
 # How fast the server is
 
-A server for 100,000 records needs about 100 MB of memory and one processor. The pages that people open all day come at once, also with a million records. Whatever has to look into every answer takes longer: some seconds with 100,000 records, and up to 40 seconds with a million. The first time after a start it can take almost a minute.
+A server for 100,000 records needs about 100 MB of memory and one processor. The pages that people open all day come at once, also with a million records. Whatever has to look into every answer takes longer: some seconds with 100,000 records, and up to a minute with a million.
 
 ## What was measured
 
@@ -30,7 +30,7 @@ GitHub lends computers for a short time. On each, the server got only as much as
 | Charts of six questions | 4.4 s<br>first time 4.4 s | 30.1 s<br>first time 30.0 s | 38.9 s<br>first time 40.0 s |
 | Map | 906 ms<br>first time 893 ms | 621 ms<br>first time 624 ms | 815 ms<br>first time 792 ms |
 | Everything as a CSV file | 5.9 s, 17 MB | 41.8 s, 169 MB | 55.3 s, 169 MB |
-| Backup while the server runs | 20.3 s, 88 MB | 3 min, 865 MB | 3 min, 905 MB |
+| Backup while the server runs, made without these limits | 20.3 s, 88 MB | 3 min, 865 MB | 3 min, 905 MB |
 | Many phones send at once | 144 records a second from 25 phones; a receipt after 177 ms, for 95 of 100 within 221 ms | 295 records a second from 100 phones; a receipt after 334 ms, for 95 of 100 within 347 ms | 262 records a second from 100 phones; a receipt after 364 ms, for 95 of 100 within 468 ms |
 <!-- end -->
 

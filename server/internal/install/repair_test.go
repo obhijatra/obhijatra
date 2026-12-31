@@ -255,11 +255,12 @@ func TestARestoreThatAPersonBegan(t *testing.T) {
 		was, into, folder string
 		says              []string
 	}{
-		{first, first, "", []string{"after-restore\n", "restore --undo\n\nThen run this again"}},
-		{first, second, "", []string{"after-restore --database <address of the database " + second + ">\n", "restore --undo\n", "it stays half done"}},
-		{"", second, "", []string{"after-restore --database <address of the database " + second + ">\n", "it stays half done"}},
-		{first, "", "", []string{"after-restore --database=\n", "restore --undo\n"}},
-		{"", "", "other", []string{"after-restore --data ", "restore --undo --data "}},
+		{first, first, "", []string{"after-restore\n\nThen run this again", "restore --undo\n\nThen run this again"}},
+		// Without the name of the other database the server would go on with the one from before.
+		{first, second, "", []string{"after-restore --database <address of the database " + second + ">\n", "obhijatra install --database <address of the database " + second + ">\n", "restore --undo\n", "it stays half done"}},
+		{"", second, "", []string{"after-restore --database <address of the database " + second + ">\n", "obhijatra install --database <address of the database " + second + ">\n", "it stays half done"}},
+		{first, "", "", []string{"after-restore --database=\n", "obhijatra install --database=\n", "restore --undo\n"}},
+		{"", "", "other", []string{"after-restore --data ", "Then run this again", "restore --undo --data "}},
 	} {
 		c := updated(t, Options{optDatabase: x.was})
 		var o Options
@@ -377,10 +378,15 @@ func TestAnOlderVersion(t *testing.T) {
 		t.Error(err, c.runs)
 	}
 	// One that is starting does not answer yet.
-	c.runs = ""
+	c.runs, c.used = "", true
 	n := running.Begin(c.path("data"), "1.1.0")
 	if _, err := c.install("1.0.5", nil); err == nil || !strings.Contains(err.Error(), "first stop the server") || slices.Contains(c.log, "stop") {
 		t.Error(err, c.log)
+	}
+	// It was killed, and its note says for a while longer that it is starting.
+	c.used = false
+	if _, err := c.install("1.0.5", nil); err == nil || strings.Contains(err.Error(), "stop the server") {
+		t.Error("somebody has stopped it:", err)
 	}
 	n.End(nil)
 	// And one that is off is only replaced by a person who wants that.
@@ -528,7 +534,7 @@ func TestStart(t *testing.T) {
 	if err := c.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	c.log = nil
+	c.log, c.used = nil, true
 	n := running.Begin(c.path("data"), "1.0.0")
 	ctx, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer stop()
@@ -544,6 +550,14 @@ func TestStart(t *testing.T) {
 	time.AfterFunc(200*time.Millisecond, func() { n.End(errors.New("the port is taken")) })
 	if err := i.Start(t.Context()); err != nil || !slices.Contains(c.log, "start 1.0.0") {
 		t.Error(err, c.log)
+	}
+	// It was killed while it was starting, which is no reason to wait for it.
+	c.used, c.log, c.runs = false, nil, ""
+	n = running.Begin(c.path("data"), "1.0.0")
+	defer n.End(nil)
+	out.Reset()
+	if err := i.Start(t.Context()); err != nil || strings.Contains(out.String(), "starting already") || !slices.Contains(c.log, "start 1.0.0") {
+		t.Error(out, err, c.log)
 	}
 
 	// With a full disk nothing can be written down.

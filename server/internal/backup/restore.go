@@ -498,7 +498,8 @@ func present(data string) (there []string, used bool, err error) {
 	return there, anyFiles(data, there), nil
 }
 
-// anyFiles counts a folder that cannot be read as one that holds something. As a whole it can still be moved aside.
+// anyFiles counts a folder that cannot be read as one that holds something. As a whole it can often still be moved
+// aside.
 func anyFiles(data string, names []string) bool {
 	return slices.ContainsFunc(names, func(name string) bool {
 		return filepath.WalkDir(filepath.Join(data, name), func(_ string, d fs.DirEntry, err error) error {

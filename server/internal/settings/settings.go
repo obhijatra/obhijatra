@@ -20,8 +20,8 @@ import (
 // Prefix begins the names of all options.
 const Prefix = "OBHIJATRA_"
 
-// pathOption names another file, or none if it is set and empty.
-const pathOption = Prefix + "SETTINGS"
+// PathOption names another file, or none if it is set and empty.
+const PathOption = Prefix + "SETTINGS"
 
 const heading = `# The options of the Obhijatra server on this computer. Change them with "obhijatra install" and the option,
 # or here; then start the server again. Passwords can be in here: keep this file to yourself.
@@ -29,7 +29,7 @@ const heading = `# The options of the Obhijatra server on this computer. Change 
 
 // Path returns where the file is, or "" for none.
 func Path() string {
-	if p, set := os.LookupEnv(pathOption); set {
+	if p, set := os.LookupEnv(PathOption); set {
 		return p
 	}
 	return Installed()

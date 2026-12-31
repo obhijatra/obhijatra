@@ -37,6 +37,7 @@ type computer struct {
 	dir     string
 	service *service.Plan // nil if there is none
 	runs    string        // the version that runs, or ""
+	used    bool          // some process has the data folder, although nothing answers
 	note    *running.Note // what it says about itself
 	log     []string
 	// broken versions start, change the database and end.
@@ -325,7 +326,8 @@ func (c *computer) installer(version, types string) (*Installer, *strings.Builde
 				return errors.New("nobody answers")
 			}
 			return nil
-		}}
+		},
+		Used: func(string) bool { return c.runs != "" || c.used }}
 	if types != "" {
 		i.In = bufio.NewReader(strings.NewReader(types))
 	}

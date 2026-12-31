@@ -159,8 +159,7 @@ func (System) Register(p Plan) error {
 				return err
 			}
 		}
-		again := mgr.RecoveryAction{Type: mgr.ServiceRestart, Delay: 5 * time.Second}
-		return errors.Join(s.SetRecoveryActions([]mgr.RecoveryAction{again, again, again}, 60), s.SetRecoveryActionsOnNonCrashFailures(true))
+		return again(s)
 	}); err != nil {
 		return err
 	}
@@ -248,6 +247,15 @@ func onPath(dir string, wanted bool) error {
 	return nil
 }
 
+// pause is how long Windows waits before it starts a server that has failed again.
+const pause = 5 * time.Second
+
+// again lets Windows do that whenever the server fails.
+func again(s *mgr.Service) error {
+	start := mgr.RecoveryAction{Type: mgr.ServiceRestart, Delay: pause}
+	return errors.Join(s.SetRecoveryActions([]mgr.RecoveryAction{start, start, start}, 60), s.SetRecoveryActionsOnNonCrashFailures(true))
+}
+
 // Start starts the service and does not wait until the server answers.
 func (y System) Start() error {
 	if err := y.Stop(); err != nil {
@@ -257,16 +265,18 @@ func (y System) Start() error {
 		if s == nil {
 			return errors.New("the service is not installed")
 		}
-		return s.Start()
+		return errors.Join(again(s), s.Start())
 	})
 }
 
-// Stop returns when the server has ended.
+// Stop returns when the server has ended and stays so. After a failure Windows starts it again, whatever anybody says
+// in the pause before that: in the middle of an update that would be the version that has just failed.
 func (System) Stop() error {
 	return with(func(_ *mgr.Mgr, s *mgr.Service) error {
 		if s == nil {
 			return nil
 		}
+		var over time.Time
 		for range 1000 {
 			now, err := s.Query()
 			if err != nil {
@@ -274,7 +284,21 @@ func (System) Stop() error {
 			}
 			switch now.State {
 			case svc.Stopped:
-				return nil
+				failed := now.Win32ExitCode != 0 && now.Win32ExitCode != uint32(windows.ERROR_SERVICE_NEVER_STARTED)
+				if failed && over.IsZero() {
+					switch planned, err := s.RecoveryActions(); {
+					case err != nil:
+						return err
+					case len(planned) > 0: // Start brings them back
+						if err := s.ResetRecoveryActions(); err != nil {
+							return err
+						}
+						over = time.Now().Add(pause + time.Second)
+					}
+				}
+				if !failed || time.Now().After(over) {
+					return nil
+				}
 			case svc.Running:
 				if _, err := s.Control(svc.Stop); err != nil && !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) && !errors.Is(err, windows.ERROR_SERVICE_CANNOT_ACCEPT_CTRL) {
 					return err
