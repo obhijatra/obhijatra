@@ -17,7 +17,7 @@ A form can now be made on the website without Excel, and a form that came from E
 - **Changes that take care of each other.** Codes stay with their wording and with the records that hold them, rules follow a name or a code that changes, and conditions keep their meaning when a question changes between one and several choices. What the builder can tell does not follow is named. A piece of a spreadsheet that is pasted over the choices is taken as a whole or not at all.
 - **Trying the form** at any moment, as on a phone, without saving it.
 - **Saving by itself** as a draft. A form with mistakes is kept as well, but cannot be published; every mistake leads to its place. The builder looks at every formula itself after the converter, because some mistakes would show only on a phone. When somebody else has changed the same form, nothing is overwritten. Without a connection the work stays on the page and is saved later.
-- **The rest of a spreadsheet stays**: the builder changes single cells of it. Cells, columns, sheets and formulas that it does not know stay as they were. Comments, drop-down lists, colours, column widths, pictures and charts of an Excel file are not kept (`docs/decisions/0013-form-builder.md`).
+- **The rest of a spreadsheet stays**: the builder changes single cells of it. Cells, columns, sheets and formulas that it does not know stay as they were. Comments, drop-down lists, colours, column widths, pictures and charts of an Excel file are not kept (`docs/decisions/0014-form-builder.md`).
 
 **How it is checked**
 
@@ -43,6 +43,57 @@ No human being has reviewed this yet. The reviews were made by separate sessions
 - A formula that makes an ID with `uuid()` inside `coalesce()` gives another ID when a sent record is corrected; the builder writes `once(uuid())`, but nothing warns about the other way in a spreadsheet.
 - What the builder says about formulas that a phone cannot work out is not said when a spreadsheet is brought in from a file; it shows once the form is opened in the builder. Some rare formulas are not named: calculating with codes, `search()`, and a number question as the first value of `selected()`.
 - The engine of the browser takes the codes `10` and `010` for the same when it compares them, the one of the phone does not.
+
+## 27 to 31 December 2026: live sessions
+
+Somebody with a computer and a screen asks a room, and people answer on their own phones, without an app and without an account.
+
+**Built**
+
+- **Joining** with a code of six digits, a word, a link or the QR code on the screen; if the host wants, with a passcode or a name. A page says before the first answer whether hosts will see the name. Once a host has opened a session, it can let people in and end by itself at set times.
+- **What can be asked:** one or several choices, also with pictures and with one's own words; quizzes with time, points and a table of the best; word clouds; open answers; ratings; rankings; surveys of several questions; ideas with groups; and questions of the audience, with votes, replies and topics.
+- **Moderating:** where it is switched on, for questions, open answers and ideas, others see a text only after a host has looked at it, and exactly as the host has read it. Hosts can also correct, hide, mark, answer and delete, many at once, and keep a list of words that wait for a look.
+- **Three views:** the pages for hosts on the website, the page for the big screen, and the page for phones (86 kB for the first visit).
+- **Results** stay on the server that asked. They can be exported as Excel and CSV files; an export of a session without names holds no names and no times. After 90 days, or as long as the host chose, single answers are deleted and totals stay.
+- **Rights:** `live.host` prepares and leads, `live.results` sees results and exports. The ready-made role "Live host" has both.
+
+**How it is checked**
+
+- The server's tests run on SQLite and on PostgreSQL. Every route is called by a stranger, by somebody without roles and by somebody from another project.
+- 87 tests in a real browser against the real server program: a lost connection, an answer whose receipt was lost, two tabs of one person, a network that lets no continuous updates through, moderation, a quiz, two hosts at once, people who may only read, and what a host can do by mistake in front of a full room, such as pressing a button twice. axe-core checks each page in several sizes, colours and languages.
+- `contracts/vectors/live.json` holds examples of points, totals and words that the server and the pages must work out alike.
+- **A thousand people who all answer within two seconds** are played through on GitHub's computer for every change, with both databases. The job "Server with a lot of data" shows how long each step took and how much memory the program needed, and fails when it is too much.
+
+  [Measured on 31 December 2026](https://github.com/obhijatra/obhijatra/actions/runs/52950503179/job/163938699987), all people on the same computer as the server:
+
+  | | SQLite | PostgreSQL |
+  |---|---|---|
+  | Memory of the server program before anybody joins | 46 MB | 42 MB |
+  | The most memory at any time | 169 MB | 166 MB |
+  | A new poll has reached the last person after | 0.04 s | 0.08 s |
+  | An answer is saved and confirmed: half of them, the slowest | 0.01 s, 0.06 s | 0.01 s, 0.08 s |
+  | The complete result has reached the last person after | 0.5 s | 1.0 s |
+  | The Wi-Fi fails and all come back within two seconds: the slowest | 0.03 s | 0.05 s |
+
+**Found by separate reviews, and corrected**
+
+No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing it.
+
+- Four of them looked at privacy and abuse, at simultaneous changes and lost data, at the pages for phones and the screen, and at the pages for hosts. Others checked each finding: 89 faults, 10 of them serious. The worst: one participant could stop the answers of everybody else from being saved; "without my name" was not kept where names were required; with moderation on, a changed name reached the screen unseen; twenty mistyped passcodes locked out everybody behind the same Wi-Fi; an end in the past deleted all answers minutes later; and pressing a button twice asked the next question of a quiz or showed a text that nobody had read.
+- The new tests for these corrections found five more: for example, a second press on "Next" could finish the poll that had just begun, and a very long name made the page wider than a phone.
+- Two more looked at the corrected version, and two others checked what they had found: 24 faults, six of them serious. In the export, the number beside a named text or the points of a quiz led to the other answers of the same person once the name had been taken away; hosts did not see new answers in a survey until they loaded the page again; a question that waited for its turn was sent under the name of the next person who used the phone; "Start" pressed twice showed the right answer; and "Show after all" pressed twice also showed the next text that was put aside. All are corrected, each with a test.
+- When this work was joined with the backups, a new test showed that PostgreSQL could not have put back a session with more than about 75 entries and replies. That is corrected too.
+
+**Open**
+
+- An office without internet needs a certificate for its server, because phones should not send names and answers over a connection that anybody nearby can read. `server/README.md` explains how. There is no simpler way in yet.
+- No list of unwanted words comes with the server.
+- The Bangla wording is a draft that nobody has approved yet.
+- Nothing was tried on a real phone, on a real projector, with a real screen reader or in a real room.
+- The written answers in a survey cannot be looked at one by one first. They stay with the hosts until the results of the survey are shown; then everybody sees them, except those with an unwanted word.
+- After a quiz question a person's own points can come about two seconds later than the right answer, because the server still waits for answers that were given in time.
+- When two tabs of one browser are open, one of them learns of an answer in the other only after it is loaded again.
+- Not built: joining with a list of e-mail addresses, several rooms in one session, a video above the questions, a link to results that expires, a look at how sessions went over time, and saving a word cloud as a picture. `tracker/features.json` lists every feature.
 
 ## 31 December 2026: a server that somebody without training can keep safe
 
@@ -103,7 +154,7 @@ The parts that were built side by side now work as one: a form goes from a sprea
 **Open**
 
 - **No outside expert has audited anything.** Do not use it for real data yet.
-- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- **Not built yet:** the screens of the Android app, public forms in the browser, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
 - A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.

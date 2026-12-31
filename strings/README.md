@@ -33,6 +33,8 @@ Each area of the product has two files with the same keys: `<area>.en.json` and 
 | `devices`          | The page about connected phones and browsers: problems, revoking, commands                                                         |
 | `messages`         | Messages from the office to the people of a project, and who has received them                                                     |
 | `data`             | The records of a form: table, one record, review, charts, map, checks, export, and opening encrypted ones                          |
+| `live`             | What participants of a live session and the screen in the room see: joining, polls, quizzes, results, questions                    |
+| `hosting`          | The Live tab of the admin website: preparing and running live sessions, moderation, results                                        |
 
 The website loads an area only when a page needs it, and only in the language on screen.
 
