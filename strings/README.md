@@ -31,6 +31,12 @@ Each area of the product has two files with the same keys: `<area>.en.json` and 
 
 The website loads an area only when a page needs it, and only in the language on screen.
 
+The Android app carries `common`, `errors`, `fill`, `device` and `collect` too, and an area of its own, `android`, which holds what only the app says or says differently from a browser. After a change to one of these six, also for the website alone, write the app's resources anew and commit them, or the check on GitHub fails:
+
+```
+python3 android/core/strings/tools/generate.py
+```
+
 ## Format
 
 One flat JSON object. Keys are `snake_case`, because Android uses them as resource names. Values are a small part of the ICU message format:

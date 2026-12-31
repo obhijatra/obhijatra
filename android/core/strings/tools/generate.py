@@ -142,7 +142,7 @@ def main() -> int:
         print(f"Not in {args.strings.name}/, so left as they are: {', '.join(unknown)}")
     if args.check:
         for path in old:
-            print(f"generate.py: {path} is out of date; run core/strings/tools/generate.py", file=sys.stderr)
+            print(f"generate.py: {path} is out of date; run python3 android/core/strings/tools/generate.py", file=sys.stderr)
         return 1 if old else 0
     for path in old:
         (args.res / path).parent.mkdir(parents=True, exist_ok=True)
