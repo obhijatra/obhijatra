@@ -98,6 +98,32 @@ class HostileFormsTest {
         }
     }
 
+    /** Each new entry brings those that the form has in the first one. */
+    @Test
+    fun entriesThatBringOthersWithThemStopThereToo() = runBlocking<Unit> {
+        val body = SmallForm.input("n") +
+            SmallForm.repeat("a", SmallForm.repeat("a/b", SmallForm.input("a/b/x")), "jr:count=\"/data/n\"")
+        val xml =
+            SmallForm.xml("<n>1000</n><a>${"<b><x/></b>".repeat(100)}</a>", body, SmallForm.bind("n", "type=\"int\""))
+        SmallForm.load(xml).open().use { session ->
+            val entries = Regex("<x>").findAll(session.save().xml).count()
+            assertTrue("$entries entries", entries in 9_000..Entries.MOST_IN_ALL)
+        }
+    }
+
+    @Test
+    fun groupsThatAreThereSeveralTimesDoNotMultiplyWithEveryLevel() = runBlocking<Unit> {
+        val levels = 12
+        val record = (1..levels).fold("<x/>") { inside, level -> "<r$level><g/><g/><g/><g>$inside</g></r$level>" }
+        val places = (1..levels).runningFold("") { place, i -> "$place/r${levels + 1 - i}/g" }.drop(1)
+        val body = places.map { it.removePrefix("/").removeSuffix("/g") }.asReversed()
+            .fold(SmallForm.input("${places.last().drop(1)}/x")) { inside, place -> SmallForm.repeat(place, inside) }
+        val started = System.nanoTime()
+        SmallForm.load(SmallForm.xml(record, body)).open().close()
+        val seconds = (System.nanoTime() - started) / 1e9
+        assertTrue("$seconds s", seconds < 10)
+    }
+
     @Test
     fun aRepeatHasAtMostAThousandEntries() = runBlocking<Unit> {
         val body = SmallForm.input("n") + SmallForm.repeat("hh", SmallForm.input("hh/name"), "jr:count=\"/data/n\"")

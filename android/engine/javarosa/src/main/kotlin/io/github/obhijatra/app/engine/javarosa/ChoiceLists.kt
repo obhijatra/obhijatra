@@ -75,25 +75,39 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
 
     private val kept = HashMap<ChoiceSource, ArrayDeque<Kept>>()
 
-    /** Lists that were searched for a choice that has gone, without their filters. */
-    private class Whole(val firstRows: Map<String, TreeElement>, val hasRepeats: Boolean)
+    /** A list without its filters, by the values of its rows. */
+    private class Whole(val rows: Map<String, List<TreeElement>>) {
+        val hasRepeats: Boolean = rows.any { it.value.size > 1 }
+    }
 
+    /** Those of the form that were searched so. */
     private val whole = HashMap<ChoiceSource, Whole>()
+    private var rows: RowsByValue? = null
 
     fun of(question: QuestionItem, at: TreeReference): LoadedChoices = of(question.choices, at)
 
     private fun of(source: ChoiceSource?, at: TreeReference): LoadedChoices = when (source) {
         null -> LoadedChoices.NONE
-
         is ChoiceSource.Written -> keep(source, emptyList()) { written(source) }
+        is ChoiceSource.Listed -> rows?.of(source, at) { goneThrough(source, at) } ?: goneThrough(source, at)
+    }
 
-        // Entries change with every answer, and there are few.
-        is ChoiceSource.Listed -> if (source.isFromRecord) {
-            listed(source, at)
-        } else {
-            keep(source, keyOf(source, at)) {
-                listed(source, at)
-            }
+    /** Entries of the record change with every answer. */
+    private fun goneThrough(source: ChoiceSource.Listed, at: TreeReference): LoadedChoices =
+        if (source.isFromRecord) listed(source, at) else keep(source, keyOf(source, at)) { listed(source, at) }
+
+    /**
+     * For looking at many lists at one moment, such as whom each of a thousand people has named: then it is asked for
+     * each name alone whether a list has it.
+     */
+    fun <T> whileNothingChanges(look: () -> T): T {
+        rows = RowsByValue(model, { source, all -> byValue(source, model.nodesAt(all)) }) { source, at ->
+            wholeOf(source, at).rows
+        }
+        try {
+            return look()
+        } finally {
+            rows = null
         }
     }
 
@@ -106,12 +120,14 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
         return choices
     }
 
-    /** The answers that the filter of the list looks at. */
+    /** The answers that the filter of the list looks at, and from where when it looks at those in other entries. */
     private fun keyOf(source: ChoiceSource.Listed, at: TreeReference): List<Any> {
+        val from = if (source.seesOtherEntries) TreeReference.rootRef() else at
         val answers = source.watched.map { ref ->
-            model.nodesAt(ref, at).map { if (it.isRelevant) Values.written(it) else "" }
+            model.nodesAt(ref, from).map { if (it.isRelevant) Values.written(it) else "" }
         }
-        return if (source.order == null) answers else answers + seedOf(source.order, at)
+        val place = if (source.seesOtherEntries) listOf(at.toString(true)) else emptyList()
+        return answers + place + if (source.order == null) emptyList() else listOf(seedOf(source.order, at))
     }
 
     /** The answers that narrow the list of this question down now, of those that apply or of all. */
@@ -173,14 +189,22 @@ internal class ChoiceLists(private val model: FormModel, private val wordings: W
 
     /** Where every village counts its houses from 1, a value alone does not say which house is meant. */
     private fun inWhole(source: ChoiceSource.Listed, value: String, at: TreeReference): Choice? {
-        val all = if (source.isFromRecord) wholeOf(source, at) else whole.getOrPut(source) { wholeOf(source, at) }
+        val all = wholeOf(source, at)
         if (all.hasRepeats && source.certain != null) return of(source.certain, at).choice(value, at)
-        return all.firstRows[value]?.let { choiceOf(source, it, at) }
+        return all.rows[value]?.let { choiceOf(source, it.first(), at) }
     }
 
     private fun wholeOf(source: ChoiceSource.Listed, at: TreeReference): Whole {
-        val rows = rowsOf(source, source.allNodes, at).groupBy { cell(it, source.value) } - ""
-        return Whole(rows.mapValues { it.value.first() }, hasRepeats = rows.any { it.value.size > 1 })
+        fun load() = Whole(byValue(source, rowsOf(source, source.allNodes, at)))
+        return if (source.isFromRecord) load() else whole.getOrPut(source, ::load)
+    }
+
+    private fun byValue(source: ChoiceSource.Listed, rows: List<TreeElement>): Map<String, List<TreeElement>> {
+        val found = LinkedHashMap<String, MutableList<TreeElement>>()
+        // Hardly any value is there twice, and the lists for twenty thousand of them must stay small.
+        for (row in rows) found.getOrPut(cell(row, source.value)) { ArrayList(1) }.add(row)
+        found.remove("")
+        return found
     }
 
     private fun wordsOf(label: String, isTextId: Boolean, at: TreeReference): Text? = when {

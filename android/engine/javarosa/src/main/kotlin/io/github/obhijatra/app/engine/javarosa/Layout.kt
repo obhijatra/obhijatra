@@ -36,7 +36,7 @@ internal class RepeatItem(
     override val section: Int?,
     override val children: List<LayoutItem>,
     /** What the number of entries follows, if the form says so. */
-    val count: GuardedRule?,
+    val count: EntryCount?,
     /** The form says that people cannot add or remove entries. */
     val isFixed: Boolean
 ) : LayoutItem() {

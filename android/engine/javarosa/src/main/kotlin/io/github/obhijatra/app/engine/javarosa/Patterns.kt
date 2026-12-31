@@ -49,7 +49,6 @@ internal object Patterns {
 
     /** The signs for the dot below a letter: of Devanagari, Bangla, Gurmukhi and Odia. */
     private const val DOTS = "\u093C\u09BC\u0A3C\u0B3C"
-    private val ALL_MARKS = Regex("""\\p(?:M|\{(?:Is)?Mn?\})""")
     private val CODE = Regex("""\\(?:u([0-9A-Fa-f]{4})|x\{([0-9A-Fa-f]{1,6})\})""")
     private val RANGE = Regex("""([\s\S])-([\s\S])""")
 
@@ -59,7 +58,7 @@ internal object Patterns {
      * answer keeps it as one letter.
      */
     fun namesDot(pattern: String): Boolean {
-        if (ALL_MARKS.containsMatchIn(pattern)) return true
+        if (MarkNames.areIn(pattern)) return true
         val written = CODE.replace(pattern) { code ->
             val number = code.groupValues.drop(1).first(String::isNotEmpty).toInt(radix = 16)
             if (Character.isValidCodePoint(number)) String(Character.toChars(number)) else ""

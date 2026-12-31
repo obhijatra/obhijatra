@@ -33,13 +33,18 @@ internal class RuleReader(private val facts: FormFacts, private val watch: RuleW
     private fun around(ref: String): String =
         facts.repeats.filter { "$ref/".startsWith("$it/") }.maxByOrNull(String::length).orEmpty()
 
+    /** The same for the filter of a list. */
+    fun seesOthers(list: Expression, ref: String): Boolean =
+        around(ref).let { it.isNotEmpty() && seesOthers(list, ref, it) }
+
     /** Whether a rule looks at entries of the repeats around it other than the one it stands in. */
     private fun seesOthers(rule: Expression, ref: String, within: String): Boolean {
         var found = false
         XPath.visit(rule) { part ->
             if (part is Expression.Call && part.name == "indexed-repeat") found = true
-            if (part !is Expression.Path || part.head != null) return@visit
-            val isRelative = part.steps.firstOrNull() != Step.Word("/")
+            val isFromHere = ((part as? Expression.Path)?.head as? Expression.Call)?.name == "current"
+            if (part !is Expression.Path || (part.head != null && !isFromHere)) return@visit
+            val isRelative = isFromHere || part.steps.firstOrNull() != Step.Word("/")
             var at = if (isRelative) ref else ""
             for (step in part.steps) {
                 if (step == Step.Word("/")) continue

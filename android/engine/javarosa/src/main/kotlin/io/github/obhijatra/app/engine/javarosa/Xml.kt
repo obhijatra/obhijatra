@@ -236,15 +236,25 @@ internal fun Element.addAfter(other: Element) {
 
 /** The same element with another name, in the place of this one. */
 internal fun Element.renamed(name: String): Element {
+    val other = withoutContent()
+    other.name = name
+    for (i in 0 until childCount) other.addChild(getType(i), getChild(i))
+    replaceWith(other)
+    return other
+}
+
+/** A new element like this one, with nothing in it, and without the attributes that [leavesOut] names. */
+internal fun Element.withoutContent(
+    leavesOut: (namespace: String, name: String) -> Boolean = { _, _ -> false }
+): Element {
     val other = Element()
     other.namespace = namespace
     other.name = name
     for (i in 0 until namespaceCount) other.setPrefix(getNamespacePrefix(i), getNamespaceUri(i))
     for (i in 0 until attributeCount) {
+        if (leavesOut(getAttributeNamespace(i).orEmpty(), getAttributeName(i))) continue
         other.setAttribute(getAttributeNamespace(i), getAttributeName(i), getAttributeValue(i))
     }
-    for (i in 0 until childCount) other.addChild(getType(i), getChild(i))
-    replaceWith(other)
     return other
 }
 

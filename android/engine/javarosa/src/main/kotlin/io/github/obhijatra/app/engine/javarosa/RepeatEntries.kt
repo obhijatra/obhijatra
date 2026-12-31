@@ -7,13 +7,8 @@ import io.github.obhijatra.app.engine.api.FormException
 import io.github.obhijatra.app.engine.api.Removal
 import org.javarosa.core.model.instance.TreeElement
 
-/** An entry that a person took out, where it was, and what was lost elsewhere because answers named something in it. */
-internal class TakenOut(
-    val repeat: LiveRepeat,
-    val entry: LiveEntry,
-    val index: Int,
-    val lost: List<RecordChanges.Lost>
-) : Removal
+/** An entry that a person took out, and where it was. */
+internal class TakenOut(val repeat: LiveRepeat, val entry: LiveEntry, val index: Int) : Removal
 
 /** Adds entries to repeats and takes them out, also by the answer that says how many there are. */
 internal class RepeatEntries(
@@ -47,7 +42,7 @@ internal class RepeatEntries(
         repeat.entries.add(index, entry)
         if (index < repeat.entries.lastIndex) arrange(repeat) else followNeighbours()
         start.openEntries(repeat.item.ref, listOf(element))
-        changes.entriesCame(repeat.item.ref)
+        changes.dropAllMissing()
         changes.changeLayout()
         return entry
     }
@@ -55,14 +50,18 @@ internal class RepeatEntries(
     private fun mustHaveRoom(repeat: LiveRepeat) {
         val most = when {
             repeat.entries.size >= Entries.MOST -> Entries.MOST
-            roomInAll() <= 0 -> Entries.MOST_IN_ALL
+            roomFor(repeat) <= 0 -> Entries.MOST_IN_ALL
             else -> return
         }
         val details = mapOf("field" to repeat.item.field, "most" to most.toString())
         throw FormException(FormErrorCode.REPEAT_FULL, details)
     }
 
-    private fun roomInAll(): Int = Entries.MOST_IN_ALL - Entries.countIn(model.root)
+    /** How many more there can be, each with the entries that a new one has within it. */
+    private fun roomFor(repeat: LiveRepeat): Int {
+        val within = Entries.templateOf(repeat.container, repeat.item.name)?.let(Entries::countIn) ?: 0
+        return maxOf(Entries.MOST_IN_ALL - Entries.countIn(model.root), 0) / (within + 1)
+    }
 
     fun takeOut(entry: LiveEntry): TakenOut {
         val repeat = entry.repeat
@@ -73,7 +72,8 @@ internal class RepeatEntries(
         entry.isTakenOut = true
         followNeighbours()
         changes.changeLayout()
-        return TakenOut(repeat, entry, index, changes.dropAllMissingAndTell())
+        changes.dropAllMissing()
+        return TakenOut(repeat, entry, index)
     }
 
     fun putBack(removal: TakenOut) {
@@ -81,7 +81,6 @@ internal class RepeatEntries(
         removal.entry.isTakenOut = false
         removal.repeat.entries.add(minOf(removal.index, removal.repeat.entries.size), removal.entry)
         choices.arriving(listOf(removal.entry.element)) { arrange(removal.repeat) }
-        changes.bringBack(removal.lost)
         changes.changeLayout()
         changes.dropAllMissing()
     }
@@ -120,11 +119,10 @@ internal class RepeatEntries(
     private fun follow(repeat: LiveRepeat, isDoubtful: () -> Boolean): Boolean {
         val count = repeat.item.count
         if (count == null || !repeat.isRelevant) return false
-        val text = model.value(count, repeat.ref).toString()
-        val asked = if (text.isEmpty()) 0.0 else text.toDoubleOrNull() ?: return false
-        val wanted = asked.toInt().coerceIn(0, Entries.MOST)
+        val asked = count.asked(model.value(count.rule, repeat.ref)) ?: return false
+        val wanted = asked.coerceIn(0, Entries.MOST)
         val lacking = wanted - repeat.entries.size
-        val more = if (lacking > 0) minOf(lacking, maxOf(roomInAll(), 0)) else lacking
+        val more = if (lacking > 0) minOf(lacking, roomFor(repeat)) else lacking
         if (more == 0 || (more > FEW && isDoubtful())) return false
         if (more < 0) shorten(repeat, wanted) else lengthen(repeat, more)
         changes.changeLayout()
@@ -161,7 +159,7 @@ internal class RepeatEntries(
         new.mapTo(repeat.entries) { tree.entryFor(repeat, it) }
         arrange(repeat)
         start.openEntries(repeat.item.ref, new)
-        changes.entriesCame(repeat.item.ref)
+        changes.dropAllMissing()
     }
 
     /** All that is set aside at this moment, also within other entries that are. */

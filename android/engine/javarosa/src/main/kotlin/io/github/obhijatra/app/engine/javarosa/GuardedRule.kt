@@ -160,7 +160,7 @@ internal class GuardedRule(
     /** So that a calculated date or number is the same thing before and after the record was closed. */
     private fun fitted(value: Any?): Any = when {
         value is String && type == Constants.DATATYPE_DATE -> DateUtils.parseDate(value) ?: value
-        value is String && isNumber(type) -> value.toDoubleOrNull() ?: value
+        value is String && isNumber(type) -> Values.numberIn(value) ?: value
         value is Date && isNumber(type) -> XPathFuncExpr.toString(value)
         else -> value ?: ""
     }

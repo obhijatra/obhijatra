@@ -175,7 +175,7 @@ internal object Answers {
         if (text.isEmpty()) return null
         return when (type) {
             QuestionType.TEXT, QuestionType.BARCODE -> Answer.Text(text)
-            QuestionType.INTEGER, QuestionType.DECIMAL, QuestionType.RANGE -> text.toDoubleOrNull()?.let(Answer::Number)
+            QuestionType.INTEGER, QuestionType.DECIMAL, QuestionType.RANGE -> Values.numberIn(text)?.let(Answer::Number)
             QuestionType.DATE -> Answer.Date(text)
             QuestionType.TIME -> Answer.Time(text)
             QuestionType.DATETIME -> Answer.DateTime(text)

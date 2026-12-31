@@ -29,6 +29,10 @@ internal object Entries {
 
     fun childrenOf(node: TreeElement): List<TreeElement> = List(node.numChildren) { node.getChildAt(it) }
 
+    /** Every field in [node], at any depth. */
+    fun fieldsIn(node: TreeElement): List<TreeElement> =
+        if (node.isLeaf) listOf(node) else childrenOf(node).flatMap(::fieldsIn)
+
     /** How many entries there are in [node], at any depth. */
     fun countIn(node: TreeElement): Int = childrenOf(node).sumOf { child ->
         if (child.isLeaf || child.mult == TreeReference.INDEX_TEMPLATE) return@sumOf 0
@@ -49,9 +53,10 @@ internal object Entries {
             }
         }
         for (child in childrenOf(node)) {
-            if (child.isLeaf || child.mult == TreeReference.INDEX_TEMPLATE) continue
+            if (child.mult == TreeReference.INDEX_TEMPLATE) continue
             val own = templateOf(model, child.name) ?: model.getChild(child.name, 0) ?: continue
-            if (own !== child) complete(child, own)
+            // A group around nothing but a repeat without entries looks like a question by itself.
+            if (own !== child && !own.isLeaf) complete(child, own)
         }
     }
 
