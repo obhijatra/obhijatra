@@ -311,9 +311,28 @@ func TestARestoreThatAPersonBegan(t *testing.T) {
 	if err := i.GoBack(t.Context(), ""); err == nil || !strings.Contains(err.Error(), "obhijatra install --database <address of the database "+second+">\n") {
 		t.Error(err)
 	}
+	// "update" takes no such option either, and the program that it fetches is gone afterwards.
+	i.Hand = func(_ context.Context, program string, args ...string) error {
+		t.Error("handed over to", program, args)
+		return nil
+	}
+	newest := shelf(t, "1.3.0", []byte("1.3.0"), nil)
+	if err := i.Update(t.Context(), newest, "test-1", "--yes"); err == nil || !strings.Contains(err.Error(), "obhijatra install --database <address of the database "+second+">\n") {
+		t.Error(err)
+	}
 	// The one that is installed is older than the backup, so it cannot do the rest.
 	note(map[string]string{"step": site.RestoreAfter, "version": "1.2.0"})
 	if _, err := c.install("1.2.0", nil); err == nil || !strings.Contains(err.Error(), Command(c.path("download-1.2.0"))+" after-restore\n") {
+		t.Error(err)
+	}
+	for what, err := range map[string]error{"go back": i.GoBack(t.Context(), ""), "update": i.Update(t.Context(), newest, "test-1", "--yes")} {
+		if err == nil || strings.Contains(err.Error(), "after-restore") || !strings.Contains(err.Error(), "Download version 1.2.0 or a newer one") || !strings.Contains(err.Error(), service.Sudo+"obhijatra restore --undo\n") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	// Here only the one that is installed can do it, and not this older one.
+	note(map[string]string{"step": site.RestoreAfter, "version": "1.1.0"})
+	if _, err := c.install("1.0.5", nil); err == nil || !strings.Contains(err.Error(), service.Sudo+"obhijatra after-restore\n") {
 		t.Error(err)
 	}
 

@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/changes"
+	"github.com/obhijatra/obhijatra/server/internal/service"
+	"github.com/obhijatra/obhijatra/server/internal/settings"
 )
 
 // Releases is where the newest version is. An organisation can keep a copy of the files somewhere else.
@@ -68,6 +70,15 @@ func (i *Installer) Update(ctx context.Context, from, system string, options ...
 	f, ok := r.Files[system]
 	if !ok || !plainName.MatchString(f.Name) {
 		return fmt.Errorf("version %s has no program for this kind of computer (%s)", r.Version, system)
+	}
+	// The one that is fetched would name itself and its own options, and neither is there any more after this.
+	o, err := settings.Read(p.Settings)
+	if err != nil {
+		return err
+	}
+	p.Data, p.Keys = cmp.Or(o[optData], p.Data), cmp.Or(o[optKeys], p.Keys)
+	if err := i.unended(ctx, service.Plan{Places: p}, nil); err != nil {
+		return err
 	}
 	i.say("Fetching version %s (%d MB).", r.Version, f.Bytes/1_000_000)
 	name := filepath.Join(filepath.Dir(p.Program), "obhijatra-new"+filepath.Ext(p.Program))

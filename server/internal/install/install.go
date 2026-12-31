@@ -379,9 +379,11 @@ func (i *Installer) unended(ctx context.Context, p service.Plan, next Options) e
 		return err
 	}
 	command := service.Sudo + "obhijatra"
-	if v, err := i.versionOf(ctx, p.Program); err != nil || changes.Compare(v, i.Version) > 0 || changes.Compare(v, h.Version) < 0 {
-		// The one that is installed is gone, or it would change the database for itself, or cannot use what was put back.
-		command = Command(i.Self)
+	// A version that is older than the one that has put the backup back may not know its tables.
+	can := func(version string) bool { return h.Version == "" || changes.Compare(version, h.Version) >= 0 }
+	v, err := i.versionOf(ctx, p.Program)
+	if err != nil || can(i.Version) && (!can(v) || changes.Compare(v, i.Version) > 0) {
+		command = Command(i.Self) // the one that is installed is gone, or cannot do it, or would change the database for itself
 	}
 	// Without an option these commands work on what the installed server uses. The backup may go to another place.
 	where, database, after := "", "", ""
@@ -416,6 +418,9 @@ func (i *Installer) unended(ctx context.Context, p service.Plan, next Options) e
 	}
 	undo := fmt.Sprintf("If what was here before that should come back instead:\n\n  %s restore --undo%s\n\nThen run this again%s", command, where, after)
 	if h.Step == site.RestoreAfter {
+		if !can(i.Version) && (err != nil || !can(v)) {
+			return fmt.Errorf("a backup was put back in %s with version %s, and only its last step is missing. This is version %s, which is older and may not be able to do it. Download version %s or a newer one, and run that with the word install: it says how to go on.\n\n%s", p.Data, h.Version, i.Version, h.Version, undo)
+		}
 		return fmt.Errorf("a backup was put back in %s, and only its last step is missing. This does it:\n\n  %s after-restore%s%s\n\n%s\n\n%s", p.Data, command, where, database, again, undo)
 	}
 	once := "with the same command as before"
