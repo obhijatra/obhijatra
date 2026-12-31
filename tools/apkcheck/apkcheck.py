@@ -23,13 +23,13 @@ Plain English:
   an ID to any attribute, largeHeap included. An APK must hold exactly one AndroidManifest.xml, no zip
   entry may carry a second name (a zip "Unicode path" field can rename an entry for Python but not for
   Android), and a manifest that cannot be read fails.
-- Not debuggable (test plan SE-02): the manifest must not use `android:debuggable` at all, read by its
+- Not debuggable: the manifest must not use `android:debuggable` at all, read by its
   resource ID as for largeHeap, unless `--allow-debuggable` is given. CI gives it only for the debug test
   APK. This is the second check behind the build's manifest rules (OBHIJATRA_MANIFEST_RULES), and it also
   sees what aapt2's `--debug-mode` writes into the APK after those rules have run.
-- Not profileable (test plan SE-02): the manifest must hold no element named `profileable`, in any
+- Not profileable: the manifest must hold no element named `profileable`, in any
   namespace, even with `--allow-debuggable`. Names are read from the manifest's own string pool, as
-  Android reads them. Only a benchmark build may be profileable, and benchmark APKs are not checked here.
+  Android reads them. No build of the app may be.
 Exits with status 1 if any APK fails.
 """
 
@@ -218,12 +218,11 @@ def manifest_problems(archive, allow_debuggable=False):
     if DEBUGGABLE in ids and not allow_debuggable:
         problems.append(
             f"{MANIFEST} uses android:debuggable; only the debug test APK may be debuggable, and only it is "
-            "checked with --allow-debuggable (SE-02)"
+            "checked with --allow-debuggable"
         )
     if PROFILEABLE in names:
         problems.append(
-            f"{MANIFEST} has a <profileable> element; only a benchmark build may be profileable, and no APK "
-            "checked here is one (SE-02)"
+            f"{MANIFEST} has a <profileable> element; no build is open to tools that measure"
         )
     return problems
 
