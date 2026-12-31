@@ -48,6 +48,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -77,10 +78,14 @@ fun DsSheet(
     val close = { scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }.let {} }
     ModalBottomSheet(
         onDismiss,
-        modifier.movedByKeys(scroll) { scroll.viewportSize }.onKeyEvent {
-            // Dialogs and menus know this key by themselves.
-            (it.key == Key.Escape && it.type == KeyEventType.KeyUp).also { isEscape -> if (isEscape) close() }
-        },
+        modifier
+            // Material would call every sheet "Bottom sheet".
+            .semantics { paneTitle = title }
+            .movedByKeys(scroll) { scroll.viewportSize }
+            .onKeyEvent {
+                // Dialogs and menus know this key by themselves.
+                (it.key == Key.Escape && it.type == KeyEventType.KeyUp).also { isEscape -> if (isEscape) close() }
+            },
         sheetState = sheet,
         sheetMaxWidth = DsTokens.sizeSheetMax,
         shape = RoundedCornerShape(topStart = DsTokens.radiusXl, topEnd = DsTokens.radiusXl),
@@ -135,7 +140,12 @@ fun DsDialog(
     val colours = Ds.colours
     val scroll = rememberScrollState()
     // Android's own width for dialogs is too narrow on small phones and leaves no margin on others.
-    BasicAlertDialog(onDismiss, modifier, DialogProperties(usePlatformDefaultWidth = false)) {
+    BasicAlertDialog(
+        onDismiss,
+        // Otherwise a screen reader says "Dialogue" for every one of them.
+        Modifier.semantics { paneTitle = title }.then(modifier),
+        DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Column(
             Modifier
                 .movedByKeys(scroll) { scroll.viewportSize }

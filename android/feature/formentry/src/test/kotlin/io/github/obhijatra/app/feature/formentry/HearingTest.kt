@@ -173,6 +173,13 @@ internal class HearingTest : FormTest() {
         }
     }
 
+    @Test
+    fun `what Android has to allow first is told`() =
+        show(open(TestForm().ask("place", "Where is it?", "কোথায়?", "geopoint"))) {
+            val told = listens().told { press(R.string.fill_place_use) }
+            assertEquals(listOf("screen: ${word(R.string.android_capture_place_ask)}"), told)
+        }
+
     // ---- Being held up ----
 
     @Test

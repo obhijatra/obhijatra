@@ -50,6 +50,20 @@ class ScreenReaderTest {
     }
 
     @Test
+    fun whatOpensInFrontSaysItsName() = runComposeUiTest {
+        var front by mutableStateOf("")
+        setContent {
+            DsTheme {
+                if (front == "sheet") DsSheet("Choose a date", {}) { Text("Today") }
+                if (front == "dialog") DsDialog("Delete this record?", "Delete", {}, {})
+            }
+        }
+        val ear = ScreenReader(mainClock, ::waitForIdle)
+        assertEquals(listOf("screen: Choose a date"), ear.told { front = "sheet" })
+        assertEquals(listOf("screen: Delete this record?"), ear.told { front = "dialog" })
+    }
+
+    @Test
     fun whatIsSaidIsHeardAlsoFromOutsideTheScreen() = runComposeUiTest {
         var said by mutableStateOf("")
         setContent {
