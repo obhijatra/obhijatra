@@ -2,13 +2,21 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.sync.device.office
 
+import io.github.obhijatra.app.core.crypto.Kind
 import io.github.obhijatra.app.core.crypto.asText
 import io.github.obhijatra.app.core.crypto.asWhole
 import io.github.obhijatra.app.core.crypto.parseStrictObject
 import io.github.obhijatra.app.core.crypto.utf8
+import io.github.obhijatra.app.core.crypto.verifySelfSigned
+import io.github.obhijatra.app.sync.device.phone.Http
+import io.github.obhijatra.app.sync.device.phone.HttpRequest
+import io.github.obhijatra.app.sync.device.phone.OfficeAuthorities
+import io.github.obhijatra.app.sync.device.sync.readDescriptor
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -19,6 +27,46 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+
+/** What the server answers to somebody at the office. */
+class Said(val status: Int, val cookie: String?, val body: ByteArray)
+
+/** Without encryption, to a server on this same computer. */
+private fun plainly(request: HttpRequest): Said {
+    val connection = URL(request.url).openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = request.method
+        request.headers.forEach(connection::setRequestProperty)
+        request.body?.let { body ->
+            connection.doOutput = true
+            connection.outputStream.use { it.write(body) }
+        }
+        val status = connection.responseCode
+        val answer = if (status in 200..299) connection.inputStream else connection.errorStream
+        return Said(status, connection.getHeaderField("Set-Cookie"), answer?.use { it.readBytes() } ?: ByteArray(0))
+    } finally {
+        connection.disconnect()
+    }
+}
+
+/**
+ * To a server at [address] that has made its certificate itself, from a computer of the same office. There somebody has
+ * installed the certificate; here it comes, every time, out of what the server says about itself.
+ */
+fun withItsOwnCertificate(http: Http, address: String): (HttpRequest) -> Said = { r ->
+    runBlocking {
+        val site = parseStrictObject(http.askUnchecked(address))["site"].asText().orEmpty()
+        val tls = checkNotNull(verifySelfSigned(site, Kind.SITE)?.payload?.let(::readDescriptor)).tls
+        val office = OfficeAuthorities("the office itself", tls)
+        // The server may be started again at any time, and then a connection from before would break.
+        val headers = r.headers + ("Connection" to "close")
+        http.send(HttpRequest(r.method, r.url, headers, r.body, office)).use { answer ->
+            val body = ByteArrayOutputStream()
+            while (true) body.write(answer.read() ?: break)
+            Said(answer.status, answer.header("Set-Cookie"), body.toByteArray())
+        }
+    }
+}
 
 /** Something that belongs to a form: a list of the project, or a file with this content. */
 class OfficeFile private constructor(val name: String, val list: String?, val content: ByteArray?) {
@@ -49,7 +97,7 @@ class OfficeRecord(
  *
  * On an emulator the server of the computer is reached under "localhost" after `adb reverse`.
  */
-class Office private constructor(private val address: String) {
+class Office private constructor(private val address: String, private val way: (HttpRequest) -> Said) {
     private var cookie = ""
     private var project = ""
 
@@ -230,25 +278,12 @@ class Office private constructor(private val address: String) {
         body: ByteArray? = null,
         type: String? = "application/json"
     ): ByteArray {
-        val connection = URL("$address/api/v1$path").openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = method
-            connection.setRequestProperty("X-Obhijatra", "1")
-            connection.setRequestProperty("Cookie", cookie)
-            if (type != null) connection.setRequestProperty("Content-Type", type)
-            if (body != null) {
-                connection.doOutput = true
-                connection.outputStream.use { it.write(body) }
-            }
-            val status = connection.responseCode
-            check(status in 200..299) {
-                "$method $path: $status ${connection.errorStream?.use { it.readBytes().decodeToString() }}"
-            }
-            connection.getHeaderField("Set-Cookie")?.let { cookie = it.substringBefore(';') }
-            return connection.inputStream.use { it.readBytes() }
-        } finally {
-            connection.disconnect()
-        }
+        val headers = mapOf("X-Obhijatra" to "1", "Cookie" to cookie, "Content-Type" to type)
+        val sent = headers.mapNotNull { (name, value) -> value?.let { name to it } }.toMap()
+        val said = way(HttpRequest(method, "$address/api/v1$path", sent, body))
+        check(said.status in 200..299) { "$method $path: ${said.status} ${said.body.decodeToString()}" }
+        said.cookie?.let { cookie = it.substringBefore(';') }
+        return said.body
     }
 
     private val JsonObject.id: String get() = this["id"].asText().orEmpty()
@@ -266,20 +301,21 @@ class Office private constructor(private val address: String) {
          * Sets up a server that has just been started for the first time: [code] is what it wrote in its log. The
          * office has one project then.
          */
-        fun setUp(address: String, code: String): Office = Office(address).apply {
-            post("/setup") {
-                put("code", code)
-                put("name", "Made-up Administrator")
-                put("email", "office@example.org")
-                put("password", "made-up words for a test 47")
-                put("organisation", NAME)
-                put("language", "en")
+        fun setUp(address: String, code: String, way: (HttpRequest) -> Said = ::plainly): Office =
+            Office(address, way).apply {
+                post("/setup") {
+                    put("code", code)
+                    put("name", "Made-up Administrator")
+                    put("email", "office@example.org")
+                    put("password", "made-up words for a test 47")
+                    put("organisation", NAME)
+                    put("language", "en")
+                }
+                project = post("/projects") {
+                    put("name", "Trees and homes")
+                    put("description", "")
+                    put("colour", "teal")
+                }.id
             }
-            project = post("/projects") {
-                put("name", "Trees and homes")
-                put("description", "")
-                put("colour", "teal")
-            }.id
-        }
     }
 }

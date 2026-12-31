@@ -7,6 +7,7 @@ import io.github.obhijatra.app.core.crypto.Jwk
 import io.github.obhijatra.app.core.crypto.asText
 import io.github.obhijatra.app.core.crypto.asWhole
 import io.github.obhijatra.app.core.crypto.isRecipient
+import io.github.obhijatra.app.sync.device.phone.OfficeAuthorities
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -38,7 +39,9 @@ fun readDescriptor(v: JsonObject): SiteDescriptor? {
         jwk = Jwk.of(v["jwk"]) ?: return null,
         nextJwk = Jwk.of(v["next_jwk"]),
         seal = v["seal"].asTexts()?.takeIf { it.isNotEmpty() && it.all(::isRecipient) } ?: return null,
-        iat = v["iat"].asSize() ?: return null
+        iat = v["iat"].asSize() ?: return null,
+        // A list that cannot be read names nobody. Whoever checks a certificate reads what is in it.
+        tls = v["tls"].asTexts().orEmpty().take(OfficeAuthorities.MOST)
     )
 }
 

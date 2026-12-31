@@ -30,6 +30,7 @@ private val nothingGoes = arrayOf(
     Code.NO_CONNECTION,
     Code.LOCAL_NETWORK_CLOSED,
     Code.CERTIFICATE_REFUSED,
+    Code.CERTIFICATE_UNKNOWN,
     Code.BUSY,
     Code.UNKNOWN_DEVICE,
     Code.BAD_SIGNATURE,

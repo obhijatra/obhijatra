@@ -6,6 +6,7 @@ import io.github.obhijatra.app.core.crypto.Jwk
 import io.github.obhijatra.app.core.crypto.Kind
 import io.github.obhijatra.app.core.crypto.verifyAny
 import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.vault.OfficeRow
 import io.github.obhijatra.app.sync.device.vault.PersonRow
 import io.github.obhijatra.app.sync.device.vault.Vault
 
@@ -14,28 +15,63 @@ import io.github.obhijatra.app.sync.device.vault.Vault
 
 /** Takes in what the server says about itself. A description that a trusted key did not sign is ignored. */
 internal suspend fun learnSite(vault: Vault, message: String) {
+    learnAuthorities(vault, message)
     val trusted = vault.personRow().siteKeys
     val read = verifyAny(message, Kind.SITE, trusted) ?: return
     val site = readDescriptor(read.payload)?.takeIf { it.jwk == read.key } ?: return
     vault.changePerson { row ->
         if (site.id != row.site || site.iat < row.siteIat) return@changePerson row
-        val keys = when {
-            site.nextJwk != null -> listOf(site.jwk, site.nextJwk).distinct()
-
-            // The change was called off. When it is the new key that signed, forgetOldKey() ends the change.
-            site.jwk == row.siteKeys.first() -> listOf(site.jwk)
-
-            else -> row.siteKeys
-        }
         val announced = safeOrigin(site.url).orEmpty()
-        row.copy(siteKeys = keys, seal = site.seal, announced = announced, siteIat = site.iat)
+        row.copy(siteKeys = keysAfter(site, row.siteKeys), seal = site.seal, announced = announced, siteIat = site.iat)
     }
     vault.shareSiteKeys()
 }
 
+/** The keys to trust after [site], a description that one of the [known] ones has signed. */
+private fun keysAfter(site: SiteDescriptor, known: List<Jwk>): List<Jwk> = when {
+    site.nextJwk != null -> listOf(site.jwk, site.nextJwk).distinct()
+
+    // The change was called off. When it is the new key that signed, forgetOldKey() ends the change.
+    site.jwk == known.first() -> listOf(site.jwk)
+
+    else -> known
+}
+
 /** Once the new key has signed a page, the old one is worth nothing any more. */
-internal suspend fun forgetOldKey(vault: Vault, signedBy: Jwk) = vault.changePerson { row ->
-    if (row.siteKeys.size > 1 && row.siteKeys.last() == signedBy) row.copy(siteKeys = listOf(signedBy)) else row
+internal suspend fun forgetOldKey(vault: Vault, signedBy: Jwk) {
+    val now = vault.personRow()
+    // Nearly always there is only one.
+    if (now.siteKeys.size > 1) vault.changePerson { it.copy(siteKeys = keysWithout(it.siteKeys, signedBy)) }
+    if (now.office.keys.size > 1) vault.changeOffice { it.copy(keys = keysWithout(it.keys, signedBy)) }
+}
+
+/** [known] without the old key, if [signedBy] is the one that was to take its place. */
+private fun keysWithout(known: List<Jwk>, signedBy: Jwk) =
+    if (known.size > 1 && known.last() == signedBy) listOf(signedBy) else known
+
+/**
+ * Takes in which authorities the site has made itself, for every enrolment at this site on this phone. Whoever has
+ * brought the [message] says nothing about it: it counts if a key that may name them has signed it, and if it is not
+ * older than what is known. Otherwise somebody in between could bring back an authority from the past.
+ */
+private suspend fun learnAuthorities(vault: Vault, message: String) {
+    val site = vault.personRow().site
+    vault.changeOffice { known ->
+        val read = verifyAny(message, Kind.SITE, known.keys)
+        val now = read?.let { readDescriptor(it.payload) }?.takeIf { it.jwk == read.key && it.id == site }
+        if (now == null || now.iat < known.iat) known else OfficeRow(keysAfter(now, known.keys), now.iat, now.tls)
+    }
+}
+
+/**
+ * Nobody vouches for whoever answers at the server's address. The server may have made a new authority, so this asks
+ * him for the description of the site once, over a connection that cannot be checked. True if that names authorities
+ * that were not known, so that it is worth trying again.
+ */
+internal suspend fun askForAuthorities(vault: Vault, url: String): Boolean {
+    val before = vault.personRow().office.forRequests()
+    learnAuthorities(vault, askUnchecked(vault.phone, url) ?: return false)
+    return vault.personRow().office.forRequests() != before
 }
 
 /** True if the server that answered is the one this person joined. */
@@ -53,7 +89,7 @@ internal val PersonRow.movedTo: String?
 internal suspend fun followSite(vault: Vault, client: Client): Boolean {
     val address = vault.personRow().movedTo ?: return false
     val hello = try {
-        sayHello(vault.phone, address, PROBE_TIMEOUT_MS)
+        sayHello(vault.phone, address, PROBE_TIMEOUT_MS, vault.personRow().office.forRequests())
     } catch (_: DeviceError) {
         return false
     }

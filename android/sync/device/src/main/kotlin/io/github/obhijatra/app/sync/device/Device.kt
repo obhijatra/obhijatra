@@ -127,10 +127,11 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
         val row = enrolling.get(enrolment) ?: throw DeviceError(DeviceError.Code.NOT_FOUND)
         val person = newPerson(row, pin)
         registry.db.write { tx ->
-            // Somebody pressed the button twice.
-            if (!Tables.enrolments.has(tx, enrolment)) throw DeviceError(DeviceError.Code.NOT_FOUND)
+            // Nothing there: somebody pressed the button twice. And something may have been learned of the site since.
+            val granted = Tables.enrolments.get(tx, enrolment)?.granted
+                ?: throw DeviceError(DeviceError.Code.NOT_FOUND)
             val last = Tables.people.all(tx).maxOfOrNull { it.order } ?: 0
-            Tables.people.put(tx, person.copy(order = last + 1))
+            Tables.people.put(tx, person.copy(order = last + 1, office = granted.office))
             Tables.enrolments.delete(tx, enrolment)
         }
         val engine = engine(person.id)
@@ -161,6 +162,7 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
             recordKey = row.recordKey,
             order = 0,
             createdAt = phone.now(),
+            office = granted.office,
             names = list.lock(id, Names(granted.person, granted.siteName))
         ).with(lock)
     }

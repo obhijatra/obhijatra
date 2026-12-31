@@ -241,6 +241,12 @@ class Vault internal constructor(
     /** Changes what this phone keeps about the person and their server. */
     internal suspend fun changePerson(change: (PersonRow) -> PersonRow) = registry.change(person, change)
 
+    /** Changes whom this phone believes at an address inside an office, for every enrolment at this site. */
+    internal suspend fun changeOffice(change: (OfficeRow) -> OfficeRow) {
+        val site = personRow().site
+        registry.db.write { registry.changeOffice(it, site, change) }
+    }
+
     /** Notes that the server has just shown that this device may go on. */
     internal suspend fun heard() = changePerson { it.copy(lastPull = phone.now()) }
 

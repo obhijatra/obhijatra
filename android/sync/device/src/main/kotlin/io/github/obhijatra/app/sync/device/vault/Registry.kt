@@ -13,6 +13,7 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code.DAMAGED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.KEYS_UNAVAILABLE
 import io.github.obhijatra.app.sync.device.DeviceError.Code.NOT_FOUND
 import io.github.obhijatra.app.sync.device.phone.Phone
+import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.sync.FormItem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
@@ -50,6 +51,22 @@ internal class Registry(phone: Phone, private val work: CoroutineDispatcher) {
         val row = Tables.people.get(tx, id)
         val next = row?.let(change)
         if (next != null && next !== row) Tables.people.put(tx, next)
+    }
+
+    /**
+     * Changes whom this phone believes at an address inside an office, in every row of this site at once: also in an
+     * enrolment that lacks its PIN yet, and in what is left of a store that was wiped.
+     */
+    fun changeOffice(tx: Writer, site: String, change: (OfficeRow) -> OfficeRow) {
+        for (row in Tables.people.all(tx).filter { it.site == site }) {
+            val next = change(row.office)
+            if (next != row.office) Tables.people.put(tx, row.copy(office = next))
+        }
+        for (row in Tables.enrolments.all(tx)) {
+            val granted = row.granted?.takeIf { it.site == site } ?: continue
+            val next = change(granted.office)
+            if (next != granted.office) Tables.enrolments.put(tx, row.copy(granted = granted.copy(office = next)))
+        }
     }
 
     suspend fun <T> off(task: suspend () -> T): T = withContext(work) { task() }

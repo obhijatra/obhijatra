@@ -17,6 +17,7 @@ import io.github.obhijatra.app.sync.device.ErrorFacts
 import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.phone.HttpAnswer
 import io.github.obhijatra.app.sync.device.phone.HttpRequest
+import io.github.obhijatra.app.sync.device.phone.OfficeAuthorities
 import io.github.obhijatra.app.sync.device.phone.Phone
 import io.github.obhijatra.app.sync.device.stability.Witness
 import java.io.ByteArrayOutputStream
@@ -59,6 +60,9 @@ private val refusals = setOf(
     Code.CANNOT_OPEN
 ).associateBy { it.key }
 
+/** Somebody answers, but the phone does not take him for the server. */
+internal val certificateFaults = setOf(Code.CERTIFICATE_REFUSED, Code.CERTIFICATE_UNKNOWN)
+
 internal class Request(
     val method: String,
     /** From the first "/" on, with every unusual character percent-encoded: it is signed as it stands. */
@@ -81,7 +85,9 @@ internal class Client(
     private val site: String,
     /** The name of the key for requests in the phone's key store. */
     private val keyName: String,
-    private val witness: Witness? = null
+    private val witness: Witness? = null,
+    /** Asked before every request, because another enrolment at the same site may have learned something new. */
+    private val office: suspend () -> OfficeAuthorities
 ) {
     private class Nonce(val value: String, val at: Long)
 
@@ -96,17 +102,17 @@ internal class Client(
     var clockSkew: Long? = null
         private set
 
-    /** The phone did not take whoever answered the last sign of life for the server. */
+    /** Why the phone did not take whoever answered the last sign of life for the server; null if it did. */
     @Volatile
-    private var isRefused = false
+    private var refused: Code? = null
 
     /** Asks the server who it is, as the probe of the connection check. */
     suspend fun hello(): Hello {
-        isRefused = false
+        refused = null
         try {
-            return sayHello(phone, url, PROBE_TIMEOUT_MS).also { remember(it.nonce) }
+            return sayHello(phone, url, PROBE_TIMEOUT_MS, office()).also { remember(it.nonce) }
         } catch (e: DeviceError) {
-            isRefused = e.isCode(Code.CERTIFICATE_REFUSED)
+            refused = e.code.takeIf { it in certificateFaults }
             throw e
         }
     }
@@ -118,8 +124,7 @@ internal class Client(
     suspend fun barrier(): Code? = when {
         phone.network.facts.value.offline -> null
         phone.network.keepsAppFrom(hostOf(url)) -> Code.LOCAL_NETWORK_CLOSED
-        isRefused -> Code.CERTIFICATE_REFUSED
-        else -> null
+        else -> refused
     }
 
     /**
@@ -130,7 +135,7 @@ internal class Client(
         val known = nonce
         if (known == null || phone.elapsed() - known.at > NONCE_LIFE_MS) {
             // This belongs to the request, which is not worth less because the line is slow.
-            remember(sayHello(phone, url, BASE_TIMEOUT_MS).nonce)
+            remember(sayHello(phone, url, BASE_TIMEOUT_MS, office()).nonce)
         }
         val answer = try {
             once(r)
@@ -148,7 +153,7 @@ internal class Client(
         val size = r.body?.size?.toLong() ?: 0
         val start = phone.elapsed()
         val http = try {
-            val request = HttpRequest(r.method, url + r.path, headers, r.body)
+            val request = HttpRequest(r.method, url + r.path, headers, r.body, office())
             request(phone, request, BASE_TIMEOUT_MS + minOf(size, FIRST_CHUNK) / SLOWEST_BYTES_PER_MS)
         } catch (e: DeviceError) {
             // With any other error the phone itself has said no, which tells nothing about the line.
@@ -192,20 +197,35 @@ internal class Client(
 internal suspend fun <T> askOpenly(
     phone: Phone,
     url: String,
+    office: OfficeAuthorities,
     timeoutMs: Long = BASE_TIMEOUT_MS,
     read: suspend (Answer) -> T
-): T = Answer(phone, request(phone, HttpRequest("GET", url), timeoutMs), j = "").use { answer ->
+): T = Answer(phone, request(phone, HttpRequest("GET", url, office = office), timeoutMs), j = "").use { answer ->
     if (answer.status != 200) throw refusal(answer)
     read(answer)
 }
 
-internal suspend fun sayHello(phone: Phone, url: String, timeoutMs: Long): Hello =
-    askOpenly(phone, "$url/osp/v1/hello", timeoutMs) { answer ->
+internal suspend fun sayHello(phone: Phone, url: String, timeoutMs: Long, office: OfficeAuthorities): Hello =
+    askOpenly(phone, "$url/osp/v1/hello", office, timeoutMs) { answer ->
         val hello = readHello(answer.json(MOST_HELLO))
             ?: throw DeviceError(Code.SERVER_ERROR, ErrorFacts(status = answer.status))
         if (1L !in hello.osp) throw DeviceError(Code.NOT_SUPPORTED)
         hello
     }
+
+/**
+ * What whoever answers at [url] says about the site, over a connection that nobody has checked; null if that is no
+ * answer. It is no better than its signature: see [describeSite] and [learnAuthorities], and there is nothing else
+ * that may ask in this way.
+ */
+internal suspend fun askUnchecked(phone: Phone, url: String): String? = try {
+    withTimeoutOrNull(BASE_TIMEOUT_MS) { phone.http.askUnchecked(url) }
+        ?.let { parseStrictObject(it)["site"].asText() }
+} catch (_: IOException) {
+    null
+} catch (_: BadJsonException) {
+    null
+}
 
 /** Sends with a time limit, which ends when the head of the answer is here; bodies have their own. */
 private suspend fun request(phone: Phone, request: HttpRequest, timeoutMs: Long): HttpAnswer {

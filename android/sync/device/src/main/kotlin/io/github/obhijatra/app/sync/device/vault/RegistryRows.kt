@@ -4,6 +4,7 @@ package io.github.obhijatra.app.sync.device.vault
 
 import io.github.obhijatra.app.core.crypto.Jwk
 import io.github.obhijatra.app.core.crypto.StretchCost
+import io.github.obhijatra.app.sync.device.phone.OfficeAuthorities
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -62,6 +63,8 @@ internal data class PersonRow(
     /** Grows with every enrolment on this phone, whatever its clock says. */
     val order: Long,
     val createdAt: Long,
+    /** The same in every row of one site; see [Registry.changeOffice]. */
+    val office: OfficeRow = OfficeRow(siteKeys, siteIat),
     /** Names for the lock screen, encrypted with the phone's own key; see Registry. */
     @Transient val names: ByteArray = none,
     private val cost: List<Int> = emptyList(),
@@ -93,6 +96,28 @@ internal data class PersonRow(
             put = { row, (names, salt, wrapped) -> row.copy(names = names ?: none, salt = salt, wrapped = wrapped) }
         )
     }
+}
+
+/**
+ * Whom this phone believes at an address inside an office, for all enrolments at one site (contracts/osp-v1.md, "A
+ * server with a certificate of its own"). It is apart from what one enrolment trusts, because a new code replaces it
+ * for the older ones as well: the code may have been given because the key before was stolen.
+ *
+ * It is not encrypted by a PIN, like all of this database: records are sent before anybody has unlocked their store.
+ */
+@Serializable
+internal data class OfficeRow(
+    /** The keys that may name authorities: that of the newest enrolment, and those that followed it. */
+    val keys: List<
+        @Serializable(JwkSerializer::class)
+        Jwk
+        >,
+    /** When the description was signed from which this comes. An older one counts for nothing. */
+    val iat: Long,
+    /** The certificates of the authorities, as they stood there. */
+    val authorities: List<String> = emptyList()
+) {
+    fun forRequests() = OfficeAuthorities(keys.first().kid, authorities)
 }
 
 /**
@@ -130,7 +155,8 @@ internal data class Granted(
     val siteUrl: String,
     @Serializable(JwkSerializer::class) val siteKey: Jwk,
     val siteIat: Long,
-    val seal: List<String>
+    val seal: List<String>,
+    val office: OfficeRow = OfficeRow(listOf(siteKey), siteIat)
 )
 
 /** The keys that a person has accepted for one form; see Trust. */

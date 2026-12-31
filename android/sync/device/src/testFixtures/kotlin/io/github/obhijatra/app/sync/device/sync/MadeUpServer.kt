@@ -53,6 +53,9 @@ class MadeUpServer(private val clock: () -> Long, var url: String = "https://sur
     var identity: TestIdentity = siteIdentity
     var seal = listOf(identity.recipient)
 
+    /** The authorities that it has made itself, by any name: only :core:network reads what is in a certificate. */
+    var tls = emptyList<String>()
+
     /** So many news at most go into one page, whatever a phone asks for. */
     var largestPage = Int.MAX_VALUE
 
@@ -126,6 +129,7 @@ class MadeUpServer(private val clock: () -> Long, var url: String = "https://sur
             nextKey?.let { put("next_jwk", it.jwk.toJson()) }
             put("seal", JsonArray(seal.map(::JsonPrimitive)))
             put("iat", now)
+            if (tls.isNotEmpty()) put("tls", JsonArray(tls.map(::JsonPrimitive)))
         }
         return sign(Kind.SITE, site.change(), key)
     }

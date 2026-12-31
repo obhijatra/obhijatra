@@ -18,9 +18,11 @@ import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.ErrorFacts
 import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.phone.OfficeAuthorities
 import io.github.obhijatra.app.sync.device.phone.Phone
 import io.github.obhijatra.app.sync.device.vault.EnrolmentRow
 import io.github.obhijatra.app.sync.device.vault.Granted
+import io.github.obhijatra.app.sync.device.vault.OfficeRow
 import io.github.obhijatra.app.sync.device.vault.Registry
 import io.github.obhijatra.app.sync.device.vault.Tables
 import kotlinx.coroutines.sync.Mutex
@@ -36,24 +38,50 @@ private const val MOST_ANSWER = 1 shl 20
 /** How this app names itself to the server. */
 internal const val PLATFORM = "android"
 
-internal class DescribedSite(val descriptor: SiteDescriptor, val key: Jwk)
+internal class DescribedSite(val descriptor: SiteDescriptor, val key: Jwk) {
+    val office get() = OfficeRow(listOf(key), descriptor.iat, descriptor.tls)
+}
 
 /**
  * Asks a server who it is (contracts/osp-v1.md, section 3, step 1). A fingerprint, from a link or compared by the
  * person, proves the answer; without one it is only a claim.
+ *
+ * A server inside an office may have made its certificate itself. Then the first answer comes over a connection that
+ * nobody has checked, and is used for one thing only: to ask again over one that is checked against the authorities it
+ * names. Whoever stands in between can pass on what the real server says, but cannot show a certificate that fits it,
+ * so he is found out here: before the person compares anything, and before the code leaves the phone.
  */
-internal suspend fun describeSite(phone: Phone, url: String, fingerprint: String): DescribedSite {
+internal suspend fun describeSite(phone: Phone, url: String, fingerprint: String): DescribedSite = try {
+    describeSite(phone, url, fingerprint, OfficeAuthorities.NONE)
+} catch (e: DeviceError) {
+    if (!e.isCode(Code.CERTIFICATE_UNKNOWN)) throw e
+    val claimed = askUnchecked(phone, url)?.let(::readSelfSigned) ?: throw e
+    if (fingerprint.isNotEmpty() && claimed.key.kid != fingerprint) throw DeviceError(Code.WRONG_SITE, cause = e)
+    if (claimed.descriptor.tls.isEmpty()) throw e
+    describeSite(phone, url, claimed.key.kid, claimed.office.forRequests())
+}
+
+private suspend fun describeSite(
+    phone: Phone,
+    url: String,
+    fingerprint: String,
+    office: OfficeAuthorities
+): DescribedSite {
     val message = try {
-        askOpenly(phone, "$url/osp/v1/site") { it.json(MOST_ANSWER)["site"].asText() }
+        askOpenly(phone, "$url/osp/v1/site", office) { it.json(MOST_ANSWER)["site"].asText() }
     } catch (e: DeviceError) {
         // A page of another website, or a server that does not know this protocol.
         val status = e.facts.status
         throw if (status == 200 || status == 404) DeviceError(Code.NOT_SUPPORTED, ErrorFacts(status = status), e) else e
     }
-    val read = message?.let { verifySelfSigned(it, Kind.SITE) }
-    val descriptor = read?.let { readDescriptor(it.payload) } ?: throw DeviceError(Code.NOT_SUPPORTED)
-    if (fingerprint.isNotEmpty() && read.key.kid != fingerprint) throw DeviceError(Code.WRONG_SITE)
-    return DescribedSite(descriptor, read.key)
+    val site = message?.let(::readSelfSigned) ?: throw DeviceError(Code.NOT_SUPPORTED)
+    if (fingerprint.isNotEmpty() && site.key.kid != fingerprint) throw DeviceError(Code.WRONG_SITE)
+    return site
+}
+
+private fun readSelfSigned(message: String): DescribedSite? {
+    val read = verifySelfSigned(message, Kind.SITE) ?: return null
+    return readDescriptor(read.payload)?.let { DescribedSite(it, read.key) }
 }
 
 /**
@@ -70,7 +98,14 @@ internal class Enrolling(private val registry: Registry, private val about: Abou
         if (link.fingerprint.isEmpty()) throw DeviceError(Code.NOT_COMPARED)
         val row = begin(link)
         if (row.granted != null) return row
-        row.copy(granted = askTwice(row)).also { store(it) }
+        val granted = askTwice(row)
+        row.copy(granted = granted).also { done ->
+            registry.db.write { tx ->
+                Tables.enrolments.put(tx, done)
+                // A new code says anew whom to believe, also to those who joined the same site before.
+                registry.changeOffice(tx, granted.site) { granted.office }
+            }
+        }
     }
 
     suspend fun get(id: String): EnrolmentRow? = registry.db.read { Tables.enrolments.get(it, id) }
@@ -144,7 +179,8 @@ internal class Enrolling(private val registry: Registry, private val about: Abou
         val sealed = base64url(seal(site.descriptor.seal, plain.toString().utf8()))
         val body = jsonBody(buildJsonObject { put("sealed", sealed) })
         val enrolled = try {
-            Client(phone, row.url, id, row.requestKey).send(Request("POST", "/osp/v1/enrol", body)) { answer ->
+            val client = Client(phone, row.url, id, row.requestKey) { site.office.forRequests() }
+            client.send(Request("POST", "/osp/v1/enrol", body)) { answer ->
                 // Without this check a network that opens TLS could put its own keys in place of ours.
                 val message = answer.json(MOST_ANSWER)["enrolled"].asText()
                 val own = mapOf(
@@ -169,7 +205,8 @@ internal class Enrolling(private val registry: Registry, private val about: Abou
             siteUrl = safeOrigin(url).orEmpty(),
             siteKey = site.key,
             siteIat = site.descriptor.iat,
-            seal = site.descriptor.seal
+            seal = site.descriptor.seal,
+            office = site.office
         )
     }
 

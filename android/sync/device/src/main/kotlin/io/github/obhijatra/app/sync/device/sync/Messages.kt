@@ -30,7 +30,9 @@ data class SiteDescriptor(
     val nextJwk: Jwk?,
     /** Public sealing keys of the server. */
     val seal: List<String>,
-    val iat: Long
+    val iat: Long,
+    /** The authorities that the server has made itself, for addresses inside an office. */
+    val tls: List<String> = emptyList()
 )
 
 /** The administrator's rules. The defaults count where nothing is set. */
