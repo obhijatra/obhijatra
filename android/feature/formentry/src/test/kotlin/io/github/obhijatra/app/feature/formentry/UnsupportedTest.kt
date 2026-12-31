@@ -43,4 +43,8 @@ internal class UnsupportedTest : FormTest() {
             assertSaidAt("length", type, "ex:org.example.measure(unit='m')", R.string.fill_other_app)
         }
     }
+
+    @Test
+    fun `where the compass should be read the person is told which number to type`() =
+        assertSaidAt("direction", "decimal", "bearing", R.string.fill_compass_none)
 }

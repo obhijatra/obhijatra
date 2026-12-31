@@ -85,6 +85,7 @@ internal fun TextControl(asked: Asked) {
 private fun CannotYet(appearance: Appearance) {
     if (appearance.external != null) DsNotice(words(R.string.fill_other_app))
     if (appearance.printer != null) DsNotice(words(R.string.fill_printer))
+    if (appearance.bearing) DsNotice(words(R.string.fill_compass_none))
 }
 
 private fun readText(text: String): Reading = Reading.Read(composed(text).takeIf { it.isNotBlank() }?.let(Answer::Text))
