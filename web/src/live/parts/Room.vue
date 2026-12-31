@@ -49,9 +49,15 @@ const tabs = computed(() => [
     { id: 'polls' as const, label: w('tab_polls') },
     { id: 'questions' as const, label: w('tab_questions') },
 ]);
-watch(questions, (now) => {
-    if (!now) tab.value = 'polls';
-});
+watch(
+    questions,
+    (now, before) => {
+        if (!now) tab.value = 'polls';
+        // Nothing else is there to look at. A poll that starts later comes to the front by itself.
+        else if (!before && !polls.value.length) tab.value = 'questions';
+    },
+    { immediate: true },
+);
 
 watch(
     () => follower.refused.value,
@@ -139,6 +145,10 @@ watch(
             if (words) news.push(words);
             if (!before || mark.startsWith('ask ')) void show(i.id, true);
         }
+        const ask = questions.value;
+        const asking = !!ask?.content.asking && isOpen(ask) && !over.value;
+        if (asking && !start && !told.has(ask.id)) news.push(w('say_asking', { title: ask.title }));
+        if (asking) told.set(ask.id, 'open');
         for (const id of told.keys()) if (!all.value.some((i) => i.id === id)) told.delete(id);
         if (start) said.value = ' ';
         else if (news.length) said.value = news.join(' ');

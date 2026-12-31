@@ -27,7 +27,8 @@ export function resultsInWords(
         case 'choice':
         case 'quiz': {
             const votes = first(totals.votes).map(
-                ([id, n]) => `${name(id)} ${formatPercent(n / totals.people)}`,
+                ([id, n]) =>
+                    `${name(id)} ${content.figures === 'count' ? w('votes_n', { n }) : formatPercent(n / totals.people)}`,
             );
             return votes.length ? w('say_results', { results: formatList(votes) }) : '';
         }

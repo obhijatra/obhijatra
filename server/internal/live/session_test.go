@@ -33,7 +33,7 @@ func TestJoining(t *testing.T) {
 				r.must(json.Unmarshal(b, &found))
 			}
 		}
-		if found.Session != r.session || found.Place != "Hall 2" || found.State != "open" || found.Passcode || found.Names != "optional" || found.KeepDays != 90 {
+		if found.Session != r.session || found.Place != "Hall 2" || found.State != "open" || found.Passcode || found.Names != "optional" || found.KeepDays != 90 || found.Time != s.Clock.Ms() {
 			t.Errorf("%+v", found)
 		}
 
@@ -112,6 +112,64 @@ func TestNamesAndPasscodes(t *testing.T) {
 				t.Error("the passcode is stored as it is")
 			}
 			return err
+		})
+	})
+}
+
+// TestNobodyIsTraced: what is kept of somebody without a name says neither from where nor with what it was sent,
+// and an answer does not say when.
+func TestNobodyIsTraced(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		r := newRoomWith(t, s, c, Settings{Names: "off"})
+		os := optionsOf("Yes", "No")
+		poll := r.live(Draft{Kind: Choice, Title: "Really?", Content: Content{Options: os}})
+		questions := r.live(Draft{Kind: Questions, Title: "Questions", Content: Content{Asking: true, Voting: true}})
+		const browser = "Browser of a certain make"
+		status, b := r.call("POST", "/live/v1/s/"+r.session+"/join", entering{Key: id.Random()}, http.Header{"User-Agent": {browser}})
+		var in struct{ Token string }
+		if r.must(json.Unmarshal(b, &in)); status != http.StatusOK {
+			t.Fatalf("%d %s", status, b)
+		}
+		g, other := &guest{r: r, token: in.Token}, r.guest("")
+		g.send("answer", poll, Value{Options: []string{os[0].ID}})
+		g.send("vote", other.write(questions, "Who pays?"), say{"vote": 1})
+		r.later(time.Second)
+		r.read(func(tx *store.Tx) error {
+			// With another number of columns this fails. Then see whether the new one leads to a person.
+			for table, columns := range map[string]int{"live_people": 6, "live_answers": 9, "live_items": 23, "live_votes": 6, "audit_log": 12} {
+				rows := 0
+				err := tx.Rows("SELECT * FROM "+table, nil, func(scan func(...any) error) error {
+					row, into := make([]any, columns), make([]any, columns)
+					for i := range row {
+						into[i] = &row[i]
+					}
+					if err := scan(into...); err != nil {
+						return err
+					}
+					rows++
+					for _, v := range row {
+						if b, ok := v.([]byte); ok {
+							v = string(b)
+						}
+						text := fmt.Sprint(v)
+						if strings.Contains(text, "127.0.0.1") || strings.Contains(text, "::1") || strings.Contains(text, browser) {
+							t.Errorf("%s has %q", table, text)
+						}
+						// Any number so large would be a time in milliseconds.
+						if n, ok := v.(int64); ok && n > 1e12 && table != "live_items" && table != "audit_log" {
+							t.Errorf("%s has the time %d", table, n)
+						}
+					}
+					return nil
+				})
+				if err != nil {
+					return fmt.Errorf("%s: %w", table, err)
+				}
+				if rows == 0 {
+					t.Errorf("%s is empty", table)
+				}
+			}
+			return nil
 		})
 	})
 }

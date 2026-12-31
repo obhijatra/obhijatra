@@ -15,7 +15,8 @@ const water = () => {
     return { options, min: 1, max: 1 };
 };
 
-const joined = async (e: Event) => (await e.state()).counts!.joined;
+/** The counts of a session are made ready now and then, not for each person who joins. */
+const joined = (e: Event) => expect.poll(async () => (await e.state()).counts!.joined);
 const votes = async (e: Event, poll: string) => {
     const { totals, content } = (await e.state()).interactions!.find((i) => i.id === poll)!;
     return { people: totals!.people, votes: content.options!.map((o) => totals!.votes?.[o.id] ?? 0) };
@@ -46,17 +47,17 @@ test('joining with the code from the screen, in the way people type it', async (
     await expect(page.getByText('Your name is kept with your answers')).toBeVisible();
     await join(page);
     await expect(page.getByText('Enter your name. The organisers ask for it')).toBeVisible();
-    expect(await joined(e)).toBe(0);
+    await joined(e).toBe(0);
     await page.getByLabel('Your name').fill('রহিমা খাতুন');
     await page.keyboard.press('Enter');
     await expect(page.getByText('You are in')).toBeVisible();
     await expect(page.getByText('You take part as রহিমা খাতুন')).toBeVisible();
-    expect(await joined(e)).toBe(1);
+    await joined(e).toBe(1);
 
     // The address leads back to the session, and the browser is recognised.
     await page.reload();
     await expect(page.getByText('You are in')).toBeVisible();
-    expect(await joined(e)).toBe(1);
+    await joined(e).toBe(1);
 });
 
 test('a word as the code, a passcode, and a session that opens and ends', async ({ host, open }) => {
@@ -72,7 +73,7 @@ test('a word as the code, a passcode, and a session that opens and ends', async 
     await page.getByLabel('Passcode').fill('mango');
     await join(page);
     await expect(page.getByText('This passcode is not right.')).toBeVisible();
-    expect(await joined(e)).toBe(0);
+    await joined(e).toBe(0);
     await page.getByLabel('Passcode').fill('Mango Tree ');
     await join(page);
     await expect(page.getByText('This passcode is not right.')).toBeVisible();
@@ -119,7 +120,7 @@ test('an answer given without a connection arrives once', async ({ host, open, s
     await expect(again.getByText('Sent', { exact: true })).toBeVisible();
     await expect(again.getByRole('listitem').filter({ hasText: 'Clean water' })).toContainText('100%');
     expect(await votes(e, poll)).toEqual({ people: 1, votes: [1, 0, 0] });
-    expect(await joined(e)).toBe(1);
+    await joined(e).toBe(1);
 
     // Changed later, it still is one answer.
     await again.getByRole('button', { name: 'Change my answer' }).click();
@@ -172,7 +173,7 @@ test('two tabs of one person are one person', async ({ host, open }) => {
     await send(page);
     await expect(beside.getByRole('listitem').filter({ hasText: 'A better road' })).toContainText('100%');
     expect(await votes(e, poll)).toEqual({ people: 1, votes: [0, 0, 1] });
-    expect(await joined(e)).toBe(1);
+    await joined(e).toBe(1);
     await beside.reload();
     await beside.getByRole('button', { name: 'Change my answer' }).click();
     await expect(beside.getByRole('radio', { name: 'A better road' })).toBeChecked();

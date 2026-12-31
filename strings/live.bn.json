@@ -133,6 +133,7 @@
   "step_votes": "{step}: {n, plural, one {#টি ভোট} other {#টি ভোট}}, {share}",
   "points_mean": "গড় পয়েন্ট: প্রথম স্থানে {n}, এর পরের প্রতিটি স্থানে এক কম।",
   "say_new": "নতুন প্রশ্ন: {title}",
+  "say_asking": "এখন প্রশ্ন করা যাবে: {title}",
   "say_question": "{of}টির মধ্যে {n} নম্বর প্রশ্ন: {title}",
   "say_closed": "বন্ধ হয়েছে: {title}",
   "say_about": "{title}: {text}",

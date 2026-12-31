@@ -133,6 +133,7 @@
   "step_votes": "{step}: {n, plural, one {# vote} other {# votes}}, {share}",
   "points_mean": "Average points: first place gives {n}, each place after it one less.",
   "say_new": "New question: {title}",
+  "say_asking": "You can ask questions now: {title}",
   "say_question": "Question {n} of {of}: {title}",
   "say_closed": "Closed: {title}",
   "say_about": "{title}: {text}",

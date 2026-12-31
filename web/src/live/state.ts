@@ -27,6 +27,8 @@ export interface Found {
     names: 'off' | 'optional' | 'asked' | 'needed';
     language: string;
     keep_days: number;
+    /** The clock of the server when it said this. */
+    time: number;
 }
 
 export type Stage =
@@ -100,16 +102,18 @@ export async function find(typed: string): Promise<void> {
     }
 }
 
-/** Asks again for the session on screen, for example whether it has begun. */
-export async function lookAgain(): Promise<void> {
+/** Asks again for the session on screen, for example whether it has begun. False when nobody answered. */
+export async function lookAgain(): Promise<boolean> {
     const { code, stage } = live;
-    if (!code || stage !== 'join' || live.busy) return;
+    if (!code || stage !== 'join' || live.busy) return true;
     try {
         const res = await send('GET', `/live/v1/find/${encodeURIComponent(code)}`);
         const found = (await res.json()) as Found;
-        if (live.stage === 'join' && live.code === code) live.found = found;
+        // What went wrong before, such as joining too early, is judged anew.
+        if (live.stage === 'join' && live.code === code) Object.assign(live, { found, problem: null });
+        return true;
     } catch {
-        // The next look may work.
+        return false;
     }
 }
 

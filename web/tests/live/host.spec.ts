@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { askForPassword, PASSWORD } from '../console/site';
 import { Event, expect, Guest, option, test } from './event';
@@ -28,6 +28,22 @@ async function saved(page: Page, press: () => Promise<void>): Promise<{ name: st
     return { name, text: text.length ? text.join('') : strFromU8(file) };
 }
 
+/** Copies a text and pastes it into a field, with the keys that people use. */
+async function paste(field: Locator, text: string): Promise<void> {
+    const page = field.page();
+    await page.evaluate((t) => {
+        const beside = document.createElement('textarea');
+        beside.id = 'copied-from';
+        beside.value = t;
+        document.body.append(beside);
+        beside.focus();
+        beside.select();
+    }, text);
+    await page.keyboard.press('ControlOrMeta+C');
+    await page.evaluate(() => document.getElementById('copied-from')!.remove());
+    await field.press('ControlOrMeta+V');
+}
+
 test('a host makes a session, asks the room, and saves what it said', async ({ host, open, site }) => {
     const { id: project } = await host.project('Market days');
     const page = await open(host, `/projects/${project}/live`);
@@ -46,14 +62,7 @@ test('a host makes a session, asks the room, and saves what it said', async ({ h
     await expect(page.getByText('Write something here.')).toBeVisible();
     await page.getByRole('textbox', { name: 'Question', exact: true }).fill('Which day suits the market?');
     const first = page.getByRole('textbox', { name: 'Answer 1' });
-    await first.focus();
-    await first.evaluate((el) => {
-        const list = new DataTransfer();
-        list.setData('text/plain', '- Monday\n- Thursday\n- Saturday\n');
-        el.dispatchEvent(
-            new ClipboardEvent('paste', { clipboardData: list, bubbles: true, cancelable: true }),
-        );
-    });
+    await paste(first, '- Monday\n- Thursday\n- Saturday\n');
     await expect(page.getByRole('textbox', { name: 'Answer 3' })).toHaveValue('Saturday');
     // What people get stands beside it.
     await expect(page.getByRole('radio', { name: 'Thursday' })).toBeVisible();
@@ -331,11 +340,14 @@ test('order, copy, message to everybody, and deleting for good', async ({ host, 
     expect((await guest!.state()).notice).toMatchObject({ text: 'Tea is ready.' });
 
     // After a rehearsal the answers go, and the poll is as new.
+    const answered = async () =>
+        (await e.state()).interactions!.find((i) => i.id === one)!.totals?.people ?? 0;
+    await expect.poll(answered).toBe(1);
     await button(page, 'More for How was the harvest?').click();
     await page.getByRole('menuitem', { name: 'Clear answers' }).click();
     await sure(page, 'Clear answers').click();
     await expect(page.getByText('The answers are deleted')).toBeVisible();
-    await expect(page.getByText('1 person has answered')).toHaveCount(0);
+    expect(await answered()).toBe(0);
 
     await button(page, 'More for this session').click();
     await page.getByRole('menuitem', { name: 'Copy session' }).click();

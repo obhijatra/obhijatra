@@ -85,6 +85,22 @@ export const draftOf = (i: LiveInteraction): LiveDraft =>
         }),
     ) as LiveDraft;
 
+type Fixed = ReadonlySet<string> | undefined;
+
+/** The options without the lines that nobody has written in, as long as two are left. */
+function written(all: LiveOption[], fixed: Fixed): LiveOption[] {
+    const some = all.filter((o) => o.text.trim() || o.picture || o.correct || fixed?.has(o.id));
+    return some.length < 2 ? all : some;
+}
+
+/** A poll without the empty lines of its lists of options. */
+export function withoutBlanks(draft: LiveDraft, fixed?: Fixed): LiveDraft {
+    const less = <T extends { options?: LiveOption[] }>(x: T): T =>
+        x.options ? { ...x, options: written(x.options, fixed) } : x;
+    const { parts } = draft.content;
+    return { ...draft, content: { ...less(draft.content), ...(parts && { parts: parts.map(less) }) } };
+}
+
 type Problems = Record<string, string | undefined>;
 
 function options(at: string, all: readonly LiveOption[] | undefined, into: Problems): void {

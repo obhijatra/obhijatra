@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { ApiError } from '@/lib/api/client';
 import { formatDateTime } from '@/lib/i18n/format';
 import Banner from '@/ui/Banner.vue';
@@ -31,11 +31,36 @@ const other = computed(
     () => live.problem && !shown.value.name && !shown.value.passcode && state.value === 'open',
 );
 
-// Whoever comes early sees by themselves when it begins.
-const timer = setInterval(() => {
-    if (state.value !== 'open' && document.visibilityState === 'visible') void lookAgain();
-}, 15_000);
-onBeforeUnmount(() => clearInterval(timer));
+// Whoever comes early sees by themselves when it begins: at the time that was announced, or earlier when a
+// host opens it before. Not everybody in a full hall asks at the same moment.
+let timer: ReturnType<typeof setTimeout> | undefined;
+let heard = performance.now();
+let gone = false;
+function ahead(answered = true) {
+    clearTimeout(timer);
+    if (gone || state.value === 'open') return;
+    const { opens_at, time } = found.value;
+    const left = state.value === 'soon' && opens_at ? opens_at - time - (performance.now() - heard) : 0;
+    let wait = 25_000 + 10_000 * Math.random();
+    if (!answered) wait = 5_000 + 5_000 * Math.random();
+    else if (left > 0) wait = Math.min(wait, left + 1_500 * Math.random());
+    timer = setTimeout(() => void look(), wait);
+}
+async function look() {
+    ahead(document.visibilityState !== 'visible' || (await lookAgain()));
+}
+/** A phone that was in a pocket does not wait for the next round. */
+const back = () => {
+    if (document.visibilityState === 'visible' && state.value !== 'open') void look();
+};
+watch(found, () => (heard = performance.now()), { flush: 'sync' });
+watch(state, () => ahead(), { immediate: true });
+document.addEventListener('visibilitychange', back);
+onBeforeUnmount(() => {
+    gone = true;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', back);
+});
 
 function go() {
     wrong.value = {

@@ -30,7 +30,10 @@ const questions = computed(() => props.poll.kind === 'questions');
 const waiting = computed(() => props.poll.totals?.waiting ?? 0);
 
 type View = 'waiting' | 'shown' | 'star' | 'dismissed';
-const view = ref<View>(waiting.value && !props.reading ? 'waiting' : 'shown');
+// Where hosts look at everything first, that is what they have come for.
+const view = ref<View>(
+    (waiting.value || props.poll.content.moderated) && !props.reading ? 'waiting' : 'shown',
+);
 const sort = ref<'new' | 'liked'>(questions.value ? 'liked' : 'new');
 const group = ref('');
 const tabs = computed<{ id: View; label: string; count?: number }[]>(() => [

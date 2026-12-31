@@ -4,7 +4,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listIn, newDraft, problems } from '@/console/areas/live/draft';
+import { listIn, newDraft, problems, withoutBlanks } from '@/console/areas/live/draft';
 import { h } from '@/console/areas/live/words';
 import { ApiError } from '@/lib/api/client';
 import type { LiveInteraction, LiveState } from '@/lib/api/types.gen';
@@ -14,6 +14,7 @@ import { type Event, Ticket, tidyTickets } from '@/live/ticket';
 import { nextStep, onward } from '@/polls/course';
 import { eventsIn, Follower } from '@/polls/follow';
 import { emptyRoom, KINDS, merged, plainCode, shuffled, spacedCode } from '@/polls/room';
+import { resultsInWords } from '@/polls/results/spoken';
 import { problemWith } from '@/polls/value';
 import { w } from '@/polls/words';
 
@@ -348,11 +349,44 @@ describe('writing a poll', () => {
         expect(listIn('-5 °C\n- cold')).toEqual(['-5 °C', '- cold']);
     });
 
+    it('leaves out lines that nobody has written in, as long as two are left', () => {
+        const texts = (list: string[], fixed: number[] = [], right: number[] = []) => {
+            const options = list.map((text, i) => ({ id: `${i}`, text, correct: right.includes(i) }));
+            const draft = { ...newDraft('choice'), content: { options } };
+            const inPart = { ...newDraft('quiz'), content: { parts: [{ id: 'p', title: '?', options }] } };
+            const keep = new Set(fixed.map(String));
+            const less = withoutBlanks(draft, keep).content.options!.map((o) => o.text);
+            expect(withoutBlanks(inPart, keep).content.parts![0]!.options!.map((o) => o.text)).toEqual(less);
+            return less;
+        };
+        expect(texts(['Rice', '', 'Jute', '  '])).toEqual(['Rice', 'Jute']);
+        expect(texts(['Rice', '', ''])).toEqual(['Rice', '', '']);
+        // Somebody has chosen it, or has marked it as right: its text was not forgotten on purpose.
+        expect(texts(['Rice', '', 'Jute'], [1])).toEqual(['Rice', '', 'Jute']);
+        expect(texts(['Rice', '', 'Jute'], [], [1])).toEqual(['Rice', '', 'Jute']);
+    });
+
     it('begins every kind with what it needs, and says what is missing', () => {
         const missing = Object.fromEntries(KINDS.map((k) => [k, Object.keys(problems(newDraft(k))).sort()]));
         expect(missing).toMatchObject({ words: ['title'], text: ['title'], rating: ['title'] });
         expect(missing['choice']).toContain('content.options.0.text');
         expect(missing['quiz']).toContain('content.parts.0.title');
+    });
+});
+
+describe('results for people who listen', () => {
+    const options = [
+        { id: 'a', text: 'Rice' },
+        { id: 'b', text: 'Jute' },
+    ];
+    const totals = { people: 4, votes: { a: 1, b: 3 } };
+
+    it('are the same numbers as on the page', () => {
+        expect(resultsInWords('choice', { options }, totals)).toBe('The results are Jute 75% and Rice 25%.');
+        expect(resultsInWords('choice', { options, figures: 'count' }, totals)).toBe(
+            'The results are Jute 3 votes and Rice 1 vote.',
+        );
+        expect(resultsInWords('choice', { options }, { few: true, people: 2 })).toBe('');
     });
 });
 

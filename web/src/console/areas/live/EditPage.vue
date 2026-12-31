@@ -20,7 +20,7 @@ import { snapshot, useSubmit, useUnsaved } from '../../form';
 import SaveChanges from '../../parts/SaveChanges.vue';
 import { useTitle } from '../../title';
 import ContentFields from './ContentFields.vue';
-import { draftOf, newDraft, problems } from './draft';
+import { draftOf, newDraft, problems, withoutBlanks } from './draft';
 import PartsField from './PartsField.vue';
 import PictureField from './PictureField.vue';
 import PollPreview from './PollPreview.vue';
@@ -86,7 +86,10 @@ const form = useSubmit(
         await router.replace(id ? session.at('polls', id) : session.at());
         showSnack(h(id ? 'poll_saved' : 'poll_added'));
     },
-    () => problems(draft.value),
+    () => {
+        draft.value = withoutBlanks(draft.value, fixed.value);
+        return problems(draft.value);
+    },
 );
 const boards = () =>
     (['each', 'end', 'off'] as const).map((b) => ({
@@ -187,7 +190,7 @@ const boards = () =>
                     />
                 </div>
             </form>
-            <PollPreview :draft="draft" />
+            <PollPreview :draft="withoutBlanks(draft, fixed)" />
         </div>
     </template>
 </template>

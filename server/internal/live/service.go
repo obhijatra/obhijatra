@@ -160,6 +160,7 @@ type Found struct {
 	Names    string `json:"names"`
 	Language string `json:"language"`
 	KeepDays int64  `json:"keep_days"`
+	Time     int64  `json:"time"`
 }
 
 // Code brings a code into the form in which it is kept: capitals and spaces do not matter.
@@ -173,8 +174,9 @@ func (s *Service) find(ctx context.Context, code string) (out Found, err error) 
 		if err != nil {
 			return err
 		}
-		state, _ := sessionState(l, s.Site.Clock.Ms())
-		out = Found{l.ID, l.Name, l.Place, state, l.OpensAt, l.ClosesAt, len(l.Passcode) > 0, l.Names, l.Language, l.KeepDays}
+		now := s.Site.Clock.Ms()
+		state, _ := sessionState(l, now)
+		out = Found{l.ID, l.Name, l.Place, state, l.OpensAt, l.ClosesAt, len(l.Passcode) > 0, l.Names, l.Language, l.KeepDays, now}
 		return nil
 	})
 }

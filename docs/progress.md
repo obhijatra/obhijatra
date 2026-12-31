@@ -5,6 +5,36 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 27 to 31 December 2026: live sessions
+
+Somebody with a computer and a screen asks a room, and people answer on their own phones, without an app and without an account.
+
+**Built**
+
+- **Joining** with a code of six digits, a word, a link or the QR code on the screen; if the host wants, with a passcode or a name. A page says before the first answer whether hosts will see the name. A session can open and end by itself at set times.
+- **What can be asked:** one or several choices, also with pictures and with one's own words; quizzes with time, points and a table of the best; word clouds; open answers; ratings; rankings; surveys of several questions; ideas with groups; and questions of the audience, with votes, replies and topics.
+- **Moderating:** with it switched on, others see a text only after a host has looked at it. Hosts can also correct, hide, mark, answer and delete, many at once, and keep a list of words that wait for a look.
+- **Three views:** the pages for hosts on the website, the page for the big screen, and the page for phones (84 kB for the first visit).
+- **Results** stay on the server that asked. They can be exported as Excel and CSV files; an export of a session without names holds no names and no times. After 90 days, or as long as the host chose, single answers are deleted and totals stay.
+- **Rights:** `live.host` prepares and leads, `live.results` sees results and exports. The ready-made role "Live host" has both.
+
+**How it is checked**
+
+- The server's tests run on SQLite and on PostgreSQL. Every route is called by a stranger, by somebody without roles and by somebody from another project.
+- 56 tests in a real browser against the real server program: a lost connection, an answer whose receipt was lost, two tabs of one person, a network that lets no continuous updates through, moderation, a quiz, two hosts at once, and people who may only read. axe-core checks each page in several sizes, colours and languages.
+- `contracts/vectors/live.json` holds examples of points, totals and words that the server and the pages must work out alike.
+- **A thousand people who all answer within two seconds** are played through on GitHub's computer for every change, with both databases. The job "Server with a lot of data" shows how long each step took and how much memory the program needed, and fails when it is too much.
+
+**Open**
+
+- An office without internet needs a certificate for its server, because phones should not send names and answers over a connection that anybody nearby can read. `server/README.md` explains how. There is no simpler way in yet.
+- No list of unwanted words comes with the server.
+- The Bangla wording is a draft that nobody has approved yet.
+- Nothing was tried on a real phone, on a real projector, with a real screen reader or in a real room.
+- After a quiz question a person's own points can come about two seconds later than the right answer, because the server still waits for answers that were given in time.
+- When two tabs of one browser are open, one of them learns of an answer in the other only after it is loaded again.
+- Not built: joining with a list of e-mail addresses, several rooms in one session, a video above the questions, a link to results that expires, a look at how sessions went over time, and saving a word cloud as a picture. `tracker/features.json` lists every feature.
+
 ## 26 and 27 December 2026: from a spreadsheet to a checked record
 
 The parts that were built side by side now work as one: a form goes from a spreadsheet to a browser without internet, the record comes back to the server, and somebody checks it on the website.
@@ -37,7 +67,7 @@ The parts that were built side by side now work as one: a form goes from a sprea
 **Open**
 
 - **No outside expert has audited anything.** Do not use it for real data yet.
-- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, drawing a form on the screen instead of in a spreadsheet, a command for backup and restore, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- **Not built yet:** the screens of the Android app, public forms in the browser, drawing a form on the screen instead of in a spreadsheet, a command for backup and restore, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
 - A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.

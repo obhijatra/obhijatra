@@ -119,7 +119,7 @@ A question or a reply to one starts as `waiting` when the questions are `moderat
 
 ## 5. Joining and following
 
-`GET /live/v1/find/{code}` → `{"session":"…","name":"…","place":"…","state":"open","opens_at":0,"closes_at":0,"passcode":false,"names":"optional","language":"bn","keep_days":90}`, or `404` `not_found`. For a draft it answers `404`. Of an ended session it says so, unless another one has the code now.
+`GET /live/v1/find/{code}` → `{"session":"…","name":"…","place":"…","state":"open","opens_at":0,"closes_at":0,"passcode":false,"names":"optional","language":"bn","keep_days":90,"time":1798262400000}`, or `404` `not_found`. For a draft it answers `404`. Of an ended session it says so, unless another one has the code now. `time` is the clock of the server: with it a page that is early knows how long it still has to wait, whatever the clock of the phone says, and asks again at that moment and every half a minute until then.
 
 `POST /live/v1/s/{session}/join` `{"key":"<UUIDv4 made by the page>","name":"…","passcode":"…"}` → `{"token":"<43 characters>"}`. The same `key` gives the same participant and the same token, so a lost answer does no harm. The page makes the key once for each session and keeps it, as a secret. Errors: `passcode_wrong`, `name_needed`, `name_refused`, `session_soon`, `session_ended`, `session_full`, `too_fast`.
 
@@ -255,7 +255,7 @@ A server in a field office runs sessions over local Wi-Fi without internet, and 
 | Items in an interaction | 5,000 |
 | Replies of one participant in an interaction | 100 |
 | Pictures in a session | 500 |
-| Finding and joining from one address | 1,000 at once, then 10 a second; wrong passcodes 20, then one every 30 seconds |
+| Finding and joining from one address | 1,000 at once, then 10 a second; finding a session that exists counts for a tenth. Wrong passcodes 20, then one every 30 seconds |
 | Requests of one participant | 60 at once, then 10 a second |
 | Events of one participant | 100 at once, then 5 a second; questions one every 10 seconds after the first 3, at most 100 |
 | Participants in a session | Set by the operator, 2,000 by default. At the limit the page says so and tries again |

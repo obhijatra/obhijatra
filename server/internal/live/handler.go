@@ -179,13 +179,18 @@ func answer(w http.ResponseWriter, b []byte) error {
 }
 
 func (s *Service) serveFind(w http.ResponseWriter, r *http.Request) error {
-	if !s.limits.allow("find|"+s.crowd(r), 1000, 10) {
+	// Trying out codes is what this slows down. The pages of a full hall that waits for the beginning behind
+	// one address ask for a code that exists, which counts less.
+	from := "find|" + s.crowd(r)
+	if !s.limits.has(from, 1000, 10) {
 		return errTooFast
 	}
 	found, err := s.find(r.Context(), r.PathValue("code"))
 	if err != nil {
+		s.limits.allow(from, 1000, 10)
 		return err
 	}
+	s.limits.take(from, 1000, 10, 0.1)
 	return answer(w, pack(found))
 }
 

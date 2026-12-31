@@ -370,6 +370,23 @@ func TestLimits(t *testing.T) {
 	if status, _ := r.call("POST", "/live/v1/s/"+r.session+"/join", entering{Key: id.Random()}, http.Header{"Sec-Fetch-Site": {"cross-site"}}); status != http.StatusForbidden {
 		t.Errorf("another website sends something: %d", status)
 	}
+	// A full hall behind one address asks again and again whether its session has begun; nobody tries out codes
+	// for long.
+	finds := func(code string, n int) (last int) {
+		for range n {
+			last, _ = r.call("GET", "/live/v1/find/"+code, nil, nil)
+		}
+		return last
+	}
+	if got := finds(r.host().Session.Code, 5000); got != http.StatusOK {
+		t.Errorf("5,000 looks at one session: %d", got)
+	}
+	if got := finds("no-such-code", 400); got != http.StatusNotFound {
+		t.Errorf("400 wrong codes: %d", got)
+	}
+	if got := finds("no-such-code", 200); got != http.StatusTooManyRequests {
+		t.Errorf("600 wrong codes: %d", got)
+	}
 	many := 0
 	for range 200 {
 		status, _ := g.call("GET", "/state", nil)
