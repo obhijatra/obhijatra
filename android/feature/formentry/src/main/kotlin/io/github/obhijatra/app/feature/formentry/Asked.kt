@@ -47,7 +47,7 @@ internal class Asked(
     val answer: Answer? get() = form.answers.of(question)
     val label: String get() = nameOf(question)
 
-    fun give(answer: Answer?) = form.answers.give(question, answer)
+    fun give(answer: Answer?, isNews: Boolean = false) = form.answers.give(question, answer, isNews = isNews)
 }
 
 /** What is wrong with the answer, once the person should know. */

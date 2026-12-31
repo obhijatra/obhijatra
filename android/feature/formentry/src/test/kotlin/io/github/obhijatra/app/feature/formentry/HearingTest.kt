@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import io.github.obhijatra.app.core.designsystem.testing.ScreenReader
@@ -173,6 +174,80 @@ internal class HearingTest : FormTest() {
             }
             assertEquals("live: File (3 bytes)", given.last())
         }
+    }
+
+    private val image = "mediatype=\"image/*\""
+
+    @Test
+    fun `what the camera, a sheet to sign on or the scanner has brought is told, after the question`() {
+        val form = TestForm()
+            .ask("photo", "A photo", "একটি ছবি", "binary", "upload", attributes = image)
+            .ask("sign", "Please sign", "সই করুন", "binary", "upload", "signature", attributes = image)
+            .ask("card", "The card", "কার্ড", "barcode")
+            .ask("secret", "Another card", "আরেকটি কার্ড", "barcode", appearance = "hidden-answer")
+        show(open(form), TestPhone.with()) {
+            val ear = listens()
+
+            fun brings(question: String, words: String, act: () -> Unit) {
+                val told = ear.told {
+                    act()
+                    await { state.cover == null && state.view.page!!.questions.single().isAnswered }
+                }
+                assertEquals("$told", listOf("focus: $question, heading"), told.filter { "focus: $question" in it })
+                assertTrue("$told", told.last().startsWith("live: $words"))
+                assertEquals("$told", 1, told.count { it.startsWith("live: $words") })
+            }
+            press(R.string.fill_photo_take)
+            brings("A photo", "Photo (") { press("Click") }
+            goTo("sign")
+            press(R.string.fill_sign)
+            type("Rahima")
+            brings("Please sign", "Photo (") { press(R.string.common_done) }
+            goTo("card")
+            press(R.string.fill_scan)
+            brings("The card", "HH-0101") { press("Read") }
+            goTo("secret")
+            press(R.string.fill_scan)
+            brings("Another card", word(R.string.fill_scanned)) { press("Read") }
+            // Nothing new has come, and nobody hears it again.
+            press(R.string.fill_scan_again)
+            val told = ear.told { press(R.string.fill_scan_type) }
+            assertTrue("$told", told.none { it.startsWith("live: ") })
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rGB-w320dp-h1200dp-xhdpi")
+    fun `a number that a button counts is told, and a code that was typed is not`() {
+        val form = TestForm().group("all", "All", "সব", "field-list") {
+            ask("hens", "How many hens?", "মুরগি কয়টি?", "int", appearance = "counter")
+            ask("card", "The card", "কার্ড", "barcode")
+            ask("day", "Which day?", "কোন দিন?", "date")
+            ask("end", "What else?", "আর কী?")
+        }
+        show(open(form)) {
+            val ear = listens()
+            for (n in 1..2) assertEquals(listOf("live: $n"), ear.told { sign(R.string.fill_one_more) })
+
+            fun goesOn(from: Int, text: String): List<String> {
+                type(text, from)
+                return ear.told {
+                    ui.onAllNodes(hasSetTextAction())[from + 1].performClick()
+                    settle()
+                }.filter { it.startsWith("live: ") }
+            }
+            assertEquals(emptyList<String>(), goesOn(1, "HH-0102"))
+            // How a day was understood is told.
+            val day = RuntimeEnvironment.getApplication().formats.date(LocalDate.of(2026, 3, 5))
+            assertEquals(listOf("live: $day"), goesOn(2, "5/3/2026"))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rGB-w320dp-h800dp-xhdpi")
+    fun `an order that is right as it stands is told when it is kept`() = show(open(rank(3))) {
+        val told = listens().told { press(R.string.fill_rank_keep) }
+        assertEquals(listOf("live: Fruit 1, Fruit 2 and Fruit 3"), told)
     }
 
     @Test

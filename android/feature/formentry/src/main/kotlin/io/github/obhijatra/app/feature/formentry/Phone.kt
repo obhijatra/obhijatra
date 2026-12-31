@@ -102,7 +102,7 @@ internal fun ScannerCover(asked: Asked, onClose: () -> Unit) {
             Text(words(R.string.fill_scan_hint), style = DsType.body)
             Box(Modifier.weight(1f)) {
                 LocalPhone.current.scanner(asked.question.appearance.capture == CaptureStyle.FRONT) { code ->
-                    composed(code).trim().ifEmpty { null }?.let { asked.give(Answer.Text(it)) }
+                    composed(code).trim().ifEmpty { null }?.let { asked.give(Answer.Text(it), isNews = true) }
                     onClose()
                 }
             }

@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -166,6 +167,7 @@ private fun Form(
             Finishing(state)
             Box((if (swipes) Modifier.swiped(state) else Modifier).inert(state.isFinishing)) {
                 Stands(state, afterFinishing)
+                JustHappened(state, Modifier.align(Alignment.BottomEnd))
             }
         }
     }

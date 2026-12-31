@@ -98,7 +98,7 @@ internal fun RankControl(asked: Asked) {
     if (ranked == null) {
         DsButton(
             words(R.string.fill_rank_keep),
-            { asked.give(Answer.Several(items.map { it.value })) },
+            { asked.give(Answer.Several(items.map { it.value }), isNews = true) },
             kind = ButtonKind.TONAL,
             icon = DsIcons.Check
         )
