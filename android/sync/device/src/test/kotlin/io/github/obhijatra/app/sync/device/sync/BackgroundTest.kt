@@ -266,6 +266,32 @@ class BackgroundTest {
         }
 
     @Test
+    fun `what a proxy lets pass is known at the next visit, although Android stopped the last one half-way`() = atWork {
+        line = noNetwork
+        record(files = mapOf("photo.jpg" to noise(900_000)))
+        wakeUp()
+        val pieces = mutableListOf<Int>()
+        between(
+            at("PATCH", "/packages/") { next ->
+                { r ->
+                    val size = checkNotNull(r.body).size
+                    pieces += size / 1024
+                    delay(3000)
+                    if (size > 100_000) answer(413, "<html>") else next(r)
+                }
+            }
+        )
+        repeat(2) {
+            val work = test.launch { device.sendInBackground() }
+            pass(30_000)
+            work.cancelAndJoin()
+            die()
+        }
+        assertEquals("$pieces", listOf(256, 128), pieces.filter { it > 64 })
+        assertTrue("$pieces", pieces.size > 8)
+    }
+
+    @Test
     fun `keeps large files for Wi-Fi when the person wanted that`() = atWork {
         networkChanged(NetworkFacts(offline = false, metered = true, id = "mobile"))
         vault.setWifiOnly(true)
