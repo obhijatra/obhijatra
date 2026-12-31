@@ -331,14 +331,41 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
             language,
         ] as const,
     );
+    if (kind === 'firefox') await context.addInitScript(errorsInWords);
     if (kind !== 'chromium') openPatiently(context);
     const page = await context.newPage();
+    const cutOff = kind === 'firefox' ? cutOffIn(page) : () => false;
     page.on('pageerror', (e) => expect(e.message, 'an error on the page').toBe(''));
     page.on('console', (m) => {
-        if ((m.type() === 'error' || m.type() === 'warning') && !expected.test(m.text()) && !isHint(m.text()))
+        if (m.type() !== 'error' && m.type() !== 'warning') return;
+        if (!expected.test(m.text()) && !isHint(m.text()) && !cutOff(m.text()))
             expect(m.text(), 'said in the console').toBe('');
     });
     return page;
+}
+
+/** What a page says of one of its files that did not arrive. */
+const CUT_OFF = /^TypeError: error loading dynamically imported module|^Error: Unable to preload CSS for /;
+
+/**
+ * When a test opens another address while a page still fetches one of its files, Firefox cuts that off, and the
+ * page reports it in the moment before it is gone. That is harmless, but only while the test goes elsewhere.
+ */
+function cutOffIn(page: Page): (text: string) => boolean {
+    let leaving = false;
+    const { goto, reload } = page;
+    const over = () => void (leaving = false);
+    page.goto = (...a) => ((leaving = true), goto.apply(page, a).finally(over));
+    page.reload = (...a) => ((leaving = true), reload.apply(page, a).finally(over));
+    return (text) => leaving && CUT_OFF.test(text);
+}
+
+/** Of an error that a page writes in the console of Firefox, Playwright tells only "Error". This gives its text. */
+function errorsInWords(): void {
+    const say = console.error.bind(console);
+    const words = (e: unknown) =>
+        e && typeof e === 'object' && 'message' in e ? `${(e as Error).name}: ${String(e.message)}` : e;
+    console.error = (...all: unknown[]) => say(...all.map(words));
 }
 
 /**

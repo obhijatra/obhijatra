@@ -114,8 +114,8 @@ test('too many wrong passcodes on one network: the page says so and takes the ri
     }, e.id);
     expect(last).toBe('passcode_tries');
     await page.getByLabel('Passcode').fill('mango tree');
-    // The address gets one more try each second. Somebody on it uses up those that came back, and then the next one
-    // at the moment it comes, so that nearly a second is left in which there is none.
+    // The address gets one more try each second. Somebody else on it uses up those that came back, takes the next one
+    // at the moment it comes, and goes on until the real request has its answer.
     await page.route(
         '**/join',
         async (route) => {
@@ -125,8 +125,14 @@ test('too many wrong passcodes on one network: the page says so and takes the ri
                 return ((await res.json()) as { code: string }).code;
             };
             while ((await guess()) !== 'passcode_tries');
-            while ((await guess()) !== 'passcode_wrong') await page.waitForTimeout(30);
-            await route.continue();
+            while ((await guess()) !== 'passcode_wrong') await page.waitForTimeout(20);
+            let answered = false;
+            const others = (async () => {
+                while (!answered) await guess();
+            })();
+            const response = await route.fetch().finally(() => (answered = true));
+            await others;
+            await route.fulfill({ response });
         },
         { times: 1 },
     );
