@@ -18,3 +18,5 @@ What Obhijatra is made of, what works, and why it was built this way.
 The spikes and readings tell what was true on their day. When they were written, the Android app was an empty screen; what it does now is in `progress.md`.
 
 `devices/test-card-format.md` is the format of the one-page "test card" the owner follows on the A03s at each milestone; the format was agreed with the owner on 16 December 2026.
+
+`security/` holds the security lists the build checks, such as `exported-components.md` (IC-117); it is a protected path.

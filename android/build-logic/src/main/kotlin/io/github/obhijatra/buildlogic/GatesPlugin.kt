@@ -18,7 +18,19 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
  *   jar or prebuilt file that can reach the app;
  * - `javaRosaPin`: JavaRosa pinned with `strictly()` and shipped at exactly that version everywhere.
  * Each fails with a named error, and also fails (OBHIJATRA_GATE_COVERAGE) if it cannot see a classpath it
- * must see, if a build other than build-logic is included, or if another build supplies a library. `obhijatraGates` runs them all. In the app, `runtimeComponents` lists every library that ships
+ * must see, if a build other than build-logic is included, or if another build supplies a library.
+ *
+ * The code gates (Wave 1 step 2c; see CodeGates) then read what each project compiled:
+ * - `forbiddenApiGate`: the compiled classes of every build variant (Android) or source set except `test` (JVM)
+ *   use no network, process-starting, code-loading, reflection or WebView API unless ForbiddenApiGrants grants
+ *   that rule to the module (IC-114, build plan 2.7; OBHIJATRA_FORBIDDEN_API);
+ * - `manifestRules` (apps only): every variant's merged manifest exports exactly the components listed in
+ *   docs/security/exported-components.md, every activity sets `android:taskAffinity=""`, only `debug` may be
+ *   debuggable and only `benchmark` profileable (IC-117, SE-02; OBHIJATRA_MANIFEST_RULES).
+ * They run before every APK, app bundle, library and jar is built and before installation, and fail
+ * (OBHIJATRA_GATE_COVERAGE) if a build variant or source set they must see was not checked.
+ *
+ * `obhijatraGates` runs them all. In the app, `runtimeComponents` lists every library that ships
  * (the licence gate's input). A banned Gradle plugin (google-services, Crashlytics and similar) stops the
  * build at once.
  */
@@ -68,8 +80,11 @@ class GatesPlugin : Plugin<Project> {
         }
         project.tasks.register(ALL_GATES) {
             group = "verification"
-            description = "Runs every Obhijatra supply-chain gate in this project."
+            description = "Runs every Obhijatra gate in this project: the supply-chain gates, the forbidden-API " +
+                "gate and, in apps, the manifest rules."
             dependsOn(gates)
+            // forbiddenApiGate, and manifestRules in apps (CodeGates); a live collection, so order does not matter.
+            dependsOn(project.tasks.withType(CodeGateCoverageTask::class.java))
         }
         project.tasks.named { it in HOOKS || it.startsWith("compile") }.configureEach { dependsOn(gates) }
 
@@ -84,6 +99,9 @@ class GatesPlugin : Plugin<Project> {
             }
             project.tasks.named { it == "check" || it == ALL_GATES }.configureEach { dependsOn(components) }
         }
+
+        // The forbidden-API gate and the manifest rules (Wave 1 step 2c), on what this project compiles.
+        CodeGates.wire(project)
     }
 
     /** The versions named [names] in the `libs` catalogue, in that order; empty if any is missing. */
