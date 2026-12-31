@@ -24,13 +24,13 @@ import { h } from './words';
 
 // Texts, ideas and questions of the audience for hosts: what waits for them first, then what everybody
 // sees, and what they have put aside.
-const props = defineProps<{ poll: LiveInteraction }>();
+const props = defineProps<{ poll: LiveInteraction; reading?: boolean | undefined }>();
 const session = useSession();
 const questions = computed(() => props.poll.kind === 'questions');
 const waiting = computed(() => props.poll.totals?.waiting ?? 0);
 
 type View = 'waiting' | 'shown' | 'star' | 'dismissed';
-const view = ref<View>(waiting.value ? 'waiting' : 'shown');
+const view = ref<View>(waiting.value && !props.reading ? 'waiting' : 'shown');
 const sort = ref<'new' | 'liked'>(questions.value ? 'liked' : 'new');
 const group = ref('');
 const tabs = computed<{ id: View; label: string; count?: number }[]>(() => [
@@ -136,7 +136,7 @@ async function all(what: 'show' | 'dismiss') {
                 }}</Banner>
                 <EmptyState
                     v-else-if="list.round && !list.items.length"
-                    :level="3"
+                    :level="reading ? 3 : 2"
                     :heading="NONE[view]()"
                     :text="view === 'waiting' ? h('none_waiting_text') : undefined"
                 />

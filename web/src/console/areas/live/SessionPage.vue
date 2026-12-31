@@ -121,34 +121,33 @@ async function start(p: LiveInteraction) {
                 v-for="(p, i) in polls"
                 :key="p.id"
                 :title="p.title"
-                :note="note(p)"
                 :icon="kindIcon(p.kind)"
                 :to="session.at('polls', p.id)"
             >
-                <template #end>
-                    <StatusChip v-if="session.session.focus === p.id" tone="info" :icon="iconCoPresent">{{
-                        h('on_screen')
-                    }}</StatusChip>
-                    <StatusChip
-                        v-if="p.state !== 'draft'"
-                        :tone="pollLook(p).tone"
-                        :icon="pollLook(p).icon"
-                        >{{ pollLook(p).text }}</StatusChip
-                    >
+                <template #note>
+                    <span class="h-poll-note">
+                        <span>{{ note(p) }}</span>
+                        <StatusChip v-if="session.session.focus === p.id" tone="info" :icon="iconCoPresent">{{
+                            h('on_screen')
+                        }}</StatusChip>
+                        <StatusChip
+                            v-if="p.state !== 'draft'"
+                            :tone="pollLook(p).tone"
+                            :icon="pollLook(p).icon"
+                            >{{ pollLook(p).text }}</StatusChip
+                        >
+                    </span>
+                </template>
+                <template v-if="session.may" #end>
                     <Button
-                        v-else-if="running"
+                        v-if="running && p.state === 'draft'"
                         :icon="iconPlayArrow"
                         :busy="session.doing === `start ${p.id}`"
                         :aria-label="h('start_this', { title: p.title })"
                         @click="start(p)"
                         >{{ h('start') }}</Button
                     >
-                    <Menu
-                        v-if="session.may"
-                        :items="lines(p, i)"
-                        placement="below-end"
-                        @choose="choose($event, p)"
-                    >
+                    <Menu :items="lines(p, i)" placement="below-end" @choose="choose($event, p)">
                         <template #trigger="{ props: trigger }"
                             ><IconButton
                                 v-bind="trigger"
@@ -168,5 +167,17 @@ async function start(p: LiveInteraction) {
 <style>
 .h-polls {
     max-inline-size: 60rem;
+}
+
+.h-poll-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kds-space-4) var(--kds-space-12);
+}
+
+/* There is always room for the button, with large letters on a line of its own. */
+.h-polls .ui-row-tail {
+    max-inline-size: 100%;
 }
 </style>

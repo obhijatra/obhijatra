@@ -76,9 +76,20 @@ const lines = (o: LiveOption, at: number): MenuItem[] => [
         : { id: 'picture', label: h('picture_add'), icon: iconImage },
     { id: 'up', label: h('move_up'), icon: iconArrowUpward, disabled: at === 0 },
     { id: 'down', label: h('move_down'), icon: iconArrowDownward, disabled: at === model.value.length - 1 },
+    {
+        id: 'remove',
+        label: h('option_remove_this'),
+        icon: iconClose,
+        danger: true,
+        divider: true,
+        disabled: stays(o),
+    },
 ];
+const stays = (o: LiveOption) => isFixed(o) || model.value.length <= 2;
+const remove = (o: LiveOption) => (model.value = model.value.filter((x) => x.id !== o.id));
 function choose(what: string, at: number) {
     const all = [...model.value];
+    if (what === 'remove') return void remove(all[at]!);
     if (what === 'plain') put(at, { picture: '' });
     else if (what === 'picture') pictures.value[at]?.choose();
     else {
@@ -128,10 +139,11 @@ function choose(what: string, at: number) {
                     /></template>
                 </Menu>
                 <IconButton
+                    class="h-option-remove"
                     :icon="iconClose"
                     :label="h('option_remove', { n: i + 1 })"
-                    :disabled="isFixed(o) || model.length <= 2"
-                    @click="model = model.filter((x) => x.id !== o.id)"
+                    :disabled="stays(o)"
+                    @click="remove(o)"
                 />
                 <OptionPicture
                     ref="pictures"
@@ -162,6 +174,13 @@ function choose(what: string, at: number) {
 .h-option > .ui-field {
     flex: 1 1 9rem;
     margin-inline: var(--kds-space-4);
+}
+
+/* On a phone the menu of the line has it, so that there is room to write. */
+@media (max-width: 40em) {
+    .h-option-remove {
+        display: none;
+    }
 }
 
 .h-option-picture {

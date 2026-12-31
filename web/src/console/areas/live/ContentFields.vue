@@ -63,35 +63,37 @@ const check = (
 <template>
     <template v-if="kind === 'choice'">
         <OptionsField v-model="options" :errors="errors" :at="at" :correct="!inSurvey" :fixed="fixed" />
-        <Checkbox :label="h('several')" :model-value="many" @update:model-value="several" />
-        <div v-if="many" class="h-row">
-            <Select
-                width="s"
-                :label="h('at_least')"
-                :options="numbers(1, model.max ?? 1)"
-                :model-value="model.min ?? 1"
-                @update:model-value="put({ min: $event ?? 1 })"
+        <div class="h-ticks">
+            <Checkbox :label="h('several')" :model-value="many" @update:model-value="several" />
+            <div v-if="many" class="h-row">
+                <Select
+                    width="s"
+                    :label="h('at_least')"
+                    :options="numbers(1, model.max ?? 1)"
+                    :model-value="model.min ?? 1"
+                    @update:model-value="put({ min: $event ?? 1 })"
+                />
+                <Select
+                    width="s"
+                    :label="h('at_most')"
+                    :options="numbers(1, Math.max(all, 1))"
+                    :model-value="Math.min(model.max ?? 1, Math.max(all, 1))"
+                    @update:model-value="most($event ?? 1)"
+                />
+            </div>
+            <Checkbox v-bind="check('other')" :label="h('other')" :hint="h('other_hint')" />
+            <Checkbox v-bind="check('shuffle')" :label="h('shuffle')" />
+            <Checkbox
+                :label="h('order_votes')"
+                :model-value="model.order === 'votes'"
+                @update:model-value="put({ order: $event ? 'votes' : 'given' })"
             />
-            <Select
-                width="s"
-                :label="h('at_most')"
-                :options="numbers(1, Math.max(all, 1))"
-                :model-value="Math.min(model.max ?? 1, Math.max(all, 1))"
-                @update:model-value="most($event ?? 1)"
+            <Checkbox
+                :label="h('figures_count')"
+                :model-value="model.figures === 'count'"
+                @update:model-value="put({ figures: $event ? 'count' : 'percent' })"
             />
         </div>
-        <Checkbox v-bind="check('other')" :label="h('other')" :hint="h('other_hint')" />
-        <Checkbox v-bind="check('shuffle')" :label="h('shuffle')" />
-        <Checkbox
-            :label="h('order_votes')"
-            :model-value="model.order === 'votes'"
-            @update:model-value="put({ order: $event ? 'votes' : 'given' })"
-        />
-        <Checkbox
-            :label="h('figures_count')"
-            :model-value="model.figures === 'count'"
-            @update:model-value="put({ figures: $event ? 'count' : 'percent' })"
-        />
     </template>
     <template v-else-if="kind === 'ranking'">
         <OptionsField v-model="options" :errors="errors" :at="at" :fixed="fixed" />
@@ -174,7 +176,7 @@ const check = (
                 @update:model-value="put({ length: $event ?? 300 })"
             />
         </div>
-        <template v-if="kind !== 'questions' && !inSurvey">
+        <div v-if="kind !== 'questions' && !inSurvey" class="h-ticks">
             <Checkbox v-bind="check('reactions')" :label="h('reactions')" />
             <Checkbox v-if="names" v-bind="check('show_names')" :label="h('show_names')" />
             <Checkbox
@@ -182,7 +184,7 @@ const check = (
                 :model-value="model.sort === 'liked'"
                 @update:model-value="put({ sort: $event ? 'liked' : 'new' })"
             />
-        </template>
+        </div>
         <TopicsField
             v-if="kind === 'ideas'"
             :label="h('groups')"
@@ -194,8 +196,10 @@ const check = (
             @update:model-value="put({ groups: $event })"
         />
         <template v-if="kind === 'questions'">
-            <Checkbox v-bind="check('moderated')" :label="h('moderated')" :hint="h('moderated_hint')" />
-            <Checkbox v-bind="check('down')" :label="h('down')" />
+            <div class="h-ticks">
+                <Checkbox v-bind="check('moderated')" :label="h('moderated')" :hint="h('moderated_hint')" />
+                <Checkbox v-bind="check('down')" :label="h('down')" />
+            </div>
             <Select
                 width="m"
                 :label="h('replies')"
@@ -220,6 +224,12 @@ const check = (
 </template>
 
 <style>
+.h-ticks {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kds-space-8);
+}
+
 .h-row {
     display: flex;
     flex-wrap: wrap;

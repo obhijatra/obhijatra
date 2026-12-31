@@ -279,6 +279,7 @@
   "acts_list": "Lists",
   "acts_row": "Rows of lists",
   "acts_message": "Messages",
+  "acts_live": "Live sessions",
   "acts_site": "The site",
   "act_session_login": "Signed in",
   "act_session_login_failed": "Failed to sign in",

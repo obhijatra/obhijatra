@@ -6,7 +6,7 @@ import { Attempt } from '@/lib/api/attempt';
 import { call } from '@/lib/api/client';
 import type { LiveInteraction, LivePart, LiveTotals } from '@/lib/api/types.gen';
 import { formatNumber } from '@/lib/i18n';
-import Chip from '@/ui/Chip.vue';
+import Button from '@/ui/Button.vue';
 import { showSnack } from '@/ui/snackbar';
 import { undo } from '../../undo';
 import Board from '@/polls/results/Board.vue';
@@ -19,10 +19,18 @@ import TextList from './TextList.vue';
 import { h } from './words';
 
 // Everything that came in for one poll, as only hosts see it: also what is hidden from the audience.
-const props = defineProps<{ poll: LiveInteraction; cleared?: boolean | undefined }>();
+const props = defineProps<{
+    poll: LiveInteraction;
+    cleared?: boolean | undefined;
+    /** It stands below the others of its session, to be read, and not on a page of its own. */
+    reading?: boolean | undefined;
+}>();
 const session = useSession();
 const totals = computed<LiveTotals>(() => props.poll.totals ?? { people: 0 });
 const kind = computed(() => props.poll.kind);
+const top = computed(() => (props.reading ? 'h3' : 'h2'));
+/** Below the title of a question, where it has one. */
+const below = (q: Question) => (!q.title ? top.value : props.reading ? 'h4' : 'h3');
 
 interface Question {
     part: string;
@@ -65,14 +73,18 @@ async function takeOut(q: Question, word: string) {
 <template>
     <p v-if="kind === 'quiz' && !questions.length" class="ui-muted">{{ h('quiz_none') }}</p>
     <section v-if="kind === 'quiz' && totals.board?.length" class="ui-stack-s">
-        <h2 class="ui-title-s">{{ w('board') }}</h2>
+        <component :is="top" class="ui-title-s">{{ w('board') }}</component>
         <Board :places="totals.board" />
         <p class="ui-caption ui-muted">{{ h('board_note') }}</p>
     </section>
-    <ItemsBoard v-if="kind === 'ideas' || kind === 'questions' || kind === 'text'" :poll="poll" />
+    <ItemsBoard
+        v-if="kind === 'ideas' || kind === 'questions' || kind === 'text'"
+        :poll="poll"
+        :reading="reading"
+    />
     <template v-else>
         <section v-for="q in questions" :key="q.part" class="ui-stack-s h-question">
-            <h2 v-if="q.title" class="ui-title-s">{{ q.title }}</h2>
+            <component :is="top" v-if="q.title" class="ui-title-s">{{ q.title }}</component>
             <p v-if="q.title" class="ui-caption ui-muted">
                 {{ w('people_answered', { n: q.totals.people }) }}
             </p>
@@ -88,15 +100,17 @@ async function takeOut(q: Question, word: string) {
                     {{ h('word_hint') }}
                 </p>
                 <template v-if="q.totals.left_out?.length">
-                    <h3 class="ui-label">{{ h('left_out') }}</h3>
+                    <component :is="below(q)" class="ui-label">{{ h('left_out') }}</component>
                     <div class="ui-cluster">
-                        <Chip
+                        <Button
                             v-for="x in q.totals.left_out"
                             :key="x.text"
-                            :aria-label="h('word_back', { word: x.text })"
                             :disabled="!session.may || cleared"
                             @click="session.run(() => take(q, x.text, false))"
-                            >{{ x.text }} <span class="ui-num">{{ formatNumber(x.n) }}</span></Chip
+                            >{{ x.text }} <span class="ui-num">{{ formatNumber(x.n) }}</span><span
+                                class="ui-visually-hidden"
+                                >: {{ h('word_back') }}</span
+                            ></Button
                         >
                     </div>
                     <p class="ui-caption ui-muted">{{ h('left_out_text') }}</p>
@@ -110,7 +124,7 @@ async function takeOut(q: Question, word: string) {
             />
             <Results v-else :kind="q.kind" :content="q.content" :totals="q.totals" revealed />
             <template v-if="q.kind === 'choice' && q.content.other && q.totals.other && !cleared">
-                <h3 class="ui-label">{{ w('something_else') }}</h3>
+                <component :is="below(q)" class="ui-label">{{ h('other_words') }}</component>
                 <TextList :poll="poll" :part="q.part" :changed="q.totals.other" />
             </template>
         </section>

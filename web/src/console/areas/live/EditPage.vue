@@ -118,7 +118,7 @@ const boards = () =>
                 <TextField
                     v-model="draft.title"
                     autocomplete="off"
-                    :label="kind === 'quiz' || kind === 'survey' ? h('title') : h('question')"
+                    :label="['quiz', 'survey', 'questions'].includes(kind) ? h('title') : h('question')"
                     :hint="kind === 'questions' ? h('questions_title_hint') : undefined"
                     :error="form.errors['title']"
                 />

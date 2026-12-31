@@ -84,7 +84,7 @@ const names = computed(() => session.session.names !== 'off');
                     {{ [kindName(p.kind), w('people_answered', { n: p.totals?.people ?? 0 })].join(' · ') }}
                 </p>
             </header>
-            <PollResults :poll="p" :cleared="cleared" />
+            <PollResults :poll="p" :cleared="cleared" reading />
         </article>
     </template>
 </template>

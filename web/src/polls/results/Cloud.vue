@@ -12,7 +12,7 @@ const props = defineProps<{
     words: readonly LiveWord[];
     /** The most words to show. */
     most?: number | undefined;
-    /** Words are buttons, for hosts who want to take one out. */
+    /** Words are buttons, for hosts who want to take one out. What pressing one does, as it is read out. */
     press?: string | undefined;
 }>();
 defineEmits<{ press: [word: LiveWord] }>();
@@ -36,14 +36,9 @@ const shown = computed(() => {
 <template>
     <ul class="l-cloud">
         <li v-for="x in shown" :key="x.text" :class="`l-cloud-${x.tier}`" :style="x.style">
-            <button
-                v-if="press"
-                type="button"
-                class="l-cloud-word ui-press"
-                :aria-label="`${press}: ${x.text}, ${formatNumber(x.n)}`"
-                @click="$emit('press', x)"
-            >
-                {{ x.text }}<span class="l-cloud-n ui-num">{{ formatNumber(x.n) }}</span>
+            <button v-if="press" type="button" class="l-cloud-word ui-press" @click="$emit('press', x)">
+                {{ x.text }}<span class="l-cloud-n ui-num">{{ formatNumber(x.n) }}</span
+                ><span class="ui-visually-hidden">: {{ press }}</span>
             </button>
             <template v-else
                 >{{ x.text

@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { LiveDraft } from '@/lib/api/types.gen';
+import type { LiveContent, LiveDraft } from '@/lib/api/types.gen';
 import AnswerControl from '@/polls/answer/AnswerControl.vue';
 import { type Asked, askedPart, pictureUrl, type Value } from '@/polls/room';
 import { w } from '@/polls/words';
@@ -10,22 +10,42 @@ import { h } from './words';
 
 // What participants will get on their phones, while the poll is being written. It can be tried out.
 const props = defineProps<{ draft: LiveDraft }>();
+/** An answer without words yet still has its line. */
+const filled = (c: LiveContent): LiveContent =>
+    c.options
+        ? {
+              ...c,
+              options: c.options.map((o, i) => ({
+                  ...o,
+                  text: o.text || (o.picture ? '' : h('option_n', { n: i + 1 })),
+              })),
+          }
+        : c;
 const shown = computed<(Asked & { picture?: string | undefined })[]>(() => {
-    const d = props.draft;
-    if (d.kind === 'quiz' || d.kind === 'survey')
-        return (d.content.parts ?? []).map((p) => ({
+    const { kind, title, picture, content } = props.draft;
+    if (kind === 'quiz' || kind === 'survey')
+        return (content.parts ?? []).map((p) => ({
             ...askedPart(p),
             // In a quiz several can be chosen when several are right.
-            ...(d.kind === 'quiz' && {
-                content: {
-                    ...p,
-                    max: (p.options?.filter((o) => o.correct).length ?? 0) > 1 ? p.options!.length : 1,
-                },
-            }),
+            content: filled(
+                kind === 'quiz'
+                    ? {
+                          ...p,
+                          max: (p.options?.filter((o) => o.correct).length ?? 0) > 1 ? p.options!.length : 1,
+                      }
+                    : p,
+            ),
             picture: p.picture,
         }));
-    const kind = d.kind === 'ideas' || d.kind === 'questions' ? 'text' : d.kind;
-    return [{ id: 'preview', kind, title: d.title, content: d.content, picture: d.picture }];
+    return [
+        {
+            id: 'preview',
+            kind: kind === 'ideas' || kind === 'questions' ? 'text' : kind,
+            title,
+            content: filled(content),
+            picture,
+        },
+    ];
 });
 const tried = ref<Record<string, Value>>({});
 watch(
@@ -63,6 +83,15 @@ watch(
     display: flex;
     flex-direction: column;
     gap: var(--kds-space-8);
+}
+
+@media (min-width: 70.01em) {
+    .h-preview {
+        position: sticky;
+        inset-block-start: var(--kds-space-24);
+        max-block-size: calc(100vh - 2 * var(--kds-space-24));
+        overflow-y: auto;
+    }
 }
 
 .h-phone {
