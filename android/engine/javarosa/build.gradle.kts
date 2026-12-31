@@ -6,6 +6,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 // JavaRosa class it uses.
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    // src/testFixtures: the shared form tests (conformance/), which also run on Android itself.
+    `java-test-fixtures`
     // Android's Lint for a plain Kotlin module.
     alias(libs.plugins.android.lint)
 }

@@ -533,43 +533,36 @@ func TestOneComputerCannotTakeAllConnections(t *testing.T) {
 	}
 }
 
-// One connection must not be able to ask for hundreds of answers at once.
+// One connection must not be able to ask for hundreds of answers at once. The visitor here sends frames by itself:
+// Go's own client sends up to 100 requests before it has read the server's limit, and on a busy computer the server
+// then ends the connection.
 func TestAnHTTP2ConnectionCarriesFewRequests(t *testing.T) {
-	var mu sync.Mutex
-	now, most := map[string]int{}, 0
-	count := func(connection string, n int) {
-		mu.Lock()
-		defer mu.Unlock()
-		now[connection] += n
-		most = max(most, now[connection])
-	}
+	const allowed = 16
+	var now atomic.Int64
+	done := make(chan struct{})
 	srv := httptest.NewUnstartedServer(nil)
-	srv.Config = webServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		count(r.RemoteAddr, 1)
-		time.Sleep(100 * time.Millisecond)
-		count(r.RemoteAddr, -1)
-		_, _ = io.WriteString(w, r.Proto)
+	srv.Config = webServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		if r.Proto != "HTTP/2.0" {
+			t.Error(r.Proto)
+		}
+		now.Add(1)
+		<-done
 	}), slog.New(slog.DiscardHandler))
 	srv.EnableHTTP2 = true
 	srv.StartTLS()
 	defer srv.Close()
-	var wg sync.WaitGroup
-	for range 200 {
-		wg.Go(func() {
-			res, err := srv.Client().Get(srv.URL)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			defer res.Body.Close()
-			if proto, err := io.ReadAll(res.Body); string(proto) != "HTTP/2.0" {
-				t.Error(string(proto), err)
-			}
-		})
+	defer close(done)
+	c, frame := rawHTTP2(t, srv, "")
+	for i := range uint32(200) {
+		frame(headers, 0x5, 2*i+1, getPage)
 	}
-	wg.Wait()
-	if most > 16 {
-		t.Errorf("%d requests at once", most)
+	seenAll(t, c, frame)
+	for deadline := time.Now().Add(10 * time.Second); now.Load() < allowed && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := now.Load(); n != allowed {
+		t.Errorf("%d requests at once", n)
 	}
 }
 
@@ -598,6 +591,21 @@ func rawHTTP2(t *testing.T, srv *httptest.Server, wishes string) (*tls.Conn, fun
 	_, _ = io.WriteString(c, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
 	frame(settings, 0, 0, wishes)
 	return c, frame
+}
+
+// seenAll returns once the server has read everything that was sent before.
+func seenAll(t *testing.T, c *tls.Conn, frame func(kind, flags byte, stream uint32, body string)) {
+	t.Helper()
+	frame(ping, 0, 0, "all sent")
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	for head := make([]byte, 9); head[3] != ping || head[4] != ack; {
+		if _, err := io.ReadFull(c, head); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.CopyN(io.Discard, c, int64(binary.BigEndian.Uint32(head)>>8)); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // In HTTP/2 a header that was sent once costs one byte when it comes again. A visitor who repeats a long
@@ -632,16 +640,7 @@ func TestRepeatedHeadersTakeLittleMemory(t *testing.T) {
 			frame(headers, 0x5, 2*i+1, getPage+first+strings.Repeat("\xbe", times))
 			first = ""
 		}
-		frame(ping, 0, 0, "all sent")
-		_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
-		for head := make([]byte, 9); head[3] != ping || head[4] != ack; {
-			if _, err := io.ReadFull(c, head); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := io.CopyN(io.Discard, c, int64(binary.BigEndian.Uint32(head)>>8)); err != nil {
-				t.Fatal(err)
-			}
-		}
+		seenAll(t, c, frame)
 		time.Sleep(100 * time.Millisecond)
 	}
 	most := int64(0)

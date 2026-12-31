@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <resources>
-    <!-- A plain platform theme: all screens are drawn by Jetpack Compose (Material 3), so the
-         app needs no Material Components library (ADR-18). -->
-    <style name="Theme.Obhijatra" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- All screens are drawn by Jetpack Compose. This is for what Android draws before and around them. -->
+    <style name="Theme.Obhijatra" parent="Theme.Ds" />
 </resources>

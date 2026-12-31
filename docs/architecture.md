@@ -17,7 +17,7 @@ This file says how the parts fit together, also those that are still to come: th
 | Public form page *(not built yet)* | `web/src/publicform/` | Same engine as above | Any current browser, no account |
 | Live sessions | `web/src/live/`, `server/internal/live/` | TypeScript, Go | Any current browser, no app needed |
 | Form converter | `converter/`, `web/src/converter/` | ODK's pyxform in Pyodide (Python inside the browser) | The form designer's browser |
-| Android app *(not built yet: it opens an empty screen)* | `android/` | Kotlin, Compose, unmodified JavaRosa | Android 10 and newer |
+| Android app *(no release to install yet)* | `android/` | Kotlin, Compose, unmodified JavaRosa | Android 10 and newer |
 
 One server holds one organisation. Later an organisation can run several that work together: field offices send to a parent server *(not built yet; see "Office and cloud servers")*.
 
@@ -26,7 +26,7 @@ One server holds one organisation. Later an organisation can run several that wo
 1. A form designer writes an XLSForm spreadsheet, or uses the visual builder *(not built yet)*. Both edit the same lossless *workbook model*.
 2. The designer's browser converts the workbook into an **XForm** (the open XML form format ODK defines) with pyxform. The server stores the original file, the workbook model and the XForm, and never converts anything itself.
 3. A published XForm never changes. A change makes a new version. Every record names the version it was filled with.
-4. Phones and browsers run the XForm with an ODK engine: JavaRosa on Android, `@getodk/xforms-engine` in browsers. The browser runs the test forms in [`../conformance/`](../conformance/README.md) for every change today, and a wrong answer fails the build. The Android app has to pass the same forms before it is released; nothing runs them there yet.
+4. Phones and browsers run the XForm with an ODK engine: JavaRosa on Android, `@getodk/xforms-engine` in browsers. Both have to give the right answers to the same test forms in [`../conformance/`](../conformance/README.md), and a wrong one fails the build: the web app in three browser engines, the Android app on an ordinary computer and on virtual phones with Android 10 and 17.
 5. **The server never evaluates form logic.** It checks who sent a record, that it is intact, that it matches a published version and that its fields exist. It flags problems; it does not silently change answers.
 
 ## Data flow
@@ -127,7 +127,7 @@ Rules: `httpapi` and `osp` never touch SQL; only `store` and, for the audit log 
 
 **Web.** One Vite project builds four separate entries (console, collect, public form, live), so a phone filling in a form never downloads the admin website. The collection app works offline through a service worker and keeps its data in IndexedDB, encrypted with a key that needs both the person's PIN and a key held by the browser.
 
-**Android** *(not built yet)*. Native Kotlin and Compose with JavaRosa, SQLCipher and the Android Keystore. It will speak the same sync protocol. No Google Play services.
+**Android.** Native Kotlin and Compose. The app speaks the same sync protocol as the web app and follows the same rules, part by part. Its data lies in a database encrypted with SQLCipher, and the answers in it are encrypted once more with a key that needs both the person's PIN and a key held by the Android Keystore, the part of Android that keeps keys no app can copy out. Finished records are sent in the background, also while the app is locked. No Google Play services. Its parts are listed in [`../android/README.md`](../android/README.md), the reasons in [`../android/docs/decisions/`](../android/docs/decisions). What it cannot do yet is in [`progress.md`](progress.md).
 
 **iPhone and iPad.** The web collection app, installed to the Home Screen. A native app needs a paid Apple account and comes later.
 
