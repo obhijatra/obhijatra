@@ -13,13 +13,16 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code.PIN_WAIT
 import io.github.obhijatra.app.sync.device.DeviceError.Code.WRONG_PIN
 import io.github.obhijatra.app.sync.device.ErrorFacts
 import io.github.obhijatra.app.sync.device.phone.PhoneFault
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -289,6 +292,84 @@ class PinsTest {
             assertEquals(setOf(KEYS_UNAVAILABLE, PIN_LOCKED), atOnce(BAD_PIN, BAD_PIN).toSet())
             assertEquals(10, row().wrongPins)
             assertFails(PIN_LOCKED) { reopen() }
+        }
+
+    /**
+     * Somebody types the right PIN, and the key store takes its time. What this returns lets it end: this phone could
+     * not work out the PIN.
+     */
+    private suspend fun Place.slowTry(): suspend () -> Unit {
+        val begun = CompletableDeferred<Unit>()
+        val end = CountDownLatch(1)
+        phone.keys.fault = {
+            phone.keys.fault = {}
+            begun.complete(Unit)
+            end.await()
+            noKeys()
+        }
+        val pins = store.registry.pins
+        val slow = test.async { assertFails(KEYS_UNAVAILABLE) { pins.open(person, GOOD_PIN) } }
+        begun.await()
+        return {
+            end.countDown()
+            slow.await()
+        }
+    }
+
+    /** The app has only one [Pins], which lets nobody try meanwhile. The rule does not depend on that. */
+    @Test
+    fun `the right PIN begins a new count, from which an earlier try is not taken back`() =
+        onPhone(work = Dispatchers.Default) {
+            val other = Pins(store.registry)
+            repeat(4) { assertFails(WRONG_PIN) { other.open(person, BAD_PIN) } }
+            phone.sleep(60 * MINUTE)
+            val end = slowTry()
+            assertEquals(5, row().wrongPins)
+            phone.sleep(60 * MINUTE)
+            other.open(person, GOOD_PIN).destroy()
+            repeat(5) {
+                phone.sleep(60 * MINUTE)
+                assertFails(WRONG_PIN) { other.open(person, BAD_PIN) }
+            }
+            end()
+            assertEquals(5, row().wrongPins)
+            assertEquals(MINUTE, assertFails(PIN_WAIT) { other.open(person, GOOD_PIN) }.facts.waitMs)
+        }
+
+    @Test
+    fun `a try that comes to nothing is taken back also when the PIN was changed meanwhile`() =
+        onPhone(work = Dispatchers.Default) {
+            repeat(3) { assertFails(WRONG_PIN) { vault.unlock(BAD_PIN) } }
+            val end = CompletableDeferred<suspend () -> Unit>()
+            var uses = 0
+            // First the old PIN is checked, which begins a new count, and then the new lock is made.
+            phone.keys.fault = { if (++uses == 2) end.complete(runBlocking { slowTry() }) }
+            vault.changePin(GOOD_PIN, "719204")
+            assertEquals(1, row().wrongPins)
+            end.await()()
+            assertEquals(0, row().wrongPins)
+            assertFails(WRONG_PIN) { reopen() }
+            vault.unlock("719204")
+        }
+
+    @Test
+    fun `who joins again while a try is at work begins with a count of their own`() =
+        onPhone(work = Dispatchers.Default) {
+            suspend fun counts() = store.registry.people().associate { it.id to it.wrongPins }
+            repeat(3) { assertFails(WRONG_PIN) { vault.unlock(BAD_PIN) } }
+            var end = slowTry()
+            // With a new code, next to the store that is there.
+            val again = store.addPerson()
+            end()
+            assertEquals(mapOf(person to 3, again to 0), counts())
+            end = slowTry()
+            // Taken off this phone, and joined once more.
+            store.registry.db.write { Tables.people.delete(it, person) }
+            phone.keys.delete(Pins.factorOf(person))
+            val last = store.addPerson()
+            end()
+            assertEquals(mapOf(again to 0, last to 0), counts())
+            store.vault(last).unlock(GOOD_PIN)
         }
 
     @Test

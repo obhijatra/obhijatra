@@ -106,32 +106,32 @@ internal class Pins(private val registry: Registry) {
     }
 
     private suspend fun check(person: String, pin: String): MemoryKey {
-        val before = countTry(person)
-        val tries = before.wrongPins + 1
+        val (before, counted) = countTry(person)
         val key = try {
-            val (salt, cost, box) = before.wrapping?.let { Triple(it.salt, it.cost, it.box) }
+            val (salt, cost, box) = counted.wrapping?.let { Triple(it.salt, it.cost, it.box) }
                 ?: throw DeviceError(NOT_FOUND)
             withSecrets(person, pin, salt, cost) { secret, answer -> unwrapDataKey(box, person, secret, answer, salt) }
         } catch (e: Throwable) {
             // The key store failed, or the memory did not suffice. Nobody learnt anything about the PIN, and a
-            // phone with such a fault must not lock the store for good.
-            registry.change(person) { it.countedAs(before) }
+            // phone with such a fault must not lock the store for good. A count that has begun meanwhile does not
+            // have this try in it.
+            registry.change(person) { if (it.isCountedAs(counted)) it.countedAs(before) else it }
             throw e
         }
         if (key == null) {
-            if (tries >= MOST_WRONG_PINS) throw DeviceError(PIN_LOCKED)
+            if (counted.wrongPins >= MOST_WRONG_PINS) throw DeviceError(PIN_LOCKED)
             val waitMs = waitLeft(registry.person(person))
-            throw DeviceError(WRONG_PIN, ErrorFacts(waitMs = waitMs, triesLeft = MOST_WRONG_PINS - tries))
+            throw DeviceError(WRONG_PIN, ErrorFacts(waitMs = waitMs, triesLeft = MOST_WRONG_PINS - counted.wrongPins))
         }
         registry.change(person) { it.copy(wrongPins = 0, lastWrongAt = 0, lastWrongElapsed = 0) }
         return key
     }
 
-    /** Returns the row as it was before this try. */
-    private suspend fun countTry(person: String): PersonRow {
+    /** Returns the row as it was before this try, and with it. */
+    private suspend fun countTry(person: String): Pair<PersonRow, PersonRow> {
         val now = phone.now()
         val elapsed = phone.elapsed()
-        val (row, waitMs) = registry.db.write { tx ->
+        val (before, counted, waitMs) = registry.db.write { tx ->
             val row = Tables.people.get(tx, person) ?: throw DeviceError(NOT_FOUND)
             if (isPinLocked(row)) throw DeviceError(PIN_LOCKED)
             val waitMs = waitLeft(row, now, elapsed)
@@ -146,10 +146,10 @@ internal class Pins(private val registry: Registry) {
                 )
             }
             Tables.people.put(tx, next)
-            row to waitMs
+            Triple(row, next, waitMs)
         }
         if (waitMs > 0) throw DeviceError(PIN_WAIT, ErrorFacts(waitMs = waitMs))
-        return row
+        return before to counted
     }
 
     /** Milliseconds until the next try is allowed. */
@@ -170,6 +170,9 @@ internal class Pins(private val registry: Registry) {
         lastWrongAt = before.lastWrongAt,
         lastWrongElapsed = before.lastWrongElapsed
     )
+
+    private fun PersonRow.isCountedAs(other: PersonRow) = wrongPins == other.wrongPins &&
+        lastWrongAt == other.lastWrongAt && lastWrongElapsed == other.lastWrongElapsed
 
     private inline fun <T> withSecrets(
         person: String,
