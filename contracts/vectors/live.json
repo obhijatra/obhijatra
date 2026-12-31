@@ -543,6 +543,11 @@
       "same": true
     },
     {
+      "a": "J̌erk",
+      "b": "ǰerk",
+      "same": true
+    },
+    {
       "a": "co​st",
       "b": "cost",
       "same": true
@@ -654,6 +659,13 @@
       "words": [],
       "text": "anything",
       "in": false
+    },
+    {
+      "words": [
+        "ǰerk"
+      ],
+      "text": "You J̌erk!",
+      "in": true
     }
   ],
   "events": {

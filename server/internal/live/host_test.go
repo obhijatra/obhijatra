@@ -347,6 +347,7 @@ func TestKeeping(t *testing.T) {
 		if h := r.host(); h.Session.State != "ended" || h.of(poll).State != "locked" {
 			t.Errorf("%s", pack(h))
 		}
+		r.must(r.svc.Word(background, r.may, r.session, words, "", "from Karim", true, ""))
 		c.Add(47 * time.Hour)
 		clean(0)
 		before := r.table("polls")
@@ -364,7 +365,7 @@ func TestKeeping(t *testing.T) {
 			if got := r.hostList(ideas, ""); len(got.Items) != 0 {
 				t.Errorf("%+v", got)
 			}
-			if after := r.table("polls"); len(after) != len(before)-3 { // without the words that one person wrote
+			if after := r.table("polls"); len(after) != len(before)-2 { // without the two words left that one person wrote
 				t.Errorf("%q\n%q", before, after)
 			}
 			for _, g := range crowd {
@@ -386,7 +387,12 @@ func TestKeeping(t *testing.T) {
 					t.Errorf("%s still has %d rows", table, n)
 				}
 			}
-			return nil
+			var left string
+			err := tx.Row(`SELECT left_out FROM live_interactions WHERE id = ?`, []any{words}, &left)
+			if left != "{}" {
+				t.Errorf("the words that were taken out are still kept: %s", left)
+			}
+			return err
 		})
 		r.fails(r.svc.Do(background, r.may, r.session, Control{Do: "open"}, ""), "live_step")
 		r.fails(r.svc.Edit(background, r.may, r.session, poll, Draft{Kind: Choice, Title: "x", Content: Content{Options: os}}, ""), "live_step")

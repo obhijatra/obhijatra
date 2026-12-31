@@ -14,11 +14,17 @@ import (
 
 // Key is what two spellings of a word have in common (contracts/live-v1.md, section 3).
 func Key(word string) string {
-	word = strings.Join(strings.Fields(strings.ToLower(spelling.Kept(visible(word)))), " ")
+	word = strings.Join(strings.Fields(lower(word)), " ")
 	if bare := strings.TrimFunc(word, func(r rune) bool { return unicode.IsPunct(r) || r == ' ' }); bare != "" {
 		return bare
 	}
 	return word
+}
+
+// lower returns a text in small letters, as it is compared. A few capitals with a mark are two signs and their small
+// letters one, so what is kept in one sign is looked at again afterwards.
+func lower(s string) string {
+	return spelling.Kept(strings.ToLower(spelling.Kept(visible(s))))
 }
 
 // visible drops signs that nobody sees, such as those that only say how letters are to be joined.
@@ -56,7 +62,7 @@ func (b Blocked) In(text string) bool {
 
 // spoken returns the words of a text with a space before and after each.
 func spoken(text string) string {
-	words := strings.FieldsFunc(strings.ToLower(spelling.Kept(visible(text))), func(r rune) bool {
+	words := strings.FieldsFunc(lower(text), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsNumber(r)
 	})
 	return " " + strings.Join(words, " ") + " "

@@ -90,7 +90,7 @@ func (w *work) forget() error {
 			p.lone()
 			i.kept.Parts[id] = p
 		}
-		i.step.Item = ""
+		i.step.Item, i.leftOut = "", nil // the words that were taken out are somebody's too
 		if err := i.put(w.t); err != nil {
 			return err
 		}
