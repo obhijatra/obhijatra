@@ -9,6 +9,7 @@ import io.github.obhijatra.app.sync.device.vault.Outbox
 import io.github.obhijatra.app.sync.device.vault.Outcome
 import io.github.obhijatra.app.sync.device.vault.PackageRow
 import io.github.obhijatra.app.sync.device.vault.PackageState
+import io.github.obhijatra.app.sync.device.vault.PersonRow
 import io.github.obhijatra.app.sync.device.vault.Tables
 import io.github.obhijatra.app.sync.device.vault.Topic
 import io.github.obhijatra.app.sync.device.vault.Vault
@@ -19,7 +20,8 @@ import io.github.obhijatra.app.sync.device.vault.Vault
 //
 // A record and its package need not be in the same store. As long as the server knows the old device, that one hands
 // its packages in itself, while their records may have moved; and packages can move before the person has given the old
-// PIN. PackageRow.recordIn then names the store with the record, and passOn() tells it what became of the package.
+// PIN. PackageRow.recordIn then names the store to which the record went, and passOn() tells the one that holds it now
+// what became of the package.
 //
 // Every step may be broken off at any point and done again: something is written where it goes before it is deleted
 // where it was, and what is there already is not written twice.
@@ -95,21 +97,21 @@ private suspend fun dropPackage(from: Vault, p: PackageRow) = from.db.write { tx
 }
 
 /**
- * Tells other stores what became of packages whose records they hold. [vaultOf] returns null for a store that is
- * gone. Throws at the end if one of them could not be told.
+ * Tells other stores what became of packages whose records they hold. [rows] are all the stores of this phone. Throws
+ * at the end if one of them could not be told.
  */
-internal suspend fun passOn(from: Vault, vaultOf: suspend (person: String) -> Vault?) {
+internal suspend fun passOn(from: Vault, rows: List<PersonRow>, vaultOf: suspend (person: String) -> Vault) {
     val settled = from.packages(
         from.ledger().packages.values.filter { it.recordIn.isNotEmpty() && it.state != PackageState.WAITING }
     )
     if (settled.isEmpty()) return
     val outboxOnly = from.personRow().wrapping == null
     each(settled) { p ->
-        val holder = vaultOf(p.recordIn)
+        val holder = holderOf(p.record, rows, vaultOf).takeIf { it !== from }
         // One that was refused goes to its record only when nobody is left here to look after it.
         if (p.state == PackageState.ATTENTION && !outboxOnly && holder != null) return@each
         val outcome = p.outcome ?: Outcome("rejected", p.reason, at = 0)
-        if (holder?.records?.row(p.record) != null) {
+        if (holder != null) {
             holder.writing.write {
                 copySealed(from, holder, p.bytes)
                 settleIn(holder, p, outcome, outboxOnly = false)
@@ -122,6 +124,18 @@ internal suspend fun passOn(from: Vault, vaultOf: suspend (person: String) -> Va
         }
         from.changed(Topic.RECORDS)
     }?.let { throw it }
+}
+
+/**
+ * The store that holds a record. It need not be the one to which the record went first: the person may have joined once
+ * more since. The newest counts, as a record that is just moving is in two.
+ */
+private suspend fun holderOf(
+    record: String,
+    rows: List<PersonRow>,
+    vaultOf: suspend (person: String) -> Vault
+): Vault? = rows.sortedByDescending { it.order }.firstNotNullOfOrNull { row ->
+    vaultOf(row.id).takeIf { it.records.row(record) != null }
 }
 
 private suspend fun settleIn(vault: Vault, p: PackageRow, outcome: Outcome, outboxOnly: Boolean) =

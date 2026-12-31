@@ -11,6 +11,7 @@ import io.github.obhijatra.app.sync.device.sync.EnrolmentLink
 import io.github.obhijatra.app.sync.device.sync.LOST_DEVICE
 import io.github.obhijatra.app.sync.device.sync.Move
 import io.github.obhijatra.app.sync.device.sync.Names
+import io.github.obhijatra.app.sync.device.sync.Order
 import io.github.obhijatra.app.sync.device.sync.PeopleList
 import io.github.obhijatra.app.sync.device.sync.Policy
 import io.github.obhijatra.app.sync.device.sync.adoptPackages
@@ -221,7 +222,7 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
         if (!withoutPin) needOpen(from, to.vault)
         moving.withLock {
             setHeir(earlier, person)
-            val isLost = isLost(old)
+            val isLost = hearLast(old)
             // One that cannot move now is tried again at every start, and must not keep the rest here.
             if (isLost) each(listOf(from)) { adoptPackages(it, to.vault) }
             // It may just have heard an order to wipe it. Then nothing is left but what it still hands in.
@@ -235,11 +236,18 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
     }
 
     /**
-     * Whether the server does not know this device any more. One that has not been refused may not have asked since the
-     * server was set up again, and after the move there is nobody left to ask.
+     * Asks the server about an earlier device: after the move there is nobody left to ask. One that has not been refused
+     * may not have asked since the server was set up again. An order to send its records once more may have waited for
+     * the PIN, and is carried out before they leave. True if the server does not know this device any more.
      */
-    private suspend fun isLost(old: PersonRow): Boolean {
-        if (old.refused.isEmpty()) quietly { withTimeoutOrNull(ANSWER_WITHIN_MS) { engine(old.id).askIfKnown() } }
+    private suspend fun hearLast(old: PersonRow): Boolean {
+        val engine = engine(old.id)
+        var orders = emptyList<Order>()
+        if (old.refused.isEmpty()) {
+            quietly { orders = withTimeoutOrNull(ANSWER_WITHIN_MS) { engine.askIfKnown() }.orEmpty() }
+        }
+        // This may take longer than an answer, so it is not cut short.
+        engine.obey(orders)
         return registry.person(old.id).refused == LOST_DEVICE
     }
 
@@ -346,7 +354,7 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
         val engine = engine(person)
         if (holdingsOf(engine.vault).packages.isNotEmpty()) return false
         // The record of a package may have moved, and only this store knows yet that the server has it.
-        passOn(engine.vault) { id -> if (registry.people().any { it.id == id }) engine(id).vault else null }
+        passOn(engine.vault, registry.people()) { engine(it).vault }
         withContext(NonCancellable) { erase(person, engine) }
         return true
     }

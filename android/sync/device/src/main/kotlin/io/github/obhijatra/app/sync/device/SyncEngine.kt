@@ -6,6 +6,7 @@ import io.github.obhijatra.app.sync.device.stability.Monitor
 import io.github.obhijatra.app.sync.device.sync.Client
 import io.github.obhijatra.app.sync.device.sync.ClientInfo
 import io.github.obhijatra.app.sync.device.sync.FormChoice
+import io.github.obhijatra.app.sync.device.sync.Order
 import io.github.obhijatra.app.sync.device.sync.PackOptions
 import io.github.obhijatra.app.sync.device.sync.Plan
 import io.github.obhijatra.app.sync.device.sync.StateKeeper
@@ -163,13 +164,19 @@ class SyncEngine internal constructor(
     /** Asks for news at the next chance, for example because records came from another store. */
     internal fun askForNews() = ask(urgent = true)
 
-    /** Asks whether the server still knows this device, and sends nothing. See [Turns.ask]. */
-    internal suspend fun askIfKnown() {
-        val asking = own.async { turns.ask() }
-        try {
-            asking.await()
+    /** Asks whether the server still knows this device and what it orders, and sends nothing. See [Turns.ask]. */
+    internal suspend fun askIfKnown(): List<Order> = here { turns.ask() }
+
+    /** Carries out orders that [askIfKnown] has returned. */
+    internal suspend fun obey(orders: List<Order>) = here { turns.obey(orders) }
+
+    /** Ends with the coroutine that asked for it. */
+    private suspend fun <T> here(work: suspend () -> T): T {
+        val working = own.async { work() }
+        return try {
+            working.await()
         } finally {
-            asking.cancel()
+            working.cancel()
         }
     }
 

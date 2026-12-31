@@ -20,7 +20,7 @@ import java.security.SecureRandom
  * - A key has reached the disk before its database is made. So a key without a database is an empty
  *   database, and a database without a key is damage that is reported, never repaired by starting afresh.
  * - Deleting begins by renaming the key. From then on the database counts as deleted, and what is left of
- *   it is cleared away the next time somebody asks for that name.
+ *   it is cleared away the next time somebody asks for that name, or for all names.
  *
  * File operations throw IOException.
  */
@@ -44,9 +44,26 @@ internal class DatabaseFiles(private val folder: File, private val wrap: KeyWrap
         clear(name)
     }
 
-    fun names(): Set<String> = folder.list().orEmpty().filter { it.endsWith(DATABASE) }
-        .map { URLDecoder.decode(it.removeSuffix(DATABASE), UTF_8) }
-        .filterNot { file(it, DELETED).exists() }
+    /**
+     * Those that are there. What is left of deleted ones goes now: the app asks for all names at its start, but never
+     * again for that of a store whose person has gone.
+     */
+    fun names(): Set<String> {
+        val deleted = named(DELETED)
+        for (name in deleted) {
+            try {
+                clear(name)
+            } catch (_: IOException) {
+                // The next time, then.
+            } catch (_: PhoneFault) {
+                // The same: the key store fails now and then.
+            }
+        }
+        return named(DATABASE) - deleted
+    }
+
+    private fun named(ending: String): Set<String> = folder.list().orEmpty().filter { it.endsWith(ending) }
+        .map { URLDecoder.decode(it.removeSuffix(ending), UTF_8) }
         .toSet()
 
     private fun holdsData(name: String) = file(name, DATABASE).length() > 0 || file(name, "$DATABASE-wal").length() > 0

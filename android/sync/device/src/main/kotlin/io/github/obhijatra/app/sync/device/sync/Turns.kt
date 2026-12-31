@@ -136,20 +136,25 @@ internal class Turns(
     }
 
     /**
-     * Asks only whether the server still takes something from this device, and whether it has an order to wipe it. A
-     * person waits for the answer, so this does not wait for its turn. The answer is noted with the person. Throws
-     * what else was wrong.
+     * Asks only whether the server still takes something from this device, and what it orders. A person waits for the
+     * answer, so this does not wait for its turn. The answer is noted with the person, and an order to wipe is carried
+     * out. Returns the orders, for [obey]. Throws what else was wrong.
      */
-    suspend fun ask() {
+    suspend fun ask(): List<Order> {
         followSite(vault, client)
-        try {
-            lookForOrders(vault, client)
-            noteRefused(vault, "")
+        val orders = try {
+            lookForOrders(vault, client).also { noteRefused(vault, "") }
         } catch (e: DeviceError) {
             noteCutOff(vault, e)
             throw e
         }
         if (vault.db.read { Meta.wipe.get(it) } != null) one.withLock { wipeIfOrdered(vault) }
+        return orders
+    }
+
+    /** Carries out orders that [ask] has returned, unless a turn has done it meanwhile. */
+    suspend fun obey(orders: List<Order>) {
+        if (orders.isNotEmpty()) one.withLock { obey(vault, orders, about()) }
     }
 
     suspend fun take(wish: Wish? = null): Plan = one.withLock {

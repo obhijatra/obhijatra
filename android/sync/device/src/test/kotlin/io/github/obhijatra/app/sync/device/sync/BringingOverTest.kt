@@ -4,6 +4,7 @@ package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.RecordSummary.State
 import io.github.obhijatra.app.sync.device.vault.assertFails
@@ -179,6 +180,93 @@ class BringingOverTest {
         assertEquals((made.map { it.id } + sent.id).toSet() - bad, records().map { it.id }.toSet())
         // It is offered again, so the person sees that something has stayed.
         assertEquals(1, earlier().single().drafts)
+    }
+
+    /** A record cannot go for a while, and its person joins again twice meanwhile. */
+    private suspend fun Field.joinsTwice(): Made {
+        val who = account
+        server.packages.fail = { "busy" }
+        val made = record(files = mapOf("a.jpg" to "one".utf8()))
+        sync()
+        repeat(2) {
+            val old = person
+            join(who)
+            bringOver(old)
+        }
+        assertEquals(State.WAITING to 1, summary(made.id).state to state.unsent)
+        server.packages.fail = { null }
+        return made
+    }
+
+    @Test
+    fun `a record is known to have arrived also after its person joined again twice`() = atWork {
+        val made = joinsTwice()
+        pass(5 * MINUTES)
+        assertEquals(devices.first(), senderOf(made))
+        assertEquals(State.SENT to 0, summary(made.id).state to state.unsent)
+        assertOnlyMine()
+    }
+
+    @Test
+    fun `a record is known to have arrived also if that was while it moved for the second time`() = atWork {
+        val who = account
+        server.packages.fail = { "busy" }
+        val made = record()
+        sync()
+        val first = person
+        join(who)
+        bringOver(first)
+        val second = person
+        join(who)
+        // The record is in the third store then, and still in the second one.
+        val before = phone.databases.fault
+        phone.databases.fault = { sql ->
+            before(sql)
+            if (sql.startsWith("DELETE FROM records")) throw PhoneFault(PhoneFault.Code.STORAGE_UNAVAILABLE)
+        }
+        assertFails(Code.STORAGE_UNAVAILABLE) { bringOver(second) }
+        phone.databases.fault = before
+        server.packages.fail = { null }
+        pass(5 * MINUTES)
+        assertEquals(devices.first(), senderOf(made))
+        bringOver(earlier().single().id)
+        assertEquals(State.SENT to 0, summary(made.id).state to state.unsent)
+        assertOnlyMine()
+    }
+
+    @Test
+    fun `a record that is refused needs its person also after they joined again twice`() = atWork {
+        server.packages.reject = { "bad_content" }
+        val made = joinsTwice()
+        pass(5 * MINUTES)
+        assertEquals(State.ATTENTION to "bad_content", summary(made.id).run { state to reason })
+        server.packages.reject = { null }
+        engine.retry(made.id)
+        pass(MINUTES)
+        assertEquals(listOf("one"), received(made))
+        assertOnlyMine()
+    }
+
+    @Test
+    fun `what the earlier store was ordered to send again goes before it comes over`() = atWork {
+        val who = account
+        val made = record(files = mapOf("a.jpg" to "one".utf8()))
+        sync()
+        val old = person
+        join(who)
+        // The server is put back from a backup that has both devices, but not the record.
+        server.packages.forget()
+        server.startAgain { kind, _ -> kind == "submission" }
+        server.order("c-1", """{"type":"resend","since":0}""", devices.first())
+        pass(5 * MINUTES)
+        assertEquals(emptyList<String>(), server.results)
+        vault.unlock(GOOD_PIN)
+        bringOver(old)
+        pass(5 * MINUTES)
+        assertEquals(listOf("one"), received(made))
+        assertEquals(listOf("c-1 done"), server.results)
+        assertEquals(State.SENT to false, summary(made.id).run { state to gone })
+        assertOnlyMine()
     }
 
     private companion object {

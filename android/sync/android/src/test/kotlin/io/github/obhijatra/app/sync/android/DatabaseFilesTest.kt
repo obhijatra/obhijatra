@@ -152,6 +152,29 @@ class DatabaseFilesTest {
     }
 
     @Test
+    fun whatIsLeftOfADeletedDatabaseGoesAlsoWhenNobodyAsksForItsName() {
+        made()
+        made("b")
+        assertTrue(File(folder, "a.key").renameTo(File(folder, "a.deleted")))
+        assertEquals(setOf("b"), files().names())
+        assertEquals(setOf("b.db", "b.db-wal", "b.db-shm", "b.key"), onDisk())
+        assertEquals(setOf("b"), wrap.keys.keys)
+    }
+
+    @Test
+    fun whatCannotBeClearedAwayNowGoesTheNextTime() {
+        made()
+        wrap.fault = PhoneFault(PhoneFault.Code.KEYS_UNAVAILABLE)
+        assertThrows(PhoneFault::class.java) { files().delete("a") }
+        assertEquals(emptySet<String>(), files().names())
+        assertEquals(setOf("a.deleted"), onDisk())
+        wrap.fault = null
+        assertEquals(emptySet<String>(), files().names())
+        assertEquals(emptySet<String>(), onDisk())
+        assertEquals(emptySet<String>(), wrap.keys.keys)
+    }
+
+    @Test
     fun aKeyStoreThatFailsWhileMakingLeavesNoKey() {
         wrap.fault = PhoneFault(PhoneFault.Code.KEYS_UNAVAILABLE)
         assertThrows(PhoneFault::class.java) { files().key("a") }

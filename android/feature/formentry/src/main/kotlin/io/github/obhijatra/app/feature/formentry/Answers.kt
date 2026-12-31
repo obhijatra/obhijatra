@@ -207,9 +207,12 @@ internal class Answers(private val form: FillState) {
             // An entry before this one may have gone since.
             val path = session.node(question.id)?.path ?: question.path
             val new = NewFile(session.newFileName(file.type, file.originalName), file.type, path, file.content)
-            val size = form.save.apart { form.host.keepFile(new, session.save()) }
-            form.files += new.name
-            set(question.id, Answer.File(AnswerFile(new.name, new.type, size)))
+            // Together: a save in between would store a draft that knows nothing of the file any more.
+            form.save.apart {
+                val size = form.host.keepFile(new, session.save())
+                form.files += new.name
+                set(question.id, Answer.File(AnswerFile(new.name, new.type, size)))
+            }
             news = News(question.id, News.Kind.CAME)
             waiting.remove(question.id)
         } catch (e: CancellationException) {
