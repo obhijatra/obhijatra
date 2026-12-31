@@ -1,16 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+import type { Workbook } from '@/converter/types';
 import { computed, inject, type InjectionKey, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import { problemText, shownLanguage } from '../choices/shown';
 import { useEditor } from '../editor';
 import { type Language, languagesOf } from '../model/languages';
-import { checkFormula } from '../model/formulas';
+import { formulaProblems } from '../model/formulas';
 import type { Item } from '../model/outline';
 import { problemsById } from '../model/problems';
 import { setValue, setWording, textFor } from '../model/questions';
-import { problemInWords } from '../ruleWords';
+import { readRule } from '../model/rules';
+import { problemInWords, subjectOf } from '../ruleWords';
 import { type Found, useSession } from '../session';
+import { wayThrough } from '../way';
 import { hasFormula } from './columns';
 
 // What the pieces of the panels share: the cells of the open item, what is wrong with them, and the languages.
@@ -18,6 +21,7 @@ import { hasFormula } from './columns';
 export function useCells(item: () => Item) {
     const editor = useEditor();
     const session = useSession();
+    const way = wayThrough<Workbook>();
     return {
         text: (key: string, language?: string | null) => textFor(editor.book, item(), key, language),
         /** Letters typed one after the other are one step for undoing. */
@@ -31,9 +35,24 @@ export function useCells(item: () => Item) {
                 typing ? `${key} ${id} ${language}` : undefined,
             );
         },
+        /** What somebody chooses in a list. `make` gets the text of the cell from before they went through it. */
+        choose(key: string, make: (text: string) => string) {
+            const { id } = item();
+            editor.change((book) =>
+                way(book, (start) => setValue(start, id, key, make(textFor(start, item(), key)))),
+            );
+        },
         isFormula: (keys: readonly string[], language?: string | null) =>
             hasFormula(editor.book, item(), keys, language),
     };
+}
+
+/** What was found in a cell, without what its field says already: a formula its first problem, the rows of a rule all. */
+export function unsaid(found: Found[], text: string, book: Workbook, id: number, column: string): Found[] {
+    if (!found.length) return found;
+    const own = formulaProblems(text, book, id, column);
+    const said = (readRule(text, subjectOf(column)) ? own : own.slice(0, 1)).map(problemInWords);
+    return found.filter(({ problem }) => !said.includes(problemText(problem)));
 }
 
 /** What the converter found in these cells of the item, mistakes first. */
@@ -53,14 +72,8 @@ export function useFound(item: () => Item) {
         all,
         at,
         /** The same, without what the field for a formula finds by itself and says already. */
-        besides(keys: readonly string[]): Found[] {
-            const all = at(keys);
-            if (!all.length) return all;
-            const [key] = keys;
-            const problem = checkFormula(textFor(editor.book, item(), key!), editor.book, item().id, key);
-            const said = problem && problemInWords(problem);
-            return all.filter((one) => problemText(one.problem) !== said);
-        },
+        besides: (keys: readonly string[]): Found[] =>
+            unsaid(at(keys), textFor(editor.book, item(), keys[0]!), editor.book, item().id, keys[0]!),
         /** For the field itself: only a mistake makes it wrong. */
         mistake: (keys: readonly string[], language?: string | null): string | undefined => {
             const found = at(keys, language).find(({ problem }) => problem.severity === 'error');

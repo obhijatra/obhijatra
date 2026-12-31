@@ -197,13 +197,37 @@ describe('a condition in words', () => {
         );
         await setLocale('en');
     });
+    it('is right with whatever the answer is compared with, in both languages', async () => {
+        const all = [
+            '${born} < today()',
+            '${born} > ${born}',
+            '${children} < 5',
+            '${total} > ${children}',
+            'count-selected(${crops}) > ${children}',
+            'string-length(${phone}) < ${children}',
+        ];
+        expect(all.map((text) => said(text)).slice(4)).toEqual([
+            'The number of choices in “Which crops?” is more than the answer to “How many children?”',
+            'The number of characters in “Phone number” is less than the answer to “How many children?”',
+        ]);
+        await setLocale('bn');
+        expect(all.map((text) => said(text))).toEqual([
+            '“Born” প্রশ্নের উত্তর এই দিনের আগে: আজকের দিন',
+            '“Born” প্রশ্নের উত্তর এই দিনের পরে: “Born” প্রশ্নের উত্তর',
+            '“How many children?” প্রশ্নের উত্তর এই মানের চেয়ে কম: ৫',
+            '“total” প্রশ্নের উত্তর এই মানের চেয়ে বেশি: “How many children?” প্রশ্নের উত্তর',
+            '“Which crops?” প্রশ্নের উত্তর হিসেবে বেছে নেওয়া বিকল্পের সংখ্যা এই মানের চেয়ে বেশি: “How many children?” প্রশ্নের উত্তর',
+            '“Phone number” প্রশ্নের উত্তর যত অক্ষরের তা এই মানের চেয়ে কম: “How many children?” প্রশ্নের উত্তর',
+        ]);
+        await setLocale('en');
+    });
     it('says what is wrong with a formula and what to do', () => {
         const wrong = (text: string) => problemInWords(checkFormula(text, book, item('children').id)!);
         expect(wrong('${gone} > 5')).toBe(
             'There is no question called “gone”. Correct the name, or add the question.',
         );
         expect(wrong('${phone} > 5')).toBe(
-            '“phone” is asked later in the form, so there is no answer yet when people come here.',
+            '“phone” is asked later in the form, so there is no answer yet when people come here. Move it before this place, or go by an earlier question.',
         );
         expect(wrong('(1 > 5')).toBe(
             'A bracket is opened in this formula but not closed. Add the closing bracket.',

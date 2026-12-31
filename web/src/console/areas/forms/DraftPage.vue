@@ -33,7 +33,7 @@ import { groupName, grouped, toneOf } from './notes';
 import NoteList from './NoteList.vue';
 import { problemText } from './problems';
 import PublishPanel from './PublishPanel.vue';
-import { type Attached, attachedTo, kept, saveDraft, saveFiles } from './save';
+import { type Attached, attachedTo, isBrought, kept, saveDraft, saveFiles } from './save';
 import { changesIn, questionsIn } from './schema';
 import { f } from './words';
 
@@ -98,8 +98,10 @@ async function download() {
     release();
     writing.value = false;
 }
+/** What the next change on the screen begins with. */
+const latest = computed(() => draft.value ?? before.data);
 /** Null when there is nothing to go on with. */
-const editable = computed(() => (draft.value ?? before.data)?.has_workbook ?? null);
+const editable = computed(() => latest.value?.has_workbook ?? null);
 
 /** The steps from here to the devices. A form without files, or a first version, has fewer. */
 const STEPS = ['spreadsheet', 'files', 'try', 'changes', 'publish'] as const;
@@ -199,6 +201,7 @@ onMounted(async () => {
             <div v-if="editable">
                 <Button kind="tonal" :icon="iconEdit" :to="context.at('build')">{{ f('edit') }}</Button>
             </div>
+            <p v-if="editable && isBrought(latest!)" class="ui-muted">{{ f('edit_loses') }}</p>
             <template v-if="draft">
                 <ul class="ui-list">
                     <ListRow

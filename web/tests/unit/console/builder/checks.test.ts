@@ -1,0 +1,109 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+import { describe, expect, it } from 'vitest';
+import type { Cell, Problem, Workbook } from '@/converter/types';
+import { checkForm } from '@/console/areas/builder/checks';
+import { removeChoices } from '@/console/areas/builder/model/choices';
+import { spotOf } from '@/console/areas/builder/model/problems';
+import { moveItems } from '@/console/areas/builder/model/questions';
+import { idOf, sheetOf } from '@/console/areas/builder/model/sheets';
+import { book, id, sheet } from './forms';
+
+const HEADERS = 'type | name | label | relevant | calculation | default | disabled';
+const form = (rows: Cell[][], ...more: Workbook['sheets']): Workbook =>
+    book(
+        sheet('survey', HEADERS, rows),
+        sheet('choices', 'list_name | name | label', [
+            ['yn', 'yes', 'Yes'],
+            ['yn', 'no', 'No'],
+        ]),
+        ...more,
+    );
+const visit = form([
+    ['select_one yn', 'sick', 'Is anybody sick?'],
+    ['text', 'who', 'Who?', "${sick} = 'yes'"],
+]);
+const found = (its: Workbook, known: Problem[] = []) =>
+    checkForm(its, known).map(
+        ({ severity, code, at, also = [] }) =>
+            `${severity} ${code} ${[at!, ...also].map((x) => `${x.sheet} ${x.cell} ${x.column}`).join(', ')}`,
+    );
+
+describe('what the form needs besides what the converter finds', () => {
+    it('is nothing for a form that works', () => {
+        expect(found(visit)).toEqual([]);
+        expect(found(book())).toEqual([]);
+    });
+    it('is a formula that cannot be read, wherever it stands', () => {
+        const its = form(
+            [
+                ['integer', 'x', 'X'],
+                ['calculate', 'half', null, null, '${x} / 2'],
+                ['calculate', 'more', null, null, '${x} +'],
+                ['calculate', 'excel', null, null, '=${x}*2'],
+                ['calculate', 'two', null, null, '${x} 15'],
+                ['calculate', 'few', null, null, 'if(${x} < 15, 1)'],
+                ['calculate', 'sign', null, '$x > 1', '1'],
+                ['calculate', 'off', null, null, '${x} +', null, 'yes'],
+            ],
+            sheet('settings', 'form_title | instance_name', [['Visit', '${x}, ${half}']]),
+            sheet('entities', 'list_name | label | create_if', [['people', '${half} ${x}', '${x} >']]),
+        );
+        expect(found(its)).toEqual([
+            'error expression_operator survey E3 calculation',
+            'error expression_unreadable survey E4 calculation',
+            'error expression_unreadable survey E5 calculation',
+            'error values_joined survey E6 calculation',
+            'error function_values_missing survey E7 calculation',
+            'error reference_broken survey D8 relevant',
+            'error values_joined settings B2 instance_name',
+            'error values_joined entities B2 label',
+            'error expression_unreadable entities C2 create_if',
+        ]);
+        expect(spotOf(its, checkForm(its, [])[0]!.at)).toMatchObject({
+            id: id(its, 'half'),
+            key: 'calculation',
+        });
+    });
+    it('is not said again when the converter says so already', () => {
+        const its = form([['calculate', 'half', null, null, '1 / 2']]);
+        const known = { code: 'expression_operator', args: {}, at: { sheet: 'survey', row: 2, cell: 'E2' } };
+        expect(found(its, [{ ...known, severity: 'error' }])).toEqual([]);
+        expect(found(its, [{ ...known, severity: 'warning' }])).toHaveLength(1);
+        // On these it has the last word.
+        expect(found(form([['text', 'a', 'A', "${gone} = 'x' and foo()"]]))).toEqual([]);
+        expect(found(form([['text', 'a', 'A', 'b = 1']]))).toEqual([]);
+    });
+    it('is a condition or a start value whose choice was deleted, once with all its places', () => {
+        const more = form([
+            ...sheetOf(visit, 'survey')!.rows.map((row) => row.cells),
+            ['text', 'where', 'Where?', "${sick} = 'yes' and ${who} != ''"],
+            ['select_one yn', 'again', 'Again?', null, null, 'yes'],
+        ]);
+        const yes = idOf(sheetOf(more, 'choices')!.rows[0]!);
+        expect(found(more)).toEqual([]);
+        expect(found(removeChoices(more, [yes]))).toEqual([
+            'warning choice_gone survey D3 relevant, survey D4 relevant',
+            'warning choice_gone survey F5 default',
+        ]);
+    });
+    it('is a question that was moved behind the one that depends on it', () => {
+        const moved = moveItems(visit, [id(visit, 'who')], { parent: null, before: id(visit, 'sick') });
+        expect(checkForm(moved, [])).toMatchObject([
+            { severity: 'warning', code: 'later', args: { name: 'sick' }, at: { sheet: 'survey', row: 2 } },
+        ]);
+    });
+    it('is found quickly in a long form', () => {
+        const rows = Array.from({ length: 1000 }, (_, i): Cell[] => [
+            i % 2 ? 'text' : 'select_one yn',
+            `q${i}`,
+            `Question ${i}`,
+            i > 2 ? `\${q${i - (i % 2) - 2}} = 'yes' and string-length(\${q${i - (i % 2) - 1}}) > 2` : null,
+        ]);
+        const start = performance.now();
+        expect(found(form(rows))).toEqual([]);
+        // A tenth of a second on a busy machine.
+        expect(performance.now() - start).toBeLessThan(1500);
+    });
+});

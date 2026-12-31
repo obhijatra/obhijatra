@@ -21,6 +21,7 @@ import { filterColumns } from './model/formulas';
 import type { Test, Value } from './model/rules';
 import RuleValue from './RuleValue.vue';
 import { askedTitle, comparisonWord, questionProblem, subjectOf } from './ruleWords';
+import { wayThrough } from './way';
 import { r } from './words';
 
 // One condition: whom it is about, how it is compared, and with what.
@@ -65,10 +66,13 @@ const asked = computed(() => {
 });
 
 /** Keeps the value where it still makes sense. */
-function valueFor(next: Pick<Test, 'question' | 'of' | 'is'>, sameQuestion: boolean): Value {
+function valueFor(
+    next: Pick<Test, 'question' | 'of' | 'is'>,
+    sameQuestion: boolean,
+    now = props.test.value,
+): Value {
     const item = next.question === '.' ? own.value : editor.outline.byName.get(next.question)?.[0];
     const kinds = valuesFor(ofColumn.value ? 'column' : answerKind(item), next);
-    const now = props.test.value;
     const sameList = item?.list === about.value?.list;
     const fits =
         kinds.includes(now.kind) && (sameQuestion || now.kind !== 'text' || (sameList && !!item?.list));
@@ -85,10 +89,14 @@ function choose(question: string | null) {
     emit('change', { ...next, value: valueFor(next, false) });
 }
 
+const way = wayThrough<Test>();
 function compare(word: string | undefined) {
     const one = asked.value.find((x) => x.value === word)!;
     const next = { question: props.test.question, ...(one.of && { of: one.of }), is: one.is };
-    emit('change', { ...next, value: valueFor(next, true) });
+    emit(
+        'change',
+        way(props.test, (start) => ({ ...next, value: valueFor(next, true, start.value) })),
+    );
 }
 
 const problem = computed(() => {

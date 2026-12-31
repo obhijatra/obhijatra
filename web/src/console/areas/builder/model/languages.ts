@@ -16,7 +16,9 @@ import {
     TRANSLATED,
     valueOf,
     withCell,
+    withCells,
     withColumn,
+    withSheet,
     withValue,
 } from './sheets';
 import { readTable, writeTable } from './table';
@@ -48,6 +50,8 @@ export const languageCode = (name: string): string =>
     (/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(name) ? name : (speechOf([], name).lang ?? ''));
 
 const isText = (key: string) => (TEXT_KEYS as readonly string[]).includes(key);
+/** Whether a column names a picture, a sound or a film. */
+export const isFile = (key: string): boolean => TRANSLATED.includes(key) && !isText(key);
 const sheetsOf = (book: Workbook): Sheet[] =>
     ROLES.flatMap((role) => {
         const sheet = sheetOf(book, role);
@@ -87,14 +91,71 @@ export function languagesOf(book: Workbook): readonly Language[] {
 
 export const isLanguageName = (text: string): boolean => !!text.trim() && !text.includes('::');
 
+/** Gives languages the pictures, sounds and films of another one where they have none: few are ever translated. */
+function copyFiles(book: Workbook, from: string | null, to: readonly (string | null)[]): Workbook {
+    let next = book;
+    for (const its of sheetsOf(book))
+        for (const key of TRANSLATED) {
+            if (!isFile(key) || !its.rows.some((row) => valueOf(its, row, key, from))) continue;
+            const { role } = its;
+            for (const language of to) {
+                const { book: whole, at } = withColumn(next, role, key, language);
+                const sheet = sheetOf(whole, role)!;
+                const rows = sheet.rows.map((row) => {
+                    const file = valueOf(sheet, row, key, from);
+                    if (!file || valueOf(sheet, row, key, language)) return row;
+                    const cells = row.cells.slice();
+                    cells[at] = file;
+                    return withCells(row, Array.from(cells));
+                });
+                next = withSheet(whole, { ...sheet, rows });
+            }
+        }
+    return next;
+}
+
+/**
+ * Puts files without a language into the columns of all languages. The converter gives them to the main one alone, or
+ * to a language of its own, "default", that nobody has made and that then opens for some people.
+ */
+function filesForAll(book: Workbook): Workbook {
+    const names = languagesOf(book).map((x) => x.name);
+    if (names.includes(null)) return book;
+    let next = copyFiles(book, null, names);
+    for (const { role, columns } of sheetsOf(next))
+        for (let at = columns.length - 1; at >= 0; at--)
+            if (isPlainFile(sheetOf(next, role)!, at)) next = removeColumn(next, role, at);
+    return next;
+}
+
+/** Whether a column holds files and names no language. */
+function isPlainFile(sheet: Sheet, at: number): boolean {
+    const column = columnsOf(sheet)[at];
+    return column?.language === null && isFile(column.key) && sheet.rows.some((row) => textOf(row.cells[at]));
+}
+
+/** Where a file goes that is meant for all languages: to each. In a form whose files name none it is like the others. */
+export function languagesForFile(book: Workbook): readonly (string | null)[] {
+    const names = languagesOf(book).map((x) => x.name);
+    const plain = sheetsOf(book).some((sheet) => sheet.columns.some((_, at) => isPlainFile(sheet, at)));
+    return plain || names.includes(null) ? [null] : names;
+}
+
+/** Languages that have just come to a form begin with the files of the main one, which stays the main one. */
+function withNew(book: Workbook, main: string | null, added: readonly (string | null)[]): Workbook {
+    const next = copyFiles(filesForAll(book), main, added);
+    return main && !settingOf(book, 'default_language') ? setMainLanguage(next, main) : next;
+}
+
 /** The first one gives its name to the columns without a language, and with it to the wording that is there. */
 export function addLanguage(book: Workbook, name: string): Workbook {
     const to = name.trim();
     const languages = languagesOf(book);
     if (!isLanguageName(to) || languages.some((x) => x.name === to)) return book;
     if (languages.length === 1 && languages[0]!.name === null) return renameLanguage(book, null, to);
-    const next = withColumn(book, 'survey', 'label', to).book;
-    return sheetOf(book, 'choices') ? withColumn(next, 'choices', 'label', to).book : next;
+    let next = withColumn(book, 'survey', 'label', to).book;
+    if (sheetOf(book, 'choices')) next = withColumn(next, 'choices', 'label', to).book;
+    return withNew(next, languages[0]!.name, [to]);
 }
 
 /**
@@ -111,7 +172,6 @@ export function renameLanguage(book: Workbook, from: string | null, to: string):
         const columns = columnsOf(sheetOf(next, role)!);
         for (let at = columns.length - 1; at >= 0; at--) {
             const column = columns[at];
-            // A picture for all languages stays one.
             if (
                 column?.language !== from ||
                 !(from === null ? isText(column.key) : TRANSLATED.includes(column.key))
@@ -127,7 +187,8 @@ export function renameLanguage(book: Workbook, from: string | null, to: string):
     // Only a form without any wording has no column yet.
     if (!languagesOf(next).some((x) => x.name === name))
         next = withColumn(next, 'survey', 'label', name).book;
-    const same = from === null ? !!main && !languagesOf(book).some((x) => x.name === main) : main === from;
+    if (from === null) next = filesForAll(next);
+    const same = from === null ? !languagesOf(book).some((x) => x.name === main) : main === from;
     return same ? setSetting(next, 'default_language', name) : next;
 }
 
@@ -167,6 +228,7 @@ export function removeLanguage(book: Workbook, name: string | null): Workbook {
                 next = removeColumn(next, sheet.role, at);
         }
     }
+    if (name === null) next = filesForAll(next);
     return name && settingOf(book, 'default_language') === name
         ? setSetting(next, 'default_language', '')
         : next;
@@ -311,5 +373,8 @@ export function takeWordingTable(
                 taken++;
             }
     }
-    return { book: next, taken, unknown };
+    const added = languagesOf(next).flatMap(({ name }) =>
+        languages.some((x) => x.name === name) ? [] : [name],
+    );
+    return { book: added.length ? withNew(next, languages[0]!.name, added) : next, taken, unknown };
 }

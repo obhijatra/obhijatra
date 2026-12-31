@@ -8,6 +8,7 @@ import { useEditor } from '../editor';
 import type { Language } from '../model/languages';
 import { namesIn } from '../model/names';
 import type { Item } from '../model/outline';
+import { textOf } from '../model/sheets';
 import { oneLine, titleOf } from '../titles';
 import { q } from '../words';
 import Notes from './Notes.vue';
@@ -65,10 +66,12 @@ const write = (language: Language, text: string) => cells.write(props.column, te
 
 const areaOf = (language: string | null) =>
     root.value?.querySelector<HTMLTextAreaElement>(`[data-language="${CSS.escape(language ?? '')}"]`);
-/** Where the caret stood last, for putting something in there. */
-const caret = ref<{ language: string | null; at: number } | null>(null);
-const left = (language: Language, e: FocusEvent) =>
-    (caret.value = { language: language.name, at: (e.target as HTMLTextAreaElement).selectionEnd });
+/** Where the caret stood last and in which text, for putting something in there. */
+const caret = ref<{ language: string | null; at: number; text: string } | null>(null);
+function left(language: Language, e: FocusEvent) {
+    const { selectionEnd: at, value: text } = e.target as HTMLTextAreaElement;
+    caret.value = { language: language.name, at, text };
+}
 
 async function focus(language: string | null | undefined, at?: number) {
     const one = language === undefined ? current.value : language;
@@ -80,9 +83,10 @@ async function focus(language: string | null | undefined, at?: number) {
     if (at !== undefined) area?.setSelectionRange(at, at);
 }
 async function insert(text: string) {
-    const place = caret.value ?? { language: current.value, at: Infinity };
-    const area = areaOf(place.language);
-    const before = area?.value ?? '';
+    const place = caret.value ?? { language: current.value, at: Infinity, text: '' };
+    const now = areaOf(place.language)?.value ?? '';
+    // Once the field is left it shows no space at its end any more, but the caret stood behind that.
+    const before = textOf(place.text) === now ? place.text : now;
     const at = Math.min(place.at, before.length);
     const next = before.slice(0, at) + text + before.slice(at);
     cells.write(props.column, next, place.language);
@@ -107,7 +111,7 @@ defineExpose({ focus, insert });
             :class="as ? 'ui-visually-hidden' : 'ui-field-label'"
             >{{ label }}</component
         >
-        <div v-for="line in lines" :key="line.key" class="q-wording-line">
+        <div v-for="(line, i) in lines" :key="line.key" class="q-wording-line">
             <span v-if="several" class="ui-caption ui-muted" aria-hidden="true">{{
                 titled(line.language)
             }}</span>
@@ -120,8 +124,9 @@ defineExpose({ focus, insert });
                 :code="line.language.code"
                 :placeholder="placeholder"
                 :wrong="line.found.some(({ problem }) => problem.severity === 'error')"
+                :aria-describedby="line.found.length ? `${id}-notes-${i}` : undefined"
                 @update:model-value="write(line.language, $event)"
-                @focusout="left(line.language, $event)"
+                @blur="left(line.language, $event)"
             />
             <p v-if="line.other" class="ui-caption ui-muted">
                 <Phrase :of="q.pieces('wording_other', { language: line.other.language })">
@@ -134,7 +139,7 @@ defineExpose({ focus, insert });
                 {{ q('answer_shown', { name, question }) }}
             </p>
             <p v-if="line.formula" class="ui-caption ui-muted">{{ q('comes_from_formula') }}</p>
-            <Notes :found="line.found" />
+            <Notes :id="`${id}-notes-${i}`" :found="line.found" />
         </div>
     </component>
 </template>

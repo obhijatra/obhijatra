@@ -2,12 +2,14 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { Workbook } from '@/converter/types';
 import Select from '@/ui/Select.vue';
 import { useEditor } from '../editor';
 import type { Item } from '../model/outline';
 import { canChangeType, changeType } from '../model/questions';
 import { type TypeInfo, TYPES } from '../model/types';
 import { familyName, typeName, typeText } from '../typeWords';
+import { wayThrough } from '../way';
 import { q } from '../words';
 import { useField, useFound } from './opened';
 
@@ -28,11 +30,12 @@ const options = computed(() => {
         ...all.map(({ type, family }) => ({ value: type, label: typeName(type), group: familyName(family) })),
     ];
 });
+const way = wayThrough<Workbook>();
 const type = computed({
     get: () => props.item.type,
     set: (to) => {
         const { id } = props.item;
-        editor.change((book) => changeType(book, id, to));
+        editor.change((book) => way(book, (start) => changeType(start, id, to)));
     },
 });
 const id = `type-${props.item.id}`;

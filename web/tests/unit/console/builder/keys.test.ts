@@ -41,6 +41,11 @@ describe('the keys of the outline', () => {
         expect(pageCommandOf(key('Cmd+Shift+z'), true)).toBe('redo');
         expect(pageCommandOf(key('Ctrl+z'), true)).toBeNull();
     });
+    it('delete with the one key for it that the computer has', () => {
+        expect(commandOf(key('Delete'), false)).toBe('remove');
+        expect(commandOf(key('Backspace'), false)).toBeNull();
+        expect(commandOf(key('Backspace'), true)).toBe('remove');
+    });
     it('work while somebody writes Bangla', () => {
         expect(commandOf(key('Ctrl+ড', 'KeyD'), false)).toBe('duplicate');
         expect(pageCommandOf(key('Ctrl+য', 'KeyZ'), false)).toBe('undo');

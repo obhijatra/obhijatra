@@ -8,10 +8,12 @@ import { problemText } from './choices/shown';
 import TextCell from './choices/TextCell.vue';
 import { useEditor } from './editor';
 import FormulaInput from './FormulaInput.vue';
+import { askable } from './model/formulas';
 import { languagesOf } from './model/languages';
 import { problemsAt } from './model/problems';
 import { setSetting, settingOf, settingsIn } from './model/settings';
 import Notes from './question/Notes.vue';
+import { unsaid } from './question/opened';
 import RowsPart from './RowsPart.vue';
 import { useSession } from './session';
 import KeptFields from './settings/KeptFields.vue';
@@ -43,6 +45,13 @@ function putBack() {
 
 /** The end of the form, where every answer is there. No question has this number. */
 const END = -1;
+
+/** How two answers become one name, with two questions of this form that people answer. */
+const joined = computed(() => {
+    const asked = askable(editor.outline, undefined, 'instance_name');
+    const [first, second] = asked.filter(({ type }) => /^(text|integer|date)$/.test(type));
+    return second && `concat(\${${first!.name}}, ' ', \${${second.name}})`;
+});
 
 const OWN = ['form_title', 'form_id', 'version', 'instance_name'];
 const others = computed(() =>
@@ -99,7 +108,12 @@ const others = computed(() =>
                 :model-value="text('instance_name')"
                 @update:model-value="put('instance_name', $event)"
             />
-            <Notes :found="found('instance_name')" />
+            <p v-if="joined" class="ui-muted">{{ c('record_name_join', { example: joined }) }}</p>
+            <Notes
+                :found="
+                    unsaid(found('instance_name'), text('instance_name'), editor.book, END, 'instance_name')
+                "
+            />
         </PageSection>
         <PageSection :heading="c('kept')" :text="c('kept_text')">
             <KeptFields />

@@ -20,6 +20,7 @@ import {
     shiftFormula,
     valueOf,
     withCell,
+    withColumn,
     withValue,
 } from '@/console/areas/builder/model/sheets';
 
@@ -100,6 +101,33 @@ describe('writing a cell', () => {
     it('keeps the spaces around a text that stays', () => {
         const spaced = book(sheet('survey', ['name'], [[' a ']]));
         expect(withCell(spaced, 'survey', 0, 0, 'a')).toBe(spaced);
+    });
+});
+
+describe('a second sheet', () => {
+    const one = (name: string, more: Sheet[] = []) =>
+        book({ ...sheet('survey', ['type', 'name'], [['text', 'a']]), name }, ...more);
+    const names = (b: Workbook) => b.sheets.map((x) => [x.name, x.role]);
+
+    it('gives the only one the name by which it is known as the survey from then on', () => {
+        expect(names(withColumn(one('Sheet1'), 'choices', 'name').book)).toEqual([
+            ['survey', 'survey'],
+            ['choices', 'choices'],
+        ]);
+        expect(names(withColumn(one('Sheet1'), 'survey', 'label').book)).toEqual([['Sheet1', 'survey']]);
+        // These are known by their names, whatever the letters.
+        expect(names(withColumn(one('Survey'), 'choices', 'name').book)[0]![0]).toBe('Survey');
+    });
+
+    it('lets formulas follow that name', () => {
+        const f = (formula: string): Cell => ({ t: 'text', v: 'x', f: formula });
+        const b = book({
+            ...sheet('survey', ['type', 'name'], [['text', f(`=Sheet1!A2&"Sheet1!A2"&'Sheet1'!A$2&B2`)]]),
+            name: 'Sheet1',
+        });
+        expect(cellsOf(withColumn(b, 'choices', 'name').book)[0]![1]).toEqual(
+            f('=survey!A2&"Sheet1!A2"&survey!A$2&B2'),
+        );
     });
 });
 

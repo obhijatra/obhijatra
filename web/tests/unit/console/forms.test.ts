@@ -238,7 +238,7 @@ test('Changes say what they mean, in the words of the form', () => {
         before,
     );
     const [who, kids] = changes.splice(1, 2);
-    expect(who).toMatchObject({ from: 'Question', to: 'Repeated group' });
+    expect(who).toMatchObject({ from: 'Question', to: 'Repeat' });
     expect(who!.means).toContain('count the two separately');
     expect(kids!.means).toContain('in rows of their own');
     expect(changes.map((c) => c.level)).toEqual(['danger', 'warn', 'warn', 'safe']);

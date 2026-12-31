@@ -24,7 +24,7 @@ const times = computed({
     get: () => (text.value ? timesOf(text.value) : (wanted.value ?? 'people')),
     set: (to) => {
         wanted.value = to;
-        if (timesOf(text.value) !== to) cells.write('repeat_count', '');
+        cells.choose('repeat_count', (before) => (timesOf(before) === to ? before : ''));
         void nextTick(() => formula.value?.focus());
     },
 });

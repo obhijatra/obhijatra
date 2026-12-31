@@ -14,6 +14,7 @@ import { type TrialFiles, trialFiles } from '../forms/trial';
 import TryForm from '../forms/TryForm.vue';
 import { useEditor } from './editor';
 import { savedIn } from './model/entities';
+import { infoOf } from './model/types';
 import { useSession } from './session';
 import { s } from './words';
 
@@ -28,11 +29,16 @@ const source = shallowRef<({ xform: string } & TrialFiles) | null>(null);
 const mistakes = computed(() => session.problems.some(({ problem }) => problem.severity === 'error'));
 const EMPTY = /<(?:\w+:)?body\s*(?:\/>|>\s*<\/)/;
 const empty = computed(() => !!source.value && EMPTY.test(source.value.xform));
+/** Whether the last form without mistakes is the one before the first question. */
+const beforeAny = () =>
+    (mistakes.value || !!session.unchecked) &&
+    EMPTY.test(session.xform!) &&
+    editor.outline.all.some((item) => infoOf(item).asks);
 
 watch(
     () => session.checking,
     (checking) => {
-        if (checking || source.value || !session.xform) return;
+        if (checking || source.value || !session.xform || beforeAny()) return;
         const { xform, files, lists } = session;
         const { book } = editor;
         const parts = {

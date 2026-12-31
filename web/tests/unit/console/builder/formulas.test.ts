@@ -4,7 +4,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Cell, Sheet, SheetRole, Workbook } from '@/converter/types';
-import { askable, checkFormula, FUNCTIONS, offers } from '@/console/areas/builder/model/formulas';
+import {
+    askable,
+    checkFormula,
+    formulaProblems,
+    FUNCTIONS,
+    offers,
+} from '@/console/areas/builder/model/formulas';
 import { outlineOf } from '@/console/areas/builder/model/outline';
 
 const sheet = (role: SheetRole, headers: string[], rows: Cell[][]): Sheet => ({
@@ -47,6 +53,37 @@ const book: Workbook = {
         sheet('choices', ['list_name', 'value', 'label', 'district', 'My notes'], [['upazila', 'river']]),
     ],
 };
+const chosen: Workbook = {
+    schema: 'obhijatra-workbook/1',
+    sheets: [
+        sheet(
+            'survey',
+            ['type', 'name', 'appearance'],
+            [
+                ['select_one places', 'found', "minimal search('towns')"],
+                ['select_one places', 'place'],
+                ['select_multiple places', 'places'],
+                ['select_one places or_other', 'free'],
+                ['select_one answers', 'answer'],
+                ['select_one gone', 'lost'],
+                ['select_one_from_file towns.csv', 'town'],
+                ['text', 'words'],
+                ['calculate', 'total'],
+            ],
+        ),
+        sheet(
+            'choices',
+            ['list_name', 'name'],
+            [
+                ['places', 'river'],
+                ['places', 'hill'],
+                ['answers', '1'],
+                ['answers', '-99'],
+            ],
+        ),
+    ],
+};
+const idIn = (form: Workbook, name: string) => outlineOf(form).byName.get(name)![0]!.id;
 const outline = outlineOf(book);
 const id = (name: string) => outline.byName.get(name)![0]!.id;
 const check = (text: string, of: string, column?: string) => {
@@ -80,6 +117,9 @@ describe('what is wrong with a formula', () => {
         ['${district} = ‘north’', null],
         ['${গ্রাম} != ""', 'later 0 গ্রাম'],
         ['${total} > 0 and ${start} < now()', null],
+        ['${age} / 2', 'expression_operator 7 /'],
+        ['round(${age}, 1) / (2)', 'expression_operator 17 /'],
+        ['${age} 15', 'values_joined 7 15'],
     ])('%s: %s', (text, problem) => {
         expect(check(text, 'upazila')).toBe(problem);
     });
@@ -116,6 +156,81 @@ describe('what is wrong with a formula', () => {
         expect(check('zila = ${district}', 'upazila', 'choice_filter')).toBe('filter_column_unknown 0 zila');
         // What the columns of a file are, nobody knows here.
         expect(check('zila = ${district}', 'town', 'choice_filter')).toBeNull();
+    });
+    it('shows how two answers become one text when nothing stands between them', () => {
+        const example = (text: string) =>
+            formulaProblems(text, book, 0, 'instance_name').map(({ code, example }) => `${code} ${example}`);
+        expect(example('${district} ${upazila}')).toEqual([
+            "values_joined concat(${district}, ' ', ${upazila})",
+        ]);
+        expect(example('${district}, ${upazila}')).toEqual([
+            "values_joined concat(${district}, ', ', ${upazila})",
+        ]);
+        expect(example("'Mr ' ${district}")).toEqual(["values_joined concat('Mr ', ${district})"]);
+        expect(example('concat(${district}) ${age}')).toEqual(["values_joined concat(…, ' ', ${age})"]);
+        expect(example('(${district}, ${upazila})')).toHaveLength(1);
+        for (const good of [
+            "concat(${district}, ' ', ${upazila})",
+            'if(${age} > 5 and (${age} < 9), 1, 2)',
+            'count(${child}[${child_age} > 5]) mod (2)',
+        ])
+            expect(example(good)).toEqual([]);
+    });
+    it('says that answers in words cannot be calculated with', () => {
+        const example = (text: string) =>
+            formulaProblems(text, book, 0, 'instance_name').map(
+                ({ code, name, example }) => `${code} ${name} ${example}`,
+            );
+        expect(example('${গ্রাম} - ${district}')).toEqual([
+            "text_counted গ্রাম concat(${গ্রাম}, ' - ', ${district})",
+        ]);
+        expect(example('(${গ্রাম}) + 1')).toEqual(["text_counted গ্রাম concat(${গ্রাম}, ' ', 1)"]);
+        expect(example('${age} * 2 - string-length(${গ্রাম})')).toEqual([]);
+        // Digits that somebody typed as a text can be counted with, so it is no mistake.
+        expect(formulaProblems('${গ্রাম} + 1', book, 0, 'instance_name')[0]!.warning).toBe(true);
+        expect(example('number(${গ্রাম}) + ${total} - ${visit_day}')).toEqual([]);
+    });
+    it('counts the values that a function is given', () => {
+        const values = (text: string) => {
+            const { code, name, at, given, needed } = checkFormula(text, book, 0, 'instance_name') ?? {};
+            return code && `${code} ${name} ${at}: ${given} instead of ${needed}`;
+        };
+        expect(values('if(${age} < 15, 1)')).toBe('function_values_missing if 0: 2 instead of 3');
+        expect(values('1 + if(${age} < 15, 1, 2, 3)')).toBe('function_values_extra if 4: 4 instead of 3');
+        expect(values('round(${age}, int(${age}, 1))')).toBe('function_values_extra int 14: 2 instead of 1');
+        expect(values('coalesce(${age})')).toBe('function_values_missing coalesce 0: 1 instead of 2');
+        expect(values('today(1)')).toBe('function_values_extra today 0: 1 instead of 0');
+        expect(values('indexed-repeat(${child_age}, ${child})')).toBe(
+            'function_values_missing indexed-repeat 0: 2 instead of 3',
+        );
+        for (const good of ['position()', 'round(${age})', "substr('abc', 1)", 'max(${age})', 'uuid(8)'])
+            expect(values(good)).toBeUndefined();
+    });
+    it('says when a condition asks for a choice that is not there (any more)', () => {
+        const gone = (text: string, of = 'total', column = 'relevant') =>
+            formulaProblems(text, chosen, idIn(chosen, of), column).map(
+                ({ code, name, choice, warning }) => `${code} ${name} ${choice} ${warning}`,
+            );
+        expect(gone("${place} = 'river'")).toEqual([]);
+        expect(gone("${place} = 'market' or selected(${places}, 'sea')")).toEqual([
+            'choice_gone place market true',
+            'choice_gone places sea true',
+        ]);
+        expect(gone("not('market' = (${place}))")).toEqual(['choice_gone place market true']);
+        expect(gone("${place} != '' and ${places} = 'river hill'")).toEqual([]);
+        expect(gone('. = 3', 'answer', 'constraint')).toEqual(['choice_gone answer 3 true']);
+        expect(
+            gone(
+                "string(${place}) = 'a' or coalesce(${place}, '') = 'b' or selected-at(${places}, 0) = 'c' or coalesce(${place}, 'd') = 'd'",
+            ),
+        ).toEqual(['choice_gone place a true', 'choice_gone place b true', 'choice_gone places c true']);
+        // As numbers they are the same.
+        expect(gone(". = '1' or . = 1.0 or . = -99", 'answer', 'constraint')).toEqual([]);
+        expect(gone("${free} = 'other' or ${place} = 'other'")).toEqual(['choice_gone place other true']);
+        // What the choices of a file are, nobody knows here; nor what else a text could hold.
+        expect(
+            gone("${town} = 'north' or ${words} = 'north' or ${lost} = 'north' or ${found} = 'north'"),
+        ).toEqual([]);
     });
     it('takes what is worked out at the end of the form as outside of repeats', () => {
         const at = (text: string) => checkFormula(text, book, 0, 'create_if')?.code ?? null;

@@ -3,7 +3,7 @@
 
 import type { Cell, Sheet, SheetRole, SheetRow, Workbook } from '@/converter/types';
 import { type List, listsOf, renameList, usersOf } from './choices';
-import { type Language, languagesOf, TEXT_KEYS } from './languages';
+import { isFile, type Language, languagesForFile, languagesOf } from './languages';
 import { fallbackFor, makeName, numbered, takenNames, withNames } from './names';
 import { type Item, outlineOf, readType } from './outline';
 import {
@@ -190,8 +190,8 @@ function formOf(clip: Clip): Workbook {
     };
 }
 
-/** Where the wording of copied questions goes in this form. Null: nowhere. */
-type Place = (column: Meaning) => Meaning | null;
+/** Where a column of copied questions goes in this form. That may be nowhere, or into several. */
+type Place = (column: Meaning) => readonly Meaning[];
 
 /**
  * Finds the languages of copied questions among those of the form: by name, by code, and what has no language in the
@@ -219,14 +219,16 @@ function languagesFor(book: Workbook, from: Workbook): { place: Place; left: rea
         theirs.slice(0, 1),
         (one, other) => one === mine[0] && (one.name === null) !== (other.name === null),
     );
+    const names = theirs.map((x) => x.name);
+    const files = empty ? (names.includes(null) ? [null] : names) : languagesForFile(book);
     return {
         place: (column) => {
-            if (!TRANSLATED.includes(column.key)) return column;
+            const { key } = column;
+            if (!TRANSLATED.includes(key)) return [column];
             // A picture for all languages stays one.
-            if (column.language === null && !(TEXT_KEYS as readonly string[]).includes(column.key))
-                return column;
+            if (column.language === null && isFile(key)) return files.map((language) => ({ key, language }));
             const language = into.get(column.language);
-            return language === undefined ? null : { key: column.key, language };
+            return language === undefined ? [] : [{ key, language }];
         },
         left: theirs.flatMap(({ name }) => (name === null || into.has(name) ? [] : [name])),
     };
@@ -263,22 +265,21 @@ function withFreeNames(book: Workbook, from: Workbook): Workbook {
     const places = {
         name: placesOf(survey, 'name'),
         saveTo: placesOf(survey, 'save_to'),
-        kobo: columnsOf(survey).flatMap((column, i) => (column && NUMBERED.test(column.key) ? [i] : [])),
     };
     return {
         ...from,
         sheets: from.sheets.map((sheet) => ({
             ...sheet,
             rows: sheet.rows.map((row) => {
-                const next = withNames(row, rename);
-                if (sheet.role !== 'survey') return next;
-                const cells: Cell[] = Array.from(next.cells);
+                const cells: Cell[] = withNames(row, rename).cells.map((cell, i) =>
+                    NUMBERED.test(columnsOf(sheet)[i]?.key ?? '') ? null : cell,
+                );
+                if (sheet.role !== 'survey') return withCells(row, cells);
                 const free = names.get(valueOf(survey, row, 'name'));
                 if (free) for (const i of places.name) if (textOf(cells[i])) cells[i] = free;
                 // A property of a shared list takes its value from one question, and needs the sheet "entities".
                 const to = valueOf(survey, row, 'save_to');
                 if (to && (!entities || saved.has(to))) for (const i of places.saveTo) cells[i] = null;
-                for (const i of places.kobo) cells[i] = null;
                 const item = items.get(idOf(row));
                 const label = valueOf(survey, row, 'label');
                 if (item && !item.name && item.type && item.type !== 'note' && item.kind !== 'stray') {
@@ -316,19 +317,20 @@ function putRows(
 ): Workbook {
     const { role } = from;
     const wanted = columnsOf(from).map((column, i) =>
-        column && rows.some((row) => textOf(row.cells[i])) ? place(column) : null,
+        column && rows.some((row) => textOf(row.cells[i])) ? place(column) : [],
     );
-    const next = wanted.reduce(
-        (b, column) => (column ? withColumn(b, role, column.key, column.language).book : b),
-        withRole(book, role),
-    );
+    const next = wanted
+        .flat()
+        .reduce((b, column) => withColumn(b, role, column.key, column.language).book, withRole(book, role));
     const sheet = sheetOf(next, role)!;
-    const places = wanted.map((column) => (column ? placesOf(sheet, column.key, column.language)[0]! : -1));
+    const forAll = ({ i }: { i: number }) => Number(columnsOf(from)[i]!.language === null);
+    const places = wanted
+        .flatMap((all, i) => all.map((x) => ({ i, to: placesOf(sheet, x.key, x.language)[0]! })))
+        // A picture of one language goes before the one for all.
+        .sort((a, b) => forAll(a) - forAll(b));
     const put = rows.map((row) => {
         const cells: Cell[] = sheet.columns.map(() => null);
-        places.forEach((to, i) => {
-            if (to >= 0) cells[to] ||= row.cells[i] ?? null;
-        });
+        for (const { i, to } of places) cells[to] ||= row.cells[i] ?? null;
         return withCells(row, cells);
     });
     return insertRows(next, role, at ?? sheet.rows.length, put);
@@ -336,12 +338,14 @@ function putRows(
 
 /**
  * Puts copied questions into a form. Names and lists that are there already get another name; a list with the same
- * choices is shared. `left` names the languages that this form does not have: their wording stays out.
+ * choices is shared. `left` names the languages that this form does not have: their wording stays out. `own` says that
+ * the questions are from this form as it is now.
  */
 export function pasteClip(
     book: Workbook,
     clip: Clip,
     to: Position,
+    own = false,
 ): { book: Workbook; ids: number[]; left: readonly string[] } {
     let from = formOf(clip);
     if (!sheetOf(from, 'survey')?.rows.length) return { book, ids: [], left: [] };
@@ -355,12 +359,22 @@ export function pasteClip(
         const there = listsOf(book, role);
         const lists = [...listsOf(from, role).values()];
         const taken = new Set([...there.keys(), ...lists.map(({ name }) => name)]);
-        const named = columnsOf(theirs).filter((column) => column && column.key !== 'list_name') as Meaning[];
-        const compared = named.filter((column) => place(column));
-        const placed = compared.map((column) => place(column)!);
+        const named = columnsOf(theirs).filter(
+            (column) => column && column.key !== 'list_name' && !NUMBERED.test(column.key),
+        ) as Meaning[];
+        const compared = named.flatMap((column) => place(column).map(() => column));
+        const placed = named.flatMap(place);
+        const wording = compared.filter(({ key }) => key === 'label');
         const called = lists.map((list) => {
             const content = contentOf(theirs, list, compared);
-            const same = (other: List | undefined) => !!other && contentOf(mine!, other, placed) === content;
+            // Many lists have the codes 1 and 2: without a wording that is the same they can be about anything.
+            const worded =
+                own ||
+                list.choices.some(({ row }) =>
+                    wording.some(({ key, language }) => valueOf(theirs, theirs.rows[row], key, language)),
+                );
+            const same = (other: List | undefined) =>
+                worded && !!other && contentOf(mine!, other, placed) === content;
             // A list that got another name when it was pasted before is found by what is in it.
             const shared = same(there.get(list.name)) ? list.name : [...there.values()].find(same)?.name;
             const name = shared ?? (there.has(list.name) ? numbered(list.name, taken) : list.name);

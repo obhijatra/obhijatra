@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Sheet, Workbook } from '@/converter/types';
+import { newest } from './newest';
 import { idOf, sheetOf, valueOf } from './sheets';
 
 // The questions, groups and repeats of a form as a tree, read from the rows of the sheet "survey". It is worked out
@@ -67,6 +68,12 @@ const SELECT = new RegExp(
         .sort((a, b) => b.length - a.length)
         .join('|')})\\s+(\\S+)(?:\\s+(or specify other|or_other|or other))?$`,
 );
+/**
+ * With a space in the name, which the converter does not take: the question is still one with choices, so that people
+ * can put it right. Only as it is written in spreadsheets; "select one of these" can be a sentence that was pasted.
+ */
+const SPACED =
+    /^(select_(?:one|multiple)(?:_from_file)?|select (?:one|multiple) from file)\s+(\S.*?)(?:\s+(or specify other|or_other|or other))?$/;
 const BEGIN = /^begin(?:\s|_)(group|lgroup|repeat|loop|looped group)(?:\s+(?:over\s+)?(\S+))?$/;
 const END = /^end(?:\s|_)(group|lgroup|repeat|loop|looped group)$/;
 const BLOCK = /^(begin|end)[ _](score|rank|kobomatrix)$/;
@@ -107,7 +114,7 @@ export function readType(
     text: string,
 ): Pick<Item, 'type' | 'list' | 'other'> & { begin?: string; end?: string } {
     const plain = { list: '', other: false };
-    const select = SELECT.exec(text);
+    const select = SELECT.exec(text) ?? SPACED.exec(text);
     if (select) return { type: SELECTS[select[1]!]!, list: select[2]!, other: !!select[3] };
     const begin = BEGIN.exec(text) ?? BLOCK.exec(text.replace(/^end/, '-'));
     if (begin) {
@@ -128,15 +135,12 @@ export function readType(
 }
 const common = (kind: string) => (kind === 'lgroup' || kind === 'looped group' ? 'repeat' : kind);
 
-const outlines = new WeakMap<Sheet, Outline>();
+const outlines = newest(read);
 const NONE: Outline = { items: [], all: [], byId: new Map(), byName: new Map() };
 
 export function outlineOf(book: Workbook): Outline {
     const sheet = sheetOf(book, 'survey');
-    if (!sheet) return NONE;
-    let outline = outlines.get(sheet);
-    if (!outline) outlines.set(sheet, (outline = read(sheet)));
-    return outline;
+    return sheet ? outlines(sheet) : NONE;
 }
 
 function read(sheet: Sheet): Outline {

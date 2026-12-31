@@ -51,7 +51,9 @@ _TYPE_HABITS = {
     "textarea": "text",
     "yes_no": "select_one",
 }
-_SELECT_START = re.compile(r"^(" + "|".join(map(re.escape, aliases.select)) + r")(?:\s+(.*))?$")
+# The longest first: "select one from file" begins with "select one from".
+_SELECTS = sorted(aliases.select, key=len, reverse=True)
+_SELECT_START = re.compile(r"^(" + "|".join(map(re.escape, _SELECTS)) + r")(?:\s+(.*))?$")
 # Stata cuts longer names off, SPSS allows 64; two long names that start alike then become one.
 _SHORT_NAME = 32
 
@@ -209,7 +211,12 @@ class _SurveyCheck:
         start = _SELECT_START.match(type_)
         if start:
             list_name = start[2] or ""
-            if not list_name:
+            if start[1] in vocabulary.FILE_SELECTS:
+                if not list_name:
+                    self.report.error("choice_file_not_named", at, type=start[1])
+                else:
+                    self.report.error("choice_file_with_space", at, file=list_name)
+            elif not list_name:
                 self.report.error("choice_list_not_named", at, type=start[1])
             else:
                 self.report.error("choice_list_with_space", at, list=list_name)

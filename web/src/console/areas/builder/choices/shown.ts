@@ -5,7 +5,7 @@ import { shallowRef, watch } from 'vue';
 import type { Workbook } from '@/converter/types';
 import { common } from '@/lib/i18n';
 import type { Option } from '@/ui/options';
-import { closeSnack, showSnack } from '@/ui/snackbar';
+import { closeSnack, showSnack, snack } from '@/ui/snackbar';
 import type { Editor } from '../editor';
 import { choiceOf, listsOf, usersOf, wordingOf } from '../model/choices';
 import { languagesOf } from '../model/languages';
@@ -94,9 +94,22 @@ export function optionsOf(book: Workbook, list: string, language: string | null,
 /** What the converter says about a problem, in one text. */
 export { sentenceOf as problemText } from '../problemWords';
 
-/** Says that something is gone, and offers to bring it back until something else has changed. */
-export function sayGone(editor: Editor, text: string): void {
-    const { turn } = editor;
-    showSnack(text, { label: common('undo'), run: () => editor.turn === turn && editor.undo() });
-    watch(() => editor.turn, closeSnack, { once: true });
+/** The message on screen that offers to undo something. */
+let offered: typeof snack.value = null;
+/** Takes the offer back: something else has changed, or the page goes and nobody saves the form any more. */
+export function endOffer(offer = offered): void {
+    if (offer && snack.value === offer) closeSnack();
 }
+/** Says what was done, and offers to undo it until something else has changed. */
+export function offerUndo(editor: Editor, text: string, undo = () => editor.undo()): void {
+    const { turn } = editor;
+    showSnack(text, { label: common('undo'), run: () => editor.turn === turn && undo() });
+    const offer = (offered = snack.value);
+    watch(
+        () => editor.turn,
+        () => endOffer(offer),
+        { once: true },
+    );
+}
+/** Says that something is gone, and offers to bring it back. */
+export const sayGone = (editor: Editor, text: string): void => offerUndo(editor, text);

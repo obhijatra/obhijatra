@@ -73,9 +73,15 @@ One word for one thing, spelt one way, on the website, in the collection app and
 | table, chart                                | টেবিল, চার্ট               | তালিকা (that is a list), লেখচিত্র |
 | fingerprint of a key or a server            | ফিঙ্গারপ্রিন্ট               | আঙুলের ছাপ (that is a finger's)   |
 | ask                                         | জিজ্ঞাসা করুন               | জিজ্ঞেস করুন                       |
-| choose                                      | বেছে নিন                  | বাছুন                             |
+| choose                                      | বেছে নিন                  | বাছুন, বাছা                       |
 | version of a form                           | সংস্করণ                    | ভার্সন                            |
 | audit log                                   | কাজের খাতা                | অডিট লগ                          |
+| repeat: a group that is asked several times | রিপিট                     | বারবার করা গ্রুপ                   |
+| form ID; main language of a form            | ফর্ম আইডি; প্রধান ভাষা      | ফর্মের আইডি, মূল ভাষা              |
+| settings of a form or a question            | সেটিংস                    | সেটিং (that is one of them)      |
+| sheet and row of a spreadsheet; Excel       | শিট, সারি; এক্সেল          | পাতা (that is a page), লাইন      |
+| copy to paste it; make another one of it    | কপি করুন; অনুলিপি           | কপি for both                     |
+| key of encryption                           | চাবি                      | কী                               |
 | reject a record; cancel, clear              | প্রত্যাখ্যান করুন; বাতিল      | বাতিল for both                   |
 | still, not yet                              | এখনো                      | এখনও                             |
 | old, above                                  | পুরোনো, ওপরে               | পুরনো, উপরে                       |

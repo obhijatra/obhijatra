@@ -4,7 +4,7 @@
 // @vitest-environment happy-dom
 
 import { createApp, h, nextTick, reactive, shallowReactive, shallowRef, type VNodeRef } from 'vue';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Problem, Workbook } from '@/converter/types';
 import { problemText } from '@/console/areas/builder/choices/shown';
 import { createEditor, type Editor, editorKey } from '@/console/areas/builder/editor';
@@ -28,6 +28,8 @@ const samples = await sampleForms();
 
 beforeAll(() => startStrings([common, errors, f, t, builderWords as never]));
 
+const problem: Problem = { code: 'label_missing', severity: 'error', args: { name: 'x' } };
+
 type Panel = { focus(key?: string, language?: string | null): boolean | void } | null;
 const settle = async () => {
     for (let i = 0; i < 4; i++) await nextTick();
@@ -50,6 +52,8 @@ async function show(form: Workbook, open: string | number, { published = [] as s
         published: { names: new Set(published), versions: [], formId: '' },
         addFiles: (more: File[]) => void files.push(...more.map((file) => ({ name: file.name, file }))),
         addressOf: async () => null,
+        lists: [],
+        contentOf: async (name: string) => files.find((x) => x.name === name)?.file ?? null,
     });
     const went: unknown[] = [];
     const places: Places = {
@@ -189,6 +193,45 @@ describe('the wording', () => {
         expect(column(page.editor.book, 'label')[0]).toBe('Two');
     });
 
+    it('keeps that space too when an answer is put in behind it', async () => {
+        const page = await show(form, 'b');
+        const insert = async () => {
+            page.find('Show an earlier answer in the text').click();
+            await settle();
+            document.querySelector<HTMLElement>('dialog[open] [role="combobox"]')!.click();
+            await settle();
+            document.querySelector<HTMLElement>('[role="option"]')!.click();
+            await settle();
+        };
+        const field = await page.type('Wording of the question', 'Hello ');
+        field.setSelectionRange(6, 6);
+        // In a browser the field is drawn again, without the space, between these two.
+        field.dispatchEvent(new FocusEvent('blur'));
+        await settle();
+        field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        await insert();
+        expect(column(page.editor.book, 'label')[1]).toBe('Hello ${a}');
+        // What has been undone meanwhile does not come back with it.
+        page.editor.undo();
+        page.editor.undo();
+        await settle();
+        await insert();
+        expect(column(page.editor.book, 'label')[1]).toBe('Hello ${a}${a}');
+    });
+
+    it('leads whoever hears that it is wrong to what is wrong', async () => {
+        const page = await show(form, 'b');
+        const field = page.find('Wording of the question');
+        expect(field.getAttribute('aria-describedby')).toBeNull();
+        page.session.problems = [
+            { problem, spot: { id: id(form, 'b'), key: 'label', language: 'English (en)' } },
+        ];
+        await settle();
+        expect(field.getAttribute('aria-invalid')).toBe('true');
+        const why = document.getElementById(field.getAttribute('aria-describedby')!);
+        expect(why?.textContent).toBe(problemText(problem));
+    });
+
     it('is there in all languages below each other when somebody wants that', async () => {
         const page = await show(form, 'a');
         page.find('Languages shown here: English (en)').click();
@@ -321,9 +364,35 @@ describe('the settings', () => {
         const page = await show(form, 'a');
         await page.press('Only in some cases');
         expect(page.find('An answer is needed').checked).toBe(true);
+        // Nor is it for as long as they are at it: the page can be left and the form published from here.
+        expect(page.editor.book).toBe(form);
+        await page.press('Add a condition');
+        expect(page.editor.book).toBe(form);
         page.editor.open = id(form, 'b');
         await settle();
-        expect(page.editor.book).toEqual(form);
+        expect(page.editor.book).toBe(form);
+    });
+
+    it('take a condition once it is complete, and leave the answer needed while another is written', async () => {
+        const form = book(
+            sheet('survey', 'type | name | label | required', [
+                ['integer', 'n', 'How many?'],
+                ['text', 'a', 'A', '${n} > 3'],
+            ]),
+        );
+        const page = await show(form, 'a');
+        const field = page.find('Number');
+        field.value = '';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await settle();
+        expect(survey(page.editor)[2]).toBe('text | a | A | yes');
+        expect(field.isConnected).toBe(true);
+        expect(page.text()).toContain('An answer is needed if');
+        await page.type('Number', '5');
+        expect(survey(page.editor)[2]).toBe('text | a | A | ${n} > 5');
+        await page.press('In every case');
+        await page.press('Only in some cases');
+        expect(survey(page.editor)[2]).toBe('text | a | A | yes');
     });
 
     it('say closed what is set, in words', async () => {
@@ -401,6 +470,70 @@ describe('the settings', () => {
     });
 });
 
+describe('going through a list with the arrow keys, which takes everything on the way', () => {
+    const form = book(
+        sheet(
+            'survey',
+            'type | name | label | required | constraint | constraint_message | appearance | parameters | default | relevant',
+            [
+                ['text', 'a', 'A', 'yes', '. > 2', 'More', 'multiline', 'rows=4'],
+                ['date', 'day', 'Day', '', '', '', 'month-year', '', '2026-12-26'],
+                ['text', 'b', 'B', '', '', '', '', '', '', "${a} = 'Rahima'"],
+                ['range', 'r', 'R', '', '', '', 'vertical no-ticks'],
+            ],
+        ),
+    );
+
+    it('keeps what a type on the way has no place for', async () => {
+        const page = await show(form, 'a');
+        for (const type of ['note', 'integer']) await page.choose('Type of answer', type);
+        expect(survey(page.editor)[1]).toBe('integer | a | A | yes | . > 2 | More');
+        for (const type of ['select_one', 'note', 'text']) await page.choose('Type of answer', type);
+        expect(page.editor.book).toBe(form);
+        // Also when a step has been taken back, and not when something else was changed since.
+        for (const type of ['note', 'integer']) await page.choose('Type of answer', type);
+        page.editor.undo();
+        await settle();
+        await page.choose('Type of answer', 'text');
+        expect(page.editor.book).toBe(form);
+        await page.choose('Type of answer', 'note');
+        await page.type('The text to read', 'B');
+        await page.choose('Type of answer', 'text');
+        expect(survey(page.editor)[1]).toBe('text | a | B');
+    });
+
+    it('keeps the number of a repeat, what a look is combined with, and the day at the start', async () => {
+        const repeat = book(
+            sheet('survey', 'type | name | label | repeat_count', [
+                ['begin_repeat', 'r', 'R', '3'],
+                ['text', 'a', 'A'],
+                ['end_repeat'],
+            ]),
+        );
+        const times = await show(repeat, 'r');
+        for (const to of ['people', 'fixed']) await times.choose('How many times', to);
+        expect(times.editor.book).toBe(repeat);
+
+        const look = await show(form, 'r');
+        await look.open('Look');
+        for (const to of ['', 'vertical']) await look.choose('Look', to);
+        expect(look.editor.book).toBe(form);
+
+        const day = await show(form, 'day');
+        await day.open('Answer at the start');
+        for (const to of ['The day on which the form is filled in', 'A certain day']) await day.press(to);
+        expect(day.editor.book).toBe(form);
+        look.all('.q-setting-button[aria-expanded="true"]').forEach((el) => el.click());
+    });
+
+    it('keeps the value of a condition', async () => {
+        const page = await show(form, 'b');
+        await page.open('Show only if');
+        for (const to of ['ne', 'length_ge', 'filled', 'eq']) await page.choose('Comparison', to);
+        expect(survey(page.editor)[3]).toContain("${a} = 'Rahima'");
+    });
+});
+
 describe('forms with mistakes', () => {
     it('show a group without an end, and end it', async () => {
         const form = book(
@@ -435,6 +568,83 @@ describe('forms with mistakes', () => {
     });
 });
 
+describe('choices from a table', () => {
+    const asking = (type: string, more: string[] = []) =>
+        book(
+            sheet('survey', 'type | name | label | parameters', [
+                [type, 'village', 'Which village?', ...more],
+            ]),
+        );
+    const plain = 'name,label\nuttar_char,Uttar Char\n';
+    const own = 'id,village,union,near to\n7,Uttar Char,Char Union,the river\n';
+    /** Gives a file to the only field for files that is open. */
+    async function bring(page: Awaited<ReturnType<typeof show>>, name: string, text: string) {
+        const input = document.querySelector<HTMLInputElement>('dialog[open] input[type="file"]')!;
+        Object.defineProperty(input, 'files', { value: [new File([text], name)], configurable: true });
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle();
+        await vi.waitFor(() => expect(page.wrong).toEqual([]));
+    }
+
+    it('come after the table has been chosen, whose file gets a name that the form can say', async () => {
+        const page = await show(asking('select_one_from_file'), 'village');
+        expect(page.text()).toContain('Choose the table with the choices');
+        expect(page.text()).not.toContain('come from the file');
+        await page.press('Choose the table');
+        // Lists that stand in the form are for other questions.
+        expect(document.querySelector('dialog[open]')!.textContent).not.toContain('Lists of this form');
+        await bring(page, 'Villages of Uttar Char.csv', plain);
+        expect(column(page.editor.book, 'type')).toEqual(['select_one_from_file Villages_of_Uttar_Char.csv']);
+        expect(page.session.files.map((x) => x.name)).toEqual(['Villages_of_Uttar_Char.csv']);
+        expect(page.text()).toContain('The file is there.');
+        expect(page.text()).not.toContain('Column with the code');
+        // Another file never takes the place of one that a question may use.
+        await page.press('Use other choices');
+        await bring(page, 'Villages of Uttar Char.csv', `${plain}majhipara,Majhipara\n`);
+        expect(column(page.editor.book, 'type')).toEqual([
+            'select_one_from_file Villages_of_Uttar_Char_2.csv',
+        ]);
+        expect(page.session.files).toHaveLength(2);
+    });
+
+    it('can be put right when the name of the file has a space', async () => {
+        const page = await show(asking('select_multiple_from_file My villages.csv'), 'village');
+        page.session.files.push({ name: 'My villages.csv', file: new File([plain], 'My villages.csv') });
+        await settle();
+        expect(page.text()).not.toContain('does not know the type');
+        expect(page.text()).toContain('has a space in it');
+        expect(page.find('Type of answer').value).toBe('select_multiple_from_file');
+        await page.press('Use other choices');
+        const line = [...document.querySelectorAll<HTMLElement>('dialog[open] button')];
+        line.find((el) => el.textContent!.includes('My villages.csv'))!.click();
+        await vi.waitFor(() =>
+            expect(column(page.editor.book, 'type')).toEqual(['select_multiple_from_file My_villages.csv']),
+        );
+        await settle();
+        expect(page.text()).toContain('The file is there.');
+    });
+
+    it('come from the columns that somebody names when the table has others', async () => {
+        const page = await show(asking('select_one_from_file villages.csv', ['randomize=true']), 'village');
+        page.session.files.push({ name: 'villages.csv', file: new File([own], 'villages.csv') });
+        await vi.waitFor(() => expect(page.text()).toContain('Say in which columns'));
+        // A name with a space cannot stand in the form.
+        const code = page.find<HTMLSelectElement>('Column with the code');
+        expect([...code.options].filter((x) => !x.disabled).map((x) => x.value)).toEqual([
+            'id',
+            'village',
+            'union',
+        ]);
+        expect(page.text()).toContain('near to');
+        await page.choose('Column with the code', 'id');
+        expect(page.text()).toContain('Say in which columns');
+        await page.choose('Column with the wording', 'village');
+        expect(column(page.editor.book, 'parameters')).toEqual(['randomize=true value=id label=village']);
+        expect(page.text()).not.toContain('Say in which columns');
+        expect(page.find<HTMLSelectElement>('Column with the wording').value).toBe('village');
+    });
+});
+
 describe('the lines of another program', () => {
     it('are a table, cell by cell', async () => {
         const [, form] = samples.find(([name]) => name === 'kobo_rating')!;
@@ -449,7 +659,6 @@ describe('the lines of another program', () => {
     });
 });
 
-const problem: Problem = { code: 'label_missing', severity: 'error', args: { name: 'x' } };
 describe.each(samples)('%s', (_, form) => {
     if (!sheetOf(form, 'survey')) return it('has no questions', () => expect(form.sheets).toBeDefined());
     // Questions of the same type with the same cells filled in are looked at once.

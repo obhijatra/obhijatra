@@ -25,6 +25,11 @@ async function ask(on: boolean) {
     await nextTick();
     root.value?.querySelector<HTMLElement>(on ? 'input' : 'button')?.focus();
 }
+function escape(e: KeyboardEvent) {
+    if (!asking.value || e.isComposing) return;
+    e.stopPropagation();
+    void ask(false);
+}
 function take(id: number | null) {
     if (id === null) return;
     emit('chosen', id);
@@ -33,7 +38,7 @@ function take(id: number | null) {
 </script>
 
 <template>
-    <div ref="root" class="ask-question" @keydown.esc.stop="ask(false)">
+    <div ref="root" class="ask-question" @keydown.esc="escape">
         <Combobox
             v-if="asking"
             :model-value="null"

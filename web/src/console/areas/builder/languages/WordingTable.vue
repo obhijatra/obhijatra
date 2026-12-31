@@ -25,7 +25,12 @@ const calledBy = (x: Language) => x.title || c('language_none');
 const fromAt = ref(0);
 const shownAt = languages.value.findIndex((x) => x.name === editor.language);
 const toAt = ref(shownAt > 0 ? shownAt : 1);
-watch(languages, () => {
+watch(languages, (now, before) => {
+    // Both stay the same when others go or change places. One that is gone gives its place to the next.
+    for (const at of [fromAt, toAt]) {
+        const its = now.findIndex((x) => x.name === before[at.value]?.name);
+        if (its >= 0) at.value = its;
+    }
     if (fromAt.value >= languages.value.length) fromAt.value = 0;
     if (toAt.value >= languages.value.length || toAt.value === fromAt.value)
         toAt.value = fromAt.value ? 0 : 1;
@@ -55,7 +60,7 @@ const limit = ref(PAGE);
 /** The texts that were found when somebody asked. One that gets its wording now stays where it is. */
 const kept = shallowRef<ReadonlySet<string> | null>(null);
 watch(
-    [missing, search, fromAt, toAt],
+    [missing, search, () => from.value.name, () => to.value.name],
     () => {
         limit.value = PAGE;
         kept.value =

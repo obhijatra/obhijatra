@@ -46,7 +46,6 @@ const PLAIN: Record<string, Command> = {
     ' ': 'choose',
     Escape: 'leave',
     Delete: 'remove',
-    Backspace: 'remove',
     ContextMenu: 'menu',
 };
 const SHIFT: Record<string, Command> = {
@@ -64,6 +63,8 @@ export function commandOf(e: Key, apple = APPLE): Command | null {
     if (command) return e.shiftKey || e.altKey ? null : (COMMAND[letterOf(e)] ?? null);
     if (e.metaKey || e.ctrlKey) return null;
     if (e.altKey) return e.shiftKey ? null : (ALT[e.key] ?? null);
+    // The key "delete" of a Mac. On other computers keyboards for Bangla send it too, to take back a letter.
+    if (e.key === 'Backspace') return apple && !e.shiftKey ? 'remove' : null;
     return (e.shiftKey ? SHIFT : PLAIN)[e.key] ?? null;
 }
 

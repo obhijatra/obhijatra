@@ -28,6 +28,7 @@ export function spotOf(book: Workbook, at: Place | undefined): Spot {
     if (sheet.role === 'survey') {
         const id = itemsByRow(outlineOf(book)).get(at.row! - 2);
         if (id !== undefined) spot.id = id;
+        else spot.row = idOf(row);
     } else if (sheet.role === 'choices' || sheet.role === 'external_choices') {
         const list = valueOf(sheet, row, 'list_name');
         if (list) spot.list = list;
@@ -64,9 +65,18 @@ const ORDER: readonly Problem['severity'][] = ['error', 'warning', 'hint'];
 export function located(book: Workbook, problems: readonly Problem[]): readonly Found[] {
     return problems
         .flatMap((problem) =>
-            [problem.at, ...(problem.also ?? [])].map((at) => ({ problem, spot: spotOf(book, at) })),
+            [problem.at, ...(problem.also ?? [])].map((at) => ({
+                problem,
+                spot: { ...spotOf(book, at), ...missingLanguage(problem) },
+            })),
         )
         .sort((a, b) => ORDER.indexOf(a.problem.severity) - ORDER.indexOf(b.problem.severity));
+}
+
+/** The converter names a column that is there, but it is about the one that is not. */
+function missingLanguage({ code, args }: Problem): Pick<Spot, 'language'> {
+    if (code !== 'translation_column_missing') return {};
+    return { language: args['language'] === 'default' ? null : String(args['language']) };
 }
 
 const items = new WeakMap<readonly Found[], ReadonlyMap<number, readonly Found[]>>();

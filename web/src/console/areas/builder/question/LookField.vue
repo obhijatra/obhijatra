@@ -22,7 +22,7 @@ const write = (to: string) => cells.write('appearance', to);
 
 const main = computed({
     get: () => looks.value.main,
-    set: (to) => write(withLook(props.info, text.value, to)),
+    set: (to) => cells.choose('appearance', (before) => withLook(props.info, before, to)),
 });
 const options = computed(() => [
     { value: '', label: q('usual') },

@@ -3,8 +3,10 @@
 
 import { computed, ref, watch } from 'vue';
 import { useEditor } from '../editor';
-import { choiceOf, codeProblem, renameChoice } from '../model/choices';
+import { choiceOf, codeLeft, codeProblem, renameChoice } from '../model/choices';
+import { placeName, someOf } from '../problemWords';
 import { c } from '../words';
+import { sayGone } from './shown';
 
 /**
  * The code of a choice while somebody writes it. It is taken over when they leave the field: on the way from one
@@ -23,7 +25,19 @@ export function useCode(id: () => number) {
     function take() {
         const to = text.value.trim();
         if (to === now.value) text.value = to;
-        else if (!problem.value) editor.change((book) => renameChoice(book, id(), to));
+        else if (!problem.value) {
+            const { list, choice } = choiceOf(editor.book, id())!;
+            editor.change((book) => renameChoice(book, id(), to));
+            sayLeft(list.name, choice.name);
+        }
+    }
+    /** Not every formula that has the old code can follow. */
+    function sayLeft(list: string, code: string) {
+        const { book, language, outline } = editor;
+        const names = codeLeft(book, list, code).map((spot) =>
+            placeName(book, spot, undefined, language, (item) => outline.byId.get(item)),
+        );
+        if (names.length) sayGone(editor, c('code_left', { code, places: someOf([...new Set(names)]) }));
     }
     return { now, text, problem, take };
 }

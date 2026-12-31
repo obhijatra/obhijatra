@@ -425,6 +425,21 @@ end_repeat | |
         problems=("file_list_in_repeat@survey!A3",),
     ),
     Sample(
+        "file_not_named",
+        {"survey": "type | name | label\nselect_one_from_file | a | One"},
+        problems=("choice_file_not_named@survey!A2",),
+    ),
+    Sample(
+        "file_with_space",
+        {"survey": "type | name | label\nselect multiple from file my shops.csv | a | One"},
+        problems=("choice_file_with_space@survey!A2",),
+    ),
+    Sample(
+        "list_with_space",
+        {"survey": "type | name | label\nselect_one yes no | a | One"},
+        problems=("choice_list_with_space@survey!A2",),
+    ),
+    Sample(
         "file_ending",
         {"survey": "type | name | label\nselect_one_from_file shops.xlsx | a | One"},
         problems=("choice_file_extension@survey!A2",),

@@ -27,7 +27,8 @@ const cells = useCells(() => props.item);
 const text = computed(() => cells.text('default'));
 const now = computed(() => NOW[props.item.type]);
 
-const isNow = computed(() => !!now.value && text.value.replace(/\s/g, '') === now.value);
+const saysNow = (its: string) => !!now.value && its.replace(/\s/g, '') === now.value;
+const isNow = computed(() => saysNow(text.value));
 const isFormula = () => isWorkedOut(text.value) && !isNow.value;
 const formula = ref(isFormula());
 /** While somebody types, one field does not take the place of the other below the keyboard. */
@@ -72,7 +73,9 @@ const when = computed({
     get: () => (isNow.value ? 'now' : text.value || certain.value ? 'certain' : 'nothing'),
     set: (to) => {
         certain.value = to === 'certain';
-        cells.write('default', to === 'now' ? now.value! : '');
+        cells.choose('default', (before) =>
+            to === 'now' ? now.value! : to === 'certain' && !saysNow(before) ? before : '',
+        );
     },
 });
 const whens = computed(() => [

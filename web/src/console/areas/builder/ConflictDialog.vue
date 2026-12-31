@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { formatRelative } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
@@ -69,6 +69,9 @@ const sides = computed(() => {
 });
 
 const busy = ref<'' | 'copy' | 'take'>('');
+/** Whoever has gone elsewhere meanwhile stays there. */
+let gone = false;
+onBeforeUnmount(() => (gone = true));
 const failure = shallowRef('');
 const { download, downloading } = useDownload();
 
@@ -88,7 +91,7 @@ const copy = () =>
         const made = await session.keepAsCopy();
         session.deciding = false;
         void project.reload();
-        await router.push(project.at('forms', made.id, 'build'));
+        if (!gone) await router.push(project.at('forms', made.id, 'build'));
         showSnack(s('copied', { name: made.name }));
     });
 const take = () =>
@@ -97,7 +100,7 @@ const take = () =>
         session.deciding = false;
         if (shown) return showSnack(s('taken'));
         await context.reload();
-        await router.push(context.at('draft'));
+        if (!gone) await router.push(context.at('draft'));
     });
 </script>
 

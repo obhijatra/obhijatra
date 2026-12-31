@@ -37,8 +37,6 @@ export function useAddress(editor: Editor, wide: Readonly<Ref<boolean>>): Addres
     const of = (part: Shown, place: number | null = null) => ({
         path: route.path,
         query: {
-            // Which version it began with, for as long as there is no draft.
-            ...(route.query['version'] && { version: route.query['version'] }),
             ...(part !== 'questions' && { part }),
             ...(place !== null && { q: String(place) }),
         },

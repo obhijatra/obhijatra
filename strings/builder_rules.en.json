@@ -76,6 +76,8 @@
   "answer_to": "“{question}”",
   "answer_itself": "the answer",
   "answer_of": "the answer to “{question}”",
+  "count_of": "the number of choices in {answer}",
+  "length_of": "the number of characters in {answer}",
   "column_of": "“{column}” of the choice",
   "code_of": "the code of the choice",
   "today": "today",

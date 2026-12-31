@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import type { Cell, SheetRole, SheetRow, Workbook } from '@/converter/types';
+import type { Cell, Sheet, SheetRole, SheetRow, Workbook } from '@/converter/types';
 import { composed } from '@/lib/search';
+import { newest } from './newest';
 import { type Item, outlineOf } from './outline';
 import { columnsOf, idOf, sheetOf, textOf, valueOf, withCells, withValue } from './sheets';
 import { endOf } from './tree';
@@ -153,19 +154,16 @@ export function numbered(name: string, taken: ReadonlySet<string>, longest = Inf
     }
 }
 
-const taken = new WeakMap<readonly SheetRow[], ReadonlySet<string>>();
+// Also those within a block of KoboToolbox, which is one item of the outline.
+const taken = newest(
+    (sheet: Sheet): ReadonlySet<string> =>
+        new Set(['meta', 'data', ...sheet.rows.map((row) => valueOf(sheet, row, 'name')).filter(Boolean)]),
+);
 
 /** The names that a new question cannot have: those of the form, and two that every form keeps for itself. */
 export function takenNames(book: Workbook): ReadonlySet<string> {
     const sheet = sheetOf(book, 'survey');
-    if (!sheet) return new Set(['meta', 'data']);
-    let names = taken.get(sheet.rows);
-    if (!names) {
-        // Also those within a block of KoboToolbox, which is one item of the outline.
-        const all = sheet.rows.map((row) => valueOf(sheet, row, 'name')).filter(Boolean);
-        taken.set(sheet.rows, (names = new Set(['meta', 'data', ...all])));
-    }
-    return names;
+    return sheet ? taken(sheet) : new Set(['meta', 'data']);
 }
 
 /** A cell that uses the answer of a question. */

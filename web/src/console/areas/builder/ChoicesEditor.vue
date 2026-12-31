@@ -21,6 +21,7 @@ import Menu from '@/ui/Menu.vue';
 import type { MenuItem } from '@/ui/menu';
 import Belongs from './choices/Belongs.vue';
 import ChoiceList from './choices/ChoiceList.vue';
+import FileColumns from './choices/FileColumns.vue';
 import ListSource from './choices/ListSource.vue';
 import { shownLanguage, shownList } from './choices/shown';
 import { useEditor } from './editor';
@@ -42,6 +43,7 @@ const places = usePlaces();
 const item = computed(() => editor.outline.byId.get(props.id));
 const kind = computed(() => (item.value ? sourceOf(item.value) : 'list'));
 const list = computed(() => item.value?.list ?? '');
+const tableless = computed(() => kind.value === 'file' && !list.value);
 const mark = computed(() =>
     item.value?.type === 'rank' ? 'rank' : item.value?.type.startsWith('select_multiple') ? 'many' : 'one',
 );
@@ -170,8 +172,12 @@ const repeated = computed(() => editor.outline.byName.get(repeatedIn(list.value)
             <Icon :icon="sign" />
             <div class="ui-stack-s">
                 <template v-if="kind === 'file'">
-                    <p>{{ c('from_file', { file: list }) }}</p>
-                    <p v-if="file" class="ui-muted">{{ c(file.list ? 'file_is_list' : 'file_there') }}</p>
+                    <p>{{ tableless ? c('file_none') : c('from_file', { file: list }) }}</p>
+                    <p v-if="/\s/.test(list)" class="ui-muted">{{ c('file_with_space') }}</p>
+                    <template v-else-if="file">
+                        <p class="ui-muted">{{ c(file.list ? 'file_is_list' : 'file_there') }}</p>
+                        <FileColumns v-if="!file.list" :key="list" :item="item" :file="file" />
+                    </template>
                     <template v-else-if="isFileOfChoices(list)">
                         <p class="ui-muted">{{ c('file_missing') }}</p>
                         <div>
@@ -206,14 +212,18 @@ const repeated = computed(() => editor.outline.byName.get(repeatedIn(list.value)
                     </ul>
                 </template>
                 <div>
-                    <Button kind="text" class="c-flush" @click="choosing = true">{{
-                        c('source_change')
-                    }}</Button>
+                    <!-- One button for both, so that the keyboard is at it again after choosing. -->
+                    <Button
+                        :kind="tableless ? 'tonal' : 'text'"
+                        :class="{ 'c-flush': !tableless }"
+                        @click="choosing = true"
+                        >{{ c(tableless ? 'file_choose' : 'source_change') }}</Button
+                    >
                 </div>
             </div>
         </div>
 
-        <Belongs v-if="mark !== 'rank' && !item.other" :id="props.id" />
+        <Belongs v-if="mark !== 'rank' && !item.other && !tableless" :id="props.id" />
         <ListSource :id="props.id" v-model:open="choosing" />
     </section>
 </template>
@@ -224,6 +234,13 @@ const repeated = computed(() => editor.outline.byName.get(repeatedIn(list.value)
     align-items: center;
     justify-content: space-between;
     gap: var(--kds-space-8);
+}
+
+/* The name of a file has no place where it could break by itself. */
+.choices-head > .ui-button,
+.choices-source > .ui-stack-s {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
 }
 
 .choices-other {

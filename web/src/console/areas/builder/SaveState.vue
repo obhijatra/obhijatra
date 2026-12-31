@@ -19,8 +19,8 @@ import { useDownload } from './download';
 import { type Saving, useSession } from './session';
 import { s } from './words';
 
-// Whether the server has what is on screen, in the header of the page. When it has not, or when nobody can say whether
-// the form has mistakes, a press tells more.
+// Whether the server has what is on screen, in the header of the page. When it has not, when a file could not be saved,
+// or when nobody can say whether the form has mistakes, a press tells more.
 const session = useSession();
 
 const ICONS: Record<Saving, IconShape> = {
@@ -37,8 +37,13 @@ const text = computed(() => {
     return s(saving === 'waiting' ? 'saving' : saving);
 });
 const trouble = computed(() => ['offline', 'refused', 'conflict'].includes(session.saving));
-const unchecked = computed(() => !trouble.value && !!session.unchecked);
-const sign = computed(() => (unchecked.value ? s('not_checked') : text.value));
+const lost = computed(() => !trouble.value && session.lost.length > 0);
+const unchecked = computed(() => !trouble.value && !lost.value && !!session.unchecked);
+const calm = computed(() => !trouble.value && !lost.value && !unchecked.value);
+const sign = computed(() => {
+    if (lost.value) return s('files_lost', { n: session.lost.length });
+    return unchecked.value ? s('not_checked') : text.value;
+});
 
 const open = ref(false);
 const busy = ref(false);
@@ -55,20 +60,23 @@ async function save() {
 
 // Saving goes on without a word, or a screen reader would speak after every change.
 const said = ref('');
-watch(trouble, (now) => {
-    said.value = now ? text.value : s('again');
-    if (!now || session.saving === 'conflict') open.value = false;
-});
-watch(unchecked, (now) => {
-    said.value = now ? sign.value : '';
-    if (!now) open.value = false;
+/** Saving was in trouble, and nobody has said yet that it is over. */
+let troubled = false;
+watch([calm, sign, () => session.saving], () => {
+    const { saving } = session;
+    if (!calm.value) said.value = sign.value;
+    else if (!troubled) said.value = '';
+    else if (saving === 'saved') said.value = s('again');
+    if (trouble.value) troubled = true;
+    else if (saving === 'saved') troubled = false;
+    if (calm.value || saving === 'conflict') open.value = false;
 });
 </script>
 
 <template>
     <div class="save-state">
         <Button
-            v-if="trouble || unchecked"
+            v-if="!calm"
             kind="text"
             :class="trouble ? 'save-trouble' : 'save-unchecked'"
             :icon="trouble ? ICONS[session.saving] : iconWarning"
@@ -80,7 +88,15 @@ watch(unchecked, (now) => {
         </Button>
         <span v-else class="save-calm"><Icon :icon="ICONS[session.saving]" size="s" />{{ text }}</span>
         <span class="ui-visually-hidden" role="status">{{ said }}</span>
-        <Dialog v-if="unchecked" v-model:open="open" :title="s('unchecked')">
+        <Dialog v-if="lost" v-model:open="open" :title="sign">
+            <div class="ui-stack">
+                <p v-for="{ name, why } in session.lost" :key="name">
+                    {{ s('what_file_not_saved', { file: name }) }} {{ why }}
+                </p>
+                <p class="ui-muted">{{ s('files_lost_text') }}</p>
+            </div>
+        </Dialog>
+        <Dialog v-else-if="unchecked" v-model:open="open" :title="s('unchecked')">
             <div class="ui-stack">
                 <p>{{ session.unchecked }}</p>
                 <p class="ui-muted">{{ s('unchecked_text') }}</p>

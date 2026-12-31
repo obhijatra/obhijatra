@@ -13,9 +13,11 @@ import { holds, step, type Way } from './model/moving';
 import { b } from './words';
 
 // What can be done with a line of the outline, or with all that are selected: one menu for all lines.
-const { several } = defineProps<{
+const { several, back } = defineProps<{
     /** Selecting several is offered as well. */
     several?: boolean;
+    /** The page has no other place for undoing something. */
+    back?: boolean;
 }>();
 
 const editor = useEditor();
@@ -40,7 +42,14 @@ const items = computed((): MenuItem[] => {
         ...more,
     });
     return [
-        ...(one ? [line('add', b(inside ? 'add_inside' : 'add_below'), note('ctrl', 'Enter'))] : []),
+        ...(back ? [line('undo', common('undo'), note('ctrl', 'Z'), { disabled: !editor.canUndo })] : []),
+        ...(one
+            ? [
+                  line('add', b(inside ? 'add_inside' : 'add_below'), note('ctrl', 'Enter'), {
+                      divider: true,
+                  }),
+              ]
+            : []),
         line('up', b('move_up'), note('alt', '↑'), { disabled: !may('up'), divider: true }),
         line('down', b('move_down'), note('alt', '↓'), { disabled: !may('down') }),
         ...(may('in') ? [line('in', b('move_in'), note('alt', '→'))] : []),
@@ -64,7 +73,8 @@ function choose(what: string) {
     const id = about.value;
     if (id === null) return;
     const ids = acts.about(id);
-    if (what === 'add') acts.askType(id);
+    if (what === 'undo') acts.undo();
+    else if (what === 'add') acts.askType(id);
     else if (what === 'copy' || what === 'cut') acts.copy(ids, what === 'cut');
     else if (what === 'paste') void acts.paste(id);
     else if (what === 'group' || what === 'repeat') acts.wrap(ids, what);

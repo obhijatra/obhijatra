@@ -20,6 +20,7 @@ import {
     setChoice,
     usersOf,
 } from '@/console/areas/builder/model/choices';
+import { clipOf, pasteClip } from '@/console/areas/builder/model/clipboard';
 import { addWritten, removeWritten, writtenOf } from '@/console/areas/builder/model/entities';
 import {
     addLanguage,
@@ -27,13 +28,16 @@ import {
     languagesOf,
     removeLanguage,
     renameLanguage,
+    setMainLanguage,
     takeWordingTable,
     wordingTable,
 } from '@/console/areas/builder/model/languages';
 import { outlineOf } from '@/console/areas/builder/model/outline';
+import { addQuestion } from '@/console/areas/builder/model/questions';
 import { isKept, keep, KEPT, setSetting, settingOf } from '@/console/areas/builder/model/settings';
-import { idOf, placesOf, sheetOf, textOf } from '@/console/areas/builder/model/sheets';
+import { idOf, placesOf, sheetOf, textOf, withValue } from '@/console/areas/builder/model/sheets';
 import { startInNode } from '../../converter/node-runtime';
+import { book as made, id, sheet } from './forms';
 
 const { runtime } = await startInNode();
 const samples = JSON.parse(
@@ -139,7 +143,8 @@ describe.each(samples.map(([name, , book]) => [name, book] as const))('%s', (_, 
         if (!sheetOf(book, 'survey')) return;
         // The first one that is added is the name of the wording that is there.
         const [first] = languagesOf(book);
-        const named = first!.name === null ? addLanguage(book, 'Hindi (hi)') : book;
+        const main = first!.name ?? 'Hindi (hi)';
+        const named = setMainLanguage(first!.name === null ? addLanguage(book, main) : book, main);
         const next = addLanguage(named, 'Nepali (ne)');
         expect(languagesOf(next).map((x) => x.name)).toContain('Nepali (ne)');
         expect(seen(removeLanguage(next, 'Nepali (ne)'))).toEqual(seen(named));
@@ -179,6 +184,65 @@ describe.each(samples.map(([name, , book]) => [name, book] as const))('%s', (_, 
 describe('the form that the converter makes', () => {
     const convert = (book: Workbook, name: string, files: string[]) =>
         runtime.convertModel(book, { fileName: `${name}.xlsx`, files, today: '2026-12-26' });
+
+    it('has only the languages that somebody has added, each with the pictures', () => {
+        const form = made(
+            sheet('survey', 'type | name | label | image', [
+                ['select_one bird', 'which', 'Which bird?', 'which.png'],
+            ]),
+            sheet('choices', 'list_name | name | label | image', [
+                ['bird', 'doyel', 'Magpie robin', 'doyel.png'],
+            ]),
+        );
+        const next = addLanguage(addLanguage(form, 'English (en)'), 'Bangla (bn)');
+        const { xform, languages } = convert(next, 'birds', ['which.png', 'doyel.png']);
+        expect(languages).toEqual([
+            { name: 'English (en)', code: 'en', default: true },
+            { name: 'Bangla (bn)', code: 'bn', default: false },
+        ]);
+        for (const file of ['which.png', 'doyel.png'])
+            expect(xform!.split(`jr://images/${file}`)).toHaveLength(3);
+    });
+
+    it('is still made of the only sheet after a second one came, whatever its name is', () => {
+        const survey = sheet('survey', 'type | name | label', [['text', 'a', 'A']]);
+        const form = made({ ...survey, name: 'Sheet1' });
+        expect(convert(form, 'one', []).ok).toBe(true);
+        const asked = addQuestion(form, 'select_one', { parent: null, before: null }, { label: 'B' }).book;
+        for (const next of [asked, setSetting(form, 'form_title', 'One')])
+            expect(convert(next, 'one', []).problems.map((x) => x.code)).not.toContain(
+                'survey_sheet_missing',
+            );
+    });
+
+    it('takes what was copied out of a form of KoboToolbox', () => {
+        const sample = (name: string) => samples.find((x) => x[0] === name)![2];
+        const plain = made(sheet('survey', 'type | name | label', [['text', 'first', 'First']]));
+        const pasted = (from: Workbook, name: string) =>
+            pasteClip(plain, clipOf(from, [id(from, name)]), { parent: null, before: null }).book;
+        expect(convert(pasted(sample('kobo_export'), 'what'), 'one', []).problems).toEqual([]);
+
+        // A question inside a matrix with a list of its own.
+        const kobo = sample('kobo_matrix');
+        const row = sheetOf(kobo, 'survey')!.rows.findIndex((x) => textOf(x.cells[1]!) === 'sold');
+        const asks = withValue(kobo, 'survey', row, 'type', 'select_one yes_no');
+        const matrix = addChoice(asks, 'yes_no', { label: 'Yes', language: 'English (en)' }).book;
+        expect(convert(renameList(matrix, 'yes_no', 'answer'), 'matrix', []).problems).toEqual([]);
+        expect(convert(pasted(matrix, 'stock'), 'one', []).problems).toEqual([]);
+    });
+
+    it('finds the list again that a formula asks for after it got another name', () => {
+        const form = made(
+            sheet('survey', 'type | name | label | calculation', [
+                ['select_one in', 'q', 'Q'],
+                ['calculate', 'n', null, "count(instance('in')/root/item)"],
+            ]),
+            sheet('choices', 'list_name | name | label', [['in', 'a', 'A']]),
+        );
+        const { problems, xform } = convert(renameList(form, 'in', 'crops'), 'one', []);
+        expect(problems).toEqual([]);
+        expect(xform).toContain("count(instance('crops')/root/item)");
+    });
 
     it.each(samples.filter(([, good, book]) => good && listsOf(book).size))(
         '%s has only other codes and names of lists after all were changed',

@@ -14,9 +14,9 @@ import {
     chosenIn,
     choosersOf,
     type Doing,
+    placeOfWritten,
     removeWritten,
     renameWritten,
-    savedIn,
     setDoing,
     setWritten,
     type Written,
@@ -25,6 +25,7 @@ import {
 } from '../model/entities';
 import { idOf, sheetOf } from '../model/sheets';
 import Notes from '../question/Notes.vue';
+import { unsaid } from '../question/opened';
 import RuleInput from '../RuleInput.vue';
 import { askedTitle } from '../ruleWords';
 import { useSession } from '../session';
@@ -80,7 +81,7 @@ const put = (key: string, text: string, typing = '') =>
     );
 
 /** Where its formulas stand: in the repeat whose answers they use, or at the end of the form. */
-const place = computed(() => savedIn(editor.book, props.written.list).at(-1)?.item.id ?? -1);
+const place = computed(() => placeOfWritten(editor.book, props.written.list));
 
 /** "Change it, or else add one" writes its conditions itself. */
 const usual = computed(() => {
@@ -109,15 +110,21 @@ function putRule(key: string, text: string, typing: string) {
     put(key, text, typing);
 }
 
-/** The converter names the row; here it is this list. */
-const found = computed(() =>
-    session.problems.filter(
+/** The converter names the row; here it is this list. What the fields below say themselves is left out. */
+const found = computed(() => {
+    const all = session.problems.filter(
         ({ problem, spot }) =>
             spot.role === 'entities' &&
             idOf(sheetOf(editor.book, 'entities')!.rows[(problem.at?.row ?? 0) - 2] ?? { cells: [] }) ===
                 props.written.id,
-    ),
-);
+    );
+    const shown = [
+        { key: 'label', text: props.written.label },
+        ...(byFormula.value ? [{ key: 'entity_id', text: props.written.which }] : []),
+        ...conditions.value,
+    ];
+    return shown.reduce((rest, { key, text }) => unsaid(rest, text, editor.book, place.value, key), all);
+});
 
 function remove() {
     const { id } = props.written;

@@ -7,7 +7,13 @@ import { listsOf } from '@/console/areas/builder/model/choices';
 import { addOther, hasOther, type OtherWords } from '@/console/areas/builder/model/other';
 import { outlineOf } from '@/console/areas/builder/model/outline';
 import { sheetOf, valueOf } from '@/console/areas/builder/model/sheets';
-import { repeatedAnswers, repeatedIn, sourceOf, chooseSource } from '@/console/areas/builder/model/source';
+import {
+    chooseSource,
+    repeatedAnswers,
+    repeatedIn,
+    sourceOf,
+    tableName,
+} from '@/console/areas/builder/model/source';
 
 const sheet = (role: SheetRole, headers: string[], rows: Cell[][]): Sheet => ({
     name: role,
@@ -70,6 +76,49 @@ describe('where choices come from', () => {
         expect(cell(other, 'survey', 1, 'type')).toBe('select_multiple_from_file more.csv');
         expect(cell(other, 'survey', 1, 'parameters')).toBe('value=code randomize=true label=title');
         expect(chooseSource(b, item(b, 'crop').id, 'list', 'crops')).toBe(b);
+    });
+
+    it('is also said by a name with a space, which the converter does not take, so that it can be another one', () => {
+        const b = book(
+            sheet(
+                'survey',
+                ['type', 'name'],
+                [
+                    ['select_one_from_file Villages of Uttar Char.csv', 'village'],
+                    ['select multiple from file my shops.csv', 'shops'],
+                    ['select_one yes no or_other', 'sure'],
+                    ['select one of these', 'sentence'],
+                ],
+            ),
+        );
+        const read = ['village', 'shops', 'sure', 'sentence'].map((x) => {
+            const { type, list, other } = item(b, x);
+            return [type, list, other];
+        });
+        expect(read).toEqual([
+            ['select_one_from_file', 'Villages of Uttar Char.csv', false],
+            ['select_multiple_from_file', 'my shops.csv', false],
+            ['select_one', 'yes no', true],
+            ['select one of these', '', false],
+        ]);
+        const file = chooseSource(b, item(b, 'village').id, 'file', 'villages.csv');
+        expect(cell(file, 'survey', 0, 'type')).toBe('select_one_from_file villages.csv');
+        const list = chooseSource(b, item(b, 'sure').id, 'list', 'yes_no');
+        expect(cell(list, 'survey', 2, 'type')).toBe('select_one yes_no or_other');
+    });
+
+    it('A table gets a name that the type of a question can say', () => {
+        for (const [name, told] of [
+            ['villages.csv', 'villages.csv'],
+            ['_গ্রাম-২.csv', '_গ্রাম-২.csv'],
+            ['Villages of Uttar Char.csv', 'Villages_of_Uttar_Char.csv'],
+            ["Rina's villages (1).CSV", 'Rina_s_villages_1.csv'],
+            ['villages.2026.geojson', 'villages_2026.geojson'],
+            ['  .xml', 'choices.xml'],
+            // A letter that joins others, as people type it in Bangla, is part of the word.
+            ['র\u200d্যালি ঢাকা.csv', 'র\u200d্যালি_ঢাকা.csv'],
+        ])
+            expect(tableName(name!)).toBe(told);
     });
 });
 

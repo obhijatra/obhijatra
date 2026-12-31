@@ -18,7 +18,7 @@ export function useDownload() {
         downloading.value = true;
         try {
             const { book } = editor;
-            const name = settingOf(book, 'form_id') || settingOf(book, 'form_title') || 'form';
+            const name = settingOf(book, 'form_title') || settingOf(book, 'form_id') || 'form';
             saveAs(await session.spreadsheet(), `${name.replace(/[\\/:*?"<>|]/g, '_')}.xlsx`);
         } catch (e) {
             showSnack(problemText(e));

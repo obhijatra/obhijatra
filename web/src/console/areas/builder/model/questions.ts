@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { SheetRow, Workbook } from '@/converter/types';
-import { newList } from './choices';
+import { newList, withAnswers } from './choices';
 import { clipOf, pasteClip } from './clipboard';
+import { answerKind } from './comparisons';
 import { languagesOf } from './languages';
 import { fallbackFor, madeFrom, makeName, renameItem, takenNames, usesOf } from './names';
 import { type Item, type Outline, outlineOf } from './outline';
@@ -116,10 +117,13 @@ export function setWording(
     const next = write(book, item.row, 'label', text, language);
     const made = next === book ? null : madeFrom(id, item.name);
     if (!made || published?.has(item.name) || usesOf(book, item.name).length) return next;
-    // A translation does not change the name that came from the first wording.
-    const first = made.language;
+    // A translation does not change the name that came from the first wording. Its language may have got its name since.
+    const languages = languagesOf(book).map((x) => x.name);
+    const first =
+        made.language === undefined || languages.includes(made.language) ? made.language : languages[0]!;
     if (first !== undefined && first !== language && textFor(book, item, 'label', first)) return next;
-    const taken = new Set(takenNames(book));
+    // Records of an older version may know another question by a name that is free again.
+    const taken = new Set([...takenNames(book), ...(published ?? [])]);
     taken.delete(item.name);
     const name = makeName(id, text, fallbackFor(item.type), taken, language);
     return withValue(next, 'survey', item.row, 'name', name);
@@ -146,7 +150,10 @@ export function canChangeType(item: Item, type: string): boolean {
     );
 }
 
-/** Another type, with what still makes sense for it: a look or a parameter that it does not know goes. */
+/**
+ * Another type, with what still makes sense for it: a look or a parameter that it does not know goes, and rules that ask
+ * for a choice go on doing so.
+ */
 export function changeType(book: Workbook, id: number, type: string, list?: string): Workbook {
     const item = outlineOf(book).byId.get(id);
     if (!item || (type === item.type && (list ?? item.list) === item.list)) return book;
@@ -171,6 +178,9 @@ export function changeType(book: Workbook, id: number, type: string, list?: stri
     }
     next = write(next, item.row, 'appearance', looksFor(textFor(book, item, 'appearance'), type));
     next = write(next, item.row, 'parameters', parametersFor(textFor(book, item, 'parameters'), type));
+    const [before, after] = [answerKind(item), answerKind({ ...item, type })];
+    if ((before === 'one' && after === 'many') || (before === 'many' && after === 'one'))
+        next = withAnswers(next, item, after === 'many');
     const sheet = sheetOf(next, 'survey')!;
     return gone
         .flatMap((key) => placesOf(sheet, key))
@@ -254,7 +264,7 @@ export function duplicateItems(book: Workbook, ids: readonly number[]): { book: 
     if (!last) return { book, ids: [] };
     const beside = last.parent?.children ?? outline.items;
     const before = beside[beside.indexOf(last) + 1]?.id ?? null;
-    return pasteClip(book, clipOf(book, ids), { parent: last.parent?.id ?? null, before });
+    return pasteClip(book, clipOf(book, ids), { parent: last.parent?.id ?? null, before }, true);
 }
 
 /** Whether these are neighbours in one group, so that a group can go around them. */

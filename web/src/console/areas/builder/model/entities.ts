@@ -90,6 +90,10 @@ export function savedIn(book: Workbook, list: string): readonly Saved[] {
     });
 }
 
+/** Where the formulas of a list belong: with the last answer that goes into it, or else at the end of the form. */
+export const placeOfWritten = (book: Workbook, list: string): number =>
+    savedIn(book, list).at(-1)?.item.id ?? -1;
+
 /** The form also writes into this list. */
 export function addWritten(book: Workbook, list: string): { book: Workbook; id: number } {
     const there = writtenOf(book);

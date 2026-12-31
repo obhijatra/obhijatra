@@ -4,9 +4,9 @@
 import type { Locator, Page } from '@playwright/test';
 import type { Workbook } from '../../src/converter/types';
 import { composed } from '../../src/lib/search';
-import { collect, Desk, wells, workbook } from './forms-kit';
+import { wells, workbook } from './forms-kit';
 import { inspect, LOOKS, words } from './looks';
-import { expect, type Someone, test } from './site';
+import { copied, expect, Line, type Someone, test } from './site';
 
 // Making and changing a form on the screen. The first conversion of a test takes some seconds, and on a busy machine
 // a minute.
@@ -71,6 +71,7 @@ async function kept(owner: Someone, page: Page): Promise<Workbook> {
 test('A form is made on the screen from nothing, published, and people collect with it', async ({
     open,
     owner,
+    site,
 }) => {
     const project = await owner.project('Water in Uttar Char');
     const page = await open(owner, `/projects/${project.id}/forms/new`);
@@ -146,8 +147,18 @@ test('A form is made on the screen from nothing, published, and people collect w
     await expect(wording(page)).toHaveValue('How deep is it, in feet?');
     await expect(lines(page)).toHaveCount(6);
 
+    // Tried out, the depth is asked only of who has a well.
     await page.getByRole('link', { name: 'Try it' }).click();
-    await expect(page.locator('.try-screen').getByText('Who owns it?')).toBeVisible(converted);
+    const trial = page.locator('.try-screen');
+    await expect(trial.getByText('Who owns it?')).toBeVisible(converted);
+    await button(trial, 'Next').click();
+    await trial.getByRole('radio', { name: 'No, not yet' }).check();
+    await button(trial, 'Next').click();
+    await expect(trial.getByText('When was it dug?')).toBeVisible();
+    await button(trial, 'Previous').click();
+    await trial.getByRole('radio', { name: 'Yes' }).check();
+    await button(trial, 'Next').click();
+    await expect(trial.getByText('How deep is it, in feet?')).toBeVisible();
     await page.getByRole('link', { name: 'Questions', exact: true }).click();
     await expect(lines(page)).toHaveCount(6);
 
@@ -160,7 +171,47 @@ test('A form is made on the screen from nothing, published, and people collect w
         path: { project: project.id },
     });
     expect(made).toMatchObject({ name: 'Tube wells of Uttar Char', status: 'open' });
-    await collect(new Desk(owner, project.id), made!, 1);
+
+    // A collector fills it in with the collection app, in a browser that keeps what it has, and the answers come
+    // back under the names of the questions.
+    const roles = [{ role: 'collector', rows: { kind: 'all' as const } }];
+    const { id: person } = await owner.person({ name: 'Rina Das', roles }, project.id);
+    const { url } = await owner.call('POST /api/v1/projects/{project}/team/{person}/enrolment', {
+        path: { project: project.id, person },
+        body: { hours: 24 },
+    });
+    const home = await Line.to(site);
+    const phone = await open(null, url.slice(new URL(url).origin.length), { size: 'phone' }, home);
+    await button(phone, 'Join').click();
+    await phone.getByLabel('New PIN', { exact: true }).fill('580264');
+    await phone.getByLabel('The new PIN once more').fill('580264');
+    await button(phone, 'Save PIN and start').click();
+    await phone.getByRole('link', { name: 'Tube wells of Uttar Char' }).click();
+    await phone.getByLabel('Who owns it?').fill('Karim Mia');
+    await button(phone, 'Next').click();
+    await phone.getByRole('radio', { name: 'Yes' }).check();
+    await button(phone, 'Next').click();
+    await phone.getByLabel('How deep is it, in feet?').fill('120');
+    await button(phone, 'Next').click();
+    await button(phone, 'Next').click();
+    await button(phone, 'Finalise').click();
+    await phone.getByRole('heading', { name: /finished and ready to send/i }).waitFor();
+    const records = async () => {
+        const path = { form: made!.id };
+        const all = { path, body: { records: {} } };
+        return (await owner.call('POST /api/v1/forms/{form}/submissions/query', all)).rows;
+    };
+    await expect.poll(async () => (await records()).length, { timeout: 30_000 }).toBe(1);
+    const { data } = await owner.call('GET /api/v1/submissions/{submission}', {
+        path: { submission: (await records())[0]!.id },
+    });
+    expect(data).toMatchObject({
+        who_owns_it: 'Karim Mia',
+        is_there_a_tube_well: 'yes',
+        how_deep_is_it_in_feet: 120,
+    });
+    await phone.context().close();
+    home.close();
 
     // The next draft begins with this version, and the page says what can no longer change without harm.
     await page.goto(`/projects/${project.id}/forms/${made!.id}/build`);
@@ -305,6 +356,24 @@ test('With the keyboard alone: selecting, grouping, copying, cutting, deleting, 
     await field.fill('type\tname\tlabel::English (en)\ntext\tsmell\tDoes it smell?\n');
     await press('Control+a', 'Control+x', 'Escape', 'Control+v');
     await expect(line(page, 'Does it smell?')).toBeVisible();
+
+    // Letters that the form does not have yet are the field's own to take back, and nothing else changes.
+    await press('Enter');
+    await expect(wording(page)).toHaveValue('Does it smell?');
+    const name = page.getByRole('textbox', { name: 'Name in the data' });
+    await name.press('End');
+    await page.keyboard.type('_bad');
+    await press('Control+z');
+    await expect(name).toHaveValue('smell');
+    await expect(line(page, 'Does it smell?')).toBeVisible();
+    // The answer to another question goes to where the caret was, behind the space there.
+    await wording(page).focus();
+    await press('Control+a');
+    await page.keyboard.type('Does it smell, ');
+    await button(page, 'Show an earlier answer in the text').press('Enter');
+    await page.getByRole('combobox', { name: 'Whose answer?' }).fill('owns');
+    await press('Enter');
+    await expect(wording(page)).toHaveValue('Does it smell, ${owner}');
 });
 
 test('Questions are copied into another form with their choices, and problems lead to their places', async ({
@@ -376,7 +445,7 @@ test('A form in two languages, whose villages belong to the district that was ch
     await page.getByRole('combobox', { name: 'Type of answer' }).selectOption('Whole number');
     await expect(wording(page)).toHaveValue('How many live there?');
 
-    // The second language: one text by hand, the others from a table.
+    // The second language: one text by hand, the others in the table that goes to a spreadsheet and comes back.
     await page.getByRole('link', { name: 'Languages', exact: true }).click();
     await button(page, 'Add a language').click();
     const naming = page.getByRole('dialog', { name: 'Add a language' });
@@ -395,24 +464,25 @@ test('A form in two languages, whose villages belong to the district that was ch
     await expect(texts.getByRole('status')).toHaveText('8 texts are missing.');
     await texts.getByRole('textbox', { name: /Which district/ }).fill('কোন জেলা?');
     await expect(texts.getByRole('status')).toHaveText('7 texts are missing.');
+    await button(page, 'Copy all wording').click();
+    await expect(page.getByText('Copied. Paste it into a spreadsheet.')).toBeVisible();
+    const table = (await copied(page)).split('\n').map((row) => row.split('\t'));
     await button(page, 'Paste the translated table').click();
     const sheet = page.getByRole('dialog', { name: 'Paste the translated table' });
-    await sheet
-        .getByRole('textbox')
-        .fill(
-            [
-                'English (en)\tBangla (bn)',
-                'Rangpur\tরংপুর',
-                'Bogura\tবগুড়া',
-                'Which village?\tকোন গ্রাম?',
-                'Uttar Char\tউত্তর চর',
-                'Mazhipara\tমাঝিপাড়া',
-                'Kaluar Char\tকালুয়ার চর',
-                'How many live there?\tসেখানে কতজন থাকেন?',
-            ].join('\n'),
-        );
+    const bangla: Record<string, string> = {
+        Rangpur: 'রংপুর',
+        Bogura: 'বগুড়া',
+        'Which village?': 'কোন গ্রাম?',
+        'Uttar Char': 'উত্তর চর',
+        Mazhipara: 'মাঝিপাড়া',
+        'Kaluar Char': 'কালুয়ার চর',
+        'How many live there?': 'সেখানে কতজন থাকেন?',
+    };
+    const from = table[0]!.indexOf('English (en)');
+    const translated = table.map((row) => row.with(from + 1, bangla[row[from]!] ?? row[from + 1]!));
+    await sheet.getByRole('textbox').fill(translated.map((row) => row.join('\t')).join('\n'));
     await expect(sheet.getByRole('status')).toContainText('7 texts are new or different.');
-    await button(sheet, 'Take over').click();
+    await button(sheet, 'Use these texts').click();
     await expect(texts.getByRole('status')).toHaveText('Nothing is missing.');
 
     // What the form keeps by itself.
@@ -429,8 +499,8 @@ test('A form in two languages, whose villages belong to the district that was ch
     await expect(trial.getByRole('radio')).toHaveCount(2);
     await expect(trial.getByText('Kaluar Char')).toHaveCount(0);
     await expect(trial.getByRole('radio', { name: 'Mazhipara' })).toBeVisible();
-    const bangla = await open(owner, `${new URL(page.url()).pathname}?part=try`, { language: 'bn' });
-    const there = bangla.locator('.try-screen');
+    const other = await open(owner, `${new URL(page.url()).pathname}?part=try`, { language: 'bn' });
+    const there = other.locator('.try-screen');
     await there.getByRole('radio', { name: composed('বগুড়া') }).check(converted);
     await there.getByRole('button', { name: 'পরের' }).click();
     await expect(there.getByRole('radio')).toHaveCount(1);
@@ -456,6 +526,7 @@ test('On a phone every question is a page of its own, and “back” leads to th
     const page = await open(owner, new URL(desk.url()).pathname, { size: 'phone' });
     await line(page, 'How deep').tap();
     await expect(page.getByRole('heading', { name: 'Question 2 of 3' })).toBeFocused();
+    await expect(page.locator('.build-page-bar').getByText('Saved', { exact: true })).toBeVisible();
     await expect(wording(page)).toHaveValue('How deep is it, in feet?');
     await button(page, 'Next').tap();
     await expect(wording(page)).toHaveValue('Does it give water?');

@@ -34,15 +34,15 @@ import PageHeader from '@/ui/PageHeader.vue';
 import { moveFocusTo } from '@/ui/use/focus';
 import { useMediaQuery } from '@/ui/use/media';
 import { onResize } from '@/ui/use/resize';
-import { saveAs } from '../../save';
 import { languageFor } from '../forms/schema';
 import { actsKey, createActs } from './acts';
 import AddQuestion from './AddQuestion.vue';
 import { PARTS, useAddress } from './address';
-import { shownList } from './choices/shown';
+import { endOffer, shownList } from './choices/shown';
 import ChoicesPart from './ChoicesPart.vue';
 import ConflictDialog from './ConflictDialog.vue';
 import { clipIn } from './copying';
+import { useDownload } from './download';
 import { useEditor } from './editor';
 import { pageCommandOf } from './keys';
 import KeysHelp from './KeysHelp.vue';
@@ -50,6 +50,7 @@ import LanguagesPart from './LanguagesPart.vue';
 import { languagesOf } from './model/languages';
 import type { Position } from './model/questions';
 import { settingOf } from './model/settings';
+import { textOf } from './model/sheets';
 import OutlineMenu from './OutlineMenu.vue';
 import OutlineTree from './OutlineTree.vue';
 import { type Part, placesKey, type Places } from './place';
@@ -195,19 +196,22 @@ function open(id: number, keyboard: boolean) {
 const title = computed(() => settingOf(editor.book, 'form_title') || props.name);
 
 const publishing = ref(false);
+let gone = false;
+onBeforeUnmount(() => (gone = true));
 async function publish() {
     publishing.value = true;
     await session.save();
     publishing.value = false;
-    await router.push(props.draft);
+    // Saving can take minutes, and the person may be at other work by now.
+    if (!gone) await router.push(props.draft);
 }
+const { download } = useDownload();
 const help = ref(false);
 const listing = ref(false);
-async function choose(what: string) {
+function choose(what: string) {
     if (what === 'keys') help.value = true;
     else if (what === 'paste') void acts.paste(null);
-    else if (what === 'excel')
-        saveAs(await session.spreadsheet(), `${title.value.replace(/[\\/:*?"<>|]/g, '_')}.xlsx`);
+    else if (what === 'excel') void download();
 }
 const mistakes = computed(() => session.problems.some(({ problem }) => problem.severity === 'error'));
 
@@ -223,12 +227,25 @@ function early(e: KeyboardEvent) {
     const line = at.closest<HTMLElement>('[data-item]');
     acts.askType(line ? Number(line.dataset['item']) : undefined);
 }
+/** What stood in the field with the keyboard when the form last had the same. */
+let taken = '';
+const textIn = (at: Element | null) => textOf((at as HTMLInputElement | null)?.value ?? '');
+const take = () => (taken = textIn(document.activeElement));
+watch(() => editor.turn, take, { flush: 'post' });
+/** The list in which Escape was pressed last. Firefox tells the page also of the one that only closes the list. */
+let shut: Element | null = null;
 function key(e: KeyboardEvent) {
     const at = e.target as Element;
-    if (e.defaultPrevented || elsewhere(at)) return;
+    const twice = shut === at;
+    shut = null;
+    if (e.defaultPrevented || e.isComposing || elsewhere(at)) return;
     const command = pageCommandOf(e);
-    if (command === 'undo' || command === 'redo') acts[command]();
-    else if (e.key === 'Escape' && at.closest('.build-open')) {
+    if (command === 'undo' || command === 'redo') {
+        // Some fields are read only when they are left. Until then their letters belong to the browser.
+        if (at.matches('input, textarea') && textIn(at) !== taken) return;
+        acts[command]();
+    } else if (e.key === 'Escape' && at.closest('.build-open')) {
+        if (at.matches('select') && !twice) return void (shut = at);
         if (paged.value) leave();
         else void outline.value?.focus(editor.open ?? undefined);
     } else return;
@@ -255,12 +272,15 @@ watch(
 onMounted(() => {
     document.addEventListener('keydown', early, true);
     document.addEventListener('keydown', key);
+    document.addEventListener('focusin', take);
     document.addEventListener('paste', paste);
 });
 onBeforeUnmount(() => {
     unsized();
+    endOffer();
     document.removeEventListener('keydown', early, true);
     document.removeEventListener('keydown', key);
+    document.removeEventListener('focusin', take);
     document.removeEventListener('paste', paste);
 });
 </script>
@@ -269,7 +289,10 @@ onBeforeUnmount(() => {
     <div class="build" :style="{ '--build-bar': `${height}px` }">
         <div v-if="paged" ref="bar" class="build-page-bar">
             <IconButton :icon="iconArrowBack" :label="b('all_questions')" @click="leave" />
-            <h1 ref="top" class="ui-title-s" tabindex="-1">{{ place }}</h1>
+            <div class="build-place">
+                <h1 ref="top" class="ui-title-s" tabindex="-1">{{ place }}</h1>
+                <SaveState />
+            </div>
             <IconButton
                 :icon="iconChevronLeft"
                 :label="common('previous')"
@@ -288,7 +311,7 @@ onBeforeUnmount(() => {
                 aria-haspopup="menu"
                 @click="(e: MouseEvent) => menu?.show(editor.open!, e.currentTarget as HTMLElement)"
             />
-            <OutlineMenu ref="menu" />
+            <OutlineMenu ref="menu" back />
         </div>
         <template v-else>
             <PageHeader :title="title" :above="above" class="build-head" />
@@ -517,9 +540,19 @@ onBeforeUnmount(() => {
 }
 
 /* With large letters the buttons have a line of their own. */
-.build-page-bar > h1 {
+.build-place {
     flex: 1 1 8em;
     min-inline-size: 0;
+}
+
+/* Begins where the words above it begin. */
+.build-place > .save-state {
+    margin-inline-start: calc(-1 * var(--kds-space-8));
+}
+
+.build-place .ui-button {
+    padding-inline: var(--kds-space-8);
+    text-align: start;
 }
 
 /* The lines of the outline are never below what stays at the edges of the screen. */

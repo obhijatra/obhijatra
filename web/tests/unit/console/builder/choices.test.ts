@@ -5,16 +5,21 @@ import { describe, expect, it } from 'vitest';
 import type { Cell, Sheet, SheetRole, Workbook } from '@/converter/types';
 import {
     addChoice,
+    choiceOf,
     clearColumn,
+    codeLeft,
     codeProblem,
+    codesInRecords,
     columnsIn,
     copyList,
     fillChoices,
+    type KnownCodes,
     listsOf,
     moveChoice,
     moreColumns,
     newList,
     pasteChoices,
+    type Place,
     readChoices,
     removeChoices,
     removeList,
@@ -26,7 +31,7 @@ import {
     usersOf,
 } from '@/console/areas/builder/model/choices';
 import { outlineOf } from '@/console/areas/builder/model/outline';
-import { sheetOf, valueOf, withColumn } from '@/console/areas/builder/model/sheets';
+import { sheetOf, valueOf, withColumn, withValue } from '@/console/areas/builder/model/sheets';
 
 const sheet = (role: SheetRole, headers: string[], rows: Cell[][], more: Partial<Sheet> = {}): Sheet => ({
     name: role,
@@ -152,6 +157,84 @@ describe('lists of choices', () => {
     });
 });
 
+describe('the lists of a block of KoboToolbox', () => {
+    const kobo = () =>
+        book(
+            sheet(
+                'survey',
+                ['type', 'name', 'kobo--score-choices', 'kobo--rank-items', 'kobo--matrix_list'],
+                [
+                    ['begin_score', 'quality', 'scale'],
+                    ['score__row', 'water'],
+                    ['select_one or_not', 'sure'],
+                    ['end_score'],
+                    ['begin_rank', 'needs', null, 'need'],
+                    ['rank__level', 'first'],
+                    ['end_rank'],
+                    ['begin_kobomatrix', 'stock', null, null, 'animal'],
+                    ['integer', 'n'],
+                    ['select one from yes_no or_other', 'sold'],
+                    ['calculate', 'c'],
+                    ['end_kobomatrix'],
+                ],
+            ),
+            sheet(
+                'choices',
+                ['list_name', 'name', 'label'],
+                [
+                    ['scale', 'good', 'Good'],
+                    ['or_not', 'x', 'X'],
+                    ['need', 'road', 'Road'],
+                    ['animal', 'cow', 'Cow'],
+                    ['animal', 'goat', 'Goat'],
+                    ['yes_no', 'yes', 'Yes'],
+                ],
+            ),
+        );
+
+    it('are also those of the questions in it', () => {
+        const b = kobo();
+        const names = (list: string) => usersOf(b, list).map((x) => outlineOf(b).byId.get(x)!.name);
+        expect(['scale', 'or_not', 'need', 'animal', 'yes_no'].map(names)).toEqual([
+            ['quality'],
+            ['quality'],
+            ['needs'],
+            ['stock'],
+            ['stock'],
+        ]);
+        const next = renameList(renameList(b, 'yes_no', 'answer'), 'or_not', 'maybe');
+        expect(cell(next, 'survey', 9, 'type')).toBe('select one from answer or_other');
+        expect(cell(next, 'survey', 2, 'type')).toBe('select_one maybe');
+    });
+
+    it('have the codes in records that the converter asks for in their rows', () => {
+        const known = new Map([
+            ['water', new Set(['good'])],
+            ['sure', new Set(['x', 'y'])],
+            ['first', new Set(['road'])],
+            ['cow_n', new Set<string>()],
+            ['hen_n', new Set<string>()],
+            ['cow_sold', new Set(['yes', 'no'])],
+            ['other', new Set(['z'])],
+        ]);
+        const codes = (list: string) => [...codesInRecords(kobo(), list, known)].sort();
+        expect(codes('scale')).toEqual(['good']);
+        expect(codes('or_not')).toEqual(['x', 'y']);
+        expect(codes('need')).toEqual(['road']);
+        // Of a matrix the names of the questions tell it.
+        expect(codes('animal')).toEqual(['cow', 'hen']);
+        expect(codes('yes_no')).toEqual(['no', 'yes']);
+    });
+
+    it('A code of a matrix stays once something names one of its questions', () => {
+        const { book: b, id } = addChoice(kobo(), 'animal', { label: 'Hen' });
+        const label = (from: Workbook) => codes(setChoice(from, id, 'label', 'Hen or duck'), 'animal').at(-1);
+        expect(label(b)).toBe('hen_or_duck');
+        const row = sheetOf(b, 'survey')!.rows.length - 2;
+        expect(label(withValue(b, 'survey', row, 'calculation', '${hen_n} + 1'))).toBe('hen');
+    });
+});
+
 describe('a choice', () => {
     it('goes behind another one, to the end or to the beginning of its list, and nowhere else', () => {
         const b = crops();
@@ -215,24 +298,68 @@ describe('a choice', () => {
     });
 
     it('keeps its code once a rule, a start value, a filter, a record or a person has said what it is', () => {
-        const b = crops();
-        const label = (id: number, book = b, published = new Map<string, Set<string>>()) =>
-            codes(setChoice(book, id, 'label', 'Something else', null, { published }), 'crops');
-        // In no rule: it follows.
-        expect(label(choice(b, 'crops', 'jute'))).toEqual(['rice', 'jute', 'lentil']);
-        const plain = setSource(b, named(b, 'grows'), { list: 'yes_no' });
-        expect(label(choice(plain, 'crops', 'jute'), plain)).toEqual(['rice', 'something_else', 'lentil']);
-        expect(label(choice(b, 'crops', 'rice'))).toEqual(['rice', 'jute', 'lentil']);
         const asked = book(
-            sheet('survey', ['type', 'name'], [['select_one crops', 'q']]),
-            b.sheets.find((x) => x.role === 'choices')!,
+            sheet(
+                'survey',
+                ['type', 'name', 'relevant', 'default'],
+                [
+                    ['select_one crops', 'q'],
+                    ['text', 'x'],
+                ],
+            ),
+            sheetOf(crops(), 'choices')!,
         );
-        const inRecords = (question: string) =>
-            label(choice(asked, 'crops', 'jute'), asked, new Map([[question, new Set(['jute'])]]))[1];
-        expect(inRecords('q')).toBe('jute');
-        expect(inRecords('another')).toBe('something_else');
-        // "lentil" was not made from "Lentils".
-        expect(label(choice(b, 'crops', 'lentil'))).toEqual(['rice', 'jute', 'lentil']);
+        // Made here, and in no rule: it follows.
+        const { book: b, id } = addChoice(asked, 'crops', { label: 'Tea' });
+        const label = (from = b, published = new Map<string, Set<string>>()) =>
+            codes(setChoice(from, id, 'label', 'Green tea', null, { published }), 'crops').at(-1);
+        expect(label()).toBe('green_tea');
+        expect(label(withValue(b, 'survey', 1, 'relevant', "${q} = 'tea'"))).toBe('tea');
+        expect(label(withValue(b, 'survey', 0, 'default', 'tea'))).toBe('tea');
+        expect(label(renameChoice(b, id, 'tea2'))).toBe('tea2');
+        const inRecords = (question: string) => label(b, new Map([[question, new Set(['tea'])]]));
+        expect(inRecords('q')).toBe('tea');
+        expect(inRecords('another')).toBe('green_tea');
+        // Also after a step back.
+        expect(label(setChoice(setChoice(b, id, 'label', 'Tea leaves'), id, 'label', 'Tea'))).toBe(
+            'green_tea',
+        );
+    });
+
+    it('keeps a code that came with the form, however much it looks as if it was made from the wording', () => {
+        const b = crops();
+        const next = setChoice(b, choice(b, 'crops', 'jute'), 'label', 'Fibre');
+        expect(codes(next, 'crops')).toEqual(['rice', 'jute', 'lentil']);
+        const copy = copyList(b, 'crops');
+        const tea = pasteChoices(copy.book, copy.list, 'code\tlabel\ttea\ntea\tTea', null, null);
+        const pasted = setChoice(tea, choice(tea, copy.list, 'tea'), 'label', 'Green tea');
+        expect(codes(pasted, copy.list)).toEqual(['rice', 'jute', 'lentil', 'tea']);
+        // Of lines without a code it was made here.
+        const line = pasteChoices(b, 'crops', 'Tea', null, null);
+        const green = setChoice(line, choice(line, 'crops', 'tea'), 'label', 'Green tea');
+        expect(codes(green, 'crops').at(-1)).toBe('green_tea');
+    });
+
+    it('keeps the number of a mark when words come behind it, but not on the way from 1 to 10', () => {
+        const typed = (b: Workbook, id: number, from: string, text: string) => {
+            for (let n = 1; n <= text.length; n++) b = setChoice(b, id, 'label', from + text.slice(0, n));
+            return b;
+        };
+        let b = newList(book(sheet('survey', ['type', 'name'], [])), 'mark', 0).book;
+        const ids: number[] = [];
+        for (const mark of ['1', '2', '3', '4', '10']) {
+            const next = addChoice(b, 'mark');
+            ids.push(next.id);
+            b = typed(next.book, next.id, '', mark);
+        }
+        expect(codes(b, 'mark')).toEqual(['1', '2', '3', '4', '10']);
+        b = typed(b, ids[0]!, '1', ' - very bad');
+        b = typed(b, ids[4]!, '10', ' - very good');
+        expect(codes(b, 'mark')).toEqual(['1', '2', '3', '4', '10']);
+        expect(cell(b, 'choices', 0, 'label')).toBe('1 - very bad');
+        // Another number typed in its place is another code.
+        b = setChoice(setChoice(b, ids[3]!, 'label', ''), ids[3]!, 'label', '5');
+        expect(codes(b, 'mark')[3]).toBe('5');
     });
 
     it('A translation does not change the code', () => {
@@ -319,6 +446,98 @@ describe('a choice', () => {
         const next = renameChoice(b, choice(b, 'district', 'north'), 'n');
         expect(cellsOf(next).map((r) => r[3] ?? null)).toEqual([null, null, 'n', 'south', 'north']);
         expect(moreColumns(b)).toEqual(['district', 'big']);
+    });
+
+    it('Another code goes into the filters of its own list, by name', () => {
+        const filters = [
+            ["name != 'rice' and ${n} = 'rice'", "name != 'paddy' and ${n} = 'rice'"],
+            [
+                "'rice'=name or name = 'jute' or kind = 'rice'",
+                "'paddy'=name or name = 'jute' or kind = 'rice'",
+            ],
+            ["my_name = 'rice' or name-2 = 'rice' or ${name} = 'rice'", null],
+        ];
+        const b = book(
+            sheet(
+                'survey',
+                ['type', 'name', 'choice_filter', 'calculation'],
+                [
+                    ['text', 'n'],
+                    ...filters.map(([filter], i) => ['select_one crops', `q${i}`, filter!]),
+                    ['select_one yes_no', 'other', "name != 'rice'"],
+                    [
+                        'calculate',
+                        'label',
+                        null,
+                        "instance('crops')/root/item[name = 'rice']/label + instance('yes_no')/root/item[name='rice']/label",
+                    ],
+                ],
+            ),
+            sheetOf(crops(), 'choices')!,
+        );
+        const next = renameChoice(b, choice(b, 'crops', 'rice'), 'paddy');
+        expect([1, 2, 3, 4].map((row) => cell(next, 'survey', row, 'choice_filter'))).toEqual([
+            ...filters.map(([was, is]) => is ?? was),
+            "name != 'rice'",
+        ]);
+        expect(cell(next, 'survey', 5, 'calculation')).toBe(
+            "instance('crops')/root/item[name = 'paddy']/label + instance('yes_no')/root/item[name='rice']/label",
+        );
+    });
+
+    it('Another code goes into the choices of external_choices that belong to it', () => {
+        const b = book(
+            sheet(
+                'survey',
+                ['type', 'name', 'choice_filter'],
+                [
+                    ['select_one district', 'where'],
+                    ['select_one_external village', 'village', 'district=${where}'],
+                ],
+            ),
+            sheet('choices', ['list_name', 'name'], [['district', 'dhk']]),
+            sheet(
+                'external_choices',
+                ['list_name', 'name', 'district'],
+                [
+                    ['village', 'old', 'dhk'],
+                    ['village', 'far', 'ctg'],
+                    ['other', 'x', 'dhk'],
+                ],
+            ),
+        );
+        // So it does not follow its wording either.
+        expect(codes(setChoice(b, choice(b, 'district', 'dhk'), 'label', 'Dhaka'), 'district')).toEqual([
+            'dhk',
+        ]);
+        const next = renameChoice(b, choice(b, 'district', 'dhk'), 'dhaka');
+        expect(cellsOf(next, 'external_choices').map((r) => r[2])).toEqual(['dhaka', 'ctg', 'dhk']);
+    });
+
+    it('says where the old code still stands after a change', () => {
+        const left = [
+            "string(${main}) = 'rice'",
+            "coalesce(${main}, '') = 'rice' and ${main} = 'rice'",
+            "selected-at(${grows}, 0) = 'rice'",
+            "count-if(${main}, ${main} = 'x' and 'rice') > 1",
+        ];
+        const done = ["${main} = 'rice' or ${pond} = 'rice'", "${pond} = 'rice'", "string(${pond}) = 'rice'"];
+        const start = crops();
+        const rows = [...left, ...done].map((rule, i): Cell[] => ['text', `t${i}`, null, rule]);
+        const survey = sheetOf(start, 'survey')!;
+        const b = book(
+            { ...survey, rows: [...survey.rows, ...rows.map((cells) => ({ cells }))] },
+            sheetOf(start, 'choices')!,
+            sheet('settings', ['instance_name'], [["concat(string(${main}), 'rice')"]]),
+        );
+        const next = renameChoice(b, choice(b, 'crops', 'rice'), 'paddy');
+        expect(codeLeft(next, 'crops', 'rice')).toEqual([
+            ...left.map((_, i) => ({ role: 'survey', id: named(b, `t${i}`), key: 'relevant' })),
+            { role: 'settings', key: 'instance_name' },
+        ]);
+        expect(
+            codeLeft(renameChoice(start, choice(start, 'crops', 'rice'), 'paddy'), 'crops', 'rice'),
+        ).toEqual([]);
     });
 
     it('says what is wrong with a code', () => {
@@ -428,6 +647,35 @@ describe('whole lists', () => {
         );
     });
 
+    it('Another name goes into every formula of the form, and only where the list is named', () => {
+        for (const list of ['a', 'in', 'instance', 'set']) {
+            const b = book(
+                sheet(
+                    'survey',
+                    ['type', 'name', 'calculation', 'parameters'],
+                    [
+                        [`select_one ${list}`, 'q'],
+                        ['calculate', 'c', `count(instance('${list}')/root/item[name = '${list}'])`],
+                        ['range', 'r', null, `tick_labelset=${list}`],
+                    ],
+                ),
+                sheet('choices', ['list_name', 'name', 'label'], [[list, 'x', 'X']]),
+                sheet('settings', ['instance_name'], [[`instance("${list}")/root/item[name = \${q}]/label`]]),
+                sheet('entities', ['list_name', 'label'], [['rows', `instance( '${list}' )/root/item[1]`]]),
+            );
+            const next = renameList(b, list, 'crops');
+            expect(cell(next, 'survey', 1, 'calculation')).toBe(
+                `count(instance('crops')/root/item[name = '${list}'])`,
+            );
+            expect(cell(next, 'survey', 2, 'parameters')).toBe('tick_labelset=crops');
+            expect(cell(next, 'settings', 0, 'instance_name')).toBe(
+                'instance("crops")/root/item[name = ${q}]/label',
+            );
+            expect(cell(next, 'entities', 0, 'label')).toBe("instance( 'crops' )/root/item[1]");
+            expect(cell(next, 'entities', 0, 'list_name')).toBe('rows');
+        }
+    });
+
     it('A copy has the same choices with all their columns, and only the question that asked for it uses it', () => {
         const b = crops();
         const copy = copyList(b, 'crops');
@@ -489,6 +737,23 @@ describe('pasting choices', () => {
         expect(readChoices('English\nBangla', languages, 'English (en)').rows).toHaveLength(2);
     });
 
+    it('gives every language a picture that came without one', () => {
+        const colours = book(
+            sheet(
+                'choices',
+                ['list_name', 'name', 'label::English (en)', 'label::Bangla (bn)'],
+                [['colour', 'red', 'Red', 'লাল']],
+            ),
+        );
+        const table = 'name\timage\nred\tred.png\nblue\tblue.png';
+        const next = pasteChoices(colours, 'colour', table, null, null);
+        for (const language of ['English (en)', 'Bangla (bn)']) {
+            expect(cell(next, 'choices', 0, 'image', language)).toBe('red.png');
+            expect(cell(next, 'choices', 1, 'image', language)).toBe('blue.png');
+        }
+        expect(sheetOf(next, 'choices')!.columns).toHaveLength(6);
+    });
+
     it('takes the headers of a spreadsheet, more columns too, and brings a translation to codes that are there', () => {
         const table = [
             'list_name\tname\tlabel::Bangla (bn)\tseason',
@@ -510,25 +775,175 @@ describe('pasting choices', () => {
             { key: 'label', language: null },
             { key: 'label', language: 'Bangla (bn)' },
         ];
-        const bangla = fillChoices(b, 'crops', choice(b, 'crops', 'jute'), columns.slice(2), 'পাট\nমসুর\nচা');
+        const bangla = fill(b, choice(b, 'crops', 'jute'), columns.slice(2), 'পাট\nমসুর\nচা');
         expect(cellsOf(bangla).slice(3)).toEqual([
             ['crops', 'rice', 'Rice', null, 'first'],
             ['crops', 'jute', 'Jute', 'পাট'],
             ['crops', 'lentil', 'Lentils', 'মসুর'],
             ['crops', 'cha', null, 'চা'],
         ]);
-        // A code goes into the rules; one that is there already is left out.
-        const coded = fillChoices(
-            b,
-            'crops',
-            choice(b, 'crops', 'rice'),
-            columns,
-            'paddy\tPaddy\nlentil\tJute!',
+        expect(fill(b, choice(b, 'crops', 'rice'), columns.slice(1), 'Rice')).toBe(b);
+        expect(fill(b, choice(b, 'crops', 'rice'), columns, 'rice\tRice\t\njute')).toBe(b);
+    });
+
+    const code = { key: 'name', language: null };
+    const label = { key: 'label', language: null };
+    /** The book after a block was pasted that is taken. */
+    const fill = (b: Workbook, id: number, columns: Place[], text: string, known?: KnownCodes) => {
+        const done = fillChoices(b, listOf(b, id), id, columns, text, known);
+        expect(done.refused).toBeUndefined();
+        return done.book;
+    };
+    const listOf = (b: Workbook, id: number) => choiceOf(b, id)!.list.name;
+    const places = () =>
+        book(
+            sheet(
+                'survey',
+                ['type', 'name', 'relevant', 'choice_filter'],
+                [
+                    ['select_one place', 'q'],
+                    ['text', 'a', "${q} = 'dhaka'"],
+                    ['text', 'b', "${q} = 'khulna' or ${q} = 'sylhet'"],
+                    ['select_one area', 'area', null, 'place = ${q}'],
+                ],
+            ),
+            sheet(
+                'choices',
+                ['list_name', 'name', 'label', 'image', 'place'],
+                [
+                    ['place', 'dhaka', 'Dhaka', 'dhaka.png'],
+                    ['place', 'khulna', 'Khulna', 'khulna.png'],
+                    ['place', 'sylhet', 'Sylhet', 'sylhet.png'],
+                    ['area', 'x', 'X', null, 'dhaka'],
+                    ['area', 'y', 'Y', null, 'khulna'],
+                ],
+            ),
         );
-        expect(codes(coded, 'crops')).toEqual(['paddy', 'jute', 'lentil']);
-        expect(cell(coded, 'survey', 4, 'relevant')).toBe("${main} = 'paddy' or ${pond}='rice'");
-        expect(cell(coded, 'choices', 4, 'label')).toBe('Jute!');
-        expect(fillChoices(b, 'crops', choice(b, 'crops', 'rice'), columns.slice(1), 'Rice')).toBe(b);
+    const rowsOf = (b: Workbook) => cellsOf(b).filter((cells) => cells[0] === 'place');
+    const rules = (b: Workbook) => [
+        cell(b, 'survey', 1, 'relevant'),
+        cell(b, 'survey', 2, 'relevant'),
+        ...cellsOf(b)
+            .filter((cells) => cells[0] === 'area')
+            .map((cells) => cells[4]),
+    ];
+
+    it('A block with codes keeps each code with its wording and all else of its choice, and leaves the rules', () => {
+        const b = places();
+        const dhaka = choice(b, 'place', 'dhaka');
+        const sorted = fill(b, dhaka, [code, label], 'sylhet\tSylhet\nkhulna\tKhulna\ndhaka\tDhaka city');
+        expect(rowsOf(sorted)).toEqual([
+            ['place', 'sylhet', 'Sylhet', 'sylhet.png'],
+            ['place', 'khulna', 'Khulna', 'khulna.png'],
+            ['place', 'dhaka', 'Dhaka city', 'dhaka.png'],
+        ]);
+        expect(sheetOf(sorted, 'survey')).toBe(sheetOf(b, 'survey'));
+        // One more at the beginning, and one left out.
+        const more = fill(
+            b,
+            dhaka,
+            [code, label],
+            'barisal\tBarisal\ndhaka\tDhaka\nkhulna\tKhulna\nsylhet\tSylhet',
+        );
+        expect(rowsOf(more).map((cells) => cells.slice(1).join(' '))).toEqual([
+            'barisal Barisal',
+            'dhaka Dhaka dhaka.png',
+            'khulna Khulna khulna.png',
+            'sylhet Sylhet sylhet.png',
+        ]);
+        const less = fill(b, dhaka, [code, label], 'khulna\tKhulna\nsylhet\tSylhet\nbarisal\tBarisal');
+        expect(rowsOf(less).map((cells) => cells.slice(1).join(' '))).toEqual([
+            'khulna Khulna khulna.png',
+            'sylhet Sylhet sylhet.png',
+            'barisal Barisal',
+        ]);
+        for (const next of [more, less]) expect(rules(next)).toEqual(rules(b));
+    });
+
+    it('Rules follow a choice that has only got another code, also where one takes that of another', () => {
+        const b = places();
+        const dhaka = choice(b, 'place', 'dhaka');
+        const one = fill(b, dhaka, [code, label], 'dha\tDhaka');
+        expect(rules(one)).toEqual(["${q} = 'dha'", rules(b)[1], 'dha', 'khulna']);
+        const other = fill(b, dhaka, [code, label], 'rangpur\tRangpur');
+        expect(rules(other)).toEqual(rules(b));
+        const codes = fill(b, dhaka, [code, label], 'khulna\nsylhet\nbarisal');
+        expect(rowsOf(codes).map((cells) => cells.slice(1, 3).join(' '))).toEqual([
+            'khulna Dhaka',
+            'sylhet Khulna',
+            'barisal Sylhet',
+        ]);
+        expect(rules(codes)).toEqual([
+            "${q} = 'khulna'",
+            "${q} = 'sylhet' or ${q} = 'barisal'",
+            'khulna',
+            'sylhet',
+        ]);
+        const over = fill(b, dhaka, [code, label], 'khulna\ndhaka');
+        expect(rules(over)).toEqual([
+            "${q} = 'khulna'",
+            "${q} = 'dhaka' or ${q} = 'sylhet'",
+            'khulna',
+            'dhaka',
+        ]);
+    });
+
+    it('A block is not taken at all when one of its codes cannot be, or one goes that stands in records', () => {
+        const b = places();
+        const khulna = choice(b, 'place', 'khulna');
+        const known = new Map([['q', new Set(['dhaka', 'khulna'])]]);
+        const refused = (text: string, codes?: KnownCodes, from = b) => {
+            const done = fillChoices(from, 'place', khulna, [code, label], text, codes);
+            expect(done.book).toBe(from);
+            return done.refused;
+        };
+        expect(refused('khulna\tKhulna\ndhaka\tDhaka')).toEqual({ why: 'taken', code: 'dhaka', row: 2 });
+        expect(refused('a\tA\na\tA')).toEqual({ why: 'taken', code: 'a', row: 2 });
+        expect(refused('a b\tA')).toEqual({ why: 'space', code: 'a b', row: 1 });
+        expect(refused('sylhet\tSylhet\nx\tX', known)).toEqual({
+            why: 'published',
+            code: 'khulna',
+            row: 2,
+        });
+        expect(refused('sylhet\nkhulna', known)).toEqual({ why: 'published', code: 'khulna', row: 2 });
+        // It stays in the list, and the other one is in no record.
+        expect(codes(fill(b, khulna, [code, label], 'x\tX\nkhulna\tK', known), 'place')).toEqual([
+            'dhaka',
+            'x',
+            'khulna',
+        ]);
+        // What the form allows, or had before, is no reason.
+        const twice = book(...b.sheets, sheet('settings', ['allow_choice_duplicates'], [['yes']]));
+        expect(codes(fill(twice, khulna, [code, label], 'dhaka\tD'), 'place')[1]).toBe('dhaka');
+        const old = withValue(b, 'choices', 2, 'name', 'khulna');
+        expect(fill(old, khulna, [code, label], 'khulna\tKhulna\nkhulna\tSylhet')).toBe(old);
+    });
+
+    it('A long block does not take long', () => {
+        const rows = (n: number, of: (i: number) => Cell[]) => Array.from({ length: n }, (_, i) => of(i));
+        const b = book(
+            sheet(
+                'survey',
+                ['type', 'name', 'relevant'],
+                [['select_one v', 'v'], ...rows(500, (i) => ['text', `t${i}`, `\${v} = 'c${i}'`])],
+            ),
+            sheet(
+                'choices',
+                ['list_name', 'name', 'label'],
+                rows(5000, (i) => ['v', `c${i}`, `C ${i}`]),
+            ),
+        );
+        const start = performance.now();
+        const lines = rows(5000, (i) => [`c${4999 - i}`, `C ${4999 - i}`].join('\t') as never).join('\n');
+        const id = choice(b, 'v', 'c0');
+        expect(codes(fill(b, id, [code, label], lines), 'v')[0]).toBe('c4999');
+        const words = rows(5000, (i) => `Village ${i}` as never).join('\n');
+        const { book: empty, list } = newList(b, 'w', 1);
+        const more = fill(empty, listsOf(empty).get(list)!.choices[0]!.id, [label], words);
+        expect(codes(more, list)).toHaveLength(5000);
+        fill(b, id, [code], rows(100, (i) => `d${i}` as never).join('\n'));
+        // About one second. Row by row, the first of the three alone took twenty.
+        expect(performance.now() - start).toBeLessThan(5000);
     });
 
     it('A column leaves a list, and the sheet once no list needs it', () => {

@@ -36,7 +36,15 @@ watch(
         wrong.value = undefined;
     },
 );
-onBeforeUnmount(() => sayKept(props.item.name));
+/** The state of the form in which somebody wrote in the field. */
+let turn = editor.turn;
+watch(name, () => (turn = editor.turn), { flush: 'sync' });
+/** Something was undone, and the field went away with its question. For Chromium it is then left like any other time. */
+let undone = false;
+onBeforeUnmount(() => {
+    undone = turn !== editor.turn;
+    sayKept(props.item.name);
+});
 /** Somebody goes on although the name was refused: it would change back without a word. */
 function sayKept(its: string) {
     if (wrong.value) showSnack(q('name_kept', { to: name.value.trim(), name: its }));
@@ -46,7 +54,7 @@ const published = computed(() => session.published.names.has(props.item.name));
 /** The question in between takes the keyboard, which leaves the field once more. */
 let asking = false;
 async function take() {
-    if (asking) return;
+    if (asking || undone) return;
     const to = composed(name.value.trim());
     const { id, name: from } = props.item;
     wrong.value = undefined;

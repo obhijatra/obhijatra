@@ -11,6 +11,8 @@ import FileDrop from '@/ui/FileDrop.vue';
 import { iconAdd, iconChecklist, iconDatabase, iconDescription, iconReplay } from '@/ui/icons/icons';
 import ListRow from '@/ui/ListRow.vue';
 import SearchField from '@/ui/SearchField.vue';
+import { showSnack } from '@/ui/snackbar';
+import { problemText } from '../../forms/problems';
 import { useEditor } from '../editor';
 import { newList } from '../model/choices';
 import {
@@ -20,7 +22,9 @@ import {
     repeatedIn,
     type Source,
     sourceOf,
+    tableName,
 } from '../model/source';
+import { named } from '../question/media';
 import { useSession } from '../session';
 import { titleOf, wordingOf as titleWording } from '../titles';
 import { c } from '../words';
@@ -37,6 +41,8 @@ const session = useSession();
 const item = computed(() => editor.outline.byId.get(props.id));
 const language = computed(() => shownLanguage(editor));
 const now = computed(() => (item.value ? { kind: sourceOf(item.value), from: item.value.list } : null));
+/** A question of a type for tables that has none yet: what stands in the form is for other types. */
+const tables = computed(() => now.value?.kind === 'file' && !now.value.from);
 const isNow = (kind: Source, from: string) =>
     now.value?.kind === kind && (kind === 'repeat' ? repeatedIn(now.value.from) : now.value.from) === from;
 
@@ -74,17 +80,30 @@ function share({ id, name }: ListName) {
     session.useList(`${name}.csv`, id);
     choose('file', `${name}.csv`);
 }
-function add(added: File[]) {
-    session.addFiles(added);
-    const file = added.find((x) => isFileOfChoices(x.name));
-    if (file) choose('file', file.name);
+function add([file]: File[]) {
+    if (!file) return;
+    const { type, lastModified } = file;
+    // The question says the name in one word. A file that has this name already can belong to another question.
+    const fresh = named(new File([file], tableName(file.name), { type, lastModified }), session.files);
+    session.addFiles([fresh]);
+    choose('file', fresh.name);
+}
+/** One that came along with the form can have a name that a question cannot say. */
+async function take(name: string) {
+    if (tableName(name) === name) return choose('file', name);
+    try {
+        const content = await session.contentOf(name);
+        if (content) add([new File([content], name)]);
+    } catch (e) {
+        showSnack(problemText(e));
+    }
 }
 </script>
 
 <template>
     <Dialog v-model:open="open" :title="c('source')">
         <div class="ui-stack-l">
-            <section class="ui-stack-s">
+            <section v-if="!tables" class="ui-stack-s">
                 <h3 class="ui-label">{{ c('source_lists') }}</h3>
                 <SearchField v-if="lists.length > 8" v-model="search" :label="c('source_search')" :wait="0" />
                 <ul class="ui-list choice-sources">
@@ -132,14 +151,14 @@ function add(added: File[]) {
                         button
                         :icon="iconDescription"
                         :title="name"
-                        @press="choose('file', name)"
+                        @press="take(name)"
                     >
                         <template v-if="isNow('file', name)" #end>{{ c('source_now') }}</template>
                     </ListRow>
                 </ul>
                 <FileDrop hide-label :label="c('source_file_add')" accept=".csv,.xml,.geojson" @files="add" />
             </section>
-            <section v-if="answers.length" class="ui-stack-s">
+            <section v-if="answers.length && !tables" class="ui-stack-s">
                 <h3 class="ui-label">{{ c('source_repeat') }}</h3>
                 <p class="ui-muted ui-caption">{{ c('source_repeat_text') }}</p>
                 <ul class="ui-list choice-sources">

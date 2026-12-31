@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { computed, inject, type InjectionKey, reactive, shallowRef, watch } from 'vue';
-import { common, formatList } from '@/lib/i18n';
+import { computed, inject, type InjectionKey, reactive, shallowRef } from 'vue';
+import { formatList } from '@/lib/i18n';
 import { matches } from '@/lib/search';
 import { closeSnack, showSnack } from '@/ui/snackbar';
+import { offerUndo } from './choices/shown';
 import { clipNow, copyClip } from './copying';
 import type { Editor } from './editor';
 import { keys } from './keys';
@@ -132,19 +133,6 @@ export function createActs(editor: Editor, open: (id: number) => void): Acts {
                 : b('moved_form', { name: name(id), at, of: all.length }),
         );
     }
-    /** With a button to undo it, for as long as nothing else is changed. */
-    function snack(text: string) {
-        const { turn } = editor;
-        showSnack(text, { label: common('undo'), run: () => acts.undo() });
-        const stop = watch(
-            () => editor.turn,
-            (now) => {
-                stop();
-                if (now !== turn) closeSnack();
-            },
-        );
-    }
-
     const acts: Acts = reactive({
         lines: computed(() => linesOf(editor.outline, folded.value, found.value)),
         search: '',
@@ -265,7 +253,8 @@ export function createActs(editor: Editor, open: (id: number) => void): Acts {
             const names = new Set([...all].map((item) => item.name).filter(Boolean));
             const gone = [...names].filter((x) => !editor.outline.byName.has(x));
             const uses = gone.reduce((n, x) => n + usesOf(editor.book, x).length, 0);
-            snack(
+            offerUndo(
+                editor,
                 all.size === 1 || roots.length === 1
                     ? uses
                         ? b('deleted_used', { name: title, n: uses })
@@ -273,6 +262,7 @@ export function createActs(editor: Editor, open: (id: number) => void): Acts {
                     : uses
                       ? b('deleted_n_used', { n: all.size, uses })
                       : b('deleted_n', { n: all.size }),
+                acts.undo,
             );
         },
         canWrap: (ids: readonly number[]) =>
@@ -343,10 +333,12 @@ export function createActs(editor: Editor, open: (id: number) => void): Acts {
             if (fresh.length > 1) chosen.value = new Set(fresh);
             else editor.open = fresh[0]!;
             const what = { n: fresh.length, name: name(fresh[0]!) };
-            snack(
+            offerUndo(
+                editor,
                 left.length
                     ? b('pasted_left', { ...what, languages: formatList([...left]) })
                     : b('pasted', what),
+                acts.undo,
             );
         },
 

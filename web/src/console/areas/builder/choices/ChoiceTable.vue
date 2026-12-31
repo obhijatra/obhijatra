@@ -105,10 +105,21 @@ function put(id: number, { key, language, header }: TableColumn, text: string) {
         `${header} ${id}`,
     );
 }
+/** Why the last piece of a spreadsheet was not taken, below the choice into which it was pasted. */
+const refused = ref<{ id: number; text: string }>();
+watch([() => props.list, () => editor.turn], () => (refused.value = undefined));
 function fill(id: number, from: number, text: string) {
-    editor.change((book) =>
-        fillChoices(book, props.list, id, columns.value.slice(from), text, session.published.codes),
+    const { book, refused: no } = fillChoices(
+        editor.book,
+        props.list,
+        id,
+        columns.value.slice(from),
+        text,
+        session.published.codes,
     );
+    refused.value = no && { id, text: c(`fill_${no.why}`, { code: no.code, row: no.row }) };
+    if (no) return;
+    editor.change(() => book);
     props.rows.reach(props.rows.placeOf(id) + text.split('\n').length);
 }
 /** To the same column of the next row or the one before; behind the last one there is a new one. */
@@ -174,7 +185,7 @@ function act(id: string, column: TableColumn) {
                         :columns="columns"
                         :texts="textsOf(x.row)"
                         :picture="picture(x.row)"
-                        :problem="rows.problems.value.get(x.id) ?? ''"
+                        :problem="refused?.id === x.id ? refused.text : (rows.problems.value.get(x.id) ?? '')"
                         :movable="!rows.search.value"
                         :moved="rows.moving.value?.id === x.id"
                         :open="rows.opened.value === x.id"

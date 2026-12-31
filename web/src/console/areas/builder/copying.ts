@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+import type { Cell, TypedCell } from '@/converter/types';
 import { type Clip, clipFromText, type ClipSheet, clipText } from './model/clipboard';
 
 // Copied questions on their way through the browser's clipboard: as a table for spreadsheets, and whole, with their
@@ -54,18 +55,29 @@ export async function clipNow(): Promise<Clip | null | 'closed'> {
     }
 }
 
+const isText = (x: unknown): x is string => typeof x === 'string';
+const isTextOrNone = (x: unknown) => x === undefined || isText(x);
+const KINDS: readonly unknown[] = ['text', 'number', 'boolean', 'date', 'error'] satisfies TypedCell['t'][];
+/** A cell of converter/workbook-model.md, without a formula: a copy leaves it behind. */
+function isCell(x: unknown): x is Cell {
+    if (x === null || isText(x)) return true;
+    if (typeof x !== 'object') return false;
+    const { t, v, shown, n, fmt, f } = x as Partial<TypedCell>;
+    const number = n === undefined || typeof n === 'number';
+    return KINDS.includes(t) && isText(v) && isTextOrNone(shown) && number && isTextOrNone(fmt) && !f;
+}
+
 /** Another website can write anything under our name. */
 function whole(text: string | undefined): Clip | null {
     if (!text) return null;
-    const texts = (all: unknown): all is string[] =>
-        Array.isArray(all) && all.every((x) => typeof x === 'string');
-    const isSheet = (x: unknown): x is ClipSheet => {
+    const every = (all: unknown, is: (x: unknown) => boolean) => Array.isArray(all) && all.every(is);
+    const isSheet = (x: unknown) => {
         const { headers, rows } = (x ?? {}) as Partial<ClipSheet>;
-        return texts(headers) && Array.isArray(rows) && rows.every(texts);
+        return every(headers, isText) && every(rows, (cells) => every(cells, isCell));
     };
     try {
         const clip = JSON.parse(text) as Partial<Clip> | null;
-        return isSheet(clip?.rows) && isSheet(clip?.choices) ? (clip as Clip) : null;
+        return [clip?.rows, clip?.choices, clip?.external].every(isSheet) ? (clip as Clip) : null;
     } catch {
         return null;
     }

@@ -16,11 +16,20 @@ from . import ROOT
 
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 _REPORTERS = {"error", "warning", "hint", "change", "ConverterError", "Mistake", "_converted"}
-# Reported by web/src/converter/converter.ts, when the converter itself cannot answer.
+# Reported by web/src/converter/converter.ts, when the converter itself cannot answer, and by the form builder
+# (web/src/console/areas/builder/checks.ts), which looks at the formulas as well.
 _FROM_THE_BROWSER = {
     "problem_converter_too_slow": {"seconds"},
     "problem_converter_out_of_memory": set(),
     "problem_converter_crashed": set(),
+    "problem_inside": {"name"},
+    "problem_later": {"name"},
+    "problem_other_repeat": {"name"},
+    "problem_choice_gone": {"name", "choice"},
+    "problem_values_joined": {"example"},
+    "problem_text_counted": {"name", "example"},
+    "problem_function_values_missing": {"function", "given", "needed"},
+    "problem_function_values_extra": {"function", "given", "needed"},
 }
 
 

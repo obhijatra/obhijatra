@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Cell, Sheet, SheetRole, Workbook } from '@/converter/types';
+import { pictureHeaders } from '@/console/areas/builder/choices/shown';
 import {
     addLanguage,
     languageCode,
@@ -15,9 +16,11 @@ import {
     wordingsOf,
     wordingTable,
 } from '@/console/areas/builder/model/languages';
+import { outlineOf } from '@/console/areas/builder/model/outline';
 import { settingOf } from '@/console/areas/builder/model/settings';
 import { sheetOf, valueOf } from '@/console/areas/builder/model/sheets';
 import { readTable, writeTable } from '@/console/areas/builder/model/table';
+import { mediumFor } from '@/console/areas/builder/question/media';
 
 const sheet = (role: SheetRole, headers: string[], rows: Cell[][]): Sheet => ({
     name: role,
@@ -120,9 +123,17 @@ describe('the languages of a form', () => {
 });
 
 describe('adding, renaming and removing a language', () => {
-    it('The first one names the wording that is there, and leaves the picture for all languages', () => {
+    it('The first one names the wording that is there with its picture, and is the main one', () => {
         const b = addLanguage(plain(), EN);
-        expect(headers(b)).toEqual(['type', 'name', `Label::${EN}`, `hint::${EN}`, 'image', 'my notes']);
+        expect(headers(b)).toEqual([
+            'type',
+            'name',
+            `Label::${EN}`,
+            `hint::${EN}`,
+            `image::${EN}`,
+            'my notes',
+        ]);
+        expect(settingOf(b, 'default_language')).toBe(EN);
         expect(headers(b, 'choices')).toEqual(['list_name', 'name', `caption::${EN}`]);
         expect(names(b)).toEqual([EN]);
         expect(cell(b, 'survey', 0, 'label', EN)).toBe('A pond?');
@@ -137,6 +148,70 @@ describe('adding, renaming and removing a language', () => {
         expect(addLanguage(b, BN)).toBe(b);
         expect(addLanguage(b, '  ')).toBe(b);
         expect(addLanguage(b, 'a::b')).toBe(b);
+    });
+
+    it('A new one has the pictures and sounds of the main one, as a file is hardly ever translated', () => {
+        const b = book(
+            sheet(
+                'survey',
+                ['type', 'name', `label::${EN}`, `label::${BN}`, 'image', `audio::${EN}`, `audio::${BN}`],
+                [
+                    ['select_one bird', 'bird', 'Which bird?', 'কোন পাখি?', 'bird.png', 'en.mp3', 'bn.mp3'],
+                    ['text', 'song', 'Its song?', 'তার গান?', null, null, 'song.mp3'],
+                ],
+            ),
+            sheet(
+                'choices',
+                ['list_name', 'name', `label::${EN}`, `label::${BN}`, 'image', `image::${BN}`],
+                [
+                    ['bird', 'doyel', 'Magpie', 'দোয়েল', 'doyel.png'],
+                    ['bird', 'crow', 'Crow', 'কাক', 'crow.png', 'kak.png'],
+                ],
+            ),
+        );
+        const next = addLanguage(b, 'Hindi (hi)');
+        const files = (role: SheetRole, row: number, key: string) =>
+            [null, EN, BN, 'Hindi (hi)'].map((language) => cell(next, role, row, key, language));
+        expect(files('survey', 0, 'image')).toEqual(['', 'bird.png', 'bird.png', 'bird.png']);
+        expect(files('survey', 0, 'audio')).toEqual(['', 'en.mp3', 'bn.mp3', 'en.mp3']);
+        expect(files('survey', 1, 'audio')).toEqual(['', '', 'song.mp3', '']);
+        expect(files('choices', 0, 'image')).toEqual(['', 'doyel.png', 'doyel.png', 'doyel.png']);
+        expect(files('choices', 1, 'image')).toEqual(['', 'crow.png', 'kak.png', 'crow.png']);
+        expect(headers(next)).not.toContain('image');
+        expect(settingOf(next, 'default_language')).toBe(EN);
+
+        // On the page it is still one for all.
+        const bird = outlineOf(next).items[0]!;
+        expect(mediumFor(next, bird, 'image')).toBe('all');
+        expect(mediumFor(next, bird, 'audio')).toBe('each');
+        expect(pictureHeaders(next, [0], BN)).toContain(`image::${EN}`);
+        expect(pictureHeaders(next, [1], BN)).not.toContain(`image::${EN}`);
+
+        const table = takeWordingTable(b, `${EN}\tHindi (hi)\nMagpie\tदहियर`)!.book;
+        expect(cell(table, 'survey', 0, 'image', 'Hindi (hi)')).toBe('bird.png');
+        expect(cell(table, 'choices', 1, 'image', 'Hindi (hi)')).toBe('crow.png');
+        // Without a new language nothing of it changes.
+        const same = takeWordingTable(b, `${EN}\t${BN}\nMagpie\tদয়েল`)!.book;
+        expect(sheetOf(same, 'survey')).toBe(sheetOf(b, 'survey'));
+    });
+
+    it('No file stays without a language when wording without one goes', () => {
+        const b = book(
+            sheet(
+                'survey',
+                ['type', 'name', 'label', `label::${EN}`, `label::${BN}`, 'image', 'video'],
+                [['text', 'a', 'Ka', 'A', 'ক', 'a.png']],
+            ),
+        );
+        const gone = removeLanguage(b, null);
+        expect(names(gone)).toEqual([EN, BN]);
+        expect([EN, BN, null].map((x) => cell(gone, 'survey', 0, 'image', x))).toEqual([
+            'a.png',
+            'a.png',
+            '',
+        ]);
+        // An empty column does no harm.
+        expect(headers(gone)).toContain('video');
     });
 
     it('A form without any wording can have a language too', () => {

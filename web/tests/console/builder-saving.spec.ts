@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import type { Locator, Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import type { Workbook } from '../../src/converter/types';
-import { wells, workbook } from './forms-kit';
+import { picture, wells, workbook } from './forms-kit';
 import { expect, type Someone, test } from './site';
 
 // Saving while somebody works on a form on the screen: two people at once, no connection, mistakes, versions and
@@ -108,7 +108,7 @@ test('Two people change the same form: nothing is overwritten, and each can go o
 test('Without a connection work goes on, leaving asks, and everything is saved once it is back', async ({
     open,
     owner,
-}) => {
+}, info) => {
     const project = await owner.project('Far from the mast');
     const page = await open(owner, `/projects/${project.id}/forms/new`);
     const form = await begin(page);
@@ -138,13 +138,33 @@ test('Without a connection work goes on, leaving asks, and everything is saved o
     expect(all).toContain('কত ফুট গভীর?');
     await page.keyboard.press('Escape');
 
+    // A picture that is gone from the disk before it could be sent holds up nothing else, and is named.
+    const pump = info.outputPath('pump.png');
+    const choose = async (press: Locator) => {
+        writeFileSync(pump, picture);
+        const chooser = page.waitForEvent('filechooser');
+        await press.click();
+        await (await chooser).setFiles(pump);
+    };
+    const medium = page.getByRole('group', { name: 'Picture' });
+    await button(page, 'Picture, sound or film').click();
+    await choose(page.getByRole('menuitem', { name: 'Picture', exact: true }));
+    await expect(medium.locator('img')).toBeVisible();
+    rmSync(pump);
     await page.context().setOffline(false);
-    await saved(page);
+    await expect(state(page)).toContainText('One file is not saved', converted);
     expect(await kept(owner, form)).toEqual([
         'Who is the owner?',
         'How many feet deep is it?',
         'Does it give water?',
     ]);
+    await state(page).getByRole('button').click();
+    await expect(page.getByRole('dialog', { name: 'One file is not saved' })).toContainText('“pump.png”');
+    await page.keyboard.press('Escape');
+    await choose(medium.getByRole('button', { name: 'Add the file' }));
+    await saved(page);
+    const { draft } = await owner.call('GET /api/v1/forms/{form}/draft', { path: { form } });
+    expect(draft.files.map((x) => x.name)).toEqual(['pump.png']);
 });
 
 test('Mistakes are saved, lead to their places, and keep the form from being published', async ({
@@ -176,6 +196,22 @@ test('Mistakes are saved, lead to their places, and keep the form from being pub
     await page.getByRole('link', { name: 'Open on the screen' }).click();
     await write(page, 'How deep', 'How deep is the well of ${owner}?');
     await expect(mistakes).toHaveCount(0, converted);
+
+    // The same for a mistake that the converter lets pass, here with the way to write it.
+    const settings = page.getByRole('navigation', { name: 'Parts of the form' }).getByText('Settings');
+    await settings.click();
+    const recordName = page.getByRole('textbox', { name: 'Name of each record' });
+    await recordName.fill('${owner} ${depth}');
+    await mistakes.click(converted);
+    await expect(sheet.getByRole('listitem')).toContainText("write concat(${owner}, ' ', ${depth})");
+    await expect(button(page, 'Settings, Name of each record')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await button(page, 'Publish…').click();
+    await expect(page.getByText('The form cannot be published yet')).toBeVisible(converted);
+    await page.getByRole('link', { name: 'Open on the screen' }).click();
+    await settings.click();
+    await recordName.fill("concat(${owner}, ' ', ${depth})");
+    await expect(mistakes).toHaveCount(0, converted);
     await button(page, 'Publish…').click();
     await page.getByRole('button', { name: /^Publish version/ }).click(converted);
     await expect(page.getByText(/^Version \d{10} is published$/)).toBeVisible(converted);
@@ -188,6 +224,11 @@ test('A published version has its spreadsheet, begins the next draft, and can be
     const project = await owner.project('From one version to the next');
     const page = await open(owner, `/projects/${project.id}/forms/new`);
     const form = await begin(page);
+    // What a change on the screen takes out of the Excel file is said for as long as that is still there.
+    const loses = page.getByText('Comments, colours, pictures and drop-down lists of the Excel file');
+    await page.goBack();
+    await expect(loses).toBeVisible();
+    await page.goForward();
     await write(page, 'Who owns', 'Who is the owner?');
     await button(page, 'Publish…').click();
     await page.getByRole('button', { name: /^Publish version/ }).click(converted);
@@ -195,6 +236,8 @@ test('A published version has its spreadsheet, begins the next draft, and can be
 
     // Its spreadsheet is made of what was on the screen.
     await page.getByRole('link', { name: /^\d{10} In use$/ }).click();
+    await expect(button(page, 'Edit on the screen')).toBeVisible();
+    await expect(loses).toHaveCount(0);
     const [download] = await Promise.all([
         page.waitForEvent('download'),
         page.getByRole('link', { name: 'Download: Spreadsheet' }).click(),
@@ -216,6 +259,21 @@ test('A published version has its spreadsheet, begins the next draft, and can be
     await button(page, 'Replace the draft').click();
     await expect(line(page, 'Who is the owner?')).toBeVisible(converted);
     await expect.poll(() => kept(owner, form), converted).toContain('Who is the owner?');
+
+    // Without one, an older version becomes the draft at once, so that it can be published as it is.
+    await write(page, 'Who is the owner', 'Whose well is it?');
+    await saved(page);
+    const { draft } = await owner.call('GET /api/v1/forms/{form}/draft', { path: { form } });
+    await owner.call('POST /api/v1/forms/{form}/publish', {
+        path: { form },
+        body: { base: draft.version.saved_at, notes: '', accept_warnings: true, accept_dangers: true },
+    });
+    await page.goto(version);
+    await button(page, 'Edit on the screen').click();
+    await expect(line(page, 'Who is the owner?')).toBeVisible();
+    await button(page, 'Publish…').click();
+    await expect(page.getByRole('button', { name: /^Publish version/ })).toBeVisible(converted);
+    expect(await kept(owner, form)).toContain('Who is the owner?');
 
     await page.goto(`/projects/${project.id}/forms/${form}`);
     await button(page, 'Make a copy').click();

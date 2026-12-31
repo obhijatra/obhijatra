@@ -86,7 +86,11 @@ function say({ key, args }: Sentence): string {
     return converted(key, name ? { ...args, [name]: versionText(String(args[name])) } : args);
 }
 
-function placeOf({ sheet, row, column, cell }: Place): string {
+function placeOf({ question, ...place }: Place): string {
+    return question ? f('place_question', { question, place: cellOf(place) }) : cellOf(place);
+}
+
+function cellOf({ sheet, row, column, cell }: Place): string {
     // Row numbers are names here: people look for them in the spreadsheet, which shows 0 to 9.
     if (row !== undefined && column)
         return f(cell ? 'place_cell' : 'place_column_row', {

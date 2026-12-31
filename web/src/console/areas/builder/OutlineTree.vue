@@ -242,15 +242,13 @@ const MOVES: Partial<Record<Command, number>> = {
 function key(e: KeyboardEvent) {
     const id = lineAt(e);
     if (id === null || (e.target !== rowOf(id) && [' ', 'Enter'].includes(e.key))) return;
-    const command = commandOf(e);
-    if (!command) {
-        if (isLetter(e)) {
-            e.preventDefault();
-            find(e.key, id);
-        }
-        return;
+    const beginning = typedWith(e);
+    if (beginning !== undefined) {
+        e.preventDefault();
+        return find(beginning, id);
     }
-    if (command === 'leave' && !acts.leave()) return;
+    const command = commandOf(e);
+    if (!command || (command === 'leave' && !acts.leave())) return;
     e.preventDefault();
     e.stopPropagation();
     const at = acts.lines.findIndex((line) => line.item.id === id);
@@ -282,11 +280,23 @@ function key(e: KeyboardEvent) {
 
 let typed = '';
 let typedAt = 0;
-/** Goes to the next line that begins with what is being typed. */
-function find(letter: string, from: number) {
-    const now = Date.now();
-    typed = now - typedAt > 700 ? letter : typed + letter;
-    typedAt = now;
+/**
+ * What somebody has typed so far of how a line begins, with this key; undefined when the key means something else. In
+ * the middle of that a space belongs to it, and Backspace takes a letter back: keyboards for Bangla do so by themselves.
+ */
+function typedWith(e: KeyboardEvent): string | undefined {
+    const going = Date.now() - typedAt < 700;
+    const before = going ? typed : '';
+    if (isLetter(e)) return before + e.key;
+    if (!going || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return undefined;
+    if (e.key === 'Backspace') return before.slice(0, -1);
+    return before && e.key === ' ' ? `${before} ` : undefined;
+}
+/** Goes to the next line that begins with this. */
+function find(beginning: string, from: number) {
+    typed = beginning;
+    typedAt = Date.now();
+    if (!typed) return;
     const { lines } = acts;
     const at = lines.findIndex((line) => line.item.id === from) + (typed.length > 1 ? 0 : 1);
     for (let i = 0; i < lines.length; i++) {

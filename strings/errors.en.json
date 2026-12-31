@@ -15,7 +15,7 @@
   "arrived_before": "Your first try did arrive, only the answer got lost. Look at what is there now before you try once more.",
   "project_archived": "This project is archived, so its forms cannot be changed. Restore the project first.",
   "list_new": "The project has no list with this name yet. Publishing the form makes it.",
-  "lists_unfit": "The form writes to lists in a way that does not work. Correct what is named below in the spreadsheet, then upload it again.",
+  "lists_unfit": "The form writes to lists in a way that does not work. Correct what is named below in the form, then try again.",
   "list_name_invalid": "This cannot be the name of a list. Start with a letter, and use only letters, digits, hyphens and underscores.",
   "list_name_taken": "The project has a list whose name differs only in capital letters. Write the name exactly like that one, or choose another.",
   "property_name_invalid": "A column of the list has a name that cannot be used. Start with a letter, and use only letters, digits, dots, hyphens and underscores.",

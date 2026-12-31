@@ -23,6 +23,8 @@ export interface Spot {
     role?: SheetRole;
     /** The question or group: its number, see idOf(). */
     id?: number;
+    /** The number of a row of the sheet "survey" that is no question, see idOf(). */
+    row?: number;
     /** The list of choices, and the number of the choice's row, see idOf(). */
     list?: string;
     choice?: number;
@@ -78,6 +80,11 @@ export interface Session {
     readonly files: readonly Attached[];
     addFiles(files: readonly File[]): void;
     removeFile(name: string): void;
+    /**
+     * Files that were chosen here and cannot be saved, and why, in words, as long as the form asks for them. Everything
+     * else is saved without them.
+     */
+    readonly lost: readonly { name: string; why: string }[];
     /** The shared lists of the project. */
     readonly lists: readonly ListName[];
     /** Takes the rows of a shared list, by its ID, in place of the file `name`, such as "villages.csv". */
@@ -88,7 +95,7 @@ export interface Session {
     addressOf(name: string): Promise<string | null>;
     /**
      * What was published already and stands in records: the names of the questions, and the codes of the choices of
-     * each by its name. And its versions, newest first.
+     * each by its name, also of one without choices. And its versions, newest first.
      */
     readonly published: {
         names: ReadonlySet<string>;

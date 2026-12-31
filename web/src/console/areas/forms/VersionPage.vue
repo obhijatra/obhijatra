@@ -1,9 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { call } from '@/lib/api/client';
+import { ApiError, call } from '@/lib/api/client';
 import { formatBytes, formatDateTime, formatList, formatRelative } from '@/lib/i18n';
 import Disclosure from '@/fill/parts/Disclosure.vue';
 import AsyncView from '@/ui/AsyncView.vue';
@@ -13,6 +13,7 @@ import { iconCheckCircle, iconDownload, iconEdit, iconPlayArrow } from '@/ui/ico
 import IconButton from '@/ui/IconButton.vue';
 import ListRow from '@/ui/ListRow.vue';
 import PageHeader from '@/ui/PageHeader.vue';
+import { showSnack } from '@/ui/snackbar';
 import StatusChip from '@/ui/StatusChip.vue';
 import { useAsync } from '@/ui/use/async';
 import PageSection from '../../parts/PageSection.vue';
@@ -23,7 +24,8 @@ import { iconOf } from './files';
 import { useForm, versionText } from './form';
 import { groupName, grouped, toneOf } from './notes';
 import NoteList from './NoteList.vue';
-import { draftFrom, kept } from './save';
+import { problemText } from './problems';
+import { draftFrom, isBrought, kept } from './save';
 import { questionsIn } from './schema';
 import { f } from './words';
 
@@ -50,21 +52,41 @@ const contents = computed(() => {
 });
 const part = (...names: string[]) => partOf(form.id, id, ...names);
 
-/** Goes on from this version in the builder. A form has one draft, so another one has to make room for it. */
+/**
+ * Goes on from this version in the builder, which opens the draft, or without one the version in use. So any other
+ * version becomes the draft first. A form has one draft, and another one has to make room for it.
+ */
 async function edit() {
-    const { draft } = context.form;
+    const { draft, version_id } = context.form;
+    if (!draft && id === version_id) return router.push(at('build'));
+    if (!(await (draft ? replace(draft.saved_at) : make()))) return;
+    await context.reload();
+    await router.push(at('build'));
+}
+function replace(savedAt: number): Promise<boolean> {
     const number = versionText(version.value!.version);
-    if (!draft) return router.push(`${at('build')}?version=${id}`);
-    const done = await confirm({
+    return confirm({
         title: f('replace_by_version_title', { version: number }),
-        text: f('replace_by_version_text', { version: number, when: formatRelative(draft.saved_at) }),
+        text: f('replace_by_version_text', { version: number, when: formatRelative(savedAt) }),
         confirm: f('replace_by_version_do'),
         danger: true,
         work: () => draftFrom(context.form, state.data!),
     });
-    if (!done) return;
-    await context.reload();
-    await router.push(at('build'));
+}
+const making = ref(false);
+async function make(): Promise<boolean> {
+    making.value = true;
+    try {
+        await draftFrom(context.form, state.data!);
+        return true;
+    } catch (e) {
+        showSnack(problemText(e));
+        // There is one meanwhile. The next press asks about it.
+        if (e instanceof ApiError && e.code === 'draft_changed') void context.reload();
+        return false;
+    } finally {
+        making.value = false;
+    }
 }
 </script>
 
@@ -77,11 +99,21 @@ async function edit() {
                         {{ f('in_use') }}
                     </StatusChip>
                     <Button :icon="iconPlayArrow" :to="at('versions', id, 'try')">{{ f('try_do') }}</Button>
-                    <Button v-if="mayEdit && state.data.has_workbook" :icon="iconEdit" @click="edit">{{
-                        f('edit')
-                    }}</Button>
+                    <Button
+                        v-if="mayEdit && state.data.has_workbook"
+                        :icon="iconEdit"
+                        :busy="making"
+                        @click="edit"
+                        >{{ f('edit') }}</Button
+                    >
                 </template>
             </PageHeader>
+            <p
+                v-if="mayEdit && state.data.has_workbook && isBrought(state.data)"
+                class="c-after-head ui-muted"
+            >
+                {{ f('edit_loses') }}
+            </p>
             <PageSection :heading="f('published')">
                 <p>
                     {{

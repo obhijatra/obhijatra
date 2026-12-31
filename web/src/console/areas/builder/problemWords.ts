@@ -4,18 +4,38 @@
 import type { Place, Problem, Workbook } from '@/converter/types';
 import { formatList } from '@/lib/i18n';
 import { sentencesOf } from '../forms/notes';
-import { idOf, sheetOf, valueOf } from './model/sheets';
+import type { FormulaProblem } from './model/formulas';
+import { idOf, sheetOf, TRANSLATED, valueOf } from './model/sheets';
 import type { Found, Spot } from './session';
 import { titleOf } from './titles';
-import { s } from './words';
+import { r, s } from './words';
 
 // What the converter found, in the words of this page: people here see questions, not rows and columns.
+
+/** What a function does and how it is written. */
+export const functionWords = (name: string): string => r(`fn_${name.replace(/[-:]/g, '_')}` as 'fn_if');
 
 /** What is wrong, and what to do about it. */
 export function wordsOf(problem: Problem): { text: string; fix: string } {
     const { text, fix } = sentencesOf(problem);
     const own = (key: string, otherwise: string) => (s.has(key) ? s(key, problem.args) : otherwise);
-    return { text: own(`what_${problem.code}`, text), fix: own(`fix_${problem.code}`, fix) };
+    const usage = problem.code.startsWith('function_values_') && functionWords(`${problem.args['function']}`);
+    return {
+        text: own(`what_${problem.code}`, text),
+        fix: [own(`fix_${problem.code}`, fix), usage].filter(Boolean).join(' '),
+    };
+}
+
+/** What is wrong with a formula, as the converter would say it. */
+export function problemOf(problem: FormulaProblem): Problem {
+    const { code, warning, name = '', choice = '', example = '', given = 0, needed = 0 } = problem;
+    // Its sentences each have their own word for the name.
+    const names = { name, reference: name, function: name, found: name, column: name };
+    return {
+        severity: warning ? 'warning' : 'error',
+        code,
+        args: { ...names, choice, example, given, needed },
+    };
 }
 
 /** Both as one text, to stand below a field. */
@@ -38,15 +58,21 @@ export function findings(found: readonly Found[]): Finding[] {
     return [...all.values()];
 }
 
-/** Whether the page can lead to it: not to a sheet of notes, or to a question that was deleted since. */
+/** Whether the page can lead to it: not to a sheet of notes, a column of its own, or a row that is no question. */
 export const isShown = (spot: Spot): boolean =>
-    spot.id !== undefined || (!!spot.role && spot.role !== 'other' && (spot.role !== 'survey' || !!spot.key));
+    spot.id !== undefined ||
+    spot.choice !== undefined ||
+    isAboutLanguages(spot) ||
+    ['settings', 'external_choices', 'entities'].includes(spot.role ?? '');
 
-/** Whether it belongs to the part "Languages": a problem of a whole column, or the main language. */
-export const isAboutLanguages = ({ id, choice, role, key }: Spot): boolean =>
+/** Whether it belongs to the part "Languages": a problem of a whole column with wording, or the main language. */
+export const isAboutLanguages = ({ id, row, choice, role, key = '' }: Spot): boolean =>
     id === undefined &&
+    row === undefined &&
     choice === undefined &&
-    (role === 'survey' || role === 'choices' || (role === 'settings' && key === 'default_language'));
+    (role === 'settings'
+        ? key === 'default_language'
+        : (role === 'survey' || role === 'choices') && TRANSLATED.includes(key));
 
 /** Where it is, as people see it: "How old are you?, Show only if". */
 export function placeName(
@@ -84,11 +110,13 @@ function wholeOf(
         const n = sheet!.rows.filter((r) => valueOf(sheet!, r, 'list_name') === list).indexOf(row) + 1;
         return s('place_choice_n', { n, list });
     }
-    if (isAboutLanguages(spot)) return spot.key ? s('place_languages') : '';
+    if (isAboutLanguages(spot)) return s('place_languages');
+    if (spot.row !== undefined) return s('place_row', { sheet: at!.sheet, row: String(at!.row) });
     if (spot.role === 'external_choices') return s('place_choices');
     if (spot.role === 'settings') return s('place_settings');
     if (spot.role === 'entities') return s('place_lists');
-    return at ? s('place_other', { sheet: at.sheet }) : '';
+    if (spot.role === 'other') return s('place_other', { sheet: at!.sheet });
+    return at?.column ? s('place_column', { sheet: at.sheet, column: at.column }) : '';
 }
 
 /** Names in one line; of a long list the first ones. */

@@ -21,6 +21,7 @@ import { useAnchored } from '@/ui/use/anchored';
 import { useEditor } from './editor';
 import { textOf } from './model/sheets';
 import { checkFormula, type FormulaProblem, functionsAt, type Offer, offers } from './model/formulas';
+import { functionWords } from './problemWords';
 import { askedTitle, problemInWords } from './ruleWords';
 import { r } from './words';
 
@@ -186,7 +187,7 @@ watch(text, () => nextTick(fit));
 const ICONS = { question: iconQuiz, function: iconCalculate, column: iconViewColumn };
 const hintOf = (offer: Offer): string =>
     offer.kind === 'function'
-        ? r(`fn_${offer.name.replace(/[-:]/g, '_')}` as 'fn_if')
+        ? functionWords(offer.name)
         : offer.kind === 'question'
           ? askedTitle(editor.book, editor.outline.byId.get(offer.id!), editor.language)
           : r('column');

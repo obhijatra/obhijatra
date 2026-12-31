@@ -4,8 +4,13 @@
 // @vitest-environment happy-dom
 
 import { beforeEach, expect, test } from 'vitest';
+import { createApp, h, nextTick } from 'vue';
+import { useCode } from '@/console/areas/builder/choices/code';
+import { createEditor, type Editor, editorKey } from '@/console/areas/builder/editor';
+import { listsOf } from '@/console/areas/builder/model/choices';
 import { outlineOf } from '@/console/areas/builder/model/outline';
 import { located } from '@/console/areas/builder/model/problems';
+import ProblemList from '@/console/areas/builder/ProblemList.vue';
 import {
     findings,
     isAboutLanguages,
@@ -14,25 +19,30 @@ import {
     someOf,
     wordsOf,
 } from '@/console/areas/builder/problemWords';
-import { s } from '@/console/areas/builder/words';
+import { type Session, sessionKey } from '@/console/areas/builder/session';
+import { c, s } from '@/console/areas/builder/words';
 import { draftWords, f } from '@/console/areas/forms/words';
 import type { Place, Problem } from '@/converter/types';
-import { setLocale } from '@/lib/i18n';
+import { common, setLocale } from '@/lib/i18n';
+import { snack } from '@/ui/snackbar';
 import converterBn from '../../../../../strings/converter.bn.json';
 import converterEn from '../../../../../strings/converter.en.json';
 import ownBn from '../../../../../strings/builder_saving.bn.json';
 import ownEn from '../../../../../strings/builder_saving.en.json';
-import { book, sheet } from './forms';
+import { book, column, sheet } from './forms';
 
 // Mistakes of the converter in the words of the page: it speaks of questions and their settings, not of cells.
 
 beforeEach(async () => {
     await setLocale('en');
-    await Promise.all([s.load(), f.load(), draftWords.load()]);
+    await Promise.all([common, c, f, s, draftWords].map((words) => words.load()));
 });
 
 const placeholders = (...texts: (string | undefined)[]) =>
     new Set(texts.flatMap((text = '') => [...text.matchAll(/\{(\w+)[,}]/g)].map(([, name]) => name!)));
+
+/** What the page finds itself, and what it tells about it. */
+const OWN: Record<string, string[]> = { file_not_saved: ['file', 'why'] };
 
 test('Every sentence of this page is about a problem that the converter knows, with what it tells about it', () => {
     const languages = [
@@ -44,8 +54,9 @@ test('Every sentence of this page is about a problem that the converter knows, w
         expect(keys.length).toBeGreaterThan(50);
         for (const key of keys) {
             const code = key.replace(/^(what|fix)_/, '');
-            expect(converter, key).toHaveProperty(`problem_${code}`);
-            const told = placeholders(converter[`problem_${code}`], converter[`problem_${code}_fix`]);
+            if (!OWN[code]) expect(converter, key).toHaveProperty(`problem_${code}`);
+            const known = placeholders(converter[`problem_${code}`], converter[`problem_${code}_fix`]);
+            const told = new Set([...known, ...(OWN[code] ?? [])]);
             expect([...placeholders(own[key])].filter((name) => !told.has(name))).toEqual([]);
         }
     }
@@ -82,6 +93,7 @@ const wells = book(
         ['integer', 'depth', 'কত গভীর?', null, '${ownr} = 1'],
         ['end group'],
         ['calculate', 'total'],
+        [null, null, null, null, null, 'ask the office'],
     ]),
     sheet('choices', 'list_name | name | label::Bangla (bn)', [
         ['yn', 'yes', 'হ্যাঁ'],
@@ -140,6 +152,81 @@ test('Choices go by their wording or their number, settings and lists by their p
     expect(isAboutLanguages(yes!.spot) || isAboutLanguages(shared!.spot)).toBe(false);
     // There is nothing on this page to lead to.
     expect(isShown(notes!.spot) || isShown(nowhere!.spot)).toBe(false);
+});
+
+test('Only what has languages leads to them, and a missing language is the one that is named', () => {
+    const [own, code, rule, row] = placesOf(
+        { sheet: 'survey', column: 'office_note' },
+        { sheet: 'choices', column: 'note to self' },
+        { sheet: 'survey', column: 'relevant' },
+        { sheet: 'survey', row: 7 },
+    );
+    expect(own!.name).toBe('Column “office_note” of the sheet “survey”');
+    expect(code!.name).toBe('Column “note to self” of the sheet “choices”');
+    expect(rule!.name).toBe('Column “relevant” of the sheet “survey”, Show only if');
+    expect(row!.name).toBe('Row 7 of the sheet “survey”');
+    for (const { spot } of [own!, code!, rule!, row!])
+        expect(isAboutLanguages(spot) || isShown(spot)).toBe(false);
+
+    const at = { sheet: 'choices', column: 'label::Bangla (bn)' };
+    const missing = problem('translation_column_missing', { language: 'English (en)', column: 'label' }, at);
+    const [found] = located(wells, [missing]);
+    expect(placeName(wells, found!.spot, at, null, () => undefined)).toBe(
+        'Languages, Wording in English (en)',
+    );
+});
+
+/** A piece of the page with an editor around it. Warnings of Vue end the test. */
+function mount(editor: Editor, session: object, piece: () => unknown) {
+    const root = document.createElement('div');
+    const app = createApp({ setup: () => piece() });
+    app.config.warnHandler = (warning) => {
+        throw new Error(warning);
+    };
+    app.provide(editorKey, editor);
+    app.provide(sessionKey, session as Session);
+    app.mount(root);
+    return root;
+}
+
+test('A row that is no question can be deleted where it is listed', async () => {
+    const editor = createEditor(wells);
+    const skipped = { ...problem('row_skipped', {}, { sheet: 'survey', row: 7 }), severity: 'hint' as const };
+    // Two of a kind about the same place are two entries.
+    const at = { sheet: 'survey', row: 4, column: 'relevant', cell: 'E4' };
+    const gone = ['a', 'b'].map((choice) => problem('choice_gone', { name: 'owner', choice }, at));
+    const session = { problems: located(wells, [skipped, ...gone]) };
+    const root = mount(editor, session, () => () => h(ProblemList));
+    expect(root.querySelectorAll('li')).toHaveLength(3);
+    expect(root.textContent).toContain('Row 7 of the sheet “survey”');
+    [...root.querySelectorAll('button')].find((x) => x.textContent!.includes('Delete the row'))!.click();
+    await nextTick();
+    expect(column(editor.book, 'office_note')).not.toContain('ask the office');
+    expect(root.textContent).not.toContain('Row 7 of the sheet');
+    snack.value!.action!.run();
+    expect(editor.book).toEqual(wells);
+});
+
+test('A formula that does not follow a changed code is named', () => {
+    const editor = createEditor(
+        book(
+            sheet('survey', 'type | name | label | relevant', [
+                ['select_one yn', 'sick', 'Is anybody sick?'],
+                ['text', 'who', 'Who?', "string(${sick}) = 'yes'"],
+                ['text', 'when', 'When?', "${sick} = 'yes'"],
+            ]),
+            sheet('choices', 'list_name | name', [['yn', 'yes']]),
+        ),
+    );
+    const { id } = listsOf(editor.book).get('yn')!.choices[0]!;
+    let code!: ReturnType<typeof useCode>;
+    mount(editor, {}, () => ((code = useCode(() => id)), () => null));
+    code.text.value = 'ja';
+    code.take();
+    expect(column(editor.book, 'relevant')).toEqual(['', "string(${sick}) = 'yes'", "${sick} = 'ja'"]);
+    expect(snack.value!.text).toBe(
+        'The code is changed, but these formulas still have “yes”: “Who?, Show only if”',
+    );
 });
 
 test('Of many names the first are written out', async () => {

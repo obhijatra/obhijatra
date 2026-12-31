@@ -248,7 +248,30 @@ export const withSheet = (book: Workbook, sheet: Sheet): Workbook => ({
 /** The workbook with a sheet for this part of the form. */
 export function withRole(book: Workbook, role: SheetRole): Workbook {
     if (sheetOf(book, role)) return book;
-    return withSheet(book, { name: role, role, columns: [], rows: [] });
+    return withSheet(withKnownName(book), { name: role, role, columns: [], rows: [] });
+}
+
+/**
+ * A sheet of any name has the questions as long as it is the only one (converter/…/model.py). Before another one comes
+ * it gets the name by which it is known from then on.
+ */
+function withKnownName(book: Workbook): Workbook {
+    const [only] = book.sheets;
+    if (book.sheets.length !== 1 || only?.role !== 'survey' || only.name.toLowerCase() === 'survey')
+        return book;
+    const renamed = (cell: Cell): Cell => {
+        if (!cell || typeof cell !== 'object' || !cell.f) return cell;
+        const f = cell.f.replace(
+            REFERENCE,
+            (whole: string, quoted?: string, bare?: string, range?: string) =>
+                range && (quoted?.replaceAll("''", "'") ?? bare) === only.name ? `survey!${range}` : whole,
+        );
+        return { ...cell, f };
+    };
+    const rows = hasFormulas(book)
+        ? only.rows.map((row) => withCells(row, row.cells.map(renamed)))
+        : only.rows;
+    return { ...book, sheets: [{ ...only, name: 'survey', rows }] };
 }
 
 /** How a header is written: label::Bangla (bn). */

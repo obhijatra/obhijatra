@@ -4,6 +4,7 @@
 import type { Sheet, Workbook } from '@/converter/types';
 import { type Expression, parseExpression } from '@/engine/xpath';
 import { plain } from '@/lib/search';
+import { listsOf } from './choices';
 import { hasAnswer, type Item, type Outline, outlineOf } from './outline';
 import { columnsOf, sheetOf, textOf, valueOf } from './sheets';
 
@@ -109,6 +110,27 @@ const ALSO_KNOWN = new Set([
         'lower max-if min-if short-geopoint sum-if upper username'
     ).split(' '),
 ]);
+/** How many values stand between the brackets, at least and at most. A function that takes any number is left out. */
+const VALUES = new Map(
+    Object.entries({
+        '0 0': 'today now true false pi random current',
+        '0 1': 'string-length normalize-space position uuid',
+        '1 1':
+            'number string int sum count not once boolean boolean-from-string date date-time decimal-date-time ' +
+            'decimal-time abs sqrt log log10 exp exp10 sin cos tan asin acos atan area count-non-empty ' +
+            'count-selected instance jr:itext base64-decode',
+        '1 2': 'round randomize',
+        '1 Infinity': 'join distance',
+        '2 2':
+            'selected coalesce selected-at contains starts-with ends-with substring-before substring-after ' +
+            'regex pow atan2 format-date format-date-time jr:choice-name',
+        '2 3': 'substr digest',
+        '2 Infinity': 'checklist weighted-checklist',
+        '3 3': 'if translate',
+        '3 Infinity': 'indexed-repeat',
+        '4 4': 'pulldata',
+    }).flatMap(([range, names]) => names.split(' ').map((name) => [name, range.split(' ').map(Number)])),
+);
 const NOT_FUNCTIONS = new Set('and or div mod node text comment processing-instruction'.split(' '));
 /** These take all answers of a repeat together, so what they are given may come from inside one. */
 const TAKES_MANY =
@@ -120,7 +142,7 @@ const BEFORE_ANSWER = new Set(['calculation', 'relevant', 'read_only', 'required
 const ANYWHERE = new Set(['calculation', 'create_if', 'update_if', 'entity_id', 'label', 'instance_name']);
 
 export interface FormulaProblem {
-    /** As in problem_<code> of the converter's wording, or one of ours: inside, later, other_repeat. */
+    /** As in problem_<code> of the converter's wording. */
     code:
         | 'reference_broken'
         | 'reference_unknown'
@@ -133,6 +155,11 @@ export interface FormulaProblem {
         | 'expression_bracket_extra'
         | 'expression_unreadable'
         | 'function_unknown'
+        | 'function_values_missing'
+        | 'function_values_extra'
+        | 'values_joined'
+        | 'text_counted'
+        | 'choice_gone'
         | 'name_without_braces'
         | 'filter_column_unknown'
         | 'inside'
@@ -141,33 +168,51 @@ export interface FormulaProblem {
     /** Where in the text, counted from 0. */
     at?: number;
     name?: string;
+    /** The code that the question of this name does not have. */
+    choice?: string;
+    /** How many values a function is given, and how many it needs. */
+    given?: number;
+    needed?: number;
+    /** How it could be written instead. */
+    example?: string;
     /** The form works with it, but probably not as it is meant. */
     warning?: boolean;
 }
 
+/** The first thing that is wrong with a formula, see formulaProblems(). */
+export const checkFormula = (...args: Parameters<typeof formulaProblems>): FormulaProblem | null =>
+    formulaProblems(...args)[0] ?? null;
+
 /**
- * The first thing that is wrong with a formula in this column of a question. An `id` that no question has means the
- * end of the form, outside of every repeat.
+ * What is wrong with a formula in this column of a question: its first mistake, or without one all that is probably
+ * not as it is meant. An `id` that no question has means the end of the form, outside of every repeat.
  */
-export function checkFormula(
+export function formulaProblems(
     text: string,
     book: Workbook,
     id: number,
     column = 'relevant',
-): FormulaProblem | null {
-    if (!text.trim()) return null;
+): readonly FormulaProblem[] {
+    if (!text.trim()) return [];
     const { tokens, names, parsed } = scan(text);
     const broken = unreadable(tokens);
-    if (broken) return broken;
+    if (broken) return [broken];
     const tree = parsed();
-    if (!tree) return { code: 'expression_unreadable' };
-    for (const token of tokens)
-        if (token.kind === 'call' && !ALSO_KNOWN.has(token.text) && !NOT_FUNCTIONS.has(token.text))
-            return { code: 'function_unknown', at: token.at, name: token.text };
+    if (!tree) return [{ code: 'expression_unreadable' }];
+    const calls = tokens.filter((token) => token.kind === 'call' && !NOT_FUNCTIONS.has(token.text));
+    for (const token of calls)
+        if (!ALSO_KNOWN.has(token.text))
+            return [{ code: 'function_unknown', at: token.at, name: token.text }];
 
     const outline = outlineOf(book);
     const own = outline.byId.get(id);
     const uses = usesIn(tree, names);
+    for (const [i, { name, args }] of uses.calls.entries()) {
+        const [least, most] = VALUES.get(name) ?? [0, Infinity];
+        const problem = { at: calls[i]!.at, name, given: args.length };
+        if (args.length < least!) return [{ code: 'function_values_missing', ...problem, needed: least! }];
+        if (args.length > most!) return [{ code: 'function_values_extra', ...problem, needed: most! }];
+    }
     const references = tokens.filter((token) => token.kind === 'reference');
     const actsLater = column === 'calculation' && !!own && !!cell(book, own, 'trigger');
     const waits = !!own && BEFORE_ANSWER.has(column) && !actsLater;
@@ -187,48 +232,88 @@ export function checkFormula(
         return null;
     });
     const wrong = found.find((problem) => problem);
-    if (wrong) return wrong;
-    if (waits && uses.itself)
-        return {
-            code: 'reference_to_itself',
-            at: tokens.find((token) => token.text === '.')?.at ?? 0,
-            name: own.name,
-        };
+    if (wrong) return [wrong];
+    if (waits && uses.itself) {
+        const at = tokens.find((token) => token.text === '.')?.at ?? 0;
+        return [{ code: 'reference_to_itself', at, name: own.name }];
+    }
+
+    const hints: FormulaProblem[] = [];
     for (const word of uses.words) {
         const at = tokens.find((token) => token.kind === 'name' && token.text === word)?.at ?? 0;
-        if (column !== 'choice_filter') return { code: 'name_without_braces', at, name: word, warning: true };
-        if (own && hasColumn(book, own, word) === false)
-            return { code: 'filter_column_unknown', at, name: word, warning: true };
+        if (column !== 'choice_filter') hints.push({ code: 'name_without_braces', at, name: word });
+        else if (own && hasColumn(book, own, word) === false)
+            hints.push({ code: 'filter_column_unknown', at, name: word });
     }
-    const hints = [...names].map(([word, name], i): FormulaProblem | null => {
+    const words = [...names.keys()];
+    [...names].forEach(([word, name], i) => {
         const item = outline.byName.get(name)?.[0];
-        if (!item) return null;
+        if (!item) return;
         const at = references[i]!.at;
         if (!uses.together.has(word) && !isInReach(item, own, column))
-            return { code: 'other_repeat', at, name, warning: true };
-        if (own && !ANYWHERE.has(column) && item !== own && comesLater(item, own))
-            return { code: 'later', at, name, warning: true };
-        return null;
+            hints.push({ code: 'other_repeat', at, name });
+        else if (own && !ANYWHERE.has(column) && item !== own && comesLater(item, own))
+            hints.push({ code: 'later', at, name });
     });
-    return hints.find((hint) => hint) ?? null;
+    /** The question behind a reference, or the one that the formula belongs to. */
+    const asked = (word: string): Item | undefined =>
+        word === '.' ? own : outline.byName.get(names.get(word)!.replace('last-saved#', ''))?.[0];
+    const placed = (word: string) => (word === '.' ? {} : { at: references[words.indexOf(word)]!.at });
+    for (const { word, code } of uses.codes) {
+        const item = asked(word);
+        for (const choice of (item && missingCodes(book, item, code)) ?? [])
+            hints.push({ code: 'choice_gone', ...placed(word), name: item!.name, choice });
+    }
+    for (const { word, sign, sides } of uses.counted) {
+        const item = asked(word);
+        if (!item || !isInWords(book, item)) continue;
+        const [left, right] = sides.map((side) => (names.has(side) ? `\${${names.get(side)}}` : side));
+        const example = `concat(${left}, ${sign === '-' ? "' - '" : "' '"}, ${right})`;
+        hints.push({ code: 'text_counted', ...placed(word), name: item.name, example });
+        break;
+    }
+    return hints.map((hint) => ({ ...hint, warning: true }));
 }
 
 /** What no program could read. */
 function unreadable(tokens: readonly Token[]): FormulaProblem | null {
-    const open: Token[] = [];
-    for (const { kind, text, at } of tokens) {
+    const open: (Token & { isCall: boolean })[] = [];
+    let last: Token | undefined;
+    for (const token of tokens) {
+        const { kind, text, at } = token;
         if (kind === 'reference' && !REFERENCE.test(text))
             return { code: 'reference_broken', at, name: text };
         if (kind === 'character' && text === '$') return { code: 'reference_broken', at, name: '$' };
         if (kind === 'quote') return { code: 'expression_quote_open', at };
         if (kind === 'operator') return { code: 'expression_operator', at, name: text };
         if (kind === 'character') return { code: 'expression_character', at, name: text };
-        if (text === '(' || text === '[') open.push({ kind, text, at });
+        if (kind === 'space') continue;
+        const isApart = text === ',' && !open.at(-1)?.isCall;
+        if (last && endsValue(last) && (isApart || beginsValue(token)))
+            return { code: 'values_joined', at, name: text, example: joined(tokens, last, token) };
+        if (last && /^\/\/?$/.test(last.text) && beginsValue(token))
+            return { code: 'expression_operator', at: last.at, name: last.text };
+        if (text === '(' || text === '[') open.push({ ...token, isCall: !!last && isCall(last) });
+        last = token;
         if ((text === ')' || text === ']') && open.pop()?.text !== (text === ')' ? '(' : '['))
             return { code: 'expression_bracket_extra', at };
     }
-    const last = open.at(-1);
-    return last ? { code: 'expression_bracket_open', at: last.at } : null;
+    const unclosed = open.at(-1);
+    return unclosed ? { code: 'expression_bracket_open', at: unclosed.at } : null;
+}
+
+const isCall = ({ kind, text }: Token): boolean => kind === 'call' && !NOT_FUNCTIONS.has(text);
+const isValue = ({ kind }: Token): boolean => kind === 'reference' || kind === 'text' || kind === 'number';
+const beginsValue = (token: Token): boolean => isValue(token) || isCall(token) || token.text === '(';
+const endsValue = (token: Token): boolean => isValue(token) || token.text === ')' || token.text === ']';
+
+/** Two values as one text: `last` and what stands behind it, with a comma between them or nothing. */
+function joined(tokens: readonly Token[], last: Token, token: Token): string {
+    const isComma = token.text === ',';
+    const next = isComma ? tokens.find(({ kind, at }) => at > token.at && kind !== 'space') : token;
+    const [left, right] = [last, next].map((one) => (one && isValue(one) ? one.text : '…'));
+    const space = isComma ? "', '" : last.kind === 'text' || next!.kind === 'text' ? '' : "' '";
+    return `concat(${[left, space, right].filter(Boolean).join(', ')})`;
 }
 
 interface Uses {
@@ -238,24 +323,78 @@ interface Uses {
     words: ReadonlySet<string>;
     /** References of which all answers in a repeat are taken together, or one of them is picked out. */
     together: ReadonlySet<string>;
+    /** The functions in the order in which they are written. */
+    calls: readonly { name: string; args: readonly Expression[] }[];
+    /** Answers that are compared with a fixed one: the word of the reference, or "." for the answer itself. */
+    codes: readonly { word: string; code: string }[];
+    /** Answers that are calculated with. The sides are words, constants, or "…" for all else. */
+    counted: readonly { word: string; sign: string; sides: readonly string[] }[];
+}
+
+/** What stands in brackets, if there are any. */
+const bare = (e: Expression): Expression => (e.kind === 'brackets' ? bare(e.inside) : e);
+
+/** A fixed value as it is written, also a negative number. */
+function constantOf(e: Expression): string | null {
+    const its = bare(e);
+    if (its.kind === 'constant') return its.text;
+    const of = its.kind === 'minus' ? constantOf(its.of) : null;
+    return of && /^[\d.]/.test(of) ? `-${of}` : null;
 }
 
 function usesIn(tree: Expression, names: ReadonlyMap<string, string>): Uses {
     const words = new Set<string>();
     const together = new Set<string>();
+    const calls: { name: string; args: readonly Expression[] }[] = [];
+    const codes: { word: string; code: string }[] = [];
+    const counted: { word: string; sign: string; sides: string[] }[] = [];
     let itself = false;
+    /** The word of a reference that stands alone. */
+    const wordOf = (e: Expression): string | null => {
+        const its = bare(e);
+        if (its.kind !== 'path' || its.head) return null;
+        const [first, second] = its.steps;
+        if (its.steps.length === 1 && first === '.') return '.';
+        const isOne = its.steps.length === 2 && first === '/' && typeof second === 'string';
+        return isOne && names.has(second) ? second : null;
+    };
+    /** The same through functions that give an answer as it is, or one of several. */
+    const answerIn = (e: Expression): string | null => {
+        const its = bare(e);
+        if (its.kind !== 'call') return wordOf(its);
+        const [first, second] = its.args;
+        const isEmpty = second && /^(''|"")$/.test(constantOf(second) ?? '');
+        const isSame = /^(string|normalize-space|selected-at)$/.test(its.name);
+        return first && (isSame || (its.name === 'coalesce' && isEmpty)) ? wordOf(first) : null;
+    };
+    const compare = (left: Expression, right: Expression, inList: boolean) => {
+        const word = answerIn(left);
+        const code = constantOf(right);
+        if (word && code !== null && !(word === '.' && inList)) codes.push({ word, code });
+    };
     const look = (e: Expression, many: boolean, inList: boolean): void => {
         switch (e.kind) {
             case 'constant':
                 return;
             case 'binary':
                 look(e.left, many, inList);
-                return look(e.right, many, inList);
+                look(e.right, many, inList);
+                if (/^!?=$/.test(e.operator)) {
+                    compare(e.left, e.right, inList);
+                    compare(e.right, e.left, inList);
+                } else if (/^([-+*]|div|mod)$/.test(e.operator)) {
+                    const sides = [e.left, e.right].map((side) => wordOf(side) ?? constantOf(side) ?? '…');
+                    for (const word of sides)
+                        if (names.has(word)) counted.push({ word, sign: e.operator, sides });
+                }
+                return;
             case 'minus':
                 return look(e.of, many, inList);
             case 'brackets':
                 return look(e.inside, many, inList);
             case 'call':
+                calls.push(e);
+                if (e.name === 'selected' && e.args.length === 2) compare(e.args[0]!, e.args[1]!, inList);
                 return e.args.forEach((part) => look(part, many || TAKES_MANY.test(e.name), inList));
         }
         if (e.head) look(e.head, many, inList);
@@ -268,7 +407,51 @@ function usesIn(tree: Expression, names: ReadonlyMap<string, string>): Uses {
         for (const step of e.steps) if (typeof step !== 'string') look(step, many, true);
     };
     look(tree, false, false);
-    return { itself, words, together };
+    return { itself, words, together, calls, codes, counted };
+}
+
+/** The codes of the choices of a question; none when they are in a file, or come from a repeat. */
+function codesOf(book: Workbook, item: Item): readonly string[] {
+    const sheet = choicesSheet(book, item);
+    // With search() of SurveyCTO the list only names the columns of a file.
+    if (!sheet || cell(book, item, 'appearance').includes('search(')) return [];
+    const all =
+        listsOf(book, sheet.role as 'choices')
+            .get(item.list)
+            ?.choices.map(({ name }) => name) ?? [];
+    return all.length && item.other ? [...all, 'other'] : all;
+}
+
+/** What a fixed value asks for that is no choice of the question. Null when its choices are not known. */
+function missingCodes(book: Workbook, item: Item, constant: string): readonly string[] | null {
+    const all = codesOf(book, item);
+    if (!all.length) return null;
+    const isText = /^['"]/.test(constant);
+    const code = isText ? constant.slice(1, -1).trim() : constant;
+    // Several answers are one text, with a space between them.
+    const asked = item.type === 'select_multiple' || item.type === 'rank' ? code.split(/\s+/) : [code];
+    return asked.filter(
+        (one) =>
+            one && !all.some((own) => own === one || (!isText && own !== '' && Number(own) === Number(one))),
+    );
+}
+
+/** The start value of a question that is none of its choices (any more). */
+export function choiceGone(text: string, book: Workbook, id: number): readonly FormulaProblem[] {
+    const item = outlineOf(book).byId.get(id);
+    return ((item && missingCodes(book, item, `'${text}'`)) ?? []).map((choice) => ({
+        code: 'choice_gone',
+        name: item!.name,
+        choice,
+        warning: true,
+    }));
+}
+
+/** Whether the answer is a text or a code that no number can be made of. */
+function isInWords(book: Workbook, item: Item): boolean {
+    if (item.type === 'text') return !/\bnumbers\b/.test(cell(book, item, 'appearance'));
+    const all = codesOf(book, item);
+    return all.length > 0 && all.every((code) => Number.isNaN(Number(code)));
 }
 
 const cell = (book: Workbook, item: Item, key: string): string => {

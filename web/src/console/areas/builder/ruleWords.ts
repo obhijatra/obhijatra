@@ -5,7 +5,6 @@ import type { Sheet, Workbook } from '@/converter/types';
 import { formatDate, formatList, toLocalDigits } from '@/lib/i18n/format';
 import type { Option } from '@/ui/options';
 import { fromIso, toDate } from '@/ui/use/dates';
-import { converted } from '../forms/words';
 import { wordingOf as choiceWording } from './model/choices';
 import {
     answerKind,
@@ -16,9 +15,11 @@ import {
     wordFor,
 } from './model/comparisons';
 import { checkFormula, type FormulaProblem } from './model/formulas';
+import { newest } from './model/newest';
 import { type Item, outlineOf } from './model/outline';
 import { readRule, type Subject, type Test, type Value } from './model/rules';
 import { sheetOf } from './model/sheets';
+import { problemOf, sentenceOf } from './problemWords';
 import { oneLine, wordingOf } from './titles';
 import { typeName } from './typeWords';
 import { r } from './words';
@@ -51,7 +52,7 @@ function choiceTitle(book: Workbook, choice: Choosable, language: string | null)
     return oneLine(wording) || choice.name;
 }
 
-const options = new WeakMap<Sheet, Map<string, readonly Option[] | null>>();
+const options = newest<Sheet, Map<string, readonly Option[] | null>>(() => new Map());
 
 /**
  * The choices of a question to choose from; null when they are not in the workbook. The same list again as long as
@@ -65,8 +66,7 @@ export function choiceOptions(
     const sheet = sheetOf(book, 'choices');
     if (!sheet || !item?.list) return null;
     const key = JSON.stringify([item.type, item.list, item.other && r('other'), language]);
-    let known = options.get(sheet);
-    if (!known) options.set(sheet, (known = new Map()));
+    const known = options(sheet);
     let all = known.get(key);
     if (all === undefined) {
         const choices = choicesOf(book, item)?.map((choice) => ({
@@ -94,7 +94,7 @@ export function askedTitle(book: Workbook, item: Item | undefined, language: str
     return wordingOf(book, item, language) || (isPlain ? item.name : typeName(item.type));
 }
 
-const short = (text: string): string => (text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text);
+export const short = (text: string): string => (text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text);
 
 /**
  * A condition in words, for a setting that is closed: “Has children?” is “Yes” and “Age” is at least 18. A formula
@@ -158,6 +158,12 @@ function sentence(
             }
         }
     };
+    // "At least 3 choices" works for a number, but not for the answer to another question.
+    if (test.of && test.value.kind === 'question')
+        return r(`say_${test.is}` as 'say_eq', {
+            answer: r(`${test.of}_of`, { answer }),
+            value: value(test.value),
+        });
     const word = comparisonWord(isColumn ? 'column' : answerKind(item), test);
     return r(`say_${word}` as 'say_eq', { answer, value: value(test.value) });
 }
@@ -190,12 +196,4 @@ export function questionProblem(
 }
 
 /** What is wrong with a formula, and what to do. */
-export function problemInWords(problem: FormulaProblem): string {
-    const { code, name = '' } = problem;
-    if (code === 'inside') return r('question_inside', { name });
-    if (code === 'later') return r('question_later', { name });
-    if (code === 'other_repeat') return r('question_other_repeat', { name });
-    const values = { name, reference: name, function: name, found: name, column: name };
-    const what = `problem_${code}` as const;
-    return `${converted(what, values)} ${converted(`${what}_fix`, values)}`;
-}
+export const problemInWords = (problem: FormulaProblem): string => sentenceOf(problemOf(problem));

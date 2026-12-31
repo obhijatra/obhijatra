@@ -49,6 +49,16 @@ export const filesOut = (project: string, files: readonly Attached[]): Promise<F
         ),
     );
 
+/**
+ * What makes the XForm of a form that was changed on the screen. Its spreadsheet, if it has one, was written here as
+ * well, and is no longer the file that somebody has brought.
+ */
+export const MADE_HERE = 'obhijatra builder';
+
+/** Whether the spreadsheet of a draft or version is the file that somebody has brought, with all that is in it. */
+export const isBrought = ({ version }: Pick<FormVersionDetail, 'version'>): boolean =>
+    !!version.source && version.converter.name !== MADE_HERE;
+
 /** The file of long lists. The converter makes it itself, so nobody adds or removes it. */
 export const ITEMSETS = 'itemsets.csv';
 

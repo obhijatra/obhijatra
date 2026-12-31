@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Workbook } from '@/converter/types';
-import type { FormDraftIn, FormFileIn, FormVersionDetail } from '@/lib/api/types.gen';
+import type { Field, FormDraftIn, FormFileIn, FormVersionDetail } from '@/lib/api/types.gen';
 
 // A server for the tests of saving. It keeps one form, takes a draft only from somebody who has seen the last one,
 // and loses answers when it is told to.
@@ -25,7 +25,10 @@ const json = (body: unknown, status = 200) =>
     new Response(status === 204 ? null : JSON.stringify(body), { status });
 export const refusal = (status: number, code: string, fields = {}) => json({ code, fields }, status);
 
-export function pretend(book: Workbook, { drafted = true, unfinished = false } = {}) {
+export function pretend(
+    book: Workbook,
+    { drafted = true, unfinished = false, schema = null as FormVersionDetail['schema'] } = {},
+) {
     const blobs: string[] = [];
     const keep = (text: string) => {
         if (!blobs.includes(text)) blobs.push(text);
@@ -35,12 +38,21 @@ export function pretend(book: Workbook, { drafted = true, unfinished = false } =
     const people: Record<string, string> = { me: 'Rahima', other: 'Karim' };
     let count = 0;
     let last = 0;
-    const put = (d: Partial<FormDraftIn> & { workbook: string }, by: string): Version => ({
+    /** An XForm of the pretended converter says in brackets how many versions it knew, and its own is the next one. */
+    const versionIn = (xform: string) => {
+        const made = /^form: .*?(?: \((\d+)\))?$/.exec(blob(xform)!);
+        const n = made ? Number(made[1] ?? 1) + 1 : count;
+        return `${made ? 20261227 : 20261226}${String(n).padStart(2, '0')}`;
+    };
+    const put = (
+        { xform = keep('first form'), ...d }: Partial<FormDraftIn> & { workbook: string },
+        by: string,
+    ): Version => ({
         id: `v${++count}`,
-        version: `202612270${count}`,
+        version: versionIn(xform),
         by,
         at: (last = Math.max(Date.now(), last + 1)),
-        xform: d.xform ?? keep('first form'),
+        xform,
         workbook: d.workbook,
         unfinished: d.unfinished ?? false,
         source: d.source,
@@ -69,7 +81,7 @@ export function pretend(book: Workbook, { drafted = true, unfinished = false } =
         },
         files: v.files.map((x) => ({ ...x, size: 1 }) as unknown as FormVersionDetail['files'][number]),
         has_workbook: !!blob(v.workbook),
-        schema: null,
+        schema: state === 'published' ? schema : null,
     });
     const drafts = () =>
         draft
@@ -77,11 +89,18 @@ export function pretend(book: Workbook, { drafted = true, unfinished = false } =
                   draft: detail(draft, 'draft'),
                   saved_by: { id: draft.by, name: people[draft.by] },
                   unfinished: draft.unfinished,
+                  blocks: published.some((v) => v.version === draft!.version) ? ['version_taken'] : [],
               })
             : refusal(404, 'no_draft');
 
+    /** The version in use. Its clock was once ahead when an older one was published, so that one stands first. */
+    const inUse = () => published[all.clockWasAhead ? 1 : 0];
+    /** The questions of all its versions, as records may have answers to them. */
+    const all = { fields: [] as Pick<Field, 'path' | 'choices'>[], clockWasAhead: false };
+
     const saves: FormDraftIn[] = [];
     const uploads: string[] = [];
+    const asked: string[] = [];
     const forms: { name: string; draft: FormDraftIn }[] = [];
     async function answer(route: string, body: unknown): Promise<Response> {
         const part = /\/versions\/(\w+)(?:\/(\w+))?(?:\/(.+))?$/.exec(route);
@@ -100,7 +119,9 @@ export function pretend(book: Workbook, { drafted = true, unfinished = false } =
                 return json({ sha256: keep(text) });
             }
             case 'GET /api/v1/forms/f':
-                return json({ id: 'f', version_id: published[0]?.id ?? '' });
+                return json({ id: 'f', xml_form_id: 'wells', version_id: inUse()?.id ?? '' });
+            case 'GET /api/v1/forms/f/submissions/fields':
+                return json({ fields: all.fields });
             case 'GET /api/v1/forms/f/versions':
                 return json(published.map((v) => ({ id: v.id, version: v.version })));
             case 'GET /api/v1/projects/p/list-names':
@@ -129,6 +150,7 @@ export function pretend(book: Workbook, { drafted = true, unfinished = false } =
     const plans: { route: string; way: (go: () => Promise<Response>) => Answer }[] = [];
     const fetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
         const route = `${init.method ?? 'GET'} ${url}`;
+        asked.push(route);
         const at = plans.findIndex((p) => route.startsWith(p.route));
         const go = () => answer(route, init.body);
         return at < 0 ? go() : plans.splice(at, 1)[0]!.way(go);
@@ -138,7 +160,9 @@ export function pretend(book: Workbook, { drafted = true, unfinished = false } =
         fetch,
         saves,
         uploads,
+        asked,
         forms,
+        all,
         next(way: (go: () => Promise<Response>) => Answer, route = PUT) {
             plans.push({ route, way });
         },
@@ -159,10 +183,14 @@ export function pretend(book: Workbook, { drafted = true, unfinished = false } =
         },
         /** What the server has. */
         get book(): Workbook {
-            return JSON.parse(blob((draft ?? published[0]!).workbook)!) as Workbook;
+            return JSON.parse(blob((draft ?? inUse()!).workbook)!) as Workbook;
         },
         get draft() {
             return draft;
+        },
+        /** Why the draft cannot be published. */
+        async blocks(): Promise<string[]> {
+            return ((await (await drafts()).json()) as { blocks: string[] }).blocks;
         },
         text: (sha: string | undefined) => blob(sha),
         otherSaves(next: Workbook | null, files: FormFileIn[] = [], xform = 'their form') {
@@ -172,7 +200,7 @@ export function pretend(book: Workbook, { drafted = true, unfinished = false } =
             );
         },
         publish(by = 'other') {
-            published.unshift({ ...draft!, id: `v${++count}`, by, at: Date.now() });
+            published.unshift({ ...draft!, by, at: Date.now() });
             draft = null;
         },
         discard() {

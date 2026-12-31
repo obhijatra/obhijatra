@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Workbook } from '@/converter/types';
 import { listsOf } from '@/console/areas/builder/model/choices';
+import { addLanguage } from '@/console/areas/builder/model/languages';
 import { outlineOf } from '@/console/areas/builder/model/outline';
 import {
     addQuestion,
@@ -156,6 +157,15 @@ describe('the wording of a new question', () => {
         expect(name(known, again.id)).toBe('your_age');
         expect(name(typed(again.book, again.id, 'Age'), again.id)).toBe('age');
     });
+    it('gives no name that a question of a published version had, however it is typed', () => {
+        const published = new Set(['depth']);
+        const { book: form, id: it } = addQuestion(empty(), 'text', end);
+        const one = setWording(form, it, 'Depth', null, { published });
+        expect(name(one, it)).toBe('depth_2');
+        expect(name(setWording(one, it, 'Depth of the well', null, { published }), it)).toBe(
+            'depth_of_the_well',
+        );
+    });
     it('comes from the first language and not from the translation', () => {
         const form = book(sheet('survey', 'type | name | label::English (en) | label::বাংলা (bn)', []));
         const { book: added, id: it } = addQuestion(form, 'text', end, { language: 'English (en)' });
@@ -164,6 +174,13 @@ describe('the wording of a new question', () => {
         expect(table(two)[1]).toBe('text | village | Village | গ্রাম');
         const other = setWording(added, it, 'গ্রাম', 'বাংলা (bn)');
         expect(column(other, 'name')).toEqual(['gram']);
+    });
+    it('comes from the first language also when that got its name later', () => {
+        const { book: form, id: it } = addQuestion(empty(), 'text', end, { label: 'Village' });
+        const two = addLanguage(addLanguage(form, 'English (en)'), 'বাংলা (bn)');
+        const name = (b: Workbook) => column(b, 'name')[0];
+        expect(name(setWording(two, it, 'গ্রাম', 'বাংলা (bn)'))).toBe('village');
+        expect(name(setWording(two, it, 'Town', 'English (en)'))).toBe('town');
     });
     it('leaves the names of a form alone that was made elsewhere', () => {
         const form = book(sheet('survey', 'type | name | label', [['text', 'your_age', 'Your age']]));
@@ -208,10 +225,10 @@ describe('another type', () => {
         const f = form();
         const a = id(f, 'a');
         expect(row(changeType(f, a, 'select_multiple'), 0)).toBe(
-            'select_multiple yes_no or_other | a | A | w2 columns-3 minimal my-look | randomize=true;x=1 | k = 1 | yes | . != 2 | m',
+            "select_multiple yes_no or_other | a | A | w2 columns-3 minimal my-look | randomize=true;x=1 | k = 1 | yes | not(selected(., '2')) | m",
         );
         expect(row(changeType(f, a, 'rank'), 0)).toBe(
-            'rank yes_no | a | A | w2 my-look | randomize=true;x=1 | k = 1 | yes | . != 2 | m',
+            "rank yes_no | a | A | w2 my-look | randomize=true;x=1 | k = 1 | yes | not(selected(., '2')) | m",
         );
         expect(row(changeType(f, a, 'text'), 0)).toBe(
             'text | a | A | w2 my-look | x=1 |  | yes | . != 2 | m',
@@ -224,6 +241,49 @@ describe('another type', () => {
         expect(row(changeType(f, id(f, 'f'), 'select_multiple_from_file'), 2)).toBe(
             'select_multiple_from_file towns.csv | f | F | minimal | value=code',
         );
+    });
+    it('keeps the meaning of the rules that ask for one of its choices, and the way back does so too', () => {
+        const rules = [
+            ["${a} = 'x'", "selected(${a}, 'x')"],
+            ["${a} != 'x' and ${n} = 2", "not(selected(${a}, 'x')) and ${n} = 2"],
+            ["not(${a}='x' or 'y' = ${last-saved#a})", null],
+            ["if(${a} = 2, 'yes', 'no')", "if(selected(${a}, '2'), 'yes', 'no')"],
+            // Nothing that asks for one of them.
+            ["${a} = '' or ${a} = ${n} or ${n} = 'x' or 1 + ${a} = 2 or ${a} = 'x' + 1", null],
+        ];
+        const f = book(
+            sheet('survey', 'type | name | relevant | choice_filter', [
+                ['select_one yes_no', 'a'],
+                ['integer', 'n'],
+                ...rules.map(([rule], i) => ['text', `t${i}`, rule!]),
+                ['select_one towns', 'town', null, "zone = ${a} and name != 'x'"],
+                ['select_one_external towns', 'far', null, 'zone = ${a}'],
+            ]),
+            sheet('choices', 'list_name | name | zone', [['yes_no', 'x']]),
+            sheet('settings', 'instance_name', [["if(${a} = 'x', 1, 2)"]]),
+            sheet('entities', 'list_name | create_if', [['people', "'x' = ${a}"]]),
+        );
+        const many = changeType(f, id(f, 'a'), 'select_multiple');
+        const others = ["not(selected(${a}, 'x') or selected(${last-saved#a}, 'y'))", rules[4]![0]];
+        expect(column(many, 'relevant').slice(2, 7)).toEqual(rules.map(([, to]) => to ?? others.shift()));
+        expect(column(many, 'choice_filter')[7]).toBe("selected(${a}, zone) and name != 'x'");
+        // There an app looks only for what is equal.
+        expect(column(many, 'choice_filter')[8]).toBe('zone = ${a}');
+        expect(column(many, 'instance_name', null, 'settings')).toEqual(["if(selected(${a}, 'x'), 1, 2)"]);
+        expect(column(many, 'create_if', null, 'entities')).toEqual(["selected(${a}, 'x')"]);
+
+        const one = changeType(many, id(many, 'a'), 'select_one');
+        expect(column(one, 'relevant').slice(2, 7)).toEqual([
+            "${a} = 'x'",
+            "${a} != 'x' and ${n} = 2",
+            "not(${a} = 'x' or ${last-saved#a} = 'y')",
+            "if(${a} = '2', 'yes', 'no')",
+            rules[4]![0],
+        ]);
+        expect(column(one, 'choice_filter')[7]).toBe("zone = ${a} and name != 'x'");
+        // The same number of answers, or another kind of question: the rules stay for a person to look at.
+        expect(column(changeType(many, id(many, 'a'), 'rank'), 'relevant')).toEqual(column(many, 'relevant'));
+        expect(column(changeType(f, id(f, 'a'), 'text'), 'relevant')).toEqual(column(f, 'relevant'));
     });
     it('gives a list where one is needed, and takes no file for a list', () => {
         const f = form();

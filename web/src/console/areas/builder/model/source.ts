@@ -17,6 +17,16 @@ export type Source = 'list' | 'file' | 'repeat' | 'external';
 const FILE = /_from_file$/;
 export const isFileOfChoices = (name: string): boolean => /\.(csv|xml|geojson)$/i.test(name);
 
+/**
+ * The name for a table that the type of a question can say: without spaces, and with one dot. Signs such as an
+ * apostrophe would break the formulas that read the table.
+ */
+export function tableName(name: string): string {
+    const dot = name.lastIndexOf('.');
+    const words = name.slice(0, dot).match(/[\p{L}\p{M}\p{N}\p{Join_Control}_-]+/gu) ?? ['choices'];
+    return words.join('_') + name.slice(dot).toLowerCase();
+}
+
 export const sourceOf = ({ type, list }: Item): Source =>
     type === 'select_one_external'
         ? 'external'

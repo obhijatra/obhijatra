@@ -1,7 +1,6 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { useRoute } from 'vue-router';
 import AsyncView from '@/ui/AsyncView.vue';
 import Button from '@/ui/Button.vue';
 import EmptyState from '@/ui/EmptyState.vue';
@@ -13,13 +12,9 @@ import BuilderForm from './BuilderForm.vue';
 import { openBuilding } from './saving';
 import { b } from './words';
 
-// Making and changing a form on the screen. It goes on with the draft; without one it begins with the version that
-// ?version= names, or with the one in use.
+// Making and changing a form on the screen. It goes on with the draft; without one it begins with the version in use.
 const context = useForm();
-const { version } = useRoute().query;
-const state = useAsync((signal) =>
-    openBuilding(context, signal, typeof version === 'string' ? version : undefined),
-);
+const state = useAsync((signal) => openBuilding(context, signal));
 useRail();
 </script>
 

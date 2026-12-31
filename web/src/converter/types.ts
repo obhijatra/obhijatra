@@ -66,6 +66,8 @@ export interface Place {
     column?: string;
     /** Such as "C12". Missing when the converter added the column. */
     cell?: string;
+    /** The wording of the question, which the form builder adds: its people see no rows and columns. */
+    question?: string;
 }
 
 export type MessageArguments = Record<string, string | number>;

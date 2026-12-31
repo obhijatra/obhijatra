@@ -8,13 +8,15 @@ import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import Icon from '@/ui/Icon.vue';
 import { iconChevronRight, iconError, iconLightbulb, iconWarning } from '@/ui/icons/icons';
+import { sayGone } from './choices/shown';
 import { useEditor } from './editor';
+import { idOf, removeRows, sheetOf } from './model/sheets';
 import { usePlaces } from './place';
 import { type Finding, findings, isAboutLanguages, isShown, placeName, wordsOf } from './problemWords';
 import { type Spot, useSession } from './session';
 import { s } from './words';
 
-// Everything the converter found, mistakes first. A press on one asks the page to show its place.
+// Everything that was found in the form, mistakes first. A press on one asks the page to show its place.
 const emit = defineEmits<{ go: [spot: Spot] }>();
 const editor = useEditor();
 const session = useSession();
@@ -40,11 +42,18 @@ function placesOf({ problem, spots }: Finding) {
     const all = [problem.at, ...(problem.also ?? [])];
     const byId = (id: number) => editor.outline.byId.get(id);
     return spots.flatMap((spot, i) => {
-        // A question that was deleted since then.
+        // A question or a line that was deleted since then.
         if (spot.id !== undefined && !byId(spot.id)) return [];
+        if (spot.row !== undefined && placeOfRow(spot.row) < 0) return [];
         const name = placeName(editor.book, spot, all[i], editor.language, byId);
         return name ? [{ spot, name }] : [];
     });
+}
+const placeOfRow = (id: number) =>
+    sheetOf(editor.book, 'survey')?.rows.findIndex((row) => idOf(row) === id) ?? -1;
+function removeRow(id: number) {
+    editor.change((book) => removeRows(book, 'survey', placeOfRow(id)));
+    sayGone(editor, s('row_removed'));
 }
 const entriesOf = (all: readonly Finding[]) =>
     all.slice(0, shown.value).map((one) => ({ ...one, ...wordsOf(one.problem), places: placesOf(one) }));
@@ -75,7 +84,7 @@ function go(spot: Spot) {
             <ul>
                 <li
                     v-for="{ problem, text, fix, places: where } in entriesOf(all)"
-                    :key="problem.code + where[0]?.name"
+                    :key="problem.code + text + where[0]?.name"
                 >
                     <Icon :icon="ICONS[severity]" size="s" />
                     <div>
@@ -87,6 +96,13 @@ function go(spot: Spot) {
                             class="c-flush"
                             @click="session.removeFile(String(problem.args['file']))"
                             >{{ s('file_remove') }}</Button
+                        >
+                        <Button
+                            v-if="problem.code === 'row_skipped' && where[0]"
+                            kind="text"
+                            class="c-flush"
+                            @click="removeRow(where[0].spot.row!)"
+                            >{{ s('row_remove') }}</Button
                         >
                         <template
                             v-for="{ spot, name } in where.slice(0, more.has(problem) ? undefined : PLACES)"

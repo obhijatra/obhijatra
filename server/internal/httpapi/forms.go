@@ -160,7 +160,7 @@ type FormDraftOut struct {
 	Changes  []xform.Change       `json:"changes"`
 	Missing  []forms.NeededFile   `json:"missing"`
 	Warnings []forms.DraftWarning `json:"warnings"`
-	// Blocks are reasons why it cannot be published: unfinished, version_needed, version_taken, lists_unfit,
+	// Blocks are reasons why it cannot be published: draft_unfinished, version_needed, version_taken, lists_unfit,
 	// lists_encrypted, files_missing.
 	Blocks []string `json:"blocks"`
 }

@@ -4,17 +4,23 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { type EffectScope, effectScope } from 'vue';
-import { createEditor } from '@/console/areas/builder/editor';
+import { createApp, type EffectScope, effectScope, watch } from 'vue';
+import { createEditor, editorKey } from '@/console/areas/builder/editor';
 import { withValue } from '@/console/areas/builder/model/sheets';
+import { wordsOf } from '@/console/areas/builder/problemWords';
+import SaveState from '@/console/areas/builder/SaveState.vue';
 import { createSession, openBuilding } from '@/console/areas/builder/saving';
+import { sessionKey } from '@/console/areas/builder/session';
 import { s } from '@/console/areas/builder/words';
-import type { Brought } from '@/console/areas/forms/bring';
-import { f } from '@/console/areas/forms/words';
+import type { Brought, Known } from '@/console/areas/forms/bring';
+import { grouped } from '@/console/areas/forms/notes';
+import { kept } from '@/console/areas/forms/save';
+import { converted, f } from '@/console/areas/forms/words';
 import type { Problem, Workbook } from '@/converter/types';
 import { returns } from '@/lib/api/connection';
 import type { FormOut } from '@/lib/api/types.gen';
-import { setLocale } from '@/lib/i18n';
+import { common, setLocale } from '@/lib/i18n';
+import { errors } from '@/lib/i18n/errors';
 import { snack } from '@/ui/snackbar';
 import { book, sheet } from './forms';
 import { pretend, refusal } from './pretended';
@@ -28,12 +34,15 @@ const tool = {
     most: 0,
     seen: [] as Workbook[],
     files: [] as string[],
+    /** The files that the form names. */
+    needs: [] as string[],
+    itemsets: null as string | null,
     broken: false,
 };
 const labelOf = (form: Workbook) => String(form.sheets[0]!.rows[0]!.cells[2]);
 vi.mock('@/console/areas/forms/bring', async (original) => ({
     ...(await original<object>()),
-    async make(form: Workbook, _known: unknown, files: string[] = []): Promise<Brought> {
+    async make(form: Workbook, { versions }: Known, files: string[] = []): Promise<Brought> {
         tool.most = Math.max(tool.most, ++tool.running);
         tool.seen.push(form);
         tool.files = files;
@@ -49,14 +58,19 @@ vi.mock('@/console/areas/forms/bring', async (original) => ({
             at: { sheet: 'survey', row: 2, column: 'label' },
         });
         return {
-            xform: wrong ? null : `form: ${labelOf(form)}`,
+            xform: wrong
+                ? null
+                : `form: ${labelOf(form)}${versions.length > 1 ? ` (${versions.length})` : ''}`,
             source: null,
             workbook: form,
-            itemsets: null,
+            itemsets: tool.itemsets,
             errors: wrong ? [problem('reference_unknown', 'error')] : [],
             notes: [
                 problem('label_missing', 'warning'),
                 ...files.map((file) => problem('media_file_unused', 'warning', { file })),
+                ...tool.needs
+                    .filter((file) => !files.includes(file))
+                    .map((file) => problem('media_file_missing', 'warning', { file })),
             ],
             formId: 'wells',
         };
@@ -81,9 +95,10 @@ let scope: EffectScope;
 
 beforeEach(async () => {
     await setLocale('en');
-    await Promise.all([f.load(), s.load()]);
+    await Promise.all([common.load(), converted.load(), errors.load(), f.load(), s.load()]);
     vi.useFakeTimers({ now: new Date('2026-12-27T08:00:00Z') });
-    Object.assign(tool, { delay: 100, running: 0, most: 0, seen: [], files: [], broken: false });
+    Object.assign(tool, { delay: 100, running: 0, most: 0, seen: [], files: [] });
+    Object.assign(tool, { needs: [], itemsets: null, broken: false });
     scope = effectScope();
 });
 afterEach(() => {
@@ -115,6 +130,24 @@ test('An opened form is checked and not saved again', async () => {
     await wait(120_000);
     expect(server.saves).toHaveLength(0);
     expect(session).toMatchObject({ saving: 'saved', dirty: false });
+});
+
+test('It is known what stands in records: every question, and the codes of its choices', async () => {
+    const fields = [
+        { path: '/data/start', meta: true },
+        { path: '/data/stock/cow/cow_n' },
+        { path: '/data/crop', choices: [{ value: 'rice' }, { value: 'jute' }] },
+    ];
+    const schema = { fields } as never;
+    const { session } = await open(pretend(wells, { schema }));
+    expect([...session.published.names]).toEqual(['cow_n', 'crop']);
+    // Of a matrix only the names of its questions tell which codes are in use.
+    expect(session.published.codes).toEqual(
+        new Map([
+            ['cow_n', new Set()],
+            ['crop', new Set(['rice', 'jute'])],
+        ]),
+    );
 });
 
 test('A change is looked at after one second and saved after three, with the XForm made of it', async () => {
@@ -292,6 +325,41 @@ test('What the server has cleaned up is sent once more', async () => {
     expect(server.saves).toHaveLength(2);
 });
 
+test('What the converter lets pass keeps a form from being published as well, with the name of the question', async () => {
+    const { server, session, editor } = await open();
+    const put = (text: string) =>
+        editor.change((form) => withValue(form, 'survey', 1, 'constraint', text), 'constraint');
+    put('. / 2 > 5');
+    await wait(3500);
+    expect(session.problems.map(({ problem, spot }) => [problem.code, spot.key])).toEqual([
+        ['expression_operator', 'constraint'],
+        ['label_missing', 'label'],
+    ]);
+    // What people try out and what devices would get is the form before that.
+    expect(session.xform).toBe('form: Owner');
+    expect(server.draft).toMatchObject({ unfinished: true });
+    const [saved] = grouped(kept(server.saves[0]!.converter));
+    expect(saved).toMatchObject({
+        group: 'error',
+        lines: [{ text: '“/” does not work in these formulas.' }],
+    });
+    expect(saved!.lines[0]!.place).toBe('“Depth”: Sheet survey, row 3, column constraint (cell D3)');
+
+    // It works, but hardly as it is meant.
+    put("${later} = 'x'");
+    editor.change((form) => ({
+        ...form,
+        sheets: form.sheets.map((its) =>
+            its.role === 'survey'
+                ? { ...its, rows: [...its.rows, { cells: ['text', 'later', 'Later'] }] }
+                : its,
+        ),
+    }));
+    await wait(3500);
+    expect(session.problems.map(({ problem }) => problem.code)).toEqual(['label_missing', 'later']);
+    expect(server.draft).toMatchObject({ unfinished: false });
+});
+
 test('A form with mistakes is saved with the last form without them, and marked', async () => {
     const { server, session, type } = await open();
     type('Good');
@@ -345,6 +413,27 @@ test('When the converter cannot start, the work is saved all the same, and check
     expect(session.unchecked).toBe('');
     expect(server.draft!.unfinished).toBe(false);
     expect(server.text(server.draft!.xform)).toBe('form: One');
+});
+
+test('While the converter is still on its way, the work is saved without it', async () => {
+    tool.delay = 300_000;
+    const { server, session, type } = await open();
+    const { xform } = server.draft!;
+    type('One');
+    await wait(14_000);
+    expect(labelOf(server.book)).toBe('One');
+    expect(server.draft).toMatchObject({ unfinished: true, xform });
+    expect(session).toMatchObject({ saving: 'saved', dirty: false, checking: true, unchecked: '' });
+    type('Two');
+    await wait(14_000);
+    expect(labelOf(server.book)).toBe('Two');
+    expect(server.saves).toHaveLength(2);
+    // It is there at last, and goes over the newest state.
+    tool.delay = 100;
+    await wait(300_000);
+    expect(server.draft!.unfinished).toBe(false);
+    expect(server.text(server.draft!.xform)).toBe('form: Two');
+    expect(session).toMatchObject({ saving: 'saved', dirty: false, checking: false });
 });
 
 test('Undoing back to what the server has saves nothing', async () => {
@@ -499,6 +588,100 @@ test('Somebody else has published: the same draft goes on, another one is a conf
     expect(server.draft).toBeNull();
 });
 
+test('After somebody else has published, the next draft gets a version of its own', async () => {
+    const { server, session, type } = await open();
+    type('One');
+    await wait(3500);
+    server.publish();
+    type('Two');
+    await wait(5000);
+    expect(session).toMatchObject({ saving: 'saved', dirty: false });
+    expect(labelOf(server.book)).toBe('Two');
+    expect(await server.blocks()).toEqual([]);
+    // Whoever publishes at once waits for that as well.
+    server.publish();
+    type('Three');
+    const saved = session.save();
+    await wait(1000);
+    expect(await saved).toBe(true);
+    expect(labelOf(server.book)).toBe('Three');
+    expect(await server.blocks()).toEqual([]);
+});
+
+test('A draft whose version is published already gets another one as soon as it is opened', async () => {
+    const { server, type } = await open();
+    type('One');
+    await wait(3500);
+    const { xform } = server.draft!;
+    server.publish();
+    server.otherSaves(says(wells, 'Two'), [], server.text(xform));
+    expect(await server.blocks()).toEqual(['version_taken']);
+    const { session } = await open(server);
+    await wait(1000);
+    expect(await server.blocks()).toEqual([]);
+    expect(labelOf(server.book)).toBe('Two');
+    expect(session).toMatchObject({ saving: 'saved', dirty: false });
+});
+
+test('The version in use is the one that the form names, also when an older one has a later time', async () => {
+    const { server, session, type } = await open();
+    type('One');
+    await wait(3500);
+    server.publish();
+    server.otherSaves(says(wells, 'From the future'));
+    server.publish();
+    server.all.clockWasAhead = true;
+    const again = await open(server);
+    expect(labelOf(again.editor.book)).toBe('One');
+    again.type('Two');
+    await wait(3500);
+    expect(labelOf(server.book)).toBe('Two');
+    expect(session.theirs).toBeNull();
+});
+
+test('A server that contradicts itself is not asked without end', async () => {
+    const { server, session, type } = await open();
+    for (let i = 0; i < 50; i++) server.refuse(409, 'draft_changed');
+    server.asked.length = 0;
+    type('One');
+    await wait(3500);
+    expect(session.saving).toBe('refused');
+    expect(server.asked.length).toBeLessThan(40);
+});
+
+test('Names and codes of all published versions are known, not only those of the newest', async () => {
+    const { server, session, type } = await open();
+    const values = (...all: string[]) => all.map((value) => ({ value, label: {} }));
+    server.all.fields = [
+        { path: 'colour', choices: values('1', '2', '3') },
+        { path: 'group/colour', choices: values('7') },
+        { path: 'depth#' },
+        { path: 'gone' },
+    ];
+    // One version alone is known from the start.
+    await wait(60_000);
+    expect(session.published.names).toEqual(new Set());
+    type('One');
+    await wait(3500);
+    server.publish();
+    const again = await open(server);
+    expect(again.session.published.names).toEqual(new Set(['colour', 'depth', 'gone']));
+    expect(again.session.published.codes.get('colour')).toEqual(new Set(['1', '2', '3', '7']));
+    // Also after somebody has published meanwhile, and when the line was gone at that moment.
+    again.type('Two');
+    await wait(3500);
+    server.publish();
+    server.all.fields.push({ path: 'newer' });
+    server.loseRequest('GET /api/v1/forms/f/submissions/fields');
+    again.type('Three');
+    await wait(5000);
+    expect(again.session).toMatchObject({ saving: 'saved', theirs: null });
+    returns.value++;
+    await wait(100);
+    expect(again.session.published.names.has('newer')).toBe(true);
+    expect(again.session.published.names.has('gone')).toBe(true);
+});
+
 test('The first draft of a published form is refused when another version was published since', async () => {
     const { server, session, type } = await open(pretend(wells, { drafted: false }));
     expect(session.savedAt).toBe(0);
@@ -571,6 +754,228 @@ test('Files whose save got no answer are recognised too, and files of somebody e
     type('Mine');
     await wait(3500);
     expect(session.saving).toBe('conflict');
+});
+
+const UPLOAD = 'POST /api/v1/projects/p/uploads';
+
+test('A film on its way holds up no words, and is saved when it has arrived', async () => {
+    const { server, session, type } = await open();
+    server.next(async (go) => {
+        await new Promise((r) => setTimeout(r, 600_000));
+        return go();
+    }, UPLOAD);
+    session.addFiles([new File(['film'], 'well.mp4')]);
+    type('One');
+    await wait(3500);
+    expect(labelOf(server.book)).toBe('One');
+    // Not all of it is there yet, and nobody asks the server for nothing meanwhile.
+    expect(session).toMatchObject({ saving: 'waiting', dirty: true });
+    await wait(60_000);
+    expect(server.saves).toHaveLength(1);
+    type('Two');
+    const saved = session.save();
+    await wait(1000);
+    expect(labelOf(server.book)).toBe('Two');
+    expect(server.draft!.files).toEqual([]);
+    await wait(600_000);
+    expect(await saved).toBe(true);
+    expect(server.draft!.files.map((x) => x.name)).toEqual(['well.mp4']);
+    expect(server.uploads.filter((x) => x === 'film')).toHaveLength(1);
+    expect(session).toMatchObject({ saving: 'saved', dirty: false });
+});
+
+test('A file that has arrived is not sent again while the form is refused', async () => {
+    const { server, session, type } = await open();
+    session.addFiles([new File(['film'], 'well.mp4')]);
+    for (const label of ['One', 'Two', 'Three']) {
+        server.refuse(409, 'form_id_taken');
+        type(label);
+        await wait(4000);
+        expect(session.saving).toBe('refused');
+    }
+    // Unless the server has cleaned it up since then, and then once.
+    server.refuse(422, 'invalid', { files: 'upload_missing' });
+    server.refuse(422, 'invalid', { files: 'upload_missing' });
+    type('Four');
+    await wait(60_000);
+    expect(server.uploads.filter((x) => x === 'film')).toHaveLength(2);
+    expect(session.saving).toBe('refused');
+    type('Five');
+    await wait(4000);
+    expect(server.draft!.files.map((x) => x.name)).toEqual(['well.mp4']);
+    expect(session.saving).toBe('saved');
+});
+
+test('A file whose way breaks off again and again rests longer than it travels', async () => {
+    const { server, session } = await open();
+    let tries = 0;
+    for (let i = 0; i < 100; i++)
+        server.next(async () => {
+            tries++;
+            await new Promise((r) => setTimeout(r, 120_000));
+            // The website notices at once that the server can still be reached.
+            setTimeout(() => returns.value++, 4000);
+            throw new TypeError('Failed to fetch');
+        }, UPLOAD);
+    session.addFiles([new File(['film'], 'well.mp4')]);
+    await wait(125_000);
+    expect(session.saving).toBe('offline');
+    await wait(3_600_000 - 125_000);
+    expect(tries).toBeGreaterThan(3);
+    expect(tries).toBeLessThan(9);
+    expect(server.saves).toHaveLength(0);
+    // Somebody who presses the button waits no longer.
+    const before = tries;
+    await wait(200_000);
+    void session.save();
+    await wait(10);
+    expect(tries).toBeGreaterThan(before);
+});
+
+const unreadable = (name: string): File => {
+    const file = new File(['picture'], name);
+    file.slice = () => {
+        const part = new Blob();
+        part.arrayBuffer = async () => {
+            throw new DOMException('It has changed since', 'NotReadableError');
+        };
+        return part;
+    };
+    return file;
+};
+
+test('A file that the browser cannot read any more is named, and everything else is saved', async () => {
+    tool.needs = ['well.png', 'pump.png'];
+    const { server, session, type } = await open();
+    session.addFiles([unreadable('well.png'), new File(['pump'], 'pump.png')]);
+    type('One');
+    await wait(5000);
+    expect(labelOf(server.book)).toBe('One');
+    expect(server.draft!.files.map((x) => x.name)).toEqual(['pump.png']);
+    expect(session).toMatchObject({ saving: 'saved', dirty: false });
+    expect(session.lost).toEqual([{ name: 'well.png', why: expect.stringContaining('Choose it again') }]);
+    const found = session.problems.map((x) => x.problem).filter((x) => x.args['file'] === 'well.png');
+    expect(found.map((x) => x.code)).toEqual(['file_not_saved']);
+    expect(wordsOf(found[0]!).text).toContain('“well.png”');
+    // Chosen once more, it is all right.
+    session.addFiles([new File(['picture'], 'well.png')]);
+    await wait(5000);
+    expect(session.lost).toEqual([]);
+    expect(session.problems.some((x) => x.problem.code === 'file_not_saved')).toBe(false);
+    expect(server.draft!.files.map((x) => x.name)).toEqual(['pump.png', 'well.png']);
+});
+
+test('So is one that the server does not take, as long as the form asks for it', async () => {
+    tool.needs = ['well.mp4'];
+    const { server, session, type } = await open();
+    server.next(() => refusal(413, 'too_large'), UPLOAD);
+    session.addFiles([new File(['film'], 'well.mp4')]);
+    type('One');
+    await wait(5000);
+    expect(labelOf(server.book)).toBe('One');
+    expect(session.saving).toBe('saved');
+    expect(session.lost).toEqual([{ name: 'well.mp4', why: expect.stringContaining('larger') }]);
+    tool.needs = [];
+    type('Two');
+    await wait(5000);
+    expect(session.lost).toEqual([]);
+});
+
+test('A copy of what is on screen takes along the files that can be read', async () => {
+    const { server, session, type } = await open();
+    server.otherSaves(says(wells, 'Theirs'));
+    type('Mine');
+    await wait(3500);
+    expect(session.saving).toBe('conflict');
+    session.addFiles([unreadable('well.png'), new File(['pump'], 'pump.png')]);
+    const copy = session.keepAsCopy();
+    await wait(1000);
+    expect(await copy).toMatchObject({ id: 'copy1' });
+    expect(server.forms[0]!.draft.files.map((x) => x.name)).toEqual(['pump.png']);
+    expect(server.uploads.filter((x) => x === 'pump')).toHaveLength(1);
+});
+
+test('A list that the converter makes itself is sent once', async () => {
+    tool.itemsets = 'list_name,name\nvillages,1';
+    const { server, type } = await open();
+    type('One');
+    await wait(3500);
+    type('Two');
+    await wait(3500);
+    expect(server.saves).toHaveLength(2);
+    expect(server.uploads.filter((x) => x === tool.itemsets)).toHaveLength(1);
+});
+
+test('Trouble stays in sight until the server has taken the form', async () => {
+    const { server, session, type } = await open();
+    const states: string[] = [];
+    scope.run(() =>
+        watch(
+            () => session.saving,
+            (now) => states.push(now),
+            { flush: 'sync' },
+        ),
+    );
+    // Each try sends two texts at a time.
+    for (let i = 0; i < 6; i++) server.loseRequest(UPLOAD);
+    type('One');
+    await wait(4000);
+    expect(await session.save()).toBe(false);
+    await wait(31_000);
+    expect(states).toEqual(['waiting', 'saving', 'offline']);
+    expect(session.dirty).toBe(true);
+    await wait(31_000);
+    expect(states.slice(3)).toEqual(['saved']);
+});
+
+test('Who listens or reads hears that all is saved again only when it is', async () => {
+    const { server, editor, session, type } = await open();
+    const root = document.body.appendChild(document.createElement('div'));
+    const app = createApp(SaveState).provide(editorKey, editor).provide(sessionKey, session);
+    app.mount(root);
+    const status = root.querySelector('[role=status]')!;
+    const heard: string[] = [];
+    new MutationObserver(() => heard.push(status.textContent)).observe(status, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+    });
+    const dialog = () => document.querySelector('dialog[open]');
+    const button = (of: Element, name: string) =>
+        [...of.querySelectorAll('button')].find((x) => x.textContent.trim() === name)!;
+    type('Calm');
+    await wait(3500);
+    expect(heard).toEqual([]);
+    for (let i = 0; i < 8; i++) server.loseRequest(UPLOAD);
+    type('One');
+    await wait(4000);
+    button(root, 'No connection').click();
+    await wait(100);
+    // It did not work, and the explanation is still there.
+    button(dialog()!, 'Save now').click();
+    await wait(100);
+    expect(dialog()!.textContent).toContain('The server cannot be reached');
+    await wait(62_000);
+    expect(heard).toEqual(['No connection']);
+    expect(dialog()).not.toBeNull();
+    button(dialog()!, 'Save now').click();
+    await wait(1000);
+    expect(session.saving).toBe('saved');
+    expect(heard).toEqual(['No connection', 'Everything is saved again']);
+    expect(dialog()).toBeNull();
+
+    // A file that is lost is no trouble with saving, and says more on a press.
+    tool.needs = ['well.png'];
+    session.check();
+    await wait(1000);
+    session.addFiles([unreadable('well.png')]);
+    await wait(5000);
+    expect(heard.at(-1)).toBe('One file is not saved');
+    button(root, 'One file is not saved').click();
+    await wait(100);
+    expect(dialog()!.textContent).toContain('“well.png” is not saved. It can no longer be read here');
+    app.unmount();
+    root.remove();
 });
 
 test('Lists that the form fills itself are not called unused', async () => {

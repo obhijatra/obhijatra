@@ -6,9 +6,10 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Cell, SheetRow, Workbook } from '@/converter/types';
+import { checkForm } from '@/console/areas/builder/checks';
 import { createEditor } from '@/console/areas/builder/editor';
 import { clipFromText, clipOf, clipText, pasteClip } from '@/console/areas/builder/model/clipboard';
-import { renameItem, takenNames } from '@/console/areas/builder/model/names';
+import { renameItem, takenNames, usesOf } from '@/console/areas/builder/model/names';
 import { type Item, outlineOf } from '@/console/areas/builder/model/outline';
 import {
     addQuestion,
@@ -208,7 +209,9 @@ describe.each(all)('%s', (_, book) => {
             for (const type of ['text', 'select_multiple_from_file', 'note', 'begin_repeat', 'begin_group']) {
                 const next = changeType(book, item.id, type);
                 const own = [survey.rows[item.row]!, survey.rows[item.last]!].map(idOf);
-                restIsSame(book, next, own);
+                // With several answers the rules that ask for one of its choices are written in another way.
+                const rules = type === 'select_multiple_from_file' ? usesOf(book, item.name) : [];
+                restIsSame(book, next, [...own, ...rules.flatMap(({ id }) => id ?? [])]);
             }
     });
 
@@ -228,6 +231,13 @@ describe.each(all)('%s', (_, book) => {
 });
 
 const plain = (row: SheetRow) => ({ ...row, cells: row.cells.map(textOf) });
+
+it('finds no mistake of its own in a form that the converter takes', () => {
+    const found = samples.flatMap(([name, good, book]) =>
+        good ? checkForm(book, []).map(({ code, at }) => `${name} ${at?.cell} ${code}`) : [],
+    );
+    expect(found).toEqual([]);
+});
 
 describe('the form that the converter makes', () => {
     const options = (name: string, files: string[]) => ({

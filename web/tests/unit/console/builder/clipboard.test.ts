@@ -6,6 +6,7 @@ import type { Workbook } from '@/converter/types';
 import { listsOf } from '@/console/areas/builder/model/choices';
 import { clipFromText, clipOf, clipText, pasteClip } from '@/console/areas/builder/model/clipboard';
 import { outlineOf } from '@/console/areas/builder/model/outline';
+import { duplicateItems } from '@/console/areas/builder/model/questions';
 import { sheetOf } from '@/console/areas/builder/model/sheets';
 import { composed } from '@/lib/search';
 import { book, column, drawn, id, idAt, sheet, table } from './forms';
@@ -94,9 +95,9 @@ describe('copying into another form', () => {
                     [`select_multiple ${b}`, 'two'],
                     ['calculate', 'c', `count(instance('${a}')/root/item)`],
                 ]),
-                sheet('choices', 'list_name | name', [
-                    [a, 'x'],
-                    [b, 'y'],
+                sheet('choices', 'list_name | name | label', [
+                    [a, 'x', 'X'],
+                    [b, 'y', 'Y'],
                 ]),
             );
         const from = lists('p', 'q');
@@ -109,6 +110,87 @@ describe('copying into another form', () => {
             'select_multiple p | two_2',
             "calculate | c_2 | count(instance('q')/root/item)",
         ]);
+    });
+    it('shares no list of which it has not compared the wording, and none that is still empty', () => {
+        const form = (list: string, language: string, ...rows: string[][]) =>
+            book(
+                sheet('survey', `type | name | label::${language}`, [[`select_one ${list}`, list, 'Q']]),
+                sheet(
+                    'choices',
+                    `list_name | name | label::${language}`,
+                    rows.map((cells) => [list, ...cells]),
+                ),
+            );
+        const pasted = (from: Workbook, into: Workbook) =>
+            drawn(pasteClip(into, clipOf(from, [outlineOf(from).all[0]!.id]), end).book).at(-1);
+        const mood = form('mood', 'French (fr)', ['1', 'Non'], ['2', 'Oui']);
+        const crop = form('crop', 'English (en)', ['1', 'Rice'], ['2', 'Jute']);
+        expect(pasted(mood, crop)).toBe('select_one mood mood');
+        expect(pasted(form('a', 'French (fr)', [], []), form('b', 'French (fr)', [], []))).toBe(
+            'select_one a a',
+        );
+        expect(pasted(form('a', 'French (fr)', [], []), form('a', 'French (fr)', [], []))).toBe(
+            'select_one a_2 a_2',
+        );
+        const same = form('no_yes', 'French (fr)', ['1', 'Non'], ['2', 'Oui']);
+        expect(pasted(mood, same)).toBe('select_one no_yes mood');
+        // In one form the copy of a question has the list of the question, whatever is in it.
+        for (const own of [form('a', 'French (fr)', [], []), form('a', 'French (fr)', ['1'], ['2'])])
+            expect(drawn(duplicateItems(own, [id(own, 'a')]).book)).toEqual([
+                'select_one a a',
+                'select_one a a_2',
+            ]);
+    });
+    it('A picture for all languages goes to all of that form, but not over one of their own', () => {
+        const from = book(
+            sheet('survey', 'type | name | label | image | image::Bangla (bn)', [
+                ['select_one bird', 'which', 'Which?', 'which.png'],
+            ]),
+            sheet('choices', 'list_name | name | label | image | image::Bangla (bn)', [
+                ['bird', 'doyel', 'Magpie', 'doyel.png'],
+                ['bird', 'crow', 'Crow', 'crow.png', 'kak.png'],
+            ]),
+        );
+        const into = book(
+            sheet('survey', 'type | name | label::English (en) | label::Bangla (bn)', [
+                ['text', 'a', 'A', 'ক'],
+            ]),
+        );
+        const once = pasteClip(into, clipOf(from, [id(from, 'which')]), end).book;
+        const files = ['which.png', 'which.png'];
+        const pictures = (b: Workbook, role: 'survey' | 'choices', row: number) =>
+            ['English (en)', 'Bangla (bn)', null].map((x) => column(b, 'image', x, role)[row]);
+        expect(pictures(once, 'survey', 1)).toEqual([...files, '']);
+        expect(pictures(once, 'choices', 0)).toEqual(['doyel.png', 'doyel.png', '']);
+        expect(pictures(once, 'choices', 1)).toEqual(['crow.png', 'kak.png', '']);
+
+        // Also the first questions of an empty form, when they name their languages.
+        const named = book(
+            sheet('survey', 'type | name | label::English (en) | image', [['text', 'b', 'B', 'b.png']]),
+        );
+        const first = pasteClip(book(), clipOf(named, [id(named, 'b')]), end).book;
+        expect(table(first)[0]).toBe('type | name | label::English (en) | image::English (en)');
+        // In a form whose files name no language a copy is like the rest of it.
+        const twice = duplicateItems(named, [id(named, 'b')]).book;
+        expect(table(twice)[2]).toBe('text | b_2 | B | b.png');
+    });
+    it('leaves the numbers of KoboToolbox behind, also those of the choices', () => {
+        const kobo = book(
+            sheet('survey', 'type | name | label | kuid | $xpath', [['select_one abc', 'q', 'Q', 'k', 'q']]),
+            sheet('choices', 'list_name | name | label | kuid | $autovalue', [['abc', 'a', 'A', 'b', 'a']]),
+        );
+        const next = pasteClip(
+            book(sheet('survey', 'type | name | label', [])),
+            clipOf(kobo, [id(kobo, 'q')]),
+            end,
+        ).book;
+        expect(table(next)).toEqual(['type | name | label', 'select_one abc | q | Q']);
+        expect(table(next, 'choices')).toEqual(['list_name | name | label', 'abc | a | A']);
+        // Within the form the list is still the same one.
+        const twice = duplicateItems(kobo, [id(kobo, 'q')]).book;
+        expect(sheetOf(twice, 'choices')).toBe(sheetOf(kobo, 'choices'));
+        const pasted = pasteClip(kobo, clipOf(kobo, [id(kobo, 'q')]), end).book;
+        expect(sheetOf(pasted, 'choices')).toBe(sheetOf(kobo, 'choices'));
     });
     it('brings lists of KoboToolbox, those of select_one_external and the end that a group lacks', () => {
         const from = book(
