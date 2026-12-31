@@ -346,7 +346,7 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
         val engine = engine(person)
         if (holdingsOf(engine.vault).packages.isNotEmpty()) return false
         // The record of a package may have moved, and only this store knows yet that the server has it.
-        passOn(engine.vault) { id -> if (registry.people().any { it.id == id }) engine(id).vault else null }
+        passOn(engine.vault, registry.people()) { engine(it).vault }
         withContext(NonCancellable) { erase(person, engine) }
         return true
     }

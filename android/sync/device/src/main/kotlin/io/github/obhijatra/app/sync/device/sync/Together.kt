@@ -67,9 +67,7 @@ internal fun mustHearOf(old: PersonRow, me: PersonRow, held: Holdings): Boolean 
  * What goes wrong in one store does not keep the others from their turn. The first such fault is thrown at the end.
  */
 internal suspend fun rescue(rows: List<PersonRow>, vaultOf: suspend (person: String) -> Vault) {
-    val untold = each(rows) { row ->
-        passOn(vaultOf(row.id)) { id -> if (rows.any { it.id == id }) vaultOf(id) else null }
-    }
+    val untold = each(rows) { row -> passOn(vaultOf(row.id), rows, vaultOf) }
     val stayed = each(rows) { old ->
         val heir = heirOf(old, rows)
         if (heir?.wrapping == null || heir.refused.isNotEmpty()) return@each
