@@ -51,16 +51,20 @@ type Grant struct {
 
 // Principal is whoever is asking.
 type Principal struct {
-	// Kind is "account", "device", "apikey", "link" or "system".
-	Kind       string
-	Account    string
-	Device     string
+	// Kind is "account", "device", "apikey", "survey_app", "link" or "system".
+	Kind    string
+	Account string
+	Device  string
+	// Via is the ID of the API key, the phone with another survey app or the public link through which
+	// somebody asks.
+	Via        string
 	Name       string
 	Properties map[string]string
 	Grants     []Grant
-	// Only narrows everything to these capabilities (API keys, public links). Nil means no narrowing.
+	// Only narrows everything to these capabilities (API keys, other survey apps, public links). Nil means no
+	// narrowing.
 	Only []Cap
-	// OnlyProject narrows an API key to one project.
+	// OnlyProject narrows it to one project.
 	OnlyProject string
 }
 
@@ -283,7 +287,7 @@ func SameRights(a, b Principal, project string) bool {
 	here := func(p Principal) []Grant {
 		return slices.DeleteFunc(slices.Clone(p.Grants), func(g Grant) bool { return project != "" && g.Project != "" && g.Project != project })
 	}
-	return a.Kind == b.Kind && a.Account == b.Account && a.Device == b.Device && a.OnlyProject == b.OnlyProject &&
+	return a.Kind == b.Kind && a.Account == b.Account && a.Device == b.Device && a.Via == b.Via && a.OnlyProject == b.OnlyProject &&
 		(a.Only == nil) == (b.Only == nil) && slices.Equal(a.Only, b.Only) && maps.Equal(a.Properties, b.Properties) &&
 		slices.EqualFunc(here(a), here(b), func(x, y Grant) bool {
 			return x.Project == y.Project && x.Role == y.Role && x.Rows == y.Rows && x.ExpiresAt == y.ExpiresAt && slices.Equal(x.Caps, y.Caps)

@@ -22,3 +22,6 @@ One short file per significant decision: what was decided, why, and what was tur
 | [0013](0013-live-details.md) | How live sessions work inside: memory, numbers, names, late answers |
 | [0014](0014-installing.md) | The program installs itself, updates itself when told, and makes an office's certificate |
 | [0015](0015-form-builder.md) | The form builder edits the spreadsheet itself |
+| [0016](0016-forms-by-link.md) | Forms by link: sealed in the browser, no account, no trace |
+| [0017](0017-other-survey-apps.md) | Other survey apps can fetch forms and send records over OpenRosa |
+| [0018](0018-other-programs.md) | Keys, a described API, and webhooks for other programs |

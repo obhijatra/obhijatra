@@ -1143,6 +1143,11 @@ export interface OfficeOut {
   until: number;
 }
 
+export interface Outside {
+  survey_apps: boolean;
+  hook_hosts: string[];
+}
+
 export interface PasswordIn {
   current: string;
   password: string;
@@ -1567,6 +1572,7 @@ export interface Settings {
   session_idle_minutes: number;
   session_hours: number;
   policy: Policy;
+  outside: Outside;
   revision: string;
 }
 

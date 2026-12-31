@@ -12,8 +12,10 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/netip"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -108,9 +110,22 @@ type Settings struct {
 	// SessionIdleMinutes signs a browser out after this long without use.
 	SessionIdleMinutes int `json:"session_idle_minutes"`
 	// SessionHours signs a browser out after this long in any case.
-	SessionHours int    `json:"session_hours"`
-	Policy       Policy `json:"policy"`
+	SessionHours int     `json:"session_hours"`
+	Policy       Policy  `json:"policy"`
+	Outside      Outside `json:"outside"`
 }
+
+// Outside says which doors for other programs are open. All are closed until an administrator opens them.
+type Outside struct {
+	// SurveyApps lets other survey apps fetch forms and send records (contracts/openrosa-v1.md).
+	SurveyApps bool `json:"survey_apps"`
+	// HookHosts are the computers inside the own network that webhooks may reach: names, addresses, or ranges
+	// such as 192.168.1.0/24 (contracts/webhooks-v1.md, section 5).
+	HookHosts []string `json:"hook_hosts"`
+}
+
+// maxHookHosts is how many computers can be named.
+const maxHookHosts = 50
 
 // Policy is sent to every device (contracts/osp-v1.md, section 4).
 type Policy struct {
@@ -131,7 +146,8 @@ const MaxFile = 499 << 20
 func DefaultSettings() Settings {
 	return Settings{
 		Languages: []string{"en", "bn"}, SecondStep: "nobody", SessionIdleMinutes: 60, SessionHours: 12,
-		Policy: Policy{PINMin: 6, LockAfterS: 900, MaxOfflineDays: 30, MediaNetwork: "any", MaxFileBytes: MaxFile, MinApp: "0.1.0"},
+		Policy:  Policy{PINMin: 6, LockAfterS: 900, MaxOfflineDays: 30, MediaNetwork: "any", MaxFileBytes: MaxFile, MinApp: "0.1.0"},
+		Outside: Outside{HookHosts: []string{}},
 	}
 }
 
@@ -160,8 +176,26 @@ func (s Settings) Check() (field, reason string) {
 		return "policy.media_network", "choice"
 	case s.Policy.MaxFileBytes < 1<<20 || s.Policy.MaxFileBytes > MaxFile:
 		return "policy.max_file_bytes", "range"
+	case len(s.Outside.HookHosts) > maxHookHosts:
+		return "outside.hook_hosts", "too_many"
+	case slices.ContainsFunc(s.Outside.HookHosts, func(h string) bool { return !validHost(h) }):
+		return "outside.hook_hosts", "host"
 	}
 	return "", ""
+}
+
+var hostName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
+
+// validHost says whether text names a computer or a range of addresses. A name of digits only would be read
+// as an address by some programs, so it is none.
+func validHost(text string) bool {
+	if _, err := netip.ParseAddr(text); err == nil {
+		return true
+	}
+	if p, err := netip.ParsePrefix(text); err == nil {
+		return p == p.Masked()
+	}
+	return len(text) <= 253 && hostName.MatchString(text) && strings.ContainsFunc(text, func(r rune) bool { return r >= 'a' && r <= 'z' })
 }
 
 // ValidAddress says whether text can be the server's address: https (or http on this computer), a

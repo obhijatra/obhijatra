@@ -11,6 +11,9 @@ The agreed formats between the parts of Obhijatra. Code follows these files, not
 | [`crypto-v1.md`](crypto-v1.md) | Keys, signatures, sealing, local stores |
 | [`osp-v1.md`](osp-v1.md) | The sync protocol between devices and a server |
 | [`live-v1.md`](live-v1.md) | Live sessions: joining, answering, updates, hosting |
+| [`public-v1.md`](public-v1.md) | Forms by link: opening, sealing and sending without an account |
+| [`openrosa-v1.md`](openrosa-v1.md) | What other survey apps can do here over OpenRosa |
+| [`webhooks-v1.md`](webhooks-v1.md) | What other programs are told, and how they check that it is real |
 | [`stability-v1.md`](stability-v1.md) | When a connection counts as stable |
 | [`xform-profile.md`](xform-profile.md) | Which XForms and records the server accepts, and how a record becomes a table row |
 | `vectors/` | Test vectors. Every platform must pass every vector |

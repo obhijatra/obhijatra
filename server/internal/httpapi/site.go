@@ -64,7 +64,7 @@ func settingsChange(old, new site.Settings) map[string]any {
 			continue
 		}
 		changed = append(changed, k)
-		if k == "second_step" || strings.HasPrefix(k, "session_") || strings.HasPrefix(k, "policy.") {
+		if k == "second_step" || strings.HasPrefix(k, "session_") || strings.HasPrefix(k, "policy.") || strings.HasPrefix(k, "outside.") {
 			from[k], to[k] = before[k], v
 		}
 	}
@@ -72,7 +72,7 @@ func settingsChange(old, new site.Settings) map[string]any {
 	return map[string]any{"changed": changed, "from": from, "to": to}
 }
 
-// flatten returns the settings by their JSON names, with those of the policy as "policy.<name>".
+// flatten returns the settings by their JSON names, with those inside another as "policy.<name>".
 func flatten(s site.Settings) map[string]any {
 	b, err := json.Marshal(s)
 	if err != nil {
@@ -82,10 +82,12 @@ func flatten(s site.Settings) map[string]any {
 	if err := json.Unmarshal(b, &out); err != nil {
 		panic(err)
 	}
-	policy, _ := out["policy"].(map[string]any)
-	delete(out, "policy")
-	for k, v := range policy {
-		out["policy."+k] = v
+	for _, group := range []string{"policy", "outside"} {
+		inside, _ := out[group].(map[string]any)
+		delete(out, group)
+		for k, v := range inside {
+			out[group+"."+k] = v
+		}
 	}
 	return out
 }
