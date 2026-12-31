@@ -12,11 +12,11 @@ What Obhijatra is made of, what works, and why it was built this way.
 | [`decisions/`](decisions/) | One short page for each larger decision. Those about the inside of the Android app are in [`android/docs/decisions/`](../android/docs/decisions) |
 | [`releasing.md`](releasing.md) | How a release is made |
 | [`security/limits.md`](security/limits.md) | What Obhijatra does not protect against |
+| [`security/permissions.md`](security/permissions.md) | Every permission of the Android app, who brings it and why. The build fails if the app asks for anything else |
+| [`security/exported-components.md`](security/exported-components.md) | Every part of the Android app that other apps can open, and what guards it. Checked in the same way |
 | `spikes/` | The results note of each short experiment (spike), for example S-18-0 |
 | `devices/` | Readings of the test phones (for example the Galaxy A03s), always without serial numbers |
 
 The spikes and readings tell what was true on their day. When they were written, the Android app was an empty screen; what it does now is in `progress.md`.
 
 `devices/test-card-format.md` is the format of the one-page "test card" the owner follows on the A03s at each milestone; the format was agreed with the owner on 16 December 2026.
-
-`security/` holds the security lists the build checks, such as `exported-components.md` (IC-117); it is a protected path.
