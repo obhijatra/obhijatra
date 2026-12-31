@@ -10,6 +10,8 @@ import android.content.pm.ComponentInfo
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.zip.ZipFile
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -96,12 +98,28 @@ class ManifestTest {
         assertEquals(all + all + ios + all, saidIn(R.xml.data_extraction_rules))
     }
 
-    /** From a folder such as xml-bn or xml-v37, ours or a library's, another file would count on some phones. */
+    /**
+     * Others in a folder such as xml-bn or xml-v37, or under another name through a folder such as values-bn, ours or a
+     * library's, would count on some phones. Android's table of resources has a part for every such kind of phone.
+     */
     @Test
     fun theseFilesAreTheSameOnEveryPhone() {
-        val packed = ZipFile(app.packageResourcePath).use { app -> app.entries().toList().map { it.name } }
-        val expected = listOf("data_extraction_rules", "locales", "network_security_config").map { "res/xml/$it.xml" }
-        assertEquals(expected, packed.filter { it.startsWith("res/xml") }.sorted())
+        val bytes = ZipFile(app.packageResourcePath).use { zip ->
+            zip.getInputStream(zip.getEntry("resources.arsc")).readBytes()
+        }
+        val table = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val xml = R.xml.network_security_config shr 16 and 0xff
+        var parts = 0
+        // The header of the table; then packages (0x0200), which hold, among others, one part (0x0201) for each type of
+        // resource and kind of phone.
+        var at = 12
+        while (at < table.limit()) {
+            val kind = table.getShort(at).toInt()
+            if (kind == 0x0201 && table.get(at + 8).toInt() == xml) parts++
+            // Into a package, but past everything else.
+            at += if (kind == 0x0200) table.getShort(at + 2).toInt() else table.getInt(at + 4)
+        }
+        assertEquals("kinds of phones with their own res/xml", 1, parts)
     }
 
     /** Every element with its attributes, one after the other, and every text. */
