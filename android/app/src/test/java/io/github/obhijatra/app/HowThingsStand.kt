@@ -4,6 +4,8 @@
 package io.github.obhijatra.app
 
 import io.github.obhijatra.app.feature.work.Desk
+import io.github.obhijatra.app.fill.FillHolder
+import io.github.obhijatra.app.fill.FillStage
 import io.github.obhijatra.app.places.Places
 import io.github.obhijatra.app.places.Stay
 import io.github.obhijatra.app.sync.device.Session
@@ -44,6 +46,14 @@ internal fun howTheListsStand(session: Session, places: Places) = Told(
         }
     }.joinToString("\n")
 )
+
+/** Everything that was entered in the form on the screen is in the store, as it is on a phone a moment later. */
+internal fun isStored(places: Places): Boolean {
+    val filling = places.now.value.entry?.stay.kept().filterIsInstance<FillHolder>().singleOrNull()
+    val form = (filling?.stage?.value as? FillStage.Open)?.form ?: return true
+    val save = ReflectionHelpers.getField<Any>(form, "save")
+    return ReflectionHelpers.getField<Int>(save, "written") == ReflectionHelpers.getField<Int>(save, "changes")
+}
 
 private fun lives(stay: Stay) = if (stay.scope.isActive) "goes on" else "has ended"
 

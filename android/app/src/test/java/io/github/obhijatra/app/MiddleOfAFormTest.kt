@@ -10,6 +10,9 @@ import io.github.obhijatra.app.feature.work.WorkPlace.Main
 import io.github.obhijatra.app.places.Place
 import io.github.obhijatra.app.sync.device.vault.RecordSummary
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -95,6 +98,19 @@ internal class MiddleOfAFormTest : WholeApp() {
         unlocks()
         hand.sees(WaterPoint.depth)
         hand.sees("12")
+    }
+
+    @Test
+    fun `a phone that has much to do stores the answer before it locks`() {
+        works()
+        beginsARecord()
+        // For two seconds nothing gets its turn that is not done on the main thread or on the disk.
+        repeat(maxOf(2, Runtime.getRuntime().availableProcessors())) {
+            CoroutineScope(Dispatchers.Default).launch { Thread.sleep(2000) }
+        }
+        passes(16.minutes)
+        unlocks()
+        hand.sees(WaterPoint.works)
     }
 
     @Test

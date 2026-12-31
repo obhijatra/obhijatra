@@ -3,12 +3,15 @@
 
 package io.github.obhijatra.app
 
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A test that waited in vain says why. */
+/** What the tests of the whole app rely on while they wait. */
 internal class HowThingsStandTest : WholeApp() {
     @Test
     fun `whoever waited in vain for the forms reads how they stand`() {
@@ -32,5 +35,14 @@ internal class HowThingsStandTest : WholeApp() {
         )
         val threads = told.single { it.startsWith("What every thread does:") }
         assertTrue(threads, "HowThingsStandTest" in threads && "DefaultDispatcher-worker-1: " in threads)
+    }
+
+    @Test
+    fun `the time of the phone passes no faster than here where that matters`() {
+        val before = app.below.phone.now()
+        val start = TimeSource.Monotonic.markNow()
+        app.until("a second has gone by", inRealTime = true) { start.elapsedNow() > 1.seconds }
+        val passed = (app.below.phone.now() - before).milliseconds
+        assertTrue("$passed", passed > 500.milliseconds && passed <= start.elapsedNow())
     }
 }
