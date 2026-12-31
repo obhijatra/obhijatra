@@ -8,65 +8,41 @@ import org.gradle.api.Project
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.SourceSet
 import org.gradle.api.tasks.SourceSetContainer
-import org.gradle.api.tasks.TaskProvider
 
 /**
- * Wires the code gates (Wave 1 step 2c) into one project: the forbidden-API gate on its compiled classes, and in
- * apps the manifest rules on every variant's merged manifest. GatesPlugin calls [wire] for every project.
+ * Connects the gate against forbidden calls with everything that a project compiles, and the manifest rules with every
+ * build variant of an app.
  *
- * Plain English: every project gets `forbiddenApiGate`, which depends on each of its scans and fails if a build
- * variant or source set it must see was not scanned. Plain Kotlin and Java modules get one scan per source set
- * (except `test`), run before their jar is built. Android modules are wired through AndroidWiring, the only file
- * that uses the Android Gradle Plugin's API; if that API cannot be loaded, the build stops with a plain
- * OBHIJATRA_GATE_COVERAGE message rather than silently skipping the gates.
+ * Every project has `forbiddenApiGate`, an app also `manifestRules`. Each waits for the checks of all variants and is
+ * part of `check` and `obhijatraGates`. An app cannot be packed or installed before its own checks and those of the
+ * other modules' code that goes into it have passed (AndroidWiring).
+ *
+ * Code for tests is not read, neither tests nor test fixtures (what the tests of several modules share): it opens
+ * sockets to made-up servers, starts the real one, and looks into Android by reflection, and none of it is on a phone
+ * that people use. That fixtures never get into an app is a rule of its own (Coverage.gaps).
  */
 object CodeGates {
     const val FORBIDDEN_API_GATE = "forbiddenApiGate"
     const val MANIFEST_RULES = "manifestRules"
+    const val REPORTS = "reports/obhijatra"
 
-    /** Gradle's test-fixtures plugin: its code can ship to other modules, and it is not scanned yet. */
-    const val TEST_FIXTURES_PLUGIN = "java-test-fixtures"
-
-    /** The variants (Android) or source sets (JVM) that must always be checked. */
+    /** The variants, or source sets of a plain module, that must always have been checked. */
     val ANDROID_FLOOR = listOf("debug", "release")
     val JVM_FLOOR = listOf(SourceSet.MAIN_SOURCE_SET_NAME)
 
-    /** Where every 2c report goes, under the project's build folder. */
-    const val REPORTS = "reports/obhijatra"
+    /** The source sets that hold code for tests. */
+    private val forTests = setOf(SourceSet.TEST_SOURCE_SET_NAME, "testFixtures")
 
     fun wire(project: Project) {
         val inputs = CodeGateInputs(project)
-        // Registered first, and depending on a live collection of scans (critique 1.2): scans registered later by
-        // the JVM or Android wiring are included, whatever order the plugins are applied in.
-        val gate = project.tasks.register(FORBIDDEN_API_GATE, CodeGateCoverageTask::class.java) {
-            group = "verification"
-            description = "Fails unless every build variant (Android) or source set (JVM) of this project was " +
-                "scanned by the forbidden-API gate, and every scan passed."
-            gateName.set(FORBIDDEN_API_GATE)
-            projectPath.set(project.path)
-            required.set(project.provider { floor(project) })
-            wired.set(project.provider { inputs.scanned.toList() })
-            problems.set(inputs.problems)
-            report.set(project.layout.buildDirectory.file("$REPORTS/forbidden-api-gate.txt"))
-            dependsOn(project.tasks.withType(ForbiddenApiTask::class.java))
-        }
-        // check runs both aggregates (manifestRules exists in apps only); obhijatraGates does too (GatesPlugin).
+        aggregate(inputs, FORBIDDEN_API_GATE, inputs.scanned) { floor(project) }
+            .configure { dependsOn(project.tasks.withType(ForbiddenApiTask::class.java)) }
         hook(project, setOf("check"), project.tasks.withType(CodeGateCoverageTask::class.java))
 
-        project.pluginManager.withPlugin("java") { jvm(inputs, gate) }
+        project.pluginManager.withPlugin("java") { jvm(inputs) }
         project.pluginManager.withPlugin("com.android.application") {
-            project.tasks.register(MANIFEST_RULES, CodeGateCoverageTask::class.java) {
-                group = "verification"
-                description = "Fails unless every build variant of this app had its merged manifest checked " +
-                    "against the manifest rules, and every check passed."
-                gateName.set(MANIFEST_RULES)
-                projectPath.set(project.path)
-                required.set(ANDROID_FLOOR)
-                wired.set(project.provider { inputs.manifestChecked.toList() })
-                problems.set(inputs.problems)
-                report.set(project.layout.buildDirectory.file("$REPORTS/manifest-rules-gate.txt"))
-                dependsOn(project.tasks.withType(ManifestRulesTask::class.java))
-            }
+            aggregate(inputs, MANIFEST_RULES, inputs.manifestChecked) { ANDROID_FLOOR }
+                .configure { dependsOn(project.tasks.withType(ManifestRulesTask::class.java)) }
             guarded(project) { AndroidWiring.application(inputs) }
         }
         project.pluginManager.withPlugin("com.android.library") {
@@ -74,128 +50,152 @@ object CodeGates {
         }
     }
 
+    private fun aggregate(inputs: CodeGateInputs, gate: String, checked: Set<String>, floor: () -> List<String>) =
+        inputs.project.tasks.register(gate, CodeGateCoverageTask::class.java) {
+            group = "verification"
+            description = "Waits for this check of every build variant and fails if one has none."
+            gateName.set(gate)
+            projectPath.set(inputs.project.path)
+            required.set(inputs.project.provider(floor))
+            wired.set(inputs.project.provider { checked.toList() })
+            problems.set(inputs.problems)
+            report.set(inputs.project.layout.buildDirectory.file("$REPORTS/$gate.txt"))
+        }
+
     /**
-     * Runs [block], which uses the Android Gradle Plugin's API. The gates compile against that API but do not
-     * bring it: they use the classes of the Android Gradle Plugin the build itself loaded. If those cannot be
-     * loaded here (the plugins were loaded apart), the build stops with a named coverage error.
+     * Runs [block], which uses the interface of the Android Gradle Plugin. The gates are compiled against it but use
+     * the plugin that the build has loaded. If that is not to be had, the build stops, rather than go on unchecked.
      */
     internal fun guarded(project: Project, block: () -> Unit) {
         try {
             block()
         } catch (error: LinkageError) {
             throw GradleException(
-                "${Coverage.CODE}: ${project.path} applies an Android plugin, but the gates cannot load the " +
-                    "Android Gradle Plugin's API (${error.message}). Declare the Android plugins in the root " +
-                    "build file's plugins block (apply false), next to obhijatra.gates, so both load together.",
+                "${Coverage.CODE}: ${project.path} is an Android module, but the gates cannot load the Android " +
+                    "Gradle Plugin (${error.message}). It has to be named in the plugins block of the root build " +
+                    "file (apply false), beside obhijatra.gates.",
                 error
             )
         }
     }
 
-    /** Makes the tasks named in [names], when they exist, depend on [dependency]. Lazy: nothing is created. */
+    /** Makes the tasks with these names, if there are such, wait for [dependency]. Creates nothing. */
     internal fun hook(project: Project, names: Set<String>, dependency: Any) {
         project.tasks.named { it in names }.configureEach { dependsOn(dependency) }
     }
 
-    /** A Gradle task-name part: "debug" becomes "Debug". */
     internal fun cap(name: String): String = name.replaceFirstChar { it.uppercaseChar() }
 
-    /** The floor for this project: debug and release in Android modules, main in JVM modules, else nothing. */
+    internal fun scanOf(variant: String): String = "forbiddenApi${cap(variant)}"
+
     private fun floor(project: Project): List<String> = when {
         Coverage.ANDROID_PLUGINS.any(project.pluginManager::hasPlugin) -> ANDROID_FLOOR
         Coverage.JVM_PLUGINS.any(project.pluginManager::hasPlugin) -> JVM_FLOOR
         else -> emptyList()
     }
 
-    /**
-     * JVM modules (`java`, which Kotlin JVM and java-library apply): one scan per source set except `test`, each
-     * reading the source set's whole output (classes and resources, critique 0.11). The jar waits for the scan of
-     * `main`, which is what it packs; assemble waits for every scan.
-     */
-    private fun jvm(inputs: CodeGateInputs, gate: TaskProvider<CodeGateCoverageTask>) {
+    /** Plain Kotlin and Java: one scan for each source set, of its classes and its resources. */
+    private fun jvm(inputs: CodeGateInputs) {
         val project = inputs.project
         val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
-        sourceSets.matching { it.name != SourceSet.TEST_SOURCE_SET_NAME }.configureEach {
+        sourceSets.matching { it.name !in forTests }.configureEach {
             val sourceSet = this
-            val scan = project.tasks.register("forbiddenApi${cap(sourceSet.name)}", ForbiddenApiTask::class.java) {
-                group = "verification"
-                description = "Refuses forbidden API calls in the compiled classes of source set ${sourceSet.name}."
+            inputs.sourceFolders += project.provider { sourceSet.allSource.srcDirs }
+            inputs.scan(sourceSet.name, readsMain = sourceSet.name == SourceSet.MAIN_SOURCE_SET_NAME) {
                 classesDirs.from(sourceSet.output)
-                variantName.set(sourceSet.name)
-                module.set(inputs.module)
-                grants.set(inputs.grants)
-                problems.set(inputs.problems)
-                expectClasses.set(inputs.expectClasses(sourceSet.name))
-                report.set(project.layout.buildDirectory.file("$REPORTS/forbidden-api-${sourceSet.name}.txt"))
+                expectClasses.set(inputs.hasCode(sourceSet.name))
             }
-            inputs.scanned += sourceSet.name
-            if (sourceSet.name == SourceSet.MAIN_SOURCE_SET_NAME) hook(project, setOf("jar"), scan)
         }
-        hook(project, setOf("assemble"), gate)
+        hook(project, setOf("assemble"), project.tasks.named(FORBIDDEN_API_GATE))
     }
+
+    /**
+     * What an app that is built as one of [buildTypes] (its own first, then those it takes from modules that have not
+     * got it) needs of the other projects: the scans of the variants that go into it. Where a project has no variant
+     * of these names, as a plain module, everything of it. Read when all projects are set up.
+     */
+    internal fun scansOfOthers(project: Project, buildTypes: List<String>): List<String> =
+        project.rootProject.allprojects.filter { it != project }.map { other ->
+            val tasks = other.tasks.names
+            val task = buildTypes.map(::scanOf).firstOrNull { it in tasks } ?: FORBIDDEN_API_GATE
+            "${other.path.removeSuffix(":")}:$task"
+        }
 }
 
 /**
- * What every code-gate task of one project shares, read lazily when a task runs (after every build file has been
- * read), in 2b's style: the module's folder, this module's grants, the coverage problems, and the exported-
- * components list. Also records which variants and source sets were wired, for the aggregates.
+ * What the checks of one project share. All of it is read late, when every build file has had its say.
  */
 internal class CodeGateInputs(val project: Project) {
-    /** The variants or source sets given a forbidden-API scan. */
+    /** The variants or source sets whose code is scanned, and the app variants whose manifest is checked. */
     val scanned: MutableSet<String> = sortedSetOf()
-
-    /** The app variants given a manifest-rules check. */
     val manifestChecked: MutableSet<String> = sortedSetOf()
 
-    /** The module's folder from the repository root ("android/app"), or "" if the gates cannot place it. */
-    val module: Provider<String> = project.provider { moduleOf(project.projectDir).orEmpty() }
+    /** The folders that the scanned code comes from. */
+    val sourceFolders: MutableList<Provider<out Collection<File>>> = mutableListOf()
 
-    /** This module's grants, one Grant.line() each. */
-    val grants: Provider<List<String>> = project.provider {
-        ForbiddenApiGrants.ALL.filter { it.module == module.get() }.map { it.line() }
+    val module: Provider<String> = project.provider { folderOf(project).orEmpty() }
+
+    private val grants: Provider<List<Grant>> = project.provider {
+        ForbiddenApiGrants.ALL.filter { it.moduleIn(modules()) == module.get() }
     }
 
-    /** The exported-components list in the repository, or no file if the repository root is unknown. */
-    val exportedList: Provider<List<File>> = project.provider {
-        listOfNotNull(root()?.let { File(it, Repository.EXPORTED_COMPONENTS) })
+    /** The pages that the manifest is compared with; none if this build is not in its repository. */
+    val lists: Provider<List<File>> = project.provider {
+        root()?.let { top -> ReviewedList.entries.map { File(top, it.path) } }.orEmpty()
     }
 
-    /** Coverage problems: 2b's wiring checks, test fixtures, an unplaceable build, and grant-list problems. */
-    val problems: Provider<List<String>> = project.provider { collectProblems() }
-
-    /** True if src/<sourceSet> holds Kotlin or Java files, so a scan that reads no classes is a coverage gap. */
-    fun expectClasses(sourceSet: String): Provider<Boolean> = project.provider {
-        File(project.projectDir, "src/$sourceSet").walkTopDown().any { it.isFile && it.extension in SOURCES }
-    }
-
-    private fun collectProblems(): List<String> = buildList {
-        addAll(Coverage.problems(project))
-        if (project.pluginManager.hasPlugin(CodeGates.TEST_FIXTURES_PLUGIN)) {
-            add("${project.path} applies ${CodeGates.TEST_FIXTURES_PLUGIN}: test fixtures are not scanned yet")
-        }
-        if (moduleOf(project.projectDir) == null) {
-            add(
-                "cannot place this build in the repository: the gates must come from the included build " +
-                    "<repo>/${Repository.BUILD_LOGIC}"
-            )
-        }
-        val buildFolder = moduleOf(project.rootDir)
-        if (buildFolder != null) {
-            val modules = project.rootProject.allprojects.mapNotNull { moduleOf(it.projectDir) }.toSet()
-            addAll(ForbiddenApiGrants.problems(ForbiddenApiGrants.ALL, buildFolder, modules))
+    val problems: Provider<List<String>> = project.provider {
+        buildList {
+            addAll(Coverage.problems(project))
+            val top = root()
+            if (top == null || module.get().isEmpty()) {
+                add(
+                    "nobody knows where ${project.path} is in the repository: the gates must come from ${Repository.BUILD_LOGIC}"
+                )
+            } else {
+                val isRoot = project == project.rootProject
+                for (owner in listOfNotNull(module.get(), "".takeIf { isRoot })) {
+                    addAll(ForbiddenApiGrants.problems(owner, modules()) { File(top, it).isFile })
+                }
+                if (grants.get().isNotEmpty()) {
+                    addAll(foldersOutside(project.projectDir, sourceFolders.flatMap { it.get() }))
+                }
+            }
         }
     }
 
-    private fun moduleOf(folder: File): String? = Repository.moduleId(root(), folder)
+    fun scan(variant: String, readsMain: Boolean, configure: ForbiddenApiTask.() -> Unit) =
+        project.tasks.register(CodeGates.scanOf(variant), ForbiddenApiTask::class.java) {
+            group = "verification"
+            description = "Refuses forbidden calls in the compiled code of $variant."
+            variantName.set(variant)
+            module.set(this@CodeGateInputs.module)
+            grants.set(this@CodeGateInputs.grants.map { all -> all.map { it.line() } })
+            problems.set(this@CodeGateInputs.problems)
+            this.readsMain.set(readsMain)
+            report.set(project.layout.buildDirectory.file("${CodeGates.REPORTS}/forbidden-api-$variant.txt"))
+            configure()
+        }.also { scanned += variant }
+
+    fun hasCode(sourceSet: String): Provider<Boolean> = project.provider {
+        File(project.projectDir, "src/$sourceSet").walkTopDown().any {
+            it.isFile && it.extension in setOf("kt", "java")
+        }
+    }
+
+    private fun modules(): List<String> = project.rootProject.allprojects.mapNotNull(::folderOf)
+
+    private fun folderOf(project: Project): String? = Repository.folder(root(), project.projectDir)
 
     private fun root(): File? = Repository.root(project.gradle.includedBuilds.map { it.projectDir })
 
-    private companion object {
-        val SOURCES = setOf("kt", "java")
+    companion object {
+        /**
+         * What a module may do counts for all that is compiled with it. So code that is not in its folder, where its
+         * reviewers do not see it, must not be compiled with a module that has a grant.
+         */
+        fun foldersOutside(module: File, folders: Collection<File>): List<String> = folders.map { it.canonicalFile }
+            .filterNot { it.startsWith(module.canonicalFile) }.distinct().sorted()
+            .map { "the module has a grant, but compiles code from outside its folder: $it" }
     }
 }
-
-/** Every other project's forbidden-API aggregate, as task paths (the root project's is ":forbiddenApiGate"). */
-internal fun otherForbiddenApiGates(project: Project): List<String> = project.rootProject.allprojects
-    .filter { it != project }
-    .map { other -> "${other.path.removeSuffix(":")}:${CodeGates.FORBIDDEN_API_GATE}" }

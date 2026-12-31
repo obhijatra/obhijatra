@@ -3,6 +3,7 @@
 package io.github.obhijatra.buildlogic
 
 import java.io.File
+import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.gradle.api.GradleException
@@ -18,10 +19,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /**
- * Seeded traps for the code gates' wiring and tasks (Wave 1 step 2c): the forbidden-API scan, the manifest rules
- * and their per-project aggregates, run in Gradle's in-memory test projects. The Android Gradle Plugin is not on
- * the test classpath, so its wiring is proven in CI (tools/ci/gate_traps.sh); here, its absence proves the named
- * error a build gets when the gates cannot load it.
+ * How the code gates are connected with a build, and their tasks, in projects that Gradle makes in memory. The Android
+ * Gradle Plugin is not here, so what is connected with Android modules is shown by tools/ci/gate_traps.sh; here, its
+ * absence shows the named error of a build whose gates cannot load it.
  */
 class CodeGatesTest {
     @get:Rule
@@ -56,7 +56,6 @@ class CodeGatesTest {
         assertTrue("the scan reads classes and resources", scan.classesDirs.files.containsAll(main.output.files))
         assertTrue(scan.report.get().asFile.path.endsWith("reports/obhijatra/forbidden-api-main.txt"))
 
-        assertDependsOn(consumer, "jar", "forbiddenApiMain")
         assertDependsOn(consumer, CodeGates.FORBIDDEN_API_GATE, "forbiddenApiMain")
         for (hook in listOf("assemble", "check", GatesPlugin.ALL_GATES)) {
             assertDependsOn(consumer, hook, CodeGates.FORBIDDEN_API_GATE)
@@ -70,9 +69,10 @@ class CodeGatesTest {
     }
 
     @Test
-    fun everySourceSetExceptTestIsScannedWhateverTheOrder() {
+    fun everySourceSetIsScannedWhateverTheOrderButNotCodeForTests() {
         val sourceSets = consumer.extensions.getByType(SourceSetContainer::class.java)
         sourceSets.create("integration")
+        consumer.pluginManager.apply("java-test-fixtures")
         root.pluginManager.apply(GatesPlugin::class.java)
         sourceSets.create("extra") // made after the gates were applied
         val gate = consumer.tasks.getByName(CodeGates.FORBIDDEN_API_GATE) as CodeGateCoverageTask
@@ -81,6 +81,7 @@ class CodeGatesTest {
         assertDependsOn(consumer, CodeGates.FORBIDDEN_API_GATE, "forbiddenApiIntegration")
         assertDependsOn(consumer, CodeGates.FORBIDDEN_API_GATE, "forbiddenApiExtra")
         assertEquals(null, consumer.tasks.findByName("forbiddenApiTest"))
+        assertEquals(null, consumer.tasks.findByName("forbiddenApiTestFixtures"))
     }
 
     @Test
@@ -101,20 +102,31 @@ class CodeGatesTest {
     }
 
     @Test
-    fun appBuildsWaitForEveryOtherProjectsScan() {
-        val expected = listOf(":forbiddenApiGate", ":engine:forbiddenApiGate", ":engine:javarosa:forbiddenApiGate")
-        assertEquals(expected.sorted(), otherForbiddenApiGates(consumer).sorted())
+    fun anAppWaitsForTheScansOfWhatGoesIntoIt() {
+        root.pluginManager.apply(GatesPlugin::class.java)
+        // As an Android library has them.
+        for (variant in listOf("Debug", "Release")) consumer.tasks.register("forbiddenApi$variant")
+        val app = child(root, "app", File(root.projectDir, "app"))
+
+        fun scans(vararg types: String) = CodeGates.scansOfOthers(app, types.toList()).sorted()
+
+        val plain = listOf(":engine:forbiddenApiGate", ":engine:javarosa:forbiddenApiGate", ":forbiddenApiGate")
+        assertEquals((plain + ":consumer:forbiddenApiDebug").sorted(), scans("debug"))
+        // A build type that the module has not got: the one that is taken instead.
+        assertEquals((plain + ":consumer:forbiddenApiRelease").sorted(), scans("shrunk", "release"))
+        // Nobody knows which: all of them.
+        assertEquals((plain + ":consumer:forbiddenApiGate").sorted(), scans("other"))
     }
 
     @Test
     fun trapBuildOutsideTheRepositoryIsACoverageGap() {
         // Gradle's test projects include no build, so the gates cannot find android/build-logic.
         root.pluginManager.apply(GatesPlugin::class.java)
-        expectFailure(Coverage.CODE, "cannot place this build in the repository") { runGate(consumer) }
+        expectFailure(Coverage.CODE, "nobody knows where :consumer is in the repository") { runGate(consumer) }
         val scan = consumer.tasks.getByName("forbiddenApiMain") as ForbiddenApiTask
         assertEquals("", scan.module.get())
         assertEquals(emptyList<String>(), scan.grants.get())
-        assertHas(scan.problems.get(), "the gates must come from the included build <repo>/android/build-logic")
+        assertHas(scan.problems.get(), "the gates must come from android/build-logic")
     }
 
     @Test
@@ -124,12 +136,12 @@ class CodeGatesTest {
         val buildLogic = File(repo, "android/build-logic").apply { mkdirs() }
         val found = Repository.root(listOf(buildLogic))
         assertEquals(repo.canonicalFile, found)
-        assertEquals("android/app", Repository.moduleId(found, File(repo, "android/app")))
-        assertEquals("spikes/s-18-1/app", Repository.moduleId(found, File(repo, "spikes/s-18-1/app")))
-        assertEquals("android", Repository.moduleId(found, File(repo, "android")))
-        assertEquals(null, Repository.moduleId(found, repo))
-        assertEquals(null, Repository.moduleId(found, temporary.newFolder("elsewhere")))
-        assertEquals(null, Repository.moduleId(null, File(repo, "android/app")))
+        assertEquals("android/app", Repository.folder(found, File(repo, "android/app")))
+        assertEquals("other/app", Repository.folder(found, File(repo, "other/app")))
+        assertEquals("android", Repository.folder(found, File(repo, "android")))
+        assertEquals(null, Repository.folder(found, repo))
+        assertEquals(null, Repository.folder(found, temporary.newFolder("elsewhere")))
+        assertEquals(null, Repository.folder(null, File(repo, "android/app")))
 
         // Two candidates, a build-logic outside android/, or no marker: the root is unknown.
         val other = File(temporary.newFolder("other"), "android/build-logic").apply { mkdirs() }
@@ -140,12 +152,30 @@ class CodeGatesTest {
     }
 
     @Test
-    fun trapTestFixturesAreACoverageGap() {
-        consumer.pluginManager.apply(CodeGates.TEST_FIXTURES_PLUGIN)
-        root.pluginManager.apply(GatesPlugin::class.java)
-        expectFailure(Coverage.CODE, ":consumer applies java-test-fixtures: test fixtures are not scanned yet") {
-            runGate(consumer)
+    fun trapCodeFromOutsideTheFolderOfAModule() {
+        val module = temporary.newFolder("modules", "network")
+        val inside = listOf(File(module, "src/main/kotlin"), File(module, "build/generated/x"), module)
+        assertEquals(emptyList<String>(), CodeGateInputs.foldersOutside(module, inside))
+        val outside = listOf(
+            File(module.parentFile, "network-more/src"),
+            File(module, "../other/src"),
+            File(module, "src/../../third"),
+            File(module.parentFile, "other/src")
+        )
+        val problems = CodeGateInputs.foldersOutside(module, inside + outside)
+        assertEquals(problems.toString(), 3, problems.size)
+        for (folder in listOf("network-more/src", "other/src", "third")) {
+            assertHas(problems, "compiles code from outside its folder: ${File(module.parentFile, folder)}")
         }
+    }
+
+    @Test
+    fun trapALinkThatLeadsOutOfTheFolderOfAModule() {
+        val module = temporary.newFolder("linked", "network")
+        val elsewhere = temporary.newFolder("linked", "elsewhere")
+        val link = File(module, "src")
+        Files.createSymbolicLink(link.toPath(), elsewhere.toPath())
+        assertHas(CodeGateInputs.foldersOutside(module, listOf(link)), "compiles code from outside its folder")
     }
 
     @Test
@@ -159,7 +189,7 @@ class CodeGatesTest {
     fun trapAndroidApiThatCannotBeLoadedIsANamedCoverageGap() {
         // The tests run without the Android Gradle Plugin's classes, like a build that loads it apart from the gates.
         val inputs = CodeGateInputs(consumer)
-        expectFailure(Coverage.CODE, ":consumer applies an Android plugin, but the gates cannot load") {
+        expectFailure(Coverage.CODE, ":consumer is an Android module, but the gates cannot load") {
             CodeGates.guarded(consumer) { AndroidWiring.library(inputs) }
         }
     }
@@ -187,14 +217,14 @@ class CodeGatesTest {
         val scan = scanTask(lone("scan"), "debug") { classesDirs.from(classes) }
         expectFailure(
             ForbiddenApi.CODE,
-            "android/app debug uses APIs that only granted modules may use (IC-114, build plan 2.7):",
+            "android/app (debug) uses what only a few reviewed places may use.",
             "  - [NET] $TRAPS.SocketTrap (",
             "uses java.net.Socket"
         ) { scan.scan() }
         // The report is written before the failure.
         val report = scan.report.get().asFile.readLines()
         assertEquals(
-            "forbiddenApiDebug FAILED in android/app (variant debug): 1 classes read from 0 jars and 1 folders",
+            "forbiddenApiDebug FAILED in android/app: 1 classes of variant debug",
             report.first()
         )
         assertTrue(report.toString(), report.any { it.startsWith("  - [NET] $TRAPS.SocketTrap (") })
@@ -212,27 +242,41 @@ class CodeGatesTest {
         }
         val project = lone("jar")
         val scan = scanTask(project, "release") { jars.add(project.layout.file(project.provider { jar })) }
-        expectFailure(ForbiddenApi.CODE, "android/app release uses APIs", "uses java.net.Socket") { scan.scan() }
+        expectFailure(ForbiddenApi.CODE, "android/app (release)", "uses java.net.Socket") { scan.scan() }
         assertEquals(
-            "forbiddenApiRelease FAILED in android/app (variant release): 1 classes read from 1 jars and 0 folders",
+            "forbiddenApiRelease FAILED in android/app: 1 classes of variant release",
             scan.report.get().asFile.readLines().first()
         )
     }
 
     @Test
-    fun grantedFindingPassesAndIsMarkedInTheReport() {
-        val classes = temporary.newFolder("granted")
-        copyTrap("SocketTrap", classes)
-        val grant = Grant(module = APP, rule = ApiRule.NET, why = "A made-up grant for this test.")
+    fun whatAGrantAllowsPassesAndIsInTheReport() {
         val scan = scanTask(lone("granted"), "debug") {
-            classesDirs.from(classes)
-            grants.set(listOf(grant.line()))
+            classesDirs.from(folderWith("SocketTrap"))
+            grants.set(listOf(SOCKET_GRANT.line()))
         }
         scan.scan()
         val report = scan.report.get().asFile.readText()
-        assertTrue(report, report.startsWith("forbiddenApiDebug passed in android/app (variant debug): "))
-        assertTrue(report, report.contains("uses java.net.Socket (granted: A made-up grant for this test.)\n"))
-        assertTrue(report, report.contains("Grants:\n  ${grant.line()}\n"))
+        assertTrue(report, report.startsWith("forbiddenApiDebug passed in android/app: "))
+        assertTrue(report, report.contains("uses java.net.Socket (allowed: Made up for this test.)\n"))
+    }
+
+    @Test
+    fun trapGrantThatNothingUses() {
+        val project = lone("unused")
+
+        fun scan(variant: String, grant: Grant, readsMain: Boolean = true) = scanTask(project, variant) {
+            classesDirs.from(folderWith("CleanControl"))
+            grants.set(listOf(grant.line()))
+            this.readsMain.set(readsMain)
+        }.scan()
+
+        expectFailure(ForbiddenApi.CODE, "these grants are used no more", "java.net.Socket in ${SOCKET_GRANT.where}") {
+            scan("debug", SOCKET_GRANT)
+        }
+        // Not all code is in all builds: these two say nothing about the grant.
+        scan("release", SOCKET_GRANT.copy(where = SOCKET_GRANT.where.replace("/src/main/", "/src/debug/")))
+        scan("extra", SOCKET_GRANT, readsMain = false)
     }
 
     @Test
@@ -243,7 +287,7 @@ class CodeGatesTest {
         expectFailure(
             Coverage.CODE,
             "forbiddenApiDebug cannot see everything in android/app",
-            "android/app has Kotlin or Java sources, but no compiled classes were read for debug"
+            "android/app has Kotlin or Java, but no compiled class was there for debug"
         ) { scan.scan() }
         assertTrue(scan.report.get().asFile.readLines().first().startsWith("forbiddenApiDebug FAILED in android/app"))
 
@@ -262,7 +306,7 @@ class CodeGatesTest {
             classesDirs.from(output)
             expectClasses.set(false)
         }
-        expectFailure(Coverage.CODE, "hidden.dex is a jar or dex file inside android/app's compiled output") {
+        expectFailure(Coverage.CODE, "hidden.dex holds code that cannot be read here") {
             scan.scan()
         }
     }
@@ -272,50 +316,56 @@ class CodeGatesTest {
         val output = temporary.newFolder("broken")
         File(output, "Broken.class").writeText("not a class file")
         val scan = scanTask(lone("broken"), "debug") { classesDirs.from(output) }
-        expectFailure(Coverage.CODE, "Broken.class cannot be read as a class") { scan.scan() }
+        expectFailure(Coverage.CODE, "Broken.class cannot be read (not a class file:") { scan.scan() }
     }
 
-    // ---- The manifest-rules task
+    // ---- The task of the manifest rules
 
     @Test
-    fun manifestRulesTaskFailsByNameAndWritesItsReport() {
-        val extra = "        <activity android:name=\"io.github.obhijatra.app.GateTrapExtra\" " +
-            "android:exported=\"true\" android:taskAffinity=\"\" />\n"
-        val manifest = MANIFEST.replace("    </application>", "$extra    </application>")
-        val rules = manifestTask(lone("manifest"), LIST, manifest)
-        expectFailure(
-            ManifestRules.CODE,
-            "android/app debug breaks the manifest rules (IC-117, SE-02):",
-            "  - android/app debug: activity io.github.obhijatra.app.GateTrapExtra is exported but not listed"
-        ) { rules.verify() }
-        val report = rules.report.get().asFile.readLines()
-        assertEquals("manifestRulesDebug FAILED in android/app (build type debug)", report.first())
-        assertEquals(report.toString(), 1, report.count { it.startsWith("  - ") })
-        assertTrue(report.toString(), "Exported rows found in the merged manifest:" in report)
-        assertTrue(report.toString(), report.any { it.startsWith("  | ") && "GateTrapExtra" in it })
-    }
-
-    @Test
-    fun manifestRulesTaskPassesAListedManifest() {
-        val rules = manifestTask(lone("listed"), LIST, MANIFEST)
+    fun aManifestThatIsLikeTheListsPasses() {
+        val rules = manifestTask(lone("listed"))
         rules.verify()
         val report = rules.report.get().asFile.readLines()
-        assertEquals("manifestRulesDebug passed in android/app (build type debug)", report.first())
+        assertEquals("manifestRulesDebug passed in android/app: build type debug", report.first())
         assertEquals("Problems (0):", report[1])
         assertTrue(report.toString(), report.any { it.startsWith("  | ") && "MainActivity" in it })
     }
 
     @Test
-    fun trapMissingExportedListIsACoverageGap() {
-        val rules = manifestTask(lone("unplaced"), null, MANIFEST)
-        expectFailure(Coverage.CODE, "${Repository.EXPORTED_COMPONENTS} cannot be found") { rules.verify() }
+    fun trapManifestWithOnePartMore() {
+        val extra = "<activity android:name=\".Extra\" android:exported=\"true\" android:taskAffinity=\"\" />"
+        val rules =
+            manifestTask(lone("manifest"), manifest = MANIFEST.replace("</application>", "$extra</application>"))
+        val row = "| android/app | debug | activity | io.github.obhijatra.app.Extra | - | - | - | - | ? |"
+        expectFailure(ManifestRules.CODE, "breaks these rules:", "- not in ${ReviewedList.EXPORTED.path}: $row") {
+            rules.verify()
+        }
+        // The report is written before the failure, with the row to copy.
+        val report = rules.report.get().asFile.readLines()
+        assertEquals("manifestRulesDebug FAILED in android/app: build type debug", report.first())
+        assertTrue(report.toString(), "  $row" in report)
     }
 
     @Test
-    fun trapBrokenExportedListFailsTheManifestRulesWithItsLine() {
-        val rules = manifestTask(lone("broken-list"), LIST.replace("| Why |", "| Reason |"), MANIFEST)
-        expectFailure(ManifestRules.CODE, "android/app debug: ${Repository.EXPORTED_COMPONENTS} line 4: ") {
-            rules.verify()
+    fun trapListThatIsNotThere() {
+        val rules = manifestTask(lone("no-list"), requests = null)
+        expectFailure(Coverage.CODE, "${ReviewedList.REQUESTS.path} is not there") { rules.verify() }
+    }
+
+    @Test
+    fun trapListThatCannotBeRead() {
+        val rules = manifestTask(lone("broken-list"), exported = EXPORTED.replace("| Kind |", "| Sort |"))
+        expectFailure(ManifestRules.CODE, "${ReviewedList.EXPORTED.path}, line 1: ") { rules.verify() }
+    }
+
+    @Test
+    fun trapRowForAnAppOrABuildTypeThatIsNotThere() {
+        val lost = EXPORTED + EXPORTED.trim().lines().last().replace("android/app", "android/shop") + "\n"
+        expectFailure(ManifestRules.CODE, "line 6: there is no app android/shop") {
+            manifestTask(lone("lost-app"), exported = lost).verify()
+        }
+        expectFailure(ManifestRules.CODE, "line 5: there is no build type [relaese]") {
+            manifestTask(lone("lost-type"), exported = EXPORTED.replace("| all |", "| debug, relaese |")).verify()
         }
     }
 
@@ -350,20 +400,32 @@ class CodeGatesTest {
             variantName.set(variant)
             grants.set(emptyList<String>())
             problems.set(emptyList<String>())
+            readsMain.set(true)
             expectClasses.set(true)
             report.set(project.layout.buildDirectory.file("reports/obhijatra/forbidden-api-$variant.txt"))
             configure()
         }.get()
 
-    private fun manifestTask(project: Project, list: String?, manifest: String): ManifestRulesTask {
-        val folder = temporary.newFolder()
-        val manifestFile = File(folder, "AndroidManifest.xml").apply { writeText(manifest) }
-        val listFile = list?.let { File(folder, "exported-components.md").apply { writeText(it) } }
+    /** Each list is the text of its page, or null if there is none. */
+    private fun manifestTask(
+        project: Project,
+        exported: String? = EXPORTED,
+        requests: String? = REQUESTS,
+        manifest: String = MANIFEST
+    ): ManifestRulesTask {
+        val top = temporary.newFolder()
+        val pages = mapOf(ReviewedList.EXPORTED to exported, ReviewedList.REQUESTS to requests).map { (list, text) ->
+            File(top, list.path).also { file ->
+                file.parentFile.mkdirs()
+                text?.let(file::writeText)
+            }
+        }
         return project.tasks.register("manifestRulesDebug", ManifestRulesTask::class.java) {
-            mergedManifest.set(manifestFile)
-            listFile?.let { exportedList.from(it) }
+            mergedManifest.set(File(top, "AndroidManifest.xml").apply { writeText(manifest) })
+            lists.from(pages)
             module.set(APP)
             buildType.set("debug")
+            buildTypes.set(listOf("debug", "release"))
             namespace.set("io.github.obhijatra.app")
             applicationId.set("io.github.obhijatra.app.debug")
             debuggable.set(true)
@@ -381,6 +443,8 @@ class CodeGatesTest {
     private fun copyTrap(name: String, folder: File) {
         File(folder, "$TRAP_FOLDER/$name.class").apply { parentFile.mkdirs() }.writeBytes(trapBytes(name))
     }
+
+    private fun folderWith(trap: String): File = temporary.newFolder().also { copyTrap(trap, it) }
 
     private fun assertDependsOn(project: Project, task: String, dependency: String) {
         val names = project.tasks.getByName(task).taskDependencies.getDependencies(null).map { it.name }
@@ -406,32 +470,35 @@ class CodeGatesTest {
         const val TRAPS = "io.github.obhijatra.buildlogic.forbiddentraps"
         const val TRAP_FOLDER = "io/github/obhijatra/buildlogic/forbiddentraps"
 
-        /** A merged manifest shaped like today's app: the launcher activity only, with taskAffinity="". */
-        val MANIFEST = """
-            |<?xml version="1.0" encoding="utf-8"?>
-            |<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.obhijatra.app.debug">
-            |    <application>
-            |        <activity android:name="io.github.obhijatra.app.MainActivity" android:exported="true" android:taskAffinity="">
-            |            <intent-filter>
-            |                <action android:name="android.intent.action.MAIN" />
-            |                <category android:name="android.intent.category.LAUNCHER" />
-            |            </intent-filter>
-            |        </activity>
-            |    </application>
-            |</manifest>
-            |
-        """.trimMargin()
+        val SOCKET_GRANT =
+            Grant("$APP/src/main/java/$TRAP_FOLDER/Traps.kt", "java.net.Socket", "Made up for this test.")
 
-        /** A small exported-components list (design 5.3 format) with the launcher row only. */
-        val LIST = """
-            |# Exported components (test copy)
-            |
-            |<!-- exported-components:begin -->
-            || Module | Build types | Kind | Component | Permissions | Actions | Categories | Data | Why |
-            ||---|---|---|---|---|---|---|---|---|
-            || android/app | all | activity | io.github.obhijatra.app.MainActivity | - | android.intent.action.MAIN | android.intent.category.LAUNCHER | - | The launcher icon. |
-            |<!-- exported-components:end -->
-            |
-        """.trimMargin()
+        val MANIFEST = """
+            <manifest xmlns:android="${ManifestRules.ANDROID_NS}">
+            <uses-permission android:name="android.permission.CAMERA" />
+            <application ${settings()}>
+            <activity android:name=".MainActivity" android:exported="true" android:taskAffinity="" />
+            </application>
+            </manifest>
+        """.trimIndent()
+
+        /** The attributes that every build has to have. */
+        fun settings(): String = ManifestRules.settings.filterValues { it != null }
+            .map { (name, value) -> "android:$name=\"$value\"" }.joinToString(" ")
+
+        val EXPORTED = """
+            # Made up
+
+            | Module | Build types | Kind | Component | Permission needed | Actions | Categories | Data | Why, and what guards it |
+            |---|---|---|---|---|---|---|---|---|
+            | android/app | all | activity | io.github.obhijatra.app.MainActivity | - | - | - | - | Made up. |
+
+        """.trimIndent()
+
+        val REQUESTS = """
+            | Module | Build types | Element | Name | Limits | Brought by | Why |
+            |---|---|---|---|---|---|---|
+            | android/app | all | uses-permission | android.permission.CAMERA | - | us | Made up. |
+        """.trimIndent()
     }
 }

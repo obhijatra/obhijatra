@@ -48,6 +48,9 @@ data class Foreign(val configuration: String, val component: String, val build: 
 /** A project of this build in a resolved classpath (JavaRosaPin needs to know where the engine ships). */
 data class ProjectNode(val configuration: String, val path: String)
 
+/** The test fixtures of a project of this build (code for the tests of several modules) in a resolved classpath. */
+data class Fixtures(val configuration: String, val path: String)
+
 /** A prebuilt file (a jar, an AAR, a native library) that a project publishes from outside its build folder. */
 data class Prebuilt(val configuration: String, val file: String)
 
@@ -70,7 +73,8 @@ data class Facts(
     val swaps: List<Swap> = emptyList(),
     val foreign: List<Foreign> = emptyList(),
     val projects: List<ProjectNode> = emptyList(),
-    val prebuilt: List<Prebuilt> = emptyList()
+    val prebuilt: List<Prebuilt> = emptyList(),
+    val fixtures: List<Fixtures> = emptyList()
 ) {
     operator fun plus(other: Facts) = Facts(
         inspected + other.inspected,
@@ -81,7 +85,8 @@ data class Facts(
         swaps + other.swaps,
         foreign + other.foreign,
         projects + other.projects,
-        prebuilt + other.prebuilt
+        prebuilt + other.prebuilt,
+        fixtures + other.fixtures
     )
 
     fun toLines(): List<String> = inspected.map { line(INSPECTED, it) } +
@@ -98,7 +103,8 @@ data class Facts(
         swaps.map { line(SWAP, it.configuration, it.group, it.name, it.selected) } +
         foreign.map { line(FOREIGN, it.configuration, it.component, it.build) } +
         projects.map { line(PROJECT, it.configuration, it.path) } +
-        prebuilt.map { line(PREBUILT, it.configuration, it.file) }
+        prebuilt.map { line(PREBUILT, it.configuration, it.file) } +
+        fixtures.map { line(FIXTURES, it.configuration, it.path) }
 
     companion object {
         private const val SEPARATOR = "\t"
@@ -111,6 +117,10 @@ data class Facts(
         private const val FOREIGN = "foreign"
         private const val PROJECT = "project"
         private const val PREBUILT = "prebuilt"
+        private const val FIXTURES = "fixtures"
+
+        /** How Gradle and the Android Gradle Plugin end the name under which a project offers its test fixtures. */
+        private const val FIXTURES_CAPABILITY = "-test-fixtures"
         const val EXCLUDE = "exclude rule"
         const val CANNOT_RESOLVE = "OBHIJATRA_CANNOT_RESOLVE"
 
@@ -126,6 +136,7 @@ data class Facts(
             val foreign = mutableListOf<Foreign>()
             val projects = mutableListOf<ProjectNode>()
             val prebuilt = mutableListOf<Prebuilt>()
+            val fixtures = mutableListOf<Fixtures>()
             for (text in lines) {
                 val f = text.split(SEPARATOR)
                 when {
@@ -149,10 +160,12 @@ data class Facts(
 
                     f[0] == PREBUILT && f.size == 3 -> prebuilt += Prebuilt(f[1], f[2])
 
+                    f[0] == FIXTURES && f.size == 3 -> fixtures += Fixtures(f[1], f[2])
+
                     else -> throw GradleException("Obhijatra gates: unreadable fact line '$text'")
                 }
             }
-            return Facts(inspected, components, edges, declared, files, swaps, foreign, projects, prebuilt)
+            return Facts(inspected, components, edges, declared, files, swaps, foreign, projects, prebuilt, fixtures)
         }
 
         /**
@@ -221,6 +234,7 @@ data class Facts(
             val swaps = mutableListOf<Swap>()
             val foreign = mutableListOf<Foreign>()
             val projects = mutableListOf<ProjectNode>()
+            val fixtures = mutableSetOf<Fixtures>()
             val home = (root.id as? ProjectComponentIdentifier)?.build?.buildPath
             val seen = mutableSetOf(root.id)
             val queue = ArrayDeque(listOf(root))
@@ -240,6 +254,12 @@ data class Facts(
                         answer.group == asked.group && answer.module == asked.module
                     if (asked is ModuleComponentSelector && !same) {
                         swaps += Swap(configuration, asked.group, asked.module, answer.displayName)
+                    }
+                    // Before the next line: a project can be there twice, as itself and as its fixtures.
+                    val path = (selected.id as? ProjectComponentIdentifier)?.projectPath
+                    val offers = dependency.resolvedVariant.capabilities
+                    if (path != null && offers.any { it.name.endsWith(FIXTURES_CAPABILITY) }) {
+                        fixtures += Fixtures(configuration, path)
                     }
                     if (!seen.add(selected.id)) continue
                     queue.addLast(selected)
@@ -283,7 +303,8 @@ data class Facts(
                 edges = edges.sortedBy { "${it.group}:${it.name}:${it.constraint}" },
                 swaps = swaps.distinct().sortedBy { "${it.group}:${it.name}:${it.selected}" },
                 foreign = foreign.sortedBy { it.component },
-                projects = projects.sortedBy { it.path }
+                projects = projects.sortedBy { it.path },
+                fixtures = fixtures.sortedBy { it.path }
             )
         }
     }

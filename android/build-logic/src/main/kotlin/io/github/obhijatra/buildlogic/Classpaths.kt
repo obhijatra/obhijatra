@@ -103,7 +103,7 @@ object Coverage {
             problems += "the engine project ${EngineBoundary.ENGINE_PROJECT} is missing, so the pin cannot be checked"
         }
         // Gradle builds a buildSrc folder by itself, before this build and with no gates, and its code can reach
-        // every project's tasks (critique 0.13).
+        // every project's tasks.
         if (project == project.rootProject && File(project.rootDir, "buildSrc").exists()) {
             problems += "the build has a buildSrc folder, which Gradle builds without the gates; move that code into " +
                 "build-logic"
@@ -124,12 +124,15 @@ object Coverage {
         .map { (name, folder) -> "the included build '$name' ($folder) has no gates; wire them in before including it" }
 
     /**
-     * All coverage problems: the wiring problems, every required classpath that was not inspected, and every
-     * project from another build found in a classpath.
+     * All coverage problems: the wiring problems, every required classpath that was not inspected, every project from
+     * another build found in a classpath, and test fixtures in an app, whose code the forbidden-call gate does not read.
      */
     fun gaps(required: List<String>, wiring: List<String>, facts: Facts): List<String> =
         wiring + required.filter { it !in facts.inspected }.map { "$it was not inspected" } +
             facts.foreign.distinct().map {
                 "${it.configuration} has ${it.component} from the build ${it.build}, which has no gates"
+            } +
+            facts.fixtures.filter { Classpaths.ships(it.configuration) }.distinct().map {
+                "${it.configuration} has the test fixtures of ${it.path}, which are for tests only and are not scanned"
             }
 }

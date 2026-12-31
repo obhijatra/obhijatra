@@ -17,7 +17,7 @@ import java.net.http.HttpClient
 import java.nio.channels.SocketChannel
 import javax.net.ssl.SSLException
 
-// Seeded traps for the forbidden-API gate (ForbiddenApiTest). Each class below is compiled by build-logic's own
+// Traps for the gate against forbidden calls (ForbiddenApiTest). Each class below is compiled by build-logic's own
 // Kotlin compiler and read back as bytes; none is ever called. One small class per case, so that every finding
 // can be traced to the code that caused it. Top-level functions would all land in one class (TrapsKt), so
 // there are none.
@@ -66,7 +66,7 @@ class LoadLibraryVariableTrap {
 
 /**
  * CODELOAD: loads one of two constant names, chosen at run time. The constant is not the instruction just before
- * the call, so the name is "not a constant" (critique 1.7).
+ * the call, so nobody can say which one it is.
  */
 class LoadLibraryChoiceTrap {
     fun load(first: Boolean) {
@@ -114,8 +114,8 @@ class HttpClientTrap {
 class ClassLoaderSubclassTrap : ClassLoader()
 
 /**
- * REFLECT and PROCESS: binds Runtime.exec by name through a method handle, with no call to exec in the bytecode
- * (critique 0.0). The class literal Process is the second line of defence.
+ * REFLECT and PROCESS: binds Runtime.exec by name through a method handle, with no call to exec in the bytecode.
+ * The class literal Process is the second line of defence.
  */
 class LookupBindTrap {
     fun bind(): MethodHandle = MethodHandles.lookup()

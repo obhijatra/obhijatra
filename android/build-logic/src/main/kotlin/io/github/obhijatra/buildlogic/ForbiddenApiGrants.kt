@@ -3,92 +3,91 @@
 package io.github.obhijatra.buildlogic
 
 /**
- * Permission for one module to use the APIs of one forbidden-API rule (IC-114: "outside named modules"; build plan
- * 2.7).
+ * One refused API that one place of our code may use.
  *
- * [module] is the module's folder from the repository root, for example "android/core/network". Without a
- * [detail], the grant covers every finding of [rule] in that module except native-library loads. A [detail] names
- * one native library ("loadLibrary:sqlcipher"): it is the only way a `loadLibrary` call is ever allowed, and it
- * allows that library only. [why] is the one-line reason shown in the gate's report.
+ * [where] is a source file, as a path from the top of the repository, or the folder of a module that exists for
+ * nothing else. [api] is written as the report names it. A library that is not part of Java or Android can be granted
+ * as a whole ("okhttp3.**"). [why] is one line for people.
  */
-data class Grant(val module: String, val rule: ApiRule, val detail: String? = null, val why: String) {
-    /**
-     * The form a scan task receives as input: "RULE<TAB>detail-or-*<TAB>why". The module is left out, because each
-     * task receives only its own module's grants.
-     */
-    fun line(): String = listOf(rule.name, detail ?: ANY_DETAIL, why).joinToString("\t")
+data class Grant(val where: String, val api: String, val why: String) {
+    private val isFile: Boolean get() = where.endsWith(".kt") || where.endsWith(".java")
+
+    /** True if all scans of the module have to meet it: other source folders than main are in some builds only. */
+    val isInMain: Boolean get() = !isFile || "/src/main/" in where
+
+    fun allows(finding: Finding): Boolean {
+        val isFromThere = !isFile || finding.sourcePath?.let { where.endsWith("/$it") } == true
+        val isMeant = finding.api == api || (api.endsWith(ANY) && finding.api.startsWith(api.removeSuffix("**")))
+        return isFromThere && isMeant && !finding.api.endsWith(UNKNOWN)
+    }
+
+    /** Which of [modules] (folders from the top of the repository) it belongs to, or null. */
+    fun moduleIn(modules: Collection<String>): String? =
+        modules.filter { where == it || where.startsWith("$it/") }.maxByOrNull { it.length }
+
+    /** What is wrong with it as such. [isThere] tells whether a path from the top of the repository exists. */
+    fun problems(modules: Collection<String>, isThere: (String) -> Boolean): List<String> = buildList {
+        val module = moduleIn(modules)
+        when {
+            module == null -> add("is for no module of this build")
+            !isFile && where != module -> add("names neither a module nor a source file")
+            isFile && !isThere(where) -> add("is for a file that does not exist")
+        }
+        if ('*' in api.removeSuffix(ANY)) add("may have a wildcard only at the end, as in okhttp3.**")
+        if (api.endsWith(ANY) && platform.any { api.startsWith(it) }) add("has to name each part of Java or Android")
+        if (api.endsWith(UNKNOWN)) add("cannot allow a library that nobody can name")
+        if (why.isBlank() || why.any { it == '\n' || it == '\t' }) add("has to say why, in one line")
+    }.map { "the grant of $api to $where $it" }
+
+    fun line(): String = listOf(where, api, why).joinToString("\t")
 
     companion object {
-        private const val ANY_DETAIL = "*"
+        private const val ANY = ".**"
+        private const val UNKNOWN = "(?)"
+        private val platform = listOf("java.", "javax.", "android.", "dalvik.", "kotlin.")
 
-        /** The inverse of [line], for a task whose module is [module]; IllegalArgumentException if unreadable. */
-        fun parse(line: String, module: String): Grant {
-            val cells = line.split('\t', limit = 3)
-            require(cells.size == 3) { "unreadable forbidden-API grant line (expected RULE<TAB>detail<TAB>why): $line" }
-            val rule = ApiRule.entries.firstOrNull { it.name == cells[0] }
-                ?: throw IllegalArgumentException("unknown forbidden-API rule '${cells[0]}' in the grant line: $line")
-            return Grant(module, rule, cells[1].takeUnless { it == ANY_DETAIL }, cells[2])
-        }
+        fun parse(line: String): Grant = line.split('\t').let { (where, api, why) -> Grant(where, api, why) }
     }
 }
 
 /**
- * The forbidden-API grants for every build in the repository. They are a Kotlin constant in build-logic, a
- * protected path, so they need no file location and no parser, and the compiler checks every rule name. A spike
- * build that uses these gates gets the very same grants, keyed by module folder, so none can leak between builds
- * that share a project path such as `:app`.
+ * Every use of a refused API that is allowed. This file is a protected path, and a grant that nothing uses fails the
+ * build, so the list always says exactly what the app does.
  */
 object ForbiddenApiGrants {
-    /**
-     * Every grant. Empty on purpose. Each grant is added in the protected pull request that creates its module,
-     * never before the module exists: android/core/network (NET) and android/live/host (NET), the two modules build
-     * plan 2.7 names; and loadLibrary:sqlcipher (CODELOAD) with step 8. Build plan 2.7 lets the two named modules
-     * use everything it lists, but their grants stay narrower (NET only) until a later step justifies more.
-     *
-     * Before the first grant is added, the same pull request must add a check that every source folder of a granted
-     * module lies inside that module's folder (critique 0.8).
-     */
-    val ALL: List<Grant> = emptyList()
+    private const val NETWORK = "android/core/network/src/main/kotlin/io/github/obhijatra/app/core/network"
+    private const val PHONE = "android/sync/android/src/main/kotlin/io/github/obhijatra/app/sync/android"
 
-    /** The only detail a grant may have: one native library, named with letters, digits, '_', '.' or '-'. */
-    internal val LIBRARY_DETAIL = Regex("loadLibrary:[A-Za-z0-9_.-]+")
+    val ALL: List<Grant> = listOf(
+        Grant(
+            "android/core/network",
+            "okhttp3.**",
+            "Speaks to the organisation's server; the module is there for nothing else."
+        ),
+        Grant(
+            "$NETWORK/OkHttpHttp.kt",
+            "javax.net.ssl.SSLPeerUnverifiedException",
+            "Tells a refused certificate from a line that broke."
+        ),
+        Grant(
+            "$PHONE/AndroidNetwork.kt",
+            "android.net.Network.getAllByName",
+            "Finds out whether the server is in the network around the phone, for which Android 17 wants a permission."
+        ),
+        Grant("$PHONE/AndroidNetwork.kt", "java.net.InetAddress", "The addresses that this gives; connects to none."),
+        Grant("$PHONE/AndroidNetwork.kt", "java.net.Inet4Address", "Tells IPv4 addresses from those of IPv6."),
+        Grant(
+            "$PHONE/SqlCipherDatabases.kt",
+            "java.lang.System.loadLibrary(sqlcipher)",
+            "SQLCipher, the encrypted database, is a native library."
+        )
+    )
 
-    /**
-     * Problems with [grants] for the build whose root project folder is [buildFolder] ("android"), whose project
-     * folders are [modules] ("android/app", ...). Empty means the grants are fine. It finds:
-     * - a stale grant: its module lies in this build's folder but is no project of this build (so a grant cannot be
-     *   added before its module exists); grants for other builds' folders are left alone;
-     * - a bad detail: anything but loadLibrary:<library name>, or a library named by a rule other than CODELOAD;
-     * - a duplicate: a second grant with the same module, rule and detail;
-     * - no reason: an empty [Grant.why], or one that is not a single line.
-     */
-    fun problems(grants: List<Grant>, buildFolder: String, modules: Set<String>): List<String> {
-        val problems = mutableListOf<String>()
-        val seen = mutableSetOf<Triple<String, ApiRule, String?>>()
-        for (grant in grants) {
-            val name = "forbidden-API grant ${grant.module} ${grant.rule} ${grant.detail ?: "*"}"
-            val inThisBuild = buildFolder.isNotEmpty() &&
-                (grant.module == buildFolder || grant.module.startsWith("$buildFolder/"))
-            if (inThisBuild && grant.module !in modules) {
-                problems += "$name: no project of this build is in that folder; add a grant only in the pull " +
-                    "request that creates its module"
-            }
-            val detail = grant.detail
-            if (detail != null && !LIBRARY_DETAIL.matches(detail)) {
-                problems += "$name: a detail must be loadLibrary:<library name> (letters, digits, '_', '.', '-')"
-            }
-            if (detail != null && grant.rule != ApiRule.CODELOAD) {
-                problems += "$name: only a CODELOAD grant may name a library"
-            }
-            if (!seen.add(Triple(grant.module, grant.rule, detail))) {
-                problems += "$name is listed more than once"
-            }
-            if (grant.why.isBlank()) {
-                problems += "$name gives no reason (why is empty)"
-            } else if (grant.why.any { it == '\n' || it == '\r' }) {
-                problems += "$name: the reason (why) must be a single line"
-            }
-        }
-        return problems
+    /** What is wrong with the list, for the module with this folder, or for none ("") the grants without a module. */
+    fun problems(module: String, modules: Collection<String>, isThere: (String) -> Boolean): List<String> {
+        val own = ALL.filter { it.moduleIn(modules).orEmpty() == module }
+        return own.flatMap { it.problems(modules, isThere) } +
+            own.groupBy { it.where to it.api }.filterValues { it.size > 1 }.keys
+                .map { (where, api) -> "the grant of $api to $where is there twice" }
     }
 }

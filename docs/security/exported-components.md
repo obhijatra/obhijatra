@@ -1,33 +1,31 @@
-# Exported components
+# What other apps can open
 
-Protected list (CODEOWNERS: /docs/security/). The build compares the merged AndroidManifest.xml of every app build
-variant with the rows below, and stops with OBHIJATRA_MANIFEST_RULES if they differ in either direction (IC-117; test
-plan SE-02; build plan 2.7). Changing a row needs the owner's written yes.
+A part of the app (a window, a service, a receiver of messages, a store of data) is *exported* if other apps on the
+phone may start it or talk to it. The build reads the finished manifest of every build of the app, with everything that
+libraries add to it, and stops with `OBHIJATRA_MANIFEST_RULES` if it does not hold exactly the parts in this table: one
+more, one less, or one with another permission or another filter.
 
-An exported component is a screen (activity), background service, broadcast receiver or data provider that other
-apps on the phone can start or call. Each row is one intent filter (the kinds of request a component answers).
-
-Rows are matched by module folder: a row applies only to the module whose folder it names.
-
-- Module: the module's folder from the repository root, so another build's ":app" never uses these rows.
-- Build types: "all", or a list such as "debug, benchmark".
-- Permissions: the permission another app must hold to call it, or "-".
-- Actions, Categories, Data: one intent filter's, or "-".
-- Why: the reason, in plain English (not compared).
-
-Data holds one intent filter's `<data>` elements, separated by ";", each written as `name=value` words (for example
-`scheme=content mimeType=application/zip`). Inside a Component, Permissions, Actions, Categories or Data value, a space
-and the characters % | ; , \` \\ < > & are written as %XX (for example %20 for a space). No cell, Why included, may
-hold \\ < > or & written plainly, because a web page could hide text with them.
-
-When the check fails it prints the rows it found, in this format, for review.
-
-<!-- exported-components:begin -->
-| Module | Build types | Kind | Component | Permissions | Actions | Categories | Data | Why |
+| Module | Build types | Kind | Component | Permission needed | Actions | Categories | Data | Why, and what guards it |
 |---|---|---|---|---|---|---|---|---|
-| android/app | all | activity | io.github.obhijatra.app.MainActivity | - | android.intent.action.MAIN | android.intent.category.LAUNCHER | - | The app's icon on the phone's home screen (the launcher). |
-| android/app | all | receiver | androidx.profileinstaller.ProfileInstallReceiver | permission=android.permission.DUMP | androidx.profileinstaller.action.BENCHMARK_OPERATION | - | - | AndroidX Profile Installer, from Compose: installs the app's speed profile. Only the phone's own system tools hold the DUMP permission. |
-| android/app | all | receiver | androidx.profileinstaller.ProfileInstallReceiver | permission=android.permission.DUMP | androidx.profileinstaller.action.INSTALL_PROFILE | - | - | As above. |
-| android/app | all | receiver | androidx.profileinstaller.ProfileInstallReceiver | permission=android.permission.DUMP | androidx.profileinstaller.action.SAVE_PROFILE | - | - | As above. |
-| android/app | all | receiver | androidx.profileinstaller.ProfileInstallReceiver | permission=android.permission.DUMP | androidx.profileinstaller.action.SKIP_FILE | - | - | As above. |
-<!-- exported-components:end -->
+| android/app | all | activity | io.github.obhijatra.app.MainActivity | - | android.intent.action.MAIN | android.intent.category.LAUNCHER | - | The app's symbol on the phone's start screen opens it. It takes nothing from who opens it, and the app's lock comes first. |
+| android/app | all | activity | io.github.obhijatra.app.MainActivity | - | android.intent.action.SEND | android.intent.category.DEFAULT | mimeType=text/plain | A link to join a server, shared from a message. Only the text is read, and the person sees which server it is and says yes before anything is sent. |
+| android/app | all | service | androidx.work.impl.background.systemjob.SystemJobService | permission=android.permission.BIND_JOB_SERVICE | - | - | - | Sending in the background: Android wakes the app through this part of the library WorkManager. Only Android itself can hold this permission. |
+
+## Changing the table
+
+When the check fails, its message has the missing rows ready to be copied, with a `?` where the reason belongs. Before a
+row goes in:
+
+1. Ask if other apps have to open this part at all. If not, set `android:exported="false"`, or take the part out of the
+   app with `tools:node="remove"` if a library brings it and we do not need it. Then no row is needed.
+2. If they do, say what guards it: a permission that only Android can hold, or how the app treats what it is given.
+
+How the table is written:
+
+- **Module** is the folder of the app; **Build types** is `all`, or those that have the part, such as `debug, release`.
+- One row for each `<intent-filter>` of a part. `-` means "none".
+- The cells from **Kind** to **Data** are compared letter by letter, so copy them as they are printed. Spaces and signs
+  that would not be seen on a web page or would break the table are printed as `%20` and the like.
+
+What this check does not see: parts that the running app opens to others by code (`registerReceiver`), and files that it
+passes to other apps on purpose.

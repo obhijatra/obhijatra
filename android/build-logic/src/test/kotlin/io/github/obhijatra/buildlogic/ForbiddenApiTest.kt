@@ -21,7 +21,7 @@ import org.objectweb.asm.Opcodes
 import org.objectweb.asm.Type
 
 /**
- * Seeded traps for the forbidden-API gate (IC-114, build plan 2.7; Wave 1 step 2c). Real compiler output comes from
+ * What the gate against forbidden calls finds in a class. Real output of the Kotlin compiler comes from
  * forbiddentraps/Traps.kt; every other class here is made byte by byte with ASM. None is ever loaded or run.
  */
 class ForbiddenApiTest {
@@ -36,9 +36,9 @@ class ForbiddenApiTest {
             "HttpFieldTrap" to setOf("NET java.net.HttpURLConnection"),
             "ProcessBuilderTrap" to setOf("PROCESS java.lang.ProcessBuilder", "PROCESS java.lang.Process"),
             "RuntimeExecTrap" to setOf("PROCESS java.lang.Runtime.exec", "PROCESS java.lang.Process"),
-            "LoadLibraryConstantTrap" to setOf("CODELOAD java.lang.System.loadLibrary (loadLibrary:sqlcipher)"),
-            "LoadLibraryVariableTrap" to setOf("CODELOAD java.lang.System.loadLibrary ($NOT_A_CONSTANT)"),
-            "LoadLibraryChoiceTrap" to setOf("CODELOAD java.lang.System.loadLibrary ($NOT_A_CONSTANT)"),
+            "LoadLibraryConstantTrap" to setOf("CODELOAD java.lang.System.loadLibrary(sqlcipher)"),
+            "LoadLibraryVariableTrap" to setOf("CODELOAD java.lang.System.loadLibrary(?)"),
+            "LoadLibraryChoiceTrap" to setOf("CODELOAD java.lang.System.loadLibrary(?)"),
             "ForNameTrap" to setOf("REFLECT java.lang.Class.forName"),
             "MethodInvokeTrap" to setOf("REFLECT java.lang.reflect.Method.invoke"),
             "InetTrap" to setOf("NET java.net.InetAddress"),
@@ -46,8 +46,8 @@ class ForbiddenApiTest {
             "SslCatchTrap" to setOf("NET javax.net.ssl.SSLException"),
             "HttpClientTrap" to setOf("NET java.net.http.HttpClient"),
             "ClassLoaderSubclassTrap" to setOf(
-                "CODELOAD java.lang.ClassLoader (subclass)",
-                "REFLECT java.lang.ClassLoader (subclass)"
+                "CODELOAD extends java.lang.ClassLoader",
+                "REFLECT extends java.lang.ClassLoader"
             ),
             "LookupBindTrap" to setOf("REFLECT $LOOKUP_DOTTED.bind", "PROCESS java.lang.Process")
         )
@@ -56,7 +56,7 @@ class ForbiddenApiTest {
             assertEquals(name, keys, findings.map(::key).toSet())
             for (finding in findings) {
                 assertEquals("$TRAPS.$name", finding.className)
-                assertTrue(finding.line(), finding.source == "Traps.kt" || finding.source.startsWith("Traps.kt:"))
+                assertEquals(finding.text(), "$TRAP_FOLDER/Traps.kt", finding.sourcePath)
             }
         }
     }
@@ -70,14 +70,14 @@ class ForbiddenApiTest {
     // ---- The rule table, on made-up classes
 
     @Test
-    fun everyNamedApiIsRefused() {
+    fun networkProgramsCodeAndWebPagesAreRefused() {
         assertRefused(NET, "java.net.Socket", uses("java/net/Socket"))
         assertRefused(NET, "java.net.ServerSocket", uses("java/net/ServerSocket"))
         assertRefused(NET, "java.net.DatagramSocket", uses("java/net/DatagramSocket"))
         assertRefused(NET, "java.net.HttpURLConnection", uses("java/net/HttpURLConnection"))
         assertRefused(
             NET,
-            "java.net.URL.openConnection",
+            "java.net.URL",
             calls("java/net/URL", "openConnection", "()Ljava/net/URLConnection;")
         )
         assertRefused(NET, "javax.net.ssl.SSLSocketFactory", uses("javax/net/ssl/SSLSocketFactory"))
@@ -93,39 +93,19 @@ class ForbiddenApiTest {
         assertRefused(CODELOAD, "dalvik.system.PathClassLoader", uses("dalvik/system/PathClassLoader"))
         assertRefused(
             CODELOAD,
-            "java.lang.System.loadLibrary",
+            "java.lang.System.loadLibrary(?)",
             calls("java/lang/System", "loadLibrary", STRING_TO_VOID, Opcodes.INVOKESTATIC)
         )
         assertRefused(
             CODELOAD,
-            "java.lang.System.load",
+            "java.lang.System.load(?)",
             calls("java/lang/System", "load", STRING_TO_VOID, Opcodes.INVOKESTATIC)
         )
         assertRefused(WEBVIEW, "android.webkit.WebView", uses("android/webkit/WebView"))
-
-        // Exactly these rows carry build plan 2.7's names; everything else is an added protection.
-        assertEquals(
-            setOf(
-                "NET java/net/Socket []",
-                "NET java/net/ServerSocket []",
-                "NET java/net/DatagramSocket []",
-                "NET java/net/HttpURLConnection []",
-                "NET java/net/URL [openConnection]",
-                "NET javax/net/** []",
-                "NET okhttp3/** []",
-                "NET android/net/LocalSocket []",
-                "PROCESS java/lang/Runtime [exec]",
-                "PROCESS java/lang/ProcessBuilder []",
-                "CODELOAD dalvik/system/*ClassLoader []",
-                "CODELOAD java/lang/System [load, loadLibrary]",
-                "WEBVIEW android/webkit/** []"
-            ),
-            ForbiddenApi.BANS.filter { it.named }.map { "${it.rule} ${it.type} ${it.methods}" }.toSet()
-        )
     }
 
     @Test
-    fun addedProtectionsAreRefused() {
+    fun waysRoundAreRefused() {
         assertRefused(WEBVIEW, "androidx.webkit.WebViewCompat", uses("androidx/webkit/WebViewCompat"))
         // NET
         assertRefused(NET, "java.net.URLConnection", uses("java/net/URLConnection"))
@@ -150,6 +130,17 @@ class ForbiddenApiTest {
         assertRefused(NET, "io.ktor.client.HttpClient", uses("io/ktor/client/HttpClient"))
         assertRefused(NET, "org.apache.hc.core5.http.HttpHost", uses("org/apache/hc/core5/http/HttpHost"))
         assertRefused(NET, "java.util.logging.SocketHandler", uses("java/util/logging/SocketHandler"))
+        assertRefused(NET, "android.location.Geocoder", uses("android/location/Geocoder"))
+        assertRefused(
+            NET,
+            "android.speech.SpeechRecognizer",
+            calls(
+                "android/speech/SpeechRecognizer",
+                "createSpeechRecognizer",
+                "(Landroid/content/Context;)Landroid/speech/SpeechRecognizer;",
+                STATIC
+            )
+        )
         // PROCESS
         assertRefused(
             PROCESS,
@@ -161,7 +152,7 @@ class ForbiddenApiTest {
         // CODELOAD
         assertRefused(
             CODELOAD,
-            "java.lang.Runtime.loadLibrary",
+            "java.lang.Runtime.loadLibrary(?)",
             calls("java/lang/Runtime", "loadLibrary", STRING_TO_VOID)
         )
         assertRefused(CODELOAD, "dalvik.system.DexFile", uses("dalvik/system/DexFile"))
@@ -186,22 +177,14 @@ class ForbiddenApiTest {
         )
         assertRefused(
             CODELOAD,
-            "android.app.Instrumentation.newActivity",
+            "android.app.Instrumentation",
             calls(
                 "android/app/Instrumentation",
                 "newActivity",
                 "(Ljava/lang/ClassLoader;Ljava/lang/String;Landroid/content/Intent;)Landroid/app/Activity;"
             )
         )
-        assertRefused(
-            CODELOAD,
-            "io.x.MyInstrumentation.newApplication",
-            calls(
-                "io/x/MyInstrumentation",
-                "newApplication",
-                "(Ljava/lang/ClassLoader;Ljava/lang/String;Landroid/content/Context;)Landroid/app/Application;"
-            )
-        )
+        assertRefused(CODELOAD, "android.app.Instrumentation", made(superName = "android/app/Instrumentation"))
         assertRefused(
             CODELOAD,
             "android.os.Debug.attachJvmtiAgent",
@@ -297,6 +280,12 @@ class ForbiddenApiTest {
     }
 
     @Test
+    fun theListOfFileEndingsBesideTheWebViewIsAllowed() {
+        assertClean(uses("android/webkit/MimeTypeMap"))
+        assertRefused(WEBVIEW, "android.webkit.MimeTypeMapper", uses("android/webkit/MimeTypeMapper"))
+    }
+
+    @Test
     fun connectivityCheckIsAllowed() {
         assertClean(calls("android/net/Network", "getNetworkHandle", "()J"))
         assertClean(made(field = "Landroid/net/Network;"))
@@ -352,7 +341,7 @@ class ForbiddenApiTest {
         assertRefused(NET, "java.net.Socket", made { visitLdcInsn(Type.getMethodType("(Ljava/net/Socket;)V")) })
         val openConnection =
             Handle(Opcodes.H_INVOKEVIRTUAL, "java/net/URL", "openConnection", "()Ljava/net/URLConnection;", false)
-        assertRefused(NET, "java.net.URL.openConnection", made { visitLdcInsn(openConnection) })
+        assertRefused(NET, "java.net.URL", made { visitLdcInsn(openConnection) })
         // A method reference such as URL::openConnection: the banned method is only a bootstrap argument.
         val reference = made {
             visitInvokeDynamicInsn(
@@ -364,7 +353,7 @@ class ForbiddenApiTest {
                 Type.getMethodType("()Ljava/lang/Object;")
             )
         }
-        assertRefused(NET, "java.net.URL.openConnection", reference)
+        assertRefused(NET, "java.net.URL", reference)
         // A dynamic constant wrapping another, wrapping a handle on Runtime.exec.
         val execDescriptor = "(Ljava/lang/String;)Ljava/lang/Process;"
         val exec = Handle(Opcodes.H_INVOKEVIRTUAL, "java/lang/Runtime", "exec", execDescriptor, false)
@@ -401,30 +390,17 @@ class ForbiddenApiTest {
     }
 
     @Test
-    fun loadLibraryDetail() {
-        val sqlcipher = Grant("android/core/database", CODELOAD, "loadLibrary:sqlcipher", "SQLCipher (step 8)")
-        val ruleWide = Grant("android/core/database", CODELOAD, why = "every other CODELOAD call")
-        val everything = listOf(
-            sqlcipher,
-            ruleWide,
-            Grant("android/core/database", CODELOAD, NOT_A_CONSTANT, "never grantable"),
-            Grant("android/core/database", CODELOAD, "load:(path)", "never grantable")
-        )
-
-        // A constant loaded just before the call names the library, and only that library's grant allows it.
+    fun aNativeLibraryIsFoundByItsNameOrNotAtAll() {
         val constant = ForbiddenApi.scan(loadLibrary { visitLdcInsn("sqlcipher") })
-        assertEquals(listOf("loadLibrary:sqlcipher"), constant.map { it.detail })
-        assertEquals(emptyList<Finding>(), ForbiddenApi.ungranted(constant, listOf(sqlcipher)))
-        assertEquals(constant, ForbiddenApi.ungranted(constant, listOf(ruleWide)))
+        assertEquals(listOf("java.lang.System.loadLibrary(sqlcipher)"), constant.map { it.api })
         val runtime = made {
             visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Runtime", "getRuntime", "()Ljava/lang/Runtime;", false)
             visitLdcInsn("sqlcipher")
             visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Runtime", "loadLibrary", STRING_TO_VOID, false)
         }
-        assertEquals(listOf("loadLibrary:sqlcipher"), ForbiddenApi.scan(runtime).map { it.detail })
+        assertEquals(listOf("java.lang.Runtime.loadLibrary(sqlcipher)"), ForbiddenApi.scan(runtime).map { it.api })
 
-        // Anything else is "(not a constant)", which no grant allows (critique 1.7).
-        val notConstant = mapOf(
+        val unknown = mapOf(
             "a variable" to loadLibrary { visitVarInsn(Opcodes.ALOAD, 0) },
             "a constant, then a variable" to loadLibrary {
                 visitLdcInsn("sqlcipher")
@@ -450,61 +426,37 @@ class ForbiddenApiTest {
             "real compiler: a parameter" to trap("LoadLibraryVariableTrap"),
             "real compiler: one of two constants" to trap("LoadLibraryChoiceTrap")
         )
-        for ((case, bytes) in notConstant) {
-            val findings = ForbiddenApi.scan(bytes)
-            assertEquals(case, listOf(NOT_A_CONSTANT), findings.map { it.detail })
-            assertEquals(case, findings, ForbiddenApi.ungranted(findings, everything))
+        for ((case, bytes) in unknown) {
+            assertEquals(case, listOf("java.lang.System.loadLibrary(?)"), ForbiddenApi.scan(bytes).map { it.api })
         }
-
-        // System.load takes a path, which no grant allows either.
-        val load = ForbiddenApi.scan(
-            made {
-                visitLdcInsn("/data/local/tmp/x.so")
-                visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/System", "load", STRING_TO_VOID, false)
-            }
-        )
-        assertEquals(listOf("load:(path)"), load.map { it.detail })
-        assertEquals(load, ForbiddenApi.ungranted(load, everything))
-
-        // A library name cannot break the report into lines, and such a name is never grantable.
+        // A path is not a name, even if it is a constant.
+        val load = made {
+            visitLdcInsn("/data/local/tmp/x.so")
+            visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/System", "load", STRING_TO_VOID, false)
+        }
+        assertEquals(listOf("java.lang.System.load(?)"), ForbiddenApi.scan(load).map { it.api })
+        // A name cannot break the report into lines.
         val broken = ForbiddenApi.scan(loadLibrary { visitLdcInsn("a\nb") }).single()
-        assertEquals("loadLibrary:a\\u000ab", broken.detail)
-        assertTrue(broken.line(), '\n' !in broken.line())
-        val brokenGrant = Grant("android/core/database", CODELOAD, broken.detail, "made up")
-        assertEquals(listOf(broken), ForbiddenApi.ungranted(listOf(broken), listOf(brokenGrant)))
+        assertEquals("java.lang.System.loadLibrary(a\\u000ab)", broken.api)
     }
 
     @Test
-    fun findingsNameTheirSourceAndKeepTheFirst() {
+    fun findingsSayWhereTheyAreAndKeepTheFirstPlace() {
         val twice = made {
             line(13)
             visitTypeInsn(Opcodes.NEW, "java/net/Socket")
             line(14)
             visitTypeInsn(Opcodes.NEW, "java/net/Socket")
         }
-        assertEquals(
-            listOf("[NET] io.x.Made (Made.kt:13) uses java.net.Socket"),
-            ForbiddenApi.scan(twice).map { it.line() }
-        )
-        val field = "Ljava/net/Socket;"
-        assertEquals("Made.kt", ForbiddenApi.scan(made(field = field)).single().source)
-        assertEquals("?", ForbiddenApi.scan(made(field = field, source = null)).single().source)
-        // The superclass is read before the file name is known; it still gets the file name.
-        assertEquals("Made.kt", ForbiddenApi.scan(made(superName = "java/net/Socket")).single().source)
-        assertEquals(
-            "[CODELOAD] io.x.Made (Made.kt) uses java.lang.System.loadLibrary (loadLibrary:sqlcipher)",
-            ForbiddenApi.scan(loadLibrary { visitLdcInsn("sqlcipher") }).single().line()
-        )
-        val network = Finding(
-            NET,
-            "io.github.obhijatra.app.GateTrapNetwork",
-            "GateTrapNetwork.kt:13",
-            "java.net.HttpURLConnection"
-        )
-        assertEquals(
-            "[NET] io.github.obhijatra.app.GateTrapNetwork (GateTrapNetwork.kt:13) uses java.net.HttpURLConnection",
-            network.line()
-        )
+        val once = ForbiddenApi.scan(twice).single()
+        assertEquals("[NET] io.x.Made (Made.kt:13) uses java.net.Socket", once.text())
+        assertEquals("io/x/Made.kt", once.sourcePath)
+        // The superclass is read before the name of the file is known.
+        val extended = ForbiddenApi.scan(made(superName = "org/xml/sax/InputSource")).single()
+        assertEquals("[NET] io.x.Made (Made.kt) extends org.xml.sax.InputSource", extended.text())
+        val nowhere = ForbiddenApi.scan(made(field = "Ljava/net/Socket;", source = null)).single()
+        assertEquals("[NET] io.x.Made (?) uses java.net.Socket", nowhere.text())
+        assertEquals(null, nowhere.sourcePath)
         assertEquals("io.x.Made", ForbiddenApi.className(made()))
     }
 
@@ -528,7 +480,7 @@ class ForbiddenApiTest {
 
     @Test
     fun everyBanIsWellFormed() {
-        val bans = ForbiddenApi.BANS
+        val bans = ApiBans.ALL
         assertEquals("no row twice", bans.size, bans.toSet().size)
         assertEquals("every rule has rows", ApiRule.entries.toSet(), bans.map { it.rule }.toSet())
         for (ban in bans) {
@@ -550,7 +502,8 @@ class ForbiddenApiTest {
                 for (method in ban.methods) {
                     val name = concrete(method.substringBefore('('))
                     val arguments = if ('(' in method) method.substringAfter('(').removeSuffix("*") else ""
-                    assertRefused(ban.rule, "${dotted(owner)}.$name", calls(owner, name, "($arguments)V"))
+                    val library = if (owner in LOADERS && name in setOf("load", "loadLibrary")) "(?)" else ""
+                    assertRefused(ban.rule, "${dotted(owner)}.$name$library", calls(owner, name, "($arguments)V"))
                 }
             }
         }
@@ -564,7 +517,6 @@ class ForbiddenApiTest {
         val reasons = mapOf(
             "**" to (Why.PATTERN to "any owner: the method name alone is refused"),
             "kotlin/reflect/**" to (Why.PATTERN to "every kotlin.reflect type, so KFunction and KProperty1 too"),
-            "java/net/URL" to (Why.FINAL to "final class (javap android-37.2); java.net is refused as a type too"),
             "android/net/Network" to (Why.HIDDEN_CONSTRUCTOR to "constructor not public (javap android-37.2)"),
             "android/system/Os" to (Why.FINAL to "final class (javap android-37.2)"),
             "android/os/Debug" to (Why.FINAL to "final class (javap android-37.2)"),
@@ -581,7 +533,7 @@ class ForbiddenApiTest {
             "org/xml/sax/InputSource" to (Why.SUBCLASS_REFUSED to "open class; a subclass is refused"),
             "javax/xml/transform/stream/StreamSource" to (Why.SUBCLASS_REFUSED to "open class; a subclass is refused")
         )
-        val methodBans = ForbiddenApi.BANS.filter { it.methods.isNotEmpty() }
+        val methodBans = ApiBans.ALL.filter { it.methods.isNotEmpty() }
         assertEquals(
             "every owner of a method ban needs a reason here",
             reasons.keys,
@@ -607,150 +559,32 @@ class ForbiddenApiTest {
 
                 Why.SUBCLASS_REFUSED -> {
                     val expected =
-                        methodBans.filter { it.type == owner }.map { "${it.rule} ${dotted(owner)} (subclass)" }.toSet()
+                        methodBans.filter { it.type == owner }.map { "${it.rule} extends ${dotted(owner)}" }.toSet()
                     assertEquals(
                         owner,
                         expected,
-                        ForbiddenApi.scan(made(superName = owner)).map(::key).toSet() - CLASS_LOADER_CODELOAD
+                        ForbiddenApi.scan(made(superName = owner)).map(::key).toSet()
                     )
                     assertEquals(
                         owner,
                         expected,
-                        ForbiddenApi.scan(made(interfaces = arrayOf(owner))).map(::key).toSet() - CLASS_LOADER_CODELOAD
+                        ForbiddenApi.scan(made(interfaces = arrayOf(owner))).map(::key).toSet()
                     )
                 }
             }
         }
-        // ClassLoader also keeps its own rule: a class loader of ours is CODELOAD as well as REFLECT.
-        assertRefused(CODELOAD, "java.lang.ClassLoader", made(superName = "java/lang/ClassLoader"))
-    }
-
-    // ---- Grants
-
-    @Test
-    fun grantLinesRoundTrip() {
-        val network = Grant("android/core/network", NET, why = "the network module (build plan 2.7)")
-        assertEquals("NET\t*\tthe network module (build plan 2.7)", network.line())
-        assertEquals(network, Grant.parse(network.line(), "android/core/network"))
-        val library = Grant("android/core/database", CODELOAD, "loadLibrary:sqlcipher", "SQLCipher\tstep 8")
-        assertEquals(library, Grant.parse(library.line(), "android/core/database"))
-        // The module always comes from the task, never from the line.
-        assertEquals("android/app", Grant.parse(network.line(), "android/app").module)
-        for (bad in listOf("", "NET", "NET\t*", "FTP\t*\twhy", "net\t*\twhy")) {
-            try {
-                Grant.parse(bad, "android/app")
-                fail("expected '$bad' to be refused")
-            } catch (expected: IllegalArgumentException) {
-                assertTrue(expected.message.orEmpty(), expected.message.orEmpty().contains("grant line"))
-            }
-        }
-    }
-
-    @Test
-    fun grantAppliesOnlyToItsModuleAndRule() {
-        val grants = listOf(Grant("android/core/network", NET, why = "the network module (build plan 2.7)"))
-
-        // Each scan task receives only its own module's grants, as lines (CodeGates); this is that step.
-        fun grantsOf(module: String) = grants.filter { it.module == module }.map { Grant.parse(it.line(), module) }
-
-        val socket = ForbiddenApi.scan(trap("SocketTrap"))
-        assertEquals(emptyList<Finding>(), ForbiddenApi.ungranted(socket, grantsOf("android/core/network")))
-        assertEquals(socket, ForbiddenApi.ungranted(socket, grantsOf("android/app")))
-        assertEquals(socket, ForbiddenApi.ungranted(socket, grantsOf("spikes/s-18-1/core/network")))
-        val exec = ForbiddenApi.scan(trap("RuntimeExecTrap"))
-        assertEquals(exec, ForbiddenApi.ungranted(exec, grantsOf("android/core/network")))
-        // One reference can break two rules (URLClassLoader: NET and CODELOAD); a NET grant covers only NET.
-        val loader = ForbiddenApi.scan(uses("java/net/URLClassLoader"))
-        assertEquals(listOf(CODELOAD), ForbiddenApi.ungranted(loader, grantsOf("android/core/network")).map { it.rule })
-    }
-
-    @Test
-    fun loadLibraryGrantNamesOneLibrary() {
-        val sqlcipher = ForbiddenApi.scan(trap("LoadLibraryConstantTrap"))
-        val other = ForbiddenApi.scan(loadLibrary { visitLdcInsn("crypto") })
-        val dexLoader = ForbiddenApi.scan(uses("dalvik/system/DexClassLoader"))
-        val library = Grant("android/core/database", CODELOAD, "loadLibrary:sqlcipher", "SQLCipher (step 8)")
-        val ruleWide = Grant("android/core/database", CODELOAD, why = "rule-wide")
-
-        assertEquals(emptyList<Finding>(), ForbiddenApi.ungranted(sqlcipher, listOf(library)))
-        assertEquals(other, ForbiddenApi.ungranted(other, listOf(library)))
-        assertEquals(dexLoader, ForbiddenApi.ungranted(dexLoader, listOf(library)))
-        // A rule-wide CODELOAD grant allows no library at all, but does cover the rule's other findings.
-        assertEquals(sqlcipher, ForbiddenApi.ungranted(sqlcipher, listOf(ruleWide)))
-        assertEquals(other, ForbiddenApi.ungranted(other, listOf(ruleWide)))
-        assertEquals(emptyList<Finding>(), ForbiddenApi.ungranted(dexLoader, listOf(ruleWide)))
-        // A library grant under another rule allows nothing.
-        assertEquals(sqlcipher, ForbiddenApi.ungranted(sqlcipher, listOf(library.copy(rule = NET))))
-    }
-
-    @Test
-    fun staleBadAndDuplicateGrantsFail() {
-        val modules = setOf("android", "android/app", "android/engine/api")
-
-        fun problems(vararg grants: Grant) = ForbiddenApiGrants.problems(grants.toList(), "android", modules)
-
-        // A grant for one of this build's projects is fine; one for another build's folder is left alone.
-        assertEquals(
-            emptyList<String>(),
-            problems(Grant("android/app", NET, why = "made up"), Grant("spikes/s-18-1/app", NET, why = "the spike"))
-        )
-        // The spike build, in turn, leaves android/'s grants alone.
-        assertEquals(
-            emptyList<String>(),
-            ForbiddenApiGrants.problems(
-                listOf(Grant("android/core/network", NET, why = "network")),
-                "spikes/s-18-1",
-                setOf("spikes/s-18-1", "spikes/s-18-1/app")
-            )
-        )
-        assertOneProblem(
-            "forbidden-API grant android/core/network NET *: no project of this build is in that folder",
-            problems(Grant("android/core/network", NET, why = "the network module"))
-        )
-        for (detail in listOf("loadLibrary:../x", NOT_A_CONSTANT, "load:(path)", "*", "loadLibrary:")) {
-            assertOneProblem(
-                "forbidden-API grant android/app CODELOAD $detail: a detail must be loadLibrary:<library name>",
-                problems(Grant("android/app", CODELOAD, detail, "made up"))
-            )
-        }
-        assertOneProblem(
-            "forbidden-API grant android/app NET loadLibrary:sqlcipher: only a CODELOAD grant may name a library",
-            problems(Grant("android/app", NET, "loadLibrary:sqlcipher", "made up"))
-        )
-        val grant = Grant("android/app", CODELOAD, "loadLibrary:sqlcipher", "SQLCipher")
-        assertOneProblem(
-            "forbidden-API grant android/app CODELOAD loadLibrary:sqlcipher is listed more than once",
-            problems(grant, grant.copy(why = "again"))
-        )
-        assertEquals(emptyList<String>(), problems(grant, grant.copy(detail = "loadLibrary:crypto")))
-        assertOneProblem(
-            "forbidden-API grant android/app NET * gives no reason",
-            problems(Grant("android/app", NET, why = " "))
-        )
-        assertOneProblem("the reason (why) must be a single line", problems(Grant("android/app", NET, why = "a\nb")))
-    }
-
-    @Test
-    fun committedGrantsAreValid() {
-        // Stale grants are caught by the real build, which knows its projects; here every other check runs.
-        val grants = ForbiddenApiGrants.ALL
-        assertEquals(
-            emptyList<String>(),
-            ForbiddenApiGrants.problems(grants, "android", grants.map { it.module }.toSet())
-        )
-        for (grant in grants) assertEquals(grant, Grant.parse(grant.line(), grant.module))
     }
 
     // ---- Helpers
 
     private enum class Why { PATTERN, FINAL, HIDDEN_CONSTRUCTOR, SUBCLASS_REFUSED }
 
-    /** A finding as "RULE reference" or "RULE reference (detail)". */
+    /** A finding without its place: "NET java.net.Socket". */
     private fun key(finding: Finding): String =
-        "${finding.rule} ${finding.reference}" + (finding.detail?.let { " ($it)" } ?: "")
+        "${finding.rule} ${if (finding.isExtended) "extends " else ""}${finding.api}"
 
     private fun trap(name: String): ByteArray {
-        val path = "io/github/obhijatra/buildlogic/forbiddentraps/$name.class"
+        val path = "$TRAP_FOLDER/$name.class"
         val stream = javaClass.classLoader.getResourceAsStream(path)
             ?: throw AssertionError("the trap class $path is not on the test classpath")
         return stream.use { it.readBytes() }
@@ -809,21 +643,16 @@ class ForbiddenApiTest {
         visitLineNumber(number, label)
     }
 
-    private fun assertRefused(rule: ApiRule, reference: String, bytes: ByteArray) {
+    private fun assertRefused(rule: ApiRule, api: String, bytes: ByteArray) {
         val found = ForbiddenApi.scan(bytes)
         assertTrue(
-            "expected [$rule] ... uses $reference, found ${found.map { it.line() }}",
-            found.any { it.rule == rule && it.reference == reference }
+            "expected [$rule] and $api, found ${found.map { it.text() }}",
+            found.any { it.rule == rule && it.api == api }
         )
     }
 
     private fun assertClean(bytes: ByteArray) {
-        assertEquals(emptyList<String>(), ForbiddenApi.scan(bytes).map { it.line() })
-    }
-
-    private fun assertOneProblem(expected: String, problems: List<String>) {
-        assertEquals("expected one problem containing \"$expected\": $problems", 1, problems.size)
-        assertTrue("expected \"$expected\" in: ${problems.single()}", expected in problems.single())
+        assertEquals(emptyList<String>(), ForbiddenApi.scan(bytes).map { it.text() })
     }
 
     private fun expectUnreadable(case: String, block: () -> Unit) {
@@ -838,19 +667,17 @@ class ForbiddenApiTest {
     /** A pattern turned into one name it matches: `**` becomes two levels, `*` one letter. */
     private fun concrete(pattern: String): String = pattern.replace("**", "x/Y").replace("*", "X")
 
-    private fun dotted(internalName: String): String = internalName.replace('/', '.')
-
     private companion object {
         const val MADE = "io/x/Made"
         const val HOLDER = "io/x/Holder"
+        val LOADERS = setOf("java/lang/System", "java/lang/Runtime")
         const val TRAPS = "io.github.obhijatra.buildlogic.forbiddentraps"
+        const val TRAP_FOLDER = "io/github/obhijatra/buildlogic/forbiddentraps"
         const val OS = "android/system/Os"
         const val LOOKUP = "java/lang/invoke/MethodHandles\$Lookup"
         const val LOOKUP_DOTTED = "java.lang.invoke.MethodHandles\$Lookup"
         const val HANDLE = "Ljava/lang/invoke/MethodHandle;"
         const val STRING_TO_VOID = "(Ljava/lang/String;)V"
-        const val NOT_A_CONSTANT = "loadLibrary:(not a constant)"
-        const val CLASS_LOADER_CODELOAD = "CODELOAD java.lang.ClassLoader (subclass)"
         const val STATIC = Opcodes.INVOKESTATIC
         const val SPECIAL = Opcodes.INVOKESPECIAL
         const val INTERFACE = Opcodes.INVOKEINTERFACE
