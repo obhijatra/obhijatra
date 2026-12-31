@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.buildlogic
 
+import java.io.File
+
 /**
  * One refused API that one place of our code may use.
  *
@@ -10,7 +12,7 @@ package io.github.obhijatra.buildlogic
  * as a whole ("okhttp3.**"). [why] is one line for people.
  */
 data class Grant(val where: String, val api: String, val why: String) {
-    private val isFile: Boolean get() = where.endsWith(".kt") || where.endsWith(".java")
+    val isFile: Boolean get() = where.endsWith(".kt") || where.endsWith(".java")
 
     /** True if all scans of the module have to meet it: other source folders than main are in some builds only. */
     val isInMain: Boolean get() = !isFile || "/src/main/" in where
@@ -89,5 +91,18 @@ object ForbiddenApiGrants {
         return own.flatMap { it.problems(modules, isThere) } +
             own.groupBy { it.where to it.api }.filterValues { it.size > 1 }.keys
                 .map { (where, api) -> "the grant of $api to $where is there twice" }
+    }
+
+    /**
+     * What is wrong with the [sources] of the module in [folder], which has these [grants]. All that is compiled with a
+     * module may use its grants, so it has to be where its reviewers look: in the folder, and not only as a link. And a
+     * compiled class tells the name of its source file but not where that is, so the name has to be there once.
+     */
+    fun hidden(folder: File, sources: Collection<File>, grants: List<Grant>): List<String> {
+        val outside = sources.map { it.canonicalFile }.filterNot { it.startsWith(folder.canonicalFile) }
+        val names = grants.filter { it.isFile }.map { it.where.substringAfterLast('/') }.distinct()
+        val twice = names.map { name -> sources.filter { it.name == name } }.filter { it.size > 1 }
+        return outside.sorted().map { "the module has a grant, but compiles code from outside its folder: $it" } +
+            twice.map { "a grant for one of these would count for all, so give them different names: ${it.sorted()}" }
     }
 }

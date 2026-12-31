@@ -55,6 +55,7 @@ class CodeGatesTest {
         val main = consumer.extensions.getByType(SourceSetContainer::class.java).getByName("main")
         assertTrue("the scan reads classes and resources", scan.classesDirs.files.containsAll(main.output.files))
         assertTrue(scan.report.get().asFile.path.endsWith("reports/obhijatra/forbidden-api-main.txt"))
+        assertEquals("a module without a grant may share code", emptySet<File>(), scan.sources.files)
 
         assertDependsOn(consumer, CodeGates.FORBIDDEN_API_GATE, "forbiddenApiMain")
         for (hook in listOf("assemble", "check", GatesPlugin.ALL_GATES)) {
@@ -149,33 +150,6 @@ class CodeGatesTest {
         assertEquals(null, Repository.root(listOf(other)))
         assertEquals(null, Repository.root(listOf(File(repo, "build-logic").apply { mkdirs() })))
         assertEquals(null, Repository.root(emptyList()))
-    }
-
-    @Test
-    fun trapCodeFromOutsideTheFolderOfAModule() {
-        val module = temporary.newFolder("modules", "network")
-        val inside = listOf(File(module, "src/main/kotlin"), File(module, "build/generated/x"), module)
-        assertEquals(emptyList<String>(), CodeGateInputs.foldersOutside(module, inside))
-        val outside = listOf(
-            File(module.parentFile, "network-more/src"),
-            File(module, "../other/src"),
-            File(module, "src/../../third"),
-            File(module.parentFile, "other/src")
-        )
-        val problems = CodeGateInputs.foldersOutside(module, inside + outside)
-        assertEquals(problems.toString(), 3, problems.size)
-        for (folder in listOf("network-more/src", "other/src", "third")) {
-            assertHas(problems, "compiles code from outside its folder: ${File(module.parentFile, folder)}")
-        }
-    }
-
-    @Test
-    fun trapALinkThatLeadsOutOfTheFolderOfAModule() {
-        val module = temporary.newFolder("linked", "network")
-        val elsewhere = temporary.newFolder("linked", "elsewhere")
-        val link = File(module, "src")
-        Files.createSymbolicLink(link.toPath(), elsewhere.toPath())
-        assertHas(CodeGateInputs.foldersOutside(module, listOf(link)), "compiles code from outside its folder")
     }
 
     @Test
@@ -277,6 +251,58 @@ class CodeGatesTest {
         // Not all code is in all builds: these two say nothing about the grant.
         scan("release", SOCKET_GRANT.copy(where = SOCKET_GRANT.where.replace("/src/main/", "/src/debug/")))
         scan("extra", SOCKET_GRANT, readsMain = false)
+    }
+
+    @Test
+    fun trapCodeFromOutsideTheFolderOfAModule() {
+        val modules = temporary.newFolder("modules").canonicalFile
+        val main = source(modules, "network/src/main/kotlin/Traps.kt").parentFile
+        val generated = source(modules, "network/build/generated/x/Made.kt").parentFile
+        grantedScan("inside", File(modules, "network"), main, generated).scan()
+
+        for (outside in listOf("network-more/src/A.kt", "other/src/B.kt")) {
+            val file = source(modules, outside)
+            // However the way to it is written.
+            for (folder in listOf(file.parentFile, File(main, "../../../../$outside/.."))) {
+                expectFailure(Coverage.CODE, "compiles code from outside its folder: $file") {
+                    grantedScan("outside", File(modules, "network"), main, folder).scan()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun trapALinkThatLeadsOutOfTheFolderOfAModule() {
+        val top = temporary.newFolder("linked").canonicalFile
+        val elsewhere = source(top, "elsewhere/x/Far.kt")
+        val module = File(top, "network")
+        // The folder of the source files itself, one in it, and a single file.
+        for ((link, target) in mapOf("a" to "elsewhere", "b/x" to "elsewhere/x", "c/Near.kt" to "elsewhere/x/Far.kt")) {
+            val place = File(module, link).apply { parentFile.mkdirs() }
+            Files.createSymbolicLink(place.toPath(), File(top, target).toPath())
+            expectFailure(Coverage.CODE, "compiles code from outside its folder: $elsewhere") {
+                grantedScan("linked", module, File(module, link.substringBefore('/'))).scan()
+            }
+        }
+    }
+
+    @Test
+    fun trapASecondFileWithTheNameOfOneThatHasAGrant() {
+        val module = temporary.newFolder("named").canonicalFile
+        val main = File(module, "src/main/java")
+        val granted = source(main, "$TRAP_FOLDER/Traps.kt")
+        source(main, "other/Fields.kt")
+        source(module, "src/debug/java/other/Fields.kt")
+        val debug = File(module, "src/debug/java")
+        grantedScan("once", module, main, debug).scan()
+        // Its package may say anything, wherever it is.
+        for (other in listOf("src/main/java/elsewhere/Traps.kt", "src/debug/java/$TRAP_FOLDER/Traps.kt")) {
+            val second = source(module, other)
+            expectFailure(Coverage.CODE, "so give them different names: ", granted.path, second.path) {
+                grantedScan("twice", module, main, debug).scan()
+            }
+            second.delete()
+        }
     }
 
     @Test
@@ -402,9 +428,24 @@ class CodeGatesTest {
             problems.set(emptyList<String>())
             readsMain.set(true)
             expectClasses.set(true)
+            folder.set(project.projectDir)
             report.set(project.layout.buildDirectory.file("reports/obhijatra/forbidden-api-$variant.txt"))
             configure()
         }.get()
+
+    /** A scan in which all is right but perhaps where the source files in [folders] are. */
+    private fun grantedScan(name: String, module: File, vararg folders: File): ForbiddenApiTask {
+        val project = ProjectBuilder.builder().withProjectDir(temporary.newFolder()).build()
+        return scanTask(project, name) {
+            classesDirs.from(folderWith("SocketTrap"))
+            grants.set(listOf(SOCKET_GRANT.line()))
+            sources.from(*folders)
+            folder.set(module)
+        }
+    }
+
+    private fun source(folder: File, path: String): File =
+        File(folder, path).apply { parentFile.mkdirs() }.apply { writeText("package made.up\n") }
 
     /** Each list is the text of its page, or null if there is none. */
     private fun manifestTask(

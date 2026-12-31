@@ -8,6 +8,7 @@ import java.util.zip.ZipFile
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.Directory
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFile
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
@@ -15,6 +16,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -54,6 +56,15 @@ abstract class ForbiddenApiTask : DefaultTask() {
     @get:Input
     abstract val grants: ListProperty<String>
 
+    /** The folders with the source files of a module that has a grant; none for the others. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    /** The folder in which they have to be. No input: another one alone does not change what is found. */
+    @get:Internal
+    abstract val folder: DirectoryProperty
+
     /** Gaps that were found while the build was put together. */
     @get:Input
     abstract val problems: ListProperty<String>
@@ -86,7 +97,8 @@ abstract class ForbiddenApiTask : DefaultTask() {
         val findings = reading.findings.distinct().sortedBy { it.text() }
         val refused = findings.filter { finding -> allowed.none { it.allows(finding) } }
         val unused = allowed.filter { grant -> readsMain.get() && grant.isInMain && findings.none(grant::allows) }
-        val gaps = (problems.get() + reading.problems).toMutableList()
+        val hidden = ForbiddenApiGrants.hidden(folder.get().asFile, sources.asFileTree.files, allowed)
+        val gaps = (problems.get() + hidden + reading.problems).toMutableList()
         if (reading.classes.isEmpty() && expectClasses.get()) {
             gaps += "$where has Kotlin or Java, but no compiled class was there for $variant"
         }

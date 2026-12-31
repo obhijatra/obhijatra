@@ -157,9 +157,6 @@ internal class CodeGateInputs(val project: Project) {
                 for (owner in listOfNotNull(module.get(), "".takeIf { isRoot })) {
                     addAll(ForbiddenApiGrants.problems(owner, modules()) { File(top, it).isFile })
                 }
-                if (grants.get().isNotEmpty()) {
-                    addAll(foldersOutside(project.projectDir, sourceFolders.flatMap { it.get() }))
-                }
             }
         }
     }
@@ -171,6 +168,8 @@ internal class CodeGateInputs(val project: Project) {
             variantName.set(variant)
             module.set(this@CodeGateInputs.module)
             grants.set(this@CodeGateInputs.grants.map { all -> all.map { it.line() } })
+            sources.from(this@CodeGateInputs.grants.map { all -> if (all.isEmpty()) emptyList() else folders() })
+            folder.set(project.projectDir)
             problems.set(this@CodeGateInputs.problems)
             this.readsMain.set(readsMain)
             report.set(project.layout.buildDirectory.file("${CodeGates.REPORTS}/forbidden-api-$variant.txt"))
@@ -183,19 +182,11 @@ internal class CodeGateInputs(val project: Project) {
         }
     }
 
+    private fun folders(): List<File> = sourceFolders.flatMap { it.get() }
+
     private fun modules(): List<String> = project.rootProject.allprojects.mapNotNull(::folderOf)
 
     private fun folderOf(project: Project): String? = Repository.folder(root(), project.projectDir)
 
     private fun root(): File? = Repository.root(project.gradle.includedBuilds.map { it.projectDir })
-
-    companion object {
-        /**
-         * What a module may do counts for all that is compiled with it. So code that is not in its folder, where its
-         * reviewers do not see it, must not be compiled with a module that has a grant.
-         */
-        fun foldersOutside(module: File, folders: Collection<File>): List<String> = folders.map { it.canonicalFile }
-            .filterNot { it.startsWith(module.canonicalFile) }.distinct().sorted()
-            .map { "the module has a grant, but compiles code from outside its folder: $it" }
-    }
 }

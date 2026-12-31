@@ -15,7 +15,7 @@
 **How it is kept simple.**
 
 - An allowance is for one file, because that is what a person reviews. One that nothing uses any more fails the build. Only a library that is not part of Java or Android can be allowed as a whole, as OkHttp in `core/network`.
-- A module with an allowance may compile only what lies in its own folder. Otherwise code from anywhere could use it, out of sight of who reviews the module.
+- A module with an allowance may compile only what lies in its own folder. Otherwise code from anywhere could use it, out of sight of who reviews the module. The name of an allowed file may be there only once: a compiled class tells the name of its source file, not where that is.
 - A native library is allowed by its name. If only the running app knows the name, nothing allows it.
 - The tables are compared letter by letter with what the check prints, so the message of a failure can be copied into them.
 - Code for tests is not read, and neither are test fixtures, which several modules share for their tests: they open sockets to made-up servers, start the real one and look into Android by reflection, and would need more allowances than the app itself. Instead, the build stops if test fixtures are in what goes to people.

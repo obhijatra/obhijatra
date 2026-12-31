@@ -24,8 +24,8 @@
 #   that other apps can open, permissions, a feature and a question about another app that no list has, a listed
 #   permission that is gone, backup and unencrypted lines switched on, and more (src/manifestTrap/AndroidManifest.xml);
 # - debuggable: a build type that is debuggable but not debug gives OBHIJATRA_MANIFEST_RULES;
-# - outside: code from outside its folder in a module that has a grant, plain or Android, and test fixtures in the app
-#   give OBHIJATRA_GATE_COVERAGE;
+# - outside: code from outside its folder in a module that has a grant, plain or Android, a second file with the name of
+#   one that has a grant, and test fixtures in the app give OBHIJATRA_GATE_COVERAGE;
 # - included-build: a made-up build added with --include-build, which stands in for a library the app ships,
 #   has no gates, giving OBHIJATRA_GATE_COVERAGE.
 # A trap that must fail passes only if Gradle fails, its log names the expected error, and a line matches the
@@ -292,7 +292,8 @@ internal class GateTrapClient {
     val client = okhttp3.OkHttpClient()
 }
 EOF
-cat > "$out/phone/GateTrapNothing.kt" << 'EOF'
+# It has the name of a file with a grant, and says that it is in the same package.
+cat > "$out/phone/AndroidNetwork.kt" << 'EOF'
 package io.github.obhijatra.app.sync.android
 
 internal class GateTrapNothing
@@ -381,13 +382,15 @@ must_fail outside OBHIJATRA_GATE_COVERAGE "compiles code from outside its folder
   plain --init-script "$out/outside.gradle" --continue \
   :core:network:forbiddenApiMain :sync:android:forbiddenApiDebug :app:googleFreeGate
 for expected in "compiles code from outside its folder: $out/phone" \
+  'a grant for one of these would count for all, so give them different names: ' \
   'gatetrapRuntimeClasspath has the test fixtures of :sync:device'; do
   if ! grep -Fq "$expected" "$out/outside.log"; then
     cat "$out/outside.log"
     fail "the outside trap did not report: $expected"
   fi
 done
-echo "Trap caught: outside: the same in an Android module, and test fixtures in the app, were refused too."
+echo "Trap caught: outside: the same in an Android module, a file with the name of a granted one, and test fixtures in" \
+  "the app were refused too."
 keep_reports outside
 
 # --- included-build: a build added with --include-build has no gates, so every gate stops on coverage. It stands
