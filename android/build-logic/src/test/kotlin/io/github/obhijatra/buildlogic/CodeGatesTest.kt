@@ -192,6 +192,7 @@ class CodeGatesTest {
         expectFailure(
             ForbiddenApi.CODE,
             "android/app (debug) uses what only a few reviewed places may use.",
+            "android/docs/decisions/06-what-the-build-refuses.md",
             "  - [NET] $TRAPS.SocketTrap (",
             "uses java.net.Socket"
         ) { scan.scan() }

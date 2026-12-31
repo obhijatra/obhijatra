@@ -108,7 +108,8 @@ abstract class ForbiddenApiTask : DefaultTask() {
             gaps,
             listOf(
                 "${ForbiddenApi.CODE}: $where ($variant) uses what only a few reviewed places may use. Do without " +
-                    "it, or have a grant reviewed (build-logic, ForbiddenApiGrants.kt):" to refused.map { it.text() },
+                    "it, or have a grant reviewed (build-logic, ForbiddenApiGrants.kt; the reasons are in " +
+                    "android/docs/decisions/06-what-the-build-refuses.md):" to refused.map { it.text() },
                 "${ForbiddenApi.CODE}: these grants are used no more; take them out of ForbiddenApiGrants.kt:" to
                     unused.map { "${it.api} in ${it.where}" }
             )
