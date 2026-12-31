@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityNodeProvider
 import android.view.accessibility.AccessibilityRecord
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.test.MainTestClock
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import java.time.Duration
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -197,7 +198,8 @@ private class Heard(val info: AccessibilityNodeInfo, private val provider: Acces
         (info.extras.getCharSequence(ROLE) ?: info.className?.toString()?.substringAfterLast('.'))
             ?.takeIf { it.toString() !in listOf("View", "TextView") },
         "heading".takeIf { info.isHeading },
-        info.stateDescription ?: (if (info.isChecked) "checked" else "not checked").takeIf { info.isCheckable },
+        AccessibilityNodeInfoCompat.wrap(info).stateDescription
+            ?: (if (info.isChecked) "checked" else "not checked").takeIf { info.isCheckable },
         "selected".takeIf { info.isSelected },
         "disabled".takeIf { !info.isEnabled }
     )
