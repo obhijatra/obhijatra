@@ -66,6 +66,11 @@ func Open(dir string, keys *crypto.Keys) (*Store, error) {
 	return s, nil
 }
 
+// Look returns a store for reading a folder that is left as it is, also if it is not there.
+func Look(dir string, keys *crypto.Keys) *Store {
+	return &Store{Now: time.Now, dir: dir, keys: keys, rename: os.Rename}
+}
+
 // Put stores everything in r, at most limit bytes, and returns its hash and size. It returns only
 // after the content is safely on disk. Storing the same content again replaces the copy that is
 // there, which may have been damaged, and makes the file new again for DeleteUnused.
@@ -106,6 +111,40 @@ func (s *Store) Put(ctx context.Context, r io.Reader, limit int64) (sha string, 
 		return "", 0, err
 	}
 	return sha, size, nil
+}
+
+// Take gives this store a file of another one, which must have the same keys. Where the disk can do that, both
+// then share it, and it takes no more room. Files never change, so neither sees anything of the other.
+func (s *Store) Take(from *Store, sha string) error {
+	if !ValidHash(sha) {
+		return ErrNotFound
+	}
+	to := s.path(sha)
+	if err := disk.MkdirAll(filepath.Dir(to)); err != nil {
+		return err
+	}
+	err := os.Link(from.path(sha), to)
+	if err == nil || errors.Is(err, fs.ErrExist) {
+		return disk.SyncDir(filepath.Dir(to))
+	}
+	f, err := os.Open(from.path(sha))
+	if errors.Is(err, fs.ErrNotExist) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	tmp, err := os.CreateTemp(s.Incoming(), "put-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = io.Copy(tmp, f)
+	if err := errors.Join(err, tmp.Sync(), tmp.Close()); err != nil {
+		return err
+	}
+	return s.keep(tmp.Name(), sha)
 }
 
 func (s *Store) room() error {
@@ -241,7 +280,8 @@ func (s *Store) Has(sha string) bool {
 
 // DeleteUnused removes a stored file, unless it was stored less than olderThan ago, and reports
 // whether it is gone. First make sure that nothing refers to the file. The age protects a file that
-// arrived again since then and whose record is still on its way into the database: a day is enough.
+// arrived again since then and whose record is still on its way into the database: a day is enough. On Windows one
+// that somebody reads, such as a backup, stays too.
 func (s *Store) DeleteUnused(sha string, olderThan time.Duration) (gone bool, err error) {
 	if !ValidHash(sha) {
 		return false, nil
@@ -254,6 +294,9 @@ func (s *Store) DeleteUnused(sha string, olderThan time.Duration) (gone bool, er
 			return false, nil
 		}
 		err = os.Remove(s.path(sha))
+	}
+	if disk.IsInUse(err) {
+		return false, nil
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, err

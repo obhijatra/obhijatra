@@ -50,3 +50,49 @@ func MkdirAll(dir string) error {
 	}
 	return SyncDir(parent)
 }
+
+// WriteFile replaces a file as a whole: after a power cut the old or the new content is there, and nothing in
+// between.
+func WriteFile(name string, content []byte, mode fs.FileMode) error {
+	dir := filepath.Dir(name)
+	tmp, err := os.CreateTemp(dir, ".new-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(content)
+	if err = errors.Join(err, tmp.Chmod(mode), tmp.Sync(), tmp.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), name); err != nil {
+		return err
+	}
+	return SyncDir(dir)
+}
+
+// Nearest returns a folder, or the first one above it that is there.
+func Nearest(dir string) string {
+	for {
+		if _, err := os.Stat(dir); err == nil || filepath.Dir(dir) == dir {
+			return dir
+		}
+		dir = filepath.Dir(dir)
+	}
+}
+
+// Begins returns the folder where the disk begins that a file or folder is on, or would be on if it were made now:
+// the drive, or the place where the disk is mounted. It is "" if that cannot be found out, also because there is no
+// such drive.
+func Begins(name string) string {
+	full, err := filepath.Abs(name)
+	if err != nil {
+		return ""
+	}
+	return begins(Nearest(full))
+}
+
+// Within reports whether a folder is the same as another or lies in it.
+func Within(folder, other string) bool {
+	rel, err := filepath.Rel(other, folder) // on Windows it does not distinguish between A and a
+	return err == nil && filepath.IsLocal(rel)
+}
