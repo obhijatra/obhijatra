@@ -7,8 +7,8 @@ more, one less, or one with another permission or another filter.
 
 | Module | Build types | Kind | Component | Permission needed | Actions | Categories | Data | Why, and what guards it |
 |---|---|---|---|---|---|---|---|---|
-| android/app | all | activity | io.github.obhijatra.app.MainActivity | - | android.intent.action.MAIN | android.intent.category.LAUNCHER | - | The app's symbol on the phone's start screen opens it. It takes nothing from who opens it, and the app's lock comes first. |
-| android/app | all | activity | io.github.obhijatra.app.MainActivity | - | android.intent.action.SEND | android.intent.category.DEFAULT | mimeType=text/plain | A link to join a server, shared from a message. Only the text is read, and the person sees which server it is and says yes before anything is sent. |
+| android/app | all | activity | io.github.obhijatra.app.MainActivity | - | android.intent.action.MAIN | android.intent.category.LAUNCHER | - | The app's symbol on the phone's start screen opens it. It takes nothing from who opens it, and the PIN comes before anything of a person is shown. |
+| android/app | all | activity | io.github.obhijatra.app.MainActivity | - | android.intent.action.SEND | android.intent.category.DEFAULT | mimeType=text/plain | A link to join a server, shared from a message. Only the text is read. The app asks that server who it is and shows the answer; the code in the link is sent only once the person has agreed. |
 | android/app | all | service | androidx.work.impl.background.systemjob.SystemJobService | permission=android.permission.BIND_JOB_SERVICE | - | - | - | Sending in the background: Android wakes the app through this part of the library WorkManager. Only Android itself can hold this permission. |
 
 ## Changing the table

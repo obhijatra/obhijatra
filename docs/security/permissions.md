@@ -8,7 +8,7 @@ for questions about which other apps are there (`queries`). The app has none of 
 
 | Module | Build types | Element | Name | Limits | Brought by | Why |
 |---|---|---|---|---|---|---|
-| android/app | all | uses-permission | android.permission.INTERNET | - | :sync:android | Sends records to the organisation's own server and fetches forms from it. The app speaks to no other. |
+| android/app | all | uses-permission | android.permission.INTERNET | - | :sync:android | Fetches forms from the organisation's own server and sends records to it. The app speaks to no other server than that of a link which the person has opened or typed. |
 | android/app | all | uses-permission | android.permission.ACCESS_NETWORK_STATE | - | :sync:android | Sees whether there is a network, and whether it costs money, before it sends. |
 | android/app | all | uses-permission | android.permission.ACCESS_LOCAL_NETWORK | - | :sync:android | From Android 17 a server in the same office or house can be reached only with it. The person is asked, and only if the server is there. |
 | android/app | all | uses-permission | android.permission.RECEIVE_BOOT_COMPLETED | - | The library WorkManager | Records that wait are sent after a restart of the phone, without anybody opening the app. |
