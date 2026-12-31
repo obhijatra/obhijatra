@@ -5,6 +5,7 @@ package io.github.obhijatra.app.sync.device.sync
 import io.github.obhijatra.app.core.crypto.asText
 import io.github.obhijatra.app.core.crypto.text
 import io.github.obhijatra.app.core.crypto.utf8
+import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.Meta
 import io.github.obhijatra.app.sync.device.vault.RecordSummary.State
@@ -143,6 +144,32 @@ class OrdersTest {
         assertEquals(id, packages.last())
         assertEquals(2, packages.size)
         assertTrue(sent.instance in server.packages.records)
+    }
+
+    @Test
+    fun `resend - hands in the answers again at once although the films wait for Wi-Fi`() = withSecretForm {
+        fun film(seed: Int) = mapOf("film.mp4" to noise(1_200_000, seed))
+        record("secret", files = film(1))
+        fast()
+        sync()
+        assertEquals(listOf("sent"), states())
+        vault.setWifiOnly(true)
+        networkChanged(NetworkFacts(offline = false, metered = true, id = "mobile"))
+        record(files = film(2))
+        passInUse(10 * MINUTES)
+        assertEquals("one film waits", 1 to 2, state.unsent to packages.size)
+        server.packages.forget()
+        server.order("c-1", """{"type":"resend","since":0}""")
+        server.log.clear()
+        passInUse(10 * MINUTES)
+        assertEquals(listOf("c-1 done"), server.results)
+        assertEquals("both films wait", 2 to 2, state.unsent to packages.size)
+        assertTrue(outbox().all { it.lacksOnlyFiles })
+        assertEquals("the answers alone", 2, asked("PATCH /packages/"))
+        // The server has answered for both, so there is nothing more to ask than once an hour.
+        server.log.clear()
+        passInUse(30 * MINUTES)
+        assertTrue("${asked("POST /packages")}", asked("POST /packages") <= 1)
     }
 
     /** The server is put back to what it had at this time, and asks for everything since then. */

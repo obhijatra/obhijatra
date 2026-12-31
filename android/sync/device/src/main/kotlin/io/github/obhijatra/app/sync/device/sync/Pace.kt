@@ -15,6 +15,9 @@ internal const val FIRST_CHUNK = 256 * KIB
 internal const val LARGEST_CHUNK = 4096 * KIB
 private const val AIM_MS = 10_000L
 
+/** Twice as long as a request should take. */
+internal const val DRAGS_AFTER_MS = 2 * AIM_MS
+
 /** For this long nothing as large goes again as what did not get through. */
 private const val LOST_FOR_MS = 15 * 60_000L
 private const val TRICKLE_EVERY_MS = 30_000L
@@ -33,9 +36,16 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
     private var lost = Long.MAX_VALUE
     private var lostUntil = 0L
 
+    /** When the phone last reported another network. */
+    private var movedAt = 0L
+
     /** What something on the way lets pass at most, as far as that is known since somebody opened the app. */
     private var most = LARGEST_CHUNK
+    private var isOpened = false
     private var trickledAt: Long? = null
+
+    /** A request that is still under way and takes longer than it should. */
+    private var dragging: UnderWay? = null
 
     /** Something of this has changed since [learned] was asked last. */
     private var isNew = false
@@ -61,7 +71,26 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
     /** To be called when a request of this [size] begins. What it gives is to be told how that ended. */
     fun begin(size: Long) = UnderWay(size, since = elapsed())
 
-    inner class UnderWay(private val size: Long, private val since: Long) {
+    inner class UnderWay(val size: Long, private val since: Long) {
+        /**
+         * It takes much longer than it should. Until it is over, what is [learned] says that it did not get through:
+         * the app may be ended before a line that has gone silent is given up, and then nobody notes that any more.
+         */
+        fun drags() {
+            // What is as small as can be goes again as it is.
+            if (size <= SMALLEST_CHUNK) return
+            dragging = this
+            isNew = true
+        }
+
+        /** It is over, or [isBrokenOff] because the app, or its time in the background, is at an end. */
+        fun ended(isBrokenOff: Boolean) {
+            if (dragging !== this) return
+            dragging = null
+            isNew = true
+            if (isBrokenOff) lose(size)
+        }
+
         /** Twice as much may go next time if this shows that it would be in time. */
         fun passed() {
             val now = elapsed()
@@ -81,10 +110,8 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
             // What is as small as can be does not fail because of its size.
             if (size <= SMALLEST_CHUNK) return false
             if (e.isTooSlow) {
-                limit = minOf(limit, maxOf(size / 2, SMALLEST_CHUNK))
-                val now = elapsed()
-                lost = if (lostUntil > now) minOf(lost, size) else size
-                lostUntil = now + LOST_FOR_MS
+                // What broke together with an earlier network may get through on this one.
+                if (since >= movedAt) lose(size) else limit = limitWithout(size)
                 isNew = true
             }
             if (!e.isTooLargeOnTheWay) return false
@@ -95,33 +122,60 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
         }
     }
 
+    /** What to send at once and what not to try for a while, once a request of this [size] did not get through. */
+    private fun lose(size: Long) {
+        limit = limitWithout(size)
+        lost = lostWith(size)
+        lostUntil = elapsed() + LOST_FOR_MS
+    }
+
+    private fun limitWithout(size: Long) = minOf(limit, maxOf(size / 2, SMALLEST_CHUNK))
+
+    private fun lostWith(size: Long) = if (lostUntil > elapsed()) minOf(lost, size) else size
+
     /**
-     * This is another line, and nobody knows yet what it can carry. What a proxy lets pass stays as it is: that may
-     * stand in front of the server.
+     * The phone reports another network. What did not get through on the last one may get through on this one, but the
+     * size still grows step by step: mobile data are another network after every gap in the signal. What a proxy lets
+     * pass stays as it is, because that may stand in front of the server.
      */
-    fun startAgain() {
-        limit = LARGEST_CHUNK
+    fun networkChanged() {
+        movedAt = elapsed()
+        if (lostUntil <= movedAt) return
         lostUntil = 0
+        isNew = true
+    }
+
+    /** Somebody has opened the app, so what a proxy lets pass is to be found out anew. */
+    fun opened() {
+        isOpened = true
+        if (most == LARGEST_CHUNK) return
+        most = LARGEST_CHUNK
         isNew = true
     }
 
     /**
      * What was learned, if that has changed since this was asked last. Android ends an app in the background after
-     * every try, and one that begins with large requests again each time never gets a file over a line that cuts them.
-     * [now] is the time by the phone's clock, which goes on when the phone is switched off.
+     * every try, and many people open it for a few minutes at a time. One that begins with large requests again each
+     * time never gets a file over a line that cuts them. [now] is the time by the phone's clock, which goes on when
+     * the phone is switched off.
      */
     fun learned(now: Long): LearnedSizes? {
         if (!isNew) return null
         isNew = false
-        return LearnedSizes(limit, lost, lostUntil = now + lostUntil - elapsed(), most)
+        val size = dragging?.size ?: return LearnedSizes(limit, lost, lostUntil = now + lostUntil - elapsed(), most)
+        return LearnedSizes(limitWithout(size), lostWith(size), lostUntil = now + LOST_FOR_MS, most)
     }
 
-    /** Goes on with what was [learned]. */
+    /** Goes on with what was [learned], whoever starts the app. Only the proxy gets another chance; see [opened]. */
     fun recall(was: LearnedSizes, now: Long) {
         limit = was.limit
         lost = was.lost
-        lostUntil = elapsed() + (was.lostUntil - now).coerceIn(0, LOST_FOR_MS)
-        most = was.most
+        val left = was.lostUntil - now
+        lostUntil = elapsed() + left.coerceIn(0, LOST_FOR_MS)
+        // The clock was set back. That is to be stored, or the time would begin anew at every start.
+        isNew = left > LOST_FOR_MS
+        if (!isOpened) most = was.most
+        if (was.most < most) isNew = true
     }
 
     fun trickle(way: Way) {

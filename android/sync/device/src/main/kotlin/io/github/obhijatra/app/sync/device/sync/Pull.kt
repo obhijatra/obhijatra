@@ -6,9 +6,7 @@ import io.github.obhijatra.app.core.crypto.asText
 import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code.BAD_PAGE
-import io.github.obhijatra.app.sync.device.DeviceError.Code.NO_CONNECTION
 import io.github.obhijatra.app.sync.device.ifRoom
-import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.vault.Meta
 import io.github.obhijatra.app.sync.device.vault.ObjectRow
@@ -24,7 +22,9 @@ import io.github.obhijatra.app.sync.device.vault.VersionRow
 /** Far more than a page of the server holds, which ends it at about 256 KiB. */
 private const val LARGEST_PAGE = 16 shl 20
 private const val USUAL_PAGE = 256L shl 10
-private const val FEWEST_ITEMS = 100
+
+/** So many items are asked for first on a line that gives no trouble. */
+private const val USUAL_ITEMS = 100
 private const val MOST_ITEMS = 1000
 
 private const val SITE = "site"
@@ -50,19 +50,28 @@ private val topics = mapOf(
  * every page that brought something new.
  */
 internal suspend fun pull(vault: Vault, client: Client, progress: () -> Unit): List<Order> {
-    var limit = FEWEST_ITEMS
+    var limit = firstLimit(vault)
+    var most = MOST_ITEMS
+    // A page of so few items is not lost because of its size.
+    var few = 1
+    var gotThrough = false
     begin(vault)
     while (true) {
         val state = readState(vault)
         val fetched = try {
             fetchPage(vault, client, state.cursor, limit)
         } catch (e: DeviceError) {
-            // A smaller page has a better chance on a bad connection.
-            if (!e.isCode(NO_CONNECTION) || limit == FEWEST_ITEMS) throw e
-            limit = FEWEST_ITEMS
+            if (!gotThrough || !e.isTooSlow) throw e
+            // A smaller page has a better chance, and so have those after it: a line that cuts every long answer would
+            // lose one of two for ever.
+            if (limit > few) most = maxOf(few, limit / 2)
+            limit = minOf(most, USUAL_ITEMS)
+            gotThrough = false
             continue
         }
+        gotThrough = true
         val (page, orders) = fetched
+        if (page.items.isNotEmpty()) few = maxOf(1, (SMALLEST_CHUNK * page.items.size / fetched.bytes).toInt())
         if (noteWipe(vault, orders)) return orders
         if (page.items.size > orders.size) vault.ensureRoomForNotes(USUAL_PAGE)
         if (!apply(vault, state, page)) {
@@ -71,7 +80,8 @@ internal suspend fun pull(vault: Vault, client: Client, progress: () -> Unit): L
         }
         if (page.items.size > orders.size) progress()
         if (!page.more) return orders
-        limit = minOf(MOST_ITEMS, limit * 2)
+        noteLimit(vault, limit * 2)
+        limit = minOf(most, limit * 2)
     }
 }
 
@@ -86,7 +96,40 @@ internal suspend fun lookForOrders(vault: Vault, client: Client): List<Order> {
     return orders
 }
 
-private data class Fetched(val page: Page, val orders: List<Order>)
+/**
+ * Whether files go before the news this time. A page that is more than the line carries breaks off every exchange that
+ * begins with it, and no file would ever have its turn. So after a pull that was broken off they take turns: a file may
+ * be too much for the line as well.
+ */
+internal suspend fun filesGoFirst(vault: Vault): Boolean {
+    if (!readState(vault).open) return false
+    var isTheirTurn = false
+    ifRoom {
+        isTheirTurn = vault.db.write { tx ->
+            (Meta.filesWentFirst.get(tx) != true).also { Meta.filesWentFirst.put(tx, it) }
+        }
+    }
+    return isTheirTurn
+}
+
+/**
+ * How many items to ask for first: half as many after every pull that was broken off. It makes no difference how that
+ * came about, because the app may have been ended before a line that stands still was given up.
+ */
+private suspend fun firstLimit(vault: Vault): Int {
+    val last = vault.db.read { Meta.pageItems.get(it) } ?: USUAL_ITEMS
+    val first = if (readState(vault).open) maxOf(1, last / 2) else USUAL_ITEMS
+    noteLimit(vault, first)
+    return first
+}
+
+/** Remembers what the first page is to be half of if this pull is broken off. */
+private suspend fun noteLimit(vault: Vault, items: Int) {
+    val limit = minOf(items, 2 * USUAL_ITEMS)
+    if (vault.db.read { Meta.pageItems.get(it) } != limit) ifRoom { vault.db.write { Meta.pageItems.put(it, limit) } }
+}
+
+private data class Fetched(val page: Page, val orders: List<Order>, val bytes: Int)
 
 /** Counts the pulls, so that a receipt can be told to have come before one. */
 private suspend fun begin(vault: Vault) = vault.db.write { tx ->
@@ -100,9 +143,9 @@ private suspend fun readState(vault: Vault): PullState = vault.db.read { Meta.pu
 private suspend fun fetchPage(vault: Vault, client: Client, cursor: String, limit: Int): Fetched {
     val askedAt = vault.phone.now()
     val from = if (cursor.isEmpty()) "" else "cursor=${percentEncoded(cursor)}&"
-    val signed = client.send(Request("GET", "/osp/v1/pull?${from}limit=$limit")) { answer ->
+    val (signed, bytes) = client.send(Request("GET", "/osp/v1/pull?${from}limit=$limit")) { answer ->
         val body = answer.bytes(LARGEST_PAGE)
-        believePage(vault.personRow(), answer.j, answer.header("Obhijatra-Page").orEmpty(), body)
+        believePage(vault.personRow(), answer.j, answer.header("Obhijatra-Page").orEmpty(), body) to body.size
     }
     val page = signed.page
     // Without progress this would go on for ever.
@@ -110,7 +153,7 @@ private suspend fun fetchPage(vault: Vault, client: Client, cursor: String, limi
     forgetOldKey(vault, signed.signedBy)
     val orders = page.items.filter { it.kind == COMMAND && it.put }
         .map { Order(it.id, readCommand(it.data), ahead = askedAt - page.time) }
-    return Fetched(page, orders)
+    return Fetched(page, orders, bytes)
 }
 
 private fun percentEncoded(text: String): String = text.utf8().joinToString("") { byte ->

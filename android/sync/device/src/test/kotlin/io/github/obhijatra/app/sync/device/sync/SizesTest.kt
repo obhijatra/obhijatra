@@ -6,6 +6,7 @@ import io.github.obhijatra.app.core.crypto.hex
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -147,6 +148,115 @@ class SizesTest {
         assertTrue(server.packages.records.size > 60)
     }
 
+    /** Whatever the network is called, what is larger than [most] gets lost. Notes the size of each request. */
+    private fun Field.cuts(most: Int) = Sizes().also { s ->
+        between { next ->
+            { r ->
+                val size = r.body?.size ?: 0
+                if (size > 2000) s.all += size
+                if (size > most) {
+                    s.lost += size
+                    delay(20_000)
+                }
+                delay(size / 20L)
+                (if (size > most) noNetwork else next)(r)
+            }
+        }
+    }
+
+    @Test
+    fun `everything gets over mobile data that cut large requests and are gone now and then`() =
+        atWork(timeout = 3.minutes) {
+            fun mobile(n: Int) = NetworkFacts(offline = false, metered = true, id = "mobile $n")
+            val gap = NetworkFacts(offline = true, metered = false, id = "")
+            networkChanged(mobile(0))
+            line = noNetwork
+            repeat(20) { n -> record(files = mapOf("photo.jpg" to noise(300_000, seed = n))) { long(n) } }
+            direct()
+            val sizes = cuts(most = 150_000)
+            var gaps = 0
+            do {
+                networkChanged(gap)
+                networkChanged(mobile(++gaps))
+                passInUse(2 * MINUTES)
+            } while (state.unsent > 0 && gaps < 30)
+            assertEquals("after $gaps gaps: ${sizes.all}", 20, server.packages.records.size)
+            // After a gap a larger one may go again, which costs one request each time, and never two.
+            assertTrue("$gaps gaps, lost ${sizes.lost}", sizes.lost.size <= gaps + 1)
+        }
+
+    // ---- Requests that have shown what they need ----
+
+    @Test
+    fun `a photo gets through when the app is only opened for three minutes at a time`() = atWork(timeout = 3.minutes) {
+        line = noNetwork
+        val made = record(files = mapOf("photo.jpg" to noise(1_000_000)))
+        direct()
+        // About 100 KB get through in one request.
+        val sizes = impatient(kbits = 32, longest = 25_000)
+        var sittings = 0
+        do {
+            reopen(unlock = true)
+            passInUse(3 * MINUTES)
+        } while (state.unsent > 0 && ++sittings < 15)
+        assertTrue("$sittings sittings: ${sizes.all}", made.instance in server.packages.records)
+        assertTrue("${sizes.lost}", sizes.lost.size < 6)
+    }
+
+    @Test
+    fun `it does also when the app is ended each time before a line that has gone silent is given up`() =
+        atWork(timeout = 3.minutes) {
+            line = noNetwork
+            val made = record(files = mapOf("photo.jpg" to noise(1_000_000)))
+            direct()
+            // About 100 KB get through in one request. Of a larger one nothing is heard any more.
+            val sizes = impatient(kbits = 32, longest = 25_000) { { awaitCancellation() } }
+            var sittings = 0
+            do {
+                val who = person
+                die()
+                start(who, unlock = true)
+                passInUse(MINUTES)
+            } while (state.unsent > 0 && ++sittings < 15)
+            assertTrue("$sittings sittings: ${sizes.all}", made.instance in server.packages.records)
+            assertEquals(listOf(256, 128), sizes.lost.map { it / 1024 })
+        }
+
+    @Test
+    fun `large pieces go again soon after a poor line was left for a good one`() = atWork(timeout = 3.minutes) {
+        networkChanged(NetworkFacts(offline = false, metered = true, id = "mobile"))
+        line = noNetwork
+        record(files = mapOf("video.mp4" to noise(12 shl 20)))
+        direct()
+        impatient(kbits = 32, longest = 25_000)
+        reopen(unlock = true)
+        passInUse(5 * MINUTES)
+        direct()
+        val sizes = proxy(most = Int.MAX_VALUE)
+        networkChanged(NetworkFacts(offline = false, metered = false, id = "office"))
+        pass(5000)
+        fast()
+        passInUse(MINUTES)
+        assertEquals("$sizes", 0, state.unsent)
+        assertTrue("$sizes", sizes.first() <= 128 * 1024 && sizes.size < 15)
+    }
+
+    @Test
+    fun `a record goes in pieces when it is too much together with what is said about it`() =
+        atWork(timeout = 3.minutes) {
+            line = noNetwork
+            // Sealed about 57 KB, which would be 78 KB in one request with the manifest.
+            record { "<data><name>${hex(noise(28_000))}</name></data>" }
+            repeat(3) { record() }
+            direct()
+            // About 75 KB get through in one request.
+            val sizes = impatient(kbits = 20)
+            reopen(unlock = true)
+            val took = untilSent()
+            assertEquals("${sizes.all}", 4, server.packages.records.size)
+            assertTrue("$took minutes, lost ${sizes.lost}", took < 60 && sizes.lost.size < 4)
+        }
+
     // ---- Something on the way takes no large requests ----
 
     /** A proxy in front of the server, which knows nothing of the words of the protocol. */
@@ -203,6 +313,22 @@ class SizesTest {
         assertNull(state.error)
         assertTrue("$sizes", sizes.size < 20 && sizes.count { it > 100_000 } <= 2)
     }
+
+    @Test
+    fun `a record that was to go whole goes in pieces when less turns out to get through before its turn`() =
+        atWork(timeout = 3.minutes) {
+            line = noNetwork
+            // In pieces of 256 KiB, the first of which is too large.
+            record { "<data><name>${hex(noise(150_000))}</name></data>" }
+            repeat(8) { n -> record { long(n) } }
+            // About 160 KB in one request, too much to go with the others.
+            record { "<data><name>${hex(noise(60_000))}</name></data>" }
+            direct()
+            val sizes = proxy(most = 150_000)
+            sync()
+            assertEquals("$sizes", 10, server.packages.records.size)
+            assertEquals("$sizes", listOf(256 * 1024), sizes.filter { it > 150_000 })
+        }
 
     @Test
     fun `a record that is too much even without its answers waits alone`() = atWork(timeout = 3.minutes) {

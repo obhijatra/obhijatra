@@ -121,7 +121,7 @@ class PaceTest {
             assertEquals(true, fail(refused(413)))
             assertEquals(true, fail(refused(413)))
             assertEquals(1024, pass())
-            pace.startAgain()
+            pace.networkChanged()
             now += DAYS
             assertEquals("until the app is opened anew", 1024, pass())
             repeat(4) { assertEquals(true, fail(refused(413))) }
@@ -145,17 +145,20 @@ class PaceTest {
     }
 
     @Test
-    fun `an app that starts again goes on with what was learned`() {
+    fun `an app that starts again goes on with what was learned, whoever starts it`() {
         val first = Requests()
+        first.pass()
+        val clock = 1_000_000_000L
+        assertNull("nothing yet", first.pace.learned(clock))
         first.fail(refused(413))
         first.fail(lost)
         assertEquals(1024, first.chunk)
-        val clock = 1_000_000_000L
         val learned = checkNotNull(first.pace.learned(clock))
         assertNull("nothing new", first.pace.learned(clock))
 
-        fun after(minutes: Long) = Requests().apply {
+        fun after(minutes: Long, opened: Boolean = false) = Requests().apply {
             now = 5000
+            if (opened) pace.opened()
             pace.recall(learned, clock + minutes * MINUTES)
         }
         with(after(10)) {
@@ -164,19 +167,80 @@ class PaceTest {
             assertEquals("what a proxy lets pass", 2048, pass())
             assertEquals(2048, pass())
         }
+        with(after(10, opened = true)) {
+            assertEquals("also in the background from now on", 4096 * 1024L, pace.learned(clock)?.most)
+            assertEquals(listOf(1024L, 1024L), listOf(chunk, pass()))
+            now += 5 * MINUTES
+            assertEquals("the proxy gets another chance", listOf(2048L, 4096L), listOf(pass(), pass()))
+        }
         assertEquals(2048, after(20).pass())
         // The clock was set back meanwhile.
         with(after(-DAYS / MINUTES)) {
+            assertEquals("once only", clock - DAYS + 15 * MINUTES, pace.learned(clock - DAYS)?.lostUntil)
             now += 15 * MINUTES
             assertEquals(2048, pass())
         }
     }
 
     @Test
-    fun `begins with large chunks again on another line`() = with(Requests()) {
-        repeat(6) { fail(lost) }
-        pace.startAgain()
+    fun `a request that drags on is remembered as lost, but only until it is through`() = with(Requests()) {
+        fun known() = checkNotNull(pace.learned(0)).let { listOf(it.limit, it.lost, it.lostUntil) }
+        val request = pace.begin(pace.chunk)
+        assertNull(pace.learned(0))
+        request.drags()
+        assertEquals(listOf(2048 * 1024L, 4096 * 1024L, 15 * MINUTES), known())
+        request.ended(isBrokenOff = false)
+        request.passed()
+        assertEquals(4096 * 1024L, known().first())
         assertEquals(4096, chunk)
+        val second = pace.begin(pace.chunk)
+        second.drags()
+        second.ended(isBrokenOff = true)
+        assertEquals(listOf(2048 * 1024L, 4096 * 1024L, 15 * MINUTES), known())
+        assertEquals("nor may as large a one go again", 2048, pass())
+        with(pace.begin(64 * 1024)) {
+            drags()
+            ended(isBrokenOff = true)
+        }
+        assertNull("what is smallest goes again as it is", pace.learned(0))
+    }
+
+    @Test
+    fun `somebody opens the app while it works in the background, and a proxy gets another chance`() =
+        with(Requests()) {
+            fail(refused(413))
+            fail(lost)
+            assertEquals(1024, chunk)
+            pace.learned(0)
+            pace.opened()
+            assertEquals(4096 * 1024L, pace.learned(0)?.most)
+            assertEquals("the line does not", 1024, pass())
+            now += 15 * MINUTES
+            assertEquals(listOf(2048L, 4096L), listOf(pass(), pass()))
+        }
+
+    @Test
+    fun `tries larger chunks at once on another network, but step by step`() = with(Requests()) {
+        repeat(6) { fail(lost) }
+        assertEquals(64, pass())
+        pace.learned(now)
+        pace.networkChanged()
+        val learned = checkNotNull(pace.learned(now))
+        val later = Requests().apply { pace.recall(learned, this@with.now) }
+        assertEquals("also when the app was closed", listOf(64L, 128L), listOf(later.chunk, later.pass()))
+        assertEquals(64, chunk)
+        for (kib in listOf(128L, 256, 512)) assertEquals(kib, pass())
+    }
+
+    @Test
+    fun `a request that ends with its network says nothing about the next one`() = with(Requests()) {
+        repeat(4) { fail(lost) }
+        val request = pace.begin(pace.chunk)
+        now += 1000
+        pace.networkChanged()
+        request.failed(lost)
+        assertEquals(128, chunk)
+        for (kib in listOf(256L, 512)) assertEquals(kib, pass())
     }
 
     @Test

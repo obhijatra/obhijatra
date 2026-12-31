@@ -255,6 +255,8 @@ internal data class PackageRow(
     val thrownAway: Int = 0,
     /** A request with it and others failed. It goes in one of its own until the server has answered for it. */
     val alone: Boolean = false,
+    /** The server may have more of it than is noted here, or less. It is asked about it before any file goes. */
+    val inDoubt: Boolean = false,
     val nextAt: Long = 0,
     /** When the record was finished. */
     val createdAt: Long,

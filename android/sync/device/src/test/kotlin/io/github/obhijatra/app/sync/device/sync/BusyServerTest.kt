@@ -25,7 +25,7 @@ class BusyServerTest {
     private fun hearsOrders(method: String, path: String, refusal: Reply) = atWork({
         addForm("form-1")
         describe("""{"max_offline_days":3}""")
-    }, timeout = 1.minutes) {
+    }, timeout = 2.minutes) {
         between(at(method, path, always { refusal }))
         val made = List(2) { record(files = mapOf("$it.jpg" to noise(300_000, it))) }
         pass(MINUTES)

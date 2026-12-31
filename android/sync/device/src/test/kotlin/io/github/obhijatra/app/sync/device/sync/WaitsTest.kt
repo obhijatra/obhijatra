@@ -204,6 +204,86 @@ class WaitsTest {
     }
 
     @Test
+    fun `it ends when the app is opened over a connection that work in the background has found to be good`() =
+        atWork(timeout = 1.minutes) {
+            line = noNetwork
+            val made = record()
+            direct()
+            between(at("POST", "/packages", always { answer(429, """{"code":"too_many_open"}""") }))
+            reopen(unlock = true)
+            while (outbox().single().nextAt - phone.now() < 20 * MINUTES) pass(MINUTES)
+            val who = person
+            close()
+            wake()
+            direct()
+            engine = device.engine(who)
+            device.sendInBackground()
+            pass(10_000)
+            fast()
+            assertEquals(Connection.GOOD, engine.monitor.connection.value)
+            assertEquals("nobody has opened it", 0, server.packages.records.size)
+            start(who, unlock = true)
+            pass(MINUTES)
+            assertTrue(made.instance in server.packages.records)
+        }
+
+    @Test
+    fun `it ends when the app is opened although the connection was good already when it began`() = atWork {
+        line = noNetwork
+        val made = record()
+        val who = person
+        close()
+        wake()
+        direct()
+        between(at("POST", "/packages", always { answer(429, """{"code":"too_many_open"}""") }))
+        engine = device.engine(who)
+        // The first visits find it fair, the last ones good.
+        repeat(5) {
+            device.sendInBackground()
+            fast()
+        }
+        assertEquals(Connection.GOOD, engine.monitor.connection.value)
+        assertTrue(outbox().single().nextAt - phone.now() > 10_000)
+        direct()
+        start(who, unlock = true)
+        pass(5000)
+        assertTrue(made.instance in server.packages.records)
+    }
+
+    @Test
+    fun `it ends when other records have shown the connection to be good`() = atWork(timeout = 1.minutes) {
+        line = noNetwork
+        val made = record()
+        direct()
+        between(at("POST", "/packages", always { answer(429, """{"code":"too_many_open"}""") }))
+        reopen(unlock = true)
+        while (outbox().single().nextAt - phone.now() < 20 * MINUTES) passInUse(MINUTES)
+        direct()
+        record(files = (1..3).associate { "$it.jpg" to noise(500_000, it) })
+        pass(10_000)
+        assertEquals(Connection.GOOD, state.connection)
+        // It is looked at every five minutes.
+        pass(5 * MINUTES)
+        assertTrue(made.instance in server.packages.records)
+    }
+
+    @Test
+    fun `on another network a server is asked again when it allows, however long the wait had become`() =
+        atWork(timeout = 1.minutes) {
+            val busy = answer(503, """{"code":"busy"}""", mapOf("Retry-After" to "90"))
+            between(at("POST", "/packages", always { busy }))
+            val made = record()
+            while (state.nextTry - phone.now() < 20 * MINUTES) passInUse(5000)
+            direct()
+            networkChanged(NetworkFacts(offline = false, metered = false, id = "office"))
+            passInUse(MINUTES)
+            assertTrue("not before", made.instance !in server.packages.records)
+            // The connection is looked at every five minutes.
+            passInUse(5 * MINUTES)
+            assertTrue(made.instance in server.packages.records)
+        }
+
+    @Test
     fun `it does not end because uploads themselves made the connection look bad`() = afterALongWait { made ->
         val before = asked("POST /packages")
         pass(state.nextTry - phone.now() - MINUTES)

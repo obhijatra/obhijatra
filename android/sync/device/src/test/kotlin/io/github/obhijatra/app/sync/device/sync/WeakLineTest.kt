@@ -93,6 +93,135 @@ class WeakLineTest {
     }
 
     @Test
+    fun `carries a photo although it never carries the news, and the app is ended after every try`() = atWork {
+        line = noNetwork
+        val made = record(files = mapOf("a.jpg" to noise(300_000)))
+        repeat(60) { server.addMessage("m-$it", "a".repeat(5000)) }
+        direct()
+        between(
+            at("GET", "/pull") { next ->
+                { r -> next(r).let { if (it.body.size > 100_000) it.slowly(1000).cut(100_000) else it } }
+            }
+        )
+        repeat(2) {
+            val who = person
+            die()
+            start(who, unlock = true)
+            pass(20_000)
+        }
+        assertTrue(made.instance in server.packages.records)
+        assertEquals(0, vault.library.unread().size)
+        direct()
+        sync()
+        assertEquals(60, vault.library.unread().size)
+    }
+
+    @Test
+    fun `carries news although it never carries a file`() = atWork {
+        line = noNetwork
+        record(files = mapOf("a.jpg" to noise(300_000)))
+        server.addMessage("m-1", "Hello")
+        direct()
+        between(at("PATCH", "/packages/") { noNetwork })
+        between(at("GET", "/pull", times(1) { noNetwork }))
+        reopen(unlock = true)
+        passInUse(10 * MINUTES)
+        assertEquals(1, vault.library.unread().size)
+    }
+
+    /** News in answers larger than this do not arrive, and it is noted how large those were. */
+    private fun Field.losesNewsAbove(bytes: Int, how: (Reply) -> Reply): List<Int> = mutableListOf<Int>().also { lost ->
+        between(
+            at("GET", "/pull") { next ->
+                { r -> next(r).let { if (it.body.size > bytes) how(it).also { _ -> lost += it.body.size } else it } }
+            }
+        )
+    }
+
+    @Test
+    fun `carries news in smaller pages`() = atWork {
+        line = noNetwork
+        repeat(60) { server.addMessage("m-$it", "a".repeat(5000)) }
+        direct()
+        val lost = losesNewsAbove(100_000) { it.slowly(1000).cut(100_000) }
+        reopen(unlock = true)
+        // Two of three requests that fail make the connection look bad for ten minutes.
+        passInUse(20 * MINUTES)
+        assertEquals("$lost", 60, vault.library.unread().size)
+        // The last one was a try whether twice as many would come now.
+        assertEquals("$lost", 4, lost.size)
+    }
+
+    @Test
+    fun `carries them also when the app is ended each time before a page that stands still is given up`() = atWork {
+        line = noNetwork
+        repeat(60) { server.addMessage("m-$it", "a".repeat(5000)) }
+        var sittings = 0
+        do {
+            val who = person
+            die()
+            direct()
+            losesNewsAbove(100_000) { it.cut(100_000, stalls = true) }
+            start(who, unlock = true)
+            pass(MINUTES)
+        } while (vault.library.unread().size < 60 && ++sittings < 10)
+        assertTrue("$sittings", sittings <= 4)
+    }
+
+    @Test
+    fun `does not ask again and again for pages as large as one that was lost`() = atWork(timeout = 1.minutes) {
+        line = noNetwork
+        repeat(900) { server.addMessage("m-$it", "a".repeat(800)) }
+        direct()
+        val lost = losesNewsAbove(150_000) { it.cut(150_000) }
+        reopen(unlock = true)
+        passInUse(5 * MINUTES)
+        assertEquals(900, vault.library.unread().size)
+        assertEquals("$lost", 1, lost.size)
+    }
+
+    @Test
+    fun `asks for as many news as ever on a line that loses an answer now and then whatever its size`() =
+        atWork(timeout = 1.minutes) {
+            line = noNetwork
+            repeat(3000) { server.addMessage("m-$it", "Hello") }
+            direct()
+            var pages = 0
+            between(
+                at("GET", "/pull") { next -> { r -> if (++pages % 4 == 0) throw IOException("lost") else next(r) } }
+            )
+            reopen(unlock = true)
+            passInUse(10 * MINUTES)
+            assertEquals(3000, vault.library.unread().size)
+            assertTrue("$pages pages", pages <= 30)
+        }
+
+    @Test
+    fun `nor for fewer because the app is ended each time in the middle of many`() = atWork(timeout = 1.minutes) {
+        line = noNetwork
+        repeat(2000) { server.addMessage("m-$it", "a".repeat(800)) }
+        val first = List(4) {
+            val who = person
+            die()
+            direct()
+            val pages = mutableListOf<String>()
+            between(
+                at("GET", "/pull") { next ->
+                    { r ->
+                        pages += r.url.substringAfter("limit=")
+                        next(r).also { delay(it.body.size * 8L / 64) }
+                    }
+                }
+            )
+            start(who, unlock = true)
+            pass(MINUTES)
+            pages.first()
+        }
+        assertEquals(List(4) { "100" }, first)
+    }
+
+    /** Step by step: nobody knows whether this one is better. */
+    @Test
     fun `sends large requests again on another network`() = atWork(timeout = 3.minutes) {
         line = noNetwork
         repeat(20) { n -> record { answers(n) } }
@@ -101,13 +230,13 @@ class WeakLineTest {
         repeat(2) { sync() }
         line = noNetwork
         networkChanged(mobile)
-        repeat(20) { n -> record { answers(20 + n) } }
+        repeat(40) { n -> record { answers(20 + n) } }
         direct()
         val sizes = breaksAfter(1_000_000)
         networkChanged(NetworkFacts(offline = false, metered = false, id = "office"))
         pass(10_000)
-        assertEquals(40, server.packages.records.size)
-        assertTrue("$sizes", sizes.first() > 200_000)
+        assertEquals(60, server.packages.records.size)
+        assertTrue("$sizes", sizes.first() < 100_000 && sizes.indexOfFirst { it > 200_000 } == 2)
     }
 
     @Test

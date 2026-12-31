@@ -135,7 +135,16 @@ internal class Meta<T>(private val name: String, private val serializer: KSerial
         val runs = Meta("runs", Long.serializer())
         val lastSync = Meta("lastSync", Long.serializer())
         val lastCheckIn = Meta("lastCheckIn", Long.serializer())
+
+        /** When the server was last asked about packages that lack only files, whether they have their turn or not. */
+        val lastAskedAll = Meta("lastAskedAll", Long.serializer())
         val sizes = Meta("sizes", LearnedSizes.serializer())
+
+        /** After a pull that was broken off: whether files had the first turn the last time, or the news. */
+        val filesWentFirst = Meta("filesWentFirst", Boolean.serializer())
+
+        /** How many items the last pages with news were asked for with; see pull(). */
+        val pageItems = Meta("pageItems", Int.serializer())
         val rules = Meta("rules", Rules.serializer())
 
         /** The person's own wish that large files wait for Wi-Fi. What the administrator asks for stands above it. */

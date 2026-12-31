@@ -17,6 +17,7 @@ import io.github.obhijatra.app.sync.device.stability.Connection
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.json
 import io.github.obhijatra.app.sync.device.vault.with
+import java.io.IOException
 import java.util.Base64
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineStart
@@ -82,8 +83,17 @@ class SendTest {
         val xml = "<data>${Base64.getEncoder().encodeToString(noise(500_000))}</data>"
         val made = record(files = mapOf("video.mp4" to video, "photo.jpg" to photo)) { xml }
         direct()
+        val sizes = outbox().single().parts.map { it.size }
         var patches = 0
-        between(at("PATCH", "/packages/") { next -> { r -> (if (++patches % 4 == 0) noNetwork else next)(r) } })
+        var arrived = 0L
+        between(
+            at("PATCH", "/packages/") { next ->
+                { r ->
+                    if (++patches % 4 == 0) throw IOException("connection reset")
+                    next(r).also { arrived += checkNotNull(r.body).size }
+                }
+            }
+        )
         sync()
         assertEquals(Code.NO_CONNECTION, state.error)
         val before = checkNotNull(progress(made.id))
@@ -94,11 +104,16 @@ class SendTest {
         reopen(unlock = false)
         quiet()
         assertEquals(before.sent, progress(made.id)?.sent)
-        for (i in 0 until 20) if (made.instance !in server.packages.records) sync()
+        // Three pieces arrive before one is lost, and what got lost halves the next ones, down to 64 KiB. All this
+        // takes less than 15 minutes, so none as large as that goes again. That makes about 97 pieces at worst, and
+        // 33 rounds.
+        val most = sizes.sumOf { (it + SMALLEST_CHUNK - 1) / SMALLEST_CHUNK }.let { (it + 2) / 3 }
+        var rounds = 1L
+        while (made.instance !in server.packages.records && rounds < most) sync().also { rounds++ }
         val got = server.packages.records.getValue(made.instance)
         assertEquals(xml, got.xml)
         assertEquals(listOf(sha256(photo), sha256(video)), got.files.map { sha256(it.bytes) })
-        assertTrue(patches < 50)
+        assertEquals("nothing goes twice", sizes.sum(), arrived)
         assertEquals(listOf(made.instance), server.packages.stored)
     }
 
@@ -255,6 +270,27 @@ class SendTest {
         direct()
         sync()
         assertEquals(6, server.packages.records.size)
+    }
+
+    @Test
+    fun `asks first after a failure, because the answers may have arrived`() = atWork {
+        line = noNetwork
+        val made = record()
+        direct()
+        val sent = mutableListOf<Boolean>()
+        between(
+            at("POST", "/packages") { next ->
+                { r ->
+                    sent += "\"content\"" in checkNotNull(r.body).decodeToString()
+                    next(r).let { if (sent.size == 1) answer(500) else it }
+                }
+            }
+        )
+        reopen(unlock = true)
+        pass(10 * MINUTES)
+        assertEquals(listOf(true, false), sent)
+        assertTrue(made.instance in server.packages.records)
+        assertEquals(0, state.unsent)
     }
 
     @Test

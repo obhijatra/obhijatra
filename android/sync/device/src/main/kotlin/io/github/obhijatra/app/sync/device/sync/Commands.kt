@@ -155,7 +155,8 @@ private suspend fun sendSame(vault: Vault, p: PackageRow): Boolean {
     vault.db.write { tx ->
         val row = Tables.outbox.get(tx, p.id) ?: Tables.kept.get(tx, p.id) ?: return@write
         Tables.kept.delete(tx, p.id)
-        Tables.outbox.put(tx, row.afresh())
+        // The server may have lost the answers, too. Those do not wait until a file can go.
+        Tables.outbox.put(tx, row.afresh().copy(inDoubt = true))
         sendsAgain(tx, row)
     }
     return true

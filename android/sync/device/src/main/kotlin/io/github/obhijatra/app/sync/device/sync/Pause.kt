@@ -31,9 +31,11 @@ internal class Pause(private val phone: Phone) {
 
     fun begin(reason: Throwable) {
         val waitMs = (reason as? DeviceError)?.facts?.waitMs ?: 0
+        val now = phone.elapsed()
         fault = reason
-        until = phone.elapsed() + waitAfter(++failures, phone.random(), waitMs)
-        if (waitMs > 0) askedUntil = until
+        until = now + waitAfter(++failures, phone.random(), waitMs)
+        // The rest of the wait is this phone's own idea, and ends when the connection becomes better.
+        askedUntil = minOf(until, now + waitMs)
     }
 
     /** Lets the next try come at once, as if it were the first. */

@@ -77,7 +77,6 @@ internal class Turns(
 
     /** False until this knows what was learned about the size of requests before the app started. */
     private var isRecalled = false
-    private var isOpened = false
 
     private var checkAt = 0L
     private var purgeAt = 0L
@@ -96,7 +95,6 @@ internal class Turns(
 
     /** The network on which we were when we last heard of one. */
     private var network = phone.network.facts.value.id
-    private var wasMetered = phone.network.facts.value.metered
 
     /** Finished records that the server does not have, when it was last decided what to do. */
     private var isUnsent = false
@@ -107,13 +105,18 @@ internal class Turns(
      */
     private var isUntried = false
 
+    /** What the last check came to. What was sent since may have shown the connection to be better. */
+    private var found = Connection.CHECKING
+
     /** Packages that were due when we last looked, to tell new ones. */
     private var seen = emptySet<String>()
 
     /** Somebody has opened the app. That the phone starts it to work in the background is something else. */
     fun opened() {
         isUntried = true
-        isOpened = true
+        // Work in the background may have looked at the connection a moment ago, and its waits go on.
+        checkAt = 0
+        pace.opened()
     }
 
     /**
@@ -129,10 +132,7 @@ internal class Turns(
         network = here.id
         isUntried = true
         forgetBarrier()
-        if (here.offline) return
-        // Mobile data have another ID after every gap in the signal, but they are the same line.
-        if (wasMetered && !here.metered) pace.startAgain()
-        wasMetered = here.metered
+        pace.networkChanged()
     }
 
     /**
@@ -177,15 +177,7 @@ internal class Turns(
 
     private suspend fun recallSizes() {
         if (isRecalled) return
-        val was = vault.db.read { Meta.sizes.get(it) }
-        when {
-            was == null -> Unit
-
-            // Whoever opens the app begins with large requests again, and so does the background after that.
-            isOpened -> pace.startAgain()
-
-            else -> pace.recall(was, phone.now())
-        }
+        vault.db.read { Meta.sizes.get(it) }?.let { pace.recall(it, phone.now()) }
         isRecalled = true
     }
 
@@ -254,7 +246,11 @@ internal class Turns(
 
         // Checked first, because a connection that turns good ends the wait after failures.
         if (!manual && !everything.isOver) return Plan(waitUntil(minOf(everything.until, checkAt)))
-        val conditions = suspend { conditions(wish) }
+        val conditions = suspend {
+            // Asked before every piece, so what the last one has taught is not lost if the app is ended in the middle.
+            noteSizes()
+            conditions(wish)
+        }
         // When the wait of a record ends the connection is looked at again, as for one that was just finished.
         if (allowed(Cargo.DATA, conditions()) == Leave.NO) return Plan(minOf(waitUntil(checkAt), work.nextIn))
         val trickling = exchange(conditions, manual)
@@ -273,7 +269,7 @@ internal class Turns(
     /** Sends and receives until nothing new comes of it. True if a large file is on its way in small pieces. */
     private suspend fun exchange(conditions: suspend () -> Conditions, manual: Boolean): Boolean {
         val round = SyncRound(
-            Exchange(vault, client, pace, everything::progress, conditions),
+            Exchange(vault, client, pace, everything::progress, conditions, ::noteSizes),
             receipts,
             troubled,
             news,
@@ -291,7 +287,6 @@ internal class Turns(
 
     private suspend fun check() = coroutineScope {
         state.set { it.copy(activity = Activity.CHECKING) }
-        val before = monitor.connection.value
         // Before the check, so that a move to another network in the middle of it asks for another one.
         checkAt = phone.elapsed() + CHECK_EVERY_MS
         val following = async { followSite(vault, client) }
@@ -303,7 +298,15 @@ internal class Turns(
             client.barrier()?.let { stopAt(it) }
         }
         forgetBarrier()
-        val isBetter = if (now == Connection.GOOD) before != Connection.GOOD else now == Connection.FAIR && isUntried
+        val isBetter = when (now) {
+            // It may have been good already when somebody opened the app.
+            Connection.GOOD -> isUntried || found != Connection.GOOD
+
+            Connection.FAIR -> isUntried
+
+            else -> false
+        }
+        found = now
         if (isBetter) startAfresh(byPerson = false)
     }
 
