@@ -50,7 +50,9 @@ const form = useSubmit(
             <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
         </form>
         <template #actions>
-            <Button kind="filled" type="submit" form="reply-item" :busy="form.busy">{{ h('reply_send') }}</Button>
+            <Button kind="filled" type="submit" form="reply-item" :busy="form.busy">{{
+                h('reply_send')
+            }}</Button>
         </template>
     </Dialog>
 </template>

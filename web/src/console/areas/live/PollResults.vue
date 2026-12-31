@@ -34,9 +34,7 @@ interface Question {
 /** The questions of a quiz or a survey; any other poll is one by itself. */
 const questions = computed<Question[]>(() => {
     if (kind.value !== 'quiz' && kind.value !== 'survey')
-        return [
-            { part: '', kind: kind.value, title: '', content: props.poll.content, totals: totals.value },
-        ];
+        return [{ part: '', kind: kind.value, title: '', content: props.poll.content, totals: totals.value }];
     return (props.poll.content.parts ?? [])
         .map((p, i) => ({
             part: p.id,

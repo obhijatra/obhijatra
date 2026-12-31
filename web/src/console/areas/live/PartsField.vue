@@ -71,10 +71,27 @@ function turn(p: LivePart, kind: string) {
 }
 
 const lines = (p: LivePart, at: number): MenuItem[] => [
-    { id: 'up', label: h('move_up'), icon: iconArrowUpward, disabled: at === 0 || (props.of === 'quiz' && !!props.fixed?.size) },
-    { id: 'down', label: h('move_down'), icon: iconArrowDownward, disabled: at === model.value.length - 1 || (props.of === 'quiz' && !!props.fixed?.size) },
+    {
+        id: 'up',
+        label: h('move_up'),
+        icon: iconArrowUpward,
+        disabled: at === 0 || (props.of === 'quiz' && !!props.fixed?.size),
+    },
+    {
+        id: 'down',
+        label: h('move_down'),
+        icon: iconArrowDownward,
+        disabled: at === model.value.length - 1 || (props.of === 'quiz' && !!props.fixed?.size),
+    },
     { id: 'copy', label: h('part_copy'), icon: iconContentCopy, disabled: model.value.length >= most },
-    { id: 'remove', label: h('part_remove'), icon: iconDelete, danger: true, divider: true, disabled: isFixed(p) },
+    {
+        id: 'remove',
+        label: h('part_remove'),
+        icon: iconDelete,
+        danger: true,
+        divider: true,
+        disabled: isFixed(p),
+    },
 ];
 async function choose(what: string, at: number) {
     const all = [...model.value];
@@ -189,7 +206,7 @@ watch(
                         />
                     </template>
                     <PictureField
-                        :model-value="p.picture"
+                        :model-value="p.picture ?? ''"
                         @update:model-value="put(p.id, { picture: $event })"
                     />
                 </div>
@@ -197,9 +214,13 @@ watch(
         </ol>
         <p v-if="errors['content.parts']" class="c-error" role="alert">{{ errors['content.parts'] }}</p>
         <div>
-            <Button v-if="of === 'quiz'" :icon="iconAdd" :disabled="model.length >= most" @click="add('quiz')">{{
-                h('part_add')
-            }}</Button>
+            <Button
+                v-if="of === 'quiz'"
+                :icon="iconAdd"
+                :disabled="model.length >= most"
+                @click="add('quiz')"
+                >{{ h('part_add') }}</Button
+            >
             <Menu
                 v-else
                 :items="PART_KINDS.map((k) => ({ id: k, label: kindName(k), icon: kindIcon(k) }))"

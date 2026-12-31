@@ -44,7 +44,9 @@ const others = computed(() =>
         ? []
         : parts.value
               .map((p, i) => ({ id: String(i + 1), label: `${i + 1}. ${p.title}` }))
-              .filter((x) => !props.poll.step?.asked?.includes(Number(x.id)) && Number(x.id) !== step.value?.n),
+              .filter(
+                  (x) => !props.poll.step?.asked?.includes(Number(x.id)) && Number(x.id) !== step.value?.n,
+              ),
 );
 const act = (s: QuizStep) => session.act({ ...s, interaction: props.poll.id });
 </script>
@@ -92,7 +94,12 @@ const act = (s: QuizStep) => session.act({ ...s, interaction: props.poll.id });
         >
     </Menu>
     <Button
-        v-if="step && step.do !== 'final' && (poll.step?.asked?.length ?? 0) > 0 && !['ask', 'stop'].includes(phase)"
+        v-if="
+            step &&
+            step.do !== 'final' &&
+            (poll.step?.asked?.length ?? 0) > 0 &&
+            !['ask', 'stop'].includes(phase)
+        "
         kind="text"
         block
         :icon="iconEmojiEvents"

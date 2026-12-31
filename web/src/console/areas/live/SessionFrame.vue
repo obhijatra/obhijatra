@@ -11,14 +11,7 @@ import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import { confirm } from '@/ui/dialogs';
 import IconButton from '@/ui/IconButton.vue';
-import {
-    iconAdd,
-    iconCampaign,
-    iconContentCopy,
-    iconDelete,
-    iconMoreVert,
-    iconPlayArrow,
-} from '@/ui/icons/icons';
+import { iconCampaign, iconContentCopy, iconDelete, iconMoreVert, iconPlayArrow } from '@/ui/icons/icons';
 import Menu from '@/ui/Menu.vue';
 import type { MenuItem } from '@/ui/menu';
 import NavTabs from '@/ui/NavTabs.vue';
@@ -90,6 +83,7 @@ provide<SessionContext>(
         doing,
         act,
         run,
+        look: () => follower.nudge(),
         list: (poll: string) => (query: string, signal: AbortSignal) =>
             ask(`interactions/${poll}/items?${query}`, signal),
         at,
@@ -191,12 +185,7 @@ async function end() {
                 ><Button kind="text" @click="follower.start()">{{ h('look_again') }}</Button></template
             >
         </Banner>
-        <PageHeader
-            v-if="!route.meta.alone"
-            :title="room.session.name"
-            :note="note"
-            :above="above('live')"
-        >
+        <PageHeader v-if="!route.meta.alone" :title="room.session.name" :note="note" :above="above('live')">
             <template #actions>
                 <StatusChip :tone="look.tone" :icon="look.icon" filled>{{ look.text }}</StatusChip>
                 <template v-if="may">

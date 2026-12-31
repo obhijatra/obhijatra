@@ -136,7 +136,11 @@ async function change(part: Partial<LiveContent>) {
                             v-else-if="kind !== 'questions'"
                             :key="`results ${tries}`"
                             :label="h('show_results')"
-                            :hint="session.session.min_shown > 1 ? h('show_least', { n: session.session.min_shown }) : undefined"
+                            :hint="
+                                session.session.min_shown > 1
+                                    ? h('show_least', { n: session.session.min_shown })
+                                    : undefined
+                            "
                             :model-value="poll.results === 'shown'"
                             @update:model-value="act({ do: $event ? 'show' : 'hide' })"
                         />
@@ -206,9 +210,14 @@ async function change(part: Partial<LiveContent>) {
                             @click="go(next)"
                             >{{ h('next', { title: next.title }) }}</Button
                         >
-                        <Button v-if="previous" kind="text" block :icon="iconChevronLeft" @click="go(previous)">{{
-                            h('previous', { title: previous.title })
-                        }}</Button>
+                        <Button
+                            v-if="previous"
+                            kind="text"
+                            block
+                            :icon="iconChevronLeft"
+                            @click="go(previous)"
+                            >{{ h('previous', { title: previous.title }) }}</Button
+                        >
                     </nav>
                 </template>
             </section>

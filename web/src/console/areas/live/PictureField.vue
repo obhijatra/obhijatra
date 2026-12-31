@@ -12,7 +12,7 @@ import { h } from './words';
 
 // A picture that stands with a question.
 defineProps<{ error?: string | undefined }>();
-const model = defineModel<string>();
+const model = defineModel<string>({ default: '' });
 const input = ref<HTMLInputElement>();
 const upload = usePicture(model, 1600);
 </script>

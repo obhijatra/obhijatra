@@ -68,7 +68,9 @@ const lines = computed<MenuItem[]>(() => [
     <li :class="['h-item', { 'h-item-on': highlighted }]">
         <div class="h-item-body">
             <p v-if="state === 'answered' || item.held || topic || highlighted" class="h-item-marks">
-                <StatusChip v-if="highlighted" tone="info" :icon="iconCoPresent">{{ h('on_screen') }}</StatusChip>
+                <StatusChip v-if="highlighted" tone="info" :icon="iconCoPresent">{{
+                    h('on_screen')
+                }}</StatusChip>
                 <StatusChip v-if="state === 'answered'" tone="success" :icon="iconCheckCircle">{{
                     w('answered_mark')
                 }}</StatusChip>
@@ -101,12 +103,19 @@ const lines = computed<MenuItem[]>(() => [
                         <Button v-if="r.state === 'waiting'" @click="emit('reply', 'show', r.id)">{{
                             h('show_item')
                         }}</Button>
-                        <Button v-if="r.state === 'waiting'" kind="text" @click="emit('reply', 'dismiss', r.id)">{{
-                            h('dismiss')
-                        }}</Button>
-                        <Button v-else kind="danger-text" class="c-flush" @click="emit('reply', 'delete', r.id)">{{
-                            h('reply_delete')
-                        }}</Button>
+                        <Button
+                            v-if="r.state === 'waiting'"
+                            kind="text"
+                            @click="emit('reply', 'dismiss', r.id)"
+                            >{{ h('dismiss') }}</Button
+                        >
+                        <Button
+                            v-else
+                            kind="danger-text"
+                            class="c-flush"
+                            @click="emit('reply', 'delete', r.id)"
+                            >{{ h('reply_delete') }}</Button
+                        >
                     </div>
                 </li>
             </ul>

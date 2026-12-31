@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { reactive, type Ref } from 'vue';
+import { reactive } from 'vue';
 import { Attempt } from '@/lib/api/attempt';
 import { ApiError, send } from '@/lib/api/client';
 import type { LiveMade } from '@/lib/api/types.gen';
@@ -15,7 +15,7 @@ export const PICTURES = 'image/png,image/jpeg,image/webp,image/gif';
  * Puts a picture that somebody chooses into the session and its ID into `into`. It is made smaller here, and
  * what a photo says about the place where it was taken stays on this computer.
  */
-export function usePicture(into: Ref<string | undefined>, maxPixels: number) {
+export function usePicture(into: { value: string | undefined }, maxPixels: number) {
     const session = useSession();
     const state = reactive({
         busy: false,

@@ -27,6 +27,8 @@ export interface SessionContext {
     act(move: Move): Promise<boolean>;
     /** Runs a request about the session, says if it fails, and looks at once what has changed. */
     run(work: () => Promise<unknown>): Promise<boolean>;
+    /** Looks at once what has changed, after something was changed here. */
+    look(): void;
     /** Asks for the texts, ideas or questions of a poll. */
     list(poll: string): AskList;
     /** The address of a page of the session. */

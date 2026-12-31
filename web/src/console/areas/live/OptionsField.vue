@@ -3,7 +3,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import type { LiveOption } from '@/lib/api/types.gen';
-import { formatNumber } from '@/lib/i18n';
 import Button from '@/ui/Button.vue';
 import Field from '@/ui/Field.vue';
 import IconButton from '@/ui/IconButton.vue';
@@ -130,7 +129,7 @@ function choose(what: string, at: number) {
                 </Menu>
                 <IconButton
                     :icon="iconClose"
-                    :label="h('option_remove', { n: formatNumber(i + 1) })"
+                    :label="h('option_remove', { n: i + 1 })"
                     :disabled="isFixed(o) || model.length <= 2"
                     @click="model = model.filter((x) => x.id !== o.id)"
                 />

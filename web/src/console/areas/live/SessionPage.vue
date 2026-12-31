@@ -129,9 +129,12 @@ async function start(p: LiveInteraction) {
                     <StatusChip v-if="session.session.focus === p.id" tone="info" :icon="iconCoPresent">{{
                         h('on_screen')
                     }}</StatusChip>
-                    <StatusChip v-if="p.state !== 'draft'" :tone="pollLook(p).tone" :icon="pollLook(p).icon">{{
-                        pollLook(p).text
-                    }}</StatusChip>
+                    <StatusChip
+                        v-if="p.state !== 'draft'"
+                        :tone="pollLook(p).tone"
+                        :icon="pollLook(p).icon"
+                        >{{ pollLook(p).text }}</StatusChip
+                    >
                     <Button
                         v-else-if="running"
                         :icon="iconPlayArrow"

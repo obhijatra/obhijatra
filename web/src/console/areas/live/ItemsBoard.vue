@@ -28,7 +28,6 @@ const props = defineProps<{ poll: LiveInteraction }>();
 const session = useSession();
 const questions = computed(() => props.poll.kind === 'questions');
 const waiting = computed(() => props.poll.totals?.waiting ?? 0);
-const dismissed = computed(() => props.poll.totals?.dismissed ?? 0);
 
 type View = 'waiting' | 'shown' | 'star' | 'dismissed';
 const view = ref<View>(waiting.value ? 'waiting' : 'shown');
@@ -78,11 +77,13 @@ async function choose(what: string, item: LiveItem) {
     const id = item.id!;
     if (what === 'edit') editing.value = item;
     else if (what === 'reply') replying.value = item;
-    else if (what.startsWith('to ')) await act(questions.value ? 'label' : 'group', [id], { to: what.slice(3) });
+    else if (what.startsWith('to '))
+        await act(questions.value ? 'label' : 'group', [id], { to: what.slice(3) });
     else if (what === 'delete' || what === 'unname') {
         const done = await confirm({
             title: h(`${what}_item`),
-            text: what === 'delete' ? h('delete_item_text') : h('unname_item_text', { name: item.name ?? '' }),
+            text:
+                what === 'delete' ? h('delete_item_text') : h('unname_item_text', { name: item.name ?? '' }),
             confirm: h(`${what}_item_do`),
             danger: true,
             work: () =>
@@ -142,7 +143,7 @@ async function all(what: 'show' | 'dismiss') {
                 <ul class="h-items">
                     <HostItem
                         v-for="i in list.items"
-                        :key="i.id"
+                        :key="i.id ?? ''"
                         :item="i"
                         :poll="poll"
                         :highlighted="poll.step?.item?.id === i.id"
@@ -158,7 +159,12 @@ async function all(what: 'show' | 'dismiss') {
         </template>
     </Tabs>
     <EditItem v-if="editing" :item="editing" :poll="poll" @done="((editing = null), list.reload())" />
-    <ReplyItem v-if="replying" :item="replying" :limit="poll.content.length ?? 300" @done="((replying = null), list.reload())" />
+    <ReplyItem
+        v-if="replying"
+        :item="replying"
+        :limit="poll.content.length ?? 300"
+        @done="((replying = null), list.reload())"
+    />
 </template>
 
 <style>

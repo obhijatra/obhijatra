@@ -76,7 +76,9 @@ const taking = useSubmit([], () => put(''));
             <Button v-if="there" kind="text" :busy="taking.busy" @click="taking.submit()">{{
                 h('notice_take')
             }}</Button>
-            <Button kind="filled" type="submit" form="notice" :busy="form.busy">{{ h('notice_show') }}</Button>
+            <Button kind="filled" type="submit" form="notice" :busy="form.busy">{{
+                h('notice_show')
+            }}</Button>
         </template>
     </Dialog>
 </template>

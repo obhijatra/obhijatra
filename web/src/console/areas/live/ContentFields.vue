@@ -52,7 +52,9 @@ function most(max: number) {
 function look(l: string) {
     put({ look: l, ...(l === 'faces' && (model.value.steps ?? 5) > 5 && { steps: 5 }) });
 }
-const check = (name: 'other' | 'shuffle' | 'reactions' | 'show_names' | 'moderated' | 'down' | 'own_labels') => ({
+const check = (
+    name: 'other' | 'shuffle' | 'reactions' | 'show_names' | 'moderated' | 'down' | 'own_labels',
+) => ({
     modelValue: !!model.value[name],
     'onUpdate:modelValue': (on: boolean) => put({ [name]: on }),
 });
@@ -96,10 +98,7 @@ const check = (name: 'other' | 'shuffle' | 'reactions' | 'show_names' | 'moderat
         <Select
             width="m"
             :label="h('rank')"
-            :options="[
-                { value: 0, label: h('rank_all') },
-                ...numbers(1, Math.max(1, options.length - 1)),
-            ]"
+            :options="[{ value: 0, label: h('rank_all') }, ...numbers(1, Math.max(1, options.length - 1))]"
             :model-value="(model.rank ?? 0) >= options.length ? 0 : (model.rank ?? 0)"
             @update:model-value="put({ rank: $event ?? 0 })"
         />
