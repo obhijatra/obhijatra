@@ -12,11 +12,11 @@ A close comparison of the browser app with the form engine of the phone, and of 
 **Filling in forms**
 
 - Codes and identity numbers are compared letter by letter, as on the phone: `007` is no longer the same as `7`, and two long numbers that differ in the last digit are no longer equal.
-- Where a list offers the people of a household, or a condition reads an answer of it, the browser takes the own household. Before, it could take the first one, or all.
+- Where a list offers the people of a household, or a condition reads an answer of it, both apps take the own household. Before, the browser could take the first one, or all, and the Android app refused forms in which people choose each other, such as the mother of a child, or offered no choices as soon as there was a second household.
 - `0.7 + 0.2 + 0.1` is 1. Totals and shares are right after an entry was changed or taken out.
 - An answer whose choice has left the list for a moment is not lost when its entry is taken out and put back.
 - Words of the form in a calculation follow the language that is chosen. Numbers in labels with HTML or code stand there as they are.
-- 25 more small stories in `conformance/`, 269 in all, say what both engines have to do; [differences.md](../conformance/differences.md) lists where they still differ and why.
+- 28 more small stories in `conformance/`, 272 in all, say what both engines have to do; [differences.md](../conformance/differences.md) lists where they still differ and why.
 
 **Sending**
 

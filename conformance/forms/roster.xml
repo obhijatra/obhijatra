@@ -1,0 +1,139 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>People who choose each other</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="roster" version="1">
+          <hh jr:template="">
+            <guest/>
+            <person jr:template="">
+              <pname/>
+              <sex/>
+              <age/>
+              <mother/>
+              <care>
+                <carers/>
+              </care>
+            </person>
+            <person>
+              <pname/>
+              <sex/>
+              <age/>
+              <mother/>
+              <care>
+                <carers/>
+              </care>
+            </person>
+          </hh>
+          <hh>
+            <guest/>
+            <person>
+              <pname/>
+              <sex/>
+              <age/>
+              <mother/>
+              <care>
+                <carers/>
+              </care>
+            </person>
+          </hh>
+          <worker jr:template="">
+            <wname/>
+            <boss/>
+          </worker>
+          <worker>
+            <wname/>
+            <boss/>
+          </worker>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="sex">
+        <root>
+          <item>
+            <name>f</name>
+            <label>Woman</label>
+          </item>
+          <item>
+            <name>m</name>
+            <label>Man</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/hh/guest" type="string"/>
+      <bind nodeset="/data/hh/person/pname" type="string"/>
+      <bind nodeset="/data/hh/person/sex" type="string"/>
+      <bind nodeset="/data/hh/person/age" type="int"/>
+      <bind nodeset="/data/hh/person/mother" type="string"/>
+      <bind nodeset="/data/hh/person/care/carers" type="string"/>
+      <bind nodeset="/data/worker/wname" type="string"/>
+      <bind nodeset="/data/worker/boss" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/hh">
+      <label>Household</label>
+      <repeat nodeset="/data/hh">
+        <input ref="/data/hh/guest">
+          <label>Name of a guest who is not to be counted</label>
+        </input>
+        <group ref="/data/hh/person">
+          <label>Person</label>
+          <repeat nodeset="/data/hh/person">
+            <input ref="/data/hh/person/pname">
+              <label>Name</label>
+            </input>
+            <select1 ref="/data/hh/person/sex">
+              <label>Woman or man?</label>
+              <itemset nodeset="instance('sex')/root/item">
+                <value ref="name"/>
+                <label ref="label"/>
+              </itemset>
+            </select1>
+            <input ref="/data/hh/person/age">
+              <label>Age</label>
+            </input>
+            <select1 ref="/data/hh/person/mother">
+              <label>Who is the mother?</label>
+              <itemset nodeset="..[ ./age  &gt; 14 and  ./sex  = 'f' and  ./pname  !=  ./././hh/guest ]">
+                <value ref="pname"/>
+                <label ref="pname"/>
+              </itemset>
+            </select1>
+            <group ref="/data/hh/person/care">
+              <label>Care</label>
+              <select ref="/data/hh/person/care/carers">
+                <label>Who looks after this person?</label>
+                <itemset nodeset="../..[ ./age  &gt; 11]">
+                  <value ref="pname"/>
+                  <label ref="pname"/>
+                </itemset>
+              </select>
+            </group>
+          </repeat>
+        </group>
+      </repeat>
+    </group>
+    <group ref="/data/worker">
+      <label>Worker</label>
+      <repeat nodeset="/data/worker">
+        <input ref="/data/worker/wname">
+          <label>Name</label>
+        </input>
+        <select1 ref="/data/worker/boss">
+          <label>Who is the boss?</label>
+          <itemset nodeset="../../worker[ ./wname  != '']">
+            <value ref="wname"/>
+            <label ref="wname"/>
+          </itemset>
+        </select1>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

@@ -52,7 +52,7 @@
         { "set": { "/data/house[2]/rooms": "2" } },
         { "go": "/data/house[2]/room[2]/door" },
         { "remove": "/data/house[2]", "page": "/data/house" },
-        { "undo": true, "page": "/data/house" },
+        { "undo": true },
         { "go": "/data/house[2]/room" },
         { "remove": "/data/house[2]", "page": "/data/house" }
       ]
