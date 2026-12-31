@@ -58,6 +58,11 @@ wait_until_started() {
 }
 wait_until_started
 
+# Android's own programs can be slow on a busy computer. Its message about that ("System UI isn't responding") would
+# lie in front of the app until somebody presses it. Without messages Android ends a program that hangs, ours too:
+# then its test fails, or first_path.sh finds it gone. Said before Android starts once more, so that it counts then.
+"$adb" shell settings put global hide_error_dialogs 1
+
 # be <user number> root|unroot: makes adb's part on the phone run as that user. It ends and starts again for this,
 # and just after Android's start it does so by itself too: then the order, or the answer, gets lost.
 be() {
