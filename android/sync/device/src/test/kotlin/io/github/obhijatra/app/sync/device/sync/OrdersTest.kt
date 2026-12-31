@@ -166,6 +166,10 @@ class OrdersTest {
         assertEquals("both films wait", 2 to 2, state.unsent to packages.size)
         assertTrue(outbox().all { it.lacksOnlyFiles })
         assertEquals("the answers alone", 2, asked("PATCH /packages/"))
+        // The server has answered for both, so there is nothing more to ask than once an hour.
+        server.log.clear()
+        passInUse(30 * MINUTES)
+        assertTrue("${asked("POST /packages")}", asked("POST /packages") <= 1)
     }
 
     /** The server is put back to what it had at this time, and asks for everything since then. */
