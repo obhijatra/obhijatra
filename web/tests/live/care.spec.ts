@@ -114,19 +114,17 @@ test('too many wrong passcodes on one network: the page says so and takes the ri
     }, e.id);
     expect(last).toBe('passcode_tries');
     await page.getByLabel('Passcode').fill('mango tree');
-    // The address of the page gets one more try each second.
-    await page.evaluate(
-        (session) =>
-            Promise.all(
-                Array.from({ length: 5 }, () =>
-                    fetch(`/live/v1/s/${session}/join`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ key: crypto.randomUUID(), name: '', passcode: 'no' }),
-                    }),
-                ),
-            ),
-        e.id,
+    // The address gets one more try each second, so somebody guesses at the very moment before.
+    await page.route(
+        '**/join',
+        async (route) => {
+            const data = { key: randomUUID(), name: '', passcode: 'no' };
+            await Promise.all(
+                Array.from({ length: 5 }, () => page.request.post(route.request().url(), { data })),
+            );
+            await route.continue();
+        },
+        { times: 1 },
     );
     await join(page);
     await expect(page.getByText('Too many wrong passcodes were typed on this network.')).toBeVisible();
