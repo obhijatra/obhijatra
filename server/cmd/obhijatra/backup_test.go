@@ -94,7 +94,7 @@ func TestBackupAndRestore(t *testing.T) {
 	}
 	types(t, code[1]) // no line end, as from another program
 	out, err = command(t.Context(), away, "restore", file)
-	if err != nil || !strings.Contains(out, "Put back Meghna Trust: 1 person, 1 project") || !strings.Contains(out, "was put back too") || !strings.Contains(out, "with the same code as this one") || !strings.Contains(out, "--tls-cert") || !strings.Contains(out, "is ready for use again") {
+	if err != nil || !strings.Contains(out, "Put back Meghna Trust: 1 person, 1 project") || !strings.Contains(out, "was put back too") || !strings.Contains(out, ", the same as this one") || !strings.Contains(out, "--tls-cert") || !strings.Contains(out, "is ready for use again") {
 		t.Fatal(out, err)
 	}
 	s = open(t, away)

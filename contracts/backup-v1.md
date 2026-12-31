@@ -56,7 +56,7 @@ A tar file with these entries, in this order:
 | `rows/<table>/<number>.jsonl.gz` | The rows of a table, one JSON list for each row, in parts of about 4 MB before compression. A value is `null`, a whole number, a text, or `{"b": "<base64>"}` for bytes and for text that is not UTF-8 |
 | `certificates/<name>` | The website's certificates, as they are on the disk: encrypted with the key file |
 | `files/<sha256>` | Each stored file, decrypted. Its name is the SHA-256 of its content |
-| `end.json` | How many rows each table has and how many files there are; which files the server itself had lost (`missing`) or found damaged (`damaged`), with the names of the first 1,000 |
+| `end.json` | How many rows each table has and how many files there are; which files the server itself had lost (`missing`), and which it found damaged or could not read (`damaged`), with the names of the first 1,000 |
 
 All rows come from one read transaction, so they fit together. Files follow after it. A stored file never changes; one that was deleted in between belonged to something that is gone.
 

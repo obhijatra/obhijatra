@@ -4,6 +4,7 @@
 package site
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,5 +23,56 @@ func TestWhereNeverShowsAPassword(t *testing.T) {
 	}
 	if got := (Config{Data: "obhijatra-data"}).Where(); !filepath.IsAbs(got) || filepath.Base(got) != "obhijatra-data" {
 		t.Errorf("not a full path: %s", got)
+	}
+}
+
+// While a backup is being put back, every command says so, and nothing about wrong options.
+func TestWhatARestoreLeavesOpen(t *testing.T) {
+	c := Config{Data: t.TempDir(), KeyFile: filepath.Join(t.TempDir(), "keys.json"), DatabaseURL: "postgres://ob:hush@db.example.org/new"}
+	old := c
+	old.DatabaseURL = "postgres://ob:hush@db.example.org/old"
+	builtIn := c
+	builtIn.DatabaseURL = ""
+	in := func(step string, c Config) map[string]string {
+		into := ""
+		if c.DatabaseURL != "" {
+			into = c.Where()
+		}
+		return map[string]string{"step": step, "database": into}
+	}
+	for _, x := range []struct {
+		note map[string]string
+		with Config
+		says string
+	}{
+		{in(RestoreMoving, c), c, "restore --undo"},
+		{in(RestoreMoving, c), old, "restore --undo"},
+		{in(RestoreAfter, c), c, "obhijatra after-restore"},
+		{in(RestoreAfter, c), old, "in the database postgres://db.example.org/new. Name that one"},
+		{in(RestoreAfter, c), builtIn, "in the database postgres://db.example.org/new. Name that one"},
+		{in(RestoreAfter, builtIn), c, "Leave out --database"},
+		{in(RestoreAfter, builtIn), builtIn, "obhijatra after-restore"},
+	} {
+		if err := c.NoteRestore(x.note); err != nil {
+			t.Fatal(err)
+		}
+		for _, after := range []bool{false, true} {
+			with := x.with
+			with.AfterRestore = after
+			err := with.InUse()
+			if after && x.says == "obhijatra after-restore" {
+				// This is what it is there for. The data itself is missing in this test.
+				if err == nil || !strings.Contains(err.Error(), "there is no ") {
+					t.Errorf("%v: %v", x.note, err)
+				}
+				continue
+			}
+			if err == nil || !strings.Contains(err.Error(), x.says) || strings.Contains(err.Error(), "hush") {
+				t.Errorf("%v: %v", x.note, err)
+			}
+			if _, err2 := Open(t.Context(), with); err2 == nil || err2.Error() != err.Error() {
+				t.Errorf("Open: %v", errors.Join(err2))
+			}
+		}
 	}
 }

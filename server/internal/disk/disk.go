@@ -79,3 +79,20 @@ func Nearest(dir string) string {
 		dir = filepath.Dir(dir)
 	}
 }
+
+// Begins returns the folder where the disk begins that a file or folder is on, or would be on if it were made now:
+// the drive, or the place where the disk is mounted. It is "" if that cannot be found out, also because there is no
+// such drive.
+func Begins(name string) string {
+	full, err := filepath.Abs(name)
+	if err != nil {
+		return ""
+	}
+	return begins(Nearest(full))
+}
+
+// Within reports whether a folder is the same as another or lies in it.
+func Within(folder, other string) bool {
+	rel, err := filepath.Rel(other, folder) // on Windows it does not distinguish between A and a
+	return err == nil && filepath.IsLocal(rel)
+}

@@ -6,6 +6,10 @@
 package main
 
 import (
+	"bufio"
+	"context"
+	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -13,6 +17,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // An administrator types the commands, and what they write still belongs to the user that the server runs as.
@@ -46,18 +51,24 @@ func TestCommandsOfAnAdministrator(t *testing.T) {
 	if err := os.WriteFile(self, program, 0o755); err != nil { //nolint:gosec // as above
 		t.Fatal(err)
 	}
+	data, keys := filepath.Join(home, "data"), filepath.Join(home, "keys", "keys.json")
+	code := ""
 	run := func(as uint32, args ...string) (string, error) {
 		t.Helper()
-		c := exec.CommandContext(t.Context(), self, append([]string{args[0], "-data", filepath.Join(home, "data"), "-keys", filepath.Join(home, "keys", "keys.json")}, args[1:]...)...) //nolint:gosec // this very program
+		c := exec.CommandContext(t.Context(), self, append([]string{args[0], "-data", data, "-keys", keys}, args[1:]...)...) //nolint:gosec // this very program
 		c.Env = append(os.Environ(), "OBHIJATRA_TEST_MAIN=1")
-		c.Dir = "/"
+		c.Dir, c.Stdin = "/", strings.NewReader(code+"\n")
 		c.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: as, Gid: as}}
 		out, err := c.CombinedOutput()
 		return string(out), err
 	}
 	for _, args := range [][]string{{"setup-code"}, {"backup", "--new-code"}} {
-		if out, err := run(0, args...); err != nil {
+		out, err := run(0, args...)
+		if err != nil {
 			t.Fatal(out, err)
+		}
+		if made := codeLine.FindStringSubmatch(out); made != nil {
+			code = made[1]
 		}
 	}
 	if out, err := run(user, "backup"); err != nil {
@@ -97,5 +108,42 @@ func TestCommandsOfAnAdministrator(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The key file would come where that user cannot write.
+	data, keys = filepath.Join(home, "second", "data"), filepath.Join(top, "keys.json")
+	if out, err := run(0, "restore", file); err == nil || !strings.Contains(out, "--keys") {
+		t.Fatal(out, err)
+	}
+	// Below a folder of the administrator everything becomes the administrator's, and that is said.
+	data, keys = filepath.Join(top, "third", "data"), filepath.Join(top, "third", "keys.json")
+	if out, err := run(0, "restore", file); err != nil || !strings.Contains(out, "chown -R <user>") {
+		t.Fatal(out, err)
+	}
+	// The server itself runs as administrator, in a folder that somebody else has made.
+	data, keys = filepath.Join(home, "fourth"), filepath.Join(top, "fourth.json")
+	if err := errors.Join(os.Mkdir(data, 0o700), os.Chown(data, user, user)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
+	defer stop()
+	c := exec.CommandContext(ctx, self, "serve", "-data", data, "-keys", keys, "-listen", "127.0.0.1:0") //nolint:gosec // this very program
+	c.Env = append(os.Environ(), "OBHIJATRA_TEST_MAIN=1")
+	log, err := c.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for lines := bufio.NewScanner(log); lines.Scan() && !strings.Contains(lines.Text(), "ready"); {
+	}
+	if out, err := run(0, "backup"); err != nil {
+		t.Error(out, err)
+	}
+	_ = c.Process.Kill()
+	_, _ = io.Copy(io.Discard, log)
+	_ = c.Wait()
+	if out, err := run(0, "backup"); err != nil {
+		t.Error(out, err)
 	}
 }

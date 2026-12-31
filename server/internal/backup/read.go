@@ -74,6 +74,11 @@ func read(f *os.File) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrNotBackup, err)
 	}
+	for _, e := range z.File {
+		if !e.Mode().IsRegular() {
+			return nil, fmt.Errorf("%w: %s is no file", ErrNotBackup, e.Name)
+		}
+	}
 	b := &File{Size: st.Size(), f: f, zip: z}
 	r, err := b.part(infoName)
 	if err != nil {

@@ -31,9 +31,9 @@ const doing = computed(() => {
 });
 /** The timetable goes by the clock of the server, which can be in another part of the world. */
 const next = computed(() => {
-    const { next: at, clock } = props.of;
+    const { next: at, next_zone: zone } = props.of;
     if (!at) return s('next_never');
-    const there = onServerClock(at, clock.zone);
+    const there = onServerClock(at, zone);
     return there === at ? formatDateTime(at) : s('next_server', { when: formatDateTime(there) });
 });
 </script>

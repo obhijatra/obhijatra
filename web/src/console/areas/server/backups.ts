@@ -23,7 +23,11 @@ export function useBackups(): Async<BackupsOut> {
         clearTimeout(timer);
         if (error instanceof ApiError && error.status === 401) return;
         if (now?.doing) timer = setTimeout(look, error ? 5_000 : 1_500);
-        else if (before?.doing && now) ended(before, now);
+        else if (now && !error) {
+            if (before?.doing) ended(before, now);
+            // One is due, and the server begins it within a minute.
+            if (now.next && now.next <= now.clock.now) timer = setTimeout(look, 10_000);
+        }
     });
     onScopeDispose(() => clearTimeout(timer));
     return of;
@@ -31,8 +35,9 @@ export function useBackups(): Async<BackupsOut> {
 
 /** Says how a backup ended. Why one failed stands on the page. */
 export function ended(before: BackupsOut, now: BackupsOut): void {
-    if (now.good && now.good.at !== before.good?.at) showSnack(s('make_done'));
-    else if (!now.failed) showSnack(s('make_broken')); // the server was switched off meanwhile
+    if (now.failed) return;
+    // Otherwise the server was switched off meanwhile, and does not know yet that it broke off.
+    showSnack(s(now.good && now.good.at !== before.good?.at ? 'make_done' : 'make_broken'));
 }
 
 /**
@@ -42,13 +47,19 @@ export function ended(before: BackupsOut, now: BackupsOut): void {
 export function onServerClock(when: number, zone: string): number {
     return when + (minutes(zone) + new Date(when).getTimezoneOffset()) * 60_000;
 }
+/** How far the clock of this computer is ahead of Greenwich at a time, written as the server writes it. */
+export function zoneHere(when: number): string {
+    const ahead = -new Date(when).getTimezoneOffset();
+    const two = (n: number) => String(Math.trunc(n)).padStart(2, '0');
+    return `${ahead < 0 ? '-' : '+'}${two(Math.abs(ahead) / 60)}:${two(Math.abs(ahead) % 60)}`;
+}
 function minutes(zone: string): number {
     const [, sign, h, m] = /^([+-])(\d\d):(\d\d)$/.exec(zone) ?? [];
     return (sign === '-' ? -1 : 1) * (Number(h ?? 0) * 60 + Number(m ?? 0));
 }
 
 /** Why the last one failed, as the server names it. */
-export const REASONS = ['room', 'away', 'folder', 'check', 'stopped'] as const;
+export const REASONS = ['room', 'away', 'folder', 'large', 'check', 'stopped'] as const;
 
 export function reason(failed: string): string {
     const known = REASONS.find((r) => r === failed);

@@ -3,9 +3,11 @@
 
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, test } from 'vitest';
-import { onServerClock, pathOf, reason, REASONS } from '@/console/areas/server/backups';
+import { ended, onServerClock, pathOf, reason, REASONS, zoneHere } from '@/console/areas/server/backups';
 import { programsOf, sectionsOf } from '@/console/areas/server/licences';
 import { s } from '@/console/areas/server/words';
+import type { BackupsOut } from '@/lib/api/types.gen';
+import { closeSnack, snack } from '@/ui/snackbar';
 
 beforeAll(() => s.load());
 
@@ -57,6 +59,29 @@ test('A time is told as the clock of the server shows it', () => {
         const there = new Date(onServerClock(when, zone));
         const read = [there.getHours(), there.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
         expect(read, zone).toBe(wall);
+    }
+});
+
+test('The zone of this computer is written as the server writes one', () => {
+    const when = Date.UTC(2026, 11, 26, 20);
+    const zone = zoneHere(when);
+    expect(zone).toMatch(/^[+-]\d\d:\d\d$/);
+    expect(onServerClock(when, zone)).toBe(when);
+});
+
+test('How a backup ended is said only when it is known', () => {
+    const at = (when: number, failed = '') => ({ good: when ? { at: when } : null, failed }) as BackupsOut;
+    for (const [before, now, says] of [
+        [at(0), at(1), s('make_done')],
+        [at(1), at(2), s('make_done')],
+        [at(1), at(1), s('make_broken')],
+        [at(1), at(1, 'room'), undefined],
+        // The page was opened before the last good one. The one after it failed, which stands on the page.
+        [at(1), at(2, 'room'), undefined],
+    ] as const) {
+        closeSnack();
+        ended(before, now);
+        expect(snack.value?.text).toBe(says);
     }
 });
 

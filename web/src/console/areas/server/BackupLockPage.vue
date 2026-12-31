@@ -5,7 +5,7 @@ import { nextTick, ref, shallowRef, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { call } from '@/lib/api/client';
 import type { BackupCode } from '@/lib/api/types.gen';
-import { common, formatDate, toLatinDigits } from '@/lib/i18n';
+import { common, formatDateTime, toLatinDigits, toLocalDigits } from '@/lib/i18n';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
@@ -21,6 +21,7 @@ import { useSubmit, useUnsaved } from '../../form';
 import { saveAs } from '../../save';
 import { siteName } from '../../session';
 import { t } from '../../words';
+import { zoneHere } from './backups';
 import { s } from './words';
 
 // Chooses what opens the backups. A code is shown once, and the server uses it only after the person has
@@ -84,12 +85,16 @@ async function done() {
     showSnack(now?.doing ? s(again ? 'locked_new' : 'locked') : t('saved'));
 }
 function save() {
-    const { code, since } = made.value!;
-    const about = s('code_file', { site: siteName.value, when: formatDate(since) });
-    const text = [about, '', code, '', s('code_ready_text'), s('code_keep'), ''].join('\n');
+    const text = [about(), '', made.value!.code, '', s('code_ready_text'), s('code_keep'), ''].join('\n');
     saveAs(new Blob([text], { type: 'text/plain' }), 'obhijatra-backup-code.txt');
 }
 const print = () => window.print();
+/** Whoever puts a backup back is asked for the code of that very moment, by the clock of the server. */
+function about(): string {
+    const { since } = made.value!;
+    const zone = toLocalDigits(zoneHere(since));
+    return s('code_file', { site: siteName.value, when: formatDateTime(since), zone });
+}
 </script>
 
 <template>
@@ -108,9 +113,7 @@ const print = () => window.print();
                 <h2 ref="heading" class="ui-title" tabindex="-1">{{ s('code_ready') }}</h2>
                 <p>{{ s('code_ready_text') }}</p>
                 <CodeText :text="made.code" :label="s('code')" large />
-                <p class="ui-caption c-only-print">
-                    {{ s('code_file', { site: siteName, when: formatDate(made.since) }) }}
-                </p>
+                <p class="ui-caption c-only-print">{{ about() }}</p>
                 <p>{{ s('code_keep') }}</p>
                 <div class="ui-cluster ui-no-print">
                     <Button :icon="iconPrint" @click="print">{{ common('print') }}</Button>

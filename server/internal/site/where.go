@@ -99,9 +99,24 @@ func (c Config) Restore(note any) (step string, err error) {
 
 // restored returns an error if a restore has not ended.
 func (c Config) restored() error {
-	switch step, err := c.Restore(nil); {
-	case step == "" || err == nil && step == RestoreAfter && c.AfterRestore:
+	var into struct {
+		Database string `json:"database"`
+	}
+	step, err := c.Restore(&into)
+	here := ""
+	if c.DatabaseURL != "" {
+		here = c.Where()
+	}
+	switch {
+	case step == "":
 		return err
+	case err == nil && step == RestoreAfter && into.Database != here:
+		if into.Database == "" {
+			return fmt.Errorf("a backup was put back in %s, into the built-in database. Leave out --database (OBHIJATRA_DATABASE)", full(c.Data))
+		}
+		return fmt.Errorf("a backup was put back in %s, and its rows are in the database %s. Name that one with --database, written like this, now and whenever the server starts", full(c.Data), into.Database)
+	case step == RestoreAfter && c.AfterRestore:
+		return nil
 	case step == RestoreAfter:
 		return fmt.Errorf("a backup was put back in %s, and the last step is missing, which phones and people need. Run: obhijatra after-restore", full(c.Data))
 	}
@@ -143,6 +158,10 @@ func full(path string) string {
 // InUse returns an error if there is no server here yet. Open would make a new, empty one, and a
 // question about people would get a wrong answer from that.
 func (c Config) InUse() error {
+	// While a backup is being put back, what is missing is only somewhere else.
+	if err := c.restored(); err != nil {
+		return err
+	}
 	switch {
 	case c.DatabaseURL == "" && missing(c.file()):
 		return fmt.Errorf("there is no Obhijatra data in %s; use the same --data, --keys and --database as for serve", c.Where())

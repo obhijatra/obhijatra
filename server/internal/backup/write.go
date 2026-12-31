@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/obhijatra/obhijatra/server/internal/blob"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
+	"github.com/obhijatra/obhijatra/server/internal/disk"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
 
@@ -36,6 +38,8 @@ type Source struct {
 	Lock *Lock
 	// Progress is told how many bytes of files are in the backup so far. It may be nil.
 	Progress func(files int64)
+	// Log hears why a stored file cannot be read. It may be nil.
+	Log *slog.Logger
 }
 
 // partSize is how much of the rows of a table one file in the backup holds, before it is compressed.
@@ -312,22 +316,23 @@ func (w *writer) file(sha string) error {
 	case errors.Is(err, blob.ErrNotFound):
 		w.gone = append(w.gone, sha)
 		return nil
-	case errors.Is(err, blob.ErrDamaged):
-		w.contents.Damaged++
-		w.contents.name(sha)
-		return nil
-	case err != nil:
+	case disk.IsTooManyOpen(err):
 		return err
+	case err != nil:
+		// Whatever is wrong with it, a backup without this one is better than none, above all when a disk begins
+		// to fail.
+		w.damaged(sha, err)
+		return nil
 	}
 	defer f.Close()
 	if err := w.put(filePrefix+sha, f.Size()); err != nil {
 		return err
 	}
-	n, err := io.Copy(writerOnly{w.tar}, f)
-	if errors.Is(err, blob.ErrDamaged) {
+	from := &reading{Reader: f}
+	n, err := io.Copy(writerOnly{w.tar}, from)
+	if from.err != nil {
 		// The length has been promised already. The reader sees that this is not the file.
-		w.contents.Damaged++
-		w.contents.name(sha)
+		w.damaged(sha, from.err)
 		_, err = io.CopyN(w.tar, zeros{}, f.Size()-n)
 	}
 	if err != nil {
@@ -339,6 +344,28 @@ func (w *writer) file(sha string) error {
 		w.Progress(w.contents.FileBytes)
 	}
 	return nil
+}
+
+func (w *writer) damaged(sha string, err error) {
+	w.contents.Damaged++
+	w.contents.name(sha)
+	if w.Log != nil {
+		w.Log.Error("a stored file cannot be read", "file", sha, "error", err)
+	}
+}
+
+// reading remembers whether it was the reader that failed, and not the writer.
+type reading struct {
+	io.Reader
+	err error
+}
+
+func (r *reading) Read(b []byte) (int, error) {
+	n, err := r.Reader.Read(b)
+	if err != nil && !errors.Is(err, io.EOF) {
+		r.err = err
+	}
+	return n, err
 }
 
 // writerOnly keeps io.Copy from the tar writer's ReadFrom, which reports an error of the reader as its own.

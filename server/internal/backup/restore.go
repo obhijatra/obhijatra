@@ -33,10 +33,12 @@ type Report struct {
 	Contents
 	// Name is the server's name.
 	Name string
-	// Lost counts files that the database speaks of and that are not there, also not in the folders Looked,
+	// Lost counts files that the database needs and that are not there, also not in the folders Looked,
 	// where this server's files were.
 	Lost   int64
 	Looked []string
+	// Took counts those that the backup does not have and that were found there.
+	Took int64
 	// Lock is what opens the backups that this server makes from now on, or nil.
 	Lock *Lock
 	// AuditBroken says what is wrong with the audit log. It was like this before the backup was made.
@@ -226,6 +228,8 @@ func (b *File) Restore(ctx context.Context, c site.Config, replace bool) (r Repo
 // journal is the note about a restore. With it Undo can bring back what was there before, wherever it broke off.
 type journal struct {
 	Step string `json:"step"`
+	// Database is where the rows went, as site.Config.Where names it, or "" for the built-in one.
+	Database string `json:"database,omitempty"`
 	// Kept and KeptKeys are as in Report.
 	Kept     string `json:"kept,omitempty"`
 	KeptKeys string `json:"kept_keys,omitempty"`
@@ -239,11 +243,19 @@ type move struct {
 	Old bool `json:"old,omitempty"`
 }
 
-var rename = os.Rename // tests let it fail
+// Tests let these fail.
+var (
+	rename   = os.Rename
+	note     = site.Config.NoteRestore
+	saveKeys = (*crypto.Keys).Save
+)
 
 // swap moves away what was there and puts the new data in its place.
 func (b *File) swap(c site.Config, r *Report, tmp string, there []string, used, sameKeys, otherKeys bool) (err error) {
 	j := journal{Step: site.RestoreMoving}
+	if c.DatabaseURL != "" {
+		j.Database = c.Where()
+	}
 	add := func(from, to string, old bool) {
 		from, err1 := filepath.Abs(from)
 		to, err2 := filepath.Abs(to)
@@ -278,12 +290,23 @@ func (b *File) swap(c site.Config, r *Report, tmp string, there []string, used, 
 	if err := errors.Join(err, disk.SyncDir(tmp)); err != nil {
 		return err
 	}
-	if err := c.NoteRestore(j); err != nil {
-		return err
+	// From the note on, everything that will be moved is there: only so can undo tell what was moved.
+	if newKeys != "" {
+		if err := saveKeys(b.keys, newKeys); err != nil {
+			return fmt.Errorf("key file: %w", err)
+		}
 	}
-	if err := b.move(c, j, newKeys); err != nil {
+	// The note may be there although this returns an error, for example when the disk is failing.
+	err = note(c, j)
+	if err == nil {
+		err = j.move(c)
+	}
+	if err != nil {
 		if _, err2 := undo(c); err2 != nil {
 			return fmt.Errorf("%w. Before that: %w", err2, err)
+		}
+		if newKeys != "" {
+			_ = os.Remove(newKeys)
 		}
 		return err
 	}
@@ -291,12 +314,7 @@ func (b *File) swap(c site.Config, r *Report, tmp string, there []string, used, 
 	return nil
 }
 
-func (b *File) move(c site.Config, j journal, newKeys string) error {
-	if newKeys != "" {
-		if err := b.keys.Save(newKeys); err != nil {
-			return fmt.Errorf("key file: %w", err)
-		}
-	}
+func (j journal) move(c site.Config) error {
 	for _, m := range j.Moves {
 		if err := errors.Join(disk.MkdirAll(filepath.Dir(m.To)), rename(m.From, m.To)); err != nil {
 			return err
@@ -306,7 +324,7 @@ func (b *File) move(c site.Config, j journal, newKeys string) error {
 		return err
 	}
 	j.Step = site.RestoreAfter
-	return c.NoteRestore(j)
+	return note(c, j)
 }
 
 // sync makes sure that the moves outlast a power cut.
@@ -347,12 +365,21 @@ func undo(c site.Config) (bool, error) {
 	fail := func(err error) (bool, error) {
 		return false, fmt.Errorf("%w, and it cannot be put right: %w. When the reason is gone, run: obhijatra restore --undo", ErrHalfWay, err)
 	}
+	moved := false
 	for _, m := range slices.Backward(j.Moves) {
 		_, from := os.Lstat(m.From)
 		_, to := os.Lstat(m.To)
 		switch {
 		case from == nil: // it never came to this one, or it is back already
+		case to == nil && !m.Old && j.stays(m.To): // this is the old one
 		case to == nil:
+			moved = true
+			// The new database may have been opened since. What it left beside itself would destroy the old one.
+			if !m.Old && filepath.Base(m.To) == site.DatabaseFile {
+				if err := removeBeside(m.To); err != nil {
+					return fail(err)
+				}
+			}
 			if err := errors.Join(disk.MkdirAll(filepath.Dir(m.From)), rename(m.To, m.From)); err != nil {
 				return fail(err)
 			}
@@ -360,7 +387,12 @@ func undo(c site.Config) (bool, error) {
 			return fail(fmt.Errorf("%s is not there any more", m.To))
 		}
 	}
-	if err := errors.Join(j.sync(), c.NoteRestore(nil)); err != nil {
+	if moved {
+		if err := j.sync(); err != nil {
+			return fail(err)
+		}
+	}
+	if err := c.NoteRestore(nil); err != nil {
 		return fail(err)
 	}
 	// Only now: while the note is there, what is in these places tells how far everything is.
@@ -373,6 +405,27 @@ func undo(c site.Config) (bool, error) {
 		_ = os.Remove(j.Kept) // it is empty
 	}
 	return true, nil
+}
+
+// stays says that an old part is still in this place, or in it again.
+func (j journal) stays(place string) bool {
+	return slices.ContainsFunc(j.Moves, func(m move) bool {
+		if !m.Old || m.From != place {
+			return false
+		}
+		_, err := os.Lstat(m.To)
+		return errors.Is(err, fs.ErrNotExist)
+	})
+}
+
+// removeBeside removes what SQLite keeps beside a database while it is open, or after a power cut.
+func removeBeside(database string) error {
+	for _, end := range []string{"-wal", "-shm", "-journal"} {
+		if err := os.Remove(database + end); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // Restored ends a restore, after osp.AfterRestore. There is no way back with Undo from then on.
@@ -401,7 +454,7 @@ func free(name string) string {
 }
 
 // parts are the files and folders in the data folder that make up a server's data.
-var parts = []string{site.FilesFolder, site.CertsFolder, site.DatabaseFile + "-wal", site.DatabaseFile + "-shm", site.DatabaseFile}
+var parts = []string{site.FilesFolder, site.CertsFolder, site.DatabaseFile + "-wal", site.DatabaseFile + "-shm", site.DatabaseFile + "-journal", site.DatabaseFile}
 
 // present returns those that are there, and whether there is anything but empty folders.
 func present(data string) (there []string, used bool, err error) {
@@ -433,7 +486,7 @@ func holdsFiles(dir string) (bool, error) {
 	return some, err
 }
 
-// lost counts the files that the database speaks of and that are not among files. Those that the backup does not
+// lost counts the files that the database needs and that are not among files. Those that the backup does not
 // have are taken from where this server has them now, or had them before a backup was put back.
 func (b *File) lost(ctx context.Context, db *store.DB, files *blob.Store, c site.Config, r *Report) error {
 	folders := named(c.Data, keptPrefix, "")
@@ -449,18 +502,24 @@ func (b *File) lost(ctx context.Context, db *store.DB, files *blob.Store, c site
 	}
 	find := func(sha string) error {
 		for _, o := range old {
-			// One of another server, or a damaged one, does not open.
+			// One of another server, or a damaged one, does not open. The disk with the old data may be failing.
 			f, err := o.Open(sha)
-			if errors.Is(err, blob.ErrNotFound) || errors.Is(err, blob.ErrDamaged) {
+			if err != nil {
 				continue
 			}
-			if err != nil {
-				return err
-			}
+			r.Took++
 			return errors.Join(f.Close(), files.Take(o, sha))
 		}
-		r.Lost++
-		return nil
+		return db.Write(ctx, func(t *store.Tx) error {
+			// The backup was made while the server removed files that nothing needed any more.
+			if free, err := t.ReleaseBlob(sha, b.Info.MadeAt); err != nil {
+				return err
+			} else if free {
+				return t.ForgetBlob(sha)
+			}
+			r.Lost++
+			return nil
+		})
 	}
 	for after := ""; ; {
 		var list []string

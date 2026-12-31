@@ -151,6 +151,7 @@ export interface BackupsOut {
   failed_at: number;
   concern: string;
   next: number;
+  next_zone: string;
   clock: ClockOut;
 }
 

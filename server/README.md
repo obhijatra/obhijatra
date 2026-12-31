@@ -78,7 +78,7 @@ A link for a new password gives the same: whoever opens it is signed in as that 
 
 A backup is one encrypted file with everything: records, photos and other files, forms, people, settings, certificates and the key file. The server makes it while people go on working, reads it back from start to end, and puts the rows into a new database once to see that this works. What the file looks like inside is in [`contracts/backup-v1.md`](../contracts/backup-v1.md).
 
-**Set it up once**, on the website under *Server*, *Set up backups*. The server makes a code of 24 letters and digits and shows it once. Write it down, on paper and in two places, never together with the backups. From then on the server makes a backup every night at 02:00 and keeps the newest 7; the time, the days and the number can be changed there. The overview warns whoever looks after the backups when there are none, when the last one failed, and when the last good one is too old.
+**Set it up once**, on the website under *Server*, *Set up backups*. The server makes a code of 24 letters and digits and shows it once. Write it down, on paper and in two places, never together with the backups. From then on the server makes a backup every night at 02:00 and keeps the newest 7; the time, the days and the number can be changed there. The overview warns whoever looks after the backups when nobody has set them up, when the last one failed, and when the last good one is too old. It does not notice when somebody deletes the files.
 
 Without the website, with the same `--data`, `--keys` and `--database` as `serve`, also while it runs:
 
@@ -91,7 +91,7 @@ In place of a code an organisation can use a key of its own: `obhijatra backup -
 
 **Where they are.** In the folder `obhijatra-backups` next to the data folder, unless you name another one with `--backups` (or `OBHIJATRA_BACKUPS`). A disk of its own is best: a backup on the disk that breaks is lost with it. And keep one in another building; the website has a button to download it. The file can go on any stick or into any cloud store, because nobody can read it without the code.
 
-If backups went to a disk of its own and it is not connected, none is made, and the website says so. The server does not write them onto the disk with the data instead. If you want them there from now on, name another folder with `--backups`.
+The server remembers which disk the backups in a folder went to. If that disk is not connected, none is made, and the website says so: the server does not write them onto the disk that shows in its place. A new disk that is connected in the same place is as good, also when it is empty. If you want the backups on the disk of the computer from now on, name another folder with `--backups`. A stick that is formatted as FAT32 takes no file larger than 4 GB; exFAT and newer formats do.
 
 **What opens a backup:** the code (or your own key) that was chosen when it was made, or a copy of the server's key file. If all of them are gone, nobody can open it. Keep the copy of the key file apart from the backups, like the code.
 
@@ -99,7 +99,7 @@ Make a new code when somebody who knows the old one leaves. If they may have had
 
 **Which ones are deleted.** Only those that the server made by itself, when there are more than you want to keep, and the oldest of those from before an update, of which 3 stay. Those that somebody asked for stay until somebody deletes them. While photos or other files are missing or damaged on the server nothing is deleted, because an older backup may still have them.
 
-Two servers can use one folder, for example the old one and one that was put back on a second computer. Each has a mark of its own in its data folder (`backup-mark`), writes it into its backups, and deletes only those.
+Two servers can use one folder, for example the old one and one that was put back on a second computer. Each has a mark of its own in its data folder (`backup-mark`), writes it into its backups, and deletes only those. A copy of the whole data folder has the same mark until you run `obhijatra after-restore`, as below; backups from before that stay until somebody deletes them.
 
 A backup needs about as much room as all files together and a third of the database, or as much as the whole database if many forms are end-to-end encrypted. If there is too little, the server first deletes what is more than you want to keep; if that is not enough, none is made, and the website says so.
 
@@ -119,7 +119,7 @@ To put it back on a new computer, install the same or a newer version of Obhijat
 obhijatra restore /path/to/obhijatra-2026-12-27-0200.zip
 ```
 
-It asks for the code, unless the key file of this very server is there and opens it. To see that the code on your paper is right, add `--with-code`. With your own key, add `--secret-key` and the file that holds it. The data and the key file go to the places that `--data` and `--keys` name, as with `serve`.
+It asks for the code, unless the key file of this very server is there and opens it. The question names the day and the time at which that code was made, by the clock of this computer. To see that the code on your paper is right, add `--with-code`. With your own key, add `--secret-key` and the file that holds it. The data and the key file go to the places that `--data` and `--keys` name, as with `serve`.
 
 If a server's data is there already, stop `serve` and add `--replace`. What was there is moved into a folder `before-restore-…` inside the data folder, and nothing is deleted. The restored data takes its place only when all of it has been read and checked, and if something goes wrong then, everything is moved back. If the power goes at that moment, `serve` refuses to start and says what to do: run the same `restore` again, or bring back what was there before with `obhijatra restore --undo`.
 
@@ -130,9 +130,11 @@ createdb --host=host --username=user --encoding=UTF8 --locale=C.UTF-8 --template
 obhijatra restore --replace --database postgres://user:password@host:5432/obhijatra2 obhijatra-2026-12-27-0200.zip
 ```
 
-`backup` and `restore` may be typed as administrator (`sudo`): they read what only an administrator can read, and then go on as the owner of the data folder, so that `serve` can use what they write.
+From then on start `serve` with this new `--database`, also where it is set as `OBHIJATRA_DATABASE`. The old database does not fit the files any more.
 
-**What happens afterwards.** A server that was put back knows nothing of what happened after the backup was made. Phones and browsers do: they have fetched changes that are gone, and have receipts for records that are gone. So `restore` makes every phone and browser fetch everything again when it is next in contact, and send once more the records it still has. By default that is what was sent in the last 30 days; each form has its own number. The rows of shared lists get version numbers that no device has seen. Everyone has to sign in again, and unused links and device codes are cancelled.
+`backup` and `restore` may be typed as administrator (`sudo`): they read what only an administrator can read, and then go on as the user that the data belongs to, so that `serve` can use what they write. If you did not name the key file, it is the one of that user. Data that `serve` wrote as administrator stays the administrator's. On a new computer there may be no data folder yet; then the owner of the folder that it comes into counts. If that is the administrator, and `serve` runs as another user, give the data folder and the key file to that user; the command says how.
+
+**What happens afterwards.** A server that was put back knows nothing of what happened after the backup was made. Phones and browsers do: they have fetched changes that are gone, and have receipts for records that are gone. So `restore` makes every phone and browser fetch everything again when it is next in contact, and send once more the records it still has. By default that is what was sent in the last 30 days; each form has its own number. The rows of shared lists get version numbers that no device has seen. Everyone has to sign in again, and unused links and device codes are cancelled. The next backups open with the code that counted when the backup was made. A newer code does not count any more; if there was one, make a new one.
 
 The rest is for you, and the command prints it as a list: people who were switched off, roles that were taken away, and devices that were disconnected after the backup was made are as they were before. A phone that was connected after the backup is not known any more and needs a new device code. So does every phone and browser if the server's signing key was changed after the backup was made. A backup from during such a change, made before every phone had heard of the new key, is no problem: each phone shows the server which key it knows. Only do not change the key again, and do not connect such a phone with a new device code, before it has been in contact; what waits on it would arrive without the phone learning of it.
 

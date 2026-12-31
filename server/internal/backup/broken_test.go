@@ -14,8 +14,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -433,7 +435,7 @@ func TestTheDiskForBackupsIsGone(t *testing.T) {
 	}
 	plug()
 	r := backup.New(s)
-	if made, err := r.Make(t.Context(), backup.Scheduled, operator); err != nil || !made.Apart {
+	if made, err := r.Make(t.Context(), backup.Scheduled, operator); err != nil || made.Name == "" {
 		t.Fatalf("%+v %v", made, err)
 	}
 	if err := os.Remove(s.Config.Backups); err != nil {
@@ -464,9 +466,60 @@ func TestTheDiskForBackupsIsGone(t *testing.T) {
 		t.Error("the disk is back:", err)
 	}
 	// Another folder is a decision.
+	was := s.Config.Backups
 	s.Config.Backups = filepath.Join(t.TempDir(), "here")
-	if made, err := r.Make(t.Context(), backup.Scheduled, operator); err != nil || made.Apart {
+	if made, err := r.Make(t.Context(), backup.Scheduled, operator); err != nil || r.Away(plan(t, s)) {
 		t.Errorf("%+v %v", made, err)
+	}
+	// It does not make the server forget the disk.
+	s.Config.Backups = was
+	if err := os.Remove(was); err != nil {
+		t.Fatal(err)
+	}
+	gone()
+	// On another computer nobody can know which disk there should be.
+	if err := s.DB.Write(t.Context(), func(tx *store.Tx) error { return backup.Moved(tx, 1) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Make(t.Context(), backup.Scheduled, operator); err != nil {
+		t.Error("after putting back:", err)
+	}
+}
+
+// Another disk is in the place of the old one, and has nothing on it.
+func TestANewDiskForBackups(t *testing.T) {
+	s, _ := testkit.Open(t, "")
+	var disks [2]string
+	for i := range disks {
+		var err error
+		if disks[i], err = os.MkdirTemp("/dev/shm", "obhijatra-test-"); err != nil {
+			t.Skip("no second disk here:", err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(disks[i]) })
+	}
+	if same, known := disk.Same(disks[0], s.Config.Data); same || !known {
+		t.Skip("no second disk here")
+	}
+	lock(t, s)
+	place := filepath.Join(t.TempDir(), "stick")
+	s.Config.Backups = filepath.Join(place, "obhijatra")
+	r := backup.New(s)
+	for _, d := range disks {
+		if err := errors.Join(os.RemoveAll(place), os.Symlink(d, place)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Make(t.Context(), backup.Scheduled, operator); err != nil {
+			t.Fatal(err)
+		}
+		if list, err := os.ReadDir(filepath.Join(d, "obhijatra")); err != nil || len(list) != 1 {
+			t.Error(list, err)
+		}
+	}
+	if err := os.Remove(place); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Make(t.Context(), backup.Scheduled, operator); !errors.Is(err, backup.ErrAway) {
+		t.Error("made without the disk:", err)
 	}
 }
 
@@ -590,6 +643,125 @@ func TestFewerMakesRoom(t *testing.T) {
 	if n := len(names(t, r, backup.Scheduled)); n != 3 {
 		t.Errorf("%d are left", n)
 	}
+	// The newest good one stays until there is a newer one, also if the clock was wrong when it was made.
+	c.Add(500 * 24 * time.Hour)
+	made, err := r.Make(t.Context(), backup.Scheduled, operator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Add(-500 * 24 * time.Hour)
+	every(t, s, backup.Settings{Every: "day", At: "02:00", Keep: 1})
+	s.Free = func(string) (int64, error) { return 0, nil }
+	if _, err := r.Make(t.Context(), backup.Scheduled, operator); !errors.Is(err, backup.ErrRoom) {
+		t.Fatal(err)
+	}
+	if left := names(t, r, backup.Scheduled); !slices.Contains(left, made.Name) {
+		t.Errorf("%s is gone: %q", made.Name, left)
+	}
+}
+
+// Both make theirs at the same time of day, as two servers with the usual settings do.
+func TestTwoServersAtTheSameTime(t *testing.T) {
+	a, clock := testkit.Open(t, "")
+	b, _ := testkit.Open(t, "")
+	a.Config.Backups = t.TempDir()
+	b.Config.Backups, b.Clock = a.Config.Backups, clock.Now
+	made := map[string]bool{}
+	for range 3 {
+		names := make(chan string, 2)
+		for _, s := range []*site.Site{a, b} {
+			go func() {
+				m, err := backup.New(s).Make(t.Context(), backup.Manual, operator)
+				if err != nil {
+					t.Error(err)
+				}
+				names <- s.ID + m.Name
+			}()
+		}
+		for range 2 {
+			made[<-names] = true
+		}
+	}
+	list, err := backup.New(a).List()
+	if err != nil || len(list) != 6 {
+		t.Fatalf("%d backups, and 6 were made: %v", len(list), err)
+	}
+	for _, i := range list {
+		if !made[i.Info.Site+i.Name] {
+			t.Errorf("%s is not of the server that made it", i.Name)
+		}
+	}
+}
+
+// Nothing can note that a backup begins, so none is made, and whoever looks after them learns of it.
+func TestTheLockCannotBeOpened(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	lock(t, s)
+	r := backup.New(s)
+	in := filepath.Join(s.Config.Data, "backup.lock")
+	if err := os.Mkdir(in, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.Look(t.Context())
+	if p := plan(t, s); p.State.Failed != "other" || p.Concern(c.Now()) != "failed" {
+		t.Errorf("%+v", p.State)
+	}
+	if due, err := r.Due(t.Context()); due || err != nil {
+		t.Error("tries again at once:", err)
+	}
+	if err := os.Remove(in); err != nil {
+		t.Fatal(err)
+	}
+	c.Add(time.Hour)
+	r.Look(t.Context())
+	if p := plan(t, s); p.State.Failed != "" || p.State.Good == nil {
+		t.Errorf("%+v", p.State)
+	}
+}
+
+// The disk with the data begins to fail. A backup without one photo is better than none.
+func TestAFileThatCannotBeRead(t *testing.T) {
+	s, _ := testkit.Open(t, "")
+	files := fill(t, s)
+	lock(t, s)
+	in := filepath.Join(s.Config.Data, site.FilesFolder, files[1][:2])
+	if err := errors.Join(os.RemoveAll(in), os.WriteFile(in, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	made, name := makeOne(t, s)
+	if got := made.Contents; got.Files != 2 || got.Missing+got.Damaged != 1 || !slices.Contains(got.Named, files[1]) {
+		t.Errorf("%+v", got)
+	}
+	b := openFile(t, name)
+	if err := b.UnlockWithKeyFile(s.Keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Try(t.Context(), t.TempDir(), nil); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestWhyABackupCouldNotBeWritten(t *testing.T) {
+	const file = "stick/obhijatra-2026-12-25-0200.zip.part"
+	tooLarge, tooMany := syscall.EFBIG, syscall.EMFILE
+	if runtime.GOOS == "windows" {
+		tooLarge, tooMany = 223, 4
+	}
+	for _, x := range []struct {
+		err  error
+		want error
+	}{
+		{&os.PathError{Op: "write", Path: file, Err: syscall.EIO}, backup.ErrFolder},
+		{&os.PathError{Op: "write", Path: file, Err: tooLarge}, backup.ErrLarge},
+		{&os.PathError{Op: "open", Path: "data/files/aa", Err: tooMany}, nil},
+	} {
+		got := backup.Writing(x.err, file)
+		for _, one := range []error{backup.ErrFolder, backup.ErrLarge, backup.ErrRoom} {
+			if errors.Is(got, one) != (one == x.want) { //nolint:errorlint // this one and no other
+				t.Errorf("%v is %v", x.err, got)
+			}
+		}
+	}
 }
 
 // A copy of the server on another computer uses the same folder.
@@ -654,12 +826,21 @@ func TestBackupWhileFilesAreRemoved(t *testing.T) {
 				}
 				done <- err
 			}()
-			made, _ := makeOne(t, s)
+			made, name := makeOne(t, s)
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
 			if made.Contents.Missing+made.Contents.Damaged != 0 {
 				t.Errorf("%+v", made.Contents)
+			}
+			// Put back, it does not ask for files that nothing needs either.
+			to := elsewhere(t, "")
+			b := openFile(t, name)
+			if err := b.UnlockWithKeyFile(s.Keys); err != nil {
+				t.Fatal(err)
+			}
+			if r, err := b.Restore(t.Context(), to, false); err != nil || r.Lost != 0 || r.Took != 0 {
+				t.Errorf("%+v %v", r, err)
 			}
 		}
 	})
@@ -756,6 +937,30 @@ func TestFilesFromStrangers(t *testing.T) {
 		})
 		if _, err := backup.Open(file); !errors.Is(err, backup.ErrNotBackup) {
 			t.Errorf("%q: %v", text, err)
+		}
+	}
+	for _, mode := range []os.FileMode{os.ModeSymlink | 0o777, os.ModeDir | 0o700} {
+		file := filepath.Join(t.TempDir(), "odd.zip")
+		f, err := os.Create(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := zip.NewWriter(f)
+		for _, e := range z.File {
+			if err := out.Copy(e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h := &zip.FileHeader{Name: "more"}
+		h.SetMode(mode)
+		if _, err = out.CreateHeader(h); err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(out.Close(), f.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := backup.Open(file); !errors.Is(err, backup.ErrNotBackup) {
+			t.Errorf("%v: %v", mode, err)
 		}
 	}
 	// With the public key of the server, which is no secret inside it, somebody packs something else.

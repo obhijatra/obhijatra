@@ -8,6 +8,7 @@ package disk
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"syscall"
 )
 
@@ -23,6 +24,23 @@ func lock(f *os.File) error {
 			return errors.ErrUnsupported // some network drives
 		}
 		return err
+	}
+}
+
+func begins(at string) string {
+	at, err := filepath.EvalSymlinks(at)
+	if err != nil {
+		return ""
+	}
+	for {
+		same, known := Same(at, filepath.Dir(at))
+		if !known {
+			return ""
+		}
+		if !same || filepath.Dir(at) == at {
+			return at
+		}
+		at = filepath.Dir(at)
 	}
 }
 

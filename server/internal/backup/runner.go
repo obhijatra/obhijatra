@@ -98,10 +98,8 @@ type Made struct {
 	AuditBroken bool  `json:"audit_broken,omitempty"`
 	TookMs      int64 `json:"took_ms"`
 	// LockedSince is when the code or key that opens it was chosen, 0 for only the key file.
-	LockedSince int64 `json:"locked_since,omitempty"`
-	// Folder is where it was put. Apart says that this was another disk than the one with the data.
-	Folder string `json:"folder"`
-	Apart  bool   `json:"apart,omitempty"`
+	LockedSince int64  `json:"locked_since,omitempty"`
+	disk        string // where the disk begins that it is on, or ""
 }
 
 // State is what the server remembers of its backups. The files themselves may be on another disk by now.
@@ -110,9 +108,11 @@ type State struct {
 	Good *Made `json:"good,omitempty"`
 	// Scheduled is when the newest one was made by itself.
 	Scheduled int64 `json:"scheduled"`
-	// Failed is why the last attempt failed, or "": room, away, folder, check, stopped or other.
+	// Failed is why the last attempt failed, or "": room, away, folder, large, check, stopped or other.
 	Failed   string `json:"failed,omitempty"`
 	FailedAt int64  `json:"failed_at,omitempty"`
+	// Disks holds, for each folder that a good backup came into, where its disk began. See Away.
+	Disks map[string]string `json:"disks,omitempty"`
 }
 
 const (
@@ -213,6 +213,9 @@ var ErrFolder = errors.New("the folder for backups cannot be used")
 // ErrAway means that the backups have been on a disk of their own, and that it is not connected.
 var ErrAway = errors.New("the disk for backups is not connected")
 
+// ErrLarge means that the disk for backups takes no file as large as a backup.
+var ErrLarge = errors.New("the disk for backups takes no file as large as this")
+
 // ErrCheck means that a backup was not right when it was read again after it had been written.
 var ErrCheck = errors.New("the backup did not pass its check and was removed")
 
@@ -260,15 +263,43 @@ func (r *Runner) Run(ctx context.Context) {
 		case who := <-r.asked:
 			r.do(ctx, Manual, who)
 		case <-tick.C:
-			due, err := r.due(ctx)
-			if err != nil {
-				r.Site.Log.Error("cannot find out whether a backup is due", "error", err)
-			}
-			if due && r.begin() == nil {
-				r.do(ctx, Scheduled, Asked{By: authz.System})
-			}
+			r.look(ctx)
 		}
 	}
+}
+
+// look makes a backup if one is due.
+func (r *Runner) look(ctx context.Context) {
+	due, err := r.due(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			r.Site.Log.Error("cannot find out whether a backup is due", "error", err)
+		}
+		return
+	}
+	if !due {
+		return
+	}
+	switch err := r.begin(); {
+	case err == nil:
+		r.do(ctx, Scheduled, Asked{By: authz.System})
+	case !errors.Is(err, ErrBusy):
+		// Nobody is there to read an answer, so it has to be found on the website.
+		r.Site.Log.Error("no backup could be made", "error", err)
+		if err := r.failure(ctx, err); err != nil && ctx.Err() == nil {
+			r.Site.Log.Error("cannot remember that no backup could be made", "error", err)
+		}
+	}
+}
+
+// failure notes that a backup could not even begin.
+func (r *Runner) failure(ctx context.Context, why error) error {
+	at := r.Site.Clock.Ms()
+	err := r.note(ctx, func(state *State, now int64) { at = now; state.Failed, state.FailedAt = reason(why), now }, nil)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.failed = at
+	return err
 }
 
 // retry is how long after a failure the next attempt is made by itself.
@@ -282,9 +313,7 @@ func (r *Runner) plan(ctx context.Context) (p Plan, err error) {
 }
 
 func (r *Runner) due(ctx context.Context) (bool, error) {
-	if err := r.brokenOff(ctx); err != nil {
-		return false, err
-	}
+	_ = r.brokenOff(ctx) // what is wrong here is also in the way of the next backup, which tells
 	p, err := r.plan(ctx)
 	if err != nil {
 		return false, err
@@ -434,7 +463,8 @@ func (r *Runner) once(ctx context.Context, l *hold, kind string, who Asked) (mad
 	var clean bool
 	made, clean, err = r.make(ctx, kind, true, p, site.Version)
 	// More may be there than should be: somebody wants fewer since, or they were kept because files were missing.
-	if errors.Is(err, ErrRoom) && p.State.Good != nil && p.State.Good.Contents.whole() && r.rotate(Scheduled, p.Settings.Keep, "") > 0 {
+	// The last good one stays also if the clock was wrong when it was made: there is no other yet.
+	if errors.Is(err, ErrRoom) && p.State.Good != nil && p.State.Good.Contents.whole() && r.rotate(Scheduled, p.Settings.Keep, p.State.Good.Name) > 0 {
 		made, clean, err = r.make(ctx, kind, true, p, site.Version)
 	}
 	if ctx.Err() != nil {
@@ -451,6 +481,12 @@ func (r *Runner) once(ctx context.Context, l *hold, kind string, who Asked) (mad
 		state.Failed, state.FailedAt, state.Good = "", 0, &made
 		if kind == Scheduled {
 			state.Scheduled = made.At
+		}
+		if made.disk != "" {
+			if state.Disks == nil {
+				state.Disks = map[string]string{}
+			}
+			state.Disks[r.Folder()] = made.disk
 		}
 	}, func(t *store.Tx, now int64) error {
 		if err != nil {
@@ -504,6 +540,8 @@ func reason(err error) string {
 		return "room"
 	case errors.Is(err, ErrAway):
 		return "away"
+	case errors.Is(err, ErrLarge):
+		return "large"
 	case errors.Is(err, ErrFolder):
 		return "folder"
 	case errors.Is(err, ErrCheck):
@@ -547,14 +585,14 @@ func (h *hold) begin(now int64) error {
 		return nil
 	}
 	_, err := h.f.WriteAt([]byte(strconv.FormatInt(now, 10)), 0)
-	return err
+	return errors.Join(err, h.f.Sync()) // it is for a power cut above all
 }
 
 func (h *hold) end() error {
 	if h.f == nil {
 		return nil
 	}
-	return h.f.Truncate(0)
+	return errors.Join(h.f.Truncate(0), h.f.Sync())
 }
 
 // began returns when a backup began that never ended, or 0.
@@ -571,6 +609,25 @@ func (h *hold) began() int64 {
 // second computer, may use one folder for backups, and neither may remove those of the other.
 const placeFile = "backup-mark"
 
+// NewPlace is for data that was copied from another place in another way than with a backup: the copy has the mark
+// of the first one, which may still be in use.
+func NewPlace(c site.Config) error {
+	if err := os.Remove(filepath.Join(c.Data, placeFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// Moved is for data that was put back: whatever disks there were for the backups before, here may be others.
+func Moved(t *store.Tx, now int64) error {
+	p, err := ReadPlan(t)
+	if err != nil || p.State.Disks == nil {
+		return err
+	}
+	p.State.Disks = nil
+	return t.PutSetting(stateKey, p.State, now)
+}
+
 // place returns that mark, and makes it when it is needed for the first time.
 func (r *Runner) place() (string, error) {
 	file := filepath.Join(r.Site.Config.Data, placeFile)
@@ -585,27 +642,25 @@ func (r *Runner) place() (string, error) {
 	return mark, disk.WriteFile(file, []byte(mark), 0o600)
 }
 
-// Away reports whether the last good backup went to a disk that is not connected now. What is at the place of its
-// folder then is on the disk with the data, or nothing at all.
+// Away reports whether the last backup in this folder went to a disk that is not connected now. What is at the place
+// of the folder then belongs to the disk that the other one was mounted on, or there is no such drive. A new, empty
+// disk in the place of the old one is as good.
 func (r *Runner) Away(p Plan) bool {
-	g := p.State.Good
-	if g == nil || !g.Apart || g.Folder != r.Folder() {
+	was := p.State.Disks[r.Folder()]
+	if was == "" {
 		return false
 	}
-	if _, err := os.Stat(g.Folder); errors.Is(err, fs.ErrNotExist) {
-		return true
-	}
-	same, known := disk.Same(g.Folder, r.Site.Config.Data)
-	return same && known
+	now := disk.Begins(r.Folder())
+	return now == "" || !disk.Within(now, was)
 }
 
 // make writes a backup and checks it. clean says that nothing was wrong with the server's files either. The caller
 // holds the lock.
 func (r *Runner) make(ctx context.Context, kind string, files bool, p Plan, version string) (made Made, clean bool, err error) {
-	s, began := r.Site, time.Now()
+	s, began, now := r.Site, time.Now(), r.Site.Clock()
 	folder := s.Config.BackupFolder()
 	if r.Away(p) {
-		return made, false, fmt.Errorf("%w: %s was on a disk of its own. Connect it again. If backups should be on the disk with the data from now on, name another folder with --backups", ErrAway, folder)
+		return made, false, fmt.Errorf("%w: %s was on another disk than the one that is there now. Connect that disk again, or another one in its place, which may be empty. If backups should be on this disk from now on, name another folder with --backups", ErrAway, folder)
 	}
 	if err := disk.MkdirAll(folder); err != nil {
 		return made, false, fmt.Errorf("%w: %w", ErrFolder, err)
@@ -624,8 +679,8 @@ func (r *Runner) make(ctx context.Context, kind string, files bool, p Plan, vers
 	}
 	r.say(func(p *Progress) { p.Doing, p.Total = "writing", total })
 
-	made.At = s.Clock.Ms()
-	name := newName(folder, s.Clock(), kind)
+	made.At = now.UnixMilli()
+	name := newName(folder, now, kind)
 	part := filepath.Join(folder, name+tail)
 	f, err := os.OpenFile(part, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -634,11 +689,11 @@ func (r *Runner) make(ctx context.Context, kind string, files bool, p Plan, vers
 	defer os.Remove(part)
 	defer f.Close()
 	disk.Uncached(f)
-	src := Source{DB: s.DB, Keys: s.Keys, Files: s.Blobs, Certificates: filepath.Join(s.Config.Data, site.CertsFolder), Lock: p.Lock,
+	src := Source{DB: s.DB, Keys: s.Keys, Files: s.Blobs, Certificates: filepath.Join(s.Config.Data, site.CertsFolder), Lock: p.Lock, Log: s.Log,
 		Progress: func(n int64) { r.say(func(p *Progress) { p.Done = n }) }}
 	contents, err := write(ctx, r.within(f, folder), src, Info{Site: s.ID, Place: mark, MadeAt: made.At, Version: version, Kind: kind, Files: files})
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
-		return made, false, writing(err)
+		return made, false, writing(err, part)
 	}
 
 	r.say(func(p *Progress) { p.Doing, p.Done = "checking", 0 })
@@ -653,31 +708,54 @@ func (r *Runner) make(ctx context.Context, kind string, files bool, p Plan, vers
 	if err != nil {
 		return made, false, err
 	}
-	if err := errors.Join(os.Rename(part, filepath.Join(folder, name)), disk.SyncDir(folder)); err != nil {
+	if name, err = putInPlace(part, folder, now, kind); err != nil {
 		return made, false, fmt.Errorf("%w: %w", ErrFolder, err)
 	}
 	made.Name, made.Bytes, made.Tried, made.Contents, made.AuditBroken = name, st.Size(), tried, contents, report.AuditBroken != ""
-	made.TookMs, made.Folder = time.Since(began).Milliseconds(), folder
+	made.TookMs, made.disk = time.Since(began).Milliseconds(), disk.Begins(folder)
 	if p.Lock != nil {
 		made.LockedSince = p.Lock.Since
 	}
-	same, known := disk.Same(folder, s.Config.Data)
-	made.Apart = known && !same
 	if made.AuditBroken {
 		s.Log.Error("the audit log was changed or damaged outside Obhijatra", "error", report.AuditBroken)
 	}
 	return made, contents.whole(), nil
 }
 
-func writing(err error) error {
-	if disk.IsFull(err) {
+// writing says what an error means that ended the writing of a file.
+func writing(err error, file string) error {
+	var of *fs.PathError
+	switch {
+	case disk.IsFull(err):
 		return fmt.Errorf("%w: %w", ErrRoom, err)
-	}
-	var file *fs.PathError
-	if errors.As(err, &file) {
+	case disk.IsTooLarge(err):
+		return fmt.Errorf("%w: %w", ErrLarge, err)
+	case errors.As(err, &of) && of.Path == file:
 		return fmt.Errorf("%w: %w", ErrFolder, err)
 	}
 	return err
+}
+
+// putInPlace gives a finished backup its name. Another server may have taken the first choice meanwhile: two
+// that use one folder make their backups at the same time of day.
+func putInPlace(part, folder string, now time.Time, kind string) (name string, err error) {
+	for range 100 {
+		name = newName(folder, now, kind)
+		file := filepath.Join(folder, name)
+		var f *os.File
+		if f, err = os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err != nil {
+			if errors.Is(err, fs.ErrExist) {
+				continue
+			}
+			return "", err
+		}
+		if err = errors.Join(f.Close(), os.Rename(part, file)); err != nil {
+			_ = os.Remove(file)
+			return "", err
+		}
+		return name, disk.SyncDir(folder)
+	}
+	return "", err
 }
 
 func same(a, b Contents) bool {

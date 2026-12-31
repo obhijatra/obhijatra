@@ -274,9 +274,17 @@ func TestAfterRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A copy of the whole folder has the mark of the first server, which may still use the same folder for backups.
+	mark := filepath.Join(dir, "data", "backup-mark")
+	if err := os.WriteFile(mark, []byte("of the first server"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	out, err := command(t.Context(), dir, "after-restore")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(mark); !errors.Is(err, os.ErrNotExist) {
+		t.Error("both have the same mark:", err)
 	}
 	for _, text := range []string{filepath.Join(dir, "data"), "knows (1)", "sign in again", "switch off again", "disconnect again", "new device code"} {
 		if !strings.Contains(out, text) {

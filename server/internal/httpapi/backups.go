@@ -40,14 +40,17 @@ type BackupsOut struct {
 	// Good is the newest backup that passed its check, also when the file is somewhere else by now.
 	Good *BackupMade `json:"good"`
 	// Failed is why the last attempt failed: room, away (the disk for backups is not connected), folder, check,
-	// stopped (the server was switched off meanwhile), other, or "" when it did not.
+	// large (that disk takes no file of this size), stopped (the server was switched off meanwhile, or somebody
+	// stopped the command), other, or "" when it did not.
 	Failed   string `json:"failed"`
 	FailedAt int64  `json:"failed_at"`
 	// Concern is what is wrong altogether: none (never set up), failed, old, or "".
 	Concern string `json:"concern"`
 	// Next is when the next one is made by itself, 0 for never. After a failure that is an hour later.
-	Next  int64    `json:"next"`
-	Clock ClockOut `json:"clock"`
+	Next int64 `json:"next"`
+	// NextZone is the zone of the server's clock then, which may be in summer time by that day.
+	NextZone string   `json:"next_zone"`
+	Clock    ClockOut `json:"clock"`
 }
 
 // BackupSettings say when backups are made by themselves.
@@ -157,7 +160,7 @@ func (a *API) backupsOut(r *Req) (BackupsOut, error) {
 		out.Lock = &BackupLock{p.Lock.Kind, p.Lock.Since, p.Lock.Fingerprint()}
 	}
 	if next := a.Backups.Next(p); !next.IsZero() {
-		out.Next = next.UnixMilli()
+		out.Next, out.NextZone = next.UnixMilli(), next.Format("-07:00")
 	}
 	if g := p.State.Good; g != nil {
 		out.Good = &BackupMade{Name: g.Name, At: g.At, Bytes: g.Bytes, Tried: g.Tried, Records: g.Contents.Rows["submissions"], Files: g.Contents.Files,

@@ -120,24 +120,43 @@ func env(name, fallback string) string {
 	return fallback
 }
 
-// openData opens the data as the user that it belongs to.
-func openData(ctx context.Context, c site.Config) (*site.Site, error) {
-	if err := asOwner(c.Data); err != nil {
+// asOwner goes on as the user that the data belongs to, if an administrator typed the command.
+func asOwner(c *site.Config) error {
+	o, err := ownerOf(c)
+	if err != nil {
+		return err
+	}
+	return o.goOn(*c)
+}
+
+// openData opens the data as the user that it belongs to. With there it must be there already.
+func openData(ctx context.Context, c *site.Config, there bool) (*site.Site, error) {
+	if err := asOwner(c); err != nil {
 		return nil, err
 	}
-	return site.Open(ctx, c)
+	if there {
+		if err := c.InUse(); err != nil {
+			return nil, err
+		}
+	}
+	return site.Open(ctx, *c)
+}
+
+// usualKeyFile is where the key file is if nobody names a place.
+func usualKeyFile() string {
+	conf, err := os.UserConfigDir()
+	if err != nil {
+		conf = "."
+	}
+	return filepath.Join(conf, "obhijatra", "keys.json")
 }
 
 // siteFlags are the options every command that opens the data needs.
 func siteFlags(name string) (*flag.FlagSet, *site.Config) {
 	f := flag.NewFlagSet(name, flag.ContinueOnError)
 	c := &site.Config{}
-	conf, err := os.UserConfigDir()
-	if err != nil {
-		conf = "."
-	}
 	f.StringVar(&c.Data, "data", env("OBHIJATRA_DATA", "obhijatra-data"), "folder for the database and files (OBHIJATRA_DATA)")
-	f.StringVar(&c.KeyFile, "keys", env("OBHIJATRA_KEYS", filepath.Join(conf, "obhijatra", "keys.json")), "key file; keep it apart from the data (OBHIJATRA_KEYS)")
+	f.StringVar(&c.KeyFile, "keys", env("OBHIJATRA_KEYS", usualKeyFile()), "key file; keep it apart from the data (OBHIJATRA_KEYS)")
 	f.StringVar(&c.Backups, "backups", os.Getenv("OBHIJATRA_BACKUPS"), "folder for backups, best on another disk; empty for the folder obhijatra-backups next to the data (OBHIJATRA_BACKUPS)")
 	f.StringVar(&c.DatabaseURL, "database", os.Getenv("OBHIJATRA_DATABASE"), "postgres:// address; empty for the built-in database (OBHIJATRA_DATABASE)")
 	most, err := strconv.Atoi(env("OBHIJATRA_DATABASE_CONNECTIONS", "0"))
@@ -188,7 +207,7 @@ func setupCode(ctx context.Context, out io.Writer, args []string) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	s, err := openData(ctx, *c)
+	s, err := openData(ctx, c, false)
 	if err != nil {
 		return err
 	}
@@ -222,10 +241,7 @@ func resetLink(ctx context.Context, out io.Writer, args []string) error {
 	if err := checkURL(c.PublicURL, true); err != nil {
 		return err
 	}
-	if err := c.InUse(); err != nil {
-		return err
-	}
-	s, err := openData(ctx, *c)
+	s, err := openData(ctx, c, true)
 	if err != nil {
 		return err
 	}
@@ -267,10 +283,7 @@ func changeSigningKey(ctx context.Context, out io.Writer, args []string) error {
 	if f.NArg() != 0 {
 		return errors.New("usage: obhijatra change-signing-key [options]")
 	}
-	if err := c.InUse(); err != nil {
-		return err
-	}
-	s, err := openData(ctx, *c)
+	s, err := openData(ctx, c, true)
 	if err != nil {
 		return err
 	}

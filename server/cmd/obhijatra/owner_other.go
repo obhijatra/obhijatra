@@ -5,5 +5,15 @@
 
 package main
 
-// asOwner has nothing to do here: who may use a file is decided by the folder it is in.
-func asOwner(string) error { return nil }
+import "github.com/obhijatra/obhijatra/server/internal/site"
+
+// owner has nothing to do here: who may use a file is decided by the folder it is in.
+type owner struct{}
+
+func ownerOf(*site.Config) (*owner, error) { return nil, nil }
+
+func (*owner) goOn(site.Config) error { return nil }
+
+func (*owner) keep(site.Config) error { return nil }
+
+func ofAdministrator() bool { return false }

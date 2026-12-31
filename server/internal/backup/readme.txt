@@ -29,7 +29,9 @@ Stop the server if it is running. Then, on the computer that is to be the server
                                               moved aside and not deleted
 
 If the server is started with --data, --keys or --database, type the same options here,
-before the name of the file. The program asks for the code and says what to do next.
+before the name of the file. With PostgreSQL, name a new, empty database instead of the
+one in use, and start the server with that one from then on. The program asks for the
+code and says what to do next.
 
 
 এই ফাইলটি একটি অভিযাত্রা সার্ভারের ব্যাকআপ (খসড়া অনুবাদ)
@@ -62,4 +64,5 @@ before the name of the file. The program asks for the code and says what to do n
                                               হয়, মুছে ফেলা হয় না
 
 সার্ভার চালু করতে --data, --keys বা --database লেখা হলে এখানেও ফাইলের নামের আগে সেগুলো লিখুন।
+PostgreSQL থাকলে চালু ডাটাবেসের বদলে নতুন একটি খালি ডাটাবেসের নাম দিন, আর এরপর থেকে সার্ভার সেটি দিয়েই চালু করুন।
 প্রোগ্রামটি কোড চাইবে এবং এরপর কী করতে হবে তা বলবে।

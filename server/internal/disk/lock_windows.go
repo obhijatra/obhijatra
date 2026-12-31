@@ -31,6 +31,14 @@ func lock(f *os.File) error {
 	return err
 }
 
+func begins(at string) string {
+	v, ok := volume(at)
+	if !ok {
+		return ""
+	}
+	return v
+}
+
 // Same reports whether two files or folders are on the same disk. known is false if that cannot be found
 // out.
 func Same(a, b string) (same, known bool) {

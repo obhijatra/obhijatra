@@ -40,10 +40,7 @@ func makeBackup(ctx context.Context, out io.Writer, args []string) error {
 	if f.NArg() != 0 || *newCode && *lockTo != "" {
 		return errors.New("usage: obhijatra backup [--new-code | --lock-to age1pq1…] [options]")
 	}
-	if err := c.InUse(); err != nil {
-		return err
-	}
-	s, err := openData(ctx, *c)
+	s, err := openData(ctx, c, true)
 	if err != nil {
 		return err
 	}
@@ -115,14 +112,17 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 	if f.NArg() != 1 || *back {
 		return errors.New("usage: obhijatra restore [--try | --replace] [options] <backup file>\n   or: obhijatra restore --undo [options]")
 	}
-	// Both files may be some that only an administrator can read.
+	// Both files may be some that only an administrator can read, but where the usual key file is depends on the user.
+	user, err := ownerOf(c)
+	if err != nil {
+		return err
+	}
 	b, err := backup.Open(f.Arg(0))
 	if err != nil {
 		return err
 	}
 	defer b.Close()
-	made := time.UnixMilli(b.Info.MadeAt).Format("2 January 2006, 15:04")
-	text := fmt.Sprintf("This backup was made on %s by Obhijatra %s.\n", made, cmp.Or(b.Info.Version, "(version not known)"))
+	text := fmt.Sprintf("This backup was made on %s by Obhijatra %s.\n", moment(b.Info.MadeAt), cmp.Or(b.Info.Version, "(version not known)"))
 	if !b.Info.Files {
 		text += "It was made before an update and holds only the database, without photos and other files."
 		if !*try {
@@ -140,7 +140,10 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 	if *try {
 		return tryBackup(ctx, out, b, with)
 	}
-	if err := asOwner(c.Data); err != nil {
+	if err := user.goOn(*c); err != nil {
+		return err
+	}
+	if err := user.keep(*c); err != nil {
 		return err
 	}
 	l, err := c.Lock()
@@ -159,6 +162,8 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 		return fmt.Errorf("the database %s is not empty. Make a new, empty one and name it with --database; the old one stays as it is", c.Where())
 	case errors.Is(err, crypto.ErrWrongKey):
 		return errors.New("the key file in this backup does not belong to its data")
+	case errors.Is(err, backup.ErrHalfWay):
+		return err
 	case err != nil && c.DatabaseURL != "":
 		return fmt.Errorf("%w. What was there before is unchanged. If you try again, name another new, empty database with --database: something may be in this one now", err)
 	case err != nil:
@@ -173,9 +178,15 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 	return nil
 }
 
+// moment writes a time for people. The website shows it in the time zone of the browser, so it needs its zone.
+func moment(ms int64) string { return time.UnixMilli(ms).Format("2 January 2006, 15:04 (UTC-07:00)") }
+
 // restored tells what is where now.
 func restored(r backup.Report, b *backup.File, c site.Config) string {
 	text := fmt.Sprintf("Put back %s: %s.\n", cmp.Or(r.Name, "a server without a name"), r.Summary())
+	if r.Took > 0 {
+		text += fmt.Sprintf("%d photos and other files that the backup does not have were taken from the data that was here before.\n", r.Took)
+	}
 	if r.Lost > 0 {
 		text += fmt.Sprintf("%d photos or other files are missing: the backup does not have them", r.Lost)
 		if len(r.Looked) > 0 {
@@ -208,16 +219,21 @@ func restored(r backup.Report, b *backup.File, c site.Config) string {
 	case r.Lock.Kind == "key":
 		text += fmt.Sprintf("The next backups open with the organisation's own secret key (its fingerprint is %s).\n", r.Lock.Fingerprint())
 	case r.Lock.Since == b.Info.LockedSince:
-		text += "The next backups open with the same code as this one. If nobody has that code, make a new one with: obhijatra backup --new-code\n"
+		text += fmt.Sprintf("The next backups open with the code that was made on %s, the same as this one. A newer code does not count any more: if there was one, or if nobody has this one, make a new one now with: obhijatra backup --new-code\n", moment(r.Lock.Since))
 	default:
-		text += fmt.Sprintf("The next backups open with the code that was chosen on %s. If nobody has that code, make a new one with: obhijatra backup --new-code\n", time.UnixMilli(r.Lock.Since).Format("2 January 2006"))
+		text += fmt.Sprintf("The next backups open with the code that was made on %s. If nobody has that code, make a new one with: obhijatra backup --new-code\n", moment(r.Lock.Since))
+	}
+	if ofAdministrator() {
+		data := c
+		data.DatabaseURL = ""
+		text += fmt.Sprintf("An administrator typed this command, so the data and the key file belong to the administrator now. If the server runs as another user, give them to that user before you start it: chown -R <user> %q %q\n", data.Where(), c.KeyFile)
 	}
 	return text + "Start options and a certificate file of your own (--tls-cert) are not in a backup. Set them again if this is another computer.\n\n"
 }
 
 // undoRestore is for a restore that broke off.
 func undoRestore(out io.Writer, c site.Config) error {
-	if err := asOwner(c.Data); err != nil {
+	if err := asOwner(&c); err != nil {
 		return err
 	}
 	l, err := c.Lock()
@@ -273,10 +289,9 @@ func unlock(out io.Writer, b *backup.File, c site.Config, secret string, askCode
 	default:
 		return "", errors.New("only the key file of the server opens this backup, because nobody had chosen a code when it was made. Name a copy of that file with --keys")
 	}
-	since := time.UnixMilli(b.Info.LockedSince).Format("2 January 2006")
 	in := bufio.NewReader(stdin)
 	for range 3 {
-		if _, err := fmt.Fprintf(out, "Type the backup code that was made on %s: ", since); err != nil {
+		if _, err := fmt.Fprintf(out, "Type the backup code that was made on %s: ", moment(b.Info.LockedSince)); err != nil {
 			return "", err
 		}
 		code, readErr := in.ReadString('\n')
@@ -343,18 +358,28 @@ func afterRestore(ctx context.Context, out io.Writer, args []string) error {
 	if f.NArg() != 0 {
 		return errors.New("usage: obhijatra after-restore [options]")
 	}
+	if err := asOwner(c); err != nil {
+		return err
+	}
+	c.AfterRestore = true
 	if err := c.InUse(); err != nil {
 		return err
 	}
-	if step, err := c.Restore(nil); err == nil && step == site.RestoreAfter {
+	step, err := c.Restore(nil)
+	if err != nil {
+		return err
+	}
+	if step == site.RestoreAfter {
 		c.BeforeUpdate = nil // the backup that was put back is the way back
+	} else if err := backup.NewPlace(*c); err != nil {
+		return err
 	}
 	return putRight(ctx, out, *c)
 }
 
 func putRight(ctx context.Context, out io.Writer, c site.Config) error {
 	c.AfterRestore = true
-	s, err := openData(ctx, c)
+	s, err := site.Open(ctx, c)
 	if err != nil {
 		return err
 	}
@@ -362,7 +387,7 @@ func putRight(ctx context.Context, out io.Writer, c site.Config) error {
 	var done osp.Restored
 	err = s.DB.Write(ctx, func(t *store.Tx) (err error) {
 		done, err = osp.AfterRestore(t, s)
-		return err
+		return errors.Join(err, backup.Moved(t, s.Clock.Ms()))
 	})
 	if err != nil {
 		return err

@@ -9,6 +9,23 @@ import (
 	"syscall"
 )
 
+// IsTooLarge reports whether an error means that a disk takes no file as large as this: with FAT32, as on many
+// sticks, a file ends at 4 GB.
+func IsTooLarge(err error) bool {
+	if runtime.GOOS == "windows" {
+		return errors.Is(err, syscall.Errno(223))
+	}
+	return errors.Is(err, syscall.EFBIG)
+}
+
+// IsTooManyOpen reports whether an error says nothing about a file, but that the computer has too many open.
+func IsTooManyOpen(err error) bool {
+	if runtime.GOOS == "windows" {
+		return errors.Is(err, syscall.Errno(4))
+	}
+	return errors.Is(err, syscall.EMFILE) || errors.Is(err, syscall.ENFILE)
+}
+
 // IsFull reports whether an error means that a disk has no room left.
 func IsFull(err error) bool {
 	if runtime.GOOS == "windows" {

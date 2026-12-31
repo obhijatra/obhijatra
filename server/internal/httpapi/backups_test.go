@@ -325,6 +325,36 @@ func TestDeletingABackup(t *testing.T) {
 	})
 }
 
+// The clocks change before the next backup, and the page tells its time by the clock as it will be then.
+func TestTheNextBackupIsInSummerTime(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	zone, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Skip(err)
+	}
+	lock, _, err := backup.NewLock(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := c.Now()
+	saturday := time.Date(now.Year()+1, 3, 31, 20, 0, 0, 0, zone)
+	for saturday.Weekday() != time.Saturday || saturday.AddDate(0, 0, 1).Month() != time.March {
+		saturday = saturday.AddDate(0, 0, -1)
+	}
+	s.Clock = func() time.Time { return saturday }
+	w := newWorld(t, s, c)
+	owner := w.as("Own Er", authz.RoleOwner, "")
+	w.tx(func(t *store.Tx) error {
+		return errors.Join(backup.SaveLock(t, lock, 1, backup.Asked{By: authz.System}, s.ID),
+			backup.SaveSettings(t, backup.Settings{Every: "day", At: "05:00", Keep: 7}, 1),
+			t.PutSetting("backup.state", backup.State{Good: &backup.Made{At: saturday.UnixMilli(), LockedSince: 1}, Scheduled: saturday.UnixMilli()}, 1))
+	})
+	out := owner.backups()
+	if out.Clock.Zone != "+01:00" || out.NextZone != "+02:00" || time.UnixMilli(out.Next).In(zone).Format("Mon 15:04") != "Sun 05:00" {
+		t.Errorf("%+v", out)
+	}
+}
+
 // The disk for backups is not connected, so the page says that and nothing about the files.
 func TestTheDiskForBackupsIsNotConnected(t *testing.T) {
 	s, c := testkit.Open(t, "")
@@ -335,9 +365,9 @@ func TestTheDiskForBackupsIsNotConnected(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Config.Backups = filepath.Join(t.TempDir(), "stick")
-	good := &backup.Made{Name: "obhijatra-2026-12-01-0200.zip", At: c.Now().UnixMilli(), LockedSince: 1, Folder: s.Config.Backups, Apart: true}
+	good := &backup.Made{Name: "obhijatra-2026-12-01-0200.zip", At: c.Now().UnixMilli(), LockedSince: 1}
 	w.tx(func(t *store.Tx) error {
-		return errors.Join(backup.SaveLock(t, lock, 1, backup.Asked{By: authz.System}, s.ID), t.PutSetting("backup.state", backup.State{Good: good}, 1))
+		return errors.Join(backup.SaveLock(t, lock, 1, backup.Asked{By: authz.System}, s.ID), t.PutSetting("backup.state", backup.State{Good: good, Disks: map[string]string{s.Config.Backups: "/media/stick"}}, 1))
 	})
 	if out := owner.backups(); !out.Away || out.Unreadable || out.SameDisk || out.Free != nil || out.Good == nil {
 		t.Errorf("%+v", out)

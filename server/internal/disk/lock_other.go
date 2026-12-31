@@ -12,5 +12,7 @@ import (
 
 func lock(*os.File) error { return errors.ErrUnsupported }
 
+func begins(string) string { return "" }
+
 // Same is not known on this system.
 func Same(string, string) (same, known bool) { return false, false }
