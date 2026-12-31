@@ -14,6 +14,7 @@ import io.github.obhijatra.app.core.designsystem.testing.ScreenReader
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.engine.api.Answer
+import io.github.obhijatra.app.engine.api.SessionOptions
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -180,6 +181,49 @@ internal class HearingTest : FormTest() {
             assertEquals(listOf("screen: ${word(R.string.android_capture_place_ask)}"), told)
         }
 
+    // ---- Every kind of question ----
+
+    private fun hasWordsForAll(language: String) =
+        show(open(Household.form(), SessionOptions(language = language)), TestPhone.with()) {
+            val ear = listens()
+
+            fun allHasWords(where: String) {
+                val said = ear.screen()
+                assertTrue("$where: $said", said.size > 2 && "(no words)" !in said)
+            }
+
+            fun opens(id: Int) {
+                press(id)
+                allHasWords(word(id))
+                sign(R.string.common_close)
+            }
+            for (question in QUESTIONS) {
+                goTo(question)
+                allHasWords(question)
+                when (question) {
+                    "photo" -> opens(R.string.fill_photo_take)
+                    "card" -> opens(R.string.fill_scan)
+                    "sign" -> opens(R.string.fill_sign)
+                }
+            }
+            menu()
+            allHasWords("menu")
+            press(R.string.fill_contents)
+            allHasWords("contents")
+            sign(R.string.common_close)
+            state.goToEnd()
+            settle()
+            allHasWords("end")
+        }
+
+    @Test
+    @Config(qualifiers = "en-rGB-w320dp-h2600dp-xhdpi")
+    fun `nothing in a form is without words`() = hasWordsForAll("en")
+
+    @Test
+    @Config(qualifiers = "bn-rBD-w320dp-h2600dp-xhdpi")
+    fun `nothing in a form is without words in Bangla`() = hasWordsForAll("bn")
+
     // ---- Being held up ----
 
     @Test
@@ -249,5 +293,13 @@ internal class HearingTest : FormTest() {
             press(R.string.fill_contents)
             searches()
         }
+    }
+
+    private companion object {
+        /** One of each kind, and what repeats and what stands on a page together. */
+        val QUESTIONS = (
+            "head house story people rice visit moved start meeting water goods village month needs health consent " +
+                "photo card place paper sign voice member animals"
+            ).split(" ")
     }
 }
