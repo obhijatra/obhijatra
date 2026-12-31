@@ -95,7 +95,14 @@ func account() (*owner, error) {
 
 func unitText(p Plan, user string) string {
 	// The server has no business in people's own folders, unless something of its own was put there.
-	private := !slices.ContainsFunc(append([]string{p.Data, p.Keys, p.Backups, p.Log}, p.Reads...), func(dir string) bool {
+	places := append([]string{p.Data, p.Keys, p.Backups, p.Log}, p.Reads...)
+	for _, name := range slices.Clone(places) {
+		if name != "" {
+			on, _ := way(name) // a link can lead there too
+			places = append(places, on...)
+		}
+	}
+	private := !slices.ContainsFunc(places, func(dir string) bool {
 		return slices.ContainsFunc([]string{"/home/", "/root/", "/run/user/"}, func(own string) bool { return strings.HasPrefix(dir, own) })
 	})
 	protect := "yes"

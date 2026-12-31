@@ -158,6 +158,33 @@ func TestAnOfficeWithoutThePage(t *testing.T) {
 	}
 }
 
+// Many computers have a web server already, and nobody knows what "bind: address already in use" means.
+func TestAPortThatAnotherProgramHas(t *testing.T) {
+	other, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	_, port, err := net.SplitHostPort(other.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for option, args := range map[string][]string{
+		"--listen":      {"--listen", other.Addr().String()},
+		"--office-page": {"--office", "127.0.0.1", "--listen", freePort(t), "--office-page", other.Addr().String()},
+	} {
+		_, err := command(t.Context(), t.TempDir(), "serve", args...)
+		if err == nil || !strings.Contains(err.Error(), "has the port "+port+" already") || !strings.Contains(err.Error(), "with "+option+".") {
+			t.Error(option, err)
+		}
+	}
+	d, err := (&serving{listen: other.Addr().String(), domain: "survey.example.org"}).open(t.Context())
+	d.Close()
+	if err == nil || !strings.Contains(err.Error(), "has the port") || strings.Contains(err.Error(), "--") {
+		t.Error("a domain needs these ports, and no other will do:", err)
+	}
+}
+
 func serveFlagsOnly(t *testing.T, args ...string) (*site.Config, *serving) {
 	t.Helper()
 	f, c, o := serveFlags("serve")

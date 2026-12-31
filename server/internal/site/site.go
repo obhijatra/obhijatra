@@ -50,6 +50,9 @@ type Config struct {
 	Locked bool
 	// AfterRestore lets Open open data that was put back from a backup, for osp.AfterRestore.
 	AfterRestore bool
+	// ByInstaller says that a backup is put back as a step of an update or of the way back from one. If that breaks
+	// off, package install may undo it. What a person began, only a person may.
+	ByInstaller bool
 	// BeforeUpdate is called before this version of the program first uses data that another version has used,
 	// and before it changes any tables. If it returns an error, everything stays as it is. Nil means nothing.
 	BeforeUpdate func(context.Context, Update) error

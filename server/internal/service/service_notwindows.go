@@ -18,6 +18,9 @@ func Run(func(context.Context) error) (bool, error) { return false, nil }
 // Apart keeps a program from hearing what somebody types in this window, such as Ctrl-C.
 func Apart(c *exec.Cmd) { c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
 
+// Taken says whether an error means that another program has the port.
+func Taken(err error) bool { return errors.Is(err, syscall.EADDRINUSE) }
+
 // OwnWindow is for Windows too.
 func OwnWindow() bool { return false }
 

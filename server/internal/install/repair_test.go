@@ -7,12 +7,15 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/obhijatra/obhijatra/server/internal/running"
+	"github.com/obhijatra/obhijatra/server/internal/service"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 )
 
@@ -122,7 +125,8 @@ func TestOptionsThatFailAreNoReasonToGoBack(t *testing.T) {
 	c := updated(t, nil)
 	c.broken["1.1.0"] = true // another program has taken its port
 	_, err := c.install("1.1.0", Options{"OBHIJATRA_URL": "https://b.example"})
-	if err == nil || !strings.Contains(err.Error(), "this puts it right: sudo obhijatra install") || strings.Contains(err.Error(), "brings it back") {
+	right := "this puts it right: " + service.Sudo + "obhijatra install"
+	if err == nil || !strings.Contains(err.Error(), right) || strings.Contains(err.Error(), "brings it back") {
 		t.Fatal(err)
 	}
 	c.broken["1.1.0"] = false
@@ -131,7 +135,7 @@ func TestOptionsThatFailAreNoReasonToGoBack(t *testing.T) {
 	}
 	// The same after an update that was taken back.
 	c.broken["1.1.0"], c.broken["1.2.0"], c.changes["1.2.0"] = true, true, true
-	if _, err := c.install("1.2.0", nil); err == nil || !strings.Contains(err.Error(), "this puts it right: sudo obhijatra install") || strings.Contains(err.Error(), "brings it back") || c.read(c.Places().Program) != "1.1.0" {
+	if _, err := c.install("1.2.0", nil); err == nil || !strings.Contains(err.Error(), right) || strings.Contains(err.Error(), "brings it back") || c.read(c.Places().Program) != "1.1.0" {
 		t.Error(err, c.read(c.Places().Program))
 	}
 }
@@ -144,8 +148,8 @@ func TestAWayBackThatFailsSaysWhereTheDataIs(t *testing.T) {
 		noCopy, off bool
 		says        string
 	}{
-		"built-in":                     {says: "is in the newest backup in "},
-		"built-in, and both are off":   {says: "is in the newest backup in ", off: true},
+		"built-in":                     {says: "is in a backup"},
+		"built-in, and both are off":   {says: "is in a backup", off: true},
 		"built-in, without a new copy": {says: "is in the newest folder before-restore-", noCopy: true},
 		"PostgreSQL":                   {says: "nothing in it is missing", o: Options{optDatabase: "postgres://x/first"}, database: "postgres://x/second"},
 	} {
@@ -159,6 +163,12 @@ func TestAWayBackThatFailsSaysWhereTheDataIs(t *testing.T) {
 			err := i.GoBack(t.Context(), try.database)
 			if err == nil || !strings.Contains(err.Error(), try.says) || try.off == (c.runs == "1.1.0") {
 				t.Errorf("%v\n%s runs\n%s", err, c.runs, out)
+			}
+			// 1.1.0 has made one more copy when it found the old data. That is the newest, and the wrong one.
+			if try.says == "is in a backup" {
+				if v := versionIn(t, named(t, err)); v != "1.1.0" {
+					t.Errorf("the backup that is named holds the data of %s: %v", v, err)
+				}
 			}
 		})
 	}
@@ -176,7 +186,7 @@ func TestGoingBackAfterARestoreThatBrokeOff(t *testing.T) {
 	c := updated(t, nil)
 	half := func() {
 		t.Helper()
-		if err := (site.Config{Data: c.path("data")}).NoteRestore(map[string]string{"step": site.RestoreAfter}); err != nil {
+		if err := (site.Config{Data: c.path("data")}).NoteRestore(map[string]any{"step": site.RestoreAfter, "by_installer": true}); err != nil {
 			t.Fatal(err)
 		}
 		c.runs = ""
@@ -195,6 +205,200 @@ func TestGoingBackAfterARestoreThatBrokeOff(t *testing.T) {
 	i, out = c.installer("1.1.0", "yes\n")
 	if err := i.GoBack(t.Context(), ""); err != nil || c.sound() != "" || c.runs != "1.0.0" {
 		t.Error(out, err, c.runs)
+	}
+}
+
+// Somebody was putting a backup back, and that has not ended. To take that away again would take away their data.
+func TestARestoreThatAPersonBegan(t *testing.T) {
+	for step, says := range map[string]string{site.RestoreAfter: "obhijatra after-restore", site.RestoreMoving: "with the same command"} {
+		c := updated(t, nil)
+		at := site.Config{Data: c.path("data")}
+		if err := at.NoteRestore(map[string]string{"step": step}); err != nil {
+			t.Fatal(err)
+		}
+		c.runs = ""
+		try := func(what string, err error) {
+			t.Helper()
+			for _, says := range []string{says, "obhijatra restore --undo\n"} {
+				if err == nil || !strings.Contains(err.Error(), says) {
+					t.Errorf("%s, %s: does not say %q: %v", step, what, says, err)
+				}
+			}
+			for _, done := range c.log {
+				if done != "1.1.0 version" && done != "1.0.0 version" {
+					t.Errorf("%s, %s: did %q", step, what, done)
+				}
+			}
+			c.log = nil
+		}
+		_, err := c.install("1.1.0", nil)
+		try("install", err)
+		_, err = c.install("1.2.0", nil)
+		try("update", err)
+		i, _ := c.installer("1.1.0", "yes\n")
+		try("go back", i.GoBack(t.Context(), ""))
+
+		// Without a program there is no command of that name.
+		if err := os.Remove(c.Places().Program); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.install("1.1.0", nil); err == nil || !strings.Contains(err.Error(), quoted(c.path("download-1.1.0"))+" restore --undo") {
+			t.Error("names a command that is not there:", err)
+		}
+	}
+
+	// One that a step of ours began is undone, and the new version finds the data in order.
+	c := updated(t, nil)
+	c.runs = ""
+	if err := (site.Config{Data: c.path("data")}).NoteRestore(map[string]any{"step": site.RestoreAfter, "by_installer": true}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := c.install("1.2.0", nil); err != nil || c.runs != "1.2.0" || c.sound() != "" {
+		t.Error(out, err)
+	}
+}
+
+// named returns the backup that a message says to put back.
+func named(t *testing.T, err error) string {
+	t.Helper()
+	_, file, ok := strings.Cut(err.Error(), "restore --replace ")
+	if !ok {
+		t.Fatal("names no backup:", err)
+	}
+	file, _, _ = strings.Cut(file, "\n")
+	return strings.Trim(file, `"`)
+}
+
+// The newest version does not run here, and somebody has only an older one.
+func TestAnOlderVersion(t *testing.T) {
+	setup := func(changes bool, before ...string) *computer {
+		c := newComputer(t)
+		c.setUp = true
+		for _, v := range append(before, "1.1.0") {
+			if _, err := c.install(v, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := errors.Join(c.Stop(), os.Remove(c.Places().Program)); err != nil {
+			t.Fatal(err)
+		}
+		c.broken["1.2.0"], c.changes["1.2.0"] = true, changes
+		_, err := c.install("1.2.0", nil)
+		if err == nil || (len(before) == 0) != strings.Contains(err.Error(), "download the version that worked here before") {
+			t.Fatal(err)
+		}
+		c.log = nil
+		return c
+	}
+	for _, before := range [][]string{nil, {"1.0.0"}} {
+		c := setup(false, before...)
+		if out, err := c.install("1.1.0", nil); err != nil || c.runs != "1.1.0" || c.sound() != "" || there(c.Places().Waiting()) || strings.Contains(out, "go-back") {
+			t.Error(before, out, err, c.runs)
+		}
+		if there(c.Places().Previous) != (before != nil) {
+			t.Error("the newer version counts as the one before")
+		}
+	}
+
+	// It has changed the database already.
+	c := setup(true)
+	_, err := c.install("1.1.0", nil)
+	if err == nil || !strings.Contains(err.Error(), "Download the newest version") || slices.Contains(c.log, "stop") || c.read(c.Places().Program) != "1.2.0" {
+		t.Fatal(err, c.log)
+	}
+	if v := versionIn(t, named(t, err)); v != "1.1.0" {
+		t.Error("the backup that is named holds the data of", v)
+	}
+	if _, err := c.run(t.Context(), &strings.Builder{}, c.path("download-1.1.0"), "restore", "--replace", named(t, err)); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := c.install("1.1.0", nil); err != nil || c.runs != "1.1.0" || c.sound() != "" {
+		t.Error("what it said does not help:", out, err)
+	}
+
+	// As long as the newer one runs, nothing happens by mistake.
+	c = updated(t, nil)
+	if _, err := c.install("1.0.5", nil); err == nil || !strings.Contains(err.Error(), "first stop the server") || c.runs != "1.1.0" {
+		t.Error(err, c.runs)
+	}
+	if _, err := c.install("1.0.0", nil); err == nil || !strings.Contains(err.Error(), "obhijatra go-back") || c.runs != "1.1.0" {
+		t.Error(err, c.runs)
+	}
+}
+
+// Nobody knows which version was here when its program is gone, but the data show whether another one can use them.
+func TestAnOlderVersionWithoutTheProgram(t *testing.T) {
+	for name, o := range map[string]Options{"built-in": nil, "PostgreSQL": {optDatabase: "postgres://x/first"}} {
+		c := updated(t, o)
+		if err := errors.Join(c.Stop(), os.Remove(c.Places().Program)); err != nil {
+			t.Fatal(err)
+		}
+		c.log = nil
+		_, err := c.install("1.0.0", nil)
+		if err == nil || !strings.Contains(err.Error(), "Download the newest version") || strings.Contains(err.Error(), "--database") != (o != nil) || slices.Contains(c.log, "stop") || there(c.Places().Program) {
+			t.Error(name, err, c.log)
+		}
+		if o == nil && versionIn(t, named(t, err)) != "1.0.0" {
+			t.Error("the backup that is named holds the data of", versionIn(t, named(t, err)))
+		}
+	}
+	// Somebody has put the program itself there.
+	c := updated(t, nil)
+	c.runs = ""
+	c.write(c.Places().Program, "1.0.0")
+	i, _ := c.installer("1.0.0", "yes\n")
+	if err := i.GoBack(t.Context(), ""); err == nil || !strings.Contains(err.Error(), "Download the newest version") || strings.Contains(err.Error(), "PostgreSQL") {
+		t.Error(err)
+	}
+}
+
+// restless is a computer on which 1.1.0 is ended from outside whenever it starts, and the system starts it again.
+type restless struct {
+	*computer
+	stop chan struct{}
+	done sync.WaitGroup
+}
+
+func (r *restless) Start() error {
+	if r.read(r.Places().Program) != "1.1.0" {
+		return r.computer.Start()
+	}
+	r.stop = make(chan struct{})
+	r.done.Go(func() {
+		for {
+			n := running.Begin(r.service.Data, "1.1.0")
+			select {
+			case <-time.After(150 * time.Millisecond):
+			case <-r.stop:
+				n.End(nil)
+				return
+			}
+		}
+	})
+	return r.step("start 1.1.0", func() error { return nil })
+}
+
+func (r *restless) Stop() error {
+	if r.stop != nil {
+		close(r.stop)
+		r.done.Wait()
+		r.stop = nil
+	}
+	return r.computer.Stop()
+}
+
+// Memory is short, for example. The note about the start is always fresh, and the server never gets any further.
+func TestAVersionThatIsEndedAgainAndAgain(t *testing.T) {
+	c := newComputer(t)
+	if _, err := c.install("1.0.0", nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx, end := context.WithTimeout(t.Context(), time.Minute)
+	defer end()
+	i, _ := c.installer("1.1.0", "")
+	i.Machine = &restless{computer: c}
+	if err := i.Install(ctx, nil); err == nil || !strings.Contains(err.Error(), "ended without a word") || !strings.Contains(err.Error(), "runs as before") || c.runs != "1.0.0" {
+		t.Error(err, c.runs)
 	}
 }
 
@@ -217,11 +421,67 @@ func TestStart(t *testing.T) {
 	if err := i.Start(t.Context()); err != nil || c.runs != "1.0.0" || !strings.Contains(out.String(), "The server is running.") {
 		t.Error(out, err)
 	}
+
+	// A server that runs writes nothing for hours, and one that was killed leaves its note behind.
+	out.Reset()
+	c.log = nil
+	hoursAgo := time.Now().Add(-5 * time.Hour)
+	if err := os.Chtimes(filepath.Join(c.path("data"), running.File), hoursAgo, hoursAgo); err != nil {
+		t.Fatal(err)
+	}
+	if err := i.Start(t.Context()); err != nil || len(c.log) != 0 || !strings.Contains(out.String(), "running already") {
+		t.Error("cut everybody off:", out, err, c.log)
+	}
+	c.runs = ""
+	if err := i.Start(t.Context()); err != nil || c.runs != "1.0.0" {
+		t.Error("took a note for a server:", err)
+	}
+
+	// One that starts already is left alone. It may be copying the database.
+	if err := c.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	c.log = nil
+	n := running.Begin(c.path("data"), "1.0.0")
+	ctx, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer stop()
+	if err := i.Start(ctx); err == nil || !strings.Contains(err.Error(), "goes on starting") || len(c.log) != 0 {
+		t.Error("somebody typed Ctrl-C:", err, c.log)
+	}
+	time.AfterFunc(200*time.Millisecond, func() { n.Ready(running.State{}) })
+	if err := i.Start(t.Context()); err != nil || len(c.log) != 0 {
+		t.Error(err, c.log)
+	}
+	// It ends, and then this starts it.
+	n = running.Begin(c.path("data"), "1.0.0")
+	time.AfterFunc(200*time.Millisecond, func() { n.End(errors.New("the port is taken")) })
+	if err := i.Start(t.Context()); err != nil || !slices.Contains(c.log, "start 1.0.0") {
+		t.Error(err, c.log)
+	}
+
+	// With a full disk nothing can be written down.
+	was := free
+	defer func() { free = was }()
+	free = func(string) (int64, error) { return 0, nil }
+	if err := c.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	i.Machine = nothing{c}
+	if err := i.Start(t.Context()); err == nil || !strings.Contains(err.Error(), "is full") {
+		t.Error("does not say that the disk is full:", err)
+	}
+	i.Machine, free = c, was
+
 	c.broken["1.0.0"] = true
 	if err := errors.Join(c.Stop(), i.Start(t.Context())); err == nil || !strings.Contains(err.Error(), "broken on purpose") {
 		t.Error("nobody is told that it does not start:", err)
 	}
 }
+
+// nothing is a computer that starts a server of which nobody hears anything.
+type nothing struct{ *computer }
+
+func (nothing) Start() error { return nil }
 
 // Whoever wants no copy before one update has not said anything about the next.
 func TestWithoutACopyOnlyOnce(t *testing.T) {

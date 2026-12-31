@@ -7,16 +7,12 @@ import (
 	"bufio"
 	"cmp"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
-	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -47,7 +43,8 @@ func installer(out io.Writer, yes bool) (*install.Installer, error) {
 	if err != nil {
 		return nil, err
 	}
-	i := &install.Installer{Machine: service.System{}, Out: out, Yes: yes, Self: self, Version: site.Version, Check: checkOptions, Patience: time.Minute}
+	i := &install.Installer{Machine: service.System{}, Out: out, Yes: yes, Self: self, Version: site.Version, Check: checkOptions, Patience: time.Minute,
+		Answers: func(ctx context.Context, s running.State) error { return s.Answers(ctx) }}
 	if st, err := os.Stdin.Stat(); err == nil && st.Mode()&os.ModeCharDevice != 0 {
 		i.In = bufio.NewReader(os.Stdin)
 	}
@@ -217,7 +214,11 @@ func given(f *flag.FlagSet, back ...string) (install.Options, error) {
 }
 
 // startOrStop is the same on every system.
-func startOrStop(ctx context.Context, out io.Writer, what string) error {
+func startOrStop(ctx context.Context, out io.Writer, what string, args []string) error {
+	f := flag.NewFlagSet(what, flag.ContinueOnError)
+	if err := f.Parse(args); err != nil || f.NArg() != 0 {
+		return cmp.Or(err, fmt.Errorf("obhijatra %s stands alone. The options that are kept can be changed with: %sobhijatra install", what, service.Sudo))
+	}
 	if what == "start" {
 		i, err := installer(out, true)
 		if err != nil {
@@ -259,7 +260,7 @@ func status(ctx context.Context, out io.Writer, args []string) error {
 	case s.State != running.Ready:
 		return fmt.Errorf("the server that keeps its data in %s is not running", c.Where())
 	}
-	if err := answers(ctx, s); err != nil {
+	if err := s.Answers(ctx); err != nil {
 		if s.Trouble != "" {
 			return fmt.Errorf("the server runs, but it has no certificate for its domain yet, so nobody can open the website. The domain has to lead to this computer, "+
 				"and the ports 80 and 443 have to be open from the internet. What went wrong last: %s", s.Trouble)
@@ -311,37 +312,6 @@ func lastBackup(folder string, when func(int64) string) string {
 		return "none in " + folder
 	}
 	return when(at) + ", in " + folder
-}
-
-// answers asks the server on this computer whether it is there.
-func answers(ctx context.Context, s running.State) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.Listens+"/healthz", nil) // [::] leads here too
-	if err != nil {
-		return err
-	}
-	if s.Proxied {
-		req.Header.Set("X-Forwarded-Proto", "https")
-	}
-	var name string // the server chooses its certificate by it
-	if u, err := url.Parse(s.Address); err == nil && net.ParseIP(u.Hostname()) == nil {
-		name = u.Hostname()
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{
-		ServerName: name,
-		// This connection stays on this computer and carries nothing, so it does not matter whom it reaches.
-		InsecureSkipVerify: true, //nolint:gosec // see above
-	}}}
-	res, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return errors.New(res.Status)
-	}
-	return nil
 }
 
 // inspect is for another version of this program; see package install.

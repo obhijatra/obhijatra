@@ -92,7 +92,7 @@ func run(ctx context.Context, out io.Writer, args []string) error {
 	case "install", "update", "go-back", "uninstall":
 		return manage(ctx, out, args[0], args[1:])
 	case "start", "stop":
-		return startOrStop(ctx, out, args[0])
+		return startOrStop(ctx, out, args[0], args[1:])
 	}
 	var err error
 	if kept, err = settings.Read(settings.Path()); errors.Is(err, settings.ErrDenied) {

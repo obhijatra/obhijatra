@@ -6,9 +6,14 @@
 package running
 
 import (
+	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -172,4 +177,36 @@ func Read(data string) (s State, ago time.Duration, err error) {
 		return s, 0, err
 	}
 	return s, time.Since(st.ModTime()), json.Unmarshal(b, &s)
+}
+
+// Answers asks the server whether it is there. That it was ready once says nothing about now: a server that is killed
+// cannot take its note back.
+func (s State) Answers(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.Listens+"/healthz", nil) // [::] leads here too
+	if err != nil {
+		return err
+	}
+	if s.Proxied {
+		req.Header.Set("X-Forwarded-Proto", "https")
+	}
+	var name string // the server chooses its certificate by it
+	if u, err := url.Parse(s.Address); err == nil && net.ParseIP(u.Hostname()) == nil {
+		name = u.Hostname()
+	}
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{
+		ServerName: name,
+		// This connection stays on this computer and carries nothing, so it does not matter whom it reaches.
+		InsecureSkipVerify: true, //nolint:gosec // see above
+	}}}
+	res, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return errors.New(res.Status)
+	}
+	return nil
 }

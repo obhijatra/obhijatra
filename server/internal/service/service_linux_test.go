@@ -38,6 +38,17 @@ func TestPeoplesOwnFolders(t *testing.T) {
 	}
 }
 
+// The name of a link says nothing about where the file is.
+func TestLinksIntoPeoplesOwnFolders(t *testing.T) {
+	link := filepath.Join(t.TempDir(), "site.key")
+	if err := os.Symlink("/root/site.key", link); err != nil {
+		t.Fatal(err)
+	}
+	if text := unitText(Plan{Places: System{}.Places(), Reads: []string{link}}, "obhijatra"); !strings.Contains(text, "ProtectHome=no") {
+		t.Error("the server cannot see the file")
+	}
+}
+
 // A folder or file that the server's user cannot use is found before the server is stopped for it, and what the
 // message says helps.
 func TestFoldersOfTheServer(t *testing.T) {

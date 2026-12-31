@@ -23,6 +23,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/disk"
 	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/service"
+	"github.com/obhijatra/obhijatra/server/internal/settings"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -164,6 +165,7 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 	}
 	defer l.Close()
 	c.Locked, c.BeforeUpdate = true, nil // the backup itself is the way back
+	c.ByInstaller = os.Getenv(byInstaller) != ""
 	r, err := b.Restore(ctx, *c, *replace)
 	switch {
 	case errors.Is(err, backup.ErrThere):
@@ -187,10 +189,28 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 	if err := putRight(ctx, out, *c); err != nil {
 		return fmt.Errorf("the data is back, but the last step is missing, and the server does not start without it. Run: obhijatra after-restore. The error was: %w", err)
 	}
-	if (service.System{}).Installed() && os.Getenv(byInstaller) == "" {
-		_, err = fmt.Fprintf(out, "\nThe server that is installed on this computer is stopped. Start it with: %sobhijatra start\n", service.Sudo)
+	if !c.ByInstaller && (service.System{}).Installed() {
+		_, err = io.WriteString(out, goOnWith(*c, kept))
 	}
 	return err
+}
+
+// goOnWith says how the server that is installed with these options gets the data that was put back. It says nothing
+// if the backup went to another place.
+func goOnWith(c site.Config, kept map[string]string) string {
+	for name, at := range map[string]string{"DATA": c.Data, "KEYS": c.KeyFile} {
+		if at, err := filepath.Abs(at); err != nil || at != kept[settings.Prefix+name] {
+			return ""
+		}
+	}
+	text := "\nThe server that is installed on this computer is stopped"
+	switch {
+	case c.DatabaseURL == kept[settings.Prefix+"DATABASE"]:
+		return text + ". Start it with: " + service.Sudo + "obhijatra start\n"
+	case c.DatabaseURL == "":
+		return text + ", and its options still name the database from before. This starts it with the data that was put back: " + service.Sudo + "obhijatra install --database=\n"
+	}
+	return text + ", and its options still name the database from before. This starts it with the new one: " + service.Sudo + "obhijatra install --database <address of the new database>\n"
 }
 
 // moment writes a time for people. The website shows it in the time zone of the browser, so it needs its zone.
@@ -219,6 +239,9 @@ func restored(r backup.Report, b *backup.File, c site.Config) string {
 	if r.Stays {
 		text += "The photos and other files that were here before stay where they are, for the database that was in use until now.\n"
 	}
+	for _, name := range r.Unread {
+		text += fmt.Sprintf("%s could not be read, and what was in it is not here now. The server makes or fetches the certificates that it needs. If it makes its own for an office, every phone and computer has to install the new one.\n", name)
+	}
 	if r.NewKeys {
 		text += fmt.Sprintf("The key file %s was put back too. Keep a copy of it offline.\n", c.KeyFile)
 	}
@@ -230,8 +253,8 @@ func restored(r backup.Report, b *backup.File, c site.Config) string {
 	}
 	if c.DatabaseURL != "" {
 		text += fmt.Sprintf("The data is in the database %s now.", c.Where())
-		if os.Getenv(byInstaller) == "" {
-			text += " Start the server with this --database from now on."
+		if !c.ByInstaller {
+			text += " Whoever starts the server by hand names it with --database from now on."
 		}
 		text += "\n"
 	}

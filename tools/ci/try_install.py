@@ -258,6 +258,31 @@ def wait(what, seconds: int = 90):
     raise SystemExit("::error::waited too long")
 
 
+def free_web_ports() -> None:
+    """GitHub's Windows computers run a web server of their own, which has the ports that an office's server needs."""
+    if not WINDOWS or not os.environ.get("GITHUB_ACTIONS"):
+        return
+
+    def taken() -> list[int]:
+        out = []
+        for port in (80, 443):
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                try:
+                    s.bind(("0.0.0.0", port))
+                except OSError:
+                    out.append(port)
+        return out
+
+    for service in ("W3SVC", "http"):
+        if taken():
+            said = run(PROGRAM, "install", "--yes", "--office", own_address(), "--listen", ":443", works=False)
+            must("another program on this computer has the port" in said and "runs as before" in said, "does not say that a port is taken")
+            run("net", "stop", service, "/y", works=None)
+    if left := taken():
+        run("netsh", "http", "show", "servicestate", works=None)
+        must(False, f"another program still has {left}")
+
+
 def well() -> bool:
     return run(PROGRAM, "status", "--answering", works=None).strip() == ""
 
@@ -379,6 +404,7 @@ def main() -> None:
             must(run("systemctl", "is-enabled", "obhijatra", admin=False).strip() == "enabled", "it does not start with the computer")
 
         step("An office without internet")
+        free_web_ports()
         at = own_address()
         office(at, run(PROGRAM, "install", "--yes", "--office", at, "--listen", ":443"))
 

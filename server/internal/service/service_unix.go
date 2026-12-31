@@ -155,7 +155,8 @@ func (o *owner) reaches(name string) error {
 	return nil
 }
 
-// way returns every link on the way to a file and, as the last, the file itself. The folders above each are no links.
+// way returns every link on the way to a file and, as the last, the file itself or the first place that is not there.
+// The folders above each are no links.
 func way(name string) (places []string, err error) {
 	at, left := "/", strings.Split(name, "/")
 	for len(left) > 0 {
@@ -164,7 +165,7 @@ func way(name string) (places []string, err error) {
 		to, err := os.Readlink(next)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			return nil, err
+			return append(places, next), err
 		case err != nil: // it is no link
 			at = next
 			continue

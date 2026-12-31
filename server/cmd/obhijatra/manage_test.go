@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/install"
 	"github.com/obhijatra/obhijatra/server/internal/running"
+	"github.com/obhijatra/obhijatra/server/internal/service"
 	"github.com/obhijatra/obhijatra/server/internal/settings"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
@@ -101,6 +103,39 @@ func TestTakingOptionsBack(t *testing.T) {
 	for _, unknown := range []string{"--nothing=", "--yes="} {
 		if _, back := withoutValue(f, []string{unknown}); back != nil {
 			t.Error("took", unknown)
+		}
+	}
+}
+
+// An option after "start" would be lost without a word, and the server would run with other data than somebody thinks.
+func TestStartAndStopStandAlone(t *testing.T) {
+	for _, args := range [][]string{{"start", "--database", "postgres://x/new"}, {"stop", "now"}} {
+		if err := run(t.Context(), io.Discard, args); err == nil || errors.Is(err, service.ErrAdmin) || strings.Contains(err.Error(), "no server is installed") {
+			t.Error(args, err)
+		}
+	}
+}
+
+// What restore says at its end has to lead to the data that it has put back.
+func TestGoingOnAfterARestore(t *testing.T) {
+	dir := t.TempDir()
+	at := site.Config{Data: filepath.Join(dir, "data"), KeyFile: filepath.Join(dir, "keys.json")}
+	for _, x := range []struct{ was, now, says string }{
+		{"", "", "obhijatra start\n"},
+		{"postgres://x/first", "postgres://x/first", "obhijatra start\n"},
+		{"", "postgres://u:secret@x/new", "obhijatra install --database <"},
+		{"postgres://x/first", "postgres://u:secret@x/new", "obhijatra install --database <"},
+		{"postgres://x/first", "", "obhijatra install --database=\n"},
+	} {
+		kept := map[string]string{"OBHIJATRA_DATA": at.Data, "OBHIJATRA_KEYS": at.KeyFile, "OBHIJATRA_DATABASE": x.was}
+		c := at
+		c.DatabaseURL = x.now
+		if text := goOnWith(c, kept); !strings.Contains(text, x.says) || strings.Contains(text, "secret") {
+			t.Errorf("from %q to %q: %s", x.was, x.now, text)
+		}
+		c.Data = filepath.Join(dir, "elsewhere")
+		if text := goOnWith(c, kept); text != "" {
+			t.Error("the installed server has nothing to do with it:", text)
 		}
 	}
 }

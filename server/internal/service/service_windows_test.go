@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -92,6 +93,21 @@ func TestMovingOverTheProgramThatRuns(t *testing.T) {
 
 // "obhijatra uninstall" runs from the folder that it takes away. What it cannot delete goes when the computer starts
 // again, and until then nothing there has the name of a program.
+func TestAPortThatIsTaken(t *testing.T) {
+	first, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := net.Listen("tcp", first.Addr().String())
+	if err == nil {
+		_ = second.Close()
+	}
+	if !Taken(err) || Taken(errors.New("something else")) {
+		t.Error(err)
+	}
+}
+
 func TestTakingAwayTheProgramThatRuns(t *testing.T) {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		t.Skip("only an administrator can have something deleted later")

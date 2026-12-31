@@ -32,6 +32,13 @@ func SavingKeys(t *testing.T, f func(k *crypto.Keys, name string) error) {
 	t.Cleanup(func() { saveKeys = was })
 }
 
+// Reading puts something else in the place of what reads the certificates that are here now.
+func Reading(t *testing.T, f func(name string) ([]byte, error)) {
+	was := readFile
+	readFile = f
+	t.Cleanup(func() { readFile = was })
+}
+
 // Writing says what an error means that ended the writing of a file.
 func Writing(err error, file string) error { return writing(err, file) }
 

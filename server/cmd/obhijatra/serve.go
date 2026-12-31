@@ -33,6 +33,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/running"
+	"github.com/obhijatra/obhijatra/server/internal/service"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/webui"
@@ -162,16 +163,31 @@ func (o *serving) open(ctx context.Context) (*doors, error) {
 	d := &doors{}
 	var err error
 	if d.main, err = (&net.ListenConfig{}).Listen(ctx, "tcp", o.listen); err != nil {
-		return d, err
+		return d, taken(err, o.listen, o.domain == "", "--listen")
 	}
 	if !o.encrypts() && !o.insecure && reachable(d.main) {
 		return d, fmt.Errorf("other computers can reach %s, and without encryption anyone on the network can read passwords and answers. "+
 			"Use --domain, --office or --tls-cert, or --behind-proxy if a web server in front encrypts (server/README.md says how), or accept the risk with --insecure-http", o.listen)
 	}
 	if at := o.second(); at != "" {
-		d.second, err = (&net.ListenConfig{}).Listen(ctx, "tcp", at)
+		if d.second, err = (&net.ListenConfig{}).Listen(ctx, "tcp", at); err != nil {
+			return d, taken(err, at, o.domain == "", "--office-page")
+		}
 	}
-	return d, err
+	return d, nil
+}
+
+// taken says what to do if another program has the port. With a domain it has to be this one.
+func taken(err error, at string, any bool, option string) error {
+	_, port, err2 := net.SplitHostPort(at)
+	if err2 != nil || !service.Taken(err) {
+		return err
+	}
+	or := ""
+	if any {
+		or = fmt.Sprintf(", or choose another port for this server with %s", option)
+	}
+	return fmt.Errorf("another program on this computer has the port %s already, often another web server. End that program%s. The system says: %w", port, or, err)
 }
 
 // reachable asks the listener, not the option: names and ":8080" show only there whom they let in.

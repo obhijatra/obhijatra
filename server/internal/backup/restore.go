@@ -49,6 +49,9 @@ type Report struct {
 	Stays bool
 	// KeptKeys is the key file that was there before, or "".
 	KeptKeys string
+	// Unread are files with certificates that were there before, that the backup does not have, and that could not be
+	// read.
+	Unread []string
 	// NewKeys says that the key file was put back too.
 	NewKeys bool
 }
@@ -150,7 +153,8 @@ var ErrThere = errors.New("there is already a server's data here")
 
 // Restore puts the backup back as the data of the server that c describes. With replace it first moves away
 // what is there; nothing is deleted. A PostgreSQL database from before stays whole, so its files stay in their place
-// too, and those of the backup join them: whoever uses that database again misses nothing. After an error
+// too, and those of the backup join them: whoever uses that database again finds all that the server did not remove
+// in the meantime because nothing in the new database needs it. After an error
 // everything is as it was, unless ErrHalfWay says otherwise. The caller must hold c.Lock and have unlocked the
 // backup. Until it has called osp.AfterRestore and then Restored, the data cannot be used, and Undo brings back
 // what was there.
@@ -221,7 +225,7 @@ func (b *File) Restore(ctx context.Context, c site.Config, replace bool) (r Repo
 		err = b.lost(ctx, db, files, c, stays, &r)
 	}
 	if err == nil && sameKeys {
-		err = takeCertificates(filepath.Join(c.Data, site.CertsFolder), certs)
+		r.Unread, err = takeCertificates(filepath.Join(c.Data, site.CertsFolder), certs)
 	}
 	if err = errors.Join(err, db.Close()); err != nil {
 		return r, err
@@ -250,6 +254,8 @@ func (b *File) Restore(ctx context.Context, c site.Config, replace bool) (r Repo
 // journal is the note about a restore. With it Undo can bring back what was there before, wherever it broke off.
 type journal struct {
 	Step string `json:"step"`
+	// ByInstaller is as in site.Config.
+	ByInstaller bool `json:"by_installer,omitempty"`
 	// Database is where the rows went, as site.Config.Where names it, or "" for the built-in one.
 	Database string `json:"database,omitempty"`
 	// Kept and KeptKeys are as in Report.
@@ -270,11 +276,12 @@ var (
 	rename   = os.Rename
 	note     = site.Config.NoteRestore
 	saveKeys = (*crypto.Keys).Save
+	readFile = os.ReadFile // of a certificate
 )
 
 // swap moves away what was there and puts the new data in its place.
 func (b *File) swap(c site.Config, r *Report, tmp string, there []string, used, sameKeys, otherKeys bool) (err error) {
-	j := journal{Step: site.RestoreMoving}
+	j := journal{Step: site.RestoreMoving, ByInstaller: c.ByInstaller}
 	if c.DatabaseURL != "" {
 		j.Database = c.Where()
 	}
@@ -579,29 +586,30 @@ func (b *File) lost(ctx context.Context, db *store.DB, files *blob.Store, c site
 }
 
 // takeCertificates adds the certificates of now that the backup does not know. Without the one of an office, for
-// example, every phone and computer there would have to get a new one.
-func takeCertificates(from, to string) error {
+// example, every phone and computer there would have to get a new one. It returns those that cannot be read: the disk
+// with them may be failing, and just then the backup has to go back.
+func takeCertificates(from, to string) (unread []string, err error) {
 	all, err := os.ReadDir(from)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+		unread = append(unread, from)
 	}
 	for _, f := range all {
 		if !f.Type().IsRegular() || !certificateName(f.Name()) {
 			continue
 		}
-		in, err := os.Open(filepath.Join(from, f.Name()))
+		if _, err := os.Lstat(filepath.Join(to, f.Name())); err == nil {
+			continue // the backup knows that one
+		}
+		b, err := readFile(filepath.Join(from, f.Name()))
 		if err != nil {
-			return err
+			unread = append(unread, filepath.Join(from, f.Name()))
+			continue
 		}
-		err = writeFile(filepath.Join(to, f.Name()), in)
-		if errors.Is(err, fs.ErrExist) {
-			err = nil // the backup knows that one
-		}
-		if err = errors.Join(err, in.Close()); err != nil {
-			return err
+		if err := writeFile(filepath.Join(to, f.Name()), bytes.NewReader(b)); err != nil {
+			return unread, err
 		}
 	}
-	return nil
+	return unread, nil
 }
 
 func writeFile(name string, from io.Reader) error {

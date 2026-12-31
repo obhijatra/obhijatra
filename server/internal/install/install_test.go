@@ -212,7 +212,7 @@ func (c *computer) restore(at site.Config, db, file string) error {
 		c.write(db+" last used by", v)
 		return nil
 	}
-	note := map[string]string{"step": site.RestoreMoving}
+	note := map[string]any{"step": site.RestoreMoving, "by_installer": true}
 	if at.DatabaseURL != "" {
 		_ = put()
 	} else {
@@ -319,6 +319,12 @@ func (c *computer) installer(version, types string) (*Installer, *strings.Builde
 				return "", false, errors.New("a bad option")
 			}
 			return "http://localhost:8080", o[optOffice] != "", nil
+		},
+		Answers: func(context.Context, running.State) error {
+			if c.runs == "" {
+				return errors.New("nobody answers")
+			}
+			return nil
 		}}
 	if types != "" {
 		i.In = bufio.NewReader(strings.NewReader(types))

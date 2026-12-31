@@ -586,6 +586,41 @@ func TestPuttingBackOverSomething(t *testing.T) {
 	count(old, 0)
 }
 
+// The disk fails, and that is why somebody puts the backup back.
+func TestACertificateThatCannotBeRead(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		fill(t, s)
+		_, name := makeOne(t, s)
+		if err := s.Certificates().Put(t.Context(), "authority", []byte("made after the backup")); err != nil {
+			t.Fatal(err)
+		}
+		c := s.Config
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if c.DatabaseURL != "" {
+			c.DatabaseURL = testkit.Postgres(t)
+		}
+		bad := filepath.Join(c.Data, site.CertsFolder)
+		var tried []string
+		backup.Reading(t, func(name string) ([]byte, error) {
+			tried = append(tried, name)
+			return nil, errors.New("input/output error")
+		})
+		b := openFile(t, name)
+		if err := b.UnlockWithKeyFile(s.Keys); err != nil {
+			t.Fatal(err)
+		}
+		r, err := b.Restore(t.Context(), c, true)
+		if want := []string{filepath.Join(bad, "authority")}; err != nil || !slices.Equal(r.Unread, want) || !slices.Equal(tried, want) {
+			t.Errorf("%v %q %q", err, r.Unread, tried)
+		}
+		if err := backup.Restored(c); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 // After an update that changed the tables, the way back goes into another PostgreSQL database. The first one stays, and
 // whoever uses it again must find its photos: also those that arrived after the backup.
 func TestPuttingBackIntoAnotherDatabase(t *testing.T) {

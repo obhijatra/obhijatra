@@ -47,6 +47,12 @@ func (System) Places() Places {
 	}
 }
 
+// Taken says whether an error means that another program has the port. The web server of Windows itself does not share
+// it, and then Windows speaks of missing rights.
+func Taken(err error) bool {
+	return errors.Is(err, windows.WSAEADDRINUSE) || errors.Is(err, windows.WSAEACCES)
+}
+
 // Sudo is what goes before a command that only an administrator may use. Here the whole window has to be one of an
 // administrator.
 const Sudo = ""
