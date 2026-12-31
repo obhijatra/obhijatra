@@ -491,7 +491,7 @@ For you to do on the website, because the backup knows nothing of what happened 
 2. Devices: disconnect again every device that was disconnected since then.
 3. People who connected a device since then see on it that it is not known here. Give each a new device code. When they have typed their old PIN, tell the device on the website to send its records again.
 4. If the server's signing key was changed after the backup was made, the backup has only the old key. Every phone and browser then needs a new device code, as in 3.
-5. Live sessions: end again every session that ended since then. Otherwise people can go on answering in it, and its names and answers are never deleted. What hosts did since then is undone too: put aside texts, delete names and sessions, and set passcodes again.
+5. Live sessions: end again every session that ended since then. Otherwise people can go on answering in it until its planned end, and if it has none, its names and answers are never deleted. What hosts did since then is undone too: put aside or delete texts, delete names and sessions, and set passcodes again.
 `, c.Where(), done.Devices)
 	if done.OnOldKey > 0 {
 		text += fmt.Sprintf(`
