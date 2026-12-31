@@ -105,6 +105,25 @@ class KeyboardTest {
     // ---- Boxes ----
 
     @Test
+    fun aSearchThatIsClearedKeepsTheFocus() {
+        val text = TextFieldState()
+        show({
+            Column {
+                DsButton("Close the form", {})
+                DsSearchField(text, "Search people")
+            }
+        }) { keys ->
+            keys.goTo("Search people")
+            keys.type("Rahima")
+            keys.choose("Clear")
+            assertEquals("", text.text.toString())
+            assertEquals("Search people", keys.focused)
+            keys.type("K")
+            assertEquals("K", text.text.toString())
+        }
+    }
+
+    @Test
     fun tabLeadsOutOfABoxForSeveralLinesAndBackIntoIt() {
         val text = TextFieldState("One")
         show({

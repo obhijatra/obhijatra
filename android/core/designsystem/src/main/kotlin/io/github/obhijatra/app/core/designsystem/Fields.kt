@@ -35,7 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -194,9 +198,11 @@ fun DsSecretField(
 fun DsSearchField(state: TextFieldState, label: String, modifier: Modifier = Modifier, onSearch: () -> Unit = {}) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    val box = remember { FocusRequester() }
+    val mode = LocalInputModeManager.current
     BasicTextField(
         state,
-        modifier.fillMaxWidth().fieldSemantics(label, null),
+        modifier.fillMaxWidth().focusRequester(box).fieldSemantics(label, null),
         textStyle = fieldText(DsType.body),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
         onKeyboardAction = { onSearch() },
@@ -213,7 +219,12 @@ fun DsSearchField(state: TextFieldState, label: String, modifier: Modifier = Mod
                     text()
                 }
                 if (state.text.isNotEmpty()) {
-                    DsIconButton(DsIcons.Close, words(R.string.common_clear), { state.clearText() })
+                    DsIconButton(DsIcons.Close, words(R.string.common_clear), {
+                        // This button goes away, and Android would send the focus to the top of the screen. Whoever
+                        // touches has no focus on it to lose.
+                        if (mode.inputMode == InputMode.Keyboard) box.requestFocus()
+                        state.clearText()
+                    })
                 }
             }
         }
