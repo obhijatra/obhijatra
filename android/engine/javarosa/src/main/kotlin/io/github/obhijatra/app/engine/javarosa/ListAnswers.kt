@@ -106,7 +106,7 @@ internal class ListAnswers(private val model: FormModel, private val choices: Of
      * that nobody gave, so the question is asked again.
      */
     private fun rightOf(given: List<String>, question: QuestionItem, node: TreeElement): List<String> {
-        val offered = choices.listed(question, node)
+        val offered = choices.listed(question, node, given)
         return when {
             question.type != QuestionType.RANK -> given.filter { it in offered }
             given.toSet() == offered.values.toSet() -> given

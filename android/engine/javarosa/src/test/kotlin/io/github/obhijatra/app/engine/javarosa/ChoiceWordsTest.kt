@@ -5,6 +5,7 @@ package io.github.obhijatra.app.engine.javarosa
 import io.github.obhijatra.app.engine.api.Answer
 import io.github.obhijatra.app.engine.api.FormSession
 import io.github.obhijatra.app.engine.api.RepeatNode
+import io.github.obhijatra.app.engine.api.SessionOptions
 import io.github.obhijatra.app.engine.javarosa.SmallForm.bind
 import io.github.obhijatra.app.engine.javarosa.SmallForm.input
 import io.github.obhijatra.app.engine.javarosa.SmallForm.repeat
@@ -55,6 +56,65 @@ class ChoiceWordsTest {
             assertTrue(xml, "<said>Milk of 8 for Raju</said>" in xml)
             session.answer("/data/person[1]/name", Answer.Text("Rina"))
             assertEquals(listOf("Milk of 7 for Rina", "For sale"), session.words("/data/person[1]/cow[1]/use"))
+        }
+    }
+
+    private val names = mapOf(
+        "English" to listOf("Rice", "Jute", "How much <output value=\"../said\"/>?", "Hello"),
+        "Bangla" to listOf("ধান", "পাট", "<output value=\"../said\"/> কত?", "নমস্কার")
+    )
+
+    /** Fields with a crop, its name in the language of the interview, and all names together. */
+    private val fields = SmallForm.xml(
+        "<field><crop/><said/><much/></field><all/><hello/>",
+        repeat(
+            "field",
+            "<select1 ref=\"/data/field/crop\"><label>crop</label>" +
+                listOf("rice", "jute").joinToString("") {
+                    "<item><label ref=\"jr:itext('$it')\"/><value>$it</value></item>"
+                } + "</select1>" + input("field/said") +
+                "<input ref=\"/data/field/much\"><label ref=\"jr:itext('/data/field/much:label')\"/></input>"
+        ),
+        bind("field/said", "type=\"string\" calculate=\"jr:choice-name(../crop, '../crop')\"") +
+            bind("all", "type=\"string\" calculate=\"join(', ', /data/field/said)\"") +
+            bind("hello", "type=\"string\" calculate=\"jr:itext('hello')\""),
+        names.entries.joinToString("", "<itext>", "</itext>") { (language, words) ->
+            listOf("rice", "jute", "/data/field/much:label", "hello").zip(words).joinToString(
+                "",
+                "<translation lang=\"$language\">",
+                "</translation>"
+            ) { (id, text) -> "<text id=\"$id\"><value>$text</value></text>" }
+        }
+    )
+
+    private suspend fun FormSession.recorded() =
+        Regex("<(?:said|all|hello)>([^<]*)").findAll(finished().xml).map { it.groupValues[1] }.toList()
+
+    @Test
+    fun theyFollowTheLanguageAlsoWhereTheFormHasWorkedThemOut() = runBlocking<Unit> {
+        val form = SmallForm.load(fields)
+        form.open().use { session ->
+            session.answer("/data/field[1]/crop", Answer.One("rice"))
+            session.add("/data/field")
+            session.answer("/data/field[2]/crop", Answer.One("jute"))
+            session.setLanguage("Bangla")
+            assertEquals("ধান কত?", session.question("/data/field[1]/much").label?.plain)
+            val draft = session.save()
+            val inBangla = listOf("ধান", "পাট", "ধান, পাট", "নমস্কার")
+            assertEquals(inBangla, session.recorded())
+            form.open(SessionOptions(draft = draft)).use { assertEquals(inBangla, it.recorded()) }
+            session.setLanguage("English")
+            assertEquals(listOf("Rice", "Jute", "Rice, Jute", "Hello"), session.recorded())
+        }
+    }
+
+    @Test
+    fun whatThePersonHasPutRightStaysAsItIsInEveryLanguage() = runBlocking<Unit> {
+        SmallForm.load(fields).open().use { session ->
+            session.answer("/data/field[1]/crop", Answer.One("rice"))
+            session.answer("/data/field[1]/said", Answer.Text("Aman rice"))
+            session.setLanguage("Bangla")
+            assertEquals(listOf("Aman rice", "Aman rice", "নমস্কার"), session.recorded())
         }
     }
 }

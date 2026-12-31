@@ -99,6 +99,56 @@ class EntriesAsideTest {
         assertEquals("only as answers of the entry", 1, now.save().xml.split("Child 3").size - 1)
     }
 
+    /** Households whose number of children says 0 have one set aside: the first that the form gives each. */
+    @Test
+    fun theyBelongToTheirHouseholdAlsoWhenThatHasAnotherPlaceMeanwhile() = runBlocking<Unit> {
+        val children = repeat(
+            "hh/child",
+            input("hh/child/name", "Child of <output value=\"../../head\"/>") + input("hh/child/age"),
+            "jr:count=\"/data/hh/n\""
+        )
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<hh><head/><n/><child><name/><age/><of/></child></hh><years/>",
+                repeat("hh", input("hh/head") + input("hh/n") + children),
+                bind("hh/n", "type=\"int\"") + bind("hh/child/age", "type=\"int\" constraint=\". &lt; 18\"") +
+                    bind("hh/child/of", "type=\"string\" calculate=\"concat(../../head, ' ', ../name)\"") +
+                    bind("years", "type=\"string\" calculate=\"sum(/data/hh/child/age)\"")
+            )
+        )
+
+        suspend fun children(household: Int, vararg ages: Int) {
+            number("/data/hh[$household]/n", ages.size)
+            for ((i, age) in ages.withIndex()) {
+                words("/data/hh[$household]/child[${i + 1}]/name", "$age")
+                number("/data/hh[$household]/child[${i + 1}]/age", age)
+            }
+        }
+
+        suspend fun households() = (now.find("/data/hh") as RepeatNode)
+
+        suspend fun recorded() = Regex("<(?:of|years)>([^<]*)").findAll(now.finished().xml).map { it.groupValues[1] }
+        form.start()
+        for ((i, head) in listOf("Ali", "Bina", "Chandra", "Dulal").withIndex()) {
+            if (i > 0) now.addEntry(households().id)
+            words("/data/hh[${i + 1}]/head", head)
+            children(i + 1)
+        }
+        children(4, 9, 11)
+        number("/data/hh[4]/n", 1)
+        now.removeEntry(households().entries[1].id)
+        children(2, 7)
+        assertEquals("Child of Chandra", now.question("/data/hh[2]/child[1]/name").label?.plain)
+        assertEquals(listOf("Chandra 7", "Dulal 9", "16"), recorded().toList())
+        number("/data/hh[3]/n", 2)
+        assertEquals(listOf("Chandra 7", "Dulal 9", "Dulal 11", "27"), recorded().toList())
+        // Also when a household is put in before them.
+        now.addEntry(households().id, after = households().entries[0].id)
+        words("/data/hh[2]/head", "Eva")
+        children(1, 5)
+        assertEquals(listOf("Ali 5", "Chandra 7", "Dulal 9", "Dulal 11", "32"), recorded().toList())
+    }
+
     @Test
     fun totalsAndNumbersOfEntriesLeaveThemOut() = runBlocking<Unit> {
         val form = SmallForm.load(

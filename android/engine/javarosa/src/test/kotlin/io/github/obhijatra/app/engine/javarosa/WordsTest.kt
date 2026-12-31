@@ -58,6 +58,29 @@ class WordsTest {
         assertEquals("#1 of 2", Markdown.text(listOf(Markdown.Part("#1 of 2", isValue = false))).plain)
     }
 
+    /** Interviewers find their way by the numbers that stand on paper and in the training manual. */
+    @Test
+    fun numbersStayAsTheFormHasThem() {
+        val written = listOf(
+            "7. How many people live here?",
+            "12) Age",
+            "১২. বয়স",
+            "7. What do you grow?\n1. rice\n2. jute",
+            "3. First\n4. Second",
+            "10. Count everybody.\n\nAlso children."
+        )
+        for (words in written) {
+            val text = Markdown.text(listOf(Markdown.Part(words, isValue = false)))
+            assertEquals(words.replace("\n\n", "\n"), text.plain)
+            assertEquals("what is on the screen", text.plain, Markdown.plainOf(text.nodes))
+        }
+        val bold = TextNode.Marked(Mark.STRONG, listOf(TextNode.Words("head")))
+        assertEquals(listOf(TextNode.Words("2. Name of the "), bold), nodes("2. Name of the **head**"))
+        val crops = listOf("rice", "jute").map { TextNode.Item(listOf(TextNode.Words(it))) }
+        val question = TextNode.Paragraph(null, listOf(TextNode.Words("8. Which?")))
+        assertEquals(listOf(question, TextNode.Listing(crops)), nodes("8. Which?\n- rice\n- jute"))
+    }
+
     @Test
     fun noWordsTakeLongToRead() {
         val started = System.nanoTime()

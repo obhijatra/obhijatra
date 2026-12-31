@@ -120,6 +120,9 @@ internal class GuardedRule(
         else -> Keeping.NOTHING
     }
 
+    /** Its value is in the language of the session, such as the words of a choice. */
+    val givesWords: Boolean = kind == RuleKind.CALCULATE && IN_WORDS.containsMatchIn(words)
+
     override fun evalRaw(model: DataInstance<*>?, evalContext: EvaluationContext): Any {
         val at: TreeReference = evalContext.contextRef
         if (changesBy != Keeping.NOTHING && changesBy <= watch.keeping) kept(evalContext)?.let { return it }
@@ -182,5 +185,6 @@ internal class GuardedRule(
     private companion object {
         val BY_CHANCE = Regex("""\b(?:once|uuid|random)\s*\(""")
         val BY_TIME = Regex("""\bsession-(?:now|today)\s*\(""")
+        val IN_WORDS = Regex("""\b(?:choice-name|itext)\s*\(""")
     }
 }

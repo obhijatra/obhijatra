@@ -18,7 +18,7 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
     /** Choices that a list has lost, and what narrowed the list down when one of them was the answer. */
     private class Gone(val values: List<String>, val narrowed: Narrowing)
 
-    private class Completed(val listed: LoadedChoices, val all: LoadedChoices)
+    private class Completed(val listed: LoadedChoices, val more: List<String>, val all: LoadedChoices)
 
     private val questions = model.form.layout.all().filterIsInstance<QuestionItem>().filter { it.isFromList }.toList()
 
@@ -51,20 +51,22 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
         return completed(question, offered, held, areGone = false)
     }
 
-    /** The choices of the list at this moment, with those that it had lost before the record was opened here. */
-    fun listed(question: QuestionItem, node: TreeElement): LoadedChoices {
+    /**
+     * The choices of the list at this moment, with those that it had lost before the record was opened here. All choices
+     * of a ranking have to be in its order, so there a lost one is offered only as long as [answer] holds it.
+     */
+    fun listed(question: QuestionItem, node: TreeElement, answer: List<String>? = null): LoadedChoices {
         val listed = lists.of(question, node.ref)
         // At these moments the lists are not yet what they will be, so nothing follows from what they lack.
         if (isArriving || model.form.watch.hidesNothing) {
             return completed(question, listed, lostFrom(listed, question, node))
         }
         if (arrived.isNotEmpty() && node.isRelevant) arrived.remove(node)?.let { settle(it, question, node, listed) }
-        val held = goneFrom(question, node) ?: return listed
+        var more = (goneFrom(question, node) ?: return listed).values.filter { it !in listed }
+        if (question.type == QuestionType.RANK) more = more.filter((answer ?: heldIn(question, node))::contains)
         val known = completed[node]
-        if (known != null && known.listed === listed) return known.all
-        return completed(question, listed, held.values.filter { it !in listed }).also {
-            completed[node] = Completed(listed, it)
-        }
+        if (known != null && known.listed === listed && known.more == more) return known.all
+        return completed(question, listed, more).also { completed[node] = Completed(listed, more, it) }
     }
 
     private fun completed(

@@ -39,7 +39,10 @@ internal object Entries {
         countIn(child) + if (templateOf(node, child.name) == null) 0 else 1
     }
 
-    /** Gives [node] the empty entries that it lacks, at the place they have in [model], the empty record or entry. */
+    /**
+     * Gives [node] the empty entries that it lacks, at the place they have in [model], the empty record or entry. The
+     * empty record is its own model: its first entries, also those in groups, get what the templates have.
+     */
     fun complete(node: TreeElement, model: TreeElement) {
         val children = childrenOf(node)
         val byName = children.groupBy { it.name }
@@ -56,7 +59,7 @@ internal object Entries {
             if (child.mult == TreeReference.INDEX_TEMPLATE) continue
             val own = templateOf(model, child.name) ?: model.getChild(child.name, 0) ?: continue
             // A group around nothing but a repeat without entries looks like a question by itself.
-            if (own !== child && !own.isLeaf) complete(child, own)
+            if (!own.isLeaf) complete(child, own)
         }
     }
 

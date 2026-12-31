@@ -20,6 +20,15 @@ internal class RepeatEntries(
 ) {
     private val hasNeighbours = model.form.rules.any { it.rule.seesOtherEntries }
 
+    /** What is in the entries of each repeat and counts outside of them: an area that is part of a total. */
+    private val seenOutside: Map<String, Set<String>> by lazy(LazyThreadSafetyMode.NONE) {
+        model.form.repeats.associateWith { repeat ->
+            model.form.rules.filterNot { it.ref.startsWith("$repeat/") }
+                .flatMap { it.rule.getTriggers(Places.refOf(it.ref)).map(Places::generic) }
+                .filterTo(LinkedHashSet()) { it.startsWith("$repeat/") }
+        }
+    }
+
     /** Counted repeats and what contains them, so that a form without any costs nothing. */
     private val counted = HashSet<LayoutItem>()
 
@@ -40,7 +49,7 @@ internal class RepeatEntries(
         val element = model.addLast(repeat.container, repeat.item.ref)
         val entry = tree.entryFor(repeat, element)
         repeat.entries.add(index, entry)
-        if (index < repeat.entries.lastIndex) arrange(repeat) else followNeighbours()
+        if (index < repeat.entries.lastIndex) arrange(repeat) else followEntries(repeat)
         start.openEntries(repeat.item.ref, listOf(element))
         changes.dropAllMissing()
         changes.changeLayout()
@@ -70,7 +79,7 @@ internal class RepeatEntries(
         model.remove(repeat.item.ref, entry.element)
         repeat.entries.removeAt(index)
         entry.isTakenOut = true
-        followNeighbours()
+        followEntries(repeat)
         changes.changeLayout()
         changes.dropAllMissing()
         return TakenOut(repeat, entry, index)
@@ -78,11 +87,17 @@ internal class RepeatEntries(
 
     fun putBack(removal: TakenOut) {
         mustHaveRoom(removal.repeat)
-        removal.entry.isTakenOut = false
+        comeBack(removal.entry)
         removal.repeat.entries.add(minOf(removal.index, removal.repeat.entries.size), removal.entry)
         choices.arriving(listOf(removal.entry.element)) { arrange(removal.repeat) }
         changes.changeLayout()
         changes.dropAllMissing()
+    }
+
+    /** The entry that the repeat stands in can have another place by now, and all that is in this one with it. */
+    private fun comeBack(entry: LiveEntry) {
+        entry.isTakenOut = false
+        entry.element.clearChildrenCaches()
     }
 
     private fun arrange(repeat: LiveRepeat) {
@@ -90,9 +105,13 @@ internal class RepeatEntries(
         changes.workOutAllAgain()
     }
 
-    /** The engine does not work out rules again that look at another entry than their own. */
-    private fun followNeighbours() {
-        if (hasNeighbours) changes.workOutAllAgain()
+    /**
+     * When an entry comes or goes, the engine does not work out rules again that look at another entry than their own.
+     * It also leaves out totals of what is in a group or a repeat of the entry, and works out an average before the
+     * total that it is made of.
+     */
+    private fun followEntries(repeat: LiveRepeat) {
+        if (hasNeighbours) changes.workOutAllAgain() else changes.workOutFrom(seenOutside.getValue(repeat.item.ref))
     }
 
     // ---- Repeats whose number of entries follows an answer ----
@@ -148,7 +167,7 @@ internal class RepeatEntries(
     /** Entries that were there before come back with their answers. */
     private fun bringBack(repeat: LiveRepeat, back: List<LiveEntry>) {
         repeat.aside = repeat.aside.drop(back.size)
-        back.forEach { it.isTakenOut = false }
+        back.forEach(::comeBack)
         repeat.entries.addAll(back)
         choices.arriving(back.map { it.element }) { arrange(repeat) }
         changes.dropAllMissing()

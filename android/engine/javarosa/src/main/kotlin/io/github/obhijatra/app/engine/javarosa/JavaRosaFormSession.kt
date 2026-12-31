@@ -295,7 +295,10 @@ internal class JavaRosaFormSession(
     // ---- Looking ----
 
     override suspend fun setLanguage(name: String): Screen = engine {
-        if (wordings.use(name)) tell(SessionEvent.LanguageSet(options.now(), wordings.language))
+        var isKnown = false
+        if (canWrite) changes.sayAgain { isKnown = wordings.use(name) } else isKnown = wordings.use(name)
+        followCounts()
+        if (isKnown) tell(SessionEvent.LanguageSet(options.now(), wordings.language))
         shown()
     }
 

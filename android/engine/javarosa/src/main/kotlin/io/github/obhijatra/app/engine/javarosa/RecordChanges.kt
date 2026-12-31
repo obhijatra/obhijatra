@@ -116,6 +116,11 @@ internal class RecordChanges(
         answers.forgetWorkedOut(calculated)
     }
 
+    /** Works out what follows from these fields in all entries. The lists have to be looked at afterwards. */
+    fun workOutFrom(places: Set<String>) {
+        for (place in places) changeAt(Places.refOf(place), place)
+    }
+
     private fun workOut(ref: TreeReference, place: String): Collection<QuickTriggerable> {
         val generic = ref.genericize()
         if (reach[place] == Reach.EVERY_ENTRY) return model.workOut(generic)
@@ -154,6 +159,19 @@ internal class RecordChanges(
 
     private fun valueOf(rule: GuardedRule, target: TreeElement): String =
         Xml.clean(Values.written(model.value(rule, target.ref), target.dataType))
+
+    /**
+     * Lets the words that the form has worked out follow [change], which sets another language. What a person has put in
+     * their place stays.
+     */
+    fun sayAgain(change: () -> Unit) {
+        val said = form.rules.filter { it.rule.givesWords }
+            .flatMap { bound -> model.nodesAt(Places.refOf(bound.ref)).map { it to bound.rule } }
+            .filter { (node, rule) -> Values.written(node) == valueOf(rule, node) }
+        change()
+        val again = said.map { (node, rule) -> Correction(node, valueOf(rule, node)) }
+        followLists(correct(again.filter { it.text != Values.written(it.node) }))
+    }
 
     // ---- Answers that are no longer in the list ----
 
