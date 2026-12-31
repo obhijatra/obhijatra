@@ -116,6 +116,11 @@ internal class RecordChanges(
         answers.forgetWorkedOut(calculated)
     }
 
+    /** Works out what follows from these fields in all entries. The lists have to be looked at afterwards. */
+    fun workOutFrom(places: Set<String>) {
+        for (place in places) changeAt(Places.refOf(place), place)
+    }
+
     private fun workOut(ref: TreeReference, place: String): Collection<QuickTriggerable> {
         val generic = ref.genericize()
         if (reach[place] == Reach.EVERY_ENTRY) return model.workOut(generic)
