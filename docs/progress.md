@@ -26,6 +26,28 @@ What was still missing around the event: before it, beside the host, and after i
 - Not built, on purpose: joining only with an e-mail address or through another service, add-ins for presentation programs, and anything that needs artificial intelligence. Several rooms at once are several sessions.
 - The Bangla wording is a draft.
 
+## 31 December 2026: installing, updating and going back
+
+**Built**
+
+- **`obhijatra install`** copies the program to its place and makes it a service that starts with the computer, on Linux, Windows and macOS. It asks who will use the server and where the backups go, and says what is wrong in plain words.
+- **`obhijatra update`** fetches the newest release, says what is new, copies the database and puts the new version in place. If that version does not start, everything goes back by itself; only PostgreSQL needs a new, empty database for that. `obhijatra go-back` does the same days later.
+- **An office without internet** gets encryption from the server's own certificate. A page explains for each kind of phone and computer how to install it, and the overview warns before it ends.
+- **A container image** that holds the program and nothing else.
+- **Releases**: GitHub builds, tries and signs the programs and leaves a draft; only the owner publishes it ([how](releasing.md)). With them come checksums, a list of every library inside, and the licence texts. No release has been made yet.
+
+**How it is checked**
+
+- On GitHub's own Linux (two kinds of processor), Windows and macOS computers, three versions are really installed one after the other, one of them broken on purpose: install, back up, refuse a damaged download, update, go back, survive the broken one, stop, start, serve an office with its own certificate, take away and install again, with the data still there each time. On Linux the same is done with the container.
+- With a computer that is only pretended, every single step of installing, updating and going back goes wrong once, and the power is cut at each: a server must run again afterwards, by itself or with the one command that the message names. Ctrl-C and a closed window are tried with real programs.
+- The way back with PostgreSQL, into a new database, is tried with real versions on Linux.
+
+**Open**
+
+- Nothing was tried on a real Raspberry Pi, an old laptop, or a rented server; GitHub's computers stand in for them.
+- The program does not check by itself who made a release ([decision 0014](decisions/0014-installing.md)); that can be checked by hand.
+- Windows and macOS warn before they open the program, because neither maker knows it.
+
 ## 31 December 2026: the Android app, from the invitation to the corrected record
 
 The Android app is no longer an empty screen. A person joins a server with it, fills in forms without a connection, sends the records and corrects what the office sends back. **There is no release to install, and no real phone has been used yet.**
@@ -114,7 +136,7 @@ No human being has reviewed this yet. The reviews were made by separate sessions
 
 **Open**
 
-- An office without internet needs a certificate for its server, because phones should not send names and answers over a connection that anybody nearby can read. `server/README.md` explains how. There is no simpler way in yet.
+- In an office without internet the server makes its own certificate (`--office`, see `server/README.md`), because phones should not send names and answers over a connection that anybody nearby can read. Everybody who joins a session there has to install it on their phone first, or their browser warns them. There is no simpler way in yet.
 - No list of unwanted words comes with the server.
 - The Bangla wording is a draft that nobody has approved yet.
 - Nothing was tried on a real phone, on a real projector, with a real screen reader or in a real room.

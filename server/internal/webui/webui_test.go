@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -60,6 +61,30 @@ func TestLargeFilesAreReadPieceByPiece(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), large) {
 			t.Errorf("%s: %d, %d bytes", path, w.Code, w.Body.Len())
+		}
+	}
+}
+
+// The page about an office's certificate may ask only the server itself whether it can be reached: at its address, and
+// at the one where somebody opened the page.
+func TestThePageOfAnOfficeAsksOnlyTheServer(t *testing.T) {
+	h := office(fstest.MapFS{"office/index.html": {Data: []byte("page")}}, "https://192.168.1.10:8443", nil, nil)
+	for host, more := range map[string]string{
+		"192.168.1.10":      "",
+		"192.168.1.77":      " https://192.168.1.77:8443",
+		"survey.lan:8080":   " https://survey.lan:8443",
+		"[fd00::5]:80":      "",
+		"":                  "",
+		"a; script-src *":   "",
+		"x' 'unsafe-inline": "",
+		"*.example.org":     "",
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host = host
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if rules := w.Header().Get("Content-Security-Policy"); !strings.Contains(rules, "; connect-src 'self' https://192.168.1.10:8443"+more+"; form-action") {
+			t.Errorf("%q: %s", host, rules)
 		}
 	}
 }

@@ -19,9 +19,13 @@ import (
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/backup"
+	"github.com/obhijatra/obhijatra/server/internal/changes"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/disk"
+	"github.com/obhijatra/obhijatra/server/internal/install"
 	"github.com/obhijatra/obhijatra/server/internal/osp"
+	"github.com/obhijatra/obhijatra/server/internal/service"
+	"github.com/obhijatra/obhijatra/server/internal/settings"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -117,7 +121,15 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, err := backup.Open(f.Arg(0))
+	file := f.Arg(0)
+	// The website shows only the names, so a name alone is enough for a file in the folder for backups.
+	if _, err := os.Stat(file); err != nil && filepath.Base(file) == file {
+		there := filepath.Join(c.BackupFolder(), file)
+		if _, err := os.Stat(there); err == nil {
+			file = there
+		}
+	}
+	b, err := backup.Open(file)
 	if err != nil {
 		return err
 	}
@@ -147,12 +159,23 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 		return err
 	}
 	l, err := c.Lock()
+	if y := (service.System{}); errors.Is(err, site.ErrRunning) && y.Installed() {
+		stop := service.Sudo + "obhijatra"
+		if self, err2 := os.Executable(); err2 == nil {
+			if _, err2 := os.Stat(y.Places().Program); err2 != nil {
+				stop = install.Command(self)
+			}
+		}
+		return fmt.Errorf("%w, with: %s stop", err, stop)
+	}
 	if err != nil {
 		return err
 	}
 	defer l.Close()
 	c.Locked, c.BeforeUpdate = true, nil // the backup itself is the way back
+	c.ByInstaller = os.Getenv(byInstaller) != ""
 	r, err := b.Restore(ctx, *c, *replace)
+	err = user.denied(*c, err)
 	switch {
 	case errors.Is(err, backup.ErrThere):
 		data := *c
@@ -175,7 +198,53 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 	if err := putRight(ctx, out, *c); err != nil {
 		return fmt.Errorf("the data is back, but the last step is missing, and the server does not start without it. Run: obhijatra after-restore. The error was: %w", err)
 	}
+	if !c.ByInstaller && (service.System{}).Installed() {
+		i, err := installer(io.Discard, true)
+		if err != nil {
+			return err
+		}
+		version, fits := i.Installed(ctx, c.Data, c.KeyFile, c.DatabaseURL)
+		_, err = io.WriteString(out, goOnWith(*c, kept, i.Self, version, fits))
+		return err
+	}
 	return nil
+}
+
+// goOnWith says how the server that is installed with these options gets the data that was put back. It says nothing
+// if the backup went to another place. self is this program, and version that of the installed one, if it works; fits
+// says whether that can use the data.
+func goOnWith(c site.Config, kept map[string]string, self, version string, fits bool) string {
+	for name, at := range map[string]string{"DATA": c.Data, "KEYS": c.KeyFile} {
+		if at, err := filepath.Abs(at); err != nil || at != kept[settings.Prefix+name] {
+			return ""
+		}
+	}
+	text := "\nThe server that is installed on this computer is stopped"
+	database := ""
+	switch {
+	case c.DatabaseURL == kept[settings.Prefix+"DATABASE"]:
+	case c.DatabaseURL == "":
+		text += ", and its options still name the database from before"
+		database = " --database="
+	default:
+		text += ", and its options still name the database from before"
+		database = " --database <address of the new database>"
+	}
+	start := service.Sudo + "obhijatra start"
+	if database != "" {
+		start = service.Sudo + "obhijatra install" + database
+	}
+	this := install.Command(self) + " install" + database
+	switch {
+	case version == "":
+		return text + ". Its program is gone or does not work. This puts version " + site.Version + " in its place, and starts it with the data that was put back:\n\n  " + this + "\n"
+	case changes.Compare(version, site.Version) > 0:
+		// Often this older one is here because the newer one does not run, and that has changed the database once already.
+		return fmt.Sprintf("%s. Its program is the newer version %s, which changes the database for itself when it starts. To go on with this older version %s:\n\n  %s\n\nOr, only if the newer one works on this computer:\n\n  %s\n", text, version, site.Version, this, start)
+	case !fits:
+		return fmt.Sprintf("%s. Its program is version %s, and that cannot use what version %s has put back. This puts the newer one in its place, and starts it:\n\n  %s\n", text, version, site.Version, this)
+	}
+	return text + ". This starts it with the data that was put back:\n\n  " + start + "\n"
 }
 
 // moment writes a time for people. The website shows it in the time zone of the browser, so it needs its zone.
@@ -201,6 +270,12 @@ func restored(r backup.Report, b *backup.File, c site.Config) string {
 		}
 		text += "\n"
 	}
+	if r.Stays {
+		text += "The photos and other files that were here before stay where they are, for the database that was in use until now.\n"
+	}
+	for _, name := range r.Unread {
+		text += fmt.Sprintf("%s could not be read, and what was in it is not here now. The server makes or fetches the certificates that it needs. If it makes its own for an office, every phone and computer has to install the new one.\n", name)
+	}
 	if r.NewKeys {
 		text += fmt.Sprintf("The key file %s was put back too. Keep a copy of it offline.\n", c.KeyFile)
 	}
@@ -211,7 +286,11 @@ func restored(r backup.Report, b *backup.File, c site.Config) string {
 		text += "The audit log had been changed or damaged outside Obhijatra before the backup was made: " + r.AuditBroken + ".\n"
 	}
 	if c.DatabaseURL != "" {
-		text += fmt.Sprintf("The data is in the database %s now. Start the server with this --database from now on.\n", c.Where())
+		text += fmt.Sprintf("The data is in the database %s now.", c.Where())
+		if !c.ByInstaller {
+			text += " Whoever starts the server by hand names it with --database from now on."
+		}
+		text += "\n"
 	}
 	switch {
 	case r.Lock == nil:
@@ -405,12 +484,14 @@ func putRight(ctx context.Context, out io.Writer, c site.Config) error {
 Done:
 - Each phone and browser this server knows (%d) fetches everything again when it is next in contact, and sends again the records it still has.
 - Everyone has to sign in again. Links and device codes that were not used yet do not work any more.
+- Links with which others read results of live sessions have ended. Hosts can make new ones.
 
 For you to do on the website, because the backup knows nothing of what happened after it was made:
 1. People: switch off again whoever was switched off since then, and take away roles that were taken away. Go through the API keys too.
 2. Devices: disconnect again every device that was disconnected since then.
 3. People who connected a device since then see on it that it is not known here. Give each a new device code. When they have typed their old PIN, tell the device on the website to send its records again.
 4. If the server's signing key was changed after the backup was made, the backup has only the old key. Every phone and browser then needs a new device code, as in 3.
+5. Live sessions: end again every session that ended since then. Otherwise people can go on answering in it, and its names and answers are never deleted. What hosts did since then is undone too: put aside texts, delete names and sessions, and set passcodes again.
 `, c.Where(), done.Devices)
 	if done.OnOldKey > 0 {
 		text += fmt.Sprintf(`

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 import { Village } from './collector';
 import { correct, find, test, twins } from './fieldwork';
 import { askForPassword, expect, PASSWORD, sideways } from './site';
@@ -242,6 +242,88 @@ test('Records are approved, sent back with a note and rejected, one or many', as
     // With the one from its own page.
     await page.getByRole('button', { name: /^Rejected/ }).click();
     await expect(rows(page)).toHaveCount(3);
+});
+
+test('After a decision the page reads each thing again once, and cuts off nothing it has asked for', async ({
+    open,
+    owner,
+    field,
+}) => {
+    const record = field.records.plain[3]!;
+    const page = await open(owner, `/projects/${field.project}/data/${field.form}/${record}`);
+    const review = page.getByRole('region', { name: 'Review' });
+    await expect(review.getByText('Not reviewed')).toBeVisible();
+    // What the page asks for from the decision on, which is not cut off by a second question for the same.
+    const asked: Request[] = [];
+    const name = (r: Request) =>
+        `${r.method()} ${new URL(r.url()).pathname.replace(field.form, '{form}').replace(record, '{record}')}`;
+    const decide = 'POST /api/v1/submissions/{record}/review';
+    page.on('request', (r) => {
+        if (name(r) === decide || (asked.length && name(r).includes(' /api/'))) asked.push(r);
+    });
+
+    await button(page, 'Reject').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Reject' }).click();
+    await expect(review.getByText('Rejected').first()).toBeVisible();
+    await expect
+        .poll(() => asked.map(name).sort())
+        .toEqual([
+            'GET /api/v1/forms/{form}',
+            'GET /api/v1/submissions/{record}',
+            'POST /api/v1/forms/{form}/submissions/summary',
+            decide,
+        ]);
+    expect(asked.filter((r) => r.failure()).map(name)).toEqual([]);
+    // As it was, for the tests that follow.
+    await review.getByRole('button', { name: 'Not reviewed' }).click();
+    await expect(review.getByRole('button', { name: 'Reject' })).toBeVisible();
+});
+
+test('An approval is undone on the screen wherever its message is pressed', async ({
+    open,
+    owner,
+    field,
+}) => {
+    const record = field.records.plain[3]!;
+    const page = await open(owner, `/projects/${field.project}/data/${field.form}/${record}`);
+    const review = page.getByRole('region', { name: 'Review' });
+    const row = rows(page).filter({ has: page.locator(`a[href*="${record}"]`) });
+    const toTable = async () => {
+        await page.getByRole('link', { name: 'Household visit' }).click();
+        await expect(row.getByText('Approved')).toBeVisible();
+    };
+    const toRecord = async () => {
+        await row.getByRole('link').first().click();
+        await expect(review.getByText('Approved').first()).toBeVisible();
+    };
+    const undone = async (shows: Locator) => {
+        await button(page, 'Undo').click();
+        await expect(shows).toBeVisible();
+    };
+    const inTable = row.getByText('Not reviewed');
+    const approve = async () => {
+        await button(page, 'Approve').click();
+        await expect(page.getByText('The record is approved')).toBeVisible();
+        await expect(review.getByText('Approved').first()).toBeVisible();
+    };
+
+    // The message with the button stays while the person goes on to other pages: to the table,
+    await approve();
+    await toTable();
+    await undone(inTable);
+    // to the same record again,
+    await row.getByRole('link').first().click();
+    await approve();
+    await toTable();
+    await toRecord();
+    await undone(review.getByRole('button', { name: 'Approve' }));
+    // and out of the form and back.
+    await approve();
+    await toTable();
+    await page.getByRole('link', { name: 'Data', exact: true }).first().click();
+    await expect(page).toHaveURL(/\/data$/);
+    await toTable();
+    await undone(inTable);
 });
 
 test('What a reviewer can decide looks the same in the table and on a record', async ({

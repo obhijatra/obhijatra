@@ -37,6 +37,44 @@ func likeWindows(t *testing.T) func(from, to string) error {
 	}
 }
 
+// A folder can lead to another disk, and there a file cannot be moved.
+func TestTakingOverFromAnotherDisk(t *testing.T) {
+	keys, err := crypto.NewKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, err := Open(t.TempDir(), keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []string
+	for _, text := range []string{"one photo", "another photo"} {
+		sha, _, err := from.Put(t.Context(), strings.NewReader(text), 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, sha)
+	}
+	to := Look(t.TempDir(), keys)
+	to.rename = func(a, b string) error {
+		if strings.HasPrefix(a, from.dir) {
+			return errors.New("invalid cross-device link")
+		}
+		return os.Rename(a, b)
+	}
+	if err := to.TakeOver(from); err != nil {
+		t.Fatal(err)
+	}
+	for _, sha := range all {
+		if err := to.Check(sha); err != nil {
+			t.Error(sha, err)
+		}
+	}
+	if left, err := os.ReadDir(to.Incoming()); err != nil || len(left) != 0 {
+		t.Error("left behind:", left, err)
+	}
+}
+
 func TestPutOnWindows(t *testing.T) {
 	keys, err := crypto.NewKeys()
 	if err != nil {

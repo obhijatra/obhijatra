@@ -19,7 +19,7 @@ import { h } from './words';
 // What brings people in: a sheet to print, the QR code as a file, and who else can lead the session.
 const session = useSession();
 const { can, at } = useProject();
-const { address, link } = useJoining();
+const { address, link, certificate } = useJoining();
 const print = () => window.print();
 
 async function save(as: string) {
@@ -48,7 +48,7 @@ async function save(as: string) {
             <Button kind="filled" :icon="iconPrint" @click="print">{{ h('print') }}</Button>
         </template>
     </PageHeader>
-    <article class="h-sheet" :aria-label="h('sheet')">
+    <article :class="['h-sheet', { 'h-sheet-more': certificate }]" :aria-label="h('sheet')">
         <h2 :class="['h-sheet-name', { 'h-sheet-long': letters(session.session.name) > 80 }]">
             {{ session.session.name }}
         </h2>
@@ -65,6 +65,7 @@ async function save(as: string) {
         </div>
         <p v-if="session.session.passcode">{{ h('sheet_passcode') }}</p>
         <p v-if="session.session.names === 'off'" class="h-sheet-small">{{ h('sheet_off') }}</p>
+        <p v-if="certificate" class="h-sheet-small">{{ h('sheet_certificate', { address: certificate }) }}</p>
     </article>
     <section class="ui-no-print ui-stack-s h-helpers">
         <h2 class="ui-title">{{ h('network') }}</h2>
@@ -155,6 +156,11 @@ async function save(as: string) {
         inline-size: 95mm !important;
     }
 
+    /* The lines about the certificate need the room. */
+    .h-sheet-more .ui-qr {
+        inline-size: 72mm !important;
+    }
+
     .h-sheet-name {
         font-size: 32pt;
     }
@@ -174,6 +180,10 @@ async function save(as: string) {
 
     .h-sheet-code {
         font-size: 44pt;
+    }
+
+    .h-sheet-small {
+        font-size: 12pt;
     }
 }
 </style>

@@ -16,6 +16,6 @@ func (*owner) goOn(site.Config) error { return nil }
 
 func (*owner) keep(site.Config) error { return nil }
 
-func markOwner(site.Config) error { return nil }
+func (*owner) denied(_ site.Config, err error) error { return err }
 
 func ofAdministrator() bool { return false }

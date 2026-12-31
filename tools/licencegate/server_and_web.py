@@ -43,6 +43,8 @@ import posixpath
 import re
 import subprocess
 import sys
+import urllib.parse
+import uuid
 import zipfile
 
 import yaml
@@ -112,7 +114,7 @@ class Reviewed:
 
     def __init__(self, data, notices):
         self.files = {(e["library"], e["sha256"]): e["licence"] for e in data.get("licence_files") or []}
-        self.libraries = data.get("libraries") or []
+        self.libraries, self.own_files = data.get("libraries") or [], data.get("own_files") or []
         self.questions = data.get("questions_for_the_owner") or []
         rule = "=" * 80 + "\n"
         introduction = notices.partition(rule)[0]
@@ -124,7 +126,7 @@ class Reviewed:
         if introduction.strip() and sha256(introduction.strip().encode()) != data.get("introduction_sha256"):
             raise SystemExit(f"THIRD-PARTY-NOTICES.txt: the text before the first section is not the reviewed one ({REVIEW})")
         texts, reviewed, self.texts = {heading: text.strip() for heading, text in sections}, set(), []
-        for entry in self.libraries + (data.get("own_files") or []):
+        for entry in self.libraries + self.own_files:
             if "text" not in entry:
                 if not entry.get("no_text"):
                     raise SystemExit(f"{REVIEW}: {entry['name']} has no text and no reason under no_text")
@@ -325,6 +327,10 @@ def approved_to_ship(policy_data, name, licence):
                and re.match(rf"{re.escape(name)}\b", str(r.get("component", "")), re.IGNORECASE) for r in rulings)
 
 
+def part_label(entry, label):
+    return f"{entry['name']} {entry['version']}, inside {label}"
+
+
 def judge_part(policy, entry, label, in_site=True):
     """Judges the entry of something that a package carries inside it."""
     passed = accepted(policy, entry["licence"])
@@ -333,8 +339,7 @@ def judge_part(policy, entry, label, in_site=True):
         passed, why = judge_waiting(policy, entry, in_site)
     if GOOGLE_NAME.search(entry["name"].lower()):
         passed, why = False, GOOGLE
-    name = f"{entry['name']} {entry['version']}, inside {label}"
-    return name, "website", passed, why, [entry.get("words") or entry["no_text"]]
+    return part_label(entry, label), "website", passed, why, [entry.get("words") or entry["no_text"]]
 
 
 def judge_contents(policy, reviewed, label, folder, dependencies, locked, in_site):
@@ -572,19 +577,48 @@ def all_notices(results, uses=("website", "server")):
     return "\n".join(parts)
 
 
+def bill_of_materials(version, groups, reviewed=()):
+    """What is inside a release, in a form that other programs read (CycloneDX 1.6): each library of others that is
+    shipped, with its version and licence. `groups` are results by the kind of name that their libraries have, and
+    `reviewed` the entries of what is packed inside others."""
+    parts, insides = {}, {part_label(e, label): (e, label) for e in reviewed for label in e.get("inside") or []}
+    for kind, results in groups:
+        for label, use, passed, licence, _ in results:
+            if use not in ("server", "website") or not passed or not licence:
+                continue
+            part = {"type": "library", "bom-ref": label, "licenses": [{"expression": licence}]}
+            if label in insides:  # no package of its own, so there is no address for it
+                entry, package = insides[label]
+                part |= {"name": entry["name"], "version": entry["version"], "description": f"inside {package}"}
+            else:
+                name, _, number = label.rpartition("@")
+                part |= {"name": name, "version": number, "purl": f"pkg:{kind}/{urllib.parse.quote(name)}@{urllib.parse.quote(number)}"}
+                if name.startswith("github.com/ncruces/go-sqlite3-wasm/"):
+                    part["description"] = "SQLite, the database of the server, translated for Go"
+            parts[label] = part
+    program = {"type": "application", "bom-ref": "obhijatra", "name": "obhijatra", "version": version}
+    # A number for this list, which GitHub asks for before it signs one; the same content always gets the same.
+    number = uuid.uuid5(uuid.NAMESPACE_URL, json.dumps([version, sorted(parts.items())]))
+    return {"bomFormat": "CycloneDX", "specVersion": "1.6", "serialNumber": f"urn:uuid:{number}", "version": 1, "metadata": {"component": program},
+            "components": [parts[key] for key in sorted(parts)],
+            "dependencies": [{"ref": "obhijatra", "dependsOn": sorted(parts)}]}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--server", action="store_true", help="check the Go modules")
     parser.add_argument("--web", action="store_true", help="check the npm packages")
     parser.add_argument("--notices", help="write the licence texts of shipped libraries to this file")
     parser.add_argument("--write", action="store_true", help="with --server: write the texts that are built into the program")
+    parser.add_argument("--bill", nargs=2, metavar=("VERSION", "FILE"),
+                        help="write the list of shipped libraries to this file (CycloneDX)")
     parser.add_argument("--report", help="append a Markdown summary to this file")
     args = parser.parse_args(argv)
     policy_data = yaml.safe_load((ROOT / "licensing/policy.yaml").read_text(encoding="utf-8"))
     policy = Policy(policy_data, yaml.safe_load((ROOT / "licensing/exceptions.yaml").read_text(encoding="utf-8")))
     reviewed = Reviewed(yaml.safe_load((ROOT / REVIEW).read_text(encoding="utf-8")),
                         (ROOT / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8"))
-    results = judge_notices(notice_check.Policy(policy_data), reviewed)
+    results, groups = judge_notices(notice_check.Policy(policy_data), reviewed), []
     if args.server:
         if args.write:
             PROGRAM.touch()  # without it the program is not complete, and Go cannot say what is in it
@@ -594,10 +628,13 @@ def main(argv=None):
         if args.write:
             PROGRAM.write_text(texts, encoding="utf-8")
         results += [*program, judge_program(texts, PROGRAM)]
+        number = subprocess.run(["go", "env", "GOVERSION"], cwd=ROOT / "server", check=True, stdout=subprocess.PIPE, text=True).stdout
+        groups.append(("golang", [(f"stdlib@{number.strip().removeprefix('go')}", *program[0][1:]), *program[1:]]))
     if args.web:
-        results += judge_npm(policy, policy_data, reviewed, ROOT / "web", ROOT / "server/internal/webui/dist")
+        groups.append(("npm", judge_npm(policy, policy_data, reviewed, ROOT / "web", ROOT / "server/internal/webui/dist")))
         bundle = json.loads((ROOT / "converter/bundle.json").read_text(encoding="utf-8"))
-        results += judge_converter(policy, policy_data, reviewed, bundle, ROOT / "converter/.cache")
+        groups.append(("pypi", judge_converter(policy, policy_data, reviewed, bundle, ROOT / "converter/.cache")))
+        results += groups[-2][1] + groups[-1][1]
     failed = [r for r in results if not r[2]]
     lines = ["## Licences of the server and the website", "", "| Used in | Libraries | Fail |", "|---|---|---|"]
     for use in sorted({r[1] for r in results}):
@@ -606,7 +643,11 @@ def main(argv=None):
     lines += [""] + [f"- `{name}` ({use}): {why}" for name, use, _, why, _ in failed]
     lines += [""] + [f"- Question for the owner: {question}" for question in reviewed.questions]
     if args.notices:
-        pathlib.Path(args.notices).write_text(all_notices(results), encoding="utf-8")
+        own = [(e["name"], "website", True, e["licence"], [e["words"]]) for e in reviewed.own_files if args.web and "words" in e]
+        pathlib.Path(args.notices).write_text(all_notices(results + own), encoding="utf-8")
+    if args.bill:
+        version, file = args.bill
+        pathlib.Path(file).write_text(json.dumps(bill_of_materials(version, groups, reviewed.libraries), indent=1) + "\n", encoding="utf-8")
     text = "\n".join(lines) + "\n"
     print(text)
     if args.report:

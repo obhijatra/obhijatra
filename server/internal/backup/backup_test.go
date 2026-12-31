@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -585,30 +586,179 @@ func TestPuttingBackOverSomething(t *testing.T) {
 	count(old, 0)
 }
 
+// The disk fails, and that is why somebody puts the backup back.
+func TestACertificateThatCannotBeRead(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		fill(t, s)
+		_, name := makeOne(t, s)
+		if err := s.Certificates().Put(t.Context(), "authority", []byte("made after the backup")); err != nil {
+			t.Fatal(err)
+		}
+		c := s.Config
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if c.DatabaseURL != "" {
+			c.DatabaseURL = testkit.Postgres(t)
+		}
+		bad := filepath.Join(c.Data, site.CertsFolder)
+		var tried []string
+		backup.Reading(t, func(name string) ([]byte, error) {
+			tried = append(tried, name)
+			return nil, errors.New("input/output error")
+		})
+		b := openFile(t, name)
+		if err := b.UnlockWithKeyFile(s.Keys); err != nil {
+			t.Fatal(err)
+		}
+		r, err := b.Restore(t.Context(), c, true)
+		if want := []string{filepath.Join(bad, "authority")}; err != nil || !slices.Equal(r.Unread, want) || !slices.Equal(tried, want) {
+			t.Errorf("%v %q %q", err, r.Unread, tried)
+		}
+		if err := backup.Restored(c); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestAFolderOfCertificatesThatCannotBeRead(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		_, name := makeOne(t, s)
+		if err := s.Certificates().Put(t.Context(), "authority", []byte("made after the backup")); err != nil {
+			t.Fatal(err)
+		}
+		c := s.Config
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if c.DatabaseURL != "" {
+			c.DatabaseURL = testkit.Postgres(t)
+		}
+		bad := filepath.Join(c.Data, site.CertsFolder)
+		if err := os.Chmod(bad, 0o300); err != nil { //nolint:gosec // it is a folder
+			t.Fatal(err)
+		}
+		if _, err := os.ReadDir(bad); err == nil {
+			t.Skip("whoever runs this, or this system, can read every folder")
+		}
+		b := openFile(t, name)
+		if err := b.UnlockWithKeyFile(s.Keys); err != nil {
+			t.Fatal(err)
+		}
+		if r, err := b.Restore(t.Context(), c, true); err != nil || !slices.Equal(r.Unread, []string{bad}) || r.Kept == "" {
+			t.Errorf("%v %q %q", err, r.Unread, r.Kept)
+		} else if err := os.Chmod(filepath.Join(r.Kept, site.CertsFolder), 0o700); err != nil { //nolint:gosec // it is a folder
+			t.Error("it was not moved aside:", err)
+		}
+	})
+}
+
+// After an update that changed the tables, the way back goes into another PostgreSQL database. The first one stays, and
+// whoever uses it again must find its photos: also those that arrived after the backup.
+func TestPuttingBackIntoAnotherDatabase(t *testing.T) {
+	database := testkit.Postgres(t)
+	if database == "" {
+		t.Skip("needs PostgreSQL")
+	}
+	first, _ := testkit.Open(t, database)
+	files := fill(t, first)
+	_, name := makeOne(t, first)
+	late, _, err := first.StoreFile(t.Context(), strings.NewReader("a photo after the backup"), 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Certificates().Put(t.Context(), "authority", []byte("made after the backup")); err != nil {
+		t.Fatal(err)
+	}
+	c := first.Config
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	photo := func(sha string) string { return filepath.Join(c.Data, site.FilesFolder, sha[:2], sha[2:4], sha) }
+	if err := os.WriteFile(photo(files[0]), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	whole := func(c site.Config, files ...string) {
+		t.Helper()
+		s, err := site.Open(t.Context(), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		for _, sha := range files {
+			if err := s.Blobs.Check(sha); err != nil {
+				t.Error(sha, err)
+			}
+		}
+		for _, name := range []string{"authority", "survey.example.org"} {
+			if _, err := s.Certificates().Get(t.Context(), name); err != nil {
+				t.Error(name, err)
+			}
+		}
+	}
+	second := c
+	restore := func() {
+		t.Helper()
+		second.DatabaseURL = testkit.Postgres(t)
+		b := openFile(t, name)
+		if err := b.UnlockWithKeyFile(first.Keys); err != nil {
+			t.Fatal(err)
+		}
+		r, err := b.Restore(t.Context(), second, true)
+		if err != nil || !r.Stays || r.Lost != 0 || r.NewKeys {
+			t.Fatalf("%+v %v", r, err)
+		}
+		if _, err := os.Stat(filepath.Join(r.Kept, site.FilesFolder)); r.Kept != "" && err == nil {
+			t.Error("the photos of the first database were moved to", r.Kept)
+		}
+	}
+	restore()
+	if done, err := backup.Undo(second); !done || err != nil {
+		t.Fatal(done, err)
+	}
+	whole(c, append(files, late)...)
+
+	if err := os.WriteFile(photo(files[0]), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	restore()
+	if err := backup.Restored(second); err != nil {
+		t.Fatal(err)
+	}
+	whole(second, files...)
+	whole(c, append(files, late)...)
+	for _, name := range strings.Fields(leftOver(t, c.Data)) {
+		if !strings.HasPrefix(name, "before-restore-") {
+			t.Error("left behind:", name)
+		}
+	}
+}
+
 // Records keep coming in while a backup is made, and it holds the server as it was at one moment.
 func TestBackupWhileTheServerWorks(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
 		fill(t, s)
 		lock(t, s)
 		ctx, stop := context.WithCancel(t.Context())
-		done := make(chan int)
+		var late atomic.Int64
+		done := make(chan struct{})
 		go func() {
-			n := 0
-			for ; ctx.Err() == nil; n++ {
-				if _, _, err := s.StoreFile(t.Context(), strings.NewReader(fmt.Sprint("late ", n)), 1000); err != nil {
+			defer close(done)
+			for ; ctx.Err() == nil; late.Add(1) {
+				if _, _, err := s.StoreFile(t.Context(), strings.NewReader(fmt.Sprint("late ", late.Load())), 1000); err != nil {
 					t.Error(err)
 					break
 				}
 			}
-			done <- n
 		}()
 		var names []string
-		for range 3 {
+		for len(names) < 3 || late.Load() < 10 && len(names) < 12 { // some disks take a third of a second for each file
 			_, name := makeOne(t, s)
 			names = append(names, name)
 		}
 		stop()
-		if n := <-done; n < 10 {
+		<-done
+		if n := late.Load(); n < 10 {
 			t.Error("only this many changes meanwhile:", n)
 		}
 		for _, name := range names {

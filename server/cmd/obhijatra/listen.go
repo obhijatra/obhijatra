@@ -41,9 +41,19 @@ func webServer(h http.Handler, log *slog.Logger) *http.Server {
 // addresses is an option that names computers or networks: "192.0.2.7,10.0.0.0/8".
 type addresses []netip.Prefix
 
-func (a *addresses) String() string { return fmt.Sprint(*a) }
+func (a *addresses) String() string {
+	all := make([]string, len(*a))
+	for i, p := range *a {
+		all[i] = p.String()
+	}
+	return strings.Join(all, ",") // as Set reads it
+}
 
 func (a *addresses) Set(s string) error {
+	if s == "" {
+		*a = nil // to take back what was said before
+		return nil
+	}
 	for _, x := range strings.Split(s, ",") {
 		x = strings.TrimSpace(x)
 		p, err := netip.ParsePrefix(x)

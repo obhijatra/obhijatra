@@ -137,7 +137,8 @@ type Restored struct {
 //   - it sends once more all it still holds, also what it had a receipt for: that record may be gone here;
 //   - the versions of rows in shared lists go on from a number that no device has seen;
 //   - codes and links that were not used at the time of the backup are cancelled, since they may have been
-//     used later, and everyone has to sign in again.
+//     used later, and everyone has to sign in again;
+//   - links to results of live sessions end, since a host may have ended them later.
 //
 // Who was switched off or lost a role since the backup, and which device was cut off, nobody knows any
 // more. The operator has to go through that.

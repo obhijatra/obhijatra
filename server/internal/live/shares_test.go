@@ -144,6 +144,22 @@ func TestResultsThroughALink(t *testing.T) {
 	})
 }
 
+// A backup does not know which links a host has ended since it was made.
+func TestLinksEndWhenABackupIsPutBack(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		r := newRoom(t, s, c)
+		r.live(Draft{Kind: Rating, Title: "How was it?"})
+		_, read := r.passOn(90)
+		if status, _, body := read(); status != 200 {
+			t.Fatal(status, body)
+		}
+		r.must(s.DB.Write(background, (*store.Tx).EndAccess))
+		if status, _, body := read(); status != 404 {
+			t.Error(status, body)
+		}
+	})
+}
+
 func TestLinksOfAHost(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
 		r := newRoom(t, s, c)

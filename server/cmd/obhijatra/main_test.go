@@ -286,7 +286,7 @@ func TestAfterRestore(t *testing.T) {
 	if _, err := os.Stat(mark); !errors.Is(err, os.ErrNotExist) {
 		t.Error("both have the same mark:", err)
 	}
-	for _, text := range []string{filepath.Join(dir, "data"), "knows (1)", "sign in again", "switch off again", "disconnect again", "new device code"} {
+	for _, text := range []string{filepath.Join(dir, "data"), "knows (1)", "sign in again", "results of live sessions have ended", "switch off again", "disconnect again", "end again every session", "new device code"} {
 		if !strings.Contains(out, text) {
 			t.Errorf("%q is missing in %s", text, out)
 		}
@@ -566,7 +566,7 @@ func TestAnHTTP2ConnectionCarriesFewRequests(t *testing.T) {
 	}
 }
 
-const body, headers, settings, ping, windowUpdate, ack = 0, 1, 4, 6, 8, 1 // kinds of HTTP/2 frames, and a flag
+const body, headers, wants, ping, windowUpdate, ack = 0, 1, 4, 6, 8, 1 // kinds of HTTP/2 frames, and a flag
 
 // getPage asks for https://x/. longCookie is "cookie", the length 3900 in seven bits and two more bytes, and
 // the text. It fills the table that both sides keep; from then on "\xbe" means the same.
@@ -589,7 +589,7 @@ func rawHTTP2(t *testing.T, srv *httptest.Server, wishes string) (*tls.Conn, fun
 		_, _ = io.WriteString(c, string(binary.BigEndian.AppendUint32(append(head, flags), stream))+body)
 	}
 	_, _ = io.WriteString(c, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
-	frame(settings, 0, 0, wishes)
+	frame(wants, 0, 0, wishes)
 	return c, frame
 }
 

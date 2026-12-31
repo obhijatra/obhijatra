@@ -19,7 +19,7 @@ const icons = ['icon-180.png', 'icon-192.png', 'icon-512.png', 'maskable-512.png
 /** The areas of the wording that the collection app shows; see scripts/vite-service-worker.ts. */
 const areas = /^assets\/(common|errors|device|collect|fill)\.(en|bn)-/;
 
-// The website has four parts that never load each other's code. The Go server embeds the output.
+// The website has five parts that never load each other's code. The Go server embeds the output.
 export default defineConfig({
     plugins: [
         vue(),
@@ -51,6 +51,7 @@ export default defineConfig({
                 collect: here('./collect/index.html'),
                 publicform: here('./f/index.html'),
                 live: here('./live/index.html'),
+                office: here('./office/index.html'),
                 sw: here('./src/collect/sw.ts'),
             },
             output: {

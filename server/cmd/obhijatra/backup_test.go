@@ -4,6 +4,8 @@
 package main
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,6 +15,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
+	"github.com/obhijatra/obhijatra/server/internal/running"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
 )
@@ -23,8 +26,19 @@ func TestMain(m *testing.M) {
 		main()
 		os.Exit(0)
 	}
+	if part := os.Getenv("TEST_PART"); part != "" {
+		if err := parts[part](); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	_ = os.Setenv("OBHIJATRA_SETTINGS", "") // not those of a server on this computer
 	os.Exit(m.Run())
 }
+
+// parts are what this program does when a test starts it with TEST_PART.
+var parts = map[string]func() error{}
 
 // types puts what a person types in the place of the keyboard.
 func types(t *testing.T, text string) {
@@ -35,6 +49,48 @@ func types(t *testing.T, text string) {
 }
 
 var codeLine = regexp.MustCompile(`(?m)^    ([0-9A-Z]{4}(?:-[0-9A-Z]{4}){5})$`)
+
+// The installer may undo a restore of its own that broke off, but not one that a person began. The note says which it is.
+func TestTheNoteSaysWhoPutsABackupBack(t *testing.T) {
+	quiet(t)
+	dir := t.TempDir()
+	_ = open(t, dir).Close()
+	if out, err := command(t.Context(), dir, "backup"); err != nil {
+		t.Fatal(out, err)
+	}
+	made, err := filepath.Glob(filepath.Join(dir, "obhijatra-backups", "*.zip"))
+	if err != nil || len(made) != 1 {
+		t.Fatal(made, err)
+	}
+	for _, installer := range []bool{true, false} {
+		t.Setenv(byInstaller, map[bool]string{true: "1"}[installer])
+		ctx, stop := context.WithCancel(t.Context())
+		// It breaks off when the data is in its place, and only the last step is missing.
+		err := run(ctx, when{"Put back", stop}, []string{"restore", "--replace", "--data", filepath.Join(dir, "data"), "--keys", filepath.Join(dir, "keys.json"), "--database", "", made[0]})
+		stop()
+		var note struct {
+			ByInstaller bool   `json:"by_installer"`
+			Version     string `json:"version"`
+		}
+		step, err2 := (site.Config{Data: filepath.Join(dir, "data")}).Restore(&note)
+		if err == nil || err2 != nil || step != site.RestoreAfter || note.ByInstaller != installer || note.Version != site.Version {
+			t.Errorf("by the installer: %v; %v %v %q %+v", installer, err, err2, step, note)
+		}
+	}
+}
+
+// when does something as soon as a text is written.
+type when struct {
+	says string
+	do   func()
+}
+
+func (w when) Write(b []byte) (int, error) {
+	if strings.Contains(string(b), w.says) {
+		w.do()
+	}
+	return len(b), nil
+}
 
 func TestBackupAndRestore(t *testing.T) {
 	quiet(t)
@@ -76,8 +132,9 @@ func TestBackupAndRestore(t *testing.T) {
 	if left, err := os.ReadDir(away); err != nil || len(left) != 0 {
 		t.Error("a test left something:", left, err)
 	}
-	// Beside the server its key file opens everything, so this says when nobody has typed the code.
-	if out, err := command(t.Context(), dir, "restore", "--try", file); err != nil || !strings.Contains(out, "add --with-code") {
+	// Beside the server its key file opens everything, so this says when nobody has typed the code. The name alone is
+	// enough there.
+	if out, err := command(t.Context(), dir, "restore", "--try", filepath.Base(file)); err != nil || !strings.Contains(out, "add --with-code") {
 		t.Error(out, err)
 	}
 	types(t, code[1])
@@ -251,6 +308,24 @@ func TestTwoServersWithTheSameData(t *testing.T) {
 		t.Error(out, err)
 	}
 	_ = l.Close()
+}
+
+// Whoever stops a server that is still starting must not read later that it failed. The next start would take that for
+// its own.
+func TestStoppedWhileStarting(t *testing.T) {
+	log := quiet(t)
+	dir := t.TempDir()
+	if err := startOnce(t, log, dir, "-listen", "127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if out, err := command(ctx, dir, "serve", "--listen", "127.0.0.1:0"); err != nil {
+		t.Error(out, err)
+	}
+	if s, _, err := running.Read(filepath.Join(dir, "data")); err != nil || s.State != "" {
+		t.Errorf("%+v %v", s, err)
+	}
 }
 
 // The server that somebody updates copies its database before it changes it.

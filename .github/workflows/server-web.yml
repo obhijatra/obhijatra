@@ -139,7 +139,7 @@ jobs:
           # The runner's own Go fetches exactly this version and checks it against Go's public
           # checksum database (sum.golang.org).
           GOTOOLCHAIN: go${{ env.GO_VERSION }}
-        run: go test -timeout 15m ./internal/backup ./internal/blob ./internal/crypto ./internal/disk ./internal/site ./internal/store
+        run: go test -timeout 15m ./internal/backup ./internal/blob ./internal/crypto ./internal/disk ./internal/install ./internal/logfile ./internal/office ./internal/running ./internal/service ./internal/settings ./internal/site ./internal/store
 
   build:
     name: Converter, website and server program
@@ -183,6 +183,46 @@ jobs:
           path: ${{ runner.temp }}/built.tar.gz
           retention-days: 7
           if-no-files-found: error
+
+  install:
+    name: Install, update and go back (${{ matrix.computer }})
+    needs: build
+    # These machines are thrown away afterwards, so the server is really installed on them.
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        computer: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the build, for the website in it
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+      - name: Unpack the website
+        shell: bash
+        run: tar -xzf built.tar.gz server/internal/webui/dist
+      - name: Install Go (checked by SHA-256)
+        if: ${{ runner.os == 'macOS' }} # the other machines have one that fetches the right version
+        env:
+          GO_SHA256_MAC: fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0
+        run: tools/ci/install_toolchain.sh go
+      - name: Install, update, go back, break it, and take it away
+        shell: bash
+        env:
+          # As on Windows above: the runner's own Go fetches exactly this version and checks it.
+          GOTOOLCHAIN: go${{ env.GO_VERSION }}
+        run: |
+          python=$(command -v python3 || command -v python)
+          "$python" tools/ci/try_install.py
+      - name: The same in a container
+        if: ${{ runner.os == 'Linux' }}
+        env:
+          GOTOOLCHAIN: go${{ env.GO_VERSION }}
+        run: python3 tools/ci/try_container.py
 
   web:
     name: Website (types, tests, build, licences)
@@ -345,7 +385,7 @@ jobs:
     # One result for all of them, for a rule on GitHub to ask for: the name must not change. The job has to run also
     # when others fail or are cancelled, because a job that is left out counts as passed.
     name: "Server and website: everything passed"
-    needs: [server, large, windows, build, web, converter, browser]
+    needs: [server, large, windows, build, install, web, converter, browser]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -355,4 +395,4 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "$RESULTS"
-          test "$RESULTS" = "success success success success success success success"
+          test "$RESULTS" = "success success success success success success success success"
