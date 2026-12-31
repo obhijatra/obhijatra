@@ -149,6 +149,8 @@ A phone needs this only to reach the server. Filling in forms works everywhere, 
 2. Open the project, then **Devices**, then **Connect devices**. Choose a person and press **Make 1 code**.
 3. On the phone, point the camera at the square code, or type the address and the code.
 
+Phones collect in their browser here. The Android app cannot reach a server that has made its certificate itself yet.
+
 ![A card for one person, with a square code for the camera, the address, and a code to type](pictures/phone-code.png)
 
 ## Live sessions in this office

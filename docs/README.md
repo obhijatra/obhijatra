@@ -1,9 +1,20 @@
 # docs/
 
-For those who run a server: [a server in a small office](guides/small-office.md), [a server on a rented computer](guides/rented-server.md), [every command and setting](../server/README.md) and [how fast it is](measurements.md). For those who make Obhijatra: [how the parts fit together](architecture.md), [decisions](decisions/), [what works](progress.md) and [how a release is made](releasing.md).
+What Obhijatra is made of, what works, and why it was built this way.
 
-The rest are results notes. `spikes/` holds the results note of each short experiment (spike), for example S-18-0.
+| Page | What it holds |
+|---|---|
+| [`guides/small-office.md`](guides/small-office.md), [`guides/rented-server.md`](guides/rented-server.md) | How to run a server in a small office, or on a rented computer |
+| [`../server/README.md`](../server/README.md) | Every command and setting of the server |
+| [`measurements.md`](measurements.md) | How fast the server is, and how much one computer can do |
+| [`architecture.md`](architecture.md) | How the server, the website, the web app and the Android app fit together |
+| [`progress.md`](progress.md) | What works today, what proves it, and what is missing |
+| [`decisions/`](decisions/) | One short page for each larger decision. Those about the inside of the Android app are in [`android/docs/decisions/`](../android/docs/decisions) |
+| [`releasing.md`](releasing.md) | How a release is made |
+| [`security/limits.md`](security/limits.md) | What Obhijatra does not protect against |
+| `spikes/` | The results note of each short experiment (spike), for example S-18-0 |
+| `devices/` | Readings of the test phones (for example the Galaxy A03s), always without serial numbers |
 
-`devices/` holds readings of the test phones (for example the Galaxy A03s), always without serial numbers.
+The spikes and readings tell what was true on their day. When they were written, the Android app was an empty screen; what it does now is in `progress.md`.
 
 `devices/test-card-format.md` is the format of the one-page "test card" the owner follows on the A03s at each milestone; the format was agreed with the owner on 16 December 2026.

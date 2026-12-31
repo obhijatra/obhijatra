@@ -1,0 +1,34 @@
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- The made-up form of WaterPoint.kt, which puts its words in. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"
+    xmlns:jr="http://openrosa.org/javarosa" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Water points</h:title>
+    <model odk:xforms-version="1.0.0">
+      <itext><!--words--></itext>
+      <instance>
+        <data id="water-points" version="1">
+          <name/><works/><depth/><visited/><photo/><meta><instanceID/><instanceName/></meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+      <bind nodeset="/data/meta/instanceName" type="string" calculate="/data/name"/>
+      <bind nodeset="/data/name" type="string" required="true()"/>
+      <bind nodeset="/data/works" type="string" required="true()"/>
+      <bind nodeset="/data/depth" type="int" relevant="/data/works = 'yes'"/>
+      <bind nodeset="/data/visited" type="date"/>
+      <bind nodeset="/data/photo" type="binary"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/name"><label ref="jr:itext('name')"/></input>
+    <select1 ref="/data/works"><label ref="jr:itext('works')"/>
+      <item><label ref="jr:itext('yes')"/><value>yes</value></item>
+      <item><label ref="jr:itext('no')"/><value>no</value></item>
+    </select1>
+    <input ref="/data/depth"><label ref="jr:itext('depth')"/></input>
+    <input ref="/data/visited"><label ref="jr:itext('visited')"/></input>
+    <upload ref="/data/photo" mediatype="image/*"><label ref="jr:itext('photo')"/></upload>
+  </h:body>
+</h:html>

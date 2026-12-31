@@ -85,9 +85,9 @@ Without options the server answers only on the computer it runs on. It refuses t
 |---|---|
 | A server on the internet with its own domain name | `--domain survey.example.org`: gets a free certificate and renews it. The name has to lead to this computer, and its ports 80 and 443 have to be open from the internet |
 | A web server such as nginx, Caddy or HAProxy in front | `--behind-proxy --url https://survey.example.org`: that server encrypts, and tells this one who the visitor is (see below) |
-| An office without internet | `--office 192.168.1.10`: makes a certificate that people install once on their phones and computers |
+| An office without internet | `--office 192.168.1.10`: makes a certificate that people install once on their phones and computers. For browsers only, so far |
 | A certificate of your own | `--listen 0.0.0.0:443 --tls-cert server.crt --tls-key server.key --url https://survey.example.org`. Keep the two files in a folder such as `/etc/obhijatra-certificate`, where the server's user can read them |
-| A closed test network | `--listen 0.0.0.0:8080 --insecure-http`: nothing is encrypted |
+| A closed test network | `--listen 0.0.0.0:8080 --insecure-http`: nothing is encrypted, and the Android app refuses to connect |
 
 A *certificate* is a small file that proves to a browser that it talks to the right server.
 
@@ -99,6 +99,8 @@ A *certificate* is a small file that proves to a browser that it talks to the ri
 - `--office-page :8080` shows the page on another port, and `--office-page off` turns it off when every device knows the server.
 
 An office that has a domain name of its own can spare people the installing: on a computer with internet, get a certificate for a name such as `survey.example.org` with any program that can prove the name through a DNS record, copy the two files to the server (`--tls-cert`, `--tls-key`), and let the router answer the server's address for that name. The server notices within a minute when the files are replaced by newer ones. The overview of the website warns before the certificate ends.
+
+**The Android app** accepts only certificates that Android knows by itself, also when somebody has installed another one on the phone. It reaches a server that has a domain name, with `--domain` or with a certificate for that name, but not yet one with `--office`. Where that is used, phones collect with the browser.
 
 **Behind a proxy.** A *proxy* is a web server that takes the visitors' requests and passes them on. It must send two headers with every request: `X-Forwarded-For` with the visitor's address added at the end, and `X-Forwarded-Proto` with `https`. Caddy does so by itself; nginx needs these lines:
 

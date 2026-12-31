@@ -88,11 +88,11 @@ keep_reports() { # <name>: moves the trap's gate reports aside, so the real run 
 # --- An unknown trap mode is refused by name.
 must_fail unknown-mode OBHIJATRA_TRAP_REFUSED 'trap\.variant=nonsense is not one of' nonsense help
 
-# --- plain: the gates cover a build type they have never seen, and pass.
+# --- plain: the gates cover a build type they have never seen, and the one that the emulator tries, and pass.
 must_pass plain plain :app:obhijatraGates
 for report in google-free-gate bouncy-castle-gate engine-boundary-gate javarosa-pin; do
   for classpath in gatetrapCompileClasspath gatetrapRuntimeClasspath debugUnitTestRuntimeClasspath \
-    coreLibraryDesugaring; do
+    shrunkCompileClasspath shrunkRuntimeClasspath coreLibraryDesugaring; do
     if ! grep -q "^  $classpath: " "$reports/$report.txt"; then
       cat "$reports/$report.txt"
       fail "the $report report does not list $classpath: the gates did not find it"
@@ -105,7 +105,13 @@ import sys
 
 keys = set(json.load(open(sys.argv[1], encoding="utf-8"))["configurations"])
 print("Licence gate input keys:", ", ".join(sorted(keys)))
-needed = {"gatetrapRuntimeClasspath", "debugRuntimeClasspath", "releaseRuntimeClasspath", "coreLibraryDesugaring"}
+needed = {
+    "gatetrapRuntimeClasspath",
+    "debugRuntimeClasspath",
+    "releaseRuntimeClasspath",
+    "shrunkRuntimeClasspath",
+    "coreLibraryDesugaring",
+}
 tests = sorted(key for key in keys if "UnitTest" in key or "AndroidTest" in key)
 sys.exit(1 if needed - keys or tests else 0)
 EOF
