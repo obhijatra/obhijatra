@@ -3,7 +3,12 @@
 
 package io.github.obhijatra.app.core.designsystem
 
+import android.graphics.Rect
+import android.view.View
+import android.view.autofill.AutofillManager
+import android.view.autofill.AutofillValue
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,11 +29,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.input.KeyboardType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAutofillManager
 
 /** Fields and the PIN pad: what is typed arrives, and what is wrong is said. */
 @OptIn(ExperimentalTestApi::class)
@@ -103,6 +112,29 @@ class FieldsTest {
     }
 
     @Test
+    @Config(shadows = [Autofill::class])
+    fun nothingThatIsTypedIsTakenToAPasswordManager() {
+        val masked = KeyboardOptions(keyboardType = KeyboardType.Password)
+        Autofill.heard.clear()
+        show({
+            Column {
+                DsTextField(TextFieldState(), "Name of the well")
+                DsTextField(TextFieldState(), "Illness", keyboard = masked)
+                DsSecretField(TextFieldState(), "PIN", digits = true)
+                DsSearchField(TextFieldState(), "Search households")
+            }
+        }) {
+            val boxes = onAllNodes(hasSetTextAction())
+            listOf("Three Palms", "invented", "483920", "27").forEachIndexed { i, text ->
+                boxes[i].performClick()
+                boxes[i].performTextInput(text)
+            }
+            waitForIdle()
+            assertEquals(emptyList<String>(), Autofill.heard)
+        }
+    }
+
+    @Test
     fun thePinPadTellsDigitsAndErases() {
         val digits = mutableListOf<Int>()
         var entered by mutableIntStateOf(0)
@@ -133,5 +165,23 @@ class FieldsTest {
             assertEquals(7, digit)
             onNodeWithContentDescription("৮", substring = true).assertExists()
         }
+    }
+}
+
+/** The phone's autofill, which hears of every box that takes part and offers to keep what was typed there. */
+@Implements(AutofillManager::class)
+class Autofill : ShadowAutofillManager() {
+    @Implementation
+    fun notifyViewEntered(view: View, box: Int, bounds: Rect) {
+        heard += "a box"
+    }
+
+    @Implementation
+    fun notifyValueChanged(view: View, box: Int, value: AutofillValue) {
+        heard += value.textValue.toString()
+    }
+
+    companion object {
+        val heard = mutableListOf<String>()
     }
 }

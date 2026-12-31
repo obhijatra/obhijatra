@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -42,6 +43,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDataType
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.hintText
@@ -273,6 +275,9 @@ fun DsError(text: String, modifier: Modifier = Modifier, isTold: Boolean = true)
 }
 
 private fun Modifier.fieldSemantics(hiddenLabel: String?, wrong: String?): Modifier = semantics {
+    // By itself every box takes part in the phone's autofill, which offers to keep what was typed: a PIN or a masked
+    // answer would end up in a password manager, and with that in somebody's account.
+    contentDataType = ContentDataType.None
     if (hiddenLabel != null) hintText = hiddenLabel
     if (wrong != null) error(wrong)
 }
