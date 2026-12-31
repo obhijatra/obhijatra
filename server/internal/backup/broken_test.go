@@ -336,6 +336,18 @@ func TestPuttingBackWhileABackupIsMade(t *testing.T) {
 	if err := r.Start(operator); err != nil {
 		t.Error(err)
 	}
+	// It lets go of the file when it has made the backup.
+	ctx, stop := context.WithCancel(t.Context())
+	over := make(chan struct{})
+	go func() { r.Run(ctx); close(over) }()
+	for end := time.Now().Add(time.Minute); r.Doing() != nil && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	stop()
+	<-over
+	if r.Doing() != nil || len(names(t, r, backup.Manual)) != 2 {
+		t.Error("the backup that could begin at last was not made")
+	}
 }
 
 func names(t *testing.T, r *backup.Runner, kind string) (out []string) {
