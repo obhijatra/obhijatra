@@ -63,7 +63,7 @@ internal class Answers(private val form: FillState) {
         touch(question.id)
         val new = Given(answer)
         given[question.id] = new
-        if (isNews) news = News(question.id, News.Kind.CAME)
+        if (isNews) news = News(question.id, if (answer != null) News.Kind.CAME else News.Kind.GONE)
         form.turn {
             try {
                 set(question.id, answer)

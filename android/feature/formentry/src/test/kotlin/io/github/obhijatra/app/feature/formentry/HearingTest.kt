@@ -284,6 +284,23 @@ internal class HearingTest : FormTest() {
     }
 
     @Test
+    @Config(qualifiers = "en-rGB-w320dp-h800dp-xhdpi")
+    fun `in a list that opened, too, it is told that nothing is chosen any more`() {
+        val form = TestForm().choose("goods", "Which?", "কোনটি?", *fruits(3), tag = "select", appearance = "minimal")
+        show(open(form)) {
+            openList("Which?")
+            val ear = listens()
+            repeat(2) {
+                press("Fruit 2")
+                assertEquals(
+                    listOf("live: ${word(R.string.fill_not_answered)}"),
+                    ear.told { press(R.string.common_clear) }
+                )
+            }
+        }
+    }
+
+    @Test
     fun `an entry that was deleted is told by its name`() {
         val form = TestForm().repeat("member", "Member", "সদস্য") { ask("name", "Name", "নাম") }
         show(open(form)) {

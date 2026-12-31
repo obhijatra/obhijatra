@@ -161,6 +161,7 @@ internal class KeyboardTest : FormTest() {
         val fruits = Array(3) { Triple("f$it", "Fruit $it", "ফল $it") }
         val form = TestForm().choose("order", "Which first?", "কোনটি আগে?", *fruits, tag = "odk:rank")
             .ask("place", "Where is it?", "কোথায়?", "geopoint")
+            .choose("list", "Which ones?", "কোনগুলো?", *fruits, tag = "select", appearance = "minimal")
         show(open(form), TestPhone.with()) {
             val keys = Keyboard(ui, ::settle)
             keys.choose(word(R.string.fill_rank_keep))
@@ -171,6 +172,11 @@ internal class KeyboardTest : FormTest() {
             goTo("place")
             keys.choose(word(R.string.fill_place_type))
             assertEquals("Where is it?", keys.focused)
+            goTo("list")
+            openList("Which ones?")
+            press("Fruit 1")
+            keys.choose(word(R.string.common_clear))
+            assertEquals(word(R.string.common_done), keys.focused)
         }
     }
 

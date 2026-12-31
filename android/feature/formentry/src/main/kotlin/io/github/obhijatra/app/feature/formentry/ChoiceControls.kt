@@ -31,8 +31,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -231,6 +235,8 @@ internal fun ChoicesCover(asked: Asked, onClose: () -> Unit) {
     val found = rememberFound(question.choices, query)
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
+    val done = remember { FocusRequester() }
+    val mode = LocalInputModeManager.current
     BackHandler(onBack = onClose)
     DsScreen(
         { DsTopBar(asked.label, leave = Leave.BACK, onLeave = onClose) },
@@ -238,35 +244,47 @@ internal fun ChoicesCover(asked: Asked, onClose: () -> Unit) {
         actions = {
             DsActionArea {
                 if (asked.chosen.isNotEmpty()) {
-                    DsButton(words(R.string.common_clear), { asked.give(null) }, kind = ButtonKind.QUIET)
+                    DsButton(words(R.string.common_clear), {
+                        // This button goes away, and what had the focus with it.
+                        if (mode.inputMode == InputMode.Keyboard) done.requestFocus()
+                        asked.give(null, isNews = true)
+                    }, kind = ButtonKind.QUIET)
                 }
-                DsButton(words(R.string.common_done), onClose, kind = ButtonKind.FILLED)
+                DsButton(
+                    words(R.string.common_done),
+                    onClose,
+                    Modifier.focusRequester(done),
+                    kind = ButtonKind.FILLED
+                )
             }
         }
     ) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            list,
-            PaddingValues(DsTokens.spacePage),
-            verticalArrangement = Arrangement.spacedBy(DsTokens.space8)
-        ) {
-            if (question.choices.size > MANY || question.appearance.autocomplete) {
-                item("search") { ChoiceSearch(query, found.size.takeIf { it < question.choices.size }) }
-                if (isMany && asked.chosen.isNotEmpty()) item("chosen") { ChosenLine(asked) }
-            }
-            if (found.isEmpty()) item("none") { NoMatch() }
-            // By their place: a value may stand there twice, or be called as one of the lines above is.
-            itemsIndexed(found, { place, _ -> place }) { _, choice ->
-                ChoiceRow(asked, choice) {
-                    // One is enough, and is seen for a moment before the list closes.
-                    if (!isMany) {
-                        scope.launch {
-                            delay(SEARCH_WAIT)
-                            onClose()
+        Box {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                list,
+                PaddingValues(DsTokens.spacePage),
+                verticalArrangement = Arrangement.spacedBy(DsTokens.space8)
+            ) {
+                if (question.choices.size > MANY || question.appearance.autocomplete) {
+                    item("search") { ChoiceSearch(query, found.size.takeIf { it < question.choices.size }) }
+                    if (isMany && asked.chosen.isNotEmpty()) item("chosen") { ChosenLine(asked) }
+                }
+                if (found.isEmpty()) item("none") { NoMatch() }
+                // By their place: a value may stand there twice, or be called as one of the lines above is.
+                itemsIndexed(found, { place, _ -> place }) { _, choice ->
+                    ChoiceRow(asked, choice) {
+                        // One is enough, and is seen for a moment before the list closes.
+                        if (!isMany) {
+                            scope.launch {
+                                delay(SEARCH_WAIT)
+                                onClose()
+                            }
                         }
                     }
                 }
             }
+            JustHappened(asked.form, Modifier.align(Alignment.BottomEnd))
         }
     }
 }
