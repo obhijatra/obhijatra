@@ -244,6 +244,43 @@ test('Records are approved, sent back with a note and rejected, one or many', as
     await expect(rows(page)).toHaveCount(3);
 });
 
+test('After a decision the page reads each thing again once, and cuts off nothing it has asked for', async ({
+    open,
+    owner,
+    field,
+}) => {
+    const record = field.records.plain[3]!;
+    const page = await open(owner, `/projects/${field.project}/data/${field.form}/${record}`);
+    const review = page.getByRole('region', { name: 'Review' });
+    await expect(review.getByText('Not reviewed')).toBeVisible();
+    const asked: string[] = [];
+    const cut: string[] = [];
+    const name = (address: string) =>
+        new URL(address).pathname.replace(field.form, '{form}').replace(record, '{record}');
+    const decide = 'POST /api/v1/submissions/{record}/review';
+    page.on('request', (r) => {
+        const what = `${r.method()} ${name(r.url())}`;
+        if (asked.length || what === decide) asked.push(what);
+    });
+    page.on('requestfailed', (r) => cut.push(name(r.url())));
+
+    await button(page, 'Reject').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Reject' }).click();
+    await expect(review.getByText('Rejected').first()).toBeVisible();
+    await expect
+        .poll(() => [...asked].sort())
+        .toEqual([
+            'GET /api/v1/forms/{form}',
+            'GET /api/v1/submissions/{record}',
+            'POST /api/v1/forms/{form}/submissions/summary',
+            decide,
+        ]);
+    expect(cut).toEqual([]);
+    // As it was, for the tests that follow.
+    await review.getByRole('button', { name: 'Not reviewed' }).click();
+    await expect(review.getByRole('button', { name: 'Reject' })).toBeVisible();
+});
+
 test('What a reviewer can decide looks the same in the table and on a record', async ({
     open,
     owner,

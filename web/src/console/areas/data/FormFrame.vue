@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, provide, ref, watchEffect } from 'vue';
+import { computed, provide, ref, watch, watchEffect } from 'vue';
 import { type LocationQuery, useRoute, useRouter } from 'vue-router';
 import { ApiError, call } from '@/lib/api/client';
 import { formatDateTime } from '@/lib/i18n';
@@ -71,6 +71,12 @@ const pageAt = (parts: readonly string[] = [], query?: LocationQuery) => {
 };
 
 const changes = ref(0);
+// A dialog and the page below it both say that a record has changed. The numbers are read once for both:
+// a second reading would only cut off the first.
+watch(changes, () => {
+    void totals.run();
+    void counted.run();
+});
 const context: FormContext = {
     get form() {
         return form.value;
@@ -98,11 +104,7 @@ const context: FormContext = {
     get changes() {
         return changes.value;
     },
-    recount: () => {
-        changes.value++;
-        void totals.run();
-        void counted.run();
-    },
+    recount: () => void changes.value++,
     person: (account) => names.value.get(account) ?? '',
     get people() {
         return [...names.value].filter(([a]) => a).map(([account, name]) => ({ id: account, name }));
