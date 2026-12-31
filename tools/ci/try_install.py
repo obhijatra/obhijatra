@@ -260,6 +260,13 @@ def wait(what, seconds: int = 90):
     raise SystemExit("::error::waited too long")
 
 
+def has_web_port() -> bool:
+    """Some of GitHub's Linux computers have a program of their own at 127.0.0.2:443. It is not ours to end, and the port
+    is free at the address of the computer itself."""
+    listen = "import socket; socket.create_server(('', 443)).close()"
+    return SYSTEM == "linux" and "Address already in use" in run(sys.executable, "-c", listen, works=None)
+
+
 def web_port(at: str) -> str:
     """What to give --listen for the usual port of an office's server. It is ":443" unless one of GitHub's own programs
     has that port. Then the server has to say so, and to go on running as before."""
@@ -268,10 +275,7 @@ def web_port(at: str) -> str:
         said = run(PROGRAM, "install", "--yes", "--office", at, "--listen", ":443", works=False)
         must("another program on this computer has the port" in said and "runs as before" in said, "does not say that a port is taken")
 
-    # Some of the Linux computers have a program at 127.0.0.2:443. It is not ours to end, and the port is free at the
-    # address of the computer itself.
-    listen = "import socket; socket.create_server(('', 443)).close()"
-    if SYSTEM == "linux" and "Address already in use" in run(sys.executable, "-c", listen, works=None):
+    if has_web_port():
         refused()
         return f"{at}:443"
     # The Windows computers run a web server.

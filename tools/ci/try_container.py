@@ -32,7 +32,10 @@ def main() -> None:
         office = folder / "office"
         office.mkdir()
         text = (on.ROOT / "server/container/compose.yaml").read_text("utf-8")
-        for old, new in ("      OBHIJATRA_DOMAIN:", "      # OBHIJATRA_DOMAIN:"), ("      # OBHIJATRA_OFFICE: 192.168.1.10", f"      OBHIJATRA_OFFICE: {at}"):
+        changes = [("      OBHIJATRA_DOMAIN:", "      # OBHIJATRA_DOMAIN:"), ("      # OBHIJATRA_OFFICE: 192.168.1.10", f"      OBHIJATRA_OFFICE: {at}")]
+        if on.has_web_port():
+            changes.append(('"443:443"', f'"{at}:443:443"'))
+        for old, new in changes:
             must(text.count(old) == 1, f"compose.yaml has no line {old}")
             text = text.replace(old, new)
         (office / "compose.yaml").write_text(text, "utf-8")
