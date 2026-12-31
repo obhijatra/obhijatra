@@ -135,6 +135,9 @@ internal class Meta<T>(private val name: String, private val serializer: KSerial
         val runs = Meta("runs", Long.serializer())
         val lastSync = Meta("lastSync", Long.serializer())
         val lastCheckIn = Meta("lastCheckIn", Long.serializer())
+
+        /** When the server was last asked about packages that lack only files, whether they have their turn or not. */
+        val lastAskedAll = Meta("lastAskedAll", Long.serializer())
         val sizes = Meta("sizes", LearnedSizes.serializer())
 
         /** After a pull that was broken off: whether files had the first turn the last time, or the news. */

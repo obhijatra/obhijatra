@@ -27,8 +27,6 @@ private const val MOST_PACKAGES = 50
 private const val LARGEST_REQUEST = 2L shl 20
 private const val LARGEST_INLINE = 512L shl 10
 
-/** Room for the names and brackets around packages in a request. */
-private const val PER_PACKAGE = 64
 private const val MOST_RESULTS = 4 shl 20
 private const val MOST_ANSWER = 1 shl 20
 
@@ -37,20 +35,6 @@ private const val MOST_CORRECTIONS = 3
 
 /** So often the storage may fail to give sealed bytes before they count as lost. */
 private const val MOST_READS = 3
-
-/** What is left to do after one run over the outbox. */
-internal class PushOutcome(
-    /** Records for which a receipt came: sent, or refused for good. */
-    val settled: Int,
-    /** A large file is waiting for its next small piece. */
-    val trickling: Boolean,
-    /** Corrections may go now that the records they correct have arrived. */
-    val unblocked: Boolean,
-    /** The server dealt with something, or nothing waits for it to. Otherwise this run says nothing about it. */
-    val served: Boolean,
-    /** The newest fault that concerned one package only. */
-    val error: DeviceError?
-)
 
 /** One run over the outbox. Everything here works while the store is locked. */
 internal class Push(
@@ -70,7 +54,18 @@ internal class Push(
 
     /** Packages that the server knows and that lack something, in order. */
     private val open = LinkedHashMap<String, PackageRow>()
+
+    /**
+     * Those of them that lacked only files at an earlier exchange. To tell the server about each of them again before
+     * any file goes costs data every time, and over a slow line that breaks now and then no file would ever have its
+     * turn. So it is told when the first piece goes, or by [others].
+     */
+    private val untold = LinkedHashSet<String>()
+    private var isForOthers = false
     private val announced = HashSet<String>()
+
+    /** There is something for [others] to ask about. */
+    val leavesOut: Boolean get() = untold.isNotEmpty()
 
     /** Sends the answers themselves. They all go before any file. */
     suspend fun contents() {
@@ -80,12 +75,24 @@ internal class Push(
         do {
             // A correction may go only after the record it corrects, so go round again after a success.
             val before = settled
-            announce()
+            announce(due().map { it.id }.filter { it !in open })
         } while (settled > before)
     }
 
-    /** Sends the files of one kind of the packages that [contents] has announced. */
+    /** Sends the files of one kind of the packages that [contents] has found. */
     suspend fun files(kind: Cargo) = parts { i, part -> i > 0 && cargoOf(part.size) == kind }
+
+    /**
+     * Asks about the packages of which no file has had its turn. The server may have what is missing by now, may have
+     * lost what it had, or may have refused them.
+     */
+    suspend fun others() {
+        isForOthers = true
+        val ids = untold.toList()
+        untold.clear()
+        open.keys.removeAll(ids.toSet())
+        announce(ids)
+    }
 
     suspend fun outcome(): PushOutcome {
         val unblocked = settled > 0 && due().any { it.id !in announced }
@@ -111,23 +118,13 @@ internal class Push(
 
     // ---- Manifests, with contents that are small enough ----
 
-    private class Entry(val row: PackageRow, val content: String?) {
-        val size get() = row.manifest.length + (content?.length ?: 0) + PER_PACKAGE
-
-        fun json(): JsonObject = buildJsonObject {
-            put("manifest", row.manifest)
-            content?.let { put("content", it) }
-        }
-    }
-
     /**
-     * Tells the server about every package, learns what it still needs of each, and sends contents that were too
+     * Tells the server about these packages, learns what it still needs of each, and sends contents that were too
      * large to go with the manifest. Batch by batch, so that a fault which ends this run does not take back what
      * went well before it.
      */
-    private suspend fun announce() {
-        open.clear()
-        val queue = ArrayDeque(due().map { it.id })
+    private suspend fun announce(ids: List<String>) {
+        val queue = ArrayDeque(ids)
         var next = nextOf(queue)
         while (next != null && allowed(Cargo.DATA, x.conditions()) != Leave.NO) {
             val batch = mutableListOf<Entry>()
@@ -154,12 +151,22 @@ internal class Push(
 
     private fun mostAtOnce() = minOf(LARGEST_REQUEST, x.pace.chunk)
 
-    /** The next one that still waits and can be read. Only what goes with the next request is in memory. */
+    /**
+     * The next one that still waits, can be read, and is to be told now. Only what goes with the next request is in
+     * memory.
+     */
     private suspend fun nextOf(queue: ArrayDeque<String>): Entry? {
         while (true) {
             val id = queue.removeFirstOrNull() ?: return null
             val row = vault.db.read { Tables.outbox.get(it, id) }
-            if (row?.state == PackageState.WAITING) entry(row)?.let { return it }
+            if (row?.state != PackageState.WAITING) continue
+            if (row.lacksOnlyFiles && !isForOthers) {
+                open[id] = row
+                untold += id
+                announced += id
+            } else {
+                entry(row)?.let { return it }
+            }
         }
     }
 
@@ -270,6 +277,13 @@ internal class Push(
                 trickling = true
                 if (x.pace.trickleWait > 0 && !goesAtOnce) return false
                 x.pace.trickle(Way.UP)
+            }
+            if (untold.remove(id)) {
+                post(listOf(Entry(p, null)))
+                // The server may have lost the answers meanwhile, and they go before any file.
+                if (!upload(id, 0)) return false
+                goesAtOnce = true
+                continue
             }
             val chunk = if (leave == Leave.TRICKLE) x.pace.trickle else x.pace.chunk
             val stored = patch(p, i, minOf(part.size - part.have, chunk)) ?: return false
@@ -408,6 +422,3 @@ internal class Push(
         const val WRONG_OFFSET = 409
     }
 }
-
-/** The size of so many bytes when they are written as text. */
-private fun textSize(bytes: Long) = (bytes * 4 + 2) / 3

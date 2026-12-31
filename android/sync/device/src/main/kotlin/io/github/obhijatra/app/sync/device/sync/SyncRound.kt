@@ -137,6 +137,7 @@ internal class SyncRound(
         var got = if (downFirst) receive(welcome) else null
         tell(Activity.SENDING)
         hand { push.files(Cargo.LARGE_FILE) }
+        hand { if (push.leavesOut && (manual || isTimeForAll())) push.others() }
         val sent = push.outcome()
         if (takesRecords && sent.served) records.end()
         if (!downFirst) got = receive(welcome)
@@ -184,6 +185,19 @@ internal class SyncRound(
             takesRecords = false
             hasPaused = true
         }
+    }
+
+    /**
+     * True once an hour, and after a fault, which is over only when the server has dealt with something. It is noted
+     * before they are asked about, or a line that breaks in the middle would carry the same again and again.
+     */
+    private suspend fun isTimeForAll(): Boolean {
+        val now = vault.phone.now()
+        val last = vault.db.read { Meta.lastAskedAll.get(it) } ?: 0
+        // A clock that was set back must not keep it silent.
+        if (records.fault == null && now - last in 0..HOUR) return false
+        ifRoom { vault.db.write { Meta.lastAskedAll.put(it, now) } }
+        return true
     }
 
     /** Nothing else waits for the news, unless nothing else would get through either. */
