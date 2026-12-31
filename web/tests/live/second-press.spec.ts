@@ -218,6 +218,8 @@ test('a question that waits for its turn goes with the person who leaves', async
     const page = await open(null, e.link, { size: 'phone' });
     await page.getByLabel('Your name').fill('Rahima');
     await button(page, 'Join').click();
+    // Before that, the only box on the page is the one for the name.
+    await expect(button(page, 'Ask')).toBeVisible();
     let n = 0;
     await expect(async () => {
         await page.getByRole('textbox').fill(`Question ${++n} of Rahima`);
