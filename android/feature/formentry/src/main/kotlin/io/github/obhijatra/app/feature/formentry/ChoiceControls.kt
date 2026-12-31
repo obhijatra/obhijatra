@@ -6,6 +6,7 @@ package io.github.obhijatra.app.feature.formentry
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import io.github.obhijatra.app.core.designsystem.DsIconButton
 import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsOption
+import io.github.obhijatra.app.core.designsystem.DsSaid
 import io.github.obhijatra.app.core.designsystem.DsScreen
 import io.github.obhijatra.app.core.designsystem.DsSearchField
 import io.github.obhijatra.app.core.designsystem.DsShapes
@@ -249,7 +251,7 @@ internal fun ChoicesCover(asked: Asked, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(DsTokens.space8)
         ) {
             if (question.choices.size > MANY || question.appearance.autocomplete) {
-                item("search") { DsSearchField(query, words(R.string.fill_choice_search)) }
+                item("search") { ChoiceSearch(query, found.size.takeIf { it < question.choices.size }) }
                 if (isMany && asked.chosen.isNotEmpty()) item("chosen") { ChosenLine(asked) }
             }
             if (found.isEmpty()) item("none") { NoMatch() }
@@ -267,6 +269,14 @@ internal fun ChoicesCover(asked: Asked, onClose: () -> Unit) {
             }
         }
     }
+}
+
+/** @param hits how many choices were found, for those who do not see the list become shorter. */
+@Composable
+internal fun ChoiceSearch(query: TextFieldState, hits: Int?) = Box {
+    DsSearchField(query, words(R.string.fill_choice_search))
+    val said = if (hits == null || hits == 0) "" else words(R.string.common_results, "n" to hits)
+    DsSaid(said, Modifier.align(Alignment.BottomEnd))
 }
 
 /** For a search without a hit. It is read out by itself: whoever types would only find it by looking for it. */

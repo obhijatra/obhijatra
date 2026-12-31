@@ -56,7 +56,14 @@ class ScreenReader(private val clock: MainTestClock, private val rest: () -> Uni
     fun told(act: () -> Unit): List<String> {
         pause()
         val before = manager.sentAccessibilityEvents.size
-        act()
+        // Otherwise all that follows would happen in no time, and Android would only be told how it ended.
+        clock.autoAdvance = false
+        try {
+            act()
+            frames()
+        } finally {
+            clock.autoAdvance = true
+        }
         pause()
         val told = manager.sentAccessibilityEvents.drop(before).mapNotNull(::said)
         return told.filterIndexed { i, line -> i == 0 || told[i - 1] != line }
@@ -111,11 +118,13 @@ class ScreenReader(private val clock: MainTestClock, private val rest: () -> Uni
     /** Compose collects changes for a tenth of a second before it tells Android of them. */
     private fun pause() {
         rest()
-        repeat(PAUSE_FRAMES) {
-            clock.advanceTimeByFrame()
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME))
-        }
+        frames()
         rest()
+    }
+
+    private fun frames() = repeat(PAUSE_FRAMES) {
+        clock.advanceTimeByFrame()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME))
     }
 
     private fun said(event: AccessibilityEvent): String? {

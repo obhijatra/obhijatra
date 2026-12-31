@@ -37,13 +37,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.obhijatra.app.core.designsystem.ButtonKind
 import io.github.obhijatra.app.core.designsystem.Ds
@@ -52,6 +49,7 @@ import io.github.obhijatra.app.core.designsystem.DsIcon
 import io.github.obhijatra.app.core.designsystem.DsIconButton
 import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsNotice
+import io.github.obhijatra.app.core.designsystem.DsSaid
 import io.github.obhijatra.app.core.designsystem.DsShapes
 import io.github.obhijatra.app.core.designsystem.DsSheet
 import io.github.obhijatra.app.core.designsystem.DsType
@@ -160,7 +158,7 @@ private fun RankRow(
     val move by rememberUpdatedState(onMove)
     val isHeld = drag.from == at
     val inView = remember { BringIntoViewRequester() }
-    // It may have been moved off the screen, and what is not there Android does not read out either.
+    // It may have been moved off the screen.
     LaunchedEffect(said) { if (said.isNotEmpty()) inView.bringIntoView() }
     Row(
         Modifier
@@ -175,14 +173,7 @@ private fun RankRow(
             .padding(vertical = DsTokens.space4),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (said.isNotEmpty()) {
-            Box(
-                Modifier.size(1.dp).semantics {
-                    liveRegion = LiveRegionMode.Polite
-                    contentDescription = said
-                }
-            )
-        }
+        DsSaid(said)
         PlaceNumber(at, isRanked, words(R.string.fill_rank_place, "label" to name)) { isPlacing = true }
         Column(
             Modifier.weight(1f).padding(vertical = DsTokens.space8).semantics(mergeDescendants = true) {}

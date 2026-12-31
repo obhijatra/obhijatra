@@ -12,10 +12,13 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import io.github.obhijatra.app.core.designsystem.testing.ScreenReader
 import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.engine.api.Answer
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** What is said without being asked for, and how things are called, for somebody who does not see the form. */
@@ -117,6 +120,33 @@ internal class HearingTest : FormTest() {
         }
     }
 
+    // ---- What comes by itself ----
+
+    @Test
+    fun `an answer that comes by a button is told`() {
+        TestPhone.allowPlace()
+        val form = TestForm()
+            .ask("visit", "When was it?", "কবে?", "date")
+            .ask("place", "Where is it?", "কোথায়?", "geopoint")
+            .ask("paper", "The document", "দলিল", "binary", "upload", attributes = "mediatype=\"application/pdf\"")
+        show(open(form), TestPhone.with()) {
+            val ear = listens()
+            assertTrue(ear.told { goTo("visit") }.none { "live: " in it })
+            val today = RuntimeEnvironment.getApplication().formats.date(LocalDate.now())
+            assertEquals(listOf("live: $today"), ear.told { press(R.string.common_today) })
+            goTo("place")
+            val told = ear.told { press(R.string.fill_place_use) }
+            assertEquals("live: Location recorded, Accuracy ± 4 m", told.last())
+            goTo("paper")
+            val paper = state.view.page!!.questions.single()
+            val given = ear.told {
+                state.answers.giveFile(paper, "application/pdf", "land.pdf", { byteArrayOf(1, 2, 3).inputStream() })
+                settle()
+            }
+            assertEquals("live: File (3 bytes)", given.last())
+        }
+    }
+
     // ---- Being held up ----
 
     @Test
@@ -148,7 +178,7 @@ internal class HearingTest : FormTest() {
     // ---- Searching ----
 
     @Test
-    fun `a search without a hit is told, in a question and in the contents`() {
+    fun `what a search finds is told, in a question and in the contents`() {
         val choices = Array(30) { Triple("v$it", "Village ${it + 1}", "গ্রাম ${it + 1}") }
         val form = TestForm().choose("village", "Which village?", "কোন গ্রাম?", *choices)
             .choose("box", "And which one next?", "তারপর কোনটি?", *choices, appearance = "minimal")
@@ -156,15 +186,25 @@ internal class HearingTest : FormTest() {
         show(open(form)) {
             val ear = listens()
 
+            fun finds() {
+                val told = ear.told { search("30", left = 1) }
+                assertTrue("$told", "live: ${word(R.string.common_results, "n" to 1)}" in told)
+            }
+
             fun searches() {
                 val told = ear.told {
                     ui.onNode(hasSetTextAction()).performTextInput("Vilage")
                     later(400)
-                    await { ui.onAllNodes(hasText(word(R.string.common_no_match))).fetchSemanticsNodes().isNotEmpty() }
+                    await {
+                        // On a busy computer the search ends later, and what it found is shown when time goes on.
+                        ui.mainClock.advanceTimeBy(100)
+                        ui.onAllNodes(hasText(word(R.string.common_no_match))).fetchSemanticsNodes().isNotEmpty()
+                    }
                 }
                 assertTrue("$told", "live: ${word(R.string.common_no_match)}" in told)
             }
             goTo("village")
+            finds()
             searches()
             goTo("box")
             openList("And which one next?")

@@ -92,6 +92,8 @@ internal abstract class WholeApp {
 
     private fun idle() {
         ShadowLooper.idleMainLooper()
+        // A test that listens to the app lets its time go on step by step, also while it waits for something.
+        if (!compose.mainClock.autoAdvance) compose.mainClock.advanceTimeByFrame()
         compose.waitForIdle()
     }
 

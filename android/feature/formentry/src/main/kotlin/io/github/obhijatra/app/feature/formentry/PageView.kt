@@ -34,7 +34,6 @@ import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsRow
-import io.github.obhijatra.app.core.designsystem.DsSearchField
 import io.github.obhijatra.app.core.designsystem.DsShapes
 import io.github.obhijatra.app.core.designsystem.DsType
 import io.github.obhijatra.app.core.designsystem.Tone
@@ -196,7 +195,7 @@ private fun PartView(form: FillState, part: Part, isAlone: Boolean, focuses: Foc
         }
 
         is Part.Search -> Column(modifier, Arrangement.spacedBy(DsTokens.space8)) {
-            DsSearchField(searches.query(part.question.id), words(R.string.fill_choice_search))
+            ChoiceSearch(searches.query(part.question.id), searches.hits(part.question))
             val asked = Asked(form, part.question, focuses, isAlone)
             if (part.question.type == QuestionType.SELECT_MULTIPLE || asked.chosen.isNotEmpty()) ChosenLine(asked)
             if (searches.listed(part.question).isEmpty()) NoMatch()

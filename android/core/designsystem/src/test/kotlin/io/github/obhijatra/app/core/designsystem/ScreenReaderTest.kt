@@ -3,12 +3,19 @@
 
 package io.github.obhijatra.app.core.designsystem
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.core.designsystem.testing.ScreenReader
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -40,5 +47,25 @@ class ScreenReaderTest {
         // The same screen, which asks for something else now.
         assertEquals(listOf("screen: The PIN once more"), ear.told { place = "The PIN once more" })
         assertEquals(emptyList<String>(), ear.told { })
+    }
+
+    @Test
+    fun whatIsSaidIsHeardAlsoFromOutsideTheScreen() = runComposeUiTest {
+        var said by mutableStateOf("")
+        setContent {
+            DsTheme {
+                Column(Modifier.size(200.dp).verticalScroll(rememberScrollState())) {
+                    Box(Modifier.size(600.dp))
+                    DsSaid(said)
+                }
+            }
+        }
+        val ear = ScreenReader(mainClock, ::waitForIdle)
+        for (words in listOf("2 results", "1 result")) assertEquals(listOf("live: $words"), ear.told { said = words })
+        assertEquals("it stays for those who come across it at once", listOf("1 result"), ear.screen())
+        assertEquals(emptyList<String>(), ear.told { mainClock.advanceTimeBy(5_000) })
+        assertEquals("but nobody comes across it later", emptyList<String>(), ear.screen())
+        assertEquals(emptyList<String>(), ear.told { said = "" })
+        assertEquals(listOf("live: 1 result"), ear.told { said = "1 result" })
     }
 }

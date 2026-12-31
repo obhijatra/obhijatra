@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.collapse
@@ -25,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsNotice
+import io.github.obhijatra.app.core.designsystem.DsSaid
 import io.github.obhijatra.app.core.designsystem.DsType
 import io.github.obhijatra.app.core.designsystem.Tone
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
@@ -39,6 +43,7 @@ import io.github.obhijatra.app.engine.api.NoteNode
 import io.github.obhijatra.app.engine.api.QuestionNode
 import io.github.obhijatra.app.engine.api.QuestionType
 import io.github.obhijatra.app.engine.api.Text as Wording
+import kotlin.math.roundToInt
 
 /**
  * A question or a note: its words, then what is wrong, then the control, always in that order, so that the error
@@ -48,22 +53,54 @@ import io.github.obhijatra.app.engine.api.Text as Wording
 internal fun QuestionBox(asked: Asked, modifier: Modifier = Modifier) {
     val question = asked.question
     val top = asked.focuses.wordsOf(question, asked.isAlone)
-    Column(
-        modifier.fillMaxWidth().keepsFocus(asked.focuses, top),
-        verticalArrangement = Arrangement.spacedBy(DsTokens.space12)
-    ) {
-        QuestionWords(
-            asked.form,
-            question,
-            question.hint,
-            question.guidance,
-            mediaOf(question),
-            asked.focuses,
-            asked.isAlone,
-            isRequired = question.isRequired && !question.isReadOnly
-        )
-        if (question.isReadOnly) AnswerView(asked.form.gallery, question) else Control(asked)
+    Box(modifier.fillMaxWidth().keepsFocus(asked.focuses, top)) {
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(DsTokens.space12)) {
+            QuestionWords(
+                asked.form,
+                question,
+                question.hint,
+                question.guidance,
+                mediaOf(question),
+                asked.focuses,
+                asked.isAlone,
+                isRequired = question.isRequired && !question.isReadOnly
+            )
+            if (question.isReadOnly) AnswerView(asked.form.gallery, question) else Control(asked)
+        }
+        if (question.type in COMING) AnswerThatCame(asked, Modifier.align(Alignment.BottomEnd))
     }
+}
+
+/** Their answer comes by a button or after a wait, or is read from what was typed. */
+private val COMING = setOf(
+    QuestionType.DATE,
+    QuestionType.TIME,
+    QuestionType.DATETIME,
+    QuestionType.GEOPOINT,
+    QuestionType.IMAGE,
+    QuestionType.AUDIO,
+    QuestionType.VIDEO,
+    QuestionType.FILE
+)
+
+/** Says an answer that has just come, for those who do not see it appear next to the button that they pressed. */
+@Composable
+private fun AnswerThatCame(asked: Asked, modifier: Modifier) {
+    val answer = asked.answer
+    val before = remember { answer }
+    var isNew by remember { mutableStateOf(false) }
+    LaunchedEffect(answer) { if (answer != before) isNew = true }
+    val said = when {
+        !isNew || answer == null -> ""
+
+        answer is Answer.Place -> listOfNotNull(
+            words(R.string.fill_place_recorded),
+            answer.point.accuracy?.takeIf { it > 0 }?.let { words(R.string.fill_accuracy, "n" to it.roundToInt()) }
+        ).joinToString()
+
+        else -> LocalContext.current.said(asked.question, answer)
+    }
+    DsSaid(said, modifier)
 }
 
 /** The picture that is pressed to choose needs its own way to be shown. */

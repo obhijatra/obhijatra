@@ -26,6 +26,9 @@ internal class Searches {
 
     fun query(question: NodeId): TextFieldState = queries.getOrPut(question) { TextFieldState() }
 
+    /** How many choices a search has found; null when nothing is searched for. */
+    fun hits(question: QuestionNode): Int? = found[question.id]?.size
+
     fun listed(question: QuestionNode): List<Choice> = found[question.id] ?: question.choices
 
     @Composable
