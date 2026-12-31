@@ -125,6 +125,20 @@ class EveryoneTest {
         }
     }
 
+    /** Not each second: how much is left stands on the screen. */
+    @Test
+    fun thatTheKeysWaitIsToldOnce() {
+        val asked = Samples(bangla = false).unlock
+        var state by mutableStateOf(asked)
+        shown({ UnlockScreen(state, recording(calls)) }) {
+            val ear = ScreenReader(mainClock, ::waitForIdle)
+            val wait = "live: There were several wrong tries. You can try again in 0:30."
+            val told = ear.told { state = asked.copy(triesLeft = 6, waitMs = 30_000) }
+            assertEquals("$told", 1, told.count { it == wait })
+            assertEquals(emptyList<String>(), ear.told { state = state.copy(waitMs = 29_000) })
+        }
+    }
+
     /** One of the two is never the language of the phone. */
     @Test
     fun bothLanguagesAreReadWithTheirOwnVoice() = shown({ LanguageScreen {} }) {
