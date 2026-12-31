@@ -20,8 +20,7 @@ import { d } from './words';
 
 // What has happened to a record and what people wrote about it, newest first.
 const props = defineProps<{ record: RecordDetail }>();
-const emit = defineEmits<{ changed: [] }>();
-const { shape } = useForm();
+const { shape, recount } = useForm();
 const { can } = useProject();
 const steps = computed(() => historyOf(props.record, shape));
 
@@ -40,7 +39,7 @@ const writing = ref(false);
 const comment = ref('');
 const attempt = useAttempt(() => props.record, {
     open: () => writing.value,
-    read: () => emit('changed'),
+    read: recount,
 });
 let sent = '';
 const field = useTemplateRef<{ focus(): void }>('field');
@@ -63,7 +62,7 @@ const submit = useSubmit(
         });
         comment.value = '';
         writing.value = false;
-        emit('changed');
+        recount();
     },
     () => ({
         note: !comment.value.trim()

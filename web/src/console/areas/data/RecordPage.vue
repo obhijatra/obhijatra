@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, defineAsyncComponent, provide, reactive, ref } from 'vue';
+import { computed, defineAsyncComponent, provide, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '@/lib/api/client';
 import type { RecordDetail } from '@/lib/api/types.gen';
@@ -56,10 +56,14 @@ const found = useAsync((signal) => form.records.record(id, signal));
 const missing = computed(() => found.error instanceof ApiError && found.error.code === 'not_found');
 const title = computed(() => (found.data ? recordTitle(found.data.record) : ''));
 useTitle(() => title.value);
-function changed() {
-    void found.run();
-    form.recount();
-}
+/** Deleted: the page is about to go, and a reading that begins now would be cut off. */
+let leaving = false;
+watch(
+    () => form.changes,
+    () => {
+        if (!leaving) void found.run();
+    },
+);
 
 const all = ref(false);
 const shown = reactive({
@@ -127,6 +131,7 @@ async function remove() {
         work: changeAll('delete', form.form.id, [id]),
     });
     if (!ok) return;
+    leaving = true;
     form.recount();
     showSnack(d('deleted', { n: 1 }), {
         label: d('undo_delete'),
@@ -137,7 +142,7 @@ async function remove() {
 const restoring = ref(false);
 async function restore() {
     restoring.value = true;
-    if (await bringBack(form.form.id, [id])) changed();
+    if (await bringBack(form.form.id, [id])) form.recount();
     restoring.value = false;
 }
 </script>
@@ -201,7 +206,6 @@ async function restore() {
                 :id="id"
                 :reason="r.record.quarantine"
                 :twin="r.same_instance.length ? form.at([id, 'twin']) : undefined"
-                @decided="changed"
             />
             <Banner v-if="r.record.conflict" tone="warning" :heading="d('conflict_heading')">
                 {{ d('conflict_text') }}
@@ -234,9 +238,8 @@ async function restore() {
                     v-if="!r.record.quarantine"
                     :record="r"
                     :may="can('submission.review') && !inBin"
-                    @changed="changed"
                 />
-                <RecordHistory :record="r" @changed="changed" />
+                <RecordHistory :record="r" />
                 <section v-if="answers(r) && hasPlaces(answers(r)!)" class="ui-stack ui-no-print">
                     <h2 class="ui-title-s">{{ d('places') }}</h2>
                     <Suspense><PlaceMap :data="answers(r)!" /></Suspense>

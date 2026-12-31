@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, provide, ref, watch, watchEffect } from 'vue';
+import { computed, provide, watch, watchEffect } from 'vue';
 import { type LocationQuery, useRoute, useRouter } from 'vue-router';
 import { ApiError, call } from '@/lib/api/client';
 import { formatDateTime } from '@/lib/i18n';
@@ -17,7 +17,7 @@ import { useProject } from '../../project';
 import { useTitleWithin } from '../../title';
 import { t } from '../../words';
 import { carried } from './filters';
-import { type FormContext, formKey } from './form';
+import { changesOf, countChange, type FormContext, formKey } from './form';
 import KeyPanel from './KeyPanel.vue';
 import { opened } from './opened';
 import { onServer } from './records';
@@ -70,13 +70,14 @@ const pageAt = (parts: readonly string[] = [], query?: LocationQuery) => {
     return at('data', id, ...parts) + (s ? `?${s}` : '');
 };
 
-const changes = ref(0);
-// A dialog and the page below it can both say that a record has changed. The numbers are read once for both:
-// a second reading would only cut off the first.
-watch(changes, () => {
-    void totals.run();
-    void counted.run();
-});
+// Once for all that is changed in one go: a second reading would only cut off the first.
+watch(
+    () => changesOf(id),
+    () => {
+        void totals.run();
+        void counted.run();
+    },
+);
 const context: FormContext = {
     get form() {
         return form.value;
@@ -102,9 +103,9 @@ const context: FormContext = {
     at: pageAt,
     above: () => [...above('data'), { label: form.value.name, to: pageAt() }],
     get changes() {
-        return changes.value;
+        return changesOf(id);
     },
-    recount: () => void changes.value++,
+    recount: () => countChange(id),
     person: (account) => names.value.get(account) ?? '',
     get people() {
         return [...names.value].filter(([a]) => a).map(([account, name]) => ({ id: account, name }));

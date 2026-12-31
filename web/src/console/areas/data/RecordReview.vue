@@ -20,7 +20,6 @@ import { d } from './words';
 
 // The state of one record, and the buttons that change it.
 const props = defineProps<{ record: RecordDetail; may: boolean }>();
-const emit = defineEmits<{ changed: [] }>();
 const { recount } = useForm();
 const state = computed(() => props.record.record.review as State);
 
@@ -37,7 +36,7 @@ const asking = ref<State | null>(null);
 const attempt = useAttempt(() => props.record);
 const answer = useAttempt(() => props.record, {
     open: () => asking.value !== null,
-    read: () => emit('changed'),
+    read: recount,
 });
 async function put(to: State) {
     // The note goes with the state: it tells the collector what to correct.
@@ -64,21 +63,12 @@ async function send(to: State, note: string, attempt: Attempt) {
             body: { revision, state: to, note },
             attempt,
         });
-        read();
+        recount();
     } catch (e) {
         // Someone else was faster: show what there is now before the person decides again.
-        if (e instanceof ApiError && e.code === 'record_changed') read();
+        if (e instanceof ApiError && e.code === 'record_changed') recount();
         throw e;
     }
-}
-/** Reads again what is on screen: this record or, when its decision is undone from the table, the table. */
-function read() {
-    recount();
-    emit('changed');
-}
-function done() {
-    asking.value = null;
-    emit('changed');
 }
 </script>
 
@@ -137,8 +127,8 @@ function done() {
             :revision="record.record.revision"
             :state="asking"
             :attempt="answer"
-            @done="done"
-            @stale="emit('changed')"
+            @done="asking = null"
+            @stale="recount"
             @close="asking = null"
         />
     </section>

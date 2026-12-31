@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { readFileSync } from 'node:fs';
-import type { Page, Request } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 import { Village } from './collector';
 import { correct, find, test, twins } from './fieldwork';
 import { askForPassword, expect, PASSWORD, sideways } from './site';
@@ -279,17 +279,51 @@ test('After a decision the page reads each thing again once, and cuts off nothin
     await expect(review.getByRole('button', { name: 'Reject' })).toBeVisible();
 });
 
-test('An approval that is undone from the table is undone there too', async ({ open, owner, field }) => {
+test('An approval is undone on the screen wherever its message is pressed', async ({
+    open,
+    owner,
+    field,
+}) => {
     const record = field.records.plain[3]!;
     const page = await open(owner, `/projects/${field.project}/data/${field.form}/${record}`);
-    await button(page, 'Approve').click();
-    await expect(page.getByText('The record is approved')).toBeVisible();
-    // The message with the button stays while the person goes back to the table.
-    await page.getByRole('link', { name: 'Household visit' }).click();
+    const review = page.getByRole('region', { name: 'Review' });
     const row = rows(page).filter({ has: page.locator(`a[href*="${record}"]`) });
-    await expect(row.getByText('Approved')).toBeVisible();
-    await button(page, 'Undo').click();
-    await expect(row.getByText('Not reviewed')).toBeVisible();
+    const toTable = async () => {
+        await page.getByRole('link', { name: 'Household visit' }).click();
+        await expect(row.getByText('Approved')).toBeVisible();
+    };
+    const toRecord = async () => {
+        await row.getByRole('link').first().click();
+        await expect(review.getByText('Approved').first()).toBeVisible();
+    };
+    const undone = async (shows: Locator) => {
+        await button(page, 'Undo').click();
+        await expect(shows).toBeVisible();
+    };
+    const inTable = row.getByText('Not reviewed');
+    const approve = async () => {
+        await button(page, 'Approve').click();
+        await expect(page.getByText('The record is approved')).toBeVisible();
+        await expect(review.getByText('Approved').first()).toBeVisible();
+    };
+
+    // The message with the button stays while the person goes on to other pages: to the table,
+    await approve();
+    await toTable();
+    await undone(inTable);
+    // to the same record again,
+    await row.getByRole('link').first().click();
+    await approve();
+    await toTable();
+    await toRecord();
+    await undone(review.getByRole('button', { name: 'Approve' }));
+    // and out of the form and back.
+    await approve();
+    await toTable();
+    await page.getByRole('link', { name: 'Data', exact: true }).first().click();
+    await expect(page).toHaveURL(/\/data$/);
+    await toTable();
+    await undone(inTable);
 });
 
 test('What a reviewer can decide looks the same in the table and on a record', async ({
