@@ -46,10 +46,6 @@ const columns = computed<Column<RecordOut>[]>(() => [
 ]);
 const selected = ref<ReadonlySet<string>>(new Set());
 const asking = ref<'accept' | 'refuse' | null>(null);
-function done() {
-    asking.value = null;
-    form.recount();
-}
 watch(
     () => form.changes,
     () => {
@@ -87,7 +83,7 @@ watch(
         v-if="asking"
         :ids="[...selected]"
         :accept="asking === 'accept'"
-        @done="done"
+        @done="asking = null"
         @close="asking = null"
     />
 </template>

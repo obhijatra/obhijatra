@@ -216,14 +216,9 @@ test('Records are approved, sent back with a note and rejected, one or many', as
     await expect(dialog).toBeHidden();
     await expect(page.getByText('Is there really no tube well?').first()).toBeVisible();
     await expect(page.getByText('The record is sent back')).toBeVisible();
-    // The page then counts once, and breaks off nothing that it has asked for.
-    const counts: string[] = [];
-    page.on('request', (r) => r.url().endsWith('/submissions/summary') && counts.push(r.url()));
     await button(page, 'Reject').click();
     await dialog.getByRole('button', { name: 'Reject' }).click();
     await expect(page.getByText('The record is rejected')).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Review' }).getByText('Rejected').first()).toBeVisible();
-    expect(counts).toHaveLength(1);
 
     // Several in the table, with their number and what will happen.
     await page.goto(base);

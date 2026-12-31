@@ -25,9 +25,9 @@ const props = defineProps<{
     revision?: number;
     attempt: Attempt;
 }>();
-/** The page counts again after `done`; `stale` when somebody has changed the open record since. */
+/** `stale` when somebody has changed the open record since. */
 const emit = defineEmits<{ done: []; close: []; stale: [] }>();
-const { form } = useForm();
+const { form, recount } = useForm();
 const open = ref(true);
 watch(open, (is) => is || emit('close'));
 
@@ -52,6 +52,7 @@ async function one(revision: number, attempt: Attempt) {
 }
 function end(said: string) {
     showSnack(said);
+    recount();
     emit('done');
 }
 
