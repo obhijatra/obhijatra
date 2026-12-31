@@ -103,11 +103,13 @@ export function merged(room: Room, news: LiveState): Room {
     };
 }
 
-/** A number for a text, the same on every device. */
+/** A number for a text, the same on every device. At the end it is stirred, or similar texts stay in order. */
 function numberOf(text: string): number {
     let n = 2166136261;
     for (let i = 0; i < text.length; i++) n = Math.imul(n ^ text.charCodeAt(i), 16777619);
-    return n >>> 0;
+    n = Math.imul(n ^ (n >>> 16), 0x85ebca6b);
+    n = Math.imul(n ^ (n >>> 13), 0xc2b2ae35);
+    return (n ^ (n >>> 16)) >>> 0;
 }
 
 /** The options in an order of its own for each participant, which stays the same for them. */

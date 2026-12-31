@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { randomUUID } from 'node:crypto';
-import type { LiveContent, LiveDraft, LiveSettings, LiveState } from '../../src/lib/api/types.gen';
+import type {
+    LiveContent,
+    LiveDraft,
+    LiveItem,
+    LiveList,
+    LiveSettings,
+    LiveState,
+} from '../../src/lib/api/types.gen';
 import { address, OWNER, type Server, Someone, test as base } from '../console/site';
 
 export { expect } from '../console/site';
@@ -80,6 +87,12 @@ export class Guest {
     async state(): Promise<LiveState> {
         return (await fetch(`${this.base}/state`, { headers: this.headers })).json() as Promise<LiveState>;
     }
+
+    /** What this person can read of what others wrote. */
+    async items(interaction: string): Promise<LiveItem[]> {
+        const res = await fetch(`${this.base}/items/${interaction}`, { headers: this.headers });
+        return ((await res.json()) as LiveList).items;
+    }
 }
 
 export class Event {
@@ -122,6 +135,23 @@ export class Event {
 
     state(): Promise<LiveState> {
         return this.host.call('GET /api/v1/live/{session}/state', { path: { session: this.id } });
+    }
+
+    /** What was written, as hosts see it: waiting, shown, dismissed or answered. */
+    async items(interaction: string, state: string): Promise<LiveItem[]> {
+        const { items } = await this.host.call(
+            `GET /api/v1/live/{session}/interactions/{interaction}/items?state=${state}` as 'GET /api/v1/live/{session}/interactions/{interaction}/items',
+            { path: { session: this.id, interaction } },
+        );
+        return items;
+    }
+
+    /** Does something with what people have written, as a moderator. */
+    treat(what: string, ...ids: string[]) {
+        return this.host.call('POST /api/v1/live/{session}/items', {
+            path: { session: this.id },
+            body: { ids, do: what, to: '', text: '' },
+        });
     }
 
     async guests(n: number, names: string[] = []): Promise<Guest[]> {

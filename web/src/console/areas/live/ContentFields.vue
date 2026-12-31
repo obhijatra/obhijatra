@@ -236,4 +236,8 @@ const check = (
     align-items: flex-end;
     gap: var(--kds-space-16);
 }
+
+.h-row > * {
+    min-inline-size: 11rem;
+}
 </style>

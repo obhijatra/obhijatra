@@ -20,7 +20,7 @@ import Menu from '@/ui/Menu.vue';
 import type { MenuItem } from '@/ui/menu';
 import TextField from '@/ui/TextField.vue';
 import { pictureUrl } from '@/polls/room';
-import { newOption } from './draft';
+import { listIn, newOption } from './draft';
 import OptionPicture from './OptionPicture.vue';
 import { h } from './words';
 
@@ -53,10 +53,7 @@ function add(after = model.value.length - 1) {
 }
 
 function paste(e: ClipboardEvent, at: number) {
-    const lines = (e.clipboardData?.getData('text') ?? '')
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
+    const lines = listIn(e.clipboardData?.getData('text') ?? '');
     if (lines.length < 2) return;
     e.preventDefault();
     const empty = !model.value[at]!.text.trim();

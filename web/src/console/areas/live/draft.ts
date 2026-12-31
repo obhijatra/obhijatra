@@ -3,12 +3,28 @@
 
 import { randomId } from '@/lib/uuid';
 import type { LiveContent, LiveDraft, LiveInteraction, LiveOption, LivePart } from '@/lib/api/types.gen';
+import { toLatinDigits } from '@/lib/i18n/format';
 import { letters } from '@/polls/value';
 import { h } from './words';
 
 // A poll while it is being written: what a new one starts with, and what is still missing.
 
 export const newOption = (): LiveOption => ({ id: randomId(), text: '' });
+
+/** The lines of a list from a document or a message, without its bullets or its numbers 1, 2, 3. */
+export function listIn(text: string): string[] {
+    const lines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+    const BULLET = /^[-*–•‣▪◦·]\s+(?=\S)/;
+    const NUMBER = /^(\d+)[.)।]\s*(?=\S)/;
+    if (lines.every((l) => BULLET.test(l))) return lines.map((l) => l.replace(BULLET, ''));
+    const plain = lines.map(toLatinDigits);
+    if (lines.length > 1 && plain.every((l, i) => Number(NUMBER.exec(l)?.[1]) === i + 1))
+        return lines.map((l, i) => l.slice(NUMBER.exec(plain[i]!)![0].length));
+    return lines;
+}
 
 /** The content that a new poll or question of a kind begins with. */
 export function newContent(kind: string): LiveContent {
