@@ -12,6 +12,9 @@ const PHONES = LOOKS.filter((l) => l.size !== 'tablet');
 const enter = async (page: Page, w: (k: string) => string) =>
     page.getByRole('button', { name: w('join'), exact: true }).click();
 
+// Each test looks at a dozen pages, which takes a slow computer more than a minute.
+test.describe.configure({ timeout: 180_000 });
+
 for (const look of PHONES) {
     const title = `${look.size}, ${look.scheme}, ${look.language}, ${look.text ?? 100} %`;
     const w = words(look.language!, 'common', 'live');

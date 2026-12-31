@@ -6,6 +6,9 @@ import { Event, expect, option, test } from './event';
 
 // The pages of a host in several sizes, languages and colours; see ../console/looks.ts.
 
+// Each test looks at a dozen pages, which takes a slow computer more than a minute.
+test.describe.configure({ timeout: 180_000 });
+
 for (const look of LOOKS) {
     const title = `${look.size}, ${look.scheme}, ${look.language}, ${look.text ?? 100} %`;
     const w = words(look.language!, 'common', 'live', 'hosting');

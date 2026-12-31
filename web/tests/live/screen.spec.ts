@@ -32,6 +32,7 @@ for (const look of LOOKS) {
         host,
         open,
     }) => {
+        test.setTimeout(180_000);
         const e = await Event.make(host, { language: look.language!, theme: look.theme });
         const options = [
             'Clean water',
