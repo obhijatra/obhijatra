@@ -185,3 +185,20 @@ func (s *Site) ChangeSigningKey(ctx context.Context, stolen bool) (out KeyChange
 			Details: map[string]any{"from": out.Old, "to": out.New, "stolen": stolen, "devices": out.Devices, "codes": len(out.Codes)}})
 	})
 }
+
+// OpensKeys checks that a key file belongs to a database: with it the server's own secrets there can be
+// read. Otherwise the error is crypto.ErrWrongKey.
+func OpensKeys(t *store.Tx, keys *crypto.Keys) error {
+	for _, purpose := range []string{"seal", "sign"} {
+		list, err := t.SiteKeys(purpose)
+		if err != nil {
+			return err
+		}
+		for _, k := range list {
+			if _, err := keys.DecryptSecret("site_keys|secret|"+k.KID, k.Secret); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

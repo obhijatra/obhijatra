@@ -7,14 +7,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/data/datatest"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/live"
@@ -155,7 +159,32 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	w.listExamples(p)
 	w.recordExamples()
 	w.liveExamples(me, p)
+	w.backupExamples()
 	return w
+}
+
+func (w *everything) backupExamples() {
+	const at = "/api/v1/backups"
+	lock, _, err := backup.NewLock(1)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.tx(func(t *store.Tx) error { return backup.SaveLock(t, lock, 1, backup.Asked{By: authz.System}, w.s.ID) })
+	// Nobody makes the backups that are asked for here.
+	w.examples["POST /api/v1/backups"] = example{path: at}
+	w.examples["POST /api/v1/backups/code"] = example{path: at + "/code"}
+	w.examples["POST /api/v1/backups/code/kept"] = example{path: at + "/code/kept", in: BackupCodeKept{lock.Since}, code: "backup_code_gone"}
+	w.examples["POST /api/v1/backups/key"] = example{path: at + "/key", in: BackupKeyIn{lock.Recipient}}
+	w.examples["PUT /api/v1/backups/settings"] = example{path: at + "/settings", in: BackupSettingsIn{Settings: backup.Settings{Every: "week", At: "03:00", Keep: 4}}}
+	folder := w.s.Config.BackupFolder()
+	file := func(name string) string {
+		if err := errors.Join(os.MkdirAll(folder, 0o700), os.WriteFile(filepath.Join(folder, name), []byte("x"), 0o600)); err != nil {
+			w.t.Fatal(err)
+		}
+		return at + "/" + name
+	}
+	w.examples["DELETE /api/v1/backups/{name}"] = example{path: file("obhijatra-2026-12-01-0200.zip")}
+	w.examples["GET /api/v1/backups/{name}"] = example{path: file("obhijatra-2026-12-02-0200.zip")} // is noted before it is sent
 }
 
 func (w *everything) formExamples(me store.Account, p string) {

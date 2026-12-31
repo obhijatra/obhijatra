@@ -79,6 +79,52 @@ func TestNoNameNoNumber(t *testing.T) {
 	})
 }
 
+// TestNamesOfTheTableOfTheBest: after the switch to "without names", nothing in the files leads from the points beside
+// which a host has read a name to what the same person says afterwards.
+func TestNamesOfTheTableOfTheBest(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		r := newRoom(t, s, c)
+		quiz, parts := r.quizOf(1)
+		trust := r.live(Draft{Kind: Rating, Title: "Do you trust us?", Content: Content{Steps: 5}})
+		karim, always := r.guest("Karim"), r.guest("")
+		r.do(Control{Do: "ask", Interaction: quiz, N: 1})
+		karim.quizzed(quiz, parts[0].ID, 1000, parts[0].Content.Options[0].ID)
+		always.quizzed(quiz, parts[0].ID, 2000, parts[0].Content.Options[1].ID)
+		r.do(Control{Do: "close", Interaction: quiz})
+		r.later(3 * time.Second)
+		if file := r.table("quiz"); file[1][4] != "Karim" || file[1][3] == "" || file[2][3] == "" {
+			t.Fatal(file)
+		}
+		in, err := settingsOf(r)
+		r.must(err)
+		in.Names = "off"
+		r.must(r.svc.Change(background, r.may, r.session, in, ""))
+		karim.send("answer", trust, Value{Step: 2})
+		always.send("answer", trust, Value{Step: 4})
+		r.later(time.Second)
+
+		if file := r.table("quiz"); len(file) != 3 || file[1][3] != "" || file[2][3] == "" {
+			t.Error("the number of somebody who had a name:", file)
+		}
+		var got []string
+		for _, row := range r.table("answers")[1:] {
+			got = append(got, fmt.Sprintf("%t %q %q", row[0] != "", row[2], row[3]))
+		}
+		slices.Sort(got)
+		if want := []string{`false "Yes" ""`, `true "" "2"`, `true "No" "4"`}; !slices.Equal(got, want) {
+			t.Errorf("answers: %q, want %q", got, want)
+		}
+		got = nil
+		for _, row := range r.table("people")[1:] {
+			got = append(got, row[2])
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, []string{"1", "2"}) {
+			t.Errorf("answers of each: %q", got)
+		}
+	})
+}
+
 // TestHostsHearOfNewWords: a host's page learns that somebody has written something for which it has a list.
 func TestHostsHearOfNewWords(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {

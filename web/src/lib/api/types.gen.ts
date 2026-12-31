@@ -69,6 +69,92 @@ export interface AuditPage {
   before: number;
 }
 
+export interface BackupCode {
+  code: string;
+  since: number;
+}
+
+export interface BackupCodeKept {
+  since: number;
+}
+
+export interface BackupDoing {
+  since: number;
+  doing: string;
+  done: number;
+  total: number;
+}
+
+export interface BackupItem {
+  name: string;
+  bytes: number;
+  made_at: number;
+  kind: string;
+  version: string;
+  files: boolean;
+  opens: string;
+  other: boolean;
+  broken: boolean;
+}
+
+export interface BackupKeyIn {
+  key: string;
+}
+
+export interface BackupLock {
+  kind: string;
+  since: number;
+  fingerprint: string;
+}
+
+export interface BackupMade {
+  name: string;
+  at: number;
+  bytes: number;
+  tried: boolean;
+  records: number;
+  files: number;
+  missing: number;
+  audit_broken: boolean;
+  took_ms: number;
+}
+
+export interface BackupSettings {
+  every: string;
+  at: string;
+  weekday: number;
+  keep: number;
+}
+
+export interface BackupSettingsIn {
+  every: string;
+  at: string;
+  weekday: number;
+  keep: number;
+  revision: string;
+}
+
+export interface BackupsOut {
+  settings: BackupSettings;
+  revision: string;
+  lock: BackupLock | null;
+  may_lock: boolean;
+  folder: string;
+  same_disk: boolean;
+  away: boolean;
+  free: number | null;
+  items: BackupItem[];
+  unreadable: boolean;
+  doing: BackupDoing | null;
+  good: BackupMade | null;
+  failed: string;
+  failed_at: number;
+  concern: string;
+  next: number;
+  next_zone: string;
+  clock: ClockOut;
+}
+
 export interface Change {
   path: string;
   level: string;
@@ -87,10 +173,22 @@ export interface ChoiceCount {
   count: number;
 }
 
+export interface Chore {
+  id: string;
+  at: number;
+  failed: boolean;
+}
+
 export interface Clash {
   property: string;
   stored: string;
   arrived: string;
+}
+
+export interface ClockOut {
+  now: number;
+  time: string;
+  zone: string;
 }
 
 export interface CodeIn {
@@ -1409,6 +1507,24 @@ export interface Sending {
   editable?: boolean;
 }
 
+export interface ServerOut {
+  version: string;
+  system: string;
+  started: number;
+  address: string;
+  database: string;
+  database_bytes: number;
+  files: number;
+  file_bytes: number;
+  free: number | null;
+  keep_free: number;
+  full: boolean;
+  arriving: number;
+  arriving_since: number;
+  chores: Chore[];
+  clock: ClockOut;
+}
+
 export interface SessionOut {
   id: string;
   current: boolean;
@@ -1458,6 +1574,7 @@ export interface WaitingOut {
 }
 
 export interface Routes {
+  'DELETE /api/v1/backups/{name}': { in: void; out: void };
   'DELETE /api/v1/devices/{device}': { in: void; out: void };
   'DELETE /api/v1/forms/{form}': { in: void; out: void };
   'DELETE /api/v1/forms/{form}/draft': { in: void; out: void };
@@ -1477,6 +1594,7 @@ export interface Routes {
   'DELETE /api/v1/projects/{project}/team/{person}/roles/{grant}': { in: void; out: void };
   'DELETE /api/v1/roles/{role}': { in: void; out: void };
   'GET /api/v1/audit': { in: void; out: AuditPage };
+  'GET /api/v1/backups': { in: void; out: BackupsOut };
   'GET /api/v1/devices': { in: void; out: DevicePage };
   'GET /api/v1/devices/{device}': { in: void; out: DeviceOut };
   'GET /api/v1/forms/{form}': { in: void; out: FormOut };
@@ -1511,6 +1629,7 @@ export interface Routes {
   'GET /api/v1/projects/{project}/messages/{message}': { in: void; out: MessageDetail };
   'GET /api/v1/projects/{project}/team': { in: void; out: Person[] };
   'GET /api/v1/roles': { in: void; out: RolesOut };
+  'GET /api/v1/server': { in: void; out: ServerOut };
   'GET /api/v1/settings': { in: void; out: Settings };
   'GET /api/v1/status': { in: void; out: Status };
   'GET /api/v1/submissions/{submission}': { in: void; out: RecordDetail };
@@ -1519,6 +1638,10 @@ export interface Routes {
   'PATCH /api/v1/lists/{list}/rows/{row}': { in: ListRowIn; out: ListRow };
   'PATCH /api/v1/me': { in: MeIn; out: Me };
   'POST /api/v1/audit/check': { in: void; out: AuditCheck };
+  'POST /api/v1/backups': { in: void; out: void };
+  'POST /api/v1/backups/code': { in: void; out: BackupCode };
+  'POST /api/v1/backups/code/kept': { in: BackupCodeKept; out: void };
+  'POST /api/v1/backups/key': { in: BackupKeyIn; out: void };
   'POST /api/v1/devices/{device}/commands': { in: CommandIn; out: DeviceCommand };
   'POST /api/v1/forms/{form}/exports': { in: ExportIn; out: ExportOut };
   'POST /api/v1/forms/{form}/publish': { in: PublishIn; out: FormOut };
@@ -1573,6 +1696,7 @@ export interface Routes {
   'POST /api/v1/submissions/{submission}/decision': { in: RecordDecisionIn; out: void };
   'POST /api/v1/submissions/{submission}/review': { in: RecordReviewIn; out: void };
   'POST /api/v1/submissions/{submission}/settle': { in: RecordSettleIn; out: void };
+  'PUT /api/v1/backups/settings': { in: BackupSettingsIn; out: BackupsOut };
   'PUT /api/v1/forms/{form}': { in: FormIn; out: FormOut };
   'PUT /api/v1/forms/{form}/draft': { in: FormDraftIn; out: FormDraftOut };
   'PUT /api/v1/forms/{form}/encryption': { in: FormEncryptionIn; out: FormOut };

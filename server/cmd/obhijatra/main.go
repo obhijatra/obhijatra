@@ -25,16 +25,19 @@ import (
 
 	"golang.org/x/crypto/acme/autocert"
 
+	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/entities"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/httpapi"
+	"github.com/obhijatra/obhijatra/server/internal/licences"
 	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/ops"
 	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
+	"github.com/obhijatra/obhijatra/server/internal/webui"
 )
 
 const usage = `Obhijatra server
@@ -45,9 +48,12 @@ Commands:
   serve               run the server
   setup-code          show a new code for setting up the first owner
   reset-link          make a link with which someone chooses a new password
-  after-restore       put devices and people right after the data was put back from a backup
+  backup              copy everything into one encrypted file, also while the server runs
+  restore             put such a copy back, or test it
+  after-restore       put devices and people right after the data was put back in another way
   change-signing-key  give the server a new key to sign messages for phones and browsers with
   version             show the version
+  licences            show the terms of the libraries by others that are in this program
 
 Run "obhijatra <command> -h" for the options of a command.
 `
@@ -73,6 +79,10 @@ func run(ctx context.Context, out io.Writer, args []string) error {
 		return setupCode(ctx, out, args[1:])
 	case "reset-link":
 		return resetLink(ctx, out, args[1:])
+	case "backup":
+		return makeBackup(ctx, out, args[1:])
+	case "restore":
+		return restore(ctx, out, args[1:])
 	case "after-restore":
 		return afterRestore(ctx, out, args[1:])
 	case "change-signing-key":
@@ -80,11 +90,28 @@ func run(ctx context.Context, out io.Writer, args []string) error {
 	case "version", "--version", "-v":
 		_, err := fmt.Fprintln(out, "obhijatra", site.Version)
 		return err
+	case "licences":
+		return showLicences(out)
 	case "help", "--help", "-h":
 		_, err := fmt.Fprint(out, usage)
 		return err
 	}
 	return fmt.Errorf("unknown command %q; run obhijatra help", args[0])
+}
+
+// showLicences prints the texts that have to go wherever the program goes: also to somebody who never opens the
+// website.
+func showLicences(out io.Writer) error {
+	parts := []string{licences.Text}
+	for _, name := range []string{"collect/licences.txt", "tools/*/licences.txt"} {
+		texts, err := webui.Texts(name)
+		if err != nil {
+			return err
+		}
+		parts = append(parts, texts...)
+	}
+	_, err := io.WriteString(out, strings.Join(parts, "\n\n"))
+	return err
 }
 
 func env(name, fallback string) string {
@@ -94,16 +121,44 @@ func env(name, fallback string) string {
 	return fallback
 }
 
-// siteFlags are the options every command that opens the data needs.
-func siteFlags(name string) (*flag.FlagSet, *site.Config) {
-	f := flag.NewFlagSet(name, flag.ContinueOnError)
-	c := &site.Config{}
+// asOwner goes on as the user that the data belongs to, if an administrator typed the command.
+func asOwner(c *site.Config) error {
+	o, err := ownerOf(c)
+	if err != nil {
+		return err
+	}
+	return o.goOn(*c)
+}
+
+// openData opens the data as the user that it belongs to. With there it must be there already.
+func openData(ctx context.Context, c *site.Config, there bool) (*site.Site, error) {
+	if err := asOwner(c); err != nil {
+		return nil, err
+	}
+	if there {
+		if err := c.InUse(); err != nil {
+			return nil, err
+		}
+	}
+	return site.Open(ctx, *c)
+}
+
+// usualKeyFile is where the key file is if nobody names a place.
+func usualKeyFile() string {
 	conf, err := os.UserConfigDir()
 	if err != nil {
 		conf = "."
 	}
+	return filepath.Join(conf, "obhijatra", "keys.json")
+}
+
+// siteFlags are the options every command that opens the data needs.
+func siteFlags(name string) (*flag.FlagSet, *site.Config) {
+	f := flag.NewFlagSet(name, flag.ContinueOnError)
+	c := &site.Config{}
 	f.StringVar(&c.Data, "data", env("OBHIJATRA_DATA", "obhijatra-data"), "folder for the database and files (OBHIJATRA_DATA)")
-	f.StringVar(&c.KeyFile, "keys", env("OBHIJATRA_KEYS", filepath.Join(conf, "obhijatra", "keys.json")), "key file; keep it apart from the data (OBHIJATRA_KEYS)")
+	f.StringVar(&c.KeyFile, "keys", env("OBHIJATRA_KEYS", usualKeyFile()), "key file; keep it apart from the data (OBHIJATRA_KEYS)")
+	f.StringVar(&c.Backups, "backups", os.Getenv("OBHIJATRA_BACKUPS"), "folder for backups, best on another disk; empty for the folder obhijatra-backups next to the data (OBHIJATRA_BACKUPS)")
 	f.StringVar(&c.DatabaseURL, "database", os.Getenv("OBHIJATRA_DATABASE"), "postgres:// address; empty for the built-in database (OBHIJATRA_DATABASE)")
 	most, err := strconv.Atoi(env("OBHIJATRA_DATABASE_CONNECTIONS", "0"))
 	if err != nil {
@@ -116,6 +171,7 @@ func siteFlags(name string) (*flag.FlagSet, *site.Config) {
 	}
 	f.Var(keep, "keep-free", "megabytes of the disk with the data that stay free for the database; when less is left, records, files, uploads and imports have to wait. 0 turns this off (OBHIJATRA_KEEP_FREE)")
 	f.StringVar(&c.PublicURL, "url", os.Getenv("OBHIJATRA_URL"), "address people use, for example https://survey.example.org (OBHIJATRA_URL)")
+	c.BeforeUpdate = backup.Updating
 	return f, c
 }
 
@@ -152,7 +208,7 @@ func setupCode(ctx context.Context, out io.Writer, args []string) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	s, err := site.Open(ctx, *c)
+	s, err := openData(ctx, c, false)
 	if err != nil {
 		return err
 	}
@@ -186,10 +242,7 @@ func resetLink(ctx context.Context, out io.Writer, args []string) error {
 	if err := checkURL(c.PublicURL, true); err != nil {
 		return err
 	}
-	if err := c.InUse(); err != nil {
-		return err
-	}
-	s, err := site.Open(ctx, *c)
+	s, err := openData(ctx, c, true)
 	if err != nil {
 		return err
 	}
@@ -221,52 +274,6 @@ func resetLink(ctx context.Context, out io.Writer, args []string) error {
 	return err
 }
 
-// afterRestore can run before serve is started again, or beside it.
-func afterRestore(ctx context.Context, out io.Writer, args []string) error {
-	f, c := siteFlags("after-restore")
-	if err := f.Parse(args); err != nil {
-		return err
-	}
-	if f.NArg() != 0 {
-		return errors.New("usage: obhijatra after-restore [options]")
-	}
-	if err := c.InUse(); err != nil {
-		return err
-	}
-	s, err := site.Open(ctx, *c)
-	if err != nil {
-		return err
-	}
-	defer s.Close()
-	var done osp.Restored
-	err = s.DB.Write(ctx, func(t *store.Tx) (err error) {
-		done, err = osp.AfterRestore(t, s)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	text := fmt.Sprintf(`The data in %s is ready for use again.
-
-Done:
-- Each phone and browser this server knows (%d) fetches everything again when it is next in contact, and sends again the records it still has.
-- Everyone has to sign in again. Links and device codes that were not used yet do not work any more.
-
-For you to do on the website, because the backup knows nothing of what happened after it was made:
-1. People: switch off again whoever was switched off since then, and take away roles that were taken away. Go through the API keys too.
-2. Devices: disconnect again every device that was disconnected since then.
-3. People who connected a device since then see on it that it is not known here. Give each a new device code. When they have typed their old PIN, tell the device on the website to send its records again.
-4. If the server's signing key was changed after the backup was made, the backup has only the old key. Every phone and browser then needs a new device code, as in 3.
-`, c.Where(), done.Devices)
-	if done.OnOldKey > 0 {
-		text += fmt.Sprintf(`
-The backup was made during a change of the server's signing key: %d of the phones and browsers had not heard of the new key yet. This needs nothing from you. But before they have been in contact, do not change the key again, and do not connect them with a new device code: what waits on them would arrive here without them learning of it.
-`, done.OnOldKey)
-	}
-	_, err = io.WriteString(out, text)
-	return err
-}
-
 // changeSigningKey can run beside serve, which uses the new key from the next request on.
 func changeSigningKey(ctx context.Context, out io.Writer, args []string) error {
 	f, c := siteFlags("change-signing-key")
@@ -277,10 +284,7 @@ func changeSigningKey(ctx context.Context, out io.Writer, args []string) error {
 	if f.NArg() != 0 {
 		return errors.New("usage: obhijatra change-signing-key [options]")
 	}
-	if err := c.InUse(); err != nil {
-		return err
-	}
-	s, err := site.Open(ctx, *c)
+	s, err := openData(ctx, c, true)
 	if err != nil {
 		return err
 	}
@@ -319,6 +323,7 @@ func serve(ctx context.Context, args []string) error {
 	insecure := f.Bool("insecure-http", os.Getenv("OBHIJATRA_INSECURE_HTTP") == "1", "let other computers connect without encryption; anyone on the network can then read passwords and answers (OBHIJATRA_INSECURE_HTTP=1)")
 	most := f.Int("max-connections", 4096, "connections open at the same time; one address gets at most a quarter of them")
 	crowd := f.Int("live-people", live.DefaultMost, "participants in one live session at most")
+	noBackup := f.Bool("update-without-backup", false, "when this version uses the data for the first time, do not copy the database first. Only for when there is no room for that: there is then no way back to the version before")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -359,11 +364,23 @@ func serve(ctx context.Context, args []string) error {
 		return fmt.Errorf("other computers can reach %s, and without encryption anyone on the network can read passwords and answers. "+
 			"Use --domain or --tls-cert, or --behind-proxy if a web server in front encrypts (server/README.md says how), or accept the risk with --insecure-http", *listen)
 	}
+	lock, err := c.Lock()
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	c.Locked = true
+	if *noBackup {
+		c.BeforeUpdate = nil
+	}
 	s, err := site.Open(ctx, *c)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
+	if err := markOwner(*c); err != nil {
+		return err
+	}
 	_ = s.Room() // the log tells the operator if there is too little
 	if open {
 		s.Log.Warn("connections are not encrypted: anyone on the network can read passwords and answers", "option", "--insecure-http")
@@ -381,14 +398,17 @@ func serve(ctx context.Context, args []string) error {
 	}
 	audience := live.New(s)
 	audience.Most = *crowd
-	h := buildHandler(s, devices, audience, *proxy, proxies)
+	backups := backup.New(s)
+	chores := ops.New(s.Clock, s.Log, ops.Jobs(s, devices.Clean, audience.Clean))
+	h := buildHandler(s, devices, audience, backups, chores, *proxy, proxies)
 	if err := announceSetup(ctx, s); err != nil {
 		return err
 	}
 
 	ctx, stopCleaning := context.WithCancel(ctx)
 	var cleaning sync.WaitGroup
-	cleaning.Go(func() { ops.New(s.Clock, s.Log, ops.Jobs(s, devices.Clean, audience.Clean)).Run(ctx) })
+	cleaning.Go(func() { chores.Run(ctx) })
+	cleaning.Go(func() { backups.Run(ctx) })
 	// Before the database is closed.
 	defer cleaning.Wait()
 	defer stopCleaning()
@@ -435,8 +455,9 @@ func serve(ctx context.Context, args []string) error {
 }
 
 // buildHandler joins the parts of the server.
-func buildHandler(s *site.Site, devices *osp.Server, audience *live.Service, behindProxy bool, proxies []netip.Prefix) http.Handler {
+func buildHandler(s *site.Site, devices *osp.Server, audience *live.Service, backups *backup.Runner, chores *ops.Scheduler, behindProxy bool, proxies []netip.Prefix) http.Handler {
 	api := httpapi.NewWith(s, audience)
+	api.Backups, api.Chores = backups, chores
 	api.TrustProxy, api.Proxies = behindProxy, proxies
 	devices.TrustProxy, audience.TrustProxy = behindProxy, behindProxy
 	return api.Handler(map[string]http.Handler{"/osp/": devices, "/live/v1/": audience.Handler()})

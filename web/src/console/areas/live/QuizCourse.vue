@@ -15,7 +15,7 @@ import {
 import Menu from '@/ui/Menu.vue';
 import { useClock } from '@/polls/clock';
 import Countdown from '@/polls/Countdown.vue';
-import { nextStep, phaseOf, type QuizStep } from '@/polls/course';
+import { nextQuestion, nextStep, phaseOf, type QuizStep } from '@/polls/course';
 import { w } from '@/polls/words';
 import { useSession } from './session';
 import { h } from './words';
@@ -25,6 +25,10 @@ const props = defineProps<{ poll: LiveInteraction }>();
 const session = useSession();
 const phase = computed(() => phaseOf(props.poll));
 const step = computed(() => (props.poll.state === 'live' ? nextStep(props.poll) : null));
+/** A question to go on with after all: the quiz was finished early, or another poll came in between. */
+const left = computed(() =>
+    props.poll.state === 'live' && phase.value === 'final' ? nextQuestion(props.poll) : 0,
+);
 const time = useClock(session.now, () => phase.value === 'ask');
 const parts = computed(() => props.poll.content.parts ?? []);
 const part = computed(() =>
@@ -45,7 +49,9 @@ const others = computed(() =>
         : parts.value
               .map((p, i) => ({ id: String(i + 1), label: `${i + 1}. ${p.title}` }))
               .filter(
-                  (x) => !props.poll.step?.asked?.includes(Number(x.id)) && Number(x.id) !== step.value?.n,
+                  (x) =>
+                      !props.poll.step?.asked?.includes(Number(x.id)) &&
+                      Number(x.id) !== (step.value?.n ?? left.value),
               ),
 );
 // The button for the next step stands where the last one was, and a question can be asked only once.
@@ -85,8 +91,17 @@ async function act(s: QuizStep) {
         @click="act(step)"
         >{{ LOOKS[step.do].text(step) }}</Button
     >
+    <Button
+        v-if="left"
+        kind="tonal"
+        block
+        :icon="iconPlayArrow"
+        :busy="held"
+        @click="act({ do: 'ask', n: left })"
+        >{{ h('quiz_ask', { n: left }) }}</Button
+    >
     <Menu
-        v-if="step && others.length"
+        v-if="(step || left) && others.length"
         :items="others"
         :label="h('quiz_other')"
         @choose="act({ do: 'ask', n: Number($event) })"

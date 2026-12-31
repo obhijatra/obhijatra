@@ -17,6 +17,7 @@ Each area of the product has two files with the same keys: `<area>.en.json` and 
 | `converter`   | What is wrong with a spreadsheet and how to put it right                                                                           |
 | `console`     | The frame of the admin website, the names of all places in it, signing in, the overview, projects and the account                  |
 | `people`      | People, teams, roles, rights, settings of the site and the audit log                                                               |
+| `server`      | The Server page: backups and what opens them, room, unfinished work, the program, licences                                         |
 | `lists`       | Shared lists: their rows, columns and rules, importing, and what a person has to decide                                            |
 | `forms`       | The Forms area: adding, trying, publishing, versions, who may use a form, encryption, deleting                                     |
 | `forms_guide` | The guide "Your first form" with an example of every type of question                                                              |

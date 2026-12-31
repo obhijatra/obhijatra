@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
@@ -51,6 +52,7 @@ func TestWhatWaits(t *testing.T) {
 				t.SetConflict(gone, true, now), t.SetDeleted(gone, now, now),
 				t.CreateList(list), t.SaveEntities(list, []store.EntityWrite{row(true), row(false)}),
 				t.AddEntityChange(change(now)), t.AddEntityChange(change(now+int64(time.Hour/time.Millisecond)*24*30)),
+				backup.SaveLock(t, backup.Lock{Kind: "key", Since: now}, now, backup.Asked{By: authz.System}, w.s.ID),
 				t.CheckIn(karim, "0.0.9", "", store.Checkin{At: now, FreeBytes: 5 << 20}),
 			)
 		})
@@ -99,7 +101,7 @@ func TestDiskGettingFull(t *testing.T) {
 			free = bytes
 			var out []WaitingOut
 			owner.ok("GET", "/api/v1/waiting", nil, &out)
-			got := slices.DeleteFunc(out, func(x WaitingOut) bool { return x.Project != "" })
+			got := slices.DeleteFunc(out, func(x WaitingOut) bool { return x.Project != "" || x.Kind == "backup_none" })
 			if want == "" && len(got) != 0 || want != "" && (len(got) != 1 || got[0] != (WaitingOut{Kind: want, Count: bytes})) {
 				w.t.Errorf("with %d bytes free: %+v, want %q", bytes, got, want)
 			}

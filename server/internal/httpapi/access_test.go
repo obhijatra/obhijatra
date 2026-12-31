@@ -44,6 +44,7 @@ var signedInRoutes = []string{
 	"DELETE /api/v1/me/devices/{device}",
 	"GET /api/v1/projects",
 	"GET /api/v1/roles",
+	"GET /api/v1/licences",
 }
 
 // Routes that ask for the password again when it was last entered more than ten minutes ago, because
@@ -73,6 +74,11 @@ var confirmedRoutes = []string{
 	"POST /api/v1/forms/{form}/submissions/purge",
 	"POST /api/v1/devices/{device}/commands",
 	"POST /api/v1/projects/{project}/devices/{device}/commands",
+	"PUT /api/v1/backups/settings",
+	"POST /api/v1/backups/code",
+	"POST /api/v1/backups/code/kept",
+	"POST /api/v1/backups/key",
+	"DELETE /api/v1/backups/{name}",
 }
 
 // Routes for someone who must add a second step and has not yet: only what it takes to do that, and

@@ -89,7 +89,8 @@ CREATE INDEX live_answers_person ON live_answers (person_id);
 CREATE TABLE live_items (
   id TEXT PRIMARY KEY,
   interaction_id TEXT NOT NULL REFERENCES live_interactions (id),
-  parent_id TEXT REFERENCES live_items (id),
+  -- Looked at when a transaction ends: a backup is put back row by row, and a reply may come before its entry.
+  parent_id TEXT REFERENCES live_items (id) DEFERRABLE INITIALLY DEFERRED,
   person_id TEXT REFERENCES live_people (id),
   text TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('waiting', 'shown', 'answered', 'dismissed', 'gone')),

@@ -37,6 +37,9 @@ var ErrText = errors.New("text cannot be stored")
 // ErrIDLength means an ID with more than MaxIDLength characters.
 var ErrIDLength = errors.New("ID is too long")
 
+// ErrFull means that the disk with the built-in database has no room left.
+var ErrFull = errors.New("the disk with the database is full")
+
 // MaxIDLength is the most characters an instance, entity, form or version ID may have, and the name of
 // a shared list. Devices and form designers choose these, and PostgreSQL cannot index much longer ones.
 const MaxIDLength = 255

@@ -415,6 +415,12 @@ describe('an answer', () => {
         expect(tidied(some, { options: ['a', 'gone', 'b'] })).toEqual({ options: ['a', 'b'] });
         expect(problemWith(some, { options: ['gone'] })).toBe('Choose as many as you like.');
         expect(isEmpty(some, { options: ['gone'] })).toBe(true);
+        // Own words that a host wants no more.
+        expect(tidied(some, { options: ['a'], other: 'C' })).toEqual({ options: ['a'] });
+        expect(tidied(asked('choice', { options, other: true }), { options: [], other: ' C ' })).toEqual({
+            options: [],
+            other: 'C',
+        });
         const ranking = asked('ranking', { rank: 2, options });
         expect(tidied(ranking, { order: ['gone', 'b'] })).toEqual({ order: ['b'] });
     });

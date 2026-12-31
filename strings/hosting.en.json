@@ -33,7 +33,7 @@
   "names_needed": "Only with a name",
   "names_needed_hint": "Nobody joins without a name. You see which answers are whose.",
   "unname_title": "Go on without names?",
-  "unname_text": "The names that people have given are deleted everywhere in this session. This cannot be undone.",
+  "unname_text": "The names that people have given are deleted everywhere in this session. This cannot be undone. Files that you saved before still have them. For honest answers to something delicate, a new session is better.",
   "unname_do": "Delete the names",
   "language": "Language of the page",
   "language_hint": "What participants see first. Each of them can change it.",

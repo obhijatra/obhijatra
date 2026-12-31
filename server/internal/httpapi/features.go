@@ -14,4 +14,6 @@ func (a *API) featureRoutes(records data.Service) {
 	a.liveRoutes()
 	a.waitingRoutes()
 	a.deviceRoutes()
+	a.serverRoutes()
+	a.backupRoutes()
 }

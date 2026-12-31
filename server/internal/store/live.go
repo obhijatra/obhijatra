@@ -393,8 +393,8 @@ func (t *Tx) CreateLivePerson(p LivePerson) (bool, error) {
 	return n > 0, err
 }
 
-// newer is true when the row to insert is newer than the one that is there.
-func newer(table string) string {
+// after is true when the row to insert is newer than the one that is there.
+func after(table string) string {
 	return fmt.Sprintf(`(%[1]s.seq < excluded.seq OR (%[1]s.seq = excluded.seq AND %[1]s.event < excluded.event))`, table)
 }
 
@@ -458,7 +458,7 @@ func (t *Tx) LiveNameOf(person string) (name, event string, err error) {
 func (t *Tx) PutLiveAnswer(a LiveAnswer) (bool, error) {
 	n, err := t.Exec(`INSERT INTO live_answers (interaction_id, part, person_id, value, seq, event, used, is_right, points) VALUES (?, ?, ?, `+t.kind.JSONParam()+`, ?, ?, ?, ?, ?)
 		ON CONFLICT (interaction_id, part, person_id) DO UPDATE SET value = excluded.value, seq = excluded.seq, event = excluded.event, used = excluded.used,
-		is_right = excluded.is_right, points = excluded.points WHERE `+newer("live_answers"),
+		is_right = excluded.is_right, points = excluded.points WHERE `+after("live_answers"),
 		a.Interaction, a.Part, a.Person, nullJSON(a.Value), a.Seq, a.Event, a.Used, flag(a.Right), a.Points)
 	return n > 0, err
 }
@@ -699,7 +699,7 @@ func (t *Tx) PutLiveVote(v LiveVote) (bool, error) {
 		return false, err
 	}
 	n, err := t.Exec(`INSERT INTO live_votes (item_id, person_id, vote, reaction, seq, event) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (item_id, person_id) DO UPDATE SET vote = excluded.vote, reaction = excluded.reaction, seq = excluded.seq, event = excluded.event WHERE `+newer("live_votes"),
+		ON CONFLICT (item_id, person_id) DO UPDATE SET vote = excluded.vote, reaction = excluded.reaction, seq = excluded.seq, event = excluded.event WHERE `+after("live_votes"),
 		v.Item, v.Person, v.Vote, v.Reaction, v.Seq, v.Event)
 	if err != nil || n == 0 {
 		return false, err

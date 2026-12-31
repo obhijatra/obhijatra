@@ -7,6 +7,7 @@ The agreed formats between the parts of Obhijatra. Code follows these files, not
 
 | File | What it fixes |
 |---|---|
+| [`backup-v1.md`](backup-v1.md) | The file that a backup is, and what opens it |
 | [`crypto-v1.md`](crypto-v1.md) | Keys, signatures, sealing, local stores |
 | [`osp-v1.md`](osp-v1.md) | The sync protocol between devices and a server |
 | [`live-v1.md`](live-v1.md) | Live sessions: joining, answering, updates, hosting |

@@ -16,12 +16,12 @@ const line = (text: string | undefined): string => (text ?? '').trim().replace(/
 
 /** The answer as it is sent, without what is empty. */
 export function tidied({ kind, content: c }: Asked, value: Value): Value {
-    /** A host may have replaced an option that somebody had chosen. */
+    /** A host may have replaced an option that somebody had chosen, or want no own words any more. */
     const still = (ids: readonly string[] = []) => ids.filter((id) => c.options?.some((o) => o.id === id));
     switch (kind) {
         case 'choice':
         case 'quiz': {
-            const other = line(value.other);
+            const other = c.other ? line(value.other) : '';
             return { options: still(value.options), ...(other && { other }) };
         }
         case 'words':

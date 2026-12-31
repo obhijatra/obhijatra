@@ -35,7 +35,7 @@ const chosen = computed(() =>
     (model.value.options ?? []).filter((id) => options.value.some((o) => o.id === id)),
 );
 /** The box for own words is ticked, also while nothing is written in it yet. */
-const others = computed(() => model.value.other !== undefined);
+const others = computed(() => !!c.value.other && model.value.other !== undefined);
 const count = computed(() => chosen.value.length + (others.value ? 1 : 0));
 const full = computed(() => many.value && count.value >= (c.value.max ?? 1));
 

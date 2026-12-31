@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 
-# 0012 How live sessions work inside
+# 0013 How live sessions work inside
 
 27 December 2026. Accepted. Adds to [0011](0011-live-sessions.md); [the contract](../../contracts/live-v1.md) has the details.
 

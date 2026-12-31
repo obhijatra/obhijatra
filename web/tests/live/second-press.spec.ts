@@ -55,6 +55,56 @@ test('pressing Start twice shows no right answer, asks nothing and closes nothin
     await expect.poll(async () => (await poll(e, stars)).state).toBe('locked');
 });
 
+test('on a phone, pressing Start twice in the list of polls does no more than starting', async ({
+    host,
+    open,
+}) => {
+    const e = await Event.make(host);
+    const options = [option('One minute', { correct: true }), option('Ten minutes')].map((o) => ({ ...o }));
+    const ids: string[] = [];
+    for (const title of ['First', 'Second', 'Third'])
+        ids.push(
+            await e.add('choice', title, {
+                options: options.map((o) => ({ ...o, id: randomUUID() })),
+                min: 1,
+                max: 1,
+            }),
+        );
+    await e.do('open');
+    const page = await open(host, at(e), { size: 'phone' });
+    for (const [n, title] of ['First', 'Second', 'Third'].entries()) {
+        await page.goto(at(e));
+        const start = button(page, `Start ${title}`);
+        await start.scrollIntoViewIfNeeded();
+        await twice(page, start);
+        const { state, step } = await poll(e, ids[n]!);
+        expect(state, title).toBe('live');
+        expect(step?.revealed ?? false, title).toBe(false);
+    }
+});
+
+test('a quiz goes on after another poll came in between', async ({ host, open }) => {
+    const e = await Event.make(host);
+    const parts = ['Which river?', 'Which hill?', 'Which lake?'].map((title) => ({
+        id: randomUUID(),
+        title,
+        seconds: 60,
+        options: [option('One', { correct: true }), option('Another')],
+    }));
+    const quiz = await e.add('quiz', 'Do you know the country?', { parts, speed: false, board: 'end' });
+    const stars = await e.add('rating', 'How was the day?', { steps: 5, look: 'stars' });
+    await e.do('open');
+    await e.do('start', quiz);
+    await e.do('ask', quiz, { n: 1 });
+    await e.do('start', stars);
+    expect((await poll(e, quiz)).state).toBe('closed');
+    const page = await open(host, at(e, 'polls', quiz));
+    await button(page, 'Open again').click();
+    await button(page, 'Ask question 2').click();
+    await expect.poll(async () => (await poll(e, quiz)).step?.asked).toEqual([1, 2]);
+    await expect(page.getByText('Which hill?').first()).toBeVisible();
+});
+
 test('pressing twice on an entry leaves the next one alone, and a reply is there after "Show"', async ({
     host,
     open,

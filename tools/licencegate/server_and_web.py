@@ -26,7 +26,9 @@ because nothing of them is shipped (policy, scope.build_only).
 - Every section of THIRD-PARTY-NOTICES.txt must be one that somebody has reviewed, word for word.
 - Google and Firebase libraries are refused by name, in tools and tests too.
 
-With --notices, all licence texts of shipped libraries are written to one file.
+With --notices, all licence texts of shipped libraries are written to one file. The texts for the server program are
+also inside it (server/internal/licences/licences.txt), for its page "Server" and "obhijatra licences"; the gate fails
+while that file is not the one that --write makes.
 """
 
 import argparse
@@ -96,6 +98,8 @@ LOADED = re.compile(rb"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*["']((?:@[^/"']+/
 PACKED = re.compile(rb"node_modules/((?:@[\w.~-]+/)?[\w~-][\w.~-]*)/")
 SCRIPT_MAP = re.compile(r"\.[cm]?js\.map$")
 REVIEW = "licensing/reviewed-libraries.yaml"
+PROGRAM = ROOT / "server/internal/licences/licences.txt"
+WRITE = "python3 tools/licencegate/server_and_web.py --server --write"
 ALIASES = Aliases(json.loads((HERE / "licence_aliases.json").read_text(encoding="utf-8")))
 
 
@@ -190,10 +194,10 @@ def licence_files(folder):
             yield path.as_posix(), file.read_bytes()
 
 
-def judge_texts(policy, reviewed, library, folder, too=frozenset()):
+def judge_texts(policy, reviewed, library, files, too=frozenset()):
     """Judges every licence file of a library: (passed, licences or what is wrong, the texts to print)."""
     names, wrong, texts = [], [], []
-    for path, data in licence_files(folder):
+    for path, data in files:
         text = data.decode("utf-8", errors="replace")
         name = recognise(text) or reviewed.files.get((library, sha256(data)))
         if name is None:
@@ -230,13 +234,32 @@ def go_modules(server):
 def judge_go(policy, reviewed, modules):
     results = []
     for path, version, folder, use in modules:
-        passed, why, texts = judge_texts(policy, reviewed, path, folder, set() if use == "server" else BUILD_ONLY_TOO)
+        too = set() if use == "server" else BUILD_ONLY_TOO
+        passed, why, texts = judge_texts(policy, reviewed, path, licence_files(folder), too)
         if GOOGLE_GO.search(path.lower()):
             passed, why = False, GOOGLE
         elif not texts:
             passed, why = False, "no licence file"
         results.append((f"{path}@{version}", use, passed, why, texts + notice_texts(folder)))
     return results
+
+
+def go_itself(server):
+    """Where Go is, whose own library is part of every program."""
+    return pathlib.Path(subprocess.run(["go", "env", "GOROOT"], cwd=server, check=True, stdout=subprocess.PIPE,
+                                       text=True).stdout.strip())
+
+
+def judge_go_itself(policy, reviewed, folder):
+    """The other licence files in that folder are those of Go's tools, which are not in our programs."""
+    passed, why, texts = judge_texts(policy, reviewed, "go", [("LICENSE", (folder / "LICENSE").read_bytes())])
+    return ("Go and its standard library", "server", passed, why, texts + notice_texts(folder))
+
+
+def judge_program(texts, file):
+    """Are these the texts that are built into the program?"""
+    same = file.is_file() and file.read_text(encoding="utf-8") == texts
+    return (file.name, "server", same, "" if same else f"{file} is not that of the present libraries: run {WRITE}", [])
 
 
 def package_name(path):
@@ -385,7 +408,7 @@ def judge_npm(policy, policy_data, reviewed, web, site):
         licence, wrong = judge_declared(policy, policy_data, name, packages[path], web / path, use)
         texts = []
         if use == "website" and not wrong:
-            passed, why, texts = judge_texts(policy, reviewed, name, web / path)
+            passed, why, texts = judge_texts(policy, reviewed, name, licence_files(web / path))
             own = reviewed.own(label)
             if not texts and own and own["licence"] == licence:
                 texts = [own.get("words") or own["no_text"]]
@@ -540,13 +563,13 @@ def judge_converter(policy, policy_data, reviewed, bundle, cache):
     return results
 
 
-def write_notices(path, results):
+def all_notices(results, uses=("website", "server")):
     parts = ["Obhijatra contains the following libraries by other authors, under their own licences.\n"]
     for name, use, _, licence, texts in results:
-        if use in ("website", "server"):
+        if use in uses and texts:
             parts.append("\n" + "=" * 80 + f"\n{name} ({licence})\n" + "=" * 80 + "\n")
             parts.extend(text.strip() + "\n" for text in texts)
-    pathlib.Path(path).write_text("\n".join(parts), encoding="utf-8")
+    return "\n".join(parts)
 
 
 def main(argv=None):
@@ -554,6 +577,7 @@ def main(argv=None):
     parser.add_argument("--server", action="store_true", help="check the Go modules")
     parser.add_argument("--web", action="store_true", help="check the npm packages")
     parser.add_argument("--notices", help="write the licence texts of shipped libraries to this file")
+    parser.add_argument("--write", action="store_true", help="with --server: write the texts that are built into the program")
     parser.add_argument("--report", help="append a Markdown summary to this file")
     args = parser.parse_args(argv)
     policy_data = yaml.safe_load((ROOT / "licensing/policy.yaml").read_text(encoding="utf-8"))
@@ -562,7 +586,14 @@ def main(argv=None):
                         (ROOT / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8"))
     results = judge_notices(notice_check.Policy(policy_data), reviewed)
     if args.server:
-        results += judge_go(policy, reviewed, go_modules(ROOT / "server"))
+        if args.write:
+            PROGRAM.touch()  # without it the program is not complete, and Go cannot say what is in it
+        program = [judge_go_itself(policy, reviewed, go_itself(ROOT / "server"))]
+        program += judge_go(policy, reviewed, go_modules(ROOT / "server"))
+        texts = all_notices(program, ("server",))
+        if args.write:
+            PROGRAM.write_text(texts, encoding="utf-8")
+        results += [*program, judge_program(texts, PROGRAM)]
     if args.web:
         results += judge_npm(policy, policy_data, reviewed, ROOT / "web", ROOT / "server/internal/webui/dist")
         bundle = json.loads((ROOT / "converter/bundle.json").read_text(encoding="utf-8"))
@@ -575,7 +606,7 @@ def main(argv=None):
     lines += [""] + [f"- `{name}` ({use}): {why}" for name, use, _, why, _ in failed]
     lines += [""] + [f"- Question for the owner: {question}" for question in reviewed.questions]
     if args.notices:
-        write_notices(args.notices, results)
+        pathlib.Path(args.notices).write_text(all_notices(results), encoding="utf-8")
     text = "\n".join(lines) + "\n"
     print(text)
     if args.report:

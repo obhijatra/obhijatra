@@ -3,7 +3,7 @@
 
 # Live sessions, version 1
 
-Polls, quizzes, word clouds, ideas and audience questions while people are together, in a room or online. This page fixes what the server, the page of a participant, the screen in the room and an app exchange. [Decision 0011](../docs/decisions/0011-live-sessions.md) says why it works this way, [decision 0012](../docs/decisions/0012-live-details.md) what was chosen while it was built.
+Polls, quizzes, word clouds, ideas and audience questions while people are together, in a room or online. This page fixes what the server, the page of a participant, the screen in the room and an app exchange. [Decision 0011](../docs/decisions/0011-live-sessions.md) says why it works this way, [decision 0013](../docs/decisions/0013-live-details.md) what was chosen while it was built.
 
 Everything a participant or a screen sends or sees goes over `/live/v1`. Hosts use `/api/v1` with their normal sign-in; section 7 names the routes, and their types are those of the Go code. JSON in requests is read strictly: an unknown field is an error. In answers a receiver ignores fields it does not know. IDs are UUIDs in lower case. Times are milliseconds since 1970 by the server's clock, 0 for none. Errors are problem documents (RFC 9457) with a `code`.
 
@@ -39,6 +39,7 @@ Everything a participant or a screen sends or sees goes over `/live/v1`. Hosts u
 **What the server never keeps about participants:** network addresses, names of browsers or devices, or anything that joins two sessions of the same person. Limits for an address are kept in memory only. The server does keep, until `keep_days` have passed: the random ID, the name if one was given, and what was answered under that ID. With an item, so with every text that others can see, a reply too, it keeps the time at which it was written, since hosts read them in that order; with any other answer it keeps none. The page says so before anybody answers.
 
 - With `names` `off`, or for a participant without a name, an export has a new random number for each participant, which appears nowhere else, and no time of an answer.
+- Whoever had a name and has none any more, because they or a host took it away or `names` is `off` now: their texts, and their points and answers in quizzes, beside which hosts have read that name, stand in an export without a number, so that nothing joins them to the other answers of that person.
 - With a name, hosts can see which answers are whose, and the page says that too.
 
 The link and the QR code are `https://<server>/live/#<code>`. The code stands after `#` so that it does not reach logs; it is no secret.

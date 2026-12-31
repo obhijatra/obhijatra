@@ -45,7 +45,7 @@ import (
 // A hall with this many people, who all answer within this time.
 const (
 	hall   = 1000
-	moment = 2 * time.Second
+	within = 2 * time.Second
 )
 
 // TestAThousandPeopleAnswerAtOnce runs the real program on one processor, as the smallest rented servers
@@ -139,7 +139,7 @@ func fullHall(t *testing.T, program, database string) {
 	}
 	busy := func(what string, do func(p *participant) error) {
 		before := s.processor(t)
-		table.delays(what, each(t, people, moment, do))
+		table.delays(what, each(t, people, within, do))
 		table.add("… and the processor time for that", "%.1f s", (s.processor(t) - before).Seconds())
 	}
 
@@ -171,7 +171,7 @@ func fullHall(t *testing.T, program, database string) {
 	}
 	control("start", words, 0)
 	back := time.Now()
-	table.delays("The Wi-Fi of the hall fails without a word, and 1,000 phones come back within 2 seconds, each", each(t, people, moment, func(p *participant) error {
+	table.delays("The Wi-Fi of the hall fails without a word, and 1,000 phones come back within 2 seconds, each", each(t, people, within, func(p *participant) error {
 		start, tries := time.Now(), 0
 		for ; p.listen(t.Context(), t) != nil; tries++ {
 			if time.Since(start) > time.Minute {
@@ -225,7 +225,7 @@ func fullHall(t *testing.T, program, database string) {
 		}
 		return p.send(t.Context(), map[string]any{"type": "vote", "target": item, "value": map[string]any{"vote": 1}})
 	})
-	table.delays("1,000 people fetch the list of questions within 2 seconds, each", each(t, people, moment, func(p *participant) error {
+	table.delays("1,000 people fetch the list of questions within 2 seconds, each", each(t, people, within, func(p *participant) error {
 		var list struct {
 			Items []struct {
 				Up int `json:"up"`

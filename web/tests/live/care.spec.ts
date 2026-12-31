@@ -338,6 +338,8 @@ test('long words and long lists stay inside the page and the wall', async ({ hos
         await g.say({ type: 'answer', target: poll, value: { options: [options[29]!.id] } });
     await page.getByRole('radio', { name: 'Village number 3', exact: true }).check();
     await send(page);
+    // Until then the screen has "Village number 3" with "0%" beside it, which reads like number 30.
+    await expect(page.getByText('Sent', { exact: true })).toBeVisible();
     const screen = await open(null, await e.screen());
     await expect(entry(screen, 'Village number 30')).toBeInViewport({ ratio: 1 });
     await expect(entry(screen, 'Village number 30')).toContainText('83%');

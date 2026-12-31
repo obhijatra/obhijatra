@@ -5,6 +5,7 @@ package live
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"slices"
@@ -255,9 +256,11 @@ func (v Value) spoken(c Content) string {
 func (d *dump) sheetAnswers() export.Sheet {
 	out := export.Sheet{Columns: []string{"Participant", "Name"}}
 	var cells []func(person string) any
+	var quiz []bool
 	for n, i := range d.interactions {
 		add := func(title string, c Content, get func(person string) (Value, bool)) {
 			out.Columns = append(out.Columns, strconv.Itoa(n+1)+". "+title)
+			quiz = append(quiz, i.Kind == Quiz)
 			cells = append(cells, func(person string) any {
 				v, ok := get(person)
 				if !ok {
@@ -286,19 +289,35 @@ func (d *dump) sheetAnswers() export.Sheet {
 			add(i.Title, i.content, func(person string) (Value, bool) { v, ok := by[person]; return v, ok })
 		}
 	}
+	var apart [][]any
 	for _, p := range d.people {
 		row, some := []any{d.number[p.ID], p.Name}, false
-		for _, c := range cells {
+		alone, played := []any{nil, nil}, false
+		for n, c := range cells {
 			v := c(p.ID)
+			if v != nil && quiz[n] && d.nameless(p.ID) {
+				row, alone, played = append(row, nil), append(alone, v), true
+				continue
+			}
 			some = some || v != nil
-			row = append(row, v)
+			row, alone = append(row, v), append(alone, nil)
 		}
 		if some {
 			out.Rows = append(out.Rows, row)
 		}
+		if played {
+			apart = append(apart, alone)
+		}
 	}
+	// In an order that does not follow from that of the lines before.
+	slices.SortFunc(apart, func(a, b []any) int { return strings.Compare(fmt.Sprint(a...), fmt.Sprint(b...)) })
+	out.Rows = append(out.Rows, apart...)
 	return out
 }
+
+// nameless reports whether somebody had a name and has none now. On the table of the best everybody has seen that name
+// beside the points, so nothing in a file may join the answers in a quiz with the others of that person.
+func (d *dump) nameless(person string) bool { return d.named[person] && d.name[person] == "" }
 
 // known reports whether the file may say which participant wrote m: not when somebody who has a name, or had one until a
 // host or they themselves took it away, left it out here. Beside another text a host has seen that name.
@@ -353,7 +372,11 @@ func (d *dump) quiz() export.Sheet {
 		all := d.stands[i.ID]
 		at := places(all)
 		for k, s := range all {
-			out.Rows = append(out.Rows, []any{n + 1, i.Title, at[k], d.number[s.Person], d.name[s.Person], s.Points, s.Right, s.Answered, twoPlaces(float64(s.Used) / 1000)})
+			var number any
+			if !d.nameless(s.Person) {
+				number = d.number[s.Person]
+			}
+			out.Rows = append(out.Rows, []any{n + 1, i.Title, at[k], number, d.name[s.Person], s.Points, s.Right, s.Answered, twoPlaces(float64(s.Used) / 1000)})
 		}
 	}
 	return out
@@ -374,8 +397,9 @@ func (d *dump) sheetPeople() export.Sheet {
 	}
 	for _, p := range d.people {
 		n := 0
-		for _, by := range d.answers {
-			if _, ok := by[p.ID]; ok {
+		for key, by := range d.answers {
+			// Those in a quiz have a part.
+			if _, ok := by[p.ID]; ok && (strings.HasSuffix(key, "/") || !d.nameless(p.ID)) {
 				n++
 			}
 		}
