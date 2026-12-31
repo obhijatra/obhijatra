@@ -26,8 +26,6 @@ import androidx.compose.ui.unit.em
 import androidx.core.graphics.toColorInt
 import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsType
-import io.github.obhijatra.app.core.strings.Formats
-import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.engine.api.Heading
 import io.github.obhijatra.app.engine.api.Language
 import io.github.obhijatra.app.engine.api.Mark
@@ -63,10 +61,9 @@ internal fun FormWords(
     val language = LocalFormLanguage.current
     val hasColours = !Ds.colours.highVisibility && Ds.colours.surface.luminance() > 0.5f
     val link = Ds.colours.primary
-    val formats = formats()
-    val text = remember(words, language, hasColours, link, formats, end) {
+    val text = remember(words, language, hasColours, link, end) {
         buildAnnotatedString {
-            withStyle(SpanStyle(localeList = language)) { Writer(this, hasColours, link, formats).write(words.nodes) }
+            withStyle(SpanStyle(localeList = language)) { Writer(this, hasColours, link).write(words.nodes) }
             end?.let(::append)
         }
     }
@@ -77,8 +74,7 @@ internal fun FormWords(
 private class Writer(
     private val out: AnnotatedString.Builder,
     private val hasColours: Boolean,
-    private val linkColour: Color,
-    private val formats: Formats
+    private val linkColour: Color
 ) {
     private var isAtStart = true
 
@@ -100,9 +96,9 @@ private class Writer(
 
             is TextNode.Marked -> styled(styleOf(node.mark)) { write(node.children) }
 
-            is TextNode.Listing -> node.items.forEachIndexed { i, item ->
+            is TextNode.Listing -> node.items.forEach { item ->
                 line {
-                    say(if (node.isNumbered) "${formats.digits("${i + 1}")}. " else "•  ")
+                    say("•  ")
                     write(listOf(item))
                 }
             }

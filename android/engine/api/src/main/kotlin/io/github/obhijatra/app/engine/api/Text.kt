@@ -40,8 +40,8 @@ sealed interface TextNode {
 
     data class Marked(val mark: Mark, val children: List<TextNode>) : TextNode
 
-    /** [items] are [Item]s. */
-    data class Listing(val isNumbered: Boolean, val items: List<TextNode>) : TextNode
+    /** With a dot before each of the [items], which are [Item]s. Numbers are part of the words. */
+    data class Listing(val items: List<TextNode>) : TextNode
 
     data class Item(val children: List<TextNode>) : TextNode
 

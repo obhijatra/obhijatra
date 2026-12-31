@@ -9,13 +9,13 @@ import io.github.obhijatra.app.engine.api.TextNode
 /**
  * Reads the formatting that ODK forms use: markdown (bold, italics, headings, lists, links) and a few HTML tags with a
  * style. Values that a rule put into the text are never read as formatting: a person's own words must not change it.
+ * Nor is a number at the beginning of a line: `7. How many people live here?` is question 7, as on paper.
  */
 internal object Markdown {
     /** Anything that could mean something here. Text without it needs no reading, which is nearly all text. */
-    private val MARKUP = Regex("""[*_`\[\]<>#\\&\n\r]|^\s*(?:[-+]|\d+[.)])""")
+    private val MARKUP = Regex("""[*_`\[\]<>#\\&\n\r]|^\s*[-+]""")
     private val HEADING = Regex("""^\s{0,3}(#{1,6})\s+(.*)$""")
     private val BULLET = Regex("""^\s*[-*+]\s+(.*)$""")
-    private val NUMBERED = Regex("""^\s*\d{1,9}[.)]\s+(.*)$""")
 
     /** Each value stands in the text as one character that no language uses, until the formatting has been read. */
     private const val FIRST_VALUE = '\uE000'
@@ -50,17 +50,14 @@ internal object Markdown {
         for (line in source.lineSequence()) {
             val heading = HEADING.find(line)
             val bullet = if (heading == null) BULLET.find(line) else null
-            val numbered = if (heading == null && bullet == null) NUMBERED.find(line) else null
-            if (heading != null || bullet != null || numbered != null || line.isBlank()) addParagraph()
+            if (heading != null || bullet != null || line.isBlank()) addParagraph()
             when {
                 heading != null -> {
                     val (signs, words) = heading.destructured
                     blocks.add(TextNode.Heading(signs.length, inline.read(words.trimEnd().trimEnd('#').trimEnd())))
                 }
 
-                bullet != null -> addItem(blocks, isNumbered = false, inline.read(bullet.groupValues[1]))
-
-                numbered != null -> addItem(blocks, isNumbered = true, inline.read(numbered.groupValues[1]))
+                bullet != null -> addItem(blocks, inline.read(bullet.groupValues[1]))
 
                 !line.isBlank() -> waiting.add(line)
             }
@@ -71,13 +68,13 @@ internal object Markdown {
         return if (only is TextNode.Paragraph && only.style == null) only.children else blocks
     }
 
-    private fun addItem(blocks: MutableList<TextNode>, isNumbered: Boolean, words: List<TextNode>) {
+    private fun addItem(blocks: MutableList<TextNode>, words: List<TextNode>) {
         val before = blocks.lastOrNull()
         val item = TextNode.Item(words)
-        if (before is TextNode.Listing && before.isNumbered == isNumbered) {
+        if (before is TextNode.Listing) {
             blocks[blocks.lastIndex] = before.copy(items = before.items + item)
         } else {
-            blocks.add(TextNode.Listing(isNumbered, listOf(item)))
+            blocks.add(TextNode.Listing(listOf(item)))
         }
     }
 
