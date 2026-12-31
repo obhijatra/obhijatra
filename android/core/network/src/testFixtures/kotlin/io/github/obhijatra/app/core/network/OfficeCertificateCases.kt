@@ -125,12 +125,16 @@ abstract class OfficeCertificateCases {
 
     @Test
     fun refusesAServerOutsideOfTheLimits() {
-        for (hosts in listOf(listOf("localhost", "example.org"), listOf("localhost", "8.8.8.8"))) {
+        val names = listOf("example.org", "local.example.org", "evil-local")
+        for (outside in names + listOf("8.8.8.8", "172.32.0.1", "2001:db8::1")) {
+            val hosts = listOf("localhost", outside)
             refuses(ownWith { copy(hosts = hosts) })
             // Android skips the limits of the authority at the top. This app does not.
             refuses(listOf(office.top.signs(office.server.copy(hosts = hosts))))
         }
-        believes(ownWith { copy(hosts = listOf("localhost", "192.168.1.10", "10.0.2.2", "office.local")) })
+        // Those of a computer with several network cards, as the real server names them.
+        val inside = listOf("192.168.1.10", "10.0.2.2", "172.17.0.1", "127.0.0.1", "::1", "fd12:3456::10", "fe80::1")
+        believes(ownWith { copy(hosts = listOf("localhost", "office.local", "survey.lan", "home.arpa") + inside) })
     }
 
     @Test

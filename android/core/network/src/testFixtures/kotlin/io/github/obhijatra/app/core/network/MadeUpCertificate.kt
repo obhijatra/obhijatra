@@ -19,8 +19,10 @@ import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import javax.security.auth.x500.X500Principal
 
-/** The names that a real office server puts into its limits, as far as the tests need them. */
-val officeLimits = listOf("local", "localhost", "127.0.0.0/8", "192.168.0.0/16", "10.0.0.0/8")
+/** What a real office server puts into its limits (server/internal/office), addresses of both kinds side by side. */
+val officeLimits = listOf("local", "lan", "internal", "home.arpa", "localhost") +
+    listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "127.0.0.0/8") +
+    listOf("fc00::/7", "fe80::/10", "::1/128")
 
 private const val SERVER = "1.3.6.1.5.5.7.3.1"
 const val CLIENT_ONLY = "1.3.6.1.5.5.7.3.2"
