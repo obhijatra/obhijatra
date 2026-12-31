@@ -83,9 +83,11 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
 
     /**
      * Lets answers come into the record, below these nodes: from a draft or a finished record, or with an entry that
-     * comes back. [work] makes the rules follow.
+     * comes back. [work] makes the rules follow, and what it works out anew has not come with them.
      */
     fun arriving(below: List<TreeElement>, work: () -> Unit) {
+        val brought = IdentityHashMap<TreeElement, String>()
+        below.flatMap(Entries::fieldsIn).associateWithTo(brought, Values::written)
         isArriving = true
         try {
             work()
@@ -93,8 +95,10 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
             isArriving = false
         }
         forEachAnswer(below) { question, node ->
+            val answer = Values.written(node)
+            if (brought[node] != answer) return@forEachAnswer
             if (node !in narrowed) narrowed[node] = narrowingOf(question, node)
-            arrived[node] = Values.written(node)
+            arrived[node] = answer
         }
     }
 

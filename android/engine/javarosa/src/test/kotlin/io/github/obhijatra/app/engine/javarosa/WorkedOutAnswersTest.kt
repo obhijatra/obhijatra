@@ -5,6 +5,7 @@ package io.github.obhijatra.app.engine.javarosa
 import io.github.obhijatra.app.engine.api.Answer
 import io.github.obhijatra.app.engine.api.FormDefinition
 import io.github.obhijatra.app.engine.api.FormSession
+import io.github.obhijatra.app.engine.api.RepeatNode
 import io.github.obhijatra.app.engine.api.SavedRecord
 import io.github.obhijatra.app.engine.api.SessionMode
 import io.github.obhijatra.app.engine.api.SessionOptions
@@ -53,6 +54,37 @@ class WorkedOutAnswersTest {
                     assertEquals("$people people", listOf("one", "in one", "$people"), session.said(people))
                 }
             }
+        }
+    }
+
+    private suspend fun FormSession.closeTheGroup() {
+        answer("/data/p[1]/name", Answer.Text("one"))
+        answer("least", Answer.Number(2.0))
+        assertEquals(listOf(null, "in -", "0"), said(1))
+    }
+
+    @Test
+    fun itStaysOutWhenTheDraftIsOpenedAgain() = runBlocking<Unit> {
+        val form = groups()
+        val draft = form.open().use { session ->
+            session.closeTheGroup()
+            session.save()
+        }
+        form.open(SessionOptions(draft = draft)).use { session ->
+            assertEquals(listOf(null, "in -", "0"), session.said(1))
+            assertEquals(listOf("many"), session.question("/data/p[1]/group").choices.map { it.value })
+        }
+    }
+
+    @Test
+    fun itStaysOutAfterUndo() = runBlocking<Unit> {
+        groups().open().use { session ->
+            session.closeTheGroup()
+            val people = session.find("/data/p") as RepeatNode
+            session.addEntry(people.id)
+            session.putBack(session.removeEntry(people.entries[0].id).removal)
+            assertEquals(listOf(null, "in -", "0"), session.said(1))
+            assertEquals(listOf("many"), session.question("/data/p[1]/group").choices.map { it.value })
         }
     }
 
