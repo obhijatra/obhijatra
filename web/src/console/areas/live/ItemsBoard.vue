@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { Attempt } from '@/lib/api/attempt';
 import { call } from '@/lib/api/client';
 import type { LiveInteraction, LiveItem } from '@/lib/api/types.gen';
@@ -50,17 +50,21 @@ const NONE: Record<View, () => string> = {
     dismissed: () => h('none_dismissed'),
 };
 
+/** Groups of ideas, or topics of questions. */
+const groups = computed(
+    () => (questions.value ? props.poll.content.labels : props.poll.content.groups) ?? [],
+);
+
 const list = useEntries(session.list(props.poll.id), {
     changed: () => props.poll.totals?.changed ?? 0,
     filter: () => ({
         state: view.value === 'star' ? '' : view.value,
         star: view.value === 'star' ? '1' : '',
         sort: view.value === 'waiting' ? 'old' : sort.value,
-        group: view.value === 'shown' ? group.value : '',
+        group: view.value === 'shown' && groups.value.some((g) => g.id === group.value) ? group.value : '',
     }),
     every: 1_000,
 });
-const groups = computed(() => props.poll.content.groups ?? []);
 
 /** An entry or a reply to one, as it stands on this page. */
 type Read = Pick<LiveItem, 'id' | 'version'>;
@@ -111,12 +115,21 @@ watch(
         const another = listed !== view.value;
         listed = view.value;
         if (another || view.value !== 'waiting') return fresh.clear();
+        if (fetching) return;
         const before = was.map((i) => i.id);
         for (const i of now) if (!before.includes(i.id)) fresh.set(i.id!, Date.now());
         if (now.some((i, at) => before.includes(i.id) && before[at] !== i.id)) settle.begin();
     },
 );
 const JUST_CAME = 1_500;
+/** What a host asks for has not just come: it is further down in the same list. */
+let fetching = false;
+async function further() {
+    fetching = true;
+    await list.next();
+    await nextTick();
+    fetching = false;
+}
 
 const editing = ref<LiveItem | null>(null);
 const replying = ref<LiveItem | null>(null);
@@ -173,9 +186,9 @@ async function all(what: 'show' | 'dismiss') {
                         v-if="groups.length"
                         v-model="group"
                         hide-label
-                        :label="h('group')"
+                        :label="questions ? w('topic') : h('group')"
                         :options="[
-                            { value: '', label: h('group_all') },
+                            { value: '', label: questions ? w('topic_all') : h('group_all') },
                             ...groups.map((g) => ({ value: g.id, label: g.name })),
                         ]"
                     />
@@ -212,7 +225,7 @@ async function all(what: 'show' | 'dismiss') {
                     />
                 </ul>
                 <div v-if="list.more">
-                    <Button :busy="list.loading" @click="list.next()">{{ w('more') }}</Button>
+                    <Button :busy="list.loading" @click="further">{{ w('more') }}</Button>
                 </div>
             </div>
         </template>
@@ -232,5 +245,9 @@ async function all(what: 'show' | 'dismiss') {
     flex-wrap: wrap;
     align-items: center;
     gap: var(--kds-space-12);
+}
+
+.h-items-tools > .ui-field {
+    flex: 0 1 11rem;
 }
 </style>

@@ -253,13 +253,16 @@ export async function rejoin(): Promise<void> {
 }
 
 /** Forgets the session on this device. What was answered stays in the session. */
-export function leave(): void {
+function forget(): void {
     const at = joined.value;
     leaveRoom();
-    if (at) {
-        at.ticket.forget();
-        forgetDrafts(at.ticket.session);
-    }
+    if (!at) return;
+    at.ticket.forget();
+    forgetDrafts(at.ticket.session);
+}
+
+export function leave(): void {
+    forget();
     history.pushState(null, '', '/live/');
     void find('');
 }
@@ -287,6 +290,12 @@ export function start(): void {
         if (live.stage === 'code' && live.problem && live.code) void find(live.code);
     };
     addEventListener('online', nudge);
+    // Whoever leaves in one tab has left in all of them, also when the browser's data is deleted.
+    addEventListener('storage', () => {
+        if (!joined.value || joined.value.ticket.known) return;
+        forget();
+        void find(live.code);
+    });
     let resting: ReturnType<typeof setTimeout> | undefined;
     document.addEventListener('visibilitychange', () => {
         clearTimeout(resting);

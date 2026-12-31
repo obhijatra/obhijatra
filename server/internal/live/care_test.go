@@ -189,3 +189,54 @@ func TestTextsOfAPerson(t *testing.T) {
 		}
 	})
 }
+
+// TestTopicsOfQuestions: people and hosts can look at the questions about one topic, each with the writer's topic or
+// the one that a host has given it.
+func TestTopicsOfQuestions(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		r := newRoom(t, s, c)
+		topics := []Label{{ID: id.Random(), Name: "Water"}, {ID: id.Random(), Name: "Road"}}
+		ask := r.live(Draft{Kind: Questions, Title: "Questions", Content: Content{Asking: true, Labels: topics, OwnLabels: true}})
+		one, two := r.guest(""), r.guest("")
+		if got := one.send("item", ask, say{"item": id.Random(), "text": "Who tests the wells?", "label": topics[0].ID}); got != "taken" {
+			t.Error(got)
+		}
+		c.Add(time.Second)
+		late := two.write(ask, "When does it rain?")
+		r.later(time.Second)
+		water := "sort=old&group=" + topics[0].ID
+		if got := texted(two.list(ask, water)); !slices.Equal(got, []string{"Who tests the wells?"}) {
+			t.Errorf("%q", got)
+		}
+		_, err := r.svc.Items(background, r.may, r.session, ItemsDo{IDs: []string{late}, Do: "label", To: topics[0].ID}, "")
+		r.must(err)
+		r.later(time.Second)
+		both := []string{"Who tests the wells?", "When does it rain?"}
+		if got, host := texted(two.list(ask, water)), texted(r.hostList(ask, water)); !slices.Equal(got, both) || !slices.Equal(host, both) {
+			t.Errorf("%q, for hosts %q", got, host)
+		}
+		if got := texted(r.hostList(ask, "group="+topics[1].ID)); len(got) != 0 {
+			t.Errorf("%q", got)
+		}
+		if status, body := two.call("GET", "/items/"+ask+"?group="+id.Random(), nil); status != 400 {
+			t.Errorf("a topic that is not there: %d %s", status, body)
+		}
+	})
+}
+
+// TestHowResultsAreShown: the order and the kind of number that a host has chosen reach phones and the screen.
+func TestHowResultsAreShown(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	r := newRoom(t, s, c)
+	poll := r.live(Draft{Kind: Choice, Title: "Which?", Content: Content{Order: "votes", Figures: "count", Options: []Option{{Text: "A"}, {Text: "B"}}}})
+	for _, g := range []*guest{r.guest(""), r.screen()} {
+		if got := g.state().of(poll).Content; got.Order != "votes" || got.Figures != "count" {
+			t.Errorf("%+v", got)
+		}
+	}
+	for field, bad := range map[string]Content{"order": {Order: "best"}, "figures": {Figures: "stars"}} {
+		bad.Options = []Option{{Text: "A"}, {Text: "B"}}
+		_, err := r.svc.Add(background, r.may, r.session, Draft{Kind: Choice, Title: "x", Content: bad}, "")
+		r.fails(err, "content."+field+": choice")
+	}
+}

@@ -48,6 +48,8 @@
 .p-door h1,
 .p-door-place,
 .p-notices,
+.p-between span,
+.p-named > span,
 .p-entry-body > .ui-caption,
 .p-reply > .ui-caption {
     overflow-wrap: anywhere;
@@ -295,6 +297,10 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--kds-space-8) var(--kds-space-16);
+}
+
+.p-list-head > .ui-field {
+    flex: 0 1 11rem;
 }
 
 .p-ask {

@@ -574,8 +574,9 @@ func (t *Tx) liveItems(where string, args ...any) ([]LiveItem, error) {
 type LiveItemQuery struct {
 	Interaction string
 	States      []string
-	Group       *string
-	Star        bool
+	// Group and Label are what a host has sorted it into, or its writer: one of them, or empty for all.
+	Group, Label string
+	Star         bool
 	// Replies also finds entries in any other state, except gone, with a reply in one of these.
 	Replies bool
 	// Sort is new, old or liked. Answered questions come after all others.
@@ -593,8 +594,11 @@ func (t *Tx) LiveItems(q LiveItemQuery) ([]LiveItem, error) {
 	} else {
 		where += `m.` + in
 	}
-	if q.Group != nil {
-		where, args = where+` AND m.in_group = ?`, append(args, *q.Group)
+	if q.Group != "" {
+		where, args = where+` AND m.in_group = ?`, append(args, q.Group)
+	}
+	if q.Label != "" {
+		where, args = where+` AND m.label = ?`, append(args, q.Label)
 	}
 	if q.Star {
 		where += ` AND m.star = 1`

@@ -157,6 +157,15 @@ test('questions of the audience: topics, votes for and against, replies, and tak
     await expect
         .poll(() => inOrder(page, all))
         .toEqual(['Is the vaccine free?', 'Is there a night bus?', 'Who tests the wells?']);
+    // Only those about one topic, for the person as for the host.
+    const hosts = await open(host, at(e, 'polls', ask));
+    for (const p of [page, hosts]) {
+        await p.getByLabel('Topic', { exact: true }).selectOption('Water');
+        await expect.poll(() => inOrder(p, all)).toEqual(['Who tests the wells?']);
+    }
+    await expect(page.getByText('Yours, not on the list yet')).toHaveCount(0);
+    await page.getByLabel('Topic', { exact: true }).selectOption('All topics');
+    await expect.poll(async () => (await inOrder(page, all)).length).toBe(3);
 
     await well.getByRole('button', { name: 'Reply' }).click();
     await page.getByLabel('Your reply').fill('The union council does.');

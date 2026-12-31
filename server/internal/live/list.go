@@ -80,7 +80,7 @@ func (h *hub) list(ctx context.Context, to audience, q ListQuery) ([]byte, error
 	if to != hosts && (seen.Totals == nil || seen.Totals.Few || seen.Results == "hidden" || seen.Totals.Parts[q.Part].Few) {
 		return pack(List{Changed: changed, Items: []Item{}}), nil
 	}
-	if q.Group != "" && !slices.ContainsFunc(i.content.Groups, func(l Label) bool { return l.ID == q.Group }) {
+	if q.Group != "" && !slices.ContainsFunc(slices.Concat(i.content.Groups, i.content.Labels), func(l Label) bool { return l.ID == q.Group }) {
 		return nil, wrong("group", "invalid")
 	}
 	key := fmt.Sprintf("%v|%+v", to, ListQuery{q.Interaction, q.Part, q.Sort, q.Group, q.State, q.Star, strconv.Itoa(offset), 0})
@@ -118,8 +118,10 @@ func (h *hub) items(t *store.Tx, i *interaction, to audience, q ListQuery, offse
 	if ask.Sort == "" {
 		ask.Sort = or(i.content.Sort, "liked")
 	}
-	if q.Group != "" {
-		ask.Group = &q.Group
+	if i.Kind == Questions {
+		ask.Label = q.Group
+	} else {
+		ask.Group = q.Group
 	}
 	if to == hosts {
 		switch q.State {

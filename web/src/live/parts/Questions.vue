@@ -22,6 +22,8 @@ const props = defineProps<{ poll: LiveInteraction }>();
 const { mine, ticket, over } = useHere();
 
 const c = computed(() => props.poll.content);
+const labels = computed(() => c.value.labels ?? []);
+const label = (id: string | undefined) => labels.value.find((l) => l.id === id)?.name;
 const limit = computed(() => c.value.length ?? 300);
 const live = computed(() => props.poll.state === 'live' && !over.value);
 const { value: draft, clear } = useDraft(ticket.session, props.poll.id, () => ({ text: '', label: '' }));
@@ -29,6 +31,9 @@ const wrong = ref<string>();
 const form = useTemplateRef<HTMLElement>('form');
 const named = ref(true);
 const sort = ref('liked');
+/** Only questions about this. */
+const chosen = ref('');
+const topic = computed(() => (label(chosen.value) === undefined ? '' : chosen.value));
 watch(draft, () => (wrong.value = undefined), { deep: true });
 
 const own = computed(() => mine.items(props.poll.id));
@@ -39,20 +44,18 @@ const apart = computed(() =>
             i.fate === 'sending' ||
             i.state === 'waiting' ||
             i.state === 'dismissed' ||
-            !listed.value.has(i.id!),
+            ((!topic.value || i.label === topic.value) && !listed.value.has(i.id!)),
     ),
 );
 const list = useEntries(itemsOf(ticket, props.poll.id), {
     changed: () => props.poll.totals?.changed ?? 0,
-    filter: () => ({ sort: sort.value }),
+    filter: () => ({ sort: sort.value, group: topic.value }),
     every: 5_000,
 });
 const listed = computed(() => new Set(list.items.map((i) => i.id)));
 const shown = computed(() =>
     list.items.filter((i) => !mine.isRemoved(i.id!) && !apart.value.some((o) => o.id === i.id)),
 );
-const labels = computed(() => c.value.labels ?? []);
-const label = (id: string | undefined) => labels.value.find((l) => l.id === id)?.name;
 
 function ask() {
     const text = draft.value.text.trim();
@@ -123,6 +126,16 @@ function ask() {
         <section class="ui-stack-s">
             <div class="p-list-head">
                 <h2 class="ui-title-s">{{ w('questions_all') }}</h2>
+                <Select
+                    v-if="labels.length && (shown.length > 1 || topic)"
+                    v-model="chosen"
+                    hide-label
+                    :label="w('topic')"
+                    :options="[
+                        { value: '', label: w('topic_all') },
+                        ...labels.map((l) => ({ value: l.id, label: l.name })),
+                    ]"
+                />
                 <SegmentedControl
                     v-if="shown.length > 1"
                     v-model="sort"

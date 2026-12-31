@@ -189,6 +189,8 @@
   "ask_closed": "No new questions are taken at the moment.",
   "about": "What is it about?",
   "about_none": "No topic",
+  "topic": "Topic",
+  "topic_all": "All topics",
   "question_needed": "Write your question first.",
   "your_questions": "Yours, not on the list yet",
   "questions_all": "All questions",

@@ -14,16 +14,32 @@ Somebody with a computer and a screen asks a room, and people answer on their ow
 - **Joining** with a code of six digits, a word, a link or the QR code on the screen; if the host wants, with a passcode or a name. A page says before the first answer whether hosts will see the name. Once a host has opened a session, it can let people in and end by itself at set times.
 - **What can be asked:** one or several choices, also with pictures and with one's own words; quizzes with time, points and a table of the best; word clouds; open answers; ratings; rankings; surveys of several questions; ideas with groups; and questions of the audience, with votes, replies and topics.
 - **Moderating:** where it is switched on, for questions, open answers and ideas, others see a text only after a host has looked at it, and exactly as the host has read it. Hosts can also correct, hide, mark, answer and delete, many at once, and keep a list of words that wait for a look.
-- **Three views:** the pages for hosts on the website, the page for the big screen, and the page for phones (84 kB for the first visit).
+- **Three views:** the pages for hosts on the website, the page for the big screen, and the page for phones (86 kB for the first visit).
 - **Results** stay on the server that asked. They can be exported as Excel and CSV files; an export of a session without names holds no names and no times. After 90 days, or as long as the host chose, single answers are deleted and totals stay.
 - **Rights:** `live.host` prepares and leads, `live.results` sees results and exports. The ready-made role "Live host" has both.
 
 **How it is checked**
 
 - The server's tests run on SQLite and on PostgreSQL. Every route is called by a stranger, by somebody without roles and by somebody from another project.
-- 56 tests in a real browser against the real server program: a lost connection, an answer whose receipt was lost, two tabs of one person, a network that lets no continuous updates through, moderation, a quiz, two hosts at once, and people who may only read. axe-core checks each page in several sizes, colours and languages.
+- 75 tests in a real browser against the real server program: a lost connection, an answer whose receipt was lost, two tabs of one person, a network that lets no continuous updates through, moderation, a quiz, two hosts at once, people who may only read, and what a host can do by mistake in front of a full room, such as pressing a button twice. axe-core checks each page in several sizes, colours and languages.
 - `contracts/vectors/live.json` holds examples of points, totals and words that the server and the pages must work out alike.
 - **A thousand people who all answer within two seconds** are played through on GitHub's computer for every change, with both databases. The job "Server with a lot of data" shows how long each step took and how much memory the program needed, and fails when it is too much.
+
+  [Measured on 31 December 2026](https://github.com/obhijatra/obhijatra/actions/runs/52950503179/job/163938699987), all people on the same computer as the server:
+
+  | | SQLite | PostgreSQL |
+  |---|---|---|
+  | Memory of the server program before anybody joins | 46 MB | 42 MB |
+  | The most memory at any time | 169 MB | 166 MB |
+  | A new poll has reached the last person after | 0.04 s | 0.08 s |
+  | An answer is saved and confirmed: half of them, the slowest | 0.01 s, 0.06 s | 0.01 s, 0.08 s |
+  | The complete result has reached the last person after | 0.5 s | 1.0 s |
+  | The Wi-Fi fails and all come back within two seconds: the slowest | 0.03 s | 0.05 s |
+
+**Found by separate reviews, and corrected**
+
+- Four people who had not written it looked at privacy and abuse, at simultaneous changes and lost data, at the pages for phones and the screen, and at the pages for hosts. Others checked each finding: 89 faults, 10 of them serious. The worst: one participant could stop the answers of everybody else from being saved; "without my name" was not kept where names were required; with moderation on, a changed name reached the screen unseen; twenty mistyped passcodes locked out everybody behind the same Wi-Fi; an end in the past deleted all answers minutes later; and pressing a button twice asked the next question of a quiz or showed a text that nobody had read.
+- The new tests for these corrections found five more: for example, a second press on "Next" could finish the poll that had just begun, and a very long name made the page wider than a phone.
 
 **Open**
 

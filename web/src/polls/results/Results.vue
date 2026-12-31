@@ -90,7 +90,7 @@ function fewer(bars: readonly Bar[]): readonly Bar[] {
         <Bars
             :bars="fewer(votes)"
             :figures="content.figures === 'count' ? 'count' : 'percent'"
-            :revealed="revealed"
+            :revealed="revealed && votes.some((b) => b.correct)"
         />
         <p v-if="left" class="ui-muted">{{ w('and_more', { n: left }) }}</p>
     </template>

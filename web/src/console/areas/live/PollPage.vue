@@ -66,9 +66,17 @@ async function act(move: Move) {
 }
 const busy = (what: string) => session.doing === `${what} ${id}`;
 
+/**
+ * After "Next", the buttons of the next poll stand where those of the last one were. Pressed twice, that poll would
+ * be over before anybody has seen it.
+ */
+function early(e: Event) {
+    if (!session.settle.on) return;
+    e.stopPropagation();
+    e.preventDefault();
+}
 async function go(to: LiveInteraction) {
     if (running.value && session.may && !(await session.act(goTo(to)))) return;
-    // The same button stands on the next page. Pressed twice, that poll would be over before anybody has seen it.
     session.settle.begin();
     await router.push(session.at('polls', to.id));
 }
@@ -92,7 +100,14 @@ async function go(to: LiveInteraction) {
             </template>
         </PageHeader>
         <div :class="['h-run', { 'h-run-read': !session.may }]">
-            <section v-if="session.may" class="h-controls" :aria-label="h('controls')">
+            <div
+                v-if="session.may"
+                class="h-controls"
+                role="group"
+                :aria-label="h('controls')"
+                :aria-disabled="session.settle.on || undefined"
+                @click.capture="early"
+            >
                 <p v-if="!running" class="ui-muted">
                     {{
                         cleared
@@ -204,7 +219,6 @@ async function go(to: LiveInteraction) {
                             :kind="done ? 'filled' : 'outlined'"
                             block
                             :trailing="iconArrowForward"
-                            :busy="session.settle.on"
                             @click="go(next)"
                             >{{ h('next', { title: next.title }) }}</Button
                         >
@@ -213,13 +227,12 @@ async function go(to: LiveInteraction) {
                             kind="text"
                             block
                             :icon="iconChevronLeft"
-                            :busy="session.settle.on"
                             @click="go(previous)"
                             >{{ h('previous', { title: previous.title }) }}</Button
                         >
                     </nav>
                 </template>
-            </section>
+            </div>
             <div class="h-results">
                 <img v-if="poll.picture" class="h-picture" :src="pictureUrl(poll.picture)" alt="" />
                 <PollResults :poll="poll" :cleared="cleared" />
@@ -247,6 +260,10 @@ async function go(to: LiveInteraction) {
     padding: var(--kds-space-16);
     border-radius: var(--kds-radius-l);
     background: var(--kds-elevation-e1-surface);
+}
+
+.h-controls[aria-disabled] {
+    opacity: 0.5;
 }
 
 .h-controls .ui-button {

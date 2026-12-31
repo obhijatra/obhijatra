@@ -161,7 +161,7 @@ What a host changes is sent at once. Totals and counts change at most once a sec
 
 **Without a stream.** Where a network does not pass it on (nothing within 5 seconds after connecting), the page asks `GET …/changes?after=<rev>` every 3 seconds, with 20 % random spread, and gets the same object, or `204`.
 
-**Lists.** `GET …/items/{interaction}?sort=new|liked|old&group=…&cursor=…` lists 50 items at a time (hosts can also ask for `state=waiting` or `dismissed` and for `star=1`), those with `state` `shown`, then the `answered` ones:
+**Lists.** `GET …/items/{interaction}?sort=new|liked|old&group=…&cursor=…` lists 50 items at a time (`group` is a group of ideas or a topic of questions; hosts can also ask for `state=waiting` or `dismissed` and for `star=1`), those with `state` `shown`, then the `answered` ones:
 
 ```json
 {"changed":812,"items":[{"id":"…","text":"…","name":"…","at":…,"up":4,"down":0,"reactions":{"heart":2},"label":"…","group":"…","state":"shown","replies":[{"id":"…","from":"host","name":"","text":"…","at":…}]}],"next":"…"}

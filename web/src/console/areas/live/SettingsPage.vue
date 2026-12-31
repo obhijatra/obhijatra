@@ -101,8 +101,9 @@ const deletion = computed(() => {
 });
 /** What saving deletes for good is asked about first. */
 async function agreed(): Promise<boolean> {
-    const { names, keep_days: days, cleared_at: cleared } = session.session;
-    if (draft.value.names === 'off' && names !== 'off' && !cleared && session.room.counts?.joined)
+    const { names, state, keep_days: days, cleared_at: cleared } = session.session;
+    // Not by how many have joined, because that number comes a moment later.
+    if (draft.value.names === 'off' && names !== 'off' && !cleared && state !== 'draft')
         if (
             !(await confirm({
                 title: h('unname_title'),

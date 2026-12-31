@@ -253,7 +253,9 @@ test('moderating: first look, then show, reply, point at it, correct it', async 
     await entry('bridge').getByRole('button', { name: 'Stop pointing at it' }).click();
     await expect(screen.getByText('Question from the audience')).toHaveCount(0);
     await entry('bridge').getByRole('button', { name: 'Answered' }).click();
-    await expect(entry('bridge').getByText('Answered')).toBeVisible();
+    // The mark has taken the place of the button.
+    await expect(entry('bridge').getByRole('button', { name: 'Answered' })).toHaveCount(0);
+    await expect(entry('bridge').getByText('Answered', { exact: true })).toBeVisible();
 
     // New questions can be stopped while the votes go on.
     await page.getByRole('switch', { name: 'New questions' }).click();
