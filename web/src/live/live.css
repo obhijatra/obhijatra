@@ -13,13 +13,19 @@
     padding: var(--kds-space-8) var(--kds-space-page) var(--kds-space-64);
 }
 
-/* What stands in index.html until the page itself is there: nothing, unless that takes long. */
+/* What stands in index.html until the page itself is there: nothing, unless that takes long. The attribute comes
+   from theme/boot.js, because WebKit can hold an animation until it has painted, and there is nothing to paint.
+   The animation is for a line on which even that small file did not arrive. */
 .p-late {
     display: grid;
     gap: var(--kds-space-8);
     padding: 30vh var(--kds-space-page) 0;
     text-align: center;
     animation: p-late 5s step-end;
+}
+
+:root[data-late] .p-late {
+    animation: none;
 }
 
 @keyframes p-late {

@@ -196,7 +196,7 @@ test('the end of a poll and its last result are said aloud', async ({ host, open
     await expect(said(page)).toContainText('The right answer is One minute.');
 });
 
-test('a file that does not arrive at once does not leave the page empty', async ({ open }) => {
+test('a file that does not arrive at once does not leave the page empty', async ({ open, browserName }) => {
     const page = await (await open(null, '/live/')).context().newPage();
     let failed = 0;
     await page.route(/\/live\.en-[^/]+\.js$/, (r) => (failed++ ? r.continue() : r.abort()));
@@ -209,8 +209,19 @@ test('a file that does not arrive at once does not leave the page empty', async 
     await slow.route(/\/live\.en-[^/]+\.js$/, () => new Promise(() => {}));
     // Firefox and WebKit count the page as loaded only once that file is there, which here is never.
     await slow.goto('/live/', { waitUntil: 'commit' });
+    // WebKit now and then holds every animation of a page that has shown nothing yet; here all browsers do.
+    const hold = () => document.getAnimations().map((a) => a.pause()).length;
+    await expect.poll(() => slow.evaluate(hold)).toBe(1);
+    await expect(slow.getByText('The connection is slow.')).toBeHidden();
     await expect(slow.getByText('The connection is slow.')).toBeVisible({ timeout: 15_000 });
     await expect(slow.getByText('সংযোগ ধীর।')).toBeVisible();
+
+    // The same when that script is lost and no other arrives; not in WebKit, for the reason above.
+    if (browserName === 'webkit') return;
+    const bare = await page.context().newPage();
+    await bare.route(/\.js$/, (r) => (/theme-/.test(r.request().url()) ? r.abort() : new Promise(() => {})));
+    await bare.goto('/live/', { waitUntil: 'commit' });
+    await expect(bare.getByText('The connection is slow.')).toBeVisible({ timeout: 15_000 });
 });
 
 test('a reply only for the person who asked, votes that are stopped, and a name that was left out', async ({
