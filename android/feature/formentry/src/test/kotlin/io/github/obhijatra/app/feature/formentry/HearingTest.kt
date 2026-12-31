@@ -176,6 +176,22 @@ internal class HearingTest : FormTest() {
     }
 
     @Test
+    fun `an entry that was deleted is told by its name`() {
+        val form = TestForm().repeat("member", "Member", "সদস্য") { ask("name", "Name", "নাম") }
+        show(open(form)) {
+            press(R.string.fill_entry_add, "label" to "Member")
+            type("Karim")
+            next()
+            press(R.string.fill_add_no)
+            goTo("member")
+            sign(R.string.fill_entry_options, "title" to "Member 1")
+            press(R.string.fill_entry_delete, "title" to "Member 1")
+            val told = listens().told { press(R.string.fill_entry_remove) }
+            assertEquals("$told", 1, told.count { word(R.string.fill_entry_removed, "title" to "Member 1") in it })
+        }
+    }
+
+    @Test
     fun `what Android has to allow first is told`() =
         show(open(TestForm().ask("place", "Where is it?", "কোথায়?", "geopoint"))) {
             val told = listens().told { press(R.string.fill_place_use) }
