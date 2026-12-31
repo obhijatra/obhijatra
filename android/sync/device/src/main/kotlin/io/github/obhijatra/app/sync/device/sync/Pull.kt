@@ -52,6 +52,8 @@ private val topics = mapOf(
 internal suspend fun pull(vault: Vault, client: Client, progress: () -> Unit): List<Order> {
     var limit = firstLimit(vault)
     var most = MOST_ITEMS
+    // A page of so few items is not lost because of its size.
+    var few = 1
     var gotThrough = false
     begin(vault)
     while (true) {
@@ -62,13 +64,14 @@ internal suspend fun pull(vault: Vault, client: Client, progress: () -> Unit): L
             if (!gotThrough || !e.isTooSlow) throw e
             // A smaller page has a better chance, and so have those after it: a line that cuts every long answer would
             // lose one of two for ever.
-            most = maxOf(1, limit / 2)
+            if (limit > few) most = maxOf(few, limit / 2)
             limit = minOf(most, USUAL_ITEMS)
             gotThrough = false
             continue
         }
         gotThrough = true
         val (page, orders) = fetched
+        if (page.items.isNotEmpty()) few = maxOf(1, (SMALLEST_CHUNK * page.items.size / fetched.bytes).toInt())
         if (noteWipe(vault, orders)) return orders
         if (page.items.size > orders.size) vault.ensureRoomForNotes(USUAL_PAGE)
         if (!apply(vault, state, page)) {
@@ -126,7 +129,7 @@ private suspend fun noteLimit(vault: Vault, items: Int) {
     if (vault.db.read { Meta.pageItems.get(it) } != limit) ifRoom { vault.db.write { Meta.pageItems.put(it, limit) } }
 }
 
-private data class Fetched(val page: Page, val orders: List<Order>)
+private data class Fetched(val page: Page, val orders: List<Order>, val bytes: Int)
 
 /** Counts the pulls, so that a receipt can be told to have come before one. */
 private suspend fun begin(vault: Vault) = vault.db.write { tx ->
@@ -140,9 +143,9 @@ private suspend fun readState(vault: Vault): PullState = vault.db.read { Meta.pu
 private suspend fun fetchPage(vault: Vault, client: Client, cursor: String, limit: Int): Fetched {
     val askedAt = vault.phone.now()
     val from = if (cursor.isEmpty()) "" else "cursor=${percentEncoded(cursor)}&"
-    val signed = client.send(Request("GET", "/osp/v1/pull?${from}limit=$limit")) { answer ->
+    val (signed, bytes) = client.send(Request("GET", "/osp/v1/pull?${from}limit=$limit")) { answer ->
         val body = answer.bytes(LARGEST_PAGE)
-        believePage(vault.personRow(), answer.j, answer.header("Obhijatra-Page").orEmpty(), body)
+        believePage(vault.personRow(), answer.j, answer.header("Obhijatra-Page").orEmpty(), body) to body.size
     }
     val page = signed.page
     // Without progress this would go on for ever.
@@ -150,7 +153,7 @@ private suspend fun fetchPage(vault: Vault, client: Client, cursor: String, limi
     forgetOldKey(vault, signed.signedBy)
     val orders = page.items.filter { it.kind == COMMAND && it.put }
         .map { Order(it.id, readCommand(it.data), ahead = askedAt - page.time) }
-    return Fetched(page, orders)
+    return Fetched(page, orders, bytes)
 }
 
 private fun percentEncoded(text: String): String = text.utf8().joinToString("") { byte ->

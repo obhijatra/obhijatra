@@ -180,6 +180,22 @@ class WeakLineTest {
         assertEquals("$lost", 1, lost.size)
     }
 
+    @Test
+    fun `asks for as many news as ever on a line that loses an answer now and then whatever its size`() =
+        atWork(timeout = 1.minutes) {
+            line = noNetwork
+            repeat(3000) { server.addMessage("m-$it", "Hello") }
+            direct()
+            var pages = 0
+            between(
+                at("GET", "/pull") { next -> { r -> if (++pages % 4 == 0) throw IOException("lost") else next(r) } }
+            )
+            reopen(unlock = true)
+            passInUse(10 * MINUTES)
+            assertEquals(3000, vault.library.unread().size)
+            assertTrue("$pages pages", pages <= 30)
+        }
+
     /** Step by step: nobody knows whether this one is better. */
     @Test
     fun `sends large requests again on another network`() = atWork(timeout = 3.minutes) {
