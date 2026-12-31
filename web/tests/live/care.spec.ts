@@ -275,6 +275,8 @@ test('a reply only for the person who asked, votes that are stopped, and a name 
     const vote = other.getByRole('button', { name: /^Vote for this/ });
     await vote.click();
     await expect(other.getByRole('button', { name: 'Vote for this, 1 vote' })).toBeVisible();
+    // The phone counts it at once; votes are stopped when the server has it as well.
+    await expect.poll(async () => (await e.items(ask, 'shown'))[0]!.up).toBe(1);
     await page.getByRole('switch', { name: 'Votes' }).click();
     await expect(vote).toBeDisabled();
     const [guest] = await e.guests(1);
