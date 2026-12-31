@@ -278,6 +278,27 @@ describe('names in square brackets for a formula in the same repeat', () => {
         ],
         // Of a tree there are several branches, but only one has the formula.
         ['branch_total', 'count(${tree}[fruit > ${leaf}])', 'leaf count(${tree}[fruit > current()/../leaf])'],
+        [
+            'tree_total',
+            'count(${plot}/tree[fruit > ${fruit}])',
+            'fruit count(${plot}/tree[fruit > current()/../fruit])',
+        ],
+        // The place of the own entry says nothing of the one that is looked at, and indexed-repeat() says which it means.
+        [
+            'tree_total',
+            'count(${tree}[${fruit} < position(current()/..)])',
+            'fruit count(${tree}[fruit < position(current()/..)])',
+        ],
+        [
+            'tree_total',
+            'count(${tree}[${fruit} > indexed-repeat(${fruit}, ${tree}, 1)])',
+            'fruit count(${tree}[fruit > indexed-repeat(${fruit}, ${tree}, 1)])',
+        ],
+        [
+            'branch_total',
+            'count(${tree}[${fruit} > ${leaf}])',
+            'fruit count(${tree}[fruit > current()/../leaf])',
+        ],
         // The answers of all branches of the plot, not only of one tree.
         [
             'plot_total',
@@ -314,6 +335,13 @@ describe('names in square brackets for a formula in the same repeat', () => {
         ['tree_total', 'count(${tree}[${grafted} = ${fruit}])', 'grafted grafted current()/../grafted'],
         ['tree_total', 'count(${tree}[grafted = ${fruit}])', 'fruit fruit current()/../fruit'],
         ['branch_total', 'count(${tree}[${fruit} = ${fruit}])', 'fruit fruit current()/../../fruit'],
+        // Behind a function too.
+        [
+            'tree_total',
+            'count(${tree}[count(${branch}) > count(${branch})])',
+            'branch branch current()/../branch',
+        ],
+        ['tree_total', 'count(${tree}[count(${branch}) > ${fruit}])', 'branch branch current()/../branch'],
     ])('can mean two answers in %s: %s', (of, text, said) => {
         expect(onFarm(text, of)).toBe(`warning brackets_two_answers ${said}`);
     });
@@ -357,14 +385,14 @@ describe('names in square brackets for a formula in the same repeat', () => {
                 'warning brackets_in_repeat fruit count(${tree}[fruit = current()/../../../fruit])',
             );
         // They stand where all saved answers are together.
-        const trees = (...saved: string[]) => {
+        const trees = (saved: string[], disabled: string | null = null) => {
             const to = (name: string) => (saved.includes(name) ? name : null);
             return book(
-                sheet('survey', 'type | name | label | save_to', [
+                sheet('survey', 'type | name | label | save_to | disabled', [
                     ['begin_repeat', 'plot', 'Plot'],
                     ['begin_repeat', 'tree', 'Tree'],
                     ['begin_group', 'one', 'One'],
-                    ['text', 'kind', 'Kind', to('kind')],
+                    ['text', 'kind', 'Kind', to('kind'), disabled],
                     ['end_group'],
                     ['begin_group', 'two', 'Two'],
                     ['integer', 'age', 'Age', to('age')],
@@ -377,12 +405,14 @@ describe('names in square brackets for a formula in the same repeat', () => {
         };
         const ages = (whole: ReturnType<typeof trees>) =>
             check('count(${tree}[two/age > ${age}])', 'age', 'create_if', whole);
-        expect(ages(trees('kind', 'age'))).toBe(
+        expect(ages(trees(['kind', 'age']))).toBe(
             'warning brackets_in_repeat age count(${tree}[two/age > current()/../../../two/age])',
         );
-        expect(ages(trees('age'))).toBe(
+        expect(ages(trees(['age']))).toBe(
             'warning brackets_in_repeat age count(${tree}[two/age > current()/../../../age])',
         );
+        // What is switched off does not count.
+        expect(ages(trees(['kind', 'age'], 'yes'))).toBe(ages(trees(['age'])));
     });
 
     it('is put right in what is written instead of another formula', () => {

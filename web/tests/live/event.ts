@@ -133,6 +133,14 @@ export class Event {
         });
     }
 
+    /** Changes when it opens by itself, and when it ends. */
+    async plan(opens_at: number, closes_at = 0) {
+        const path = { session: this.id };
+        const { settings, revision } = await this.host.call('GET /api/v1/live/{session}', { path });
+        const body = { settings: { ...settings, opens_at, closes_at }, revision };
+        await this.host.call('PUT /api/v1/live/{session}', { path, body });
+    }
+
     state(): Promise<LiveState> {
         return this.host.call('GET /api/v1/live/{session}/state', { path: { session: this.id } });
     }

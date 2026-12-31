@@ -96,7 +96,9 @@ export function astrayIn(
             case 'brackets':
                 return saidOf(e.inside, entry);
             case 'call':
-                return e.name === 'position' ? ['position'] : e.args.flatMap((arg) => saidOf(arg, entry));
+                return e.name === 'position' && !e.args.length
+                    ? ['position']
+                    : e.args.flatMap((arg) => saidOf(arg, entry));
         }
         if (e.head || e.steps[0] === '/') return [];
         let item: Item | undefined = entry;
@@ -106,25 +108,35 @@ export function astrayIn(
         }
         return [item];
     };
-    /** The single answers in the same repeat that stand there as ${name}. */
-    const namedOf = (e: Expression, entry: Item): readonly Item[] => {
+    /**
+     * The answers that stand there as ${name} and can be those of the entry: each by itself, or all of a repeat
+     * within it. For `isOfAll` see OF_ALL: in the same repeat that is every entry, and not this one.
+     */
+    const namedOf = (e: Expression, entry: Item, isOfAll = false): readonly Item[] => {
+        const inner = (part: Expression) => namedOf(part, entry, isOfAll);
         switch (e.kind) {
             case 'constant':
                 return [];
             case 'binary':
-                return [...namedOf(e.left, entry), ...namedOf(e.right, entry)];
+                return [...inner(e.left), ...inner(e.right)];
             case 'minus':
-                return namedOf(e.of, entry);
+                return inner(e.of);
             case 'brackets':
-                return namedOf(e.inside, entry);
-            case 'call':
-                return OF_ALL.test(e.name) && e.args.length === 1
-                    ? []
-                    : e.args.flatMap((arg) => namedOf(arg, entry));
+                return inner(e.inside);
+            case 'call': {
+                // indexed-repeat(what, repeat, number, …) says itself of which entry the answer is.
+                const isLooked = (i: number) => e.name !== 'indexed-repeat' || (i > 0 && i % 2 === 0);
+                const isAll = isOfAll || (OF_ALL.test(e.name) && e.args.length === 1);
+                return e.args.flatMap((arg, i) => (isLooked(i) ? namedOf(arg, entry, isAll) : []));
+            }
         }
         if (e.head || e.steps[0] !== '/') return [];
         const item = e.steps.reduce(next, undefined as Item | undefined);
-        return item && repeatsOf(item)[0] === repeatsOf(entry)[0] ? [item] : [];
+        const repeat = repeatsOf(entry)[0]!;
+        if (!item || !isInside(item, repeat)) return [];
+        const its = repeatsOf(item)[0]!;
+        const isEntrys = its === repeat ? !isOfAll : isOfAll || !isInside(own, its);
+        return isEntrys ? [item] : [];
     };
     /** The way from an entry to `item`, which begins with `named`. */
     const wayTo = (
@@ -242,9 +254,10 @@ export function astrayIn(
         const word = e.steps[1] as string;
         const isNamed = !e.head && e.steps[0] === '/' && names.has(word);
         let item = e.head || isNamed ? undefined : entry === null ? own : entry;
-        const isSingle = isNamed && next(undefined, word)?.kind !== 'repeat';
+        let isSingle = isNamed;
         const steps = e.steps.map((step) => {
             item = next(item, step);
+            if (item?.kind === 'repeat') isSingle = false;
             return typeof step === 'string' ? step : lookThrough(step, e.head ? undefined : item, isSingle);
         });
         if (isNamed && entry) {
@@ -289,7 +302,8 @@ export function placeOf(question: Item, column: string, book: Workbook): Item {
     if (!/^(create_if|update_if|entity_id|label)$/.test(column)) return question;
     const answers = writtenOf(book)
         .map(({ list }) => savedIn(book, list).map(({ item }) => item))
-        .find((items) => items.some(({ id }) => id === question.id));
+        .find((items) => items.some(({ id }) => id === question.id))
+        ?.filter((item) => !item.disabled);
     const holdsAll = (one: Item) => (answers ?? []).every((item) => isInside(item, one));
     let around = question.parent;
     while (around && !holdsAll(around)) around = around.parent;
