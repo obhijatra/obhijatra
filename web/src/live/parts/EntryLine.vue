@@ -27,7 +27,7 @@ import { given, REACTIONS, type Reaction, reactionItems, reactionName } from '@/
 import { letters } from '@/polls/value';
 import { w } from '@/polls/words';
 import { useHere } from '../here';
-import { randomId } from '../ticket';
+import { randomId } from '@/lib/uuid';
 import type { MyItem } from '../mine';
 import FateLine from './FateLine.vue';
 import ReplyLine from './ReplyLine.vue';

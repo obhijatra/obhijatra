@@ -14,7 +14,7 @@ import { useEntries } from '@/polls/entries';
 import { letters } from '@/polls/value';
 import { w } from '@/polls/words';
 import { itemsOf, useDraft, useHere } from '../here';
-import { randomId } from '../ticket';
+import { randomId } from '@/lib/uuid';
 import EntryLine from './EntryLine.vue';
 
 // The questions of the audience: asking one, and voting for those of others.

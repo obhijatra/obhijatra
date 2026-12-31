@@ -1,0 +1,102 @@
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { LiveInteraction } from '@/lib/api/types.gen';
+import Button from '@/ui/Button.vue';
+import {
+    iconArrowForward,
+    iconCheckCircle,
+    iconEmojiEvents,
+    iconExpandMore,
+    iconPlayArrow,
+    iconSchedule,
+} from '@/ui/icons/icons';
+import Menu from '@/ui/Menu.vue';
+import { useClock } from '@/polls/clock';
+import Countdown from '@/polls/Countdown.vue';
+import { nextStep, phaseOf, type QuizStep } from '@/polls/course';
+import { w } from '@/polls/words';
+import { useSession } from './session';
+import { h } from './words';
+
+// Leads through a quiz: one large button for what comes next, and a menu for another question.
+const props = defineProps<{ poll: LiveInteraction }>();
+const session = useSession();
+const phase = computed(() => phaseOf(props.poll));
+const step = computed(() => (props.poll.state === 'live' ? nextStep(props.poll) : null));
+const time = useClock(session.now, () => phase.value === 'ask');
+const parts = computed(() => props.poll.content.parts ?? []);
+const part = computed(() =>
+    ['wait', 'final'].includes(phase.value) ? undefined : parts.value[(props.poll.step?.n ?? 1) - 1],
+);
+
+const LOOKS: Record<QuizStep['do'], { icon: typeof iconPlayArrow; text: (s: QuizStep) => string }> = {
+    ask: { icon: iconPlayArrow, text: (s) => h('quiz_ask', { n: s.n ?? 1 }) },
+    stop: { icon: iconSchedule, text: () => h('quiz_stop') },
+    answer: { icon: iconCheckCircle, text: () => h('quiz_answer') },
+    board: { icon: iconEmojiEvents, text: () => h('quiz_board') },
+    final: { icon: iconEmojiEvents, text: () => h('quiz_final') },
+};
+/** Questions that were not asked yet, to leave some out or change their order. */
+const others = computed(() =>
+    phase.value === 'ask' || phase.value === 'stop'
+        ? []
+        : parts.value
+              .map((p, i) => ({ id: String(i + 1), label: `${i + 1}. ${p.title}` }))
+              .filter((x) => !props.poll.step?.asked?.includes(Number(x.id)) && Number(x.id) !== step.value?.n),
+);
+const act = (s: QuizStep) => session.act({ ...s, interaction: props.poll.id });
+</script>
+
+<template>
+    <div class="ui-stack-s" role="status">
+        <p class="ui-strong">
+            {{
+                part
+                    ? w('question_of', { n: poll.step?.n ?? 1, of: poll.step?.of ?? parts.length })
+                    : phase === 'final'
+                      ? h('quiz_over')
+                      : h('quiz_ready', { n: parts.length })
+            }}
+        </p>
+        <p v-if="part">{{ part.title }}</p>
+        <p v-if="part && phase !== 'ask'" class="ui-muted">{{ h(`quiz_at_${phase as 'stop'}`) }}</p>
+    </div>
+    <Countdown
+        v-if="phase === 'ask'"
+        :from="poll.step?.started_at ?? 0"
+        :until="poll.step?.ends_at ?? 0"
+        :now="time"
+    />
+    <Button
+        v-if="step"
+        kind="filled"
+        size="l"
+        block
+        :icon="LOOKS[step.do].icon"
+        :busy="!!session.doing"
+        @click="act(step)"
+        >{{ LOOKS[step.do].text(step) }}</Button
+    >
+    <Menu
+        v-if="step && others.length"
+        :items="others"
+        :label="h('quiz_other')"
+        @choose="act({ do: 'ask', n: Number($event) })"
+    >
+        <template #trigger="{ props: trigger }"
+            ><Button kind="text" block :icon="iconArrowForward" :trailing="iconExpandMore" v-bind="trigger">{{
+                h('quiz_other')
+            }}</Button></template
+        >
+    </Menu>
+    <Button
+        v-if="step && step.do !== 'final' && (poll.step?.asked?.length ?? 0) > 0 && !['ask', 'stop'].includes(phase)"
+        kind="text"
+        block
+        :icon="iconEmojiEvents"
+        @click="act({ do: 'final' })"
+        >{{ h('quiz_early') }}</Button
+    >
+</template>

@@ -11,7 +11,7 @@ import { isOpen } from '@/polls/room';
 import { letters } from '@/polls/value';
 import { w } from '@/polls/words';
 import { itemsOf, useDraft, useHere } from '../here';
-import { randomId } from '../ticket';
+import { randomId } from '@/lib/uuid';
 import EntryLine from './EntryLine.vue';
 import PollFrame from './PollFrame.vue';
 

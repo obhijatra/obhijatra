@@ -136,7 +136,7 @@ The token is sent as `Authorization: Live <token>`. It opens nothing but this se
  "me":{…}}
 ```
 
-`counts` is for screens only, `me` for participants only. `me` holds what this participant did:
+`counts` is for screens and hosts, `me` for participants only. `me` holds what this participant did:
 
 ```json
 {"name":"…",
