@@ -270,6 +270,12 @@ class ForbiddenApiTest {
         )
         assertRefused(NET, "org.xml.sax.XMLReader.parse", calls(reader, "parse", STRING_TO_VOID, INTERFACE, true))
         assertClean(calls(reader, "parse", "(Lorg/xml/sax/InputSource;)V", INTERFACE, true))
+        // A call names the class that the compiler knows, not what it implements. These are in Android too.
+        for (other in listOf("Parser", "XMLFilter", "helpers.XMLFilterImpl", "helpers.ParserAdapter")) {
+            val owner = "org/xml/sax/$other".replace('.', '/')
+            assertRefused(NET, "org.xml.sax.$other.parse", calls(owner, "parse", STRING_TO_VOID))
+            assertClean(calls(owner, "parse", "(Lorg/xml/sax/InputSource;)V"))
+        }
         assertRefused(NET, "org.xml.sax.InputSource.<init>", calls(inputSource, "<init>", STRING_TO_VOID, SPECIAL))
         assertClean(calls(inputSource, "<init>", "(Ljava/io/InputStream;)V", SPECIAL))
         assertRefused(NET, "org.xml.sax.InputSource.setSystemId", calls(inputSource, "setSystemId", STRING_TO_VOID))
@@ -548,6 +554,12 @@ class ForbiddenApiTest {
             "javax/xml/parsers/DocumentBuilder" to (Why.SUBCLASS_REFUSED to "abstract class; a subclass is refused"),
             "javax/xml/parsers/SAXParser" to (Why.SUBCLASS_REFUSED to "abstract class; a subclass is refused"),
             "org/xml/sax/XMLReader" to (Why.SUBCLASS_REFUSED to "interface; an implementation is refused"),
+            "org/xml/sax/XMLFilter" to (Why.SUBCLASS_REFUSED to "interface; an implementation is refused"),
+            "org/xml/sax/Parser" to (Why.SUBCLASS_REFUSED to "interface; an implementation is refused"),
+            "org/xml/sax/helpers/XMLFilterImpl" to (Why.SUBCLASS_REFUSED to "open class; a subclass is refused"),
+            "org/xml/sax/helpers/ParserAdapter" to (Why.SUBCLASS_REFUSED to "open class; a subclass is refused"),
+            "org/xml/sax/helpers/XMLReaderAdapter" to (Why.SUBCLASS_REFUSED to "open class; a subclass is refused"),
+            "org/xmlpull/v1/sax2/Driver" to (Why.SUBCLASS_REFUSED to "open class; a subclass is refused"),
             "org/xml/sax/InputSource" to (Why.SUBCLASS_REFUSED to "open class; a subclass is refused"),
             "javax/xml/transform/stream/StreamSource" to (Why.SUBCLASS_REFUSED to "open class; a subclass is refused")
         )
@@ -560,8 +572,9 @@ class ForbiddenApiTest {
         for ((owner, reason) in reasons) {
             val (why, text) = reason
             assertTrue("$owner: give a reason", text.isNotBlank())
-            // The JDK's own copy of a java.* or javax.* class confirms what javap said of Android's.
-            val jdk = if (owner.startsWith("android/") || '*' in owner) null else Class.forName(dotted(owner))
+            // The JDK's own copy of a class confirms what javap said of Android's, if it has one.
+            val isOnlyInAndroid = owner.startsWith("android/") || owner.startsWith("org/xmlpull/")
+            val jdk = if (isOnlyInAndroid || '*' in owner) null else Class.forName(dotted(owner))
             when (why) {
                 Why.PATTERN -> assertTrue(owner, '*' in owner)
 

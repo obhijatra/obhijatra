@@ -47,6 +47,17 @@ internal object ApiBans {
     /** An address given as a text, as the first argument: an XML parser would fetch what is there. */
     private const val FROM_ADDRESS = "(Ljava/lang/String;*"
 
+    /** What reads XML in Java and Android. All are named: a call names one of these, not the interface behind it. */
+    private val xmlReaders = listOf(
+        "org/xml/sax/XMLReader",
+        "org/xml/sax/XMLFilter",
+        "org/xml/sax/Parser",
+        "org/xml/sax/helpers/XMLFilterImpl",
+        "org/xml/sax/helpers/ParserAdapter",
+        "org/xml/sax/helpers/XMLReaderAdapter",
+        "org/xmlpull/v1/sax2/Driver"
+    )
+
     private const val LOOKUP = "java/lang/invoke/MethodHandles\$Lookup"
 
     val ALL: List<Ban> = listOf(
@@ -116,7 +127,7 @@ internal object ApiBans {
         types(NET, "java/util/logging/SocketHandler"),
         calls(NET, "javax/xml/parsers/DocumentBuilder", "parse$FROM_ADDRESS"),
         calls(NET, "javax/xml/parsers/SAXParser", "parse$FROM_ADDRESS"),
-        calls(NET, "org/xml/sax/XMLReader", "parse$FROM_ADDRESS"),
+        *xmlReaders.map { calls(NET, it, "parse$FROM_ADDRESS") }.toTypedArray(),
         calls(NET, "org/xml/sax/InputSource", "<init>$FROM_ADDRESS", "setSystemId"),
         calls(NET, "javax/xml/transform/stream/StreamSource", "<init>$FROM_ADDRESS", "setSystemId"),
 
