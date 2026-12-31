@@ -260,7 +260,7 @@ internal class Turns(
     /** Sends and receives until nothing new comes of it. True if a large file is on its way in small pieces. */
     private suspend fun exchange(conditions: suspend () -> Conditions, manual: Boolean): Boolean {
         val round = SyncRound(
-            Exchange(vault, client, pace, everything::progress, conditions),
+            Exchange(vault, client, pace, everything::progress, conditions, ::noteSizes),
             receipts,
             troubled,
             news,

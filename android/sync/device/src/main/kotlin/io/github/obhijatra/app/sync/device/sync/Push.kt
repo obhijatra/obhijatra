@@ -194,7 +194,9 @@ internal class Push(
         sending(batch.map { it.row.id }.toSet())
         val underWay = x.pace.begin(body.size.toLong())
         val results = try {
-            x.client.send(Request("POST", "/osp/v1/packages", body)) { readResults(it.json(MOST_RESULTS)) }
+            x.watch(underWay) {
+                x.client.send(Request("POST", "/osp/v1/packages", body)) { readResults(it.json(MOST_RESULTS)) }
+            }
         } catch (e: DeviceError) {
             val isSmallerPossible = batch.size > 1 || batch.single().content != null
             if (underWay.failed(e) && isSmallerPossible) return batch
@@ -315,15 +317,15 @@ internal class Push(
                 // Not a fault: an answer was lost, and the server says where to go on.
                 expect = setOf(WRONG_OFFSET)
             )
-            x.client.send(request) { answer ->
-                val said = answer.json(MOST_ANSWER)
-                underWay.passed()
-                val receipt = said["receipt"].asText()
-                if (said["state"].asText() == "complete" && receipt != null) {
-                    Stored(part.size, corrected = false, receipt)
-                } else {
-                    said["have"].asSize()?.let { Stored(it, corrected = answer.status == WRONG_OFFSET) }
-                }
+            val (said, status) = x.watch(underWay) {
+                x.client.send(request) { it.json(MOST_ANSWER) to it.status }
+            }
+            underWay.passed()
+            val receipt = said["receipt"].asText()
+            if (said["state"].asText() == "complete" && receipt != null) {
+                Stored(part.size, corrected = false, receipt)
+            } else {
+                said["have"].asSize()?.let { Stored(it, corrected = status == WRONG_OFFSET) }
             }
         } catch (e: DeviceError) {
             if (underWay.failed(e)) return tooLarge

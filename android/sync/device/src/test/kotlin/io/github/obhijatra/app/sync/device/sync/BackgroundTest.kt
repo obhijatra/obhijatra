@@ -10,6 +10,7 @@ import java.io.IOException
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -165,6 +166,35 @@ class BackgroundTest {
         // After more than 15 minutes twice as much may be tried again.
         assertTrue("$visits visits, lost $lost", lost.size <= visits)
         wake()
+    }
+
+    @Test
+    fun `gets a photo over a line that goes silent, although Android stops every visit after a minute`() = atWork {
+        line = noNetwork
+        val made = record(files = mapOf("photo.jpg" to noise(900_000)))
+        wakeUp()
+        val lost = mutableListOf<Int>()
+        between { next ->
+            { r ->
+                val size = r.body?.size ?: 0
+                if (size > 100_000) {
+                    lost += size / 1024
+                    awaitCancellation()
+                }
+                delay(size / 4L)
+                next(r)
+            }
+        }
+        var visits = 0
+        do {
+            // The app itself goes on living, which is why nothing is read from the store again.
+            val work = test.launch { device.sendInBackground() }
+            pass(MINUTES)
+            work.cancelAndJoin()
+            phone.sleep(5 * MINUTES)
+        } while (made.instance !in server.packages.records && ++visits < 15)
+        assertEquals("$visits visits", listOf(256, 128), lost)
+        assertTrue(made.instance in server.packages.records)
     }
 
     /** No piece of a file arrives, for the reason that [answer] gives. Notes the size of each in KiB. */

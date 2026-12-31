@@ -20,6 +20,10 @@ import io.github.obhijatra.app.sync.device.vault.PIECE
 import io.github.obhijatra.app.sync.device.vault.Topic
 import io.github.obhijatra.app.sync.device.vault.Vault
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /** What sending and fetching share during one exchange with the server. */
 internal class Exchange(
@@ -29,8 +33,25 @@ internal class Exchange(
     /** Told whenever something has arrived, here or on the server, that was not there before. */
     val progress: () -> Unit,
     /** Asked before every piece: the network, or the rule about it, may change in the middle of a file. */
-    val conditions: suspend () -> Conditions
-)
+    val conditions: suspend () -> Conditions,
+    /** Stores what has been learned about sizes. */
+    private val noteSizes: suspend () -> Unit
+) {
+    /** Does [work], which sends this [request]. One that takes too long is noted meanwhile; see [Pace]. */
+    suspend fun <T> watch(request: Pace.UnderWay, work: suspend () -> T): T = coroutineScope {
+        val timer = launch {
+            delay(DRAGS_AFTER_MS)
+            request.drags()
+            noteSizes()
+        }
+        try {
+            work()
+        } finally {
+            timer.cancel()
+            request.ended(isBrokenOff = !isActive)
+        }
+    }
+}
 
 /** Files that were refused or arrived damaged, by hash. What is known about them is forgotten with the app. */
 internal class Troubled {
@@ -140,11 +161,13 @@ private suspend fun fetchPart(
     val range = mapOf("Range" to "bytes=$from-${from + length - 1}")
     val underWay = x.pace.begin(length)
     try {
-        return x.client.send(Request("GET", "/osp/v1/blobs/${file.sha256}", headers = range)) { answer ->
-            store(x, id, file, from, answer, progress).also { have ->
-                if (have == from) throw DeviceError(REFUSED, ErrorFacts(status = answer.status))
-                // Less than was asked for shows nothing.
-                if (have - from >= length) underWay.passed()
+        return x.watch(underWay) {
+            x.client.send(Request("GET", "/osp/v1/blobs/${file.sha256}", headers = range)) { answer ->
+                store(x, id, file, from, answer, progress).also { have ->
+                    if (have == from) throw DeviceError(REFUSED, ErrorFacts(status = answer.status))
+                    // Less than was asked for shows nothing.
+                    if (have - from >= length) underWay.passed()
+                }
             }
         }
     } catch (e: DeviceError) {

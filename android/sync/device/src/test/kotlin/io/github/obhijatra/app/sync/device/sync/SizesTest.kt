@@ -6,6 +6,7 @@ import io.github.obhijatra.app.core.crypto.hex
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -201,6 +202,25 @@ class SizesTest {
         assertTrue("$sittings sittings: ${sizes.all}", made.instance in server.packages.records)
         assertTrue("${sizes.lost}", sizes.lost.size < 6)
     }
+
+    @Test
+    fun `it does also when the app is ended each time before a line that has gone silent is given up`() =
+        atWork(timeout = 3.minutes) {
+            line = noNetwork
+            val made = record(files = mapOf("photo.jpg" to noise(1_000_000)))
+            direct()
+            // About 100 KB get through in one request. Of a larger one nothing is heard any more.
+            val sizes = impatient(kbits = 32, longest = 25_000) { { awaitCancellation() } }
+            var sittings = 0
+            do {
+                val who = person
+                die()
+                start(who, unlock = true)
+                passInUse(MINUTES)
+            } while (state.unsent > 0 && ++sittings < 15)
+            assertTrue("$sittings sittings: ${sizes.all}", made.instance in server.packages.records)
+            assertEquals(listOf(256, 128), sizes.lost.map { it / 1024 })
+        }
 
     @Test
     fun `large pieces go again soon after a poor line was left for a good one`() = atWork(timeout = 3.minutes) {

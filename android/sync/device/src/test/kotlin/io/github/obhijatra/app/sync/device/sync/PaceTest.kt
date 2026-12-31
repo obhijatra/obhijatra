@@ -182,6 +182,29 @@ class PaceTest {
     }
 
     @Test
+    fun `a request that drags on is remembered as lost, but only until it is through`() = with(Requests()) {
+        fun known() = checkNotNull(pace.learned(0)).let { listOf(it.limit, it.lost, it.lostUntil) }
+        val request = pace.begin(pace.chunk)
+        assertNull(pace.learned(0))
+        request.drags()
+        assertEquals(listOf(2048 * 1024L, 4096 * 1024L, 15 * MINUTES), known())
+        request.ended(isBrokenOff = false)
+        request.passed()
+        assertEquals(4096 * 1024L, known().first())
+        assertEquals(4096, chunk)
+        val second = pace.begin(pace.chunk)
+        second.drags()
+        second.ended(isBrokenOff = true)
+        assertEquals(listOf(2048 * 1024L, 4096 * 1024L, 15 * MINUTES), known())
+        assertEquals("nor may as large a one go again", 2048, pass())
+        with(pace.begin(64 * 1024)) {
+            drags()
+            ended(isBrokenOff = true)
+        }
+        assertNull("what is smallest goes again as it is", pace.learned(0))
+    }
+
+    @Test
     fun `somebody opens the app while it works in the background, and a proxy gets another chance`() =
         with(Requests()) {
             fail(refused(413))
