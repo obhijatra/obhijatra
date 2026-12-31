@@ -244,7 +244,11 @@ test('a device that was disconnected still sends what is finished', async ({ off
     office.road.open = true;
     await page.getByRole('button', { name: /More about sending/ }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Send now' }).click();
-    await expect(page.getByText('This device has been disconnected', { exact: true })).toBeVisible();
+    // The first requests after a connection was cut sometimes never leave WebKit. The app gives up on each after 8
+    // seconds and asks again.
+    await expect(page.getByText('This device has been disconnected', { exact: true })).toBeVisible({
+        timeout: 45_000,
+    });
     // It is held back for the office to look at.
     const held = async () => (await office.records(homes, { quarantined: 'only' })).length;
     await expect.poll(held, { timeout: 30_000 }).toBe(1);
