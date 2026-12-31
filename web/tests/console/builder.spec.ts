@@ -545,7 +545,11 @@ for (const size of ['desktop', 'tablet', 'phone'] as const) {
         for (const look of LOOKS.filter((x) => x.size === size)) {
             const say = words(
                 look.language ?? 'en',
-                ...['common', 'builder', 'builder_question', 'builder_choices', 'builder_saving'],
+                'common',
+                'builder',
+                'builder_question',
+                'builder_choices',
+                'builder_saving',
             );
             const page = await open(owner, `${at}?part=choices&list=state`, look);
             await expect(page.locator('[data-choice]')).toHaveCount(3);
