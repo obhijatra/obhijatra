@@ -155,6 +155,31 @@ func (o *owner) reaches(name string) error {
 	return nil
 }
 
+// way returns every link on the way to a file and, as the last, the file itself. The folders above each are no links.
+func way(name string) (places []string, err error) {
+	at, left := "/", strings.Split(name, "/")
+	for len(left) > 0 {
+		next := filepath.Join(at, left[0])
+		left = left[1:]
+		to, err := os.Readlink(next)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil, err
+		case err != nil: // it is no link
+			at = next
+			continue
+		case len(places) == 255: // as many as the system follows
+			return nil, fmt.Errorf("%s is a link that leads round in a circle", name)
+		}
+		places = append(places, next)
+		if filepath.IsAbs(to) {
+			at = "/"
+		}
+		left = append(strings.Split(to, "/"), left...)
+	}
+	return append(places, at), nil
+}
+
 // readable returns an error if the server's user cannot read a file.
 func (o *owner) readable(files []string) error {
 	for _, name := range files {
@@ -164,16 +189,16 @@ func (o *owner) readable(files []string) error {
 		if missing(name) {
 			return fmt.Errorf("there is no file %s", name)
 		}
-		if err := o.reaches(name); err != nil {
-			return err
-		}
 		// Programs that fetch certificates keep links, and the files that these lead to in another closed folder.
-		file, err := filepath.EvalSymlinks(name)
+		places, err := way(name)
 		if err != nil {
 			return err
 		}
-		if err := o.reaches(file); err != nil {
-			return err
+		file := name
+		for _, file = range places {
+			if err := o.reaches(file); err != nil {
+				return err
+			}
 		}
 		return fmt.Errorf("the server will run as the user %s, who cannot read the file %s. Let it, with: sudo chgrp %d %q && sudo chmod g+r %q", o.name, name, o.gid, file, file)
 	}

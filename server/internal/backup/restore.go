@@ -45,6 +45,8 @@ type Report struct {
 	AuditBroken string
 	// Kept is the folder with what was there before, or "".
 	Kept string
+	// Stays says that the photos and other files from before stay where they are, for the database that they belong to.
+	Stays bool
 	// KeptKeys is the key file that was there before, or "".
 	KeptKeys string
 	// NewKeys says that the key file was put back too.
@@ -147,9 +149,11 @@ func (b *File) scratch(ctx context.Context, dir string, log *slog.Logger) (*stor
 var ErrThere = errors.New("there is already a server's data here")
 
 // Restore puts the backup back as the data of the server that c describes. With replace it first moves away
-// what is there; nothing is deleted. After an error everything is as it was, unless ErrHalfWay says otherwise. The
-// caller must hold c.Lock and have unlocked the backup. Until it has called osp.AfterRestore and then Restored,
-// the data cannot be used, and Undo brings back what was there.
+// what is there; nothing is deleted. A PostgreSQL database from before stays whole, so its files stay in their place
+// too, and those of the backup join them: whoever uses that database again misses nothing. After an error
+// everything is as it was, unless ErrHalfWay says otherwise. The caller must hold c.Lock and have unlocked the
+// backup. Until it has called osp.AfterRestore and then Restored, the data cannot be used, and Undo brings back
+// what was there.
 func (b *File) Restore(ctx context.Context, c site.Config, replace bool) (r Report, err error) {
 	if b.keys == nil {
 		return r, ErrLocked
@@ -200,6 +204,8 @@ func (b *File) Restore(ctx context.Context, c site.Config, replace bool) (r Repo
 	if err := disk.MkdirAll(certs); err != nil {
 		return r, err
 	}
+	at := filepath.Join(c.Data, site.FilesFolder)
+	stays := c.DatabaseURL != "" && sameKeys && slices.Contains(there, site.FilesFolder)
 	db, r, err := b.load(ctx, store.Config{URL: c.DatabaseURL, Connections: c.DatabaseConnections, Path: filepath.Join(tmp, site.DatabaseFile), Key: b.keys.Database(), Scratch: true, Log: log}, target{
 		certificate: func(name string, from io.Reader) error { return writeFile(filepath.Join(certs, name), from) },
 		file: func(sha string, size int64, from io.Reader) error {
@@ -212,13 +218,29 @@ func (b *File) Restore(ctx context.Context, c site.Config, replace bool) (r Repo
 	}
 	err = db.Migrate(ctx)
 	if err == nil {
-		err = b.lost(ctx, db, files, c, &r)
+		err = b.lost(ctx, db, files, c, stays, &r)
+	}
+	if err == nil && sameKeys {
+		err = takeCertificates(filepath.Join(c.Data, site.CertsFolder), certs)
 	}
 	if err = errors.Join(err, db.Close()); err != nil {
 		return r, err
 	}
 	if c.DatabaseURL == "" {
 		if err := syncFile(filepath.Join(tmp, site.DatabaseFile)); err != nil {
+			return r, err
+		}
+	}
+	if r.Stays = stays; stays {
+		// A file has the same name and content wherever it is, so this changes nothing for anybody.
+		if err := blob.Look(at, b.keys).TakeOver(files); err != nil {
+			return r, err
+		}
+		if err := os.RemoveAll(filepath.Join(tmp, site.FilesFolder)); err != nil {
+			return r, err
+		}
+		there = slices.DeleteFunc(there, func(name string) bool { return name == site.FilesFolder })
+		if used, err = anyFiles(c.Data, there); err != nil {
 			return r, err
 		}
 	}
@@ -274,7 +296,7 @@ func (b *File) swap(c site.Config, r *Report, tmp string, there []string, used, 
 		switch _, err := os.Lstat(filepath.Join(tmp, name)); {
 		case err == nil:
 			add(filepath.Join(tmp, name), filepath.Join(c.Data, name), false)
-		case !errors.Is(err, fs.ErrNotExist) || name == site.FilesFolder || name == site.DatabaseFile && c.DatabaseURL == "":
+		case !errors.Is(err, fs.ErrNotExist) || name == site.FilesFolder && !r.Stays || name == site.DatabaseFile && c.DatabaseURL == "":
 			return err
 		}
 	}
@@ -459,16 +481,26 @@ var parts = []string{site.FilesFolder, site.CertsFolder, site.DatabaseFile + "-w
 // present returns those that are there, and whether there is anything but empty folders.
 func present(data string) (there []string, used bool, err error) {
 	for _, name := range parts {
-		some, err := holdsFiles(filepath.Join(data, name))
+		_, err := os.Lstat(filepath.Join(data, name))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return nil, false, err
 		}
-		there, used = append(there, name), used || some
+		there = append(there, name)
 	}
-	return there, used, nil
+	used, err = anyFiles(data, there)
+	return there, used, err
+}
+
+func anyFiles(data string, names []string) (bool, error) {
+	for _, name := range names {
+		if some, err := holdsFiles(filepath.Join(data, name)); err != nil || some {
+			return some, err
+		}
+	}
+	return false, nil
 }
 
 func holdsFiles(dir string) (bool, error) {
@@ -487,8 +519,9 @@ func holdsFiles(dir string) (bool, error) {
 }
 
 // lost counts the files that the database needs and that are not among files. Those that the backup does not
-// have are taken from where this server has them now, or had them before a backup was put back.
-func (b *File) lost(ctx context.Context, db *store.DB, files *blob.Store, c site.Config, r *Report) error {
+// have are taken from where this server has them now, or had them before a backup was put back. If those that it has
+// now stay there, that is enough.
+func (b *File) lost(ctx context.Context, db *store.DB, files *blob.Store, c site.Config, stay bool, r *Report) error {
 	folders := named(c.Data, keptPrefix, "")
 	slices.Sort(folders)
 	folders = append(folders, "") // the newest first, and before it the present one
@@ -501,14 +534,17 @@ func (b *File) lost(ctx context.Context, db *store.DB, files *blob.Store, c site
 		}
 	}
 	find := func(sha string) error {
-		for _, o := range old {
+		for n, o := range old {
 			// One of another server, or a damaged one, does not open. The disk with the old data may be failing.
 			f, err := o.Open(sha)
 			if err != nil {
 				continue
 			}
 			r.Took++
-			return errors.Join(f.Close(), files.Take(o, sha))
+			if err := f.Close(); err != nil || stay && n == 0 {
+				return err
+			}
+			return files.Take(o, sha)
 		}
 		return db.Write(ctx, func(t *store.Tx) error {
 			// The backup was made while the server removed files that nothing needed any more.
@@ -540,6 +576,32 @@ func (b *File) lost(ctx context.Context, db *store.DB, files *blob.Store, c site
 			}
 		}
 	}
+}
+
+// takeCertificates adds the certificates of now that the backup does not know. Without the one of an office, for
+// example, every phone and computer there would have to get a new one.
+func takeCertificates(from, to string) error {
+	all, err := os.ReadDir(from)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	for _, f := range all {
+		if !f.Type().IsRegular() || !certificateName(f.Name()) {
+			continue
+		}
+		in, err := os.Open(filepath.Join(from, f.Name()))
+		if err != nil {
+			return err
+		}
+		err = writeFile(filepath.Join(to, f.Name()), in)
+		if errors.Is(err, fs.ErrExist) {
+			err = nil // the backup knows that one
+		}
+		if err = errors.Join(err, in.Close()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func writeFile(name string, from io.Reader) error {

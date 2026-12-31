@@ -586,6 +586,87 @@ func TestPuttingBackOverSomething(t *testing.T) {
 	count(old, 0)
 }
 
+// After an update that changed the tables, the way back goes into another PostgreSQL database. The first one stays, and
+// whoever uses it again must find its photos: also those that arrived after the backup.
+func TestPuttingBackIntoAnotherDatabase(t *testing.T) {
+	database := testkit.Postgres(t)
+	if database == "" {
+		t.Skip("needs PostgreSQL")
+	}
+	first, _ := testkit.Open(t, database)
+	files := fill(t, first)
+	_, name := makeOne(t, first)
+	late, _, err := first.StoreFile(t.Context(), strings.NewReader("a photo after the backup"), 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Certificates().Put(t.Context(), "authority", []byte("made after the backup")); err != nil {
+		t.Fatal(err)
+	}
+	c := first.Config
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	photo := func(sha string) string { return filepath.Join(c.Data, site.FilesFolder, sha[:2], sha[2:4], sha) }
+	if err := os.WriteFile(photo(files[0]), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	whole := func(c site.Config, files ...string) {
+		t.Helper()
+		s, err := site.Open(t.Context(), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		for _, sha := range files {
+			if err := s.Blobs.Check(sha); err != nil {
+				t.Error(sha, err)
+			}
+		}
+		for _, name := range []string{"authority", "survey.example.org"} {
+			if _, err := s.Certificates().Get(t.Context(), name); err != nil {
+				t.Error(name, err)
+			}
+		}
+	}
+	second := c
+	restore := func() {
+		t.Helper()
+		second.DatabaseURL = testkit.Postgres(t)
+		b := openFile(t, name)
+		if err := b.UnlockWithKeyFile(first.Keys); err != nil {
+			t.Fatal(err)
+		}
+		r, err := b.Restore(t.Context(), second, true)
+		if err != nil || !r.Stays || r.Lost != 0 || r.NewKeys {
+			t.Fatalf("%+v %v", r, err)
+		}
+		if _, err := os.Stat(filepath.Join(r.Kept, site.FilesFolder)); r.Kept != "" && err == nil {
+			t.Error("the photos of the first database were moved to", r.Kept)
+		}
+	}
+	restore()
+	if done, err := backup.Undo(second); !done || err != nil {
+		t.Fatal(done, err)
+	}
+	whole(c, append(files, late)...)
+
+	if err := os.WriteFile(photo(files[0]), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	restore()
+	if err := backup.Restored(second); err != nil {
+		t.Fatal(err)
+	}
+	whole(second, files...)
+	whole(c, append(files, late)...)
+	for _, name := range strings.Fields(leftOver(t, c.Data)) {
+		if !strings.HasPrefix(name, "before-restore-") {
+			t.Error("left behind:", name)
+		}
+	}
+}
+
 // Records keep coming in while a backup is made, and it holds the server as it was at one moment.
 func TestBackupWhileTheServerWorks(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {

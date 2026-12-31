@@ -217,7 +217,14 @@ func given(f *flag.FlagSet, back ...string) (install.Options, error) {
 }
 
 // startOrStop is the same on every system.
-func startOrStop(out io.Writer, what string) error {
+func startOrStop(ctx context.Context, out io.Writer, what string) error {
+	if what == "start" {
+		i, err := installer(out, true)
+		if err != nil {
+			return err
+		}
+		return i.Start(ctx)
+	}
 	y := service.System{}
 	if err := y.Admin(what); err != nil {
 		return err
@@ -225,14 +232,10 @@ func startOrStop(out io.Writer, what string) error {
 	if !y.Installed() {
 		return errors.New("no server is installed on this computer")
 	}
-	do, done := y.Start, "Started. How is it doing? "+service.Sudo+"obhijatra status"
-	if what == "stop" {
-		do, done = y.Stop, "Stopped. It starts again with this computer, or with: "+service.Sudo+"obhijatra start"
-	}
-	if err := do(); err != nil {
+	if err := y.Stop(); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintln(out, done)
+	_, err := fmt.Fprintln(out, "Stopped. It starts again with this computer, or with: "+service.Sudo+"obhijatra start")
 	return err
 }
 

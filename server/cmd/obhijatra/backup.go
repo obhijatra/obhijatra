@@ -216,6 +216,9 @@ func restored(r backup.Report, b *backup.File, c site.Config) string {
 		}
 		text += "\n"
 	}
+	if r.Stays {
+		text += "The photos and other files that were here before stay where they are, for the database that was in use until now.\n"
+	}
 	if r.NewKeys {
 		text += fmt.Sprintf("The key file %s was put back too. Keep a copy of it offline.\n", c.KeyFile)
 	}

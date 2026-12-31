@@ -259,12 +259,7 @@ def wait(what, seconds: int = 90):
 
 
 def well() -> bool:
-    try:
-        c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=5)
-        c.request("GET", "/healthz")
-        return c.getresponse().status == 200
-    except OSError:
-        return False
+    return run(PROGRAM, "status", "--answering", works=None).strip() == ""
 
 
 def office(at: str, said: str) -> ssl.SSLContext:
@@ -378,8 +373,7 @@ def main() -> None:
         run(PROGRAM, "stop")
         must(not processes(), "it still runs")
         run(PROGRAM, "status", works=False)
-        run(PROGRAM, "start")
-        wait(well)
+        run(PROGRAM, "start")  # it waits until the server answers
         runs("1.1.0", after)
         if SYSTEM == "linux":
             must(run("systemctl", "is-enabled", "obhijatra", admin=False).strip() == "enabled", "it does not start with the computer")

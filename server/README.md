@@ -48,7 +48,7 @@ There has been no release yet. Until the first one, a newer version can need an 
 | Command | What it does |
 |---|---|
 | `obhijatra status` | says whether the server answers, how much room there is and when the last backup was made. It ends with an error if the server does not answer, takes in nothing more because the disk is too full, has a certificate for another address than its own, or has records and no good backup, so other programs can watch it. With `--answering` only the first counts |
-| `obhijatra stop`, `start` | stop or start it |
+| `obhijatra stop`, `start` | stop or start it. `start` waits until the server answers, and otherwise says why it does not |
 | `obhijatra update` | fetches the newest version and installs it (see below) |
 | `obhijatra go-back` | returns to the version before |
 | `obhijatra uninstall` | takes the program away. The data, the key file, the backups and the options stay |
@@ -57,7 +57,9 @@ There has been no release yet. Until the first one, a newer version can need an 
 
 There is one exception. If the new version has changed the tables in **PostgreSQL** and then does not start, the old one cannot use them, and the server may not empty a database that it did not make. It then stays off and says so: make a new, empty database and run `obhijatra go-back --database` with its address.
 
-**Going back.** `obhijatra go-back` also works days later, for one version. If the newer one has changed the tables, the database is put back as it was before the update; the command counts the records that came in since, makes one more backup and asks first. Phones send again what they still have. With PostgreSQL it needs a new, empty database for that (`--database`), and leaves the present one as it is.
+**Going back.** `obhijatra go-back` also works days later, for one version. If the newer one has changed the tables, the database is put back as it was before the update; the command counts the records that came in since, makes one more backup and asks first. Phones send again what they still have. With PostgreSQL it needs a new, empty database for that (`--database`), and leaves the present one as it is, with all its photos and other files.
+
+**If the program itself is gone or damaged**, for example because a virus scanner took it away, download it again and run its `install`. The data and the options stay.
 
 `OBHIJATRA_RELEASES` names another place for releases, for an organisation that keeps copies of its own: a folder on a web server with https, with `release.json` and the programs.
 
@@ -187,14 +189,14 @@ It asks for the code, unless the key file of this very server is there and opens
 
 If a server's data is there already, stop `serve` and add `--replace`. What was there is moved into a folder `before-restore-…` inside the data folder, and nothing is deleted. The restored data takes its place only when all of it has been read and checked, and if something goes wrong then, everything is moved back. If the power goes at that moment, `serve` refuses to start and says what to do: run the same `restore` again, or bring back what was there before with `obhijatra restore --undo`.
 
-With PostgreSQL, make a new, empty database and name it with `--database`; the old one stays as it is. If there is a data folder already, `--replace` is needed too, because the files are in it. A backup from the built-in database can be put into PostgreSQL and the other way round.
+With PostgreSQL, make a new, empty database and name it with `--database`; the old one stays as it is. If there is a data folder already, `--replace` is needed too, because the files are in it. If the backup has the same key file as the server, they stay there, and those of the backup join them. With another key file they are moved into `before-restore-…`, and the key file that opens them is kept beside the new one. A backup from the built-in database can be put into PostgreSQL and the other way round.
 
 ```bash
 createdb --host=host --username=user --encoding=UTF8 --locale=C.UTF-8 --template=template0 obhijatra2
 obhijatra restore --replace --database postgres://user:password@host:5432/obhijatra2 obhijatra-2026-12-27-0200.zip
 ```
 
-From then on start `serve` with this new `--database`, also where it is set as `OBHIJATRA_DATABASE`. The old database does not fit the files any more.
+From then on start `serve` with this new `--database`, also where it is set as `OBHIJATRA_DATABASE`.
 
 `backup` and `restore` may be typed as administrator (`sudo`): they read what only an administrator can read, and then go on as the user that the data belongs to, so that `serve` can use what they write. If you did not name the key file, it is the one of that user. `serve` does the same after it has opened its ports. Data that belongs to an administrator stays the administrator's. On a new computer there may be no data folder yet; then the owner of the folder that it comes into counts. If that is the administrator, and `serve` runs as another user, give the data folder and the key file to that user; the command says how. A key file that you did not name is then in the administrator's own folder, where no other user can open it: move it first, and start `serve` with its new place as `--keys`.
 

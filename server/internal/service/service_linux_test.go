@@ -132,23 +132,42 @@ func TestCertificatesBehindLinks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	file, link := filepath.Join(top, "archive/example.org/privkey1.pem"), filepath.Join(top, "live/example.org/privkey.pem")
-	if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.MkdirAll(filepath.Dir(link), 0o755), os.WriteFile(file, nil, 0o600),
-		os.Symlink("../../archive/example.org/privkey1.pem", link), os.Chmod(filepath.Join(top, "archive"), 0o700), os.Chmod(filepath.Join(top, "live"), 0o700)); err != nil {
-		t.Fatal(err)
+	at := func(name string) string { return filepath.Join(top, name) }
+	var errs error
+	for _, dir := range []string{"archive/example.org", "live/example.org", "ssl/private", "keys", "elsewhere"} {
+		errs = errors.Join(errs, os.MkdirAll(at(dir), 0o755))
 	}
+	// A link of one's own leads to that of the program, which leads to the file. Folders can be links too.
+	errs = errors.Join(errs, os.WriteFile(at("archive/example.org/privkey1.pem"), nil, 0o600),
+		os.Symlink("../../archive/example.org/privkey1.pem", at("live/example.org/privkey.pem")),
+		os.Symlink(at("live"), at("keys/live")),
+		os.Symlink("../../keys/live/example.org/privkey.pem", at("ssl/private/site.key")),
+		os.Symlink("private", at("ssl/mine")))
+	for _, dir := range []string{"archive", "live", "keys", "ssl/private"} {
+		errs = errors.Join(errs, os.Chmod(at(dir), 0o700)) //nolint:gosec // it is a folder
+	}
+	if errs != nil {
+		t.Fatal(errs)
+	}
+	link := at("ssl/mine/site.key")
 	tries := 0
 	for err := o.readable([]string{link}); err != nil; err = o.readable([]string{link}) {
 		_, command, _ := strings.Cut(err.Error(), "with: ")
-		if tries++; tries > 3 {
+		if tries++; tries > 5 {
 			t.Fatal("it goes round in a circle:", err)
 		}
 		if out, err := exec.Command("sh", "-c", strings.ReplaceAll(command, "sudo ", "")).CombinedOutput(); err != nil {
 			t.Fatal(command, string(out), err)
 		}
 	}
-	if tries != 3 {
+	if tries != 5 {
 		t.Error(tries, "messages")
+	}
+	if err := os.Symlink("round", at("round")); err != nil {
+		t.Fatal(err)
+	}
+	if places, err := way(at("round")); err == nil {
+		t.Error("a link to itself leads to", places)
 	}
 }
 

@@ -30,6 +30,8 @@ var scenes = map[string]struct {
 	"PostgreSQL: going back":         {do: goBackWithPostgres, before: true, changes: true, postgres: true},
 	"PostgreSQL: one that fails":     {do: upgradeAndBack, broken: true, changes: true, postgres: true},
 	"PostgreSQL: the same tables":    {do: goBack, before: true, postgres: true},
+	"copies on a stick":              {do: upgradeWithStick, broken: true, changes: true},
+	"PostgreSQL: copies on a stick":  {do: upgradeWithStick, broken: true, changes: true, postgres: true},
 }
 
 func other(c *computer) (string, error) {
@@ -38,6 +40,13 @@ func other(c *computer) (string, error) {
 
 func upgrade(c *computer) (string, error) {
 	return c.install("1.1.0", Options{"OBHIJATRA_URL": "https://b.example"})
+}
+
+// upgradeWithStick puts the copy before the update into another folder.
+func upgradeWithStick(c *computer) (string, error) {
+	return putRight(c, func(c *computer) (string, error) {
+		return c.install("1.1.0", Options{"OBHIJATRA_URL": "https://b.example", optBackups: c.path("stick")})
+	})
 }
 
 func goBack(c *computer) (string, error) {
@@ -58,9 +67,11 @@ func goBackWithPostgres(c *computer) (said string, err error) {
 	return said, err
 }
 
-// upgradeAndBack does what the message of an update that failed says.
-func upgradeAndBack(c *computer) (string, error) {
-	said, err := upgrade(c)
+func upgradeAndBack(c *computer) (string, error) { return putRight(c, upgrade) }
+
+// putRight does what the message of an update that failed says.
+func putRight(c *computer, update func(*computer) (string, error)) (string, error) {
+	said, err := update(c)
 	var back func(*computer) (string, error)
 	last := err
 	for tries := 0; last != nil && tries < 6; tries++ {
@@ -135,7 +146,7 @@ func TestThePowerGoes(t *testing.T) {
 			return
 		}
 		out, err := do(c)
-		if c.runs == "" && err != nil && strings.Contains(err.Error(), "brings it back: "+service.Sudo+"obhijatra go-back") {
+		if c.runs == "" && err != nil && strings.Contains(err.Error(), service.Sudo+"obhijatra go-back") {
 			// The options that somebody chose for the newer version stay, because nobody knows whose fault it was.
 			if _, err := goBack(c); err != nil || c.sound() != "" || c.runs != "1.0.0" {
 				t.Errorf("cut after %s: what it says does not help: %v, %q runs", cut, err, c.runs)

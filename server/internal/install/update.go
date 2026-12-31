@@ -55,7 +55,7 @@ func (i *Installer) Update(ctx context.Context, from, system string, options ...
 	p := i.Machine.Places()
 	old, err := i.versionOf(ctx, p.Program)
 	if err != nil {
-		return err
+		return notWorking(err)
 	}
 	r, err := latest(ctx, from)
 	if err != nil {

@@ -27,6 +27,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/running"
 	"github.com/obhijatra/obhijatra/server/internal/service"
 	"github.com/obhijatra/obhijatra/server/internal/settings"
+	"github.com/obhijatra/obhijatra/server/internal/site"
 )
 
 // computer is a machine on which everything is a file: a program is one that holds its version, and the database
@@ -36,6 +37,7 @@ type computer struct {
 	dir     string
 	service *service.Plan // nil if there is none
 	runs    string        // the version that runs, or ""
+	note    *running.Note // what it says about itself
 	log     []string
 	// broken versions start, change the database and end.
 	broken map[string]bool
@@ -100,6 +102,9 @@ func (c *computer) Register(p service.Plan) error {
 }
 func (c *computer) Stop() error {
 	return c.step("stop", func() error {
+		if c.runs != "" {
+			c.note.End(nil)
+		}
 		c.runs = ""
 		return nil
 	})
@@ -110,8 +115,11 @@ func (c *computer) Remove() error {
 }
 func (c *computer) Replace(program, with string) error {
 	return c.step("replace "+filepath.Base(program), func() error {
-		c.write(program, c.read(with))
-		return nil
+		b, err := os.ReadFile(with)
+		if err == nil {
+			c.write(program, string(b))
+		}
+		return err
 	})
 }
 func (c *computer) Move(program, from string) error {
@@ -142,6 +150,11 @@ func (c *computer) serve() {
 	o := c.options()
 	c.write(filepath.Join(c.service.Data, "x"), "")
 	n := running.Begin(c.service.Data, v)
+	c.note = n
+	if err := c.halfWay(o); err != nil {
+		n.End(err)
+		return
+	}
 	db := c.db(o)
 	from, last := c.read(db), c.read(db+" last used by")
 	if from != "" && from > v {
@@ -161,6 +174,64 @@ func (c *computer) serve() {
 	}
 	c.runs = v
 	n.Ready(running.State{Listens: "http://localhost:8080"})
+}
+
+// halfWay returns an error if a restore broke off.
+func (c *computer) halfWay(o Options) error {
+	if step, err := (site.Config{Data: o[optData]}).Restore(nil); err != nil || step != "" {
+		return errors.Join(err, errors.New("a backup was being put back, and that broke off"))
+	}
+	return nil
+}
+
+// undo is "restore --undo".
+func (c *computer) undo(at site.Config) (bool, error) {
+	var was struct{ Database, Holds string }
+	if step, err := at.Restore(&was); step == "" || err != nil {
+		return false, err
+	}
+	if was.Database != "" {
+		c.write(was.Database, was.Holds)
+		c.write(was.Database+" last used by", was.Holds)
+	}
+	return true, at.NoteRestore(nil)
+}
+
+// restore puts a backup back in the steps of the real one. Between them the power can go.
+func (c *computer) restore(at site.Config, db, file string) error {
+	if _, err := c.undo(at); err != nil {
+		return err
+	}
+	from := c.read(db)
+	if at.DatabaseURL != "" && from != "" {
+		return errors.New("the database is not empty")
+	}
+	v := versionIn(c.t, file)
+	put := func() error {
+		c.write(db, v)
+		c.write(db+" last used by", v)
+		return nil
+	}
+	note := map[string]string{"step": site.RestoreMoving}
+	if at.DatabaseURL != "" {
+		_ = put()
+	} else {
+		note["database"], note["holds"] = db, from
+	}
+	if err := at.NoteRestore(note); err != nil {
+		return err
+	}
+	if at.DatabaseURL == "" {
+		if err := c.step("put the rows in their place", put); err != nil {
+			_, err2 := c.undo(at)
+			return errors.Join(err, err2)
+		}
+	}
+	note["step"] = site.RestoreAfter
+	if err := at.NoteRestore(note); err != nil {
+		return err
+	}
+	return c.step("the last step", func() error { return at.NoteRestore(nil) })
 }
 
 func (c *computer) backup(version, kind string) {
@@ -185,12 +256,15 @@ func (c *computer) run(ctx context.Context, tell io.Writer, program string, args
 			o = Options{}
 		}
 		data, database := f.String("data", o[optData], ""), f.String("database", o[optDatabase], "")
-		_, since, _ := f.String("keys", "", ""), f.Int("since", 0, ""), f.Bool("replace", false, "")
+		_, since, _, undo := f.String("keys", "", ""), f.Int("since", 0, ""), f.Bool("replace", false, ""), f.Bool("undo", false, "")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		db := c.db(Options{optData: *data, optDatabase: *database})
 		from := c.read(db)
+		if err := c.halfWay(Options{optData: *data}); err != nil && (args[0] == "inspect" || args[0] == "backup" || args[0] == "setup-code") {
+			return err
+		}
 		switch args[0] {
 		case "version":
 			said = "obhijatra " + v + "\n"
@@ -199,12 +273,17 @@ func (c *computer) run(ctx context.Context, tell io.Writer, program string, args
 			said = string(b)
 			return err
 		case "restore":
-			if *database != "" && from != "" {
-				return errors.New("the database is not empty")
+			at := site.Config{Data: *data, DatabaseURL: *database}
+			if *undo {
+				if done, err := c.undo(at); err != nil || !done {
+					return errors.Join(err, errors.New("there is nothing to undo"))
+				}
+				return nil
 			}
 			c.log = append(c.log, "restored "+strings.TrimSuffix(filepath.Base(f.Arg(0))[len("obhijatra-2027-01-05-"):], ".zip"))
-			c.write(db, versionIn(c.t, f.Arg(0)))
-			c.write(db+" last used by", versionIn(c.t, f.Arg(0)))
+			if err := c.restore(at, db, f.Arg(0)); err != nil {
+				return err
+			}
 			_, _ = fmt.Fprintln(tell, "Put back.")
 		case "backup":
 			if from > v {
@@ -421,6 +500,17 @@ func TestAnUpdateThatFails(t *testing.T) {
 			t.Error(out, err, c.runs)
 		}
 	})
+	t.Run("the copy is in another folder", func(t *testing.T) {
+		c := newComputer(t)
+		if _, err := c.install("1.0.0", nil); err != nil {
+			t.Fatal(err)
+		}
+		c.broken["1.1.0"], c.changes["1.1.0"] = true, true
+		_, err := c.install("1.1.0", Options{optBackups: c.path("stick")})
+		if err == nil || !strings.Contains(err.Error(), "runs as before") || c.runs != "1.0.0" || c.options()[optBackups] != c.Places().Backups {
+			t.Error(err, c.runs, c.options())
+		}
+	})
 	t.Run("the way back that was there stays", func(t *testing.T) {
 		c := newComputer(t)
 		c.broken["1.2.0"], c.changes["1.2.0"] = true, true
@@ -570,7 +660,17 @@ func TestAnotherPlaceWithoutTheFiles(t *testing.T) {
 	if _, err := c.install("1.0.0", Options{optDatabase: "postgres://x/y"}); err != nil {
 		t.Fatal(err)
 	}
+	// The server makes this folder itself, and what is in it did not arrive completely.
+	c.write(c.path("data/files/incoming/put-1"), "")
+	c.write(c.path("empty/files/incoming/put-1"), "")
+	if _, err := c.install("1.0.0", Options{optData: c.path("empty")}); err != nil {
+		t.Fatal("there was no photo to miss:", err)
+	}
+	if _, err := c.install("1.0.0", Options{optData: c.path("data")}); err != nil {
+		t.Fatal(err)
+	}
 	c.write(c.path("data/files/ab/cd/abcd"), "a photo")
+	c.write(c.path("big/files/incoming/put-1"), "")
 	if _, err := c.install("1.0.0", Options{optData: c.path("big")}); err == nil || !strings.Contains(err.Error(), "photos and other files are not in the new folder") || c.service.Data != c.path("data") {
 		t.Fatal(err)
 	}
