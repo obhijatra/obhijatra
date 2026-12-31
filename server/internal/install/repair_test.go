@@ -683,6 +683,8 @@ func TestTheLastStepsOfGoingBack(t *testing.T) {
 		if c.runs != "" || c.read(c.Places().Program) != "1.0.0" {
 			t.Fatal("the power went at another moment:", c.runs)
 		}
+		// The note of this start would count for the next one if that came in the same millisecond, as on no real computer.
+		time.Sleep(2 * time.Millisecond)
 		c.log = nil
 		return c
 	}

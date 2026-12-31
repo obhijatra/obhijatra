@@ -387,9 +387,10 @@ def main() -> None:
         after = before | {"Second"}
         shelf.put("1.2.0", programs["1.2.0"])
         said = run(PROGRAM, "update", "--yes", env=update, works=False)
-        must("broken on purpose" in said and "nothing was changed" in said, "wrong reason")
+        must("broken on purpose" in said and "runs as before, with its database" in said, "wrong reason")
+        must("nothing was changed" not in said, "does not say that the database was put back, which signs everyone out")
         runs("1.1.0", after)
-        must(is_there(PREVIOUS), "the way back to 1.0.0 is gone, although nothing was changed")
+        must(is_there(PREVIOUS), "the way back to 1.0.0 is gone, although 1.1.0 is still the present version")
 
         step("Another folder for the data, with nothing in it, is refused")
         said = run(PROGRAM, "install", "--yes", "--data", HOME / "empty", works=False)

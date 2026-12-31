@@ -629,11 +629,17 @@ func (i *Installer) undo(ctx context.Context, s step, before []string, cause err
 	if first.Backups == back.Backups {
 		note(i.Machine.Register(back))
 	}
+	restored := false
 	switch {
 	case s.other && s.old == "":
 		note(os.Remove(back.Waiting())) // that one did not work before either
 	case s.other:
-		if err := i.twice(func() error { return i.oldProgram(ctx, first, s, before) }); err != nil {
+		program := func() error {
+			did, err := i.oldProgram(ctx, first, s, before)
+			restored = restored || did // the second try may find it done by the first, even if that one ended with an error
+			return err
+		}
+		if err := i.twice(program); err != nil {
 			return fail(errors.Join(append(wrong, err)...))
 		}
 		if first.Backups != back.Backups {
@@ -645,11 +651,19 @@ func (i *Installer) undo(ctx context.Context, s step, before []string, cause err
 	if err := i.twice(func() error { _, err := i.start(ctx, back.Data, ""); return err }); err != nil {
 		return fail(errors.Join(append(wrong, err)...))
 	}
-	if len(wrong) > 0 {
+	switch {
+	case len(wrong) > 0 && restored:
+		return fmt.Errorf("%w\nThe server runs again. %s\nThis could not be put back as it was: %w", cause, signIn, errors.Join(wrong...))
+	case len(wrong) > 0:
 		return fmt.Errorf("%w\nThe server runs again, but this could not be put back as it was: %w", cause, errors.Join(wrong...))
+	case restored:
+		return fmt.Errorf("the version before runs as before, with its database. %s\nThe reason: %w", signIn, cause)
 	}
 	return fmt.Errorf("nothing was changed, and the server runs as before. The reason: %w", cause)
 }
+
+// signIn is what a database that was put back costs, even if nothing else is missing from it.
+const signIn = "Everyone has to sign in again, and links and device codes that were not used yet do not work any more."
 
 // twice tries again after a moment. It is for a way back, when something else has gone wrong already, and nobody is
 // there who would type the command once more.
@@ -666,23 +680,25 @@ func (i *Installer) twice(do func() error) error {
 	return err
 }
 
-// oldProgram puts the program from before in its place again after a step that failed.
-func (i *Installer) oldProgram(ctx context.Context, p service.Plan, s step, before []string) error {
+// oldProgram puts the program from before in its place again after a step that failed, and returns true if it began to put
+// the database from before back for that.
+func (i *Installer) oldProgram(ctx context.Context, p service.Plan, s step, before []string) (bool, error) {
 	old := p.Waiting()
 	if !there(old) {
-		return nil // it is in its place again
+		return false, nil // it is in its place again
 	}
 	if v, err := i.versionOf(ctx, p.Program); err == nil && v != i.Version {
-		return os.Remove(old) // the new one never took its place
+		return false, os.Remove(old) // the new one never took its place
 	}
 	made, err := copies(s, before)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if _, err := i.fit(ctx, p, old, s.old, "", made); err != nil {
-		return err
+	restored, err := i.fit(ctx, p, old, s.old, "", made)
+	if err != nil {
+		return restored, err
 	}
-	return i.Machine.Move(p.Program, old)
+	return restored, i.Machine.Move(p.Program, old)
 }
 
 // copies returns the backups that a step has made.
@@ -691,9 +707,9 @@ func copies(s step, before []string) ([]string, error) {
 	return slices.DeleteFunc(now, func(f string) bool { return slices.Contains(before, f) }), err
 }
 
-// fit makes the data fit a version from before, and returns true if it put a backup back for that. The newer version is
-// still in its place then: if the power goes in between, the one in place can always use the data. A new PostgreSQL
-// database takes them if database names it.
+// fit makes the data fit a version from before, and returns true if it began to put a backup back for that. The newer
+// version is still in its place then: if the power goes in between, the one in place can always use the data. A new
+// PostgreSQL database takes them if database names it.
 func (i *Installer) fit(ctx context.Context, p service.Plan, program, version, database string, backups []string) (bool, error) {
 	if _, err := i.mend(ctx, p); err != nil {
 		return false, err // an earlier try of this may have broken off
@@ -718,7 +734,7 @@ func (i *Installer) fit(ctx context.Context, p service.Plan, program, version, d
 	}
 	i.say("Putting back the database from before the update.")
 	_, err = i.Program(ctx, i.Out, program, append(args, from)...)
-	return err == nil, err
+	return true, err
 }
 
 var errOtherDatabase = errors.New("the newer version has changed the PostgreSQL database, and the version before cannot use it like that. The server may not empty a database that it did not make. " +
@@ -930,9 +946,9 @@ func (i *Installer) announce(ctx context.Context, old string, o Options) error {
 	case o[OptNoBackup] != "":
 		i.say("You chose that the database is not copied first. If the new version changes it and then does not start, there is no way back except a backup of your own.")
 	case o[optDatabase] != "":
-		i.say("The database is copied first. If the new version does not start, everything goes back to how it is now, except when it has changed the tables in PostgreSQL already: then the server stays off until you have given it a new database, and you are told how.")
+		i.say("The database is copied first. If the new version does not start, everything goes back to how it is now, except when it has changed the tables in PostgreSQL already: then the server stays off until you have given it a new database, and you are told how. After that, everyone has to sign in again.")
 	default:
-		i.say("The database is copied first. If the new version does not start, everything goes back to how it is now.")
+		i.say("The database is copied first. If the new version does not start, everything goes back to how it is now. If it has changed the database already, everyone then has to sign in again.")
 	}
 	ok, err := i.agree(ctx, "Update now?")
 	if err == nil && !ok {
@@ -1045,7 +1061,7 @@ func (i *Installer) GoBack(ctx context.Context, database string) error {
 		records, sessions = fmt.Sprint(since.Records), fmt.Sprint(since.Sessions)
 	}
 	i.say("Version %s has changed the database, and version %s cannot use it like that. So the database is put back as it was before the update, on %s.\n"+
-		"Everything that was done since then is not in it: records that arrived (%s), live sessions that people took part in (%s), people, forms, decisions. "+
+		"Everything that was done since then is not in it: records that arrived (%s), live sessions that people took part in (%s), people, forms, decisions. Everyone has to sign in again. "+
 		"Phones send again the records that they still have, but not what was answered in live sessions.",
 		now, old, at.Format("2 January 2006 at 15:04"), records, sessions)
 	if database == "" {
@@ -1178,6 +1194,7 @@ func (i *Installer) swap(ctx context.Context, c change) error {
 	put := false
 	if err == nil {
 		put, err = i.fit(ctx, p, p.Previous, c.to, c.database, c.backups)
+		put = put && err == nil
 	}
 	if err == nil {
 		err = i.Machine.Replace(p.Program, p.Previous)
