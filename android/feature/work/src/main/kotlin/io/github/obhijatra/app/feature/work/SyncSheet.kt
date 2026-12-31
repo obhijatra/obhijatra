@@ -28,7 +28,7 @@ import io.github.obhijatra.app.core.strings.words
 
 /** How sending goes, in full: what waits and why, how good the connection is, and "Send now". */
 @Composable
-internal fun SyncSheet(frame: Frame, onSendNow: (overMobileData: Boolean) -> Unit, onDismiss: () -> Unit) {
+internal fun SyncSheet(frame: Frame, actions: FrameActions, onDismiss: () -> Unit) {
     val sending = frame.sending
     val formats = formats()
     var mobile by remember { mutableStateOf(false) }
@@ -39,7 +39,7 @@ internal fun SyncSheet(frame: Frame, onSendNow: (overMobileData: Boolean) -> Uni
             if (sending.waiting > 0) {
                 DsButton(
                     words(R.string.collect_send_now),
-                    { onSendNow(mobile) },
+                    { actions.sendNow(mobile) },
                     kind = ButtonKind.FILLED,
                     icon = DsIcons.Send,
                     busy = frame.sendNow.busy
@@ -48,7 +48,7 @@ internal fun SyncSheet(frame: Frame, onSendNow: (overMobileData: Boolean) -> Uni
                 // Nothing to send, but the office may have something new.
                 DsButton(
                     words(R.string.android_sync_look),
-                    { onSendNow(mobile && sending.formsHeld) },
+                    { actions.sendNow(mobile && sending.formsHeld) },
                     icon = DsIcons.Sync,
                     busy = frame.sendNow.busy
                 )
@@ -63,7 +63,11 @@ internal fun SyncSheet(frame: Frame, onSendNow: (overMobileData: Boolean) -> Uni
             )
             DsTiles(listOf(Tile(formats.number(sending.waiting), words(R.string.collect_waiting)), attention))
         }
-        HowItGoes(frame.sendNow, sending)
+        if (sending.networkClosed) {
+            NetworkNotice(actions.networkOpened)
+        } else {
+            HowItGoes(frame.sendNow, sending)
+        }
         Facts(
             listOf(
                 words(R.string.collect_connection) to words(sending.connection.label),

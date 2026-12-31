@@ -3,6 +3,7 @@
 
 package io.github.obhijatra.app.feature.enrol
 
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.AndroidComposeUiTest
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import io.github.obhijatra.app.core.designsystem.DsTheme
+import org.robolectric.Shadows.shadowOf
 
 /** For tests of what a screen does; [LooksTest] is about what it looks like. */
 @OptIn(ExperimentalTestApi::class)
@@ -49,6 +51,19 @@ internal fun ComposeUiTest.pressInDialog(words: String) {
 @OptIn(ExperimentalTestApi::class)
 internal fun AndroidComposeUiTest<ComponentActivity>.goBack() {
     runOnIdle { activity!!.onBackPressedDispatcher.onBackPressed() }
+    waitForIdle()
+}
+
+/** The person says yes to what Android has just asked. */
+@Suppress("DEPRECATION")
+@OptIn(ExperimentalTestApi::class)
+internal fun AndroidComposeUiTest<ComponentActivity>.allow() {
+    runOnIdle {
+        val asked = shadowOf(activity!!).lastRequestedPermission
+        val names = asked.requestedPermissions
+        shadowOf(activity!!.application).grantPermissions(*names)
+        activity!!.onRequestPermissionsResult(asked.requestCode, names, IntArray(names.size) { PERMISSION_GRANTED })
+    }
     waitForIdle()
 }
 

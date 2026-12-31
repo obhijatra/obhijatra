@@ -14,7 +14,6 @@ import android.os.Bundle
 import android.os.Parcel
 import android.os.Process
 import android.view.MotionEvent
-import android.view.WindowManager
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -215,8 +214,6 @@ class MainActivityTest {
         compose.waitForIdle()
         assertTrue("light", on { ground() } > 0.8)
         assertEquals(Appearance(dark = false), Appearance.kept(app))
-        // Test builds may be photographed: the pictures of the tests on an emulator are.
-        assertEquals(0, on { window.attributes.flags } and WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     @Test

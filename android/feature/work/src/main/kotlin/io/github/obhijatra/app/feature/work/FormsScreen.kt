@@ -86,6 +86,7 @@ fun FormsScreen(state: FormsState, frame: Frame, actions: FrameActions, onRetry:
     MainScreen(WorkPlace.Main.FORMS, frame, actions, scroll) {
         RowsPage(scroll) {
             stale(state.page, onRetry)
+            if (frame.sending.networkClosed) part("network") { NetworkNotice(actions.networkOpened) }
             if (noted) part("notices") { Notices(state.warnings, frame.sending, actions.go) }
             if (page == null) {
                 item("page") { WhenHere(state.page, onRetry) {} }

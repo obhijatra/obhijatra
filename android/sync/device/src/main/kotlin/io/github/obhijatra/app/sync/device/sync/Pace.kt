@@ -116,12 +116,12 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
         return LearnedSizes(limit, lost, lostUntil = now + lostUntil - elapsed(), most)
     }
 
-    /** Goes on with what was [learned]. When somebody [opened] the app, a proxy gets another chance, for good. */
-    fun recall(was: LearnedSizes, now: Long, opened: Boolean) {
+    /** Goes on with what was [learned]. */
+    fun recall(was: LearnedSizes, now: Long) {
         limit = was.limit
         lost = was.lost
         lostUntil = elapsed() + (was.lostUntil - now).coerceIn(0, LOST_FOR_MS)
-        if (opened) isNew = was.most < most else most = was.most
+        most = was.most
     }
 
     fun trickle(way: Way) {

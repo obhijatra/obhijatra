@@ -22,12 +22,15 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
-/** What this module has to ask the person for. */
+/** What the app has to ask the person for. */
 enum class PhonePermission(internal val names: List<String>) {
     Camera(listOf(Manifest.permission.CAMERA)),
 
     /** Android ignores a request for the exact place that does not name the approximate one too. */
-    Place(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    Place(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)),
+
+    /** The network that the phone is in. Android has it only since version 17. */
+    LocalNetwork(listOf(Manifest.permission.ACCESS_LOCAL_NETWORK))
 }
 
 enum class PermissionStatus {
