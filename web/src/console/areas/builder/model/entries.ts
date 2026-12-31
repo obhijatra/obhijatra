@@ -3,6 +3,7 @@
 
 import type { Workbook } from '@/converter/types';
 import { type Expression, mapExpression, relativePath, writeExpression } from '@/engine/xpath';
+import { savedIn, writtenOf } from './entities';
 import { isInside, type Item, outlineOf } from './outline';
 import { bare, scan } from './scan';
 
@@ -78,7 +79,7 @@ export function astrayIn(
     const { names, parsed } = scan(text);
     const tree = parsed();
     if (!tree) return { parts: [], right: text };
-    const own = placeOf(question, column);
+    const own = placeOf(question, column, book);
     const next = stepsIn(book, names);
     const parts: Astray[] = [];
     let lost: { word: string; name: string; isKnown: boolean; both?: Pick<Astray, 'example' | 'own'> }[] = [];
@@ -97,12 +98,43 @@ export function astrayIn(
             case 'call':
                 return e.name === 'position' ? ['position'] : e.args.flatMap((arg) => saidOf(arg, entry));
         }
-        const item =
-            e.head || e.steps[0] === '/' ? undefined : e.steps.reduce(next, entry as Item | undefined);
-        return item && repeatsOf(item).includes(repeatsOf(entry)[0]!) ? [item] : [];
+        if (e.head || e.steps[0] === '/') return [];
+        let item: Item | undefined = entry;
+        for (const step of e.steps) {
+            item = next(item, step);
+            if (!item || !repeatsOf(item).includes(repeatsOf(entry)[0]!)) return [];
+        }
+        return [item];
+    };
+    /** The single answers in the same repeat that stand there as ${name}. */
+    const namedOf = (e: Expression, entry: Item): readonly Item[] => {
+        switch (e.kind) {
+            case 'constant':
+                return [];
+            case 'binary':
+                return [...namedOf(e.left, entry), ...namedOf(e.right, entry)];
+            case 'minus':
+                return namedOf(e.of, entry);
+            case 'brackets':
+                return namedOf(e.inside, entry);
+            case 'call':
+                return OF_ALL.test(e.name) && e.args.length === 1
+                    ? []
+                    : e.args.flatMap((arg) => namedOf(arg, entry));
+        }
+        if (e.head || e.steps[0] !== '/') return [];
+        const item = e.steps.reduce(next, undefined as Item | undefined);
+        return item && repeatsOf(item)[0] === repeatsOf(entry)[0] ? [item] : [];
     };
     /** The way from an entry to `item`, which begins with `named`. */
-    const wayTo = (named: Item, item: Item, entry: Item, said: readonly unknown[], isOfAll: boolean): Way => {
+    const wayTo = (
+        named: Item,
+        item: Item,
+        entry: Item,
+        said: readonly unknown[],
+        isOfAll: boolean,
+        isOne: boolean,
+    ): Way => {
         const around = repeatsOf(own.parent);
         const isShared = (one: Item) => around.some((repeat) => isInside(one, repeat));
         if (!isShared(named) || !isShared(entry)) return 'right';
@@ -122,8 +154,8 @@ export function astrayIn(
             !(isOfAll && isInside(item, repeat)) &&
             repeatsOf(item.parent).filter((one) => isInside(own, one)).length > same.length;
         if (isNearer && isFilter) return 'right';
-        // What stands before the [ ] is a single answer then, that of the entry with the formula.
-        if (isOwn && !isNearer && entry.kind !== 'repeat') return isFilter ? 'right' : 'unknown';
+        // Before the [ ] stands a single answer then, that of the entry with the formula.
+        if (isOwn && !isNearer && isOne) return isFilter ? 'right' : 'unknown';
         const its = repeatsOf(item)[0]!;
         const isIts = its === repeat || (isInside(repeat, its) && !isInside(own, its));
         if ((isIts || named === repeat) && isOfAll) {
@@ -134,37 +166,52 @@ export function astrayIn(
         }
         const isWhole = named === item && item.kind === 'repeat' && (entry === item || isInside(entry, item));
         const way = isWhole ? allOf(item, entry) : relativePath(pathOf(entry), pathOf(named));
-        // Its name with and without ${…} in one condition are the answers of two entries, if there are two.
-        const isPart = repeatsOf(item).includes(repeat);
-        const isSaid = isPart && (said.includes(item) || said.includes('position'));
-        if (isSaid && !isOwn) return 'unknown';
-        if (said.length && isOwn && isPart) {
-            if (isFilter) return 'right';
-            return isSaid && its === repeat ? { text: fromOwn } : { text: way, own: fromOwn };
+        // Whether all of them are meant or that of the entry with the formula is not known.
+        if (isNearer) return isOfAll ? 'unknown' : { text: fromOwn };
+        // Two answers in one condition can be those of two entries, if there are two. Those of the entry that is
+        // looked at can stand there without ${…}.
+        if (repeatsOf(item).includes(repeat)) {
+            if (!isOwn && said.includes(item)) return 'unknown';
+            if (isOwn && said.length) {
+                // There every ${name} is the answer of the entry with the formula.
+                if (isFilter && said.some((one) => one !== 'another')) return 'right';
+                const isSaid = its === repeat && (said.includes(item) || said.includes('position'));
+                return isSaid ? { text: fromOwn } : { text: way, own: fromOwn };
+            }
         }
-        if (isNearer) return { text: fromOwn };
         const isRight = isFilter
             ? same.every((one) => one !== entry && isInside(own, one))
             : leadsToBoth && !same.some((one) => isInside(one, both));
         return isRight ? 'right' : { text: way };
     };
-    /** A condition in [ ], piece by piece: what one of them says does not tell what a name in another means. */
-    const lookThrough = (e: Expression, entry: Item | undefined): Expression => {
+    /**
+     * A condition in [ ], piece by piece: what one of them says does not tell what a name in another means.
+     * `isOne`: the [ ] stand behind a question, and not behind a repeat.
+     */
+    const lookThrough = (e: Expression, entry: Item | undefined, isOne = false): Expression => {
         if (e.kind === 'binary' && /^(and|or)$/.test(e.operator))
-            return { ...e, left: lookThrough(e.left, entry), right: lookThrough(e.right, entry) };
-        if (e.kind === 'brackets') return { ...e, inside: lookThrough(e.inside, entry) };
+            return {
+                ...e,
+                left: lookThrough(e.left, entry, isOne),
+                right: lookThrough(e.right, entry, isOne),
+            };
+        if (e.kind === 'brackets') return { ...e, inside: lookThrough(e.inside, entry, isOne) };
         if (e.kind === 'call' && e.name === 'not')
-            return { ...e, args: e.args.map((arg) => lookThrough(arg, entry)) };
-        return look(e, entry, entry && saidOf(e, entry));
+            return { ...e, args: e.args.map((arg) => lookThrough(arg, entry, isOne)) };
+        if (!entry) return look(e, entry);
+        const said = [...saidOf(e, entry), ...(namedOf(e, entry).length > 1 ? ['another'] : [])];
+        return look(e, entry, said, false, isOne);
     };
-    /** `entry`: behind what the [ ] stand; null outside of them, and undefined where that is not known. */
+    /** `entry`: behind what the [ ] stand; null outside of them, and undefined where that is not known. For the others
+     * see lookThrough() and wayTo(). */
     const look = (
         e: Expression,
         entry: Item | null | undefined,
         said: readonly unknown[] = [],
         isOfAll = false,
+        isOne = false,
     ): Expression => {
-        const inner = (part: Expression) => look(part, entry, said);
+        const inner = (part: Expression) => look(part, entry, said, false, isOne);
         switch (e.kind) {
             case 'constant':
                 return e;
@@ -183,7 +230,7 @@ export function astrayIn(
                         e.name === 'indexed-repeat' ? i === 0 || i % 2 === 1 : e.name.endsWith('-if');
                     const known = parts.length;
                     const isPath = bare(arg).kind === 'path';
-                    const to = look(arg, isRight ? undefined : entry, said, isPath && takesAll);
+                    const to = look(arg, isRight ? undefined : entry, said, isPath && takesAll, isOne);
                     if (parts.length > known && isPath) around = parts.pop();
                     return to;
                 });
@@ -195,13 +242,14 @@ export function astrayIn(
         const word = e.steps[1] as string;
         const isNamed = !e.head && e.steps[0] === '/' && names.has(word);
         let item = e.head || isNamed ? undefined : entry === null ? own : entry;
+        const isSingle = isNamed && next(undefined, word)?.kind !== 'repeat';
         const steps = e.steps.map((step) => {
             item = next(item, step);
-            return typeof step === 'string' ? step : lookThrough(step, e.head ? undefined : item);
+            return typeof step === 'string' ? step : lookThrough(step, e.head ? undefined : item, isSingle);
         });
         if (isNamed && entry) {
             const named = next(undefined, word);
-            const way = named && item ? wayTo(named, item, entry, said, isOfAll) : 'right';
+            const way = named && item ? wayTo(named, item, entry, said, isOfAll, isOne) : 'right';
             if (way === 'right') return { ...e, steps };
             const isKnown = way !== 'unknown';
             const from = (start: string): Expression => {
@@ -216,7 +264,7 @@ export function astrayIn(
                 isKnown,
                 ...(both && { both: { example: both[0]!, own: both[1]! } }),
             });
-            return isKnown ? from(way.text) : { ...e, steps };
+            return isKnown && !way.own ? from(way.text) : { ...e, steps };
         }
         const path = { ...e, steps };
         if (entry === null && lost.length) {
@@ -233,15 +281,22 @@ export function astrayIn(
 }
 
 /**
- * From where the converter goes: what is said about a row of a shared list stands beside the answers for it, and how
- * many times a repeat comes stands beside the repeat.
+ * From where the converter goes: how many times a repeat comes stands beside the repeat, and what is said about a row
+ * of a shared list in the innermost group or repeat that holds all of its answers.
  */
-export function placeOf(question: Item, column: string): Item {
+export function placeOf(question: Item, column: string, book: Workbook): Item {
     if (column === 'repeat_count') return { ...question, kind: 'question', name: `${question.name}_count` };
     if (!/^(create_if|update_if|entity_id|label)$/.test(column)) return question;
-    const meta: Item = { ...question, kind: 'group', name: 'meta' };
-    const entity: Item = { ...meta, name: 'entity', parent: meta, depth: question.depth + 1 };
-    return { ...question, name: column, parent: entity, depth: question.depth + 2 };
+    const answers = writtenOf(book)
+        .map(({ list }) => savedIn(book, list).map(({ item }) => item))
+        .find((items) => items.some(({ id }) => id === question.id));
+    const holdsAll = (one: Item) => (answers ?? []).every((item) => isInside(item, one));
+    let around = question.parent;
+    while (around && !holdsAll(around)) around = around.parent;
+    const depth = around ? around.depth + 1 : 0;
+    const meta: Item = { ...question, kind: 'group', name: 'meta', parent: around, depth };
+    const entity: Item = { ...meta, name: 'entity', parent: meta, depth: depth + 1 };
+    return { ...question, name: column, parent: entity, depth: depth + 2 };
 }
 
 /** The way to all entries of a repeat from inside one of them. */

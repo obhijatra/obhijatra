@@ -256,7 +256,7 @@ function problemsIn(text: string, book: Workbook, id: number, column: string): r
         const example =
             name === 'position'
                 ? own && repeatsOf(own.parent).length
-                    ? entryOf(placeOf(own, column))
+                    ? entryOf(placeOf(own, column, book))
                     : 'position(..)'
                 : name === 'indexed-repeat'
                   ? 'indexed-repeat(${amount}, ${item}, 1)'
@@ -274,7 +274,7 @@ function problemsIn(text: string, book: Workbook, id: number, column: string): r
         const answer = `\${${item.name}}`;
         const example =
             item.kind === 'repeat'
-                ? `count(${own && isInside(own, item) ? allOf(item, placeOf(own, column)) : answer})`
+                ? `count(${own && isInside(own, item) ? allOf(item, placeOf(own, column, book)) : answer})`
                 : pairs.length
                   ? `indexed-repeat(${answer}${pairs.join('')})`
                   : answer;

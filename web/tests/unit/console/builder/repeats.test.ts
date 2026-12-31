@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { describe, expect, it } from 'vitest';
-import { checkFormula, offers } from '@/console/areas/builder/model/formulas';
+import { checkFormula, formulaProblems, offers } from '@/console/areas/builder/model/formulas';
 import { book, id, sheet } from './forms';
 
 // What formulas can do with the answers in a repeat. Each of these was put into a form and tried in JavaRosa 7.0.0,
@@ -130,6 +130,7 @@ const farm = book(
         ['end_group'],
         ['begin_repeat', 'tree', 'Tree'],
         ['integer', 'fruit', 'Fruit'],
+        ['integer', 'grafted', 'Which tree is it grafted from?'],
         ['calculate', 'tree_total'],
         ['begin_repeat', 'branch', 'Branch'],
         ['integer', 'leaf', 'Leaf'],
@@ -263,6 +264,20 @@ describe('names in square brackets for a formula in the same repeat', () => {
         ],
         // In a group the converter goes by way of that group.
         ['soil_total', 'sum(${fruit}[. > ${depth}])', 'depth sum(${fruit}[. > ../../soil/depth])'],
+        // The way that is written there already leads to all trees.
+        [
+            'tree_total',
+            'count(${tree}[${fruit} = max(../tree/fruit)])',
+            'fruit count(${tree}[fruit = max(../tree/fruit)])',
+        ],
+        // It begins with the repeat, so these are the answers of all of its entries.
+        [
+            'tree_total',
+            'count(${tree}/fruit[. > ${fruit}])',
+            'fruit count(${tree}/fruit[. > current()/../fruit])',
+        ],
+        // Of a tree there are several branches, but only one has the formula.
+        ['branch_total', 'count(${tree}[fruit > ${leaf}])', 'leaf count(${tree}[fruit > current()/../leaf])'],
         // The answers of all branches of the plot, not only of one tree.
         [
             'plot_total',
@@ -296,8 +311,21 @@ describe('names in square brackets for a formula in the same repeat', () => {
     it.each([
         ['tree_total', 'count(${tree}[fruit > count(${branch})])', 'branch branch current()/../branch'],
         ['tree_total', 'count(${tree}[fruit > sum(${leaf})])', 'leaf branch/leaf current()/../branch/leaf'],
+        ['tree_total', 'count(${tree}[${grafted} = ${fruit}])', 'grafted grafted current()/../grafted'],
+        ['tree_total', 'count(${tree}[grafted = ${fruit}])', 'fruit fruit current()/../fruit'],
+        ['branch_total', 'count(${tree}[${fruit} = ${fruit}])', 'fruit fruit current()/../../fruit'],
     ])('can mean two answers in %s: %s', (of, text, said) => {
         expect(onFarm(text, of)).toBe(`warning brackets_two_answers ${said}`);
+    });
+
+    it('leaves the one that can mean two answers as it is while it puts another right', () => {
+        const text =
+            'concat(${tree}[position() = ${fruit} - 1]/fruit, sum(${tree}[fruit = ${grafted}]/fruit))';
+        const problems = formulaProblems(text, farm, id(farm, 'tree_total'), 'calculation');
+        expect(problems.map(({ code, example }) => `${code} ${example}`)).toEqual([
+            'brackets_two_answers grafted',
+            `brackets_in_repeat ${text.replace('${fruit}', 'current()/../fruit')}`,
+        ]);
     });
 
     it.each([
@@ -328,6 +356,33 @@ describe('names in square brackets for a formula in the same repeat', () => {
             expect(saved('count(${tree}[fruit = ${fruit}]) = 1', column)).toBe(
                 'warning brackets_in_repeat fruit count(${tree}[fruit = current()/../../../fruit])',
             );
+        // They stand where all saved answers are together.
+        const trees = (...saved: string[]) => {
+            const to = (name: string) => (saved.includes(name) ? name : null);
+            return book(
+                sheet('survey', 'type | name | label | save_to', [
+                    ['begin_repeat', 'plot', 'Plot'],
+                    ['begin_repeat', 'tree', 'Tree'],
+                    ['begin_group', 'one', 'One'],
+                    ['text', 'kind', 'Kind', to('kind')],
+                    ['end_group'],
+                    ['begin_group', 'two', 'Two'],
+                    ['integer', 'age', 'Age', to('age')],
+                    ['end_group'],
+                    ['end_repeat'],
+                    ['end_repeat'],
+                ]),
+                sheet('entities', 'list_name | label', [['trees', '${age}']]),
+            );
+        };
+        const ages = (whole: ReturnType<typeof trees>) =>
+            check('count(${tree}[two/age > ${age}])', 'age', 'create_if', whole);
+        expect(ages(trees('kind', 'age'))).toBe(
+            'warning brackets_in_repeat age count(${tree}[two/age > current()/../../../two/age])',
+        );
+        expect(ages(trees('age'))).toBe(
+            'warning brackets_in_repeat age count(${tree}[two/age > current()/../../../age])',
+        );
     });
 
     it('is put right in what is written instead of another formula', () => {
@@ -373,6 +428,12 @@ describe('names in square brackets for a formula in the same repeat', () => {
         expect(filter('price < count(${tree}[fruit > ${fruit}])', 'tree_total')).toBeNull();
         expect(filter('price < sum(${tree}[position() = count(${tree})]/fruit)', 'tree_total')).toBeNull();
         expect(filter('price < count(${tree}[abs(fruit - ${fruit}) < 2])', 'tree_total')).toBeNull();
+        // Both of them are the answers of the tree with the question, so the condition says nothing of the others.
+        expect(filter('price < count(${tree}[${fruit} = ${grafted}])', 'tree_total')).toBe(
+            'warning brackets_two_answers fruit fruit current()/../fruit',
+        );
+        expect(filter('price < count(${tree}[fruit = ${grafted}])', 'tree_total')).toBeNull();
+        expect(filter('price < count(${tree}[fruit > ${fruit} + ${grafted}])', 'tree_total')).toBeNull();
     });
 
     it('is put right for how many times a repeat comes', () => {
