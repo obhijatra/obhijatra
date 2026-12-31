@@ -27,7 +27,7 @@ import io.github.obhijatra.app.core.designsystem.DsButton
 import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsTextField
 import io.github.obhijatra.app.core.designsystem.Tone
-import io.github.obhijatra.app.core.designsystem.leaveToBeHeardAgain
+import io.github.obhijatra.app.core.designsystem.leaveToBeHeard
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.errorWords
@@ -76,7 +76,7 @@ fun JoinTypeScreen(state: JoinTypeState, actions: JoinTypeActions) {
         } else {
             return@LaunchedEffect
         }
-        focus.leaveToBeHeardAgain(context)
+        focus.leaveToBeHeard(context)
         wrong.requestFocus()
     }
     StepPage(

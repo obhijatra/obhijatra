@@ -14,7 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import io.github.obhijatra.app.core.designsystem.isReadOut
-import io.github.obhijatra.app.core.designsystem.leaveToBeHeardAgain
+import io.github.obhijatra.app.core.designsystem.leaveToBeHeard
 import io.github.obhijatra.app.core.strings.words
 
 /**
@@ -47,7 +47,7 @@ internal fun Arriving(form: FillState, view: View, placeOf: (At) -> Int) {
 
             is At.Fault -> listOf(focuses.answer(at.id), focuses.words(at.id), focuses.top)
         }
-        if (arrival.at is At.Fault || arrival.at == At.Problems) focus.leaveToBeHeardAgain(context)
+        focus.leaveToBeHeard(context)
         for (aim in aims) if (focuses.send(aim)) break
     }
 }

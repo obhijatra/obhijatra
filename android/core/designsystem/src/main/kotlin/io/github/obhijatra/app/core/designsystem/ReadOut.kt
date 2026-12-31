@@ -80,16 +80,20 @@ fun DsSaid(words: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Before the focus is sent to a mistake: where it is there already, a screen reader would say nothing, as if the button
- * did not work. Others keep the focus, because with it the phone's keyboard would close and open again.
+ * Before the focus is sent to words that are to be read out. A screen reader says nothing of a focus that was there
+ * already, nor of one that comes together with its page, as if the button did not work. Others keep the focus, because
+ * with it the phone's keyboard would close and open again.
  */
-suspend fun FocusManager.leaveToBeHeardAgain(context: Context) {
+suspend fun FocusManager.leaveToBeHeard(context: Context) {
     if (!isReadOut(context)) return
     clearFocus()
     delay(HEARD_MS)
 }
 
-/** Compose tells Android ten times a second what has changed; what is undone in between is never heard of. */
-private const val HEARD_MS = 100L
+/**
+ * Compose tells Android ten times a second what has changed. What is undone in between is never heard of, and what is
+ * new is only told of as it stands by then. On a slow phone this takes a little longer.
+ */
+private const val HEARD_MS = 150L
 
 private const val SAID_MS = 5_000L

@@ -120,6 +120,32 @@ internal class HearingTest : FormTest() {
         }
     }
 
+    // ---- From page to page ----
+
+    @Test
+    fun `each question is told when it comes, also on a slow phone`() {
+        val form = TestForm()
+            .ask("name", "Your name", "আপনার নাম")
+            .choose("water", "Which water?", "কোন পানি?", *fruits(2))
+            .ask("place", "Where is it?", "কোথায়?", "geopoint")
+        show(open(form)) {
+            val ear = listens()
+            type("Rahima")
+
+            fun hears(question: String, move: () -> Unit) {
+                val told = ear.told {
+                    move()
+                    // On a slow phone the next page and its focus are there before Android gets to hear of either.
+                    ui.mainClock.advanceTimeBy(100)
+                }
+                assertEquals("focus: $question, heading", told.lastOrNull())
+            }
+            hears("Which water?", ::next)
+            hears("Where is it?", ::next)
+            hears("Which water?", ::previous)
+        }
+    }
+
     // ---- What comes by itself ----
 
     @Test
