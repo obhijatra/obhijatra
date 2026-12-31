@@ -99,8 +99,8 @@ test('the page of a record says that it was sent when the form keeps no copy', a
 
     office.road.open = true;
     // The first questions after a broken connection can go unanswered in WebKit. The app gives up on each after eight
-    // seconds, and after two of them it calls the connection weak and looks again five minutes later, as it should. So
-    // the phone then reports its network once more.
+    // seconds, and if too few of a check come back it does not send yet and looks again five minutes later, as
+    // contracts/stability-v1.md has it. So the phone then reports its network once more.
     await expect(async () => {
         await page.evaluate(() => window.dispatchEvent(new Event('online')));
         const sent = page.getByRole('heading', { name: 'This record has been sent' });
