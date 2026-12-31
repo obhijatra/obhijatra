@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
@@ -56,17 +57,51 @@ func TestEveryTableIsCopied(t *testing.T) {
 	})
 }
 
+// addTalk saves an entry of a live session with so many replies, and then votes for it. In PostgreSQL that
+// puts the entry after its replies when all are read in their order on the disk.
+func addTalk(tx *store.Tx, project string, replies int) error {
+	json := tx.Kind().JSONParam()
+	session, poll, entry := id.New(), id.New(), id.New()
+	_, err := tx.Exec(`INSERT INTO live_sessions (id, project_id, name, place, language, theme, code, state, names, min_shown, opens_at, closes_at, links, blocked, keep_days, created_at)
+		VALUES (?, ?, 'Meeting', '', 'en', '', '123456', 'open', 'off', 0, 0, 0, `+json+`, `+json+`, 90, 0)`, session, project, "[]", "[]")
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO live_interactions (id, session_id, kind, title, picture, content, state, shown, position, step, left_out)
+		VALUES (?, ?, 'ideas', 'What would help?', '', `+json+`, 'live', 0, 0, `+json+`, `+json+`)`, poll, session, "{}", "{}", "[]")
+	if err != nil {
+		return err
+	}
+	add := `INSERT INTO live_items (id, interaction_id, parent_id, text, state, at) VALUES (?, ?, ?, 'A bridge', 'shown', 0)`
+	if _, err := tx.Exec(add, entry, poll, nil); err != nil {
+		return err
+	}
+	for range replies {
+		if _, err := tx.Exec(add, id.New(), poll, entry); err != nil {
+			return err
+		}
+	}
+	for range 3 {
+		if _, err := tx.Exec(`UPDATE live_items SET up = up + 1 WHERE id = ?`, entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // From each database into the same and into the other one.
 func TestCopyingADatabase(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
 		water := testkit.Project(t, s, "Water “ও” পানি")
 		testkit.Person(t, s, "Rina Das", "project-manager", water)
-		err := s.DB.Write(t.Context(), func(tx *store.Tx) error { return addRecords(tx, water, slices.Repeat([]int64{5}, 700)...) })
+		err := s.DB.Write(t.Context(), func(tx *store.Tx) error {
+			return errors.Join(addRecords(tx, water, slices.Repeat([]int64{5}, 700)...), addTalk(tx, water, 700))
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		was := testkit.Rows(t, s.DB)
-		if len(was["submissions"]) != 700 || len(was["site_keys"]) != 2 {
+		if len(was["submissions"]) != 700 || len(was["site_keys"]) != 2 || len(was["live_items"]) != 701 {
 			t.Fatal("the test has too little in its database")
 		}
 		copyTo := func(t *testing.T, c store.Config, fail error) (*store.DB, error) {

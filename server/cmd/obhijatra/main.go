@@ -31,6 +31,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/httpapi"
 	"github.com/obhijatra/obhijatra/server/internal/licences"
+	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/ops"
 	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/people"
@@ -321,9 +322,13 @@ func serve(ctx context.Context, args []string) error {
 	f.Var(&proxies, "proxy-address", "address or network of that proxy, if it is on another computer; several with commas or by repeating the option (OBHIJATRA_PROXY_ADDRESS)")
 	insecure := f.Bool("insecure-http", os.Getenv("OBHIJATRA_INSECURE_HTTP") == "1", "let other computers connect without encryption; anyone on the network can then read passwords and answers (OBHIJATRA_INSECURE_HTTP=1)")
 	most := f.Int("max-connections", 4096, "connections open at the same time; one address gets at most a quarter of them")
+	crowd := f.Int("live-people", live.DefaultMost, "participants in one live session at most")
 	noBackup := f.Bool("update-without-backup", false, "when this version uses the data for the first time, do not copy the database first. Only for when there is no room for that: there is then no way back to the version before")
 	if err := f.Parse(args); err != nil {
 		return err
+	}
+	if *crowd < 1 {
+		return errors.New("-live-people must be at least 1")
 	}
 	if *most < 16 {
 		return errors.New("-max-connections must be at least 16")
@@ -391,9 +396,11 @@ func serve(ctx context.Context, args []string) error {
 	if err := devices.Start(ctx); err != nil {
 		return err
 	}
+	audience := live.New(s)
+	audience.Most = *crowd
 	backups := backup.New(s)
-	chores := ops.New(s.Clock, s.Log, ops.Jobs(s, devices.Clean))
-	h := buildHandler(s, devices, backups, chores, *proxy, proxies)
+	chores := ops.New(s.Clock, s.Log, ops.Jobs(s, devices.Clean, audience.Clean))
+	h := buildHandler(s, devices, audience, backups, chores, *proxy, proxies)
 	if err := announceSetup(ctx, s); err != nil {
 		return err
 	}
@@ -407,6 +414,7 @@ func serve(ctx context.Context, args []string) error {
 	defer stopCleaning()
 
 	srv := webServer(h, s.Log)
+	srv.RegisterOnShutdown(audience.Stop) // or the server would wait for pages that follow a session
 	each := *most / 4
 	l = limited(l, *most, each, proxies...)
 	errs := make(chan error, 2)
@@ -447,12 +455,12 @@ func serve(ctx context.Context, args []string) error {
 }
 
 // buildHandler joins the parts of the server.
-func buildHandler(s *site.Site, devices *osp.Server, backups *backup.Runner, chores *ops.Scheduler, behindProxy bool, proxies []netip.Prefix) http.Handler {
-	api := httpapi.New(s)
+func buildHandler(s *site.Site, devices *osp.Server, audience *live.Service, backups *backup.Runner, chores *ops.Scheduler, behindProxy bool, proxies []netip.Prefix) http.Handler {
+	api := httpapi.NewWith(s, audience)
 	api.Backups, api.Chores = backups, chores
 	api.TrustProxy, api.Proxies = behindProxy, proxies
-	devices.TrustProxy = behindProxy
-	return api.Handler(map[string]http.Handler{"/osp/": devices})
+	devices.TrustProxy, audience.TrustProxy = behindProxy, behindProxy
+	return api.Handler(map[string]http.Handler{"/osp/": devices, "/live/v1/": audience.Handler()})
 }
 
 func announceSetup(ctx context.Context, s *site.Site) error {

@@ -291,6 +291,7 @@ test('Rights decide who sees devices and who gives them orders', async ({ open, 
     // Has no part in this at all.
     const analyst = await somebody('Nasrin Akter', 'analyst');
     const other = await open(analyst, `/projects/${village.project}`);
+    await expect(h1(other, 'Rights and phones')).toBeVisible();
     await expect(other.getByRole('link', { name: 'Devices' })).toHaveCount(0);
     for (const address of [at, `${at}/${rina.phone}`]) {
         await other.goto(address);

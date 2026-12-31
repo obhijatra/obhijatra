@@ -3,7 +3,7 @@
 
 # web/
 
-The website that the server carries. Four parts that never load each other's code: the admin website ([`src/console`](src/console/README.md)), the collection app ([`src/collect`](src/collect/README.md)), public forms (`src/publicform`) and live sessions (`src/live`).
+The website that the server carries. Four parts that never load each other's code: the admin website ([`src/console`](src/console/README.md)), the collection app ([`src/collect`](src/collect/README.md)), public forms (`src/publicform`) and live sessions (`src/live`: the page for phones and the page for the big screen). What shows a poll, its answers and its results is in `src/polls`, which live sessions and the pages of their hosts share.
 
 ```bash
 npm ci --ignore-scripts
@@ -12,7 +12,7 @@ npm run check    # types, lint, wording, formatting
 npm run format   # puts the formatting right
 npm test         # unit tests
 npm run build    # into server/internal/webui/dist
-npm run e2e      # the website in a browser, against the real server (needs Go and `npx playwright install chromium`)
+npm run e2e      # the website and live sessions in a browser, against the real server (needs Go and `npx playwright install chromium`)
 npm run e2e:collect   # the collection app in Chromium, Firefox and WebKit, against the real server
 npm run e2e:ui   # the components and sample pages of gallery/ in a browser
 npm run e2e:fill # filling in forms, in three browsers; also e2e:device, and e2e:converter in Chromium

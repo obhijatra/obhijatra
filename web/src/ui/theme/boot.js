@@ -18,4 +18,8 @@
     var root = document.documentElement;
     root.setAttribute('data-kds-scheme', (dark ? 'dark' : 'light') + (high ? '-hc' : ''));
     if ([115, 130, 160, 200].indexOf(choice.text) >= 0) root.style.fontSize = choice.text + '%';
+    /* A page that shows nothing yet may say so now (index.html of the live sessions does). */
+    setTimeout(function () {
+        root.setAttribute('data-late', '');
+    }, 5000);
 })();

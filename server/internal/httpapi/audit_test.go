@@ -371,9 +371,9 @@ func TestWhoMustAddASecondStep(t *testing.T) {
 		w.holds(sima.ID, everywhere.ID, "", authz.AllRows, 0)
 		people := map[string]*browser{
 			"project manager": w.as("Mina Roy", "project-manager", p), "own role": w.signIn(sima),
-			"collector": w.as("Karim Ali", "collector", p), "live host": w.as("Live Host", "live-host", p),
+			"collector": w.as("Karim Ali", "collector", p), "live host": w.as("Live Host", "live-host", p), "viewer": w.as("Asha Sen", "viewer", p),
 		}
-		for setting, must := range map[string][]string{"nobody": nil, "managers": {"project manager", "own role"}, "everyone": {"project manager", "own role", "collector", "live host"}} {
+		for setting, must := range map[string][]string{"nobody": nil, "managers": {"project manager", "own role", "live host"}, "everyone": {"project manager", "own role", "collector", "live host", "viewer"}} {
 			testkit.Settings(t, s, func(n *site.Settings) { n.SecondStep = setting })
 			for name, b := range people {
 				c.Add(time.Second)

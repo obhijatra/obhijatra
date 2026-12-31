@@ -35,8 +35,9 @@ type Job struct {
 const step = time.Minute
 
 // Jobs are those that every server needs. devices clears up after devices: packages that never
-// became complete, old files in the incoming folder, and old notes about what was removed.
-func Jobs(s *site.Site, devices func(context.Context) error) []Job {
+// became complete, old files in the incoming folder, and old notes about what was removed. audience ends
+// live sessions and deletes their answers when their time is over.
+func Jobs(s *site.Site, devices func(context.Context) error, audience func(context.Context) (int, error)) []Job {
 	return []Job{
 		{"uploads", "uploads that no form uses", time.Hour, forms.Service{Site: s}.CleanUploads},
 		{"files", "files that nothing uses", time.Hour, s.CleanFiles},
@@ -58,6 +59,7 @@ func Jobs(s *site.Site, devices func(context.Context) error) []Job {
 			})
 			return int(n), err
 		}},
+		{"live", "live sessions whose time is over", 5 * time.Minute, audience},
 		{"devices", "what devices left behind", 6 * time.Hour, func(ctx context.Context) (int, error) { return 0, devices(ctx) }},
 	}
 }
