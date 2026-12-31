@@ -45,6 +45,7 @@ var signedInRoutes = []string{
 	"GET /api/v1/projects",
 	"GET /api/v1/roles",
 	"GET /api/v1/licences",
+	"GET /api/v1/live/figures",
 }
 
 // Routes that ask for the password again when it was last entered more than ten minutes ago, because

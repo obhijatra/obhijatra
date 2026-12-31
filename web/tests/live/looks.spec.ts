@@ -318,3 +318,20 @@ for (const look of PHONES) {
         await inspect(page, 'live-questions', look);
     });
 }
+
+for (const look of PHONES) {
+    const title = `${look.size}, ${look.scheme}, ${look.language}, ${look.text ?? 100} %`;
+    const c = words(look.language!, 'check');
+
+    test(`the check of a network: ${title}`, async ({ open }) => {
+        const page = await open(null, '/live/check/', look);
+        await inspect(page, 'live-check', look);
+        await page.getByRole('button', { name: c('run') }).click();
+        await page.getByText(c('crowd')).waitFor();
+        await inspect(page, 'live-check-good', look);
+        await page.route('**/live/v1/check', (route) => route.abort());
+        await page.getByRole('button', { name: c('again') }).click();
+        await page.getByText(c('all_bad')).waitFor();
+        await inspect(page, 'live-check-bad', look);
+    });
+}

@@ -42,6 +42,8 @@ type LiveSession struct {
 	EndedAt     int64
 	// ClearedAt is when single answers were deleted, and Joined how many participants there had been.
 	ClearedAt, Joined int64
+	// Figures are those of LiveFigures from then on.
+	Figures json.RawMessage
 	// People and Interactions count those of a session in a list.
 	People, Interactions int64
 }
@@ -134,14 +136,14 @@ type LivePicture struct {
 }
 
 const liveSessionCols = `s.id, s.project_id, s.name, s.place, s.state, s.code, s.passcode, s.names, s.min_shown, s.language, s.theme, s.opens_at, s.closes_at,
-	s.links, s.blocked, s.keep_days, s.focus, s.notice, s.notice_until, s.created_at, COALESCE(s.created_by, ''), s.ended_at, s.cleared_at, s.joined`
+	s.links, s.blocked, s.keep_days, s.focus, s.notice, s.notice_until, s.created_at, COALESCE(s.created_by, ''), s.ended_at, s.cleared_at, s.joined, COALESCE(CAST(s.figures AS TEXT), '')`
 
 func scanLiveSession(scan func(...any) error, more ...any) (LiveSession, error) {
 	var s LiveSession
-	var links, blocked string
+	var links, blocked, figures string
 	err := scan(append([]any{&s.ID, &s.Project, &s.Name, &s.Place, &s.State, &s.Code, &s.Passcode, &s.Names, &s.MinShown, &s.Language, &s.Theme, &s.OpensAt, &s.ClosesAt,
-		&links, &blocked, &s.KeepDays, &s.Focus, &s.Notice, &s.NoticeUntil, &s.CreatedAt, &s.CreatedBy, &s.EndedAt, &s.ClearedAt, &s.Joined}, more...)...)
-	s.Links, s.Blocked = json.RawMessage(links), json.RawMessage(blocked)
+		&links, &blocked, &s.KeepDays, &s.Focus, &s.Notice, &s.NoticeUntil, &s.CreatedAt, &s.CreatedBy, &s.EndedAt, &s.ClearedAt, &s.Joined, &figures}, more...)...)
+	s.Links, s.Blocked, s.Figures = json.RawMessage(links), json.RawMessage(blocked), json.RawMessage(figures)
 	return s, err
 }
 
@@ -219,9 +221,9 @@ func (t *Tx) CreateLiveSession(s LiveSession) error {
 func (t *Tx) PutLiveSession(s LiveSession) error {
 	json := t.kind.JSONParam()
 	return t.MustChange(`UPDATE live_sessions SET name = ?, place = ?, state = ?, code = ?, passcode = ?, names = ?, min_shown = ?, language = ?, theme = ?, opens_at = ?, closes_at = ?,
-		links = `+json+`, blocked = `+json+`, keep_days = ?, focus = ?, notice = ?, notice_until = ?, ended_at = ?, cleared_at = ?, joined = ? WHERE id = ?`,
+		links = `+json+`, blocked = `+json+`, keep_days = ?, focus = ?, notice = ?, notice_until = ?, ended_at = ?, cleared_at = ?, joined = ?, figures = `+json+` WHERE id = ?`,
 		s.Name, s.Place, s.State, s.Code, s.Passcode, s.Names, s.MinShown, s.Language, s.Theme, s.OpensAt, s.ClosesAt,
-		string(s.Links), string(s.Blocked), s.KeepDays, s.Focus, s.Notice, s.NoticeUntil, s.EndedAt, s.ClearedAt, s.Joined, s.ID)
+		string(s.Links), string(s.Blocked), s.KeepDays, s.Focus, s.Notice, s.NoticeUntil, s.EndedAt, s.ClearedAt, s.Joined, nullJSON(s.Figures), s.ID)
 }
 
 // LiveCodeTaken reports whether another session that has not ended has a code.
@@ -234,7 +236,7 @@ func (t *Tx) DeleteLiveSession(id string) error {
 	if err := t.deleteLiveAnswers(id, "", true); err != nil {
 		return err
 	}
-	for _, table := range []string{"live_screens", "live_pictures", "live_people", "live_interactions"} {
+	for _, table := range []string{"live_shares", "live_screens", "live_pictures", "live_people", "live_interactions"} {
 		if _, err := t.Exec(`DELETE FROM `+table+` WHERE session_id = ?`, id); err != nil {
 			return err
 		}
@@ -343,6 +345,34 @@ func (t *Tx) deleteLiveAnswers(session, interaction string, forGood bool) error 
 		}
 	}
 	return nil
+}
+
+// LiveFigures says in numbers what the participants of a session have done. Active are those who have answered,
+// written or voted, and Entries are texts and ideas. What was removed does not count.
+type LiveFigures struct {
+	Joined    int64 `json:"joined"`
+	Active    int64 `json:"active"`
+	Answers   int64 `json:"answers"`
+	Entries   int64 `json:"entries"`
+	Questions int64 `json:"questions"`
+	Replies   int64 `json:"replies"`
+	Votes     int64 `json:"votes"`
+	Reactions int64 `json:"reactions"`
+}
+
+// LiveFigures counts what is still there of a session.
+func (t *Tx) LiveFigures(session string) (f LiveFigures, err error) {
+	return f, errors.Join(
+		t.Row(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN EXISTS (SELECT 1 FROM live_answers a WHERE a.person_id = p.id AND a.value IS NOT NULL)
+			OR EXISTS (SELECT 1 FROM live_items m WHERE m.person_id = p.id AND m.state <> 'gone')
+			OR EXISTS (SELECT 1 FROM live_votes v WHERE v.person_id = p.id AND (v.vote <> 0 OR v.reaction <> '')) THEN 1 ELSE 0 END), 0)
+			FROM live_people p WHERE p.session_id = ?`, []any{session}, &f.Joined, &f.Active),
+		t.Row(`SELECT COUNT(*) FROM live_answers a JOIN live_interactions i ON i.id = a.interaction_id WHERE i.session_id = ? AND a.value IS NOT NULL`, []any{session}, &f.Answers),
+		t.Row(`SELECT COALESCE(SUM(CASE WHEN m.parent_id IS NULL AND i.kind <> 'questions' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN m.parent_id IS NULL AND i.kind = 'questions' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN m.parent_id IS NOT NULL AND m.person_id IS NOT NULL THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(m.up + m.down), 0), COALESCE(SUM(m.thumb + m.heart + m.laugh + m.wow + m.clap), 0)
+			FROM live_items m JOIN live_interactions i ON i.id = m.interaction_id WHERE i.session_id = ? AND m.state <> 'gone'`, []any{session}, &f.Entries, &f.Questions, &f.Replies, &f.Votes, &f.Reactions))
 }
 
 // ForgetLivePeople deletes all single answers, entries and participants of a session. Its totals must have
@@ -467,7 +497,7 @@ func (t *Tx) PutLiveAnswer(a LiveAnswer) (bool, error) {
 }
 
 func nullJSON(v json.RawMessage) any {
-	if v == nil {
+	if len(v) == 0 {
 		return nil
 	}
 	return string(v)
@@ -766,6 +796,54 @@ func (t *Tx) LiveScreens(session string) ([]string, error) {
 // CreateLiveScreen saves the token of a page for the wall.
 func (t *Tx) CreateLiveScreen(token, session string, at int64) error {
 	_, err := t.Exec(`INSERT INTO live_screens (token, session_id, created_at) VALUES (?, ?, ?)`, token, session, at)
+	return err
+}
+
+// LiveShare lets whoever has it read results. Token is only the MAC of what stands in the link, and Polls is
+// empty for all of them.
+type LiveShare struct {
+	ID        string   `json:"id"`
+	Session   string   `json:"-"`
+	Token     string   `json:"-"`
+	Polls     []string `json:"polls"`
+	CreatedAt int64    `json:"created_at"`
+	EndsAt    int64    `json:"ends_at"`
+}
+
+// LiveShares lists the links of a session that still work, the newest first.
+func (t *Tx) LiveShares(session string, now int64) ([]LiveShare, error) {
+	out := []LiveShare{}
+	err := t.Rows(`SELECT id, session_id, token, polls, created_at, ends_at FROM live_shares WHERE session_id = ? AND ends_at > ? ORDER BY created_at DESC, id`, []any{session, now}, func(scan func(...any) error) error {
+		var l LiveShare
+		var polls string
+		if err := scan(&l.ID, &l.Session, &l.Token, &polls, &l.CreatedAt, &l.EndsAt); err != nil {
+			return err
+		}
+		out = append(out, l)
+		return json.Unmarshal([]byte(polls), &out[len(out)-1].Polls)
+	})
+	return out, err
+}
+
+// CreateLiveShare saves a link.
+func (t *Tx) CreateLiveShare(l LiveShare) error {
+	_, err := t.Exec(`INSERT INTO live_shares (id, session_id, token, polls, created_at, ends_at) VALUES (?, ?, ?, `+t.kind.JSONParam()+`, ?, ?)`, l.ID, l.Session, l.Token, JSON(l.Polls), l.CreatedAt, l.EndsAt)
+	return err
+}
+
+// DeleteLiveShare ends a link of a session.
+func (t *Tx) DeleteLiveShare(session, id string) error {
+	return t.MustChange(`DELETE FROM live_shares WHERE session_id = ? AND id = ?`, session, id)
+}
+
+// LiveSharesOver reports whether there are links that have ended.
+func (t *Tx) LiveSharesOver(now int64) (bool, error) {
+	return t.exists(`SELECT 1 FROM live_shares WHERE ends_at <= ?`, now)
+}
+
+// DeleteLiveSharesOver forgets the links that have ended.
+func (t *Tx) DeleteLiveSharesOver(now int64) error {
+	_, err := t.Exec(`DELETE FROM live_shares WHERE ends_at <= ?`, now)
 	return err
 }
 

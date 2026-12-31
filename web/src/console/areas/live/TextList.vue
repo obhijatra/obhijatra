@@ -7,7 +7,9 @@ import Button from '@/ui/Button.vue';
 import { useEntries } from '@/polls/entries';
 import { w } from '@/polls/words';
 import { errorText } from '@/lib/i18n';
+import { useWhole } from './printing';
 import { useSession } from './session';
+import { h } from './words';
 
 // Answers in people's own words, newest first: nothing is done with them here, they are read.
 const props = defineProps<{ poll: LiveInteraction; part: string; changed: number }>();
@@ -16,6 +18,7 @@ const list = useEntries(useSession().list(props.poll.id), {
     filter: () => ({ part: props.part }),
     every: 1_000,
 });
+useWhole(list.whole);
 </script>
 
 <template>
@@ -29,6 +32,7 @@ const list = useEntries(useSession().list(props.poll.id), {
     </ul>
     <div v-if="list.more">
         <Button :busy="list.loading" @click="list.next()">{{ w('more') }}</Button>
+        <p class="ui-only-print">{{ h('print_cut') }}</p>
     </div>
 </template>
 
@@ -38,5 +42,11 @@ const list = useEntries(useSession().list(props.poll.id), {
     border-block-end: 1px solid var(--kds-color-divider);
     white-space: pre-line;
     overflow-wrap: anywhere;
+}
+
+@media print {
+    .h-texts > li {
+        break-inside: avoid;
+    }
 }
 </style>

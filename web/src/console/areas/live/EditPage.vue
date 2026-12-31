@@ -48,6 +48,8 @@ useTitle(() => (id ? (before?.title ?? h('edit')) : kindName(kind)));
 
 const now = computed(() => session.room.interactions.find((i) => i.id === id));
 const answered = computed(() => (now.value?.totals?.people ?? 0) > 0);
+/** What is changed with a button while the poll runs is not on this page from its start on. */
+const begun = computed(() => (now.value?.state ?? 'draft') !== 'draft');
 /** Options and questions that must stay while there are answers to them. */
 const fixed = computed(() => {
     if (!answered.value || !before) return undefined;
@@ -178,15 +180,30 @@ const boards = () =>
                     :fixed="fixed"
                     :answered="answered"
                     :names="session.session.names !== 'off'"
+                    :begun="begun"
                 />
                 <Checkbox
-                    v-if="kind !== 'quiz' && kind !== 'questions' && (now?.state ?? 'draft') === 'draft'"
+                    v-if="kind !== 'quiz' && kind !== 'questions'"
+                    :label="h('stays')"
+                    :hint="h('stays_hint')"
+                    :model-value="!!draft.content.stays"
+                    @update:model-value="put({ stays: $event })"
+                />
+                <Checkbox
+                    v-if="kind !== 'quiz' && kind !== 'questions' && !begun"
                     :label="h('results_shown')"
                     :hint="h('results_shown_hint')"
                     :model-value="draft.results === 'shown'"
                     @update:model-value="draft.results = $event ? 'shown' : 'hidden'"
                 />
                 <PictureField v-model="draft.picture" />
+                <Checkbox
+                    v-if="draft.picture && kind !== 'quiz' && kind !== 'questions'"
+                    :label="h('picture_first')"
+                    :hint="h('picture_first_hint')"
+                    :model-value="!!draft.content.picture_first"
+                    @update:model-value="put({ picture_first: $event })"
+                />
                 <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
                 <div class="c-form-actions">
                     <SaveChanges

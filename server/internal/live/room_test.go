@@ -50,7 +50,7 @@ func newRoomWith(t testing.TB, s *site.Site, c *testkit.Clock, with Settings) *r
 	if r.may, err = authz.Decide(who, authz.LiveHost, r.project); err != nil {
 		t.Fatal(err)
 	}
-	with.Name = or(with.Name, "Training")
+	with.Name, with.Names = or(with.Name, "Training"), or(with.Names, "optional")
 	made, err := r.svc.Create(background, r.may, with, "")
 	if err != nil {
 		t.Fatal(err)

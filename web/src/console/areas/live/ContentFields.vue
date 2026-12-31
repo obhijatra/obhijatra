@@ -9,6 +9,7 @@ import RadioGroup from '@/ui/RadioGroup.vue';
 import Select from '@/ui/Select.vue';
 import TextField from '@/ui/TextField.vue';
 import OptionsField from './OptionsField.vue';
+import OrderField from './OrderField.vue';
 import TopicsField from './TopicsField.vue';
 import { h } from './words';
 
@@ -24,6 +25,8 @@ const props = defineProps<{
     answered?: boolean | undefined;
     /** People can give a name in this session. */
     names?: boolean | undefined;
+    /** It was started before. What stands on the screen is then chosen on the page where it is led. */
+    begun?: boolean | undefined;
 }>();
 const model = defineModel<LiveContent>({ required: true });
 const put = (change: Partial<LiveContent>) => (model.value = { ...model.value, ...change });
@@ -57,7 +60,9 @@ function most(max: number) {
 function look(l: string) {
     put({ look: l, ...(l === 'faces' && (model.value.steps ?? 5) > 5 && { steps: 5 }) });
 }
-const check = (name: 'shuffle' | 'reactions' | 'show_names' | 'moderated' | 'down' | 'own_labels') => ({
+const check = (
+    name: 'shuffle' | 'reactions' | 'show_names' | 'moderated' | 'down' | 'own_labels' | 'similar',
+) => ({
     modelValue: !!model.value[name],
     'onUpdate:modelValue': (on: boolean) => put({ [name]: on }),
 });
@@ -116,22 +121,25 @@ const check = (name: 'shuffle' | 'reactions' | 'show_names' | 'moderated' | 'dow
         />
         <Checkbox v-bind="check('shuffle')" :label="h('shuffle')" />
     </template>
-    <div v-else-if="kind === 'words'" class="h-row">
-        <Select
-            width="s"
-            :label="h('entries')"
-            :options="numbers(1, 10)"
-            :model-value="model.entries ?? 3"
-            @update:model-value="put({ entries: $event ?? 3 })"
-        />
-        <Select
-            width="m"
-            :label="h('word_length')"
-            :options="lengths([15, 25, 50], model.length ?? 25)"
-            :model-value="model.length ?? 25"
-            @update:model-value="put({ length: $event ?? 25 })"
-        />
-    </div>
+    <template v-else-if="kind === 'words'">
+        <div class="h-row">
+            <Select
+                width="s"
+                :label="h('entries')"
+                :options="numbers(1, 10)"
+                :model-value="model.entries ?? 3"
+                @update:model-value="put({ entries: $event ?? 3 })"
+            />
+            <Select
+                width="m"
+                :label="h('word_length')"
+                :options="lengths([15, 25, 50], model.length ?? 25)"
+                :model-value="model.length ?? 25"
+                @update:model-value="put({ length: $event ?? 25 })"
+            />
+        </div>
+        <Checkbox v-bind="check('similar')" :label="h('similar')" :hint="h('similar_hint')" />
+    </template>
     <template v-else-if="kind === 'rating'">
         <RadioGroup
             :label="h('look')"
@@ -194,12 +202,13 @@ const check = (name: 'shuffle' | 'reactions' | 'show_names' | 'moderated' | 'dow
             />
             <Checkbox v-bind="check('reactions')" :label="h('reactions')" />
             <Checkbox v-if="names" v-bind="check('show_names')" :label="h('show_names')" />
-            <Checkbox
-                :label="h('sort_liked')"
-                :model-value="model.sort === 'liked'"
-                @update:model-value="put({ sort: $event ? 'liked' : 'new' })"
-            />
         </div>
+        <OrderField
+            v-if="!inSurvey && !begun"
+            :kind="kind"
+            :content="model"
+            @choose="put({ sort: $event })"
+        />
         <TopicsField
             v-if="kind === 'ideas'"
             :label="h('groups')"

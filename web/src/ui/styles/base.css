@@ -366,7 +366,20 @@ h6,
     line-height: var(--kds-type-caption-line);
 }
 
+/* What is said only on paper. */
+.ui-only-print {
+    display: none;
+}
+
+@page {
+    margin: 1.5cm;
+}
+
 @media print {
+    .ui-only-print {
+        display: block;
+    }
+
     :root[data-kds-scheme] {
         color-scheme: light;
     }
@@ -381,7 +394,8 @@ h6,
     .ui-button,
     .ui-icon-button,
     .ui-switch,
-    .ui-tabs {
+    .ui-tabs,
+    .ui-crumbs {
         display: none !important;
     }
 

@@ -482,3 +482,58 @@ test('the question of a survey on the screen is the last one chosen with the key
     await expect.poll(chosen).toBe('3. The talks?');
     expect(await shown()).toBe('The talks?');
 });
+
+test('the order on the screen is the last one chosen with the keys', async ({ host, open }) => {
+    const e = await Event.make(host);
+    const ideas = await e.add('ideas', 'What would help?', { length: 200, entries: 3, sort: 'liked' });
+    await e.do('open');
+    await e.do('start', ideas);
+    const page = await open(host, at(e, 'polls', ideas));
+    await page.route('**/control', async (route) => {
+        await new Promise((done) => setTimeout(done, 400));
+        await route.continue();
+    });
+    const select = page.getByLabel('Order on the screen');
+    await select.focus();
+    for (let i = 0; i < 2; i++) {
+        await page.keyboard.press('ArrowDown');
+        await page.waitForTimeout(150);
+    }
+    await expect.poll(async () => (await poll(e, ideas)).content.sort).toBe('old');
+    await expect(select).toBeFocused();
+    await expect(select).toHaveValue(/old|2/);
+});
+
+test('polls whose results were kept back become a survey that keeps them back, and only one', async ({
+    host,
+    open,
+}) => {
+    const e = await Event.make(host);
+    const text = { length: 200, entries: 1 };
+    await e.add('text', 'What went wrong?', { ...text, moderated: true });
+    await e.add('text', 'What went well?', text);
+    await e.add('rating', 'The food?', { steps: 5, look: 'stars' });
+    const page = await open(host, at(e));
+    await button(page, 'Make one survey of several polls').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Title of the survey').fill('Before you go');
+    const said = dialog.getByText('People see the results of this survey only once you show them');
+    await dialog.getByRole('checkbox', { name: 'What went well?' }).check();
+    await expect(said).toHaveCount(0);
+    await dialog.getByRole('checkbox', { name: 'What went wrong?' }).check();
+    await expect(said).toBeVisible();
+    let lost = false;
+    await page.route('**/interactions', async (route) => {
+        if (route.request().method() !== 'POST' || lost) return route.continue();
+        lost = true;
+        await route.fetch();
+        await route.abort();
+    });
+    await button(page, 'Make survey').click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await button(page, 'Make survey').click();
+    await expect(page.getByText('The survey is on the list')).toBeVisible();
+    const all = (await e.state()).interactions!;
+    expect(all.map((i) => i.title)).toEqual(['Before you go', 'The food?']);
+    expect(all[0]!.results).toBe('hidden');
+});

@@ -13,17 +13,26 @@ import (
 )
 
 // Clean ends sessions whose time is over, and deletes single answers, entries and participants when they have
-// been kept for as long as the host chose. Only totals stay then. Run it now and then.
+// been kept for as long as the host chose. Only totals stay then. It also forgets links to results that have ended. Run it
+// now and then.
 func (s *Service) Clean(ctx context.Context) (done int, err error) {
 	var end, forget []string
+	var shares bool
 	if err := s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
 		now := s.Site.Clock.Ms()
-		if end, err = t.LiveSessionsToEnd(now); err == nil {
-			forget, err = t.LiveSessionsToClear(now)
+		if end, err = t.LiveSessionsToEnd(now); err != nil {
+			return err
 		}
+		if forget, err = t.LiveSessionsToClear(now); err != nil {
+			return err
+		}
+		shares, err = t.LiveSharesOver(now)
 		return err
 	}); err != nil {
 		return 0, err
+	}
+	if shares {
+		err = s.Site.DB.Write(ctx, func(t *store.Tx) error { return t.DeleteLiveSharesOver(s.Site.Clock.Ms()) })
 	}
 	for _, session := range end {
 		err = errors.Join(err, s.endOver(ctx, session))
@@ -96,9 +105,14 @@ func (w *work) forget() error {
 		}
 		w.again(i.ID)
 	}
+	figures, err := w.t.LiveFigures(w.session.ID)
+	if err != nil {
+		return err
+	}
 	if err := w.t.ForgetLivePeople(w.session.ID); err != nil {
 		return err
 	}
+	w.session.Figures = pack(figures)
 	w.session.ClearedAt, w.session.Joined = w.now, int64(len(w.h.names))
 	w.then = append(w.then, func() {
 		w.h.pub.Lock()

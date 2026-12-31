@@ -268,7 +268,7 @@ test('moderating many at once: show all, mark, take a name away, delete', async 
 
     await page.getByRole('tab', { name: 'Shown' }).click();
     const bridge = line(page, 'When does the bridge open?');
-    await bridge.getByRole('button', { name: 'Mark for yourself' }).click();
+    await bridge.getByRole('button', { name: 'Mark with a star' }).click();
     await page.getByRole('tab', { name: 'Marked' }).click();
     await expect(bridge).toBeVisible();
     await expect(line(page, 'Where is the shelter?')).toHaveCount(0);

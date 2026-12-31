@@ -8,9 +8,9 @@ import SegmentedControl from '@/ui/SegmentedControl.vue';
 import TextArea from '@/ui/TextArea.vue';
 import { useEntries } from '@/polls/entries';
 import { isOpen } from '@/polls/room';
-import { letters } from '@/polls/value';
+import { letters, likeAList } from '@/polls/value';
 import { w } from '@/polls/words';
-import { besides, itemsOf, toMistake, useDraft, useHere } from '../here';
+import { besides, itemsOf, toMistake, useDraft, useHere, useWriting } from '../here';
 import { randomId } from '@/lib/uuid';
 import type { MyItem } from '../mine';
 import EntryLine from './EntryLine.vue';
@@ -32,8 +32,9 @@ const readable = computed(
 const { value: draft, clear } = useDraft(ticket.session, props.poll.id, () => '');
 const wrong = ref<string>();
 const form = useTemplateRef<HTMLElement>('form');
-const sort = ref(c.value.sort ?? 'new');
+const sort = ref(c.value.sort === 'liked' ? 'liked' : 'new');
 watch(draft, () => (wrong.value = undefined));
+useWriting(ticket, props.poll.id, () => draft.value);
 
 const list = useEntries(
     (query, signal) =>
@@ -73,6 +74,7 @@ function add() {
                 :label="poll.kind === 'ideas' ? w('your_idea') : w('your_text')"
                 :hint="
                     [
+                        poll.kind === 'ideas' && (c.entries ?? 1) > 1 && w('one_idea'),
                         (c.entries ?? 1) > 1 && w('entries_left', { n: left }),
                         c.moderated && w('text_moderated'),
                     ]
@@ -82,6 +84,9 @@ function add() {
                 :limit="limit"
                 :error="wrong"
             />
+            <p v-if="poll.kind === 'ideas' && left > 1 && likeAList(draft)" role="status">
+                {{ w('many_ideas') }}
+            </p>
             <p v-if="c.show_names" class="ui-caption ui-muted">
                 {{ mine.name ? w('shows_name', { name: mine.name }) : w('shows_none') }}
             </p>

@@ -18,7 +18,8 @@ import {
 } from '@/console/areas/data/filters';
 import { historyOf } from '@/console/areas/data/history';
 import { firstAnswers } from '@/console/areas/data/shown';
-import { fileName, recordTitle } from '@/console/areas/data/titles';
+import { recordTitle } from '@/console/areas/data/titles';
+import { fileName } from '@/console/save';
 import { d } from '@/console/areas/data/words';
 import type { RecordRevision } from '@/lib/api/types.gen';
 import { setLocale } from '@/lib/i18n';
