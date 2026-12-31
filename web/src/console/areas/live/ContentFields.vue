@@ -237,7 +237,8 @@ const check = (
     gap: var(--kds-space-16);
 }
 
+/* With letters twice the size, 11rem is wider than a phone. */
 .h-row > * {
-    min-inline-size: 11rem;
+    min-inline-size: min(11rem, 100%);
 }
 </style>
