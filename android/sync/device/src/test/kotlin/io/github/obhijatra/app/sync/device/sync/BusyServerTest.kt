@@ -193,6 +193,27 @@ class BusyServerTest {
     }
 
     @Test
+    fun `the office hears that nothing waits any more although the line broke when it was told`() = atWork {
+        passInUse(6 * MINUTES)
+        between(at("POST", "/packages", times(1, always { answer(503) })))
+        record()
+        pass(3000)
+        val told = server.devices.values.single().checkIns
+        assertEquals(1L, told.last()["unsent"].asWhole())
+        between(at("POST", "/checkin", times(1) { noNetwork }))
+        pass(MINUTES)
+        assertEquals(1L to 1, told.last()["unsent"].asWhole() to server.packages.records.size)
+        // Two waits, the second of them after a check that is made at once.
+        pass(2 * MINUTES)
+        assertEquals(0L, told.last()["unsent"].asWhole())
+        assertEquals(null to 0L, state.error to state.nextTry)
+        assertTrue(state.lastSync > phone.now() - 3 * MINUTES)
+        val requests = server.log.size
+        passInUse(30 * MINUTES)
+        assertEquals("then nothing is to be done", requests, server.log.size)
+    }
+
+    @Test
     fun `a server that never takes a check-in costs less and less while nothing else is to be done`() = atWork {
         passInUse(6 * MINUTES)
         var tries = 0

@@ -266,8 +266,10 @@ internal class SyncRound(
             reports.end()
         } catch (e: DeviceError) {
             // A server that can write nothing down takes no records either, but may still have news and orders.
-            if (!e.takesNone && !e.concernsRequest) throw e
-            reports.begin(e)
+            val waitsAlone = e.takesNone || e.concernsRequest
+            // After a break everything waits, but this may be all that is left to do.
+            if (waitsAlone || e.isCode(Code.NO_CONNECTION)) reports.begin(e)
+            if (!waitsAlone) throw e
         }
     }
 }
