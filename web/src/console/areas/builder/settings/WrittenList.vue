@@ -56,6 +56,14 @@ const doing = computed({
 });
 const choosers = computed(() => choosersOf(editor.book, props.written.list));
 const chooser = computed(() => chosenIn(props.written.which));
+/** The form has a table of its own under the name that the rows of this list have to have. */
+const ownTable = computed(() => {
+    const name = `${props.written.list}.csv`;
+    const there = session.files.find((x) => x.name === name);
+    return props.written.doing === 'adds' && there && (!there.list || there.list !== shared.value?.id)
+        ? name
+        : '';
+});
 /** Somebody has written a formula that says which row it is. */
 const byFormula = computed(() => !!props.written.which && !chooser.value);
 
@@ -158,10 +166,11 @@ function remove() {
             :label="c('rows_doing')"
             :options="[
                 { value: 'adds', label: c('rows_adds') },
-                { value: 'changes', label: c('rows_changes') },
-                { value: 'both', label: c('rows_both') },
+                { value: 'changes', label: c('rows_changes'), disabled: !!ownTable },
+                { value: 'both', label: c('rows_both'), disabled: !!ownTable },
             ]"
         />
+        <p v-if="ownTable" class="ui-muted ui-caption">{{ c('rows_own_table', { file: ownTable }) }}</p>
         <div v-if="doing !== 'adds' && byFormula" class="ui-stack-s">
             <h4 class="ui-label">{{ c('rows_which') }}</h4>
             <FormulaInput

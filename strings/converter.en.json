@@ -195,6 +195,8 @@
   "problem_choice_gone_fix": "Choose another one here, or put it back into the list.",
   "problem_file_columns_missing": "The table “{file}” has no columns called “name” and “label”, and the form does not say which ones to use instead.",
   "problem_file_columns_missing_fix": "Name them in the column “parameters”, such as value=id label=village. A column with a space in its name has to be renamed in the file first.",
+  "problem_file_headers_missing": "The table “{file}” is empty, or its first line is.",
+  "problem_file_headers_missing_fix": "Write the names of the columns into the first line, such as “name” and “label”, and choose the file again.",
   "problem_values_joined": "Nothing stands between two of the values in this formula.",
   "problem_values_joined_fix": "To make one text of them, write {example}. To calculate or to compare, put a sign such as + or = between them.",
   "problem_text_counted": "“{name}” is answered in words, and nobody can calculate with words.",

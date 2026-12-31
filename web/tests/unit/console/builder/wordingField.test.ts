@@ -3,7 +3,7 @@
 
 // @vitest-environment happy-dom
 
-import { createApp, h, ref } from 'vue';
+import { createApp, h, nextTick, ref } from 'vue';
 import { afterEach, beforeAll, expect, it } from 'vitest';
 import { createEditor, editorKey } from '@/console/areas/builder/editor';
 import WordingField from '@/console/areas/builder/question/WordingField.vue';
@@ -11,14 +11,22 @@ import { type Session, sessionKey } from '@/console/areas/builder/session';
 import { builderWords } from '@/console/areas/builder/words';
 import { common, startStrings } from '@/lib/i18n';
 import { errors } from '@/lib/i18n/errors';
-import { book, sheet } from './forms';
+import { book, sheet, table } from './forms';
 
 beforeAll(() => startStrings([common, errors, builderWords as never]));
 let close = () => {};
 afterEach(() => close());
 
-function show(label: string) {
-    const editor = createEditor(book(sheet('survey', 'type | name | label', [['text', 'q', label]])));
+function show(label: string, bangla?: string) {
+    const editor = createEditor(
+        bangla === undefined
+            ? book(sheet('survey', 'type | name | label', [['text', 'q', label]]))
+            : book(
+                  sheet('survey', 'type | name | label::English (en) | label::Bangla (bn)', [
+                      ['text', 'q', label, bangla],
+                  ]),
+              ),
+    );
     const root = document.body.appendChild(document.createElement('div'));
     const field = ref<{ insert(text: string): Promise<void> }>();
     const item = () => editor.outline.byName.get('q')![0]!;
@@ -34,7 +42,7 @@ function show(label: string) {
     app.mount(root);
     close = () => (app.unmount(), root.remove());
     const area = root.querySelector('textarea')!;
-    return { area, insert: (text: string) => field.value!.insert(text) };
+    return { editor, area, insert: (text: string) => field.value!.insert(text) };
 }
 
 it.each([
@@ -68,4 +76,21 @@ it('It goes where the caret stood', async () => {
     area.blur();
     await insert('${name}');
     expect(area.value).toBe('Is\n${name}');
+});
+
+it('It goes into the language on screen, and the other one stays as it is', async () => {
+    const { editor, insert } = show('How old is', 'আপনার নাম কী');
+    editor.language = 'Bangla (bn)';
+    await nextTick();
+    const inBangla = document.querySelector('textarea')!;
+    expect(inBangla.value).toBe('আপনার নাম কী');
+    inBangla.focus();
+    inBangla.setSelectionRange(3, 3);
+    inBangla.blur();
+    editor.language = 'English (en)';
+    await nextTick();
+    await insert('${name}');
+    expect(table(editor.book)[1]).toBe('text | q | How old is ${name} | আপনার নাম কী');
+    expect(editor.language).toBe('English (en)');
+    expect(document.querySelector('textarea')!.value).toBe('How old is ${name}');
 });

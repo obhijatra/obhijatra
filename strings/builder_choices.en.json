@@ -204,6 +204,7 @@
   "rows_adds": "It adds a new row",
   "rows_changes": "It changes the row that somebody has chosen",
   "rows_both": "It changes the chosen row, or adds one when none was chosen",
+  "rows_own_table": "This form has a table of its own called “{file}”, so nobody can choose rows of the shared list in it. Add that table again under another name, and remove this one.",
   "rows_which": "The row is chosen in",
   "rows_ask": "Choose from “{list}”",
   "rows_label": "What the row is called",

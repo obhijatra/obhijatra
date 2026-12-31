@@ -27,6 +27,7 @@ _FROM_THE_BROWSER = {
     "problem_other_repeat": {"name"},
     "problem_choice_gone": {"name", "choice"},
     "problem_file_columns_missing": {"file"},
+    "problem_file_headers_missing": {"file"},
     "problem_values_joined": {"example"},
     "problem_text_counted": {"name", "example"},
     "problem_function_values_missing": {"function", "given", "needed"},

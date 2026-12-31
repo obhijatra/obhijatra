@@ -5,7 +5,7 @@ import type { Workbook } from '@/converter/types';
 import type { Field, FormDraftIn, FormFileIn, FormVersionDetail } from '@/lib/api/types.gen';
 
 // A server for the tests of saving. It keeps one form, takes a draft only from somebody who has seen the last one,
-// and loses answers when it is told to.
+// cleans up what nothing has used for a day, writes the text of tables its own way, and loses answers when it is told to.
 
 type Answer = Response | Promise<Response>;
 interface Version {
@@ -30,9 +30,13 @@ export function pretend(
     { drafted = true, unfinished = false, schema = null as FormVersionDetail['schema'] } = {},
 ) {
     const blobs: string[] = [];
+    /** When what is there was last used. */
+    const held = new Map<string, number>();
     const keep = (text: string) => {
         if (!blobs.includes(text)) blobs.push(text);
-        return `sha-${blobs.indexOf(text)}`;
+        const sha = `sha-${blobs.indexOf(text)}`;
+        held.set(sha, Date.now());
+        return sha;
     };
     const blob = (sha: string | undefined) => (sha ? blobs[Number(sha.slice(4))] : undefined);
     const people: Record<string, string> = { me: 'Rahima', other: 'Karim' };
@@ -93,10 +97,40 @@ export function pretend(
               })
             : refusal(404, 'no_draft');
 
+    const partsOf = (v: Pick<FormDraftIn, 'xform' | 'workbook' | 'files'>) => ({
+        xform: [v.xform],
+        workbook: v.workbook ? [v.workbook] : [],
+        files: (v.files ?? []).flatMap((x) => x.sha256 ?? []),
+    });
+    function clean(): ReadonlySet<string> {
+        const used = new Set(
+            [draft, ...published].flatMap((v) => (v ? Object.values(partsOf(v)).flat() : [])),
+        );
+        for (const [sha, at] of held) if (!used.has(sha) && at < Date.now() - 86_400_000) held.delete(sha);
+        return used;
+    }
+    /** Why it does not take these files. */
+    function wrongIn(d: FormDraftIn): object | null {
+        const isBad = ({ name }: FormFileIn) => !name || [...name].length > 200 || /^\.|[/\\]/.test(name);
+        if (d.files?.some(isBad)) return { files: 'file_name' };
+        const used = clean();
+        for (const [field, all] of Object.entries(partsOf(d)))
+            if (all.some((sha) => !held.has(sha) && !used.has(sha))) return { [field]: 'upload_missing' };
+        return null;
+    }
+    /** Text is kept composed; here a ~ stands for what is written differently then. */
+    const composed = (x: FormFileIn): FormFileIn => {
+        const text = /\.(csv|xml|geojson)$/.test(x.name) ? blob(x.sha256) : undefined;
+        return text ? { ...x, sha256: keep(text.replaceAll('~', '-')) } : x;
+    };
+
     /** The version in use. Its clock was once ahead when an older one was published, so that one stands first. */
     const inUse = () => published[all.clockWasAhead ? 1 : 0];
     /** The questions of all its versions, as records may have answers to them. */
     const all = { fields: [] as Pick<Field, 'path' | 'choices'>[], clockWasAhead: false };
+
+    /** Why it takes no draft at all. */
+    const mood = { never: '' };
 
     const saves: FormDraftIn[] = [];
     const uploads: string[] = [];
@@ -105,11 +139,14 @@ export function pretend(
     async function answer(route: string, body: unknown): Promise<Response> {
         const part = /\/versions\/(\w+)(?:\/(\w+))?(?:\/(.+))?$/.exec(route);
         if (part) {
-            const own = [draft, ...published].find((v) => v?.id === part[1])!;
+            const own = [draft, ...published].find((v) => v?.id === part[1]);
+            if (!own) return refusal(404, 'not_found');
             if (part[2] === 'workbook') return new Response(blob(own.workbook));
             if (part[2] === 'xform') return new Response(blob(own.xform));
-            if (part[2] === 'files')
-                return new Response(blob(own.files.find((x) => x.name === part[3])?.sha256));
+            if (part[2] === 'files') {
+                const one = own.files.find((x) => x.name === decodeURIComponent(part[3]!));
+                return one ? new Response(blob(one.sha256)) : refusal(404, 'not_found');
+            }
             return json(detail(own, own === draft ? 'draft' : 'published'));
         }
         switch (route) {
@@ -135,7 +172,12 @@ export function pretend(
                 return drafts();
             case 'PUT /api/v1/forms/f/draft': {
                 const d = JSON.parse(body as string) as FormDraftIn;
-                if ((d.base ?? 0) !== (draft?.at ?? 0)) return refusal(409, 'draft_changed');
+                const isBase = draft || d.base ? d.base === draft?.at : !d.from || d.from === inUse()?.id;
+                if (!isBase) return refusal(409, 'draft_changed');
+                const wrong = wrongIn(d);
+                if (wrong) return refusal(422, 'invalid', wrong);
+                if (mood.never) return refusal(409, mood.never);
+                d.files = d.files?.map(composed) ?? [];
                 saves.push(d);
                 // Without a workbook the one there stays, as long as it belongs to the same XForm.
                 const workbook = d.workbook ?? (d.xform === draft?.xform ? draft!.workbook : '');
@@ -163,6 +205,9 @@ export function pretend(
         asked,
         forms,
         all,
+        set never(code: string) {
+            mood.never = code;
+        },
         next(way: (go: () => Promise<Response>) => Answer, route = PUT) {
             plans.push({ route, way });
         },
@@ -200,12 +245,19 @@ export function pretend(
             return ((await (await drafts()).json()) as { blocks: string[] }).blocks;
         },
         keep,
+        /** These came at some time, whatever is in them. */
+        hold(files: readonly FormFileIn[]) {
+            for (const { sha256 } of files) if (sha256) held.set(sha256, Date.now());
+        },
         text: (sha: string | undefined) => blob(sha),
-        otherSaves(next: Workbook | null, files: FormFileIn[] = [], xform = 'their form') {
-            draft = put(
-                { workbook: next ? keep(JSON.stringify(next)) : '', xform: keep(xform), files },
-                'other',
-            );
+        otherSaves(
+            next: Workbook | null,
+            files: FormFileIn[] = [],
+            xform = 'their form',
+            unfinished = false,
+        ) {
+            const workbook = next ? keep(JSON.stringify(next)) : '';
+            draft = put({ workbook, xform: keep(xform), files, unfinished }, 'other');
         },
         publish(by = 'other') {
             published.unshift({ ...draft!, by, at: Date.now() });

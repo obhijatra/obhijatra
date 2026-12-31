@@ -177,6 +177,7 @@ test('A spreadsheet is put to the draft before it is published, and nothing else
 test('An older version becomes the draft again, only in place of the draft that was on screen', async () => {
     const server = serve(pretend(wells));
     server.publish();
+    server.hold(FILES);
     const version = { version: { ...(await versionOf('v1')).version, notes: 'first' }, files: FILES };
     server.otherSaves(emptyBook({ title: 'Theirs', formId: 'wells' }));
     const shown = { ...form, draft: { saved_at: server.draft!.at } } as FormOut;

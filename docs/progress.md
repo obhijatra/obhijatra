@@ -14,28 +14,30 @@ A form can now be made on the website without Excel, and a form that came from E
 - **The outline and the question.** The questions of a form stand on one side, the chosen one beside it as people will see it. On a phone each question is a page of its own. Questions are added, moved, put into groups, copied, also into another form, and deleted, by mouse, touch or with the keyboard alone, with undo and redo.
 - **Everything a question can say**: wording in every language, hints, pictures, sound and films, choices from a list of the form, of the project or of a file, choices that belong to an earlier answer, conditions as rows of "question, is, value" or as a formula with help while typing, checks, calculations, looks and limits.
 - **Languages** side by side, or as a table that goes to a spreadsheet and comes back translated. **Settings** of the form, and which shared list its answers fill.
-- **Changes that take care of each other.** Codes stay with their wording and with the records that hold them, rules follow a name or a code that changes, and conditions keep their meaning when a question changes between one and several choices. What cannot follow is named. A piece of a spreadsheet that is pasted over the choices is taken as a whole or not at all.
+- **Changes that take care of each other.** Codes stay with their wording and with the records that hold them, rules follow a name or a code that changes, and conditions keep their meaning when a question changes between one and several choices. What the builder can tell does not follow is named. A piece of a spreadsheet that is pasted over the choices is taken as a whole or not at all.
 - **Trying the form** at any moment, as on a phone, without saving it.
 - **Saving by itself** as a draft. A form with mistakes is kept as well, but cannot be published; every mistake leads to its place. The builder looks at every formula itself after the converter, because some mistakes would show only on a phone. When somebody else has changed the same form, nothing is overwritten. Without a connection the work stays on the page and is saved later.
 - **The rest of a spreadsheet stays**: the builder changes single cells of it. Cells, columns, sheets and formulas that it does not know stay as they were. Comments, drop-down lists, colours, column widths, pictures and charts of an Excel file are not kept (`docs/decisions/0013-form-builder.md`).
 
 **How it is checked**
 
-- About 2,800 small tests, among them round trips: whatever is done and undone, the spreadsheet is the same afterwards. Saving is tried in random orders of typing, undoing, files and lost connections: what the server holds is never older than what it had, and "Saved" is shown only when it is true.
+- About 2,800 small tests, among them round trips: whatever is done and undone, the spreadsheet is the same afterwards. Saving is tried in random orders of typing, undoing, files, lost connections, somebody else who saves too, and days in between: what the server holds is never older than what it had, nothing that was given up comes back, a form is called finished only when it can be published, and "Saved" is shown only when it is true.
 - Twelve tests against the real server program, two of them for each of three sizes of screen, which GitHub runs in Chromium, Firefox and WebKit for every change: from an empty page to a published form that is filled in with the collection app, two people at once, a lost connection, the keyboard alone, a phone, and two languages with districts and villages. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
 
 **Found by separate automatic reviews, and corrected**
 
 No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing it.
 
-- They tried the joined version and found 57 faults. A second look at the corrections found 19 more, 5 of them serious: when the converter was slow, an older state could be saved over a newer one for a moment; a picture that could not be saved was not always named; a new photo with the same name could take the place of another question's picture; a file could be lost when the one meant to replace it did not arrive; and a group that repeats as long as the answer is yes was called a mistake. All are corrected, most with a test of their own.
+- They tried the joined version and found 57 faults. A second look at the corrections found 19 more, 5 of them serious: when the converter was slow, an older state could be saved over a newer one for a moment; a picture that could not be saved was not always named; a new photo with the same name could take the place of another question's picture; a file could be lost when the one meant to replace it did not arrive; and a group that repeats as long as the answer is yes was called a mistake.
+- A third look found 23 more, among them one that could spoil a form without a word: changing the code of a choice also changed rules about other questions that only looked something up in the same list. Others were that a state which somebody had just given up for a colleague's was saved over it for some seconds, and that a table chosen for one question could take the place of another question's table with the same name.
+- All are corrected, most with a test of their own, except the many lines in the audit log, which are left on purpose (see below).
 
 **Open**
 
 - Not tried with a real screen reader, on a real phone or by touch dragging on one.
 - The Bangla wording is a draft.
 - Not built: ready-made forms to start from, a library of questions to use again, a view of all values while trying a form, and two people writing in one form letter by letter.
-- Every automatic save of a draft stands in the audit log with up to three lines, one for each of its two files and one for the draft, and one more for each new picture, sound, film or table.
+- Every automatic save of a draft stands in the audit log with up to three lines, one for each of its two files and one for the draft, and one more for each new picture, sound, film or table. This stays, because every change by a person belongs there.
 - Hidden questions with which a form makes a new row of a shared list show as calculations.
 - A formula that makes an ID with `uuid()` inside `coalesce()` gives another ID when a sent record is corrected; the builder writes `once(uuid())`, but nothing warns about the other way in a spreadsheet.
 

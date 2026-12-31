@@ -55,15 +55,16 @@ const parametersOf = (book: Workbook, item: Item): string => {
 export const tablesOf = (book: Workbook): readonly Item[] =>
     outlineOf(book).all.filter((item) => !item.disabled && sourceOf(item) === 'file' && isText(item.list));
 
-/** One mistake for each question whose columns are not in its table. What is not known yet is left out. */
+/** One mistake for each question whose table lacks the columns it needs. What is not known yet is left out. */
 export const columnsMissing = (
     book: Workbook,
     headersIn: (file: string) => readonly string[] | undefined,
 ): Problem[] =>
     tablesOf(book).flatMap((item) => {
         const headers = headersIn(item.list);
-        if (!headers?.length) return [];
+        if (!headers) return [];
         if (columnsFor(parametersOf(book, item)).every(({ column }) => headers.includes(column))) return [];
+        const code = headers.length ? 'file_columns_missing' : 'file_headers_missing';
         const at = { sheet: sheetOf(book, 'survey')!.name, row: item.row + 2 };
-        return [{ code: 'file_columns_missing', severity: 'error', args: { file: item.list }, at }];
+        return [{ code, severity: 'error', args: { file: item.list }, at }];
     });

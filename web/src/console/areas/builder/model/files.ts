@@ -5,7 +5,31 @@ import type { SheetRole, Workbook } from '@/converter/types';
 import { isFile } from './languages';
 import { columnsOf, idOf, textOf } from './sheets';
 
-// Which files the cells of a form name, whether or not they are there.
+// The names of files: which ones the cells of a form name, whether or not they are there, and which ones can be saved.
+
+/** The server takes no longer ones. Some room stays for a number at the end. */
+const LONGEST = 200;
+const ROOM = 10;
+
+/** Whether the server takes a file of this name. */
+export const isFileName = (name: string): boolean =>
+    !!name && [...name].length <= LONGEST && !/^\.|[/\\\p{Cc}]/u.test(name);
+
+/** A name for a file in two parts, the way it can be saved: a computer allows longer ones, and other signs. */
+export function fitted(name: string): [stem: string, end: string] {
+    const plain = textOf(name.replace(/[/\\\p{Cc}]+/gu, '_')).replace(/^[.\s]+/, '') || 'file';
+    const dot = plain.lastIndexOf('.');
+    // Nothing that long says what kind of file it is.
+    const isEnd = dot > 0 && plain.length - dot <= 20;
+    const [stem, end] = isEnd ? [plain.slice(0, dot), plain.slice(dot)] : [plain, ''];
+    return [
+        [...stem]
+            .slice(0, LONGEST - ROOM - end.length)
+            .join('')
+            .trimEnd(),
+        end,
+    ];
+}
 
 /** Whether a word stands by itself in a text, and is not the end or the start of a longer name. */
 function hasWord(text: string, word: string): boolean {

@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Workbook } from '@/converter/types';
-import { namedElsewhere, type Own } from '../model/files';
+import { fitted, namedElsewhere, type Own } from '../model/files';
 import { languagesOf } from '../model/languages';
 import type { Item } from '../model/outline';
 import { setValue, textFor } from '../model/questions';
-import { textOf } from '../model/sheets';
 import type { Session } from '../session';
 
 // Pictures, sounds and films of a question. In a form with languages the converter gives a file that stands in a column
@@ -67,6 +66,7 @@ const FILE: Record<Medium, RegExp> = {
 export const fits = (key: Medium, name: string): boolean => FILE[key].test(name);
 
 type Taken = readonly { name: string; file?: File }[];
+const isAmong = (all: Taken, name: string) => all.some((x) => x.name === name);
 
 /**
  * The names that a new picture, sound or film cannot have, or it would show up in another place as well: those of all
@@ -76,19 +76,17 @@ export const takenNames = (
     { files, had }: Pick<Session, 'files' | 'had'>,
     book: Workbook,
     own: Own,
-): Taken => [...files, ...[...had, ...namedElsewhere(book, own)].map((name) => ({ name }))];
+): Taken => [...files, ...[...had.keys(), ...namedElsewhere(book, own)].map((name) => ({ name }))];
 
 /** The file under a name that a cell can say, and that is not taken: telephones call every photo "image.jpg". */
-export function named(file: File, taken: Taken): File {
-    const own = textOf(file.name);
+export function named(file: File, there: Taken, isTaken = (name: string) => isAmong(there, name)): File {
+    const [stem, end] = fitted(file.name);
+    const own = stem + end;
     const { type, lastModified } = file;
     const as = (name: string) => (name === file.name ? file : new File([file], name, { type, lastModified }));
-    const there = taken.find((x) => x.name === own);
-    if (!there || (there.file?.size === file.size && there.file.lastModified === lastModified))
-        return as(own);
-    const dot = own.lastIndexOf('.');
-    const [stem, end] = dot > 0 ? [own.slice(0, dot), own.slice(dot)] : [own, ''];
+    const same = there.find((x) => x.name === own)?.file;
+    if (!isTaken(own) || (same?.size === file.size && same.lastModified === lastModified)) return as(own);
     let n = 2;
-    while (taken.some((x) => x.name === `${stem}_${n}${end}`)) n++;
+    while (isTaken(`${stem}_${n}${end}`)) n++;
     return as(`${stem}_${n}${end}`);
 }

@@ -3,6 +3,7 @@
 
 import type { Workbook } from '@/converter/types';
 import { setSource } from './choices';
+import { fitted } from './files';
 import { type Item, outlineOf } from './outline';
 import { sheetOf, valueOf, withValue } from './sheets';
 
@@ -24,7 +25,7 @@ export const isFileOfChoices = (name: string): boolean => /\.(csv|xml|geojson)$/
 export function tableName(name: string): string {
     const dot = name.lastIndexOf('.');
     const words = name.slice(0, dot).match(/[\p{L}\p{M}\p{N}\p{Join_Control}_-]+/gu) ?? ['choices'];
-    return words.join('_') + name.slice(dot).toLowerCase();
+    return fitted(words.join('_') + name.slice(dot).toLowerCase()).join('');
 }
 
 export const sourceOf = ({ type, list }: Item): Source =>

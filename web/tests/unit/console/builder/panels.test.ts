@@ -52,6 +52,7 @@ async function show(form: Workbook, open: string | number, { published = [] as s
         published: { names: new Set(published), versions: [], formId: '' },
         addFiles: (more: File[]) => void files.push(...more.map((file) => ({ name: file.name, file }))),
         addressOf: async () => null,
+        had: new Map(),
         lists: [],
         contentOf: async (name: string) => files.find((x) => x.name === name)?.file ?? null,
     });

@@ -87,8 +87,8 @@ export interface Session {
     readonly lost: readonly { name: string; why: string; stays?: boolean }[];
     /** The person knows of the files in whose place the one before stays. */
     heard(): void;
-    /** The names of all files that the form has had since the page was opened. */
-    readonly had: ReadonlySet<string>;
+    /** All files that the form has had since the page was opened: by the name, the ID of its shared list or "". */
+    readonly had: ReadonlyMap<string, string>;
     /** The shared lists of the project. */
     readonly lists: readonly ListName[];
     /** Takes the rows of a shared list, by its ID, in place of the file `name`, such as "villages.csv". */

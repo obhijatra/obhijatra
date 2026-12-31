@@ -15,6 +15,7 @@ import { showSnack } from '@/ui/snackbar';
 import { problemText } from '../../forms/problems';
 import { useEditor } from '../editor';
 import { newList } from '../model/choices';
+import { asksFor } from '../model/files';
 import {
     chooseSource,
     isFileOfChoices,
@@ -76,15 +77,43 @@ function begin() {
     open.value = false;
     emit('chosen');
 }
-function share({ id, name }: ListName) {
-    session.useList(`${name}.csv`, id);
-    choose('file', `${name}.csv`);
+/**
+ * Whether the table can have this name without giving other choices to another question, also after undoing. `list` is
+ * the shared list that stands behind it.
+ */
+function isFree(name: string, list?: string): boolean {
+    const there = session.files.find((x) => x.name === name);
+    if (there) return !!list && there.list === list;
+    if (name === item.value?.list) return true;
+    return session.had.has(name) ? !!list && session.had.get(name) === list : !asksFor(editor.book, name);
+}
+/** The file under which the rows of a shared list reach the devices. */
+function fileOf({ id, name }: ListName): string {
+    const there = session.files.find((x) => x.list === id && tableName(x.name) === x.name);
+    if (there) return there.name;
+    for (let n = 1; ; n++) {
+        const file = n > 1 ? `${name}_${n}.csv` : `${name}.csv`;
+        if (isFree(file, id)) return file;
+    }
+}
+const shared = computed(() =>
+    (open.value ? session.lists : []).map((x) => {
+        const file = fileOf(x);
+        // A question can ask for a table of this name that is not there yet.
+        const isInUse = isNow('file', file) && session.files.some((y) => y.name === file && y.list === x.id);
+        return { ...x, file, isInUse };
+    }),
+);
+function share({ id, file }: ListName & { file: string }) {
+    session.useList(file, id);
+    choose('file', file);
 }
 function add([file]: File[]) {
     if (!file) return;
     const { type, lastModified } = file;
     // The question says the name in one word. A file that has this name already can belong to another question.
-    const fresh = named(new File([file], tableName(file.name), { type, lastModified }), session.files);
+    const table = new File([file], tableName(file.name), { type, lastModified });
+    const fresh = named(table, session.files, (name) => !isFree(name));
     session.addFiles([fresh]);
     choose('file', fresh.name);
 }
@@ -126,17 +155,17 @@ async function take(name: string) {
             <section v-if="!ranks" class="ui-stack-s">
                 <h3 class="ui-label">{{ c('source_shared') }}</h3>
                 <p class="ui-muted ui-caption">{{ c('source_shared_text') }}</p>
-                <ul v-if="session.lists.length" class="ui-list choice-sources">
+                <ul v-if="shared.length" class="ui-list choice-sources">
                     <ListRow
-                        v-for="x in session.lists"
+                        v-for="x in shared"
                         :key="x.id"
                         button
                         :icon="iconDatabase"
                         :title="x.title || x.name"
-                        :note="`${x.name}.csv`"
+                        :note="x.file"
                         @press="share(x)"
                     >
-                        <template v-if="isNow('file', `${x.name}.csv`)" #end>{{ c('source_now') }}</template>
+                        <template v-if="x.isInUse" #end>{{ c('source_now') }}</template>
                     </ListRow>
                 </ul>
                 <p v-else>{{ c('source_shared_none') }}</p>

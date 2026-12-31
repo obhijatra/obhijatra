@@ -153,6 +153,57 @@ func TestTwoDesigners(t *testing.T) {
 	})
 }
 
+// A colleague has taken a picture out, and the server has cleaned it up. Whoever still has it in the form hears of
+// the colleague, not of a file that did not arrive.
+func TestAnOlderDraftIsNoMissingFile(t *testing.T) {
+	each(t, func(d *desk) {
+		f := d.create(wells)
+		picture := forms.File{Name: "b.png", SHA: d.upload("picture")}
+		if err := d.save(f.ID, wells, picture); err != nil {
+			d.t.Fatal(err)
+		}
+		base := d.draftAt(f.ID)
+		d.clk.Add(time.Second)
+		if err := d.save(f.ID, wells); err != nil {
+			d.t.Fatal(err)
+		}
+		d.clk.Add(26 * time.Hour)
+		if n, err := d.f.CleanUploads(ctx); n == 0 || err != nil {
+			d.t.Fatal(n, err)
+		}
+		mine := forms.Draft{Base: base, XForm: d.upload(wells.String()), Files: []forms.File{picture}}
+		d.is(d.f.SaveDraft(ctx, f.ID, mine, d.by), forms.ErrDraftChanged)
+		mine.Base = d.draftAt(f.ID)
+		d.invalid(d.f.SaveDraft(ctx, f.ID, mine, d.by), "files", "upload_missing")
+	})
+}
+
+func TestAFirstDraftKnowsWhereItBegan(t *testing.T) {
+	each(t, func(d *desk) {
+		f := d.create(wells)
+		d.publish(f.ID)
+		inUse := func() (v string) {
+			d.read(func(tx *store.Tx) error {
+				f, err := tx.Form(f.ID)
+				v = f.CurrentVersion
+				return err
+			})
+			return v
+		}
+		first := forms.Draft{From: inUse(), XForm: d.upload(with(wells, "3", "a string").String())}
+		// In the same moment a colleague publishes.
+		if err := d.save(f.ID, with(wells, "2", "b string")); err != nil {
+			d.t.Fatal(err)
+		}
+		d.publish(f.ID)
+		d.is(d.f.SaveDraft(ctx, f.ID, first, d.by), forms.ErrDraftChanged)
+		first.From = inUse()
+		if err := d.f.SaveDraft(ctx, f.ID, first, d.by); err != nil {
+			d.t.Fatal(err)
+		}
+	})
+}
+
 // The letter য় can be typed as one sign or as two that look alike. Whatever made the form, everything in it
 // has one spelling when it is kept: apps compare its rules, its lists and the answers letter for letter.
 func TestFormsAreKeptInOneSpelling(t *testing.T) {

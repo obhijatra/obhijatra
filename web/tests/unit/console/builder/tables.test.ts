@@ -24,7 +24,7 @@ const found = (its: ReturnType<typeof form>, headers: readonly string[] | null =
 test('The names stand in the first line, also with a mark of the program before them', async () => {
     expect(await headersOf(new Blob(['\uFEFFid;village;near to\n1;Char;2']))).toEqual(HEADERS);
     expect(await headersOf(new Blob(['id,"name, long",\n']))).toEqual(['id', 'name, long']);
-    expect(await headersOf(new Blob([]))).toEqual([]);
+    for (const text of ['', '\n', ',,\nname,label']) expect(await headersOf(new Blob([text]))).toEqual([]);
 });
 
 test('A question whose code or wording is in no column of its table is a mistake with its place', () => {
@@ -39,11 +39,12 @@ test('A question whose code or wording is in no column of its table is a mistake
     expect(found(form('value=id label=vilage'))).toEqual([mistake]);
     expect(found(form('value=id label=village'))).toEqual([]);
     expect(found(form(null), ['name', 'label'])).toEqual([]);
+    // An empty table has no columns to choose from.
+    expect(found(form(null), [])).toEqual([{ ...mistake, code: 'file_headers_missing' }]);
 });
 
 test('Nothing is said about a table that is not known yet, is none, or belongs to a question that is off', () => {
     expect(found(form(null), null)).toEqual([]);
-    expect(found(form(null), [])).toEqual([]);
     expect(found(form(null, 'yes'))).toEqual([]);
     expect(tablesOf(form(null)).map((x) => x.name)).toEqual(['village']);
 });

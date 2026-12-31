@@ -93,7 +93,10 @@ type FormNew struct {
 // with their text composed (contracts/xform-profile.md, section 3), and then have another hash.
 type FormDraftIn struct {
 	// Base is the saved_at of the draft that was changed, or 0 when there was none.
-	Base       int64  `json:"base"`
+	Base int64 `json:"base"`
+	// From is the ID of the version in use with which a first draft begins. If another one has been published
+	// since, the draft is refused with "draft_changed".
+	From       string `json:"from,omitempty"`
 	XForm      string `json:"xform"`
 	Source     string `json:"source,omitempty"`
 	SourceName string `json:"source_name,omitempty"`
@@ -504,7 +507,7 @@ func asDownload(w http.ResponseWriter, name string) {
 func formsBy(r *Req) forms.By { return forms.By{Who: r.Who, IP: r.Origin.IP} }
 
 func (in FormDraftIn) draft() forms.Draft {
-	d := forms.Draft{Base: in.Base, XForm: in.XForm, Source: in.Source, SourceName: in.SourceName, Workbook: in.Workbook, Unfinished: in.Unfinished, Converter: in.Converter, Notes: in.Notes}
+	d := forms.Draft{Base: in.Base, From: in.From, XForm: in.XForm, Source: in.Source, SourceName: in.SourceName, Workbook: in.Workbook, Unfinished: in.Unfinished, Converter: in.Converter, Notes: in.Notes}
 	for _, f := range in.Files {
 		d.Files = append(d.Files, forms.File{Name: f.Name, SHA: f.SHA256, List: f.List})
 	}

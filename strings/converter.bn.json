@@ -195,6 +195,8 @@
   "problem_choice_gone_fix": "এখানে অন্য একটি বিকল্প বেছে নিন, অথবা তালিকায় এটি আবার যোগ করুন।",
   "problem_file_columns_missing": "“{file}” টেবিলে “name” ও “label” নামে কলাম নেই, আর তার বদলে কোনগুলো ব্যবহার হবে তা ফর্মে বলা নেই।",
   "problem_file_columns_missing_fix": "“parameters” কলামে সেগুলোর নাম লিখুন, যেমন value=id label=village। কোনো কলামের নামে ফাঁকা জায়গা থাকলে আগে ফাইলে নামটি বদলাতে হবে।",
+  "problem_file_headers_missing": "“{file}” টেবিলটি খালি, অথবা এর প্রথম সারি খালি।",
+  "problem_file_headers_missing_fix": "প্রথম সারিতে কলামের নাম লিখুন, যেমন “name” ও “label”, তারপর ফাইলটি আবার বেছে নিন।",
   "problem_values_joined": "এই সূত্রে দুটি মানের মাঝখানে কিছু নেই।",
   "problem_values_joined_fix": "দুটি মিলিয়ে একটি লেখা করতে {example} লিখুন। হিসাব বা তুলনা করতে মাঝখানে + বা =-এর মতো চিহ্ন দিন।",
   "problem_text_counted": "“{name}” প্রশ্নের উত্তর কথায় লেখা হয়, আর কথা দিয়ে হিসাব করা যায় না।",

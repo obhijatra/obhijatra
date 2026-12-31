@@ -33,6 +33,9 @@ type Draft struct {
 	// Base is when the draft it was made from was last saved; 0 when there was none. It keeps two
 	// people from overwriting each other's work.
 	Base int64
+	// From is the version in use with which a first draft begins. Somebody can publish another one in the
+	// same moment. Empty when it does not matter.
+	From string
 	// XForm, Source and Workbook are the hashes of uploaded files. Source may be empty. So may
 	// Workbook: while the XForm stays the same, the form keeps the workbook it was made from.
 	XForm      string
@@ -101,7 +104,16 @@ func (s Service) SaveDraft(ctx context.Context, form string, d Draft, by By) err
 	var project string
 	err := s.Site.DB.Read(ctx, func(t *store.Tx) error {
 		f, err := t.Form(form)
+		if err != nil {
+			return err
+		}
 		project = f.Project
+		if err := active(t, project); err != nil {
+			return err
+		}
+		// Whoever began with an older draft hears of that first, and not that a file is missing which somebody
+		// has taken out since.
+		_, err = isBase(t, f, d)
 		return err
 	})
 	if err != nil {
@@ -342,15 +354,28 @@ func (s Service) read(sha, field string, limit int64) ([]byte, error) {
 	return b, err
 }
 
+// isBase returns the draft there is, which is empty when there is none, or ErrDraftChanged when d was not made
+// from it.
+func isBase(t *store.Tx, f store.Form, d Draft) (store.FormVersion, error) {
+	old, err := t.FormDraft(f.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return old, err
+	}
+	if d.Base != old.UpdatedAt { // both are 0 when there is no draft
+		return old, ErrDraftChanged
+	}
+	if old.ID == "" && d.From != "" && d.From != f.CurrentVersion {
+		return old, ErrDraftChanged
+	}
+	return old, nil
+}
+
 func (s Service) putDraft(t *store.Tx, f store.Form, d Draft, v prepared, files []store.FormFile, by By) error {
 	now := s.Site.Clock.Ms()
 	v.Form, v.State = f.ID, "draft"
-	old, err := t.FormDraft(f.ID)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	old, err := isBase(t, f, d)
+	if err != nil {
 		return err
-	}
-	if d.Base != old.UpdatedAt { // both are 0 when there is no draft
-		return ErrDraftChanged
 	}
 	from := old
 	if old.ID == "" && f.CurrentVersion != "" {

@@ -84,16 +84,19 @@ async function focus(language: string | null | undefined, at?: number) {
 }
 /** What is put in stands by itself: with a space before it, unless a line or a bracket begins there. */
 async function insert(answer: string) {
-    const place = caret.value ?? { language: current.value, at: Infinity, text: '' };
-    const now = areaOf(place.language)?.value ?? '';
+    // Where the caret stood last, or at the end of the text on screen when that was in another language.
+    const place = caret.value;
+    const isShown = shown.value.some(({ name }) => name === place?.language);
+    const language = place && isShown ? place.language : current.value;
+    const now = cells.text(props.column, language);
     // Once the field is left it shows no space at its end any more, but the caret stood behind that.
-    const before = textOf(place.text) === now ? place.text : now;
-    const at = Math.min(place.at, before.length);
+    const before = place && isShown && textOf(place.text) === now ? place.text : now;
+    const at = Math.min(isShown ? (place?.at ?? Infinity) : Infinity, before.length);
     const isJoined = /[\p{L}\p{M}\p{N}\p{Pe}\p{Pf}.,:;!?%…।]$/u.test(before.slice(0, at));
     const text = isJoined ? ` ${answer}` : answer;
     const next = before.slice(0, at) + text + before.slice(at);
-    cells.write(props.column, next, place.language);
-    await focus(place.language, at + text.length);
+    cells.write(props.column, next, language);
+    await focus(language, at + text.length);
 }
 useField(
     () => [props.column],

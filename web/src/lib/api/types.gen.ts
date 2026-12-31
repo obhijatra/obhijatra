@@ -336,6 +336,7 @@ export interface Flag {
 
 export interface FormDraftIn {
   base: number;
+  from?: string;
   xform: string;
   source?: string;
   source_name?: string;
