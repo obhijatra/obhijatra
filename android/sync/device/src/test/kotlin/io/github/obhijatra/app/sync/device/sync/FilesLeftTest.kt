@@ -101,6 +101,50 @@ class FilesLeftTest {
     }
 
     @Test
+    fun `do not hide for an hour that the last answer was lost on the way out of the Wi-Fi`() = atWork {
+        val made = answersHaveArrived(count = 2, size = 2_000_000).first()
+        filesWait()
+        passInUse(MINUTES)
+        between(
+            at("PATCH", "/packages/") { next ->
+                { r ->
+                    next(r).also {
+                        if (made.instance in server.packages.records) {
+                            phone.network.facts.value = mobile
+                            throw IOException("lost")
+                        }
+                    }
+                }
+            }
+        )
+        networkChanged(NetworkFacts(offline = false, metered = false, id = "wifi"))
+        fast()
+        passInUse(10 * MINUTES)
+        assertEquals(listOf(made.instance), server.packages.records.keys.toList())
+        assertEquals(1, state.unsent)
+    }
+
+    @Test
+    fun `go on in the old order after the last piece of one was lost`() = atWork {
+        val made = answersHaveArrived(count = 3, size = 2_000_000)
+        direct()
+        var isLost = false
+        between(
+            at("PATCH", "/packages/") { next ->
+                { r ->
+                    val end = checkNotNull(r.headers["Upload-Offset"]).toInt() + checkNotNull(r.body).size
+                    if (end < 2_000_000 || isLost) next(r) else throw IOException("lost").also { isLost = true }
+                }
+            }
+        )
+        reopen(unlock = true)
+        fast()
+        passInUse(30 * MINUTES)
+        assertTrue(isLost)
+        assertEquals(made.map { it.instance }, server.packages.records.keys.toList())
+    }
+
+    @Test
     fun `do not keep the app from handing in the answers again when the server has lost those`() = atWork {
         val made = answersHaveArrived(count = 1, size = 2_000_000).single()
         filesWait()

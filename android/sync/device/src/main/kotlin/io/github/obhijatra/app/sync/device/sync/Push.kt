@@ -161,12 +161,15 @@ internal class Push(
             val row = vault.db.read { Tables.outbox.get(it, id) }
             if (row?.state != PackageState.WAITING) continue
             if (row.lacksOnlyFiles && !isForOthers) {
+                // One that is told first keeps its place among the others all the same.
                 open[id] = row
-                untold += id
-                announced += id
-            } else {
-                entry(row)?.let { return it }
+                if (!row.inDoubt) {
+                    untold += id
+                    announced += id
+                    continue
+                }
             }
+            entry(row)?.let { return it }
         }
     }
 
@@ -220,7 +223,7 @@ internal class Push(
         served = true
         for ((entry, result) in batch.zip(results)) {
             val p = entry.row
-            learn(if (p.alone) update(p) { it.copy(alone = false) } else p, result)
+            learn(if (p.alone || p.inDoubt) update(p) { it.copy(alone = false, inDoubt = false) } else p, result)
         }
         return emptyList()
     }
@@ -343,6 +346,8 @@ internal class Push(
             }
         } catch (e: DeviceError) {
             if (underWay.failed(e)) return tooLarge
+            // Only the answer may be lost, and with this piece the server has everything.
+            if (e.isTooSlow && p.parts.sumOf { it.size - it.have } == length) update(p) { it.copy(inDoubt = true) }
             blame(e, listOf(p))
             if (!e.concernsRequest) throw e
             fail(p, e)
