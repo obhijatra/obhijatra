@@ -24,6 +24,13 @@ The Android app is no longer an empty screen. A person joins a server with it, f
 - On these two virtual phones, with the memory and the screen of a cheap one, the app also joins the real server program, sends a record, corrects it and sends a photo from the camera. The encrypted store and the reading of codes are tried there as well.
 - `tracker/features.json` names the tests for each of the 159 features that count as passing on Android. The other 415 count as failing, also those that are only partly there or that no test shows, such as drawing on a photo.
 
+**Found by separate reviews, and corrected**
+
+No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing the part that it looked at, and another session checked each finding.
+
+- Two reviews of the whole app found 67 faults. A third, after these were corrected, found 19 more. Each is corrected, with a test for nearly all of them that fails without the correction.
+- The worst of the third: after an entry of a list was taken out, an average could be wrong; an entry could not be added where households and people both stand in groups; "7. How many people live here?" was shown without its number or as question 1; the phone's password manager was offered the PIN; and after joining again twice, a record that had arrived could stand as not sent for good.
+
 **What is missing in the app**
 
 - *Recording sound or film.* A file that is on the phone already can be chosen. When a form asks for a new recording, or for sound in the background, the app says that it cannot do this. A form that always insists on a new recording stays closed.
