@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { Decrypter, generateHybridIdentity, identityToRecipient } from 'age-encryption';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { aboutDevice } from '@/device/about';
-import { openSealer, stretchPin } from '@/device/crypto/background';
+import { openOpener, openSealer, stretchPin } from '@/device/crypto/background';
 import { base64url, fromBase64url, utf8 } from '@/device/crypto/encoding';
 import { sha256, sha256Base64url, sha256OfPieces } from '@/device/crypto/hash';
 import { newSigningKey, publicJwk, sign, thumbprint, verify, verifySelfSigned } from '@/device/crypto/jws';
@@ -38,27 +38,62 @@ describe('compared with Node', () => {
     });
 });
 
-describe('a worker that does not get its part of the app', () => {
+describe('a worker that lets its page down', () => {
     afterEach(() => vi.unstubAllGlobals());
 
-    it('does not lock anybody out', async () => {
+    const cost = { memory: 64, passes: 1, lanes: 1 };
+    const salt = utf8('somesaltsomesalt');
+
+    /** A worker that fails at one kind of message. Returns the messages that it got, and what became of it. */
+    function lost(at: string) {
+        const got: string[] = [];
         const ended = vi.fn();
         class Lost extends EventTarget {
             constructor() {
                 super();
                 this.says({ type: 'ready' });
             }
-            postMessage = () => this.says({ type: 'failed', message: 'error loading module' });
+            postMessage(m: { type: string }) {
+                got.push(m.type);
+                this.says(
+                    m.type === at ? { type: 'failed', message: 'error' } : { type: 'done', result: null },
+                );
+            }
             terminate = ended;
             private says = (data: object) =>
                 setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data })));
         }
         vi.stubGlobal('Worker', Lost);
-        const cost = { memory: 64, passes: 1, lanes: 1 };
-        const got = await stretchPin('580264', utf8('somesaltsomesalt'), cost);
+        return { got, ended };
+    }
+
+    it.each([
+        ['did not get its part of the app', 'get', ['get']],
+        ['fails at the PIN', 'stretch', ['get', 'stretch']],
+    ])('does not lock anybody out when it %s', async (_, at, messages) => {
+        const { got, ended } = lost(at);
+        const secret = await stretchPin('580264', salt, cost);
         vi.unstubAllGlobals();
-        expect(got).toEqual(await stretchPin('580264', utf8('somesaltsomesalt'), cost));
+        expect(secret).toEqual(await stretchPin('580264', salt, cost));
+        expect(got).toEqual(messages);
         expect(ended).toHaveBeenCalledOnce();
+    });
+
+    it('does not stop anybody from finishing a record or reading one', async () => {
+        const identity = await generateHybridIdentity();
+        const { got, ended } = lost('get');
+        const sealer = await openSealer([await identityToRecipient(identity)]);
+        const pieces: Uint8Array[] = [];
+        const parts = [utf8('hel'), utf8('lo'), null];
+        await sealer.seal(
+            async () => parts.shift() ?? null,
+            async (p) => void pieces.push(p),
+        );
+        const opener = await openOpener(identity, 1);
+        const opened = await opener.open(new Uint8Array(Buffer.concat(pieces)));
+        expect(new TextDecoder().decode(opened)).toBe('hello');
+        expect(got).toEqual(['get', 'get']);
+        expect(ended).toHaveBeenCalledTimes(2);
     });
 });
 

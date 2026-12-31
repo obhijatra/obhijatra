@@ -246,6 +246,7 @@ export class Device {
             wrapping: await wrapDataKey(await newDataKey(), id, normalisePin(pin), factor, cost),
             wrongPins: 0,
             lastWrongAt: 0,
+            pinRun: 0,
             refused: '',
             lastPull: 0,
             heir: '',

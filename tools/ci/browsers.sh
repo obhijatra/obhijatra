@@ -34,6 +34,12 @@ fi
 
 if [ "$command" = install ]; then
   # What is there already is not fetched again. "Only the shell" is the Chromium without windows.
+  # Three tries: now and then a place that Ubuntu's list names does not answer for a moment.
+  for pause in 20 60; do
+    npx playwright install --with-deps --only-shell "$browser" && exit
+    echo "::notice::The browser could not be installed. Next try in $pause seconds."
+    sleep "$pause"
+  done
   npx playwright install --with-deps --only-shell "$browser"
   exit
 fi
