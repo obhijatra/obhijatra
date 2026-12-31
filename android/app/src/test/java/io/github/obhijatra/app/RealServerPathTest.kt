@@ -20,7 +20,10 @@ import io.github.obhijatra.app.sync.device.Device
 import io.github.obhijatra.app.sync.device.DeviceOptions
 import io.github.obhijatra.app.sync.device.LastPerson
 import io.github.obhijatra.app.sync.device.Session
+import io.github.obhijatra.app.sync.device.office.Office
 import io.github.obhijatra.app.sync.device.office.RealServer
+import io.github.obhijatra.app.sync.device.office.ServerProgram
+import io.github.obhijatra.app.sync.device.office.withItsOwnCertificate
 import io.github.obhijatra.app.sync.device.phone.JdbcDatabases
 import io.github.obhijatra.app.sync.device.phone.Phone
 import io.github.obhijatra.app.sync.device.phone.TestKeys
@@ -110,11 +113,31 @@ internal class RealServerPathTest {
         override fun goBack() = error("nothing here goes back this way")
     }
 
-    @Test
-    fun `the first path against the real server`() {
+    private fun program(): String {
         val program = System.getProperty("OBHIJATRA_BIN")
         assumeTrue("OBHIJATRA_BIN does not name the server program", program != null)
-        RealServer(program!!, folder.root).use { server ->
+        return checkNotNull(program)
+    }
+
+    /** The server is in the network of the phone and has made its certificate itself. Nobody has installed anything. */
+    @Test
+    fun `the first path in an office without internet`() {
+        val port = ServerProgram.freePort()
+        val address = "https://127.0.0.1:$port"
+        ServerProgram(program(), folder.root, port, "--office", "127.0.0.1", "--office-page", "off").use { server ->
+            val code = server.said("code=([A-Z0-9]{5}-[A-Z0-9]{5})")
+            val office = Office.setUp(address, code, withItsOwnCertificate(OkHttpHttp(), address))
+            ActivityScenario.launch(MainActivity::class.java).use { window ->
+                val path = FirstPath(hand, Prepared(office), { press("Click") }) {}
+                path.joins(afterChoosing = window::recreate)
+                path.sendsARecord()
+            }
+        }
+    }
+
+    @Test
+    fun `the first path against the real server`() {
+        RealServer(program(), folder.root).use { server ->
             ActivityScenario.launch(MainActivity::class.java).use { window ->
                 val path = FirstPath(hand, Prepared(server.office), { press("Click") }) {}
                 path.joins(afterChoosing = window::recreate)
