@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { defineConfig, devices } from '@playwright/test';
+import { firefoxUserPrefs } from './tests/firefox';
 
 // The website in a real browser, against the real server: npm run e2e
 //
@@ -11,12 +12,6 @@ import { defineConfig, devices } from '@playwright/test';
 // tests/console/site.ts starts the server and offers signed-in people. Tests of other parts of the
 // website can use it too; put them in a folder of their own in tests/.
 
-// Firefox drops presses in the first tenth of a second after a page is painted, so that nobody presses on something
-// that has just taken the place of something else. Tests are quicker than people.
-const firefoxUserPrefs = {
-    'dom.input_events.security.minNumTicks': 0,
-    'dom.input_events.security.minTimeElapsedInMS': 0,
-};
 const kinds = {
     chromium: devices['Desktop Chrome'],
     firefox: { ...devices['Desktop Firefox'], launchOptions: { firefoxUserPrefs } },
