@@ -441,7 +441,7 @@ class ForbiddenApiTest {
     }
 
     @Test
-    fun findingsSayWhereTheyAreAndKeepTheFirstPlace() {
+    fun findingsSayWhereTheyAreAndKeepTheFirstLine() {
         val twice = made {
             line(13)
             visitTypeInsn(Opcodes.NEW, "java/net/Socket")
@@ -451,6 +451,12 @@ class ForbiddenApiTest {
         val once = ForbiddenApi.scan(twice).single()
         assertEquals("[NET] io.x.Made (Made.kt:13) uses java.net.Socket", once.text())
         assertEquals("io/x/Made.kt", once.sourcePath)
+        // The type of a field has no line, but the code may have one.
+        val field = made(field = "Ljava/net/Socket;") {
+            line(21)
+            visitTypeInsn(Opcodes.NEW, "java/net/Socket")
+        }
+        assertEquals("[NET] io.x.Made (Made.kt:21) uses java.net.Socket", ForbiddenApi.scan(field).single().text())
         // The superclass is read before the name of the file is known.
         val extended = ForbiddenApi.scan(made(superName = "org/xml/sax/InputSource")).single()
         assertEquals("[NET] io.x.Made (Made.kt) extends org.xml.sax.InputSource", extended.text())

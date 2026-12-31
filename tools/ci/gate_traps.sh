@@ -2,16 +2,14 @@
 # SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 #
-# Seeded traps for the build's gates (android/build-logic; Wave 1 step 2: the supply-chain gates, the
-# forbidden-API gate and the manifest rules), run by CI's android job from the repository root, before the real
-# build. Each run adds a made-up build type, `gatetrap`, to the app with -Pobhijatra.trap.variant=<mode> (see
-# android/app/build.gradle.kts):
+# Seeded traps for the build's gates (android/build-logic): each breaks a rule on purpose and has to be stopped by name.
+# Run by CI's android job from the repository root, before the real build. Each run adds a made-up build type,
+# `gatetrap`, to the app with -Pobhijatra.trap.variant=<mode> (see android/app/build.gradle.kts):
 # - an unknown mode is refused by name;
-# - plain: every gate passes, and each report lists gatetrap's classpaths (the gates find build types by name);
-#   the forbidden-API and manifest-rules reports of debug, release and gatetrap all pass, and each scan read the
-#   app's own MainActivity; a dry run of each way to make an APK or app bundle, or to install (packageRelease,
-#   packageReleaseBundle, assembleGatetrap, installDebug), lists that variant's forbidden-API scan and manifest
-#   rules and both engine modules' forbidden-API gates;
+# - plain: every gate passes, and each report lists gatetrap's classpaths (the gates find build types by name). The
+#   scan for forbidden calls and the manifest rules pass for debug, release, shrunk and gatetrap, and each scan has
+#   read the app's own MainActivity. Whatever packs or installs the app waits for the checks of its build type, and for
+#   those of the modules' code that goes into it;
 # - boundary: JavaRosa's runtime form on gatetrap's compile classpath gives OBHIJATRA_ENGINE_BOUNDARY;
 # - pin: a resolution rule changes the JavaRosa version that would ship, giving OBHIJATRA_JAVAROSA_PIN, while a
 #   runtime-only dependency on the engine passes the boundary and Bouncy Castle gates (no false alarm);
@@ -20,12 +18,14 @@
 #   classpath and in coreLibraryDesugaring, and the gate passes;
 # - desugar: a library in coreLibraryDesugaring reaches the licence gate's input, and the licence gate
 #   refuses it (JUnit is EPL-1.0: DENY);
-# - forbiddenApi: a seeded HttpURLConnection call, compiled into gatetrap only, gives OBHIJATRA_FORBIDDEN_API,
-#   which names it and nothing else; debug, which never holds it, still passes;
-# - manifest: a manifest overlay and a profileable gatetrap give OBHIJATRA_MANIFEST_RULES with exactly eight named
-#   problems (an unlisted exported activity, a missing taskAffinity, debuggable by the manifest alone and without
-#   a test suffix, profileable outside benchmark and without the .benchmark suffix, largeHeap, INTERNET);
-# - debuggable: a debuggable gatetrap gives OBHIJATRA_MANIFEST_RULES with exactly its two named problems;
+# - forbiddenApi: an HttpURLConnection in gatetrap only and a socket in a feature module give OBHIJATRA_FORBIDDEN_API,
+#   which names them and nothing else; the app's debug build, which has neither, passes;
+# - manifest: a manifest that breaks each rule once gives OBHIJATRA_MANIFEST_RULES with exactly these problems: a part
+#   that other apps can open, permissions, a feature and a question about another app that no list has, a listed
+#   permission that is gone, backup and unencrypted lines switched on, and more (src/manifestTrap/AndroidManifest.xml);
+# - debuggable: a build type that is debuggable but not debug gives OBHIJATRA_MANIFEST_RULES;
+# - outside: code from outside its folder in a module that has a grant, plain or Android, and test fixtures in the app
+#   give OBHIJATRA_GATE_COVERAGE;
 # - included-build: a made-up build added with --include-build, which stands in for a library the app ships,
 #   has no gates, giving OBHIJATRA_GATE_COVERAGE.
 # A trap that must fail passes only if Gradle fails, its log names the expected error, and a line matches the
@@ -38,15 +38,22 @@ python="${PYTHON:?set PYTHON to a Python with PyYAML, for the licence gate}"
 root=$(pwd)
 out="$root/android/build/reports/obhijatra-traps"
 reports="$root/android/app/build/reports/obhijatra"
+package=io.github.obhijatra.app
 not_the_gate='Could not resolve|Could not GET|Could not HEAD|No cached version|UnknownHostException|timed out'
 not_the_gate+='|Connection refused|Dependency verification failed|OBHIJATRA_CANNOT_RESOLVE|OBHIJATRA_GATE_COVERAGE'
-rm -rf "$out" "$reports"
+rm -rf "$out"
 mkdir -p "$out"
 
 fail() {
   echo "::error::$1"
   exit 1
 }
+
+# No report of an earlier run, of any module, may stand in for one of the real build.
+forget_reports() {
+  find "$root/android" -type d -path '*/build/reports/obhijatra' -prune -exec rm -rf {} +
+}
+forget_reports
 
 # gradle <log name> <mode> <tasks...>: Gradle in android/ with the trap mode; returns Gradle's status.
 gradle() {
@@ -122,7 +129,15 @@ keep_reports() { # <name>: moves the trap's gate reports aside, so the real run 
   if [ -d "$reports" ]; then
     cp -r "$reports/." "$out/$1/"
   fi
-  rm -rf "$reports"
+  forget_reports
+}
+
+# report_passed <report>: its first line says so.
+report_passed() {
+  if [[ "$(head -n 1 "$1" 2> /dev/null)" != *" passed in "* ]]; then
+    cat "$1" 2> /dev/null
+    fail "the report $1 is missing or its first line does not say that the check passed"
+  fi
 }
 
 # --- An unknown trap mode is refused by name.
@@ -155,42 +170,39 @@ needed = {
 tests = sorted(key for key in keys if "UnitTest" in key or "AndroidTest" in key)
 sys.exit(1 if needed - keys or tests else 0)
 EOF
-# plain also proves the forbidden-API gate and the manifest rules cover every build type, gatetrap included,
-# with no false alarm on the real code, and that each scan read the app's own compiled code (critique 0.14).
-for variant in debug release gatetrap; do
-  for report in "forbidden-api-$variant" "manifest-rules-$variant"; do
-    first=$(head -n 1 "$reports/$report.txt" 2>/dev/null)
-    if [[ "$first" != *" passed in android/app "* ]]; then
-      cat "$reports/$report.txt" 2>/dev/null
-      fail "the $report report is missing or its first line does not say it passed"
-    fi
-  done
-  if ! awk 'index($0, "Classes read") == 1 { inside = 1; next } /^[^ ]/ { inside = 0 }
-    inside && $1 == "io.github.obhijatra.app.MainActivity" { found = 1 } END { exit !found }' \
-    "$reports/forbidden-api-$variant.txt"; then
+# No false alarm in our own code, in any build type; and what was scanned is really the app.
+for variant in debug release shrunk gatetrap; do
+  report_passed "$reports/manifest-rules-$variant.txt"
+  report_passed "$reports/forbidden-api-$variant.txt"
+  if ! grep -qx "  $package.MainActivity" "$reports/forbidden-api-$variant.txt"; then
     cat "$reports/forbidden-api-$variant.txt"
-    fail "the forbidden-api-$variant report does not list io.github.obhijatra.app.MainActivity under Classes read"
+    fail "the scan of $variant did not read $package.MainActivity"
   fi
 done
-# Hooks (critiques 12 and 0.4): every way to make an APK or app bundle, or to install, runs the gates first. One
-# dry run (-m: Gradle lists the tasks it would run, and runs none) per way in, each checked for its own variant's
-# tasks, so one hook cannot stand in for another.
-for entry in packageRelease:Release packageReleaseBundle:Release assembleGatetrap:Gatetrap installDebug:Debug; do
-  task=${entry%%:*}
-  variant=${entry#*:}
-  must_pass "hooks-$task" plain -m ":app:$task"
-  for gate in ":app:forbiddenApi$variant" ":app:manifestRules$variant" :engine:api:forbiddenApiGate \
-    :engine:javarosa:forbiddenApiGate; do
-    if ! grep -q "^$gate SKIPPED" "$out/hooks-$task.log"; then
-      cat "$out/hooks-$task.log"
-      fail "$gate does not run before :app:$task"
-    fi
+# hooks <task>:<its build type>:<that of the modules>...: what these tasks would run (-m runs nothing). No two tasks of
+# one call share a build type, so none can stand in for another.
+hooks() {
+  local entry task type modules gate log tasks=()
+  for entry in "$@"; do tasks+=(":app:${entry%%:*}"); done
+  log="hooks-${1%%:*}"
+  must_pass "$log" plain -m "${tasks[@]}"
+  for entry in "$@"; do
+    IFS=: read -r task type modules <<< "$entry"
+    for gate in ":app:forbiddenApi$type" ":app:manifestRules$type" ":core:strings:forbiddenApi$modules" \
+      ":feature:work:forbiddenApi$modules" ":sync:android:forbiddenApi$modules" :core:network:forbiddenApiGate \
+      :engine:javarosa:forbiddenApiGate; do
+      if ! grep -q "^$gate SKIPPED" "$out/$log.log"; then
+        cat "$out/$log.log"
+        fail "$gate does not run before :app:$task"
+      fi
+    done
   done
-done
-echo "Trap caught: plain: every gate inspected the made-up build type gatetrap, found by name, and passed;" \
-  "the forbidden-API scans read MainActivity in debug, release and gatetrap, and packageRelease," \
-  "packageReleaseBundle, assembleGatetrap and installDebug each run their variant's scan and manifest rules" \
-  "and both engine modules' forbidden-API gates first."
+}
+hooks packageRelease:Release:Release installDebug:Debug:Debug
+hooks packageReleaseBundle:Release:Release assembleGatetrap:Gatetrap:Debug
+hooks packageShrunk:Shrunk:Release
+echo "Trap caught: plain: every gate inspected the made-up build type gatetrap, found by name, and passed; whatever" \
+  "packs or installs the app waits for the checks of its own build type and of the modules in it."
 keep_reports plain
 
 # --- boundary: JavaRosa on another build type's compile classpath is refused.
@@ -264,53 +276,119 @@ EOF
 echo "Trap caught: desugar: a library in coreLibraryDesugaring reached the licence gate, which refused it."
 keep_reports desugar
 
-# --- forbiddenApi: a seeded HttpURLConnection call (test plan TM-11), compiled only into gatetrap, is refused,
-# and nothing else is flagged; debug, which never holds the trap, still passes.
+# What the next runs add to modules other than the app comes from here, so that no build file has to know about it.
+mkdir -p "$out/feature" "$out/network" "$out/phone"
+cat > "$out/feature/GateTrapSocket.kt" << 'EOF'
+package io.github.obhijatra.app.feature.work
+
+internal class GateTrapSocket {
+    fun open(host: String): java.net.Socket = java.net.Socket(host, 443)
+}
+EOF
+cat > "$out/network/GateTrapClient.kt" << 'EOF'
+package io.github.obhijatra.app.core.network
+
+internal class GateTrapClient {
+    val client = okhttp3.OkHttpClient()
+}
+EOF
+cat > "$out/phone/GateTrapNothing.kt" << 'EOF'
+package io.github.obhijatra.app.sync.android
+
+internal class GateTrapNothing
+EOF
+cat > "$out/feature.gradle" << EOF
+gradle.beforeProject { module ->
+  if (module.path == ':feature:work') {
+    module.pluginManager.withPlugin('com.android.library') {
+      module.android.sourceSets.named('main') { it.kotlin.directories.add('$out/feature') }
+    }
+  }
+}
+EOF
+cat > "$out/outside.gradle" << EOF
+gradle.beforeProject { module ->
+  if (module.path == ':core:network') {
+    module.pluginManager.withPlugin('org.jetbrains.kotlin.jvm') {
+      module.kotlin.sourceSets.named('main') { it.kotlin.srcDir('$out/network') }
+    }
+  }
+  if (module.path == ':sync:android') {
+    module.pluginManager.withPlugin('com.android.library') {
+      module.android.sourceSets.named('main') { it.kotlin.directories.add('$out/phone') }
+    }
+  }
+}
+gradle.afterProject { module ->
+  if (module.path == ':app') {
+    def device = module.dependencies.project(path: ':sync:device')
+    module.dependencies.add('gatetrapImplementation', module.dependencies.testFixtures(device))
+  }
+}
+EOF
+
+# --- forbiddenApi: a connection in one build type of the app, and a socket in a feature module.
 must_fail forbidden-api OBHIJATRA_FORBIDDEN_API 'GateTrapNetwork .*uses java\.net\.HttpURLConnection' \
-  forbiddenApi :app:forbiddenApiGatetrap
-# The report must exist and name the seeded call before "nothing else is flagged" can mean anything (critique 1.9).
-findings=$(items "$reports/forbidden-api-gatetrap.txt" Findings)
-if ! grep -q 'GateTrapNetwork .*uses java\.net\.HttpURLConnection' <<< "$findings"; then
-  cat "$reports/forbidden-api-gatetrap.txt" 2>/dev/null
-  fail "the forbidden-API trap's report is missing or does not name the seeded call"
-fi
-if grep -v 'GateTrapNetwork' <<< "$findings"; then
-  cat "$reports/forbidden-api-gatetrap.txt"
-  fail "the forbidden-API trap flagged other code too (a false alarm)"
-fi
-must_pass forbidden-api-debug forbiddenApi :app:forbiddenApiDebug
-echo "Trap caught: forbiddenApi: the seeded HttpURLConnection call was refused by name, in gatetrap only."
+  forbiddenApi --init-script "$out/feature.gradle" --continue \
+  :app:forbiddenApiGatetrap :app:forbiddenApiDebug :feature:work:forbiddenApiDebug
+expect_items "$reports/forbidden-api-gatetrap.txt" Findings forbidden-api \
+  "[NET] $package.GateTrapNetwork (GateTrapNetwork.kt:13) uses java.net.HttpURLConnection" \
+  "[NET] $package.GateTrapNetwork (GateTrapNetwork.kt:13) uses java.net.URL" \
+  "[NET] $package.GateTrapNetwork (GateTrapNetwork.kt:13) uses java.net.URLConnection"
+report_passed "$reports/forbidden-api-debug.txt"
+expect_items "$root/android/feature/work/build/reports/obhijatra/forbidden-api-debug.txt" Findings forbidden-api \
+  "[NET] $package.feature.work.GateTrapSocket (GateTrapSocket.kt:4) uses java.net.Socket"
+echo "Trap caught: forbiddenApi: a socket in a feature module was refused by name as well, and the debug build passed."
 keep_reports forbidden-api
 
-# --- manifest: one trap per rule; each is named, and nothing else is. gatetrap is not debuggable by its build type
-# here, so the debuggable problems come from reading the merged manifest itself (critique 0.1).
-must_fail manifest OBHIJATRA_MANIFEST_RULES 'GateTrapExportedActivity is exported but not listed' \
+# --- manifest: one trap for each rule; each is named, and nothing else is. The build type itself is not debuggable
+# here, so that this is found only by reading the merged manifest.
+must_fail manifest OBHIJATRA_MANIFEST_RULES 'not in docs/security/permissions\.md: .*READ_CONTACTS' \
   manifest :app:manifestRulesGatetrap
-trap_id=io.github.obhijatra.app.gatetrap # gatetrap's application ID: the debug ID's suffix replaced by .gatetrap
+parts='not in docs/security/exported-components.md: | android/app | gatetrap |'
+# The library with the tests' empty window brings it along open; src/debug/AndroidManifest.xml, which this build has not
+# got, closes it.
+from_library=androidx.activity.ComponentActivity
+requests='not in docs/security/permissions.md: | android/app | gatetrap |'
 expect_items "$reports/manifest-rules-gatetrap.txt" Problems manifest \
-  'activity io.github.obhijatra.app.GateTrapExportedActivity is exported but not listed' \
-  'activity io.github.obhijatra.app.GateTrapAffinityActivity does not set android:taskAffinity=""' \
-  'android/app gatetrap is debuggable (build type setting: false; merged manifest: true)' \
-  "android/app gatetrap is debuggable but its application ID $trap_id has no test suffix" \
-  'android/app gatetrap has a <profileable> element; only benchmark may' \
-  "android/app gatetrap has a <profileable> element but its application ID $trap_id has no .benchmark suffix" \
-  'android/app gatetrap sets android:largeHeap' \
-  'android/app gatetrap requests android.permission.INTERNET'
-echo "Trap caught: manifest: an unlisted exported activity, a missing taskAffinity, a debuggable manifest," \
-  "a profileable build, largeHeap and INTERNET were each refused by name."
+  "$parts activity | $package.GateTrapExportedActivity | - | - | - | - | ? |" \
+  "$parts activity | $from_library | - | - | - | - | ? |" \
+  "activity $from_library does not set android:taskAffinity=\"\"" \
+  "$requests uses-permission | android.permission.READ_CONTACTS | - | ? | ? |" \
+  "$requests uses-permission-sdk-23 | android.permission.READ_CALENDAR | maxSdkVersion=30 | ? | ? |" \
+  "$requests uses-feature | android.hardware.nfc | required=true | ? | ? |" \
+  "$requests queries package | org.example.other | - | ? | ? |" \
+  'of docs/security/permissions.md: uses-permission | android.permission.CAMERA | -' \
+  "activity $package.GateTrapAffinityActivity does not set android:taskAffinity=\"\"" \
+  'android:allowBackup is "true"; it has to be "false"' \
+  'android:dataExtractionRules is missing; it has to be "@xml/data_extraction_rules"' \
+  'android:usesCleartextTraffic is "true"; it has to be left out' \
+  'android:largeHeap is set' \
+  'debuggable by the merged manifest; only the debug build may be' \
+  'a <profileable> element; no build is open to tools that measure'
+echo "Trap caught: manifest: each rule for the merged manifest refused what breaks it, by name."
 keep_reports manifest
 
-# --- debuggable: only debug may be debuggable (SE-02); gatetrap stands in for release and benchmark. The build
-# type is debuggable, so the merger writes android:debuggable="true" too, and the full detail is required
-# (critique 0.1).
-must_fail debuggable OBHIJATRA_MANIFEST_RULES \
-  'android/app gatetrap is debuggable \(build type setting: true; merged manifest: true\)' \
+# --- debuggable: only debug may be; gatetrap stands in for all others.
+must_fail debuggable OBHIJATRA_MANIFEST_RULES 'debuggable by the build type, the merged manifest' \
   debuggable :app:manifestRulesGatetrap
 expect_items "$reports/manifest-rules-gatetrap.txt" Problems debuggable \
-  'android/app gatetrap is debuggable (build type setting: true; merged manifest: true)' \
-  "android/app gatetrap is debuggable but its application ID $trap_id has no test suffix"
-echo "Trap caught: debuggable: a debuggable build type other than debug was refused, as was its missing test suffix."
+  'debuggable by the build type, the merged manifest; only the debug build may be'
 keep_reports debuggable
+
+# --- outside: what a grant allows in a module, and what is not scanned, must not come in from elsewhere.
+must_fail outside OBHIJATRA_GATE_COVERAGE "compiles code from outside its folder: $out/network" \
+  plain --init-script "$out/outside.gradle" --continue \
+  :core:network:forbiddenApiMain :sync:android:forbiddenApiDebug :app:googleFreeGate
+for expected in "compiles code from outside its folder: $out/phone" \
+  'gatetrapRuntimeClasspath has the test fixtures of :sync:device'; do
+  if ! grep -Fq "$expected" "$out/outside.log"; then
+    cat "$out/outside.log"
+    fail "the outside trap did not report: $expected"
+  fi
+done
+echo "Trap caught: outside: the same in an Android module, and test fixtures in the app, were refused too."
+keep_reports outside
 
 # --- included-build: a build added with --include-build has no gates, so every gate stops on coverage. It stands
 # in for org.jspecify:jspecify, which the app ships, so Gradle also swaps it into the app's classpaths.

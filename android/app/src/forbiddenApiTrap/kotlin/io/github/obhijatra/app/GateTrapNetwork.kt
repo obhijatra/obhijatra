@@ -6,8 +6,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Seeded trap (test plan TM-11; tools/ci/gate_traps.sh, mode forbiddenApi). Compiled only into the made-up gatetrap
- * build type, never into debug or release, and never called: the forbidden-API gate must refuse it.
+ * A trap (tools/ci/gate_traps.sh, mode forbiddenApi): compiled only into the made-up build type gatetrap and never
+ * called. The gate against forbidden calls has to refuse it.
  */
 internal object GateTrapNetwork {
     fun status(address: String): Int = (URL(address).openConnection() as HttpURLConnection).responseCode

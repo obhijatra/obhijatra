@@ -37,7 +37,7 @@ private fun objectNames(type: Type): List<String> = when (type.sort) {
  * all the way down), array and caught exception. Not read: generic signatures, annotations and names of local
  * variables, which can call nothing.
  *
- * Each API is found once in a class, with the first place.
+ * Each API is found once in a class, with the first line that uses it, if there is one.
  */
 internal class ClassScanner(private val matchers: List<Matcher>) : ClassVisitor(Opcodes.ASM9) {
     private data class Key(val rule: ApiRule, val api: String, val isExtended: Boolean)
@@ -92,7 +92,7 @@ internal class ClassScanner(private val matchers: List<Matcher>) : ClassVisitor(
 
     private fun add(rule: ApiRule, api: String, line: Int?, isExtended: Boolean = false) {
         val key = Key(rule, api, isExtended)
-        if (key !in found) found[key] = line
+        if (found[key] == null) found[key] = line
     }
 
     /** A superclass or interface: refused as a type, and as the owner of refused methods (see Matcher). */

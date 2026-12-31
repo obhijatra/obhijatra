@@ -1,26 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <!--
-  Seeded trap (tools/ci/gate_traps.sh, mode manifest), added to the made-up gatetrap build type only.
-  One item per manifest rule, so each rule must catch its own:
-  - GateTrapExportedActivity is exported but not listed (it does set taskAffinity="");
-  - GateTrapAffinityActivity is not exported, but has no taskAffinity="";
-  - android:debuggable="true" here, while the build type itself is not debuggable, so only reading the
-    merged manifest can catch it (and the application ID has no test suffix);
-  - android:largeHeap, refused whatever its value, so even "false";
-  - the INTERNET permission, which only a module named in ManifestRules.INTERNET_MODULES may request.
-  In this mode the build type is also profileable (android/app/build.gradle.kts), and its application ID
-  has no .benchmark suffix.
-  The classes do not exist: only the merged manifest is checked.
+  A trap (tools/ci/gate_traps.sh, mode manifest), only ever in the made-up build type gatetrap: it breaks each rule for
+  merged manifests once, and the gate has to name every one of them and nothing else, besides a window that a library
+  brings. In this mode the build type is open to tools that measure as well (android/app/build.gradle.kts). The two
+  activities do not exist: only the merged manifest is looked at.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Three that the reviewed list has not got, and one that it has. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission-sdk-23
+        android:name="android.permission.READ_CALENDAR"
+        android:maxSdkVersion="30" />
+    <uses-feature
+        android:name="android.hardware.nfc"
+        android:required="true" />
+    <uses-permission
+        android:name="android.permission.CAMERA"
+        tools:node="remove" />
 
+    <queries>
+        <package android:name="org.example.other" />
+    </queries>
+
+    <!-- largeHeap is refused whatever it says. The build type itself is not debuggable. -->
     <application
+        android:allowBackup="true"
         android:debuggable="true"
         android:largeHeap="false"
-        tools:ignore="HardcodedDebugMode">
+        android:usesCleartextTraffic="true"
+        tools:ignore="HardcodedDebugMode"
+        tools:remove="android:dataExtractionRules"
+        tools:replace="android:allowBackup">
         <activity
             android:name="io.github.obhijatra.app.GateTrapExportedActivity"
             android:exported="true"

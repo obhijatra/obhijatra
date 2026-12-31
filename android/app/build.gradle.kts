@@ -16,11 +16,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Seeded traps for the build's gates (android/build-logic; Wave 1 step 2: the supply-chain gates, the
-// forbidden-API gate and the manifest rules). Only CI sets -Pobhijatra.trap.variant (tools/ci/gate_traps.sh);
-// it adds a made-up build type, `gatetrap`, that normal builds never have, so CI can prove the gates cover a
-// build type they have never seen, and catch what each mode adds. A trap can only add to a build; nothing
-// here switches a gate off.
+// Seeded traps for the build's gates (android/build-logic). Only CI sets -Pobhijatra.trap.variant
+// (tools/ci/gate_traps.sh); it adds a made-up build type, `gatetrap`, that normal builds never have, so CI can prove
+// the gates cover a build type they have never seen, and catch what each mode adds. A trap can only add to a build;
+// nothing here switches a gate off.
 val gateTrapModes = listOf(
     "plain", "boundary", "pin", "swap", "bouncyCastle", "desugar", "forbiddenApi", "manifest", "debuggable"
 )
@@ -96,8 +95,7 @@ android {
                 applicationIdSuffix = ".gatetrap"
                 // Library modules have no gatetrap build type; use their debug one.
                 matchingFallbacks += "debug"
-                // Like step 5's benchmark, gatetrap is not debuggable, so the manifest rules treat it as they treat
-                // release; only the "debuggable" trap makes it debuggable, and only the "manifest" trap profileable.
+                // To the manifest rules it is like a release, but for what two of the traps are about.
                 isDebuggable = gateTrap == "debuggable"
                 isProfileable = gateTrap == "manifest"
             }
@@ -113,15 +111,13 @@ android {
         localeFilters += listOf("en", "bn")
     }
 
-    // Seeded traps for the forbidden-API gate and the manifest rules, in the gatetrap build type only.
-    if (gateTrap == "forbiddenApi") {
-        // An HttpURLConnection call (test plan TM-11): the forbidden-API gate must refuse it.
-        sourceSets.maybeCreate("gatetrap").kotlin.srcDir("src/forbiddenApiTrap/kotlin")
+    if (gateTrap != null) {
+        // It takes the other modules as debug does, so it needs debug's manifest too, or the one of the trap.
+        val manifest = if (gateTrap == "manifest") "manifestTrap" else "debug"
+        sourceSets.getByName("gatetrap").manifest.srcFile("src/$manifest/AndroidManifest.xml")
     }
-    if (gateTrap == "manifest") {
-        // A manifest overlay with one item per manifest rule (see the file); with the build type's
-        // profileable setting above, the manifest rules must name each one.
-        sourceSets.maybeCreate("gatetrap").manifest.srcFile("src/manifestTrap/AndroidManifest.xml")
+    if (gateTrap == "forbiddenApi") {
+        sourceSets.getByName("gatetrap").kotlin.directories.add("src/forbiddenApiTrap/kotlin")
     }
 
     buildFeatures {
