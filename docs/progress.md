@@ -5,6 +5,32 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 31 December 2026: a form builder on the screen
+
+A form can now be made on the website without Excel, and a form that came from Excel can be changed there.
+
+**Built**
+
+- **The outline and the question.** The questions of a form stand on one side, the chosen one beside it as people will see it. On a phone each question is a page of its own. Questions are added, moved, put into groups, copied, also into another form, and deleted, by mouse, touch or with the keyboard alone, with undo and redo.
+- **Everything a question can say**: wording in every language, hints, pictures, sound and films, choices from a list of the form, of the project or of a file, choices that belong to an earlier answer, conditions as rows of "question, is, value" or as a formula with help while typing, checks, calculations, looks and limits.
+- **Languages** side by side, or as a table that goes to a spreadsheet and comes back translated. **Settings** of the form, and which shared list its answers fill.
+- **Trying the form** at any moment, as on a phone, without saving it.
+- **Saving by itself** as a draft. A form with mistakes is kept as well, but cannot be published; every mistake leads to its place. When somebody else has changed the same form, nothing is overwritten. Without a connection the work stays on the page and is saved later.
+- **Nothing gets lost**: the builder changes single cells of the spreadsheet. Columns, sheets and remarks that it does not know stay as they were (`docs/decisions/0012-form-builder.md`).
+
+**How it is checked**
+
+- About 2,550 small tests, among them round trips: whatever is done and undone, the spreadsheet is the same afterwards.
+- Eleven tests in Chromium, Firefox and WebKit against the real server program: from an empty page to a published form with a record, two people at once, a lost connection, the keyboard alone, a phone, and two languages with districts and villages. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
+
+**Open**
+
+- Not tried with a real screen reader, on a real phone or by touch dragging on one.
+- The Bangla wording is a draft.
+- Not built: ready-made forms to start from, a library of questions to use again, a view of all values while trying a form, and two people writing in one form letter by letter.
+- Hidden questions with which a form makes a new row of a shared list show as calculations.
+- A formula that makes an ID with `uuid()` inside `coalesce()` gives another ID when a sent record is corrected; the builder writes `once(uuid())`, but nothing warns about the other way in a spreadsheet.
+
 ## 26 and 27 December 2026: from a spreadsheet to a checked record
 
 The parts that were built side by side now work as one: a form goes from a spreadsheet to a browser without internet, the record comes back to the server, and somebody checks it on the website.
@@ -37,7 +63,7 @@ The parts that were built side by side now work as one: a form goes from a sprea
 **Open**
 
 - **No outside expert has audited anything.** Do not use it for real data yet.
-- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, drawing a form on the screen instead of in a spreadsheet, a command for backup and restore, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, a command for backup and restore, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
 - A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.

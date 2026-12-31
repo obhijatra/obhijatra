@@ -547,6 +547,16 @@ describe('pasting choices', () => {
         ]);
     });
 
+    it('takes the place of the empty choices with which a question begins, and of no others', () => {
+        let b = addChoice(crops(), 'crops').book;
+        b = addChoice(b, 'crops').book;
+        const before = codes(crops(), 'crops');
+        expect(codes(pasteChoices(b, 'crops', 'Tea', null, null), 'crops')).toEqual([...before, 'tea']);
+        const id = listsOf(b).get('crops')!.choices.at(-1)!.id;
+        b = setChoice(b, id, 'remark', 'to ask');
+        expect(codes(pasteChoices(b, 'crops', 'Tea', null, null), 'crops')).toEqual([...before, '', 'tea']);
+    });
+
     it('begins the list of a question that has none yet', () => {
         const b = book(sheet('survey', ['type', 'name'], [['select_one colour', 'a']]));
         expect(codes(pasteChoices(b, 'colour', 'Red\nBlue', null, 'English (en)'), 'colour')).toEqual([

@@ -153,6 +153,12 @@ const taking = ref(false);
     max-inline-size: 48rem;
 }
 
+/* With letters of twice the size the mark and the menu stand below each other on a phone. */
+.languages .ui-row-end {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
 .languages-tools {
     display: flex;
     flex-wrap: wrap;

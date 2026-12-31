@@ -66,14 +66,14 @@ function use(at: number, id: string | undefined) {
 }
 
 function add() {
-    const before = listsOf(editor.book).get(props.list)?.choices.length ?? 0;
+    const choices = () => listsOf(editor.book).get(props.list)?.choices ?? [];
+    const before = new Set(choices().map((x) => x.id));
     const pasted = { columns: columns.value, rows: read.value.rows };
     editor.change((book) =>
         pasteChoices(book, props.list, pasted, null, shownLanguage(editor), session.published.codes),
     );
     open.value = false;
-    const n = (listsOf(editor.book).get(props.list)?.choices.length ?? 0) - before;
-    showSnack(c('pasted', { n }));
+    showSnack(c('pasted', { n: choices().filter((x) => !before.has(x.id)).length }));
 }
 </script>
 

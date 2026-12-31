@@ -443,8 +443,14 @@ onBeforeUnmount(() => {
         max-inline-size: 100%;
     }
 
+    /* The word takes two lines before a button goes to the next one. */
+    .build-state {
+        gap: 0;
+    }
+
     .build-saved {
-        flex: 1 0 auto;
+        flex: 1 1 6rem;
+        min-inline-size: min-content;
     }
 
     .build-ways > .ui-button {

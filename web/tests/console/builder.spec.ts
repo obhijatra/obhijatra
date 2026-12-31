@@ -3,6 +3,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import type { Workbook } from '../../src/converter/types';
+import { composed } from '../../src/lib/search';
 import { collect, Desk, wells, workbook } from './forms-kit';
 import { inspect, LOOKS, words } from './looks';
 import { expect, type Someone, test } from './site';
@@ -341,6 +342,110 @@ test('Questions are copied into another form with their choices, and problems le
     await expect(line(page, 'How deep')).toHaveAccessibleName(/1 mistake/);
 });
 
+test('A form in two languages, whose villages belong to the district that was chosen', async ({
+    open,
+    owner,
+}) => {
+    const project = await owner.project('Districts and villages');
+    const page = await open(owner, `/projects/${project.id}/forms/new`);
+    await page.getByRole('textbox', { name: 'Title of the form' }).fill('Villages');
+    await button(page, 'Begin').click();
+    await expect(page.getByText('This form has no questions yet.')).toBeVisible();
+    await add(page, 'One choice', 'Which district?');
+    await page.getByRole('textbox', { name: 'Choice 1' }).fill('Rangpur');
+    await page.getByRole('textbox', { name: 'Choice 2' }).fill('Bogura');
+    await add(page, 'One choice', 'Which village?');
+
+    // The villages come from a table that says to which district each belongs.
+    const paste = async (table: string) => {
+        await button(page.getByRole('main'), 'Paste many').click();
+        const sheet = page.getByRole('dialog', { name: 'Paste many' });
+        await sheet.getByRole('textbox').fill(table);
+        await sheet.getByRole('button', { name: /^Add \d+ choices$/ }).click();
+        await expect(sheet).toBeHidden();
+    };
+    await button(page.getByRole('main'), 'Show only those that belong to an earlier answer').click();
+    await page.getByRole('main').getByRole('combobox', { name: 'Which earlier question?' }).fill('district');
+    await page.getByRole('option', { name: 'Which district?' }).click();
+    await expect(page.getByRole('main').getByText(/^Only those that belong to the answer to/)).toBeVisible();
+    await paste('label\twhich_district\nUttar Char\trangpur\nMazhipara\trangpur\nKaluar Char\tbogura');
+    await expect(page.getByRole('textbox', { name: 'Choice 3' })).toHaveValue('Kaluar Char');
+
+    // Another type keeps the wording, and the way back keeps the choices.
+    await add(page, 'Text', 'How many live there?');
+    await page.getByRole('combobox', { name: 'Type of answer' }).selectOption('Whole number');
+    await expect(wording(page)).toHaveValue('How many live there?');
+
+    // The second language: one text by hand, the others from a table.
+    await page.getByRole('link', { name: 'Languages', exact: true }).click();
+    await button(page, 'Add a language').click();
+    const naming = page.getByRole('dialog', { name: 'Add a language' });
+    for (const [field, name] of [
+        ['The wording so far is in', 'English'],
+        ['New language', 'Bangla'],
+    ] as const) {
+        await naming.getByRole('combobox', { name: field }).fill(name);
+        await page
+            .getByRole('option', { name: new RegExp(`^${name}`) })
+            .first()
+            .click();
+    }
+    await button(naming, 'Add').click();
+    const texts = page.getByRole('region', { name: 'All wording side by side' });
+    await expect(texts.getByRole('status')).toHaveText('8 texts are missing.');
+    await texts.getByRole('textbox', { name: /Which district/ }).fill('কোন জেলা?');
+    await expect(texts.getByRole('status')).toHaveText('7 texts are missing.');
+    await button(page, 'Paste the translated table').click();
+    const sheet = page.getByRole('dialog', { name: 'Paste the translated table' });
+    await sheet
+        .getByRole('textbox')
+        .fill(
+            [
+                'English (en)\tBangla (bn)',
+                'Rangpur\tরংপুর',
+                'Bogura\tবগুড়া',
+                'Which village?\tকোন গ্রাম?',
+                'Uttar Char\tউত্তর চর',
+                'Mazhipara\tমাঝিপাড়া',
+                'Kaluar Char\tকালুয়ার চর',
+                'How many live there?\tসেখানে কতজন থাকেন?',
+            ].join('\n'),
+        );
+    await expect(sheet.getByRole('status')).toContainText('7 texts are new or different.');
+    await button(sheet, 'Take over').click();
+    await expect(texts.getByRole('status')).toHaveText('Nothing is missing.');
+
+    // What the form keeps by itself.
+    const parts = page.getByRole('navigation', { name: 'Parts of the form' });
+    await parts.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('switch', { name: /^Device/ }).click();
+    await saved(page);
+
+    // Filled in, in either language, only the villages of the chosen district are there.
+    await page.getByRole('link', { name: 'Try it' }).click();
+    const trial = page.locator('.try-screen');
+    await trial.getByRole('radio', { name: 'Rangpur' }).check(converted);
+    await button(trial, 'Next').click();
+    await expect(trial.getByRole('radio')).toHaveCount(2);
+    await expect(trial.getByText('Kaluar Char')).toHaveCount(0);
+    await expect(trial.getByRole('radio', { name: 'Mazhipara' })).toBeVisible();
+    const bangla = await open(owner, `${new URL(page.url()).pathname}?part=try`, { language: 'bn' });
+    const there = bangla.locator('.try-screen');
+    await there.getByRole('radio', { name: composed('বগুড়া') }).check(converted);
+    await there.getByRole('button', { name: 'পরের' }).click();
+    await expect(there.getByRole('radio')).toHaveCount(1);
+    await expect(there.getByRole('radio', { name: composed('কালুয়ার চর') })).toBeVisible();
+    const survey = (await kept(owner, page)).sheets.find((x) => x.role === 'survey')!;
+    expect(survey.rows.map((row) => row.cells[0])).toEqual([
+        'start',
+        'end',
+        'deviceid',
+        'select_one list',
+        'select_one list_2',
+        'integer',
+    ]);
+});
+
 test('On a phone every question is a page of its own, and “back” leads to the outline', async ({
     open,
     owner,
@@ -425,8 +530,12 @@ test('The other parts of the builder in every size, language and colour', async 
     const project = await owner.project('More pictures of it');
     const first = await open(owner, `/projects/${project.id}/forms/new`);
     const sheets = wells();
-    sheets.survey.forEach((row, i) => row.push(['relevant', '', "${owner} != ''", '${ownr} = 1'][i]!));
+    sheets.survey.forEach((row, i) => row.push(['relevant', '', "${owner} != ''", ''][i]!));
     await bring(first, sheets);
+    // A mistake can be made here only: a spreadsheet with one is not taken.
+    await line(first, 'Does it give water').click();
+    await wording(first).fill('Does it give ${ownr} water?');
+    await saved(first);
     const at = new URL(first.url()).pathname;
     for (const look of LOOKS) {
         const say = words(look.language ?? 'en', 'common', 'builder', 'builder_question', 'builder_choices');
@@ -442,7 +551,7 @@ test('The other parts of the builder in every size, language and colour', async 
         await expect(page.locator('.try-part-wait')).toHaveCount(0, converted);
         await inspect(page, 'builder-try', look);
 
-        // A rule, with a mistake in the one after it.
+        // A rule.
         await page.goto(at);
         await lines(page).nth(1).click();
         await button(page, new RegExp(`^${say('set_relevant')}`)).click();

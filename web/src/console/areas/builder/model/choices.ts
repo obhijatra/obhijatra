@@ -679,9 +679,21 @@ export function readChoices(
     };
 }
 
+/** The choices of a list into which nobody has written anything yet. */
+function emptyChoices(book: Workbook, list: string): number[] {
+    const sheet = sheetOf(book, 'choices');
+    const own = sheet ? placesOf(sheet, 'list_name', null) : [];
+    return (listsOf(book).get(list)?.choices ?? [])
+        .filter(({ row }) =>
+            sheet!.rows[row]!.cells.every((cell, i) => own.includes(i) || !textOf(cell).trim()),
+        )
+        .map((x) => x.id);
+}
+
 /**
  * Puts what was pasted into a list: before the choice `at`, or at the end. A choice whose code is there already
- * takes over the wording that came with it, so that a translated table can be pasted over the first one.
+ * takes over the wording that came with it, so that a translated table can be pasted over the first one. The empty
+ * choices with which a new question begins make room.
  */
 export function pasteChoices(
     book: Workbook,
@@ -692,6 +704,7 @@ export function pasteChoices(
     published?: KnownCodes,
 ): Workbook {
     const inRecords = codesInRecords(book, list, published);
+    const empty = emptyChoices(book, list);
     const { columns, rows } = typeof pasted === 'string' ? readChoices(pasted, [language], language) : pasted;
     const filled = rows.filter((row) => columns.some((c, i) => c && row[i]));
     const more = columns.flatMap((c, i) =>
@@ -735,7 +748,7 @@ export function pasteChoices(
     for (const { id, row } of known)
         for (const c of more)
             if (row[c.i]) next = withValue(next, 'choices', places.get(id)!, c.key, row[c.i]!, c.language);
-    return next;
+    return fresh.length ? removeChoices(next, empty) : next;
 }
 
 /**
