@@ -110,8 +110,8 @@ fieldset {
     padding: 0;
 }
 
-ul[class],
-ol[class] {
+/* Weighs nothing, so that any class can bring the dots or numbers back. */
+:where(ul[class], ol[class]) {
     list-style: none;
 }
 

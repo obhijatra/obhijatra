@@ -190,15 +190,14 @@ func (t *Tx) Submission(id string, scopes ...authz.Scope) (SubmissionRow, error)
 
 // SubmissionsByID returns those of the records that every scope allows, in the order of ids.
 func (t *Tx) SubmissionsByID(ids []string, scopes ...authz.Scope) ([]SubmissionRow, error) {
-	limit, limitArgs := t.kind.visible(scopes)
 	found := make(map[string]SubmissionRow, len(ids))
 	err := inGroups(ids, func(group []string) error {
-		return t.Rows(`SELECT `+submissionCols+` FROM submissions s WHERE s.id IN (`+In(len(group))+`) AND `+limit,
-			append(Args(group), limitArgs...), func(scan func(...any) error) error {
-				s, err := scanSubmission(scan)
-				found[s.ID] = s
-				return err
-			})
+		query, args := t.kind.byID(group, scopes)
+		return t.Rows(query, args, func(scan func(...any) error) error {
+			s, err := scanSubmission(scan)
+			found[s.ID] = s
+			return err
+		})
 	})
 	out := make([]SubmissionRow, 0, len(found))
 	for _, id := range ids {
@@ -208,6 +207,17 @@ func (t *Tx) SubmissionsByID(ids []string, scopes ...authz.Scope) ([]SubmissionR
 		}
 	}
 	return out, err
+}
+
+func (k Kind) byID(ids []string, scopes []authz.Scope) (string, []any) {
+	from := "submissions s"
+	if k == SQLite {
+		// By itself it expects a form or a collector to have fewer records than there are IDs, and looks through all of
+		// those. This is the index of the primary key.
+		from += " INDEXED BY sqlite_autoindex_submissions_1"
+	}
+	limit, args := k.visible(scopes)
+	return `SELECT ` + submissionCols + ` FROM ` + from + ` WHERE s.id IN (` + In(len(ids)) + `) AND ` + limit, append(Args(ids), args...)
 }
 
 // SetCurrent makes a revision the record's present state. The record is sealed for others, or not, as that

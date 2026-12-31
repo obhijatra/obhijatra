@@ -5,36 +5,26 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"math"
-	"net"
-	"net/http"
-	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
-	"golang.org/x/crypto/acme/autocert"
-
 	"github.com/obhijatra/obhijatra/server/internal/backup"
-	"github.com/obhijatra/obhijatra/server/internal/data"
-	"github.com/obhijatra/obhijatra/server/internal/entities"
-	"github.com/obhijatra/obhijatra/server/internal/forms"
-	"github.com/obhijatra/obhijatra/server/internal/httpapi"
 	"github.com/obhijatra/obhijatra/server/internal/licences"
-	"github.com/obhijatra/obhijatra/server/internal/live"
-	"github.com/obhijatra/obhijatra/server/internal/ops"
-	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/people"
+	"github.com/obhijatra/obhijatra/server/internal/service"
+	"github.com/obhijatra/obhijatra/server/internal/settings"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/webui"
@@ -44,8 +34,17 @@ const usage = `Obhijatra server
 
 Usage: obhijatra <command> [options]
 
+A server for everybody:
+  install             put the server on this computer, so that it starts by itself; or change its options, or
+                      bring it up to date with this program
+  update              get the newest version and install it
+  go-back             return to the version before
+  status              show how the server is doing
+  start, stop         start or stop the installed server
+  uninstall           take the program away and leave the data
+
 Commands:
-  serve               run the server
+  serve               run the server here and now
   setup-code          show a new code for setting up the first owner
   reset-link          make a link with which someone chooses a new password
   backup              copy everything into one encrypted file, also while the server runs
@@ -61,7 +60,16 @@ Run "obhijatra <command> -h" for the options of a command.
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, os.Stdout, os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
+	args := os.Args[1:]
+	started, err := service.Run(func(ctx context.Context) error { return run(ctx, os.Stdout, args) })
+	if !started && err == nil {
+		if len(args) == 0 && service.OwnWindow() {
+			args = []string{"install", "--window"} // somebody has clicked on the program
+		}
+		err = run(ctx, os.Stdout, args)
+	}
+	if err != nil && !errors.Is(err, flag.ErrHelp) {
+		service.System{}.Ended(started, err)
 		fmt.Fprintln(os.Stderr, "obhijatra:", err)
 		os.Exit(1)
 	}
@@ -70,6 +78,26 @@ func main() {
 func run(ctx context.Context, out io.Writer, args []string) error {
 	if len(args) == 0 {
 		_, err := fmt.Fprint(out, usage)
+		return err
+	}
+	switch args[0] {
+	case "version", "--version", "-v":
+		_, err := fmt.Fprintln(out, "obhijatra", site.Version)
+		return err
+	case "licences":
+		return showLicences(out)
+	case "help", "--help", "-h":
+		_, err := fmt.Fprint(out, usage)
+		return err
+	case "install", "update", "go-back", "uninstall":
+		return manage(ctx, out, args[0], args[1:])
+	case "start", "stop":
+		return startOrStop(ctx, out, args[0], args[1:])
+	}
+	var err error
+	if kept, err = settings.Read(settings.Path()); errors.Is(err, settings.ErrDenied) {
+		return fmt.Errorf("%w. %w", err, service.System{}.Admin(args[0]))
+	} else if err != nil {
 		return err
 	}
 	switch args[0] {
@@ -87,14 +115,12 @@ func run(ctx context.Context, out io.Writer, args []string) error {
 		return afterRestore(ctx, out, args[1:])
 	case "change-signing-key":
 		return changeSigningKey(ctx, out, args[1:])
-	case "version", "--version", "-v":
-		_, err := fmt.Fprintln(out, "obhijatra", site.Version)
-		return err
-	case "licences":
-		return showLicences(out)
-	case "help", "--help", "-h":
-		_, err := fmt.Fprint(out, usage)
-		return err
+	case "status":
+		return status(ctx, out, args[1:])
+	case "inspect":
+		return inspect(ctx, out, args[1:])
+	case "register":
+		return register()
 	}
 	return fmt.Errorf("unknown command %q; run obhijatra help", args[0])
 }
@@ -114,11 +140,16 @@ func showLicences(out io.Writer) error {
 	return err
 }
 
+// kept are the options of the server that is installed on this computer; run reads them.
+var kept map[string]string
+
+// env returns an option from the environment, or else the one that is kept for this computer.
 func env(name, fallback string) string {
-	if v := os.Getenv(name); v != "" {
-		return v
+	v, set := os.LookupEnv(name)
+	if !set {
+		v = kept[name]
 	}
-	return fallback
+	return cmp.Or(v, fallback)
 }
 
 // asOwner goes on as the user that the data belongs to, if an administrator typed the command.
@@ -158,8 +189,8 @@ func siteFlags(name string) (*flag.FlagSet, *site.Config) {
 	c := &site.Config{}
 	f.StringVar(&c.Data, "data", env("OBHIJATRA_DATA", "obhijatra-data"), "folder for the database and files (OBHIJATRA_DATA)")
 	f.StringVar(&c.KeyFile, "keys", env("OBHIJATRA_KEYS", usualKeyFile()), "key file; keep it apart from the data (OBHIJATRA_KEYS)")
-	f.StringVar(&c.Backups, "backups", os.Getenv("OBHIJATRA_BACKUPS"), "folder for backups, best on another disk; empty for the folder obhijatra-backups next to the data (OBHIJATRA_BACKUPS)")
-	f.StringVar(&c.DatabaseURL, "database", os.Getenv("OBHIJATRA_DATABASE"), "postgres:// address; empty for the built-in database (OBHIJATRA_DATABASE)")
+	f.StringVar(&c.Backups, "backups", env("OBHIJATRA_BACKUPS", ""), "folder for backups, best on another disk; empty for the folder obhijatra-backups next to the data (OBHIJATRA_BACKUPS)")
+	f.StringVar(&c.DatabaseURL, "database", env("OBHIJATRA_DATABASE", ""), "postgres:// address; empty for the built-in database (OBHIJATRA_DATABASE)")
 	most, err := strconv.Atoi(env("OBHIJATRA_DATABASE_CONNECTIONS", "0"))
 	if err != nil {
 		most = -1 // no number, which opening the database refuses with a message
@@ -170,7 +201,7 @@ func siteFlags(name string) (*flag.FlagSet, *site.Config) {
 		c.KeepFree = -1 // refused with a message, as above
 	}
 	f.Var(keep, "keep-free", "megabytes of the disk with the data that stay free for the database; when less is left, records, files, uploads and imports have to wait. 0 turns this off (OBHIJATRA_KEEP_FREE)")
-	f.StringVar(&c.PublicURL, "url", os.Getenv("OBHIJATRA_URL"), "address people use, for example https://survey.example.org (OBHIJATRA_URL)")
+	f.StringVar(&c.PublicURL, "url", env("OBHIJATRA_URL", ""), "address people use, for example https://survey.example.org (OBHIJATRA_URL)")
 	c.BeforeUpdate = backup.Updating
 	return f, c
 }
@@ -309,170 +340,4 @@ func changeSigningKey(ctx context.Context, out io.Writer, args []string) error {
 	text += "Make a backup now. An older one has only the old key: if you ever had to go back to it, devices that know the new key would have to be connected again.\n"
 	_, err = io.WriteString(out, text)
 	return err
-}
-
-func serve(ctx context.Context, args []string) error {
-	f, c := siteFlags("serve")
-	listen := f.String("listen", env("OBHIJATRA_LISTEN", "127.0.0.1:8080"), "address to listen on (OBHIJATRA_LISTEN)")
-	domain := f.String("domain", os.Getenv("OBHIJATRA_DOMAIN"), "domain name; gets a free certificate and serves https on port 443 (OBHIJATRA_DOMAIN)")
-	cert := f.String("tls-cert", os.Getenv("OBHIJATRA_TLS_CERT"), "certificate file, if you have your own (OBHIJATRA_TLS_CERT)")
-	key := f.String("tls-key", os.Getenv("OBHIJATRA_TLS_KEY"), "key file of that certificate (OBHIJATRA_TLS_KEY)")
-	proxy := f.Bool("behind-proxy", os.Getenv("OBHIJATRA_BEHIND_PROXY") == "1", "a proxy in front encrypts, and sends X-Forwarded-For and X-Forwarded-Proto (OBHIJATRA_BEHIND_PROXY=1)")
-	proxies := addresses{}
-	f.Var(&proxies, "proxy-address", "address or network of that proxy, if it is on another computer; several with commas or by repeating the option (OBHIJATRA_PROXY_ADDRESS)")
-	insecure := f.Bool("insecure-http", os.Getenv("OBHIJATRA_INSECURE_HTTP") == "1", "let other computers connect without encryption; anyone on the network can then read passwords and answers (OBHIJATRA_INSECURE_HTTP=1)")
-	most := f.Int("max-connections", 4096, "connections open at the same time; one address gets at most a quarter of them")
-	crowd := f.Int("live-people", live.DefaultMost, "participants in one live session at most")
-	noBackup := f.Bool("update-without-backup", false, "when this version uses the data for the first time, do not copy the database first. Only for when there is no room for that: there is then no way back to the version before")
-	if err := f.Parse(args); err != nil {
-		return err
-	}
-	if *crowd < 1 {
-		return errors.New("-live-people must be at least 1")
-	}
-	if *most < 16 {
-		return errors.New("-max-connections must be at least 16")
-	}
-	if err := checkURL(c.PublicURL, *insecure); err != nil {
-		return err
-	}
-	if e := os.Getenv("OBHIJATRA_PROXY_ADDRESS"); len(proxies) == 0 && e != "" {
-		if err := proxies.Set(e); err != nil {
-			return fmt.Errorf("OBHIJATRA_PROXY_ADDRESS: %w", err)
-		}
-	}
-	if len(proxies) > 0 && !*proxy {
-		return errors.New("--proxy-address only means something together with --behind-proxy")
-	}
-	address := *listen
-	if *domain != "" {
-		address = ":443"
-		if c.PublicURL == "" {
-			c.PublicURL = "https://" + *domain
-		}
-	}
-	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", address)
-	if err != nil {
-		return err
-	}
-	defer l.Close()
-	// Ask the listener, not the option: names and ":8080" show only here whom they let in.
-	at, _ := l.Addr().(*net.TCPAddr)
-	reachable := at == nil || !at.IP.IsLoopback()
-	open := *domain == "" && *cert == "" && !*proxy && reachable
-	if open && !*insecure {
-		return fmt.Errorf("other computers can reach %s, and without encryption anyone on the network can read passwords and answers. "+
-			"Use --domain or --tls-cert, or --behind-proxy if a web server in front encrypts (server/README.md says how), or accept the risk with --insecure-http", *listen)
-	}
-	lock, err := c.Lock()
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	c.Locked = true
-	if *noBackup {
-		c.BeforeUpdate = nil
-	}
-	s, err := site.Open(ctx, *c)
-	if err != nil {
-		return err
-	}
-	defer s.Close()
-	if err := markOwner(*c); err != nil {
-		return err
-	}
-	_ = s.Room() // the log tells the operator if there is too little
-	if open {
-		s.Log.Warn("connections are not encrypted: anyone on the network can read passwords and answers", "option", "--insecure-http")
-	}
-	if *proxy && len(proxies) == 0 {
-		proxies = httpapi.Loopback
-		if reachable {
-			s.Log.Warn("other computers can reach this port, but only a proxy on this computer is believed; everyone else must come over https. "+
-				"If the proxy is on another computer, name it, and let nobody but the proxy reach the port", "option", "--proxy-address")
-		}
-	}
-	devices := osp.New(s, forms.Service{Site: s}, data.New(s), entities.Service{Site: s})
-	if err := devices.Start(ctx); err != nil {
-		return err
-	}
-	audience := live.New(s)
-	audience.Most = *crowd
-	backups := backup.New(s)
-	chores := ops.New(s.Clock, s.Log, ops.Jobs(s, devices.Clean, audience.Clean))
-	h := buildHandler(s, devices, audience, backups, chores, *proxy, proxies)
-	if err := announceSetup(ctx, s); err != nil {
-		return err
-	}
-
-	ctx, stopCleaning := context.WithCancel(ctx)
-	var cleaning sync.WaitGroup
-	cleaning.Go(func() { chores.Run(ctx) })
-	cleaning.Go(func() { backups.Run(ctx) })
-	// Before the database is closed.
-	defer cleaning.Wait()
-	defer stopCleaning()
-
-	srv := webServer(h, s.Log)
-	srv.RegisterOnShutdown(audience.Stop) // or the server would wait for pages that follow a session
-	each := *most / 4
-	l = limited(l, *most, each, proxies...)
-	errs := make(chan error, 2)
-	var extra *http.Server
-	switch {
-	case *domain != "":
-		m := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(*domain), Cache: s.Certificates()}
-		srv.TLSConfig = m.TLSConfig()
-		// Port 80 only proves the domain and sends people on to https.
-		l80, err := (&net.ListenConfig{}).Listen(ctx, "tcp", ":80")
-		if err != nil {
-			return err
-		}
-		extra = &http.Server{Handler: m.HTTPHandler(nil), ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second}
-		go func() { errs <- extra.Serve(limited(l80, *most, each)) }()
-		go func() { errs <- srv.ServeTLS(l, "", "") }()
-		s.Log.Info("ready", "address", "https://"+*domain)
-	case *cert != "":
-		go func() { errs <- srv.ServeTLS(l, *cert, *key) }()
-		s.Log.Info("ready", "address", "https://"+l.Addr().String())
-	default:
-		go func() { errs <- srv.Serve(l) }()
-		s.Log.Info("ready", "address", httpapi.PlainAddress(l.Addr().String()))
-	}
-	select {
-	case err := <-errs:
-		return err
-	case <-ctx.Done():
-	}
-	s.Log.Info("stopping")
-	//nolint:contextcheck // the parent context is already over
-	stopCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if extra != nil {
-		_ = extra.Shutdown(stopCtx)
-	}
-	return srv.Shutdown(stopCtx)
-}
-
-// buildHandler joins the parts of the server.
-func buildHandler(s *site.Site, devices *osp.Server, audience *live.Service, backups *backup.Runner, chores *ops.Scheduler, behindProxy bool, proxies []netip.Prefix) http.Handler {
-	api := httpapi.NewWith(s, audience)
-	api.Backups, api.Chores = backups, chores
-	api.TrustProxy, api.Proxies = behindProxy, proxies
-	devices.TrustProxy, audience.TrustProxy = behindProxy, behindProxy
-	return api.Handler(map[string]http.Handler{"/osp/": devices, "/live/v1/": audience.Handler()})
-}
-
-func announceSetup(ctx context.Context, s *site.Site) error {
-	p := people.Service{Site: s}
-	need, err := p.SetupNeeded(ctx)
-	if err != nil || !need {
-		return err
-	}
-	code, err := p.SetupCode(ctx)
-	if err != nil {
-		return err
-	}
-	s.Log.Info("this server is new: open it in a browser and enter this code to set it up", "code", code[:5]+"-"+code[5:])
-	return nil
 }

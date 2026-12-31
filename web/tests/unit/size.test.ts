@@ -83,5 +83,6 @@ it('has a budget for every page of the website', () => {
         'f/index.html',
         'index.html',
         'live/index.html',
+        'office/index.html',
     ]);
 });

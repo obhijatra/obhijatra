@@ -28,6 +28,11 @@ export default defineArea({
                     component: () => import('./BackupLockPage.vue'),
                 },
                 {
+                    path: 'notice',
+                    meta: { needs: 'site.manage', title: () => s('notice') },
+                    component: () => import('./NoticePage.vue'),
+                },
+                {
                     path: 'licences',
                     meta: { title: () => s('licences') },
                     component: () => import('./LicencesPage.vue'),

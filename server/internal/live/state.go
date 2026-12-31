@@ -55,6 +55,8 @@ type Session struct {
 	KeepDays int64  `json:"keep_days"`
 	// ClearedAt is when single answers were deleted, so that only totals are left.
 	ClearedAt int64 `json:"cleared_at"`
+	// Spelled is site.Site.Spelled.
+	Spelled bool `json:"spelled"`
 }
 
 // Link is an entry in the menu of the participants.
@@ -556,7 +558,7 @@ func (h *hub) sessionOut(to audience, now int64) Session {
 	s := h.session
 	state, since := sessionState(s, now)
 	out := Session{ID: s.ID, Name: s.Name, Place: s.Place, State: state, Code: s.Code, Passcode: len(s.Passcode) > 0, Names: s.Names, MinShown: s.MinShown, Language: s.Language,
-		Theme: s.Theme, Links: h.links, OpensAt: s.OpensAt, ClosesAt: s.ClosesAt, EndedAt: since, KeepDays: s.KeepDays, ClearedAt: s.ClearedAt}
+		Theme: s.Theme, Links: h.links, OpensAt: s.OpensAt, ClosesAt: s.ClosesAt, EndedAt: since, KeepDays: s.KeepDays, ClearedAt: s.ClearedAt, Spelled: h.s.Site.Spelled}
 	if n := slices.IndexFunc(h.interactions, func(i *interaction) bool { return i.ID == s.Focus }); n >= 0 {
 		if i := h.interactions[n]; to == hosts || i.State == "live" || i.State == "locked" {
 			out.Focus = s.Focus

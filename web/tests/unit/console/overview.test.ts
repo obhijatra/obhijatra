@@ -22,6 +22,12 @@ test('Whoever looks after the server is told that its disk is getting full, and 
     expect(full?.text).toContain('wait safely on the phones');
 });
 
+test('A certificate that ends soon says when, and leads to the page that explains it', () => {
+    const [w] = serverWarnings([item('certificate', Date.UTC(2027, 0, 14, 6))]);
+    expect(w).toMatchObject({ tone: 'error', to: '/server' });
+    expect(w!.text).toContain('It ends on 14 January 2027.');
+});
+
 test('Whoever looks after the backups is told what is wrong with them, and where to put it right', () => {
     const now = Date.now();
     const all = serverWarnings([

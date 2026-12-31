@@ -170,6 +170,20 @@ class GoModules(Folder):
         self.assertTrue(gate.judge_program(texts, self.root / "licences.txt")[2])
         self.assertFalse(gate.judge_program(texts + "\nMore.\n", self.root / "licences.txt")[2])
 
+    def test_the_bill_of_materials_names_what_is_shipped_and_nothing_else(self):
+        core = {"name": "core, inside and out", "version": "in X 1.2 and 3", "licence": "MIT", "words": MIT, "inside": ["@a/b@1.0"]}
+        part = gate.judge_part(gate.Policy(DATA, {}), core, "@a/b@1.0")
+        bill = gate.bill_of_materials("1.2.3", [
+            ("golang", [("example.org/x@v1.0.0", "server", True, "MIT", []), ("example.org/y@v1", "server test", True, "MIT", [])]),
+            ("npm", [("@a/b@1.0", "website", True, "ISC", []), ("tool@1", "build tool", True, "MIT", []), part])], [core])
+        self.assertEqual(bill["metadata"]["component"]["version"], "1.2.3")
+        self.assertRegex(bill["serialNumber"], r"^urn:uuid:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+        self.assertEqual([(c["name"], c["version"], c.get("purl"), c["licenses"]) for c in bill["components"]], [
+            ("@a/b", "1.0", "pkg:npm/%40a/b@1.0", [{"expression": "ISC"}]),
+            ("core, inside and out", "in X 1.2 and 3", None, [{"expression": "MIT"}]),
+            ("example.org/x", "v1.0.0", "pkg:golang/example.org/x@v1.0.0", [{"expression": "MIT"}])])
+        self.assertEqual(bill["components"][1]["description"], "inside @a/b@1.0")
+
     def test_sees_every_computer_and_the_tests(self):
         names = {"everywhere": "main.go", "onwindows": "only_windows.go", "onarm": "only_arm64.go",
                  "onmac": "only_darwin.go", "intests": "main_test.go", "inwindowstests": "win_windows_test.go"}

@@ -5,6 +5,7 @@ package live
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -263,6 +264,39 @@ func TestAFullSession(t *testing.T) {
 	if !slices.Equal(codes, append(slices.Repeat([]string{""}, 3), slices.Repeat([]string{"session_full"}, 7)...)) {
 		t.Error(codes)
 	}
+}
+
+// What somebody loses who puts the server back as it was, and whether there is anything to lose at all.
+func TestAnswersThatABackupIsFor(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		r := newRoom(t, s, c)
+		check := func(when string, since int64, any bool, sessions int) {
+			t.Helper()
+			r.read(func(tx *store.Tx) error {
+				yes, err := tx.AnyAnswers()
+				n, err2 := tx.SessionsSince(since)
+				if yes != any || n != sessions {
+					t.Errorf("%s: %v, %d", when, yes, n)
+				}
+				return errors.Join(err, err2)
+			})
+		}
+		check("nobody has joined", 0, false, 0)
+		stars := r.live(Draft{Kind: Rating, Title: "How was it?"})
+		if got := r.guest("").send("answer", stars, Value{Step: 4}); got != "taken" {
+			t.Fatal(got)
+		}
+		check("somebody has answered", 0, true, 1)
+		check("it is still open later", s.Clock.Ms()+3_600_000, true, 1)
+		r.do(Control{Do: "end"})
+		check("it has ended now", s.Clock.Ms(), true, 1)
+		check("it ended before", s.Clock.Ms()+1, true, 0)
+		c.Add(100 * 24 * time.Hour)
+		if n, err := r.svc.Clean(background); err != nil || n == 0 {
+			t.Fatal(n, err)
+		}
+		check("only totals are left", 0, true, 1)
+	})
 }
 
 func TestAnswers(t *testing.T) {

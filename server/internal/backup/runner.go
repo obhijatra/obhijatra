@@ -204,6 +204,17 @@ func (p Plan) Concern(now time.Time) string {
 	return ""
 }
 
+// Worry is Concern, except that on a new server other things come first than the backups.
+func (p Plan) Worry(t *store.Tx, now time.Time) (string, error) {
+	why := p.Concern(now)
+	if why == "none" {
+		if any, err := t.AnyAnswers(); err != nil || !any {
+			return "", err
+		}
+	}
+	return why, nil
+}
+
 // ErrBusy means that a backup is being made already.
 var ErrBusy = errors.New("a backup is being made already")
 

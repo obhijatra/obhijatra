@@ -16,13 +16,8 @@ defineProps<{
     /** The page that shows the other record with the same ID beside it, if there is one. */
     twin?: string | undefined;
 }>();
-const emit = defineEmits<{ decided: [] }>();
 const { can } = useProject();
 const asking = ref<'accept' | 'refuse' | null>(null);
-function done() {
-    asking.value = null;
-    emit('decided');
-}
 </script>
 
 <template>
@@ -40,7 +35,7 @@ function done() {
         v-if="asking"
         :ids="[id]"
         :accept="asking === 'accept'"
-        @done="done"
+        @done="asking = null"
         @close="asking = null"
     />
 </template>

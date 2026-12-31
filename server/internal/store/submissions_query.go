@@ -669,3 +669,8 @@ func (t *Tx) SubmissionChunk(q SubmissionQuery, afterAt int64, afterID string, l
 	}
 	return out, err
 }
+
+// RecordsSince returns how many records arrived at a time or after it, in every project. See also SessionsSince.
+func (t *Tx) RecordsSince(at int64) (n int, err error) {
+	return n, t.Row(`SELECT COUNT(*) FROM submissions WHERE received_at >= ? AND deleted_at IS NULL`, []any{at}, &n)
+}

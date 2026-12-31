@@ -143,9 +143,15 @@ func (t *Tx) FormHasRecords(form string) (bool, error) {
 	return t.exists(`SELECT 1 FROM submissions WHERE form_id = ?`, form)
 }
 
-// AnySubmission reports whether there is a record on this server at all, also one held back or deleted. It tells
-// nothing else, so it needs no scope.
-func (t *Tx) AnySubmission() (bool, error) { return t.exists(`SELECT 1 FROM submissions`) }
+// AnyAnswers reports whether anybody has given this server a record, also one held back or deleted, or taken part in
+// a live session. It tells nothing else, so it needs no scope.
+func (t *Tx) AnyAnswers() (bool, error) {
+	any, err := t.exists(`SELECT 1 FROM submissions`)
+	if any || err != nil {
+		return any, err
+	}
+	return t.exists(`SELECT 1 FROM live_sessions s WHERE ` + attended)
+}
 
 func (t *Tx) exists(query string, args ...any) (bool, error) {
 	var n int

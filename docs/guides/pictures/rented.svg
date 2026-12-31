@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" role="img" aria-labelledby="t" font-family="'Noto Sans','Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<title id="t">A rented server on the internet: phones and laptops reach it from everywhere, and backups are copied to the office</title>
+<rect width="960" height="400" rx="24" fill="#f6f9ff"/>
+<g transform="translate(306 60) scale(2.2)"><path d="M36 92a30 30 0 0 1-2-60 44 44 0 0 1 84-8 34 34 0 0 1 10 68z" fill="#fff" stroke="#71787d" stroke-width="1.36"/></g>
+<path d="M560 150C640 110 660 92 716 92" fill="none" stroke="#116682" stroke-width="3.5" stroke-dasharray="2 10" stroke-linecap="round"/>
+<path d="M560 186h150" fill="none" stroke="#116682" stroke-width="3.5" stroke-dasharray="2 10" stroke-linecap="round"/>
+<path d="M560 214c70 40 90 92 144 102" fill="none" stroke="#116682" stroke-width="3.5" stroke-dasharray="2 10" stroke-linecap="round"/>
+<path d="M352 206C300 262 262 290 214 300" fill="none" stroke="#171c1f" stroke-width="3.5"/><path d="M228 288l-16 12 19 8" fill="none" stroke="#171c1f" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(404 132)"><rect width="150" height="78" rx="12" fill="#116682"/><circle cx="24" cy="54" r="6" fill="none" stroke="#fff" stroke-width="5"/><circle cx="54" cy="24" r="8" fill="#fff"/><path d="M27 49c5-16 26-2 26-22" stroke="#fff" stroke-width="5" fill="none"/><path d="M84 28h44M84 42h44M84 56h26" stroke="#fff" stroke-opacity=".75" stroke-width="4" stroke-linecap="round"/><path d="M26 78v10M124 78v10" stroke="#171c1f" stroke-width="6" stroke-linecap="round"/></g>
+<g transform="translate(728 52)"><rect width="46" height="84" rx="9" fill="#fff" stroke="#171c1f" stroke-width="3"/><path d="M12 24h22M12 36h22M12 48h14" stroke="#116682" stroke-width="4" stroke-linecap="round"/><path d="M18 74h10" stroke="#171c1f" stroke-width="3" stroke-linecap="round"/></g>
+<g transform="translate(728 168)"><rect width="46" height="84" rx="9" fill="#fff" stroke="#171c1f" stroke-width="3"/><path d="M12 24h22M12 36h22M12 48h14" stroke="#116682" stroke-width="4" stroke-linecap="round"/><path d="M18 74h10" stroke="#171c1f" stroke-width="3" stroke-linecap="round"/></g>
+<g transform="translate(714 272)"><rect x="12" width="116" height="74" rx="8" fill="#fff" stroke="#171c1f" stroke-width="3"/><path d="M0 82h140l-8 10H8z" fill="#171c1f"/><path d="M30 54V40M48 54V28M66 54V34M84 54V20M102 54V30" stroke="#116682" stroke-width="8" stroke-linecap="round"/></g>
+<g transform="translate(56 258)"><rect x="12" width="116" height="74" rx="8" fill="#fff" stroke="#171c1f" stroke-width="3"/><path d="M0 82h140l-8 10H8z" fill="#171c1f"/><path d="M30 54V40M48 54V28M66 54V34M84 54V20M102 54V30" stroke="#116682" stroke-width="8" stroke-linecap="round"/></g>
+<text x="480" y="316" font-size="17" font-weight="700" fill="#171c1f" text-anchor="middle">The rented server</text>
+<text x="480" y="338" font-size="15" font-weight="400" fill="#41484d" text-anchor="middle">has a name of its own, such as</text>
+<text x="480" y="360" font-size="15" font-weight="400" fill="#41484d" text-anchor="middle">survey.example.org</text>
+<text x="790" y="90" font-size="17" font-weight="700" fill="#171c1f" text-anchor="start">Phones</text>
+<text x="790" y="112" font-size="15" font-weight="400" fill="#41484d" text-anchor="start">anywhere, with mobile</text>
+<text x="790" y="134" font-size="15" font-weight="400" fill="#41484d" text-anchor="start">internet now and then</text>
+<text x="872" y="322" font-size="17" font-weight="700" fill="#171c1f" text-anchor="start">Website</text>
+<text x="126" y="232" font-size="17" font-weight="700" fill="#171c1f" text-anchor="middle">Copy of the backups</text>
+<text x="126" y="378" font-size="15" font-weight="400" fill="#41484d" text-anchor="middle">in your office</text>
+</svg>

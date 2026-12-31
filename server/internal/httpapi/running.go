@@ -36,6 +36,33 @@ type ServerOut struct {
 	ArrivingSince int64    `json:"arriving_since"`
 	Chores        []Chore  `json:"chores"`
 	Clock         ClockOut `json:"clock"`
+	// Certificate is null when something in front of the server encrypts, or nothing does.
+	Certificate *CertificateOut `json:"certificate"`
+	// Office is null unless the server made its certificate itself, for an office without internet.
+	Office *OfficeOut `json:"office"`
+}
+
+// CertificateOut is about the certificate that the website is encrypted with.
+type CertificateOut struct {
+	Until int64 `json:"until"`
+	// Renews says that the server gets the next one itself. Otherwise the operator puts it in place of this one.
+	Renews bool `json:"renews"`
+	// Late says that there should have been a new one by now.
+	Late bool `json:"late"`
+}
+
+// OfficeOut is what people need who install the certificate of a server in an office without internet.
+type OfficeOut struct {
+	// Page is where a page explains how, without encryption; empty if there is none.
+	Page string `json:"page"`
+	// Elsewhere says that the server's computer does not have the address that people are given.
+	Elsewhere bool `json:"elsewhere"`
+	// Name is what the certificate is called in the settings of a phone.
+	Name string `json:"name"`
+	// Fingerprint is the SHA-256 of the certificate, and Thumbprint the SHA-1, which is all that Windows shows.
+	Fingerprint string `json:"fingerprint"`
+	Thumbprint  string `json:"thumbprint"`
+	Until       int64  `json:"until"`
 }
 
 // Chore is a small job that the server does now and then.
@@ -65,6 +92,14 @@ func (a *API) serverRoutes() {
 		s := a.Site
 		out = ServerOut{Version: site.Version, System: runtime.GOOS + "/" + runtime.GOARCH, Started: a.started, Address: s.Address(),
 			Database: "sqlite", KeepFree: s.Config.KeepFree, Full: s.Room() != nil, Chores: []Chore{}, Clock: a.clockOut()}
+		if a.Office != nil {
+			out.Office = new(a.Office())
+		}
+		if a.Certificate != nil {
+			if c := a.Certificate(); c.Until != 0 {
+				out.Certificate = &c
+			}
+		}
 		if s.DB.Kind() == store.Postgres {
 			out.Database = "postgres"
 		}

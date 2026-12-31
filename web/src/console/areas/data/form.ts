@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { inject, type InjectionKey } from 'vue';
+import { inject, type InjectionKey, reactive } from 'vue';
 import type { LocationQuery } from 'vue-router';
 import type { FormOut, RecordOut } from '@/lib/api/types.gen';
 import type { Records } from './records';
@@ -28,9 +28,9 @@ export interface FormContext {
     at(parts?: readonly string[], query?: LocationQuery): string;
     /** The pages above, for the head of a page of its own. */
     above(): { label: string; to: string }[];
-    /** Counts what waits again, after records have been changed, and tells the page on screen. */
+    /** After records have been changed: counts what waits again, and tells the page on screen. */
     recount(): void;
-    /** How often records have been changed from here. A page that lists them watches it. */
+    /** How often records have been changed from here. A page that shows them watches it. */
     readonly changes: number;
     /** What a person is called who has made or changed records. */
     person(account: string): string;
@@ -38,6 +38,14 @@ export interface FormContext {
 }
 
 export const formKey: InjectionKey<FormContext> = Symbol('form');
+
+/**
+ * How often records of a form have been changed from here, by the form's ID. It stands outside the pages, because
+ * the message that offers to undo something is still there when its page has gone.
+ */
+const changed = reactive(new Map<string, number>());
+export const changesOf = (form: string): number => changed.get(form) ?? 0;
+export const countChange = (form: string): void => void changed.set(form, changesOf(form) + 1);
 
 export function useForm(): FormContext {
     const context = inject(formKey);

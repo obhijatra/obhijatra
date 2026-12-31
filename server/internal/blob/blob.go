@@ -127,10 +127,15 @@ func (s *Store) Take(from *Store, sha string) error {
 	if err == nil || errors.Is(err, fs.ErrExist) {
 		return disk.SyncDir(filepath.Dir(to))
 	}
-	f, err := os.Open(from.path(sha))
+	err = s.copy(from.path(sha), sha)
 	if errors.Is(err, fs.ErrNotExist) {
 		return ErrNotFound
 	}
+	return err
+}
+
+func (s *Store) copy(from, sha string) error {
+	f, err := os.Open(from)
 	if err != nil {
 		return err
 	}
@@ -145,6 +150,36 @@ func (s *Store) Take(from *Store, sha string) error {
 		return err
 	}
 	return s.keep(tmp.Name(), sha)
+}
+
+// TakeOver moves every file of another store, which must have the same keys, to its place in this one. A copy that is
+// here already may be damaged, so it is replaced.
+func (s *Store) TakeOver(from *Store) error {
+	dir := ""
+	err := filepath.WalkDir(from.dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !ValidHash(d.Name()) {
+			return err
+		}
+		to := s.path(d.Name())
+		if now := filepath.Dir(to); now != dir { // they come folder by folder
+			if dir != "" {
+				err = disk.SyncDir(dir)
+			}
+			if err = errors.Join(err, disk.MkdirAll(now)); err != nil {
+				return err
+			}
+			dir = now
+		}
+		if s.rename(path, to) == nil {
+			return nil
+		}
+		// Somebody may have moved this folder to a larger disk and left a link to it.
+		return errors.Join(disk.MkdirAll(s.Incoming()), s.copy(path, d.Name()))
+	})
+	if err != nil || dir == "" {
+		return err
+	}
+	return disk.SyncDir(dir)
 }
 
 func (s *Store) room() error {
