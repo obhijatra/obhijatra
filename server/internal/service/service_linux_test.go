@@ -4,8 +4,13 @@
 package service
 
 import (
+	"errors"
 	"os"
+	"os/exec"
+	"os/user"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -112,4 +117,76 @@ func TestFoldersOfTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	says(o.readable([]string{hidden}), "is closed to others")
+}
+
+// Programs that fetch certificates put links in one closed folder that lead to files in another. Whoever does what
+// each message says, word for word, gets there.
+func TestCertificatesBehindLinks(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("only an administrator can close a folder to the server's user")
+	}
+	o := &owner{name: "nobody", uid: 65534, gid: 65534}
+	top := t.TempDir()
+	for d := top; strings.HasPrefix(d, os.TempDir()+"/"); d = filepath.Dir(d) {
+		if err := os.Chmod(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file, link := filepath.Join(top, "archive/example.org/privkey1.pem"), filepath.Join(top, "live/example.org/privkey.pem")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.MkdirAll(filepath.Dir(link), 0o755), os.WriteFile(file, nil, 0o600),
+		os.Symlink("../../archive/example.org/privkey1.pem", link), os.Chmod(filepath.Join(top, "archive"), 0o700), os.Chmod(filepath.Join(top, "live"), 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	tries := 0
+	for err := o.readable([]string{link}); err != nil; err = o.readable([]string{link}) {
+		_, command, _ := strings.Cut(err.Error(), "with: ")
+		if tries++; tries > 3 {
+			t.Fatal("it goes round in a circle:", err)
+		}
+		if out, err := exec.Command("sh", "-c", strings.ReplaceAll(command, "sudo ", "")).CombinedOutput(); err != nil {
+			t.Fatal(command, string(out), err)
+		}
+	}
+	if tries != 3 {
+		t.Error(tries, "messages")
+	}
+}
+
+// The system starts the server with all groups of its user, so a file that one of them may read is no problem.
+func TestGroupsOfTheServersUser(t *testing.T) {
+	table, err := os.ReadFile("/etc/group")
+	if err != nil {
+		t.Skip(err)
+	}
+	for line := range strings.Lines(string(table)) {
+		f := strings.Split(strings.TrimSpace(line), ":")
+		if len(f) < 4 || f[3] == "" {
+			continue
+		}
+		o, err := lookup(user.Lookup(strings.Split(f[3], ",")[0]))
+		if err != nil {
+			continue
+		}
+		if gid, _ := strconv.ParseUint(f[2], 10, 32); !slices.Contains(o.groups, uint32(gid)) {
+			t.Errorf("%s is in the group %s: %v", o.name, f[0], o.groups)
+		}
+	}
+	if os.Geteuid() != 0 {
+		t.Skip("only an administrator can see what somebody else may do")
+	}
+	name := filepath.Join(t.TempDir(), "server.key")
+	if err := errors.Join(os.WriteFile(name, nil, 0o600), os.Chown(name, 0, 4711), os.Chmod(name, 0o640)); err != nil {
+		t.Fatal(err)
+	}
+	for d := filepath.Dir(name); strings.HasPrefix(d, os.TempDir()+"/"); d = filepath.Dir(d) {
+		if err := os.Chmod(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if o := (&owner{name: "nobody", uid: 65534, gid: 65534, groups: []uint32{4711}}); !o.may("-r", name) {
+		t.Error("the group that may read it does not count")
+	}
+	if o := (&owner{name: "nobody", uid: 65534, gid: 65534}); o.may("-r", name) {
+		t.Error("everybody can read it")
+	}
 }

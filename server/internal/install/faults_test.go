@@ -16,6 +16,7 @@ import (
 var scenes = map[string]struct {
 	before, broken bool // 1.1.0 is there already; it does not start
 	changes        bool // it changes the tables
+	postgres       bool
 	do             func(c *computer) (string, error)
 }{
 	"other options":                  {do: other},
@@ -25,6 +26,10 @@ var scenes = map[string]struct {
 	"one that fails after changing":  {do: upgrade, broken: true, changes: true},
 	"going back":                     {do: goBack, before: true},
 	"going back to the older tables": {do: goBack, before: true, changes: true},
+	"PostgreSQL: an update":          {do: upgradeAndBack, changes: true, postgres: true},
+	"PostgreSQL: going back":         {do: goBackWithPostgres, before: true, changes: true, postgres: true},
+	"PostgreSQL: one that fails":     {do: upgradeAndBack, broken: true, changes: true, postgres: true},
+	"PostgreSQL: the same tables":    {do: goBack, before: true, postgres: true},
 }
 
 func other(c *computer) (string, error) {
@@ -39,6 +44,40 @@ func goBack(c *computer) (string, error) {
 	i, out := c.installer("1.1.0", "yes\nyes\n")
 	err := i.GoBack(c.t.Context(), "")
 	return out.String(), err
+}
+
+// goBackWithPostgres names a new database, and another one if that was used by a try that broke off.
+func goBackWithPostgres(c *computer) (said string, err error) {
+	for _, database := range []string{"postgres://x/second", "postgres://x/third"} {
+		i, out := c.installer("1.1.0", "yes\nyes\n")
+		err = i.GoBack(c.t.Context(), database)
+		if said += out.String(); err == nil || !strings.Contains(err.Error(), "is not empty") {
+			break
+		}
+	}
+	return said, err
+}
+
+// upgradeAndBack does what the message of an update that failed says.
+func upgradeAndBack(c *computer) (string, error) {
+	said, err := upgrade(c)
+	var back func(*computer) (string, error)
+	last := err
+	for tries := 0; last != nil && tries < 6; tries++ {
+		switch says := last.Error(); {
+		case strings.Contains(says, "go-back --database"):
+			back = goBackWithPostgres
+		case strings.Contains(says, "obhijatra go-back"):
+			back = goBack
+		case back == nil:
+			return said, err
+		} // otherwise the same once more
+		var more string
+		more, last = back(c)
+		said += more
+		err = errors.Join(err, last)
+	}
+	return said, err
 }
 
 // sound says what is wrong with a server that should run.
@@ -114,7 +153,11 @@ func everyStep(t *testing.T, try func(t *testing.T, c *computer, do func(*comput
 		start := func(t *testing.T) *computer {
 			c := newComputer(t)
 			c.changes["1.1.0"] = s.changes
-			if _, err := c.install("1.0.0", Options{"OBHIJATRA_URL": "https://a.example"}); err != nil {
+			o := Options{"OBHIJATRA_URL": "https://a.example"}
+			if s.postgres {
+				o[optDatabase] = "postgres://x/first"
+			}
+			if _, err := c.install("1.0.0", o); err != nil {
 				t.Fatal(err)
 			}
 			if s.before {

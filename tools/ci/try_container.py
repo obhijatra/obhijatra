@@ -105,6 +105,7 @@ def main() -> None:
             raise
         finally:
             subprocess.run(["docker", "compose", "--project-directory", office, "down", "--volumes"], check=False)
+            subprocess.run(["sudo", "-n", "rm", "-rf", office / "backups"], check=False)  # they belong to the server
 
 
 if __name__ == "__main__":

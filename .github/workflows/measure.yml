@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: measure-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false # it takes long, and a newer change of something else makes it no less true
 
 jobs:
   measure:

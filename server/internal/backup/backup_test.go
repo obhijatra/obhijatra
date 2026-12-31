@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -591,24 +592,25 @@ func TestBackupWhileTheServerWorks(t *testing.T) {
 		fill(t, s)
 		lock(t, s)
 		ctx, stop := context.WithCancel(t.Context())
-		done := make(chan int)
+		var late atomic.Int64
+		done := make(chan struct{})
 		go func() {
-			n := 0
-			for ; ctx.Err() == nil; n++ {
-				if _, _, err := s.StoreFile(t.Context(), strings.NewReader(fmt.Sprint("late ", n)), 1000); err != nil {
+			defer close(done)
+			for ; ctx.Err() == nil; late.Add(1) {
+				if _, _, err := s.StoreFile(t.Context(), strings.NewReader(fmt.Sprint("late ", late.Load())), 1000); err != nil {
 					t.Error(err)
 					break
 				}
 			}
-			done <- n
 		}()
 		var names []string
-		for range 3 {
+		for len(names) < 3 || late.Load() < 10 && len(names) < 12 { // some disks take a third of a second for each file
 			_, name := makeOne(t, s)
 			names = append(names, name)
 		}
 		stop()
-		if n := <-done; n < 10 {
+		<-done
+		if n := late.Load(); n < 10 {
 			t.Error("only this many changes meanwhile:", n)
 		}
 		for _, name := range names {

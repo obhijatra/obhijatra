@@ -31,6 +31,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/running"
 	"github.com/obhijatra/obhijatra/server/internal/service"
 	"github.com/obhijatra/obhijatra/server/internal/settings"
+	"github.com/obhijatra/obhijatra/server/internal/site"
 )
 
 // Options is what the server is told, by the names in the environment.
@@ -137,7 +138,7 @@ func (i *Installer) Install(ctx context.Context, chosen Options) error {
 		if old, err = i.versionOf(ctx, places.Program); err != nil {
 			i.say("The program that is installed does not work: %v", err)
 		} else if err := i.settle(ctx, places, old); err != nil {
-			return err
+			i.say("What an earlier update left behind cannot be used: %v", err)
 		}
 		if changes.Compare(i.Version, old) < 0 {
 			return fmt.Errorf("this is version %s, and the newer version %s is installed. To go back to the version before, use: %s", i.Version, old, service.Sudo+"obhijatra go-back")
@@ -160,7 +161,7 @@ func (i *Installer) Install(ctx context.Context, chosen Options) error {
 	}
 	updating := old != "" && old != i.Version
 	if updating {
-		if err := i.announce(old, next); err != nil {
+		if err := i.announce(ctx, old, next); err != nil {
 			return err
 		}
 	}
@@ -205,15 +206,29 @@ func (i *Installer) moved(ctx context.Context, was, next Options) error {
 	if nothing, err := empty(was); err == nil && nothing {
 		return nil
 	}
-	if nothing, err := empty(next); err != nil || !nothing {
-		return err
-	}
 	how := fmt.Sprintf("copy the folder %s with everything in it to %s, so that its owner stays the same", was[optData], next[optData])
-	if was[optDatabase] != next[optDatabase] {
-		how = "put a backup into it: " + service.Sudo + "obhijatra restore --replace --database <address> <backup file>"
+	refuse := func(why string) error {
+		return fmt.Errorf("%s First stop it (%sobhijatra stop) and %s. Then run this again. If you want to begin with an empty server, uninstall this one first", why, service.Sudo, how)
 	}
-	return fmt.Errorf("there is no data in the new place yet, so the server would start empty, and everything would seem to be gone. "+
-		"First stop it (%sobhijatra stop) and %s. Then run this again. If you want to begin with an empty server, uninstall this one first", service.Sudo, how)
+	nothing, err := empty(next)
+	switch {
+	case err != nil:
+		return err
+	case nothing && was[optDatabase] != next[optDatabase]:
+		how = "put a backup into it: " + service.Sudo + "obhijatra restore --replace --database <address> <backup file>"
+		fallthrough
+	case nothing:
+		return refuse("there is no data in the new place yet, so the server would start empty, and everything would seem to be gone.")
+	case was[optData] != next[optData] && hasFiles(was[optData]) && !hasFiles(next[optData]):
+		// A PostgreSQL database is there without them.
+		return refuse("the photos and other files are not in the new folder yet, so they would all seem to be gone.")
+	}
+	return nil
+}
+
+func hasFiles(data string) bool {
+	inside, err := os.ReadDir(filepath.Join(data, site.FilesFolder))
+	return err == nil && len(inside) > 0
 }
 
 // settle finishes what a power cut in the middle of an update left behind.
@@ -222,10 +237,21 @@ func (i *Installer) settle(ctx context.Context, p service.Places, now string) er
 	if !there(from) {
 		return nil
 	}
-	if v, err := i.versionOf(ctx, from); err != nil || v == now {
+	switch v, err := i.versionOf(ctx, from); {
+	case err != nil:
+		return err // it stays: this may be the only way back
+	case v == now:
 		return os.Remove(from)
 	}
 	return i.Machine.Move(p.Previous, from)
+}
+
+// brokenOff returns an error if somebody has typed Ctrl-C. It is asked just before the first change.
+func brokenOff(ctx context.Context) error {
+	if ctx.Err() == nil {
+		return nil
+	}
+	return errors.New("somebody broke it off, and nothing was changed")
 }
 
 // step is one change of an installed server.
@@ -239,6 +265,9 @@ type step struct {
 }
 
 func (i *Installer) carryOut(ctx context.Context, s step) (err error) {
+	if err := brokenOff(ctx); err != nil {
+		return err
+	}
 	p := s.plan
 	backups, err := updates(p.Backups)
 	if err != nil {
@@ -372,6 +401,13 @@ func (i *Installer) undo(ctx context.Context, s step, before []string, cause err
 	note(i.Machine.Register(back))
 	if s.other {
 		if err := i.twice(func() error { return i.oldProgram(ctx, back, s, before) }); err != nil {
+			// go-back needs the copy that was made just now, and looks for it in the folder of the options.
+			if made, _ := copies(s, before); len(made) > 0 && back.Backups != s.plan.Backups {
+				o := i.merge(s.was, Options{optBackups: s.plan.Backups})
+				if p, _, err := i.plan(o); err == nil {
+					note(i.Machine.Register(p))
+				}
+			}
 			return fail(errors.Join(append(wrong, err)...))
 		}
 		_, err := i.Program(ctx, nil, back.Program, "register")
@@ -410,15 +446,20 @@ func (i *Installer) oldProgram(ctx context.Context, p service.Plan, s step, befo
 	if v, err := i.versionOf(ctx, p.Program); err == nil && v != i.Version {
 		return os.Remove(old) // the new one never took its place
 	}
-	now, err := updates(s.plan.Backups)
+	made, err := copies(s, before)
 	if err != nil {
 		return err
 	}
-	now = slices.DeleteFunc(now, func(f string) bool { return slices.Contains(before, f) })
-	if err := i.fit(ctx, p, old, s.old, "", now); err != nil {
+	if err := i.fit(ctx, p, old, s.old, "", made); err != nil {
 		return err
 	}
 	return i.Machine.Move(p.Program, old)
+}
+
+// copies returns the backups that a step has made.
+func copies(s step, before []string) ([]string, error) {
+	now, err := updates(s.plan.Backups)
+	return slices.DeleteFunc(now, func(f string) bool { return slices.Contains(before, f) }), err
 }
 
 // fit makes the data fit a version from before. The newer one is still in its place then: if the power goes in
@@ -562,7 +603,7 @@ func lastWords(file string, since time.Time) string {
 	return strings.TrimSpace(string(text))
 }
 
-func (i *Installer) announce(old string, o Options) error {
+func (i *Installer) announce(ctx context.Context, old string, o Options) error {
 	i.say("Version %s is installed. This is version %s.", old, i.Version)
 	for _, e := range changes.Between(old, i.Version) {
 		i.say("\n%s\n\n%s", e.Title, e.Text)
@@ -576,7 +617,7 @@ func (i *Installer) announce(old string, o Options) error {
 	default:
 		i.say("The database is copied first. If the new version does not start, everything goes back to how it is now.")
 	}
-	ok, err := i.agree("Update now?")
+	ok, err := i.agree(ctx, "Update now?")
 	if err == nil && !ok {
 		err = errors.New("nothing was changed")
 	}
@@ -635,7 +676,7 @@ func (i *Installer) GoBack(ctx context.Context, database string) error {
 		return err
 	}
 	if old == now {
-		return fmt.Errorf("version %s is installed, and no older one is here", now)
+		return i.finish(ctx, p, o, database, now)
 	}
 	data, err := i.inspect(ctx, p.Previous, 0)
 	if err != nil {
@@ -647,7 +688,7 @@ func (i *Installer) GoBack(ctx context.Context, database string) error {
 	back := change{from: now, to: old, plan: p, next: p}
 	if data.Fits {
 		i.say("Version %s can use the data as it is now. Nothing is lost.", old)
-		if ok, err := i.agree(fmt.Sprintf("Go back from version %s to %s?", now, old)); err != nil || !ok {
+		if ok, err := i.agree(ctx, fmt.Sprintf("Go back from version %s to %s?", now, old)); err != nil || !ok {
 			return cmp.Or(err, errors.New("nothing was changed"))
 		}
 		return i.swap(ctx, back)
@@ -676,13 +717,16 @@ func (i *Installer) GoBack(ctx context.Context, database string) error {
 	} else {
 		i.say("It goes into the new database. The present one stays as it is.")
 	}
-	if ok, err := i.confirm(fmt.Sprintf("To go back from version %s to %s, type yes:", now, old)); err != nil || !ok {
+	if ok, err := i.confirm(ctx, fmt.Sprintf("To go back from version %s to %s, type yes:", now, old)); err != nil || !ok {
 		return cmp.Or(err, errors.New("nothing was changed"))
 	}
 	if database == "" {
 		if _, err := i.Program(ctx, i.Out, p.Program, "backup"); err != nil {
+			if err := brokenOff(ctx); err != nil {
+				return err
+			}
 			i.say("That backup failed: %v\nWhat is here now is not deleted, but moved into a folder next to the data.", err)
-			if ok, err := i.confirm("To go back without that backup, type yes:"); err != nil || !ok {
+			if ok, err := i.confirm(ctx, "To go back without that backup, type yes:"); err != nil || !ok {
 				return cmp.Or(err, errors.New("nothing was changed"))
 			}
 		}
@@ -704,7 +748,51 @@ type change struct {
 	backups  []string
 }
 
+// finish does the last steps of going back to a version whose program is in its place already, because the power went
+// before its new database was written into the options.
+func (i *Installer) finish(ctx context.Context, p service.Plan, o Options, database, version string) error {
+	is, err := i.inspect(ctx, p.Program, 0)
+	if err != nil {
+		return err
+	}
+	if is.Fits {
+		return fmt.Errorf("version %s is installed, and no older one is here", version)
+	}
+	if database == "" {
+		return errOtherDatabase
+	}
+	text, err := i.Program(ctx, nil, p.Program, "inspect", "--database", database)
+	if err == nil {
+		err = json.Unmarshal([]byte(text), &is)
+	}
+	if err != nil {
+		return err
+	}
+	if is.Empty || !is.Fits {
+		return errors.New("the data of this server is not in that database. Name the one that you named the first time")
+	}
+	if err := brokenOff(ctx); err != nil {
+		return err
+	}
+	o[optDatabase] = database
+	if p, _, err = i.plan(o); err != nil {
+		return err
+	}
+	if err := errors.Join(i.Machine.Stop(), i.Machine.Register(p)); err != nil {
+		return err
+	}
+	if _, err := i.start(ctx, p.Data, version); err != nil {
+		return err
+	}
+	_, _ = os.Remove(p.Previous), os.Remove(p.Newer())
+	i.say("Version %s is running.", version)
+	return nil
+}
+
 func (i *Installer) swap(ctx context.Context, c change) error {
+	if err := brokenOff(ctx); err != nil {
+		return err
+	}
 	ctx = context.WithoutCancel(ctx)
 	p := c.plan
 	newer := p.Newer()
@@ -766,8 +854,11 @@ func (i *Installer) Uninstall(ctx context.Context) error {
 		return err
 	}
 	i.say("The server stops, and does not start with this computer any more. The data, the key file and the backups stay where they are.")
-	if ok, err := i.agree("Take Obhijatra away from this computer?"); err != nil || !ok {
+	if ok, err := i.agree(ctx, "Take Obhijatra away from this computer?"); err != nil || !ok {
 		return cmp.Or(err, errors.New("nothing was changed"))
+	}
+	if err := brokenOff(ctx); err != nil {
+		return err
 	}
 	if err := i.Machine.Remove(); err != nil {
 		return err

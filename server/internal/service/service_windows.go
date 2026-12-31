@@ -61,11 +61,29 @@ func (System) Admin(command string) error {
 
 func programFolder(dir string) error { return os.MkdirAll(dir, 0o755) }
 
-// moveOver works while the program runs: Windows lets nobody delete it then, but lets it get another name.
+// olds returns the programs that aside has moved away.
+func olds(program string) []string {
+	all, _ := filepath.Glob(program + ".old*")
+	return all
+}
+
+// aside gives a program another name. Windows allows that while it runs, but lets nobody delete it or replace it then.
+func aside(program string) (string, error) {
+	for _, before := range olds(program) {
+		_ = os.Remove(before)
+	}
+	// One that runs is still there: "obhijatra update" has moved itself aside, and now puts something back.
+	left, old := olds(program), program+".old"
+	for n := 2; slices.Contains(left, old); n++ {
+		old = fmt.Sprint(program, ".old", n)
+	}
+	return old, os.Rename(program, old)
+}
+
+// moveOver works while the program runs.
 func moveOver(from, to string) error {
-	old := to + ".old"
-	_ = os.Remove(old)
-	if err := os.Rename(to, old); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	old, err := aside(to)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	if err := os.Rename(from, to); err != nil {
@@ -262,14 +280,19 @@ func (System) Stop() error {
 	})
 }
 
-// removePrograms cannot delete the one that runs now. Windows does that when it starts the next time.
+// removePrograms cannot delete the one that runs now. Windows does that when it starts the next time, by the name that
+// it has now: so it gets another one, or else the program would be gone that somebody installs until then.
 func removePrograms(p Places) error {
 	var errs error
-	var all []string
+	var left []string
 	for _, name := range p.programs() {
-		all = append(all, name, name+".old")
+		if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			_, err = aside(name)
+			errs = errors.Join(errs, err)
+		}
+		left = append(left, olds(name)...)
 	}
-	for _, name := range append(all, filepath.Dir(p.Program)) {
+	for _, name := range append(left, filepath.Dir(p.Program)) {
 		err := os.Remove(name)
 		if err == nil || errors.Is(err, fs.ErrNotExist) {
 			continue

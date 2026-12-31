@@ -50,6 +50,7 @@ func removePrograms(p Places) error {
 type owner struct {
 	name     string
 	uid, gid int
+	groups   []uint32 // the others that the user is in; the system starts the server with them
 }
 
 func lookup(u *user.User, err error) (*owner, error) {
@@ -58,7 +59,16 @@ func lookup(u *user.User, err error) (*owner, error) {
 	}
 	uid, err1 := strconv.Atoi(u.Uid)
 	gid, err2 := strconv.Atoi(u.Gid)
-	return &owner{u.Username, uid, gid}, errors.Join(err1, err2)
+	o := &owner{name: u.Username, uid: uid, gid: gid}
+	if all, err := u.GroupIds(); err == nil {
+		for _, g := range all {
+			if n, err := strconv.ParseUint(g, 10, 32); err == nil {
+				o.groups = append(o.groups, uint32(n))
+			}
+		}
+	}
+	o.groups = o.groups[:min(len(o.groups), 16)] // macOS takes no more
+	return o, errors.Join(err1, err2)
 }
 
 // ownerOf returns who has a folder, or nil if it is not there or belongs to the administrator.
@@ -122,7 +132,7 @@ func missing(dir string) bool {
 // may asks the system whether the server's user can do something with a file or folder: read, write or go through.
 func (o *owner) may(what, name string) bool {
 	c := exec.Command("test", what, name) //nolint:noctx // it ends at once
-	c.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(o.uid), Gid: uint32(o.gid)}}
+	c.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(o.uid), Gid: uint32(o.gid), Groups: o.groups}}
 	return c.Run() == nil
 }
 
@@ -157,7 +167,15 @@ func (o *owner) readable(files []string) error {
 		if err := o.reaches(name); err != nil {
 			return err
 		}
-		return fmt.Errorf("the server will run as the user %s, who cannot read the file %s. Let it, with: sudo chgrp %d %q && sudo chmod g+r %q", o.name, name, o.gid, name, name)
+		// Programs that fetch certificates keep links, and the files that these lead to in another closed folder.
+		file, err := filepath.EvalSymlinks(name)
+		if err != nil {
+			return err
+		}
+		if err := o.reaches(file); err != nil {
+			return err
+		}
+		return fmt.Errorf("the server will run as the user %s, who cannot read the file %s. Let it, with: sudo chgrp %d %q && sudo chmod g+r %q", o.name, name, o.gid, file, file)
 	}
 	return nil
 }

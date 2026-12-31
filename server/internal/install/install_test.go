@@ -407,6 +407,20 @@ func TestAnUpdateThatFails(t *testing.T) {
 			t.Error(out, err, c.runs, c.options())
 		}
 	})
+	t.Run("PostgreSQL, and the copy is in another folder", func(t *testing.T) {
+		c := newComputer(t)
+		if _, err := c.install("1.0.0", Options{optDatabase: "postgres://x/y"}); err != nil {
+			t.Fatal(err)
+		}
+		c.broken["1.1.0"], c.changes["1.1.0"] = true, true
+		if _, err := c.install("1.1.0", Options{optBackups: c.path("stick")}); err == nil || !strings.Contains(err.Error(), "go-back --database") {
+			t.Fatal(err)
+		}
+		i, out := c.installer("1.1.0", "yes\n")
+		if err := i.GoBack(t.Context(), "postgres://x/empty"); err != nil || c.runs != "1.0.0" {
+			t.Error(out, err, c.runs)
+		}
+	})
 	t.Run("the way back that was there stays", func(t *testing.T) {
 		c := newComputer(t)
 		c.broken["1.2.0"], c.changes["1.2.0"] = true, true
@@ -547,6 +561,83 @@ func TestAnotherPlace(t *testing.T) {
 	}
 	if _, err := c.install("1.0.0", Options{optDatabase: "postgres://x/empty"}); err != nil {
 		t.Error(err)
+	}
+}
+
+// The files of a server with PostgreSQL are in the folder for data all the same.
+func TestAnotherPlaceWithoutTheFiles(t *testing.T) {
+	c := newComputer(t)
+	if _, err := c.install("1.0.0", Options{optDatabase: "postgres://x/y"}); err != nil {
+		t.Fatal(err)
+	}
+	c.write(c.path("data/files/ab/cd/abcd"), "a photo")
+	if _, err := c.install("1.0.0", Options{optData: c.path("big")}); err == nil || !strings.Contains(err.Error(), "photos and other files are not in the new folder") || c.service.Data != c.path("data") {
+		t.Fatal(err)
+	}
+	c.write(c.path("big/files/ab/cd/abcd"), "a photo")
+	if _, err := c.install("1.0.0", Options{optData: c.path("big")}); err != nil || c.service.Data != c.path("big") {
+		t.Error(err)
+	}
+}
+
+// reader is a keyboard that does something as soon as it is asked for the n-th line.
+type reader struct {
+	n    int
+	do   func()
+	then string
+}
+
+func (r *reader) Read(b []byte) (int, error) {
+	if r.n--; r.n > 0 {
+		return copy(b, "yes\n"), nil
+	}
+	r.do()
+	time.Sleep(20 * time.Millisecond) // the person presses Enter after that
+	return copy(b, r.then), nil
+}
+
+// Whoever types Ctrl-C before the first change has changed nothing, whatever they type afterwards.
+func TestBreakingOffBeforeTheFirstChange(t *testing.T) {
+	setup := func() (*computer, context.Context, func()) {
+		c := newComputer(t)
+		c.changes["1.1.0"] = true
+		if _, err := c.install("1.0.0", nil); err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		return c, ctx, stop
+	}
+	unchanged := func(c *computer, runs string, out fmt.Stringer, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), "nothing was changed") || c.runs != runs || slices.Contains(c.log, "stop") || c.service == nil {
+			t.Error(err, c.runs, c.log, out)
+		}
+	}
+	c, ctx, stop := setup()
+	c.log = nil
+	i, out := c.installer("1.1.0", "")
+	i.In = bufio.NewReader(&reader{n: 1, do: stop, then: "\n"})
+	unchanged(c, "1.0.0", out, i.Install(ctx, nil))
+	i.In, i.Yes = nil, true // nobody is asked
+	unchanged(c, "1.0.0", out, i.Install(ctx, nil))
+	c.wrong = nil
+	unchanged(c, "1.0.0", out, i.Uninstall(ctx))
+
+	for _, moment := range []string{"backup false", "backup true", "inspect false", "inspect true"} {
+		c, ctx, stop = setup()
+		if _, err := c.install("1.1.0", nil); err != nil {
+			t.Fatal(err)
+		}
+		c.log = nil
+		c.wrong = func(_ int, after bool) error {
+			if fmt.Sprint(c.log[len(c.log)-1], " ", after) == "1.1.0 "+moment {
+				stop()
+			}
+			return nil
+		}
+		i, out = c.installer("1.1.0", "")
+		i.Yes = true
+		unchanged(c, "1.1.0", out, i.GoBack(ctx, ""))
 	}
 }
 

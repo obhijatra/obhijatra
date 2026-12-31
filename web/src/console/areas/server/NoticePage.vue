@@ -97,6 +97,10 @@ const print = () => window.print();
     line-height: var(--kds-type-label-line);
 }
 
+.c-notice-where + ul {
+    padding-inline-start: var(--kds-space-16);
+}
+
 .c-notice-prints dd {
     font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', 'Noto Sans Mono', monospace;
     overflow-wrap: anywhere;

@@ -117,7 +117,7 @@ jobs:
           # The runner's own Go fetches exactly this version and checks it against Go's public
           # checksum database (sum.golang.org).
           GOTOOLCHAIN: go${{ env.GO_VERSION }}
-        run: go test -timeout 15m ./internal/backup ./internal/blob ./internal/crypto ./internal/disk ./internal/install ./internal/logfile ./internal/office ./internal/running ./internal/settings ./internal/site ./internal/store
+        run: go test -timeout 15m ./internal/backup ./internal/blob ./internal/crypto ./internal/disk ./internal/install ./internal/logfile ./internal/office ./internal/running ./internal/service ./internal/settings ./internal/site ./internal/store
 
   build:
     name: Converter, website and server program
@@ -183,6 +183,11 @@ jobs:
       - name: Unpack the website
         shell: bash
         run: tar -xzf built.tar.gz server/internal/webui/dist
+      - name: Install Go (checked by SHA-256)
+        if: ${{ runner.os == 'macOS' }} # the other machines have one that fetches the right version
+        env:
+          GO_SHA256_MAC: fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0
+        run: tools/ci/install_toolchain.sh go
       - name: Install, update, go back, break it, and take it away
         shell: bash
         env:
