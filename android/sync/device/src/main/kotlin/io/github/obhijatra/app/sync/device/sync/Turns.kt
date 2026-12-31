@@ -240,8 +240,9 @@ internal class Turns(
 
         val work = look()
         if (!manual && !work.waiting) return Plan(reports.wait)
-        // A record that was finished a moment ago does not wait for the next regular check.
-        if (isNew(work.due)) checkAt = 0
+        // A record that was finished a moment ago does not wait for the next regular check. Nor does what has waited
+        // after a failure, because nothing goes by itself over a connection that broke until a check has got through.
+        if (isNew(work.due) || (everything.fault != null && everything.isOver)) checkAt = 0
         if (manual || checkAt <= phone.elapsed()) check()
 
         // Checked first, because a connection that turns good ends the wait after failures.

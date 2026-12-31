@@ -317,6 +317,34 @@ class WaitsTest {
     }
 
     @Test
+    fun `goes on when the wait is over, however long ago the connection was looked at`() = atWork {
+        line = noNetwork
+        repeat(6) { record(files = mapOf("photo.jpg" to noise(600_000, seed = it))) }
+        direct()
+        // 60 kB/s, and after more than a minute the connection breaks once.
+        var brokeAt = 0L
+        between(
+            at("PATCH", "/packages/") { next ->
+                { r ->
+                    delay(checkNotNull(r.body).size / 60L)
+                    if (server.packages.records.size < 5 || brokeAt > 0) {
+                        next(r)
+                    } else {
+                        brokeAt = phone.now()
+                        noNetwork(r)
+                    }
+                }
+            }
+        )
+        reopen(unlock = true)
+        val opened = phone.now()
+        while (brokeAt == 0L) pass(1000)
+        assertTrue("after ${brokeAt - opened} ms", brokeAt - opened in MINUTES..4 * MINUTES)
+        pass(MINUTES)
+        assertEquals(6, server.packages.records.size)
+    }
+
+    @Test
     fun `goes on checking the connection while it waits after a long exchange that broke`() = atWork {
         reopen(unlock = false)
         pass(MINUTES)
