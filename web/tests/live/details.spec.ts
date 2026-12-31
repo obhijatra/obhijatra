@@ -73,19 +73,17 @@ test('a session opens and ends by itself at the times that a host has set', asyn
     ]);
 
     // Now the same with times that a test can wait for.
-    const { settings, revision } = await host.call('GET /api/v1/live/{session}', { path: { session: e.id } });
     await e.do('open');
-    const now = Date.now();
-    await host.call('PUT /api/v1/live/{session}', {
-        path: { session: e.id },
-        body: { settings: { ...settings, opens_at: now + 6_000, closes_at: now + 14_000 }, revision },
-    });
     const phone = await open(null, e.link);
     await expect(phone.getByText('The session has not started yet')).toBeVisible();
     await expect(phone.getByText(/It starts on/)).toBeVisible();
+    const soon = Date.now() + 4_000;
+    await e.plan(soon, await ms('17:00'));
+    await phone.reload();
     await expect(button(phone, 'Join')).toBeVisible({ timeout: 15_000 });
     await join(phone);
     await expect(phone.getByText('You are in')).toBeVisible();
+    await e.plan(soon, Date.now() + 3_000);
     await expect(phone.getByText('This session has ended. Thank you for taking part.')).toBeVisible({
         timeout: 20_000,
     });

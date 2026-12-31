@@ -246,7 +246,7 @@
   "column_removed": "{name} is removed",
   "forms": "Forms that use it",
   "forms_text": "A form that reads the list takes choices from it. A form that writes to it adds or changes rows when a record arrives.",
-  "forms_none": "No form uses this list yet. In the spreadsheet of a form, a question of the type “select_one_from_file {name}.csv” reads it, and the sheet “entities” writes to it.",
+  "forms_none": "No form uses this list yet. On the screen, add a question of the type “One choice from a table” to a form and choose this list for it. In the spreadsheet of a form, a question of the type “select_one_from_file {name}.csv” reads it, and the sheet “entities” writes to it.",
   "form_reads": "Reads",
   "form_writes": "Writes",
   "form_both": "Reads and writes",

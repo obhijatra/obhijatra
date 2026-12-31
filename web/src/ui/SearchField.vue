@@ -47,7 +47,7 @@ function clear() {
 }
 
 function escape(e: KeyboardEvent) {
-    if (!text.value) return;
+    if (!text.value || e.isComposing) return;
     e.preventDefault();
     e.stopPropagation();
     clear();

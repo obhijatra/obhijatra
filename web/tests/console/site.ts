@@ -459,8 +459,17 @@ export const askForPassword = (page: Page, address: string) =>
  * page read the clipboard by itself.
  */
 export async function copied(page: Page): Promise<string> {
-    const beside = await page.context().newPage();
-    await beside.goto('/fonts/OFL-1.1.txt');
+    const at = '/fonts/OFL-1.1.txt';
+    const webkit = page.context().browser()?.browserType().name() === 'webkit';
+    let beside = await page.context().newPage();
+    try {
+        await beside.goto(at, webkit ? { timeout: 10_000 } : {});
+    } catch (e) {
+        // As in open(): now and then WebKit never sends the first request of a new tab.
+        if (!webkit || !(e instanceof errors.TimeoutError)) throw e;
+        beside = await page.context().newPage();
+        await beside.goto(at);
+    }
     await beside.evaluate(() => document.body.append(document.createElement('textarea')));
     const field = beside.locator('textarea');
     await field.press('ControlOrMeta+V');

@@ -42,6 +42,15 @@ export async function inspect(page: Page, name: string, look: Look, without: str
     const { size = 'desktop', scheme, language = 'en', text = 100 } = look;
     const title = `${name}, ${size}, ${scheme}, ${language}, ${text} %`;
     expect.soft(await sideways(page), title).toBe(0);
+    // What is still fading in has too little contrast for a moment.
+    await page.evaluate(() =>
+        Promise.allSettled(
+            document
+                .getAnimations()
+                .filter((x) => x.effect?.getComputedTiming().endTime !== Infinity)
+                .map((x) => x.finished),
+        ).then(() => undefined),
+    );
     const rules = Object.fromEntries(without.map((id) => [id, { enabled: false }]));
     const { violations } = await new AxeBuilder({ page: page as never })
         .options({ rules: { 'target-size': { enabled: true }, ...rules } })

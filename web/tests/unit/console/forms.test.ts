@@ -132,8 +132,8 @@ test('Files find their place by name, whatever phones made of the name', () => {
             [{ name: 'a.png', list: 'l' }],
         ),
     ).toEqual([
-        { name: 'b.png', sha256: '2' },
         { name: 'a.png', list: 'l' },
+        { name: 'b.png', sha256: '2' },
     ]);
 });
 
@@ -238,7 +238,7 @@ test('Changes say what they mean, in the words of the form', () => {
         before,
     );
     const [who, kids] = changes.splice(1, 2);
-    expect(who).toMatchObject({ from: 'Question', to: 'Repeated group' });
+    expect(who).toMatchObject({ from: 'Question', to: 'Repeat' });
     expect(who!.means).toContain('count the two separately');
     expect(kids!.means).toContain('in rows of their own');
     expect(changes.map((c) => c.level)).toEqual(['danger', 'warn', 'warn', 'safe']);

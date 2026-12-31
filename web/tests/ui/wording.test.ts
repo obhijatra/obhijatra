@@ -93,6 +93,12 @@ const ELSEWHERE = new Set([
     'Income',
     'Phoned the family: the age was typed wrong',
     'Question about boats added',
+    // What stands in the cells of a form.
+    '-',
+    'Specify other',
+    'disabled',
+    'true',
+    'yes',
 ]);
 const quoted = (text: string) =>
     [...text.matchAll(/“([^“”{}]+)”/g)].map((m) => m[1]!).filter((q) => !q.includes('#'));
@@ -122,7 +128,7 @@ test('a button that a text names in quotation marks is called that, in both lang
 test('Bangla has one word and one spelling for one thing', () => {
     // The word list in strings/README.md says which word to use instead.
     const avoided =
-        /এখনও|ফরম|জিজ্ঞেস|রপ্তানি|আমদানি|আঙুলের ছাপ|সারসংক্ষেপ|প্রশাসক|তত্ত্বাবধায়ক|কার্যালয়|লেখচিত্র|বাছুন|পুরনো|উপরে|প্রজেক্ট|ব্যবহারকারী|ভার্সন|অডিট লগ/;
+        /এখনও|ফরম|জিজ্ঞেস|রপ্তানি|আমদানি|আঙুলের ছাপ|সারসংক্ষেপ|প্রশাসক|তত্ত্বাবধায়ক|কার্যালয়|লেখচিত্র|বাছুন|পুরনো|উপরে|প্রজেক্ট|ব্যবহারকারী|ভার্সন|অডিট লগ|বাছ(?:া|তে|ার)(?= |$)|বারবার করা|মূল ভাষা|ফর্মের আইডি(?= |$)|(?:প্রশ্নের|গ্রুপের|রিপিটের|ফর্মের|আরও) সেটিং(?!স)|settings পাতা|Excel-এ|Excel হিসেবে/;
     const allowed = ['data.noted_username']; // The name of a user, as a phone gives it.
     const wrong = areas().flatMap((area) =>
         Object.entries(texts(area, 'bn'))
