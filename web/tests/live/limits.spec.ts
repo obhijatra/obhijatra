@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { Event, expect, option, test } from './event';
+import { Event, expect, option, settled, test } from './event';
 
 // How long texts can be, how much a wall shows, the tables that hosts save, and what a session can do without.
 
@@ -198,6 +198,7 @@ test('a picture stands alone on the screen first, and with the poll once the hos
     await expect(alone).toHaveCount(0);
     await expect(wall.locator('.s-main')).toBeVisible();
     await expect(people).toBeVisible();
+    await settled(wall);
     await wall.keyboard.press('p');
     await expect(alone).toBeVisible();
     await page.goto(at(e, 'polls', (await e.state()).interactions![0]!.id));
