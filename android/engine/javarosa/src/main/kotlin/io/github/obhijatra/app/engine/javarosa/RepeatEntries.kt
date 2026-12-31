@@ -87,11 +87,17 @@ internal class RepeatEntries(
 
     fun putBack(removal: TakenOut) {
         mustHaveRoom(removal.repeat)
-        removal.entry.isTakenOut = false
+        comeBack(removal.entry)
         removal.repeat.entries.add(minOf(removal.index, removal.repeat.entries.size), removal.entry)
         choices.arriving(listOf(removal.entry.element)) { arrange(removal.repeat) }
         changes.changeLayout()
         changes.dropAllMissing()
+    }
+
+    /** The entry that the repeat stands in can have another place by now, and all that is in this one with it. */
+    private fun comeBack(entry: LiveEntry) {
+        entry.isTakenOut = false
+        entry.element.clearChildrenCaches()
     }
 
     private fun arrange(repeat: LiveRepeat) {
@@ -161,7 +167,7 @@ internal class RepeatEntries(
     /** Entries that were there before come back with their answers. */
     private fun bringBack(repeat: LiveRepeat, back: List<LiveEntry>) {
         repeat.aside = repeat.aside.drop(back.size)
-        back.forEach { it.isTakenOut = false }
+        back.forEach(::comeBack)
         repeat.entries.addAll(back)
         choices.arriving(back.map { it.element }) { arrange(repeat) }
         changes.dropAllMissing()

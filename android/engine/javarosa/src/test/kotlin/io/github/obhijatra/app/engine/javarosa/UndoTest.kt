@@ -5,6 +5,7 @@ package io.github.obhijatra.app.engine.javarosa
 import io.github.obhijatra.app.engine.api.Answer
 import io.github.obhijatra.app.engine.api.FormSession
 import io.github.obhijatra.app.engine.api.RepeatNode
+import io.github.obhijatra.app.engine.javarosa.SmallForm.bind
 import io.github.obhijatra.app.engine.javarosa.SmallForm.input
 import io.github.obhijatra.app.engine.javarosa.SmallForm.repeat
 import kotlinx.coroutines.runBlocking
@@ -72,6 +73,33 @@ class UndoTest {
             session.text("why", "Nobody else is there")
             session.putBack(again)
             assertEquals("said anew since", listOf("Asha", "Nobody else is there"), session.written("head", "why"))
+        }
+    }
+
+    /** Between taking a child out and "Undo", a household can be put in before its own. */
+    @Test
+    fun anEntryComesBackIntoItsHouseholdWhereverThatIsNow() = runBlocking<Unit> {
+        val of = bind("hh/p/of", "type=\"string\" calculate=\"concat(../../head, ' ', ../name)\"")
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<hh><head/><p><name/><of/></p></hh>",
+                repeat("hh", input("hh/head") + repeat("hh/p", input("hh/p/name"))),
+                of
+            )
+        )
+        form.open().use { session ->
+            suspend fun households() = session.find("/data/hh") as RepeatNode
+            session.addEntry(households().id)
+            session.text("/data/hh[2]/head", "Bina")
+            session.text("/data/hh[2]/p[1]/name", "Babul")
+            val child = session.find("/data/hh[2]/p[1]") ?: error("no child")
+            val removal = session.removeEntry(child.id).removal
+            session.addEntry(households().id, after = households().entries[0].id)
+            session.text("/data/hh[2]/head", "Eva")
+            session.putBack(removal)
+            session.text("/data/hh[3]/p[1]/name", "Bijoy")
+            val children = session.finished().xml.split("<of>").drop(1).map { it.substringBefore("</") }
+            assertEquals(listOf(" ", "Eva ", "Bina Bijoy"), children)
         }
     }
 }
