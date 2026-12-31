@@ -10,6 +10,7 @@ import android.content.pm.ComponentInfo
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.zip.ZipFile
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,6 +94,14 @@ class ManifestTest {
         val all = excluded.map { "$it path=." }
         val ios = "cross-platform-transfer platform=ios"
         assertEquals(all + all + ios + all, saidIn(R.xml.data_extraction_rules))
+    }
+
+    /** From a folder such as xml-bn or xml-v37, ours or a library's, another file would count on some phones. */
+    @Test
+    fun theseFilesAreTheSameOnEveryPhone() {
+        val packed = ZipFile(app.packageResourcePath).use { app -> app.entries().toList().map { it.name } }
+        val expected = listOf("data_extraction_rules", "locales", "network_security_config").map { "res/xml/$it.xml" }
+        assertEquals(expected, packed.filter { it.startsWith("res/xml") }.sorted())
     }
 
     /** Every element with its attributes, one after the other, and every text. */
