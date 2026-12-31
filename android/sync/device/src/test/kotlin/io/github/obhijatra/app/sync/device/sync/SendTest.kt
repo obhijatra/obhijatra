@@ -273,6 +273,27 @@ class SendTest {
     }
 
     @Test
+    fun `asks first after a failure, because the answers may have arrived`() = atWork {
+        line = noNetwork
+        val made = record()
+        direct()
+        val sent = mutableListOf<Boolean>()
+        between(
+            at("POST", "/packages") { next ->
+                { r ->
+                    sent += "\"content\"" in checkNotNull(r.body).decodeToString()
+                    next(r).let { if (sent.size == 1) answer(500) else it }
+                }
+            }
+        )
+        reopen(unlock = true)
+        pass(10 * MINUTES)
+        assertEquals(listOf(true, false), sent)
+        assertTrue(made.instance in server.packages.records)
+        assertEquals(0, state.unsent)
+    }
+
+    @Test
     fun `sends a record later that the server could not deal with, and the others now`() = atWork {
         line = noNetwork
         val first = record()
