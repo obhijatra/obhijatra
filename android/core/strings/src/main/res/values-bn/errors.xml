@@ -17,7 +17,7 @@
     <string name="errors_conflict" formatted="false">এর মধ্যে অন্য কেউ এটি বদলেছেন। ফিরে গিয়ে আবার খুলে বদলটি দেখুন, তারপর আপনারটি করুন।</string>
     <string name="errors_changed_meanwhile" formatted="false">এর মধ্যে অন্য কেউ এটি বদলেছেন, তাই কিছু সংরক্ষণ হয়নি। পাতাটি আবার লোড করে বদলটি দেখুন, তারপর আপনারটি করুন।</string>
     <string name="errors_arrived_before" formatted="false">আপনার প্রথম চেষ্টাটি পৌঁছেছিল, শুধু উত্তরটি হারিয়ে গেছে। আবার চেষ্টা করার আগে এখন কী আছে দেখে নিন।</string>
-    <string name="errors_project_archived" formatted="false">প্রকল্পটি আর্কাইভ করা আছে, তাই এর ফর্ম বদলানো যায় না। আগে প্রকল্পটি ফিরিয়ে আনুন।</string>
+    <string name="errors_project_archived" formatted="false">প্রকল্পটি আর্কাইভ করা আছে, তাই এর কিছুই বদলানো যায় না। আগে প্রকল্পটি ফিরিয়ে আনুন।</string>
     <string name="errors_list_new" formatted="false">এই নামের তালিকা প্রকল্পে এখনো নেই। ফর্মটি প্রকাশ করলে তালিকাটি তৈরি হবে।</string>
     <string name="errors_lists_unfit" formatted="false">ফর্মটি যেভাবে তালিকায় লেখে তা কাজ করবে না। নিচে নাম দেওয়া বিষয়গুলো স্প্রেডশিটে ঠিক করুন, তারপর আবার আপলোড করুন।</string>
     <string name="errors_list_name_invalid" formatted="false">এটি তালিকার নাম হতে পারে না। অক্ষর দিয়ে শুরু করুন; শুধু অক্ষর, সংখ্যা, হাইফেন ও আন্ডারস্কোর চলবে।</string>
@@ -128,7 +128,7 @@
     <string name="errors_key_column_missing" formatted="false">যে কলাম দেখে সারি চেনা হয়, ফাইলের কোনো কলাম সেখানে যাচ্ছে না। একটি বেছে নিন, অথবা অন্যভাবে সারি চিনুন।</string>
     <string name="errors_message_length" formatted="false">১ থেকে ২,০০০ অক্ষরের মধ্যে একটি বার্তা লিখুন।</string>
     <string name="errors_role_empty" formatted="false">এই প্রকল্পে এখন কারও এই ভূমিকা নেই। অন্য ভূমিকা বা ব্যক্তি বেছে নিন।</string>
-    <string name="errors_not_available" formatted="false">এই বিকল্পটি নেই। পাতাটি আবার খুলে নতুন করে বেছে নিন।</string>
+    <string name="errors_not_available" formatted="false">এই ধরনের পোলে এই সেটিং নেই। পাতাটি আবার লোড করে চেষ্টা করুন।</string>
     <string name="errors_record_changed" formatted="false">এর মধ্যে কেউ রেকর্ডটি বদলেছেন। এখন কী আছে তা দেখে আবার সিদ্ধান্ত নিন।</string>
     <string name="errors_record_held" formatted="false">রেকর্ডটি আলাদা রাখা আছে। আগে এটি গ্রহণ করুন, তারপর যাচাই করুন।</string>
     <string name="errors_record_not_held" formatted="false">এই রেকর্ড নিয়ে আগেই কেউ সিদ্ধান্ত নিয়েছেন। কী ঠিক করা হয়েছে দেখতে পাতাটি আবার খুলুন।</string>
@@ -184,4 +184,21 @@
     <string name="errors_form_pattern_unsafe" formatted="false">ফর্মের একটি নিয়মে এমন প্যাটার্ন আছে যা যাচাই করতে কয়েক মিনিট লেগে যেতে পারে, তাই ফর্মটি ব্যবহার করা যাচ্ছে না। যিনি ফর্মটি দেখাশোনা করেন, তাঁকে প্যাটার্নটি সহজ করতে বলুন।</string>
     <string name="errors_repeat_full" formatted="false">{most, plural, one {এখানে শুধু #টি এন্ট্রি দেওয়া যায়, তাই আর যোগ করা যাবে না।} other {এখানে সর্বোচ্চ #টি এন্ট্রি দেওয়া যায়, তাই আর যোগ করা যাবে না।}}</string>
     <string name="errors_rule_too_slow" formatted="false">ফর্মের একটি নিয়ম হিসাব করতে খুব বেশি সময় লাগছিল, তাই তা থামানো হয়েছে। যিনি ফর্মটি দেখাশোনা করেন, তাঁকে জানান।</string>
+    <string name="errors_live_code" formatted="false">কোডে ৩ থেকে ৩২টি অক্ষর থাকবে: ইংরেজি ছোট হাতের অক্ষর, অঙ্ক ও হাইফেন। শুরু ও শেষ হবে অক্ষর বা অঙ্ক দিয়ে।</string>
+    <string name="errors_live_code_taken" formatted="false">এখন অন্য একটি সেশনে এই কোড চলছে। অন্য কোড দিন, অথবা ঘরটি খালি রাখুন, তাহলে নতুন নম্বর তৈরি হবে।</string>
+    <string name="errors_live_passcode" formatted="false">পাসকোডে ৬ থেকে ৬৪টি অক্ষর থাকবে।</string>
+    <string name="errors_live_times" formatted="false">সেশনটি শুরুর আগেই শেষ হয়ে যাবে। শেষের সময় আরও পরে দিন।</string>
+    <string name="errors_live_far" formatted="false">এটি দশ বছরেরও বেশি পরের সময়। সালটি দেখে নিন।</string>
+    <string name="errors_live_past" formatted="false">এই সময় পার হয়ে গেছে। পরের একটি সময় দিন, অথবা খালি রেখে সেশনটি নিজে শেষ করুন।</string>
+    <string name="errors_live_link" formatted="false">https:// দিয়ে শুরু হওয়া পুরো ঠিকানা লিখুন।</string>
+    <string name="errors_live_blocked" formatted="false">প্রতিটি আটকে রাখার শব্দে অন্তত একটি অক্ষর বা অঙ্ক থাকবে, আর সর্বোচ্চ ৫০টি অক্ষর।</string>
+    <string name="errors_options_count" formatted="false">অন্তত ২টি বিকল্প লাগবে, সর্বোচ্চ ১০০টি দেওয়া যায়।</string>
+    <string name="errors_parts_count" formatted="false">অন্তত একটি প্রশ্ন যোগ করুন। কুইজে সর্বোচ্চ ১০০টি, জরিপে ৫০টি প্রশ্ন দেওয়া যায়।</string>
+    <string name="errors_correct_needed" formatted="false">অন্তত একটি বিকল্প সঠিক বলে চিহ্নিত করুন।</string>
+    <string name="errors_live_has_answers" formatted="false">এর মধ্যে মানুষ উত্তর দিয়েছেন, তাই বিকল্প বা প্রশ্ন সরানো যায় না, সঠিক উত্তরও বদলানো যায় না। আগে উত্তরগুলো মুছুন, অথবা একটি কপি তৈরি করুন।</string>
+    <string name="errors_live_interactions_full" formatted="false">একটি সেশনে সর্বোচ্চ ২০০টি পোল থাকতে পারে। একটি মুছুন, অথবা আরেকটি সেশন শুরু করুন।</string>
+    <string name="errors_live_questions_once" formatted="false">এই সেশনে দর্শকের প্রশ্ন আগেই আছে। একটি সেশনে এটি একবারই থাকে।</string>
+    <string name="errors_live_step" formatted="false">এই মুহূর্তে এটি আর করা যায় না। সেশনটি এখন কোথায় আছে দেখে আবার চেষ্টা করুন।</string>
+    <string name="errors_live_pictures_full" formatted="false">একটি সেশনে সর্বোচ্চ ৫০০টি ছবি থাকতে পারে। যে পোল আর দরকার নেই তা মুছুন, অথবা আরেকটি সেশন শুরু করুন।</string>
+    <string name="errors_live_picture_type" formatted="false">সার্ভার এ ধরনের ছবি নেয় না। PNG, JPEG, WebP বা GIF ফাইল দিন।</string>
 </resources>

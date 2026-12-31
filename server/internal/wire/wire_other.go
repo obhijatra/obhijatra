@@ -3,12 +3,11 @@
 
 //go:build !linux
 
-package store
+package wire
 
 import (
 	"net"
 	"time"
 )
 
-// giveUpAfter exists only on Linux. Elsewhere the system decides itself when a connection is dead.
-func giveUpAfter(*net.TCPConn, time.Duration) {}
+func giveUpAfter(net.Conn, time.Duration) {}

@@ -15,10 +15,12 @@ function follow(href: string, name: string): void {
 /** Has the browser save a file from the server, under the name that the server gives it. */
 export const saveFrom = (url: string): void => follow(url, '');
 
-/** The name that the server gives a file: attachment; filename*=UTF-8''list.csv */
-function nameOf(res: Response): string {
-    const found = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('Content-Disposition') ?? '');
-    return found ? decodeURIComponent(found[1]!) : 'obhijatra';
+/** The name in a Content-Disposition: filename*=utf-8''%E0%A6%97.csv, filename="Two words.csv" or filename=list.csv */
+export function nameIn(header: string): string {
+    const whole = /filename\*=utf-8''([^;]+)/i.exec(header);
+    if (whole) return decodeURIComponent(whole[1]!);
+    const [, quoted, plain] = /filename=(?:"((?:[^"\\]|\\.)*)"|([^;]+))/i.exec(header) ?? [];
+    return quoted?.replace(/\\(.)/g, '$1') ?? plain?.trim() ?? 'obhijatra';
 }
 
 /**
@@ -27,7 +29,7 @@ function nameOf(res: Response): string {
  */
 export async function fetchAndSave(url: string): Promise<void> {
     const res = await send('GET', url);
-    saveAs(await res.blob(), nameOf(res));
+    saveAs(await res.blob(), nameIn(res.headers.get('Content-Disposition') ?? ''));
 }
 
 /** Has the browser save something that exists only on this page. */

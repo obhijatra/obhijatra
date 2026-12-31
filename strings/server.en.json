@@ -140,6 +140,7 @@
   "chore_uploads": "removing uploads that no form uses",
   "chore_files": "removing files that nothing uses",
   "chore_sessions": "removing old sign-ins and codes",
+  "chore_live": "ending live sessions whose time is over and deleting their old answers",
   "chore_edits": "joining corrections to their records",
   "chore_answers": "removing old answers to repeated requests",
   "chore_devices": "removing what devices left half-sent",

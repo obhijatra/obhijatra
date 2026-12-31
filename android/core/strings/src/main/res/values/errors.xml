@@ -17,7 +17,7 @@
     <string name="errors_conflict" formatted="false">Someone else changed this in the meantime. Go back and open it again to see the change, then make yours.</string>
     <string name="errors_changed_meanwhile" formatted="false">Somebody else changed this in the meantime, so nothing was saved. Load the page again to see the change, then make yours.</string>
     <string name="errors_arrived_before" formatted="false">Your first try did arrive, only the answer got lost. Look at what is there now before you try once more.</string>
-    <string name="errors_project_archived" formatted="false">This project is archived, so its forms cannot be changed. Restore the project first.</string>
+    <string name="errors_project_archived" formatted="false">This project is archived, so nothing in it can be changed. Restore the project first.</string>
     <string name="errors_list_new" formatted="false">The project has no list with this name yet. Publishing the form makes it.</string>
     <string name="errors_lists_unfit" formatted="false">The form writes to lists in a way that does not work. Correct what is named below in the spreadsheet, then upload it again.</string>
     <string name="errors_list_name_invalid" formatted="false">This cannot be the name of a list. Start with a letter, and use only letters, digits, hyphens and underscores.</string>
@@ -128,7 +128,7 @@
     <string name="errors_key_column_missing" formatted="false">No column of the file goes into the one by which rows are found. Choose one, or find the rows in another way.</string>
     <string name="errors_message_length" formatted="false">Write a message of 1 to 2,000 characters.</string>
     <string name="errors_role_empty" formatted="false">Nobody in this project has this role now. Choose another role, or choose people.</string>
-    <string name="errors_not_available" formatted="false">This choice does not exist. Load the page again and choose anew.</string>
+    <string name="errors_not_available" formatted="false">This kind of poll does not have this setting. Load the page again and retry.</string>
     <string name="errors_record_changed" formatted="false">Somebody changed this record in the meantime. Look at what it says now, then decide again.</string>
     <string name="errors_record_held" formatted="false">This record has been put aside. Take it in first, then review it.</string>
     <string name="errors_record_not_held" formatted="false">Somebody has already decided about this record. Load the page again to see what they chose.</string>
@@ -184,4 +184,21 @@
     <string name="errors_form_pattern_unsafe" formatted="false">A rule of this form has a pattern that can take minutes to check, so the form cannot be used. Ask the person who manages it to make the pattern simpler.</string>
     <string name="errors_repeat_full" formatted="false">{most, plural, one {There can be only # entry here, so no more can be added.} other {There can be at most # entries here, so no more can be added.}}</string>
     <string name="errors_rule_too_slow" formatted="false">A rule of this form took too long to work out, so it was stopped. Tell the person who manages the form.</string>
+    <string name="errors_live_code" formatted="false">A code has 3 to 32 letters a to z, digits or hyphens, and begins and ends with a letter or a digit.</string>
+    <string name="errors_live_code_taken" formatted="false">Another session uses this code now. Choose another, or leave the field empty to get a new number.</string>
+    <string name="errors_live_passcode" formatted="false">A passcode has 6 to 64 characters.</string>
+    <string name="errors_live_times" formatted="false">The session would end before it begins. Choose a later end.</string>
+    <string name="errors_live_far" formatted="false">This is more than ten years away. Check the year.</string>
+    <string name="errors_live_past" formatted="false">This time has passed already. Choose a later one, or leave it empty and end the session yourself.</string>
+    <string name="errors_live_link" formatted="false">Enter a complete address that starts with https://.</string>
+    <string name="errors_live_blocked" formatted="false">Each blocked word needs at least one letter or digit, and at most 50 characters.</string>
+    <string name="errors_options_count" formatted="false">This needs at least 2 options, and can have at most 100.</string>
+    <string name="errors_parts_count" formatted="false">Add at least one question. A quiz can have 100 of them, a survey 50.</string>
+    <string name="errors_correct_needed" formatted="false">Mark at least one option as correct.</string>
+    <string name="errors_live_has_answers" formatted="false">People have answered already, so options and questions cannot be removed or marked differently. Clear the answers first, or make a copy.</string>
+    <string name="errors_live_interactions_full" formatted="false">A session can have at most 200 polls. Delete one, or start another session.</string>
+    <string name="errors_live_questions_once" formatted="false">This session has audience questions already. One session has them once.</string>
+    <string name="errors_live_step" formatted="false">This is not possible at this point any more. Look at where the session is now, then try again.</string>
+    <string name="errors_live_pictures_full" formatted="false">A session can have at most 500 pictures. Delete polls you no longer need, or start another session.</string>
+    <string name="errors_live_picture_type" formatted="false">This is not a picture the server takes. Use a PNG, JPEG, WebP or GIF file.</string>
 </resources>

@@ -1,0 +1,475 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+/* The screen in the room. Every size here follows the size of the letters, which screen/fit.ts sets by the
+   window, so that the whole page grows like a picture. */
+
+.s-screen {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    block-size: 100vh;
+    block-size: 100dvh;
+    overflow: hidden;
+}
+
+.s-top:not(:empty) {
+    padding: 1rem 2.5rem 0;
+}
+
+.s-stage {
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.5rem 3rem;
+    overflow: auto;
+}
+
+/* Over the lower edge of a page that does not fit. Its letters stay readable where those of the page had to shrink. */
+.s-cut {
+    grid-row: 2;
+    align-self: end;
+    padding: 1.5em 3rem 0.4em;
+    background: linear-gradient(transparent, var(--kds-color-surface) 1.5em);
+    font-size: max(1.25rem, min(1.4vw, 2.5vh));
+    font-weight: var(--kds-weight-strong);
+    pointer-events: none;
+}
+
+/* In the middle, but from the top where it does not fit. */
+.s-stage > div {
+    margin-block: auto;
+}
+
+.s-lobby {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 0.75rem;
+    text-align: center;
+}
+
+.s-title {
+    font-size: 2.5rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.s-place,
+.s-kind,
+.s-hint {
+    color: var(--kds-color-on-surface-variant);
+}
+
+.s-place,
+.s-lead {
+    font-size: 1.5rem;
+}
+
+.s-lead {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.s-hint {
+    max-inline-size: 60ch;
+    font-size: 1.125rem;
+}
+
+/* How to join */
+
+.s-join {
+    display: flex;
+    align-items: center;
+    gap: 2.5rem;
+    margin-block-start: 1.5rem;
+    text-align: start;
+}
+
+.s-join .ui-qr {
+    flex: none;
+    inline-size: 19rem !important;
+}
+
+.s-join-how {
+    font-size: 1.5rem;
+}
+
+.s-join-code {
+    font-size: 4.5rem;
+    font-weight: var(--kds-weight-strong);
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    overflow-wrap: anywhere;
+}
+
+.s-join-count {
+    margin-block-start: 0.5rem;
+    color: var(--kds-color-primary);
+    font-size: 1.5rem;
+    font-weight: var(--kds-weight-strong);
+}
+
+.s-join-small {
+    gap: 1rem;
+    margin: 0;
+}
+
+.s-join-small .ui-qr {
+    inline-size: 4.5rem !important;
+}
+
+.s-join-small .s-join-how {
+    color: var(--kds-color-on-surface-variant);
+    font-size: 1rem;
+}
+
+.s-join-small .s-join-code {
+    font-size: 1.75rem;
+}
+
+/* A poll */
+
+.s-poll {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.s-kind {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.125rem;
+}
+
+.s-locked {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.s-kind > span::before {
+    content: '·';
+    margin-inline-end: 0.5rem;
+}
+
+.s-content {
+    margin-block-start: 0.5rem;
+}
+
+.s-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+}
+
+.s-with-picture {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: 2.5rem;
+}
+
+.s-picture {
+    max-block-size: 24rem;
+    border-radius: var(--kds-radius-l);
+    object-fit: contain;
+}
+
+.s-options {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.s-options-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.s-options-many {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.s-options > li {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 1.25rem;
+    border: var(--kds-size-border) solid var(--kds-color-outline-variant);
+    border-radius: var(--kds-radius-m);
+    font-size: 1.5rem;
+    overflow-wrap: anywhere;
+}
+
+.s-options-many > li {
+    padding: 0.5rem 1rem;
+    font-size: 1.25rem;
+}
+
+.s-option-right {
+    border-color: var(--kds-color-success);
+    font-weight: var(--kds-weight-strong);
+}
+
+.s-option-right > .ui-icon {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--kds-color-success);
+}
+
+.s-option-picture {
+    inline-size: 5rem;
+    block-size: 5rem;
+    border-radius: var(--kds-radius-s);
+    object-fit: cover;
+}
+
+.s-faces {
+    display: flex;
+    justify-content: space-between;
+}
+
+.s-faces .l-face {
+    inline-size: 6rem;
+    block-size: 6rem;
+}
+
+.s-ends {
+    display: flex;
+    justify-content: space-between;
+    font-size: 1.25rem;
+}
+
+.s-people {
+    color: var(--kds-color-on-surface-variant);
+    font-size: 1.125rem;
+}
+
+.s-asked {
+    margin: 0;
+    padding-inline-start: 1.5rem;
+    border-inline-start: 0.35rem solid var(--kds-color-primary);
+    font-size: 2.25rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.s-asked > footer {
+    margin-block-start: 0.75rem;
+    color: var(--kds-color-on-surface-variant);
+    font-size: 1.25rem;
+}
+
+/* The results, larger than on a phone */
+
+.s-main .l-bars {
+    gap: 1rem;
+    font-size: 1.5rem;
+}
+
+@media (min-width: 40em) {
+    .s-main .l-bars-two {
+        grid-template-rows: repeat(var(--half), auto);
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+        column-gap: 2.5rem;
+    }
+
+    .s-main .l-bars-three {
+        grid-template-rows: repeat(var(--third), auto);
+        font-size: 1.25rem;
+    }
+}
+
+.s-main .l-bar-track {
+    block-size: 1.25rem;
+}
+
+.s-main .l-bar-picture {
+    inline-size: 5rem;
+    block-size: 5rem;
+}
+
+.s-main .l-bar-mine,
+.s-main .l-bar .ui-muted {
+    font-size: 1.125rem;
+}
+
+.s-main .l-cloud {
+    min-block-size: 14rem;
+    font-size: 1.75rem;
+}
+
+.s-main .l-column {
+    grid-template-rows: auto 12rem auto;
+    font-size: 1.25rem;
+}
+
+.s-main .l-column-track {
+    max-inline-size: 8rem;
+}
+
+.s-main .l-column-step > .l-face {
+    inline-size: 3rem;
+    block-size: 3rem;
+}
+
+.s-main .l-board {
+    font-size: 1.5rem;
+}
+
+.s-main .l-place {
+    padding-block: 0.65rem;
+}
+
+.s-main .l-place-n {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+}
+
+.s-main .l-count-track {
+    block-size: 0.75rem;
+}
+
+.s-main .l-count-n {
+    font-size: 2.5rem;
+}
+
+/* What the audience has written */
+
+.s-wall {
+    columns: 3 18rem;
+    column-gap: 1.25rem;
+}
+
+.s-wall-list {
+    columns: auto;
+}
+
+.s-card {
+    display: flex;
+    gap: 1rem;
+    margin-block-end: 1rem;
+    padding: 1rem 1.25rem;
+    border-radius: var(--kds-radius-m);
+    background: var(--kds-color-surface-container-low);
+    break-inside: avoid;
+}
+
+.s-card-done {
+    color: var(--kds-color-on-surface-variant);
+}
+
+.s-card-body {
+    flex: 1;
+    min-inline-size: 0;
+}
+
+.s-card-text {
+    font-size: 1.35rem;
+    line-height: 1.4;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.s-card-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    margin-block-start: 0.25rem;
+    color: var(--kds-color-on-surface-variant);
+}
+
+.s-votes {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.25rem;
+    align-self: start;
+    min-inline-size: 4rem;
+    font-size: 1.5rem;
+    font-weight: var(--kds-weight-strong);
+}
+
+/* The foot, and the buttons for the person at the computer */
+
+.s-foot {
+    grid-row: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 0.75rem 3rem 1.25rem;
+}
+
+.s-name {
+    min-inline-size: 0;
+    color: var(--kds-color-on-surface-variant);
+    font-size: 1.125rem;
+    overflow-wrap: anywhere;
+}
+
+.s-lost {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--kds-color-on-surface-variant);
+}
+
+.s-tools {
+    position: absolute;
+    inset-block-end: 1rem;
+    inset-inline: 0;
+    display: flex;
+    justify-content: center;
+    inline-size: fit-content;
+    margin-inline: auto;
+    padding: 0.25rem;
+    border-radius: var(--kds-radius-full);
+    background: var(--kds-elevation-e3-surface);
+    box-shadow: var(--ui-shadow-over);
+    transition: opacity var(--kds-motion-effects-default) linear;
+}
+
+.s-asleep .s-tools:not(:focus-within, :hover) {
+    opacity: 0;
+}
+
+.s-asleep:not(:focus-within, :hover) {
+    cursor: none;
+}
+
+@media (max-width: 40em) {
+    .s-stage {
+        padding: 1rem;
+    }
+
+    /* Here it is scrolled with a finger, as any page. */
+    .s-cut {
+        display: none;
+    }
+
+    .s-join:not(.s-join-small) {
+        flex-direction: column;
+        text-align: center;
+    }
+
+    .s-with-picture {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .s-options-many {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .s-foot {
+        padding: 0.75rem 1rem 1.25rem;
+    }
+
+    .s-name {
+        display: none;
+    }
+}

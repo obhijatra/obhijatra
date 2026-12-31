@@ -24,15 +24,15 @@ export interface Submit {
  * Sending a form: check it here, send it, show what the server refuses beside the fields, and put the
  * keyboard where the first problem is.
  *
- * `known` lists the fields on screen. A refusal of any other one is shown above the button. `work` gets the
- * attempt that this form stands for: hand it to the request, so that pressing twice does nothing twice. A
- * dialog that makes something takes the attempt from its page, see useAttempt.
+ * `known` lists the fields on screen, or tells whether one is there. A refusal of any other one is shown above
+ * the button. `work` gets the attempt that this form stands for: hand it to the request, so that pressing
+ * twice does nothing twice. A dialog that makes something takes the attempt from its page, see useAttempt.
  *
  * A form that makes something new opens another page, or closes, when it is done. It is `:inert="form.busy"`,
  * so that nobody goes on typing what would be lost then.
  */
 export function useSubmit(
-    known: readonly string[],
+    known: readonly string[] | ((field: string) => boolean),
     work: (attempt: Attempt) => Promise<unknown>,
     check: () => Record<string, string | undefined> = () => ({}),
     attempt = new Attempt(),
@@ -64,10 +64,12 @@ export function useSubmit(
             await work(attempt);
             return true;
         } catch (error) {
-            const refused = fieldErrors(error);
-            const shown = Object.entries(refused).filter(([field]) => known.includes(field));
+            const refused = Object.entries(fieldErrors(error));
+            const there = (field: string) =>
+                typeof known === 'function' ? known(field) : known.includes(field);
+            const shown = refused.filter(([field]) => there(field));
             state.errors = Object.fromEntries(shown);
-            const others = Object.entries(refused).filter(([field]) => !known.includes(field));
+            const others = refused.filter(([field]) => !there(field));
             // The person said no to the question for the password: that is no news to them.
             const declined = error instanceof ApiError && error.code === 'confirm_password';
             if (others.length) state.failure = others.map(([, text]) => text).join(' ');

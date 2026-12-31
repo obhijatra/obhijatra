@@ -123,6 +123,17 @@ export async function followLocale(l: string): Promise<void> {
     store(LANGUAGE_KEY, wanted);
 }
 
+/** The language that belongs to what is on screen. The person's own choice on this device stays as it is. */
+export async function showLocale(l: string): Promise<void> {
+    const wanted = known(l);
+    if (wanted) await change(wanted);
+}
+
+/** The same, unless the person has chosen a language here. */
+export async function suggestLocale(l: string): Promise<void> {
+    if (!known(stored(LANGUAGE_KEY))) await showLocale(l);
+}
+
 /** ০-৯ or 0-9 while reading Bangla. */
 export function setDigits(d: Digits): void {
     switchDigits(d);

@@ -307,7 +307,7 @@ test('In an archived project forms can be read but not changed', async ({ open, 
     await expect(button(page, /Close the form|Stop new records/)).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'New version' })).toHaveCount(0);
     await page.getByRole('link', { name: 'Settings' }).last().click();
-    await expect(page.getByText('This project is archived, so its forms cannot be changed.')).toBeVisible();
+    await expect(page.getByText('This project is archived, so nothing in it can be changed.')).toBeVisible();
     await expect(button(page, 'Save')).toHaveCount(0);
     await expect(button(page, 'Delete the form')).toHaveCount(0);
     // Somebody who still has a page open from before is refused by the server, with the reason.

@@ -23,6 +23,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/data/datatest"
 	"github.com/obhijatra/obhijatra/server/internal/entities"
+	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
@@ -63,7 +64,7 @@ func newRecords(t *testing.T, s *site.Site, c *testkit.Clock) *records {
 	t.Helper()
 	svc := data.New(s)
 	svc.Read, svc.Lists = datatest.ReadJSON, noLists{}
-	w := &records{world: worldOf(t, s, c, newAPI(s, svc)), svc: svc, schema: datatest.Household(), project: testkit.Project(t, s, "Water")}
+	w := &records{world: worldOf(t, s, c, newAPI(s, svc, live.New(s))), svc: svc, schema: datatest.Household(), project: testkit.Project(t, s, "Water")}
 	w.form = datatest.Form(t, s, w.project, "household", "")
 	w.version = datatest.Version(t, s, w.form, w.schema)
 	_, w.karim = testkit.Person(t, s, "Karim Ali", "collector", w.project)

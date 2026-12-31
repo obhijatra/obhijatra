@@ -13,6 +13,7 @@ var blobRefs = []struct{ table, column string }{
 	{"form_files", "sha256"},
 	{"submission_files", "sha256"},
 	{"package_blobs", "sha256"},
+	{"live_pictures", "sha256"},
 }
 
 // noBlobRefs is a condition that is true when no form, record or package refers to a file. sha is the

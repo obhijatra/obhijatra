@@ -87,10 +87,12 @@ export function useKeptFocus(): void {
         if (!last || last.at.isConnected) return;
         const { keyboard } = last;
         last = undefined;
-        const fresh = changes.flatMap((c) => [...c.addedNodes]).filter((n) => n instanceof Element);
+        const added = changes.flatMap((c) => [...c.addedNodes]).filter((n) => n instanceof Element);
         // The page may know a better place, and says so right after the change.
         requestAnimationFrame(() => {
             if (!nowhere()) return;
+            // A list that changes all the time may have lost some again by now.
+            const fresh = added.filter((el) => el.isConnected);
             for (const place of [over?.lying.isConnected ? over : undefined, page]) {
                 if (!place) continue;
                 const stays = place.at.isConnected && !place.at.matches(':disabled');

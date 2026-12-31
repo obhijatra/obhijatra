@@ -21,6 +21,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/data/datatest"
 	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
@@ -157,6 +158,7 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	w.formExamples(me, p)
 	w.listExamples(p)
 	w.recordExamples()
+	w.liveExamples(me, p)
 	w.backupExamples()
 	return w
 }
@@ -295,6 +297,60 @@ func (w *everything) recordExamples() {
 	_, _ = file.Write([]byte("a new picture"))
 	_ = m.Close()
 	w.examples["POST /api/v1/submissions/{submission}/revisions"] = example{path: recordAt(w.b, "/revisions"), kind: m.FormDataContentType(), body: body.Bytes()}
+}
+
+// liveExamples uses another session for each route: the changes to one session wait for each other before
+// they wait for the database.
+func (w *everything) liveExamples(me store.Account, p string) {
+	b := w.signIn(me)
+	session := func() string {
+		var made LiveDetail
+		b.ok("POST", p+"/live", live.Settings{Name: "Training"}, &made)
+		return "/api/v1/live/" + made.Session.ID
+	}
+	rating := live.Draft{Kind: live.Rating, Title: "How was it?"}
+	poll := func(d live.Draft) (at, interaction string) {
+		var made LiveMade
+		at = session()
+		b.ok("POST", at+"/interactions", d, &made)
+		return at, made.ID
+	}
+	asked := func() (at, item string) {
+		at, questions := poll(live.Draft{Kind: live.Questions, Title: "Questions"})
+		m := store.LiveItem{ID: id.New(), Interaction: questions, Text: "When?", State: "shown", At: 1, ShownAt: 1}
+		w.tx(func(t *store.Tx) error {
+			_, err := t.CreateLiveItem(m)
+			return err
+		})
+		return at, m.ID
+	}
+	const one = "/api/v1/live/{session}"
+	add := func(method, route, path string, in any) {
+		w.examples[method+" "+one+route] = example{path: path, in: in}
+	}
+	w.examples["POST /api/v1/projects/{project}/live"] = example{path: p + "/live", in: live.Settings{Name: "Another"}}
+	w.examples["POST "+one+"/pictures"] = example{path: session() + "/pictures", kind: "image/gif", body: []byte("GIF89a and so on")}
+	add("PUT", "", session(), LiveIn{Settings: live.Settings{Name: "First of all"}})
+	add("DELETE", "", session(), nil)
+	add("POST", "/copy", session()+"/copy", LiveCopyIn{})
+	add("POST", "/interactions", session()+"/interactions", rating)
+	at, i := poll(rating)
+	var state live.State
+	b.ok("GET", at+"/state", nil, &state)
+	add("PUT", "/interactions/{interaction}", at+"/interactions/"+i, LiveInteractionIn{Draft: rating, Revision: state.Interactions[0].Revision})
+	at, i = poll(rating)
+	add("DELETE", "/interactions/{interaction}", at+"/interactions/"+i, nil)
+	at, i = poll(rating)
+	add("POST", "/interactions/{interaction}/clear", at+"/interactions/"+i+"/clear", nil)
+	add("PUT", "/order", session()+"/order", LiveOrderIn{IDs: []string{}})
+	add("POST", "/control", session()+"/control", live.Control{Do: "open"})
+	at, i = poll(live.Draft{Kind: live.Words, Title: "In one word?"})
+	add("POST", "/words", at+"/words", LiveWordIn{Interaction: i, Word: "money", Out: true})
+	at, i = asked()
+	add("POST", "/items", at+"/items", live.ItemsDo{IDs: []string{i}, Do: "star"})
+	at, i = asked()
+	add("POST", "/items/{item}/reply", at+"/items/"+i+"/reply", LiveReplyIn{Text: "At noon."})
+	add("POST", "/screen", session()+"/screen", nil)
 }
 
 // inOrder returns the routes of the examples, signing out last.
