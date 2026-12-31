@@ -112,7 +112,9 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
     private fun forEachAnswer(below: List<TreeElement>, act: (QuestionItem, TreeElement) -> Unit) {
         for (question in questions) {
             val ref = Places.refOf(question.ref)
-            for (node in below.flatMap { model.nodesAt(ref, it.ref) }) {
+            // Seen from an entry, a question that is outside of it would be found as well.
+            val around = below.filter { question.ref.startsWith("${Places.generic(it.ref)}/") }
+            for (node in around.flatMap { model.nodesAt(ref, it.ref) }) {
                 if (Values.written(node).isNotEmpty()) act(question, node)
             }
         }
