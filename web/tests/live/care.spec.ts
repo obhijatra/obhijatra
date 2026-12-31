@@ -209,7 +209,8 @@ test('a file that does not arrive at once does not leave the page empty', async 
     // When it takes long, the page itself says so, without any other file.
     const slow = await page.context().newPage();
     await slow.route(/\/live\.en-[^/]+\.js$/, () => new Promise(() => {}));
-    await slow.goto('/live/');
+    // Firefox and WebKit count the page as loaded only once that file is there, which here is never.
+    await slow.goto('/live/', { waitUntil: 'commit' });
     await expect(slow.getByText('The connection is slow.')).toBeVisible({ timeout: 15_000 });
     await expect(slow.getByText('সংযোগ ধীর।')).toBeVisible();
 });

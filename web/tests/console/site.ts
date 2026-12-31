@@ -349,13 +349,14 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
 function openPatiently(context: BrowserContext): void {
     const newPage = context.newPage.bind(context);
     context.newPage = async () => {
-        for (;;) {
+        // Three times at most: without a connection, which some tests are about, none ever arrives.
+        for (let tries = 1; ; tries++) {
             const page = await newPage();
             const arrived = await page.goto('/collect/icons/icon.svg', { timeout: 5_000 }).then(
                 () => true,
                 () => false,
             );
-            if (arrived) return page;
+            if (arrived || tries === 3) return page;
             await page.close();
         }
     };
