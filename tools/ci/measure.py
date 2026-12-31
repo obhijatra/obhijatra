@@ -42,6 +42,12 @@ def size(folder: pathlib.Path) -> int:
     return sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
 
 
+def model() -> str:
+    said = subprocess.run(["lscpu"], capture_output=True, text=True, check=False, env={**os.environ, "LC_ALL": "C"}).stdout
+    found = re.search(r"^Model name:\s+(.+)$", said, re.MULTILINE)
+    return found[1] if found else "unknown processor"
+
+
 class Server:
     def __init__(self, program: pathlib.Path, folder: pathlib.Path, processors: int, memory: int):
         self.args = [str(program), "serve", "--listen", f"127.0.0.1:{PORT}", "--data", str(folder / "data"),
@@ -183,7 +189,7 @@ def main() -> None:
     finally:
         if server:
             server.stop()
-        machine = f"{platform.machine()}, {os.cpu_count()} processors"
+        machine = f"{model()}, {platform.machine()}, {os.cpu_count()} processors"
         head = f"{processors} processor{'s' * (processors > 1)} and {memory} MB for the server" if CONFINED else "no limits"
         if "OBHIJATRA_DATABASE" in os.environ:
             head += "; the records are in PostgreSQL on the same computer, which has no limits"
