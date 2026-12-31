@@ -162,22 +162,20 @@ internal class RecordChanges(
 
     private fun followLists(changes: List<Change>?) = answers.follow(changes, ::correct)
 
-    /** Nobody has answered here: this sets nothing off. Gives null when anything can have changed by it. */
-    private fun correct(corrections: List<Correction>): List<Change>? {
+    /** Nobody has answered here: this sets nothing off. */
+    private fun correct(corrections: List<Correction>): List<Change> {
         if (corrections.size <= A_FEW) return together { corrections.forEach { write(it.node, it.text, By.LIST) } }
-        for (it in corrections) {
-            it.node.setAnswer(Values.read(it.text, form.fields[Places.generic(it.node.ref)]?.code ?: it.node.dataType))
+        return corrections.groupBy { Places.generic(it.node.ref) }.map { (place, inEntries) ->
+            for ((node, text) in inEntries) node.setAnswer(Values.read(text, form.fields[place]?.code ?: node.dataType))
+            changeAt(inEntries.first().node.ref.genericize(), place)
         }
-        workOutAllAgain()
-        changeLayout()
-        return null
     }
 
     private companion object {
         /** Actions that set each other off without end stop here. */
         const val MOST_IN_A_ROW = 20
 
-        /** For more answers at once than this it is quicker to work out the whole form than what follows each. */
+        /** For more answers at once than this it is quicker to work out what follows in all entries together. */
         const val A_FEW = 20
     }
 }

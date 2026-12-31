@@ -19,7 +19,7 @@ internal class Change(
 )
 
 /** What the answer to a question has to become, because its list has changed. */
-internal class Correction(val node: TreeElement, val text: String)
+internal data class Correction(val node: TreeElement, val text: String)
 
 /**
  * Keeps the answers to what their lists offer at every moment: a village that is not in the district, or a person who
@@ -56,7 +56,7 @@ internal class ListAnswers(private val model: FormModel, private val choices: Of
      * Looks at all lists that can have changed by [changes], or at every list when that can be anything. An answer that
      * goes can be what other lists follow, so [correct] writes and gives what has changed by that.
      */
-    fun follow(changes: List<Change>?, correct: (List<Correction>) -> List<Change>?) {
+    fun follow(changes: List<Change>?, correct: (List<Correction>) -> List<Change>) {
         val cameBack = Collections.newSetFromMap(IdentityHashMap<TreeElement, Boolean>())
         var places = placesAfter(changes)
         repeat(MOST_IN_A_ROW) {
