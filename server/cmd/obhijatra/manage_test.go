@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
+	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/install"
 	"github.com/obhijatra/obhijatra/server/internal/running"
 	"github.com/obhijatra/obhijatra/server/internal/service"
@@ -252,6 +253,14 @@ func TestInspect(t *testing.T) {
 			change(func(*store.Tx) error { return nil })
 			if is := ask(); !is.Fits || is.Empty || is.Records != 0 {
 				t.Errorf("%+v", is)
+			}
+			project := id.New()
+			change(func(tx *store.Tx) error {
+				l := store.LiveSession{ID: id.New(), Project: project, State: "ended", Names: "off", Links: []byte("[]"), Blocked: []byte("[]"), CreatedAt: 1, EndedAt: 2, Joined: 30}
+				return errors.Join(tx.CreateProject(store.Project{ID: project, Name: "Water", Colour: "teal", CreatedAt: 1}), tx.CreateLiveSession(l), tx.PutLiveSession(l))
+			})
+			if is := ask(); is.Records != 0 || is.Sessions != 1 {
+				t.Errorf("somebody has taken part in a session: %+v", is)
 			}
 			change(func(tx *store.Tx) error {
 				_, err := tx.Exec(`INSERT INTO schema_migrations (n, name) VALUES (9999, 'later')`)

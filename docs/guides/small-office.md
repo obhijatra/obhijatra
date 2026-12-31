@@ -156,7 +156,7 @@ A phone needs this only to reach the server. Filling in forms works everywhere, 
 Polls and quizzes (**Live sessions** in a project) work without internet too, but every phone that takes part must know the server.
 
 - **Your staff** did step 7 already. Their phones scan the code on the screen, and that is all.
-- **A visitor's phone** shows a warning instead of the session. The page of the session names the address to open on it first, and step 7 follows from there. That takes a few minutes for each phone, so prepare them before the event.
+- **A visitor's phone** shows a warning instead of the session. It needs step 7 too, with the address on the notice. That takes a few minutes for each phone, so prepare them before the event. While a session is open, its page names the address as well.
 - **For an audience of many visitors** this server is the wrong one. Use one with a name on the internet ([a rented server](rented-server.md)), or let somebody with experience give this one a certificate for a domain name; [how](../../server/README.md#who-can-connect) stands with the server.
 
 ## From now on
