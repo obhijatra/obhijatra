@@ -4,10 +4,13 @@
 package store
 
 import (
+	"bytes"
 	"cmp"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 )
@@ -531,20 +534,29 @@ type LiveStanding struct {
 	Used int64
 }
 
-// LiveStandings adds up the questions of a quiz, best first. Those with equal points and time share a place.
+// LiveStandings adds up the questions of a quiz, best first. Those with equal points and time share a place, and stand
+// there in another order in each quiz: in the same one, somebody without a name could be found again in the next quiz.
 func (t *Tx) LiveStandings(interaction string, parts []string) ([]LiveStanding, error) {
 	out := []LiveStanding{}
 	if len(parts) == 0 {
 		return out, nil
 	}
-	err := t.Rows(`SELECT person_id, SUM(points) AS p, SUM(is_right), COUNT(*), SUM(is_right * used) AS u FROM live_answers
-		WHERE interaction_id = ? AND value IS NOT NULL AND part IN (`+In(len(parts))+`) GROUP BY person_id ORDER BY p DESC, u, person_id`,
+	err := t.Rows(`SELECT person_id, SUM(points), SUM(is_right), COUNT(*), SUM(is_right * used) FROM live_answers
+		WHERE interaction_id = ? AND value IS NOT NULL AND part IN (`+In(len(parts))+`) GROUP BY person_id`,
 		append([]any{interaction}, Args(parts)...), func(scan func(...any) error) error {
 			var s LiveStanding
 			err := scan(&s.Person, &s.Points, &s.Right, &s.Answered, &s.Used)
 			out = append(out, s)
 			return err
 		})
+	spot := make(map[string][]byte, len(out))
+	for _, s := range out {
+		sum := sha256.Sum256([]byte(interaction + s.Person))
+		spot[s.Person] = sum[:]
+	}
+	slices.SortFunc(out, func(a, b LiveStanding) int {
+		return cmp.Or(cmp.Compare(b.Points, a.Points), cmp.Compare(a.Used, b.Used), bytes.Compare(spot[a.Person], spot[b.Person]))
+	})
 	return out, err
 }
 

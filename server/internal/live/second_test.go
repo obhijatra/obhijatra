@@ -136,6 +136,45 @@ func TestNamesOfTheTableOfTheBest(t *testing.T) {
 	})
 }
 
+// TestTiesStandElsewhereInEachQuiz: those who share a place stand there in an order that says nothing about them in the
+// next quiz, and that does not change from one look to the next.
+func TestTiesStandElsewhereInEachQuiz(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		r := newRoom(t, s, c)
+		var guests []*guest
+		for range 12 {
+			guests = append(guests, r.guest(""))
+		}
+		var orders [][]string
+		for range 2 {
+			quiz, parts := r.quizOf(1)
+			r.do(Control{Do: "ask", Interaction: quiz, N: 1})
+			for _, g := range guests {
+				g.quizzed(quiz, parts[0].ID, 1000, parts[0].Content.Options[1].ID)
+			}
+			r.do(Control{Do: "close", Interaction: quiz})
+			r.later(3 * time.Second)
+			for range 2 {
+				var order []string
+				r.read(func(t *store.Tx) error {
+					all, err := t.LiveStandings(quiz, []string{parts[0].ID})
+					for _, s := range all {
+						order = append(order, s.Person)
+					}
+					return err
+				})
+				orders = append(orders, order)
+			}
+		}
+		if len(orders[0]) != 12 || !slices.Equal(orders[0], orders[1]) || !slices.Equal(orders[2], orders[3]) {
+			t.Error("the order changes by itself:", orders)
+		}
+		if slices.Equal(orders[0], orders[2]) {
+			t.Error("everybody stands where they stood in the quiz before")
+		}
+	})
+}
+
 // TestHostsHearOfNewWords: a host's page learns that somebody has written something for which it has a list.
 func TestHostsHearOfNewWords(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
