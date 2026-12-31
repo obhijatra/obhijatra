@@ -30,7 +30,7 @@ The Android app is no longer an empty screen. A person joins a server with it, f
 - *Lines and areas, and choosing a place on a map.* There is no map. A place comes from the phone or is typed as coordinates. A form that always insists on a line or an area stays closed as well.
 - *Choosing by touching a picture.* The choices stand in a list instead. So do choices that a form wants as a table, in columns or along a line.
 - *The Nepali and the Myanmar calendar.* The app asks for the ordinary date and says so. The Ethiopian, Coptic, Islamic, Persian and Buddhist calendars are there, but no test has chosen a day in them on the screen.
-- *Starting other apps, printing, and videos that belong to a question.* The app says so at the question. Sounds of a question do not start by themselves.
+- *Starting other apps, reading the compass, printing, and videos that belong to a question.* The app says so at the question. Sounds of a question do not start by themselves.
 - *The log of how a form was filled in* (`audit`), and following the way of a person in the background. **The app does not say so:** a form that asks for the log opens like any other, and the record comes without it.
 - *Notifications.* Whoever does not open the app does not hear of a message or a correction.
 - *A way without a server:* forms and records cannot be handed over as files. A finished record cannot be deleted by hand, nor used as the start of a new one.

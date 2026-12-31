@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,7 +27,6 @@ import io.github.obhijatra.app.core.designsystem.DsButton
 import io.github.obhijatra.app.core.designsystem.DsDialog
 import io.github.obhijatra.app.core.designsystem.DsError
 import io.github.obhijatra.app.core.designsystem.DsNotice
-import io.github.obhijatra.app.core.designsystem.DsPinPad
 import io.github.obhijatra.app.core.designsystem.DsScreen
 import io.github.obhijatra.app.core.designsystem.DsTopBar
 import io.github.obhijatra.app.core.designsystem.DsType
@@ -159,25 +157,16 @@ private fun EnterNewPin(state: ChoosePinState, actions: ChoosePinActions) {
         topBar = { DsTopBar(state.step.text(), screen = heading, leave = Leave.BACK, onLeave = back) },
         scroll = scroll
     ) {
-        KeypadPage(scroll, {
+        KeypadPage(scroll, entryOf(state, actions), {
             Text(
                 heading,
-                Modifier.semantics { heading() },
+                // Whoever has just entered a PIN has to notice that it is asked for once more.
+                (if (again) Modifier.broughtInSight() else Modifier).semantics { heading() },
                 textAlign = TextAlign.Center,
                 style = DsType.title
             )
             NewPinMessage(state)
-            DsPinPad(
-                state.entered,
-                actions::digit,
-                actions::erase,
-                Modifier.padding(top = DsTokens.space4),
-                length = state.least,
-                enabled = !state.busy,
-                wrong = state.fault != null && state.entered == 0,
-                confirm = words(if (again) R.string.collect_pin_save else R.string.common_continue),
-                onConfirm = actions::enter
-            )
+        }, {
             if (again) {
                 DsButton(
                     words(R.string.android_pin_start_over),
@@ -193,6 +182,18 @@ private fun EnterNewPin(state: ChoosePinState, actions: ChoosePinActions) {
     }
 }
 
+@Composable
+private fun entryOf(state: ChoosePinState, actions: ChoosePinActions) = PinEntry(
+    state.entered,
+    state.least,
+    enabled = !state.busy,
+    wrong = state.fault != null && state.entered == 0,
+    confirm = words(if (state.stage == PinStage.AGAIN) R.string.collect_pin_save else R.string.common_continue),
+    actions::digit,
+    actions::erase,
+    actions::enter
+)
+
 /** Between the heading and the dots: the rule, what goes on, or what was wrong. */
 @Composable
 private fun NewPinMessage(state: ChoosePinState) {
@@ -201,7 +202,7 @@ private fun NewPinMessage(state: ChoosePinState) {
 
         state.problem != null -> DsNotice(errorWords(state.problem, triesAgain = false), tone = Tone.ERROR)
 
-        state.fault != null -> DsError(state.fault.text(state.least))
+        state.fault != null -> DsError(state.fault.text(state.least), Modifier.broughtInSight())
 
         state.stage == PinStage.NEW -> Text(
             words(R.string.collect_pin_advice_length, "n" to state.least),

@@ -52,6 +52,7 @@
   "fill_save_failed_text": "Do not close the app: your answers are still here. Make some room on this device, then try again.",
   "fill_other_app": "The answer to this question should come from another app, which cannot be opened from here yet. Type the answer yourself.",
   "fill_printer": "This question prints something. The app cannot do that yet.",
+  "fill_compass_none": "The app cannot read the compass yet. Type the degrees, from 0 to 360.",
   "fill_place_denied": "The app may not use your location. Allow it in the phone’s settings, or type the coordinates.",
   "fill_walking_hint": "Keep this question open and the screen on until you are done.",
   "fill_camera_denied": "The app may not use the camera. Allow it in the phone’s settings.",

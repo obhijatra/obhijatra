@@ -71,7 +71,7 @@
     <string name="fill_one_less" formatted="false">One less</string>
     <string name="fill_one_more" formatted="false">One more</string>
     <string name="fill_compass_use" formatted="false">Use the compass</string>
-    <string name="fill_compass_none" formatted="false">This device gives no direction. Type the degrees, from 0 to 360.</string>
+    <string name="fill_compass_none" formatted="false">The app cannot read the compass yet. Type the degrees, from 0 to 360.</string>
     <string name="fill_day" formatted="false">Day</string>
     <string name="fill_date" formatted="false">Date</string>
     <string name="fill_time" formatted="false">Time</string>

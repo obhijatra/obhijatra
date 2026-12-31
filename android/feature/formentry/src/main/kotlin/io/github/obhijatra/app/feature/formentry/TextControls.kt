@@ -38,6 +38,7 @@ import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.words
 import io.github.obhijatra.app.core.text.composed
 import io.github.obhijatra.app.engine.api.Answer
+import io.github.obhijatra.app.engine.api.Appearance
 import io.github.obhijatra.app.engine.api.QuestionType
 
 private val LINK = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
@@ -76,8 +77,15 @@ internal fun TextControl(asked: Asked) {
             else -> null
         }
     )
+    CannotYet(appearance)
+}
+
+/** What the form wants the phone to do for this question, and the app cannot do yet. */
+@Composable
+private fun CannotYet(appearance: Appearance) {
     if (appearance.external != null) DsNotice(words(R.string.fill_other_app))
     if (appearance.printer != null) DsNotice(words(R.string.fill_printer))
+    if (appearance.bearing) DsNotice(words(R.string.fill_compass_none))
 }
 
 private fun readText(text: String): Reading = Reading.Read(composed(text).takeIf { it.isNotBlank() }?.let(Answer::Text))
@@ -133,6 +141,7 @@ internal fun NumberControl(asked: Asked) {
     }
     if (question.appearance.counter) Counter(asked, field, box) else box(Modifier)
     ReadsAs(asked, field, isWhole)
+    CannotYet(question.appearance)
 }
 
 @Composable

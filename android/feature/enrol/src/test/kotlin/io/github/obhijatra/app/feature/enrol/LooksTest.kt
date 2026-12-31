@@ -42,9 +42,10 @@ class LooksTest {
     private fun show(
         name: String,
         before: ComposeUiTest.(Samples) -> Unit = {},
+        looks: List<Look> = Look.All,
         content: @Composable (Samples) -> Unit
     ) {
-        for (look in Look.All) {
+        for (look in looks) {
             val samples = Samples.of(look)
             // Addresses and fingerprints have no places to break.
             showIn(look, name, { samples.address in it }, { before(samples) }) { content(samples) }
@@ -162,7 +163,10 @@ class LooksTest {
 
     // ---- Choosing a PIN ----
 
-    private fun pin(name: String, change: ChoosePinState.() -> ChoosePinState) = show(name) {
+    private fun pin(name: String, change: ChoosePinState.() -> ChoosePinState) = show(
+        name,
+        looks = Look.All + Look.Sideways
+    ) {
         ChoosePinScreen(ChoosePinState(Step(3, 4), it.bela.name).change(), recording())
     }
 
@@ -208,7 +212,7 @@ class LooksTest {
         name: String,
         before: ComposeUiTest.() -> Unit = {},
         change: UnlockState.(Samples) -> UnlockState
-    ) = show(name, { before() }) { UnlockScreen(it.unlock.change(it), recording()) }
+    ) = show(name, { before() }, Look.All + Look.Sideways) { UnlockScreen(it.unlock.change(it), recording()) }
 
     @Test
     fun unlock() = unlock("unlock") { this }

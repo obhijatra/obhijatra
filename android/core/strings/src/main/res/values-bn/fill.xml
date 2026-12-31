@@ -71,7 +71,7 @@
     <string name="fill_one_less" formatted="false">একটি কমান</string>
     <string name="fill_one_more" formatted="false">একটি বাড়ান</string>
     <string name="fill_compass_use" formatted="false">কম্পাস ব্যবহার করুন</string>
-    <string name="fill_compass_none" formatted="false">এই ডিভাইস থেকে দিক জানা যাচ্ছে না। ০ থেকে ৩৬০-এর মধ্যে ডিগ্রি লিখুন।</string>
+    <string name="fill_compass_none" formatted="false">অ্যাপ এখনো কম্পাস থেকে দিক নিতে পারে না। ০ থেকে ৩৬০-এর মধ্যে ডিগ্রি লিখুন।</string>
     <string name="fill_day" formatted="false">দিন</string>
     <string name="fill_date" formatted="false">তারিখ</string>
     <string name="fill_time" formatted="false">সময়</string>

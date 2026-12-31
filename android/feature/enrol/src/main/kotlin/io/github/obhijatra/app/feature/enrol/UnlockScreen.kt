@@ -6,8 +6,6 @@ package io.github.obhijatra.app.feature.enrol
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,7 +27,6 @@ import io.github.obhijatra.app.core.designsystem.DsIconButton
 import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsLoading
 import io.github.obhijatra.app.core.designsystem.DsNotice
-import io.github.obhijatra.app.core.designsystem.DsPinPad
 import io.github.obhijatra.app.core.designsystem.DsSaid
 import io.github.obhijatra.app.core.designsystem.DsScreen
 import io.github.obhijatra.app.core.designsystem.DsSheet
@@ -145,12 +142,16 @@ fun UnlockScreen(state: UnlockState, actions: UnlockActions) {
         },
         scroll = scroll
     ) {
-        KeypadPage(scroll, {
-            if (asksForPin) {
-                // Right above the keys, where it is seen on a small phone too: a PIN of somebody else locks them out.
-                who()
-                Keys(state, actions) { sheet = it }
-            }
+        KeypadPage(scroll, if (asksForPin) entryOf(state, actions) else null, {
+            // Next to the keys, where it is seen on a small phone too: a PIN of somebody else locks them out.
+            who()
+            PinMessage(state)
+        }, {
+            DsButton(
+                words(R.string.collect_pin_forgotten),
+                { sheet = UnlockSheet.FORGOTTEN },
+                kind = ButtonKind.QUIET
+            )
         }) {
             if (state.emptied) EmptiedNotice()
             if (!asksForPin) {
@@ -182,36 +183,32 @@ fun UnlockScreen(state: UnlockState, actions: UnlockActions) {
 private enum class UnlockSheet { LANGUAGE, PEOPLE, FORGOTTEN }
 
 @Composable
-private fun ColumnScope.Keys(state: UnlockState, actions: UnlockActions, onSheet: (UnlockSheet) -> Unit) {
-    PinMessage(state)
-    DsPinPad(
-        state.entered,
-        actions::digit,
-        actions::erase,
-        Modifier.padding(top = DsTokens.space4),
-        length = LEAST_DIGITS,
-        enabled = !state.busy && state.waitMs == 0L,
-        wrong = state.triesLeft != null && state.entered == 0,
-        confirm = words(R.string.collect_unlock),
-        onConfirm = actions::unlock
-    )
-    DsButton(words(R.string.collect_pin_forgotten), { onSheet(UnlockSheet.FORGOTTEN) }, kind = ButtonKind.QUIET)
-}
+private fun entryOf(state: UnlockState, actions: UnlockActions) = PinEntry(
+    state.entered,
+    LEAST_DIGITS,
+    enabled = !state.busy && state.waitMs == 0L,
+    wrong = state.triesLeft != null && state.entered == 0,
+    confirm = words(R.string.collect_unlock),
+    actions::digit,
+    actions::erase,
+    actions::unlock
+)
 
-/** Above the keys: what to do, what goes on, or what was wrong. */
+/** What to do, what goes on, or what was wrong. */
 @Composable
 private fun PinMessage(state: UnlockState) {
     when {
         state.busy -> PinBusy()
 
-        state.problem != null -> DsError(errorWords(state.problem, triesAgain = false))
+        state.problem != null -> DsError(errorWords(state.problem, triesAgain = false), Modifier.broughtInSight())
 
         state.triesLeft != null -> DsError(
             if (state.triesLeft > FEW_TRIES) {
                 words(R.string.collect_pin_wrong)
             } else {
                 words(R.string.collect_pin_wrong_left, "n" to state.triesLeft)
-            }
+            },
+            Modifier.broughtInSight()
         )
 
         else -> Text(
