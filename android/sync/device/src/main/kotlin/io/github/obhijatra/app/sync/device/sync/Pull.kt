@@ -86,6 +86,22 @@ internal suspend fun lookForOrders(vault: Vault, client: Client): List<Order> {
     return orders
 }
 
+/**
+ * Whether files go before the news this time. A page that is more than the line carries breaks off every exchange that
+ * begins with it, and no file would ever have its turn. So after a pull that was broken off they take turns: a file may
+ * be too much for the line as well.
+ */
+internal suspend fun filesGoFirst(vault: Vault): Boolean {
+    if (!readState(vault).open) return false
+    var isTheirTurn = false
+    ifRoom {
+        isTheirTurn = vault.db.write { tx ->
+            (Meta.filesWentFirst.get(tx) != true).also { Meta.filesWentFirst.put(tx, it) }
+        }
+    }
+    return isTheirTurn
+}
+
 private data class Fetched(val page: Page, val orders: List<Order>)
 
 /** Counts the pulls, so that a receipt can be told to have come before one. */

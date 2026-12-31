@@ -92,6 +92,43 @@ class WeakLineTest {
         assertTrue(made.instance in server.packages.records)
     }
 
+    @Test
+    fun `carries a photo although it never carries the news, and the app is ended after every try`() = atWork {
+        line = noNetwork
+        val made = record(files = mapOf("a.jpg" to noise(300_000)))
+        repeat(60) { server.addMessage("m-$it", "a".repeat(5000)) }
+        direct()
+        between(
+            at("GET", "/pull") { next ->
+                { r -> next(r).let { if (it.body.size > 100_000) it.slowly(1000).cut(100_000) else it } }
+            }
+        )
+        repeat(2) {
+            val who = person
+            die()
+            start(who, unlock = true)
+            pass(20_000)
+        }
+        assertTrue(made.instance in server.packages.records)
+        assertEquals(0, vault.library.unread().size)
+        direct()
+        sync()
+        assertEquals(60, vault.library.unread().size)
+    }
+
+    @Test
+    fun `carries news although it never carries a file`() = atWork {
+        line = noNetwork
+        record(files = mapOf("a.jpg" to noise(300_000)))
+        server.addMessage("m-1", "Hello")
+        direct()
+        between(at("PATCH", "/packages/") { noNetwork })
+        between(at("GET", "/pull", times(1) { noNetwork }))
+        reopen(unlock = true)
+        passInUse(10 * MINUTES)
+        assertEquals(1, vault.library.unread().size)
+    }
+
     /** Step by step: nobody knows whether this one is better. */
     @Test
     fun `sends large requests again on another network`() = atWork(timeout = 3.minutes) {
