@@ -302,7 +302,7 @@
     <string name="collect_leave_sent" formatted="false">{n, plural, =0 {No sent records are on this device.} one {# sent record is removed from this device. The office keeps it.} other {# sent records are removed from this device. The office keeps them.}}</string>
     <string name="collect_leave_again" formatted="false">To come back you need a new code.</string>
     <string name="collect_leave_unsent" formatted="false">{n, plural, one {# finished record has not been sent} other {# finished records have not been sent}}</string>
-    <string name="collect_leave_unsent_text" formatted="false">They belong to your organisation. Send them first; you can leave after that.</string>
+    <string name="collect_leave_unsent_text" formatted="false">{n, plural, one {It belongs to your organisation. Send it first; you can leave after that.} other {They belong to your organisation. Send them first; you can leave after that.}}</string>
     <string name="collect_leave_ask" formatted="false">Remove {name} from this device?</string>
     <string name="collect_leave_text" formatted="false">{drafts, plural, =0 {{sent, plural, =0 {There are no drafts and no sent records to delete here.} one {# sent record is deleted here.} other {# sent records are deleted here.}}} one {{sent, plural, =0 {{drafts} draft is deleted here.} one {{drafts} draft and # sent record are deleted here.} other {{drafts} draft and # sent records are deleted here.}}} other {{sent, plural, =0 {{drafts} drafts are deleted here.} one {{drafts} drafts and # sent record are deleted here.} other {{drafts} drafts and # sent records are deleted here.}}}} This cannot be undone.</string>
     <string name="collect_leave_yes" formatted="false">Remove from this device</string>

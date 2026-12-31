@@ -36,10 +36,9 @@ internal class Hosts(private val app: ObhijatraApp, private val graph: AppGraph,
     FormsHost {
     private val places: Places get() = model.places
     private val joining = Joining()
-    override val network = graph.phone.network.facts
 
     /** Fills the screens of joining and unlocking. */
-    val enrol = Enrol(graph.session, joining, graph.lasting, network, this)
+    val enrol = Enrol(graph.session, joining, graph.lasting, graph.phone.network.facts, this)
 
     // ---- Where to be without having pressed anything ----
 

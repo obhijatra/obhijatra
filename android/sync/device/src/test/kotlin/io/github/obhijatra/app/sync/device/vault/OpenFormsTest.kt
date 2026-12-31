@@ -109,4 +109,24 @@ class OpenFormsTest {
         assertFails(NOT_FOUND) { vault.records.toCorrect(second) }
         assertFalse(vault.library.isHeld("form-1-v1"))
     }
+
+    @Test
+    fun `sent records go while their form is open, except the one that is to be corrected`() = onPhone {
+        vault.addForm("form-1", "<one/>", MAY_EDIT)
+        val sent = List(3) { vault.newDraft(version = "form-1-v1").also { vault.received(vault.finish(it)) } }
+        val new = vault.begin()
+        // Opened twice, it stays until nobody has it open any more.
+        val corrections = List(2) { vault.records.toCorrect(sent[1]) }
+        phone.setClock(31 * 24 * 3_600_000L)
+        vault.records.purge()
+        assertEquals(listOf(null, sent[1], null), sent.map { vault.records.row(it)?.id })
+        corrections[0].close()
+        vault.records.purge()
+        assertNotNull(vault.records.row(sent[1]))
+        corrections[1].close()
+        vault.records.purge()
+        assertNull(vault.records.row(sent[1]))
+        assertTrue(vault.library.isHeld("form-1-v1"))
+        new.close()
+    }
 }

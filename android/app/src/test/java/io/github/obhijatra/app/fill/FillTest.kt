@@ -35,6 +35,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -188,9 +189,11 @@ internal abstract class FillTest {
     protected fun finished() =
         records(RecordSummary.State.WAITING, RecordSummary.State.SENT, RecordSummary.State.ATTENTION)
 
+    /** Not read on the main thread: the store may be busy with work that goes on only when that thread is free. */
     protected fun filesOf(record: OpenRecord): Map<String, ByteArray> = wait {
         vault.files.list(record.summary.id).associate { file ->
-            file.name to vault.files.content(file.id).stream().use { it.readBytes() }
+            val content = vault.files.content(file.id)
+            file.name to withContext(Dispatchers.IO) { content.stream().use { it.readBytes() } }
         }
     }
 

@@ -43,8 +43,12 @@ internal sealed interface Part {
         override val key = "search ${question.id.value}"
     }
 
-    data class Row(val question: QuestionNode, val choice: Choice) : Part {
-        override val key = "row ${question.id.value} ${choice.value}"
+    /**
+     * @property place where it stands in the list. Its key, because a value may stand there twice; and made only when
+     * it is asked for, because a page with a list of thousands is laid out anew after every answer.
+     */
+    data class Row(val question: QuestionNode, val choice: Choice, val place: Int) : Part {
+        override val key get() = "row ${question.id.value} $place"
     }
 
     /** What the overview of a repeat says above its cards. */
@@ -71,23 +75,24 @@ internal sealed interface Part {
 }
 
 /** What stands on a page, in order. [listed] are the choices of a long list that fit what is searched for. */
-internal fun partsOf(page: Page, listed: (QuestionNode) -> List<Choice>): List<Part> = when (page.ref.kind) {
-    PageKind.QUESTION -> buildList { page.nodes.forEach { put(it, 0, listed) } }
+internal fun partsOf(page: Page, listed: (QuestionNode) -> List<Choice>): List<Part> = buildList {
+    when (page.ref.kind) {
+        PageKind.QUESTION -> page.nodes.forEach { put(it, 0, listed) }
 
-    PageKind.REPEAT -> {
-        val repeat = page.node as RepeatNode
-        buildList {
+        PageKind.REPEAT -> {
+            val repeat = page.node as RepeatNode
             add(Part.About(repeat))
             repeat.entries.forEach { add(Part.Card(repeat, it)) }
             if (repeat.canChange) add(Part.Add(repeat))
         }
-    }
 
-    PageKind.GROUP, PageKind.FORM -> buildList {
-        add(Part.PageHeading(page.node))
-        page.nodes.forEach { put(it, 1, listed) }
+        PageKind.GROUP, PageKind.FORM -> {
+            add(Part.PageHeading(page.node))
+            page.nodes.forEach { put(it, 1, listed) }
+        }
     }
-}.markLast()
+    markLast()
+}
 
 private fun MutableList<Part>.put(node: FormNode, depth: Int, listed: (QuestionNode) -> List<Choice>) {
     if (!node.isVisible) return
@@ -100,7 +105,7 @@ private fun MutableList<Part>.put(node: FormNode, depth: Int, listed: (QuestionN
             add(Part.Question(node, isLast = false))
             if (hasOwnRows(node)) {
                 add(Part.Search(node))
-                listed(node).mapTo(this) { Part.Row(node, it) }
+                listed(node).mapIndexedTo(this) { place, choice -> Part.Row(node, choice, place) }
             }
         }
 
@@ -123,9 +128,9 @@ private fun MutableList<Part>.put(node: FormNode, depth: Int, listed: (QuestionN
 }
 
 /** The keyboard says "done" at the last question that is typed into. */
-private fun List<Part>.markLast(): List<Part> {
+private fun MutableList<Part>.markLast() {
     val last = indexOfLast { it is Part.Question && it.question.isTyped }
-    return mapIndexed { i, part -> if (i == last) (part as Part.Question).copy(isLast = true) else part }
+    if (last >= 0) this[last] = (this[last] as Part.Question).copy(isLast = true)
 }
 
 internal val QuestionNode.isTyped: Boolean

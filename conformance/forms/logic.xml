@@ -1,0 +1,112 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Rules</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="logic" version="1">
+          <age/>
+          <school/>
+          <class/>
+          <work>
+            <paid/>
+            <days/>
+            <wage/>
+            <week/>
+            <says/>
+          </work>
+          <country>Bangladesh</country>
+          <asked/>
+          <shown/>
+          <locked>none</locked>
+          <code/>
+          <changed/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="yesno">
+        <root>
+          <item>
+            <name>yes</name>
+            <label>Yes</label>
+          </item>
+          <item>
+            <name>no</name>
+            <label>No</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/age" type="int" constraint=". &gt;= 0 and . &lt;= 120" jr:constraintMsg="An age is from 0 to 120." required="true()" jr:requiredMsg="Everyone has an age."/>
+      <bind nodeset="/data/school" type="string" relevant=" /data/age  &gt;= 5 and  /data/age  &lt; 18" required="true()"/>
+      <bind nodeset="/data/class" type="string" relevant=" /data/school  = 'yes'"/>
+      <bind nodeset="/data/work" relevant=" /data/age  &gt;= 18"/>
+      <bind nodeset="/data/work/paid" type="string" required="true()"/>
+      <bind nodeset="/data/work/days" type="int" relevant=" /data/work/paid  = 'yes'" constraint=". &gt;= 1 and . &lt;= 7" required=" /data/work/paid  = 'yes'" jr:requiredMsg="Say how many days."/>
+      <bind nodeset="/data/work/wage" type="int" relevant=" /data/work/paid  = 'yes'"/>
+      <bind nodeset="/data/work/week" type="string" calculate=" /data/work/days  *  /data/work/wage "/>
+      <bind nodeset="/data/work/says" readonly="true()" type="string" relevant=" /data/work/week  &gt; 0"/>
+      <bind nodeset="/data/country" type="string"/>
+      <bind nodeset="/data/asked" type="date"/>
+      <setvalue ref="/data/asked" event="odk-instance-first-load" value="today()"/>
+      <bind nodeset="/data/shown" type="string" readonly="true()" calculate="concat('Age ',  /data/age )"/>
+      <bind nodeset="/data/locked" type="string" readonly=" /data/age  &gt; 60"/>
+      <bind nodeset="/data/code" type="string" constraint="regex(., '^[A-Z]{2}[0-9]{3}$')" jr:constraintMsg="Two capitals and three digits, such as AB123."/>
+      <bind nodeset="/data/changed" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/age">
+      <label>How old are you?</label>
+    </input>
+    <select1 ref="/data/school">
+      <label>Do you go to school?</label>
+      <itemset nodeset="instance('yesno')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <input ref="/data/class">
+      <label>Which class are you in?</label>
+    </input>
+    <group ref="/data/work">
+      <label>Work</label>
+      <select1 ref="/data/work/paid">
+        <label>Do you have paid work?</label>
+        <itemset nodeset="instance('yesno')/root/item">
+          <value ref="name"/>
+          <label ref="label"/>
+        </itemset>
+      </select1>
+      <input ref="/data/work/days">
+        <label>How many days a week?</label>
+      </input>
+      <input ref="/data/work/wage">
+        <label>What is a day's pay?</label>
+      </input>
+      <input ref="/data/work/says">
+        <label>You earn <output value=" /data/work/week "/> a week.</label>
+      </input>
+    </group>
+    <input ref="/data/country">
+      <label>Country</label>
+    </input>
+    <input ref="/data/asked">
+      <label>Day of the visit</label>
+    </input>
+    <input ref="/data/shown">
+      <label>Your age in words of the form</label>
+    </input>
+    <input ref="/data/locked">
+      <label>Fixed by the office</label>
+    </input>
+    <input ref="/data/code">
+      <label>Code</label>
+      <setvalue ref="/data/changed" event="xforms-value-changed" value="once(now())"/>
+    </input>
+  </h:body>
+</h:html>

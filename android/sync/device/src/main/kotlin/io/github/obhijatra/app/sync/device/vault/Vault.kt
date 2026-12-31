@@ -201,6 +201,15 @@ class Vault internal constructor(
         c.changed(Topic.SETTINGS, Topic.OUTBOX)
     }
 
+    /**
+     * True if large files, of records and of forms, wait for another network than the one the phone is on: the
+     * administrator or the person wants that, and somebody pays for this one by the byte.
+     */
+    internal suspend fun holdsLargeFiles(): Boolean {
+        val needWifi = db.read { Meta.rules.get(it)?.wifiOnly == true || Meta.wifiOnly.get(it) == true }
+        return needWifi && phone.network.facts.value.metered
+    }
+
     // ---- For the sync ----
 
     internal fun changed(vararg topics: Topic) = c.changed(*topics)

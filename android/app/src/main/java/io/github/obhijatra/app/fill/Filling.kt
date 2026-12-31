@@ -164,16 +164,20 @@ internal class Filling private constructor(
             engine.finalise(id, record.files.map(AnswerFile::name), answers) { _, _ -> engine.used() }
             isOver = true
             close()
-            keepForNext(id)
+            ifPossible { visits.ends(plan.form, record.instanceId, plan.isCorrection) }
+            ifPossible {
+                if (definition.usesLastSaved) vault.lastAnswers.keep(id) else vault.lastAnswers.forget(plan.form)
+            }
             true
         }
     }
 
-    private suspend fun keepForNext(record: String) {
+    /** For what comes after the end: with a full disk, or in a locked store, the record is finished all the same. */
+    private suspend fun ifPossible(work: suspend () -> Unit) {
         try {
-            if (definition.usesLastSaved) vault.lastAnswers.keep(record) else vault.lastAnswers.forget(plan.form)
+            work()
         } catch (_: DeviceError) {
-            // On a full disk or in a locked store. Whatever the next record begins with, this one is finished.
+            // The place finds the record itself, and the next one begins with what the last but one left.
         }
     }
 

@@ -89,6 +89,7 @@ fun FormsScreen(state: FormsState, frame: Frame, actions: FrameActions, onRetry:
     MainScreen(WorkPlace.Main.FORMS, frame, actions, scroll) {
         RowsPage(scroll) {
             stale(state.page, onRetry)
+            if (frame.sending.networkClosed) part("network") { NetworkNotice(actions.networkOpened) }
             if (noted) part("notices") { Notices(state.warnings, frame.sending, actions.go) }
             if (page == null) {
                 item("page") { WhenHere(state.page, onRetry) {} }
@@ -99,7 +100,7 @@ fun FormsScreen(state: FormsState, frame: Frame, actions: FrameActions, onRetry:
             if (page.forms.size > MANY) {
                 part("search") { DsSearchField(search, words(R.string.collect_forms_search)) }
             }
-            for (project in shown) projectForms(project, state.warnings.appTooOld, actions.go)
+            for (project in shown) projectForms(project, state.warnings.appTooOld, frame.sending.formsHeld, actions.go)
             when {
                 page.forms.isEmpty() -> part("none") { NoForms(page.told, state.person, frame, actions) }
 
@@ -114,16 +115,21 @@ fun FormsScreen(state: FormsState, frame: Frame, actions: FrameActions, onRetry:
     }
 }
 
-private fun LazyListScope.projectForms(project: ProjectForms, tooOld: Boolean, onGo: (WorkPlace) -> Unit) {
+private fun LazyListScope.projectForms(
+    project: ProjectForms,
+    tooOld: Boolean,
+    held: Boolean,
+    onGo: (WorkPlace) -> Unit
+) {
     if (project.name.isNotEmpty()) {
         part("project ${project.id}", below = 0.dp, above = DsTokens.space8) { DsHeading(project.name) }
     }
     rows(project.forms, { "form ${it.id}" }, BESIDE_SIGN) { form ->
         DsRow(
             form.name.shown(),
-            supporting = speaker().note(form),
+            supporting = speaker().note(form, held),
             icon = if (form.ready) DsIcons.Description else DsIcons.Download,
-            onClick = form.leadsTo(tooOld)?.let { { onGo(it) } }
+            onClick = form.leadsTo(tooOld, held)?.let { { onGo(it) } }
         )
     }
 }

@@ -18,6 +18,9 @@ internal class RecordReader(
 ) {
     private var entries = 0
 
+    /** Groups that the form has and the record does not, because they did not apply or are new. */
+    val lacking = ArrayList<TreeElement>()
+
     /**
      * What the record does not have stays as the form has it: the form may be newer than the record. What the form does
      * not have is left out. Entries are as many as the record has.
@@ -47,7 +50,12 @@ internal class RecordReader(
                 setEntries(node, template, elements)
                 setAside(node, template, apart.flatMap { it.elementsNamed(name) }, after = elements.size)
             } else {
-                elements.firstOrNull()?.let { fill(checkNotNull(node.getChild(name, 0)), it) }
+                val own: TreeElement = checkNotNull(node.getChild(name, 0))
+                if (elements.isNotEmpty()) {
+                    fill(own, elements[0])
+                } else if (!own.isLeaf) {
+                    lacking.add(own)
+                }
             }
         }
     }

@@ -3,6 +3,7 @@
 
 package io.github.obhijatra.app.feature.enrol
 
+import android.Manifest.permission.ACCESS_LOCAL_NETWORK
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
@@ -23,6 +24,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** What the screens report on the way from the first start to the right server. */
@@ -173,6 +176,21 @@ class JoiningTest {
             press("Try again")
             goBack()
         }
+
+    @Test
+    fun aNetworkThatAndroidKeepsClosedIsAskedForAndThenItGoesOnByItself() {
+        fun closed(stage: JoinStage, called: String) = check(stage, "stop", called) {
+            onNodeWithText("Reaching the server needs your permission").assertIsDisplayed()
+            assertGone("The server cannot be reached. Check your internet or Wi-Fi, then try again.")
+            goBack()
+            press("Continue")
+            allow()
+        }
+        closed(JoinStage.Unanswered(samples.address, "local_network_closed"), "askAgain")
+        calls.clear()
+        shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(ACCESS_LOCAL_NETWORK)
+        closed(samples.found.copy(problem = "local_network_closed"), "join")
+    }
 
     @Test
     fun aServerWithAnotherKeyIsNotAskedAgain() =

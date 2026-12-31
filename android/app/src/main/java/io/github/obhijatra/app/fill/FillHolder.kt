@@ -16,6 +16,7 @@ import io.github.obhijatra.app.sync.device.SyncEngine
 import io.github.obhijatra.app.sync.device.deviceCode
 import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.stability.Connection
+import io.github.obhijatra.app.sync.device.vault.RecordSummary
 import io.github.obhijatra.app.sync.device.vault.Topic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +42,12 @@ sealed interface FillStage {
     data object Opening : FillStage
 
     /** It cannot be filled in now. */
-    data class Refused(val why: Refusal, val isBusy: Boolean = false) : FillStage
+    data class Refused(
+        val why: Refusal,
+        val isBusy: Boolean = false,
+        /** What came of asking the server; null as long as nothing went wrong with it. */
+        val problem: DeviceError.Code? = null
+    ) : FillStage
 
     /** The form asks for something that the app cannot do yet, and that may be left out. */
     data class Warned(val questions: List<AskedQuestion>) : FillStage
@@ -59,11 +65,26 @@ sealed interface FillStage {
         val isByHand: Boolean,
         val swipes: Boolean
     ) : FillStage
+
+    /** The record that was filled in here is finished, and the person has come back since. */
+    data class Finished(
+        val form: String,
+        /** Null when the phone does not have the form any more. */
+        val name: FormName?,
+        val isCorrection: Boolean,
+        val isByHand: Boolean,
+        /** Null once the server has it and no copy is kept on this phone. */
+        val record: RecordSummary?
+    ) : FillStage
 }
 
 sealed interface Refusal {
     /** A code for `errorWords`. */
-    data class Told(val code: DeviceError.Code) : Refusal
+    data class Told(
+        val code: DeviceError.Code,
+        /** Bytes that the form still needs if a large file is among them, and else 0. */
+        val largeMissing: Long = 0
+    ) : Refusal
 
     /** The form or the record cannot be read. */
     data class Unreadable(val problem: FormException) : Refusal
@@ -100,6 +121,9 @@ class FillHolder(
     /** There is no connection now, so a finished record has to wait. */
     val isOffline: Flow<Boolean> = engine.state.map { it.connection == Connection.OFFLINE }.distinctUntilChanged()
 
+    /** Large files wait for Wi-Fi now, and there is none. */
+    val holdsLargeFiles: Flow<Boolean> = engine.state.map { it.holdsLargeFiles }.distinctUntilChanged()
+
     /** The record that is open, and everything that ends with it. */
     private var filling: Filling? = null
     private var running: Job? = null
@@ -119,14 +143,18 @@ class FillHolder(
         open()
     }
 
-    /** Fetches what is missing, for a form that is not here in full. When it has come, the form opens. */
-    fun fetch() {
+    /**
+     * Fetches what is missing, for a form that is not here in full. When it has come, the form opens.
+     *
+     * @param overMobileData the person has agreed to that, for this once.
+     */
+    fun fetch(overMobileData: Boolean = false) {
         val refused = stages.value as? FillStage.Refused ?: return
         if (refused.isBusy) return
-        stages.value = refused.copy(isBusy = true)
+        stages.value = refused.copy(isBusy = true, problem = null)
         scope.launch {
-            engine.sendNow()
-            (stages.value as? FillStage.Refused)?.let { stages.value = it.copy(isBusy = false) }
+            val error = engine.sendNow(overMobileData).error
+            (stages.value as? FillStage.Refused)?.let { stages.value = it.copy(isBusy = false, problem = error) }
         }
     }
 
@@ -138,10 +166,11 @@ class FillHolder(
 
     /** One more record of the same form. */
     fun another() {
-        val done = filling ?: return
+        val done = filling
+        val form = done?.plan?.form ?: (stages.value as? FillStage.Finished)?.form ?: return
         filling = null
         stages.value = FillStage.Opening
-        task = Task.New(done.plan.form)
+        task = Task.New(form)
         open(read = done, isAgain = true)
     }
 
@@ -175,8 +204,15 @@ class FillHolder(
             // What was open here lets go of its draft first.
             before?.cancelAndJoin()
             try {
-                if (isAgain) visits.again(read!!.plan.form)
-                task = visits.now(task)
+                if (isAgain) visits.again((task as Task.New).form)
+                task = when (val found = visits.now(task)) {
+                    is Found.ToFillIn -> found.task
+
+                    is Found.Finished -> {
+                        stages.value = found.shown()
+                        return@launch
+                    }
+                }
                 val next = Filling.open(engine, host, visits, task, forms, read)
                 filling = next
                 next.use { fill(it) }
@@ -186,9 +222,24 @@ class FillHolder(
                 refuse(Refusal.Unreadable(e))
             } catch (e: Exception) { // Whatever it is, the person must learn that the form does not open.
                 // Whoever locked the app sees the lock, and nothing of this any more.
-                if (!e.isCode(DeviceError.Code.LOCKED)) refuse(Refusal.Told(e.deviceCode))
+                if (!e.isCode(DeviceError.Code.LOCKED)) refuse(told(e.deviceCode))
             }
         }
+    }
+
+    private suspend fun Found.Finished.shown(): FillStage {
+        val known = vault.library.form(form)
+        return FillStage.Finished(form, known?.called, isCorrection, known.isByHand, record)
+    }
+
+    private suspend fun told(code: DeviceError.Code): Refusal {
+        val form = (task as? Task.New)?.form.takeIf { code == DeviceError.Code.FORM_NOT_READY }
+        val large = try {
+            form?.let { vault.library.form(it) }?.takeIf { it.lacksLargeFile }?.missing ?: 0
+        } catch (_: DeviceError) {
+            0
+        }
+        return Refusal.Told(code, large)
     }
 
     private fun refuse(why: Refusal) {

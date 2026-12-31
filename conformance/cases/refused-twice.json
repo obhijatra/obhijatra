@@ -1,0 +1,8 @@
+{
+  "form": "refused/twice.xml",
+  "refused": {
+    "code": "form_duplicate_question",
+    "mentions": "name"
+  },
+  "cases": []
+}

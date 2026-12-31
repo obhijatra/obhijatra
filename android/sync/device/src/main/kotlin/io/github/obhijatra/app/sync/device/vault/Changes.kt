@@ -126,6 +126,10 @@ internal class Changes(private val c: VaultContext) {
     /** The changes to one list that are still shown. */
     suspend fun runs(project: String, list: String) = OwnRuns(c.changes(), project, list)
 
+    /** What the revisions of one record have changed that were finished here. */
+    suspend fun ofGroup(group: String): List<ChangeRow> =
+        c.off { c.changes().values.map { it.row }.filter { it.group == group } }
+
     /** [about] says which record they belong to; its number and box are filled in here. */
     suspend fun prepare(about: ChangeRow, changes: List<Change>): List<ChangeRow> =
         c.off { changes.mapIndexed { n, change -> lock(about.copy(n = n), change) } }

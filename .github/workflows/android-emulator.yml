@@ -4,13 +4,16 @@ name: Android app on an emulator
 
 # Runs the app itself on plain Android (no Google services) with the memory and screen of a cheap phone: the
 # encrypted database, the keys in Android's key store, reading codes, and the first complete path against the
-# real server from this repository. The app is the test app, built with the emulator's processor type.
+# real server from this repository. The app is the test app, built with the emulator's processor type; on one of the
+# two Androids also the app as people get it, shrunk and renamed by R8, under an ID and a name for tests and signed
+# with a key that GitHub's computer makes for itself. The tests that need the server's side but no Android run here too.
 # Third-party actions are pinned by full commit ID; Go is checked by SHA-256. No step receives a secret.
 
 on:
   pull_request:
     paths:
       - "android/**"
+      - "conformance/**"
       - "contracts/**"
       - "server/**"
       - "strings/**"
@@ -59,23 +62,8 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Install Go (checked by SHA-256)
         run: tools/ci/install_toolchain.sh go
-      - name: Take the server's side from its own pull request until it is on main
-        # Its sync service and the form tests that both apps share come with pull request 51. One state of it,
-        # named here: the app is brought in line with a newer one first, and this line changes with it.
-        env:
-          SERVER_STATE: 0585c946333cd8e0d60ae51cf1507984c85aba77
-        run: |
-          side="$GITHUB_WORKSPACE"
-          if [ ! -d conformance/cases ]; then
-            # Not in $RUNNER_TEMP: the assets of an app leave out whatever lies below a folder named "_…".
-            side="$HOME/server-side"
-            git fetch --quiet --depth 1 origin "$SERVER_STATE"
-            git worktree add --quiet "$side" FETCH_HEAD
-          fi
-          echo "SERVER_SIDE=$side" >> "$GITHUB_ENV"
-          echo "OBHIJATRA_CONFORMANCE=$side/conformance" >> "$GITHUB_ENV"
       - name: Build the server
-        run: cd "$SERVER_SIDE/server" && go build -trimpath -o "$RUNNER_TEMP/obhijatra" ./cmd/obhijatra
+        run: cd server && go build -trimpath -o "$RUNNER_TEMP/obhijatra" ./cmd/obhijatra
       - name: Build the test apps
         working-directory: android
         run: >-
@@ -84,6 +72,13 @@ jobs:
           :capture:assembleDebugAndroidTest
           :feature:formentry:assembleDebugAndroidTest
           :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Build the app as people get it, and its tests
+        # Once is enough: how R8 shrinks the app does not depend on the phone.
+        if: ${{ matrix.android == '17' }}
+        working-directory: android
+        run: >-
+          ./gradlew -Pobhijatra.emulator=true -Pobhijatra.test.build=shrunk
+          :app:assembleShrunk :app:assembleShrunkAndroidTest
       - name: Let the emulator use the processor's help (KVM)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' > "$RUNNER_TEMP/99-kvm.rules"
@@ -112,7 +107,24 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           OBHIJATRA_BIN: ${{ runner.temp }}/obhijatra
-        run: android/tools/first_path.sh
+        run: android/tools/first_path.sh debug
+      - name: The app as people get it, against the real server
+        if: ${{ !cancelled() && matrix.android == '17' }}
+        env:
+          OBHIJATRA_BIN: ${{ runner.temp }}/obhijatra
+        run: android/tools/first_path.sh shrunk
+      - name: The published vectors, the shared form tests and the real server, without an emulator
+        # pr.yml has no server, so there the tests that need one are skipped. Here everything is promised: what is
+        # missing is a failure. Once is enough, because no Android takes part.
+        if: ${{ !cancelled() && matrix.android == '10' }}
+        env:
+          OBHIJATRA_BIN: ${{ runner.temp }}/obhijatra
+        run: |
+          export OBHIJATRA_CONTRACTS="$GITHUB_WORKSPACE/contracts" OBHIJATRA_CONFORMANCE="$GITHUB_WORKSPACE/conformance"
+          (cd android && ./gradlew --continue \
+            :core:text:test :core:crypto:test :sync:device:test :engine:javarosa:test \
+            :app:testDebugUnitTest --tests '*RealServerPathTest' --tests '*EveryErrorHasWordsTest')
+          python3 -I tools/ci/skipped_tests.py android --none --summary "$GITHUB_STEP_SUMMARY"
       - name: Keep the reports and screenshots (7 days)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -122,6 +134,8 @@ jobs:
             android/*/build/reports/androidTests/
             android/*/*/build/reports/androidTests/
             android/*/build/outputs/connected_android_test_additional_output/
+            android/*/build/reports/tests/
+            android/*/*/build/reports/tests/
             android/build/first-path/
             android/build/emulator.log
           retention-days: 7

@@ -1,0 +1,38 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+/* See use/edges.ts. */
+.ui-edges {
+    /* FADE there. */
+    --ui-fade: 40px;
+    --ui-fade-way: to right;
+    /* What takes the focus comes to rest beside the fade, not under it. */
+    scroll-padding-inline: var(--ui-fade);
+    scrollbar-width: none;
+}
+
+[dir='rtl'] .ui-edges {
+    --ui-fade-way: to left;
+}
+
+.ui-edges::-webkit-scrollbar {
+    display: none;
+}
+
+.ui-edges-before {
+    --ui-fade-before: var(--ui-fade);
+}
+
+.ui-edges-after {
+    --ui-fade-after: var(--ui-fade);
+}
+
+.ui-edges:is(.ui-edges-before, .ui-edges-after) {
+    mask-image: linear-gradient(
+        var(--ui-fade-way),
+        transparent,
+        #000 var(--ui-fade-before, 0px),
+        #000 calc(100% - var(--ui-fade-after, 0px)),
+        transparent
+    );
+}

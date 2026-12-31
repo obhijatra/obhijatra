@@ -1,0 +1,62 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+/* Each file is fetched only when the page shows a character in its range: a page in English costs
+   the two Latin files, a page in Bangla the two Bangla files as well. The files and the ranges come
+   from web/scripts/build-fonts.py. Weight 600 is drawn with the 700 file. */
+
+@font-face {
+    font-family: 'Noto Sans';
+    src: url('../fonts/noto-sans-latin-400.woff2') format('woff2');
+    font-weight: 400;
+    font-display: swap;
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+200E-206F,
+        U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Noto Sans';
+    src: url('../fonts/noto-sans-latin-700.woff2') format('woff2');
+    font-weight: 600 700;
+    font-display: swap;
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+200E-206F,
+        U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Noto Sans';
+    src: url('../fonts/noto-sans-latin-ext-400.woff2') format('woff2');
+    font-weight: 400;
+    font-display: swap;
+    unicode-range:
+        U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02D9, U+02DB, U+02DD-02FF, U+0304, U+0308,
+        U+0329, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0, U+2113;
+}
+
+@font-face {
+    font-family: 'Noto Sans';
+    src: url('../fonts/noto-sans-latin-ext-700.woff2') format('woff2');
+    font-weight: 600 700;
+    font-display: swap;
+    unicode-range:
+        U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02D9, U+02DB, U+02DD-02FF, U+0304, U+0308,
+        U+0329, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0, U+2113;
+}
+
+@font-face {
+    font-family: 'Noto Sans Bengali';
+    src: url('../fonts/noto-sans-bengali-400.woff2') format('woff2');
+    font-weight: 400;
+    font-display: swap;
+    unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+20B9, U+25CC;
+}
+
+@font-face {
+    font-family: 'Noto Sans Bengali';
+    src: url('../fonts/noto-sans-bengali-700.woff2') format('woff2');
+    font-weight: 600 700;
+    font-display: swap;
+    unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+20B9, U+25CC;
+}

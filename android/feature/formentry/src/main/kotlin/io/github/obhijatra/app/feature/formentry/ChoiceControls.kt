@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.input.TextFieldState
@@ -253,7 +253,8 @@ internal fun ChoicesCover(asked: Asked, onClose: () -> Unit) {
                 if (isMany && asked.chosen.isNotEmpty()) item("chosen") { ChosenLine(asked) }
             }
             if (found.isEmpty()) item("none") { NoMatch() }
-            items(found, { it.value }) { choice ->
+            // By their place: a value may stand there twice, or be called as one of the lines above is.
+            itemsIndexed(found, { place, _ -> place }) { _, choice ->
                 ChoiceRow(asked, choice) {
                     // One is enough, and is seen for a moment before the list closes.
                     if (!isMany) {

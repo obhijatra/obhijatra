@@ -6,6 +6,7 @@ import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.sync.device.BackgroundResult
 import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import io.github.obhijatra.app.sync.device.vault.RecordSummary.State
+import java.io.IOException
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -132,6 +133,76 @@ class BackgroundTest {
         } while (result == BackgroundResult.LATER && visits < 50)
         assertTrue("$visits visits", made.instance in server.packages.records)
         assertEquals(1, server.packages.stored.size)
+    }
+
+    @Test
+    fun `gets a photo over a line that cuts long requests, although the app is ended after every visit`() = atWork {
+        line = noNetwork
+        val made = record(files = mapOf("photo.jpg" to noise(900_000)))
+        close()
+        direct()
+        val lost = mutableListOf<Int>()
+        between { next ->
+            { r ->
+                val size = r.body?.size ?: 0
+                if (size > 150_000) {
+                    lost += size
+                    delay(30_000)
+                    throw IOException("connection reset")
+                }
+                next(r)
+            }
+        }
+        var visits = 0
+        do {
+            visits++
+            wake()
+            val result = device.sendInBackground()
+            close()
+            phone.sleep(20 * MINUTES)
+        } while (result == BackgroundResult.LATER && visits < 20)
+        assertTrue("$visits visits, lost $lost", made.instance in server.packages.records)
+        // After more than 15 minutes twice as much may be tried again.
+        assertTrue("$visits visits, lost $lost", lost.size <= visits)
+        wake()
+    }
+
+    @Test
+    fun `begins with large requests again after somebody has opened the app`() = atWork {
+        line = noNetwork
+        val made = record(files = mapOf("photo.jpg" to noise(900_000)))
+        wakeUp()
+        val pieces = mutableListOf<Int>()
+        between(
+            at("PATCH", "/packages/") {
+                { r ->
+                    pieces += r.body?.size ?: 0
+                    noNetwork(r)
+                }
+            }
+        )
+
+        suspend fun visit(): Int {
+            pieces.clear()
+            device.sendInBackground()
+            close()
+            wake()
+            return pieces.first()
+        }
+        val most = 256 * 1024
+        assertEquals(listOf(most, most / 2), listOf(visit(), visit()))
+        // Somebody opens the app where there is no connection at all, so that nothing new is learned.
+        val lines = line
+        line = noNetwork
+        start(person, unlock = true)
+        pass(MINUTES)
+        close()
+        wake()
+        line = lines
+        assertEquals(most, visit())
+        direct()
+        assertEquals(BackgroundResult.DONE, device.sendInBackground())
+        assertTrue(made.instance in server.packages.records)
     }
 
     @Test

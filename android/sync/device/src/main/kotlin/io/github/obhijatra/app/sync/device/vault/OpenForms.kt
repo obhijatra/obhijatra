@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * A version of a form that somebody has open, until they close it. Before the first answer there is no record that
  * needs the version, and it would go as soon as a newer one is here. So it stays for as long as it is open, and with
- * it the sent records that were filled with it: one of them may be about to be corrected.
+ * it the sent record that they are about to correct, if they opened one.
  */
 class OpenForm internal constructor(
     val version: String,
@@ -34,13 +34,26 @@ data class FormToFill(
 
 /** The versions of forms that are open now. In memory only: an app that starts again reads its form anew. */
 internal class OpenForms {
-    /** How many have each of them open. */
-    private val counts = ConcurrentHashMap<String, Int>()
+    /** How many have each of them open, by version and by the record that is to be corrected. */
+    private val versions = ConcurrentHashMap<String, Int>()
+    private val records = ConcurrentHashMap<String, Int>()
 
-    fun open(version: String, form: FormName? = null): OpenForm {
-        counts.merge(version, 1, Int::plus)
-        return OpenForm(version, form) { counts.computeIfPresent(version) { _, n -> (n - 1).takeIf { it > 0 } } }
+    /** Opens a version for a new record of [form], or to correct [record]. */
+    fun open(version: String, form: FormName? = null, record: String? = null): OpenForm {
+        versions.add(version)
+        record?.let { records.add(it) }
+        return OpenForm(version, form) {
+            versions.letGo(version)
+            record?.let { records.letGo(it) }
+        }
     }
 
-    fun isOpen(version: String): Boolean = counts.containsKey(version)
+    fun isOpen(version: String): Boolean = versions.containsKey(version)
+
+    fun isBeingCorrected(record: String): Boolean = records.containsKey(record)
+
+    private fun ConcurrentHashMap<String, Int>.add(id: String) = merge(id, 1, Int::plus)
+
+    private fun ConcurrentHashMap<String, Int>.letGo(id: String) =
+        computeIfPresent(id) { _, n -> (n - 1).takeIf { it > 0 } }
 }

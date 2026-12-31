@@ -6,6 +6,7 @@ import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code.LOCKED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.OPEN_ELSEWHERE
 import io.github.obhijatra.app.sync.device.each
+import io.github.obhijatra.app.sync.device.ifRoom
 import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.isOwnFault
 import io.github.obhijatra.app.sync.device.vault.Meta
@@ -62,6 +63,8 @@ internal class Move(
         val refused = from.ledger().packages.values.filter { it.state == PackageState.ATTENTION }
         val left = each(from.packages(refused)) { movePackage(from, to, it) }
         startPullAgain()
+        // The receipt of a record may have come while it moved, and its form may want no copy kept.
+        ifRoom { to.records.purge() }
         from.changed(Topic.RECORDS, Topic.ROWS)
         to.changed(Topic.RECORDS, Topic.OUTBOX, Topic.ROWS, Topic.FORMS)
         (stayed ?: left)?.let { throw it }

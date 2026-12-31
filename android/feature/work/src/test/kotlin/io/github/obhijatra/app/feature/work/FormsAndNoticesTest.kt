@@ -4,7 +4,6 @@
 package io.github.obhijatra.app.feature.work
 
 import android.content.Context
-import java.text.Normalizer
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,7 +51,11 @@ class FormsAndNoticesTest {
     @Test
     fun `a form is found without regard to capitals and to how a letter is put together`() {
         assertTrue(matches("Household survey", " SURV "))
-        assertTrue(matches("বড় বাড়ি", Normalizer.normalize("বড়", Normalizer.Form.NFD)))
+        for (letter in listOf("ড\u09BC", "\u09DC", "ড")) {
+            assertTrue(matches("বড\u09BC বাড\u09BCি", "ব$letter"))
+            assertTrue(matches("ব\u09DC বা\u09DCি", "ব$letter"))
+        }
+        assertTrue(matches("Zo\u00EB", "zoe\u0308"))
         assertFalse(matches("Well", "boat"))
     }
 
@@ -98,6 +101,21 @@ class FormsAndNoticesTest {
         assertEquals("Version 1", context.note(form("f", WELLS, version = "")))
         assertTrue("1.2 MB" in context.note(form("f", WELLS, ready = false, missing = 1_200_000)))
         assertTrue(context.note(form("f", WELLS, missing = 5)).startsWith("Version 3 · "))
+    }
+
+    @Test
+    fun `a form that waits for Wi-Fi says so, and leads to where it can be fetched all the same`() {
+        val film = form("f", WELLS, ready = false, missing = 3_000_000, lacksLargeFile = true)
+        assertEquals("Large files wait for Wi-Fi", context.note(film, held = true))
+        assertTrue("3 MB" in context.note(film, held = false))
+        assertEquals(WorkPlace.NewRecord("f"), film.leadsTo(held = true))
+        assertNull(film.leadsTo(held = false))
+        assertNull(film.leadsTo(tooOld = true, held = true))
+        // This one is only on its way.
+        assertNull(film.copy(lacksLargeFile = false).leadsTo(held = true))
+        val newer = film.copy(ready = true)
+        assertEquals("Version 3 · A newer version waits for Wi-Fi", context.note(newer, held = true))
+        assertEquals("Version 3 · A newer version is being fetched", context.note(newer, held = false))
     }
 
     @Test

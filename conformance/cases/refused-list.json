@@ -1,0 +1,11 @@
+{
+  "form": "refused/list.xml",
+  "files": {
+    "places.xml": "damaged.xml"
+  },
+  "refused": {
+    "code": "form_file_unreadable",
+    "mentions": "places.xml"
+  },
+  "cases": []
+}

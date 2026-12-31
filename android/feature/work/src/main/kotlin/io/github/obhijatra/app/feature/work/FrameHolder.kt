@@ -36,7 +36,7 @@ internal class FrameHolder(private val desk: Desk) {
             Frame(sending, now, unread.orNull() ?: 0)
         }
 
-    val actions = FrameActions({ desk.host.go(it) }, ::lock, { sendNow(it) })
+    val actions = FrameActions({ desk.host.go(it) }, ::lock, { sendNow(it) }, desk.engine::networkOpened)
 
     init {
         // Always up to date, because little is read for it. Whoever comes back from a form must not see for a moment
@@ -70,20 +70,26 @@ internal class FrameHolder(private val desk: Desk) {
     }
 }
 
+/** What the person can do something about: the network itself may be as good as can be. */
+private val barriers = setOf(DeviceError.Code.LOCAL_NETWORK_CLOSED, DeviceError.Code.CERTIFICATE_REFUSED)
+
 /** How sending goes, as the screens of this module know it. */
-internal fun SyncState.shown(filesHeld: Boolean): Sending {
+internal fun SyncState.shown(): Sending {
     val waiting = progress.values.filter { it.state == RecordProgress.State.WAITING }
+    val barrier = error?.takeIf { it in barriers }
     return Sending(
-        connection = Connection.valueOf(connection.name),
+        connection = if (barrier == null) Connection.valueOf(connection.name) else Connection.OFFLINE,
         active = activity == SyncState.Activity.SENDING,
         onTheWay = progress.values.count { it.state == RecordProgress.State.SENDING },
         unsent = unsent,
         attention = attention,
         drafts = drafts,
         formsComing = formFilesMissing > 0,
+        formsHeld = holdsLargeFiles && largeFormFileMissing,
         lastSync = lastSync,
         nextTry = nextTry,
-        filesHeld = filesHeld,
-        byHand = waiting.isNotEmpty() && waiting.all { it.byHand }
+        filesHeld = holdsLargeFiles && waiting.any { it.hasLargeFile },
+        byHand = waiting.isNotEmpty() && waiting.all { it.byHand },
+        barrier = barrier?.key
     )
 }

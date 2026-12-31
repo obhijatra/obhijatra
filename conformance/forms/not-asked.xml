@@ -1,0 +1,231 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>What rules make of questions that are not asked</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="not-asked" version="1">
+          <asked/>
+          <word/>
+          <number/>
+          <several/>
+          <day/>
+          <never/>
+          <more_about>
+            <colour/>
+          </more_about>
+          <visit jr:template="">
+            <age/>
+            <sum/>
+            <spot/>
+            <stop jr:template="">
+              <where/>
+            </stop>
+            <stop>
+              <where/>
+            </stop>
+          </visit>
+          <visit>
+            <age/>
+            <sum/>
+            <spot/>
+            <stop>
+              <where/>
+            </stop>
+          </visit>
+          <entries/>
+          <counted/>
+          <without_sum/>
+          <second/>
+          <filled/>
+          <inner/>
+          <inner_of_grown/>
+          <entries_with_stops/>
+          <total/>
+          <least/>
+          <most/>
+          <joined/>
+          <each_keeps_its_place/>
+          <together/>
+          <place_in_repeat/>
+          <no_such_place/>
+          <by_number/>
+          <by_no_number/>
+          <inner_by_number/>
+          <all_done/>
+          <weighed/>
+          <way/>
+          <size/>
+          <first_of_two/>
+          <has_word/>
+          <has_number/>
+          <no_word/>
+          <as_text/>
+          <as_number/>
+          <length/>
+          <is_empty/>
+          <is_not_empty/>
+          <is_other/>
+          <is_not_three/>
+          <is_less/>
+          <is_same/>
+          <is_true/>
+          <is_false/>
+          <chosen/>
+          <is_chosen/>
+          <nothing_chosen/>
+          <more/>
+          <day_after/>
+          <group/>
+          <in_group/>
+          <nobody_is_99/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="yes_no">
+        <root>
+          <item>
+            <name>yes</name>
+            <label>Yes</label>
+          </item>
+          <item>
+            <name>no</name>
+            <label>No</label>
+          </item>
+        </root>
+      </instance>
+      <instance id="letters">
+        <root>
+          <item>
+            <name>a</name>
+            <label>A</label>
+          </item>
+          <item>
+            <name>b</name>
+            <label>B</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/asked" type="string"/>
+      <bind nodeset="/data/word" type="string" relevant=" /data/asked  = 'yes'"/>
+      <bind nodeset="/data/number" type="int" relevant=" /data/asked  = 'yes'"/>
+      <bind nodeset="/data/several" type="string" relevant=" /data/asked  = 'yes'"/>
+      <bind nodeset="/data/day" type="date" relevant=" /data/asked  = 'yes'"/>
+      <bind nodeset="/data/never" type="string" relevant="false()"/>
+      <bind nodeset="/data/more_about" relevant=" /data/asked  = 'yes'"/>
+      <bind nodeset="/data/more_about/colour" type="string"/>
+      <bind nodeset="/data/visit/age" type="int"/>
+      <bind nodeset="/data/visit/sum" type="int" relevant=" ../age  &gt;= 18"/>
+      <bind nodeset="/data/visit/spot" type="geopoint" relevant=" ../age  &gt;= 18"/>
+      <bind nodeset="/data/visit/stop" relevant=" ../age  &gt;= 18"/>
+      <bind nodeset="/data/visit/stop/where" type="string"/>
+      <bind nodeset="/data/entries" type="string" calculate="count( /data/visit )"/>
+      <bind nodeset="/data/counted" type="string" calculate="count( /data/visit/sum )"/>
+      <bind nodeset="/data/without_sum" type="string" calculate="count( /data/visit [sum = ''])"/>
+      <bind nodeset="/data/second" type="string" calculate="count( /data/visit [position() = 2])"/>
+      <bind nodeset="/data/filled" type="string" calculate="count-non-empty( /data/visit/sum )"/>
+      <bind nodeset="/data/inner" type="string" calculate="count( /data/visit/stop )"/>
+      <bind nodeset="/data/inner_of_grown" type="string" calculate="count(/data/visit[age = 40]/stop/where)"/>
+      <bind nodeset="/data/entries_with_stops" type="string" calculate="count(/data/visit[count(stop) &gt; 0])"/>
+      <bind nodeset="/data/total" type="string" calculate="sum( /data/visit/sum )"/>
+      <bind nodeset="/data/least" type="string" calculate="min( /data/visit/sum , 99)"/>
+      <bind nodeset="/data/most" type="string" calculate="max( /data/visit/sum )"/>
+      <bind nodeset="/data/joined" type="string" calculate="join('-',  /data/visit/sum )"/>
+      <bind nodeset="/data/each_keeps_its_place" type="string" calculate="join('-',  /data/word , 'x',  /data/number )"/>
+      <bind nodeset="/data/together" type="string" calculate="concat( /data/word , '!',  /data/number ,  /data/several )"/>
+      <bind nodeset="/data/place_in_repeat" type="string" calculate="position(/data/visit[age = 40])"/>
+      <bind nodeset="/data/no_such_place" type="string" calculate="position(/data/visit[age = 99])"/>
+      <bind nodeset="/data/by_number" type="string" calculate="indexed-repeat( /data/visit/sum ,  /data/visit , 2)"/>
+      <bind nodeset="/data/by_no_number" type="string" calculate="indexed-repeat( /data/visit/age ,  /data/visit ,  /data/number )"/>
+      <bind nodeset="/data/inner_by_number" type="string" calculate="indexed-repeat( /data/visit/stop/where ,  /data/visit , 2,  /data/visit/stop , 1)"/>
+      <bind nodeset="/data/all_done" type="string" calculate="if(checklist(1, 1,  /data/visit/sum ), 1, 0)"/>
+      <bind nodeset="/data/weighed" type="string" calculate="if(weighted-checklist(30, 50,  /data/visit/sum ,  /data/visit/sum ), 1, 0)"/>
+      <bind nodeset="/data/way" type="string" calculate="round(distance( /data/visit/spot ), 0)"/>
+      <bind nodeset="/data/size" type="string" calculate="round(area( /data/visit/spot ), 0)"/>
+      <bind nodeset="/data/first_of_two" type="string" calculate="coalesce( /data/word , 'none')"/>
+      <bind nodeset="/data/has_word" type="string" calculate="if(boolean( /data/word ), 1, 0)"/>
+      <bind nodeset="/data/has_number" type="string" calculate="if( /data/number , 1, 0)"/>
+      <bind nodeset="/data/no_word" type="string" calculate="if(not( /data/word ), 1, 0)"/>
+      <bind nodeset="/data/as_text" type="string" calculate="string( /data/number )"/>
+      <bind nodeset="/data/as_number" type="string" calculate="number( /data/number )"/>
+      <bind nodeset="/data/length" type="string" calculate="string-length( /data/word )"/>
+      <bind nodeset="/data/is_empty" type="string" calculate="if( /data/word  = '', 1, 0)"/>
+      <bind nodeset="/data/is_not_empty" type="string" calculate="if('' !=  /data/word , 1, 0)"/>
+      <bind nodeset="/data/is_other" type="string" calculate="if( /data/word  != 'tree', 1, 0)"/>
+      <bind nodeset="/data/is_not_three" type="string" calculate="if( /data/number  != 3, 1, 0)"/>
+      <bind nodeset="/data/is_less" type="string" calculate="if( /data/number  &lt; 5, 1, 0)"/>
+      <bind nodeset="/data/is_same" type="string" calculate="if( /data/word  =  /data/never , 1, 0)"/>
+      <bind nodeset="/data/is_true" type="string" calculate="if( /data/word  = true(), 1, 0)"/>
+      <bind nodeset="/data/is_false" type="string" calculate="if( /data/word  = false(), 1, 0)"/>
+      <bind nodeset="/data/chosen" type="string" calculate="count-selected( /data/several )"/>
+      <bind nodeset="/data/is_chosen" type="string" calculate="if(selected( /data/several , 'a'), 1, 0)"/>
+      <bind nodeset="/data/nothing_chosen" type="string" calculate="if(selected( /data/several , ''), 1, 0)"/>
+      <bind nodeset="/data/more" type="string" calculate=" /data/number  + 1"/>
+      <bind nodeset="/data/day_after" type="string" calculate="format-date( /data/day , '%d/%m/%Y')"/>
+      <bind nodeset="/data/group" type="string" calculate="count(/data/more_about)"/>
+      <bind nodeset="/data/in_group" type="string" calculate="count(/data/more_about/colour)"/>
+      <bind nodeset="/data/nobody_is_99" type="string" calculate="if(/data/visit[age = 99]/sum = '', 1, 0)"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/asked">
+      <label>May we ask more?</label>
+      <itemset nodeset="instance('yes_no')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <input ref="/data/word">
+      <label>A word</label>
+    </input>
+    <input ref="/data/number">
+      <label>A number</label>
+    </input>
+    <select ref="/data/several">
+      <label>Letters</label>
+      <itemset nodeset="instance('letters')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select>
+    <input ref="/data/day">
+      <label>A day</label>
+    </input>
+    <input ref="/data/never">
+      <label>Never asked</label>
+    </input>
+    <group ref="/data/more_about">
+      <label>More</label>
+      <input ref="/data/more_about/colour">
+        <label>A colour</label>
+      </input>
+    </group>
+    <group ref="/data/visit">
+      <label>Visit</label>
+      <repeat nodeset="/data/visit">
+        <input ref="/data/visit/age">
+          <label>Age</label>
+        </input>
+        <input ref="/data/visit/sum">
+          <label>Sum</label>
+        </input>
+        <input ref="/data/visit/spot">
+          <label>Place</label>
+        </input>
+        <group ref="/data/visit/stop">
+          <label>Stop</label>
+          <repeat nodeset="/data/visit/stop">
+            <input ref="/data/visit/stop/where">
+              <label>Where?</label>
+            </input>
+          </repeat>
+        </group>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

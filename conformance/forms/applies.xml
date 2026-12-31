@@ -1,0 +1,136 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Who is asked, and who is counted</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="applies" version="1">
+          <consent/>
+          <person jr:template="">
+            <name/>
+            <age/>
+            <income/>
+            <school/>
+            <job jr:template="">
+              <what/>
+            </job>
+            <job>
+              <what/>
+            </job>
+            <jobs/>
+          </person>
+          <person>
+            <name/>
+            <age/>
+            <income/>
+            <school/>
+            <job>
+              <what/>
+            </job>
+            <jobs/>
+          </person>
+          <people/>
+          <earners/>
+          <average/>
+          <well_off/>
+          <schools/>
+          <all_jobs/>
+          <head/>
+          <visit jr:template="">
+            <known/>
+          </visit>
+          <visit>
+            <known/>
+          </visit>
+          <nobody/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="yes_no">
+        <root>
+          <item>
+            <name>yes</name>
+            <label>Yes</label>
+          </item>
+          <item>
+            <name>no</name>
+            <label>No</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/consent" type="string" required="true()"/>
+      <bind nodeset="/data/person" relevant=" /data/consent  = 'yes'"/>
+      <bind nodeset="/data/person/name" type="string"/>
+      <bind nodeset="/data/person/age" type="int"/>
+      <bind nodeset="/data/person/income" type="int" relevant=" ../age  &gt;= 18"/>
+      <bind nodeset="/data/person/school" type="string" relevant=" ../age  &lt; 18"/>
+      <bind nodeset="/data/person/job" relevant=" ../age  &gt;= 18"/>
+      <bind nodeset="/data/person/job/what" type="string"/>
+      <bind nodeset="/data/person/jobs" type="string" calculate="count( ../job )"/>
+      <bind nodeset="/data/people" type="string" calculate="count( /data/person )"/>
+      <bind nodeset="/data/earners" type="string" calculate="count( /data/person/income )"/>
+      <bind nodeset="/data/average" type="string" calculate="sum( /data/person/income ) div count( /data/person/income )"/>
+      <bind nodeset="/data/well_off" type="string" calculate="count( /data/person [income &gt; 20])"/>
+      <bind nodeset="/data/schools" type="string" calculate="join(', ',  /data/person/school )"/>
+      <bind nodeset="/data/all_jobs" type="string" calculate="count( /data/person/job )"/>
+      <bind nodeset="/data/head" type="string" required="true()" relevant=" /data/people  &gt; 0"/>
+      <bind nodeset="/data/visit/known" type="int"/>
+      <setvalue ref="/data/visit/known" event="odk-instance-first-load" value="count( /data/person )"/>
+      <bind nodeset="/data/nobody" readonly="true()" type="string" relevant=" /data/people  = 0"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/consent">
+      <label>May we ask who lives here?</label>
+      <itemset nodeset="instance('yes_no')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <group ref="/data/person">
+      <label>Person</label>
+      <repeat nodeset="/data/person">
+        <input ref="/data/person/name">
+          <label>Name</label>
+        </input>
+        <input ref="/data/person/age">
+          <label>Age</label>
+        </input>
+        <input ref="/data/person/income">
+          <label>Income in a day</label>
+        </input>
+        <input ref="/data/person/school">
+          <label>School</label>
+        </input>
+        <group ref="/data/person/job">
+          <label>Job</label>
+          <repeat nodeset="/data/person/job">
+            <input ref="/data/person/job/what">
+              <label>What is the job?</label>
+            </input>
+          </repeat>
+        </group>
+      </repeat>
+    </group>
+    <input ref="/data/head">
+      <label>Who is the head of the household?</label>
+    </input>
+    <group ref="/data/visit">
+      <label>Visit</label>
+      <repeat nodeset="/data/visit">
+        <input ref="/data/visit/known">
+          <label>How many people did we know of?</label>
+        </input>
+        <setvalue ref="/data/visit/known" event="odk-new-repeat" value="count( /data/person )"/>
+      </repeat>
+    </group>
+    <input ref="/data/nobody">
+      <label>We have written down <output value=" /data/people "/> people.</label>
+    </input>
+  </h:body>
+</h:html>

@@ -7,7 +7,6 @@ import io.github.obhijatra.app.core.crypto.text
 import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.phone.NetworkFacts
-import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.Pins
 import io.github.obhijatra.app.sync.device.vault.assertFails
@@ -82,19 +81,6 @@ class WipeTest {
         assertEquals(listOf("c-1 done"), server.results)
     }
 
-    /** The disk is full until [isFreed] says otherwise. Only then can anything be written. */
-    private fun Field.fillDisk(isFreed: (sql: String) -> Boolean) {
-        val before = phone.databases.fault
-        var isFull = true
-        phone.databases.fault = { sql ->
-            before(sql)
-            if (isFreed(sql)) isFull = false
-            if (isFull && sql.substringBefore(' ') !in setOf("SELECT", "BEGIN", "COMMIT", "ROLLBACK", "PRAGMA")) {
-                throw PhoneFault(PhoneFault.Code.STORAGE_FULL)
-            }
-        }
-    }
-
     @Test
     fun `needs no room, neither for the order nor for its result`() = atWork {
         draft(files = mapOf("a.jpg" to noise(100_000)))
@@ -132,6 +118,81 @@ class WipeTest {
         device.shown()
         pass(MINUTES)
         assertEquals(listOf("c-1 done"), server.results)
+        assertGone()
+    }
+
+    @Test
+    fun `needs no room with the store open, and the last photo is still handed in`() = atWork {
+        draft(files = mapOf("a.jpg" to noise(100_000)))
+        line = noNetwork
+        val made = record(files = mapOf("b.jpg" to "the last photo".utf8()))
+        direct()
+        wipe()
+        fillDisk { it.startsWith("DELETE") }
+        between(at("PATCH", "/packages") { noNetwork })
+        sync()
+        assertTrue(state.locked)
+        assertNull(row().wrapping)
+        assertEquals(listOf(0L, 0L, 0L, 1L), counts("records", "bodies", "chunks", "outbox"))
+        direct()
+        pass(12 * MINUTES)
+        assertEquals(listOf("the last photo"), received(made))
+        assertEquals(listOf("c-1 done"), server.results)
+        assertGone()
+    }
+
+    @Test
+    fun `needs no room either when the disk is full from the page on that brings the order`() = atWork {
+        draft()
+        wipe()
+        var hasCome = false
+        between(at("GET", "/pull") { next -> { r -> next(r).also { hasCome = true } } })
+        fillDisk(isFilled = { hasCome }) { it.startsWith("DELETE") }
+        sync()
+        assertEquals(listOf("c-1 done"), server.results)
+        pass(MINUTES)
+        assertGone()
+    }
+
+    @Test
+    fun `makes an open store unreadable at once, and what the server has goes only once`() = atWork {
+        line = noNetwork
+        val made = record(files = mapOf("b.jpg" to "the last photo".utf8()))
+        draft()
+        direct()
+        wipe()
+        var isFull = true
+        fillDisk { !isFull }
+        sync()
+        // Its receipt could not be stored, nor that the order has come.
+        assertEquals(listOf(made.instance), server.packages.stored)
+        assertTrue(state.locked)
+        assertFalse(Pins.factorOf(person) in phone.keys.names())
+        assertEquals(emptyList<String>(), server.results)
+        isFull = false
+        pass(hour)
+        assertEquals(listOf("c-1 done"), server.results)
+        assertEquals(1, server.packages.stored.size)
+        assertGone()
+    }
+
+    @Test
+    fun `does not wait for room to report an earlier order once more`() = atWork {
+        server.order("c-0", """{"type":"lock"}""")
+        repeat(2) { sync() }
+        assertEquals(listOf("c-0 done"), server.results)
+        // The server names it again, as if it had not heard of the result.
+        server.order("c-0", """{"type":"lock"}""")
+        wipe()
+        var isFull = true
+        fillDisk { !isFull }
+        sync()
+        assertFalse(Pins.factorOf(person) in phone.keys.names())
+        isFull = false
+        pass(hour)
+        device.shown()
+        pass(MINUTES)
+        assertTrue("c-1 done" in server.results)
         assertGone()
     }
 

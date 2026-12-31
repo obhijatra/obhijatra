@@ -1,0 +1,230 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>What stays hidden after a refusal</h:title>
+    <model odk:xforms-version="1.0.0">
+      <itext>
+        <translation lang="default" default="true()">
+          <text id="group-0">
+            <value>Reading group</value>
+            <value form="image">jr://images/reading.png</value>
+          </text>
+          <text id="group-1">
+            <value>Singing group</value>
+            <value form="image">jr://images/singing.png</value>
+          </text>
+        </translation>
+      </itext>
+      <instance>
+        <data id="refusal" version="1">
+          <consent/>
+          <day/>
+          <new>yes</new>
+          <register>
+            <size>2</size>
+            <owner/>
+          </register>
+          <forms/>
+          <area>a</area>
+          <team/>
+          <badge/>
+          <helpers/>
+          <sign/>
+          <talk>
+            <place>b</place>
+            <by>g2</by>
+            <title/>
+          </talk>
+          <person jr:template="">
+            <agrees/>
+            <since/>
+            <member>yes</member>
+            <why/>
+            <note/>
+          </person>
+          <person>
+            <agrees/>
+            <since/>
+            <member>yes</member>
+            <why/>
+            <note/>
+          </person>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="yesno">
+        <root>
+          <item>
+            <name>yes</name>
+            <label>Yes</label>
+          </item>
+          <item>
+            <name>no</name>
+            <label>No</label>
+          </item>
+        </root>
+      </instance>
+      <instance id="team">
+        <root>
+          <item>
+            <name>t1</name>
+            <label>Red team</label>
+            <area>a</area>
+          </item>
+          <item>
+            <name>t2</name>
+            <label>Blue team</label>
+            <area>b</area>
+          </item>
+        </root>
+      </instance>
+      <instance id="group">
+        <root>
+          <item>
+            <itextId>group-0</itextId>
+            <name>g1</name>
+            <area>a</area>
+          </item>
+          <item>
+            <itextId>group-1</itextId>
+            <name>g2</name>
+            <area>b</area>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/consent" type="string"/>
+      <bind nodeset="/data/day" type="date"/>
+      <setvalue ref="/data/day" event="odk-instance-first-load" value="today()"/>
+      <bind nodeset="/data/new" type="string" relevant=" /data/consent  = 'yes'"/>
+      <bind nodeset="/data/register" relevant=" /data/day  &gt;= date('2026-01-01') and  /data/new  = 'yes'"/>
+      <bind nodeset="/data/register/size" type="int"/>
+      <bind nodeset="/data/register/owner" type="string" required="true()"/>
+      <bind nodeset="/data/forms" type="int"/>
+      <setvalue ref="/data/forms" event="odk-instance-first-load" value=" /data/register/size  + 1"/>
+      <bind nodeset="/data/area" type="string" relevant=" /data/consent  = 'yes'"/>
+      <bind nodeset="/data/team" type="string"/>
+      <bind nodeset="/data/badge" type="string"/>
+      <setvalue ref="/data/badge" event="odk-instance-first-load" value="concat('Badge ',  /data/team )"/>
+      <bind nodeset="/data/helpers" type="string"/>
+      <bind nodeset="/data/sign" type="string"/>
+      <setvalue ref="/data/sign" event="odk-instance-first-load" value="concat('For ', jr:choice-name('t1', ' /data/helpers '))"/>
+      <bind nodeset="/data/talk" relevant=" /data/consent  = 'yes'"/>
+      <bind nodeset="/data/talk/place" type="string"/>
+      <bind nodeset="/data/talk/by" type="string"/>
+      <bind nodeset="/data/talk/title" type="string"/>
+      <setvalue ref="/data/talk/title" event="odk-instance-first-load" value="concat('A talk by the ', jr:choice-name( /data/talk/by , ' /data/talk/by '))"/>
+      <bind nodeset="/data/person/agrees" type="string"/>
+      <bind nodeset="/data/person/since" type="date"/>
+      <setvalue ref="/data/person/since" event="odk-instance-first-load" value="today()"/>
+      <bind nodeset="/data/person/member" type="string" relevant=" ../agrees  = 'yes'"/>
+      <bind nodeset="/data/person/why" type="string" relevant=" ../since  &gt;= date('2026-01-01') and  ../member  = 'yes'" required="true()"/>
+      <bind nodeset="/data/person/note" type="string"/>
+      <setvalue ref="/data/person/note" event="odk-instance-first-load" value="concat('Asked: ',  ../why )"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/consent">
+      <label>May I ask you some questions?</label>
+      <itemset nodeset="instance('yesno')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <input ref="/data/day">
+      <label>Day</label>
+    </input>
+    <select1 ref="/data/new">
+      <label>Is the house new?</label>
+      <itemset nodeset="instance('yesno')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <group ref="/data/register">
+      <label>Register</label>
+      <input ref="/data/register/size">
+        <label>People</label>
+      </input>
+      <input ref="/data/register/owner">
+        <label>Owner</label>
+      </input>
+    </group>
+    <input ref="/data/forms">
+      <label>Forms to bring</label>
+    </input>
+    <input ref="/data/area">
+      <label>Area</label>
+    </input>
+    <select1 ref="/data/team">
+      <label>Team</label>
+      <itemset nodeset="instance('team')/root/item[ /data/day  &gt;= date('2026-01-01') and area =  /data/area ]">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <input ref="/data/badge">
+      <label>Badge</label>
+    </input>
+    <select1 ref="/data/helpers">
+      <label>Helpers</label>
+      <itemset nodeset="instance('team')/root/item[ /data/day  &gt;= date('2026-01-01') and area =  /data/area ]">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <input ref="/data/sign">
+      <label>Sign for the helpers</label>
+    </input>
+    <group ref="/data/talk">
+      <label>The talk</label>
+      <input ref="/data/talk/place">
+        <label>Place</label>
+      </input>
+      <select1 ref="/data/talk/by">
+        <label>Which group?</label>
+        <itemset nodeset="instance('group')/root/item[area =  /data/talk/place ]">
+          <value ref="name"/>
+          <label ref="jr:itext(itextId)"/>
+        </itemset>
+      </select1>
+      <input ref="/data/talk/title">
+        <label>Title</label>
+      </input>
+    </group>
+    <group ref="/data/person">
+      <label>Person</label>
+      <repeat nodeset="/data/person">
+        <select1 ref="/data/person/agrees">
+          <label>Do you agree?</label>
+          <itemset nodeset="instance('yesno')/root/item">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+        <input ref="/data/person/since">
+          <label>Since</label>
+        </input>
+        <select1 ref="/data/person/member">
+          <label>Are you a member?</label>
+          <itemset nodeset="instance('yesno')/root/item">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+        <input ref="/data/person/why">
+          <label>Why did you join?</label>
+        </input>
+        <input ref="/data/person/note">
+          <label>Note</label>
+        </input>
+        <setvalue ref="/data/person/since" event="odk-new-repeat" value="today()"/>
+        <setvalue ref="/data/person/note" event="odk-new-repeat" value="concat('Asked: ',  ../why )"/>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

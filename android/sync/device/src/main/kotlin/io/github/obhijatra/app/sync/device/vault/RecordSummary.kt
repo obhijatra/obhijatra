@@ -38,6 +38,8 @@ data class RecordSummary(
     val elsewhere: Boolean,
     /** The server does not have it any more: it was deleted, or lost with a backup. */
     val gone: Boolean,
+    /** How it was sealed: "sealed" or "e2ee", as in [Sealing.mode]. "" for a draft. */
+    val mode: String,
     /** True if the person may begin a correction now. */
     val mayCorrect: Boolean
 ) {

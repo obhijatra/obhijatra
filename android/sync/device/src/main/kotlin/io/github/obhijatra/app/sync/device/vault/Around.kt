@@ -66,6 +66,7 @@ internal class Around(
             correctedBy = corrections.lastOrNull()?.id.orEmpty(),
             elsewhere = elsewhere,
             gone = gone,
+            mode = row.mode,
             mayCorrect = mayCorrect && !isCorrected(corrections, review)
         )
     }

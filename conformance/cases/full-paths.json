@@ -1,0 +1,40 @@
+{
+  "form": "full-paths.xml",
+  "cases": [
+    {
+      "name": "the words of a choice, asked for with a full path, are those of the choice in the same entry",
+      "steps": [
+        { "add": "/data/plot" },
+        {
+          "set": {
+            "/data/plot[1]/region": "north",
+            "/data/plot[1]/district": "d1",
+            "/data/plot[2]/region": "south",
+            "/data/plot[2]/district": "d3"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/plot[1]/called": "Hill district",
+            "/data/plot[2]/called": "Coast district"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the day that a form puts in by itself is there before its question shows",
+      "steps": [
+        {
+          "expect": {
+            "/data/seen_on": { "relevant": false },
+            "/data/day_after": { "value": "2026-12-27" }
+          }
+        },
+        { "reopen": true },
+        { "set": { "/data/farms": "yes" } },
+        { "expect": { "/data/seen_on": { "value": "2026-12-26" } } }
+      ]
+    }
+  ]
+}

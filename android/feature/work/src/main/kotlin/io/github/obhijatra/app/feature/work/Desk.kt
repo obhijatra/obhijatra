@@ -14,6 +14,7 @@ import io.github.obhijatra.app.sync.device.vault.RecordSummary
 import io.github.obhijatra.app.sync.device.vault.Topic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * What the screens of the person who is working have in common: what several of them show is read once, and what
@@ -53,10 +54,7 @@ class Desk(
     internal val earlier = glance(scope, emptyList()) { session.device.earlier(vault.person) }
 
     internal val sending: StateFlow<Sending> =
-        state(scope, Sending(), engine.state, rules.shown, host.network) { sync, rules, network ->
-            val waitsForWifi = rules.orNull()?.run { wifiOnly || policy.wifiOnly } == true
-            sync.shown(filesHeld = waitsForWifi && network.metered)
-        }
+        state(scope, Sending(), engine.state.value.shown(), engine.state.map { it.shown() })
 
     /** Shared by the four main screens, so that nothing begins anew when the person goes from one to another. */
     internal val frame = FrameHolder(this)
@@ -130,6 +128,7 @@ private suspend fun FormSummary.shown(library: Library): FormItem {
         open = item.state == "open",
         ready = ready != null,
         missing = missing,
+        lacksLargeFile = lacksLargeFile,
         endToEnd = sealing.mode == E2EE,
         keys = KeyQuestion.of(question.name.lowercase()),
         hasKeys = sealing.keys.isNotEmpty() && question != Asked.FIRST

@@ -12,10 +12,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
+import io.github.obhijatra.app.capture.LocalCaptureLook
+import io.github.obhijatra.app.capture.permission.PermissionGate
+import io.github.obhijatra.app.capture.permission.PermissionReason
 import io.github.obhijatra.app.core.designsystem.ButtonKind
 import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsActionArea
@@ -103,13 +110,13 @@ fun JoinCheckScreen(state: JoinCheckState, actions: JoinCheckActions) {
                         DsButton(words(R.string.common_back), actions::stop, kind = ButtonKind.FILLED)
                     } else {
                         DsButton(words(R.string.common_back), actions::stop)
-                        DsButton(words(R.string.common_try_again), actions::askAgain, kind = ButtonKind.FILLED)
+                        TryAgain(stage.problem, actions::askAgain)
                     }
                 }
             }
         ) {
             Text(stage.address, color = Ds.colours.muted)
-            DsNotice(errorWords(stage.problem, triesAgain = false), tone = Tone.ERROR)
+            Problem(stage.problem, actions::askAgain)
         }
 
         is JoinStage.Found -> when {
@@ -187,15 +194,36 @@ private fun Failed(step: Step, stage: JoinStage.Found, problem: String, actions:
 
                 else -> {
                     DsButton(words(R.string.common_cancel), actions::stop)
-                    DsButton(words(R.string.common_try_again), actions::join, kind = ButtonKind.FILLED)
+                    TryAgain(problem, actions::join)
                 }
             }
         }
     }
 ) {
-    DsNotice(errorWords(problem, triesAgain = false), tone = Tone.ERROR)
+    Problem(problem, actions::join)
     Site(stage)
 }
+
+/** Android keeps the app from the server, because both are in the same network. The person can allow it. */
+private const val NETWORK_CLOSED = "local_network_closed"
+
+/** What went wrong. Where Android has to be asked for something, that is done here, and then it goes on by itself. */
+@Composable
+private fun Problem(code: String, onSolved: () -> Unit) {
+    if (code != NETWORK_CLOSED) return DsNotice(errorWords(code, triesAgain = false), tone = Tone.ERROR)
+    val goOn by rememberUpdatedState(onSolved)
+    CompositionLocalProvider(LocalCaptureLook provides EnrolCaptureLook) {
+        PermissionGate(PermissionReason.ReachServer) { LaunchedEffect(Unit) { goOn() } }
+    }
+}
+
+/** The strong button, unless the page itself has one that comes first. */
+@Composable
+private fun TryAgain(problem: String, onClick: () -> Unit) = DsButton(
+    words(R.string.common_try_again),
+    onClick,
+    kind = if (problem == NETWORK_CLOSED) ButtonKind.TONAL else ButtonKind.FILLED
+)
 
 @Composable
 private fun Site(stage: JoinStage.Found) = DsCard {

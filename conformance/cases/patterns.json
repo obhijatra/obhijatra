@@ -1,0 +1,144 @@
+{
+  "form": "patterns.xml",
+  "cases": [
+    {
+      "name": "the whole answer must fit a pattern",
+      "steps": [
+        { "set": { "/data/phone": "01712345678", "/data/house": "12" } },
+        {
+          "expect": { "/data/phone": { "problem": null }, "/data/house": { "problem": null } }
+        },
+        { "set": { "/data/phone": "01712345678999", "/data/house": "abc1def" } },
+        {
+          "expect": {
+            "/data/phone": {
+              "problem": "constraint",
+              "message": "Eleven digits that begin with 01."
+            },
+            "/data/house": { "problem": "constraint" }
+          }
+        },
+        { "set": { "/data/phone": "x01712345678" } },
+        { "expect": { "/data/phone": { "problem": "constraint" } } },
+        { "finalise": "problems" }
+      ]
+    },
+    {
+      "name": "letters of every script",
+      "steps": [
+        { "set": { "/data/initial": "A", "/data/name": "Rahima Khatun" } },
+        { "expect": { "/data/initial": { "problem": null }, "/data/name": { "problem": null } } },
+        { "set": { "/data/initial": "র", "/data/name": "মো. রহিম-উদ্দিন" } },
+        { "expect": { "/data/initial": { "problem": null }, "/data/name": { "problem": null } } },
+        { "set": { "/data/initial": "AB", "/data/name": "Rahima 2" } },
+        {
+          "expect": {
+            "/data/initial": { "problem": "constraint" },
+            "/data/name": { "problem": "constraint" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "capitals that make no difference, and characters after a backslash",
+      "steps": [
+        { "set": { "/data/code": "AbC", "/data/mail": "a.b-c@example.com.bd" } },
+        { "expect": { "/data/code": { "problem": null }, "/data/mail": { "problem": null } } },
+        { "set": { "/data/code": "123", "/data/mail": "a b@example.com" } },
+        {
+          "expect": {
+            "/data/code": { "problem": "constraint" },
+            "/data/mail": { "problem": "constraint" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "patterns in conditions and calculations",
+      "steps": [
+        { "set": { "/data/name": "Isla Grande", "/data/house": "21" } },
+        { "expect": { "/data/which": { "relevant": true } } },
+        { "set": { "/data/name": "La Isla", "/data/house": "1" } },
+        { "expect": { "/data/which": { "relevant": false } } },
+        { "finalise": "ok", "record": { "/data/has_number": "no number" } }
+      ]
+    },
+    {
+      "name": "a range that ends with a letter with a dot, whichever way it and the answers were typed",
+      "steps": [
+        { "set": { "/data/village": "সালমা", "/data/union": "সালমা", "/data/para": "সালমা" } },
+        {
+          "expect": {
+            "/data/village": { "problem": null },
+            "/data/union": { "problem": null },
+            "/data/para": { "problem": null }
+          }
+        },
+        {
+          "set": {
+            "/data/village": "ব\u09dc রা\u09dfনা",
+            "/data/union": "ব\u09dc রা\u09dfনা",
+            "/data/para": "ব\u09dc রা\u09dfনা"
+          }
+        },
+        {
+          "expect": {
+            "/data/village": { "problem": null },
+            "/data/union": { "problem": null },
+            "/data/para": { "problem": null }
+          }
+        },
+        {
+          "set": {
+            "/data/village": "ব\u09a1\u09bc রা\u09af\u09bcনা",
+            "/data/union": "ব\u09a1\u09bc রা\u09af\u09bcনা",
+            "/data/para": "ব\u09a1\u09bc রা\u09af\u09bcনা"
+          }
+        },
+        {
+          "expect": {
+            "/data/village": { "problem": null, "value": "ব\u09dc রা\u09dfনা" },
+            "/data/union": { "problem": null },
+            "/data/para": { "problem": null }
+          }
+        },
+        { "set": { "/data/village": "Salma", "/data/union": "Salma", "/data/para": "Salma" } },
+        {
+          "expect": {
+            "/data/village": { "problem": "constraint", "message": "Only Bangla letters." },
+            "/data/union": { "problem": "constraint" },
+            "/data/para": { "problem": "constraint" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a letter with a dot is one letter",
+      "steps": [
+        { "set": { "/data/initial": "\u09af\u09bc" } },
+        { "expect": { "/data/initial": { "problem": null, "value": "\u09df" } } }
+      ]
+    },
+    {
+      "name": "a pattern that names the dot below a letter by itself takes the letters that have it",
+      "steps": [
+        { "set": { "/data/ward": "ব\u09a1\u09bc রা\u09af\u09bcনা", "/data/road": "ব\u09a1\u09bc সড\u09bcক" } },
+        {
+          "expect": {
+            "/data/ward": { "problem": null, "value": "ব\u09dc রা\u09dfনা" },
+            "/data/road": { "problem": null, "value": "ব\u09dc স\u09dcক" }
+          }
+        },
+        { "set": { "/data/ward": "ব\u09dc রা\u09dfনা", "/data/road": "ব\u09dc স\u09dcক" } },
+        { "expect": { "/data/ward": { "problem": null }, "/data/road": { "problem": null } } },
+        { "set": { "/data/ward": "ব\u09dc Rayna", "/data/road": "Rayna" } },
+        {
+          "expect": {
+            "/data/ward": { "problem": "constraint", "message": "Only Bangla letters." },
+            "/data/road": { "problem": "constraint" }
+          }
+        }
+      ]
+    }
+  ]
+}

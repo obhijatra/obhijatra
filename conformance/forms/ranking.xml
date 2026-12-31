@@ -1,0 +1,179 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Rankings</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="ranking" version="1">
+          <village/>
+          <needs/>
+          <most/>
+          <said/>
+          <crops/>
+          <money/>
+          <seed/>
+          <tools/>
+          <person jr:template="">
+            <name/>
+            <wants/>
+          </person>
+          <person>
+            <name/>
+            <wants/>
+          </person>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="village">
+        <root>
+          <item>
+            <name>pond</name>
+            <label>Pond</label>
+          </item>
+          <item>
+            <name>road</name>
+            <label>Road</label>
+          </item>
+        </root>
+      </instance>
+      <instance id="need">
+        <root>
+          <item>
+            <name>water</name>
+            <label>Water</label>
+            <place>pond</place>
+          </item>
+          <item>
+            <name>roads</name>
+            <label>Roads</label>
+            <place>road</place>
+          </item>
+          <item>
+            <name>school</name>
+            <label>School</label>
+            <place>pond</place>
+          </item>
+          <item>
+            <name>light</name>
+            <label>Light</label>
+            <place>road</place>
+          </item>
+          <item>
+            <name>clinic</name>
+            <label>Clinic</label>
+            <place>pond</place>
+          </item>
+        </root>
+      </instance>
+      <instance id="crop">
+        <root>
+          <item>
+            <name>rice</name>
+            <label>Rice</label>
+          </item>
+          <item>
+            <name>jute</name>
+            <label>Jute</label>
+          </item>
+          <item>
+            <name>onion</name>
+            <label>Onion</label>
+          </item>
+        </root>
+      </instance>
+      <instance id="tool">
+        <root>
+          <item>
+            <name>spade</name>
+            <label>Spade</label>
+          </item>
+          <item>
+            <name>sickle</name>
+            <label>Sickle</label>
+          </item>
+          <item>
+            <name>plough</name>
+            <label>Plough</label>
+          </item>
+          <item>
+            <name>net</name>
+            <label>Net</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/village" type="string" required="true()"/>
+      <bind nodeset="/data/needs" type="odk:rank" required="true()"/>
+      <bind nodeset="/data/most" type="string" calculate="selected-at( /data/needs , 0)"/>
+      <bind nodeset="/data/said" readonly="true()" type="string" relevant=" /data/needs  != ''"/>
+      <bind nodeset="/data/crops" type="string"/>
+      <bind nodeset="/data/money" type="odk:rank"/>
+      <bind nodeset="/data/seed" type="int"/>
+      <bind nodeset="/data/tools" type="odk:rank"/>
+      <bind nodeset="/data/person/name" type="string"/>
+      <bind nodeset="/data/person/wants" type="odk:rank"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/village">
+      <label>Village</label>
+      <itemset nodeset="instance('village')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <odk:rank ref="/data/needs">
+      <label>What does the village need most?</label>
+      <itemset nodeset="instance('need')/root/item[place =  /data/village ]">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </odk:rank>
+    <input ref="/data/said">
+      <label>First of all: <output value=" /data/most "/></label>
+    </input>
+    <select ref="/data/crops">
+      <label>What do you grow?</label>
+      <itemset nodeset="instance('crop')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select>
+    <odk:rank ref="/data/money">
+      <label>Which of them brings in the most?</label>
+      <itemset nodeset="instance('crop')/root/item[selected( /data/crops , name)]">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </odk:rank>
+    <input ref="/data/seed">
+      <label>A number between 1 and 100</label>
+    </input>
+    <odk:rank ref="/data/tools">
+      <label>Which tool do you use most?</label>
+      <itemset nodeset="randomize(instance('tool')/root/item, /data/seed)">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </odk:rank>
+    <group ref="/data/person">
+      <label>Person</label>
+      <repeat nodeset="/data/person">
+        <input ref="/data/person/name">
+          <label>Name</label>
+        </input>
+        <odk:rank ref="/data/person/wants">
+          <label>What does this person want most?</label>
+          <itemset nodeset="instance('need')/root/item[place =  /data/village ]">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </odk:rank>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

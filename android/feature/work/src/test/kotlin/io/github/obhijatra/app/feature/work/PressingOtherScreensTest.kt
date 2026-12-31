@@ -188,6 +188,20 @@ class PressingOtherScreensTest {
     }
 
     @Test
+    fun `sending is offered to whoever leaves only where it helps`() {
+        var state by mutableStateOf(LeaveState("Reba", "Riverbend", unsent = 2, attention = 1))
+        val actions = LeaveActions(sendNow = { done += "send" }, toOutbox = { done += "outbox" })
+        onScreen({ LeaveScreen(state, actions) }) {
+            press(said(R.string.collect_send_now))
+            onNode(hasText(said(R.string.collect_handed_in_back))).assertDoesNotExist()
+            state = state.copy(unsent = 1)
+            onNode(hasText(said(R.string.collect_send_now))).assertDoesNotExist()
+            press(said(R.string.collect_handed_in_back))
+        }
+        assertEquals(listOf("send", "outbox"), done)
+    }
+
+    @Test
     fun `a list is searched once the person pauses`() {
         val page = ListPage("l1", "Schools", 900, List(3) { EntryItem("e$it", "School $it") }, more = true)
         val actions = ListActions({ gone += it }, search = { done += it }, more = { done += "more" })
@@ -209,6 +223,15 @@ class PressingOtherScreensTest {
         }
         assertEquals("more", done.last())
         assertEquals(listOf<WorkPlace>(WorkPlace.Entry("l1", "e2")), gone)
+    }
+
+    @Test
+    fun `an entry of a list may have any word for its ID`() {
+        val found = listOf("search", "more", "stale").map { EntryItem(it, "Called $it") }
+        val page = ListPage("l1", "Schools", 900, found, more = true)
+        val here = Loaded.Here(page, stale = "damaged")
+        onScreen({ ListScreen(here, ListActions({ gone += it })) }) { for (entry in found) press(entry.label) }
+        assertEquals(found.map { WorkPlace.Entry("l1", it.id) }, gone)
     }
 
     @Test

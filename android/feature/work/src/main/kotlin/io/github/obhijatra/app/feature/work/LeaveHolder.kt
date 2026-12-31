@@ -29,13 +29,14 @@ internal class LeaveHolder(private val desk: Desk, scope: CoroutineScope) : Work
             drafts = all?.count { it.isDraft },
             sent = all?.count { it.state == RecordSummary.State.SENT },
             unsent = sync.unsent,
+            attention = sync.attention,
             sending = FrameHolder.SENDING in running,
             leaving = ERRAND in running,
             problem = problem ?: (records as? Loaded.Failed)?.code
         )
     }
 
-    val actions = LeaveActions(desk.host::back, ::send, ::leave)
+    val actions = LeaveActions(desk.host::back, ::send, { desk.host.go(WorkPlace.Main.OUTBOX) }, ::leave)
 
     private fun send() {
         problem.value = null

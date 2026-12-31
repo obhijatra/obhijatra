@@ -66,12 +66,13 @@ jobs:
         working-directory: android
         # Every module's tests, except the engine's: those run below, once for each version of JavaRosa.
         # Lint for the app also reads the modules that the app is made of. After a failure the rest still runs
-        # (--continue), so that one run tells everything; the step fails all the same.
+        # (--continue), so that one run tells everything; the step fails all the same. The release has tests of its
+        # own for what only it has (android/app/build.gradle.kts).
         run: >-
           ./gradlew --continue
           obhijatraGates
-          :core:crypto:test :core:network:test :sync:device:test
-          testDebugUnitTest
+          :core:text:test :core:crypto:test :core:network:test :sync:device:test
+          testDebugUnitTest :app:testReleaseUnitTest
           :app:lintDebug
           :app:assembleDebug :app:assembleRelease
       - name: Licence gate (every library inside the app)
@@ -165,6 +166,10 @@ jobs:
           else
             cat "${notes[@]}" >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Skipped tests, by name
+        # Those that need the server's side have it in android-emulator.yml, where none of them may be skipped.
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/skipped_tests.py android --summary "$GITHUB_STEP_SUMMARY"
       - name: Keep the test APK (7 days)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -198,8 +203,8 @@ jobs:
         with:
           name: android-screenshots
           path: |
-            android/core/designsystem/build/outputs/roborazzi/
-            android/feature/*/build/outputs/roborazzi/
+            android/*/build/outputs/roborazzi/
+            android/*/*/build/outputs/roborazzi/
           retention-days: 7
           if-no-files-found: ignore
 

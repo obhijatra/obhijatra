@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.sync.device.sync
 
+import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.ErrorFacts
 import io.github.obhijatra.app.sync.device.stability.Connection
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** What may go over which connection, in what sizes, and after what waits (contracts/stability-v1.md). */
@@ -46,36 +50,144 @@ class PaceTest {
         }
     }
 
+    /** Requests over a line of 100 Mbit/s, unless told otherwise. */
+    private class Requests {
+        var now = 0L
+        val pace = Pace({ now }) { 100_000.0 }
+        val chunk get() = pace.chunk / 1024
+
+        fun fail(e: DeviceError, size: Long = pace.chunk) = pace.begin(size).failed(e)
+
+        /** Returns the size of the next chunk in KiB. */
+        fun pass(tookMs: Long = 100, size: Long = pace.chunk): Long {
+            val request = pace.begin(size)
+            now += tookMs
+            request.passed()
+            return chunk
+        }
+    }
+
+    private val lost = DeviceError(Code.NO_CONNECTION, ErrorFacts(status = 0))
+
+    private fun refused(status: Int) = DeviceError(Code.SERVER_ERROR, ErrorFacts(status = status))
+
     @Test
-    fun `halves the chunk after each one that is lost, and doubles it after three that were not`() {
-        val pace = Pace({ 0 }) { 100_000.0 }
-        for (kib in listOf(2048, 1024, 512, 256, 128, 64, 64)) {
-            pace.failed(pace.chunk)
-            assertEquals(kib * 1024L, pace.chunk)
+    fun `halves the chunk after each one that is lost, and what is smallest stays`() = with(Requests()) {
+        for (kib in listOf(2048L, 1024, 512, 256, 128, 64, 64)) {
+            fail(lost)
+            assertEquals(kib, chunk)
         }
-        for (kib in listOf(64, 64, 128, 128, 128, 256)) {
-            pace.passed(pace.chunk)
-            assertEquals(kib * 1024L, pace.chunk)
+    }
+
+    @Test
+    fun `takes larger chunks step by step, and for 15 minutes none as large as the one that was lost`() =
+        with(Requests()) {
+            repeat(6) { fail(lost) }
+            // This says nothing about the size.
+            fail(lost, size = 1000)
+            // The smallest that was lost had 128 KiB.
+            repeat(5) { assertEquals(64, pass()) }
+            now += 15 * MINUTES
+            assertEquals(64, pass(size = 1000))
+            // 64 KiB in 8 seconds: twice as much would take too long.
+            assertEquals(64, pass(tookMs = 8000))
+            assertEquals(128, pass(tookMs = 4000))
+            assertEquals(256, pass())
+            fail(lost)
+            assertEquals(128, pass())
+            now += 15 * MINUTES
+            for (kib in listOf(256L, 512, 1024, 2048, 4096, 4096)) assertEquals(kib, pass())
         }
-        // Smaller ones prove nothing.
-        repeat(10) { pace.passed(pace.chunk / 2) }
-        assertEquals(256 * 1024L, pace.chunk)
+
+    @Test
+    fun `halves the chunk also when the server or something on the way loses patience`() {
+        for (e in listOf(DeviceError(Code.BUSY, ErrorFacts(status = 408)), refused(504))) {
+            with(Requests()) {
+                assertEquals("not at once", false, fail(e))
+                assertEquals("${e.facts.status}", 2048, chunk)
+            }
+        }
+        for (status in listOf(500, 502)) {
+            with(Requests()) {
+                fail(refused(status))
+                assertEquals("$status", 4096, chunk)
+            }
+        }
+    }
+
+    @Test
+    fun `sends nothing larger again than something on the way lets pass, whatever else gets through`() =
+        with(Requests()) {
+            assertEquals(true, fail(refused(413)))
+            assertEquals(true, fail(refused(413)))
+            assertEquals(1024, pass())
+            pace.startAgain()
+            now += DAYS
+            assertEquals("until the app is opened anew", 1024, pass())
+            repeat(4) { assertEquals(true, fail(refused(413))) }
+            assertEquals(64, chunk)
+            assertEquals("nothing smaller is tried", false, fail(refused(413)))
+            // The manifest of a record with hundreds of files goes as it is.
+            fail(refused(413), size = 250 * 1024)
+            assertEquals(64, chunk)
+        }
+
+    @Test
+    fun `takes a file that is too large in the words of the server for no matter of the pieces`() = with(Requests()) {
+        assertEquals(false, fail(DeviceError(Code.REFUSED, ErrorFacts(status = 413, reason = "too_large"))))
+        assertEquals(4096, chunk)
+    }
+
+    @Test
+    fun `learns nothing about sizes from a small request that is lost`() = with(Requests()) {
+        fail(lost, size = 2000)
+        assertEquals(4096, chunk)
+    }
+
+    @Test
+    fun `an app that starts again goes on with what was learned`() {
+        val first = Requests()
+        first.fail(refused(413))
+        first.fail(lost)
+        assertEquals(1024, first.chunk)
+        val clock = 1_000_000_000L
+        val learned = checkNotNull(first.pace.learned(clock))
+        assertNull("nothing new", first.pace.learned(clock))
+
+        fun after(minutes: Long) = Requests().apply {
+            now = 5000
+            pace.recall(learned, clock + minutes * MINUTES)
+        }
+        with(after(10)) {
+            assertEquals(listOf(1024L, 1024L), listOf(chunk, pass()))
+            now += 5 * MINUTES
+            assertEquals("what a proxy lets pass", 2048, pass())
+            assertEquals(2048, pass())
+        }
+        assertEquals(2048, after(20).pass())
+        // The clock was set back meanwhile.
+        with(after(-DAYS / MINUTES)) {
+            now += 15 * MINUTES
+            assertEquals(2048, pass())
+        }
+    }
+
+    @Test
+    fun `begins with large chunks again on another line`() = with(Requests()) {
+        repeat(6) { fail(lost) }
         pace.startAgain()
-        assertEquals(4096 * 1024L, pace.chunk)
+        assertEquals(4096, chunk)
     }
 
     @Test
-    fun `learns nothing about sizes from a small request that is lost`() {
-        val pace = Pace({ 0 }) { 100_000.0 }
-        pace.failed(2000)
-        assertEquals(4096 * 1024L, pace.chunk)
-    }
-
-    @Test
-    fun `lets a large file trickle in pieces that the line can carry`() {
-        val pace = Pace({ 0 }) { 100.0 }
-        assertEquals(256 * 1024L, pace.trickle)
-        pace.failed(pace.trickle)
+    fun `lets a large file trickle in pieces that the line carries in ten seconds, and of 256 KiB at most`() {
+        var speed = 0.0
+        val pace = Pace({ 0 }) { speed }
+        for ((kbits, kib) in listOf(0 to 256, 20 to 64, 100 to 122, 100_000 to 256)) {
+            speed = kbits.toDouble()
+            assertEquals("$kbits kbit/s", kib * 1024L, pace.trickle)
+        }
+        pace.begin(pace.trickle).failed(lost)
         assertEquals(128 * 1024L, pace.trickle)
     }
 

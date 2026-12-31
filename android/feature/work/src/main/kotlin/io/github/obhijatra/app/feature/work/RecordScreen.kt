@@ -61,7 +61,8 @@ data class CorrectionOf(val record: String, val finished: Boolean)
  * @property corrects the ID of that record if it is still on this phone, or null.
  * @property correction the newest record that corrects this one, or null.
  * @property mayCorrect the person may begin a correction now.
- * @property endToEnd only the holders of the form's keys can read it.
+ * @property endToEnd only the holders of the keys can read it.
+ * @property hasKeysToSee its form is still on this phone, and with it the keys that are in use now.
  * @property listsWaiting the office has not dealt with what it changes in a shared list.
  * @property elsewhere the person has sent a newer revision from another phone.
  * @property gone the server does not have it any more.
@@ -78,6 +79,7 @@ data class RecordPage(
     val correction: CorrectionOf? = null,
     val mayCorrect: Boolean = false,
     val endToEnd: Boolean = false,
+    val hasKeysToSee: Boolean = endToEnd,
     val listsWaiting: Boolean = false,
     val elsewhere: Boolean = false,
     val gone: Boolean = false,
@@ -293,7 +295,7 @@ private class Way(val title: Int, val icon: DsIcon, val to: WorkPlace)
 private fun waysOn(page: RecordPage) = listOfNotNull(
     Way(R.string.collect_answers, DsIcons.ListAlt, WorkPlace.Answers(page.record.id)),
     page.corrects?.let { Way(R.string.android_record_before, DsIcons.History, WorkPlace.Record(it)) },
-    Way(R.string.collect_keys_see, DsIcons.Key, WorkPlace.Keys(page.form)).takeIf { page.endToEnd }
+    Way(R.string.collect_keys_see, DsIcons.Key, WorkPlace.Keys(page.form)).takeIf { page.hasKeysToSee }
 )
 
 private fun RecordPage.hasActions() = record.stage == Stage.ATTENTION || mayCorrect || correction?.finished == false

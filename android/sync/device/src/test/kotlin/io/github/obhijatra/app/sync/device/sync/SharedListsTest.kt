@@ -26,11 +26,12 @@ class SharedListsTest {
         )
     )
 
-    private fun amongTrees(test: suspend Field.() -> Unit) = atWork({
+    private fun amongTrees(keepDays: Int = 30, test: suspend Field.() -> Unit) = atWork({
         val list = """{"project":"project-1","name":"trees","title":"Trees","properties":["tree_name","height"]}"""
         put("list", "list-1", json(list))
         putTree(OAK, "Oak", "12")
-        addForm("new", """{"name":"New tree"}""", newTreeForm)
+        val settings = """{"auto_send":true,"keep_sent_days":$keepDays,"allow_edit_sent":true}"""
+        addForm("new", """{"name":"New tree","settings":$settings}""", newTreeForm)
         val attachments = """[{"name":"trees.csv","list":"list-1"}]"""
         addForm("visit", """{"name":"Visit a tree","attachments":$attachments}""", visitForm)
     }, test = test)
@@ -157,6 +158,37 @@ class SharedListsTest {
         assertEquals(now, plain())
         registers("Date palm", "5", corrects = second)
         assertEquals(now, plain())
+    }
+
+    /** The server judges by the same rule: only the revisions to which an edit goes back count. */
+    @Test
+    fun `an edit counts again when an earlier one was put aside and the record is corrected once more`() = amongTrees {
+        server.putTree(PALM, "Palm", "3")
+        sync()
+        val first = visits(OAK, "4")
+        sync()
+        server.packages.quarantine = { "edit_not_allowed" }
+        visits(PALM, "4", corrects = first)
+
+        suspend fun palm() = plain().single { it.startsWith(PALM) }
+        assertEquals("$PALM,Palm,2,1,Palm,4", palm())
+        sync()
+        server.review(first.instance, "has_issues", """{"may_edit":true,"lists":"done"}""")
+        sync()
+        assertEquals("$PALM,Palm,1,1,Palm,3", palm())
+        server.packages.quarantine = { null }
+        visits(PALM, "4", corrects = first)
+        assertEquals("$PALM,Palm,2,1,Palm,4", palm())
+    }
+
+    @Test
+    fun `what this phone changed stands where the alphabet has it`() = amongTrees {
+        // Shal, and a tree whose name begins with a letter that has a dot below: in the alphabet it comes before.
+        server.putTree(OAK, "\u09b6\u09be\u09b2", "12")
+        sync()
+        line = noNetwork
+        registers("\u09df\u09be", "3")
+        assertEquals(listOf(PALM, OAK), table().map { it.first() })
     }
 
     // ---- What this phone changed ----
@@ -317,5 +349,25 @@ class SharedListsTest {
         server.review(made.instance, "received", """{"lists":"done"}""")
         sync()
         assertEquals(listOf("$OAK,Oak,1,1,Oak,12"), plain())
+    }
+
+    /** The item names the newest revision, and nothing here says any more that this one corrected the other. */
+    @Test
+    fun `a change goes also when the record was corrected and no copy of either is kept`() = amongTrees(keepDays = 0) {
+        line = noNetwork
+        val first = registers("Palm", "3")
+        val second = registers("Palm", "4", corrects = first)
+        registers("Palm", "5", corrects = second)
+        val now = "$PALM,Palm 3 m,1,,Palm,3"
+        assertEquals(now, plain().last())
+        direct()
+        server.packages.lists = { "waiting" }
+        repeat(2) { sync() }
+        assertEquals(3 to emptyList<String>(), server.packages.records.size to states())
+        assertEquals("not before the server has dealt with it", now, plain().last())
+        server.putTree(PALM, "Palm", "6", 2)
+        server.review(server.packages.records.keys.last(), "received", """{"lists":"done"}""")
+        sync()
+        assertEquals("$PALM,Palm,2,2,Palm,6", plain().last())
     }
 }

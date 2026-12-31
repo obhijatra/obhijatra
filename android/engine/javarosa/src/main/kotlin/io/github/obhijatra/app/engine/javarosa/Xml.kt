@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
+import io.github.obhijatra.app.core.text.composed
 import io.github.obhijatra.app.engine.api.FormErrorCode
 import io.github.obhijatra.app.engine.api.FormException
 import java.io.ByteArrayInputStream
@@ -11,7 +12,6 @@ import java.io.Reader
 import java.io.StringReader
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
-import java.text.Normalizer
 import org.kxml2.io.KXmlParser
 import org.kxml2.kdom.Document
 import org.kxml2.kdom.Element
@@ -146,17 +146,10 @@ internal object Xml {
     }
 
     /**
-     * Text as it is stored: composed Unicode (NFC), without characters XML 1.0 has no way to write, because a
-     * record holding one could never be read again.
+     * Text as it is stored: in the one form in which text is kept, without characters XML 1.0 has no way to write,
+     * because a record holding one could never be read again.
      */
-    fun clean(text: String): String {
-        val kept = if (text.all(::isPlain)) text else withoutForbidden(text)
-        return if (Normalizer.isNormalized(kept, Normalizer.Form.NFC)) {
-            kept
-        } else {
-            Normalizer.normalize(kept, Normalizer.Form.NFC)
-        }
-    }
+    fun clean(text: String): String = composed(if (text.all(::isPlain)) text else withoutForbidden(text))
 
     private fun isPlain(c: Char): Boolean = (c >= ' ' || c in "\t\n\r") && !c.isSurrogate() && c < '\uFFFE'
 

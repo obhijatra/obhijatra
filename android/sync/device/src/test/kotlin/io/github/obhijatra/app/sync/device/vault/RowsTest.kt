@@ -91,6 +91,25 @@ class RowsTest {
     }
 
     @Test
+    fun `rows are ordered by the alphabet when a letter has a dot below`() = onPhone {
+        // Ra, sha: Rashed, Rayhan, Rana, Rayna. The letter with the dot stands before sha, however it is typed.
+        val names = listOf(
+            "\u09b0\u09be\u09b6\u09c7\u09a6",
+            "\u09b0\u09be\u09df\u09b9\u09be\u09a8",
+            "\u09b0\u09be\u09a8\u09be",
+            "\u09b0\u09be\u09af\u09bc\u09a8\u09be"
+        )
+        vault.page(names.mapIndexed { i, label -> row(i, label) })
+        val view = vault.rows.list("list-1")
+        assertEquals(listOf(2, 3, 1, 0), view.uuids().map { it.removePrefix("name-").toInt() })
+        // Each is shown as it came, and found by either way of typing the letter.
+        assertEquals(names.toSet(), view.find("").map { it.label }.toSet())
+        for (typed in listOf("\u09df", "\u09af\u09bc")) {
+            assertEquals(listOf("name-3", "name-1"), view.find(typed).map { it.uuid })
+        }
+    }
+
+    @Test
     fun `text is found whatever its case, in any script and way of writing an accent`() = onPhone {
         val labels = listOf("Zo\u00eb", "\u0415\u043b\u0435\u043d\u0430", "\u09b0\u09b9\u09bf\u09ae\u09be")
         vault.page(labels.mapIndexed { i, label -> row(i + 1, label) })

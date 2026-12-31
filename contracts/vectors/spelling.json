@@ -1,0 +1,214 @@
+{
+  "about": "In which form text is kept, for every program (contracts/xform-profile.md, section 3): what somebody typed, and what is kept of it. text is for all that is typed, imported or converted; xml and geojson are for the files of a form, in which a letter can also stand as a code: the server does that, and the website for an XForm. What is kept stays as it is when it is kept again. All letters are written as codes here, because the two ways look the same.",
+  "text": [
+    {
+      "name": "devanagari letter qa",
+      "typed": "\u0915\u093c",
+      "kept": "\u0958"
+    },
+    {
+      "name": "devanagari letter khha",
+      "typed": "\u0916\u093c",
+      "kept": "\u0959"
+    },
+    {
+      "name": "devanagari letter ghha",
+      "typed": "\u0917\u093c",
+      "kept": "\u095a"
+    },
+    {
+      "name": "devanagari letter za",
+      "typed": "\u091c\u093c",
+      "kept": "\u095b"
+    },
+    {
+      "name": "devanagari letter dddha",
+      "typed": "\u0921\u093c",
+      "kept": "\u095c"
+    },
+    {
+      "name": "devanagari letter rha",
+      "typed": "\u0922\u093c",
+      "kept": "\u095d"
+    },
+    {
+      "name": "devanagari letter fa",
+      "typed": "\u092b\u093c",
+      "kept": "\u095e"
+    },
+    {
+      "name": "devanagari letter yya",
+      "typed": "\u092f\u093c",
+      "kept": "\u095f"
+    },
+    {
+      "name": "bengali letter rra",
+      "typed": "\u09a1\u09bc",
+      "kept": "\u09dc"
+    },
+    {
+      "name": "bengali letter rha",
+      "typed": "\u09a2\u09bc",
+      "kept": "\u09dd"
+    },
+    {
+      "name": "bengali letter yya",
+      "typed": "\u09af\u09bc",
+      "kept": "\u09df"
+    },
+    {
+      "name": "gurmukhi letter lla",
+      "typed": "\u0a32\u0a3c",
+      "kept": "\u0a33"
+    },
+    {
+      "name": "gurmukhi letter sha",
+      "typed": "\u0a38\u0a3c",
+      "kept": "\u0a36"
+    },
+    {
+      "name": "gurmukhi letter khha",
+      "typed": "\u0a16\u0a3c",
+      "kept": "\u0a59"
+    },
+    {
+      "name": "gurmukhi letter ghha",
+      "typed": "\u0a17\u0a3c",
+      "kept": "\u0a5a"
+    },
+    {
+      "name": "gurmukhi letter za",
+      "typed": "\u0a1c\u0a3c",
+      "kept": "\u0a5b"
+    },
+    {
+      "name": "gurmukhi letter fa",
+      "typed": "\u0a2b\u0a3c",
+      "kept": "\u0a5e"
+    },
+    {
+      "name": "oriya letter rra",
+      "typed": "\u0b21\u0b3c",
+      "kept": "\u0b5c"
+    },
+    {
+      "name": "oriya letter rha",
+      "typed": "\u0b22\u0b3c",
+      "kept": "\u0b5d"
+    },
+    {
+      "name": "a word",
+      "typed": "\u09ae\u09af\u09bc\u09ae\u09a8\u09b8\u09bf\u0982\u09b9 1",
+      "kept": "\u09ae\u09df\u09ae\u09a8\u09b8\u09bf\u0982\u09b9 1"
+    },
+    {
+      "name": "the letters of a pattern",
+      "typed": "^[\u0995-\u09b9\u09a1\u09bc-\u09af\u09bc ]+$",
+      "kept": "^[\u0995-\u09b9\u09dc-\u09df ]+$"
+    },
+    {
+      "name": "the dot typed after another sign",
+      "typed": "\u09a1\u09cd\u09bc",
+      "kept": "\u09dc\u09cd"
+    },
+    {
+      "name": "the dot typed twice",
+      "typed": "\u09a1\u09bc\u09bc",
+      "kept": "\u09dc\u09bc"
+    },
+    {
+      "name": "a dot below a letter that has no sign with one",
+      "typed": "\u0995\u09bc \u09bc",
+      "kept": "\u0995\u09bc \u09bc"
+    },
+    {
+      "name": "a joiner before the dot",
+      "typed": "\u09af\u200c\u09bc",
+      "kept": "\u09af\u200c\u09bc"
+    },
+    {
+      "name": "letters that NFC puts together",
+      "typed": "\u09c7\u09be \u0928\u093c e\u0301 \u212b",
+      "kept": "\u09cb \u0929 \u00e9 \u00c5"
+    },
+    {
+      "name": "letters of other scripts that NFC takes apart",
+      "typed": "\u0f43 \ufb2a",
+      "kept": "\u0f42\u0fb7 \u05e9\u05c1"
+    },
+    {
+      "name": "signs that only resemble others",
+      "typed": "\uff21\u09e7\u09c0",
+      "kept": "\uff21\u09e7\u09c0"
+    }
+  ],
+  "xml": [
+    {
+      "name": "codes in answers and names",
+      "typed": "<a ref=\"&#2527;\">&#x9DF;&#x9af;&#x9BC;&#0002527;</a>",
+      "kept": "<a ref=\"\u09df\">\u09df\u09df\u09df</a>"
+    },
+    {
+      "name": "a letter whose dot is a code",
+      "typed": "<a>\u09af&#2492;</a>",
+      "kept": "<a>\u09df</a>"
+    },
+    {
+      "name": "a sign beyond the first 65,536",
+      "typed": "<a>&#x1F600;</a>",
+      "kept": "<a>\ud83d\ude00</a>"
+    },
+    {
+      "name": "comments, CDATA and instructions, in which codes are only text",
+      "typed": "<!-- &#2527; --><?app &#2527;?><a><![CDATA[<b>&#2527;\u09af\u09bc]]>&#2527;</a>",
+      "kept": "<!-- &#2527; --><?app &#2527;?><a><![CDATA[<b>&#2527;\u09df]]>\u09df</a>"
+    },
+    {
+      "name": "codes that XML needs, and what is no code of a letter",
+      "typed": "<a>&#60;&#38;&#10;&#x7F;&amp;#2527;&#xD800;&#x110000;&#99999999999;&#;& #2527;</a>",
+      "kept": "<a>&#60;&#38;&#10;&#x7F;&amp;#2527;&#xD800;&#x110000;&#99999999999;&#;& #2527;</a>"
+    },
+    {
+      "name": "a file that says that its letters are written in another way",
+      "typed": "<?xml version='1.0' encoding='us-ascii'?><a>&#2527;</a>",
+      "kept": "<?xml version='1.0' encoding='UTF-8'?><a>\u09df</a>"
+    },
+    {
+      "name": "a file that says that it is what is kept",
+      "typed": "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><a>&#2527;</a>",
+      "kept": "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><a>\u09df</a>"
+    },
+    {
+      "name": "a stroke that would melt into the end of the tag",
+      "typed": "<a>&#x338;&#824;</a>",
+      "kept": "<a>&#x338;&#824;</a>"
+    }
+  ],
+  "geojson": [
+    {
+      "name": "codes in values and names",
+      "typed": "{\"\\u09DF\":\"\\u09af\\u09bc\",\"b\":\"e\\u0301\"}",
+      "kept": "{\"\u09df\":\"\u09df\",\"b\":\"\u00e9\"}"
+    },
+    {
+      "name": "a sign beyond the first 65,536",
+      "typed": "[\"\\ud83d\\uDE00\\ud83d\",\"\\ude00\"]",
+      "kept": "[\"\ud83d\ude00\\ud83d\",\"\\ude00\"]"
+    },
+    {
+      "name": "a backslash that is text",
+      "typed": "[\"\\\\u09df\",\"\\\\\\u09df\"]",
+      "kept": "[\"\\\\u09df\",\"\\\\\u09df\"]"
+    },
+    {
+      "name": "codes that JSON needs",
+      "typed": "[\"\\u0022\\u005c\\n\\\"\\u007F\"]",
+      "kept": "[\"\\u0022\\u005c\\n\\\"\\u007F\"]"
+    },
+    {
+      "name": "a mark that would melt into the code before it",
+      "typed": "[\"\\n\\u0303\\u0301\",\"n\\u0303\"]",
+      "kept": "[\"\\n\\u0303\\u0301\",\"\u00f1\"]"
+    }
+  ]
+}

@@ -61,6 +61,16 @@ internal data class WipeState(
     val records: String
 )
 
+/** What was learned about the size of requests, for an app that starts again; see Pace. */
+@Serializable
+internal data class LearnedSizes(
+    val limit: Long,
+    val lost: Long,
+    /** By the phone's clock. */
+    val lostUntil: Long,
+    val most: Long
+)
+
 /** Those of the administrator's rules that also count while the store is locked. */
 @Serializable
 internal data class Rules(val wifiOnly: Boolean, val maxOfflineDays: Int)
@@ -100,6 +110,8 @@ internal data class ChangeRow(
     /** From the record, which may be deleted before its changes; see [RecordRow]. */
     val group: String,
     val instance: String,
+    /** The instances of the corrections that were finished here since. The server's item may name one of them. */
+    val later: List<String> = emptyList(),
     val item: String = "",
     val receivedIn: Long = 0,
     /** The server refused the record for good, and not only because it does not know the form now. */

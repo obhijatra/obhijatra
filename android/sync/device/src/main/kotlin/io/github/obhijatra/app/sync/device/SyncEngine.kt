@@ -89,6 +89,18 @@ class SyncEngine internal constructor(
     }
 
     /**
+     * The person has let the app into the network in which the server is; Android tells nobody of that. Goes on as on
+     * another network: what waits for "Send now" goes on waiting for it.
+     */
+    fun networkOpened() {
+        own.launch {
+            turns.moved()
+            turns.news.ask(urgent = true)
+            wake.trySend(Unit)
+        }
+    }
+
+    /**
      * Finishes a draft: seals and signs it and puts it in the outbox. A draft says more than a finished record, such
      * as answers to questions that do not apply now: [answers] are the finished ones, and take the place of those of
      * the draft in the moment in which it is finished. Whatever breaks this off before leaves the draft as it was.
@@ -216,6 +228,8 @@ class SyncEngine internal constructor(
 
     private fun networkChanged() {
         turns.moved()
+        // Whether large files wait is also a matter of the network.
+        keeper.noticed(emptySet())
         turns.news.ask()
         wake.trySend(Unit)
     }

@@ -4,6 +4,8 @@ package io.github.obhijatra.app.sync.device.vault
 
 import io.github.obhijatra.app.sync.device.RecordProgress
 import io.github.obhijatra.app.sync.device.phone.Reader
+import io.github.obhijatra.app.sync.device.sync.Cargo
+import io.github.obhijatra.app.sync.device.sync.cargoOf
 
 /**
  * What is kept in memory of a [PackageRow]. The manifest is not in it, so nobody can take this for the package and
@@ -25,7 +27,9 @@ internal data class PackageBrief(
     val createdAt: Long,
     /** Bytes that the server has, and bytes in all. */
     val have: Long,
-    val size: Long
+    val size: Long,
+    /** One of its files is a large one, and the server does not have it yet. */
+    val hasLargeFile: Boolean
 ) {
     constructor(p: PackageRow) : this(
         id = p.id,
@@ -43,7 +47,9 @@ internal data class PackageBrief(
         nextAt = p.nextAt,
         createdAt = p.createdAt,
         have = p.parts.sumOf { it.have },
-        size = p.parts.sumOf { it.size }
+        size = p.parts.sumOf { it.size },
+        // The first part is the answers, which never wait for another network.
+        hasLargeFile = p.parts.drop(1).any { it.have < it.size && cargoOf(it.size) == Cargo.LARGE_FILE }
     )
 
     /** The record is finished and the server does not have it yet; one that needs a person is among them. */
@@ -63,7 +69,8 @@ internal data class PackageBrief(
             size = size,
             reason = reason,
             nextAt = nextAt,
-            byHand = !auto
+            byHand = !auto,
+            hasLargeFile = hasLargeFile
         )
 }
 

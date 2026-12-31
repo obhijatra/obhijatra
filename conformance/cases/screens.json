@@ -1,0 +1,118 @@
+{
+  "form": "screens.xml",
+  "cases": [
+    {
+      "name": "one question to a page, field lists and entries of a field-list repeat together",
+      "steps": [
+        {
+          "pages": [
+            "/data/hello",
+            "/data/where/village",
+            "/data/where/road",
+            "/data/visit",
+            "/data/visit[1]",
+            "/data/board",
+            "/data/last"
+          ],
+          "page": "/data/hello"
+        }
+      ]
+    },
+    {
+      "name": "groups within a field list stay on its page",
+      "steps": [
+        { "go": "/data/where/road/extra/gate", "page": "/data/where/road" },
+        { "go": "/data/where/road/extra", "page": "/data/where/road" },
+        { "go": "/data/where", "page": "/data/where/village" }
+      ]
+    },
+    {
+      "name": "a note needs no answer",
+      "steps": [
+        { "next": "moved", "page": "/data/where/village" },
+        { "back": true, "page": "/data/hello" },
+        { "back": false, "page": "/data/hello" }
+      ]
+    },
+    {
+      "name": "Next checks every question on the page",
+      "steps": [
+        { "go": "/data/where/road" },
+        { "set": { "/data/where/road/extra/gate": "yes" } },
+        { "next": "problems", "page": "/data/where/road" },
+        {
+          "expect": {
+            "/data/where/road/house": { "shown": true, "problem": "required" },
+            "/data/where/road/extra/gate_colour": { "shown": true }
+          }
+        },
+        { "set": { "/data/where/road/house": "-4", "/data/where/road/extra/gate": "no" } },
+        { "next": "problems" },
+        { "set": { "/data/where/road/house": "4" } },
+        { "next": "moved", "page": "/data/visit" }
+      ]
+    },
+    {
+      "name": "entries of a field-list repeat",
+      "steps": [
+        { "go": "/data/visit[1]" },
+        { "next": "add_another" },
+        { "add": "/data/visit" },
+        { "next": "moved", "page": "/data/visit[2]" },
+        { "next": "add_another" },
+        { "next": "moved", "leave": "/data/visit", "page": "/data/board" }
+      ]
+    },
+    {
+      "name": "the overview leads past the entries when asked",
+      "steps": [
+        { "go": "/data/visit", "page": "/data/visit" },
+        { "next": "moved", "leave": "/data/visit", "page": "/data/board" }
+      ]
+    },
+    {
+      "name": "a group that does not apply has no pages",
+      "steps": [
+        { "set": { "/data/where/village": "East" } },
+        {
+          "pages": [
+            "/data/hello",
+            "/data/where/village",
+            "/data/where/road",
+            "/data/visit",
+            "/data/visit[1]",
+            "/data/empty/east",
+            "/data/board",
+            "/data/last"
+          ]
+        },
+        { "go": "/data/empty/east" },
+        { "set": { "/data/where/village": "West" }, "page": "/data/board" }
+      ]
+    },
+    {
+      "name": "a repeat within a field list is on its page",
+      "steps": [
+        { "go": "/data/board/line[1]/words", "page": "/data/board" },
+        { "add": "/data/board/line" },
+        { "next": "problems" },
+        { "set": { "/data/board/line[1]/words": "a", "/data/board/line[2]/words": "b" } },
+        { "next": "moved", "page": "/data/last" }
+      ]
+    },
+    {
+      "name": "the end of the form",
+      "steps": [
+        { "go": "/data/last" },
+        { "next": "moved", "page": "end" },
+        { "back": true, "page": "/data/last" },
+        { "go": "end" },
+        { "reopen": true, "page": "end" }
+      ]
+    },
+    {
+      "name": "a draft opens where it was left",
+      "steps": [{ "go": "/data/where/road" }, { "reopen": true, "page": "/data/where/road" }]
+    }
+  ]
+}

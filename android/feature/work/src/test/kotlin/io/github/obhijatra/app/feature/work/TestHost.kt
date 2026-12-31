@@ -7,7 +7,6 @@ import android.content.Context
 import io.github.obhijatra.app.core.strings.Language
 import io.github.obhijatra.app.sync.device.ServerFacts
 import io.github.obhijatra.app.sync.device.SyncEngine
-import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.session.MadeUpApp
 import io.github.obhijatra.app.sync.device.vault.addFile
@@ -39,7 +38,6 @@ import org.robolectric.RuntimeEnvironment
 internal open class TestHost(private val app: MadeUpApp) : WorkHost {
     override val lasting: CoroutineScope = app.scope
     override val work = app.scope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
-    override val network: StateFlow<NetworkFacts> = app.phone.network.facts
     override val version = "0.1.0"
     override val looks = MutableStateFlow(Looks(Language.ENGLISH))
 

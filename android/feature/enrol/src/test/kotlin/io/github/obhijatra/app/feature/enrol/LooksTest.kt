@@ -132,6 +132,9 @@ class LooksTest {
     fun unanswered() = check("check-unanswered") { JoinStage.Unanswered(it.address, "no_connection") }
 
     @Test
+    fun closedNetwork() = check("check-closed") { JoinStage.Unanswered(it.address, "local_network_closed") }
+
+    @Test
     fun anotherServer() = check("check-wrong-server") { JoinStage.Unanswered(it.address, "wrong_site") }
 
     @Test
@@ -352,6 +355,11 @@ class LooksTest {
 
     @Test
     fun firstOverMobileData() = first("first-mobile-data") { copy(metered = true) }
+
+    @Test
+    fun firstHeld() = first("first-held") {
+        copy(metered = true, forms = forms.orEmpty().map { f -> f.copy(held = !f.ready) })
+    }
 
     @Test
     fun firstOffline() = first("first-offline") { copy(offline = true) }

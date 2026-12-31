@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import vue from '@vitejs/plugin-vue';
@@ -55,6 +55,46 @@ it('lists the packages of the pages and of every worker', async () => {
     });
     expect(packagesIn('pages.json')).toEqual(['on-page']);
     expect(packagesIn('workers.json')).toEqual(['in-first', 'in-second']);
+});
+
+it('names a script that is no part of any page, so that the licence check misses none', async () => {
+    put('index.html', '<p>Nothing</p>');
+    await build({
+        root,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [
+            {
+                name: 'writes-a-script',
+                buildStart() {
+                    this.emitFile({ type: 'asset', fileName: 'assets/boot.js', source: '0;' });
+                },
+            },
+            shippedPackages(join(root, 'pages.json')),
+        ],
+    });
+    expect(JSON.parse(readFileSync(join(root, 'pages.json'), 'utf8'))).toHaveProperty(['assets/boot.js']);
+});
+
+it('names only files that are in the website, also when two pages share a style sheet', async () => {
+    library('styled');
+    put('node_modules/styled/box.css', '.box { color: red }');
+    put('index.html', '<script type="module" src="/main.js"></script>');
+    put('main.js', `import('./one.js'); import('./two.js');`);
+    for (const page of ['one', 'two']) {
+        put(`${page}.js`, `import 'styled/box.css'; import './${page}.css'; console.log('${page}');`);
+        put(`${page}.css`, `.${page} { color: blue }`);
+    }
+    await build({
+        root,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [shippedPackages(join(root, 'pages.json'))],
+    });
+    const parts = JSON.parse(readFileSync(join(root, 'pages.json'), 'utf8')) as Record<string, ShippedPart>;
+    const named = Object.values(parts).flatMap((part) => part.imports);
+    expect(named.filter((name) => !existsSync(join(root, 'dist', name)))).toEqual([]);
+    expect(packagesIn('pages.json')).toEqual(['styled']);
 });
 
 /** Builds a page with these files, and gives the packages in it. */

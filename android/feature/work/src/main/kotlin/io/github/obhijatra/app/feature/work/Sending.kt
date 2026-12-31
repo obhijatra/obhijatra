@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import io.github.obhijatra.app.core.designsystem.RecordState
 import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.core.strings.errorWords
 import io.github.obhijatra.app.core.strings.formats
 import io.github.obhijatra.app.core.strings.words
 
@@ -22,10 +23,12 @@ enum class Connection { CHECKING, OFFLINE, WEAK, FAIR, GOOD }
  * @property onTheWay records whose bytes are on their way now.
  * @property unsent finished records that the server does not have yet, with those that need [attention].
  * @property formsComing files are missing that forms need.
+ * @property formsHeld one of them is a large one that waits for Wi-Fi.
  * @property lastSync when everything was last exchanged without a fault, in milliseconds; 0 for never.
  * @property nextTry when the next try after a failure is due; 0 if none is planned.
- * @property filesHeld large files are to wait for Wi-Fi, and there is none now.
+ * @property filesHeld large files of records wait for Wi-Fi.
  * @property byHand everything that waits is sent only when the person says so.
+ * @property barrier the code of what keeps the app from the server although there may be a network, or null.
  */
 @Immutable
 data class Sending(
@@ -36,12 +39,17 @@ data class Sending(
     val attention: Int = 0,
     val drafts: Int = 0,
     val formsComing: Boolean = false,
+    val formsHeld: Boolean = false,
     val lastSync: Long = 0,
     val nextTry: Long = 0,
     val filesHeld: Boolean = false,
-    val byHand: Boolean = false
+    val byHand: Boolean = false,
+    val barrier: String? = null
 ) {
     val waiting: Int get() = unsent - attention
+
+    /** Android keeps the app from the network that the phone and the server are both in; the person can allow it. */
+    val networkClosed: Boolean get() = barrier == "local_network_closed"
 }
 
 /**
@@ -74,6 +82,8 @@ internal fun Context.standing(s: Sending): Standing {
         // Before the first contact there is no form to go on working with.
         offline && s.lastSync > 0 -> Standing(RecordState.OFFLINE, words(R.string.collect_line_offline))
 
+        s.formsHeld && !offline -> Standing(RecordState.WAITING, words(R.string.android_forms_wifi))
+
         s.formsComing && !offline -> Standing(RecordState.WAITING, words(R.string.collect_line_forms_coming))
 
         s.lastSync == 0L -> Standing(
@@ -88,6 +98,7 @@ internal fun Context.standing(s: Sending): Standing {
 /** Why nothing is being sent although something waits. */
 internal fun Context.whyWaiting(s: Sending): String = when {
     s.active -> words(R.string.collect_why_sending)
+    s.barrier != null -> errorWords(s.barrier)
     s.byHand -> words(R.string.collect_why_by_hand)
     s.connection == Connection.OFFLINE -> words(R.string.collect_why_offline)
     s.connection == Connection.WEAK -> words(R.string.collect_why_weak)

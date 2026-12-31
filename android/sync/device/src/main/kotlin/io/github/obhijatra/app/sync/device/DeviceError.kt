@@ -32,6 +32,12 @@ class DeviceError(val code: Code, val facts: ErrorFacts = ErrorFacts(), cause: T
 
         // Connection
         NO_CONNECTION,
+
+        /** The phone keeps the app from the server until the person allows it to use the network they are both in. */
+        LOCAL_NETWORK_CLOSED,
+
+        /** Something answers, but the phone does not take it for the server: a wrong date, or an unknown authority. */
+        CERTIFICATE_REFUSED,
         SERVER_ERROR,
         BUSY,
         REFUSED,

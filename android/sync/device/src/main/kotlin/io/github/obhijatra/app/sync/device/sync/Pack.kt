@@ -135,7 +135,9 @@ private class Packing(
                 vault.alone(CHAIN) {
                     val p = link(vault, new)
                     val own = vault.changes.prepare(ChangeRow(record, 0, p.row.seq, row.group, row.instance), changes)
-                    vault.outbox.commit(Packed(p.row, p.before, from, box, body, own, kept, keepDays))
+                    val isEdit = summary.replaces.isNotEmpty()
+                    val earlier = if (isEdit) vault.changes.ofGroup(row.group) else emptyList()
+                    vault.outbox.commit(Packed(p.row, p.before, from, box, body, own, kept, keepDays, earlier))
                 }
             }
         } catch (e: Throwable) {
@@ -185,10 +187,11 @@ private class Packing(
         // The record matters more than the lists on this phone. The server reads it again.
         if (read == null) return before to emptyList()
         val lists = if (read.isEmpty()) emptyList() else vault.library.all(ItemKind.LIST)
-        val changes = read.filter { nameOf(it) !in before }.mapNotNull { change ->
+        val named = before.toSet()
+        val changes = read.filter { nameOf(it) !in named }.groupBy { it.list }.flatMap { (name, some) ->
             // With a list that is damaged the record goes on all the same. The list comes again.
-            lists.find { it.project == form.project && it.name == change.list }
-                ?.let { unlessDamaged { vault.rows.overlay(it, change) } }
+            lists.find { it.project == form.project && it.name == name }
+                ?.let { unlessDamaged { vault.rows.overlay(it, some) } }.orEmpty()
         }
         return (before + read.map(::nameOf)).distinct() to changes
     }

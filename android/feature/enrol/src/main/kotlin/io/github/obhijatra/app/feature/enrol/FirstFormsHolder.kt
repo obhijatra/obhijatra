@@ -73,7 +73,10 @@ class FirstFormsHolder(
         return FirstFormsState(
             step = step,
             name = name,
-            forms = k.forms?.map { ComingForm(it.item.name, it.ready != null, it.missing, it.item.titles) },
+            forms = k.forms?.map {
+                val isHeld = sync.holdsLargeFiles && it.lacksLargeFile
+                ComingForm(it.item.name, it.ready != null, it.missing, it.item.titles, isHeld)
+            },
             fetched = whole - k.forms.orEmpty().sumOf { it.missing },
             whole = whole,
             offline = network.offline || sync.connection == Connection.OFFLINE,
@@ -89,11 +92,15 @@ class FirstFormsHolder(
 
     override fun goToForms() = host.leave()
 
-    override fun lookNow() {
+    override fun lookNow() = look()
+
+    override fun fetchOverMobileData() = look(overMobileData = true)
+
+    private fun look(overMobileData: Boolean = false) {
         if (known.value.looking) return
         known.update { it.copy(looking = true) }
         scope.launch {
-            val problem = problemOf { engine.sendNow() }
+            val problem = problemOf { engine.sendNow(overMobileData) }
             known.update { it.copy(looking = false, problem = problem.toShow) }
         }
     }

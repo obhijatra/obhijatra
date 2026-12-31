@@ -51,7 +51,11 @@ internal class RecordStart(
     }
 
     private fun startFrom(record: Element) {
-        RecordReader(model.instance, form.fields, aside.takeIf { options.draft != null }).read(record)
+        val reader = RecordReader(model.instance, form.fields, aside.takeIf { options.draft != null })
+        reader.read(record)
+        // A draft holds also what does not apply.
+        val lacking = if (options.mode == SessionMode.EDIT && options.draft == null) reader.lacking else emptyList()
+        lacking.forEach(::takeCountedOut)
         choices.narrowed.putAll(aside.narrowed)
         form.watch.keeping = Keeping.CHANCE
         try {
@@ -60,10 +64,40 @@ internal class RecordStart(
             form.watch.keeping = Keeping.NOTHING
         }
         if (options.mode == SessionMode.VIEW) return
+        giveIds(lacking)
         val old = RecordReader.meta(record, if (options.draft != null) "deprecatedID" else "instanceID")
         if (options.draft == null) setMeta("instanceID", newId())
         // Hardly any form has a field for it; the record gets one when it is written.
         if (old != null && metaNode("deprecatedID") != null) setMeta("deprecatedID", old) else replaced = old
+    }
+
+    /** The entries of counted repeats are made when their number applies, and then like all others. */
+    private fun takeCountedOut(part: TreeElement) {
+        val place = "${Places.generic(part.ref)}/"
+        for (repeat in form.countedRepeats) {
+            if (!repeat.startsWith(place)) continue
+            for (node in model.nodesAt(Places.refOf(repeat.substringBeforeLast('/')), part.ref)) {
+                node.removeChildren(repeat.substringAfterLast('/'))
+            }
+        }
+    }
+
+    /**
+     * A finished record leaves out what did not apply. When a correction makes it apply after all, each repeat has the
+     * first entry that the form has, without first answers, as in ODK Collect. Only the IDs of rows are made: without
+     * one, the row of that entry would be lost.
+     */
+    private fun giveIds(parts: List<TreeElement>) {
+        val ids = form.actions
+            .filter { "/@" in it.ref && (Moment.NEW_REPEAT in it.moments || Moment.FIRST_LOAD in it.moments) }
+            .distinctBy { it.ref }
+        if (ids.isEmpty() || parts.isEmpty()) return
+        changes.begin(parts) {
+            for (part in parts) {
+                val place = "${Places.generic(part.ref)}/"
+                for (action in ids) if (action.ref.startsWith(place)) changes.carryOut(action, part.ref)
+            }
+        }
     }
 
     /** Entries that were just added to the repeat at [place]. */

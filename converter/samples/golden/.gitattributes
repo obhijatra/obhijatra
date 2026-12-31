@@ -1,0 +1,3 @@
+# Exactly the bytes that pyxform wrote, whatever line ends they have.
+*.xml -text
+*.csv -text

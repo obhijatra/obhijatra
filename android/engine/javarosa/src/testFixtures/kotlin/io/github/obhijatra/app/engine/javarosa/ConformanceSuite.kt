@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
+import io.github.obhijatra.app.core.text.composed
 import io.github.obhijatra.app.engine.api.FormErrorCode
 import io.github.obhijatra.app.engine.api.FormException
 import io.github.obhijatra.app.engine.api.FormFiles
@@ -112,7 +113,10 @@ class ConformanceSuite(private val folder: File) {
 
     private fun holdsHere(only: Any?): Boolean = only == null || (only as List<*>).contains("android")
 
-    private fun form(json: Json): ByteArray = File(folder, "forms/${json.text("form")}").readBytes()
+    private fun form(json: Json): ByteArray = kept(File(folder, "forms/${json.text("form")}"))
+
+    /** A form or a list as phones get it: in the form in which the server keeps text. */
+    private fun kept(file: File): ByteArray = composed(file.readText()).toByteArray()
 
     /** The one with the most in it. */
     fun largestForm(): ByteArray = File(folder, "forms").walk().filter { it.extension == "xml" }.maxBy(File::length)
@@ -120,7 +124,7 @@ class ConformanceSuite(private val folder: File) {
 
     private fun files(json: Json, newer: Map<String, Any?> = emptyMap()): FormFiles {
         val files = (json.map("files") + newer).mapValues { (_, name) -> File(folder, "lists/$name") }
-        return FormFiles { name -> files[name]?.inputStream() }
+        return FormFiles { name -> files[name]?.let(::kept)?.inputStream() }
     }
 
     companion object {

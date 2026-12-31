@@ -4,6 +4,7 @@ package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.each
+import io.github.obhijatra.app.sync.device.ifRoom
 import io.github.obhijatra.app.sync.device.vault.Outcome
 import io.github.obhijatra.app.sync.device.vault.Tables
 import io.github.obhijatra.app.sync.device.vault.Topic
@@ -28,6 +29,8 @@ internal class Receipts(private val vault: Vault) {
         }
         unstored -= id
         vault.changed(Topic.RECORDS, Topic.ROWS)
+        // Some forms want no copy of a record kept once it is sent, and the connection may break before the round ends.
+        ifRoom { vault.records.purge() }
         // The record is in another store of this person, which has to hear about it.
         if (!holder.isNullOrEmpty()) vault.changed(Topic.PEOPLE)
     }

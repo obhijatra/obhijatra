@@ -1,0 +1,115 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Functions with other names</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="names" version="3">
+          <place/>
+          <member jr:template="">
+            <called/>
+            <age/>
+            <skills/>
+            <number/>
+            <sews/>
+          </member>
+          <member>
+            <called/>
+            <age/>
+            <skills/>
+            <number/>
+            <sews/>
+          </member>
+          <adults/>
+          <adult_years/>
+          <youngest/>
+          <oldest/>
+          <adult_names/>
+          <edition/>
+          <nameless/>
+          <parts/>
+          <has_tea/>
+          <two_lines/>
+          <corner/>
+          <gate/>
+          <field/>
+          <apart/>
+          <size/>
+          <first_skill/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="skills">
+        <root>
+          <item>
+            <name>sew</name>
+            <label>Sewing</label>
+          </item>
+          <item>
+            <name>weave</name>
+            <label>Weaving</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/place" type="string"/>
+      <bind nodeset="/data/member/called" type="string"/>
+      <bind nodeset="/data/member/age" type="int"/>
+      <bind nodeset="/data/member/skills" type="string"/>
+      <bind nodeset="/data/member/number" type="string" calculate="index()"/>
+      <bind nodeset="/data/member/sews" type="string" calculate="if(is-selected( ../skills , 'sew'), 'yes', 'no')"/>
+      <bind nodeset="/data/adults" type="string" calculate="count-if( /data/member ,  /data/member/age  &gt;= 18)"/>
+      <bind nodeset="/data/adult_years" type="string" calculate="sum-if( /data/member/age ,  /data/member/age  &gt;= 18)"/>
+      <bind nodeset="/data/youngest" type="string" calculate="min-if( /data/member/age ,  /data/member/age  &gt; 0)"/>
+      <bind nodeset="/data/oldest" type="string" calculate="max-if( /data/member/age ,  /data/member/age  &gt; 0)"/>
+      <bind nodeset="/data/adult_names" type="string" calculate="join-if(', ',  /data/member/called ,  /data/member/age  &gt;= 18)"/>
+      <bind nodeset="/data/edition" type="string" calculate="version()"/>
+      <bind nodeset="/data/nameless" type="string" calculate="if(empty( /data/place ), 'yes', 'no')"/>
+      <bind nodeset="/data/parts" type="string" calculate="count-items(',',  /data/place )"/>
+      <bind nodeset="/data/has_tea" type="string" calculate="item-present(',',  /data/place , 'tea')"/>
+      <bind nodeset="/data/two_lines" type="string" calculate="concat('one', linebreak(), 'two')"/>
+      <bind nodeset="/data/corner" type="geopoint"/>
+      <bind nodeset="/data/gate" type="geopoint"/>
+      <bind nodeset="/data/field" type="geoshape"/>
+      <bind nodeset="/data/apart" type="string" calculate="round(distance-between( /data/corner ,  /data/gate ), 0)"/>
+      <bind nodeset="/data/size" type="string" calculate="round(enclosed-area( /data/field ), 0)"/>
+      <bind nodeset="/data/first_skill" type="string" calculate="choice-label( /data/member[1]/skills , selected-at( /data/member[1]/skills , 0))"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/place">
+      <label>Place</label>
+    </input>
+    <group ref="/data/member">
+      <label>Member</label>
+      <repeat nodeset="/data/member">
+        <input ref="/data/member/called">
+          <label>Name</label>
+        </input>
+        <input ref="/data/member/age">
+          <label>Age</label>
+        </input>
+        <select ref="/data/member/skills">
+          <label>Skills</label>
+          <itemset nodeset="instance('skills')/root/item">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select>
+      </repeat>
+    </group>
+    <input ref="/data/corner">
+      <label>Corner of the field</label>
+    </input>
+    <input ref="/data/gate">
+      <label>Gate</label>
+    </input>
+    <input ref="/data/field">
+      <label>The field</label>
+    </input>
+  </h:body>
+</h:html>

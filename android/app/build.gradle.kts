@@ -1,3 +1,13 @@
+import com.android.build.api.artifact.ScopedArtifact
+import com.android.build.api.variant.HostTestBuilder
+import com.android.build.api.variant.ScopedArtifacts
+import com.android.tools.r8.Diagnostic
+import com.android.tools.r8.DiagnosticsHandler
+import com.android.tools.r8.DiagnosticsLevel
+import com.android.tools.r8.diagnostic.MissingDefinitionsDiagnostic
+import com.android.tools.r8.tracereferences.TraceReferences
+import com.android.tools.r8.tracereferences.TraceReferencesCommand
+import com.android.tools.r8.tracereferences.TraceReferencesKeepRules
 import java.util.zip.ZipFile
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
@@ -19,6 +29,12 @@ if (gateTrap != null && gateTrap !in gateTrapModes) {
 }
 
 val emulator = providers.gradleProperty("obhijatra.emulator").orNull == "true"
+
+/** Which build the tests on an emulator are for: "debug", or "shrunk", the app as people get it. */
+val triedBuild: String = providers.gradleProperty("obhijatra.test.build").getOrElse("debug")
+if (triedBuild !in listOf("debug", "shrunk")) {
+    throw GradleException("-Pobhijatra.test.build=$triedBuild is neither debug nor shrunk.")
+}
 
 android {
     namespace = "io.github.obhijatra.app"
@@ -50,11 +66,26 @@ android {
         debug {
             // Test builds install beside a real one and are the only builds sent to Firebase Test Lab.
             applicationIdSuffix = ".debug"
+            buildConfigField("boolean", "SERVER_ON_THIS_PHONE", "true")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // Whether the app speaks without encryption to a server that answers as this phone itself.
+            buildConfigField("boolean", "SERVER_ON_THIS_PHONE", "false")
+        }
+        // The app as people get it, for the emulator: R8 has left out what it takes for useless and has renamed the
+        // rest. Only what it takes to try it is different: its ID and its name, so that nobody mistakes it for the
+        // real one, a key that every computer makes for itself, and a server on the computer that holds the phone.
+        create("shrunk") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".shrunk"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "SERVER_ON_THIS_PHONE", "true")
+            // The other modules have no such build type.
+            matchingFallbacks += "release"
+            testProguardFiles("src/androidTest/rules.pro")
         }
         if (gateTrap != null) {
             create("gatetrap") {
@@ -65,6 +96,10 @@ android {
             }
         }
     }
+
+    testBuildType = triedBuild
+    // The name of test builds and their rule about encryption.
+    sourceSets.getByName("shrunk").res.directories.add("src/debug/res")
 
     androidResources {
         // Libraries bring their few words in some eighty languages.
@@ -270,7 +305,80 @@ abstract class ListLibraries : DefaultTask() {
     }
 }
 
+/**
+ * Lets the tests try the shrunk app. They call parts of it that nothing else calls, and a library that both need is
+ * only in the app, so R8 would leave out what they want. R8's own tool looks up what the tests name, and that is kept
+ * besides what the app itself needs. It may still be renamed: the tests get the new names.
+ */
+@CacheableTask
+abstract class KeepForTests : DefaultTask() {
+    @get:Classpath
+    abstract val testLibraries: ListProperty<RegularFile>
+
+    @get:Classpath
+    abstract val testFolders: ListProperty<Directory>
+
+    @get:Classpath
+    abstract val appLibraries: ListProperty<RegularFile>
+
+    @get:Classpath
+    abstract val appFolders: ListProperty<Directory>
+
+    /** What the phone itself has. */
+    @get:Classpath
+    abstract val platform: ConfigurableFileCollection
+
+    @get:OutputFile
+    abstract val rules: RegularFileProperty
+
+    /** Libraries name much that is nowhere, for other surroundings than a phone. R8 looks at that by itself. */
+    private object Quiet : DiagnosticsHandler {
+        override fun modifyDiagnosticsLevel(level: DiagnosticsLevel, diagnostic: Diagnostic): DiagnosticsLevel =
+            if (diagnostic is MissingDefinitionsDiagnostic) DiagnosticsLevel.NONE else level
+    }
+
+    @TaskAction
+    fun trace() {
+        val out = rules.get().asFile
+        val keep = TraceReferencesKeepRules.builder().setAllowObfuscation(true).setOutputPath(out.toPath()).build()
+        val command = TraceReferencesCommand.builder(Quiet)
+            .addLibraryFiles(platform.map { it.toPath() })
+            .addTargetFiles(classes(appLibraries, appFolders))
+            .addSourceFiles(classes(testLibraries, testFolders))
+            .setConsumer(keep)
+        TraceReferences.run(command.build())
+        if ("io.github.obhijatra" !in out.readText()) {
+            throw GradleException("OBHIJATRA_KEEP_FOR_TESTS: the tests seem to need nothing of the app.")
+        }
+        // R8 writes a few methods here anew, and then the tests do not get their new names.
+        out.appendText("-keepclassmembernames class kotlin.coroutines.** { *; }\n")
+    }
+
+    private fun classes(libraries: ListProperty<RegularFile>, folders: ListProperty<Directory>) =
+        libraries.get().map { it.asFile.toPath() } +
+            folders.get().flatMap { it.asFileTree }.filter { it.extension == "class" }.map { it.toPath() }
+}
+
 androidComponents {
+    // Three things about the app that people get differ from the test app: its ID, what stands in its manifest, and
+    // that its screens stay out of pictures. The other tests would only say the same again.
+    beforeVariants(selector().withBuildType("release")) {
+        it.hostTests.getValue(HostTestBuilder.UNIT_TEST_TYPE).enable = true
+    }
+    onVariants(selector().withBuildType("shrunk")) { variant ->
+        // Only there when it is the build that is tried.
+        val tests = variant.androidTest ?: return@onVariants
+        val keep = tasks.register<KeepForTests>("keepForTests") {
+            platform.from(sdkComponents.bootClasspath)
+            rules = layout.buildDirectory.file("intermediates/keep_for_tests/rules.pro")
+        }
+        variant.artifacts.forScope(ScopedArtifacts.Scope.ALL).use(keep)
+            .toGet(ScopedArtifact.CLASSES, KeepForTests::appLibraries, KeepForTests::appFolders)
+        tests.artifacts.forScope(ScopedArtifacts.Scope.ALL).use(keep)
+            .toGet(ScopedArtifact.CLASSES, KeepForTests::testLibraries, KeepForTests::testFolders)
+        variant.proguardFiles.add(keep.flatMap { it.rules })
+    }
+
     val texts = rootProject.layout.projectDirectory.file("../THIRD-PARTY-NOTICES.txt")
     // Only what comes from elsewhere, and only what has a file: some names stand for a choice between others.
     val inside = provider { configurations.getByName("releaseRuntimeClasspath") }.flatMap { release ->
@@ -322,6 +430,12 @@ dependencies {
 val robolectricSdkFolder = tasks.register<Sync>("robolectricSdkFolder") {
     from(robolectricSdk)
     into(layout.buildDirectory.dir("robolectric-sdk"))
+}
+
+tasks.withType<Test>().named { it == "testReleaseUnitTest" }.configureEach {
+    filter {
+        for (test in listOf("ManifestTest", "AppIdentityTest", "HiddenScreensTest")) includeTestsMatching("*.$test")
+    }
 }
 
 tasks.withType<Test>().configureEach {

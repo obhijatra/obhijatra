@@ -28,7 +28,9 @@ internal class Packed(
     val changes: List<ChangeRow>,
     /** The files that the record names. Others are photos that were taken and then left out of the answers. */
     val files: Set<String>,
-    val keepDays: Int
+    val keepDays: Int,
+    /** For a correction: what the revisions before it have changed. */
+    val earlier: List<ChangeRow> = emptyList()
 )
 
 /** Sealed records on their way to the server. Everything here works while the store is locked. */
@@ -80,6 +82,10 @@ internal class Outbox(private val c: VaultContext) {
         Files.deleteOf(tx, record.id, but = packed.files)
         // Those that it made when it was finished first go on counting, but not its old receipt.
         noteChanges(tx, record.id) { it.copy(receivedIn = 0, refused = false) }
+        for ((id, n) in packed.earlier) {
+            val change = Tables.changes.get(tx, id, n)?.takeIf { row.instance != it.instance } ?: continue
+            Tables.changes.put(tx, change.copy(later = (change.later + row.instance).distinct()))
+        }
         packed.changes.forEach { Tables.changes.put(tx, it) }
         Tables.outbox.put(tx, row)
         packed.body?.let { Tables.bodies.put(tx, it) }

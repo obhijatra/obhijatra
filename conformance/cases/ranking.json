@@ -1,0 +1,152 @@
+{
+  "form": "ranking.xml",
+  "cases": [
+    {
+      "name": "another list has to be ranked anew, and rules know of no ranking until then",
+      "steps": [
+        { "set": { "/data/village": "pond" } },
+        { "set": { "/data/needs": "school clinic water" } },
+        { "expect": { "/data/said": { "relevant": true }, "/data/person[1]/wants": { "value": null } } },
+        { "set": { "/data/village": "road" } },
+        {
+          "expect": {
+            "/data/needs": { "value": null, "required": true, "choices": ["roads", "light"] },
+            "/data/said": { "relevant": false }
+          },
+          "problems": { "/data/needs": "required" }
+        },
+        { "finalise": "problems" },
+        { "set": { "/data/needs": "light roads" } },
+        { "finalise": "ok", "record": { "/data/needs": "light roads", "/data/most": "light" } }
+      ]
+    },
+    {
+      "name": "the same in a draft and in a record that is corrected",
+      "steps": [
+        { "set": { "/data/village": "pond" } },
+        { "set": { "/data/needs": "school clinic water" } },
+        { "reopen": true },
+        { "expect": { "/data/needs": { "value": "school clinic water" } } },
+        { "set": { "/data/village": "road" } },
+        { "expect": { "/data/needs": { "value": null, "required": true } } },
+        { "reopen": true },
+        {
+          "expect": { "/data/needs": { "value": null, "required": true } },
+          "problems": { "/data/needs": "required" }
+        },
+        { "set": { "/data/needs": "light roads" } },
+        { "finalise": "ok", "record": { "/data/needs": "light roads" } },
+        { "edit": true },
+        { "expect": { "/data/needs": { "value": "light roads" } } },
+        { "set": { "/data/village": "pond" } },
+        {
+          "expect": { "/data/needs": { "value": null, "required": true } },
+          "problems": { "/data/needs": "required" }
+        }
+      ]
+    },
+    {
+      "name": "one choice that drops out or joins is enough",
+      "steps": [
+        {
+          "set": {
+            "/data/village": "pond",
+            "/data/needs": "school clinic water",
+            "/data/crops": "rice jute onion"
+          }
+        },
+        { "set": { "/data/money": "onion rice jute" } },
+        { "set": { "/data/crops": "rice jute" } },
+        { "expect": { "/data/money": { "value": null, "choices": ["rice", "jute"] } } },
+        { "set": { "/data/money": "jute rice" } },
+        { "finalise": "ok", "record": { "/data/money": "jute rice" } },
+        { "set": { "/data/crops": "rice jute onion" } },
+        { "expect": { "/data/money": { "value": null, "choices": ["rice", "jute", "onion"] } } },
+        { "finalise": "ok", "record": { "/data/money": "" } }
+      ]
+    },
+    {
+      "name": "a list that only changes its order leaves the ranking alone",
+      "steps": [
+        { "set": { "/data/seed": "1" } },
+        { "expect": { "/data/tools": { "choices": ["sickle", "net", "plough", "spade"] } } },
+        { "set": { "/data/tools": "net spade plough sickle" } },
+        { "set": { "/data/seed": "2" } },
+        {
+          "expect": {
+            "/data/tools": {
+              "choices": ["sickle", "plough", "spade", "net"],
+              "value": "net spade plough sickle"
+            }
+          }
+        },
+        { "set": { "/data/village": "pond", "/data/needs": "school clinic water" } },
+        { "finalise": "ok", "record": { "/data/tools": "net spade plough sickle" } }
+      ]
+    },
+    {
+      "name": "each entry has a ranking of its own, also when it is taken out and put back",
+      "steps": [
+        { "set": { "/data/village": "pond", "/data/person[1]/wants": "water school clinic" } },
+        { "add": "/data/person" },
+        { "set": { "/data/person[2]/wants": "clinic water school" } },
+        { "remove": "/data/person[1]" },
+        { "expect": { "/data/person[1]/wants": { "value": "clinic water school" } } },
+        { "undo": true },
+        {
+          "expect": {
+            "/data/person[1]/wants": { "value": "water school clinic" },
+            "/data/person[2]/wants": { "value": "clinic water school" }
+          }
+        },
+        { "set": { "/data/village": "road" } },
+        {
+          "expect": { "/data/person[1]/wants": { "value": null }, "/data/person[2]/wants": { "value": null } }
+        }
+      ]
+    },
+    {
+      "name": "a ranking from before a choice was added is asked again when the record is corrected",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"ranking\" version=\"1\"><village>pond</village><needs>school clinic water</needs><most>school</most><said/><crops/><money/><seed>7</seed><tools>net spade sickle</tools><person><name>Asha</name><wants/></person><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        { "expect": { "/data/needs": { "value": "school clinic water" }, "/data/tools": { "value": null } } },
+        { "set": { "/data/tools": "plough net spade sickle" } },
+        {
+          "finalise": "ok",
+          "record": { "/data/needs": "school clinic water", "/data/tools": "plough net spade sickle" }
+        }
+      ]
+    },
+    {
+      "name": "looking at such a record shows the ranking as it was given",
+      "start": {
+        "mode": "view",
+        "record": "<data id=\"ranking\" version=\"1\"><village>pond</village><needs>school clinic water</needs><most>school</most><said/><crops/><money/><seed>7</seed><tools>net spade sickle</tools><person><name>Asha</name><wants/></person><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "expect": {
+            "/data/needs": { "value": "school clinic water" },
+            "/data/tools": { "value": "net spade sickle" },
+            "/data/person[1]/wants": { "value": null }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a ranking is there again when the earlier answer is put right",
+      "only": ["web"],
+      "steps": [
+        { "set": { "/data/village": "pond" } },
+        { "set": { "/data/needs": "school clinic water" } },
+        { "set": { "/data/village": "road" } },
+        { "expect": { "/data/needs": { "value": null, "required": true } } },
+        { "set": { "/data/village": "pond" } },
+        { "expect": { "/data/needs": { "value": "school clinic water" } } }
+      ]
+    }
+  ]
+}

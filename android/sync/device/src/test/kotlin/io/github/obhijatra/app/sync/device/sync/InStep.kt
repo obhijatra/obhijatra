@@ -42,7 +42,9 @@ private fun count(tx: Reader, at: Long): Counted {
             val needsPerson = p.state == PackageState.ATTENTION
             val state = if (needsPerson) RecordProgress.State.ATTENTION else RecordProgress.State.WAITING
             val (sent, size) = p.parts.sumOf { it.have } to p.parts.sumOf { it.size }
-            p.record to RecordProgress(state, sent, size, p.reason, p.nextAt, byHand = !p.auto)
+            // The answers come first, and never wait for another network.
+            val large = p.parts.drop(1).any { it.have < it.size && it.size > 1 shl 20 }
+            p.record to RecordProgress(state, sent, size, p.reason, p.nextAt, byHand = !p.auto, hasLargeFile = large)
         },
         unsent = (finished + counted).toSet().size,
         attention = outbox.count { it.state == PackageState.ATTENTION },
@@ -72,6 +74,8 @@ private suspend fun Field.shown(lists: List<String>): List<Any?> = listOf(
 
 /** Reads everything again. It must say the same as what was changed step by step until now. */
 internal suspend fun Field.assertSameWhenReadAgain(message: String, vararg lists: String) = undisturbed {
+    // What the phone is storing at this moment would be a difference between the two looks.
+    quiet()
     val before = shown(lists.toList())
     vault.trim()
     assertEquals(message, shown(lists.toList()), before)

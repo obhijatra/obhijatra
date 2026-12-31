@@ -38,6 +38,12 @@
     <string name="android_keys_until_opened" formatted="false">Until you accept that, records are encrypted only for these.</string>
     <string name="android_keys_not_intended" formatted="false">Do not accept it. Tell your administrator. Records are still encrypted only for the keys below.</string>
     <string name="android_sync_look" formatted="false">Look for new forms and messages</string>
+    <string name="android_forms_wifi" formatted="false">Large files of forms wait for Wi-Fi</string>
+    <string name="android_forms_wifi_text" formatted="false">Large files of forms wait for Wi-Fi. A new form, or a new version of one, can be used once they are here.</string>
+    <string name="android_form_wifi_text" formatted="false">This form still needs {size}, and large files wait for Wi-Fi. You can fetch them over mobile data this time. Your operator may charge you for the data.</string>
+    <string name="android_form_newer_wifi" formatted="false">A newer version waits for Wi-Fi</string>
+    <string name="android_mobile_files" formatted="false">Use mobile data for large files this time</string>
+    <string name="android_mobile_fetch" formatted="false">Fetch over mobile data now</string>
     <string name="android_earlier_only_finished" formatted="false">These records are finished and can still be sent to the office.</string>
     <string name="android_capture_camera_other" formatted="false">Use the other camera</string>
     <string name="android_capture_camera_refused" formatted="false">The camera is not allowed.</string>
@@ -83,4 +89,10 @@
     <string name="android_form_not_yet_heading" formatted="false">Some questions cannot be answered here</string>
     <string name="android_question_calendar_not_yet" formatted="false">This question asks for a date in a calendar that the app does not have yet. Give the date in the ordinary calendar.</string>
     <string name="android_question_too_large_here" formatted="false">This file is too large to open on this device.</string>
+    <string name="android_error_local_network_closed" formatted="false">Android does not let this app reach your organisation’s server in this network. Open the settings of this app, press Permissions, then Nearby devices, and allow it.</string>
+    <string name="android_capture_network_ask" formatted="false">Reaching the server needs your permission</string>
+    <string name="android_capture_network_why" formatted="false">The server is in the network that this phone is in, and Android lets an app reach such a network only with your permission. Android will ask you next; it may speak of nearby devices. Allow it. The app uses this only to reach your organisation’s server.</string>
+    <string name="android_capture_network_refused" formatted="false">The app may not reach the server in this network.</string>
+    <string name="android_capture_network_blocked" formatted="false">The app may not reach the server in this network, and Android does not ask again. Open the settings of this app, press Permissions, then Nearby devices, and allow it.</string>
+    <string name="android_error_certificate_refused" formatted="false">This phone does not accept the certificate with which the server proves who it is. Check the date and time of this phone. If they are right, try another network, or tell your administrator.</string>
 </resources>

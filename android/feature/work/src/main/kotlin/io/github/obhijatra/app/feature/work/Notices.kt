@@ -30,6 +30,7 @@ import kotlin.math.roundToInt
  * @property clockWrong this phone's clock is wrong by days.
  * @property appTooOld the organisation asks for a newer version of the app.
  * @property keysChanged a form whose keys the server has changed, or null.
+ * @property mayRead the server says that from now on it may read the records of that form.
  * @property mostDaysOffline after so many days without the server the store stays closed; 0 for no limit.
  * @property leastDigits how long a PIN has to be if this person's is shorter, or null.
  * @property freeBytes how much room is left for the app, or null while nobody knows.
@@ -42,6 +43,7 @@ data class Warnings(
     val clockWrong: Boolean = false,
     val appTooOld: Boolean = false,
     val keysChanged: String? = null,
+    val mayRead: Boolean = false,
     val mostDaysOffline: Int = 0,
     val leastDigits: Int? = null,
     val freeBytes: Long? = null,
@@ -87,9 +89,10 @@ internal fun Context.notices(w: Warnings, s: Sending, now: Long): List<Notice> =
         Notice(
             "keys",
             Tone.WARNING,
-            words(R.string.collect_keys_changed),
-            words(R.string.collect_keys_changed_text),
-            words(R.string.collect_keys_compare),
+            words(if (w.mayRead) R.string.collect_keys_opened else R.string.collect_keys_changed),
+            words(if (w.mayRead) R.string.collect_keys_opened_text else R.string.collect_keys_changed_text),
+            // There is nothing to compare with when the server names no keys any more.
+            words(if (w.mayRead) R.string.collect_keys_see else R.string.collect_keys_compare),
             WorkPlace.Keys(it)
         )
     },

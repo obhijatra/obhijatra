@@ -90,13 +90,16 @@ internal fun LazyListScope.part(
     )
 }
 
-/** One row for each of [items], with a line between them that begins at [indent]. */
+/**
+ * One row for each of [items], with a line between them that begins at [indent]. No two of a page have the same [key].
+ * It may be any word, also one that a [part] of the page has.
+ */
 internal fun <T> LazyListScope.rows(
     items: List<T>,
     key: (T) -> String,
     indent: Dp = DsTokens.spacePage,
     row: @Composable (T) -> Unit
-) = itemsIndexed(items, { _, item -> key(item) }, { _, _ -> "row" }) { i, item ->
+) = itemsIndexed(items, { _, item -> "row ${key(item)}" }, { _, _ -> "row" }) { i, item ->
     Column(Modifier.pageWidth()) {
         row(item)
         if (i < items.lastIndex) DsDivider(Modifier.padding(start = indent, end = DsTokens.spacePage))

@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<root>
+  <item><name>rice</name><label>Rice</label></item>
+  <item><name>jute</name><label>Jute</label></item>
+  <item><name>onion</name><label>Onions</label></item>
+</root>

@@ -30,13 +30,14 @@ const MaxSigned = 1 << 20
 
 // Message kinds; the JWS typ is "obhijatra-<kind>+jws".
 const (
-	KindSite    = "site"
-	KindEnrol   = "enrol"
-	KindRequest = "request"
-	KindPage    = "page"
-	KindPackage = "package"
-	KindReceipt = "receipt"
-	KindNode    = "node"
+	KindSite     = "site"
+	KindEnrol    = "enrol"
+	KindEnrolled = "enrolled"
+	KindRequest  = "request"
+	KindPage     = "page"
+	KindPackage  = "package"
+	KindReceipt  = "receipt"
+	KindNode     = "node"
 )
 
 var b64 = base64.RawURLEncoding.Strict()

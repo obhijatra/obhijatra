@@ -1,0 +1,661 @@
+{
+  "about": "Connection samples and the result that every platform must give. Times are in milliseconds. contracts/stability-v1.md.",
+  "cases": [
+    {"name": "nothing is known yet", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [],
+      "requests": [],
+      "transfers": []
+    }, "result": "checking"},
+    {"name": "the system says there is no network", "input": {
+      "now": 1798262400000,
+      "os_offline": true,
+      "previous": "checking",
+      "probes": [],
+      "requests": [],
+      "transfers": []
+    }, "result": "offline"},
+    {"name": "no network wins over everything that worked", "input": {
+      "now": 1798262400000,
+      "os_offline": true,
+      "previous": "good",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262399000, "ok": true}],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "offline"},
+    {"name": "no network wins over a check that has not finished", "input": {
+      "now": 1798262400000,
+      "os_offline": true,
+      "previous": "checking",
+      "probes": [{"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": []
+    }, "result": "offline"},
+    {"name": "one probe is not enough", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": []
+    }, "result": "checking"},
+    {"name": "two probes are not enough", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": []
+    }, "result": "checking"},
+    {"name": "two failed probes are not enough either", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262397500, "ok": false, "rtt": 0}, {"at": 1798262399000, "ok": false, "rtt": 0}],
+      "requests": [],
+      "transfers": []
+    }, "result": "checking"},
+    {"name": "three good probes and no speed yet", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "a probe exactly 60 seconds old counts", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262340000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "a probe older than 60 seconds does not", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262339999, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": []
+    }, "result": "checking"},
+    {"name": "was fair, no probes, a request just worked", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [],
+      "requests": [{"at": 1798262395000, "ok": true}],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "was good, no probes, a request just worked, no speed", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [],
+      "requests": [{"at": 1798262395000, "ok": true}],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "was good, no probes, a request just worked, still fast", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [],
+      "requests": [{"at": 1798262395000, "ok": true}],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "good"},
+    {"name": "was fair, no probes, no requests", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [],
+      "requests": [],
+      "transfers": []
+    }, "result": "checking"},
+    {"name": "was good, no probes, the newest request failed", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [],
+      "requests": [{"at": 1798262391000, "ok": true}, {"at": 1798262395000, "ok": false}],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "checking"},
+    {"name": "was good, the newest request worked after one that failed", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [],
+      "requests": [{"at": 1798262391000, "ok": false}, {"at": 1798262395000, "ok": true}, {"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "was good, half of only two results worked", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [],
+      "requests": [{"at": 1798262391000, "ok": false}, {"at": 1798262395000, "ok": true}],
+      "transfers": []
+    }, "result": "weak"},
+    {"name": "was weak, a request just worked", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "weak",
+      "probes": [],
+      "requests": [{"at": 1798262395000, "ok": true}],
+      "transfers": []
+    }, "result": "checking"},
+    {"name": "was offline, a request just worked", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "offline",
+      "probes": [],
+      "requests": [{"at": 1798262395000, "ok": true}],
+      "transfers": []
+    }, "result": "checking"},
+    {"name": "was checking, a request just worked", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [],
+      "requests": [{"at": 1798262395000, "ok": true}],
+      "transfers": []
+    }, "result": "checking"},
+    {"name": "was fair, the last request that worked is exactly 60 seconds old", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [],
+      "requests": [{"at": 1798262340000, "ok": true}],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "was fair, the last request that worked is older than 60 seconds", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [],
+      "requests": [{"at": 1798262339999, "ok": true}],
+      "transfers": []
+    }, "result": "checking"},
+    {"name": "was fair, two probes failed, a request worked later", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262391000, "ok": false, "rtt": 0}, {"at": 1798262392500, "ok": false, "rtt": 0}],
+      "requests": [{"at": 1798262395000, "ok": true}],
+      "transfers": []
+    }, "result": "offline"},
+    {"name": "was fair, one probe failed, a request worked later", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262391000, "ok": false, "rtt": 0}],
+      "requests": [{"at": 1798262395000, "ok": true}],
+      "transfers": []
+    }, "result": "weak"},
+    {"name": "the order of the samples in the list does not matter", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [],
+      "requests": [{"at": 1798262395000, "ok": false}, {"at": 1798262391000, "ok": true}],
+      "transfers": []
+    }, "result": "checking"},
+    {"name": "none of three probes worked", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [{"at": 1798262396000, "ok": false, "rtt": 0}, {"at": 1798262397500, "ok": false, "rtt": 0}, {"at": 1798262399000, "ok": false, "rtt": 0}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "offline"},
+    {"name": "one of three probes worked", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": false, "rtt": 0}, {"at": 1798262399000, "ok": false, "rtt": 0}],
+      "requests": [],
+      "transfers": []
+    }, "result": "offline"},
+    {"name": "two of three probes worked, and so did enough requests", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": false, "rtt": 0}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "two of three probes worked and nothing else is known", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": false, "rtt": 0}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": []
+    }, "result": "weak"},
+    {"name": "only the newest three probes count", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262370000, "ok": true, "rtt": 300}, {"at": 1798262371500, "ok": true, "rtt": 300}, {"at": 1798262373000, "ok": true, "rtt": 300}, {"at": 1798262396000, "ok": false, "rtt": 0}, {"at": 1798262397500, "ok": false, "rtt": 0}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": true}, {"at": 1798262289000, "ok": true}, {"at": 1798262288000, "ok": true}, {"at": 1798262287000, "ok": true}, {"at": 1798262286000, "ok": true}],
+      "transfers": []
+    }, "result": "offline"},
+    {"name": "older failed probes do not make it offline", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "offline",
+      "probes": [{"at": 1798262370000, "ok": false, "rtt": 0}, {"at": 1798262371500, "ok": false, "rtt": 0}, {"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "probes in any order: the newest three failed", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262399000, "ok": false, "rtt": 0}, {"at": 1798262370000, "ok": true, "rtt": 300}, {"at": 1798262396000, "ok": false, "rtt": 0}, {"at": 1798262371000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": false, "rtt": 0}, {"at": 1798262372000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": []
+    }, "result": "offline"},
+    {"name": "three failed probes count even if requests worked", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": false, "rtt": 0}, {"at": 1798262397500, "ok": false, "rtt": 0}, {"at": 1798262399000, "ok": false, "rtt": 0}],
+      "requests": [{"at": 1798262399500, "ok": true}, {"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": true}, {"at": 1798262289000, "ok": true}, {"at": 1798262288000, "ok": true}, {"at": 1798262287000, "ok": true}, {"at": 1798262286000, "ok": true}, {"at": 1798262285000, "ok": true}, {"at": 1798262284000, "ok": true}],
+      "transfers": []
+    }, "result": "offline"},
+    {"name": "success just below one half", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": false}, {"at": 1798262293000, "ok": false}, {"at": 1798262292000, "ok": false}, {"at": 1798262291000, "ok": false}, {"at": 1798262290000, "ok": false}, {"at": 1798262289000, "ok": false}, {"at": 1798262288000, "ok": false}, {"at": 1798262287000, "ok": false}, {"at": 1798262286000, "ok": false}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}],
+      "transfers": []
+    }, "result": "offline"},
+    {"name": "success of exactly one half is not offline", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": false}, {"at": 1798262292000, "ok": false}, {"at": 1798262291000, "ok": false}, {"at": 1798262290000, "ok": false}, {"at": 1798262289000, "ok": false}, {"at": 1798262288000, "ok": false}, {"at": 1798262287000, "ok": false}, {"at": 1798262286000, "ok": false}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}],
+      "transfers": []
+    }, "result": "weak"},
+    {"name": "only the newest 20 results count: older successes do not help", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": false}, {"at": 1798262293000, "ok": false}, {"at": 1798262292000, "ok": false}, {"at": 1798262291000, "ok": false}, {"at": 1798262290000, "ok": false}, {"at": 1798262289000, "ok": false}, {"at": 1798262288000, "ok": false}, {"at": 1798262287000, "ok": false}, {"at": 1798262286000, "ok": false}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}, {"at": 1798262200000, "ok": true}, {"at": 1798262199000, "ok": true}, {"at": 1798262198000, "ok": true}, {"at": 1798262197000, "ok": true}, {"at": 1798262196000, "ok": true}, {"at": 1798262195000, "ok": true}, {"at": 1798262194000, "ok": true}, {"at": 1798262193000, "ok": true}, {"at": 1798262192000, "ok": true}, {"at": 1798262191000, "ok": true}, {"at": 1798262190000, "ok": true}, {"at": 1798262189000, "ok": true}, {"at": 1798262188000, "ok": true}, {"at": 1798262187000, "ok": true}, {"at": 1798262186000, "ok": true}, {"at": 1798262185000, "ok": true}, {"at": 1798262184000, "ok": true}, {"at": 1798262183000, "ok": true}, {"at": 1798262182000, "ok": true}, {"at": 1798262181000, "ok": true}, {"at": 1798262180000, "ok": true}, {"at": 1798262179000, "ok": true}, {"at": 1798262178000, "ok": true}, {"at": 1798262177000, "ok": true}, {"at": 1798262176000, "ok": true}, {"at": 1798262175000, "ok": true}, {"at": 1798262174000, "ok": true}, {"at": 1798262173000, "ok": true}, {"at": 1798262172000, "ok": true}, {"at": 1798262171000, "ok": true}],
+      "transfers": []
+    }, "result": "offline"},
+    {"name": "only the newest 20 results count: older failures do no harm", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": true}, {"at": 1798262289000, "ok": true}, {"at": 1798262288000, "ok": true}, {"at": 1798262287000, "ok": true}, {"at": 1798262286000, "ok": true}, {"at": 1798262285000, "ok": true}, {"at": 1798262284000, "ok": true}, {"at": 1798262200000, "ok": false}, {"at": 1798262199000, "ok": false}, {"at": 1798262198000, "ok": false}, {"at": 1798262197000, "ok": false}, {"at": 1798262196000, "ok": false}, {"at": 1798262195000, "ok": false}, {"at": 1798262194000, "ok": false}, {"at": 1798262193000, "ok": false}, {"at": 1798262192000, "ok": false}, {"at": 1798262191000, "ok": false}, {"at": 1798262190000, "ok": false}, {"at": 1798262189000, "ok": false}, {"at": 1798262188000, "ok": false}, {"at": 1798262187000, "ok": false}, {"at": 1798262186000, "ok": false}, {"at": 1798262185000, "ok": false}, {"at": 1798262184000, "ok": false}, {"at": 1798262183000, "ok": false}, {"at": 1798262182000, "ok": false}, {"at": 1798262181000, "ok": false}, {"at": 1798262180000, "ok": false}, {"at": 1798262179000, "ok": false}, {"at": 1798262178000, "ok": false}, {"at": 1798262177000, "ok": false}, {"at": 1798262176000, "ok": false}, {"at": 1798262175000, "ok": false}, {"at": 1798262174000, "ok": false}, {"at": 1798262173000, "ok": false}, {"at": 1798262172000, "ok": false}, {"at": 1798262171000, "ok": false}],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "a result exactly 10 minutes old counts", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798261800000, "ok": false}, {"at": 1798261800000, "ok": false}],
+      "transfers": []
+    }, "result": "weak"},
+    {"name": "a result older than 10 minutes does not", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798261799999, "ok": false}, {"at": 1798261799999, "ok": false}],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "was good, one request worked, most before failed", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [],
+      "requests": [{"at": 1798262395000, "ok": true}, {"at": 1798262300000, "ok": false}, {"at": 1798262299000, "ok": false}],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "offline"},
+    {"name": "median of 2499 ms", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 2499}, {"at": 1798262397500, "ok": true, "rtt": 2499}, {"at": 1798262399000, "ok": true, "rtt": 2499}],
+      "requests": [],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "median of 2500 ms", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 2500}, {"at": 1798262397500, "ok": true, "rtt": 2500}, {"at": 1798262399000, "ok": true, "rtt": 2500}],
+      "requests": [],
+      "transfers": []
+    }, "result": "weak"},
+    {"name": "one slow probe does not change the median", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 7900}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 400}],
+      "requests": [],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "two slow probes do", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 7900}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 2600}],
+      "requests": [],
+      "transfers": []
+    }, "result": "weak"},
+    {"name": "four probes: the mean of the middle two is 2500 ms", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262394000, "ok": true, "rtt": 100}, {"at": 1798262396000, "ok": true, "rtt": 2400}, {"at": 1798262397500, "ok": true, "rtt": 2600}, {"at": 1798262399000, "ok": true, "rtt": 5000}],
+      "requests": [],
+      "transfers": []
+    }, "result": "weak"},
+    {"name": "four probes: the mean of the middle two is below", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262394000, "ok": true, "rtt": 100}, {"at": 1798262396000, "ok": true, "rtt": 2400}, {"at": 1798262397500, "ok": true, "rtt": 2598}, {"at": 1798262399000, "ok": true, "rtt": 5000}],
+      "requests": [],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "all probes of the last 60 seconds count for the median", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262370000, "ok": true, "rtt": 3000}, {"at": 1798262371500, "ok": true, "rtt": 3000}, {"at": 1798262373000, "ok": true, "rtt": 3000}, {"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 3000}],
+      "requests": [],
+      "transfers": []
+    }, "result": "weak"},
+    {"name": "the time of a failed probe says nothing", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262370000, "ok": false, "rtt": 8000}, {"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "slow answers are weak even when transfers are fast", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 2600}, {"at": 1798262397500, "ok": true, "rtt": 2600}, {"at": 1798262399000, "ok": true, "rtt": 2600}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "weak"},
+    {"name": "was fair, one slow probe and a request that worked", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262391000, "ok": true, "rtt": 3000}],
+      "requests": [{"at": 1798262395000, "ok": true}],
+      "transfers": []
+    }, "result": "weak"},
+    {"name": "success just below 0.7", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": false}, {"at": 1798262289000, "ok": false}, {"at": 1798262288000, "ok": false}, {"at": 1798262287000, "ok": false}, {"at": 1798262286000, "ok": false}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}],
+      "transfers": []
+    }, "result": "weak"},
+    {"name": "success of exactly 0.7", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": true}, {"at": 1798262289000, "ok": false}, {"at": 1798262288000, "ok": false}, {"at": 1798262287000, "ok": false}, {"at": 1798262286000, "ok": false}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}],
+      "transfers": []
+    }, "result": "fair"},
+    {"name": "low success is weak even when transfers are fast", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": false}, {"at": 1798262289000, "ok": false}, {"at": 1798262288000, "ok": false}, {"at": 1798262287000, "ok": false}, {"at": 1798262286000, "ok": false}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "weak"},
+    {"name": "speed of exactly 256 kbit/s", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 8192}, {"at": 1798262200000, "bytes": 262144, "ms": 8192}]
+    }, "result": "good"},
+    {"name": "speed just below 256 kbit/s", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 8193}, {"at": 1798262200000, "bytes": 262144, "ms": 8193}]
+    }, "result": "fair"},
+    {"name": "good straight from checking", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "good"},
+    {"name": "good straight from offline", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "offline",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "good"},
+    {"name": "one large transfer is not enough", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262200000, "bytes": 4194304, "ms": 8192}]
+    }, "result": "fair"},
+    {"name": "two transfers of 393,216 bytes together", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 196608, "ms": 1000}, {"at": 1798262200000, "bytes": 196608, "ms": 1000}]
+    }, "result": "good"},
+    {"name": "two transfers one byte short of that", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 196608, "ms": 1000}, {"at": 1798262200000, "bytes": 196607, "ms": 1000}]
+    }, "result": "fair"},
+    {"name": "transfers below 64 KiB are left out", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 65535, "ms": 100}, {"at": 1798262200000, "bytes": 524288, "ms": 1000}, {"at": 1798262300000, "bytes": 65535, "ms": 100}]
+    }, "result": "fair"},
+    {"name": "transfers of exactly 64 KiB count", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 65536, "ms": 100}, {"at": 1798262200000, "bytes": 524288, "ms": 1000}]
+    }, "result": "good"},
+    {"name": "a transfer exactly 15 minutes old counts", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798261500000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "good"},
+    {"name": "a transfer older than 15 minutes does not", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798261499999, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "fair"},
+    {"name": "newer transfers weigh more: it became slow", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262000000, "bytes": 262144, "ms": 2048}, {"at": 1798262100000, "bytes": 262144, "ms": 16384}, {"at": 1798262200000, "bytes": 262144, "ms": 16384}, {"at": 1798262300000, "bytes": 262144, "ms": 16384}]
+    }, "result": "fair"},
+    {"name": "newer transfers weigh more: it became fast", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262000000, "bytes": 262144, "ms": 16384}, {"at": 1798262100000, "bytes": 262144, "ms": 16384}, {"at": 1798262200000, "bytes": 262144, "ms": 4096}]
+    }, "result": "good"},
+    {"name": "transfers in any order are taken by time", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262300000, "bytes": 262144, "ms": 16384}, {"at": 1798262000000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 16384}, {"at": 1798262100000, "bytes": 262144, "ms": 16384}]
+    }, "result": "fair"},
+    {"name": "transfers that took no measurable time are fast", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 0}, {"at": 1798262200000, "bytes": 262144, "ms": 0}]
+    }, "result": "good"},
+    {"name": "success of exactly 0.9 is enough to become good", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": true}, {"at": 1798262289000, "ok": true}, {"at": 1798262288000, "ok": true}, {"at": 1798262287000, "ok": true}, {"at": 1798262286000, "ok": true}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "good"},
+    {"name": "success below 0.9 is not", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": true}, {"at": 1798262289000, "ok": true}, {"at": 1798262288000, "ok": true}, {"at": 1798262287000, "ok": true}, {"at": 1798262286000, "ok": false}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "fair"},
+    {"name": "stays good at exactly 192 kbit/s", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 240000, "ms": 10000}, {"at": 1798262200000, "bytes": 240000, "ms": 10000}]
+    }, "result": "good"},
+    {"name": "no longer good just below 192 kbit/s", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 240000, "ms": 10000}, {"at": 1798262200000, "bytes": 239999, "ms": 10000}]
+    }, "result": "fair"},
+    {"name": "192 kbit/s is not enough to become good", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 240000, "ms": 10000}, {"at": 1798262200000, "bytes": 240000, "ms": 10000}]
+    }, "result": "fair"},
+    {"name": "stays good at a success of exactly 0.8", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": true}, {"at": 1798262289000, "ok": true}, {"at": 1798262288000, "ok": true}, {"at": 1798262287000, "ok": false}, {"at": 1798262286000, "ok": false}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "good"},
+    {"name": "no longer good below a success of 0.8", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": true}, {"at": 1798262289000, "ok": true}, {"at": 1798262288000, "ok": false}, {"at": 1798262287000, "ok": false}, {"at": 1798262286000, "ok": false}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "fair"},
+    {"name": "a success of 0.8 is not enough to become good", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": true}, {"at": 1798262289000, "ok": true}, {"at": 1798262288000, "ok": true}, {"at": 1798262287000, "ok": false}, {"at": 1798262286000, "ok": false}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "fair"},
+    {"name": "stays good with both at their lowest", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": true}, {"at": 1798262289000, "ok": true}, {"at": 1798262288000, "ok": true}, {"at": 1798262287000, "ok": false}, {"at": 1798262286000, "ok": false}, {"at": 1798262285000, "ok": false}, {"at": 1798262284000, "ok": false}],
+      "transfers": [{"at": 1798262100000, "bytes": 240000, "ms": 10000}, {"at": 1798262200000, "bytes": 240000, "ms": 10000}]
+    }, "result": "good"},
+    {"name": "was weak: 192 kbit/s is not enough", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "weak",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 240000, "ms": 10000}, {"at": 1798262200000, "bytes": 240000, "ms": 10000}]
+    }, "result": "fair"},
+    {"name": "was good, but the transfers are too old to say anything", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "good",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798261400000, "bytes": 262144, "ms": 2048}, {"at": 1798261450000, "bytes": 262144, "ms": 2048}]
+    }, "result": "fair"},
+    {"name": "samples from the future do not count, because the clock was moved back", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "checking",
+      "probes": [{"at": 1798262405000, "ok": true, "rtt": 300}, {"at": 1798262406000, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262100000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "checking"},
+    {"name": "transfers from the future do not count", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [],
+      "transfers": [{"at": 1798262405000, "bytes": 262144, "ms": 2048}, {"at": 1798262200000, "bytes": 262144, "ms": 2048}]
+    }, "result": "fair"},
+    {"name": "failed requests count like failed probes", "input": {
+      "now": 1798262400000,
+      "os_offline": false,
+      "previous": "fair",
+      "probes": [{"at": 1798262396000, "ok": true, "rtt": 300}, {"at": 1798262397500, "ok": true, "rtt": 300}, {"at": 1798262399000, "ok": true, "rtt": 300}],
+      "requests": [{"at": 1798262399000, "ok": false}, {"at": 1798262399000, "ok": false}, {"at": 1798262399000, "ok": false}, {"at": 1798262399000, "ok": false}, {"at": 1798262399000, "ok": false}, {"at": 1798262399000, "ok": false}, {"at": 1798262399000, "ok": false}, {"at": 1798262300000, "ok": true}, {"at": 1798262299000, "ok": true}, {"at": 1798262298000, "ok": true}, {"at": 1798262297000, "ok": true}, {"at": 1798262296000, "ok": true}, {"at": 1798262295000, "ok": true}, {"at": 1798262294000, "ok": true}, {"at": 1798262293000, "ok": true}, {"at": 1798262292000, "ok": true}, {"at": 1798262291000, "ok": true}, {"at": 1798262290000, "ok": true}, {"at": 1798262289000, "ok": true}, {"at": 1798262288000, "ok": true}, {"at": 1798262287000, "ok": true}, {"at": 1798262286000, "ok": true}, {"at": 1798262285000, "ok": true}, {"at": 1798262284000, "ok": true}],
+      "transfers": []
+    }, "result": "weak"}
+  ]
+}

@@ -42,8 +42,11 @@ android {
 }
 
 dependencies {
+    // To ask for a permission.
+    implementation(project(":capture"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:strings"))
+    implementation(project(":core:text"))
     implementation(project(":sync:device"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

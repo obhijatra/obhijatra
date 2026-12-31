@@ -5,6 +5,7 @@ package io.github.obhijatra.app.sync.device.sync
 import io.github.obhijatra.app.sync.device.BackgroundResult
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.ErrorFacts
 import io.github.obhijatra.app.sync.device.SyncState.Activity
 import io.github.obhijatra.app.sync.device.deviceCode
 import io.github.obhijatra.app.sync.device.ifRoom
@@ -50,6 +51,9 @@ private class Work(
     val waiting: Boolean
 )
 
+/** What keeps the app from its server although there is a network, and what only a person can change. */
+private val barriers = setOf(Code.LOCAL_NETWORK_CLOSED, Code.CERTIFICATE_REFUSED)
+
 /**
  * Decides what to do for one person, does it, and says when to look again. One turn at a time, whoever asks for it:
  * the loop of the open app, the person, or the phone's background work. Everything here runs on one thread at a
@@ -71,6 +75,10 @@ internal class Turns(
     private val receipts = Receipts(vault)
     private val one = Mutex()
 
+    /** False until this knows what was learned about the size of requests before the app started. */
+    private var isRecalled = false
+    private var isOpened = false
+
     private var checkAt = 0L
     private var purgeAt = 0L
 
@@ -83,8 +91,15 @@ internal class Turns(
     /** Set while the server takes in no records. News and orders do not wait for that. */
     private val records = Pause(phone)
 
+    /** Set while the server cannot be told how this phone is doing. Nothing else waits for that. */
+    private val reports = Pause(phone)
+
     /** The network on which we were when we last heard of one. */
     private var network = phone.network.facts.value.id
+    private var wasMetered = phone.network.facts.value.metered
+
+    /** Finished records that the server does not have, when it was last decided what to do. */
+    private var isUnsent = false
 
     /**
      * Nothing has been tried on this connection since somebody opened the app, since the phone reported another
@@ -98,6 +113,7 @@ internal class Turns(
     /** Somebody has opened the app. That the phone starts it to work in the background is something else. */
     fun opened() {
         isUntried = true
+        isOpened = true
     }
 
     /**
@@ -108,11 +124,15 @@ internal class Turns(
     fun moved() {
         monitor.refresh()
         checkAt = 0
-        val here = phone.network.facts.value.id
-        if (here == network) return
-        network = here
+        val here = phone.network.facts.value
+        if (here.id == network) return
+        network = here.id
         isUntried = true
-        pace.startAgain()
+        forgetBarrier()
+        if (here.offline) return
+        // Mobile data have another ID after every gap in the signal, but they are the same line.
+        if (wasMetered && !here.metered) pace.startAgain()
+        wasMetered = here.metered
     }
 
     /**
@@ -142,17 +162,49 @@ internal class Turns(
             failed(e, wasOpen)
         } finally {
             state.sending(emptySet())
-            val left = maxOf(everything.until, records.until) - phone.elapsed()
             state.set {
                 it.copy(
                     activity = Activity.IDLE,
-                    nextTry = if (left > 0) phone.now() + left else 0,
+                    nextTry = nextTry(),
                     clockSkewMs = client.clockSkew
                 )
             }
         }
+        noteSizes()
         state.read()
         plan
+    }
+
+    private suspend fun recallSizes() {
+        if (isRecalled) return
+        val was = vault.db.read { Meta.sizes.get(it) }
+        when {
+            was == null -> Unit
+
+            // Whoever opens the app begins with large requests again, and so does the background after that.
+            isOpened -> pace.startAgain()
+
+            else -> pace.recall(was, phone.now())
+        }
+        isRecalled = true
+    }
+
+    private suspend fun noteSizes() {
+        val learned = pace.learned(phone.now()) ?: return
+        try {
+            vault.db.write { Meta.sizes.put(it, learned) }
+        } catch (_: DeviceError) {
+            // The app that starts next learns it anew.
+        }
+    }
+
+    /** When something that failed is tried again, in the time of the clock; 0 if nothing waits for that. */
+    private fun nextTry(): Long {
+        val waits = mutableListOf(everything, records)
+        // While something waits to be sent, that news wait as well is no reason why it does.
+        if (!isUnsent) waits += listOf(news.pause, reports)
+        val left = waits.maxOf { it.until } - phone.elapsed()
+        return if (left > 0) phone.now() + left else 0
     }
 
     /** What is still to be done that does not need the person. */
@@ -184,6 +236,7 @@ internal class Turns(
     private suspend fun work(wish: Wish?): Plan {
         val manual = wish != null
         turnedAt = phone.elapsed()
+        recallSizes()
         if (manual) startAfresh(byPerson = true)
         wipeIfOrdered(vault)
         if (isOver()) return Plan(Plan.NEVER, isOver = true)
@@ -194,7 +247,7 @@ internal class Turns(
         }
 
         val work = look()
-        if (!manual && !work.waiting) return Plan(Plan.NEVER)
+        if (!manual && !work.waiting) return Plan(reports.wait)
         // A record that was finished a moment ago does not wait for the next regular check.
         if (isNew(work.due)) checkAt = 0
         if (manual || checkAt <= phone.elapsed()) check()
@@ -202,17 +255,18 @@ internal class Turns(
         // Checked first, because a connection that turns good ends the wait after failures.
         if (!manual && !everything.isOver) return Plan(waitUntil(minOf(everything.until, checkAt)))
         val conditions = suspend { conditions(wish) }
-        if (allowed(Cargo.DATA, conditions()) == Leave.NO) return Plan(waitUntil(checkAt))
+        // When the wait of a record ends the connection is looked at again, as for one that was just finished.
+        if (allowed(Cargo.DATA, conditions()) == Leave.NO) return Plan(minOf(waitUntil(checkAt), work.nextIn))
         val trickling = exchange(conditions, manual)
         everything.end()
         if (isOver()) return Plan(Plan.NEVER, isOver = true)
 
         val left = look()
         return when {
-            !left.waiting -> Plan(Plan.NEVER)
+            !left.waiting -> Plan(reports.wait)
             isNew(left.due) -> Plan(0)
             trickling -> Plan(minOf(pace.trickleWait, left.nextIn), trickling = true)
-            else -> Plan(minOf(waitUntil(checkAt), left.nextIn, minOf(records.wait, news.pause.wait)))
+            else -> Plan(minOf(waitUntil(checkAt), left.nextIn, listOf(records, news.pause, reports).minOf { it.wait }))
         }
     }
 
@@ -224,6 +278,7 @@ internal class Turns(
             troubled,
             news,
             records,
+            reports,
             about,
             tell = { activity -> state.set { it.copy(activity = activity) } },
             sending = state::sending
@@ -243,10 +298,23 @@ internal class Turns(
         var now = monitor.check()
         // What was found out about the old address says nothing about the new one.
         if (following.await() && now != Connection.GOOD) now = monitor.check()
-        if (!monitor.gotThrough) isUntried = true
+        if (!monitor.gotThrough) {
+            isUntried = true
+            client.barrier()?.let { stopAt(it) }
+        }
+        forgetBarrier()
         val isBetter = if (now == Connection.GOOD) before != Connection.GOOD else now == Connection.FAIR && isUntried
         if (isBetter) startAfresh(byPerson = false)
     }
+
+    /** Nothing is wrong with the line itself, so what the check has seen of it is worth nothing. */
+    private fun stopAt(barrier: Code): Nothing {
+        monitor.giveAnotherChance()
+        throw DeviceError(barrier, ErrorFacts(status = 0))
+    }
+
+    /** Other faults stay on the screen until something has got through; these are known to be over. */
+    private fun forgetBarrier() = state.set { if (it.error in barriers) it.copy(error = null) else it }
 
     /** Asked before every piece: the network and the rule may both change in the middle of a file. */
     private suspend fun conditions(wish: Wish?): Conditions {
@@ -255,10 +323,7 @@ internal class Turns(
     }
 
     /** True if large files wait for another network than this one. */
-    private suspend fun holdsFiles(wish: Wish?): Boolean {
-        val needWifi = vault.db.read { Meta.rules.get(it)?.wifiOnly == true || Meta.wifiOnly.get(it) == true }
-        return needWifi && phone.network.facts.value.metered && wish?.overMobileData != true
-    }
+    private suspend fun holdsFiles(wish: Wish?): Boolean = wish?.overMobileData != true && vault.holdsLargeFiles()
 
     /** Packages that go by themselves, now or later. */
     private suspend fun waiting(): List<PackageBrief> =
@@ -266,13 +331,16 @@ internal class Turns(
 
     private suspend fun look(): Work {
         val now = phone.now()
+        isUnsent = vault.ledger().packages.values.any { it.isUnsent }
         val packages = waiting()
         val (due, later) = packages.partition { isDue(it.nextAt, now) }
         val files = if (vault.unlocked.value) vault.library.missingFiles().size else 0
         return Work(
             due = due.map { it.id }.toSet(),
             nextIn = later.minOfOrNull { it.nextAt - now } ?: Plan.NEVER,
-            waiting = news.isWanted || packages.isNotEmpty() || files > 0 || hasReports()
+            waiting = news.isWanted || packages.isNotEmpty() || files > 0 || hasReports() ||
+                // While that waits, it alone is no reason to look at the connection every few minutes.
+                (reports.fault != null && reports.isOver)
         )
     }
 
@@ -288,7 +356,7 @@ internal class Turns(
     /** Forgets earlier failures: the person asked, or the connection has become good or is untried. */
     private suspend fun startAfresh(byPerson: Boolean) {
         isUntried = false
-        listOf(everything, records, news.pause).forEach { it.cut(byPerson) }
+        listOf(everything, records, news.pause, reports).forEach { it.cut(byPerson) }
         troubled.clear()
         val held = vault.ledger().packages.values.filter { it.nextAt > 0 || it.isUnreadable }.ifEmpty { return }
         val device = vault.personRow().device
