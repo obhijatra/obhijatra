@@ -90,6 +90,12 @@
     <string name="errors_left" formatted="false">The request was stopped before the answer came. Try again.</string>
     <string name="errors_busy" formatted="false">The server is very busy. Nothing was saved. Wait a few seconds, then try again.</string>
     <string name="errors_disk_full" formatted="false">The server’s disk is nearly full, so nothing more can be uploaded. Nothing was saved. Tell your administrator, and try again later.</string>
+    <string name="errors_backup_busy" formatted="false">A backup is being made already. Wait until it is done.</string>
+    <string name="errors_backup_no_lock" formatted="false">There is no code for the backups yet. Make one first.</string>
+    <string name="errors_backup_code_gone" formatted="false">This code does not count any more, because a newer one was made. Load the page again and make a new code.</string>
+    <string name="errors_backup_key_invalid" formatted="false">This is not the public part of a key for backups. It begins with age1pq1. Copy it again from the start to the end.</string>
+    <string name="errors_backup_folder" formatted="false">The server cannot use its folder for backups. Look on the server whether the disk is connected and the folder may be written to.</string>
+    <string name="errors_time_invalid" formatted="false">This is not a time of day. Write it like 02:00.</string>
     <string name="errors_account_disabled" formatted="false">This person\'s account is switched off. Switch it on first.</string>
     <string name="errors_after_yours" formatted="false">Your own role ends before this day. Choose an earlier day.</string>
     <string name="errors_address" formatted="false">Enter the whole address, starting with https:// and without anything after the name, for example https://survey.example.org.</string>
