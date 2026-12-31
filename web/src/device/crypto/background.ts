@@ -7,7 +7,11 @@ import type { StretchCost } from './stretching';
 
 export type { Sealed, StretchCost };
 
+/** The parts of the app that a worker can need, one for each kind of work. */
+export type Part = 'stretching' | 'sealing' | 'opening';
+
 export type ToWorker =
+    | { type: 'get'; part: Part }
     | { type: 'stretch'; pin: string; salt: Bytes; cost: StretchCost }
     | { type: 'seal'; recipients: string[] }
     | { type: 'open'; secret: string; sealed: Bytes }
@@ -23,13 +27,12 @@ export type FromWorker =
 
 /** Turns a PIN into key material without freezing the screen. */
 export async function stretchPin(pin: string, salt: Bytes, cost: StretchCost): Promise<Bytes> {
-    const worker = await startWorker();
+    const worker = await startWorker('stretching');
     if (worker) {
         try {
             return (await converse(worker, { type: 'stretch', pin, salt, cost })) as Bytes;
         } catch {
-            // It did not get its part of the app: Firefox has asked for it past the service worker, without a
-            // connection. Nobody is to be locked out for that, so this thread does it.
+            // Whatever has stopped the worker: nobody is to be locked out for that, so this thread does it.
         } finally {
             // Ending the worker also frees the memory in which the PIN was.
             worker.terminate();
@@ -46,7 +49,7 @@ export interface Sealer {
 
 /** Gets ready to seal files to exactly these recipients. */
 export async function openSealer(recipients: string[]): Promise<Sealer> {
-    const worker = await startWorker();
+    const worker = await startWorker('sealing');
     if (!worker) {
         const { seal } = await import('./sealing');
         return { seal: (read, write) => seal(recipients, read, write), close: () => {} };
@@ -68,7 +71,7 @@ export interface Opener {
 export async function openOpener(secret: string, most = 3): Promise<Opener> {
     // One processor is left to the screen.
     const number = Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 2) - 1));
-    const started = await Promise.all(Array.from({ length: number }, startWorker));
+    const started = await Promise.all(Array.from({ length: number }, () => startWorker('opening')));
     const workers = started.filter((w) => w !== null);
     if (!workers.length) {
         const { open } = await import('./opening');
@@ -92,12 +95,13 @@ export async function openOpener(secret: string, most = 3): Promise<Opener> {
 }
 
 /**
- * Null when there are no workers, or none that can load modules (Firefox before 114): the work then
+ * Null when there are no workers, or none that can load modules (Firefox before 114), or when the worker does not get
+ * its part of the app: without a connection, Firefox can ask for it past the service worker, which has it. The work then
  * runs on this thread.
  */
-function startWorker(): Promise<Worker | null> {
-    if (typeof Worker === 'undefined') return Promise.resolve(null);
-    return new Promise((resolve) => {
+async function startWorker(part: Part): Promise<Worker | null> {
+    if (typeof Worker === 'undefined') return null;
+    const worker = await new Promise<Worker | null>((resolve) => {
         let worker: Worker;
         try {
             worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -111,6 +115,14 @@ function startWorker(): Promise<Worker | null> {
             resolve(null);
         });
     });
+    if (!worker) return null;
+    try {
+        await converse(worker, { type: 'get', part });
+        return worker;
+    } catch {
+        worker.terminate();
+        return null;
+    }
 }
 
 /** Gives the worker one job and serves its reads and writes until it is done. */
