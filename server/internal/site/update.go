@@ -37,44 +37,58 @@ func LastVersion(t *store.Tx) (string, error) {
 	return v.Version, err
 }
 
-// Inspect looks at the data and changes nothing, not even the tables: it says whether this version of the program
-// can use them, how many records arrived since a time, and whether nobody has ever used the place.
-func Inspect(ctx context.Context, c Config, since int64) (fits, empty bool, records int, err error) {
+// Found is what Inspect sees.
+type Found struct {
+	// Fits is false if a newer version has changed the tables.
+	Fits bool `json:"fits"`
+	// Empty says that no server has ever used the place.
+	Empty bool `json:"empty"`
+	// Records is how many records arrived since the time that was asked for.
+	Records int `json:"records"`
+	// Sessions is how many live sessions had participants since then.
+	Sessions int `json:"sessions"`
+}
+
+// Inspect looks at the data and changes nothing, not even the tables. It counts what came in since a time.
+func Inspect(ctx context.Context, c Config, since int64) (is Found, err error) {
 	if step, err := c.Restore(nil); step == "" && err == nil && c.DatabaseURL == "" && missing(c.file()) {
-		return true, true, 0, nil
+		return Found{Fits: true, Empty: true}, nil
 	}
 	if err := c.InUse(); err != nil {
-		return false, false, 0, err
+		return Found{}, err
 	}
 	keys, err := crypto.LoadKeys(c.KeyFile)
 	if err != nil {
-		return false, false, 0, fmt.Errorf("key file: %w", err)
+		return Found{}, fmt.Errorf("key file: %w", err)
 	}
 	db, err := store.Connect(ctx, store.Config{URL: c.DatabaseURL, Connections: c.DatabaseConnections, Path: c.file(), Key: keys.Database(), Log: c.Log})
 	if errors.Is(err, store.ErrKey) {
-		return false, false, 0, wrongKeys(c)
+		return Found{}, wrongKeys(c)
 	}
 	if err != nil {
-		return false, false, 0, err
+		return Found{}, err
 	}
 	defer db.Close()
 	err = db.Read(ctx, func(t *store.Tx) error {
 		if _, err := t.Pending(); err != nil {
 			return err
 		}
-		fits = true
+		is.Fits = true
 		done, err := t.Steps()
-		empty = len(done) == 0
-		if err != nil || empty || since == 0 {
+		is.Empty = len(done) == 0
+		if err != nil || is.Empty || since == 0 {
 			return err
 		}
-		records, err = t.RecordsSince(since)
+		if is.Records, err = t.RecordsSince(since); err != nil {
+			return err
+		}
+		is.Sessions, err = t.SessionsSince(since)
 		return err
 	})
 	if errors.Is(err, store.ErrNewer) {
-		return false, false, 0, nil
+		return Found{}, nil
 	}
-	return fits, empty, records, err
+	return is, err
 }
 
 // update brings the tables up to date and gets everything ready. What this version changes is changed at once or

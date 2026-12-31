@@ -4,7 +4,7 @@ Obhijatra is a survey and data-collection app that is being built to work **offl
 
 ## Status: pre-alpha, not ready for use
 
-- **Nothing here is ready for use yet.** In tests, a form now goes the whole way: from a spreadsheet to a browser that works without internet, back to the server as a record, and onto the website where the organisation checks, corrects and exports it. The Android app is still an empty screen, and public forms and live sessions do not exist yet. What works, and what does not, is in [docs/progress.md](docs/progress.md) and [tracker/](tracker/).
+- **Nothing here is ready for use yet.** In tests, a form now goes the whole way: from a spreadsheet to a browser that works without internet, back to the server as a record, and onto the website where the organisation checks, corrects and exports it. Live polls, quizzes and audience questions work in tests too. The Android app is still an empty screen, and public forms do not exist yet. What works, and what does not, is in [docs/progress.md](docs/progress.md) and [tracker/](tracker/).
 - **Not yet independently audited.** No outside security review has been done. Do not use any build from this repository for real or personal data.
 - **Three platforms are planned.** A native Android app for Android 10 and newer, designed for low-cost phones such as the Samsung Galaxy A03s; a web app that works offline and is meant to be installed on an iPhone from Safari; and a server with an admin website that an organisation runs itself. How they fit together: [docs/architecture.md](docs/architecture.md). Known limits: [docs/security/limits.md](docs/security/limits.md).
 
@@ -34,7 +34,7 @@ An earlier Obhijatra project with a different design (Flutter and Go) lives at [
 |---|---|
 | `android/` | The Android app (Kotlin and Jetpack Compose), built with Gradle |
 | `server/` | The server (Go) and its admin API |
-| `web/` | The admin website and the web collection app; later public forms and live sessions (TypeScript and Vue) |
+| `web/` | The admin website, the web collection app and live sessions; later public forms (TypeScript and Vue) |
 | `converter/` | Turns a spreadsheet form (XLSForm) into a form, inside the browser |
 | `strings/` | The wording in English and Bangla (the Bangla is a draft) |
 | `conformance/` | Test forms, and what must happen when they are filled in, the same on every platform |

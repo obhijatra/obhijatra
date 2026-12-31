@@ -33,7 +33,7 @@ func TestWhatIsToldOnceIsKept(t *testing.T) {
 		"--office 192.168.1.10,survey.lan --office-page :8080 --listen :8443",
 		"--office 192.168.1.10 --office-page off",
 		"--behind-proxy --proxy-address 10.0.0.0/8,192.0.2.7 --listen 0.0.0.0:8080 --url https://survey.example.org",
-		"--domain survey.example.org --max-connections 200 --keep-free 700",
+		"--domain survey.example.org --max-connections 200 --live-people 150 --keep-free 700",
 		"--tls-cert /etc/a.crt --tls-key /etc/a.key --listen :443 --log " + filepath.Join(folder, "log"),
 		"--insecure-http --listen :8080 --update-without-backup --database postgres://ob@db/survey --database-connections 9",
 	} {
@@ -218,7 +218,7 @@ func TestInspect(t *testing.T) {
 	for name, database := range map[string]func(testing.TB) string{"SQLite": func(testing.TB) string { return "" }, "PostgreSQL": testkit.Postgres} {
 		t.Run(name, func(t *testing.T) {
 			dir, at := t.TempDir(), database(t)
-			ask := func() (is install.Inspection) {
+			ask := func() (is site.Found) {
 				t.Helper()
 				out, err := command(t.Context(), dir, "inspect", "--database", at, "--since", "1")
 				if err := errors.Join(err, json.Unmarshal([]byte(out), &is)); err != nil {

@@ -4,6 +4,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { X509Certificate } from 'node:crypto';
 import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
+import { Event } from '../live/event';
 import { expect, freePort, OWNER, Server, SIZES, Someone, test as base } from './site';
 
 // A server in an office without internet. A device that has installed its certificate is one here that accepts every
@@ -166,5 +167,37 @@ test('The operator prints a notice with the fingerprint of the certificate', asy
     await expect(notice).toBeVisible();
     await expect(page.getByRole('button', { name: 'Print' })).toBeHidden();
     await page.screenshot({ path: info.outputPath('notice-print.png'), fullPage: true });
+    await page.context().close();
+});
+
+test('The host of a live session in an office learns what a phone needs that does not know the server', async ({
+    office,
+}, info) => {
+    await office.server.setUp();
+    const owner = await Someone.enter(office.server, OWNER.email, OWNER.password);
+    const event = await Event.make(owner);
+    await event.add('rating', 'How was the morning session?', { steps: 5, look: 'stars', low: '', high: '' });
+    await event.do('open');
+    const known = { ignoreHTTPSErrors: true, baseURL: office.server.url, viewport: SIZES.desktop };
+    const page = await office.device({ ...known, storageState: await owner.http.storageState() });
+    await page.goto(`/projects/${event.project}/live/${event.id}`);
+    const how = page.getByRole('region', { name: 'How people join' });
+    // The server is not at the port where a browser looks first, so the address is given in full.
+    await expect(how).toContainText(`or open ${office.server.url}/live/ and enter`);
+    await expect(how).toContainText(`open ${office.page}/live/ first`);
+    expect((await new AxeBuilder({ page: page as never }).analyze()).violations).toEqual([]);
+    await page.screenshot({ path: info.outputPath('live-in-an-office.png'), fullPage: true });
+
+    const { id } = await owner.call('POST /api/v1/live/{session}/screen', { path: { session: event.id } });
+    await page.goto(`/live/screen/#${id}`);
+    await expect(page.getByText(`or open ${office.server.url}/live and enter`)).toBeVisible();
+    await page.screenshot({ path: info.outputPath('screen-in-an-office.png') });
+
+    // What the host is told to do works, with the code too.
+    const phone = await office.device({ ignoreHTTPSErrors: true, viewport: SIZES.phone });
+    await phone.goto(`${office.page}/live/#${event.code}`);
+    await phone.waitForURL(`${office.server.url}/live/**`);
+    await expect(phone.getByText('Village health day')).toBeVisible();
+    await phone.context().close();
     await page.context().close();
 });

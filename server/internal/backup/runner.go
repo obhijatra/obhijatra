@@ -208,7 +208,7 @@ func (p Plan) Concern(now time.Time) string {
 func (p Plan) Worry(t *store.Tx, now time.Time) (string, error) {
 	why := p.Concern(now)
 	if why == "none" {
-		if any, err := t.AnySubmission(); err != nil || !any {
+		if any, err := t.AnyAnswers(); err != nil || !any {
 			return "", err
 		}
 	}

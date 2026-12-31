@@ -166,6 +166,15 @@ func (d *doors) Close() {
 	}
 }
 
+// usual says whether the second one is where a browser looks if somebody types no https:// in front of an address.
+func (d *doors) usual() bool {
+	if d.second == nil {
+		return false
+	}
+	at, _ := d.second.Addr().(*net.TCPAddr)
+	return at != nil && at.Port == 80
+}
+
 // open takes the ports. It comes first, because only an administrator may have those under 1024.
 func (o *serving) open(ctx context.Context) (*doors, error) {
 	d := &doors{}
@@ -285,6 +294,7 @@ func serve(ctx context.Context, args []string) (err error) {
 	if err := w.encrypt(ctx); err != nil {
 		return err
 	}
+	s.Spelled = w.tls != nil && !d.usual()
 	h := buildHandler(s, devices, audience, func(api *httpapi.API) {
 		api.Backups, api.Chores, api.TrustProxy, api.Proxies = backups, chores, o.proxy, o.proxies
 		if w.office != nil {
@@ -342,7 +352,7 @@ func elsewhere(names office.Names) bool {
 
 // aboutBackups are the words of the command status for what is wrong with them.
 var aboutBackups = map[string]string{
-	"none":    "there are records here, and no backup is made, because nobody has chosen a code for the backups. Choose one on the website, under Server",
+	"none":    "people have given answers here, and no backup is made, because nobody has chosen a code for the backups. Choose one on the website, under Server",
 	"failed":  "the last backup did not work. The website says why, under Server",
 	"old":     "there has been no good backup for too long. Look on the website, under Server",
 	"missing": "photos or other files are missing in the last backup. Look on the website, under Server",

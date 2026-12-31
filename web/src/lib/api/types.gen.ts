@@ -955,6 +955,7 @@ export interface LiveSession {
   ended_at: number;
   keep_days: number;
   cleared_at: number;
+  spelled: boolean;
 }
 
 export interface LiveSessionOut {
@@ -1072,6 +1073,8 @@ export interface MeSite {
   fingerprint: string;
   version: string;
   languages: string[];
+  spelled: boolean;
+  certificate_page: string;
 }
 
 export interface MessageDetail {

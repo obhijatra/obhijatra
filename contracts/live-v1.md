@@ -33,8 +33,9 @@ Everything a participant or a screen sends or sees goes over `/live/v1`. Hosts u
 | `place` | Where it takes place, up to 120 characters |
 | `links` | Up to 10 links for the menu of the participants, each with a `text` and a `url`, `https` only |
 | `blocked` | Up to 500 words that hosts want to look at before others see them; section 4 |
-| `keep_days` | So many days after the end single answers, entries and names are deleted, and only totals stay, without words that only one person wrote. 1 to 3650; 90 |
+| `keep_days` | So many days after the end single answers, entries and names are deleted, and only totals stay, without words that only one person wrote. Backups that were made before still hold them, and the page tells the participants. 1 to 3650; 90 |
 | `ended_at`, `cleared_at` | When it ended, and when single answers were deleted |
+| `spelled` | About the server, not the session: an address on a wall needs `https://` in front, because nothing sends a browser there without it. An address with a port needs it too |
 
 **What the server never keeps about participants:** network addresses, names of browsers or devices, or anything that joins two sessions of the same person. Limits for an address are kept in memory only. The server does keep, until `keep_days` have passed: the random ID, the name if one was given, and what was answered under that ID. With an item, so with every text that others can see, a reply too, it keeps the time at which it was written, since hosts read them in that order; with any other answer it keeps none. The page says so before anybody answers.
 
@@ -136,7 +137,7 @@ The token is sent as `Authorization: Live <token>`. It opens nothing but this se
 
 ```json
 {"rev":812,"time":1798262400000,"all":true,
- "session":{"id":"…","name":"…","place":"…","state":"open","code":"482913","passcode":false,"names":"optional","min_shown":1,"language":"bn","theme":"light","focus":"…","links":[],"opens_at":0,"closes_at":0,"ended_at":0,"keep_days":90,"cleared_at":0},
+ "session":{"id":"…","name":"…","place":"…","state":"open","code":"482913","passcode":false,"names":"optional","min_shown":1,"language":"bn","theme":"light","focus":"…","links":[],"opens_at":0,"closes_at":0,"ended_at":0,"keep_days":90,"cleared_at":0,"spelled":false},
  "interactions":[{"id":"…","kind":"choice","title":"…","state":"live","results":"shown","position":1,"content":{…},"totals":{…}}],
  "notice":{"text":"…","until":0},
  "counts":{"joined":41,"here":38},
@@ -254,7 +255,7 @@ The **screen** is `/live/screen/#<session>.<token>`. Its token is valid until a 
 
 ## 8. Without internet
 
-A server in a field office runs sessions over local Wi-Fi without internet, and nothing on the pages comes from anywhere else. The connection is encrypted, as everywhere in Obhijatra: there is no way of its own to join over plain HTTP. So that phones of the audience trust it without installing anything, the server has a certificate for a domain name, and the router of the office answers with the server's local address for that name; `server/README.md` says how.
+A server in a field office runs sessions over local Wi-Fi without internet, and nothing on the pages comes from anywhere else. The connection is encrypted, as everywhere in Obhijatra: there is no way of its own to join over plain HTTP. With the certificate that a server makes itself (`--office`), each phone has to install it once, and until then its browser warns; the page of the hosts says where. So that phones of visitors trust the server without installing anything, it needs a certificate for a domain name, and a router that answers with the server's local address for that name. `server/README.md` explains both.
 
 ## 9. Limits
 

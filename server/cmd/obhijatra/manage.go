@@ -327,7 +327,7 @@ func lastBackup(folder string, when func(int64) string) string {
 // inspect is for another version of this program; see package install.
 func inspect(ctx context.Context, out io.Writer, args []string) error {
 	f, c := siteFlags("inspect")
-	since := f.String("since", "0", "count the records that arrived since then, in milliseconds since 1970")
+	since := f.String("since", "0", "count the records that arrived and the live sessions that people took part in since then, in milliseconds since 1970")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -338,11 +338,11 @@ func inspect(ctx context.Context, out io.Writer, args []string) error {
 	if err := asOwner(c); err != nil {
 		return err
 	}
-	var i install.Inspection
-	if i.Fits, i.Empty, i.Records, err = site.Inspect(ctx, *c, at); err != nil {
+	is, err := site.Inspect(ctx, *c, at)
+	if err != nil {
 		return err
 	}
-	return json.NewEncoder(out).Encode(i)
+	return json.NewEncoder(out).Encode(is)
 }
 
 // register writes the service as this version knows it. It is for another version too.

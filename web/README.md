@@ -3,7 +3,7 @@
 
 # web/
 
-The website that the server carries. Four parts that never load each other's code: the admin website ([`src/console`](src/console/README.md)), the collection app ([`src/collect`](src/collect/README.md)), public forms (`src/publicform`) and live sessions (`src/live`: the page for phones and the page for the big screen). What shows a poll, its answers and its results is in `src/polls`, which live sessions and the pages of their hosts share.
+The website that the server carries. Five parts that never load each other's code: the admin website ([`src/console`](src/console/README.md)), the collection app ([`src/collect`](src/collect/README.md)), public forms (`src/publicform`), live sessions (`src/live`: the page for phones and the page for the big screen), and the page that explains the certificate of a server in an office without internet (`src/office`). What shows a poll, its answers and its results is in `src/polls`, which live sessions and the pages of their hosts share.
 
 ```bash
 npm ci --ignore-scripts

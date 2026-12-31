@@ -158,6 +158,21 @@ func TestAnOfficeWithoutThePage(t *testing.T) {
 	}
 }
 
+// at is a port, as far as anybody asks it where it is.
+type at int
+
+func (a at) Accept() (net.Conn, error) { return nil, net.ErrClosed }
+func (a at) Close() error              { return nil }
+func (a at) Addr() net.Addr            { return &net.TCPAddr{Port: int(a)} }
+
+func TestWhereBrowsersLookFirst(t *testing.T) {
+	for second, want := range map[net.Listener]bool{nil: false, at(80): true, at(8080): false} {
+		if d := (&doors{main: at(443), second: second}); d.usual() != want {
+			t.Errorf("%v: %v", second, !want)
+		}
+	}
+}
+
 // Many computers have a web server already, and nobody knows what "bind: address already in use" means.
 func TestAPortThatAnotherProgramHas(t *testing.T) {
 	other, err := net.Listen("tcp", "127.0.0.1:0")

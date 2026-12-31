@@ -4,12 +4,12 @@
 import { computed } from 'vue';
 import type { LiveSession } from '@/lib/api/types.gen';
 import QrCode from '@/ui/QrCode.vue';
-import { spacedCode } from '@/polls/room';
+import { spacedCode, toType } from '@/polls/room';
 import { w } from '@/polls/words';
 
 // How to join: large in the middle before anything is shown, small at the foot of the screen afterwards.
 const props = defineProps<{ session: LiveSession; joined: number; small?: boolean | undefined }>();
-const place = `${location.host}/live`;
+const place = computed(() => toType(`${location.origin}/live`, props.session.spelled));
 const link = computed(() => `${location.origin}/live/#${encodeURIComponent(props.session.code)}`);
 </script>
 

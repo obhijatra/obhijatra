@@ -70,6 +70,9 @@ type Site struct {
 	Config Config
 	// ID never changes once made.
 	ID string
+	// Spelled says that people have to type https:// in front of the address, because nothing sends them there from
+	// the port that a browser may try first.
+	Spelled bool
 	// Free is disk.Free. Tests put their own in its place.
 	Free func(dir string) (int64, error)
 

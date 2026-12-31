@@ -756,18 +756,8 @@ func newest(files []string, version string) (string, time.Time, error) {
 	return out, time.UnixMilli(at), nil
 }
 
-// Inspection is what "obhijatra inspect" says about the data, as JSON.
-type Inspection struct {
-	// Fits is false if a newer version has changed the tables.
-	Fits bool `json:"fits"`
-	// Empty says that no server has ever used the place.
-	Empty bool `json:"empty"`
-	// Records is how many records arrived since the time that was asked for.
-	Records int `json:"records"`
-}
-
 // look is inspect for options that nobody has kept yet.
-func (i *Installer) look(ctx context.Context, program string, o Options) (out Inspection, err error) {
+func (i *Installer) look(ctx context.Context, program string, o Options) (out site.Found, err error) {
 	text, err := i.Program(ctx, nil, program, "inspect", "--data", o[optData], "--keys", o[optKeys], "--database", o[optDatabase])
 	if err != nil {
 		return out, err
@@ -775,7 +765,7 @@ func (i *Installer) look(ctx context.Context, program string, o Options) (out In
 	return out, json.Unmarshal([]byte(text), &out)
 }
 
-func (i *Installer) inspect(ctx context.Context, program string, since int64) (out Inspection, err error) {
+func (i *Installer) inspect(ctx context.Context, program string, since int64) (out site.Found, err error) {
 	text, err := i.Program(ctx, nil, program, "inspect", "--since", fmt.Sprint(since))
 	if err != nil {
 		return out, err
@@ -1050,13 +1040,14 @@ func (i *Installer) GoBack(ctx context.Context, database string) error {
 	case o[optDatabase] != "" && database == "":
 		return errOtherDatabase
 	}
-	arrived := "it cannot be counted now how many"
+	records, sessions := "it cannot be counted now how many", "nor how many of these"
 	if since, err := i.inspect(ctx, p.Program, at.UnixMilli()); err == nil {
-		arrived = fmt.Sprint(since.Records)
+		records, sessions = fmt.Sprint(since.Records), fmt.Sprint(since.Sessions)
 	}
 	i.say("Version %s has changed the database, and version %s cannot use it like that. So the database is put back as it was before the update, on %s.\n"+
-		"Everything that was done since then is not in it: records that arrived (%s), people, forms, decisions. Phones send again the records that they still have.",
-		now, old, at.Format("2 January 2006 at 15:04"), arrived)
+		"Everything that was done since then is not in it: records that arrived (%s), live sessions that people took part in (%s), people, forms, decisions. "+
+		"Phones send again the records that they still have, but not what was answered in live sessions.",
+		now, old, at.Format("2 January 2006 at 15:04"), records, sessions)
 	if database == "" {
 		i.say("Before that, everything is copied into one more backup.")
 	} else {

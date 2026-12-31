@@ -270,7 +270,7 @@ func (c *computer) run(ctx context.Context, tell io.Writer, program string, args
 		case "version":
 			said = "obhijatra " + v + "\n"
 		case "inspect":
-			b, err := json.Marshal(Inspection{Fits: from <= v, Empty: from == "", Records: *since})
+			b, err := json.Marshal(site.Found{Fits: from <= v, Empty: from == "", Records: *since, Sessions: *since / 500})
 			said = string(b)
 			return err
 		case "restore":
@@ -789,7 +789,7 @@ func TestGoBack(t *testing.T) {
 		if err := i.GoBack(t.Context(), ""); err != nil || c.runs != "1.0.0" || c.read(c.db(c.options())) != "1.0.0" {
 			t.Fatal(out, err)
 		}
-		if !strings.Contains(out.String(), "records that arrived (1000)") {
+		if s := out.String(); !strings.Contains(s, "records that arrived (1000)") || !strings.Contains(s, "took part in (2)") {
 			t.Error(out)
 		}
 		if n := slices.Index(c.log, "1.1.0 backup"); n < 0 || n > slices.Index(c.log, "stop") {
