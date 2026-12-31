@@ -50,3 +50,32 @@ func MkdirAll(dir string) error {
 	}
 	return SyncDir(parent)
 }
+
+// WriteFile replaces a file as a whole: after a power cut the old or the new content is there, and nothing in
+// between.
+func WriteFile(name string, content []byte, mode fs.FileMode) error {
+	dir := filepath.Dir(name)
+	tmp, err := os.CreateTemp(dir, ".new-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(content)
+	if err = errors.Join(err, tmp.Chmod(mode), tmp.Sync(), tmp.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), name); err != nil {
+		return err
+	}
+	return SyncDir(dir)
+}
+
+// Nearest returns a folder, or the first one above it that is there.
+func Nearest(dir string) string {
+	for {
+		if _, err := os.Stat(dir); err == nil || filepath.Dir(dir) == dir {
+			return dir
+		}
+		dir = filepath.Dir(dir)
+	}
+}

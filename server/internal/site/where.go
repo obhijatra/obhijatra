@@ -5,6 +5,7 @@ package site
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -52,18 +53,59 @@ func (c Config) Lock() (io.Closer, error) {
 	return l, nil
 }
 
-// Unfinished notes that the data folder is half old and half new, for as long as that is so. Open refuses
-// such a folder.
-func (c Config) Unfinished(so bool) error {
+// How far a backup is that is being put back.
+const (
+	// RestoreMoving means that the data folder may be half old and half new.
+	RestoreMoving = "moving"
+	// RestoreAfter means that the data is in its place, and that osp.AfterRestore has to run before it is used.
+	RestoreAfter = "after"
+)
+
+// NoteRestore keeps a note about a restore in the data folder until it has ended, which nil says. Its field
+// "step" is one of those above. Open refuses the folder as long as the note is there.
+func (c Config) NoteRestore(note any) error {
 	file := filepath.Join(c.Data, brokenOff)
-	if !so {
+	if note == nil {
 		return errors.Join(os.Remove(file), disk.SyncDir(c.Data))
 	}
-	f, err := os.OpenFile(file, os.O_CREATE|os.O_WRONLY, 0o600)
+	b, err := json.MarshalIndent(note, "", "  ")
 	if err != nil {
 		return err
 	}
-	return errors.Join(f.Sync(), f.Close(), disk.SyncDir(c.Data))
+	return disk.WriteFile(file, append(b, '\n'), 0o600)
+}
+
+// Restore reads that note. There is none if step is empty. It may be nil if only the step matters.
+func (c Config) Restore(note any) (step string, err error) {
+	b, err := os.ReadFile(filepath.Join(c.Data, brokenOff))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var is struct {
+		Step string `json:"step"`
+	}
+	err = json.Unmarshal(b, &is)
+	if err == nil && note != nil {
+		err = json.Unmarshal(b, note)
+	}
+	if err != nil {
+		return RestoreMoving, fmt.Errorf("the note %s cannot be read: %w", full(filepath.Join(c.Data, brokenOff)), err)
+	}
+	return is.Step, nil
+}
+
+// restored returns an error if a restore has not ended.
+func (c Config) restored() error {
+	switch step, err := c.Restore(nil); {
+	case step == "" || err == nil && step == RestoreAfter && c.AfterRestore:
+		return err
+	case step == RestoreAfter:
+		return fmt.Errorf("a backup was put back in %s, and the last step is missing, which phones and people need. Run: obhijatra after-restore", full(c.Data))
+	}
+	return fmt.Errorf("a backup was being put back in %s, and that broke off half-way. Run obhijatra restore again with the same backup, or go back to what was there before with: obhijatra restore --undo", full(c.Data))
 }
 
 // BackupFolder is where the backups are.

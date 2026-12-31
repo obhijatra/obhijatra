@@ -172,31 +172,36 @@ func sqliteDSN(c Config, writer bool) string {
 	return "file:" + (&url.URL{Path: c.Path}).EscapedPath() + "?" + q.Encode()
 }
 
-// Migrate runs the numbered files in migrations/ that have not run yet, each in one transaction.
-func (d *DB) Migrate(ctx context.Context) error {
+// Migrate brings the tables up to date, and then does what is in then, all in one transaction: if anything
+// fails, everything is as it was, and the version of the program that used the database before still can.
+func (d *DB) Migrate(ctx context.Context, then ...func(*Tx) error) error {
 	known, err := steps()
 	if err != nil {
 		return err
 	}
-	err = d.write(ctx, d.limits.start, func(t *Tx) error {
+	return d.write(ctx, d.limits.start, func(t *Tx) error {
 		if err := t.prepareSteps(); err != nil {
-			return err
+			return fmt.Errorf("prepare migrations: %w", err)
 		}
 		done, err := t.Steps()
+		if err == nil {
+			err = newer(done, known)
+		}
 		if err != nil {
-			return err
+			return fmt.Errorf("prepare migrations: %w", err)
 		}
-		return newer(done, known)
+		for _, s := range known {
+			if err := t.take(s); err != nil {
+				return err
+			}
+		}
+		for _, f := range then {
+			if err := f(t); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
-	if err != nil {
-		return fmt.Errorf("prepare migrations: %w", err)
-	}
-	for _, s := range known {
-		if err := d.write(ctx, d.limits.start, func(t *Tx) error { return t.take(s) }); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (t *Tx) prepareSteps() error {

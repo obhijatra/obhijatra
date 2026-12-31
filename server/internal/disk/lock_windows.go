@@ -45,6 +45,9 @@ func volume(name string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
+	if _, err := os.Stat(full); err != nil {
+		return "", false // Windows would answer for a folder that is not there
+	}
 	p, err := syscall.UTF16PtrFromString(full)
 	if err != nil {
 		return "", false

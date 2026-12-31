@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/obhijatra/obhijatra/server/internal/site"
@@ -170,5 +171,64 @@ func TestDatabaseOfANewerVersion(t *testing.T) {
 	})
 	if _, err := store.Fresh(t.Context(), store.Config{}, []int{1, 9999}, nil); !errors.Is(err, store.ErrNewer) {
 		t.Error("fresh:", err)
+	}
+}
+
+// A step that fails takes those before it back, so that the version before still works with the database.
+func TestStepsAreTakenTogether(t *testing.T) {
+	check := func(t *testing.T, c store.Config) {
+		t.Helper()
+		db, err := store.Fresh(t.Context(), c, []int{1, 2, 3, 4, 5, 7}, func(tx *store.Tx) error {
+			_, err := tx.Exec(`CREATE TABLE attempts (n INTEGER)`) // so the last step fails
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		steps := func() (n int) {
+			t.Helper()
+			err := db.Read(t.Context(), func(tx *store.Tx) error {
+				done, err := tx.Steps()
+				n = len(done)
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		if err := db.Migrate(t.Context()); err == nil || !strings.Contains(err.Error(), "0010_attempts") {
+			t.Fatal(err)
+		}
+		if n := steps(); n != 6 {
+			t.Errorf("%d steps were kept of an update that failed", n)
+		}
+		err = db.Write(t.Context(), func(tx *store.Tx) error {
+			_, err := tx.Exec(`DROP TABLE attempts`)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		late := errors.New("made to fail after the last step")
+		if err := db.Migrate(t.Context(), func(*store.Tx) error { return late }); !errors.Is(err, late) {
+			t.Fatal(err)
+		}
+		if n := steps(); n != 6 {
+			t.Errorf("%d steps were kept of an update that failed", n)
+		}
+		if err := db.Migrate(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if n := steps(); n < 8 {
+			t.Errorf("%d steps", n)
+		}
+	}
+	t.Run("sqlite", func(t *testing.T) {
+		check(t, store.Config{Path: filepath.Join(t.TempDir(), "new.db"), Key: bytes.Repeat([]byte{7}, 64), Log: slog.New(slog.DiscardHandler)})
+	})
+	if url := testkit.Postgres(t); url != "" {
+		t.Run("postgresql", func(t *testing.T) { check(t, store.Config{URL: url, Log: slog.New(slog.DiscardHandler)}) })
 	}
 }

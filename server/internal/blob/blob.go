@@ -66,6 +66,11 @@ func Open(dir string, keys *crypto.Keys) (*Store, error) {
 	return s, nil
 }
 
+// Look returns a store for reading a folder that is left as it is, also if it is not there.
+func Look(dir string, keys *crypto.Keys) *Store {
+	return &Store{Now: time.Now, dir: dir, keys: keys, rename: os.Rename}
+}
+
 // Put stores everything in r, at most limit bytes, and returns its hash and size. It returns only
 // after the content is safely on disk. Storing the same content again replaces the copy that is
 // there, which may have been damaged, and makes the file new again for DeleteUnused.

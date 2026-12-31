@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,8 +33,12 @@ type Report struct {
 	Contents
 	// Name is the server's name.
 	Name string
-	// Lost counts files that the database speaks of and that are not there, also not on this server.
-	Lost int64
+	// Lost counts files that the database speaks of and that are not there, also not in the folders Looked,
+	// where this server's files were.
+	Lost   int64
+	Looked []string
+	// Lock is what opens the backups that this server makes from now on, or nil.
+	Lock *Lock
 	// AuditBroken says what is wrong with the audit log. It was like this before the backup was made.
 	AuditBroken string
 	// Kept is the folder with what was there before, or "".
@@ -52,6 +57,12 @@ func (b *File) load(ctx context.Context, c store.Config, into target) (*store.DB
 		return nil, r, err
 	}
 	db, err := store.Fresh(ctx, c, a.Steps, func(t *store.Tx) error {
+		// Rows of a table that the backup does not name would be missed by nobody.
+		if made, err := t.Tables(); err != nil || !slices.EqualFunc(made, a.Tables, func(x, y store.Table) bool {
+			return x.Name == y.Name && slices.Equal(x.Columns, y.Columns)
+		}) {
+			return errors.Join(err, fmt.Errorf("%w: its tables are not those of the version that made it", ErrDamaged))
+		}
 		into.table = t.Fill
 		if r.Contents, err = b.all(ctx, into); err != nil {
 			return err
@@ -73,12 +84,17 @@ func (b *File) proof(t *store.Tx, r *Report) error {
 		return fmt.Errorf("%w: it holds the data of another server than it says", ErrDamaged)
 	}
 	r.Name = s.Name
+	p, err := ReadPlan(t)
+	if err != nil {
+		return err
+	}
+	r.Lock = p.Lock
 	if b.keys != nil {
 		if err := site.OpensKeys(t, b.keys); err != nil {
 			return err
 		}
 	}
-	_, err := audit.Verify(t)
+	_, err = audit.Verify(t)
 	if errors.Is(err, audit.ErrBroken) {
 		r.AuditBroken = err.Error()
 		return nil
@@ -92,12 +108,8 @@ const workPrefix = "restoring-"
 // work makes a folder for that and removes those of earlier times. The caller holds a lock that keeps others
 // from doing the same.
 func work(in string) (dir string, clear func(), err error) {
-	old, err := filepath.Glob(filepath.Join(in, workPrefix+"*"))
-	if err != nil {
-		return "", nil, err
-	}
-	for _, d := range old {
-		if err := os.RemoveAll(d); err != nil {
+	for _, d := range named(in, workPrefix, "") {
+		if err := os.RemoveAll(filepath.Join(in, d)); err != nil {
 			return "", nil, err
 		}
 	}
@@ -133,13 +145,25 @@ func (b *File) scratch(ctx context.Context, dir string, log *slog.Logger) (*stor
 var ErrThere = errors.New("there is already a server's data here")
 
 // Restore puts the backup back as the data of the server that c describes. With replace it first moves away
-// what is there; nothing is deleted. The caller must hold c.Lock and have unlocked the backup, and call
-// osp.AfterRestore afterwards.
+// what is there; nothing is deleted. After an error everything is as it was, unless ErrHalfWay says otherwise. The
+// caller must hold c.Lock and have unlocked the backup. Until it has called osp.AfterRestore and then Restored,
+// the data cannot be used, and Undo brings back what was there.
 func (b *File) Restore(ctx context.Context, c site.Config, replace bool) (r Report, err error) {
 	if b.keys == nil {
 		return r, ErrLocked
 	}
 	log := cmp.Or(c.Log, slog.Default())
+	if err := disk.MkdirAll(c.Data); err != nil {
+		return r, err
+	}
+	l, err := lockBackups(c.Data)
+	if err != nil {
+		return r, err
+	}
+	defer l.Close()
+	if _, err := undo(c); err != nil {
+		return r, err
+	}
 	there, used, err := present(c.Data)
 	if err != nil {
 		return r, err
@@ -160,7 +184,11 @@ func (b *File) Restore(ctx context.Context, c site.Config, replace bool) (r Repo
 	if err != nil {
 		return r, err
 	}
-	defer clear()
+	defer func() {
+		if !errors.Is(err, ErrHalfWay) {
+			clear()
+		}
+	}()
 
 	files, err := blob.Open(filepath.Join(tmp, site.FilesFolder), b.keys)
 	if err != nil {
@@ -182,7 +210,7 @@ func (b *File) Restore(ctx context.Context, c site.Config, replace bool) (r Repo
 	}
 	err = db.Migrate(ctx)
 	if err == nil {
-		r.Lost, err = b.lost(ctx, db, files, c, sameKeys)
+		err = b.lost(ctx, db, files, c, &r)
 	}
 	if err = errors.Join(err, db.Close()); err != nil {
 		return r, err
@@ -195,54 +223,168 @@ func (b *File) Restore(ctx context.Context, c site.Config, replace bool) (r Repo
 	return r, b.swap(c, &r, tmp, there, used, sameKeys, otherKeys)
 }
 
+// journal is the note about a restore. With it Undo can bring back what was there before, wherever it broke off.
+type journal struct {
+	Step string `json:"step"`
+	// Kept and KeptKeys are as in Report.
+	Kept     string `json:"kept,omitempty"`
+	KeptKeys string `json:"kept_keys,omitempty"`
+	Moves    []move `json:"moves"` // in their order
+}
+
+type move struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	// Old says that this was there before, and must not get lost.
+	Old bool `json:"old,omitempty"`
+}
+
+var rename = os.Rename // tests let it fail
+
 // swap moves away what was there and puts the new data in its place.
-func (b *File) swap(c site.Config, r *Report, tmp string, there []string, used, sameKeys, otherKeys bool) error {
-	if err := errors.Join(disk.SyncDir(tmp), c.Unfinished(true)); err != nil {
-		return err
+func (b *File) swap(c site.Config, r *Report, tmp string, there []string, used, sameKeys, otherKeys bool) (err error) {
+	j := journal{Step: site.RestoreMoving}
+	add := func(from, to string, old bool) {
+		from, err1 := filepath.Abs(from)
+		to, err2 := filepath.Abs(to)
+		err = errors.Join(err, err1, err2)
+		j.Moves = append(j.Moves, move{from, to, old})
 	}
+	away := filepath.Join(tmp, "empty")
 	if used {
-		r.Kept = free(filepath.Join(c.Data, "before-restore"))
-		if err := disk.MkdirAll(r.Kept); err != nil {
-			return err
-		}
+		j.Kept = free(filepath.Join(c.Data, keptPrefix))
+		away = j.Kept
 	}
 	for _, name := range there {
-		was := filepath.Join(c.Data, name)
-		err := error(nil)
-		if used {
-			err = os.Rename(was, filepath.Join(r.Kept, name))
-		} else {
-			err = os.RemoveAll(was) // only empty folders
-		}
-		if err != nil {
-			return err
-		}
+		add(filepath.Join(c.Data, name), filepath.Join(away, name), used)
 	}
 	for _, name := range parts {
-		err := os.Rename(filepath.Join(tmp, name), filepath.Join(c.Data, name))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		switch _, err := os.Lstat(filepath.Join(tmp, name)); {
+		case err == nil:
+			add(filepath.Join(tmp, name), filepath.Join(c.Data, name), false)
+		case !errors.Is(err, fs.ErrNotExist) || name == site.FilesFolder || name == site.DatabaseFile && c.DatabaseURL == "":
 			return err
 		}
 	}
+	newKeys := ""
 	if otherKeys {
-		r.KeptKeys = free(c.KeyFile + ".before-restore")
-		if err := os.Rename(c.KeyFile, r.KeptKeys); err != nil {
-			return err
-		}
+		j.KeptKeys = free(c.KeyFile + ".before-restore")
+		add(c.KeyFile, j.KeptKeys, true)
 	}
 	if !sameKeys {
-		r.NewKeys = true
-		if err := b.keys.Save(c.KeyFile); err != nil {
+		newKeys = free(c.KeyFile + ".restored")
+		add(newKeys, c.KeyFile, false)
+	}
+	if err := errors.Join(err, disk.SyncDir(tmp)); err != nil {
+		return err
+	}
+	if err := c.NoteRestore(j); err != nil {
+		return err
+	}
+	if err := b.move(c, j, newKeys); err != nil {
+		if _, err2 := undo(c); err2 != nil {
+			return fmt.Errorf("%w. Before that: %w", err2, err)
+		}
+		return err
+	}
+	r.Kept, r.KeptKeys, r.NewKeys = j.Kept, j.KeptKeys, !sameKeys
+	return nil
+}
+
+func (b *File) move(c site.Config, j journal, newKeys string) error {
+	if newKeys != "" {
+		if err := b.keys.Save(newKeys); err != nil {
 			return fmt.Errorf("key file: %w", err)
 		}
 	}
-	if r.Kept != "" {
-		if err := disk.SyncDir(r.Kept); err != nil {
+	for _, m := range j.Moves {
+		if err := errors.Join(disk.MkdirAll(filepath.Dir(m.To)), rename(m.From, m.To)); err != nil {
 			return err
 		}
 	}
-	return c.Unfinished(false)
+	if err := j.sync(); err != nil {
+		return err
+	}
+	j.Step = site.RestoreAfter
+	return c.NoteRestore(j)
 }
+
+// sync makes sure that the moves outlast a power cut.
+func (j journal) sync() error {
+	done := map[string]bool{}
+	for _, m := range j.Moves {
+		for _, dir := range []string{filepath.Dir(m.From), filepath.Dir(m.To)} {
+			if !done[dir] {
+				done[dir] = true
+				if err := disk.SyncDir(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// ErrHalfWay means that the data folder is half old and half new, and that this could not be changed.
+var ErrHalfWay = errors.New("the data folder is half old and half new")
+
+// Undo brings back what was there before a backup was put back, if Restored has not been called since. There is
+// nothing to undo if it returns false. The caller must hold c.Lock.
+func Undo(c site.Config) (bool, error) {
+	l, err := lockBackups(c.Data)
+	if err != nil {
+		return false, err
+	}
+	defer l.Close()
+	return undo(c)
+}
+
+func undo(c site.Config) (bool, error) {
+	var j journal
+	if step, err := c.Restore(&j); step == "" || err != nil {
+		return false, err
+	}
+	fail := func(err error) (bool, error) {
+		return false, fmt.Errorf("%w, and it cannot be put right: %w. When the reason is gone, run: obhijatra restore --undo", ErrHalfWay, err)
+	}
+	for _, m := range slices.Backward(j.Moves) {
+		_, from := os.Lstat(m.From)
+		_, to := os.Lstat(m.To)
+		switch {
+		case from == nil: // it never came to this one, or it is back already
+		case to == nil:
+			if err := errors.Join(disk.MkdirAll(filepath.Dir(m.From)), rename(m.To, m.From)); err != nil {
+				return fail(err)
+			}
+		case m.Old:
+			return fail(fmt.Errorf("%s is not there any more", m.To))
+		}
+	}
+	if err := errors.Join(j.sync(), c.NoteRestore(nil)); err != nil {
+		return fail(err)
+	}
+	// Only now: while the note is there, what is in these places tells how far everything is.
+	for _, m := range j.Moves {
+		if !m.Old {
+			_ = os.RemoveAll(m.From)
+		}
+	}
+	if j.Kept != "" {
+		_ = os.Remove(j.Kept) // it is empty
+	}
+	return true, nil
+}
+
+// Restored ends a restore, after osp.AfterRestore. There is no way back with Undo from then on.
+func Restored(c site.Config) error {
+	if step, err := c.Restore(nil); step != site.RestoreAfter || err != nil {
+		return err
+	}
+	return c.NoteRestore(nil)
+}
+
+// keptPrefix begins the names of folders with what was there before a backup was put back.
+const keptPrefix = "before-restore"
 
 // free adds the time to a name, so that nothing with that name is there.
 func free(name string) string {
@@ -291,14 +433,34 @@ func holdsFiles(dir string) (bool, error) {
 	return some, err
 }
 
-// lost counts the files that the database speaks of and that are not among files. Those that the backup
-// does not have are taken from this server's present data, if it is the same server.
-func (b *File) lost(ctx context.Context, db *store.DB, files *blob.Store, c site.Config, same bool) (n int64, err error) {
-	var old *blob.Store
-	if same {
-		if old, err = blob.Open(filepath.Join(c.Data, site.FilesFolder), b.keys); err != nil {
-			return 0, err
+// lost counts the files that the database speaks of and that are not among files. Those that the backup does not
+// have are taken from where this server has them now, or had them before a backup was put back.
+func (b *File) lost(ctx context.Context, db *store.DB, files *blob.Store, c site.Config, r *Report) error {
+	folders := named(c.Data, keptPrefix, "")
+	slices.Sort(folders)
+	folders = append(folders, "") // the newest first, and before it the present one
+	var old []*blob.Store
+	for _, f := range slices.Backward(folders) {
+		dir := filepath.Join(c.Data, f, site.FilesFolder)
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			old = append(old, blob.Look(dir, b.keys))
+			r.Looked = append(r.Looked, dir)
 		}
+	}
+	find := func(sha string) error {
+		for _, o := range old {
+			// One of another server, or a damaged one, does not open.
+			f, err := o.Open(sha)
+			if errors.Is(err, blob.ErrNotFound) || errors.Is(err, blob.ErrDamaged) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			return errors.Join(f.Close(), files.Take(o, sha))
+		}
+		r.Lost++
+		return nil
 	}
 	for after := ""; ; {
 		var list []string
@@ -307,23 +469,15 @@ func (b *File) lost(ctx context.Context, db *store.DB, files *blob.Store, c site
 			return err
 		})
 		if err != nil || len(list) == 0 {
-			return n, err
+			return err
 		}
 		after = list[len(list)-1]
 		for _, sha := range list {
 			if files.Has(sha) {
 				continue
 			}
-			err := blob.ErrNotFound
-			if old != nil {
-				err = files.Take(old, sha)
-			}
-			if errors.Is(err, blob.ErrNotFound) {
-				n++
-				err = nil
-			}
-			if err != nil {
-				return n, err
+			if err := find(sha); err != nil {
+				return err
 			}
 		}
 	}

@@ -5,10 +5,12 @@ package site
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
 
@@ -35,8 +37,10 @@ func LastVersion(t *store.Tx) (string, error) {
 	return v.Version, err
 }
 
-// update brings the tables up to date.
-func (s *Site) update(ctx context.Context) error {
+// update brings the tables up to date and gets everything ready. What this version changes is changed at once or
+// not at all, so that the version before still works with the data if this one does not. With saveKeys it also
+// saves the key file.
+func (s *Site) update(ctx context.Context, saveKeys bool) error {
 	var used, change bool
 	u := Update{Site: s}
 	err := s.DB.Read(ctx, func(t *store.Tx) error {
@@ -68,12 +72,23 @@ func (s *Site) update(ctx context.Context) error {
 		defer l.Close()
 	}
 	// Without an ID nobody has used it yet: the first start broke off.
-	if used && change && s.ID != "" && s.Config.BeforeUpdate != nil {
+	first := used && change && s.ID != ""
+	before := "the version before"
+	if u.From != "" {
+		before += " (" + u.From + ")"
+	}
+	if first && s.Config.BeforeUpdate != nil {
 		if err := s.Config.BeforeUpdate(ctx, u); err != nil {
-			return err
+			return fmt.Errorf("version %s of Obhijatra uses this data for the first time and copies the database before it changes anything, but that failed: %w. "+
+				"Nothing was changed, and %s still works with the data. Make room, or name another folder for the copy with --backups. "+
+				"Only if you have a backup of your own, start once with: obhijatra serve --update-without-backup", Version, err, before)
 		}
 	}
-	return s.DB.Migrate(ctx)
+	err = s.DB.Migrate(ctx, func(t *store.Tx) error { return s.prepare(t, saveKeys) })
+	if err != nil && first && !errors.Is(err, crypto.ErrWrongKey) {
+		return fmt.Errorf("version %s of Obhijatra cannot use this data: %w. Nothing was changed, and %s still works with it", Version, err, before)
+	}
+	return err
 }
 
 // noteVersion keeps which version of the program has used the data last.

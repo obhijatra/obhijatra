@@ -48,6 +48,8 @@ type Config struct {
 	KeepFree int64
 	// Locked says that the caller holds Lock.
 	Locked bool
+	// AfterRestore lets Open open data that was put back from a backup, for osp.AfterRestore.
+	AfterRestore bool
 	// BeforeUpdate is called before this version of the program first uses data that another version has used,
 	// and before it changes any tables. If it returns an error, everything stays as it is. Nil means nothing.
 	BeforeUpdate func(context.Context, Update) error
@@ -181,8 +183,8 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err := disk.MkdirAll(c.Data); err != nil {
 		return nil, err
 	}
-	if !missing(filepath.Join(c.Data, brokenOff)) {
-		return nil, fmt.Errorf("a backup was being put back in %s, and that broke off half-way. Run obhijatra restore --replace again with the same backup", full(c.Data))
+	if err := c.restored(); err != nil {
+		return nil, err
 	}
 	hasFile := c.DatabaseURL == "" && !missing(c.file())
 
@@ -216,10 +218,7 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	s.open, s.close = context.WithCancel(context.WithoutCancel(ctx))
 	if s.Blobs, err = blob.Open(filepath.Join(c.Data, FilesFolder), keys); err == nil {
 		s.Blobs.Now, s.Blobs.Room = c.Clock, s.Room
-		err = s.update(ctx)
-	}
-	if err == nil {
-		err = s.prepare(ctx, fresh && c.DatabaseURL != "")
+		err = s.update(ctx, fresh && c.DatabaseURL != "")
 	}
 	if err != nil {
 		_ = s.Close()
@@ -253,42 +252,40 @@ func (s *Site) Close() error {
 
 // prepare loads what the database holds, or makes it on the first start. With saveKeys it also saves
 // the key file, last of all: a database that already has keys is found out before that.
-func (s *Site) prepare(ctx context.Context, saveKeys bool) error {
-	return s.DB.Write(ctx, func(t *store.Tx) error {
-		now := s.Clock.Ms()
-		s.ID = ""
-		if err := t.Setting("site.id", &s.ID); err != nil {
+func (s *Site) prepare(t *store.Tx, saveKeys bool) error {
+	now := s.Clock.Ms()
+	s.ID = ""
+	if err := t.Setting("site.id", &s.ID); err != nil {
+		return err
+	}
+	if s.ID == "" {
+		s.ID = id.New()
+		if err := t.PutSetting("site.id", s.ID, now); err != nil {
 			return err
 		}
-		if s.ID == "" {
-			s.ID = id.New()
-			if err := t.PutSetting("site.id", s.ID, now); err != nil {
-				return err
-			}
+	}
+	var err error
+	if s.settings, err = savedSettings(t); err != nil {
+		return err
+	}
+	if err := s.noteVersion(t, now); err != nil {
+		return err
+	}
+	if err := s.readyMadeRoles(t, now); err != nil {
+		return err
+	}
+	if err := s.loadSigner(t, now); err != nil {
+		return err
+	}
+	if err := s.loadSealers(t, now); err != nil {
+		return err
+	}
+	if saveKeys {
+		if err := s.Keys.Save(s.Config.KeyFile); err != nil {
+			return fmt.Errorf("key file: %w", err)
 		}
-		var err error
-		if s.settings, err = savedSettings(t); err != nil {
-			return err
-		}
-		if err := s.noteVersion(t, now); err != nil {
-			return err
-		}
-		if err := s.readyMadeRoles(t, now); err != nil {
-			return err
-		}
-		if err := s.loadSigner(t, now); err != nil {
-			return err
-		}
-		if err := s.loadSealers(t, now); err != nil {
-			return err
-		}
-		if saveKeys {
-			if err := s.Keys.Save(s.Config.KeyFile); err != nil {
-				return fmt.Errorf("key file: %w", err)
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // readyMadeRoles saves the ready-made roles as this version of the program has them. Where that changes

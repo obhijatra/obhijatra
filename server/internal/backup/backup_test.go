@@ -22,6 +22,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
+	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
@@ -154,6 +155,12 @@ func TestThereAndBack(t *testing.T) {
 					}
 				}
 			}
+			if _, err := site.Open(t.Context(), c); err == nil || !strings.Contains(err.Error(), "obhijatra after-restore") {
+				t.Fatal("used without the last step:", err)
+			}
+			if err := backup.Restored(c); err != nil {
+				t.Fatal(err)
+			}
 			again, err := site.Open(t.Context(), c)
 			if err != nil {
 				t.Fatal(err)
@@ -191,7 +198,7 @@ func leftOver(t *testing.T, dir string) string {
 	var out []string
 	for _, e := range list {
 		switch n := e.Name(); {
-		case strings.HasPrefix(n, site.DatabaseFile), n == site.FilesFolder, n == site.CertsFolder, n == "backup.lock", n == "lock":
+		case strings.HasPrefix(n, site.DatabaseFile), n == site.FilesFolder, n == site.CertsFolder, n == "backup.lock", n == "backup-mark", n == "lock":
 		default:
 			out = append(out, n)
 		}
@@ -520,6 +527,9 @@ func TestPuttingBackOverSomething(t *testing.T) {
 	}
 	count := func(c site.Config, want int) {
 		t.Helper()
+		if err := backup.Restored(c); err != nil {
+			t.Fatal(err)
+		}
 		s, err := site.Open(t.Context(), c)
 		if err != nil {
 			t.Fatal(err)
@@ -573,18 +583,6 @@ func TestPuttingBackOverSomething(t *testing.T) {
 	old.Data, old.KeyFile = r.Kept, r.KeptKeys
 	files = nil
 	count(old, 0)
-
-	// Broken off while things are moved.
-	if err := c.Unfinished(true); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := site.Open(t.Context(), c); err == nil || !strings.Contains(err.Error(), "half-way") {
-		t.Fatal("opened half a server:", err)
-	}
-	if _, err := restore(c, true); err != nil {
-		t.Fatal(err)
-	}
-	count(c, 1)
 }
 
 // Records keep coming in while a backup is made, and it holds the server as it was at one moment.
@@ -715,7 +713,11 @@ func TestTheFolder(t *testing.T) {
 		}
 		return full
 	}
-	mine := put("obhijatra-2026-12-25-0200.zip." + s.ID[len(s.ID)-12:] + ".part")
+	mark := id.Random()
+	if err := os.WriteFile(filepath.Join(s.Config.Data, "backup-mark"), []byte(mark), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mine := put("obhijatra-2026-12-25-0200.zip." + mark[len(mark)-12:] + ".part")
 	others := put("obhijatra-2026-12-25-0200.zip.0123456789ab.part")
 	put("notes.txt")
 	put("obhijatra-2026-12-20-0200.zip")
@@ -800,7 +802,11 @@ func TestBeforeAnUpdate(t *testing.T) {
 				if err != nil || rep.Lost != 0 || rep.Kept == "" {
 					t.Fatalf("%+v %v", rep, err)
 				}
+				_ = b.Close() // Windows deletes no file that is open
 				c = back
+				if err := backup.Restored(c); err != nil {
+					t.Fatal(err)
+				}
 				db, err := store.Open(t.Context(), store.Config{URL: c.DatabaseURL, Path: filepath.Join(c.Data, site.DatabaseFile), Key: s.Keys.Database()})
 				if err != nil {
 					t.Fatal(err)

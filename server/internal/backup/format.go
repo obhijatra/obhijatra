@@ -56,7 +56,9 @@ var readMe string
 type Info struct {
 	Format string `json:"format"`
 	// Site is the server's ID.
-	Site   string `json:"site"`
+	Site string `json:"site"`
+	// Place marks the data folder. A server that was put back on a second computer has the same ID and another mark.
+	Place  string `json:"place"`
 	MadeAt int64  `json:"made_at"`
 	// Version is the version of Obhijatra that the data was last used with.
 	Version string `json:"version"`
@@ -69,6 +71,16 @@ type Info struct {
 	LockedSince int64 `json:"locked_since,omitempty"`
 	// Fingerprint is that of the organisation's own key.
 	Fingerprint string `json:"fingerprint,omitempty"`
+}
+
+// fits says that the texts can be shown: anybody can write this part of a file.
+func (i Info) fits() bool {
+	for _, text := range []string{i.Format, i.Site, i.Place, i.Version, i.Kind, i.Lock, i.Fingerprint} {
+		if len(text) > 100 || strings.ContainsFunc(text, func(c rune) bool { return c < ' ' || c > '~' }) {
+			return false
+		}
+	}
+	return true
 }
 
 // about begins data.tar.
@@ -94,6 +106,9 @@ type Contents struct {
 	// Named are the first of both.
 	Named []string `json:"named,omitempty"`
 }
+
+// whole says that every file was there and right.
+func (c Contents) whole() bool { return c.Missing+c.Damaged == 0 }
 
 func (c *Contents) name(sha string) {
 	if len(c.Named) < maxNamed {

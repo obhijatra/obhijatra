@@ -6,6 +6,7 @@ package backup
 import (
 	"archive/tar"
 	"archive/zip"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -81,9 +82,12 @@ func read(f *os.File) (*File, error) {
 	if err := readJSON(r, maxInfo, &b.Info); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrNotBackup, err)
 	}
+	if !b.Info.fits() {
+		return nil, ErrNotBackup
+	}
 	if b.Info.Format != Format {
 		if strings.HasPrefix(b.Info.Format, "obhijatra-backup/") {
-			return nil, fmt.Errorf("this backup has the format %s, which only a newer version of Obhijatra can read", b.Info.Format)
+			return nil, fmt.Errorf("this backup has the format %q, which only a newer version of Obhijatra can read", b.Info.Format)
 		}
 		return nil, ErrNotBackup
 	}
@@ -102,6 +106,22 @@ func (b *File) part(name string) (io.Reader, error) {
 	return nil, fmt.Errorf("%w: %s is missing", ErrNotBackup, name)
 }
 
+// small reads one of the small parts to its end, where the ZIP file shows whether it is as it was written.
+func (b *File) small(name string) ([]byte, error) {
+	r, err := b.part(name)
+	if err != nil {
+		return nil, err
+	}
+	text, err := io.ReadAll(io.LimitReader(r, maxInfo+1))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", ErrDamaged, name, err)
+	}
+	if len(text) > maxInfo {
+		return nil, fmt.Errorf("%w: %s is too long", ErrDamaged, name)
+	}
+	return text, nil
+}
+
 // UnlockWithKeyFile opens the backup with the server's own keys.
 func (b *File) UnlockWithKeyFile(k *crypto.Keys) error {
 	if err := b.try(k.Backup()); err != nil {
@@ -113,13 +133,12 @@ func (b *File) UnlockWithKeyFile(k *crypto.Keys) error {
 
 // UnlockWithCode opens the backup with the code that was chosen when it was made.
 func (b *File) UnlockWithCode(code string) error {
-	r, err := b.part(codeName)
-	if err != nil {
+	if b.Info.Lock != "code" {
 		return ErrLocked // it has no code
 	}
-	wrapped, err := io.ReadAll(io.LimitReader(r, maxInfo))
+	wrapped, err := b.small(codeName)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrDamaged, err)
+		return err
 	}
 	secret, err := crypto.OpenCode(id.NormaliseCode(code), wrapped)
 	if errors.Is(err, crypto.ErrCode) {
@@ -140,11 +159,12 @@ func (b *File) UnlockWithKey(key *crypto.Sealer) error {
 	if err := b.try(key); err != nil {
 		return err
 	}
-	r, err := b.part(keysName)
+	sealed, err := b.small(keysName)
 	if err != nil {
 		return err
 	}
-	if r, err = crypto.Open(r, key); err != nil {
+	r, err := crypto.Open(bytes.NewReader(sealed), key)
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDamaged, err)
 	}
 	file, err := io.ReadAll(io.LimitReader(r, maxInfo))
@@ -211,6 +231,14 @@ func (b *File) begin() (r io.Reader, t *tar.Reader, a about, err error) {
 // all reads the whole backup, checks everything that can be checked and gives it to into. The backup must
 // have been unlocked.
 func (b *File) all(ctx context.Context, into target) (c Contents, err error) {
+	// What gives the key back is not needed for reading, so nothing else would show that it is damaged.
+	for name, there := range map[string]bool{codeName: b.Info.Lock == "code", keysName: b.Info.Lock != ""} {
+		if there {
+			if _, err := b.small(name); err != nil {
+				return c, err
+			}
+		}
+	}
 	r, t, a, err := b.begin()
 	if err != nil {
 		return c, err
@@ -228,6 +256,9 @@ func (b *File) all(ctx context.Context, into target) (c Contents, err error) {
 		h, err := t.Next()
 		if err != nil {
 			return c, fmt.Errorf("%w: it breaks off: %w", ErrDamaged, err)
+		}
+		if h.Typeflag != tar.TypeReg || h.Size > b.Size {
+			return c, fmt.Errorf("%w: %q cannot be in it", ErrDamaged, h.Name)
 		}
 		if !strings.HasPrefix(h.Name, rowsPrefix) {
 			if err := rows.goTo(""); err != nil {
@@ -270,7 +301,7 @@ func (b *File) all(ctx context.Context, into target) (c Contents, err error) {
 			if !blob.ValidHash(sha) {
 				return c, fmt.Errorf("%w: %q", ErrDamaged, h.Name)
 			}
-			f := &checked{r: t, sha: sha, sum: sha256.New()}
+			f := &checked{ctx: ctx, r: t, sha: sha, sum: sha256.New()}
 			var err error
 			if into.file != nil {
 				err = into.file(sha, h.Size, f)
@@ -360,6 +391,7 @@ var errOther = errors.New("the file in the backup is another one")
 
 // checked compares a file with its name while it is read, and ends with errOther if they differ.
 type checked struct {
+	ctx  context.Context
 	r    io.Reader
 	sha  string
 	sum  hash.Hash
@@ -369,6 +401,9 @@ type checked struct {
 func (c *checked) Read(p []byte) (int, error) {
 	if c.over != nil {
 		return 0, c.over
+	}
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
 	}
 	n, err := c.r.Read(p)
 	c.sum.Write(p[:n])

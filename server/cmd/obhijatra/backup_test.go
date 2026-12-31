@@ -11,10 +11,20 @@ import (
 	"testing"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
+	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
 )
+
+// TestMain lets a test start this program as a program of its own.
+func TestMain(m *testing.M) {
+	if os.Getenv("OBHIJATRA_TEST_MAIN") == "1" {
+		main()
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
 
 // types puts what a person types in the place of the keyboard.
 func types(t *testing.T, text string) {
@@ -66,6 +76,14 @@ func TestBackupAndRestore(t *testing.T) {
 	if left, err := os.ReadDir(away); err != nil || len(left) != 0 {
 		t.Error("a test left something:", left, err)
 	}
+	// Beside the server its key file opens everything, so this says when nobody has typed the code.
+	if out, err := command(t.Context(), dir, "restore", "--try", file); err != nil || !strings.Contains(out, "add --with-code") {
+		t.Error(out, err)
+	}
+	types(t, code[1])
+	if out, err := command(t.Context(), dir, "restore", "--try", "--with-code", file); err != nil || strings.Contains(out, "--with-code") || strings.Contains(out, "key file") {
+		t.Error(out, err)
+	}
 	types(t, "wrong\nwrong\nwrong\n"+code[1]+"\n")
 	if out, err := command(t.Context(), away, "restore", file); err == nil {
 		t.Error("more than three codes:", out)
@@ -76,7 +94,7 @@ func TestBackupAndRestore(t *testing.T) {
 	}
 	types(t, code[1]) // no line end, as from another program
 	out, err = command(t.Context(), away, "restore", file)
-	if err != nil || !strings.Contains(out, "Put back Meghna Trust: 1 person, 1 project") || !strings.Contains(out, "was put back too") || !strings.Contains(out, "is ready for use again") {
+	if err != nil || !strings.Contains(out, "Put back Meghna Trust: 1 person, 1 project") || !strings.Contains(out, "was put back too") || !strings.Contains(out, "with the same code as this one") || !strings.Contains(out, "--tls-cert") || !strings.Contains(out, "is ready for use again") {
 		t.Fatal(out, err)
 	}
 	s = open(t, away)
@@ -84,7 +102,7 @@ func TestBackupAndRestore(t *testing.T) {
 		t.Error(n, s.Settings().Name)
 	}
 	// It is a server like any other now: a second run finds its data and needs no code.
-	if out, err := command(t.Context(), away, "restore", file); err == nil || !strings.Contains(err.Error(), "--replace") || !strings.Contains(out, "opens with the key file") {
+	if out, err := command(t.Context(), away, "restore", file); err == nil || !strings.Contains(err.Error(), "--replace") || !strings.Contains(err.Error(), filepath.Join(away, "data")) || !strings.Contains(out, "opens with the key file") {
 		t.Error(out, err)
 	}
 	l, err := s.Config.Lock()
@@ -139,6 +157,74 @@ func TestBackupForAnOwnKey(t *testing.T) {
 	}
 	if out, err := command(t.Context(), away, "restore", "--secret-key", made[0], made[0]); err == nil || !strings.Contains(err.Error(), "no secret key") {
 		t.Error(out, err)
+	}
+}
+
+// The last step is missing, or the whole restore is wrong after all.
+func TestRestoreThatDidNotEnd(t *testing.T) {
+	quiet(t)
+	dir := t.TempDir()
+	s := open(t, dir)
+	testkit.Person(t, s, "Rina Das", authz.RoleOwner, "")
+	_ = s.Close()
+	if out, err := command(t.Context(), dir, "backup"); err != nil {
+		t.Fatal(out, err)
+	}
+	made, err := filepath.Glob(filepath.Join(dir, "obhijatra-backups", "*.zip"))
+	if err != nil || len(made) != 1 {
+		t.Fatal(made, err)
+	}
+	s = open(t, dir)
+	testkit.Project(t, s, "Made after the backup")
+	c := s.Config
+	_ = s.Close()
+	projects := func(want int) {
+		t.Helper()
+		s := open(t, dir)
+		defer s.Close()
+		if n := len(testkit.Rows(t, s.DB)["projects"]); n != want {
+			t.Errorf("%d projects, want %d", n, want)
+		}
+	}
+	half := func() {
+		t.Helper()
+		b, err := backup.Open(made[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer b.Close()
+		keys, err := crypto.LoadKeys(c.KeyFile)
+		if err == nil {
+			err = b.UnlockWithKeyFile(keys)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Restore(t.Context(), c, true); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := command(t.Context(), dir, "backup"); err == nil || !strings.Contains(err.Error(), "obhijatra after-restore") {
+			t.Fatal(out, err)
+		}
+	}
+	if out, err := command(t.Context(), dir, "restore", "--undo"); err == nil || !strings.Contains(err.Error(), "nothing to undo") {
+		t.Fatal(out, err)
+	}
+	half()
+	if out, err := command(t.Context(), dir, "restore", "--undo"); err != nil || !strings.Contains(out, "is in its place again") {
+		t.Fatal(out, err)
+	}
+	projects(1)
+	half()
+	if out, err := command(t.Context(), dir, "after-restore"); err != nil || !strings.Contains(out, "is ready for use again") {
+		t.Fatal(out, err)
+	}
+	projects(0)
+	if out, err := command(t.Context(), dir, "restore", "--undo"); err == nil {
+		t.Fatal("undone after it had ended:", out)
+	}
+	if out, err := command(t.Context(), dir, "restore", "--undo", made[0]); err == nil || !strings.Contains(err.Error(), "usage") {
+		t.Fatal(out, err)
 	}
 }
 

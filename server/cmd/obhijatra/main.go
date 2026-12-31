@@ -120,6 +120,14 @@ func env(name, fallback string) string {
 	return fallback
 }
 
+// openData opens the data as the user that it belongs to.
+func openData(ctx context.Context, c site.Config) (*site.Site, error) {
+	if err := asOwner(c.Data); err != nil {
+		return nil, err
+	}
+	return site.Open(ctx, c)
+}
+
 // siteFlags are the options every command that opens the data needs.
 func siteFlags(name string) (*flag.FlagSet, *site.Config) {
 	f := flag.NewFlagSet(name, flag.ContinueOnError)
@@ -180,7 +188,7 @@ func setupCode(ctx context.Context, out io.Writer, args []string) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	s, err := site.Open(ctx, *c)
+	s, err := openData(ctx, *c)
 	if err != nil {
 		return err
 	}
@@ -217,7 +225,7 @@ func resetLink(ctx context.Context, out io.Writer, args []string) error {
 	if err := c.InUse(); err != nil {
 		return err
 	}
-	s, err := site.Open(ctx, *c)
+	s, err := openData(ctx, *c)
 	if err != nil {
 		return err
 	}
@@ -262,7 +270,7 @@ func changeSigningKey(ctx context.Context, out io.Writer, args []string) error {
 	if err := c.InUse(); err != nil {
 		return err
 	}
-	s, err := site.Open(ctx, *c)
+	s, err := openData(ctx, *c)
 	if err != nil {
 		return err
 	}
