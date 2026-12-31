@@ -8,6 +8,7 @@ import ConsoleLayout from '@/ui/ConsoleLayout.vue';
 import { places } from '../areas';
 import { meets } from '../area';
 import Pages from '../parts/Pages.vue';
+import { rail } from '../rail';
 import { can, person, siteName } from '../session';
 import AccountMenu from './AccountMenu.vue';
 import NotAllowed from './NotAllowed.vue';
@@ -36,7 +37,7 @@ const allowed = computed(() => {
 </script>
 
 <template>
-    <ConsoleLayout :items="items" :product="common('product_name')" :site="siteName">
+    <ConsoleLayout :items="items" :product="common('product_name')" :site="siteName" :rail="rail">
         <template #account><AccountMenu /></template>
         <Notices />
         <Pages v-if="allowed" />

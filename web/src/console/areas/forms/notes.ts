@@ -18,40 +18,58 @@ export interface Line {
     fix?: string | undefined;
 }
 
-export type Group = 'warning' | 'hint' | Change['kind'];
+export type Group = 'error' | 'warning' | 'hint' | Change['kind'];
 
 const isProblem = (note: Note): note is Problem => 'severity' in note;
 
 /** The groups that have something in them, the ones to look at first. */
 export function grouped(notes: readonly (Note | string)[]): { group: Group; lines: Line[] }[] {
-    const order: Group[] = ['warning', 'refused', 'ignored', 'converted', 'kept', 'added', 'hint'];
+    const order: Group[] = ['error', 'warning', 'refused', 'ignored', 'converted', 'kept', 'added', 'hint'];
     const all = new Map<Group, Line[]>(order.map((g) => [g, []]));
     for (const note of notes) {
         if (typeof note === 'string') all.get('warning')!.push({ text: note });
         else if ('renumbered' in note)
             all.get('added')!.push({ text: f('renumbered', { version: versionText(note.renumbered) }) });
-        else if (isProblem(note)) all.get(note.severity === 'hint' ? 'hint' : 'warning')!.push(line(note));
+        else if (isProblem(note)) all.get(note.severity)!.push(line(note));
         else all.get(note.kind)?.push(line(note));
     }
     return order.flatMap((group) => (all.get(group)!.length ? [{ group, lines: all.get(group)! }] : []));
 }
 
 export const groupName = (group: Group): string =>
-    converted(group === 'warning' || group === 'hint' ? `severity_${group}` : `kind_${group}`);
+    converted(
+        group === 'error' || group === 'warning' || group === 'hint' ? `severity_${group}` : `kind_${group}`,
+    );
+
+/** How a group looks in a <NoteList>. */
+export const toneOf = (group: Group): 'error' | 'warning' | 'hint' | 'plain' =>
+    group === 'ignored'
+        ? 'warning'
+        : group === 'error' || group === 'warning' || group === 'hint'
+          ? group
+          : 'plain';
+
+/** What is wrong and what to do about it, without the place. */
+export function sentencesOf(note: Problem | Change): { text: string; fix: string } {
+    const { what, suggestion, fix } = describe(note);
+    return {
+        text: [say(what), suggestion && say(suggestion)].filter(Boolean).join(' '),
+        fix: fix ? say(fix) : '',
+    };
+}
 
 export function line(note: Problem | Change): Line {
-    const { what, suggestion, fix } = describe(note);
+    const { text: what, fix } = sentencesOf(note);
     const also = 'also' in note ? (note.also ?? []) : [];
     const more = also.slice(0, 8).map((p) => p.cell ?? placeOf(p));
     const text = [
-        say(what),
-        suggestion && say(suggestion),
+        what,
         more.length > 0 && f('also_at', { cells: formatList(more), more: also.length - more.length }),
     ];
     return {
         place: note.at && placeOf(note.at),
         text: text.filter(Boolean).join(' '),
-        fix: fix && say(fix),
+        fix: fix || undefined,
     };
 }
 

@@ -39,6 +39,9 @@ type Draft struct {
 	Source     string
 	SourceName string
 	Workbook   string
+	// Unfinished says that Workbook is newer than XForm, because the converter found mistakes in it. Such a
+	// draft keeps the last form without mistakes, and is not published.
+	Unfinished bool
 	Converter  Converter
 	Files      []File
 	Notes      string
@@ -222,7 +225,7 @@ func (s Service) prepare(ctx context.Context, project string, d Draft, by By) (p
 		return v, nil, err
 	}
 	v.Version, v.Title, v.XFormSHA, v.XFormSize = v.schema.Version, v.schema.Title, d.XForm, int64(len(form))
-	v.SourceSHA, v.SourceName, v.Notes = d.Source, d.SourceName, d.Notes
+	v.SourceSHA, v.SourceName, v.Notes, v.Unfinished = d.Source, d.SourceName, d.Notes, d.Unfinished
 	if d.Workbook != "" {
 		if v.Workbook, err = s.read(d.Workbook, "workbook", maxWorkbook); err != nil {
 			return v, nil, err
@@ -250,6 +253,9 @@ func (s Service) uploads(ctx context.Context, project string, d *Draft) ([]store
 		d.SourceName = ""
 	case !fileName(d.SourceName):
 		return nil, invalid("source", "file_name")
+	}
+	if d.Unfinished && d.Workbook == "" {
+		return nil, invalid("workbook", "upload_missing")
 	}
 	if len(d.Files) > maxFiles {
 		return nil, invalid("files", "too_many")
@@ -356,7 +362,9 @@ func (s Service) putDraft(t *store.Tx, f store.Form, d Draft, v prepared, files 
 		if v.Workbook, err = t.FormWorkbook(from.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
+		v.Unfinished = from.Unfinished
 	}
+	v.UpdatedBy = by.Who.Account
 	if old.ID == "" {
 		v.ID, v.CreatedAt, v.CreatedBy, v.UpdatedAt = id.New(), now, by.Who.Account, now
 		err = t.CreateDraft(v.FormVersion)

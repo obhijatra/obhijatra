@@ -61,6 +61,7 @@
   "form_id_changed": "The form ID in this file is not the ID of this form. Put the old ID back in the settings sheet, or make a new form with this file.",
   "draft_changed": "Someone else saved this draft in the meantime. Load the page again to see their work before you save yours.",
   "no_draft": "This form has no draft. Upload a file or make a change first.",
+  "draft_unfinished": "The newest changes to this form have mistakes, or were not checked to the end, so it cannot be published. Open it with “Edit on the screen”: it says there what is left to do.",
   "warnings_unconfirmed": "Read the warnings about this version, then confirm that you want to publish it all the same.",
   "dangers_unconfirmed": "Some changes can make earlier answers unusable. Read them, then confirm that you want to publish.",
   "not_published": "This form has not been published yet. Publish it first.",

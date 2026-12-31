@@ -23,7 +23,7 @@ One server holds one organisation. Later an organisation can run several that wo
 
 ## The rule that shapes everything: forms
 
-1. A form designer writes an XLSForm spreadsheet, or uses the visual builder *(not built yet)*. Both edit the same lossless *workbook model*.
+1. A form designer writes an XLSForm spreadsheet, or uses the form builder on the website. Both edit the same lossless *workbook model*.
 2. The designer's browser converts the workbook into an **XForm** (the open XML form format ODK defines) with pyxform. The server stores the original file, the workbook model and the XForm, and never converts anything itself.
 3. A published XForm never changes. A change makes a new version. Every record names the version it was filled with.
 4. Phones and browsers run the XForm with an ODK engine: JavaRosa on Android, `@getodk/xforms-engine` in browsers. The browser runs the test forms in [`../conformance/`](../conformance/README.md) for every change today, and a wrong answer fails the build. The Android app has to pass the same forms before it is released; nothing runs them there yet.

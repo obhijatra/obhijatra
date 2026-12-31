@@ -1,0 +1,153 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+// @vitest-environment happy-dom
+
+import { beforeEach, expect, test } from 'vitest';
+import { outlineOf } from '@/console/areas/builder/model/outline';
+import { located } from '@/console/areas/builder/model/problems';
+import {
+    findings,
+    isAboutLanguages,
+    isShown,
+    placeName,
+    someOf,
+    wordsOf,
+} from '@/console/areas/builder/problemWords';
+import { s } from '@/console/areas/builder/words';
+import { draftWords, f } from '@/console/areas/forms/words';
+import type { Place, Problem } from '@/converter/types';
+import { setLocale } from '@/lib/i18n';
+import converterBn from '../../../../../strings/converter.bn.json';
+import converterEn from '../../../../../strings/converter.en.json';
+import ownBn from '../../../../../strings/builder_saving.bn.json';
+import ownEn from '../../../../../strings/builder_saving.en.json';
+import { book, sheet } from './forms';
+
+// Mistakes of the converter in the words of the page: it speaks of questions and their settings, not of cells.
+
+beforeEach(async () => {
+    await setLocale('en');
+    await Promise.all([s.load(), f.load(), draftWords.load()]);
+});
+
+const placeholders = (...texts: (string | undefined)[]) =>
+    new Set(texts.flatMap((text = '') => [...text.matchAll(/\{(\w+)[,}]/g)].map(([, name]) => name!)));
+
+test('Every sentence of this page is about a problem that the converter knows, with what it tells about it', () => {
+    const languages = [
+        [ownEn, converterEn],
+        [ownBn, converterBn],
+    ] as unknown as [Record<string, string>, Record<string, string>][];
+    for (const [own, converter] of languages) {
+        const keys = Object.keys(own).filter((key) => /^(what|fix)_/.test(key));
+        expect(keys.length).toBeGreaterThan(50);
+        for (const key of keys) {
+            const code = key.replace(/^(what|fix)_/, '');
+            expect(converter, key).toHaveProperty(`problem_${code}`);
+            const told = placeholders(converter[`problem_${code}`], converter[`problem_${code}_fix`]);
+            expect([...placeholders(own[key])].filter((name) => !told.has(name))).toEqual([]);
+        }
+    }
+});
+
+const problem = (code: string, args = {}, at?: Place, also?: Place[]): Problem => ({
+    code,
+    severity: 'error',
+    args,
+    ...(at && { at }),
+    ...(also && { also }),
+});
+
+test('What is wrong and what to do, also for problems without words of their own', async () => {
+    expect(wordsOf(problem('choice_list_unknown', { list: 'yn' }))).toEqual({
+        text: 'The list “yn” has no choices yet.',
+        fix: 'Write the first choice, or use the choices of another list.',
+    });
+    const other = wordsOf(problem('reference_unknown', { name: 'ownr' }));
+    expect(other.text).toContain('“ownr”');
+    expect(other.text).not.toMatch(/reference_unknown/);
+    // A newer converter: never an empty line.
+    expect(wordsOf(problem('from_the_future')).text).not.toBe('');
+    await setLocale('bn');
+    expect(wordsOf(problem('choice_list_unknown', { list: 'yn' })).text).toBe(
+        '“yn” তালিকায় এখনো কোনো বিকল্প নেই।',
+    );
+});
+
+const wells = book(
+    sheet('survey', 'type | name | label::Bangla (bn) | label::English (en) | relevant | office_note', [
+        ['text', 'owner', 'মালিকের নাম', 'Owner'],
+        ['begin group', 'more', 'আরও', 'More'],
+        ['integer', 'depth', 'কত গভীর?', null, '${ownr} = 1'],
+        ['end group'],
+        ['calculate', 'total'],
+    ]),
+    sheet('choices', 'list_name | name | label::Bangla (bn)', [
+        ['yn', 'yes', 'হ্যাঁ'],
+        ['yn', 'yes'],
+        ['other', null],
+    ]),
+    sheet('settings', 'form_title | default_language', [['Wells', 'Hindi (hi)']]),
+    sheet('entities', 'list_name | label', [['wells', '${owner}']]),
+    sheet('other', 'whatever', [['x']], { name: 'Notes' }),
+);
+
+function placesOf(...all: Place[]) {
+    const [one] = findings(located(wells, [problem('any', {}, all[0], all.slice(1))]));
+    return one!.spots.map((spot, i) => ({
+        spot,
+        name: placeName(wells, spot, all[i], 'English (en)', (id) => outlineOf(wells).byId.get(id)),
+    }));
+}
+
+test('A place has the name that people see', () => {
+    const [label, relevant, end, total, extra] = placesOf(
+        { sheet: 'survey', row: 4, column: 'label::Bangla (bn)', cell: 'C4' },
+        { sheet: 'survey', row: 4, column: 'relevant', cell: 'E4' },
+        { sheet: 'survey', row: 5 },
+        { sheet: 'survey', row: 6, column: 'calculation' },
+        { sheet: 'survey', row: 2, column: 'office_note', cell: 'F2' },
+    );
+    // Without a wording in the language shown it is the one in another language.
+    expect(label!.name).toBe('কত গভীর?, Wording in Bangla (bn)');
+    expect(relevant!.name).toBe('কত গভীর?, Show only if');
+    expect(end!.name).toBe('More');
+    expect(total!.name).toBe('total, Work out by itself');
+    expect(extra!.name).toBe('Owner');
+    for (const { spot } of [label!, relevant!, end!, total!, extra!]) expect(isShown(spot)).toBe(true);
+});
+
+test('Choices go by their wording or their number, settings and lists by their part of the page', () => {
+    const [yes, second, none, list, main, shared, notes, nowhere] = placesOf(
+        { sheet: 'choices', row: 2, column: 'name' },
+        { sheet: 'choices', row: 3, column: 'name' },
+        { sheet: 'choices', row: 4, column: 'label::Bangla (bn)' },
+        { sheet: 'choices', column: 'label::Bangla (bn)' },
+        { sheet: 'settings', row: 2, column: 'default_language' },
+        { sheet: 'entities', row: 2, column: 'label' },
+        { sheet: 'Notes', row: 2 },
+        { sheet: 'gone', row: 2 },
+    );
+    expect(yes!.name).toBe('Choice “হ্যাঁ” of the list yn, Code');
+    expect(second!.name).toBe('Choice 2 of the list yn, Code');
+    expect(none!.name).toBe('Choice 1 of the list other, Wording in Bangla (bn)');
+    expect(list!.name).toBe('Languages, Wording in Bangla (bn)');
+    expect(main!.name).toBe('Languages, Main language');
+    expect(shared!.name).toBe('What the form writes into shared lists');
+    expect(notes!.name).toBe('Sheet “Notes” of the spreadsheet');
+    expect(isAboutLanguages(list!.spot) && isAboutLanguages(main!.spot)).toBe(true);
+    expect(isAboutLanguages(yes!.spot) || isAboutLanguages(shared!.spot)).toBe(false);
+    // There is nothing on this page to lead to.
+    expect(isShown(notes!.spot) || isShown(nowhere!.spot)).toBe(false);
+});
+
+test('Of many names the first are written out', async () => {
+    const names = [...'abcdefgh'];
+    expect(someOf(['a', 'b'])).toBe('“a” and “b”');
+    expect(someOf(names.slice(0, 6))).toContain('“f”');
+    expect(someOf(names)).toMatch(/“e” and 3 more$/);
+    expect(someOf(['ক'.repeat(80)])).toBe(`“${'ক'.repeat(59)}…”`);
+    await setLocale('bn');
+    expect(someOf(names)).toMatch(/আরও ৩টি$/);
+});

@@ -18,6 +18,7 @@ import (
 // Check is what a designer should see before publishing.
 type Check struct {
 	Draft       store.FormVersion
+	SavedBy     string // the name of the person who saved it last
 	Files       []store.FormFile
 	Schema      *xform.Schema
 	HasWorkbook bool
@@ -26,7 +27,7 @@ type Check struct {
 	Changes  []xform.Change
 	Missing  []NeededFile
 	Warnings []DraftWarning
-	// Blocks are the reasons why this draft cannot be published as it is: version_needed,
+	// Blocks are the reasons why this draft cannot be published as it is: draft_unfinished, version_needed,
 	// version_taken, lists_unfit, lists_encrypted, files_missing.
 	Blocks []string
 
@@ -135,6 +136,12 @@ func check(t *store.Tx, f store.Form, d comparison) (Check, error) {
 	}
 	if c.HasWorkbook, err = t.HasWorkbook(c.Draft.ID); err != nil {
 		return c, err
+	}
+	if c.SavedBy, err = t.DraftSaver(c.Draft); err != nil {
+		return c, err
+	}
+	if c.Draft.Unfinished {
+		c.Blocks = append(c.Blocks, ErrUnfinished.Code)
 	}
 	lists, err := t.ProjectListNames(f.Project)
 	if err != nil {
@@ -357,6 +364,8 @@ func (s Service) makeLists(t *store.Tx, f store.Form, c Check, by By) error {
 func (c *Check) refuse(p Publication) error {
 	for _, b := range c.Blocks {
 		switch b {
+		case ErrUnfinished.Code:
+			return ErrUnfinished
 		case "lists_unfit":
 			return Problem{Code: b, Fields: c.unfit}
 		case ErrListsEncrypted.Code:

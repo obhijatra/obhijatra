@@ -3,7 +3,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { ApiError, call } from '@/lib/api/client';
+import type { Workbook } from '@/converter/types';
+import { ApiError, call, send } from '@/lib/api/client';
 import type { FormOut } from '@/lib/api/types.gen';
 import { formatList, formatRelative } from '@/lib/i18n';
 import Disclosure from '@/fill/parts/Disclosure.vue';
@@ -11,7 +12,7 @@ import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import { confirm } from '@/ui/dialogs';
-import { iconDownload, iconPlayArrow, iconTable } from '@/ui/icons/icons';
+import { iconDownload, iconEdit, iconPlayArrow, iconTable } from '@/ui/icons/icons';
 import IconButton from '@/ui/IconButton.vue';
 import ListRow from '@/ui/ListRow.vue';
 import PageHeader from '@/ui/PageHeader.vue';
@@ -19,7 +20,8 @@ import { showSnack } from '@/ui/snackbar';
 import { useAsync } from '@/ui/use/async';
 import { useProject } from '../../project';
 import PageSection from '../../parts/PageSection.vue';
-import type { Brought } from './bring';
+import { saveAs } from '../../save';
+import { type Brought, holdConverter, spreadsheetOf } from './bring';
 import BringBox from './BringBox.vue';
 import { takeCarried, typed } from './carried';
 import ChangeList from './ChangeList.vue';
@@ -27,14 +29,15 @@ import { draftOf, partOf } from './parts';
 import { match, merged, namedIn, placesOf } from './files';
 import FilesPanel from './FilesPanel.vue';
 import { useForm, versionText } from './form';
-import { groupName, grouped } from './notes';
+import { groupName, grouped, toneOf } from './notes';
 import NoteList from './NoteList.vue';
+import { problemText } from './problems';
 import PublishPanel from './PublishPanel.vue';
 import { type Attached, attachedTo, kept, saveDraft, saveFiles } from './save';
 import { changesIn, questionsIn } from './schema';
 import { f } from './words';
 
-// The way from a spreadsheet to a published version: convert, add the files, try it out, publish.
+// The way to a published version: the questions, from a spreadsheet or from the screen, the files, trying out, publishing.
 const context = useForm();
 const { project, can, reload } = useProject();
 const router = useRouter();
@@ -80,6 +83,23 @@ const contents = computed(() => {
         ? f('contents_languages', { n, languages: formatList([...schema.languages]) })
         : f('contents', { n });
 });
+
+/** A draft that was changed on the screen has no spreadsheet until somebody asks for one. */
+const writing = ref(false);
+async function download() {
+    writing.value = true;
+    const release = holdConverter();
+    try {
+        const res = await send('GET', partOf(form.value.id, draft.value!.version.id, 'workbook'));
+        saveAs(await spreadsheetOf((await res.json()) as Workbook), `${form.value.xml_form_id}.xlsx`);
+    } catch (e) {
+        showSnack(problemText(e));
+    }
+    release();
+    writing.value = false;
+}
+/** Null when there is nothing to go on with. */
+const editable = computed(() => (draft.value ?? before.data)?.has_workbook ?? null);
 
 /** The steps from here to the devices. A form without files, or a first version, has fewer. */
 const STEPS = ['spreadsheet', 'files', 'try', 'changes', 'publish'] as const;
@@ -157,27 +177,49 @@ onMounted(async () => {
         :title="f(form.version ? 'next_version' : 'draft_of', { name: form.name })"
         :note="
             draft &&
-            f('draft_note', {
+            f(state.data?.saved_by.name ? 'draft_note_by' : 'draft_note', {
                 version: versionText(draft.version.version),
                 when: formatRelative(draft.version.saved_at),
+                name: state.data?.saved_by.name ?? '',
             })
         "
         :above="context.above()"
     />
     <AsyncView :of="state" :lines="8">
+        <Banner v-if="state.data?.unfinished" tone="warning" class="c-after-head" :heading="f('unfinished')">
+            {{ f('unfinished_text') }}
+            <template #actions>
+                <Button kind="text" :to="context.at('build')">{{ f('unfinished_do') }}</Button>
+            </template>
+        </Banner>
         <PageSection
             :heading="step('spreadsheet')"
-            :text="f(draft ? 'step_spreadsheet_text' : 'step_next_text')"
+            :text="editable === false ? f('edit_not') : f(draft ? 'step_spreadsheet_text' : 'step_next_text')"
         >
+            <div v-if="editable">
+                <Button kind="tonal" :icon="iconEdit" :to="context.at('build')">{{ f('edit') }}</Button>
+            </div>
             <template v-if="draft">
                 <ul class="ui-list">
                     <ListRow
                         :icon="iconTable"
-                        :title="draft.version.source_name || f('xform_name')"
+                        :title="
+                            draft.version.source_name ||
+                            (draft.has_workbook ? f('spreadsheet_file') : f('xform_name'))
+                        "
                         :note="contents"
                     >
                         <template #end>
                             <IconButton
+                                v-if="draft.has_workbook && !draft.version.source"
+                                :icon="iconDownload"
+                                :label="f('download_what', { name: f('spreadsheet_file') })"
+                                :aria-busy="writing"
+                                :disabled="writing"
+                                @click="download"
+                            />
+                            <IconButton
+                                v-else
                                 :icon="iconDownload"
                                 :href="
                                     partOf(
@@ -196,19 +238,9 @@ onMounted(async () => {
                     v-for="{ group, lines } in notes"
                     :key="group"
                     :label="f('group_count', { group: groupName(group), n: lines.length })"
-                    :open="group === 'warning' || group === 'ignored'"
+                    :open="group === 'error' || group === 'warning' || group === 'ignored'"
                 >
-                    <NoteList
-                        :tone="
-                            group === 'warning' || group === 'ignored'
-                                ? 'warning'
-                                : group === 'hint'
-                                  ? 'hint'
-                                  : 'plain'
-                        "
-                        :label="groupName(group)"
-                        :lines="lines"
-                    />
+                    <NoteList :tone="toneOf(group)" :label="groupName(group)" :lines="lines" />
                 </Disclosure>
             </template>
             <div v-else-if="before.data?.version.source">

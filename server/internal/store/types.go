@@ -49,12 +49,14 @@ type FormVersion struct {
 	SourceSHA   string
 	SourceName  string
 	Workbook    json.RawMessage // a TEXT column: write it with ?, not with JSONParam
+	Unfinished  bool            // the workbook of a draft is newer than its XForm
 	Schema      json.RawMessage
 	Converter   json.RawMessage
 	Notes       string
 	CreatedAt   int64
 	CreatedBy   string
 	UpdatedAt   int64
+	UpdatedBy   string
 	PublishedAt int64
 	PublishedBy string
 }

@@ -107,6 +107,7 @@ func TestDraftIsChecked(t *testing.T) {
 			"workbook a list":      {forms.Draft{XForm: good, Workbook: d.upload("[]")}, "workbook", "json_invalid"},
 			"workbook with NUL":    {forms.Draft{XForm: good, Workbook: d.upload(`{"a":"\u0000"}`)}, "workbook", "json_invalid"},
 			"workbook half pair":   {forms.Draft{XForm: good, Workbook: d.upload(`{"a":"\ud83d"}`)}, "workbook", "json_invalid"},
+			"no newer workbook":    {forms.Draft{XForm: good, Unfinished: true}, "workbook", "upload_missing"},
 			"workbook low half":    {forms.Draft{XForm: good, Workbook: d.upload(`{"a":"\\\ude00"}`)}, "workbook", "json_invalid"},
 			"long notes":           {forms.Draft{XForm: good, Notes: strings.Repeat("ক", 2001)}, "notes", "length"},
 			"too many files":       {forms.Draft{XForm: good, Files: many}, "files", "too_many"},
@@ -304,6 +305,81 @@ func TestWorkbookStaysWithItsForm(t *testing.T) {
 		has(`{"n":2}`)
 		save(with(wells, "2", "depth int").String(), "")
 		has("")
+	})
+}
+
+// Somebody builds a form on the screen, and at the moment it has a mistake. Their work is kept all the same, and
+// nobody can publish the form as it was before.
+func TestAnUnfinishedDraftIsKeptAndNotPublished(t *testing.T) {
+	each(t, func(d *desk) {
+		good, next := d.upload(wells.String()), d.upload(with(wells, "2", "depth int").String())
+		f := d.create(wells)
+		save := func(draft forms.Draft) error {
+			draft.Base = d.draftAt(f.ID)
+			return d.f.SaveDraft(ctx, f.ID, draft, d.by)
+		}
+		must := func(err error) {
+			d.t.Helper()
+			if err != nil {
+				d.t.Fatal(err)
+			}
+		}
+		stands := func(unfinished bool, workbook string) {
+			d.t.Helper()
+			c := d.check(f.ID)
+			d.read(func(tx *store.Tx) error {
+				w, err := tx.FormWorkbook(c.Draft.ID)
+				if string(w) != workbook {
+					d.t.Errorf("the workbook is %s, want %s", w, workbook)
+				}
+				all, listed := tx.FormSummaries(d.project)
+				if listed == nil && all[0].Unfinished != unfinished {
+					d.t.Error("the list of forms says something else")
+				}
+				return errors.Join(err, listed)
+			})
+			if c.Draft.Unfinished != unfinished || slices.Contains(c.Blocks, "draft_unfinished") != unfinished || c.SavedBy != "Rina Das" || c.Draft.UpdatedBy != d.by.Who.Account {
+				d.t.Errorf("%+v", c)
+			}
+		}
+		must(save(forms.Draft{XForm: good, Workbook: d.upload(`{"n":2}`), Unfinished: true}))
+		stands(true, `{"n":2}`)
+		_, err := d.f.Publish(ctx, f.ID, forms.Publication{Draft: d.draftAt(f.ID), AcceptWarnings: true, AcceptDangers: true}, d.by)
+		d.is(err, forms.ErrUnfinished)
+
+		// Another file for the same form, and nothing said about the workbook: both stay as they are.
+		must(save(forms.Draft{XForm: good, Files: []forms.File{{Name: "a.csv", SHA: d.upload("a")}}}))
+		stands(true, `{"n":2}`)
+
+		must(save(forms.Draft{XForm: next, Workbook: d.upload(`{"n":3}`)}))
+		stands(false, `{"n":3}`)
+		d.publish(f.ID)
+
+		// The first change to a published form has a mistake.
+		must(save(forms.Draft{XForm: next, Workbook: d.upload(`{"n":4}`), Unfinished: true}))
+		stands(true, `{"n":4}`)
+		if v := d.form(f.ID).CurrentVersion; v == "" || v == d.check(f.ID).Draft.ID {
+			d.t.Error("the published version has changed")
+		}
+	})
+}
+
+func TestTheDraftSaysWhoSavedItLast(t *testing.T) {
+	each(t, func(d *desk) {
+		f, rina := d.create(wells), d.by
+		d.by.Who = d.person("Karim Ali", "form-designer", d.project)
+		if err := d.save(f.ID, wells); err != nil {
+			d.t.Fatal(err)
+		}
+		if c := d.check(f.ID); c.SavedBy != "Karim Ali" || c.Draft.UpdatedBy != d.by.Who.Account || c.Draft.CreatedBy != rina.Who.Account {
+			d.t.Errorf("%+v", c)
+		}
+		// Whoever comes too late is refused, and the draft still names the one who was faster.
+		d.by = rina
+		d.is(d.f.SaveDraft(ctx, f.ID, forms.Draft{Base: 1, XForm: d.upload(wells.String())}, d.by), forms.ErrDraftChanged)
+		if c := d.check(f.ID); c.SavedBy != "Karim Ali" {
+			d.t.Error(c.SavedBy)
+		}
 	})
 }
 

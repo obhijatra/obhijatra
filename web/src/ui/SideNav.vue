@@ -6,14 +6,14 @@ import Badge from './Badge.vue';
 import Icon from './Icon.vue';
 import type { NavItem } from './nav';
 
-// The list of places in the console. `rail` lets it shrink to icons with small names on middle-sized
-// screens. Slots: "head" (the product and the organisation) and "foot" (the signed-in person).
+// The list of places in the console. As a `rail` it shows icons with small names. Slots: "head" (the
+// product and the organisation) and "foot" (the signed-in person).
 defineProps<{ label: string; items: readonly NavItem[]; rail?: boolean | undefined }>();
 defineEmits<{ go: [] }>();
 </script>
 
 <template>
-    <div :class="['ui-sidenav', { 'ui-sidenav-may-rail': rail }]">
+    <div :class="['ui-sidenav', { 'ui-sidenav-rail': rail }]">
         <div v-if="$slots.head" class="ui-sidenav-head"><slot name="head" /></div>
         <nav :aria-label="label">
             <ul class="ui-sidenav-list">
@@ -108,47 +108,45 @@ defineEmits<{ go: [] }>();
     border-block-start: 1px solid var(--kds-color-divider);
 }
 
-@media (min-width: 52.5em) and (max-width: 74.99em) {
-    .ui-sidenav-may-rail {
-        padding-inline: var(--kds-space-4);
-    }
+.ui-sidenav-rail {
+    padding-inline: var(--kds-space-4);
+}
 
-    .ui-sidenav-may-rail > .ui-sidenav-head {
-        padding-inline: 0;
-    }
+.ui-sidenav-rail > .ui-sidenav-head {
+    padding-inline: 0;
+}
 
-    .ui-sidenav-may-rail .ui-brand {
-        justify-content: center;
-    }
+.ui-sidenav-rail .ui-brand {
+    justify-content: center;
+}
 
-    .ui-sidenav-may-rail .ui-brand-names,
-    .ui-sidenav-may-rail .ui-sidenav-group {
-        display: none;
-    }
+.ui-sidenav-rail .ui-brand-names,
+.ui-sidenav-rail .ui-sidenav-group {
+    display: none;
+}
 
-    .ui-sidenav-may-rail .ui-sidenav-item {
-        flex-direction: column;
-        gap: 2px;
-        min-block-size: 60px;
-        justify-content: center;
-        padding: 6px 2px;
-        border-radius: var(--kds-radius-m);
-        text-align: center;
-    }
+.ui-sidenav-rail .ui-sidenav-item {
+    flex-direction: column;
+    gap: 2px;
+    min-block-size: 60px;
+    justify-content: center;
+    padding: 6px 2px;
+    border-radius: var(--kds-radius-m);
+    text-align: center;
+}
 
-    .ui-sidenav-may-rail .ui-sidenav-label {
-        flex: none;
-        max-inline-size: 100%;
-        font-size: var(--kds-type-caption-size);
-        line-height: 1.25;
-        overflow-wrap: anywhere;
-    }
+.ui-sidenav-rail .ui-sidenav-label {
+    flex: none;
+    max-inline-size: 100%;
+    font-size: var(--kds-type-caption-size);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
 
-    .ui-sidenav-may-rail .ui-badge {
-        position: absolute;
-        inset-block-start: 4px;
-        inset-inline-start: calc(50% + 6px);
-    }
+.ui-sidenav-rail .ui-badge {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-start: calc(50% + 6px);
 }
 
 @media (forced-colors: active) {

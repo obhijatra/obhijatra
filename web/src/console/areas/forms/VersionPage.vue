@@ -2,32 +2,38 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { call } from '@/lib/api/client';
-import { formatBytes, formatDateTime, formatList } from '@/lib/i18n';
+import { formatBytes, formatDateTime, formatList, formatRelative } from '@/lib/i18n';
 import Disclosure from '@/fill/parts/Disclosure.vue';
 import AsyncView from '@/ui/AsyncView.vue';
 import Button from '@/ui/Button.vue';
-import { iconCheckCircle, iconDownload, iconPlayArrow } from '@/ui/icons/icons';
+import { confirm } from '@/ui/dialogs';
+import { iconCheckCircle, iconDownload, iconEdit, iconPlayArrow } from '@/ui/icons/icons';
 import IconButton from '@/ui/IconButton.vue';
 import ListRow from '@/ui/ListRow.vue';
 import PageHeader from '@/ui/PageHeader.vue';
 import StatusChip from '@/ui/StatusChip.vue';
 import { useAsync } from '@/ui/use/async';
 import PageSection from '../../parts/PageSection.vue';
+import { useProject } from '../../project';
 import { useTitle } from '../../title';
 import { partOf } from './parts';
 import { iconOf } from './files';
 import { useForm, versionText } from './form';
-import { groupName, grouped } from './notes';
+import { groupName, grouped, toneOf } from './notes';
 import NoteList from './NoteList.vue';
-import { kept } from './save';
+import { draftFrom, kept } from './save';
 import { questionsIn } from './schema';
 import { f } from './words';
 
 // One published version: who published it and why, and everything it is made of, to download.
-const { form, above, at } = useForm();
+const context = useForm();
+const { form, above, at } = context;
+const { project, can } = useProject();
+const router = useRouter();
 const id = useRoute().params['version'] as string;
+const mayEdit = can('form.edit') && project.status !== 'archived';
 const state = useAsync((signal) =>
     call('GET /api/v1/forms/{form}/versions/{version}', { path: { form: form.id, version: id }, signal }),
 );
@@ -43,6 +49,23 @@ const contents = computed(() => {
         : f('contents', { n });
 });
 const part = (...names: string[]) => partOf(form.id, id, ...names);
+
+/** Goes on from this version in the builder. A form has one draft, so another one has to make room for it. */
+async function edit() {
+    const { draft } = context.form;
+    const number = versionText(version.value!.version);
+    if (!draft) return router.push(`${at('build')}?version=${id}`);
+    const done = await confirm({
+        title: f('replace_by_version_title', { version: number }),
+        text: f('replace_by_version_text', { version: number, when: formatRelative(draft.saved_at) }),
+        confirm: f('replace_by_version_do'),
+        danger: true,
+        work: () => draftFrom(context.form, state.data!),
+    });
+    if (!done) return;
+    await context.reload();
+    await router.push(at('build'));
+}
 </script>
 
 <template>
@@ -54,6 +77,9 @@ const part = (...names: string[]) => partOf(form.id, id, ...names);
                         {{ f('in_use') }}
                     </StatusChip>
                     <Button :icon="iconPlayArrow" :to="at('versions', id, 'try')">{{ f('try_do') }}</Button>
+                    <Button v-if="mayEdit && state.data.has_workbook" :icon="iconEdit" @click="edit">{{
+                        f('edit')
+                    }}</Button>
                 </template>
             </PageHeader>
             <PageSection :heading="f('published')">
@@ -68,6 +94,7 @@ const part = (...names: string[]) => partOf(form.id, id, ...names);
                 <p v-if="version.notes" class="version-notes">{{ version.notes }}</p>
             </PageSection>
             <PageSection :heading="f('downloads')" :text="f('downloads_text')">
+                <p v-if="mayEdit && !state.data.has_workbook">{{ f('edit_not_version') }}</p>
                 <ul class="ui-list">
                     <ListRow
                         v-if="version.source"
@@ -122,11 +149,7 @@ const part = (...names: string[]) => partOf(form.id, id, ...names);
                     :key="group"
                     :label="f('group_count', { group: groupName(group), n: lines.length })"
                 >
-                    <NoteList
-                        :tone="group === 'warning' ? 'warning' : 'plain'"
-                        :label="groupName(group)"
-                        :lines="lines"
-                    />
+                    <NoteList :tone="toneOf(group)" :label="groupName(group)" :lines="lines" />
                 </Disclosure>
             </PageSection>
         </template>

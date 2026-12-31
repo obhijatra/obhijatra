@@ -5,6 +5,7 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 )
 
@@ -18,6 +19,7 @@ type FormSummary struct {
 	Draft        string
 	DraftVersion string
 	DraftAt      int64
+	Unfinished   bool
 	// People counts who is on the list of a form with access "listed".
 	People  int64
 	Records int64
@@ -91,7 +93,7 @@ const counts = `s.deleted_at IS NULL AND s.quarantine IS NULL`
 
 func (t *Tx) formSummaries(where string, arg any) ([]FormSummary, error) {
 	out := []FormSummary{}
-	err := t.Rows(`SELECT `+formCols+`, COALESCE(v.version, ''), COALESCE(v.published_at, 0), COALESCE(d.id, ''), COALESCE(d.version, ''), COALESCE(d.updated_at, 0),
+	err := t.Rows(`SELECT `+formCols+`, COALESCE(v.version, ''), COALESCE(v.published_at, 0), COALESCE(d.id, ''), COALESCE(d.version, ''), COALESCE(d.updated_at, 0), COALESCE(d.unfinished, 0) = 1,
 		(SELECT COUNT(*) FROM form_access a WHERE a.form_id = f.id),
 		(SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id AND `+counts+`),
 		(SELECT COALESCE(MAX(s.received_at), 0) FROM submissions s WHERE s.form_id = f.id AND `+counts+`),
@@ -101,7 +103,7 @@ func (t *Tx) formSummaries(where string, arg any) ([]FormSummary, error) {
 		WHERE `+where+` AND `+liveForm+` ORDER BY `+t.kind.Composed("f.name")+`, f.id`, []any{arg}, func(scan func(...any) error) error {
 		var s FormSummary
 		var err error
-		s.Form, err = scanForm(scan, &s.Version, &s.PublishedAt, &s.Draft, &s.DraftVersion, &s.DraftAt, &s.People, &s.Records, &s.LastAt, &s.Kept)
+		s.Form, err = scanForm(scan, &s.Version, &s.PublishedAt, &s.Draft, &s.DraftVersion, &s.DraftAt, &s.Unfinished, &s.People, &s.Records, &s.LastAt, &s.Kept)
 		s.Kept += s.Records
 		out = append(out, s)
 		return err
@@ -259,7 +261,7 @@ func (t *Tx) FormsWithFile(sha string) ([]Form, error) {
 
 // Everything about a version except its workbook and schema, which can be large.
 const formVersionCols = `v.id, v.form_id, v.version, v.state, v.title, v.xform_sha256, v.xform_size, COALESCE(v.source_sha256, ''), COALESCE(v.source_name, ''),
-	v.converter, v.notes, v.created_at, COALESCE(v.created_by, ''), v.updated_at, COALESCE(v.published_at, 0), COALESCE(v.published_by, '')`
+	v.unfinished = 1, v.converter, v.notes, v.created_at, COALESCE(v.created_by, ''), v.updated_at, COALESCE(v.updated_by, ''), COALESCE(v.published_at, 0), COALESCE(v.published_by, '')`
 
 func (t *Tx) formVersions(where string, args ...any) ([]FormVersion, error) {
 	out := []FormVersion{}
@@ -267,7 +269,7 @@ func (t *Tx) formVersions(where string, args ...any) ([]FormVersion, error) {
 		var v FormVersion
 		var converter string
 		err := scan(&v.ID, &v.Form, &v.Version, &v.State, &v.Title, &v.XFormSHA, &v.XFormSize, &v.SourceSHA, &v.SourceName,
-			&converter, &v.Notes, &v.CreatedAt, &v.CreatedBy, &v.UpdatedAt, &v.PublishedAt, &v.PublishedBy)
+			&v.Unfinished, &converter, &v.Notes, &v.CreatedAt, &v.CreatedBy, &v.UpdatedAt, &v.UpdatedBy, &v.PublishedAt, &v.PublishedBy)
 		v.Converter = json.RawMessage(converter)
 		out = append(out, v)
 		return err
@@ -310,6 +312,16 @@ func (t *Tx) FormPublishers(form string) (map[string]string, error) {
 			return err
 		})
 	return out, err
+}
+
+// DraftSaver returns the name of the person who saved a draft last, empty for one who is not known.
+func (t *Tx) DraftSaver(draft FormVersion) (string, error) {
+	var name string
+	err := t.Row(`SELECT name FROM accounts WHERE id = ?`, []any{draft.UpdatedBy}, &name)
+	if errors.Is(err, ErrNotFound) {
+		return "", nil
+	}
+	return name, err
 }
 
 // FormSchema returns the stored schema of a version.
@@ -378,9 +390,9 @@ func (t *Tx) CreateDraft(v FormVersion) error {
 	if err := CheckIDs(v.Version); err != nil {
 		return err
 	}
-	_, err := t.Exec(`INSERT INTO form_versions (id, form_id, version, state, title, xform_sha256, xform_size, source_sha256, source_name, workbook, schema, converter, notes, created_at, created_by, updated_at)
-		VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, `+t.kind.JSONParam()+`, `+t.kind.JSONParam()+`, ?, ?, ?, ?)`,
-		v.ID, v.Form, v.Version, v.Title, v.XFormSHA, v.XFormSize, null(v.SourceSHA), null(v.SourceName), null(string(v.Workbook)), string(v.Schema), string(v.Converter), v.Notes, v.CreatedAt, null(v.CreatedBy), v.UpdatedAt)
+	_, err := t.Exec(`INSERT INTO form_versions (id, form_id, version, state, title, xform_sha256, xform_size, source_sha256, source_name, workbook, unfinished, schema, converter, notes, created_at, created_by, updated_at, updated_by)
+		VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, `+t.kind.JSONParam()+`, `+t.kind.JSONParam()+`, ?, ?, ?, ?, ?)`,
+		v.ID, v.Form, v.Version, v.Title, v.XFormSHA, v.XFormSize, null(v.SourceSHA), null(v.SourceName), null(string(v.Workbook)), flag(v.Unfinished), string(v.Schema), string(v.Converter), v.Notes, v.CreatedAt, null(v.CreatedBy), v.UpdatedAt, null(v.UpdatedBy))
 	return err
 }
 
@@ -391,8 +403,8 @@ func (t *Tx) UpdateDraft(v FormVersion) error {
 		return err
 	}
 	return t.MustChange(`UPDATE form_versions SET version = ?, title = ?, xform_sha256 = ?, xform_size = ?, source_sha256 = ?, source_name = ?, workbook = ?,
-		schema = `+t.kind.JSONParam()+`, converter = `+t.kind.JSONParam()+`, notes = ?, updated_at = ? WHERE id = ? AND state = 'draft'`,
-		v.Version, v.Title, v.XFormSHA, v.XFormSize, null(v.SourceSHA), null(v.SourceName), null(string(v.Workbook)), string(v.Schema), string(v.Converter), v.Notes, v.UpdatedAt, v.ID)
+		unfinished = ?, schema = `+t.kind.JSONParam()+`, converter = `+t.kind.JSONParam()+`, notes = ?, updated_at = ?, updated_by = ? WHERE id = ? AND state = 'draft'`,
+		v.Version, v.Title, v.XFormSHA, v.XFormSize, null(v.SourceSHA), null(v.SourceName), null(string(v.Workbook)), flag(v.Unfinished), string(v.Schema), string(v.Converter), v.Notes, v.UpdatedAt, null(v.UpdatedBy), v.ID)
 }
 
 // PublishDraft turns a draft into a published version for good.

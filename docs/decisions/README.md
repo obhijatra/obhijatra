@@ -18,3 +18,4 @@ One short file per significant decision: what was decided, why, and what was tur
 | [0009](0009-form-conversion.md) | Spreadsheets are converted in the designer's browser |
 | [0010](0010-feature-tracker.md) | Every feature is tracked per platform and starts as failing |
 | [0011](0011-live-sessions.md) | Live sessions are part of the server, over server-sent updates |
+| [0012](0012-form-builder.md) | The form builder edits the spreadsheet itself |

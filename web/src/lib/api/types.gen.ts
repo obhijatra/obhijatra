@@ -242,6 +242,7 @@ export interface FormDraftIn {
   source?: string;
   source_name?: string;
   workbook?: string;
+  unfinished?: boolean;
   converter: Converter;
   files: FormFileIn[];
   notes: string;
@@ -251,10 +252,13 @@ export interface FormDraftNote {
   id: string;
   version: string;
   saved_at: number;
+  unfinished: boolean;
 }
 
 export interface FormDraftOut {
   draft: FormVersionDetail;
+  saved_by: FormPersonOut;
+  unfinished: boolean;
   changes: Change[];
   missing: NeededFile[];
   warnings: DraftWarning[];

@@ -1,0 +1,82 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+import type { Workbook } from '@/converter/types';
+import { languagesOf } from '../model/languages';
+import type { Item } from '../model/outline';
+import { setValue, textFor } from '../model/questions';
+import { textOf } from '../model/sheets';
+
+// Pictures, sounds and films of a question. In a form with languages the converter gives a file that stands in a column
+// without a language to the main one alone, so a file that is meant for everybody stands in the column of each.
+
+export const MEDIA = ['image', 'audio', 'video'] as const;
+export type Medium = (typeof MEDIA)[number] | 'big-image';
+
+/** all: the same in every language; main: seen only in the main one; each: every language has its own or none. */
+export type For = 'all' | 'main' | 'each';
+
+const namesOf = (book: Workbook): string[] => languagesOf(book).flatMap(({ name }) => name ?? []);
+
+export function mediumFor(book: Workbook, item: Item, key: Medium): For {
+    const names = namesOf(book);
+    const own = names.map((name) => textFor(book, item, key, name));
+    if (own.some((file) => file !== own[0])) return 'each';
+    return !own[0] && names.length > 1 && textFor(book, item, key, null) ? 'main' : 'all';
+}
+
+/** The file that people see in this language. */
+export const fileFor = (book: Workbook, item: Item, key: Medium, language: string | null): string =>
+    textFor(book, item, key, language) || textFor(book, item, key, null);
+
+/** The same file in all languages; an empty name takes it away everywhere. */
+export function setForAll(book: Workbook, id: number, key: Medium, file: string): Workbook {
+    const names = namesOf(book);
+    if (!names.length) return setValue(book, id, key, file, null);
+    // First the new ones: a column that nobody needs any more would otherwise not show where they belong.
+    const next = names.reduce((b, name) => setValue(b, id, key, file, name), book);
+    return setValue(next, id, key, '', null);
+}
+
+/** Another file in one language; the others keep what they have now. */
+export function setForOne(
+    book: Workbook,
+    item: Item,
+    key: Medium,
+    file: string,
+    language: string | null,
+): Workbook {
+    const names = namesOf(book);
+    const kept = names.map(
+        (name) => [name, name === language ? file : fileFor(book, item, key, name)] as const,
+    );
+    if (!kept.length) return setValue(book, item.id, key, file, null);
+    const next = kept.reduce((b, [name, its]) => setValue(b, item.id, key, its, name), book);
+    return setValue(next, item.id, key, '', null);
+}
+
+const FILE: Record<Medium, RegExp> = {
+    image: /\.(?:jpe?g|png|gif|webp|svg|bmp)$/i,
+    'big-image': /\.(?:jpe?g|png|gif|webp|svg|bmp)$/i,
+    audio: /\.(?:mp3|m4a|aac|wav|ogg|oga|opus|flac|amr)$/i,
+    video: /\.(?:mp4|m4v|webm|3gp|mov|mkv|ogv)$/i,
+};
+export const fits = (key: Medium, name: string): boolean => FILE[key].test(name);
+
+/**
+ * The file under a name that a cell can say, and that no other file of the form has: telephones call every photo
+ * "image.jpg".
+ */
+export function named(file: File, taken: readonly { name: string; file?: File }[]): File {
+    const own = textOf(file.name);
+    const { type, lastModified } = file;
+    const as = (name: string) => (name === file.name ? file : new File([file], name, { type, lastModified }));
+    const there = taken.find((x) => x.name === own);
+    if (!there || (there.file?.size === file.size && there.file.lastModified === lastModified))
+        return as(own);
+    const dot = own.lastIndexOf('.');
+    const [stem, end] = dot > 0 ? [own.slice(0, dot), own.slice(dot)] : [own, ''];
+    let n = 2;
+    while (taken.some((x) => x.name === `${stem}_${n}${end}`)) n++;
+    return as(`${stem}_${n}${end}`);
+}
