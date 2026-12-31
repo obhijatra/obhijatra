@@ -232,4 +232,46 @@ class RankingTest {
             assertTrue(xml, "<order>Babul Asha</order>" in xml)
         }
     }
+
+    /**
+     * Only an order that holds a choice can hold on to it. Once it is asked again, it is about what is in the list now,
+     * and nobody has to rank what was not chosen.
+     */
+    @Test
+    fun askedAgainItIsNotAboutWhatHasLeftTheList() = runBlocking<Unit> {
+        val items = listOf("soil", "water", "sale", "seed").joinToString("") { "<item><name>$it</name></item>" }
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<topics/><order/>",
+                input("topics") + rank("order", "instance('l')/root/item[selected(/data/topics, name)]"),
+                bind("order", "$ranked relevant=\"contains(/data/topics, ' ')\""),
+                "<instance id=\"l\"><root>$items</root></instance>"
+            )
+        )
+
+        suspend fun FormSession.topics(topics: String): Pair<String?, String> {
+            answer("topics", Answer.Text(topics))
+            val question = question("order")
+            return question.written to question.choices.joinToString(" ") { it.value + if (it.isGone) "?" else "" }
+        }
+
+        /** Hidden with this order in it, and opened again. */
+        suspend fun draft(order: String) = form.open().use { session ->
+            session.topics(order)
+            session.rank("order", order)
+            session.topics("soil")
+            session.save()
+        }
+        form.open(SessionOptions(draft = draft("water soil"))).use { session ->
+            assertEquals(null to "water sale", session.topics("water sale"))
+            session.rank("order", "sale water")
+            assertTrue("<order>sale water</order>" in session.finished().xml)
+        }
+        form.open(SessionOptions(draft = draft("water soil sale"))).use { session ->
+            val kept = "water soil sale" to "water sale soil?"
+            assertEquals(kept, session.topics("water sale"))
+            assertEquals(null to "water sale seed", session.topics("water sale seed"))
+            assertEquals("as before", kept, session.topics("water sale"))
+        }
+    }
 }
