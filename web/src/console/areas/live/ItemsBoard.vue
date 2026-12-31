@@ -99,7 +99,8 @@ async function act(what: string, these: readonly Read[], to = ''): Promise<numbe
     });
     if (changed.length) showSnack(h('changed_items', { n: changed.length }));
     await list.reload();
-    // Other entries and buttons stand there now. A star stays where it is, except in the list of those with one.
+    // Other entries and buttons stand there now. A star stays where it is, except in the list of
+    // those with one, where taking it away moves the next entry up.
     if (view.value === 'star' || !['star', 'unstar'].includes(what)) settle.begin();
     busy.value = '';
     return done;

@@ -175,7 +175,8 @@ const lines = computed<MenuItem[]>(() => [
                 :icon="iconStar"
                 :label="h('star')"
                 :pressed="!!item.star"
-                @click.capture="early"
+                :aria-disabled="(moved && !!item.star) || undefined"
+                @click.capture="item.star && early($event)"
                 @click="emit('choose', item.star ? 'unstar' : 'star')"
             />
             <Menu :items="lines" placement="below-end" @choose="emit('choose', $event)">
