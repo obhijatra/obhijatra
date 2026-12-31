@@ -349,7 +349,8 @@ const CUT_OFF = /^TypeError: error loading dynamically imported module|^Error: U
 
 /**
  * When a test opens another address while a page still fetches one of its files, Firefox cuts that off, and the
- * page reports it in the moment before it is gone. That is harmless, but only while the test goes elsewhere.
+ * page reports it in the moment before it is gone. That is harmless, but only while the test goes elsewhere. The
+ * same words about a file of the new page pass as well until it has loaded; the other two browsers report those.
  */
 function cutOffIn(page: Page): (text: string) => boolean {
     let leaving = false;

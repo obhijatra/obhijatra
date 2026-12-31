@@ -109,14 +109,13 @@ export class Phone {
 
     private watch(page: Page): void {
         page.on('pageerror', (e) => {
-            // What WebKit says of a request that was under way when the page was loaded again, and of a size that it
-            // tells only with the next picture. What follows from a size is done then anyway: src/ui/use/resize.ts.
-            if (
-                !/\/osp\/v1\/\w+ due to access control checks\.$|^ResizeObserver loop completed/.test(
-                    e.message,
-                )
-            )
-                this.faults.push(e.message);
+            // What WebKit says of a request that was under way when the page was loaded again.
+            if (/\/osp\/v1\/\w+ due to access control checks\.$/.test(e.message)) return;
+            // And of a size that it tells only with the next picture. What follows from a size is done then anyway, see
+            // src/ui/use/resize.ts.
+            if (this.browser.name() === 'webkit' && e.message.startsWith('ResizeObserver loop completed'))
+                return;
+            this.faults.push(e.message);
         });
         page.on('console', (m) => {
             if (
