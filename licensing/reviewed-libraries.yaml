@@ -44,7 +44,7 @@
 # "questions_for_the_owner" are printed by the gate on every run until they are answered and removed.
 
 schema: obhijatra-reviewed-libraries/1
-updated: 2026-12-26
+updated: 2026-12-27
 
 licence_files:
   - library: hash-wasm
@@ -398,7 +398,47 @@ libraries:
     evidence: "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl"
     checked: 2026-12-26
 
-introduction_sha256: 084a23581eb09b0a57b1e979bc20f6d3ed09817a6a82d415cc4440f953b07522
+  # The libraries of the Android app whose files bring no licence text. The gate of the app itself judges the licence of
+  # every library in it (tools/licencegate/licencegate.py, android/app/licences.txt); here stand only the texts.
+  - name: "net.zetetic:sqlcipher-android"
+    version: "4.22.0"
+    licence: "BSD-3-Clause"
+    text: "SQLCipher for Android 4.22.0 (net.zetetic:sqlcipher-android)"
+    sha256: 8b74fe76058b589400afcf7fe6e6f3d2d7f73343b513881ffb9a6db212e965ee
+    evidence: "https://github.com/sqlcipher/sqlcipher-android/blob/v4.22.0/LICENSE"
+    checked: 2026-12-27
+  - name: "SQLCipher"
+    version: "4.22.0"
+    licence: "BSD-3-Clause"
+    inside: ["net.zetetic:sqlcipher-android@4.22.0"]
+    text: "SQLCipher 4.22.0, inside SQLCipher for Android (net.zetetic:sqlcipher-android)"
+    sha256: e635d3647b73c208837e7263a777f670556d002abe6c7c66fb457b302c6fb06f
+    evidence: "https://github.com/sqlcipher/sqlcipher/blob/v4.22.0/LICENSE.md"
+    checked: 2026-12-27
+  - name: "net.sf.kxml:kxml2"
+    version: "2.3.0"
+    licence: "MIT"
+    text: "kXML 2.3.0 (net.sf.kxml:kxml2)"
+    sha256: d70c35b92f47dfd79ba64683fae6b9ecb343aefbafea2e639220f938aafb127c
+    evidence: "https://github.com/stefanhaustein/kxml2/blob/master/license.txt"
+    checked: 2026-12-27
+  - name: "org.slf4j:slf4j-api"
+    version: "1.7.33"
+    licence: "MIT"
+    text: "SLF4J 1.7.33 (org.slf4j:slf4j-api)"
+    sha256: 7510e4991e2fafe50379b5aef282c30cd1b8c28dc9b810308be82a7bb4cec25c
+    evidence: "https://github.com/qos-ch/slf4j/blob/v_1.7.33/LICENSE.txt"
+    checked: 2026-12-27
+  - name: "LibYuv"
+    version: "as in CameraX 1.7.0"
+    licence: "BSD-3-Clause"
+    inside: ["androidx.camera:camera-core@1.7.0"]
+    text: "LibYuv, inside CameraX 1.7.0 (androidx.camera:camera-core)"
+    sha256: 0e82ab484ee60076a78e87678f415c5973cb4f888eaee63074ee1cfda33cb244
+    evidence: "https://chromium.googlesource.com/libyuv/libyuv/+/refs/heads/main/LICENSE"
+    checked: 2026-12-27
+
+introduction_sha256: 982ecca1184244f3791a6ad85bfbb2d4494c4e993d755f99fd5bee1fb4a03455
 
 own_files:
   - name: "icons, and the Nepali and Myanmar calendars"
@@ -412,6 +452,12 @@ own_files:
     sha256: 57dca7d7eed4b4246bb25c1deef06c96691fe61b4ab622cefe727d3db2704947
     note: "The terms are word for word those of https://openfontlicense.org/documents/OFL.txt"
     checked: 2026-12-26
+  - name: "fonts and icons of the Android app"
+    licence: "OFL-1.1 AND Apache-2.0"
+    text: "Work of others in the Android app's own files"
+    sha256: e7d2c7627ad27898d7f8f836ad0523e1b2dbba6561fb9cf1a69f06035fd56c70
+    note: "The text of both licences stands in other sections of the same file"
+    checked: 2026-12-27
 
 questions_for_the_owner:
   - "pyxform 5.0.0, in the converter: survey_element.py holds about eight lines that it credits to an answer on Stack

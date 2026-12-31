@@ -33,13 +33,22 @@ export function wordsOf(problem: Problem): { text: string; fix: string } {
 
 /** What is wrong with a formula, as the converter would say it. */
 export function problemOf(problem: FormulaProblem): Problem {
-    const { code, warning, name = '', choice = '', example = '', given = 0, needed = 0 } = problem;
+    const {
+        code,
+        warning,
+        name = '',
+        choice = '',
+        example = '',
+        other = '',
+        given = 0,
+        needed = 0,
+    } = problem;
     // Its sentences each have their own word for the name.
     const names = { name, reference: name, function: name, found: name, column: name };
     return {
         severity: warning ? 'warning' : 'error',
         code,
-        args: { ...names, choice, example, given, needed },
+        args: { ...names, choice, example, other, given, needed },
     };
 }
 

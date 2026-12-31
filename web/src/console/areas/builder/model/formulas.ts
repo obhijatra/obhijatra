@@ -152,6 +152,7 @@ export interface FormulaProblem {
         | 'later'
         | 'other_repeat'
         | 'brackets_in_repeat'
+        | 'brackets_two_answers'
         | 'answers_calculated'
         | 'answers_compared'
         | 'not_in_repeat'
@@ -168,6 +169,8 @@ export interface FormulaProblem {
     needed?: number;
     /** How it could be written instead. */
     example?: string;
+    /** Another way to write it, for another meaning. */
+    other?: string;
     /** The form works with it, but probably not as it is meant. */
     warning?: boolean;
 }
@@ -337,9 +340,16 @@ function problemsIn(text: string, book: Workbook, id: number, column: string): r
     });
     const placed = (word: string) => (word === '.' ? {} : { at: references[words.indexOf(word)]!.at });
     // The advice for the number of entries puts these right as well, and what is not in reach comes first.
-    for (const { word, with: all, name, example } of begins ? [] : astrayIn(text, book, own, column).parts)
+    for (const { word, with: all, name, example, own: other } of begins
+        ? []
+        : astrayIn(text, book, own, column).parts)
         if (!all.some((one) => apart.has(one)))
-            hints.push({ code: 'brackets_in_repeat', ...placed(word), name, example });
+            hints.push({
+                ...(other ? { code: 'brackets_two_answers', other } : { code: 'brackets_in_repeat' }),
+                ...placed(word),
+                name,
+                example,
+            });
     for (const { word, code } of uses.codes) {
         const item = asked(word);
         for (const choice of (item && missingCodes(book, item, code)) ?? [])

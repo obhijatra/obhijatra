@@ -28,8 +28,8 @@ const form = (count = '') =>
 const check = (text: string, of = 'total', column = 'calculation', whole = form()) => {
     const problem = checkFormula(text, whole, id(whole, of), column);
     if (!problem) return null;
-    const { code, name, example, warning } = problem;
-    return [warning ? 'warning' : 'mistake', code, name, example].filter(Boolean).join(' ');
+    const { code, name, example, other, warning } = problem;
+    return [warning ? 'warning' : 'mistake', code, name, example, other].filter(Boolean).join(' ');
 };
 
 describe('the answers in a repeat', () => {
@@ -223,11 +223,30 @@ describe('names in square brackets for a formula in the same repeat', () => {
             'count(${tree}[fruit = ${fruit}])',
             'fruit count(${tree}[fruit = current()/../fruit])',
         ],
-        ['tree_total', 'count(${fruit}[. > ${fruit}])', 'fruit count(${fruit}[. > current()/../fruit])'],
         [
             'tree_total',
             'sum(${tree}[${fruit} - 1 = fruit]/fruit)',
             'fruit sum(${tree}[current()/../fruit - 1 = fruit]/fruit)',
+        ],
+        [
+            'tree_total',
+            'count(${tree}[abs(fruit - ${fruit}) < 4 and ${fruit} > 1])',
+            'fruit count(${tree}[abs(fruit - current()/../fruit) < 4 and fruit > 1])',
+        ],
+        [
+            'tree_total',
+            'count(${tree}[if(fruit = ${fruit}, 1, 0) = 1])',
+            'fruit count(${tree}[if(fruit = current()/../fruit, 1, 0) = 1])',
+        ],
+        [
+            'branch_total',
+            'count(${tree}[position() < ${fruit}])',
+            'fruit count(${tree}[position() < current()/../../fruit])',
+        ],
+        [
+            'branch_total',
+            'count(${branch}[position() - ${leaf} = 1])',
+            'leaf count(${branch}[position() - current()/../leaf = 1])',
         ],
         ['branch_total', 'count(${tree}[max(${leaf}) > 4])', 'leaf count(${tree}[max(branch/leaf) > 4])'],
         // The answers of all of its trees.
@@ -241,6 +260,14 @@ describe('names in square brackets for a formula in the same repeat', () => {
             'tree_total',
             'count(${tree}[fruit = max(${fruit})])',
             'fruit count(${tree}[fruit = max(../tree/fruit)])',
+        ],
+        // In a group the converter goes by way of that group.
+        ['soil_total', 'sum(${fruit}[. > ${depth}])', 'depth sum(${fruit}[. > ../../soil/depth])'],
+        // The answers of all branches of the plot, not only of one tree.
+        [
+            'plot_total',
+            'count(${branch}[leaf = max(${leaf})])',
+            'leaf count(${branch}[leaf = max(../../tree/branch/leaf)])',
         ],
     ])('leads to the wrong answers in %s: %s', (of, text, said) => {
         expect(onFarm(text, of)).toBe(`warning brackets_in_repeat ${said}`);
@@ -264,6 +291,43 @@ describe('names in square brackets for a formula in the same repeat', () => {
         ['total', 'sum(${fruit}[. > ${size}])'],
     ])('leads to the right answers in %s: %s', (of, text) => {
         expect(onFarm(text, of)).toBeNull();
+    });
+
+    it.each([
+        ['tree_total', 'count(${tree}[fruit > count(${branch})])', 'branch branch current()/../branch'],
+        ['tree_total', 'count(${tree}[fruit > sum(${leaf})])', 'leaf branch/leaf current()/../branch/leaf'],
+    ])('can mean two answers in %s: %s', (of, text, said) => {
+        expect(onFarm(text, of)).toBe(`warning brackets_two_answers ${said}`);
+    });
+
+    it.each([
+        // What stands before the [ ] is the one answer of the entry with the formula.
+        ['tree_total', 'count(${fruit}[. = ${fruit}])'],
+        ['tree_total', 'sum(${fruit}[position(..) < ${fruit}])'],
+        // In a plot there is not one tree that could be the other.
+        ['plot_total', 'count(${tree}[fruit = ${fruit}])'],
+        // Right as they are: the way leads through the plot.
+        ['soil_total', 'sum(${fruit}[. > ${size}])'],
+    ])('is not guessed at in %s: %s', (of, text) => {
+        expect(onFarm(text, of)).toBeNull();
+    });
+
+    it('is not guessed at when an answer is accepted only once', () => {
+        const once = (text: string) => check(text, 'fruit', 'constraint', farm);
+        expect(once('count(${tree}[fruit = ${fruit}]) <= 1')).toBeNull();
+        expect(once('count(${tree}[${fruit} > 1]) <= 1')).toBeNull();
+        expect(once('count(${tree}[${size} > 1]) < .')).toBe(
+            'warning brackets_in_repeat size count(${tree}[../size > 1])',
+        );
+    });
+
+    it('is put right for what is saved to a shared list', () => {
+        // The converter writes these further down: in meta/entity/label, and as an attribute of meta/entity.
+        const saved = (text: string, column: string) => check(text, 'fruit', column, farm);
+        for (const column of ['create_if', 'update_if', 'entity_id', 'label'])
+            expect(saved('count(${tree}[fruit = ${fruit}]) = 1', column)).toBe(
+                'warning brackets_in_repeat fruit count(${tree}[fruit = current()/../../../fruit])',
+            );
     });
 
     it('is put right in what is written instead of another formula', () => {
@@ -307,6 +371,8 @@ describe('names in square brackets for a formula in the same repeat', () => {
             'warning brackets_in_repeat fruit count(${tree}[fruit = max(../tree/fruit)])',
         );
         expect(filter('price < count(${tree}[fruit > ${fruit}])', 'tree_total')).toBeNull();
+        expect(filter('price < sum(${tree}[position() = count(${tree})]/fruit)', 'tree_total')).toBeNull();
+        expect(filter('price < count(${tree}[abs(fruit - ${fruit}) < 2])', 'tree_total')).toBeNull();
     });
 
     it('is put right for how many times a repeat comes', () => {
