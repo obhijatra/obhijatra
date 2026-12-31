@@ -13,7 +13,7 @@ import { Mine, type Post, type Result } from '@/live/mine';
 import { type Event, Ticket, tidyTickets } from '@/live/ticket';
 import { nextStep, onward } from '@/polls/course';
 import { eventsIn, Follower } from '@/polls/follow';
-import { emptyRoom, KINDS, merged, plainCode, shuffled, spacedCode } from '@/polls/room';
+import { emptyRoom, KINDS, merged, plainCode, shuffled, spacedCode, toType } from '@/polls/room';
 import { resultsInWords } from '@/polls/results/spoken';
 import { isEmpty, problemWith, tidied } from '@/polls/value';
 import { w } from '@/polls/words';
@@ -66,6 +66,13 @@ describe('news of a session', () => {
         expect(plainCode('Training-7')).toBe('training-7');
         expect(spacedCode('482913')).toBe('482 913');
         expect(spacedCode('training-7')).toBe('training-7');
+    });
+
+    it('an address to type has https:// in front where it leads nowhere without it', () => {
+        expect(toType('https://survey.example.org/live', false)).toBe('survey.example.org/live');
+        expect(toType('https://192.168.1.10/live', true)).toBe('https://192.168.1.10/live');
+        expect(toType('https://192.168.1.10:8443/live', false)).toBe('https://192.168.1.10:8443/live');
+        expect(toType('http://localhost:8080/live', false)).toBe('localhost:8080/live');
     });
 
     it('gives each person an order of options that stays the same', () => {

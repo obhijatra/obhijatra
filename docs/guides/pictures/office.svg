@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" role="img" aria-labelledby="t" font-family="'Noto Sans','Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<title id="t">A server in an office: a small computer with a memory stick, a router, and phones and a laptop on its Wi-Fi</title>
+<rect width="960" height="400" rx="24" fill="#f6f9ff"/>
+<path d="M250 208h170" stroke="#171c1f" stroke-width="5" fill="none"/>
+<path d="M560 196C630 150 660 96 716 92" fill="none" stroke="#116682" stroke-width="3.5" stroke-dasharray="2 10" stroke-linecap="round"/>
+<path d="M560 210h150" fill="none" stroke="#116682" stroke-width="3.5" stroke-dasharray="2 10" stroke-linecap="round"/>
+<path d="M560 224c70 40 90 84 144 92" fill="none" stroke="#116682" stroke-width="3.5" stroke-dasharray="2 10" stroke-linecap="round"/>
+<g transform="translate(100 166)"><rect width="150" height="78" rx="12" fill="#116682"/><circle cx="24" cy="54" r="6" fill="none" stroke="#fff" stroke-width="5"/><circle cx="54" cy="24" r="8" fill="#fff"/><path d="M27 49c5-16 26-2 26-22" stroke="#fff" stroke-width="5" fill="none"/><path d="M84 28h44M84 42h44M84 56h26" stroke="#fff" stroke-opacity=".75" stroke-width="4" stroke-linecap="round"/><path d="M26 78v10M124 78v10" stroke="#171c1f" stroke-width="6" stroke-linecap="round"/><path d="M0 30h-16" stroke="#171c1f" stroke-width="10"/><rect x="-62" y="16" width="48" height="28" rx="6" fill="#cfe6f1" stroke="#171c1f" stroke-width="3"/></g>
+<g transform="translate(420 190)"><rect width="120" height="34" rx="9" fill="#fff" stroke="#171c1f" stroke-width="3"/><path d="M20 0V-34M100 0V-34" stroke="#171c1f" stroke-width="5" stroke-linecap="round"/><circle cx="26" cy="17" r="4" fill="#116682"/><circle cx="42" cy="17" r="4" fill="#116682"/><circle cx="58" cy="17" r="4" fill="#116682"/><path d="M42-34a26 26 0 0 1 36 0M30-48a44 44 0 0 1 60 0" fill="none" stroke="#116682" stroke-width="4" stroke-linecap="round"/></g>
+<g transform="translate(728 52)"><rect width="46" height="84" rx="9" fill="#fff" stroke="#171c1f" stroke-width="3"/><path d="M12 24h22M12 36h22M12 48h14" stroke="#116682" stroke-width="4" stroke-linecap="round"/><path d="M18 74h10" stroke="#171c1f" stroke-width="3" stroke-linecap="round"/></g>
+<g transform="translate(728 168)"><rect width="46" height="84" rx="9" fill="#fff" stroke="#171c1f" stroke-width="3"/><path d="M12 24h22M12 36h22M12 48h14" stroke="#116682" stroke-width="4" stroke-linecap="round"/><path d="M18 74h10" stroke="#171c1f" stroke-width="3" stroke-linecap="round"/></g>
+<g transform="translate(714 272)"><rect x="12" width="116" height="74" rx="8" fill="#fff" stroke="#171c1f" stroke-width="3"/><path d="M0 82h140l-8 10H8z" fill="#171c1f"/><path d="M30 54V40M48 54V28M66 54V34M84 54V20M102 54V30" stroke="#116682" stroke-width="8" stroke-linecap="round"/></g>
+<text x="175" y="290" font-size="17" font-weight="700" fill="#171c1f" text-anchor="middle">The server</text>
+<text x="175" y="312" font-size="15" font-weight="400" fill="#41484d" text-anchor="middle">an old laptop or a Raspberry Pi</text>
+<text x="62" y="154" font-size="15" font-weight="400" fill="#41484d" text-anchor="middle">Backups</text>
+<text x="335" y="196" font-size="15" font-weight="400" fill="#41484d" text-anchor="middle">cable</text>
+<text x="480" y="260" font-size="17" font-weight="700" fill="#171c1f" text-anchor="middle">Your router</text>
+<text x="480" y="282" font-size="15" font-weight="400" fill="#41484d" text-anchor="middle">gives Wi-Fi to everybody</text>
+<text x="790" y="90" font-size="17" font-weight="700" fill="#171c1f" text-anchor="start">Phones of the</text>
+<text x="790" y="112" font-size="17" font-weight="700" fill="#171c1f" text-anchor="start">people who collect</text>
+<text x="790" y="206" font-size="15" font-weight="400" fill="#41484d" text-anchor="start">work without any</text>
+<text x="790" y="228" font-size="15" font-weight="400" fill="#41484d" text-anchor="start">network outside,</text>
+<text x="790" y="250" font-size="15" font-weight="400" fill="#41484d" text-anchor="start">and send here</text>
+<text x="872" y="322" font-size="17" font-weight="700" fill="#171c1f" text-anchor="start">Website</text>
+<g transform="translate(424 40) scale(0.75)"><path d="M36 92a30 30 0 0 1-2-60 44 44 0 0 1 84-8 34 34 0 0 1 10 68z" fill="#fff" stroke="#71787d" stroke-width="4.00"/></g>
+<path d="M424 118L534 34" stroke="#ba1a1a" stroke-width="5" stroke-linecap="round"/>
+<text x="560" y="60" font-size="15" font-weight="400" fill="#41484d" text-anchor="start">No internet needed</text>
+</svg>

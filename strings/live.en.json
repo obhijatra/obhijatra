@@ -41,7 +41,7 @@
   "kept_nameless": "Your answers are kept without a name. Nothing shows the organisers who you are, unless you write it yourself.",
   "kept_named": "Your name is kept with your answers, and the organisers can see which answers are yours.",
   "kept_maybe": "If you give a name, the organisers can see which answers are yours. Without a name they cannot.",
-  "kept_long": "{n, plural, one {One day} other {# days}} after the session ends, single answers and names are deleted. Only totals stay.",
+  "kept_long": "{n, plural, one {One day} other {# days}} after the session ends, single answers and names are deleted from the server. Only totals stay there. Backups can hold them for longer.",
   "kept_not": "The server does not keep your internet address, your location or what device you use.",
   "kept_times": "With each text, idea, question and reply, the time at which you wrote it is kept too. With other answers it is not.",
   "menu": "Menu",

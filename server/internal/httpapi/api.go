@@ -48,6 +48,10 @@ type API struct {
 	Backups *backup.Runner
 	// Chores are the small jobs of the server. It may be nil.
 	Chores *ops.Scheduler
+	// Office tells about the certificate that the server made itself, or is nil.
+	Office func() OfficeOut
+	// Certificate tells about the one that the website is encrypted with. It may be nil.
+	Certificate func() CertificateOut
 
 	started int64
 	mux     *http.ServeMux

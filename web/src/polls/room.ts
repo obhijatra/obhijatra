@@ -131,5 +131,14 @@ export const pictureUrl = (picture: string): string => `/live/v1/pictures/${enco
 /** "482913" is easier to read and to type as "482 913". A code that a host has chosen stays as it is. */
 export const spacedCode = (code: string): string => code.replace(/^(\d{3})(\d{3})$/, '$1 $2');
 
+/**
+ * An address as people read it from a wall and type it. Without https:// in front browsers may first look at another
+ * port, so it is left out only where the server sends them on from there.
+ */
+export const toType = (address: string, spelled: boolean): string =>
+    address.startsWith('https:') && (spelled || new URL(address).port)
+        ? address
+        : address.replace(/^https?:\/\//, '');
+
 /** What somebody types or scans as a code: capitals, spaces and the script of its digits do not matter. */
 export const plainCode = (typed: string): string => toLatinDigits(typed).toLowerCase().replace(/\s+/g, '');

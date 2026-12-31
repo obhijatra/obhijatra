@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 )
@@ -17,6 +18,8 @@ import (
 //
 //go:embed all:dist
 var dist embed.FS
+
+const notBuilt = "The website is not part of this build. Build it with: npm run build, in web/."
 
 // Each part of the website is one page that handles every address below it.
 var pages = []struct{ prefix, file string }{
@@ -58,6 +61,74 @@ func Handler() http.Handler {
 	return handler(root)
 }
 
+// Office is what a server with a certificate of its own shows where nothing is encrypted: the page that explains
+// how to install the certificate, and the certificate. The page looks whether the address, the encrypted one,
+// can be reached; about is what it has to know, as JSON. If somebody opened it at another address, it looks there
+// too: routers sometimes give a computer a new one.
+func Office(address string, about, certificate []byte) http.Handler {
+	root, err := fs.Sub(dist, "dist")
+	if err != nil {
+		panic(err)
+	}
+	return office(root, address, about, certificate)
+}
+
+func office(root fs.FS, address string, about, certificate []byte) http.Handler {
+	files := list(root)
+	port := ""
+	if u, err := url.Parse(address); err == nil && u.Port() != "" {
+		port = ":" + u.Port()
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "+
+			"connect-src 'self' "+address+there(r.Host, port, address)+"; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		switch name := strings.TrimPrefix(path.Clean(r.URL.Path), "/"); {
+		case name == "office.json":
+			h.Set("Content-Type", kinds[".json"])
+			h.Set("Cache-Control", "no-store")
+			_, _ = w.Write(about)
+		case name == "obhijatra.crt":
+			// With this kind phones and computers know what to do with the file.
+			h.Set("Content-Type", "application/x-x509-ca-cert")
+			h.Set("Cache-Control", "no-store")
+			_, _ = w.Write(certificate)
+		case strings.HasPrefix(name, "assets/"):
+			if f, ok := files[name]; ok {
+				f.serve(w, r, root)
+				return
+			}
+			http.NotFound(w, r)
+		default:
+			f, ok := files["office/index.html"]
+			if !ok {
+				http.Error(w, notBuilt, http.StatusNotFound)
+				return
+			}
+			f.serve(w, r, root)
+		}
+	})
+}
+
+// there is the encrypted address on the host that somebody asked for, with a space before it. It becomes part of the
+// rules for the page, so only a plain name or address counts. Those rules know no addresses such as [fd00::5].
+func there(host, port, known string) string {
+	name, _, _ := strings.Cut(host, ":")
+	if name == "" || strings.Trim(strings.ToLower(name), "abcdefghijklmnopqrstuvwxyz0123456789.-") != "" {
+		return ""
+	}
+	if at := "https://" + name + port; at != known {
+		return " " + at
+	}
+	return ""
+}
+
 func handler(root fs.FS) http.Handler {
 	files := list(root)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +141,8 @@ func handler(root fs.FS) http.Handler {
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self), accelerometer=(self), magnetometer=(self), payment=(), usb=()")
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if f, ok := files[name]; ok {
+		// The page about an office's certificate is of no use here; see Office.
+		if f, ok := files[name]; ok && !strings.HasPrefix(name, "office/") {
 			f.serve(w, r, root)
 			return
 		}
@@ -82,7 +154,7 @@ func handler(root fs.FS) http.Handler {
 			if strings.HasPrefix(r.URL.Path, p.prefix) || r.URL.Path+"/" == p.prefix {
 				f, ok := files[p.file]
 				if !ok {
-					http.Error(w, "The website is not part of this build. Build it with: npm run build, in web/.", http.StatusNotFound)
+					http.Error(w, notBuilt, http.StatusNotFound)
 					return
 				}
 				f.serve(w, r, root)

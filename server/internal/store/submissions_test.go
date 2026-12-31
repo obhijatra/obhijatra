@@ -113,6 +113,23 @@ func (r *records) find(q store.SubmissionQuery) string {
 	return strings.Join(ids, "")
 }
 
+// A page shows a hundred records, whose IDs are known. With a million in the form, SQLite looked through all of them.
+func TestAPageDoesNotGoThroughTheForm(t *testing.T) {
+	s, _ := testkit.Open(t, "")
+	r := newRecords(t, s)
+	own := r.scope(authz.Principal{Kind: "account", Account: "me"}, authz.Rows{Kind: "own"})
+	for _, scope := range []authz.Scope{r.all(), own} {
+		try(t, s, func(tx *store.Tx) error {
+			query, args := store.ByID(store.SQLite, slices.Repeat([]string{"x"}, 100), scope)
+			plan, err := planOf(tx, query, args...)
+			if !strings.Contains(plan, "SEARCH s USING INDEX sqlite_autoindex_submissions_1 (id=?)") {
+				t.Error(plan)
+			}
+			return err
+		})
+	}
+}
+
 func TestScopeLimitsRows(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
 		r := newRecords(t, s)

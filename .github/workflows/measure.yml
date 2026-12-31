@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+name: Measure the server
+
+# How fast the server is with 100,000 and with 1,000,000 records on a small computer (tools/ci/measure.py). The
+# results stand on the page of the run; docs/measurements.md keeps those of the last time that somebody looked.
+# It takes about an hour and says nothing about right or wrong, so it runs by hand, and when the measuring changes.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/measure.yml
+      - tools/ci/measure.py
+      - server/internal/measure/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-${{ github.ref }}
+  cancel-in-progress: false # it takes long, and a newer change of something else makes it no less true
+
+jobs:
+  measure:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Pocket, computer: ubuntu-24.04-arm, records: 100000, processors: 1, memory: 1024, phones: 25, database: "" }
+          - { name: Office, computer: ubuntu-24.04, records: 1000000, processors: 2, memory: 4096, phones: 100, database: "" }
+          - { name: Organisation, computer: ubuntu-24.04, records: 1000000, processors: 2, memory: 4096, phones: 100, database: "yes" }
+    env:
+      # The runner's own Go fetches exactly this version and checks it.
+      GOTOOLCHAIN: go1.27.5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the PostgreSQL that comes with the runner
+        if: matrix.database
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE tester SUPERUSER LOGIN PASSWORD 'tester'" -c "CREATE DATABASE measured OWNER tester"
+          echo "OBHIJATRA_DATABASE=postgres://tester:tester@127.0.0.1:5432/measured?sslmode=disable" >> "$GITHUB_ENV"
+      - name: Fill it, ask it, send to it
+        env:
+          NAME: ${{ matrix.name }}
+          RECORDS: ${{ matrix.records }}
+          PROCESSORS: ${{ matrix.processors }}
+          MEMORY: ${{ matrix.memory }}
+          PHONES: ${{ matrix.phones }}
+        run: python3 tools/ci/measure.py "$NAME" "$RECORDS" "$PROCESSORS" "$MEMORY" "$PHONES" "$GITHUB_STEP_SUMMARY"

@@ -355,6 +355,16 @@ func (t *Tx) ForgetLivePeople(session string) error {
 	return err
 }
 
+// attended is true for a session s that anybody has joined, also when they are deleted by now.
+const attended = `(s.joined > 0 OR EXISTS (SELECT 1 FROM live_people p WHERE p.session_id = s.id))`
+
+// SessionsSince returns how many live sessions people may have answered in at a time or after it, in every project. No
+// answer says when it was given, except those that others can read; so a session counts that was made or has ended since
+// then, or is open.
+func (t *Tx) SessionsSince(at int64) (n int, err error) {
+	return n, t.Row(`SELECT COUNT(*) FROM live_sessions s WHERE (s.created_at >= ? OR s.ended_at >= ? OR s.state = 'open') AND `+attended, []any{at, at}, &n)
+}
+
 // LiveSessionsToEnd lists open sessions whose time was over before now.
 func (t *Tx) LiveSessionsToEnd(now int64) ([]string, error) {
 	return t.liveIDs(`SELECT id FROM live_sessions WHERE state = 'open' AND closes_at > 0 AND closes_at <= ? ORDER BY id`, now)

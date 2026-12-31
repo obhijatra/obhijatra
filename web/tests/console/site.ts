@@ -22,6 +22,15 @@ import { isHint } from '../hints';
 
 export { expect };
 
+/** An address on this computer that nobody uses yet. */
+export const freePort = () =>
+    new Promise<string>((done) => {
+        const s = createServer().listen(0, '127.0.0.1', () => {
+            const { port } = s.address() as AddressInfo;
+            s.close(() => done(`127.0.0.1:${port}`));
+        });
+    });
+
 /** A server of its own, with an empty database in a temporary folder. */
 export class Server {
     log = '';
@@ -32,22 +41,18 @@ export class Server {
         public url: string,
     ) {}
 
-    /** With a folder, `data` and `keys.json` are in it already, for example from a backup. */
-    static async start(folder = mkdtempSync(join(tmpdir(), 'obhijatra-site-'))): Promise<Server> {
+    /**
+     * With a folder, `data` and `keys.json` are in it already, for example from a backup. By default it is behind
+     * a proxy: that lets every test come from an address of its own, so that the limits for one address are not
+     * shared between them.
+     */
+    static async start(
+        folder = mkdtempSync(join(tmpdir(), 'obhijatra-site-')),
+        how = ['--listen', '127.0.0.1:0', '--behind-proxy'],
+    ): Promise<Server> {
         const program = spawn(
             process.env.OBHIJATRA_E2E_SERVER!,
-            [
-                'serve',
-                '--listen',
-                '127.0.0.1:0',
-                // Lets every test come from an address of its own, so that the limits for one address
-                // are not shared between them.
-                '--behind-proxy',
-                '--data',
-                join(folder, 'data'),
-                '--keys',
-                join(folder, 'keys.json'),
-            ],
+            ['serve', ...how, '--data', join(folder, 'data'), '--keys', join(folder, 'keys.json')],
             { stdio: ['ignore', 'ignore', 'pipe'] },
         );
         const server = new Server(program, folder, '');
@@ -175,6 +180,8 @@ export class Someone {
 const visitor = (site: Server) =>
     request.newContext({
         baseURL: site.url,
+        // Only a server in an office without internet encrypts here, with a certificate of its own.
+        ignoreHTTPSErrors: true,
         extraHTTPHeaders: { 'X-Obhijatra': '1', 'X-Forwarded-For': address() },
     });
 

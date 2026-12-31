@@ -155,6 +155,12 @@ export interface BackupsOut {
   clock: ClockOut;
 }
 
+export interface CertificateOut {
+  until: number;
+  renews: boolean;
+  late: boolean;
+}
+
 export interface Change {
   path: string;
   level: string;
@@ -949,6 +955,7 @@ export interface LiveSession {
   ended_at: number;
   keep_days: number;
   cleared_at: number;
+  spelled: boolean;
 }
 
 export interface LiveSessionOut {
@@ -1066,6 +1073,8 @@ export interface MeSite {
   fingerprint: string;
   version: string;
   languages: string[];
+  spelled: boolean;
+  certificate_page: string;
 }
 
 export interface MessageDetail {
@@ -1118,6 +1127,15 @@ export interface NumberSummary {
   median: number;
   approximate: boolean;
   bins: NumberBin[];
+}
+
+export interface OfficeOut {
+  page: string;
+  elsewhere: boolean;
+  name: string;
+  fingerprint: string;
+  thumbprint: string;
+  until: number;
 }
 
 export interface PasswordIn {
@@ -1523,6 +1541,8 @@ export interface ServerOut {
   arriving_since: number;
   chores: Chore[];
   clock: ClockOut;
+  certificate: CertificateOut | null;
+  office: OfficeOut | null;
 }
 
 export interface SessionOut {

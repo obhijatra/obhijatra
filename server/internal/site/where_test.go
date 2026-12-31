@@ -5,6 +5,7 @@ package site
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,6 +28,33 @@ func TestWhereNeverShowsAPassword(t *testing.T) {
 	if got := (Config{Data: "obhijatra-data"}).Where(); !filepath.IsAbs(got) || filepath.Base(got) != "obhijatra-data" {
 		t.Errorf("not a full path: %s", got)
 	}
+}
+
+func TestUsed(t *testing.T) {
+	c := Config{Data: filepath.Join(t.TempDir(), "data")}
+	if c.Used() {
+		t.Error("a folder that is not there is in use")
+	}
+	if _, err := os.Stat(c.Data); err == nil {
+		t.Error("and now it is there")
+	}
+	l, err := c.Lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Used() || !c.Used() {
+		t.Error("nobody sees the server")
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Used() {
+		t.Error("the server has ended")
+	}
+	if l, err = c.Lock(); err != nil {
+		t.Fatal("whoever looks must not stay:", err)
+	}
+	_ = l.Close()
 }
 
 // While a backup is being put back, every command says so, and nothing about wrong options.

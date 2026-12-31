@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+# The server in a container. Put this file in a folder of its own, change the lines marked with "<--", and start it:
+#   docker compose up -d
+#   docker compose logs            the set-up code is in here
+#   docker compose exec obhijatra /obhijatra status
+services:
+  obhijatra:
+    # Name the version, so that a newer one comes only when you want it.
+    image: ghcr.io/obhijatra/obhijatra:${OBHIJATRA_VERSION:?name the version in the file .env}
+    restart: unless-stopped
+    environment:
+      # Choose one of the two.
+      OBHIJATRA_DOMAIN: survey.example.org # <-- a server on the internet, with its own name
+      # OBHIJATRA_OFFICE: 192.168.1.10 # <-- an office without internet: the address of this computer there
+      TZ: Asia/Dhaka # <-- once you have chosen a code for them on the website, backups are made at 2 at night by this clock
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - data:/data
+      - ./backups:/backups # <-- best on another disk; it has to belong to the user 10001
+      # Only for a domain, so leave these five lines out for an office: by this list of this computer the server knows
+      # who gives out certificates. On Red Hat, Rocky, Alma and Fedora the source is
+      # /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+      - type: bind
+        source: /etc/ssl/certs/ca-certificates.crt # <--
+        target: /etc/ssl/certs/ca-certificates.crt
+        read_only: true
+        bind: { create_host_path: false }
+    # Docker lets every program in a container open the ports 80 and 443, Podman only with this.
+    sysctls: { net.ipv4.ip_unprivileged_port_start: 0 }
+    # The server needs nothing of this, so whoever broke into it would not have it either.
+    read_only: true
+    tmpfs: /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 90s
+    logging:
+      options: { max-size: 10m, max-file: "5" }
+volumes:
+  data:

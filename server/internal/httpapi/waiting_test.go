@@ -91,6 +91,39 @@ func TestWhatWaits(t *testing.T) {
 	})
 }
 
+// Whoever looks after the server hears that browsers will soon refuse its certificate, and nobody else does.
+func TestTheCertificateEndsSoon(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newWorld(t, s, c)
+	owner, auditor := w.as("Own Er", authz.RoleOwner, ""), w.as("Audi Tor", "auditor", "")
+	told := func(b *browser) []WaitingOut {
+		var out []WaitingOut
+		b.ok("GET", "/api/v1/waiting", nil, &out)
+		return out
+	}
+	var out ServerOut
+	if owner.ok("GET", "/api/v1/server", nil, &out); len(told(owner)) != 0 || out.Certificate != nil || out.Office != nil {
+		t.Errorf("nothing here encrypts: %+v", out)
+	}
+	is := CertificateOut{Until: c.Now().Add(48 * time.Hour).UnixMilli()}
+	w.api.Certificate = func() CertificateOut { return is }
+	office := OfficeOut{Page: "http://192.168.1.10", Name: "Obhijatra 192.168.1.10", Fingerprint: "AA:BB", Elsewhere: true}
+	w.api.Office = func() OfficeOut { return office }
+	if got := told(owner); len(got) != 0 {
+		t.Errorf("%+v", got)
+	}
+	is.Late = true
+	if got := told(owner); !slices.Equal(got, []WaitingOut{{Kind: "certificate", Count: is.Until}}) {
+		t.Errorf("%+v", got)
+	}
+	if got := told(auditor); len(got) != 0 {
+		t.Errorf("somebody hears it who can do nothing about it: %+v", got)
+	}
+	if owner.ok("GET", "/api/v1/server", nil, &out); out.Certificate == nil || *out.Certificate != is || out.Office == nil || *out.Office != office {
+		t.Errorf("%+v", out)
+	}
+}
+
 // Whoever looks after the server hears that its disk is getting full, and nobody else does.
 func TestDiskGettingFull(t *testing.T) {
 	eachRecords(t, func(w *records) {

@@ -3,7 +3,11 @@
 
 package store
 
-import "time"
+import (
+	"time"
+
+	"github.com/obhijatra/obhijatra/server/internal/authz"
+)
 
 // BlobRefs returns the columns that are known to name stored files, as "table.column".
 func BlobRefs() []string {
@@ -33,3 +37,6 @@ func (c Config) WithDeadLimit(dead time.Duration) Config {
 }
 
 const InProject = inProject
+
+// ByID is the statement of SubmissionsByID.
+func ByID(k Kind, ids []string, scopes ...authz.Scope) (string, []any) { return k.byID(ids, scopes) }

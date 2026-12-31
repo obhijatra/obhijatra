@@ -18,7 +18,11 @@ func (a *API) Handler(more map[string]http.Handler) http.Handler {
 	for prefix, h := range more {
 		mux.Handle(prefix, h)
 	}
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		// The page about an office's certificate, which is not encrypted, looks here whether the certificate works.
+		w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
+		_, _ = w.Write([]byte("ok\n"))
+	})
 	mux.Handle("/", webui.Handler())
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		refused := a.admit(r)
@@ -30,7 +34,9 @@ func (a *API) Handler(more map[string]http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 		}
-		if secure(r) {
+		// In an office without internet the unencrypted address must keep working: a device that does not have the
+		// certificate finds help there.
+		if secure(r) && a.Office == nil {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		answer := limitAnswer(w, r, a.patience, r.ProtoMajor == 1 || a.proxied(r))
