@@ -71,7 +71,11 @@ internal class FrameHolder(private val desk: Desk) {
 }
 
 /** What the person can do something about: the network itself may be as good as can be. */
-private val barriers = setOf(DeviceError.Code.LOCAL_NETWORK_CLOSED, DeviceError.Code.CERTIFICATE_REFUSED)
+private val barriers = setOf(
+    DeviceError.Code.LOCAL_NETWORK_CLOSED,
+    DeviceError.Code.CERTIFICATE_REFUSED,
+    DeviceError.Code.CERTIFICATE_UNKNOWN
+)
 
 /** How sending goes, as the screens of this module know it. */
 internal fun SyncState.shown(): Sending {

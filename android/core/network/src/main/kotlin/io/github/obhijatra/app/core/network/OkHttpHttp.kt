@@ -14,7 +14,6 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.ConnectionPool
 import okhttp3.ConnectionSpec
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -24,15 +23,12 @@ import okhttp3.Request
 
 private const val CONNECT_SECONDS = 15L
 
-/** Shorter than servers and mobile networks keep a silent connection, so that a dead one is not used again. */
-private const val KEEP_SECONDS = 30L
-private const val KEPT_CONNECTIONS = 2
-
 private val loopback = setOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
 
 /**
- * HTTPS with the certificates that the system trusts. A request goes out once or fails; only connecting
- * has a time limit here, because the caller knows best how long the rest may take.
+ * HTTPS with the certificates that the system trusts and, inside an office, with those of an authority that the site
+ * has named itself; see [Clients]. A request goes out once or fails; only connecting has a time limit here, because the
+ * caller knows best how long the rest may take.
  *
  * A redirect counts as no answer, as in the web app: the server never sends one, so it comes from a login
  * page or a proxy on the way.
@@ -56,18 +52,19 @@ class OkHttpHttp internal constructor(
         require(loopback.containsAll(plainHttpHosts)) { "Plain HTTP is only for this machine" }
     }
 
-    private var client: OkHttpClient? = null
-    private var clientNetwork = ""
+    /** Reading the system's certificates takes a while, so this is made when it is first needed. */
+    private val first by lazy { firstBuilder().build() }
+    private val clients = Clients(networkId) { first }
 
     override suspend fun send(request: HttpRequest): HttpAnswer {
         val head = Head()
         val prepared = prepare(request, head)
-        // Reading the system's certificates takes a while the first time.
-        val call = withContext(Dispatchers.IO) { clientHere() }.newCall(prepared)
+        val client = withContext(Dispatchers.IO) { clients.forAddress(prepared.url, request.office) }
+        val call = client.newCall(prepared)
         val answer = try {
             call.blocking(late = HttpAnswer::close) { OkHttpAnswer(call, call.execute(), head) }
         } catch (e: IOException) {
-            throw if (isAboutCertificate(e)) DeviceError(Code.CERTIFICATE_REFUSED, ErrorFacts(status = 0), e) else e
+            throw refusalIn(e)?.let { DeviceError(it, ErrorFacts(status = 0), e) } ?: e
         }
         if (answer.isRedirect) {
             answer.close()
@@ -75,6 +72,8 @@ class OkHttpHttp internal constructor(
         }
         return answer
     }
+
+    override suspend fun askUnchecked(origin: String): ByteArray = UncheckedSite(first.dns).ask(origin)
 
     private fun prepare(request: HttpRequest, head: Head): Request {
         val address = request.url.toHttpUrlOrNull()
@@ -93,19 +92,6 @@ class OkHttpHttp internal constructor(
     }
 
     private fun mayGoTo(address: HttpUrl) = address.isHttps || address.host in plainHttpHosts
-
-    @Synchronized
-    private fun clientHere(): OkHttpClient {
-        val here = networkId()
-        val known = client
-        if (known != null && here == clientNetwork) return known
-        known?.connectionPool?.evictAll()
-        val pool = ConnectionPool(KEPT_CONNECTIONS, KEEP_SECONDS, TimeUnit.SECONDS)
-        val next = (known?.newBuilder() ?: firstBuilder()).connectionPool(pool).build()
-        client = next
-        clientNetwork = here
-        return next
-    }
 
     private fun firstBuilder() = OkHttpClient.Builder()
         // With HTTP/2 up to 16 MiB of a body would pile up in memory before anyone reads it, and be paid
@@ -128,15 +114,18 @@ class OkHttpHttp internal constructor(
      * A server can have several addresses, such as one of IPv6 that nobody reaches from here. OkHttp tries them all,
      * throws the fault of the first and keeps the others in it.
      */
-    private fun isAboutCertificate(e: IOException): Boolean {
+    private fun refusalIn(e: IOException): Code? {
         val seen = mutableSetOf<Throwable>()
         val left = ArrayDeque<Throwable>(listOf(e))
         while (left.isNotEmpty()) {
             val fault = left.removeFirst()
-            if (fault is CertificateException || fault is SSLPeerUnverifiedException) return true
             if (seen.add(fault)) left += listOfNotNull(fault.cause) + fault.suppressed
         }
-        return false
+        return when {
+            seen.any { it is UnknownAuthorityException } -> Code.CERTIFICATE_UNKNOWN
+            seen.any { it is CertificateException || it is SSLPeerUnverifiedException } -> Code.CERTIFICATE_REFUSED
+            else -> null
+        }
     }
 
     /** MODERN_TLS is TLS 1.2 and 1.3. */

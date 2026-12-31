@@ -95,4 +95,5 @@
     <string name="android_capture_network_refused" formatted="false">The app may not reach the server in this network.</string>
     <string name="android_capture_network_blocked" formatted="false">The app may not reach the server in this network, and Android does not ask again. Open the settings of this app, press Permissions, then Nearby devices, and allow it.</string>
     <string name="android_error_certificate_refused" formatted="false">This phone does not accept the certificate with which the server proves who it is. Check the date and time of this phone. If they are right, try another network, or tell your administrator.</string>
+    <string name="android_error_certificate_unknown" formatted="false">This phone cannot tell whether it is really your organisation’s server that answers here, so it sends nothing. Another network may use the same address: join the Wi-Fi of your office and try again. If you are in it already, tell your administrator.</string>
 </resources>

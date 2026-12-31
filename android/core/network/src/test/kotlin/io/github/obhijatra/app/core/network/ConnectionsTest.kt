@@ -4,13 +4,17 @@ package io.github.obhijatra.app.core.network
 
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.isCode
+import io.github.obhijatra.app.sync.device.phone.HttpRequest
+import io.github.obhijatra.app.sync.device.phone.OfficeAuthorities
 import java.io.IOException
 import java.net.InetAddress
+import java.net.Proxy
 import java.net.ServerSocket
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
 import okhttp3.tls.HandshakeCertificates
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,7 +26,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
 
-/** Whom it talks to, and over which connection. */
+/** A name on the internet. The tests lead it to this machine. */
+private const val OUTSIDE = "survey.example.org"
+
+/** Whom it talks to, and over which connection. See OfficeCertificateCases for servers inside an office. */
 class ConnectionsTest {
     @get:Rule
     val limit: Timeout = Timeout.seconds(60)
@@ -37,6 +44,12 @@ class ConnectionsTest {
             open += server
             repeat(5) { server.enqueue(MockResponse(body = "hello")) }
         }
+
+    /** Every name leads to this machine, and none to a proxy that this machine may use for others. */
+    private fun OkHttpClient.Builder.leadHere() {
+        dns { listOf(loopbackAddress) }
+        proxy(Proxy.NO_PROXY)
+    }
 
     @Test
     fun usesAConnectionAgainOnTheSameNetworkOnly() = runBlocking {
@@ -65,24 +78,47 @@ class ConnectionsTest {
         assertEquals(1, server.requestCount)
     }
 
+    /** Outside an office nothing but the system's check counts, whatever a site has named. */
     @Test
     fun refusesACertificateThatTheSystemDoesNotTrust() = runBlocking {
-        refusesCertificate { OkHttpHttp().send(get(server().address())) }
+        val server = server(Certificates.server(host = OUTSIDE))
+        val url = "https://$OUTSIDE:${server.port}/"
+        val http = OkHttpHttp(emptySet(), { "" }) { leadHere() }
+        refusesCertificate { http.send(get(url)) }
+        val named = OfficeAuthorities("site", listOf(Certificates.listed))
+        refusesCertificate { http.send(HttpRequest("GET", url, office = named)) }
+        failsWithIOException { http.askUnchecked(url) }
+        assertEquals(0, server.requestCount)
+        // The same authority, once the system trusts it.
+        val trusting = trustingHttp { leadHere() }
+        assertEquals("hello", trusting.send(get(url)).readAll().decodeToString())
+    }
+
+    /** Inside an office it says something else, because the site itself may vouch for its server there. */
+    @Test
+    fun refusesACertificateInsideAnOfficeForWhichNobodyVouches() = runBlocking {
+        refusesCertificate(Code.CERTIFICATE_UNKNOWN) { OkHttpHttp().send(get(server().address())) }
     }
 
     @Test
     fun refusesACertificateThatIsNotValidToday() = runBlocking {
         val day = Certificates::daysFromNow
-        for ((from, to) in listOf(day(-30) to day(-1), day(1) to day(30))) {
-            val server = server(Certificates.server(validFrom = from, validTo = to))
-            refusesCertificate { trustingHttp().send(get(server.address())) }
+        for (host in listOf("localhost", OUTSIDE)) {
+            for ((from, to) in listOf(day(-30) to day(-1), day(1) to day(30))) {
+                val server = server(Certificates.server(host, validFrom = from, validTo = to))
+                val http = trustingHttp { leadHere() }
+                refusesCertificate { http.send(get("https://$host:${server.port}/")) }
+            }
         }
     }
 
     @Test
     fun refusesTheCertificateOfAnotherServer() = runBlocking {
         val server = server(Certificates.server(host = "elsewhere.example"))
-        refusesCertificate { trustingHttp().send(get(server.address())) }
+        for (host in listOf("localhost", OUTSIDE)) {
+            val http = trustingHttp { leadHere() }
+            refusesCertificate { http.send(get("https://$host:${server.port}/")) }
+        }
     }
 
     /** As with a server that has an address of IPv6 too, on a network without it. */
@@ -103,15 +139,15 @@ class ConnectionsTest {
         val error = assertThrows(IOException::class.java) {
             runBlocking { trustingHttp().send(get("https://localhost:${server.localPort}/")) }
         }
-        assertFalse("$error", error.isCode(Code.CERTIFICATE_REFUSED))
+        assertFalse("$error", error.isCode(Code.CERTIFICATE_REFUSED, Code.CERTIFICATE_UNKNOWN))
     }
 
     /** It has an error of its own: only here the date of the phone or the authority can be the reason. */
-    private suspend fun refusesCertificate(work: suspend () -> Unit) = try {
+    private suspend fun refusesCertificate(code: Code = Code.CERTIFICATE_REFUSED, work: suspend () -> Unit) = try {
         work()
         fail("The certificate was accepted")
     } catch (e: IOException) {
-        assertTrue("$e", e.isCode(Code.CERTIFICATE_REFUSED))
+        assertTrue("$e", e.isCode(code))
     }
 
     @Test
