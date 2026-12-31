@@ -20,7 +20,7 @@
 - The tables are compared letter by letter with what the check prints, so the message of a failure can be copied into them.
 - Code for tests is not read, and neither are test fixtures, which several modules share for their tests: they open sockets to made-up servers, start the real one and look into Android by reflection, and would need more allowances than the app itself. Instead, the build stops if test fixtures are in what goes to people.
 
-**What it does not see.** The code of libraries, except through the permissions and parts they bring; native code; what the app asks other apps or Android to do for it, such as opening a web page or playing something from an address; parts that are opened to other apps while the app runs; source folders that a task of the build writes, which lie in the build folder. The rules read the manifest that goes into the app; the finished app is read again only for a large heap, `debuggable` and `profileable` (`tools/apkcheck`). What stands in the two files for backup and encryption is checked by the app's `ManifestTest`.
+**What it does not see.** The code of libraries, except through the permissions and parts they bring; native code; what the app asks other apps or Android to do for it, such as opening a web page, printing or reading a text aloud; parts that are opened to other apps while the app runs; source folders that a task of the build writes, which lie in the build folder. The rules read the manifest that goes into the app; the finished app is read again only for a large heap, `debuggable` and `profileable` (`tools/apkcheck`). What stands in the two files for backup and encryption is checked by the app's `ManifestTest`.
 
 **Turned down.**
 

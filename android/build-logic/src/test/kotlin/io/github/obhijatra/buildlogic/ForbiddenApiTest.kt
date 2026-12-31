@@ -293,6 +293,31 @@ class ForbiddenApiTest {
     }
 
     @Test
+    fun soundAndFilmMayBePlayedFromFilesButNotFromAddresses() {
+        val uri = "Landroid/content/Context;Landroid/net/Uri;"
+        for (name in listOf("MediaPlayer", "MediaMetadataRetriever", "MediaExtractor")) {
+            val player = "android/media/$name"
+            for (arguments in listOf("Ljava/lang/String;", "Ljava/lang/String;Ljava/util/Map;", uri)) {
+                val refused = calls(player, "setDataSource", "($arguments)V")
+                assertRefused(NET, "android.media.$name.setDataSource", refused)
+            }
+            for (arguments in listOf("Ljava/io/FileDescriptor;", "Landroid/media/MediaDataSource;")) {
+                assertClean(calls(player, "setDataSource", "($arguments)V"))
+            }
+        }
+        val player = "Landroid/media/MediaPlayer;"
+        assertRefused(
+            NET,
+            "android.media.MediaPlayer.create",
+            calls("android/media/MediaPlayer", "create", "($uri)$player", STATIC)
+        )
+        // A sound that is part of the app.
+        assertClean(calls("android/media/MediaPlayer", "create", "(Landroid/content/Context;I)$player", STATIC))
+        assertRefused(NET, "android.widget.VideoView", uses("android/widget/VideoView"))
+        assertRefused(NET, "android.media.AsyncPlayer", uses("android/media/AsyncPlayer"))
+    }
+
+    @Test
     fun theListOfFileEndingsBesideTheWebViewIsAllowed() {
         assertClean(uses("android/webkit/MimeTypeMap"))
         assertRefused(WEBVIEW, "android.webkit.MimeTypeMapper", uses("android/webkit/MimeTypeMapper"))
@@ -542,6 +567,9 @@ class ForbiddenApiTest {
             "**" to (Why.PATTERN to "any owner: the method name alone is refused"),
             "kotlin/reflect/**" to (Why.PATTERN to "every kotlin.reflect type, so KFunction and KProperty1 too"),
             "android/net/Network" to (Why.HIDDEN_CONSTRUCTOR to "constructor not public (javap android-37.2)"),
+            "android/media/MediaPlayer" to (Why.SUBCLASS_REFUSED to "open class; a subclass is refused"),
+            "android/media/MediaMetadataRetriever" to (Why.SUBCLASS_REFUSED to "open class; a subclass is refused"),
+            "android/media/MediaExtractor" to (Why.FINAL to "final class (javap android-37.1)"),
             "android/system/Os" to (Why.FINAL to "final class (javap android-37.2)"),
             "android/os/Debug" to (Why.FINAL to "final class (javap android-37.2)"),
             "java/lang/Runtime" to (Why.HIDDEN_CONSTRUCTOR to "constructor not public (javap android-37.2)"),

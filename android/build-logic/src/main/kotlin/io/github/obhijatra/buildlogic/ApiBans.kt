@@ -44,8 +44,11 @@ internal object ApiBans {
         "recvmsg", "sendmsg", "sendto", "setsockoptInt", "setsockoptTimeval", "shutdown", "socket", "socketpair"
     )
 
-    /** An address given as a text, as the first argument: an XML parser would fetch what is there. */
+    /** An address given as a text, as the first argument: an XML parser or a player would fetch what is there. */
     private const val FROM_ADDRESS = "(Ljava/lang/String;*"
+
+    /** The same with an Android Uri, after the context. */
+    private const val FROM_URI = "(Landroid/content/Context;Landroid/net/Uri;*"
 
     /** What reads XML in Java and Android. All are named: a call names one of these, not the interface behind it. */
     private val xmlReaders = listOf(
@@ -113,6 +116,25 @@ internal object ApiBans {
         types(NET, "android/app/DownloadManager"),
         types(NET, "android/location/Geocoder"),
         types(NET, "android/speech/SpeechRecognizer"),
+        // Players of sound and film also take a web address. An open file or a MediaDataSource is allowed.
+        calls(
+            NET,
+            "android/media/MediaPlayer",
+            "setDataSource$FROM_ADDRESS",
+            "setDataSource$FROM_URI",
+            "create$FROM_URI",
+            "addTimedTextSource$FROM_ADDRESS",
+            "addTimedTextSource$FROM_URI"
+        ),
+        calls(
+            NET,
+            "android/media/MediaMetadataRetriever",
+            "setDataSource$FROM_ADDRESS",
+            "setDataSource$FROM_URI"
+        ),
+        calls(NET, "android/media/MediaExtractor", "setDataSource$FROM_ADDRESS", "setDataSource$FROM_URI"),
+        types(NET, "android/media/AsyncPlayer"),
+        types(NET, "android/widget/VideoView"),
         // Libraries.
         types(NET, "okhttp3/**"),
         types(NET, "com/squareup/okhttp/**"),
