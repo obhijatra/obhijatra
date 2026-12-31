@@ -12,3 +12,4 @@ Short records of what was decided, why, and what was turned down. The larger dec
 | [03](03-same-behaviour-as-the-web.md)  | The app behaves like the web app, part by part                 |
 | [04](04-no-frameworks.md)              | No framework for navigation, dependency injection or databases |
 | [05](05-wording-as-icu-messages.md)    | The wording stays ICU messages on the phone                    |
+| [07](07-a-server-with-its-own-certificate.md) | The app believes the authority that a server in an office has named itself |

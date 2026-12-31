@@ -1,0 +1,31 @@
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+
+# 07. The app believes the authority that a server in an office has named itself
+
+31 December 2026
+
+An office without internet has nobody who gives out certificates, so its server makes an authority of its own ([osp-v1](../../../contracts/osp-v1.md), section 3, "A server with a certificate of its own"). The app reaches such a server although nobody has installed anything on the phone.
+
+**Decision.** The server names its authority in the description of the site, which it signs with the key whose fingerprint is in the QR code. When Android does not know the authority of a server inside an office, the app asks that server for its description over a connection that it cannot check, checks the signature, and then connects again, this time with the authority that the description names. Nothing about the person goes out before that second connection has been checked in full.
+
+- **Only inside an office.** What stands in the address decides (`InsideOffice.kt`): the ranges and names of the contract. Where a name leads does not matter, since the certificate has to fit the name. For every other address Android's own check alone counts, and nothing is ever asked without it.
+- **One place that checks nobody.** `UncheckedSite` in `:core:network` takes an address and gives bytes. It has a TLS context, a client, a connection and a memory for sessions that are made for one question and thrown away, and nobody else gets hold of any of them. It asks for one fixed path, sends nothing that says who asks, follows no redirect, repeats and unpacks nothing, and reads 64 KiB in 20 seconds at most.
+- **The app checks the chain itself** (`SiteAuthorities.kt`), by the rules of RFC 5280 with Java's own `CertPathValidator`. The authority stands inside the chain that is checked, below nothing but its bare name and key. Handed to Android's check as a trusted authority, it would be taken as given: Conscrypt looks neither at the dates nor at the limits of what is on top (`TrustManagerImpl.java`, read on 31 December 2026), and for apps made for Android 17 it wants entries in public logs of certificates, unless told otherwise ([behaviour changes](https://developer.android.com/about/versions/17/behavior-changes-17), read on 31 December 2026), which no office can have. Beyond the RFC: the server's own certificate may not be an authority; signatures are with SHA-256 or longer; keys have 2048 bits (RSA) or 256 bits (elliptic curves) at least; an authority has signed itself. The name or address in the certificate is checked by OkHttp, as for every connection.
+- **The list belongs to a site, never to an address.** Many offices have the server at the same `192.168.1.10`. A request carries the list of its site (`OfficeAuthorities`), and each pair of site and list has its own connections and TLS sessions, because one that is used again is not checked again. It is stored with the keys that may change it (`OfficeRow`), in every enrolment at this site alike. A new code replaces both, also for older enrolments, since the code may have been given because the key before was stolen. A description that is older than the stored one counts for nothing.
+- **Asking again.** A server makes a new authority when its address changes, or after 20 years. When nobody vouches any more for whoever answers, the app asks once, at most once in each check of the connection. If that brought nothing new it waits 30 seconds before it asks again, then longer, up to 6 hours: the network of a café may use the same address as the office. Another network, or somebody who presses "send", ends the wait. A certificate whose date does not fit, or whose name is another one, leads to no question, because no authority would help.
+- **What the person reads.** `CERTIFICATE_UNKNOWN` is new: at an address inside an office answers somebody for whom nobody vouches, so it may be the wrong network. `CERTIFICATE_REFUSED` stays for all the rest, and speaks of the date of the phone first.
+
+**Why.** The alternative was to let people install the certificate, as browsers need it. That is ten steps on each phone, a warning by Android for as long as it stays there, and one more moment at which somebody in the same network can hand out a certificate of his own. The QR code already carries what is needed to know the server for sure.
+
+**Who can do what.** Somebody between the phone and the server can pass on the real description, but has no certificate that fits it: the second connection fails, and neither the code nor a record leaves the phone. He can learn that a phone asks for a description. If he shows a description of his own, its fingerprint is not the one in the QR code; with a typed code it is the 12 characters that the person compares, as with every server. An old description brought back is ignored by a phone that has joined, but a phone that joins for the first time cannot know that it is old. It would matter only if the key of that older authority had been stolen.
+
+**Turned down.**
+
+- *Trusting certificates that people have installed.* Then the app would also believe a company, a school or a thief who has put a certificate on the phone, for every address.
+- *Remembering the server's own certificate instead of the authority.* The server makes a new one at every start, so each phone would be locked out each time.
+- *HTTP inside offices.* Everybody in the same network could read the names, the forms and the messages, and take the code.
+- *Android's check with the authority in a key store of the app.* Less code, but see above: it checks less than the contract asks for, and not the same in each version of Android.
+- *Asking the person* "Do you trust this certificate?" Nobody can answer that, and everybody presses "yes".
+
+**Price.** The app has one class that accepts every certificate. It is private, small and tested for what it must not do (`UncheckedQuestionCases`), and Lint's warning about it is switched off in that place only. The rules for chains are tested on a computer and on virtual phones with Android 10 and 17 (`OfficeCertificateCases`), because each brings its own `CertPathValidator`.
