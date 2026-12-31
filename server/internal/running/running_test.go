@@ -5,7 +5,12 @@ package running
 
 import (
 	"cmp"
+	"crypto/tls"
 	"errors"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -105,5 +110,21 @@ func TestTheLastWordIsNotLost(t *testing.T) {
 	n.End(errors.New("no room"))
 	if s, _, err := Read(dir); err != nil || s.Error != "no room" {
 		t.Error(s, err)
+	}
+}
+
+// Before a server has a certificate for its domain it refuses everybody, but it is there. One that has ended is not.
+func TestAServerWithoutACertificate(t *testing.T) {
+	web := httptest.NewUnstartedServer(http.NotFoundHandler())
+	web.TLS = &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return nil, errors.New("none yet") }}
+	web.Config.ErrorLog = log.New(io.Discard, "", 0)
+	web.StartTLS() // puts in a certificate of its own, which nobody gets who asks for another name
+	s := State{State: Ready, Listens: web.URL, Address: "https://survey.example.org"}
+	if err := s.Answers(t.Context()); !errors.Is(err, ErrNoCertificate) {
+		t.Error("with nothing but a refusal:", err)
+	}
+	web.Close()
+	if err := s.Answers(t.Context()); err == nil || errors.Is(err, ErrNoCertificate) {
+		t.Error("when it has ended:", err)
 	}
 }

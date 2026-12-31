@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"net/http"
@@ -179,6 +180,9 @@ func Read(data string) (s State, ago time.Duration, err error) {
 	return s, time.Since(st.ModTime()), json.Unmarshal(b, &s)
 }
 
+// ErrNoCertificate means that a server is there, but has no certificate for its name yet, so nobody can open the website.
+var ErrNoCertificate = errors.New("it has no certificate yet")
+
 // Answers asks the server whether it is there. That it was ready once says nothing about now: a server that is killed
 // cannot take its note back.
 func (s State) Answers(ctx context.Context) error {
@@ -201,6 +205,10 @@ func (s State) Answers(ctx context.Context) error {
 		InsecureSkipVerify: true, //nolint:gosec // see above
 	}}}
 	res, err := client.Do(req)
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "remote error" { // the other side has refused the encryption, so there is one
+		return fmt.Errorf("%w: %w", ErrNoCertificate, err)
+	}
 	if err != nil {
 		return err
 	}

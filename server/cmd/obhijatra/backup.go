@@ -19,8 +19,10 @@ import (
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/backup"
+	"github.com/obhijatra/obhijatra/server/internal/changes"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/disk"
+	"github.com/obhijatra/obhijatra/server/internal/install"
 	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/service"
 	"github.com/obhijatra/obhijatra/server/internal/settings"
@@ -157,8 +159,14 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 		return err
 	}
 	l, err := c.Lock()
-	if errors.Is(err, site.ErrRunning) && (service.System{}).Installed() {
-		return fmt.Errorf("%w, with: %sobhijatra stop", err, service.Sudo)
+	if y := (service.System{}); errors.Is(err, site.ErrRunning) && y.Installed() {
+		stop := service.Sudo + "obhijatra"
+		if self, err2 := os.Executable(); err2 == nil {
+			if _, err2 := os.Stat(y.Places().Program); err2 != nil {
+				stop = install.Command(self)
+			}
+		}
+		return fmt.Errorf("%w, with: %s stop", err, stop)
 	}
 	if err != nil {
 		return err
@@ -190,27 +198,50 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 		return fmt.Errorf("the data is back, but the last step is missing, and the server does not start without it. Run: obhijatra after-restore. The error was: %w", err)
 	}
 	if !c.ByInstaller && (service.System{}).Installed() {
-		_, err = io.WriteString(out, goOnWith(*c, kept))
+		i, err := installer(io.Discard, true)
+		if err != nil {
+			return err
+		}
+		_, err = io.WriteString(out, goOnWith(*c, kept, i.Self, i.Installed(ctx)))
+		return err
 	}
-	return err
+	return nil
 }
 
 // goOnWith says how the server that is installed with these options gets the data that was put back. It says nothing
-// if the backup went to another place.
-func goOnWith(c site.Config, kept map[string]string) string {
+// if the backup went to another place. self is this program, and version that of the installed one, if it works.
+func goOnWith(c site.Config, kept map[string]string, self, version string) string {
 	for name, at := range map[string]string{"DATA": c.Data, "KEYS": c.KeyFile} {
 		if at, err := filepath.Abs(at); err != nil || at != kept[settings.Prefix+name] {
 			return ""
 		}
 	}
 	text := "\nThe server that is installed on this computer is stopped"
+	database := ""
 	switch {
 	case c.DatabaseURL == kept[settings.Prefix+"DATABASE"]:
-		return text + ". Start it with: " + service.Sudo + "obhijatra start\n"
 	case c.DatabaseURL == "":
-		return text + ", and its options still name the database from before. This starts it with the data that was put back: " + service.Sudo + "obhijatra install --database=\n"
+		text += ", and its options still name the database from before"
+		database = " --database="
+	default:
+		text += ", and its options still name the database from before"
+		database = " --database <address of the new database>"
 	}
-	return text + ", and its options still name the database from before. This starts it with the new one: " + service.Sudo + "obhijatra install --database <address of the new database>\n"
+	start := service.Sudo + "obhijatra start"
+	if database != "" {
+		start = service.Sudo + "obhijatra install" + database
+	}
+	this := install.Command(self) + " install" + database
+	switch {
+	case version == "":
+		return text + ". Its program is gone or does not work. This puts the present one in its place, and starts it with the data that was put back:\n\n  " + this + "\n"
+	case changes.Compare(version, site.Version) > 0:
+		// Often this older one is here because the newer one does not run, and that has changed the database once already.
+		return fmt.Sprintf("%s. Its program is the newer version %s, which changes the database for itself when it starts. To go on with this older version %s:\n\n  %s\n\nOr, only if the newer one works on this computer:\n\n  %s\n", text, version, site.Version, this, start)
+	case version != site.Version:
+		return fmt.Sprintf("%s. Its program is version %s, and that cannot use what version %s has put back. This puts the present one in its place, and starts it:\n\n  %s\n", text, version, site.Version, this)
+	}
+	return text + ". This starts it with the data that was put back:\n\n  " + start + "\n"
 }
 
 // moment writes a time for people. The website shows it in the time zone of the browser, so it needs its zone.

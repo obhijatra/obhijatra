@@ -621,6 +621,38 @@ func TestACertificateThatCannotBeRead(t *testing.T) {
 	})
 }
 
+func TestAFolderOfCertificatesThatCannotBeRead(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		_, name := makeOne(t, s)
+		if err := s.Certificates().Put(t.Context(), "authority", []byte("made after the backup")); err != nil {
+			t.Fatal(err)
+		}
+		c := s.Config
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if c.DatabaseURL != "" {
+			c.DatabaseURL = testkit.Postgres(t)
+		}
+		bad := filepath.Join(c.Data, site.CertsFolder)
+		if err := os.Chmod(bad, 0o300); err != nil { //nolint:gosec // it is a folder
+			t.Fatal(err)
+		}
+		if _, err := os.ReadDir(bad); err == nil {
+			t.Skip("whoever runs this, or this system, can read every folder")
+		}
+		b := openFile(t, name)
+		if err := b.UnlockWithKeyFile(s.Keys); err != nil {
+			t.Fatal(err)
+		}
+		if r, err := b.Restore(t.Context(), c, true); err != nil || !slices.Equal(r.Unread, []string{bad}) || r.Kept == "" {
+			t.Errorf("%v %q %q", err, r.Unread, r.Kept)
+		} else if err := os.Chmod(filepath.Join(r.Kept, site.CertsFolder), 0o700); err != nil { //nolint:gosec // it is a folder
+			t.Error("it was not moved aside:", err)
+		}
+	})
+}
+
 // After an update that changed the tables, the way back goes into another PostgreSQL database. The first one stays, and
 // whoever uses it again must find its photos: also those that arrived after the backup.
 func TestPuttingBackIntoAnotherDatabase(t *testing.T) {

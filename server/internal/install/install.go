@@ -178,7 +178,10 @@ func (i *Installer) Install(ctx context.Context, chosen Options) error {
 		}
 	}
 	if older {
-		i.say("Version %s is installed and does not run. This is version %s, which can use its data.", old, i.Version)
+		i.say("Version %s is installed and does not answer. This is version %s, which is older and can use the data.", old, i.Version)
+		if ok, err := i.agree(ctx, "Put it in the place of the newer one?"); err != nil || !ok {
+			return cmp.Or(err, errors.New("nothing was changed"))
+		}
 	}
 	updating := old != "" && old != i.Version && !older // of an older version there is no way back to a newer one
 	if updating {
@@ -196,7 +199,7 @@ func (i *Installer) refuse(ctx context.Context, data, old string) error {
 	switch {
 	case err == nil && before == i.Version:
 		return fmt.Errorf("%s. To go back to the version before, use: %sobhijatra go-back", is, service.Sudo)
-	case i.answers(ctx, data):
+	case i.answers(ctx, data) || starts(data):
 		if err == nil {
 			is += fmt.Sprintf(" and runs. This brings back the one before, %s: %sobhijatra go-back", before, service.Sudo)
 		} else {
@@ -227,8 +230,21 @@ func (i *Installer) usable(ctx context.Context, o Options, p service.Plan) (bool
 	if o[optDatabase] != "" {
 		database, same = "--database <address of a new, empty database> ", " with the same --database"
 	}
-	return false, fmt.Errorf("%s.\nIf you need this older version all the same, the database can go back to how it was on %s. What came after that is moved aside:\n\n  %sobhijatra stop\n  %s%s restore --replace %s%s\n\nThen run this again%s",
-		text, at.Format("2 January 2006 at 15:04"), service.Sudo, service.Sudo, quoted(i.Self), database, quoted(from), same)
+	this := Command(i.Self) // the one that is installed may be gone, and it has changed the database
+	return false, fmt.Errorf("%s.\nIf you need this older version all the same, the database can go back to how it was on %s. What came after that is moved aside:\n\n  %s stop\n  %s restore --replace %s%s\n\nThen run this again%s",
+		text, at.Format("2 January 2006 at 15:04"), this, this, database, quoted(from), same)
+}
+
+// Command is what somebody types to run the program that stands in this place.
+func Command(program string) string { return typed(program, filepath.Separator == '\\') }
+
+func typed(program string, windows bool) string {
+	name := quoted(program)
+	if windows && name != program {
+		// PowerShell, which Windows opens as its terminal, takes a line that begins with a quotation mark for a text.
+		return "& " + name
+	}
+	return service.Sudo + name
 }
 
 // quoted writes a path as somebody has to type it.
@@ -331,41 +347,66 @@ func (i *Installer) settle(ctx context.Context, p service.Places, now string) er
 	return i.Machine.Move(p.Previous, from)
 }
 
-// begun tells about a restore that has not ended: how far it is, and whether a step of this package began it.
-func begun(data string) (step string, own bool, err error) {
+// begun tells about a restore that has not ended: how far it is, whether a step of this package began it, and into
+// which PostgreSQL database it goes.
+func begun(data string) (step string, own bool, database string, err error) {
 	var note struct {
-		ByInstaller bool `json:"by_installer"`
+		ByInstaller bool   `json:"by_installer"`
+		Database    string `json:"database"`
 	}
 	step, err = (site.Config{Data: data}).Restore(&note)
-	return step, note.ByInstaller, err
+	return step, note.ByInstaller, note.Database, err
 }
 
 // unended returns an error if a person was putting a backup back, and that has not ended. To undo it here would take
 // away what they have just put back.
 func (i *Installer) unended(p service.Plan) error {
-	step, own, err := begun(p.Data)
+	step, own, into, err := begun(p.Data)
 	if step == "" || own {
+		return err
+	}
+	kept, err := settings.Read(p.Places.Settings)
+	if err != nil {
 		return err
 	}
 	command := service.Sudo + "obhijatra"
 	if !there(p.Program) {
-		command = service.Sudo + quoted(i.Self)
+		command = Command(i.Self)
 	}
-	where := ""
-	if !there(p.Places.Settings) {
-		where = " --data " + quoted(p.Data) + " --keys " + quoted(p.Keys)
+	// Without an option these commands work on what the installed server uses. The backup may go to another place.
+	where, database, after := "", "", ""
+	for option, at := range map[string]string{optData: p.Data, optKeys: p.Keys} {
+		if kept[option] != at {
+			where = " --data " + quoted(p.Data) + " --keys " + quoted(p.Keys)
+		}
 	}
-	undo := fmt.Sprintf("Or bring back what was here before: %s restore --undo%s\nThen run this again", command, where)
+	uses := ""
+	if kept[optDatabase] != "" {
+		uses = site.Config{DatabaseURL: kept[optDatabase]}.Where()
+	}
+	switch {
+	case into == uses:
+	case into == "":
+		database = " --database="
+	default:
+		database = " --database <address of the database " + into + ">"
+		after = ", without the name of that other database: it stays half done. To put the backup back later, make one more new, empty database"
+	}
+	undo := fmt.Sprintf("If what was here before that should come back instead:\n\n  %s restore --undo%s\n\nThen run this again%s", command, where, after)
 	if step == site.RestoreAfter {
-		return fmt.Errorf("a backup was put back in %s, and only its last step is missing. First do that: %s after-restore%s\n%s", p.Data, command, where, undo)
+		return fmt.Errorf("a backup was put back in %s, and only its last step is missing. This does it:\n\n  %s after-restore%s%s\n\nThen run this again. %s", p.Data, command, where, database, undo)
 	}
-	return fmt.Errorf("a backup was being put back in %s, and that broke off. First put it back once more, with the same command.\n%s", p.Data, undo)
+	again := "with the same command as before"
+	if into != "" {
+		again = "into one more new, empty database"
+	}
+	return fmt.Errorf("a backup was being put back in %s, and that broke off. Put it back once more, %s, and then run this again. %s", p.Data, again, undo)
 }
 
 // mend undoes a restore that a step of this package began and that broke off, and returns true if there was one. Before
 // that no version can use the data.
 func (i *Installer) mend(ctx context.Context, p service.Plan) (bool, error) {
-	if step, own, err := begun(p.Data); step == "" || err != nil {
+	if step, own, _, err := begun(p.Data); step == "" || err != nil {
 		return false, err
 	} else if !own {
 		return false, i.unended(p)
@@ -709,6 +750,12 @@ func (i *Installer) inspect(ctx context.Context, program string, since int64) (o
 	return out, json.Unmarshal([]byte(text), &out)
 }
 
+// Installed returns the version of the program that is installed, or "" if it is gone or does not work.
+func (i *Installer) Installed(ctx context.Context) string {
+	v, _ := i.versionOf(ctx, i.Machine.Places().Program)
+	return v
+}
+
 func (i *Installer) versionOf(ctx context.Context, program string) (string, error) {
 	text, err := i.Program(ctx, nil, program, "version")
 	if err != nil && there(program) && ctx.Err() == nil {
@@ -790,6 +837,12 @@ func full(data string) string {
 func (i *Installer) answers(ctx context.Context, data string) bool {
 	s, _, err := running.Read(data)
 	return err == nil && s.State == running.Ready && i.Answers(ctx, s) == nil
+}
+
+// starts says whether a server with this data is just starting.
+func starts(data string) bool {
+	s, ago, err := running.Read(data)
+	return err == nil && s.State == running.Starting && ago < running.Silent
 }
 
 // Start starts the server that is installed, and waits until it answers.
@@ -913,7 +966,7 @@ func (i *Installer) GoBack(ctx context.Context, database string) error {
 	if err := i.unended(p); err != nil {
 		return err
 	}
-	if step, _, _ := begun(p.Data); step != "" {
+	if step, _, _, _ := begun(p.Data); step != "" {
 		if err := brokenOff(ctx); err != nil {
 			return err
 		}

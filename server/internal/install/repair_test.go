@@ -212,7 +212,7 @@ func TestGoingBackAfterARestoreThatBrokeOff(t *testing.T) {
 
 // Somebody was putting a backup back, and that has not ended. To take that away again would take away their data.
 func TestARestoreThatAPersonBegan(t *testing.T) {
-	for step, says := range map[string]string{site.RestoreAfter: "obhijatra after-restore", site.RestoreMoving: "with the same command"} {
+	for step, says := range map[string]string{site.RestoreAfter: "obhijatra after-restore\n", site.RestoreMoving: "with the same command"} {
 		c := updated(t, nil)
 		at := site.Config{Data: c.path("data")}
 		if err := at.NoteRestore(map[string]string{"step": step}); err != nil {
@@ -244,13 +244,57 @@ func TestARestoreThatAPersonBegan(t *testing.T) {
 		if err := os.Remove(c.Places().Program); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := c.install("1.1.0", nil); err == nil || !strings.Contains(err.Error(), quoted(c.path("download-1.1.0"))+" restore --undo") {
+		if _, err := c.install("1.1.0", nil); err == nil || !strings.Contains(err.Error(), Command(c.path("download-1.1.0"))+" restore --undo") {
 			t.Error("names a command that is not there:", err)
 		}
 	}
 
-	// One that a step of ours began is undone, and the new version finds the data in order.
+	// The commands work on the place to which the backup went, also if the installed server uses another one.
+	const first, second = "postgres://x/first", "postgres://x/second"
+	for _, x := range []struct {
+		was, into, folder string
+		says              []string
+	}{
+		{first, first, "", []string{"after-restore\n", "restore --undo\n\nThen run this again"}},
+		{first, second, "", []string{"after-restore --database <address of the database " + second + ">\n", "restore --undo\n", "it stays half done"}},
+		{"", second, "", []string{"after-restore --database <address of the database " + second + ">\n", "it stays half done"}},
+		{first, "", "", []string{"after-restore --database=\n", "restore --undo\n"}},
+		{"", "", "other", []string{"after-restore --data ", "restore --undo --data "}},
+	} {
+		c := updated(t, Options{optDatabase: x.was})
+		var o Options
+		data := c.path("data")
+		if x.folder != "" {
+			data = c.path(x.folder)
+			o = Options{optData: data}
+			if err := os.MkdirAll(data, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := (site.Config{Data: data}).NoteRestore(map[string]string{"step": site.RestoreAfter, "database": x.into}); err != nil {
+			t.Fatal(err)
+		}
+		c.runs = ""
+		_, err := c.install("1.1.0", o)
+		for _, says := range x.says {
+			if err == nil || !strings.Contains(err.Error(), says) {
+				t.Errorf("from %q to %q %s: does not say %q: %v", x.was, x.into, x.folder, says, err)
+			}
+		}
+	}
+
+	// The rows are in that database already when the folders are moved, so the same command would not work.
 	c := updated(t, nil)
+	c.runs = ""
+	if err := (site.Config{Data: c.path("data")}).NoteRestore(map[string]string{"step": site.RestoreMoving, "database": second}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.install("1.1.0", nil); err == nil || !strings.Contains(err.Error(), "into one more new, empty database") {
+		t.Error(err)
+	}
+
+	// One that a step of ours began is undone, and the new version finds the data in order.
+	c = updated(t, nil)
 	c.runs = ""
 	if err := (site.Config{Data: c.path("data")}).NoteRestore(map[string]any{"step": site.RestoreAfter, "by_installer": true}); err != nil {
 		t.Fatal(err)
@@ -308,6 +352,12 @@ func TestAnOlderVersion(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Download the newest version") || slices.Contains(c.log, "stop") || c.read(c.Places().Program) != "1.2.0" {
 		t.Fatal(err, c.log)
 	}
+	// The program that is installed has changed the database, or is gone. Only this one can do what is named here.
+	for _, command := range []string{" stop\n", " restore --replace "} {
+		if !strings.Contains(err.Error(), "\n  "+Command(c.path("download-1.1.0"))+command) {
+			t.Errorf("does not name %q of this program: %v", command, err)
+		}
+	}
 	if v := versionIn(t, named(t, err)); v != "1.1.0" {
 		t.Error("the backup that is named holds the data of", v)
 	}
@@ -325,6 +375,37 @@ func TestAnOlderVersion(t *testing.T) {
 	}
 	if _, err := c.install("1.0.0", nil); err == nil || !strings.Contains(err.Error(), "obhijatra go-back") || c.runs != "1.1.0" {
 		t.Error(err, c.runs)
+	}
+	// One that is starting does not answer yet.
+	c.runs = ""
+	n := running.Begin(c.path("data"), "1.1.0")
+	if _, err := c.install("1.0.5", nil); err == nil || !strings.Contains(err.Error(), "first stop the server") || slices.Contains(c.log, "stop") {
+		t.Error(err, c.log)
+	}
+	n.End(nil)
+	// And one that is off is only replaced by a person who wants that.
+	c = setup(false)
+	i, out := c.installer("1.1.0", "no\n")
+	if err := i.Install(t.Context(), nil); err == nil || !strings.Contains(out.String(), "the newer one") || c.read(c.Places().Program) != "1.2.0" {
+		t.Error(out, err)
+	}
+}
+
+func TestCommand(t *testing.T) {
+	for _, x := range []struct {
+		program string
+		windows bool
+		want    string
+	}{
+		{`/home/a/obhijatra-1.0.0`, false, service.Sudo + `/home/a/obhijatra-1.0.0`},
+		{`/home/a b/obhijatra-1.0.0`, false, service.Sudo + `"/home/a b/obhijatra-1.0.0"`},
+		{`C:\Users\Ann\obhijatra-1.0.0.exe`, true, service.Sudo + `C:\Users\Ann\obhijatra-1.0.0.exe`},
+		// Without the sign PowerShell only repeats a text in quotation marks.
+		{`C:\Users\Ann B\obhijatra-1.0.0.exe`, true, `& "C:\Users\Ann B\obhijatra-1.0.0.exe"`},
+	} {
+		if got := typed(x.program, x.windows); got != x.want {
+			t.Errorf("%s: %s", x.program, got)
+		}
 	}
 }
 

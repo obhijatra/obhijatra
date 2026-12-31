@@ -44,7 +44,12 @@ func installer(out io.Writer, yes bool) (*install.Installer, error) {
 		return nil, err
 	}
 	i := &install.Installer{Machine: service.System{}, Out: out, Yes: yes, Self: self, Version: site.Version, Check: checkOptions, Patience: time.Minute,
-		Answers: func(ctx context.Context, s running.State) error { return s.Answers(ctx) }}
+		Answers: func(ctx context.Context, s running.State) error {
+			if err := s.Answers(ctx); !errors.Is(err, running.ErrNoCertificate) {
+				return err
+			}
+			return nil // it runs, and a new start would not bring the certificate
+		}}
 	if st, err := os.Stdin.Stat(); err == nil && st.Mode()&os.ModeCharDevice != 0 {
 		i.In = bufio.NewReader(os.Stdin)
 	}

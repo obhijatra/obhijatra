@@ -120,21 +120,36 @@ func TestStartAndStopStandAlone(t *testing.T) {
 func TestGoingOnAfterARestore(t *testing.T) {
 	dir := t.TempDir()
 	at := site.Config{Data: filepath.Join(dir, "data"), KeyFile: filepath.Join(dir, "keys.json")}
-	for _, x := range []struct{ was, now, says string }{
-		{"", "", "obhijatra start\n"},
-		{"postgres://x/first", "postgres://x/first", "obhijatra start\n"},
-		{"", "postgres://u:secret@x/new", "obhijatra install --database <"},
-		{"postgres://x/first", "postgres://u:secret@x/new", "obhijatra install --database <"},
-		{"postgres://x/first", "", "obhijatra install --database=\n"},
+	was := site.Version
+	site.Version = "1.1.0"
+	defer func() { site.Version = was }()
+	self := filepath.Join(dir, "download")
+	own := install.Command(self) + " install"
+	for _, x := range []struct{ was, now, says, version string }{
+		{"", "", "\n  " + service.Sudo + "obhijatra start\n", "1.1.0"},
+		{"postgres://x/first", "postgres://x/first", "\n  " + service.Sudo + "obhijatra start\n", "1.1.0"},
+		{"", "postgres://u:secret@x/new", "\n  " + service.Sudo + "obhijatra install --database <", "1.1.0"},
+		{"postgres://x/first", "postgres://u:secret@x/new", "\n  " + service.Sudo + "obhijatra install --database <", "1.1.0"},
+		{"postgres://x/first", "", "\n  " + service.Sudo + "obhijatra install --database=\n", "1.1.0"},
+		// The installed one does not run, or has other tables.
+		{"", "", "older version 1.1.0:\n\n  " + own + "\n", "1.2.0"},
+		{"", "postgres://u:secret@x/new", "older version 1.1.0:\n\n  " + own + " --database <", "1.2.0"},
+		{"", "", "starts it:\n\n  " + own + "\n", "1.0.0"},
+		{"", "", "put back:\n\n  " + own + "\n", ""},
+		{"postgres://x/first", "", "put back:\n\n  " + own + " --database=\n", ""},
 	} {
 		kept := map[string]string{"OBHIJATRA_DATA": at.Data, "OBHIJATRA_KEYS": at.KeyFile, "OBHIJATRA_DATABASE": x.was}
 		c := at
 		c.DatabaseURL = x.now
-		if text := goOnWith(c, kept); !strings.Contains(text, x.says) || strings.Contains(text, "secret") {
+		text := goOnWith(c, kept, self, x.version)
+		if !strings.Contains(text, x.says) || strings.Contains(text, "secret") {
 			t.Errorf("from %q to %q: %s", x.was, x.now, text)
 		}
+		if x.version < "1.1.0" && strings.Contains(text, "obhijatra start") {
+			t.Errorf("starts %q: %s", x.version, text)
+		}
 		c.Data = filepath.Join(dir, "elsewhere")
-		if text := goOnWith(c, kept); text != "" {
+		if text := goOnWith(c, kept, self, x.version); text != "" {
 			t.Error("the installed server has nothing to do with it:", text)
 		}
 	}

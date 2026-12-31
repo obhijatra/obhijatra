@@ -244,9 +244,7 @@ func (b *File) Restore(ctx context.Context, c site.Config, replace bool) (r Repo
 			return r, err
 		}
 		there = slices.DeleteFunc(there, func(name string) bool { return name == site.FilesFolder })
-		if used, err = anyFiles(c.Data, there); err != nil {
-			return r, err
-		}
+		used = anyFiles(c.Data, there)
 	}
 	return r, b.swap(c, &r, tmp, there, used, sameKeys, otherKeys)
 }
@@ -497,32 +495,19 @@ func present(data string) (there []string, used bool, err error) {
 		}
 		there = append(there, name)
 	}
-	used, err = anyFiles(data, there)
-	return there, used, err
+	return there, anyFiles(data, there), nil
 }
 
-func anyFiles(data string, names []string) (bool, error) {
-	for _, name := range names {
-		if some, err := holdsFiles(filepath.Join(data, name)); err != nil || some {
-			return some, err
-		}
-	}
-	return false, nil
-}
-
-func holdsFiles(dir string) (bool, error) {
-	some := false
-	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil {
+// anyFiles counts a folder that cannot be read as one that holds something. As a whole it can still be moved aside.
+func anyFiles(data string, names []string) bool {
+	return slices.ContainsFunc(names, func(name string) bool {
+		return filepath.WalkDir(filepath.Join(data, name), func(_ string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				err = fs.ErrExist
+			}
 			return err
-		}
-		if !d.IsDir() {
-			some = true
-			return fs.SkipAll
-		}
-		return nil
+		}) != nil
 	})
-	return some, err
 }
 
 // lost counts the files that the database needs and that are not among files. Those that the backup does not
