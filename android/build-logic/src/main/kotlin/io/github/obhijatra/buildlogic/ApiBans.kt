@@ -70,15 +70,21 @@ internal object ApiBans {
         types(NET, "java/nio/channels/AsynchronousSocketChannel"),
         types(NET, "java/nio/channels/AsynchronousServerSocketChannel"),
         types(NET, "java/nio/channels/NetworkChannel"),
-        // Android's own sockets, look-ups of names, VPN, HTTP and search for services.
-        types(NET, "android/net/LocalSocket"),
-        types(NET, "android/net/LocalServerSocket"),
-        types(NET, "android/net/LocalSocketAddress"),
-        types(NET, "android/net/DnsResolver"),
-        types(NET, "android/net/SSLCertificateSocketFactory"),
-        types(NET, "android/net/VpnService"),
-        types(NET, "android/net/http/**"),
-        types(NET, "android/net/nsd/**"),
+        // All of android.net (Android's own sockets, look-ups of names, VPN, HTTP, search for services and so on), except
+        // addresses as text and what tells which network the phone is on.
+        Ban(
+            NET,
+            "android/net/**",
+            except = listOf(
+                "android/net/Uri",
+                "android/net/ConnectivityManager",
+                "android/net/Network",
+                "android/net/NetworkCapabilities",
+                "android/net/NetworkRequest",
+                "android/net/LinkProperties",
+                "android/net/RouteInfo"
+            )
+        ),
         calls(NET, "android/system/Os", *osSocketCalls),
         types(NET, "android/system/UnixSocketAddress"),
         // A Network may be passed around, to see which one the phone is on, but not used to connect or look up.

@@ -113,6 +113,13 @@ class ForbiddenApiTest {
         assertRefused(NET, "java.nio.channels.DatagramChannel", uses("java/nio/channels/DatagramChannel"))
         assertRefused(NET, "android.net.http.HttpEngine", uses("android/net/http/HttpEngine"))
         assertRefused(NET, "android.net.nsd.NsdManager", uses("android/net/nsd/NsdManager"))
+        assertRefused(NET, "android.net.VpnService\$Builder", uses("android/net/VpnService\$Builder"))
+        // Nobody had thought of this one, which speaks to any server that it is told: so all of android.net is refused.
+        assertRefused(
+            NET,
+            "android.net.ipsec.ike.IkeSessionParams\$Builder",
+            uses("android/net/ipsec/ike/IkeSessionParams\$Builder")
+        )
         assertRefused(
             NET,
             "android.net.Network.openConnection",
@@ -297,6 +304,11 @@ class ForbiddenApiTest {
                 "(Landroid/net/Network;)Landroid/net/NetworkCapabilities;"
             )
         )
+        assertClean(made(superName = "android/net/ConnectivityManager\$NetworkCallback"))
+        assertClean(uses("android/net/NetworkRequest\$Builder"))
+        assertClean(uses("android/net/Uri\$Builder"))
+        assertClean(calls("android/net/LinkProperties", "getRoutes", "()Ljava/util/List;"))
+        assertClean(calls("android/net/RouteInfo", "hasGateway", "()Z"))
     }
 
     @Test
