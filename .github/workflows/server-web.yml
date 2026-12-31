@@ -101,6 +101,10 @@ jobs:
           go test -timeout 10m -run '^(TestCorrectionsOfARecordThatNamesRowsManyTimes|TestRecordsThatMakeAndChangeTheSameRowsManyTimes)$' ./internal/entities
           go test -timeout 10m -run '^(TestLongRunOfChangesToManyRows|TestRecordComesAfterVeryManyChangesToItsRows|TestRecordChangesManyRowsWithALongHistory)$' ./internal/entities
           go test -timeout 10m -run '^(TestCorrectionsOfARecordWithManyPeople|TestManyCorrectionsBeforeTheirRecord)$' ./internal/data
+      # The real program on one processor, over https, on both databases. The figures are on the page of the run.
+      - name: 1,000 people answer within two seconds in a live session
+        working-directory: server
+        run: go test -timeout 10m -run '^TestAThousandPeopleAnswerAtOnce$' -v ./cmd/obhijatra
 
   windows:
     name: Files, keys and SQLite on Windows

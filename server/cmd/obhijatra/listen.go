@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/httpapi"
+	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 )
 
@@ -21,7 +22,8 @@ import (
 func webServer(h http.Handler, log *slog.Logger) *http.Server {
 	return &http.Server{
 		Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
-		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug),
+		ErrorLog:    slog.NewLogLogger(log.Handler(), slog.LevelDebug),
+		ConnContext: live.WithConnection,
 		// Over HTTP/2 a visitor sends a long header once and then refers to it in one byte, but every
 		// request that waits for its answer holds a copy. So what counts is the product of these three.
 		// Browsers send what is over the limit when others are done.
@@ -78,6 +80,7 @@ type limitedListener struct {
 	mu   sync.Mutex
 	all  int
 	open map[string]int
+	said time.Time
 }
 
 func (l *limitedListener) Accept() (net.Conn, error) {
@@ -105,6 +108,12 @@ func (l *limitedListener) enter(network string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.all >= l.total || network != "" && l.open[network] >= l.each {
+		// Once a minute, so that nobody can fill the log.
+		if now := time.Now(); now.Sub(l.said) > time.Minute {
+			l.said = now
+			slog.Warn("a visitor was turned away, because too many connections are open. A room full of people behind one address needs more",
+				"open", l.all, "most", l.total, "of this address", l.open[network], "most of one address", l.each, "option", "--max-connections")
+		}
 		return false
 	}
 	l.all++
@@ -125,6 +134,9 @@ type countedConn struct {
 	net.Conn
 	leave func()
 }
+
+// NetConn is the connection that is counted.
+func (c *countedConn) NetConn() net.Conn { return c.Conn }
 
 func (c *countedConn) Close() error {
 	c.leave()

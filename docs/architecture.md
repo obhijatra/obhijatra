@@ -78,6 +78,7 @@ cmd/obhijatra        command line
 internal/store       database access; every query lives here, except those of audit; SQLite and PostgreSQL behind one interface
 internal/blob        encrypted files, named by SHA-256 of their content
 internal/disk        folders and files that survive a power cut
+internal/wire        when a connection counts as dead
 internal/crypto      keys, signatures (ES256), sealing (age), password hashing
 internal/authz       capabilities, roles, the one Decide function, row filters
 internal/audit       hash-chained audit log, with its own queries (the one exception)

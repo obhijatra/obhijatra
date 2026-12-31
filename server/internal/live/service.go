@@ -44,11 +44,14 @@ type Service struct {
 	end    sync.Once
 
 	tokenKey, macKey []byte
+	// goneAfter is how long a page that listens may acknowledge nothing. It is as long as such a page waits
+	// for a sign of the server.
+	goneAfter time.Duration
 }
 
 // New makes the service of a site.
 func New(s *site.Site) *Service {
-	return &Service{Site: s, Most: DefaultMost, hubs: map[string]*hub{}, limits: &limits{s.Clock, recent.New[bucket](100_000)}, ended: make(chan struct{}),
+	return &Service{Site: s, Most: DefaultMost, hubs: map[string]*hub{}, limits: &limits{s.Clock, recent.New[bucket](100_000)}, ended: make(chan struct{}), goneAfter: 40 * time.Second,
 		tokenKey: s.Keys.MAC("live/token"), macKey: s.Keys.MAC("live/kept-token")}
 }
 

@@ -19,6 +19,7 @@ import (
 
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
+	"github.com/obhijatra/obhijatra/server/internal/wire"
 )
 
 // problem is an error answer (RFC 9457). Code is what the page acts on.
@@ -318,6 +319,14 @@ func (s *Service) serveUpdates(w http.ResponseWriter, r *http.Request, v visitor
 // quiet is how often a stream says that it is still there.
 const quiet = 25 * time.Second
 
+type connection struct{}
+
+// WithConnection lets streams notice when nobody is at the other end any more: a phone that lost its
+// network says nothing. It is the ConnContext of the web server.
+func WithConnection(ctx context.Context, c net.Conn) context.Context {
+	return context.WithValue(ctx, connection{}, c)
+}
+
 // stream sends the news of a session for as long as the page listens (contracts/live-v1.md, section 5).
 func (s *Service) stream(w http.ResponseWriter, r *http.Request, v visitor) error {
 	ctx, c := r.Context(), http.NewResponseController(w)
@@ -329,6 +338,11 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request, v visitor) erro
 	}
 	if b == nil {
 		b = v.h.whole(rev, nil, nil)
+	}
+	// Otherwise the system would try for a quarter of an hour to reach a phone that is gone, and count its
+	// connection for all that time, while the phone is back with a new one.
+	if on, ok := ctx.Value(connection{}).(net.Conn); ok {
+		wire.GiveUpAfter(on, s.goneAfter)
 	}
 	head := w.Header()
 	head.Set("Content-Type", "text/event-stream; charset=utf-8")

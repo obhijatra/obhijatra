@@ -17,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/obhijatra/obhijatra/server/internal/wire"
 )
 
 // PostgreSQL waits for a program that lost its network or its power, by default for more than two
@@ -50,8 +52,8 @@ func openPostgres(c Config) (*DB, error) {
 	dial := own.DialFunc
 	own.DialFunc = func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := dial(ctx, network, address)
-		if tcp, ok := conn.(*net.TCPConn); ok && err == nil {
-			giveUpAfter(tcp, c.limits.dead)
+		if err == nil {
+			wire.GiveUpAfter(conn, c.limits.dead)
 		}
 		return conn, err
 	}
