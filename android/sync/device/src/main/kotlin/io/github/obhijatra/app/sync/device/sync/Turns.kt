@@ -105,6 +105,9 @@ internal class Turns(
      */
     private var isUntried = false
 
+    /** What the last check came to. What was sent since may have shown the connection to be better. */
+    private var found = Connection.CHECKING
+
     /** Packages that were due when we last looked, to tell new ones. */
     private var seen = emptySet<String>()
 
@@ -284,7 +287,6 @@ internal class Turns(
 
     private suspend fun check() = coroutineScope {
         state.set { it.copy(activity = Activity.CHECKING) }
-        val before = monitor.connection.value
         // Before the check, so that a move to another network in the middle of it asks for another one.
         checkAt = phone.elapsed() + CHECK_EVERY_MS
         val following = async { followSite(vault, client) }
@@ -298,12 +300,13 @@ internal class Turns(
         forgetBarrier()
         val isBetter = when (now) {
             // It may have been good already when somebody opened the app.
-            Connection.GOOD -> isUntried || before != Connection.GOOD
+            Connection.GOOD -> isUntried || found != Connection.GOOD
 
             Connection.FAIR -> isUntried
 
             else -> false
         }
+        found = now
         if (isBetter) startAfresh(byPerson = false)
     }
 

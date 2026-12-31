@@ -228,6 +228,23 @@ class WaitsTest {
         }
 
     @Test
+    fun `it ends when other records have shown the connection to be good`() = atWork(timeout = 1.minutes) {
+        line = noNetwork
+        val made = record()
+        direct()
+        between(at("POST", "/packages", always { answer(429, """{"code":"too_many_open"}""") }))
+        reopen(unlock = true)
+        while (outbox().single().nextAt - phone.now() < 20 * MINUTES) passInUse(MINUTES)
+        direct()
+        record(files = (1..3).associate { "$it.jpg" to noise(500_000, it) })
+        pass(10_000)
+        assertEquals(Connection.GOOD, state.connection)
+        // It is looked at every five minutes.
+        pass(5 * MINUTES)
+        assertTrue(made.instance in server.packages.records)
+    }
+
+    @Test
     fun `on another network a server is asked again when it allows, however long the wait had become`() =
         atWork(timeout = 1.minutes) {
             val busy = answer(503, """{"code":"busy"}""", mapOf("Retry-After" to "90"))
