@@ -30,9 +30,14 @@ env:
 
 jobs:
   server:
-    name: Server (SQLite and PostgreSQL)
+    name: Server (SQLite and PostgreSQL, ${{ matrix.half }} of 2)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # On one machine the tests came too close to the time limit.
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     # For every step with tests: they run on both databases, and fail when they cannot reach PostgreSQL.
     env:
       OBHIJATRA_TEST_POSTGRES: postgres://tester:tester@127.0.0.1:5432/postgres?sslmode=disable
@@ -44,6 +49,7 @@ jobs:
       - name: Install Go (checked by SHA-256)
         run: tools/ci/install_toolchain.sh go
       - name: Formatting and vet
+        if: ${{ matrix.half == 1 }}
         working-directory: server
         run: |
           unformatted=$(gofmt -l .)
@@ -61,17 +67,22 @@ jobs:
           sudo -u postgres psql -Atc 'SHOW server_version' | sed 's/^/PostgreSQL /' >> "$GITHUB_STEP_SUMMARY"
       - name: Tests with the race detector, on both databases
         working-directory: server
-        run: go test -race -timeout 15m ./...
+        env:
+          HALF: ${{ matrix.half }}
+        # The second half is everything that the first does not name, so no package can be forgotten.
+        run: |
+          first='/internal/(backup|export|httpapi|live)$'
+          packages=$(go list ./...)
+          if [ "$HALF" = 1 ]; then
+            packages=$(grep -E "$first" <<< "$packages")
+          else
+            packages=$(grep -vE "$first" <<< "$packages")
+          fi
+          go test -race -timeout 15m $packages
       - name: Known weaknesses in the libraries (govulncheck)
+        if: ${{ matrix.half == 1 }}
         working-directory: server
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-      - name: Builds for every computer the server supports
-        working-directory: server
-        run: |
-          for target in linux/amd64 linux/arm64 windows/amd64 darwin/arm64; do
-            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -trimpath -o /dev/null ./cmd/obhijatra
-            echo "built $target"
-          done
 
   large:
     name: Server with a lot of data
@@ -101,6 +112,14 @@ jobs:
           go test -timeout 10m -run '^(TestCorrectionsOfARecordThatNamesRowsManyTimes|TestRecordsThatMakeAndChangeTheSameRowsManyTimes)$' ./internal/entities
           go test -timeout 10m -run '^(TestLongRunOfChangesToManyRows|TestRecordComesAfterVeryManyChangesToItsRows|TestRecordChangesManyRowsWithALongHistory)$' ./internal/entities
           go test -timeout 10m -run '^(TestCorrectionsOfARecordWithManyPeople|TestManyCorrectionsBeforeTheirRecord)$' ./internal/data
+      # Here, because the job with all the tests already takes the longest.
+      - name: Builds for every computer the server supports
+        working-directory: server
+        run: |
+          for target in linux/amd64 linux/arm64 windows/amd64 darwin/arm64; do
+            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -trimpath -o /dev/null ./cmd/obhijatra
+            echo "built $target"
+          done
       # The real program on one processor, over https, on both databases. The figures are on the page of the run.
       - name: 1,000 people answer within two seconds in a live session
         working-directory: server
