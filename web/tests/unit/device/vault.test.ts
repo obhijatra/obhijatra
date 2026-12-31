@@ -167,6 +167,99 @@ const reset = (world: World, person: string) =>
         }),
     );
 
+describe('a device that cannot work out a PIN', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('does not count that as a wrong one', async () => {
+        const { open, registry, person, place } = await newStore();
+        const row = () => registry.read(['people'], (tx) => tx.objectStore('people').get(person));
+        for (let i = 0; i < 3; i++)
+            await expect((await open()).unlock('135790')).rejects.toMatchObject({ code: 'wrong_pin' });
+        const before = await row();
+        place.forward(60_000);
+        const sign = vi
+            .spyOn(crypto.subtle, 'sign')
+            .mockRejectedValue(new Error('could not allocate memory'));
+        for (let i = 0; i < 12; i++)
+            await expect((await open()).unlock(goodPin)).rejects.toThrow('could not allocate memory');
+        expect(sign).toHaveBeenCalledTimes(12);
+        expect(await row()).toEqual(before);
+        sign.mockRestore();
+        await (await open()).unlock(goodPin);
+        expect(await row()).toMatchObject({ wrongPins: 0, lastWrongAt: 0 });
+    });
+
+    /** A slow tab whose try fails when the test wants it to, and another one that works. */
+    async function twoTabs() {
+        const { open, registry, person, place } = await newStore();
+        const row = () => registry.read(['people'], (tx) => tx.objectStore('people').get(person));
+        const [slow, other] = [await open(), await open()];
+        const wrong = () => expect(other.unlock('135790')).rejects.toMatchObject({ code: 'wrong_pin' });
+        /** The slow tab begins a try. What this gives back makes it fail. */
+        const begin = async () => {
+            let fail = () => {};
+            const sign = vi
+                .spyOn(crypto.subtle, 'sign')
+                .mockImplementationOnce(
+                    () => new Promise((_, reject) => (fail = () => reject(new Error('no memory')))),
+                );
+            const end = expect(slow.unlock(goodPin)).rejects.toThrow('no memory');
+            await vi.waitFor(() => expect(sign).toHaveBeenCalled());
+            return async () => {
+                fail();
+                await end;
+                sign.mockRestore();
+            };
+        };
+        return { slow, other, wrong, begin, row, place };
+    }
+
+    it('leaves what another tab has done meanwhile as it is', async () => {
+        const { other, wrong, begin, row, place } = await twoTabs();
+        for (let i = 0; i < 4; i++) await wrong();
+        place.forward(3_600_000);
+        let failed = await begin();
+        place.forward(3_600_000);
+        await wrong();
+        await failed();
+        expect((await row())?.wrongPins).toBe(5);
+        await expect(other.unlock(goodPin)).rejects.toMatchObject({
+            code: 'pin_wait',
+            facts: { waitMs: 60_000 },
+        });
+
+        // The right PIN has begun a new count, to which the late one does not belong.
+        place.forward(3_600_000);
+        failed = await begin();
+        place.forward(3_600_000);
+        await other.unlock(goodPin);
+        for (let i = 0; i < 9; i++) {
+            await wrong();
+            place.forward(3_600_000);
+        }
+        await failed();
+        expect((await row())?.wrongPins).toBe(9);
+        await expect(other.unlock('135790')).rejects.toMatchObject({ code: 'pin_locked' });
+        await expect(other.unlock(goodPin)).rejects.toMatchObject({ code: 'pin_locked' });
+    });
+
+    it('does not lock the store before ten PINs were wrong', async () => {
+        const { slow, other, wrong, begin, row, place } = await twoTabs();
+        for (let i = 0; i < 8; i++) {
+            await wrong();
+            place.forward(3_600_000);
+        }
+        const failed = await begin();
+        place.forward(3_600_000);
+        await expect(other.unlock('135790')).rejects.toMatchObject({ code: 'pin_locked' });
+        await failed();
+        expect((await row())?.wrongPins).toBe(9);
+        place.forward(3_600_000);
+        await slow.unlock(goodPin);
+        expect(await row()).toMatchObject({ wrongPins: 0, lastWrongAt: 0 });
+    });
+});
+
 describe('a device without space', () => {
     it('says so, keeps what was there and leaves no litter, whichever write fails', async () => {
         let failures = 0;
