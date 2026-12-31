@@ -211,13 +211,13 @@ internal class Turns(
         }
     }
 
-    /** True if the server has everything else of these packages. */
+    /** True if the server has everything else of these packages, and need not be asked about any of them before. */
     private suspend fun lackOnlyLargeFiles(packages: List<PackageBrief>): Boolean {
         val instances = packages.map { it.instance }.toSet()
         // A correction follows what it corrects, so it waits for the same.
         val first = packages.filter { it.replaces !in instances }
         return vault.db.read { tx ->
-            first.all { p ->
+            first.none { it.inDoubt } && first.all { p ->
                 Tables.outbox.get(tx, p.id)?.parts.orEmpty().withIndex().all { (i, part) ->
                     part.have == part.size || (i > 0 && cargoOf(part.size) == Cargo.LARGE_FILE)
                 }

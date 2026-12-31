@@ -313,6 +313,33 @@ class BackgroundTest {
     }
 
     @Test
+    fun `comes back soon when only the last answer about a film was lost on the way out of the Wi-Fi`() = atWork {
+        val wifi = phone.network.facts.value
+        vault.setWifiOnly(true)
+        line = noNetwork
+        val film = record(files = mapOf("video.mp4" to noise(1_100_000)))
+        wakeUp()
+        between(
+            at("PATCH", "/packages/") { next ->
+                { r ->
+                    next(r).also {
+                        if (film.instance in server.packages.records) {
+                            phone.network.facts.value = NetworkFacts(offline = false, metered = true, id = "mobile")
+                            throw IOException("connection reset")
+                        }
+                    }
+                }
+            }
+        )
+        while (film.instance !in server.packages.records) {
+            assertEquals(wifi, phone.network.facts.value)
+            assertEquals(BackgroundResult.LATER, device.sendInBackground())
+            pass(15 * MINUTES)
+        }
+        assertEquals(BackgroundResult.DONE, device.sendInBackground())
+    }
+
+    @Test
     fun `is safe while the app is open and sends as well`() = atWork {
         val made = List(20) { n ->
             line = noNetwork
