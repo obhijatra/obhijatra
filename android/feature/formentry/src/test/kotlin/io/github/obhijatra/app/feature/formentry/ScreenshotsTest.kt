@@ -269,7 +269,7 @@ internal class ScreenshotsTest : FormTest() {
         scene("signing", dark) {
             goTo("sign")
             press(R.string.fill_sign)
-            ui.onNodeWithContentDescription(word(R.string.fill_draw_here)).performTouchInput { swipeRight() }
+            ui.onNodeWithContentDescription(word(R.string.fill_sign_here)).performTouchInput { swipeRight() }
             settle()
         }
         scene("file-given") {

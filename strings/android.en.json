@@ -118,6 +118,7 @@
   "form_not_yet_heading": "Some questions cannot be answered here",
   "fill_open_pattern": "The rule of “{field}” has a pattern that does not work in this app: {pattern}. Ask the person who manages the form to change it.",
   "question_calendar_not_yet": "This question asks for a date in a calendar that the app does not have yet. Give the date in the ordinary calendar.",
+  "question_too_large_here": "This file is too large to open on this device.",
   "error_local_network_closed": "Android does not let this app reach your organisation’s server in this network. Open the settings of this app, press Permissions, then Nearby devices, and allow it.",
   "capture_network_ask": "Reaching the server needs your permission",
   "capture_network_why": "The server is in the network that this phone is in, and Android lets an app reach such a network only with your permission. Android will ask you next; it may speak of nearby devices. Allow it. The app uses this only to reach your organisation’s server.",

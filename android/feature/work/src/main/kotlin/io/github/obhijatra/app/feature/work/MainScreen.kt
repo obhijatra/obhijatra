@@ -5,7 +5,6 @@ package io.github.obhijatra.app.feature.work
 
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,9 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import io.github.obhijatra.app.core.designsystem.Ds
@@ -30,6 +26,7 @@ import io.github.obhijatra.app.core.designsystem.DsBottomBar
 import io.github.obhijatra.app.core.designsystem.DsIcon
 import io.github.obhijatra.app.core.designsystem.DsIconButton
 import io.github.obhijatra.app.core.designsystem.DsIcons
+import io.github.obhijatra.app.core.designsystem.DsSaid
 import io.github.obhijatra.app.core.designsystem.DsScreen
 import io.github.obhijatra.app.core.designsystem.DsStatusButton
 import io.github.obhijatra.app.core.designsystem.DsTopBar
@@ -169,10 +166,5 @@ private fun Announcer(line: String) {
             delay(9_000)
         }
     }
-    Box(
-        Modifier.semantics {
-            liveRegion = LiveRegionMode.Polite
-            contentDescription = said
-        }
-    )
+    DsSaid(said)
 }

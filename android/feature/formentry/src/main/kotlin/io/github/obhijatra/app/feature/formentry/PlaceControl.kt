@@ -109,7 +109,7 @@ internal fun PlaceControl(asked: Asked) {
             ) {
                 Looking(question) {
                     isLooking = false
-                    asked.give(Answer.Place(it))
+                    asked.give(Answer.Place(it), isNews = true)
                 }
             }
         }

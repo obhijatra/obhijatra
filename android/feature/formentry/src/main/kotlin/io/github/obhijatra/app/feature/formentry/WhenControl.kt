@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.input.KeyboardType
@@ -156,7 +157,8 @@ private fun DateBox(asked: Asked, field: TypedField, label: String?) {
 
 /** An example under the question, for a box whose label is the question itself. */
 @Composable
-internal fun Example(text: String) = Text(text, color = Ds.colours.muted, style = DsType.caption)
+internal fun Example(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, color = Ds.colours.muted, style = DsType.caption)
 
 @Composable
 private fun TimeBox(asked: Asked, field: TypedField, box: Int, label: String?) {

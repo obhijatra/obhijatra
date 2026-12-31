@@ -22,6 +22,9 @@ enum class Language(internal val locale: Locale, @StringRes val ownName: Int) {
     ENGLISH(EN_GB, R.string.android_language_english),
     BANGLA(BN_BD, R.string.android_language_bangla);
 
+    /** Such as "bn-BD". */
+    val tag: String get() = locale.stripExtensions().toLanguageTag()
+
     internal companion object {
         fun of(locale: Locale?): Language? = entries.find { it.locale.language == locale?.language }
 

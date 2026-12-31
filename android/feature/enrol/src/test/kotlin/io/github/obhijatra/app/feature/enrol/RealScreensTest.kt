@@ -3,30 +3,12 @@
 
 package io.github.obhijatra.app.feature.enrol
 
-import androidx.activity.ComponentActivity
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.v2.runAndroidComposeUiTest
-import io.github.obhijatra.app.core.designsystem.DsTheme
 import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.feature.enrol.Hand.Companion.WORK
 import io.github.obhijatra.app.feature.enrol.Shell.Companion.NEW_PIN
 import io.github.obhijatra.app.feature.enrol.Shell.Companion.OTHER_PIN
 import io.github.obhijatra.app.sync.device.vault.newDraft
-import java.nio.file.Files
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -36,94 +18,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** The real screens, filled from a real store on a made-up phone, and used only by pressing and typing. */
-@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rGB-w360dp-h800dp-xhdpi")
 class RealScreensTest {
-    private class Hand(val app: Shell, val screen: AndroidComposeUiTest<ComponentActivity>, val clock: Clock) {
-        /** Lets the app and the screen come to rest. What has to wait for a time only comes with [pass]. */
-        fun rest() = repeat(4) {
-            app.quiet()
-            screen.waitForIdle()
-        }
-
-        fun pass(ms: Long) {
-            clock.pass(ms)
-            rest()
-        }
-
-        fun press(words: String) {
-            screen.press(words)
-            rest()
-        }
-
-        fun enter(pin: String) = pin.forEach { press("$it") }
-
-        fun write(label: String, text: String) {
-            screen.field(label).performTextInput(text)
-            rest()
-        }
-
-        fun sees(words: String) = screen.onNodeWithText(words, substring = true).assertIsDisplayed()
-
-        fun seesNo(vararg words: String) = screen.assertGone(*words)
-    }
-
-    /** The time of the made-up phone. That of the animations runs by itself. */
-    private class Clock(private val scheduler: TestCoroutineScheduler) {
-        private val scope = CoroutineScope(StandardTestDispatcher(scheduler) + SupervisorJob())
-
-        fun pass(ms: Long) {
-            scheduler.advanceTimeBy(ms)
-            scheduler.runCurrent()
-        }
-
-        fun waitFor(work: suspend () -> Unit) {
-            val done = scope.async { work() }
-            while (!done.isCompleted) pass(100)
-            done.getCompleted()
-        }
-    }
-
-    /** A screen to look at by itself, whatever the app shows. */
-    private val alone = mutableStateOf<(@Composable () -> Unit)?>(null)
-
-    private fun onANewPhone(prepare: suspend Shell.() -> Unit = {}, use: Hand.() -> Unit) {
-        val scheduler = TestCoroutineScheduler()
-        val clock = Clock(scheduler)
-        val folder = Files.createTempDirectory("phone").toFile()
-        val app = Shell(folder, scheduler)
-        try {
-            clock.waitFor {
-                app.open()
-                app.prepare()
-            }
-            runAndroidComposeUiTest<ComponentActivity> {
-                setContent {
-                    DsTheme {
-                        val holder = app.holder
-                        val screen = alone.value
-                        when {
-                            screen != null -> key(screen) { screen() }
-                            holder != null -> key(holder) { Filled(holder) }
-                            else -> Text(WORK)
-                        }
-                    }
-                }
-                Hand(app, this, clock).run {
-                    rest()
-                    use()
-                }
-            }
-        } finally {
-            app.close()
-            app.below.scope.cancel()
-            folder.deleteRecursively()
-        }
-    }
-
     @Test
-    fun aNewPersonComesFromTheLanguageToTheirFormsWithACodeThatIsTyped() = onANewPhone({ server.addForm("form-1") }) {
+    fun aNewPersonComesFromTheLanguageToTheirFormsWithACodeThatIsTyped() = inTheHand({ server.addForm("form-1") }) {
         press("English")
         press("Type the address and code")
         write("Address of the server", "survey.example.org")
@@ -147,7 +47,7 @@ class RealScreensTest {
     }
 
     @Test
-    fun aScannedCodeAsksNobodyToCompare() = onANewPhone({ go(EnrolDestination.Join) }) {
+    fun aScannedCodeAsksNobodyToCompare() = inTheHand({ go(EnrolDestination.Join) }) {
         press("Scan the code")
         press("Type it instead")
         press("Back")
@@ -167,7 +67,7 @@ class RealScreensTest {
     }
 
     @Test
-    fun theLockOpensWithTheRightPinAndCountsTheWaitDown() = onANewPhone({
+    fun theLockOpensWithTheRightPinAndCountsTheWaitDown() = inTheHand({
         joins(below.link("Asim Pahar"))
         openAgain()
     }) {
@@ -187,7 +87,7 @@ class RealScreensTest {
     }
 
     @Test
-    fun whatWasLeftIsBroughtOverWithTheOldPin() = onANewPhone({
+    fun whatWasLeftIsBroughtOverWithTheOldPin() = inTheHand({
         server.addForm("form-1")
         joins(below.link("Asim Pahar"))
         checkNotNull(now.working).vault.newDraft(version = "form-1-v1")
@@ -208,7 +108,7 @@ class RealScreensTest {
     }
 
     @Test
-    fun theOfficeEmptiesThePhoneWhileThePinIsEntered() = onANewPhone({
+    fun theOfficeEmptiesThePhoneWhileThePinIsEntered() = inTheHand({
         joins(below.link("Asim Pahar"))
         openAgain()
     }) {
@@ -223,7 +123,7 @@ class RealScreensTest {
     }
 
     @Test
-    fun aLinkFromOutsideWaitsOnlyForTheLanguage() = onANewPhone {
+    fun aLinkFromOutsideWaitsOnlyForTheLanguage() = inTheHand {
         app.opensLink("Please join: ${app.below.link("Bela Nodi")}")
         rest()
         press("English")
@@ -234,7 +134,7 @@ class RealScreensTest {
 
     /** The app keeps what [Enrol.open] gives it, for as long as the screen is open. */
     @Test
-    fun everyScreenIsOpenedByItsName() = onANewPhone({ joins(below.link("Asim Pahar")) }) {
+    fun everyScreenIsOpenedByItsName() = inTheHand({ joins(below.link("Asim Pahar")) }) {
         val names = listOf(
             EnrolDestination.ChooseLanguage to "English",
             EnrolDestination.Join to "Scan the code",
@@ -246,7 +146,7 @@ class RealScreensTest {
         )
         for ((name, words) in names) {
             val shown = app.enrol.open(name, app.place)
-            screen.runOnIdle { alone.value = shown }
+            screen.runOnIdle { alone = shown }
             rest()
             sees(words)
         }
@@ -256,9 +156,5 @@ class RealScreensTest {
             assertTrue(name.needsPin)
             assertNull(app.enrol.fill(name, app.place))
         }
-    }
-
-    private companion object {
-        const val WORK = "the work of whoever is here"
     }
 }

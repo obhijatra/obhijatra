@@ -35,7 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -62,7 +66,8 @@ import io.github.obhijatra.app.core.strings.words
  * @param state holds the text. `remember` or `retain` it, not `rememberTextFieldState`: that one writes what people
  * type into the phone's saved state, outside the vault.
  * @param required true and false add the words "Required" and "Optional"; null adds nothing.
- * @param error what is wrong and how to put it right, a whole sentence.
+ * @param error what is wrong and how to put it right, a whole sentence. A screen reader says it when the box gets the
+ *   focus and not by itself, so whoever holds somebody up with it sends the focus here; see [leaveToBeHeard].
  * @param limit the most characters. People may type more and are told how many are too many.
  * @param onDone what the last key of the keyboard does; it says "Done" unless [keyboard] says otherwise.
  * @param code for codes that are read out or compared letter by letter.
@@ -96,7 +101,7 @@ fun DsTextField(
     val focused by source.collectIsFocusedAsState()
     BasicTextField(
         state,
-        modifier.fillMaxWidth().fieldSemantics(label.takeIf { hideLabel }, error),
+        modifier.fillMaxWidth().fieldSemantics(label.takeIf { hideLabel }, error).leftByTab(),
         enabled = enabled,
         readOnly = readOnly,
         inputTransformation = input,
@@ -114,7 +119,7 @@ fun DsTextField(
         decorator = TextFieldDecorator { text ->
             Column {
                 if (!hideLabel) DsLabel(label, required = required, hint = hint)
-                if (error != null) DsError(error, Modifier.padding(top = DsTokens.space4))
+                if (error != null) DsError(error, Modifier.padding(top = DsTokens.space4), isTold = false)
                 FieldBox(
                     focused,
                     error != null,
@@ -135,6 +140,7 @@ fun DsTextField(
 /**
  * For a password or a long PIN: what is typed is hidden, and an eye shows it.
  *
+ * @param error as for [DsTextField].
  * @param digits opens the number keyboard.
  */
 @Composable
@@ -171,7 +177,7 @@ fun DsSecretField(
         decorator = TextFieldDecorator { text ->
             Column {
                 DsLabel(label, hint = hint)
-                if (error != null) DsError(error, Modifier.padding(top = DsTokens.space4))
+                if (error != null) DsError(error, Modifier.padding(top = DsTokens.space4), isTold = false)
                 FieldBox(focused, error != null, enabled, Modifier.padding(top = DsTokens.space8)) {
                     Box(Modifier.weight(1f).padding(vertical = DsTokens.space12)) { text() }
                     DsIconButton(
@@ -194,9 +200,11 @@ fun DsSecretField(
 fun DsSearchField(state: TextFieldState, label: String, modifier: Modifier = Modifier, onSearch: () -> Unit = {}) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    val box = remember { FocusRequester() }
+    val mode = LocalInputModeManager.current
     BasicTextField(
         state,
-        modifier.fillMaxWidth().fieldSemantics(label, null),
+        modifier.fillMaxWidth().focusRequester(box).fieldSemantics(label, null),
         textStyle = fieldText(DsType.body),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
         onKeyboardAction = { onSearch() },
@@ -213,7 +221,12 @@ fun DsSearchField(state: TextFieldState, label: String, modifier: Modifier = Mod
                     text()
                 }
                 if (state.text.isNotEmpty()) {
-                    DsIconButton(DsIcons.Close, words(R.string.common_clear), { state.clearText() })
+                    DsIconButton(DsIcons.Close, words(R.string.common_clear), {
+                        // This button goes away, and Android would send the focus to the top of the screen. Whoever
+                        // touches has no focus on it to lose.
+                        if (mode.inputMode == InputMode.Keyboard) box.requestFocus()
+                        state.clearText()
+                    })
                 }
             }
         }
@@ -240,14 +253,17 @@ fun withNeed(text: String, required: Boolean?): AnnotatedString = buildAnnotated
     }
 }
 
-/** What is wrong with one answer, right above it. Screen readers say it as soon as it appears. */
+/**
+ * What is wrong with one answer, right above it. Screen readers say it as soon as it appears, unless [isTold] is false:
+ * where the focus is sent to it, it would be heard twice.
+ */
 @Composable
-fun DsError(text: String, modifier: Modifier = Modifier) {
+fun DsError(text: String, modifier: Modifier = Modifier, isTold: Boolean = true) {
     val prefix = words(R.string.common_error_prefix)
     Row(
         modifier.clearAndSetSemantics {
             contentDescription = "$prefix $text"
-            liveRegion = LiveRegionMode.Polite
+            if (isTold) liveRegion = LiveRegionMode.Polite
         },
         horizontalArrangement = Arrangement.spacedBy(DsTokens.space8)
     ) {

@@ -34,6 +34,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -47,6 +49,7 @@ import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsShapes
 import io.github.obhijatra.app.core.designsystem.DsSpinner
 import io.github.obhijatra.app.core.designsystem.Tone
+import io.github.obhijatra.app.core.designsystem.focusRing
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
@@ -80,10 +83,13 @@ private fun FormPicture(gallery: Gallery, name: String, big: String?, about: Str
 
         Shown.Missing -> DsNotice(words(R.string.fill_file_missing, "name" to name), tone = Tone.WARNING)
 
+        Shown.TooLarge -> TooLargeToShow()
+
         is Shown.Ready -> Image(
             shown.picture,
             label,
             Modifier
+                .focusRing(DsShapes.m)
                 .clip(DsShapes.m)
                 .clickable(onClickLabel = words(R.string.fill_picture_larger), role = Role.Button) { isLarge = true }
                 .heightIn(min = DsTokens.sizeTargetMin, max = MOST_HEIGHT)
@@ -103,13 +109,20 @@ private val WAITING_HEIGHT = 160.dp
 @Composable
 internal fun LargePicture(label: String, onClose: () -> Unit, picture: @Composable () -> Shown) {
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Ds.colours.surface).safeDrawingPadding()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Ds.colours.surface)
+                .safeDrawingPadding()
+                .semantics { paneTitle = label }
+        ) {
             Row(Modifier.fillMaxWidth().padding(DsTokens.space4), Arrangement.End) {
                 DsIconButton(DsIcons.Close, words(R.string.common_close), onClose)
             }
             when (val shown = picture()) {
                 Shown.Loading -> DsLoading(words(R.string.common_loading), Modifier.weight(1f))
                 Shown.Missing -> DsNotice(words(R.string.common_load_failed), Modifier.padding(DsTokens.spacePage))
+                Shown.TooLarge -> TooLargeToShow(Modifier.padding(DsTokens.spacePage))
                 is Shown.Ready -> Spread(shown, label, Modifier.weight(1f))
             }
         }
@@ -152,7 +165,5 @@ internal fun SoundButton(gallery: Gallery, name: String, about: String, modifier
         ButtonKind.TONAL,
         if (isPlaying) DsIcons.Pause else DsIcons.PlayArrow
     )
-    if (gallery.sounds.isFailed(name)) {
-        DsNotice(words(R.string.fill_sound_failed, "label" to label), tone = Tone.WARNING)
-    }
+    SoundFault(gallery.sounds, "form/$name", label)
 }

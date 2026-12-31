@@ -20,6 +20,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsButton
@@ -100,7 +103,13 @@ fun FormsScreen(state: FormsState, frame: Frame, actions: FrameActions, onRetry:
             for (project in shown) projectForms(project, state.warnings.appTooOld, frame.sending.formsHeld, actions.go)
             when {
                 page.forms.isEmpty() -> part("none") { NoForms(page.told, state.person, frame, actions) }
-                shown.isEmpty() -> part("none found") { Quiet(words(R.string.collect_forms_none_found)) }
+
+                shown.isEmpty() -> part("none found") {
+                    Quiet(
+                        words(R.string.collect_forms_none_found),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
             }
         }
     }

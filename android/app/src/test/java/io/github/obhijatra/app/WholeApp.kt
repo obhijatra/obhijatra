@@ -73,7 +73,14 @@ internal abstract class WholeApp {
 
         override fun failed(why: Throwable) {
             app.waited?.let(why::addSuppressed)
-            shoot("failed")
+            why.addSuppressed(whatEveryThreadDoes())
+            // Whatever goes wrong here must not take the place of the failure itself.
+            try {
+                why.addSuppressed(howTheListsStand(session, model.places))
+                shoot("failed")
+            } catch (e: Throwable) {
+                why.addSuppressed(e)
+            }
         }
     }
 
@@ -85,6 +92,8 @@ internal abstract class WholeApp {
 
     private fun idle() {
         ShadowLooper.idleMainLooper()
+        // A test that listens to the app lets its time go on step by step, also while it waits for something.
+        if (!compose.mainClock.autoAdvance) compose.mainClock.advanceTimeByFrame()
         compose.waitForIdle()
     }
 
@@ -111,7 +120,7 @@ internal abstract class WholeApp {
         // is saved on several threads, and for some of them only real time counts.
         window.pause().stop()
         val left = TimeSource.Monotonic.markNow()
-        app.until("a second has gone by") { left.elapsedNow() > 1.seconds }
+        app.until("a second has gone by") { left.elapsedNow() > 1.seconds && isStored(model.places) }
         window.saveInstanceState(kept).destroy()
         app.endAndStartAgain()
         return kept
@@ -206,7 +215,7 @@ internal abstract class WholeApp {
     }
 
     protected fun lock() {
-        app.run { session.lock() }
+        app.run(inRealTime = true) { session.lock() }
         hand.until("the lock is there") { place == Place.Lock }
     }
 
@@ -223,6 +232,8 @@ internal abstract class WholeApp {
 
     /** Time goes by, and the main thread is as free for what comes meanwhile as it is on a phone. */
     protected fun passes(time: Duration) {
+        // A quarter of an hour is over here before the threads that save an answer have done it once.
+        if (time > 1.minutes) hand.until("what was entered is stored") { isStored(model.places) }
         // Longer ones would be over before the main thread had its turn.
         val step = if (time > 1.minutes) 1.seconds else time / 10
         repeat((time / step).toInt()) {

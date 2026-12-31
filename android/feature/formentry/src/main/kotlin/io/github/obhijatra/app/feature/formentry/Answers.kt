@@ -42,6 +42,10 @@ internal class Answers(private val form: FillState) {
     var current by mutableStateOf<NodeId?>(null)
         private set
 
+    /** Told once by [JustHappened], for those who do not see it. */
+    var news by mutableStateOf<News?>(null)
+        private set
+
     fun of(question: QuestionNode): Answer? = given[question.id].let { if (it == null) question.answer else it.answer }
 
     fun faultOf(question: QuestionNode): Fault? = faultOf(question, unread[question.id])
@@ -54,13 +58,17 @@ internal class Answers(private val form: FillState) {
 
     // ---- Choosing ----
 
-    fun give(question: QuestionNode, answer: Answer?, goOn: Boolean = false) {
+    /** @param isNews the control does not say by itself how it stands now. */
+    fun give(question: QuestionNode, answer: Answer?, goOn: Boolean = false, isNews: Boolean = false) {
         touch(question.id)
         val new = Given(answer)
         given[question.id] = new
+        if (isNews) news = News(question.id, if (answer != null) News.Kind.CAME else News.Kind.GONE)
         form.turn {
             try {
                 set(question.id, answer)
+                // The form does not take it.
+                if (question.id in unread) news = News(question.id, News.Kind.WRONG)
             } finally {
                 if (given[question.id] === new) given.remove(question.id)
             }
@@ -90,6 +98,7 @@ internal class Answers(private val form: FillState) {
     fun clear(question: NodeId) = form.turn {
         fields[question]?.clear()
         set(question, null)
+        news = News(question, News.Kind.GONE)
     }
 
     // ---- Typing ----
@@ -123,6 +132,8 @@ internal class Answers(private val form: FillState) {
             is Reading.Read -> {
                 try {
                     set(field.question, reading.answer)
+                    val question = form.questionNow(field.question)
+                    if (question?.isReadBack == true) news = News(field.question, News.Kind.CAME)
                 } catch (e: FormException) {
                     if (e.code != FormErrorCode.RULE_TOO_SLOW) throw e
                     // The record keeps the answer from before; the text waits here until it is changed.
@@ -142,14 +153,19 @@ internal class Answers(private val form: FillState) {
     fun touch(question: NodeId) {
         val before = current
         current = question
-        if (before != null && before != question && form.isShared) form.turn { check(before) }
+        if (before != null && before != question && form.isShared) checkNow(before)
     }
 
     fun arrive(question: NodeId?) {
         current = question
+        news = null
     }
 
-    fun checkNow(question: NodeId) = form.turn { check(question) }
+    /** The person has gone on from it, on a page of several. */
+    fun checkNow(question: NodeId) = form.turn {
+        check(question)
+        if (form.questionNow(question)?.let(::faultOf) != null) news = News(question, News.Kind.WRONG)
+    }
 
     suspend fun check(question: NodeId) {
         fields[question]?.let { commit(it) }
@@ -194,6 +210,7 @@ internal class Answers(private val form: FillState) {
             val size = form.save.apart { form.host.keepFile(new, session.save()) }
             form.files += new.name
             set(question.id, Answer.File(AnswerFile(new.name, new.type, size)))
+            news = News(question.id, News.Kind.CAME)
             waiting.remove(question.id)
         } catch (e: CancellationException) {
             throw e

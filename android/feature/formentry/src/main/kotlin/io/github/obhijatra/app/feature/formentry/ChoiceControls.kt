@@ -6,6 +6,7 @@ package io.github.obhijatra.app.feature.formentry
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,8 +31,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.core.designsystem.ButtonKind
 import io.github.obhijatra.app.core.designsystem.DsActionArea
@@ -40,6 +48,7 @@ import io.github.obhijatra.app.core.designsystem.DsIconButton
 import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsOption
+import io.github.obhijatra.app.core.designsystem.DsSaid
 import io.github.obhijatra.app.core.designsystem.DsScreen
 import io.github.obhijatra.app.core.designsystem.DsSearchField
 import io.github.obhijatra.app.core.designsystem.DsShapes
@@ -137,10 +146,13 @@ internal fun ChoiceRow(asked: Asked, choice: Choice, modifier: Modifier = Modifi
     val name = nameOf(choice)
     val gallery = asked.form.gallery
     val picture = media.image?.let { pictureOfForm(gallery.pictures, it, PictureSide.THUMB) }
+    val isSilent = gallery.sounds.isFailed(media.audio)
+    val hasNoRoom = picture == Shown.TooLarge || (isSilent && gallery.sounds.isTooLarge)
     val told = listOfNotNull(
         if (choice.isGone) words(R.string.fill_choice_gone) else null,
         if (picture == Shown.Missing) words(R.string.fill_file_missing, "name" to media.image.orEmpty()) else null,
-        if (gallery.sounds.isFailed(media.audio)) words(R.string.fill_sound_failed, "label" to name) else null
+        if (isSilent) words(R.string.fill_sound_failed, "label" to name) else null,
+        if (hasNoRoom) words(R.string.android_question_too_large_here) else null
     )
     DsOption(
         name,
@@ -178,7 +190,7 @@ private fun ChoiceMedia(gallery: Gallery, sound: String?, picture: Shown?, name:
         // Its place is kept, so that no row moves away under a finger when it comes.
         Shown.Loading -> Spacer(Modifier.size(THUMB))
 
-        Shown.Missing, null -> Unit
+        Shown.Missing, Shown.TooLarge, null -> Unit
     }
 }
 
@@ -223,6 +235,8 @@ internal fun ChoicesCover(asked: Asked, onClose: () -> Unit) {
     val found = rememberFound(question.choices, query)
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
+    val done = remember { FocusRequester() }
+    val mode = LocalInputModeManager.current
     BackHandler(onBack = onClose)
     DsScreen(
         { DsTopBar(asked.label, leave = Leave.BACK, onLeave = onClose) },
@@ -230,38 +244,66 @@ internal fun ChoicesCover(asked: Asked, onClose: () -> Unit) {
         actions = {
             DsActionArea {
                 if (asked.chosen.isNotEmpty()) {
-                    DsButton(words(R.string.common_clear), { asked.give(null) }, kind = ButtonKind.QUIET)
+                    DsButton(words(R.string.common_clear), {
+                        // This button goes away, and what had the focus with it.
+                        if (mode.inputMode == InputMode.Keyboard) done.requestFocus()
+                        asked.give(null, isNews = true)
+                    }, kind = ButtonKind.QUIET)
                 }
-                DsButton(words(R.string.common_done), onClose, kind = ButtonKind.FILLED)
+                DsButton(
+                    words(R.string.common_done),
+                    onClose,
+                    Modifier.focusRequester(done),
+                    kind = ButtonKind.FILLED
+                )
             }
         }
     ) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            list,
-            PaddingValues(DsTokens.spacePage),
-            verticalArrangement = Arrangement.spacedBy(DsTokens.space8)
-        ) {
-            if (question.choices.size > MANY || question.appearance.autocomplete) {
-                item("search") { DsSearchField(query, words(R.string.fill_choice_search)) }
-                if (isMany && asked.chosen.isNotEmpty()) item("chosen") { ChosenLine(asked) }
-            }
-            if (found.isEmpty()) item("none") { Text(words(R.string.common_no_match), style = DsType.body) }
-            // By their place: a value may stand there twice, or be called as one of the lines above is.
-            itemsIndexed(found, { place, _ -> place }) { _, choice ->
-                ChoiceRow(asked, choice) {
-                    // One is enough, and is seen for a moment before the list closes.
-                    if (!isMany) {
-                        scope.launch {
-                            delay(SEARCH_WAIT)
-                            onClose()
+        Box {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                list,
+                PaddingValues(DsTokens.spacePage),
+                verticalArrangement = Arrangement.spacedBy(DsTokens.space8)
+            ) {
+                if (question.choices.size > MANY || question.appearance.autocomplete) {
+                    item("search") { ChoiceSearch(query, found.size.takeIf { it < question.choices.size }) }
+                    if (isMany && asked.chosen.isNotEmpty()) item("chosen") { ChosenLine(asked) }
+                }
+                if (found.isEmpty()) item("none") { NoMatch() }
+                // By their place: a value may stand there twice, or be called as one of the lines above is.
+                itemsIndexed(found, { place, _ -> place }) { _, choice ->
+                    ChoiceRow(asked, choice) {
+                        // One is enough, and is seen for a moment before the list closes.
+                        if (!isMany) {
+                            scope.launch {
+                                delay(SEARCH_WAIT)
+                                onClose()
+                            }
                         }
                     }
                 }
             }
+            JustHappened(asked.form, Modifier.align(Alignment.BottomEnd))
         }
     }
 }
+
+/** @param hits how many choices were found, for those who do not see the list become shorter. */
+@Composable
+internal fun ChoiceSearch(query: TextFieldState, hits: Int?) = Box {
+    DsSearchField(query, words(R.string.fill_choice_search))
+    val said = if (hits == null || hits == 0) "" else words(R.string.common_results, "n" to hits)
+    DsSaid(said, Modifier.align(Alignment.BottomEnd))
+}
+
+/** For a search without a hit. It is read out by itself: whoever types would only find it by looking for it. */
+@Composable
+internal fun NoMatch(modifier: Modifier = Modifier) = Text(
+    words(R.string.common_no_match),
+    modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    style = DsType.body
+)
 
 /** What is chosen already may stand far down, or not be among what was searched for. */
 @Composable

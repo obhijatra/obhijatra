@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.capture.LocalCaptureLook
@@ -75,9 +76,11 @@ fun PermissionGate(
 
 @Composable
 private fun Explanation(reason: PermissionReason, status: PermissionStatus, modifier: Modifier) {
-    Column(modifier, Arrangement.spacedBy(16.dp)) {
+    val title = stringResource(reason.title)
+    // It takes the place of the button that was pressed. A screen reader says the name of a part that comes.
+    Column(modifier.semantics { paneTitle = title }, Arrangement.spacedBy(16.dp)) {
         Text(
-            stringResource(reason.title),
+            title,
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.headlineSmall
         )

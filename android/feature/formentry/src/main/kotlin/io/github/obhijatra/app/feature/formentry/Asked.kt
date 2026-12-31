@@ -21,9 +21,11 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.input.ImeAction
 import io.github.obhijatra.app.core.designsystem.DsError
 import io.github.obhijatra.app.core.designsystem.DsTextField
@@ -45,10 +47,13 @@ internal class Asked(
     val answer: Answer? get() = form.answers.of(question)
     val label: String get() = nameOf(question)
 
-    fun give(answer: Answer?) = form.answers.give(question, answer)
+    fun give(answer: Answer?, isNews: Boolean = false) = form.answers.give(question, answer, isNews = isNews)
 }
 
-/** What is wrong with the answer, once the person should know. */
+/**
+ * What is wrong with the answer, once the person should know. Whoever is held up by it is sent to it, and whoever has
+ * gone on is told by [JustHappened]: the control that shows it does not say it as well.
+ */
 @Composable
 internal fun Asked.fault(): String? {
     val fault = form.answers.faultOf(question) ?: return null
@@ -59,7 +64,8 @@ internal fun Asked.fault(): String? {
 /** The mistake above a control that has no box to type in. It takes the focus when the person is held up. */
 @Composable
 internal fun FaultLine(asked: Asked) {
-    asked.fault()?.let { DsError(it, Modifier.readable(asked.focuses, asked.focuses.answer(asked.question.id))) }
+    val here = Modifier.readable(asked.focuses, asked.focuses.answer(asked.question.id))
+    asked.fault()?.let { DsError(it, here, isTold = false) }
 }
 
 /**
@@ -89,6 +95,7 @@ internal fun TypedBox(
     end: (@Composable () -> Unit)? = null
 ) {
     val focus = LocalFocusManager.current
+    val mode = LocalInputModeManager.current
     val isLastBox = box == field.boxes.lastIndex
     val goesOn = asked.isAlone && isLastBox
     val isEnd = asked.isLast && isLastBox && !asked.isAlone
@@ -120,7 +127,13 @@ internal fun TypedBox(
 
                 isEnd -> {
                     asked.form.answers.checkNow(asked.question.id)
-                    focus.clearFocus()
+                    // The phone's own keyboard goes away. Without a focus the next key of another one would begin at the
+                    // top of the screen, where it closes the form.
+                    if (mode.inputMode == InputMode.Keyboard) {
+                        focus.moveFocus(FocusDirection.Next)
+                    } else {
+                        focus.clearFocus()
+                    }
                 }
 
                 else -> focus.moveFocus(FocusDirection.Next)

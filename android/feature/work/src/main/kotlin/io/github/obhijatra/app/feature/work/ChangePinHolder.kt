@@ -14,27 +14,33 @@ import io.github.obhijatra.app.sync.device.vault.pinProblem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 
 internal class ChangePinHolder(private val desk: Desk, private val scope: CoroutineScope) : WorkHolder {
-    private val fault = MutableStateFlow<PinFault?>(null)
+    /** What is wrong now, and how often something was. */
+    private val refused = MutableStateFlow<Pair<PinFault?, Int>>(null to 0)
 
-    val state: StateFlow<ChangePinState> =
-        desk.state(scope, ChangePinState(), desk.rules.shown, desk.errands.running, fault) { rules, running, fault ->
-            ChangePinState(rules.least, busy = ERRAND in running, fault)
-        }
+    val state: StateFlow<ChangePinState> = desk.state(
+        scope,
+        ChangePinState(),
+        desk.rules.shown,
+        desk.errands.running,
+        refused
+    ) { rules, running, (fault, times) -> ChangePinState(rules.least, busy = ERRAND in running, fault, times) }
 
     val actions = ChangePinActions(desk.host::back, ::change)
 
-    private fun change(old: String, new: String, again: String) =
-        desk.errands.run(ERRAND, { fault.value = it.fault() }) {
-            fault.value = faultIn(old, new, again)
-            if (fault.value != null) return@run
-            // Goes on to its end when the person leaves: nobody may be left in doubt about which PIN counts.
-            desk.vault.changePin(old, new)
-            desk.host.say(Context::pinChanged)
-            if (scope.isActive) desk.host.back()
-        }
+    private fun change(old: String, new: String, again: String) = desk.errands.run(ERRAND, { refuse(it.fault()) }) {
+        faultIn(old, new, again)?.let { return@run refuse(it) }
+        refused.update { (_, times) -> null to times }
+        // Goes on to its end when the person leaves: nobody may be left in doubt about which PIN counts.
+        desk.vault.changePin(old, new)
+        desk.host.say(Context::pinChanged)
+        if (scope.isActive) desk.host.back()
+    }
+
+    private fun refuse(fault: PinFault) = refused.update { (_, times) -> fault to times + 1 }
 
     private fun faultIn(old: String, new: String, again: String): PinFault? = when {
         old.isEmpty() -> PinFault.OldMissing

@@ -7,12 +7,17 @@ import android.media.AudioAttributes
 import android.media.MediaDataSource
 import android.media.MediaPlayer
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.obhijatra.app.capture.TooLargeHere
+import io.github.obhijatra.app.core.designsystem.DsNotice
+import io.github.obhijatra.app.core.designsystem.Tone
+import io.github.obhijatra.app.core.strings.R
+import io.github.obhijatra.app.core.strings.words
 import io.github.obhijatra.app.engine.api.AnswerFile
 import io.github.obhijatra.app.engine.api.FileOrigin
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +31,10 @@ internal class Sounds(private val files: RecordFiles, private val scope: Corouti
     var playing by mutableStateOf<String?>(null)
         private set
     var failed by mutableStateOf<String?>(null)
+        private set
+
+    /** What [failed] is larger than the memory of the phone has room for. */
+    var isTooLarge by mutableStateOf(false)
         private set
     private var player: MediaPlayer? = null
 
@@ -47,19 +56,24 @@ internal class Sounds(private val files: RecordFiles, private val scope: Corouti
         playing = key
         failed = null
         scope.launch {
-            val bytes = withContext(Dispatchers.IO) {
+            var hasNoRoom = false
+            val sound = withContext(Dispatchers.IO) {
                 try {
-                    open()?.use(::readSome)
+                    open()?.use(InMemory::of)
+                } catch (_: TooLargeHere) {
+                    hasNoRoom = true
+                    null
                 } catch (_: IOException) {
                     null
                 }
             }
             if (playing != key) return@launch
-            if (bytes == null) fail(key) else start(key, bytes)
+            isTooLarge = hasNoRoom
+            if (sound == null) fail(key) else start(key, sound)
         }
     }
 
-    private fun start(key: String, bytes: ByteArray) {
+    private fun start(key: String, sound: InMemory) {
         val new = MediaPlayer()
         player = new
         new.setAudioAttributes(SPEECH)
@@ -70,7 +84,7 @@ internal class Sounds(private val files: RecordFiles, private val scope: Corouti
             true
         }
         try {
-            new.setDataSource(InMemory(bytes))
+            new.setDataSource(Source(sound))
             new.prepareAsync()
         } catch (_: IOException) {
             fail(key)
@@ -90,38 +104,31 @@ internal class Sounds(private val files: RecordFiles, private val scope: Corouti
         playing = null
     }
 
-    private class InMemory(private val bytes: ByteArray) : MediaDataSource() {
-        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-            if (position >= bytes.size) return -1
-            val count = minOf(size, bytes.size - position.toInt())
-            bytes.copyInto(buffer, offset, position.toInt(), position.toInt() + count)
-            return count
-        }
+    private class Source(private val sound: InMemory) : MediaDataSource() {
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int =
+            sound.read(position, buffer, offset, size)
 
-        override fun getSize(): Long = bytes.size.toLong()
+        override fun getSize(): Long = sound.size.toLong()
 
         override fun close() = Unit
     }
 
     private companion object {
-        /** An hour of speech is smaller; more would not fit the memory of a cheap phone. */
-        const val MOST = 30 * 1024 * 1024
-
         val SPEECH: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
+    }
+}
 
-        /** Null when it is too large to play here. */
-        fun readSome(stream: InputStream): ByteArray? {
-            val out = ByteArrayOutputStream()
-            val piece = ByteArray(64 * 1024)
-            while (true) {
-                val count = stream.read(piece)
-                if (count < 0) return out.toByteArray()
-                if (out.size() + count > MOST) return null
-                out.write(piece, 0, count)
-            }
-        }
+/** Said below a button that has just not been able to play the sound [key], which is called [label]. */
+@Composable
+internal fun SoundFault(sounds: Sounds, key: String, label: String) {
+    if (sounds.failed != key) return
+    val failed = words(R.string.fill_sound_failed, "label" to label)
+    if (sounds.isTooLarge) {
+        DsNotice(words(R.string.android_question_too_large_here), tone = Tone.WARNING, heading = failed)
+    } else {
+        DsNotice(failed, tone = Tone.WARNING)
     }
 }

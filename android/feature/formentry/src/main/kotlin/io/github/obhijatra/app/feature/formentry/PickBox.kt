@@ -34,6 +34,7 @@ import io.github.obhijatra.app.core.designsystem.DsIcon
 import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsShapes
 import io.github.obhijatra.app.core.designsystem.DsType
+import io.github.obhijatra.app.core.designsystem.focusRing
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
@@ -52,6 +53,7 @@ internal fun PickBox(
         modifier
             .fillMaxWidth()
             .heightIn(min = DsTokens.sizeInputMin)
+            .focusRing(DsShapes.m)
             .clip(DsShapes.m)
             .border(colours.border, colours.outline, DsShapes.m)
             .clickable(role = Role.DropdownList, onClick = onOpen)
@@ -114,6 +116,7 @@ internal fun Cell(
     Box(
         modifier
             .heightIn(min = CELL)
+            .focusRing(DsShapes.s, inside = true)
             .clip(DsShapes.s)
             .background(if (isChosen) colours.selected else Color.Transparent)
             .border(if (isChosen) colours.border + 1.dp else colours.border, edge, DsShapes.s)

@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.obhijatra.app.capture.CapturedFile
+import io.github.obhijatra.app.capture.ifItFits
 import io.github.obhijatra.app.capture.picture.Jpeg
 import io.github.obhijatra.app.capture.picture.PictureInMemory
 import io.github.obhijatra.app.capture.picture.PictureWish
@@ -53,7 +54,9 @@ internal class PhotoTaking(private val maxPixels: Int?, private val patience: Du
         step = PhotoStep.Developing
         var next: PhotoStep = PhotoStep.Aiming
         try {
-            next = develop(withTimeoutOrNull(patience) { shoot() } ?: throw IOException("the camera did not answer"))
+            next = ifItFits {
+                develop(withTimeoutOrNull(patience) { shoot() } ?: throw IOException("the camera did not answer"))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

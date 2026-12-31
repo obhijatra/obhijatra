@@ -3,6 +3,9 @@
 package io.github.obhijatra.app.feature.formentry
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.obhijatra.app.core.designsystem.DsTheme
 import io.github.obhijatra.app.core.designsystem.testing.Look
+import io.github.obhijatra.app.core.designsystem.testing.ScreenReader
 import io.github.obhijatra.app.core.designsystem.testing.showIn
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.errorWords
@@ -58,6 +62,14 @@ internal class DoorTest {
 
     @Test
     fun `everyone can read why a form does not open`() = Look.All.forEach { showIn(it, "not-open") { Refused() } }
+
+    @Test
+    fun `whoever hears the app is told that the form does not open`() = runComposeUiTest {
+        var isRefused by mutableStateOf(false)
+        setContent { DsTheme { if (isRefused) Refused() else FormOpening(words(R.string.collect_filling), {}) } }
+        val ear = ScreenReader(mainClock, ::waitForIdle)
+        assertEquals(listOf("screen: ${word(R.string.collect_fill_failed)}"), ear.told { isRefused = true })
+    }
 
     @Test
     fun `whoever manages the form can be told which mistake it is`() {

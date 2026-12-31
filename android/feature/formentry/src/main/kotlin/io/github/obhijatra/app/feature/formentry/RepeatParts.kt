@@ -59,15 +59,15 @@ internal fun AboutRepeat(form: FillState, repeat: RepeatNode, isAlone: Boolean, 
     }
 }
 
-/** One entry in the overview: its name, its first answers and how it stands. */
+/** One entry in the overview: its name, its first answers and how it stands. [button] is for what is pressed. */
 @Composable
-internal fun EntryCard(form: FillState, repeat: RepeatNode, entry: EntryNode, modifier: Modifier) {
+internal fun EntryCard(form: FillState, repeat: RepeatNode, entry: EntryNode, modifier: Modifier, button: Modifier) {
     val context = LocalContext.current
     val title = context.entryTitle(entry, repeat.label)
     val details = form.entries.details(entry)
     LaunchedEffect(entry.id) { if (details == null) form.entries.look(entry.id) }
     Box(modifier) {
-        DsCard(onClick = { form.goTo(entry.id) }) {
+        DsCard(button, onClick = { form.goTo(entry.id) }) {
             // The menu stands beside the title, over the card: a button inside a button confuses screen readers.
             val besideMenu = if (repeat.canChange) Modifier.padding(end = DsTokens.space32) else Modifier
             Text(title, besideMenu, style = DsType.titleS)
@@ -139,11 +139,12 @@ internal fun EntryHeading(form: FillState, repeat: RepeatNode, entry: EntryNode,
 }
 
 @Composable
-internal fun AddEntry(form: FillState, repeat: RepeatNode, modifier: Modifier) = Box(modifier) {
+internal fun AddEntry(form: FillState, repeat: RepeatNode, modifier: Modifier, button: Modifier) = Box(modifier) {
     val name = LocalContext.current.entryName(repeat.label)
     DsButton(
         words(R.string.fill_entry_add, "label" to name),
         { form.entries.add(repeat.id) },
+        button,
         kind = ButtonKind.TONAL,
         icon = DsIcons.Add,
         wide = true

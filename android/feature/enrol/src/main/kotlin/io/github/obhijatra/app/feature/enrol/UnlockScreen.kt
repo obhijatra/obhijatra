@@ -4,6 +4,7 @@
 package io.github.obhijatra.app.feature.enrol
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
@@ -11,8 +12,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
@@ -27,6 +30,7 @@ import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsLoading
 import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsPinPad
+import io.github.obhijatra.app.core.designsystem.DsSaid
 import io.github.obhijatra.app.core.designsystem.DsScreen
 import io.github.obhijatra.app.core.designsystem.DsSheet
 import io.github.obhijatra.app.core.designsystem.DsStatus
@@ -119,6 +123,13 @@ fun UnlockScreen(state: UnlockState, actions: UnlockActions) {
         topBar = {
             DsTopBar(
                 words(R.string.common_product_name),
+                screen = words(
+                    when {
+                        state.pinLost -> R.string.collect_pin_lost
+                        state.offlineTooLong -> R.string.collect_too_long
+                        else -> R.string.android_pin_enter
+                    }
+                ),
                 actions = {
                     // Where several people work, this is in the list of them.
                     if (state.people.size <= 1) {
@@ -215,13 +226,12 @@ private fun PinMessage(state: UnlockState) {
         DsNotice(words(R.string.android_pin_tries_left, "n" to few), tone = Tone.WARNING)
     }
     if (state.waitMs > 0) {
-        // Not read out each second: whoever wants to know how long it still takes touches it.
-        Text(
-            words(R.string.collect_pin_wait_left, "time" to formats().clock(state.waitMs)),
-            color = Ds.colours.muted,
-            textAlign = TextAlign.Center,
-            style = DsType.body
-        )
+        val wait = words(R.string.collect_pin_wait_left, "time" to formats().clock(state.waitMs))
+        Box {
+            Text(wait, color = Ds.colours.muted, textAlign = TextAlign.Center, style = DsType.body)
+            // As it begins, and not each second: whoever wants to know how long it still takes touches the words.
+            DsSaid(remember { wait }, Modifier.align(Alignment.BottomEnd))
+        }
     }
 }
 

@@ -44,7 +44,9 @@ internal fun StepPage(
     val scroll = rememberScrollState()
     BackHandler(onBack != null) { onBack?.invoke() }
     DsScreen(
-        topBar = { DsTopBar(step.text(), leave = onBack?.let { Leave.BACK }, onLeave = { onBack?.invoke() }) },
+        topBar = {
+            DsTopBar(step.text(), screen = heading, leave = onBack?.let { Leave.BACK }, onLeave = { onBack?.invoke() })
+        },
         scroll = scroll,
         actions = actions
     ) {

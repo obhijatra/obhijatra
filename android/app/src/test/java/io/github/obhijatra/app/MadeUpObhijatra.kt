@@ -97,21 +97,30 @@ class MadeUpObhijatra : ObhijatraApp() {
         throw e.cause ?: e
     }
 
-    /** Lets things happen, on all threads, until this is so. The time of the made-up phone passes a little with it. */
-    fun until(what: String, isSo: () -> Boolean) {
+    /**
+     * Lets things happen, on all threads, until this is so. The time of the made-up phone passes a little with it.
+     *
+     * @param inRealTime it passes as fast as it does here. Otherwise it is several times as fast: the few seconds
+     *   that a form gets to save before the lock are over then while the threads that save it have hardly begun.
+     */
+    fun until(what: String, inRealTime: Boolean = false, isSo: () -> Boolean) {
         val start = TimeSource.Monotonic.markNow()
+        var passed = Duration.ZERO
         while (!isSo()) {
-            check(start.elapsedNow() < 30.seconds) { "waited too long until $what" }
+            val now = start.elapsedNow()
+            check(now < 30.seconds) { "waited too long until $what" }
             if (isMain()) ShadowLooper.idleMainLooper(10, TimeUnit.MILLISECONDS)
-            later(10.milliseconds)
+            val step = if (inRealTime) (now - passed).inWholeMilliseconds.milliseconds else 10.milliseconds
+            later(step)
+            passed += step
             Thread.sleep(1)
         }
     }
 
-    /** Does something below the screens to its end. */
-    fun <T> run(what: suspend () -> T): T {
+    /** Does something below the screens to its end. See [until] for the time that passes meanwhile. */
+    fun <T> run(inRealTime: Boolean = false, what: suspend () -> T): T {
         val done = CoroutineScope(Dispatchers.Default).async { what() }
-        until("it has come to its end") { done.isCompleted }
+        until("it has come to its end", inRealTime) { done.isCompleted }
         return done.getCompleted()
     }
 

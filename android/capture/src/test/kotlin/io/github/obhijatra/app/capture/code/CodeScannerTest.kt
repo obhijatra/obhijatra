@@ -17,8 +17,10 @@ import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
+import io.github.obhijatra.app.capture.CapturedFile
 import io.github.obhijatra.app.capture.FileInMemory
 import io.github.obhijatra.app.capture.Samples
+import io.github.obhijatra.app.capture.TooLargeHere
 import io.github.obhijatra.app.capture.show
 import io.github.obhijatra.app.capture.words
 import io.github.obhijatra.app.core.strings.R
@@ -105,5 +107,9 @@ class CodeScannerTest {
         assertThrows(IOException::class.java) {
             runBlocking { codeInPicture(picture(Samples.packed(9, 9))) { throw UnsatisfiedLinkError() } }
         }
+        val huge = object : CapturedFile by picture(ByteArray(0)) {
+            override fun open() = throw OutOfMemoryError()
+        }
+        assertThrows(TooLargeHere::class.java) { runBlocking { codeInPicture(huge) { JavaReader } } }
     }
 }

@@ -14,8 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -33,11 +37,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import io.github.obhijatra.app.core.designsystem.ButtonKind
@@ -47,9 +49,11 @@ import io.github.obhijatra.app.core.designsystem.DsIcon
 import io.github.obhijatra.app.core.designsystem.DsIconButton
 import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsNotice
+import io.github.obhijatra.app.core.designsystem.DsSaid
 import io.github.obhijatra.app.core.designsystem.DsShapes
 import io.github.obhijatra.app.core.designsystem.DsSheet
 import io.github.obhijatra.app.core.designsystem.DsType
+import io.github.obhijatra.app.core.designsystem.focusRing
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.formats
@@ -66,7 +70,9 @@ internal fun RankControl(asked: Asked) {
         val byValue = choices.associateBy { it.value }
         ranked.orEmpty().mapNotNull { byValue[it] } + choices.filter { it.value !in ranked.orEmpty() }
     }
-    var said by remember { mutableStateOf("") }
+
+    /** Which choice was moved last, and the words for that. */
+    var moved by remember { mutableStateOf<Pair<String, String>?>(null) }
     val context = LocalContext.current
 
     fun move(from: Int, to: Int) {
@@ -74,7 +80,7 @@ internal fun RankControl(asked: Asked) {
         val order = items.toMutableList().apply { add(to, removeAt(from)) }
         asked.give(Answer.Several(order.map { it.value }))
         val values = arrayOf("label" to nameOf(items[from]), "place" to to + 1, "n" to order.size)
-        said = context.words(R.string.fill_rank_moved, *values)
+        moved = items[from].value to context.words(R.string.fill_rank_moved, *values)
     }
     FaultLine(asked)
     if (items.isEmpty()) return DsNotice(words(R.string.fill_no_choices))
@@ -82,24 +88,21 @@ internal fun RankControl(asked: Asked) {
     val drag = remember(asked.question.id) { Dragging() }
     Column(verticalArrangement = Arrangement.spacedBy(DsTokens.space8)) {
         items.forEachIndexed { i, choice ->
-            key(choice.value) { RankRow(choice, i, items.size, ranked != null, drag, ::move) }
+            key(choice.value) {
+                val said = moved?.takeIf { it.first == choice.value }?.second.orEmpty()
+                RankRow(choice, i, items.size, ranked != null, said, drag, ::move)
+            }
         }
     }
     // An order that is right as it stands has to be given too: nobody can tell it from one not looked at.
     if (ranked == null) {
         DsButton(
             words(R.string.fill_rank_keep),
-            { asked.give(Answer.Several(items.map { it.value })) },
+            { asked.give(Answer.Several(items.map { it.value }), isNews = true) },
             kind = ButtonKind.TONAL,
             icon = DsIcons.Check
         )
     }
-    Box(
-        Modifier.semantics {
-            liveRegion = LiveRegionMode.Polite
-            contentDescription = said
-        }
-    )
 }
 
 /** The row under the finger, and where it would go. */
@@ -135,12 +138,14 @@ private class Dragging {
     }
 }
 
+/** @param said read out when it changes, for the row that has just been moved. */
 @Composable
 private fun RankRow(
     choice: Choice,
     at: Int,
     count: Int,
     isRanked: Boolean,
+    said: String,
     drag: Dragging,
     onMove: (Int, Int) -> Unit
 ) {
@@ -152,9 +157,13 @@ private fun RankRow(
     var isPlacing by rememberSaveable { mutableStateOf(false) }
     val move by rememberUpdatedState(onMove)
     val isHeld = drag.from == at
+    val inView = remember { BringIntoViewRequester() }
+    // It may have been moved off the screen.
+    LaunchedEffect(said) { if (said.isNotEmpty()) inView.bringIntoView() }
     Row(
         Modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(inView)
             .zIndex(if (isHeld) 1f else 0f)
             .graphicsLayer { translationY = drag.offsetOf(at, gap) }
             .onSizeChanged { drag.heights[at] = it.height }
@@ -164,6 +173,7 @@ private fun RankRow(
             .padding(vertical = DsTokens.space4),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        DsSaid(said)
         PlaceNumber(at, isRanked, words(R.string.fill_rank_place, "label" to name)) { isPlacing = true }
         Column(
             Modifier.weight(1f).padding(vertical = DsTokens.space8).semantics(mergeDescendants = true) {}
@@ -217,12 +227,14 @@ private fun RankRow(
 @Composable
 private fun PlaceNumber(at: Int, isRanked: Boolean, label: String, onOpen: () -> Unit) {
     val number = formats().digits("${at + 1}")
+    val place = if (isRanked) number else words(R.string.fill_not_answered)
     Box(
         Modifier
             .defaultMinSize(DsTokens.sizeTargetMin, DsTokens.sizeTargetMin)
+            .focusRing(DsShapes.s, inside = true)
             .clip(DsShapes.s)
             .clickable(role = Role.Button, onClick = onOpen)
-            .semantics { contentDescription = "$label: $number" },
+            .semantics { contentDescription = "$label: $place" },
         contentAlignment = Alignment.Center
     ) {
         Text(

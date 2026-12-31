@@ -10,6 +10,7 @@ import android.graphics.ImageDecoder
 import android.graphics.PixelFormat
 import android.os.Build
 import android.util.Size
+import io.github.obhijatra.app.capture.TooLargeHere
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlin.math.ceil
@@ -60,7 +61,7 @@ internal fun unpack(source: ImageDecoder.Source, longest: Int, seeThrough: Boole
     if (e.error == ImageDecoder.DecodeException.SOURCE_EXCEPTION) throw IOException(e)
     throw UnknownPicture(e)
 } catch (e: OutOfMemoryError) {
-    throw IOException("too little memory for this picture", e)
+    throw TooLargeHere(e)
 }
 
 /**

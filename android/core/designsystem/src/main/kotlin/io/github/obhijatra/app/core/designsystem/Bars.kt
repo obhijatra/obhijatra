@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +56,9 @@ internal val LocalLifted = staticCompositionLocalOf { false }
 /**
  * The bar at the top of a screen. [title] is the heading of the screen.
  *
+ * @param screen what a screen reader says when the screen comes, or when this changes. It has to be told: for Android
+ * the whole app is one window, in which only something has changed. Give the heading of the page here where [title]
+ * says something else.
  * @param leaveLabel what the cross does when it does more than close: "Save and close".
  * @param actions two [DsIconButton]s at most.
  * @param status a second line, for the state of sending.
@@ -64,6 +68,7 @@ fun DsTopBar(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    screen: String = title,
     leave: Leave? = null,
     leaveLabel: String? = null,
     onLeave: () -> Unit = {},
@@ -75,7 +80,12 @@ fun DsTopBar(
         WindowInsets.statusBars.union(
             WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
         )
-    Column(modifier.fillMaxWidth().background(if (lifted) Ds.colours.bar else Ds.colours.surface)) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(if (lifted) Ds.colours.bar else Ds.colours.surface)
+            .semantics { paneTitle = screen }
+    ) {
         Row(
             Modifier
                 .windowInsetsPadding(insets)

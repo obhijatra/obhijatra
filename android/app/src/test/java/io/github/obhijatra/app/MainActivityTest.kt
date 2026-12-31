@@ -75,7 +75,7 @@ class MainActivityTest {
     }
 
     private fun waitUntil(what: String, isSo: () -> Boolean) {
-        app.until(what, isSo)
+        app.until(what, isSo = isSo)
         ShadowLooper.idleMainLooper()
         compose.waitForIdle()
     }

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import io.github.obhijatra.app.capture.CapturedFile
+import io.github.obhijatra.app.capture.TooLargeHere
 import io.github.obhijatra.app.capture.picture.PictureElsewhere
 import io.github.obhijatra.app.capture.picture.PictureWish
 import io.github.obhijatra.app.capture.picture.UnknownPicture
@@ -31,6 +32,9 @@ enum class FileProblem {
     WrongKind,
     Empty,
     TooLarge,
+
+    /** A picture that has to be made smaller, and has no room in the memory of this phone for that. */
+    TooLargeHere,
 
     /** A picture that this phone cannot read, so what is hidden in it cannot be taken out either. */
     UnknownPicture,
@@ -65,6 +69,8 @@ internal suspend fun look(resolver: ContentResolver, uri: Uri, wish: FileWish): 
         throw e
     } catch (_: UnknownPicture) {
         Choice.Refused(FileProblem.UnknownPicture)
+    } catch (_: TooLargeHere) {
+        Choice.Refused(FileProblem.TooLargeHere)
     } catch (_: IOException) {
         Choice.Refused(FileProblem.Unreadable)
     } catch (_: RuntimeException) {

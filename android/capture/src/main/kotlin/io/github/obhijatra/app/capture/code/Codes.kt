@@ -5,6 +5,7 @@ package io.github.obhijatra.app.capture.code
 import android.graphics.Bitmap
 import androidx.camera.core.ImageProxy
 import io.github.obhijatra.app.capture.CapturedFile
+import io.github.obhijatra.app.capture.ifItFits
 import io.github.obhijatra.app.capture.picture.PictureInMemory
 import io.github.obhijatra.app.capture.picture.unpack
 import java.io.IOException
@@ -53,7 +54,7 @@ suspend fun codeInPicture(photo: CapturedFile, kinds: Set<CodeKind> = CodeKind.e
 
 internal suspend fun codeInPicture(photo: CapturedFile, newReader: () -> CodeReader): ScannedCode? =
     withContext(Dispatchers.IO) {
-        val bytes = photo.open().use(InputStream::readBytes)
+        val bytes = ifItFits { photo.open().use(InputStream::readBytes) }
         val picture = unpack(PictureInMemory(bytes).decoder(), PICTURE_SIDE)
         try {
             newReader().read(picture).pointedAt()

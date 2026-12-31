@@ -52,7 +52,9 @@ internal class Entries(private val form: FillState) {
         form.countAgain()
         if (form.isShared) {
             form.turn {
-                form.update(session.addEntry(repeat).screen)
+                val added = session.addEntry(repeat)
+                form.update(added.screen)
+                form.look(At.Entry(repeat, added.entry, hasCome = true))
                 form.changed()
             }
         } else {
@@ -84,15 +86,21 @@ internal class Entries(private val form: FillState) {
         form.countAgain()
         undo = Undo(entry, repeat, removed.removal)
         form.update(removed.screen)
+        // The cards of an overview move up; on a page with other questions that would lead into the next entry.
+        val cards = (form.view.page?.node as? RepeatNode)?.entries.orEmpty()
+        val next = cards.getOrNull(minOf(entry.position - 1, cards.lastIndex))
+        form.look(At.Entry(entry.repeat, next?.id, hasCome = false))
         form.changed()
     }
 
     /** Its files stay for as long as it can come back: see [undo]. */
     fun putBack() = form.turn {
-        val removal = undo?.removal ?: return@turn
+        val (entry, removal) = undo?.let { it.entry to it.removal } ?: return@turn
         try {
             form.countAgain()
-            form.update(session.putBack(removal).screen)
+            val back = session.putBack(removal)
+            form.update(back.screen)
+            form.look(At.Entry(entry.repeat, back.entry, hasCome = true))
         } finally {
             undo = null
             form.changed()

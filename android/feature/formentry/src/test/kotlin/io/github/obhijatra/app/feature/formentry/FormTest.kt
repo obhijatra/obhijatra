@@ -273,7 +273,12 @@ internal class Walk(val ui: ComposeUiTest, val state: FillState) {
         type(text)
         later(1_000)
         val question = state.view.page!!.questions.single()
-        await { state.searches.listed(question).size == left }
+        await {
+            // On a busy computer the search for what stood there before may only now end. The wait for the last letter
+            // begins after it, and on this clock it ends only when somebody moves it on.
+            ui.mainClock.advanceTimeBy(100)
+            state.searches.listed(question).size == left
+        }
     }
 
     fun misses(text: String) = ui.onAllNodesWithText(text, substring = true).assertCountEquals(0)

@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -47,7 +48,8 @@ import io.github.obhijatra.app.engine.api.Text as Wording
 @Composable
 internal fun QuestionBox(asked: Asked, modifier: Modifier = Modifier) {
     val question = asked.question
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsTokens.space12)) {
+    val top = asked.focuses.wordsOf(question, asked.isAlone)
+    Column(modifier.fillMaxWidth().keepsFocus(asked.focuses, top), Arrangement.spacedBy(DsTokens.space12)) {
         QuestionWords(
             asked.form,
             question,
@@ -84,6 +86,9 @@ internal fun NoteBox(
     }
 }
 
+/** On a page of its own they are also the top of the page. */
+private fun Focuses.wordsOf(node: FormNode, isAlone: Boolean) = if (isAlone) top else words(node.id)
+
 @Composable
 private fun QuestionWords(
     form: FillState,
@@ -95,7 +100,7 @@ private fun QuestionWords(
     isAlone: Boolean,
     isRequired: Boolean
 ) {
-    val to = if (isAlone) focuses.top else focuses.words(node.id)
+    val to = focuses.wordsOf(node, isAlone)
     val label = node.label?.takeIf { it.said() != null }
     val readable = Modifier.readable(focuses, to).semantics { if (isAlone) heading() }
     if (label != null) {

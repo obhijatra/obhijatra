@@ -24,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -34,7 +35,6 @@ import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsIcons
 import io.github.obhijatra.app.core.designsystem.DsNotice
 import io.github.obhijatra.app.core.designsystem.DsRow
-import io.github.obhijatra.app.core.designsystem.DsSearchField
 import io.github.obhijatra.app.core.designsystem.DsShapes
 import io.github.obhijatra.app.core.designsystem.DsType
 import io.github.obhijatra.app.core.designsystem.Tone
@@ -60,6 +60,7 @@ internal fun PageView(form: FillState, view: View) {
             At.Top, At.Problems -> 0
             is At.Question -> ABOVE + parts.indexOfFirst { it.key == Part.keyOf(at.id) }
             is At.Fault -> ABOVE + parts.indexOfFirst { it.key == Part.keyOf(at.id) }
+            is At.Entry -> ABOVE + parts.indexOfFirst { it.key == at.id?.let(Part::keyOf) ?: Part.addTo(at.repeat) }
         }
     }
     val isAlone = page.ref.kind == PageKind.QUESTION
@@ -196,23 +197,22 @@ private fun PartView(form: FillState, part: Part, isAlone: Boolean, focuses: Foc
         }
 
         is Part.Search -> Column(modifier, Arrangement.spacedBy(DsTokens.space8)) {
-            DsSearchField(searches.query(part.question.id), words(R.string.fill_choice_search))
+            ChoiceSearch(searches.query(part.question.id), searches.hits(part.question))
             val asked = Asked(form, part.question, focuses, isAlone)
             if (part.question.type == QuestionType.SELECT_MULTIPLE || asked.chosen.isNotEmpty()) ChosenLine(asked)
-            if (searches.listed(part.question).isEmpty()) {
-                Text(words(R.string.common_no_match), style = DsType.body)
-            }
+            if (searches.listed(part.question).isEmpty()) NoMatch()
         }
 
         is Part.Row -> ChoiceRow(Asked(form, part.question, focuses, isAlone), part.choice, modifier)
 
         is Part.About -> AboutRepeat(form, part.repeat, !form.isShared, focuses, modifier)
 
-        is Part.Card -> EntryCard(form, part.repeat, part.entry, modifier)
+        is Part.Card ->
+            EntryCard(form, part.repeat, part.entry, modifier, Modifier.focusRequester(focuses.answer(part.entry.id)))
 
         is Part.EntryHeading -> EntryHeading(form, part.repeat, part.entry, focuses, modifier)
 
-        is Part.Add -> AddEntry(form, part.repeat, modifier)
+        is Part.Add -> AddEntry(form, part.repeat, modifier, Modifier.focusRequester(focuses.answer(part.repeat.id)))
     }
 }
 

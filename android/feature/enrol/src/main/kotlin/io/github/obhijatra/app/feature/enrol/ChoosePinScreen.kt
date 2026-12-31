@@ -153,11 +153,15 @@ private fun EnterNewPin(state: ChoosePinState, actions: ChoosePinActions) {
     val again = state.stage == PinStage.AGAIN
     val scroll = keysInSight(readFirst = state.problem != null)
     val back = { if (!state.busy) if (again) actions.startOver() else actions.back() }
+    val heading = words(if (again) R.string.collect_pin_again else R.string.collect_pin_new)
     BackHandler(onBack = back)
-    DsScreen(topBar = { DsTopBar(state.step.text(), leave = Leave.BACK, onLeave = back) }, scroll = scroll) {
+    DsScreen(
+        topBar = { DsTopBar(state.step.text(), screen = heading, leave = Leave.BACK, onLeave = back) },
+        scroll = scroll
+    ) {
         KeypadPage(scroll, {
             Text(
-                words(if (again) R.string.collect_pin_again else R.string.collect_pin_new),
+                heading,
                 Modifier.semantics { heading() },
                 textAlign = TextAlign.Center,
                 style = DsType.title

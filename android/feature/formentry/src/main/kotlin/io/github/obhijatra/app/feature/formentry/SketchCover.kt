@@ -38,11 +38,14 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import io.github.obhijatra.app.capture.TooLargeHere
+import io.github.obhijatra.app.capture.ifItFits
 import io.github.obhijatra.app.core.designsystem.ButtonKind
 import io.github.obhijatra.app.core.designsystem.Ds
 import io.github.obhijatra.app.core.designsystem.DsActionArea
@@ -59,6 +62,7 @@ import io.github.obhijatra.app.core.designsystem.DsTextField
 import io.github.obhijatra.app.core.designsystem.DsTopBar
 import io.github.obhijatra.app.core.designsystem.Leave
 import io.github.obhijatra.app.core.designsystem.Tone
+import io.github.obhijatra.app.core.designsystem.focusRing
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
@@ -81,6 +85,7 @@ internal fun SketchCover(asked: Asked, sheet: Sheet, onClose: () -> Unit) {
     }
     val ink = sheet.ink ?: if (photo != null) Ink.RED else Ink.BLACK
     var isSaving by remember { mutableStateOf(false) }
+    var hasFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     BackHandler(onBack = onClose)
     DsScreen(
@@ -101,9 +106,16 @@ internal fun SketchCover(asked: Asked, sheet: Sheet, onClose: () -> Unit) {
                     words(R.string.common_done),
                     {
                         isSaving = true
+                        hasFailed = false
                         scope.launch {
                             val paper = if (isSignature) Sheet.SIGNATURE else Sheet.DRAWING
-                            val bytes = sheet.picture((under as? Shown.Ready)?.picture, paper)
+                            val bytes = try {
+                                ifItFits { sheet.picture((under as? Shown.Ready)?.picture, paper) }
+                            } catch (_: TooLargeHere) {
+                                hasFailed = true
+                                isSaving = false
+                                return@launch
+                            }
                             val type = if (photo == null) "image/png" else "image/jpeg"
                             asked.form.answers.giveFile(asked.question, type, null, bytes::inputStream)
                             onClose()
@@ -117,19 +129,24 @@ internal fun SketchCover(asked: Asked, sheet: Sheet, onClose: () -> Unit) {
         }
     ) {
         DsPage {
-            Example(words(if (isSignature) R.string.fill_sign_here else R.string.fill_draw_here))
+            if (hasFailed) DsNotice(words(R.string.fill_finish_failed), tone = Tone.ERROR)
+            val here = words(if (isSignature) R.string.fill_sign_here else R.string.fill_draw_here)
+            // The sheet below is called the same.
+            Example(here, Modifier.clearAndSetSemantics { })
             when (under) {
                 null -> {
                     val paper = if (isSignature) Sheet.SIGNATURE else Sheet.DRAWING
-                    Paper(sheet, ink, null, paper.width.toFloat() / paper.height)
+                    Paper(sheet, ink, null, paper.width.toFloat() / paper.height, here)
                 }
 
                 is Shown.Ready ->
-                    Paper(sheet, ink, under.picture, under.picture.width.toFloat() / under.picture.height)
+                    Paper(sheet, ink, under.picture, under.picture.width.toFloat() / under.picture.height, here)
 
                 Shown.Loading -> DsLoading(words(R.string.common_loading))
 
                 Shown.Missing -> DsNotice(words(R.string.fill_photo_failed), tone = Tone.ERROR)
+
+                Shown.TooLarge -> TooLargeToShow()
             }
             if (isSignature) {
                 DsTextField(
@@ -145,8 +162,7 @@ internal fun SketchCover(asked: Asked, sheet: Sheet, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Paper(sheet: Sheet, ink: Ink, under: ImageBitmap?, shape: Float) {
-    val here = words(R.string.fill_draw_here)
+private fun Paper(sheet: Sheet, ink: Ink, under: ImageBitmap?, shape: Float, here: String) {
     val current by rememberUpdatedState(ink)
     Canvas(
         Modifier
@@ -191,6 +207,7 @@ private fun Inks(chosen: Ink, onChoose: (Ink) -> Unit) = Column(
             Box(
                 Modifier
                     .size(DsTokens.sizeTargetMin)
+                    .focusRing(DsShapes.full)
                     .clip(DsShapes.full)
                     .selectable(ink == chosen, role = Role.RadioButton) { onChoose(ink) }
                     .semantics { contentDescription = name }

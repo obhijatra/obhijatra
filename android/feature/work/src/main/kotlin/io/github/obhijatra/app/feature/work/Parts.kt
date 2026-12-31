@@ -189,7 +189,7 @@ internal fun <T> ChoiceSheet(
     title: Int,
     choices: List<T>,
     chosen: T,
-    label: @Composable (T) -> String,
+    label: @Composable (T) -> CharSequence,
     onChoose: (T) -> Unit,
     onDone: () -> Unit
 ) = DsSheet(words(title), onDone) {

@@ -5,6 +5,7 @@ package io.github.obhijatra.app.core.designsystem
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
@@ -31,9 +33,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -59,14 +66,17 @@ fun DsScreen(
     content: @Composable BoxScope.() -> Unit
 ) {
     val keyboard by keyboardRoom()
+    var height by remember { mutableIntStateOf(0) }
+    val place = remember { InScreen() }
+    val moved = if (scroll == null) modifier else modifier.movedByKeys(scroll) { height }
     Scaffold(
-        modifier,
+        if (scroll is LazyListState) moved.stoppedAt(scroll, place) else moved,
         topBar = {
             CompositionLocalProvider(LocalLifted provides (scroll?.canScrollBackward == true), content = topBar)
         },
         bottomBar = {
             val places = bottomBar.takeIf { keyboard == Keyboard.AWAY }
-            Column(Modifier.imePadding()) {
+            Column(Modifier.imePadding().onFocusChanged { place.isBelow = it.hasFocus }) {
                 if (actions != null && keyboard != Keyboard.NEEDS_ROOM) {
                     val below = if (places ==
                         null
@@ -85,7 +95,17 @@ fun DsScreen(
         contentColor = Ds.colours.onSurface,
         contentWindowInsets = WindowInsets.safeDrawing
     ) { bars ->
-        Box(Modifier.fillMaxSize().padding(bars).consumeWindowInsets(bars), content = content)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(bars)
+                .consumeWindowInsets(bars)
+                .onSizeChanged { height = it.height }
+                .onFocusChanged { place.isInContent = it.hasFocus }
+                .focusRequester(place.content)
+                .focusGroup(),
+            content = content
+        )
     }
 }
 

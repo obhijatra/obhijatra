@@ -41,8 +41,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -67,10 +75,18 @@ fun DsSheet(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sheet = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val close = { scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }.let {} }
     ModalBottomSheet(
         onDismiss,
-        modifier,
+        modifier
+            // Material would call every sheet "Bottom sheet".
+            .semantics { paneTitle = title }
+            .onKeyEvent {
+                // Dialogs and menus know this key by themselves.
+                (it.key == Key.Escape && it.type == KeyEventType.KeyUp).also { isEscape -> if (isEscape) close() }
+            },
         sheetState = sheet,
         sheetMaxWidth = DsTokens.sizeSheetMax,
         shape = RoundedCornerShape(topStart = DsTokens.radiusXl, topEnd = DsTokens.radiusXl),
@@ -80,27 +96,26 @@ fun DsSheet(
         scrimColor = Ds.colours.scrim,
         dragHandle = null
     ) {
-        Row(
-            Modifier.padding(start = DsTokens.space24, end = DsTokens.space12, top = DsTokens.space12),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(title, Modifier.weight(1f).semantics { heading() }, style = DsType.title)
-            DsIconButton(
-                DsIcons.Close,
-                words(R.string.common_close),
-                { scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() } }
+        // Inside, where the focus is that of the sheet. Outside the arrows would first go through what lies behind it.
+        Column(Modifier.movedByKeys(scroll) { scroll.viewportSize }) {
+            Row(
+                Modifier.padding(start = DsTokens.space24, end = DsTokens.space12, top = DsTokens.space12),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(title, Modifier.weight(1f).semantics { heading() }, style = DsType.title)
+                DsIconButton(DsIcons.Close, words(R.string.common_close), close)
+            }
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(scroll)
+                    .padding(horizontal = DsTokens.space24)
+                    .padding(top = DsTokens.space8, bottom = DsTokens.space24),
+                verticalArrangement = Arrangement.spacedBy(DsTokens.space16),
+                content = content
             )
+            if (actions != null) DsActionArea(content = actions)
         }
-        Column(
-            Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = DsTokens.space24)
-                .padding(top = DsTokens.space8, bottom = DsTokens.space24),
-            verticalArrangement = Arrangement.spacedBy(DsTokens.space16),
-            content = content
-        )
-        if (actions != null) DsActionArea(content = actions)
     }
 }
 
@@ -127,10 +142,17 @@ fun DsDialog(
     content: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     val colours = Ds.colours
+    val scroll = rememberScrollState()
     // Android's own width for dialogs is too narrow on small phones and leaves no margin on others.
-    BasicAlertDialog(onDismiss, modifier, DialogProperties(usePlatformDefaultWidth = false)) {
+    BasicAlertDialog(
+        onDismiss,
+        // Otherwise a screen reader says "Dialogue" for every one of them.
+        Modifier.semantics { paneTitle = title }.then(modifier),
+        DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Column(
             Modifier
+                .movedByKeys(scroll) { scroll.viewportSize }
                 .padding(DsTokens.space16)
                 .widthIn(max = DsTokens.sizeDialogMax)
                 .fillMaxWidth()
@@ -143,7 +165,7 @@ fun DsDialog(
                 .padding(DsTokens.space24)
         ) {
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                Modifier.weight(1f, fill = false).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(DsTokens.space12)
             ) {
                 Text(title, Modifier.semantics { heading() }, style = DsType.title)
@@ -223,7 +245,12 @@ fun DsSnackbars(state: SnackbarHostState, modifier: Modifier = Modifier) {
         ) {
             Text(
                 data.visuals.message,
-                Modifier.weight(1f).padding(end = DsTokens.space12).padding(vertical = DsTokens.space12),
+                Modifier
+                    .weight(1f)
+                    .padding(end = DsTokens.space12)
+                    .padding(vertical = DsTokens.space12)
+                    // Material says "Alert" when this comes, and not what has happened.
+                    .semantics { liveRegion = LiveRegionMode.Polite },
                 color = colours.onInverse,
                 style = DsType.body
             )
