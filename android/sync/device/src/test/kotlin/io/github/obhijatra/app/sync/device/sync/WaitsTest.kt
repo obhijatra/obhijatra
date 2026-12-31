@@ -204,9 +204,34 @@ class WaitsTest {
     }
 
     @Test
+    fun `it ends when the app is opened over a connection that work in the background has found to be good`() =
+        atWork(timeout = 1.minutes) {
+            line = noNetwork
+            val made = record()
+            direct()
+            between(at("POST", "/packages", always { answer(429, """{"code":"too_many_open"}""") }))
+            reopen(unlock = true)
+            while (outbox().single().nextAt - phone.now() < 20 * MINUTES) pass(MINUTES)
+            val who = person
+            close()
+            wake()
+            direct()
+            engine = device.engine(who)
+            device.sendInBackground()
+            pass(10_000)
+            fast()
+            assertEquals(Connection.GOOD, engine.monitor.connection.value)
+            assertEquals("nobody has opened it", 0, server.packages.records.size)
+            start(who, unlock = true)
+            pass(MINUTES)
+            assertTrue(made.instance in server.packages.records)
+        }
+
+    @Test
     fun `on another network a server is asked again when it allows, however long the wait had become`() =
         atWork(timeout = 1.minutes) {
-            between(at("POST", "/packages", always { answer(503, """{"code":"busy"}""", mapOf("Retry-After" to "90")) }))
+            val busy = answer(503, """{"code":"busy"}""", mapOf("Retry-After" to "90"))
+            between(at("POST", "/packages", always { busy }))
             val made = record()
             while (state.nextTry - phone.now() < 20 * MINUTES) passInUse(5000)
             direct()

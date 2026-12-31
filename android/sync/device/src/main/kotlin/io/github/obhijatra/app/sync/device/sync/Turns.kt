@@ -111,6 +111,8 @@ internal class Turns(
     /** Somebody has opened the app. That the phone starts it to work in the background is something else. */
     fun opened() {
         isUntried = true
+        // Work in the background may have looked at the connection a moment ago, and its waits go on.
+        checkAt = 0
         pace.opened()
     }
 
@@ -294,7 +296,14 @@ internal class Turns(
             client.barrier()?.let { stopAt(it) }
         }
         forgetBarrier()
-        val isBetter = if (now == Connection.GOOD) before != Connection.GOOD else now == Connection.FAIR && isUntried
+        val isBetter = when (now) {
+            // It may have been good already when somebody opened the app.
+            Connection.GOOD -> isUntried || before != Connection.GOOD
+
+            Connection.FAIR -> isUntried
+
+            else -> false
+        }
         if (isBetter) startAfresh(byPerson = false)
     }
 
