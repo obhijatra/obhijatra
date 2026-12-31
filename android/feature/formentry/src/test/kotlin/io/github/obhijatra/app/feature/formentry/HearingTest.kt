@@ -377,6 +377,50 @@ internal class HearingTest : FormTest() {
         }
     }
 
+    @Test
+    fun `another mistake than before is told once`() {
+        val rules = "required=\"true()\" constraint=\". &lt; 31\" jr:constraintMsg=\"No more than 30.\""
+        show(open(TestForm().ask("n", "How many?", "কতজন?", "int", rules = rules))) {
+            val ear = listens()
+            for ((text, mistake) in listOf("" to word(R.string.fill_answer_missing), "33" to "No more than 30.")) {
+                type(text)
+                val told = ear.told { next() }
+                assertEquals("$told", 1, told.count { mistake in it })
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rGB-w320dp-h1200dp-xhdpi")
+    fun `on a page of several the mistake is told when somebody goes on, and not again with all others`() {
+        val required = "required=\"true()\""
+        val form = TestForm().group("all", "All", "সব", "field-list") {
+            ask("age", "How old?", "বয়স কত?", "int")
+            choose("water", "Which water?", "কোন পানি?", *fruits(2), rules = required)
+            choose("other", "What else?", "আর কী?", *fruits(2), rules = required)
+            ask("name", "Your name", "আপনার নাম", rules = required)
+        }
+        show(open(form)) {
+            val ear = listens()
+            type("many")
+            val letters = "live: ${word(R.string.common_error_prefix)} ${word(R.string.fill_number_letters)}"
+            val told = ear.told {
+                ui.onAllNodes(hasText("Fruit 1"))[0].performClick()
+                settle()
+            }
+            assertEquals("$told", 1, told.count { it == letters })
+            val refused = ear.told {
+                state.answers.give(state.view.page!!.questions[1], Answer.One("nothing"))
+                settle()
+            }
+            val words = "live: ${word(R.string.common_error_prefix)} ${word(R.string.fill_answer_refused)}"
+            assertEquals(listOf(words), refused)
+            val all = ear.told { next() }
+            assertTrue("$all", "focus: ${word(R.string.common_fix_problems, "n" to 4)}, heading" in all)
+            assertTrue("$all", all.none { it.startsWith("live: ") })
+        }
+    }
+
     // ---- Searching ----
 
     @Test

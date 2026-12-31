@@ -67,6 +67,7 @@ import io.github.obhijatra.app.core.strings.words
  * type into the phone's saved state, outside the vault.
  * @param required true and false add the words "Required" and "Optional"; null adds nothing.
  * @param error what is wrong and how to put it right, a whole sentence.
+ * @param isErrorTold false where the focus is sent to the box, or where the error is said in another way.
  * @param limit the most characters. People may type more and are told how many are too many.
  * @param onDone what the last key of the keyboard does; it says "Done" unless [keyboard] says otherwise.
  * @param code for codes that are read out or compared letter by letter.
@@ -81,6 +82,7 @@ fun DsTextField(
     modifier: Modifier = Modifier,
     hint: String? = null,
     error: String? = null,
+    isErrorTold: Boolean = true,
     required: Boolean? = null,
     enabled: Boolean = true,
     readOnly: Boolean = false,
@@ -118,7 +120,7 @@ fun DsTextField(
         decorator = TextFieldDecorator { text ->
             Column {
                 if (!hideLabel) DsLabel(label, required = required, hint = hint)
-                if (error != null) DsError(error, Modifier.padding(top = DsTokens.space4))
+                if (error != null) DsError(error, Modifier.padding(top = DsTokens.space4), isErrorTold)
                 FieldBox(
                     focused,
                     error != null,

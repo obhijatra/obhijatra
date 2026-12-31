@@ -50,7 +50,10 @@ internal class Asked(
     fun give(answer: Answer?, isNews: Boolean = false) = form.answers.give(question, answer, isNews = isNews)
 }
 
-/** What is wrong with the answer, once the person should know. */
+/**
+ * What is wrong with the answer, once the person should know. Whoever is held up by it is sent to it, and whoever has
+ * gone on is told by [JustHappened]: the control that shows it does not say it as well.
+ */
 @Composable
 internal fun Asked.fault(): String? {
     val fault = form.answers.faultOf(question) ?: return null
@@ -62,8 +65,7 @@ internal fun Asked.fault(): String? {
 @Composable
 internal fun FaultLine(asked: Asked) {
     val here = Modifier.readable(asked.focuses, asked.focuses.answer(asked.question.id))
-    // Among several questions the focus has moved on when this appears.
-    asked.fault()?.let { DsError(it, here, isTold = !asked.isAlone) }
+    asked.fault()?.let { DsError(it, here, isTold = false) }
 }
 
 /**
@@ -111,6 +113,7 @@ internal fun TypedBox(
         },
         hint = hint,
         error = if (field.boxes.size == 1) asked.fault() else null,
+        isErrorTold = false,
         lines = lines,
         keyboard = keyboard.copy(
             imeAction = when {

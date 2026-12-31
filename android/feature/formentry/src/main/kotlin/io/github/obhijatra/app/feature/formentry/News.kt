@@ -32,7 +32,8 @@ internal class News(val question: NodeId, val kind: Kind) {
     enum class Kind {
         /** By a button, or read from what was typed. */
         CAME,
-        GONE
+        GONE,
+        WRONG
     }
 }
 
@@ -76,6 +77,8 @@ private fun FillState.inWords(news: News): String {
     val answer = asked.answer
     return when (news.kind) {
         News.Kind.GONE -> if (answer == null) words(R.string.fill_not_answered) else ""
+
+        News.Kind.WRONG -> asked.fault()?.let { "${words(R.string.common_error_prefix)} $it" }.orEmpty()
 
         News.Kind.CAME -> when {
             // What the screen does not show is not said either.

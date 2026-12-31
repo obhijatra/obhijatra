@@ -67,6 +67,8 @@ internal class Answers(private val form: FillState) {
         form.turn {
             try {
                 set(question.id, answer)
+                // The form does not take it.
+                if (question.id in unread) news = News(question.id, News.Kind.WRONG)
             } finally {
                 if (given[question.id] === new) given.remove(question.id)
             }
@@ -151,7 +153,7 @@ internal class Answers(private val form: FillState) {
     fun touch(question: NodeId) {
         val before = current
         current = question
-        if (before != null && before != question && form.isShared) form.turn { check(before) }
+        if (before != null && before != question && form.isShared) checkNow(before)
     }
 
     fun arrive(question: NodeId?) {
@@ -159,7 +161,11 @@ internal class Answers(private val form: FillState) {
         news = null
     }
 
-    fun checkNow(question: NodeId) = form.turn { check(question) }
+    /** The person has gone on from it, on a page of several. */
+    fun checkNow(question: NodeId) = form.turn {
+        check(question)
+        if (form.questionNow(question)?.let(::faultOf) != null) news = News(question, News.Kind.WRONG)
+    }
 
     suspend fun check(question: NodeId) {
         fields[question]?.let { commit(it) }
