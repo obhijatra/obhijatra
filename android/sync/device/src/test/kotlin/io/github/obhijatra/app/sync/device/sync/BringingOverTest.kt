@@ -247,6 +247,28 @@ class BringingOverTest {
         assertOnlyMine()
     }
 
+    @Test
+    fun `what the earlier store was ordered to send again goes before it comes over`() = atWork {
+        val who = account
+        val made = record(files = mapOf("a.jpg" to "one".utf8()))
+        sync()
+        val old = person
+        join(who)
+        // The server is put back from a backup that has both devices, but not the record.
+        server.packages.forget()
+        server.startAgain { kind, _ -> kind == "submission" }
+        server.order("c-1", """{"type":"resend","since":0}""", devices.first())
+        pass(5 * MINUTES)
+        assertEquals(emptyList<String>(), server.results)
+        vault.unlock(GOOD_PIN)
+        bringOver(old)
+        pass(5 * MINUTES)
+        assertEquals(listOf("one"), received(made))
+        assertEquals(listOf("c-1 done"), server.results)
+        assertEquals(State.SENT to false, summary(made.id).run { state to gone })
+        assertOnlyMine()
+    }
+
     private companion object {
         const val STEPS = 7
     }
