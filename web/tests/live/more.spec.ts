@@ -43,7 +43,7 @@ test('a sheet for the wall and the QR code as a file bring people in', async ({ 
     const svg = await save('As a drawing (SVG)');
     const drawing = readFileSync(await svg.path(), 'utf8');
     const other = await open(null, '/live/screen/');
-    await other.setContent(`<div style="width:600px;background:#fff">${drawing}</div>`);
+    await other.setContent(`<!DOCTYPE html><div style="width:600px;background:#fff">${drawing}</div>`);
     expect(await scan(await other.locator('svg').screenshot())).toEqual([link]);
 
     // On paper there is only the sheet, on one page.
@@ -80,6 +80,9 @@ test('a helper leads the polls and looks at texts, but changes none and deletes 
     await mine.goto(at(e, 'polls', stars));
     await expect(mine.getByRole('link', edit)).toHaveCount(1);
     await button(page, 'Start How was the morning?').click();
+    // Starting it leads to its page. The address changes once that has arrived; before, Firefox reports the files
+    // that were cut off by going elsewhere.
+    await expect(page).toHaveURL(at(e, 'polls', stars));
     await expect(page.getByText('Open for answers').first()).toBeVisible();
     await expect(page.getByRole('link', edit)).toHaveCount(0);
     await page.goto(at(e, 'polls', ask));

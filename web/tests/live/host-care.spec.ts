@@ -330,10 +330,12 @@ test('a word on the list of blocked words stays out of the cloud, and a press do
 });
 
 test('a planned start that nobody opened says so', async ({ host, open }) => {
-    const e = await Event.make(host, { opens_at: Date.now() + 6_000 });
+    const e = await Event.make(host, { opens_at: Date.now() + 3_600_000 });
     await e.add('rating', 'How was the journey?', { steps: 5, look: 'stars' });
     const page = await open(host, at(e));
     await expect(page.getByText(/You have planned it for .* Open it before then/)).toBeVisible();
+    // Moved up to a time that a test can wait for.
+    await e.plan(Date.now() + 3_000);
     await expect(page.getByText(/You had planned it for .* nobody can join until you open it/)).toBeVisible({
         timeout: 20_000,
     });

@@ -73,14 +73,11 @@ test('a session opens and ends by itself at the times that a host has set', asyn
     ]);
 
     // Now the same with times that a test can wait for.
-    const { settings, revision } = await host.call('GET /api/v1/live/{session}', { path: { session: e.id } });
     await e.do('open');
+    const phone = await open(null, '/live/screen/');
     const now = Date.now();
-    await host.call('PUT /api/v1/live/{session}', {
-        path: { session: e.id },
-        body: { settings: { ...settings, opens_at: now + 6_000, closes_at: now + 14_000 }, revision },
-    });
-    const phone = await open(null, e.link);
+    await e.plan(now + 6_000, now + 14_000);
+    await phone.goto(e.link);
     await expect(phone.getByText('The session has not started yet')).toBeVisible();
     await expect(phone.getByText(/It starts on/)).toBeVisible();
     await expect(button(phone, 'Join')).toBeVisible({ timeout: 15_000 });
@@ -582,6 +579,7 @@ test('two hosts lead one session, and each sees what the other does', async ({ h
     const hers = await open(nasima, at(e));
     const page = await open(host, at(e, 'polls', one));
     await button(hers, 'Start How was the morning?').click();
+    await expect(hers).toHaveURL(at(e, 'polls', one));
     await expect(page.getByText('Open for answers')).toBeVisible();
     await button(page, 'Stop taking answers').click();
     await expect(hers.getByText('Locked', { exact: true })).toBeVisible();
