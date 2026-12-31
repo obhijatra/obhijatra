@@ -93,6 +93,8 @@ def logs() -> None:
     if SYSTEM == "linux":
         subprocess.run(["sudo", "-n", "journalctl", "-u", "obhijatra", "-n", "60", "--no-pager"], check=False)
         subprocess.run(["systemctl", "status", "obhijatra", "--no-pager"], check=False)
+        subprocess.run(["sudo", "-n", "ss", "--tcp", "--listening", "--numeric", "--processes"], check=False)  # who has a port
+        subprocess.run(["ss", "--tcp", "--all", "--numeric", "sport = :443"], check=False)
         return
     file = HOME / "log" / "obhijatra.log"
     print(f"--- {file}", flush=True)

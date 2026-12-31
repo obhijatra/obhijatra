@@ -577,25 +577,26 @@ func TestStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.log, c.used = nil, true
-	n := running.Begin(c.path("data"), "1.0.0")
+	starting := running.Begin(c.path("data"), "1.0.0")
 	ctx, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer stop()
 	if err := i.Start(ctx); err == nil || !strings.Contains(err.Error(), "goes on starting") || len(c.log) != 0 {
 		t.Error("somebody typed Ctrl-C:", err, c.log)
 	}
-	time.AfterFunc(200*time.Millisecond, func() { n.Ready(running.State{}) })
+	soon := func(f func()) { time.AfterFunc(200*time.Millisecond, f) }
+	soon(func() { starting.Ready(running.State{}) })
 	if err := i.Start(t.Context()); err != nil || len(c.log) != 0 {
 		t.Error(err, c.log)
 	}
 	// It ends, and then this starts it.
-	n = running.Begin(c.path("data"), "1.0.0")
-	time.AfterFunc(200*time.Millisecond, func() { n.End(errors.New("the port is taken")) })
+	failing := running.Begin(c.path("data"), "1.0.0")
+	soon(func() { failing.End(errors.New("the port is taken")) })
 	if err := i.Start(t.Context()); err != nil || !slices.Contains(c.log, "start 1.0.0") {
 		t.Error(err, c.log)
 	}
 	// Somebody stops it. It has said that it was there, so there is nothing to wait for, and it is no secret why it is gone.
-	n = running.Begin(c.path("data"), "1.0.0")
-	time.AfterFunc(200*time.Millisecond, func() { n.End(nil) })
+	stopped := running.Begin(c.path("data"), "1.0.0")
+	soon(func() { stopped.End(nil) })
 	i.Patience = time.Hour
 	if _, err := i.wait(t.Context(), c.path("data"), "1.0.0", 0); err == nil || !strings.Contains(err.Error(), "stopped while it was starting") {
 		t.Error(err)
@@ -603,8 +604,8 @@ func TestStart(t *testing.T) {
 	i.Patience = 300 * time.Millisecond
 	// It was killed while it was starting, which is no reason to wait for it.
 	c.used, c.log, c.runs = false, nil, ""
-	n = running.Begin(c.path("data"), "1.0.0")
-	defer n.End(nil)
+	killed := running.Begin(c.path("data"), "1.0.0")
+	defer killed.End(nil)
 	out.Reset()
 	if err := i.Start(t.Context()); err != nil || strings.Contains(out.String(), "starting already") || !slices.Contains(c.log, "start 1.0.0") {
 		t.Error(out, err, c.log)
