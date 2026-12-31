@@ -196,6 +196,8 @@ internal class HearingTest : FormTest() {
                 repeat(3) {
                     val told = ear.told { next() }
                     assertTrue("$told", told.any { it.startsWith("focus: ") && word(mistake, "n" to 2) in it })
+                    // Only what stands beside other questions is said by itself, too.
+                    if (name != "both") assertTrue("$told", told.none { it.startsWith("live: ") })
                 }
             }
         }

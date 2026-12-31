@@ -240,14 +240,17 @@ fun withNeed(text: String, required: Boolean?): AnnotatedString = buildAnnotated
     }
 }
 
-/** What is wrong with one answer, right above it. Screen readers say it as soon as it appears. */
+/**
+ * What is wrong with one answer, right above it. Screen readers say it as soon as it appears, unless [isTold] is false:
+ * where the focus is sent to it, it would be heard twice.
+ */
 @Composable
-fun DsError(text: String, modifier: Modifier = Modifier) {
+fun DsError(text: String, modifier: Modifier = Modifier, isTold: Boolean = true) {
     val prefix = words(R.string.common_error_prefix)
     Row(
         modifier.clearAndSetSemantics {
             contentDescription = "$prefix $text"
-            liveRegion = LiveRegionMode.Polite
+            if (isTold) liveRegion = LiveRegionMode.Polite
         },
         horizontalArrangement = Arrangement.spacedBy(DsTokens.space8)
     ) {

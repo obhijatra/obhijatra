@@ -59,7 +59,9 @@ internal fun Asked.fault(): String? {
 /** The mistake above a control that has no box to type in. It takes the focus when the person is held up. */
 @Composable
 internal fun FaultLine(asked: Asked) {
-    asked.fault()?.let { DsError(it, Modifier.readable(asked.focuses, asked.focuses.answer(asked.question.id))) }
+    val here = Modifier.readable(asked.focuses, asked.focuses.answer(asked.question.id))
+    // Among several questions the focus has moved on when this appears.
+    asked.fault()?.let { DsError(it, here, isTold = !asked.isAlone) }
 }
 
 /**
