@@ -178,6 +178,7 @@ date | c | Only the year | year
 date | d | Nepali calendar | bikram-sambat
 date | e | Islamic calendar | islamic
 date | f | Ethiopian calendar | ethiopian
+date | g | Bangla calendar | bangla
 """
         },
     ),
@@ -194,9 +195,11 @@ image | e | Photo of yourself | new-front | max-pixels=600
 video | f | Film yourself | new-front |
 geopoint | g | Point on the map | maps |
 geopoint | h | Point anywhere | placement-map |
+image | i | Photo that keeps its place | keep-location | max-pixels=600
+geopoint | j | A look that nobody knows | placement-maps |
 """
         },
-        warnings=("appearance_unknown@survey!D8",),
+        warnings=("appearance_unknown@survey!D11",),
     ),
     Sample(
         "groups",

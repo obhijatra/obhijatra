@@ -233,9 +233,7 @@ test('A form that changes shared lists cannot be end-to-end encrypted, and the p
     entities = entities.replace('id="wells-list"', 'id="wells-list-2"').replace('version="1"', 'version="2"');
     await owner.call('PUT /api/v1/forms/{form}/draft', { path: { form: other.id }, body: await draft() });
     await page.goto(`/projects/${desk.project}/forms/${other.id}/draft`);
-    await expect(
-        page.getByText('Take the lists out of the spreadsheet, or turn the encryption off.'),
-    ).toBeVisible();
+    await expect(page.getByText('Take the lists out of the form, or turn the encryption off.')).toBeVisible();
     await expect(button(page, /^Publish version/)).toHaveCount(0);
 });
 

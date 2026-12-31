@@ -94,14 +94,12 @@ async function choose(id: string) {
     }
 }
 
-@media (min-width: 52.5em) and (max-width: 74.99em) {
-    .ui-console-side .c-account {
-        flex-direction: column;
-        padding: 0;
-    }
+.ui-sidenav-rail .c-account {
+    flex-direction: column;
+    padding: 0;
+}
 
-    .ui-console-side .c-account-text {
-        display: none;
-    }
+.ui-sidenav-rail .c-account-text {
+    display: none;
 }
 </style>

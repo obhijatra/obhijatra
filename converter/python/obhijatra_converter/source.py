@@ -176,6 +176,8 @@ class Source:
     def __init__(self, workbook: dict[str, Any], report: Report) -> None:
         self.sheet_names = [s["name"] for s in workbook["sheets"]]
         self.tables: dict[str, Table] = {}
+        # Lists that a matrix of KoboToolbox has turned into groups, so no question names them any more.
+        self.lists_unfolded: set[str] = set()
         for role in FORM_SHEETS:
             sheet = sheet_with_role(workbook, role)
             if sheet is not None:

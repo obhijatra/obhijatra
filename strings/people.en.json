@@ -95,7 +95,7 @@
   "rows_field_hint": "Its name in the form, for example district, or location/district when it is in a group.",
   "rows_field_empty": "Enter the name of the question.",
   "rows_value": "Answer",
-  "rows_value_hint": "Exactly as it is stored: for a choice, its name in the spreadsheet, for example gaibandha.",
+  "rows_value_hint": "Exactly as it is stored: for a choice, its code (the column “name” of a spreadsheet), for example gaibandha.",
   "rows_value_known": "From the details of this person.",
   "rows_value_missing": "The details of this person hold no answer for this question. An administrator can add it under People.",
   "rows_value_empty": "Enter the answer that the records must have.",

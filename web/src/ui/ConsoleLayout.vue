@@ -10,6 +10,7 @@ import { iconMenu } from './icons/icons';
 import Modal from './Modal.vue';
 import type { NavItem } from './nav';
 import SideNav from './SideNav.vue';
+import { RAIL, useMediaQuery } from './use/media';
 
 // The frame around every page of the console. The navigation is a column on a wide screen, a rail of
 // icons on a middle one, and on a phone a bar at the foot with the first four places and "Menu" for
@@ -20,19 +21,23 @@ const props = defineProps<{
     product: string;
     /** The organisation or office this server belongs to. */
     site: string;
+    /** The page needs the width: the navigation is a rail on a wide screen as well. */
+    rail?: boolean | undefined;
 }>();
 const main = useTemplateRef<HTMLElement>('main');
 const drawer = ref(false);
 const first = computed(() => props.items.slice(0, 4));
+const middle = useMediaQuery(RAIL);
+const railed = computed(() => middle.value || props.rail);
 </script>
 
 <template>
-    <div class="ui-console">
+    <div :class="['ui-console', { 'ui-console-railed': railed }]">
         <a class="ui-skip ui-no-print" href="#main" @click.prevent="main?.focus()">{{
             common('skip_to_content')
         }}</a>
         <header class="ui-console-side">
-            <SideNav :label="common('main_navigation')" :items="items" rail>
+            <SideNav :label="common('main_navigation')" :items="items" :rail="railed">
                 <template #head>
                     <Brand :product="product" :site="site" />
                 </template>
@@ -111,10 +116,8 @@ const first = computed(() => props.items.slice(0, 4));
     display: none;
 }
 
-@media (min-width: 52.5em) and (max-width: 74.99em) {
-    .ui-console {
-        grid-template-columns: 6rem minmax(0, 1fr);
-    }
+.ui-console-railed {
+    grid-template-columns: 6rem minmax(0, 1fr);
 }
 
 @media (max-width: 52.49em) {

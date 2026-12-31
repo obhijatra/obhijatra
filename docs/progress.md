@@ -26,6 +26,47 @@ What was still missing around the event: before it, beside the host, and after i
 - Not built, on purpose: joining only with an e-mail address or through another service, add-ins for presentation programs, and anything that needs artificial intelligence. Several rooms at once are several sessions.
 - The Bangla wording is a draft.
 
+## 31 December 2026: a form builder on the screen
+
+A form can now be made on the website without Excel, and a form that came from Excel can be changed there.
+
+**Built**
+
+- **The outline and the question.** The questions of a form stand on one side, the chosen one beside it as people will see it. On a phone each question is a page of its own. Questions are added, moved, put into groups, copied, also into another form, and deleted, by mouse, touch or with the keyboard alone, with undo and redo.
+- **Everything a question can say**: wording in every language, hints, pictures, sound and films, choices from a list of the form, of the project or of a file, choices that belong to an earlier answer, conditions as rows of "question, is, value" or as a formula with help while typing, checks, calculations, looks and limits.
+- **Languages** side by side, or as a table that goes to a spreadsheet and comes back translated. **Settings** of the form, and which shared list its answers fill.
+- **Changes that take care of each other.** Codes stay with their wording and with the records that hold them, rules follow a name or a code that changes, and conditions keep their meaning when a question changes between one and several choices. What the builder can tell does not follow is named. A piece of a spreadsheet that is pasted over the choices is taken as a whole or not at all.
+- **Trying the form** at any moment, as on a phone, without saving it.
+- **Saving by itself** as a draft. A form with mistakes is kept as well, but cannot be published; every mistake leads to its place. The builder looks at every formula itself after the converter, because some mistakes would show only on a phone. When somebody else has changed the same form, nothing is overwritten. Without a connection the work stays on the page and is saved later.
+- **The rest of a spreadsheet stays**: the builder changes single cells of it. Cells, columns, sheets and formulas that it does not know stay as they were. Comments, drop-down lists, colours, column widths, pictures and charts of an Excel file are not kept (`docs/decisions/0015-form-builder.md`).
+
+**How it is checked**
+
+- About 3,200 small tests, among them round trips: whatever is done and undone, the spreadsheet is the same afterwards. Saving is tried in random orders of typing, undoing, files, lost connections, somebody else who saves too, and days in between: what the server holds is never older than what it had, nothing that was given up comes back, a form is called finished only when it can be published, and "Saved" is shown only when it is true.
+- Twelve tests against the real server program, two of them for each of three sizes of screen, which GitHub runs in Chromium, Firefox and WebKit for every change: from an empty page to a published form that is filled in with the collection app, two people at once, a lost connection, the keyboard alone, a phone, and two languages with districts and villages. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
+
+**Found by separate automatic reviews, and corrected**
+
+No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing it.
+
+- They tried the joined version and found 57 faults. A second look at the corrections found 19 more, 5 of them serious: when the converter was slow, an older state could be saved over a newer one for a moment; a picture that could not be saved was not always named; a new photo with the same name could take the place of another question's picture; a file could be lost when the one meant to replace it did not arrive; and a group that repeats as long as the answer is yes was called a mistake.
+- A third look found 23 more, among them one that could spoil a form without a word: changing the code of a choice also changed rules about other questions that only looked something up in the same list. Others were that a state which somebody had just given up for a colleague's was saved over it for some seconds, and that a table chosen for one question could take the place of another question's table with the same name.
+- What was corrected after the third look was looked at once more. About saving that found nothing critical, one major point and seven small ones, all rare: nobody could keep their work as a copy when a colleague had taken a file out more than a day before, because the server had cleaned that file up. The copy is now made without it, and says that it is missing. About rules and codes it found nine points, four of them major: the page stood still for seconds when a code changed in a form that puts a text together step by step, and three kinds of formulas over repeated groups or several choices went through although the form would not open, or would stop, on a phone.
+- A last look before the merge tried saving in 25,000 random rounds and compared some 1,200 formulas with what the engine of the phone makes of them. No usual formula was called a mistake without being one, and no work was lost. It found ten points in rare situations, four of them major: undoing a rule for a shared list could block choosing its rows; a form could count as finished although a table lacked a column; a repeat inside a repeat could be counted wrongly without a word; and a condition that kept a form from being published did not show what was wrong with it. The check of these corrections found that some of the new advice for repeats inside repeats was wrong; it was written anew, looked at again and written once more, because it still guessed where nobody can know which entry is meant. Now it shows both ways there, or says nothing. A further look found seven rare cases, one of them major, where two names in one condition belong to the same entry; they are corrected. The advice was compared with worked-out results in both engines in about 1,500 cases.
+- All are corrected, most with a test of their own, except the many lines in the audit log, which are left on purpose (see below).
+
+**Open**
+
+- Not tried with a real screen reader, on a real phone or by touch dragging on one.
+- The Bangla wording is a draft.
+- Not built: ready-made forms to start from, a library of questions to use again, a view of all values while trying a form, and two people writing in one form letter by letter.
+- Every automatic save of a draft stands in the audit log with up to three lines, one for each of its two files and one for the draft, and one more for each new picture, sound, film or table. This stays, because every change by a person belongs there.
+- Hidden questions with which a form makes a new row of a shared list show as calculations.
+- A formula that makes an ID with `uuid()` inside `coalesce()` gives another ID when a sent record is corrected; the builder writes `once(uuid())`, but nothing warns about the other way in a spreadsheet.
+- What the builder says about formulas that a phone cannot work out is not said when a spreadsheet is brought in from a file; it shows once the form is opened in the builder. Some rare formulas are not named: calculating with codes, `search()`, a number question as the first value of `selected()`, a name without `${…}` in the square brackets behind a question, and, outside of a repeat, comparing each of its entries with the highest or the sum of all, as in `count(${member}[age = max(${age})])`, which counts every entry. The same goes for a repeat that stands in no other: from inside it, `count(${member}[id = ${id}])` is always 0, and `count(${member}[id = current()/../id])` is what is meant. From inside any repeat, a formula that begins with a question of the same entry, such as `count(${name}[. = ${name}])`, finds only that one answer; it has to begin with the repeat, as in `count(${member}[name = current()/../name])`. And in "Accept only if", a question that is compared with the other entries of its repeat is not named: on a phone they still hold the answer from before.
+- When a question outside of an inner repeat is saved to a shared list, and the wording of the row names an answer from inside that inner repeat, the converter (pyxform 5.0.0) leaves the row out without a word. The builder and the converter should say so.
+- The engine of the browser takes the codes `10` and `010` for the same when it compares them, the one of the phone does not. The correction is in work.
+
 ## 31 December 2026: installing, updating and going back
 
 **Built**
@@ -204,7 +245,7 @@ The parts that were built side by side now work as one: a form goes from a sprea
 **Open**
 
 - **No outside expert has audited anything.** Do not use it for real data yet.
-- **Not built yet:** public forms in the browser, drawing a form on the screen instead of in a spreadsheet, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- **Not built yet:** public forms in the browser, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
 - A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.

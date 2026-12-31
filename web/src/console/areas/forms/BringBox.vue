@@ -11,7 +11,7 @@ import FileDrop from '@/ui/FileDrop.vue';
 import ProgressBar from '@/ui/ProgressBar.vue';
 import { useUnsaved } from '../../form';
 import { sameFiles } from '../../samefiles';
-import { bring, type Brought, sortFiles, stopConverter } from './bring';
+import { bring, type Brought, holdConverter, sortFiles, stopConverter } from './bring';
 import NoteList from './NoteList.vue';
 import { line } from './notes';
 import { problemText } from './problems';
@@ -105,9 +105,10 @@ const progress = computed(() => {
 });
 
 useUnsaved(() => phase.value === 'save' || (failure.value !== null && !!result.value?.xform));
+const release = holdConverter();
 onBeforeUnmount(() => {
     turn++;
-    stopConverter();
+    release();
 });
 defineExpose({
     take,
