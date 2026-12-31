@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import io.github.obhijatra.app.core.designsystem.ButtonKind
 import io.github.obhijatra.app.core.designsystem.DsActionArea
@@ -29,6 +31,7 @@ import io.github.obhijatra.app.core.designsystem.DsTopBar
 import io.github.obhijatra.app.core.designsystem.DsType
 import io.github.obhijatra.app.core.designsystem.Leave
 import io.github.obhijatra.app.core.designsystem.Tone
+import io.github.obhijatra.app.core.designsystem.leaveToBeHeard
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.Formats
 import io.github.obhijatra.app.core.strings.R
@@ -54,9 +57,17 @@ sealed interface PinFault {
     data class Other(val code: String) : PinFault
 }
 
-/** @property least how many digits the organisation asks for. */
+/**
+ * @property least how many digits the organisation asks for.
+ * @property refused how often a [fault] was found: the next one may be the same, and is told all the same.
+ */
 @Immutable
-data class ChangePinState(val least: Int = 6, val busy: Boolean = false, val fault: PinFault? = null)
+data class ChangePinState(
+    val least: Int = 6,
+    val busy: Boolean = false,
+    val fault: PinFault? = null,
+    val refused: Int = 0
+)
 
 class ChangePinActions(
     val back: () -> Unit = {},
@@ -70,13 +81,18 @@ fun ChangePinScreen(state: ChangePinState, actions: ChangePinActions) {
     val old = remember { TextFieldState() }
     val new = remember { TextFieldState() }
     val again = remember { TextFieldState() }
-    val focus = remember { List(3) { FocusRequester() } }
+    val boxes = remember { List(3) { FocusRequester() } }
+    val focus = LocalFocusManager.current
+    val context = LocalContext.current
     val change = { if (!state.busy) actions.change(old.typed(), new.typed(), again.typed()) }
-    LaunchedEffect(state.fault) {
+    LaunchedEffect(state.fault, state.refused, state.busy) {
+        // No box can have the focus while the old PIN is tried.
+        if (state.busy) return@LaunchedEffect
         if (state.fault is PinFault.OldWrong) old.clearText()
         val field = state.fault?.field
         if (field != null) {
-            focus[field].requestFocus()
+            focus.leaveToBeHeard(context)
+            boxes[field].requestFocus()
         } else if (state.fault != null) {
             scroll.scrollTo(0)
         }
@@ -103,9 +119,9 @@ fun ChangePinScreen(state: ChangePinState, actions: ChangePinActions) {
                     DsNotice(errorWords(it.code, triesAgain = false), tone = Tone.ERROR)
                 }
             }
-            PinField(old, R.string.collect_pin_now, state, 0, focus[0])
-            PinField(new, R.string.collect_pin_new, state, 1, focus[1])
-            PinField(again, R.string.collect_pin_again, state, 2, focus[2], change)
+            PinField(old, R.string.collect_pin_now, state, 0, boxes[0])
+            PinField(new, R.string.collect_pin_new, state, 1, boxes[1])
+            PinField(again, R.string.collect_pin_again, state, 2, boxes[2], change)
         }
     }
 }

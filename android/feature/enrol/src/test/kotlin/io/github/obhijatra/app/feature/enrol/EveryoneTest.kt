@@ -105,6 +105,26 @@ class EveryoneTest {
         }
     }
 
+    /** The box shows what is wrong and gets the focus, and only one of the two is heard. */
+    @Test
+    fun eachWrongPINOfThatTimeIsToldOnce() {
+        val asked = EarlierState(Samples(bangla = false).left, EarlierStage.PIN, typed("123789"))
+        var state by mutableStateOf(asked)
+        shown({ EarlierScreen(state, recording(calls)) }) {
+            val ear = ScreenReader(mainClock, ::waitForIdle)
+            repeat(3) {
+                val told = ear.told {
+                    state = asked.copy(busy = true)
+                    waitForIdle()
+                    mainClock.advanceTimeBy(500)
+                    runOnIdle { state = asked.copy(wrongPin = "wrong_pin") }
+                }.filter { said(R.string.common_error_prefix) in it }
+                assertEquals("$told", 1, told.size)
+                assertTrue("$told", told.single().startsWith("focus: "))
+            }
+        }
+    }
+
     /** One of the two is never the language of the phone. */
     @Test
     fun bothLanguagesAreReadWithTheirOwnVoice() = shown({ LanguageScreen {} }) {

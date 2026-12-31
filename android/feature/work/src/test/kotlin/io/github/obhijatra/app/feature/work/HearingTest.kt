@@ -54,6 +54,30 @@ class HearingTest {
     }
 
     @Test
+    fun `each mistake in a new PIN is told once, and the same one again`() {
+        var state by mutableStateOf(ChangePinState())
+        var fault: PinFault = PinFault.OldMissing
+        val actions = ChangePinActions(change = { _, _, _ -> state = state.copy(busy = true, fault = null) })
+        onScreen({ ChangePinScreen(state, actions) }) {
+            val ear = listens()
+            for (next in listOf(PinFault.OldMissing, PinFault.TooShort, PinFault.NotTheSame, PinFault.OldWrong(4))) {
+                fault = next
+                repeat(2) {
+                    val told = ear.told {
+                        press(said(R.string.collect_pin_change))
+                        // Only an old PIN is tried, which takes its time.
+                        if (fault is PinFault.OldWrong) mainClock.advanceTimeBy(500)
+                        state = state.copy(busy = false, fault = fault, refused = state.refused + 1)
+                    }
+                    val mistakes = told.filter { said(R.string.common_error_prefix) in it }
+                    assertEquals("$next, $told", 1, mistakes.size)
+                    assertTrue("$next, $told", mistakes.single().startsWith("focus: "))
+                }
+            }
+        }
+    }
+
+    @Test
     fun `the name of each language is read with the voice for it`() {
         onScreen({ SettingsScreen(SettingsState(Language.ENGLISH), SettingsActions()) }) {
             press(said(R.string.common_language))

@@ -90,8 +90,12 @@ class PersonTest {
             Triple(GOOD_PIN, "730164", "730165") to PinFault.NotTheSame
         )
         for ((typed, fault) in faults) {
-            pin.actions.change(typed.first, typed.second, typed.third)
-            assertEquals(fault, pin.state.until { it.fault != null && it.fault == fault }.fault)
+            // The same one again is a new one: whoever does not see it has to be told once more.
+            repeat(2) {
+                val before = pin.state.value.refused
+                pin.actions.change(typed.first, typed.second, typed.third)
+                assertEquals(fault to before + 1, pin.state.until { it.refused > before }.run { this.fault to refused })
+            }
         }
         assertEquals(0, host.back)
         assertNull(app.session.now.value.person?.waitMs?.takeIf { it > 0 })

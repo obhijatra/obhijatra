@@ -113,7 +113,6 @@ internal fun TypedBox(
         },
         hint = hint,
         error = if (field.boxes.size == 1) asked.fault() else null,
-        isErrorTold = false,
         lines = lines,
         keyboard = keyboard.copy(
             imeAction = when {
