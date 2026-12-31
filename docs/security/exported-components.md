@@ -23,7 +23,7 @@ row goes in:
 How the table is written:
 
 - **Module** is the folder of the app; **Build types** is `all`, or those that have the part, such as `debug, release`.
-- One row for each `<intent-filter>` of a part. `-` means "none".
+- One row for each `<intent-filter>` of a part. `-` means "none". The kind of an alias says which activity it opens.
 - The cells from **Kind** to **Data** are compared letter by letter, so copy them as they are printed. Spaces and signs
   that would not be seen on a web page or would break the table are printed as `%20` and the like.
 

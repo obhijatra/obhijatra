@@ -16,7 +16,8 @@ import org.xml.sax.helpers.DefaultHandler
  * What has to be true of the merged AndroidManifest.xml of every build variant of the app, whatever our modules or a
  * new version of a library bring in:
  *
- * - the parts of the app that other apps can open are exactly those in docs/security/exported-components.md;
+ * - the parts of the app that other apps can open are exactly those in docs/security/exported-components.md, and none is
+ *   opened further by a <path-permission>;
  * - the permissions, the parts of a phone without which the app is of no use, and the questions about other apps are
  *   exactly those in docs/security/permissions.md;
  * - every activity has android:taskAffinity="", so that no other app can put its screens among ours;
@@ -93,7 +94,8 @@ object ManifestRules {
                 list.compare(keys, lists.getValue(list), variant.module, variant.buildType)
             } +
             affinities(root, variant) + application(root) + debuggable(root, variant) +
-            root.all("profileable").map { "a <profileable> element; no build is open to tools that measure" }
+            root.all("profileable").map { "a <profileable> element; no build is open to tools that measure" } +
+            root.all("path-permission").map { "a <path-permission> element; it lets others past a part's permission" }
         return Result(problems.distinct(), found)
     }
 
@@ -112,7 +114,10 @@ object ManifestRules {
         }
         .flatMap { part ->
             val permission = ListCell.attributes(guards.mapNotNull { name -> part.android(name)?.let { name to it } })
-            val component = listOf(part.localName, ListCell.value(part.className(variant)), permission)
+            // Who opens an alias opens the activity behind it.
+            val isAlias = part.localName == "activity-alias"
+            val target = if (isAlias) " of " + ListCell.value(part.className(variant, "targetActivity")) else ""
+            val component = listOf(part.localName + target, ListCell.value(part.className(variant)), permission)
             val filters = part.all("intent-filter").map { filter ->
                 listOf(
                     ListCell.values(filter.all("action").map { it.android("name").orEmpty() }),
@@ -199,8 +204,8 @@ object ManifestRules {
     }
 
     /** ".Name" and a name without a dot belong to the namespace. */
-    private fun Element.className(variant: Variant): String {
-        val name = android("name").orEmpty()
+    private fun Element.className(variant: Variant, attribute: String = "name"): String {
+        val name = android(attribute).orEmpty()
         return when {
             name.startsWith(".") -> variant.namespace + name
             '.' in name -> name

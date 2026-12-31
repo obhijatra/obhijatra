@@ -39,7 +39,11 @@ class ManifestRulesTest {
     @Test
     fun trapPartThatOtherAppsCanOpen() {
         assertAdded("activity | $NS.Extra | - | - | - | -", """<activity android:name=".Extra" $OPEN $ALONE />""")
-        assertAdded("activity-alias | $NS.Alias | - | - | - | -", """<activity-alias android:name=".Alias" $OPEN />""")
+        // The row says what an alias opens: with another target it is another one.
+        assertAdded(
+            "activity-alias of $NS.Locked | $NS.Alias | - | - | - | -",
+            """<activity-alias android:name=".Alias" android:targetActivity=".Locked" $OPEN />"""
+        )
         assertAdded("receiver | other.Full | - | - | - | -", """<receiver android:name="other.Full" $OPEN />""")
         assertAdded("service | $NS.Bare | - | - | - | -", """<service android:name="Bare" $OPEN />""")
         assertAdded("provider | $NS.Files | - | - | - | -", """<provider android:name=".Files" $OPEN />""")
@@ -76,6 +80,13 @@ class ManifestRulesTest {
         assertEquals(changed.toString(), 2, changed.size)
         assertTrue(changed[0], "not in ${ReviewedList.EXPORTED.path}" in changed[0])
         assertTrue(changed[1], changed[1].endsWith(guarded))
+    }
+
+    @Test
+    fun trapPartOfAStoreThatIsOpenToOthers() {
+        val store = """<provider android:name=".Files" android:exported="false"><path-permission /></provider>"""
+        val expected = "a <path-permission> element; it lets others past a part's permission"
+        assertEquals(listOf(expected), problems(today(parts = store)))
     }
 
     @Test
@@ -272,6 +283,7 @@ class ManifestRulesTest {
         }
         val exported = keys(ReviewedList.EXPORTED).groupBy { it.take(3) }.map { (part, filters) ->
             val (kind, name, permission) = part
+            check(' ' !in kind) { "teach this test how to write <$kind>" }
             val all = filters.map { it.drop(3) }.filter { it != listOf("-", "-", "-") }
             "<$kind android:name=\"$name\" $OPEN $ALONE${attributes(permission)}>" +
                 all.joinToString("", transform = ::filter) +
