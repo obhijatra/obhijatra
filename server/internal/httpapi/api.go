@@ -32,6 +32,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
 	"github.com/obhijatra/obhijatra/server/internal/data"
+	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/ops"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
@@ -42,6 +43,7 @@ import (
 type API struct {
 	Site   *site.Site
 	People people.Service
+	Live   *live.Service
 	// Backups makes the backups that somebody asks for.
 	Backups *backup.Runner
 	// Chores are the small jobs of the server. It may be nil.
@@ -66,11 +68,14 @@ type API struct {
 }
 
 // New sets up all routes.
-func New(s *site.Site) *API { return newAPI(s, data.New(s)) }
+func New(s *site.Site) *API { return NewWith(s, live.New(s)) }
+
+// NewWith is New with the service for live sessions that the rest of the program uses.
+func NewWith(s *site.Site, audience *live.Service) *API { return newAPI(s, data.New(s), audience) }
 
 // newAPI is New with a record service of the caller's own, for tests.
-func newAPI(s *site.Site, records data.Service) *API {
-	a := &API{Site: s, People: people.Service{Site: s}, Backups: backup.New(s), started: s.Clock.Ms(), mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, look: defaultLook, Proxies: Loopback}
+func newAPI(s *site.Site, records data.Service, audience *live.Service) *API {
+	a := &API{Site: s, People: people.Service{Site: s}, Live: audience, Backups: backup.New(s), started: s.Clock.Ms(), mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, look: defaultLook, Proxies: Loopback}
 	a.accountRoutes()
 	a.peopleRoutes()
 	a.projectRoutes()

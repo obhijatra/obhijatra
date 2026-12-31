@@ -1,0 +1,885 @@
+{
+  "about": "Live sessions: what is counted, joined, blocked and kept. contracts/live-v1.md, sections 3, 4 and 6. All names and answers are made up.",
+  "points": [
+    {
+      "why": "at once",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 0,
+      "said": 0,
+      "used": 0,
+      "points": 1000
+    },
+    {
+      "why": "half the time",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 10300,
+      "said": 10000,
+      "used": 10000,
+      "points": 750
+    },
+    {
+      "why": "the last moment",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 20000,
+      "said": 20000,
+      "used": 20000,
+      "points": 500
+    },
+    {
+      "why": "a slow network costs nothing up to 1.5 seconds",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 5400,
+      "said": 4000,
+      "used": 4000,
+      "points": 900
+    },
+    {
+      "why": "a network slower than that costs what is over",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 9000,
+      "said": 4000,
+      "used": 7500,
+      "points": 813
+    },
+    {
+      "why": "a page that says it took no time gains 1.5 seconds at most",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 12000,
+      "said": 0,
+      "used": 10500,
+      "points": 738
+    },
+    {
+      "why": "a page that says it took longer than it can have",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 3000,
+      "said": 15000,
+      "used": 3000,
+      "points": 925
+    },
+    {
+      "why": "a time below zero",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 1000,
+      "said": -5000,
+      "used": 0,
+      "points": 1000
+    },
+    {
+      "why": "within the two seconds after the end, in time by its own measure",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 21500,
+      "said": 20000,
+      "used": 20000,
+      "points": 500
+    },
+    {
+      "why": "within the two seconds after the end, whatever it says",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 21900,
+      "said": 99999,
+      "used": 20000,
+      "points": 500
+    },
+    {
+      "why": "half a point is rounded up",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 20,
+      "said": 20,
+      "used": 20,
+      "points": 1000
+    },
+    {
+      "why": "less than half is not",
+      "speed": true,
+      "allowed": 20000,
+      "measured": 30,
+      "said": 30,
+      "used": 30,
+      "points": 999
+    },
+    {
+      "why": "without speed the time does not matter",
+      "speed": false,
+      "allowed": 20000,
+      "measured": 19000,
+      "said": 19000,
+      "used": 19000,
+      "points": 1000
+    },
+    {
+      "why": "five seconds",
+      "speed": true,
+      "allowed": 5000,
+      "measured": 1234,
+      "said": 1234,
+      "used": 1234,
+      "points": 877
+    },
+    {
+      "why": "five minutes",
+      "speed": true,
+      "allowed": 300000,
+      "measured": 123456,
+      "said": 123456,
+      "used": 123456,
+      "points": 794
+    }
+  ],
+  "places": [
+    {
+      "why": "more points first, then less time; the same of both share a place",
+      "in": [
+        {
+          "points": 2000,
+          "used": 9000
+        },
+        {
+          "points": 3000,
+          "used": 12000
+        },
+        {
+          "points": 2000,
+          "used": 9000
+        },
+        {
+          "points": 2000,
+          "used": 8000
+        },
+        {
+          "points": 0,
+          "used": 0
+        }
+      ],
+      "places": [
+        3,
+        1,
+        3,
+        2,
+        5
+      ]
+    }
+  ],
+  "totals": [
+    {
+      "why": "several choices and own words; who only wrote own words counts as a person",
+      "kind": "choice",
+      "content": {
+        "options": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "max": 4,
+        "other": true
+      },
+      "answers": [
+        {
+          "options": [
+            "a"
+          ]
+        },
+        {
+          "options": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "other": "None of these"
+        },
+        {
+          "options": [
+            "b",
+            "a"
+          ],
+          "other": "Both, at home"
+        }
+      ],
+      "totals": {
+        "people": 4,
+        "votes": {
+          "a": 3,
+          "b": 2,
+          "c": 0
+        },
+        "other": 2
+      }
+    },
+    {
+      "why": "nobody has answered",
+      "kind": "choice",
+      "content": {
+        "options": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ]
+      },
+      "answers": [],
+      "totals": {
+        "people": 0,
+        "votes": {
+          "a": 0,
+          "b": 0,
+          "c": 0
+        }
+      }
+    },
+    {
+      "why": "the mean has two places",
+      "kind": "rating",
+      "content": {
+        "steps": 5
+      },
+      "answers": [
+        {
+          "step": 5
+        },
+        {
+          "step": 4
+        },
+        {
+          "step": 4
+        }
+      ],
+      "totals": {
+        "people": 3,
+        "votes": {
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 2,
+          "5": 1
+        },
+        "mean": 4.33
+      }
+    },
+    {
+      "why": "three options: 3, 2 and 1 points; one that was not ranked gets none",
+      "kind": "ranking",
+      "content": {
+        "options": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "rank": 3
+      },
+      "answers": [
+        {
+          "order": [
+            "a",
+            "b",
+            "c"
+          ]
+        },
+        {
+          "order": [
+            "b",
+            "a"
+          ]
+        },
+        {
+          "order": [
+            "b"
+          ]
+        }
+      ],
+      "totals": {
+        "people": 3,
+        "points": {
+          "a": 1.67,
+          "b": 2.67,
+          "c": 0.33
+        }
+      }
+    },
+    {
+      "why": "capitals, spaces and punctuation at the ends do not matter; one person counts once; the spelling most people used is shown",
+      "kind": "words",
+      "content": {
+        "length": 25,
+        "entries": 3
+      },
+      "answers": [
+        {
+          "words": [
+            "Water",
+            "road"
+          ]
+        },
+        {
+          "words": [
+            "water",
+            "WATER!"
+          ]
+        },
+        {
+          "words": [
+            "water ",
+            "Clean  water"
+          ]
+        },
+        {
+          "words": [
+            "Road."
+          ]
+        }
+      ],
+      "totals": {
+        "people": 4,
+        "words": [
+          {
+            "text": "water",
+            "n": 3
+          },
+          {
+            "text": "Road.",
+            "n": 2
+          },
+          {
+            "text": "Clean water",
+            "n": 1
+          }
+        ]
+      }
+    },
+    {
+      "why": "of two spellings with as many people, the first in the order of code points",
+      "kind": "words",
+      "content": {},
+      "answers": [
+        {
+          "words": [
+            "money"
+          ]
+        },
+        {
+          "words": [
+            "Money"
+          ]
+        }
+      ],
+      "totals": {
+        "people": 2,
+        "words": [
+          {
+            "text": "Money",
+            "n": 2
+          }
+        ]
+      }
+    },
+    {
+      "why": "Bangla: punctuation at the end, and a letter with its dot apart",
+      "kind": "words",
+      "content": {},
+      "answers": [
+        {
+          "words": [
+            "পানি"
+          ]
+        },
+        {
+          "words": [
+            "পানি।",
+            "বাড়ি"
+          ]
+        },
+        {
+          "words": [
+            "বাড়ি",
+            "  পানি"
+          ]
+        },
+        {
+          "words": [
+            "পান"
+          ]
+        }
+      ],
+      "totals": {
+        "people": 4,
+        "words": [
+          {
+            "text": "পানি",
+            "n": 3
+          },
+          {
+            "text": "বাড়ি",
+            "n": 2
+          },
+          {
+            "text": "পান",
+            "n": 1
+          }
+        ]
+      }
+    },
+    {
+      "why": "what hosts have taken out and what has a blocked word is counted apart",
+      "kind": "words",
+      "content": {},
+      "out": [
+        "smell"
+      ],
+      "blocked": [
+        "rubbish"
+      ],
+      "answers": [
+        {
+          "words": [
+            "Smell",
+            "taste"
+          ]
+        },
+        {
+          "words": [
+            "smell"
+          ]
+        },
+        {
+          "words": [
+            "old rubbish"
+          ]
+        }
+      ],
+      "totals": {
+        "people": 3,
+        "words": [
+          {
+            "text": "taste",
+            "n": 1
+          }
+        ],
+        "left_out": [
+          {
+            "text": "Smell",
+            "n": 2
+          },
+          {
+            "text": "old rubbish",
+            "n": 1,
+            "blocked": true
+          }
+        ]
+      }
+    }
+  ],
+  "words": [
+    {
+      "a": "Water",
+      "b": "water",
+      "same": true
+    },
+    {
+      "a": "water",
+      "b": "waters",
+      "same": false
+    },
+    {
+      "a": "water supply",
+      "b": "Water   Supply",
+      "same": true
+    },
+    {
+      "a": "watersupply",
+      "b": "water supply",
+      "same": false
+    },
+    {
+      "a": "«water»",
+      "b": "water",
+      "same": true
+    },
+    {
+      "a": "water-pump",
+      "b": "water pump",
+      "same": false
+    },
+    {
+      "a": "café",
+      "b": "café",
+      "same": true
+    },
+    {
+      "a": "café",
+      "b": "cafe",
+      "same": false
+    },
+    {
+      "a": "STRASSE",
+      "b": "strasse",
+      "same": true
+    },
+    {
+      "a": "J̌erk",
+      "b": "ǰerk",
+      "same": true
+    },
+    {
+      "a": "co​st",
+      "b": "cost",
+      "same": true
+    },
+    {
+      "a": "!",
+      "b": "?",
+      "same": false
+    },
+    {
+      "a": "100%",
+      "b": "100",
+      "same": true
+    },
+    {
+      "a": "পানি",
+      "b": "পানি।",
+      "same": true
+    },
+    {
+      "a": "পানি",
+      "b": "পাণি",
+      "same": false
+    },
+    {
+      "a": "পানি",
+      "b": "পান",
+      "same": false
+    },
+    {
+      "a": "বাড়ি",
+      "b": "বাড়ি",
+      "same": true
+    },
+    {
+      "a": "কর্‍ম",
+      "b": "কর্ম",
+      "same": true
+    },
+    {
+      "a": "কি",
+      "b": "কী",
+      "same": false
+    },
+    {
+      "a": "১০",
+      "b": "10",
+      "same": false
+    }
+  ],
+  "blocked": [
+    {
+      "words": [
+        "rat"
+      ],
+      "text": "A RAT, there!",
+      "in": true
+    },
+    {
+      "words": [
+        "rat"
+      ],
+      "text": "What a rate",
+      "in": false
+    },
+    {
+      "words": [
+        "two words"
+      ],
+      "text": "These two  WORDS.",
+      "in": true
+    },
+    {
+      "words": [
+        "two words"
+      ],
+      "text": "two other words",
+      "in": false
+    },
+    {
+      "words": [
+        "rat"
+      ],
+      "text": "r​at",
+      "in": true
+    },
+    {
+      "words": [
+        "চোর"
+      ],
+      "text": "সে একটা চোর।",
+      "in": true
+    },
+    {
+      "words": [
+        "চোর"
+      ],
+      "text": "চোরাবালি",
+      "in": false
+    },
+    {
+      "words": [
+        "চোর"
+      ],
+      "text": "চোরের কথা",
+      "in": false
+    },
+    {
+      "words": [],
+      "text": "anything",
+      "in": false
+    },
+    {
+      "words": [
+        "ǰerk"
+      ],
+      "text": "You J̌erk!",
+      "in": true
+    }
+  ],
+  "events": {
+    "about": "Events of one participant about one choice. Whatever the order, the one with the highest seq stays, with equal seq the one with the higher id.",
+    "options": [
+      "00000000-0000-4000-8000-0000000000a1",
+      "00000000-0000-4000-8000-0000000000a2",
+      "00000000-0000-4000-8000-0000000000a3"
+    ],
+    "events": {
+      "one": {
+        "id": "00000000-0000-4000-8000-000000000011",
+        "seq": 1,
+        "type": "answer",
+        "target": "00000000-0000-4000-8000-000000000001",
+        "value": {
+          "options": [
+            "00000000-0000-4000-8000-0000000000a1"
+          ]
+        }
+      },
+      "two": {
+        "id": "00000000-0000-4000-8000-000000000012",
+        "seq": 2,
+        "type": "answer",
+        "target": "00000000-0000-4000-8000-000000000001",
+        "value": {
+          "options": [
+            "00000000-0000-4000-8000-0000000000a2"
+          ]
+        }
+      },
+      "three": {
+        "id": "00000000-0000-4000-8000-000000000013",
+        "seq": 3,
+        "type": "clear",
+        "target": "00000000-0000-4000-8000-000000000001"
+      },
+      "twin": {
+        "id": "00000000-0000-4000-8000-000000000014",
+        "seq": 3,
+        "type": "answer",
+        "target": "00000000-0000-4000-8000-000000000001",
+        "value": {
+          "options": [
+            "00000000-0000-4000-8000-0000000000a3"
+          ]
+        }
+      }
+    },
+    "orders": [
+      {
+        "order": [
+          "one",
+          "two",
+          "three"
+        ],
+        "results": [
+          "taken",
+          "taken",
+          "taken"
+        ],
+        "answer": null
+      },
+      {
+        "order": [
+          "two",
+          "one",
+          "three"
+        ],
+        "results": [
+          "taken",
+          "old",
+          "taken"
+        ],
+        "answer": null
+      },
+      {
+        "order": [
+          "three",
+          "two",
+          "one"
+        ],
+        "results": [
+          "taken",
+          "old",
+          "old"
+        ],
+        "answer": null
+      },
+      {
+        "order": [
+          "one",
+          "three",
+          "two"
+        ],
+        "results": [
+          "taken",
+          "taken",
+          "old"
+        ],
+        "answer": null
+      },
+      {
+        "order": [
+          "two",
+          "three",
+          "one"
+        ],
+        "results": [
+          "taken",
+          "taken",
+          "old"
+        ],
+        "answer": null
+      },
+      {
+        "order": [
+          "three",
+          "one",
+          "two"
+        ],
+        "results": [
+          "taken",
+          "old",
+          "old"
+        ],
+        "answer": null
+      },
+      {
+        "order": [
+          "one",
+          "one",
+          "two",
+          "one"
+        ],
+        "results": [
+          "taken",
+          "same",
+          "taken",
+          "old"
+        ],
+        "answer": {
+          "options": [
+            "00000000-0000-4000-8000-0000000000a2"
+          ]
+        }
+      },
+      {
+        "order": [
+          "two",
+          "two"
+        ],
+        "results": [
+          "taken",
+          "same"
+        ],
+        "answer": {
+          "options": [
+            "00000000-0000-4000-8000-0000000000a2"
+          ]
+        }
+      },
+      {
+        "order": [
+          "three",
+          "twin"
+        ],
+        "results": [
+          "taken",
+          "taken"
+        ],
+        "answer": {
+          "options": [
+            "00000000-0000-4000-8000-0000000000a3"
+          ]
+        }
+      },
+      {
+        "order": [
+          "twin",
+          "three"
+        ],
+        "results": [
+          "taken",
+          "old"
+        ],
+        "answer": {
+          "options": [
+            "00000000-0000-4000-8000-0000000000a3"
+          ]
+        }
+      },
+      {
+        "order": [
+          "one",
+          "three",
+          "twin",
+          "two",
+          "twin"
+        ],
+        "results": [
+          "taken",
+          "taken",
+          "taken",
+          "old",
+          "same"
+        ],
+        "answer": {
+          "options": [
+            "00000000-0000-4000-8000-0000000000a3"
+          ]
+        }
+      }
+    ]
+  }
+}

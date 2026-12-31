@@ -477,7 +477,7 @@ func TestDeviceCodesWaitForTheSecondStep(t *testing.T) {
 		owner := w.signIn(rina)
 		w.tx(func(tx *store.Tx) error { return tx.SetTOTP(rina.ID, []byte("not needed here"), 1, nil) })
 		mina, _ := testkit.Person(t, s, "Mina Roy", "data-manager", p)
-		host, _ := testkit.Person(t, s, "Live Host", "live-host", p)
+		viewer, _ := testkit.Person(t, s, "Asha Sen", "viewer", p)
 		karim, _ := testkit.Person(t, s, "Karim Ali", "collector", p)
 		people := "/api/v1/people/"
 
@@ -490,14 +490,14 @@ func TestDeviceCodesWaitForTheSecondStep(t *testing.T) {
 		} {
 			second := func(who string) { testkit.Settings(t, s, func(n *site.Settings) { n.SecondStep = who }) }
 			second("nobody")
-			codes := [3]string{own, owner.deviceCode(people + host.ID), owner.deviceCode(people + karim.ID)}
+			codes := [3]string{own, owner.deviceCode(people + viewer.ID), owner.deviceCode(people + karim.ID)}
 			second(setting)
 			for i, code := range codes {
 				if w.opens(code) != (want[i] == "") {
 					t.Errorf("%s: code %d: %v", setting, i, w.opens(code))
 				}
 			}
-			for i, person := range []string{mina.ID, host.ID, karim.ID} {
+			for i, person := range []string{mina.ID, viewer.ID, karim.ID} {
 				if want[i] != "" {
 					owner.fails("POST", people+person+"/enrolment", EnrolIn{}, want[i])
 				}

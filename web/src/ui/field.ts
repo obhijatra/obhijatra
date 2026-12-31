@@ -4,6 +4,8 @@
 /** What every control with a label accepts; see Field.vue. */
 export interface FieldProps {
     label: string;
+    /** The language of the label, where it is not that of the page. */
+    labelLang?: string | undefined;
     hint?: string | undefined;
     error?: string | undefined;
     required?: boolean | undefined;

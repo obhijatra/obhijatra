@@ -338,7 +338,7 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
             language,
         ] as const,
     );
-    if (kind === 'firefox') openPatiently(context);
+    if (kind !== 'chromium') openPatiently(context);
     const page = await context.newPage();
     page.on('pageerror', (e) => expect(e.message, 'an error on the page').toBe(''));
     page.on('console', (m) => {
@@ -351,18 +351,20 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
 /**
  * The first page of a new tab moves Firefox to another process, and Playwright now and then misses
  * that it has arrived and waits for ever. So a tab begins with a small page, and one that hangs is
- * thrown away. Later pages of the same tab arrive.
+ * thrown away. Later pages of the same tab arrive. WebKit on Linux needs the same: about one new tab in 300
+ * never sends its first request, and nothing reaches the server.
  */
 function openPatiently(context: BrowserContext): void {
     const newPage = context.newPage.bind(context);
     context.newPage = async () => {
-        for (;;) {
+        // Three times at most: without a connection, which some tests are about, none ever arrives.
+        for (let tries = 1; ; tries++) {
             const page = await newPage();
             const arrived = await page.goto('/collect/icons/icon.svg', { timeout: 5_000 }).then(
                 () => true,
                 () => false,
             );
-            if (arrived) return page;
+            if (arrived || tries === 3) return page;
             await page.close();
         }
     };

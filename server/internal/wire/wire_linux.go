@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-package store
+package wire
 
 import (
 	"net"
@@ -13,11 +13,12 @@ import (
 // number is the same on all of them.
 const tcpUserTimeout = 0x12
 
-// giveUpAfter makes the system end a connection when what was sent over it, or its question for a sign
-// of life, stays without any acknowledgement for that long. Should the system refuse, the connection
-// is still as good as it is everywhere but on Linux.
-func giveUpAfter(c *net.TCPConn, limit time.Duration) {
-	raw, err := c.SyscallConn()
+func giveUpAfter(c net.Conn, limit time.Duration) {
+	tcp, ok := c.(syscall.Conn)
+	if !ok {
+		return
+	}
+	raw, err := tcp.SyscallConn()
 	if err != nil {
 		return
 	}

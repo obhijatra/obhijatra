@@ -11,6 +11,8 @@ import './styles/box.css';
 // error is read before the control and is not hidden by a phone's keyboard.
 const props = defineProps<{
     label: string;
+    /** The language of the label, where it is not that of the page. */
+    labelLang?: string | undefined;
     hint?: string | undefined;
     /** What is wrong with the answer and what to do. Sets the control to invalid. */
     error?: string | undefined;
@@ -49,7 +51,8 @@ const describedBy = computed(
             :for="group ? undefined : id"
             :class="['ui-field-label', { 'ui-visually-hidden': hideLabel }]"
         >
-            {{ label }}&ensp;
+            <span v-if="labelLang" :lang="labelLang">{{ label }}</span><template v-else>{{ label }}</template
+            >&ensp;
             <span v-if="required" class="ui-field-mark">{{ common('required') }}</span>
             <span v-else-if="optional" class="ui-field-mark">{{ common('optional') }}</span>
         </component>

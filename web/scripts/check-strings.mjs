@@ -72,6 +72,10 @@ const OTHER_CODES = {
     'server/internal/xform/compare.go': 'changes',
     // Why a record cannot be read goes into the server's log; people are told record_unreadable.
     'server/internal/xform/read.go': null,
+    // What the server tells a participant of a live session.
+    'server/internal/live/events.go': 'live',
+    'server/internal/live/service.go': 'live',
+    'server/internal/live/totals.go': 'live',
 };
 
 /** Codes that stay inside the server: it answers with another one. */
@@ -82,6 +86,7 @@ const ERROR_CODES = new RegExp(
     [
         /\bCode:\s*"([a-z0-9_]+)"/,
         /\b[Ii]nvalid\([^,()]+,\s*"([a-z0-9_]+)"\)/,
+        /\bwrong\([^,()]+,\s*"([a-z0-9_]+)"\)/,
         /\b(?:Refused|BadQuery|BadOption)\{[^{}]*,\s*"([a-z0-9_]+)"\}/,
         /\bFields:\s*map\[string\]string\{[^{}]*:\s*"([a-z0-9_]+)"\}/,
         /\bBlocks = append\([^,()]+,\s*"([a-z0-9_]+)"\)/,
@@ -96,7 +101,7 @@ const ERROR_CODES = new RegExp(
 
 /** The ways in which it names what somebody did, for the audit log. */
 const ACTIONS =
-    /(?:\bAction:|\baction :?=|\.log\([^"\n]*|\bs\.(?:one|bulk|decide)\([^"\n]*)\s*"([a-z]+\.[a-z_]*[a-z])"/g;
+    /(?:\bAction:|\baction(?:, [\w.]+)? :?=|\.log\([^"\n]*|\bs\.(?:one|bulk|decide)\([^"\n]*)\s*"([a-z]+\.[a-z_]*[a-z])"/g;
 
 /** The codes in one file of the server that people see in words. */
 export function codesIn(source, path) {

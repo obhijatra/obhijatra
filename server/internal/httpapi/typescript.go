@@ -99,6 +99,9 @@ func (g *tsGen) ref(t reflect.Type) string {
 
 func (g *tsGen) structRef(t reflect.Type) string {
 	name := t.Name()
+	if strings.HasSuffix(t.PkgPath(), "/live") {
+		name = "Live" + name // its names are too short for all of the website
+	}
 	if other, ok := g.names[name]; ok {
 		if other != t {
 			panic("two API types are called " + name + ": " + t.String() + " and " + other.String())

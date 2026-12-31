@@ -59,6 +59,7 @@ run() { npx playwright test --forbid-only --reporter=list,github --trace=retain-
 
 case $part in
   console) run tests/console --workers=3 "${share[@]}" ;;
+  live) run tests/live --workers=3 "${share[@]}" ;;
   collect) run --config tests/collect "${share[@]}" ;;
   fill) run --config tests/fill "${share[@]}" ;;
   converter) run --config tests/unit/converter/browser "${share[@]}" ;;

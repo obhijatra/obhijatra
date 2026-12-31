@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
 import { readManifest } from '../converter/build.mjs';
+import { splitIcons } from './scripts/vite-icons.ts';
 import { licences } from './scripts/vite-licences.ts';
 import { packed } from './scripts/vite-packed.ts';
 import { serviceWorker } from './scripts/vite-service-worker.ts';
@@ -22,6 +23,7 @@ const areas = /^assets\/(common|errors|device|collect|fill)\.(en|bn)-/;
 export default defineConfig({
     plugins: [
         vue(),
+        splitIcons(here('./src')),
         themeBoot(here('./src/ui/theme/boot.js')),
         shippedPackages(here('./shipped.json')),
         licences(dist, 'collect/licences.txt', here('./node_modules'), here('../THIRD-PARTY-NOTICES.txt')),
@@ -61,7 +63,11 @@ export default defineConfig({
     // Where the form converter's own files are; null until "npm run converter" has made them.
     define: { __CONVERTER__: JSON.stringify(await readManifest()) },
     server: {
-        proxy: { '/api': 'http://127.0.0.1:8080', '/osp': 'http://127.0.0.1:8080' },
+        proxy: {
+            '/api': 'http://127.0.0.1:8080',
+            '/osp': 'http://127.0.0.1:8080',
+            '/live/v1': 'http://127.0.0.1:8080',
+        },
         // The wording (strings/) and the design tokens live beside web/, not in it.
         fs: { allow: ['..'] },
     },

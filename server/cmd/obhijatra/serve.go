@@ -27,6 +27,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/entities"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
 	"github.com/obhijatra/obhijatra/server/internal/httpapi"
+	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/logfile"
 	"github.com/obhijatra/obhijatra/server/internal/office"
 	"github.com/obhijatra/obhijatra/server/internal/ops"
@@ -49,7 +50,7 @@ type serving struct {
 	office          office.Names
 	proxy, insecure bool
 	proxies         addresses
-	most            int
+	most, crowd     int
 	noBackup        bool
 }
 
@@ -67,11 +68,15 @@ func serveFlags(name string) (*flag.FlagSet, *site.Config, *serving) {
 	f.BoolVar(&o.proxy, "behind-proxy", env("OBHIJATRA_BEHIND_PROXY", "") == "1", "a proxy in front encrypts, and sends X-Forwarded-For and X-Forwarded-Proto (OBHIJATRA_BEHIND_PROXY=1)")
 	f.Var(&o.proxies, "proxy-address", "address or network of that proxy, if it is on another computer; several with commas or by repeating the option (OBHIJATRA_PROXY_ADDRESS)")
 	f.BoolVar(&o.insecure, "insecure-http", env("OBHIJATRA_INSECURE_HTTP", "") == "1", "let other computers connect without encryption; anyone on the network can then read passwords and answers (OBHIJATRA_INSECURE_HTTP=1)")
-	most, err := strconv.Atoi(env("OBHIJATRA_MAX_CONNECTIONS", "4096"))
-	if err != nil {
-		most = 0 // refused with a message, as in siteFlags
+	number := func(name string, usual int) int {
+		n, err := strconv.Atoi(env(name, strconv.Itoa(usual)))
+		if err != nil {
+			return 0 // refused with a message, as in siteFlags
+		}
+		return n
 	}
-	f.IntVar(&o.most, "max-connections", most, "connections open at the same time; one address gets at most a quarter of them (OBHIJATRA_MAX_CONNECTIONS)")
+	f.IntVar(&o.most, "max-connections", number("OBHIJATRA_MAX_CONNECTIONS", 4096), "connections open at the same time; one address gets at most a quarter of them (OBHIJATRA_MAX_CONNECTIONS)")
+	f.IntVar(&o.crowd, "live-people", number("OBHIJATRA_LIVE_PEOPLE", live.DefaultMost), "participants in one live session at most (OBHIJATRA_LIVE_PEOPLE)")
 	f.BoolVar(&o.noBackup, "update-without-backup", env("OBHIJATRA_UPDATE_WITHOUT_BACKUP", "") == "1", "when this version uses the data for the first time, do not copy the database first. Only for when there is no room for that: there is then no way back to the version before")
 	return f, c, o
 }
@@ -81,6 +86,9 @@ func serveFlags(name string) (*flag.FlagSet, *site.Config, *serving) {
 func (o *serving) check(c *site.Config) error {
 	if o.most < 16 {
 		return errors.New("-max-connections (OBHIJATRA_MAX_CONNECTIONS) must be at least 16")
+	}
+	if o.crowd < 1 {
+		return errors.New("-live-people (OBHIJATRA_LIVE_PEOPLE) must be at least 1")
 	}
 	if err := checkURL(c.PublicURL, o.insecure); err != nil {
 		return err
@@ -269,13 +277,15 @@ func serve(ctx context.Context, args []string) (err error) {
 	if err := devices.Start(ctx); err != nil {
 		return err
 	}
+	audience := live.New(s)
+	audience.Most = o.crowd
 	backups := backup.New(s)
-	chores := ops.New(s.Clock, s.Log, ops.Jobs(s, devices.Clean))
-	w := &web{site: s, options: o, doors: d, trouble: note.Trouble}
+	chores := ops.New(s.Clock, s.Log, ops.Jobs(s, devices.Clean, audience.Clean))
+	w := &web{site: s, options: o, doors: d, trouble: note.Trouble, hangUp: audience.Stop}
 	if err := w.encrypt(ctx); err != nil {
 		return err
 	}
-	h := buildHandler(s, devices, func(api *httpapi.API) {
+	h := buildHandler(s, devices, audience, func(api *httpapi.API) {
 		api.Backups, api.Chores, api.TrustProxy, api.Proxies = backups, chores, o.proxy, o.proxies
 		if w.office != nil {
 			api.Office = func() httpapi.OfficeOut {
@@ -389,6 +399,7 @@ type web struct {
 	office  *httpapi.OfficeOut
 	watched *watched // which certificate it is, or nil without one of our own
 	trouble func(string)
+	hangUp  func() // ends what pages follow, or the server would wait for them when it stops
 }
 
 // encrypt gets the certificate ready that the options ask for.
@@ -437,6 +448,7 @@ func (w *web) run(ctx context.Context, h http.Handler, ready func(address string
 	most, each := w.options.most, w.options.most/4
 	srv := webServer(h, w.site.Log)
 	srv.TLSConfig = w.tls
+	srv.RegisterOnShutdown(w.hangUp)
 	main := limited(w.doors.main, most, each, w.options.proxies...)
 	errs := make(chan error, 2)
 	var second *http.Server
@@ -467,11 +479,11 @@ func (w *web) run(ctx context.Context, h http.Handler, ready func(address string
 }
 
 // buildHandler joins the parts of the server.
-func buildHandler(s *site.Site, devices *osp.Server, with func(*httpapi.API)) http.Handler {
-	api := httpapi.New(s)
+func buildHandler(s *site.Site, devices *osp.Server, audience *live.Service, with func(*httpapi.API)) http.Handler {
+	api := httpapi.NewWith(s, audience)
 	with(api)
-	devices.TrustProxy = api.TrustProxy
-	return api.Handler(map[string]http.Handler{"/osp/": devices})
+	devices.TrustProxy, audience.TrustProxy = api.TrustProxy, api.TrustProxy
+	return api.Handler(map[string]http.Handler{"/osp/": devices, "/live/v1/": audience.Handler()})
 }
 
 func announceSetup(ctx context.Context, s *site.Site) error {

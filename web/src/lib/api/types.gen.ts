@@ -672,6 +672,377 @@ export interface ListSettings {
   conflicts: string;
 }
 
+export interface LiveContent {
+  options?: LiveOption[];
+  min?: number;
+  max?: number;
+  other?: boolean;
+  shuffle?: boolean;
+  order?: string;
+  figures?: string;
+  length?: number;
+  entries?: number;
+  reactions?: boolean;
+  show_names?: boolean;
+  sort?: string;
+  steps?: number;
+  look?: string;
+  low?: string;
+  high?: string;
+  rank?: number;
+  speed?: boolean;
+  board?: string;
+  intro?: string;
+  groups?: LiveLabel[];
+  moderated?: boolean;
+  down?: boolean;
+  replies?: string;
+  labels?: LiveLabel[];
+  own_labels?: boolean;
+  asking?: boolean;
+  voting?: boolean;
+  parts?: LivePart[];
+}
+
+export interface LiveControl {
+  do: string;
+  interaction: string;
+  part: string;
+  n: number;
+  alone: boolean;
+  text: string;
+  minutes: number;
+}
+
+export interface LiveCopyIn {
+  name: string;
+}
+
+export interface LiveCounts {
+  joined: number;
+  here: number;
+}
+
+export interface LiveDetail {
+  session: LiveSessionOut;
+  settings: LiveSettings;
+  revision: string;
+}
+
+export interface LiveDraft {
+  kind: string;
+  title: string;
+  picture: string;
+  results: string;
+  content: LiveContent;
+}
+
+export interface LiveIn {
+  settings: LiveSettings;
+  revision: string;
+}
+
+export interface LiveInteraction {
+  id: string;
+  kind: string;
+  title: string;
+  picture?: string;
+  state: string;
+  results: string;
+  position: number;
+  content: LiveContent;
+  step?: LiveStep | null;
+  totals?: LiveTotals | null;
+  revision?: string;
+}
+
+export interface LiveInteractionIn {
+  draft: LiveDraft;
+  revision: string;
+}
+
+export interface LiveItem {
+  id?: string;
+  interaction?: string;
+  text: string;
+  name?: string;
+  at?: number;
+  state?: string;
+  label?: string;
+  group?: string;
+  up?: number;
+  down?: number;
+  reactions?: Record<string, number>;
+  star?: boolean;
+  held?: boolean;
+  version?: string;
+  editable_until?: number;
+  replies?: LiveReply[];
+}
+
+export interface LiveItemsDo {
+  ids: string[];
+  seen: string[];
+  do: string;
+  to: string;
+  text: string;
+}
+
+export interface LiveItemsDone {
+  changed: string[];
+}
+
+export interface LiveLabel {
+  id: string;
+  name: string;
+}
+
+export interface LiveLink {
+  text: string;
+  url: string;
+}
+
+export interface LiveList {
+  changed: number;
+  items: LiveItem[];
+  next?: string;
+}
+
+export interface LiveMade {
+  id: string;
+}
+
+export interface LiveMe {
+  name?: string | null;
+  answers?: Record<string, LiveMyAnswer> | null;
+  votes?: Record<string, LiveMyVote> | null;
+  items?: LiveItem[] | null;
+  replies?: LiveMyReply[] | null;
+  quiz?: Record<string, LiveMyQuiz> | null;
+}
+
+export interface LiveMyAnswer {
+  seq: number;
+  value: unknown;
+}
+
+export interface LiveMyLast {
+  right: boolean;
+  points: number;
+}
+
+export interface LiveMyQuiz {
+  points: number;
+  place: number;
+  of: number;
+  right: number;
+  n: number;
+  last?: LiveMyLast | null;
+}
+
+export interface LiveMyReply {
+  id: string;
+  interaction: string;
+  to: string;
+  text: string;
+  name?: string;
+  state: string;
+  at: number;
+}
+
+export interface LiveMyVote {
+  vote?: number;
+  reaction?: string;
+}
+
+export interface LiveNotice {
+  text: string;
+  until: number;
+}
+
+export interface LiveOption {
+  id: string;
+  text: string;
+  picture?: string;
+  correct?: boolean;
+}
+
+export interface LiveOrderIn {
+  ids: string[];
+}
+
+export interface LivePage {
+  sessions: LiveSessionOut[];
+  more: boolean;
+}
+
+export interface LivePart {
+  id: string;
+  kind?: string;
+  title: string;
+  picture?: string;
+  needed?: boolean;
+  seconds?: number;
+  options?: LiveOption[];
+  min?: number;
+  max?: number;
+  other?: boolean;
+  shuffle?: boolean;
+  order?: string;
+  figures?: string;
+  length?: number;
+  entries?: number;
+  reactions?: boolean;
+  show_names?: boolean;
+  sort?: string;
+  steps?: number;
+  look?: string;
+  low?: string;
+  high?: string;
+  rank?: number;
+  speed?: boolean;
+  board?: string;
+  intro?: string;
+  groups?: LiveLabel[];
+  moderated?: boolean;
+  down?: boolean;
+  replies?: string;
+  labels?: LiveLabel[];
+  own_labels?: boolean;
+  asking?: boolean;
+  voting?: boolean;
+  parts?: LivePart[];
+}
+
+export interface LivePlace {
+  place: number;
+  name: string;
+  points: number;
+}
+
+export interface LiveReply {
+  id: string;
+  from: string;
+  name?: string;
+  text: string;
+  at: number;
+  state?: string;
+  private?: boolean;
+  held?: boolean;
+  version?: string;
+}
+
+export interface LiveReplyIn {
+  text: string;
+  private: boolean;
+}
+
+export interface LiveSession {
+  id: string;
+  name: string;
+  place: string;
+  state: string;
+  code: string;
+  passcode: boolean;
+  names: string;
+  min_shown: number;
+  language: string;
+  theme: string;
+  focus: string;
+  links: LiveLink[];
+  opens_at: number;
+  closes_at: number;
+  ended_at: number;
+  keep_days: number;
+  cleared_at: number;
+}
+
+export interface LiveSessionOut {
+  id: string;
+  project: string;
+  name: string;
+  place: string;
+  state: string;
+  code: string;
+  opens_at: number;
+  closes_at: number;
+  ended_at: number;
+  cleared_at: number;
+  created_at: number;
+  people: number;
+  interactions: number;
+}
+
+export interface LiveSettings {
+  name: string;
+  place: string;
+  code: string;
+  passcode: string;
+  names: string;
+  min_shown: number;
+  language: string;
+  theme: string;
+  opens_at: number;
+  closes_at: number;
+  links: LiveLink[];
+  blocked: string[];
+  keep_days: number;
+}
+
+export interface LiveState {
+  rev: number;
+  time: number;
+  all?: boolean;
+  session?: LiveSession | null;
+  interactions?: LiveInteraction[];
+  gone?: string[];
+  notice?: LiveNotice | null;
+  counts?: LiveCounts | null;
+  me?: LiveMe | null;
+}
+
+export interface LiveStep {
+  n?: number;
+  of?: number;
+  phase?: string;
+  started_at?: number;
+  ends_at?: number;
+  asked?: number[];
+  revealed?: boolean;
+  part?: string;
+  item?: LiveItem | null;
+}
+
+export interface LiveTotals {
+  people: number;
+  few?: boolean;
+  votes?: Record<string, number>;
+  other?: number;
+  words?: LiveWord[];
+  left_out?: LiveWord[];
+  mean?: number;
+  points?: Record<string, number>;
+  items?: number;
+  waiting?: number;
+  dismissed?: number;
+  changed?: number;
+  board?: LivePlace[];
+  parts?: Record<string, LiveTotals>;
+}
+
+export interface LiveWord {
+  text: string;
+  n: number;
+  blocked?: boolean;
+}
+
+export interface LiveWordIn {
+  interaction: string;
+  part: string;
+  word: string;
+  out: boolean;
+}
+
 export interface LoginIn {
   email: string;
   password: string;
@@ -1228,6 +1599,8 @@ export interface Routes {
   'DELETE /api/v1/lists/{list}/held/{held}': { in: void; out: void };
   'DELETE /api/v1/lists/{list}/properties/{property}': { in: void; out: void };
   'DELETE /api/v1/lists/{list}/rows/{row}': { in: void; out: void };
+  'DELETE /api/v1/live/{session}': { in: void; out: void };
+  'DELETE /api/v1/live/{session}/interactions/{interaction}': { in: void; out: void };
   'DELETE /api/v1/me/devices/{device}': { in: void; out: void };
   'DELETE /api/v1/me/second-step': { in: void; out: void };
   'DELETE /api/v1/me/sessions/{session}': { in: void; out: void };
@@ -1252,6 +1625,10 @@ export interface Routes {
   'GET /api/v1/lists/{list}/rows': { in: void; out: ListRows };
   'GET /api/v1/lists/{list}/rows/{row}': { in: void; out: ListRow };
   'GET /api/v1/lists/{list}/rows/{row}/history': { in: void; out: ListRowHistory };
+  'GET /api/v1/live/{session}': { in: void; out: LiveDetail };
+  'GET /api/v1/live/{session}/changes': { in: void; out: LiveState };
+  'GET /api/v1/live/{session}/interactions/{interaction}/items': { in: void; out: LiveList };
+  'GET /api/v1/live/{session}/state': { in: void; out: LiveState };
   'GET /api/v1/me': { in: void; out: Me };
   'GET /api/v1/me/devices': { in: void; out: DeviceOut[] };
   'GET /api/v1/me/sessions': { in: void; out: SessionOut[] };
@@ -1264,6 +1641,7 @@ export interface Routes {
   'GET /api/v1/projects/{project}/forms': { in: void; out: FormOut[] };
   'GET /api/v1/projects/{project}/list-names': { in: void; out: ListName[] };
   'GET /api/v1/projects/{project}/lists': { in: void; out: ListOut[] };
+  'GET /api/v1/projects/{project}/live': { in: void; out: LivePage };
   'GET /api/v1/projects/{project}/messages': { in: void; out: MessagePage };
   'GET /api/v1/projects/{project}/messages/{message}': { in: void; out: MessageDetail };
   'GET /api/v1/projects/{project}/team': { in: void; out: Person[] };
@@ -1300,6 +1678,14 @@ export interface Routes {
   'POST /api/v1/lists/{list}/rows': { in: ListRowNew; out: ListRow };
   'POST /api/v1/lists/{list}/rows/{row}/restore': { in: void; out: ListRow };
   'POST /api/v1/lists/{list}/rows/{row}/settle': { in: ListRowIn; out: ListRow };
+  'POST /api/v1/live/{session}/control': { in: LiveControl; out: void };
+  'POST /api/v1/live/{session}/copy': { in: LiveCopyIn; out: LiveDetail };
+  'POST /api/v1/live/{session}/interactions': { in: LiveDraft; out: LiveMade };
+  'POST /api/v1/live/{session}/interactions/{interaction}/clear': { in: void; out: void };
+  'POST /api/v1/live/{session}/items': { in: LiveItemsDo; out: LiveItemsDone };
+  'POST /api/v1/live/{session}/items/{item}/reply': { in: LiveReplyIn; out: void };
+  'POST /api/v1/live/{session}/screen': { in: void; out: LiveMade };
+  'POST /api/v1/live/{session}/words': { in: LiveWordIn; out: void };
   'POST /api/v1/login': { in: LoginIn; out: Me };
   'POST /api/v1/logout': { in: void; out: void };
   'POST /api/v1/me/confirm': { in: ConfirmIn; out: void };
@@ -1315,6 +1701,7 @@ export interface Routes {
   'POST /api/v1/projects/{project}/devices/{device}/commands': { in: CommandIn; out: DeviceCommand };
   'POST /api/v1/projects/{project}/forms': { in: FormNew; out: FormOut };
   'POST /api/v1/projects/{project}/lists': { in: ListNew; out: ListOut };
+  'POST /api/v1/projects/{project}/live': { in: LiveSettings; out: LiveDetail };
   'POST /api/v1/projects/{project}/messages': { in: MessageNew; out: MessageOut };
   'POST /api/v1/projects/{project}/team': { in: PersonNew; out: Person };
   'POST /api/v1/projects/{project}/team/{person}/enrolment': { in: EnrolIn; out: EnrolOut };
@@ -1332,6 +1719,9 @@ export interface Routes {
   'PUT /api/v1/forms/{form}/encryption': { in: FormEncryptionIn; out: FormOut };
   'PUT /api/v1/forms/{form}/people': { in: FormPeopleIn; out: FormPeopleOut };
   'PUT /api/v1/lists/{list}': { in: ListIn; out: ListOut };
+  'PUT /api/v1/live/{session}': { in: LiveIn; out: LiveDetail };
+  'PUT /api/v1/live/{session}/interactions/{interaction}': { in: LiveInteractionIn; out: void };
+  'PUT /api/v1/live/{session}/order': { in: LiveOrderIn; out: void };
   'PUT /api/v1/people/{person}': { in: PersonIn; out: Person };
   'PUT /api/v1/projects/{project}': { in: ProjectIn; out: ProjectOut };
   'PUT /api/v1/roles/{role}': { in: RoleSave; out: RoleOut };
