@@ -176,6 +176,7 @@ class PaceTest {
         assertEquals(2048, after(20).pass())
         // The clock was set back meanwhile.
         with(after(-DAYS / MINUTES)) {
+            assertEquals("once only", clock - DAYS + 15 * MINUTES, pace.learned(clock - DAYS)?.lostUntil)
             now += 15 * MINUTES
             assertEquals(2048, pass())
         }

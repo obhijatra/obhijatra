@@ -170,8 +170,12 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
     fun recall(was: LearnedSizes, now: Long) {
         limit = was.limit
         lost = was.lost
-        lostUntil = elapsed() + (was.lostUntil - now).coerceIn(0, LOST_FOR_MS)
-        if (isOpened) isNew = was.most < LARGEST_CHUNK else most = was.most
+        val left = was.lostUntil - now
+        lostUntil = elapsed() + left.coerceIn(0, LOST_FOR_MS)
+        // The clock was set back. That is to be stored, or the time would begin anew at every start.
+        isNew = left > LOST_FOR_MS
+        if (!isOpened) most = was.most
+        if (was.most < most) isNew = true
     }
 
     fun trickle(way: Way) {
