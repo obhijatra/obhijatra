@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.textEntryKey
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.core.designsystem.tokens.DsTokens
 import io.github.obhijatra.app.core.strings.R
@@ -55,6 +56,8 @@ import io.github.obhijatra.app.core.strings.words
  * @param length how many dots to show at least. A longer PIN gets more of them.
  * @param wrong the PIN just entered was not right; say what to do in words as well.
  * @param confirm the words for the key that ends a PIN of any length; without them there is no such key.
+ * @param dots false where [DsPinDots] stand elsewhere on the screen.
+ * @param keyHeight how high a key is at least.
  */
 @Composable
 fun DsPinPad(
@@ -66,7 +69,9 @@ fun DsPinPad(
     enabled: Boolean = true,
     wrong: Boolean = false,
     confirm: String? = null,
-    onConfirm: () -> Unit = {}
+    onConfirm: () -> Unit = {},
+    dots: Boolean = true,
+    keyHeight: Dp = DsPinKeyHeight
 ) {
     val confirmKey = remember { FocusRequester() }
     val mayEnd = enabled && entered > 0
@@ -87,15 +92,15 @@ fun DsPinPad(
         isTyped = false
     }
     Column(
-        modifier.widthIn(max = 336.dp).alpha(if (enabled) 1f else 0.5f),
+        modifier.widthIn(max = 336.dp).alpha(if (enabled) 1f else FADED),
         verticalArrangement = Arrangement.spacedBy(DsTokens.space8),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Dots(entered, maxOf(length, entered), wrong, Modifier.padding(bottom = DsTokens.space16))
+        if (dots) Dots(entered, maxOf(length, entered), wrong, Modifier.padding(bottom = DsTokens.space16))
         for (row in listOf(1..3, 4..6, 7..9)) {
-            KeyRow { for (digit in row) DigitKey(digit, enabled, onDigit) }
+            KeyRow(keyHeight) { for (digit in row) DigitKey(digit, enabled, onDigit) }
         }
-        KeyRow {
+        KeyRow(keyHeight) {
             val erase: @Composable () -> Unit = {
                 SignKey(
                     DsIcons.Backspace,
@@ -124,6 +129,22 @@ fun DsPinPad(
         }
     }
 }
+
+/** How high the keys are where there is room. */
+val DsPinKeyHeight = 60.dp
+
+/** What the dots and the keys look like while nothing can be entered. */
+private const val FADED = 0.5f
+
+/** The dots of [DsPinPad] alone, for a screen that has no room for them above the keys. */
+@Composable
+fun DsPinDots(
+    entered: Int,
+    modifier: Modifier = Modifier,
+    length: Int = 6,
+    enabled: Boolean = true,
+    wrong: Boolean = false
+) = Dots(entered, maxOf(length, entered), wrong, modifier.alpha(if (enabled) 1f else FADED))
 
 private fun digitOf(key: Int): Int? = when (key) {
     in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> key - KeyEvent.KEYCODE_0
@@ -156,20 +177,24 @@ private fun Dots(entered: Int, count: Int, wrong: Boolean, modifier: Modifier) {
     }
 }
 
+private class KeyRowScope(row: RowScope, val keyHeight: Dp) : RowScope by row
+
 @Composable
-private fun KeyRow(keys: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(DsTokens.spaceTargetGap), content = keys)
+private fun KeyRow(keyHeight: Dp, keys: @Composable KeyRowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(DsTokens.spaceTargetGap)) {
+        KeyRowScope(this, keyHeight).keys()
+    }
 }
 
 @Composable
-private fun RowScope.DigitKey(digit: Int, enabled: Boolean, onDigit: (Int) -> Unit) {
+private fun KeyRowScope.DigitKey(digit: Int, enabled: Boolean, onDigit: (Int) -> Unit) {
     Key(enabled, Ds.colours.key, { onDigit(digit) }) {
         Text(formats().digits(digit.toString()), style = DsType.headlineS.copy(fontWeight = FontWeight.Normal))
     }
 }
 
 @Composable
-private fun RowScope.SignKey(
+private fun KeyRowScope.SignKey(
     sign: DsIcon,
     label: String,
     enabled: Boolean,
@@ -183,7 +208,7 @@ private fun RowScope.SignKey(
 }
 
 @Composable
-private fun RowScope.Key(
+private fun KeyRowScope.Key(
     enabled: Boolean,
     ground: Color,
     onPress: () -> Unit,
@@ -194,7 +219,7 @@ private fun RowScope.Key(
     Box(
         modifier
             .weight(1f)
-            .heightIn(min = 60.dp)
+            .heightIn(min = keyHeight)
             .focusRing(DsShapes.l)
             .clip(DsShapes.l)
             .ground(ground, DsShapes.l, Ds.colours.outline)

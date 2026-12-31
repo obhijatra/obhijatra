@@ -4,14 +4,22 @@
 package io.github.obhijatra.app.feature.enrol
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.AndroidComposeUiTest
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -233,6 +241,69 @@ class PinTest {
             assertGone("5", "Enter your PIN")
             press("Connect now")
         }
+
+    // ---- A phone that is held sideways, or very small ----
+
+    /** What somebody sees who has pressed the key at the end of the PIN on a phone without room for everything. */
+    private fun answered(before: @Composable () -> Unit, after: @Composable () -> Unit, vararg news: String) {
+        for ((phone, letters) in listOf("w800dp-h360dp" to 1f, "w640dp-h320dp" to 1.3f, "w320dp-h470dp" to 2f)) {
+            RuntimeEnvironment.setQualifiers("en-rGB-$phone-xhdpi")
+            RuntimeEnvironment.setFontScale(letters)
+            var isAnswered by mutableStateOf(false)
+            shown({ if (isAnswered) after() else before() }) {
+                waitForIdle()
+                isAnswered = true
+                waitForIdle()
+                for (words in news) assertWhole(words)
+            }
+        }
+    }
+
+    private fun ComposeUiTest.assertWhole(words: String) {
+        val node = onNode(hasText(words) or hasContentDescription(words, substring = true)).fetchSemanticsNode()
+        assertEquals("How much is seen of: $words", node.size.height, node.boundsInRoot.height.roundToInt())
+    }
+
+    @Composable
+    private fun NewPin(change: ChoosePinState.() -> ChoosePinState) =
+        ChoosePinScreen(ChoosePinState(Step(3, 4), samples.bela.name, PinStage.NEW).change(), recording(calls))
+
+    @Composable
+    private fun Unlock(change: UnlockState.() -> UnlockState) = UnlockScreen(samples.unlock.change(), recording(calls))
+
+    @Test
+    fun aWrongPinIsSeenOnEveryPhone() = answered(
+        { Unlock { copy(entered = 6, busy = true) } },
+        { Unlock { copy(triesLeft = 8) } },
+        "This PIN is not right. Try again.",
+        "0 of 6 digits entered"
+    )
+
+    @Test
+    fun whyANewPinIsRefusedIsSeenOnEveryPhone() = answered(
+        { NewPin { copy(entered = 6) } },
+        { NewPin { copy(fault = PinFault.TOO_SIMPLE) } },
+        "This PIN is easy to guess."
+    )
+
+    @Test
+    fun thatTheNewPinIsAskedForOnceMoreIsSeenOnEveryPhone() = answered(
+        { NewPin { copy(entered = 6) } },
+        { NewPin { copy(stage = PinStage.AGAIN) } },
+        "The new PIN once more",
+        "0 of 6 digits entered"
+    )
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp")
+    fun allKeysAreInSightOnAPhoneHeldSideways() = unlocking("digit 1", "digit 0", "unlock", change = {
+        copy(entered = 5)
+    }) {
+        for (key in listOf("1", "0", "Unlock", "I forgot my PIN", "5 of 6 digits entered")) assertWhole(key)
+        press("1")
+        press("0")
+        press("Unlock")
+    }
 
     // ---- Initials ----
 

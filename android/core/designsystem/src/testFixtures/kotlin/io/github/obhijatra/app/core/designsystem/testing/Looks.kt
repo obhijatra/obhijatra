@@ -41,6 +41,13 @@ data class Look(
         val EnglishSmallLarge = Look("en-small-large", width = 320, height = 640, fontScale = 2f)
         val BanglaSmallLarge = Look("bn-small-large", BANGLA, width = 320, height = 640, fontScale = 2f)
 
+        /** For screens that arrange themselves in another way on a phone that is held sideways. */
+        val Sideways = listOf(
+            Look("en-sideways", width = 800, height = 360),
+            Look("bn-sideways", BANGLA, width = 640, height = 320),
+            Look("bn-sideways-large", BANGLA, width = 800, height = 360, fontScale = 2f)
+        )
+
         /** Every kind once. */
         val All = listOf(
             English, Bangla, Dark, HighVisibility, DarkHighVisibility, EnglishLarge, BanglaLarge,
