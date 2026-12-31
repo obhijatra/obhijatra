@@ -61,7 +61,8 @@ describe('conditions about other questions', () => {
         ],
         ['${a} = ‘x’ and ${b} != ””', all(test('a', 'eq', text('x')), test('b', 'filled'))],
         ["not ( selected( ${crops} , 'rice' ) )", all(test('crops', 'has_not', text('rice')))],
-        ['selected(${crops}, 1)', all(test('crops', 'has', number('1')))],
+        // Phones stop at a number without quotes, so it is written with them.
+        ['selected(${crops}, 1)', all(test('crops', 'has', text('1')))],
         ['selected(${all_crops}, ${main_crop})', all(test('all_crops', 'has', answer('main_crop')))],
         ['${sons} <= ${children}', all(test('sons', 'le', answer('children')))],
         ["'pump' = ${water}", all(test('water', 'eq', text('pump')))],

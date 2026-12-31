@@ -45,17 +45,28 @@ function hasWord(text: string, word: string): boolean {
  * Whether a cell names this file: a picture, a table of a question, or a table in a formula, which leaves out the
  * ending. It rather says yes once too often.
  */
-export function asksFor(book: Workbook, name: string): boolean {
+export const asksFor = (book: Workbook, name: string): boolean => anyAsksFor([book], name);
+
+/** The same of several states of a form, which have most of their rows in common. */
+export function anyAsksFor(states: readonly Workbook[], name: string): boolean {
     const table = /^(.+)\.(?:csv|xml|geojson)$/i.exec(name)?.[1];
     const quoted = table ? [`'${table}'`, `"${table}"`] : [];
-    return book.sheets.some((sheet) =>
-        sheet.rows.some((row) =>
-            row.cells.some((cell) => {
-                const text = textOf(cell);
-                return hasWord(text, name) || quoted.some((x) => text.includes(x));
-            }),
+    const isNew = unseen();
+    return states.some((book) =>
+        book.sheets.filter(isNew).some((sheet) =>
+            sheet.rows.filter(isNew).some((row) =>
+                row.cells.some((cell) => {
+                    const text = textOf(cell);
+                    return hasWord(text, name) || quoted.some((x) => text.includes(x));
+                }),
+            ),
         ),
     );
+}
+/** Says yes to each thing once. */
+function unseen(): (x: object) => boolean {
+    const seen = new WeakSet();
+    return (x) => !seen.has(x) && !!seen.add(x);
 }
 
 /** The cells that get a new picture, sound or film: those of one row, in all languages or in one. */
@@ -66,9 +77,9 @@ export interface Own {
     language?: string | null;
 }
 
-/** The pictures, sounds and films that all other cells name. */
-export const namedElsewhere = (book: Workbook, own: Own): string[] =>
-    book.sheets.flatMap((sheet) =>
+/** The pictures, sounds and films that all other cells name in these states of a form. */
+export const namedElsewhere = (states: readonly Workbook[], own: Own): string[] =>
+    [...new Set(states.flatMap((book) => book.sheets))].flatMap((sheet) =>
         columnsOf(sheet).flatMap((column, i) => {
             if (!column || !isFile(column.key)) return [];
             const { key, language } = column;

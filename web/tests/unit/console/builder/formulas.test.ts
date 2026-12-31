@@ -7,6 +7,7 @@ import type { Cell, Sheet, SheetRole, Workbook } from '@/converter/types';
 import {
     askable,
     checkFormula,
+    choiceGone,
     formulaProblems,
     FUNCTIONS,
     offers,
@@ -68,6 +69,7 @@ const chosen: Workbook = {
                 ['select_one gone', 'lost'],
                 ['select_one_from_file towns.csv', 'town'],
                 ['text', 'words'],
+                ['select_one names', 'called'],
                 ['calculate', 'total'],
             ],
         ),
@@ -75,6 +77,8 @@ const chosen: Workbook = {
             'choices',
             ['list_name', 'name'],
             [
+                ['names', 'd’souza'],
+                ['names', `d'"x"`],
                 ['places', 'river'],
                 ['places', 'hill'],
                 ['answers', '1'],
@@ -231,6 +235,18 @@ describe('what is wrong with a formula', () => {
         expect(
             gone("${town} = 'north' or ${words} = 'north' or ${lost} = 'north' or ${found} = 'north'"),
         ).toEqual([]);
+    });
+    it('knows a choice with quotes in its code, whichever way they are written', () => {
+        const gone = (text: string) =>
+            formulaProblems(text, chosen, idIn(chosen, 'total')).map(
+                ({ code, choice }) => `${code} ${choice}`,
+            );
+        expect(gone(`\${called} = "d'souza"`)).toEqual([]);
+        expect(gone('${called} = "d’souza"')).toEqual([]);
+        expect(gone(`\${called} = concat("d'", '"x"')`)).toEqual([]);
+        expect(gone(`selected(\${called}, concat("d'", '"y"'))`)).toEqual([`choice_gone d'"y"`]);
+        const start = (text: string) => choiceGone(text, chosen, idIn(chosen, 'called')).length;
+        expect([start('d’souza'), start("d'souza"), start('d souza')]).toEqual([0, 0, 1]);
     });
     it('takes what is worked out at the end of the form as outside of repeats', () => {
         const at = (text: string) => checkFormula(text, book, 0, 'create_if')?.code ?? null;

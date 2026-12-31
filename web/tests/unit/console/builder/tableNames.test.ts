@@ -77,11 +77,20 @@ function begin(form = two) {
     return { editor, session, choose };
 }
 /** What the form does with a shared list, as it stands under the settings. */
-async function filling(files: Attached[]) {
+async function filling(files: Attached[], had: readonly Attached[] = files, first = 'select_one yn') {
     const editor = createEditor(
-        book(two.sheets[0]!, sheet('entities', 'list_name | label', [['villages', '${one}']])),
+        book(
+            withValue(two, 'survey', 0, 'type', first).sheets[0]!,
+            sheet('entities', 'list_name | label', [['villages', '${one}']]),
+        ),
     );
-    const session = { files, lists: [{ id: 'l1', name: 'villages', title: '' }], problems: [], useList() {} };
+    const session = {
+        files,
+        had: new Map(had.map(({ name, list = '' }) => [name, list])),
+        lists: [{ id: 'l1', name: 'villages', title: '' }],
+        problems: [],
+        useList() {},
+    };
     const root = document.body.appendChild(document.createElement('div'));
     const app = createApp({ render: () => h(WrittenList, { written: writtenOf(editor.book)[0]! }) });
     app.provide(editorKey, editor).provide(sessionKey, session as unknown as Session);
@@ -118,6 +127,23 @@ test('A name for which a form asks before it had the table counts as well', asyn
     expect(typeOf(editor.book, 0)).toBe('select_one_from_file data.csv');
 });
 
+test('A name for which a form asked some steps before counts as well: undoing brings the question back', async () => {
+    const asks = withValue(two, 'survey', 0, 'type', 'select_one_from_file data.csv');
+    const { editor, session, choose } = begin(asks);
+    editor.change((form) => withValue(form, 'survey', 0, 'type', 'text'));
+    await choose('two', table('data.csv'));
+    expect(typeOf(editor.book, 1)).toBe('select_one_from_file data_2.csv');
+    editor.undo();
+    editor.undo();
+    expect(typeOf(editor.book, 0)).toBe('select_one_from_file data.csv');
+    expect(session.files.map((x) => x.name)).toEqual(['data_2.csv']);
+    // And the other way round: a step that can be done once more.
+    const { editor: other, choose: choosing } = begin();
+    other.change((form) => withValue(form, 'survey', 0, 'type', 'select_one_from_file villages.csv'));
+    other.undo();
+    expect((await choosing('two', 'villages')).join()).toContain('villages_2.csv');
+});
+
 test("A shared list leaves another question's own table of the same name alone", async () => {
     const { editor, session, choose } = begin();
     await choose('one', table('villages.csv'));
@@ -148,6 +174,21 @@ test("Rows of a shared list are not chosen from the form's own table of that nam
     const own = await filling([{ name: 'villages.csv', file: table('villages.csv') }]);
     expect(own.radios.map((x) => x.disabled)).toEqual([false, true, true]);
     expect(own.root.textContent).toContain('a table of its own called “villages.csv”');
+    close();
+    // Nor under the name of one that could not be saved, or that the form is still waiting for.
+    const waits = 'select_multiple_from_file villages.csv';
+    const missing: [Attached[], string][] = [
+        [[{ name: 'villages.csv' }], waits],
+        [[{ name: 'villages.csv' }], 'select_one_from_file villages.csv'],
+        [[], waits],
+    ];
+    for (const [had, type] of missing) {
+        expect((await filling([], had, type)).radios.map((x) => x.disabled)).toEqual([false, true, true]);
+        close();
+    }
+    // A question that asks for exactly these rows has them already.
+    const asks = await filling([], [], 'select_one_from_file villages.csv');
+    expect(asks.radios.map((x) => x.disabled)).toEqual([false, false, false]);
     close();
     for (const files of [[], [{ name: 'villages.csv', list: 'l1' }]]) {
         const { root, radios, editor } = await filling(files);

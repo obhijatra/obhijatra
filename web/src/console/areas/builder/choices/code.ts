@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { computed, ref, watch } from 'vue';
-import { useEditor } from '../editor';
-import { choiceOf, codeLeft, codeProblem, renameChoice } from '../model/choices';
+import { type Editor, useEditor } from '../editor';
+import { changeCode, choiceOf, codeProblem } from '../model/choices';
+import type { Left } from '../model/codes';
 import { placeName, someOf } from '../problemWords';
 import { c } from '../words';
 import { sayGone } from './shown';
@@ -26,18 +27,22 @@ export function useCode(id: () => number) {
         const to = text.value.trim();
         if (to === now.value) text.value = to;
         else if (!problem.value) {
-            const { list, choice } = choiceOf(editor.book, id())!;
-            editor.change((book) => renameChoice(book, id(), to));
-            sayLeft(list.name, choice.name);
+            const { book, left } = changeCode(editor.book, id(), to);
+            editor.change(() => book);
+            sayLeft(editor, left);
         }
     }
-    /** Not every formula that has the old code can follow. */
-    function sayLeft(list: string, code: string) {
-        const { book, language, outline } = editor;
-        const names = codeLeft(book, list, code).map((spot) =>
-            placeName(book, spot, undefined, language, (item) => outline.byId.get(item)),
-        );
-        if (names.length) sayGone(editor, c('code_left', { code, places: someOf([...new Set(names)]) }));
-    }
     return { now, text, problem, take };
+}
+
+/** Not every formula that goes by a code can follow, and some mean more than before. */
+export function sayLeft(editor: Editor, { codes, spots }: Left): void {
+    const { book, language, outline } = editor;
+    const names = spots.map((spot) =>
+        placeName(book, spot, undefined, language, (item) => outline.byId.get(item)),
+    );
+    if (!names.length) return;
+    const places = someOf([...new Set(names)]);
+    const [code] = codes;
+    sayGone(editor, codes.length > 1 ? c('codes_left', { places }) : c('code_left', { code: code!, places }));
 }

@@ -5,14 +5,15 @@ import { describe, expect, it } from 'vitest';
 import type { Cell, Sheet, SheetRole, Workbook } from '@/converter/types';
 import {
     addChoice,
+    changeCode,
     choiceOf,
     clearColumn,
-    codeLeft,
     codeProblem,
     codesInRecords,
     columnsIn,
     copyList,
     fillChoices,
+    isListName,
     type KnownCodes,
     listsOf,
     moveChoice,
@@ -516,28 +517,35 @@ describe('a choice', () => {
 
     it('says where the old code still stands after a change', () => {
         const left = [
+            "concat(${main}, '') = 'rice'",
+            "starts-with(${main}, 'ri') and ${main} = 'rice'",
+            "contains(join(' ', ${grows}), 'rice')",
+            "count-if(${main}, concat(${main}, ' ', ${pond}) = 'rice yes') > 1",
+        ];
+        const done = [
+            "${main} = 'rice' or ${pond} = 'rice'",
+            "${pond} = 'rice'",
+            "string(${pond}) = 'rice'",
             "string(${main}) = 'rice'",
             "coalesce(${main}, '') = 'rice' and ${main} = 'rice'",
             "selected-at(${grows}, 0) = 'rice'",
-            "count-if(${main}, ${main} = 'x' and 'rice') > 1",
+            // No more than a word.
+            "concat(${main}, 'rice') != ''",
         ];
-        const done = ["${main} = 'rice' or ${pond} = 'rice'", "${pond} = 'rice'", "string(${pond}) = 'rice'"];
         const start = crops();
         const rows = [...left, ...done].map((rule, i): Cell[] => ['text', `t${i}`, null, rule]);
         const survey = sheetOf(start, 'survey')!;
         const b = book(
             { ...survey, rows: [...survey.rows, ...rows.map((cells) => ({ cells }))] },
             sheetOf(start, 'choices')!,
-            sheet('settings', ['instance_name'], [["concat(string(${main}), 'rice')"]]),
+            sheet('settings', ['instance_name'], [["if(concat(${main}) = 'rice', 'A', 'B')"]]),
         );
-        const next = renameChoice(b, choice(b, 'crops', 'rice'), 'paddy');
-        expect(codeLeft(next, 'crops', 'rice')).toEqual([
+        const spots = (from: Workbook) => changeCode(from, choice(from, 'crops', 'rice'), 'paddy').left.spots;
+        expect(spots(b)).toEqual([
             ...left.map((_, i) => ({ role: 'survey', id: named(b, `t${i}`), key: 'relevant' })),
             { role: 'settings', key: 'instance_name' },
         ]);
-        expect(
-            codeLeft(renameChoice(start, choice(start, 'crops', 'rice'), 'paddy'), 'crops', 'rice'),
-        ).toEqual([]);
+        expect(spots(start)).toEqual([]);
     });
 
     it('leaves a code of the same name in the filter of another list alone', () => {
@@ -561,8 +569,7 @@ describe('a choice', () => {
                 ],
             ),
         );
-        const next = renameChoice(b, choice(b, 'a', 'x'), 'xx');
-        expect(codeLeft(next, 'a', 'x')).toEqual([]);
+        expect(changeCode(b, choice(b, 'a', 'x'), 'xx').left.spots).toEqual([]);
     });
 
     it('writes a code with an apostrophe so that the rules can still be read', () => {
@@ -582,8 +589,8 @@ describe('a choice', () => {
         };
         expect(rule("it's")).toBe('${first} = "it\'s" and selected(${first}, "it\'s")');
         expect(rule('5"')).toBe("${first} = '5\"' and selected(${first}, '5\"')");
-        // One with both cannot stand in a formula.
-        expect(rule('5\'6"')).toBe('${first} = \'x\' and selected(${first}, "x")');
+        const both = "concat('5', \"'\", '6\"')";
+        expect(rule('5\'6"')).toBe(`\${first} = ${both} and selected(\${first}, ${both})`);
     });
 
     it('says what is wrong with a code', () => {
@@ -720,6 +727,33 @@ describe('whole lists', () => {
             expect(cell(next, 'entities', 0, 'label')).toBe("instance( 'crops' )/root/item[1]");
             expect(cell(next, 'entities', 0, 'list_name')).toBe('rows');
         }
+    });
+
+    it('Another name goes into a formula with the quotes of a word processor', () => {
+        const b = withValue(crops(), 'survey', 4, 'relevant', 'count(instance(‘crops’)/root/item) > 1');
+        expect(cell(renameList(b, 'crops', 'plants'), 'survey', 4, 'relevant')).toBe(
+            'count(instance(‘plants’)/root/item) > 1',
+        );
+    });
+
+    it('No name has an apostrophe, because the form would open nowhere', () => {
+        const b = crops();
+        for (const name of ["men's", 'men’s', '‘men']) {
+            expect(isListName(name), name).toBe(false);
+            expect(renameList(b, 'crops', name)).toBe(b);
+        }
+        expect(isListName('men')).toBe(true);
+        // One that came with the form can get another name.
+        const old = renameList(b, 'crops', 'crop');
+        const type = (from: Workbook) => cell(from, 'survey', 1, 'type');
+        const came = withValue(
+            withValue(old, 'survey', 1, 'type', "select_multiple men's"),
+            'choices',
+            3,
+            'list_name',
+            "men's",
+        );
+        expect(type(renameList(came, "men's", 'men'))).toBe('select_multiple men');
     });
 
     it('A copy has the same choices with all their columns, and only the question that asked for it uses it', () => {
@@ -932,6 +966,21 @@ describe('pasting choices', () => {
             'khulna',
             'dhaka',
         ]);
+    });
+
+    it('A block of codes comes with the formulas that still go by the old ones', () => {
+        const start = places();
+        const b = withValue(start, 'survey', 2, 'relevant', "concat(${q}, '') = 'khulna'");
+        const dhaka = choice(b, 'place', 'dhaka');
+        const left = (text: string, from = b) => fillChoices(from, 'place', dhaka, [code, label], text).left;
+        const spot = { role: 'survey', id: named(b, 'b'), key: 'relevant' };
+        expect(left('dhk\tDhaka')).toBeUndefined();
+        expect(left('dhk\tDhaka\nkhl\tKhulna')).toEqual({ codes: ['khulna'], spots: [spot] });
+        // Also where another choice has this code from then on: the formula is then about that one.
+        expect(left('khulna\ndhaka')).toEqual({ codes: ['dhaka', 'khulna'], spots: [spot] });
+        // A file has codes that nobody sees here.
+        const file = withValue(b, 'survey', 2, 'relevant', "pulldata('f', 'v', 'k', ${q}) = 1");
+        expect(left('dhaka\nkhulna\nsyl', file)).toEqual({ codes: ['sylhet'], spots: [spot] });
     });
 
     it('A block is not taken at all when one of its codes cannot be, or one goes that stands in records', () => {

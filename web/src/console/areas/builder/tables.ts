@@ -3,10 +3,12 @@
 
 import type { Problem, Workbook } from '@/converter/types';
 import { readCsv } from '../forms/csv';
+import { anyAsksFor } from './model/files';
 import { type Item, outlineOf } from './model/outline';
 import { sheetOf, valueOf } from './model/sheets';
 import { sourceOf } from './model/source';
 import { parameterOf } from './question/parameters';
+import type { Session } from './session';
 
 // Tables from which a question takes its choices. A form that looks for a column that is not there does not open.
 
@@ -50,6 +52,21 @@ const parametersOf = (book: Workbook, item: Item): string => {
     const sheet = sheetOf(book, 'survey')!;
     return valueOf(sheet, sheet.rows[item.row], 'parameters');
 };
+
+/**
+ * Whether a table can have this name without giving other choices to a question that asks for it, now or after undoing.
+ * `list` is the ID of the shared list whose rows it brings.
+ */
+export function isFreeTable(
+    { files, had }: Pick<Session, 'files' | 'had'>,
+    states: readonly Workbook[],
+    name: string,
+    list = '',
+): boolean {
+    const there = files.find((x) => x.name === name);
+    if (there) return !!list && there.list === list;
+    return had.has(name) ? !!list && had.get(name) === list : !anyAsksFor(states, name);
+}
 
 /** The questions with choices from such a table. */
 export const tablesOf = (book: Workbook): readonly Item[] =>

@@ -3,6 +3,7 @@
 
 import type { Workbook } from '@/converter/types';
 import type { Field, FormDraftIn, FormFileIn, FormVersionDetail } from '@/lib/api/types.gen';
+import { composed } from '@/lib/search';
 
 // A server for the tests of saving. It keeps one form, takes a draft only from somebody who has seen the last one,
 // cleans up what nothing has used for a day, writes the text of tables its own way, and loses answers when it is told to.
@@ -23,7 +24,8 @@ interface Version {
 
 const json = (body: unknown, status = 200) =>
     new Response(status === 204 ? null : JSON.stringify(body), { status });
-export const refusal = (status: number, code: string, fields = {}) => json({ code, fields }, status);
+export const refusal = (status: number, code: string, fields = {}, detail = '') =>
+    json({ code, fields, detail }, status);
 
 export function pretend(
     book: Workbook,
@@ -109,19 +111,22 @@ export function pretend(
         for (const [sha, at] of held) if (!used.has(sha) && at < Date.now() - 86_400_000) held.delete(sha);
         return used;
     }
-    /** Why it does not take these files. */
-    function wrongIn(d: FormDraftIn): object | null {
+    /** How it refuses these files. */
+    function wrongIn(d: FormDraftIn): Response | null {
         const isBad = ({ name }: FormFileIn) => !name || [...name].length > 200 || /^\.|[/\\]/.test(name);
-        if (d.files?.some(isBad)) return { files: 'file_name' };
+        if (d.files?.some(isBad)) return refusal(422, 'invalid', { files: 'file_name' });
         const used = clean();
-        for (const [field, all] of Object.entries(partsOf(d)))
-            if (all.some((sha) => !held.has(sha) && !used.has(sha))) return { [field]: 'upload_missing' };
+        for (const [field, all] of Object.entries(partsOf(d))) {
+            const sha = all.find((x) => !held.has(x) && !used.has(x));
+            const name = field === 'files' ? d.files!.find((x) => x.sha256 === sha)?.name : '';
+            if (sha) return refusal(422, 'invalid', { [field]: 'upload_missing' }, name);
+        }
         return null;
     }
-    /** Text is kept composed; here a ~ stands for what is written differently then. */
-    const composed = (x: FormFileIn): FormFileIn => {
+    /** Text is kept in one spelling, like everything inside. Some letters can come as one sign or as two. */
+    const respelt = (x: FormFileIn): FormFileIn => {
         const text = /\.(csv|xml|geojson)$/.test(x.name) ? blob(x.sha256) : undefined;
-        return text ? { ...x, sha256: keep(text.replaceAll('~', '-')) } : x;
+        return text ? { ...x, sha256: keep(composed(text)) } : x;
     };
 
     /** The version in use. Its clock was once ahead when an older one was published, so that one stands first. */
@@ -152,6 +157,7 @@ export function pretend(
         switch (route) {
             case 'POST /api/v1/projects/p/uploads': {
                 const text = await (body as Blob).text();
+                if (!text) return refusal(422, 'invalid', { file: 'empty' });
                 uploads.push(text);
                 return json({ sha256: keep(text) });
             }
@@ -165,9 +171,13 @@ export function pretend(
                 return json([{ id: 'l1', name: 'villages' }]);
             case 'GET /api/v1/projects/p/forms':
                 return json([{ xml_form_id: 'wells' }, ...forms.map(() => ({ xml_form_id: 'wells_2' }))]);
-            case 'POST /api/v1/projects/p/forms':
-                forms.push(JSON.parse(body as string));
+            case 'POST /api/v1/projects/p/forms': {
+                const made = JSON.parse(body as string) as (typeof forms)[0];
+                const wrong = wrongIn(made.draft);
+                if (wrong) return wrong;
+                forms.push(made);
                 return json({ id: `copy${forms.length}`, project: 'p' });
+            }
             case 'GET /api/v1/forms/f/draft':
                 return drafts();
             case 'PUT /api/v1/forms/f/draft': {
@@ -175,9 +185,9 @@ export function pretend(
                 const isBase = draft || d.base ? d.base === draft?.at : !d.from || d.from === inUse()?.id;
                 if (!isBase) return refusal(409, 'draft_changed');
                 const wrong = wrongIn(d);
-                if (wrong) return refusal(422, 'invalid', wrong);
+                if (wrong) return wrong;
                 if (mood.never) return refusal(409, mood.never);
-                d.files = d.files?.map(composed) ?? [];
+                d.files = d.files?.map(respelt) ?? [];
                 saves.push(d);
                 // Without a workbook the one there stays, as long as it belongs to the same XForm.
                 const workbook = d.workbook ?? (d.xform === draft?.xform ? draft!.workbook : '');
@@ -255,9 +265,10 @@ export function pretend(
             files: FormFileIn[] = [],
             xform = 'their form',
             unfinished = false,
+            by = 'other',
         ) {
             const workbook = next ? keep(JSON.stringify(next)) : '';
-            draft = put({ workbook, xform: keep(xform), files, unfinished }, 'other');
+            draft = put({ workbook, xform: keep(xform), files, unfinished }, by);
         },
         publish(by = 'other') {
             published.unshift({ ...draft!, by, at: Date.now() });

@@ -11,13 +11,12 @@ import ProgressBar from '@/ui/ProgressBar.vue';
 import { showSnack } from '@/ui/snackbar';
 import TextArea from '@/ui/TextArea.vue';
 import { useSubmit } from '../../form';
-import { useForm } from './form';
 import { d } from './words';
 
 // Takes in or refuses records that were put aside, after saying what that does to how many.
 const props = defineProps<{ ids: readonly string[]; accept: boolean }>();
+/** The page counts again after `done`. */
 const emit = defineEmits<{ done: []; close: [] }>();
-const { recount } = useForm();
 const open = ref(true);
 watch(open, (is) => is || emit('close'));
 
@@ -53,7 +52,6 @@ const submit = useSubmit(
         }
         const done = d(props.accept ? 'accepted_n' : 'refused_n', { n: n.value - already });
         showSnack(already ? `${done} ${d('decided_already', { n: already })}` : done);
-        recount();
         emit('done');
     },
     () => ({ note: [...note.value.trim()].length > NOTE ? d('note_long') : undefined }),

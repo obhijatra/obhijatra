@@ -42,7 +42,7 @@ test('A new picture gets no name for which another cell asks, or that a file has
     const none = { files: [], had: new Map<string, string>() };
     const own = { role: 'survey', id, key: 'image' } as const;
     const nameFor = (cells: Parameters<typeof takenNames>[2], file = photo(), session = none) =>
-        named(file, takenNames(session, form, cells)).name;
+        named(file, takenNames(session, [form], cells)).name;
     // The one that is missing here: the cell stays as it is.
     expect(nameFor(own)).toBe('image.jpg');
     expect(nameFor(own, photo('image_2.jpg'))).toBe('image_2_2.jpg');

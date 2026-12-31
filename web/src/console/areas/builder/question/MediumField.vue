@@ -95,7 +95,7 @@ function chosen() {
     const cells = { role: 'survey', id, key: props.medium, ...(own && { language: current.value }) } as const;
     const fresh = bringing
         ? new File([one], file.value, { type: one.type })
-        : named(one, takenNames(session, editor.book, cells));
+        : named(one, takenNames(session, editor.states, cells));
     session.addFiles([fresh]);
     if (!bringing) put(fresh.name);
     bringing = false;

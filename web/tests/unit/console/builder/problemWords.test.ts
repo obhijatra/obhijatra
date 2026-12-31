@@ -8,6 +8,7 @@ import { createApp, h, nextTick } from 'vue';
 import { useCode } from '@/console/areas/builder/choices/code';
 import { createEditor, type Editor, editorKey } from '@/console/areas/builder/editor';
 import { listsOf } from '@/console/areas/builder/model/choices';
+import type { FormulaProblem } from '@/console/areas/builder/model/formulas';
 import { outlineOf } from '@/console/areas/builder/model/outline';
 import { located } from '@/console/areas/builder/model/problems';
 import ProblemList from '@/console/areas/builder/ProblemList.vue';
@@ -16,6 +17,8 @@ import {
     isAboutLanguages,
     isShown,
     placeName,
+    problemOf,
+    sentenceOf,
     someOf,
     wordsOf,
 } from '@/console/areas/builder/problemWords';
@@ -95,6 +98,39 @@ test('What is wrong and what to do, also for problems without words of their own
     expect(wordsOf(problem('choice_list_unknown', { list: 'yn' })).text).toBe(
         '“yn” তালিকায় এখনো কোনো বিকল্প নেই।',
     );
+});
+
+test('A mistake in a formula says what to write instead', async () => {
+    const said = (code: FormulaProblem['code'], more = {}) =>
+        sentenceOf(problemOf({ code, name: 'sum', example: 'sum(${amount})', ...more }));
+    expect(said('answers_calculated')).toBe(
+        'sum() takes answers only as they are. With something worked out between its brackets, the form does not ' +
+            'open on a phone. Work that out in a calculation of its own, inside the repeat if there is one, and use ' +
+            'its name here, for example sum(${amount}).',
+    );
+    // Phones let people begin such a repeat.
+    expect(said('never_begins')).toContain('in the browser the repeat never begins');
+    for (const locale of ['en', 'bn'] as const) {
+        await setLocale(locale);
+        for (const code of [
+            'other_repeat',
+            'answers_compared',
+            'not_in_repeat',
+            'selected_number',
+            'selected_number_answer',
+            'never_begins',
+        ] as const) {
+            expect(said(code)).toContain('sum(${amount})');
+            expect(said(code)).not.toContain('problem_');
+        }
+    }
+});
+
+test('What is asked inside a group decides neither about showing it nor about how often it comes', async () => {
+    await setLocale('bn');
+    const { text } = wordsOf(problemOf({ code: 'inside', name: 'n' }));
+    expect(text).toContain('দেখানো হবে কি না');
+    expect(text).toContain('কতবার আসবে');
 });
 
 const wells = book(
@@ -257,7 +293,7 @@ test('A formula that does not follow a changed code is named', () => {
         book(
             sheet('survey', 'type | name | label | relevant', [
                 ['select_one yn', 'sick', 'Is anybody sick?'],
-                ['text', 'who', 'Who?', "string(${sick}) = 'yes'"],
+                ['text', 'who', 'Who?', "concat(${sick}, '') = 'yes'"],
                 ['text', 'when', 'When?', "${sick} = 'yes'"],
             ]),
             sheet('choices', 'list_name | name', [['yn', 'yes']]),
@@ -268,9 +304,9 @@ test('A formula that does not follow a changed code is named', () => {
     mount(editor, {}, () => ((code = useCode(() => id)), () => null));
     code.text.value = 'ja';
     code.take();
-    expect(column(editor.book, 'relevant')).toEqual(['', "string(${sick}) = 'yes'", "${sick} = 'ja'"]);
+    expect(column(editor.book, 'relevant')).toEqual(['', "concat(${sick}, '') = 'yes'", "${sick} = 'ja'"]);
     expect(snack.value!.text).toBe(
-        'The code is changed, but these formulas still have “yes”: “Who?, Show only if”',
+        'The code “yes” is changed. Check these formulas, because they may now give a different result: “Who?, Show only if”',
     );
 });
 

@@ -77,6 +77,7 @@ function knownFrom(fields: readonly Field[]): Pick<Session['published'], 'names'
 export async function openBuilding(
     { form }: Pick<FormContext, 'form'>,
     signal?: AbortSignal,
+    isFirst = true,
 ): Promise<Opened> {
     const path = { form: form.id };
     const of = { ...(signal && { signal }) };
@@ -95,9 +96,16 @@ export async function openBuilding(
           })
         : null;
     const from = draft?.draft ?? inUse!;
-    const book = from.has_workbook
-        ? ((await (await send('GET', partOf(form.id, from.version.id, 'workbook'), of)).json()) as Workbook)
-        : null;
+    let book: Workbook | null = null;
+    try {
+        if (from.has_workbook)
+            book = await (await send('GET', partOf(form.id, from.version.id, 'workbook'), of)).json();
+    } catch (e) {
+        // On a slow line somebody can have thrown the draft away since the first answer.
+        const isGone = draft && isFirst && e instanceof ApiError && e.status === 404;
+        if (!isGone) throw e;
+        return openBuilding({ form }, signal, false);
+    }
     const fields = inUse?.schema?.fields ?? [];
     return {
         book,
@@ -147,7 +155,7 @@ interface Kept {
     /** Whether it was sent from here. A draft that was only opened is not saved because of a mistake that was in it. */
     own?: boolean;
     /** Its files as the server knows them. `fresh` ones are new to it, and it may write their text differently. */
-    named: readonly { name: string; sha256?: string; list?: string; fresh?: boolean }[];
+    named: readonly (Attached & { fresh?: boolean })[];
 }
 
 export function createSession(
@@ -411,31 +419,47 @@ export function createSession(
     /** Nobody waits long for the first line of a table that only the server has: the form is looked at once more. */
     let readUntil = 0;
     async function readTables(book: Workbook, all: readonly Attached[]): Promise<void> {
-        for (const { name, key } of [...tablesUnread(book, all), ...tablesUnread(book, arrived(all))]) {
+        const now = Date.now();
+        if (
+            startReading(
+                [...tablesUnread(book, all), ...tablesUnread(book, arrived(all))],
+                now + TABLES_WITHIN,
+            )
+        )
+            readUntil = now + TABLES_WITHIN;
+        await Promise.race([Promise.all(reading.values()), later(Math.max(0, readUntil - Date.now()))]);
+    }
+    /** Returns whether there is one that was not being read yet. */
+    function startReading(tables: ReturnType<typeof tablesUnread>, until: number): boolean {
+        let some = false;
+        for (const { name, key } of tables) {
             if (reading.has(key)) continue;
-            const until = (readUntil = Date.now() + TABLES_WITHIN);
+            some = true;
             const read = readTable(name, key).then(() => {
                 reading.delete(key);
                 if (Date.now() >= until && !closed && headers.has(key)) session.check();
             });
             reading.set(key, read);
         }
-        await Promise.race([Promise.all(reading.values()), later(Math.max(0, readUntil - Date.now()))]);
+        return some;
     }
     async function readTable(name: string, key: File | string): Promise<void> {
         try {
-            const content =
+            const first =
                 typeof key === 'string'
-                    ? await startOf(await send('GET', partOf(id, version, 'files', name)))
-                    : key;
-            headers.set(key, await headersOf(content));
+                    ? await headersOf(await startOf(await send('GET', partOf(id, version, 'files', name))))
+                    : await twice(() => headersOf(key));
+            headers.set(key, first);
         } catch (e) {
-            if (typeof key === 'string' && isLost(e)) tablesAgain.start(AGAIN_AFTER);
-            else headers.set(key, null);
+            if (typeof key !== 'string' || (e instanceof ApiError && e.status === 404))
+                headers.set(key, null);
+            else if (isLost(e)) tablesAgain.start(AGAIN_AFTER);
+            // After any other refusal it is asked for again when the form is looked at the next time.
         }
     }
+    /** The converter does not look again before there is something new to see. */
     function checkTables(): void {
-        if (seen.value && tablesUnread(seen.value.book, hereOf(seen.value.files)).length) session.check();
+        if (seen.value) startReading(tablesUnread(seen.value.book, hereOf(seen.value.files)), 0);
     }
     const tablesAgain = clock(checkTables);
 
@@ -448,6 +472,8 @@ export function createSession(
             // Changed while it was on its way.
             else if (saving.value === 'waiting' && !isSent() && !saveSoon.runs)
                 saveSoon.start(Math.max(SAVE_AFTER, rest - Date.now()));
+            // What was refused can have been undone in the meantime.
+            else settle();
         }));
     }
 
@@ -533,9 +559,8 @@ export function createSession(
             // Starting anew costs somebody's mobile data, so it rests longer than it was on its way.
             rests.set(file, Date.now() + 3 * (Date.now() - began));
             if (isChosen() && saving.value !== 'conflict') {
-                // Any other refusal is about this moment, and the way is free again later.
-                if (!(e instanceof ApiError && [401, 403, 404].includes(e.status)))
-                    filesAgain.start(AGAIN_AFTER);
+                // Any other refusal lasts until somebody does something about it.
+                if (isLost(e) || (e as ApiError).code === 'conflict') filesAgain.start(AGAIN_AFTER);
                 failed(e);
             }
             return false;
@@ -627,7 +652,10 @@ export function createSession(
             const now = await openBuilding(context);
             if (closed) return false;
             // Often nothing of it is new: only an answer was lost, or somebody has published what I had saved.
-            const known = [there.value, ...unsure.value].find((state) => isIt(now, state));
+            let known: Kept | undefined;
+            for (const state of [there.value, ...unsure.value])
+                if (!known && (await isIt(now, state))) known = state;
+            if (closed) return false;
             if (!known) {
                 // Nothing on screen is the person's own, for example when only the converter has gone over it.
                 if (now.draft.at && now.book && isNewest(there.value) && !unsure.value.length) {
@@ -652,19 +680,22 @@ export function createSession(
     }
 
     /** Whether what the server has is this state, to the letter. */
-    function isIt({ book, from, draft }: Opened, { book: own, named }: Kept): boolean {
-        const others = from.files.filter((x) => !itemsetsOf(own, x.name));
-        // The table of somebody else can have the same name.
-        const isMine = !!draft.at && draft.by.id === me.value?.id;
-        return (
-            JSON.stringify(book) === JSON.stringify(own) &&
-            others.length === named.length &&
-            named.every((x) => {
-                const other = others.find((y) => y.name === x.name);
-                const respelt = isMine && x.fresh && /\.(csv|xml|geojson)$/i.test(x.name);
-                return other && other.list === x.list && (respelt || other.sha256 === x.sha256);
-            })
-        );
+    async function isIt({ book, from }: Opened, { book: own, named }: Kept): Promise<boolean> {
+        const others = new Map(from.files.filter((x) => !itemsetsOf(own, x.name)).map((x) => [x.name, x]));
+        if (JSON.stringify(book) !== JSON.stringify(own) || others.size !== named.length) return false;
+        if (!named.every((x) => others.has(x.name) && others.get(x.name)!.list === x.list)) return false;
+        for (const { name, file, sha256, fresh } of named) {
+            if (others.get(name)!.sha256 === sha256) continue;
+            if (!fresh || !file || !/\.(csv|xml|geojson)$/i.test(name)) return false;
+            // The server writes the text of a new file in its own spelling. Another file can have the same name.
+            try {
+                const res = await send('GET', partOf(id, from.version.id, 'files', name));
+                if (composed(await res.text()) !== composed(await file.text())) return false;
+            } catch {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The server has this state now. */
@@ -909,9 +940,23 @@ export function createSession(
             rests.clear();
             sendFiles();
             await Promise.all(underway.values());
-            const made = await createFrom(project, book, copy.naming, files.value, copy.attempt);
-            left.value = true;
-            return made;
+            let own = files.value;
+            for (;;) {
+                try {
+                    const made = await createFrom(project, book, copy.naming, own, copy.attempt);
+                    left.value = true;
+                    return made;
+                } catch (e) {
+                    // The server has cleaned this one up since somebody else has saved the form without it.
+                    const name = e instanceof ApiError && e.fields['files'] === 'upload_missing' && e.message;
+                    const one = own.find((x) => x.name === name);
+                    if (!one) throw e;
+                    // Where it cannot be sent again the copy is made without it, and the form there says which it needs.
+                    const again = one.file &&
+                        (await isReadable(one.file)) && { name: one.name, file: one.file };
+                    own = own.flatMap((x) => (x !== one ? [x] : again && one.sha256 ? [again] : []));
+                }
+            }
         },
     }) as Session & { readonly dirty: boolean };
     lookSoon.start(0);
@@ -970,17 +1015,14 @@ function withQuestion(book: Workbook, note: Note, language: string | null): Note
 /** Files are added on the page of the draft as well, and it says itself which are missing. */
 const isLasting = (note: Note): boolean => !isProblem(note) || !note.code.startsWith('media_file_');
 const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** WebKit reads files with the same helper as the network, and cannot for a moment when that one starts anew. */
+const twice = <T>(read: () => Promise<T>): Promise<T> => read().catch(() => later(1000).then(read));
 /** Whether a chosen file is still where it was, as it was. */
-const isReadable = (file: File): Promise<boolean> => {
-    const read = () => file.slice(0, 1).arrayBuffer();
-    // WebKit reads files with the same helper as the network, and cannot for a moment when that one starts anew.
-    return read()
-        .catch(() => later(1000).then(read))
-        .then(
-            () => true,
-            () => false,
-        );
-};
+const isReadable = (file: File): Promise<boolean> =>
+    twice(() => file.slice(0, 1).arrayBuffer()).then(
+        () => true,
+        () => false,
+    );
 
 /**
  * Nobody knows whether the server has got it, or it is in trouble for a while, or it did not want to wait any longer.

@@ -218,6 +218,20 @@ function endOfBlock(sheet: Sheet, begin: number, kind: string): number | undefin
     return undefined;
 }
 
+export const isInside = (item: Item, group: Item): boolean => {
+    for (let up = item.parent; up; up = up.parent) if (up === group) return true;
+    return false;
+};
+
 /** Whether an answer of this one can be named in a rule: it has a name, and is no group. */
 export const hasAnswer = (item: Item): boolean =>
     item.kind === 'question' && !!item.name && item.type !== 'note';
+
+/** Types that people never answer. The form fills them in wherever they stand. */
+export const FILLED_IN_BY_THE_FORM = new Set(
+    (
+        'calculate hidden start end today deviceid username phonenumber email subscriberid simserial imei audit ' +
+        'start-geopoint background-audio background-geopoint csv-external xml-external calculate_here ' +
+        'caseid'
+    ).split(' '),
+);

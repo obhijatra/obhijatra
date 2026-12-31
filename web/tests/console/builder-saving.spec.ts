@@ -152,6 +152,8 @@ test('Without a connection work goes on, leaving asks, and everything is saved o
     // Not the picture itself: setOffline() keeps WebKit from reading files as well, a cut line does not.
     await expect(medium).toContainText('pump.png');
     rmSync(pump);
+    // The page has tried at once. When that try meets the connection coming back, the picture still arrives.
+    await page.waitForTimeout(500);
     await page.context().setOffline(false);
     await expect(state(page)).toContainText('One file is not saved', converted);
     expect(await kept(owner, form)).toEqual([

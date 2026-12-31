@@ -15,7 +15,6 @@ import { showSnack } from '@/ui/snackbar';
 import { problemText } from '../../forms/problems';
 import { useEditor } from '../editor';
 import { newList } from '../model/choices';
-import { asksFor } from '../model/files';
 import {
     chooseSource,
     isFileOfChoices,
@@ -27,6 +26,7 @@ import {
 } from '../model/source';
 import { named } from '../question/media';
 import { useSession } from '../session';
+import { isFreeTable } from '../tables';
 import { titleOf, wordingOf as titleWording } from '../titles';
 import { c } from '../words';
 import { listLines, shownLanguage } from './shown';
@@ -77,16 +77,10 @@ function begin() {
     open.value = false;
     emit('chosen');
 }
-/**
- * Whether the table can have this name without giving other choices to another question, also after undoing. `list` is
- * the shared list that stands behind it.
- */
-function isFree(name: string, list?: string): boolean {
-    const there = session.files.find((x) => x.name === name);
-    if (there) return !!list && there.list === list;
-    if (name === item.value?.list) return true;
-    return session.had.has(name) ? !!list && session.had.get(name) === list : !asksFor(editor.book, name);
-}
+/** Whether the table can have this name. One that this question asks for already can come under it. */
+const isFree = (name: string, list = ''): boolean =>
+    isFreeTable(session, editor.states, name, list) ||
+    (name === item.value?.list && !session.files.some((x) => x.name === name));
 /** The file under which the rows of a shared list reach the devices. */
 function fileOf({ id, name }: ListName): string {
     const there = session.files.find((x) => x.list === id && tableName(x.name) === x.name);

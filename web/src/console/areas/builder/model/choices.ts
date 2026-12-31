@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Cell, Sheet, SheetRow, Workbook } from '@/converter/types';
-import type { Spot } from '../session';
+import { formulaPlaces, isUsed, type Left, withCodes } from './codes';
 import { isFile, languagesForFile } from './languages';
+import { BLOCK_LISTS, type Choice, type List, listsOf } from './lists';
 import { nameFrom, usesOf } from './names';
-import { newest } from './newest';
 import { isYes, type Item, outlineOf, readType } from './outline';
 import { settingOf } from './settings';
 import {
@@ -34,40 +34,7 @@ import { readTable } from './table';
 
 // The lists of choices: the rows of the sheet "choices", put together by their column "list_name".
 
-export interface Choice {
-    /** Its place in the rows of the sheet, counted from 0. */
-    row: number;
-    /** The number of its row, see idOf(). */
-    id: number;
-    name: string;
-}
-
-export interface List {
-    name: string;
-    choices: readonly Choice[];
-}
-
-/** The lists of the sheet external_choices are for questions of the type select_one_external. */
-export type ChoiceRole = 'choices' | 'external_choices';
-
-const lists = newest((sheet: Sheet): ReadonlyMap<string, List> => {
-    const found = new Map<string, { name: string; choices: Choice[] }>();
-    sheet.rows.forEach((row, at) => {
-        const name = valueOf(sheet, row, 'list_name');
-        if (!name) return;
-        const list = found.get(name) ?? { name, choices: [] };
-        found.set(name, list);
-        list.choices.push({ row: at, id: idOf(row), name: valueOf(sheet, row, 'name') });
-    });
-    return found;
-});
-const NONE: ReadonlyMap<string, List> = new Map();
-
-/** The lists of choices in the order in which they first appear. */
-export function listsOf(book: Workbook, role: ChoiceRole = 'choices'): ReadonlyMap<string, List> {
-    const sheet = sheetOf(book, role);
-    return sheet ? lists(sheet) : NONE;
-}
+export { type Choice, type ChoiceRole, type List, listsOf } from './lists';
 
 interface Found {
     choice: Choice;
@@ -99,9 +66,8 @@ const OWN_LIST = new Set(['select_one', 'select_multiple', 'rank', 'select_one_e
 /** The list that a type names, unless it is a file or a repeat. */
 const listIn = ({ type, list }: Pick<Item, 'type' | 'list'>): string =>
     OWN_LIST.has(type) || type === 'begin_loop' ? list : '';
-/** Where KoboToolbox writes the list of a block. */
-const BLOCK_LISTS = ['kobo--score-choices', 'kobo--rank-items', 'kobo--matrix_list'];
-const NAMED = /instance\(\s*(?:'([^']+)'|"([^"]+)")|tick_labelset\s*=\s*(\S+)/g;
+/** With the quotes that word processors type too, which the converter makes straight. */
+const NAMED = /instance\(\s*(?:['‘’]([^'‘’]+)['‘’]|["“”]([^"“”]+)["“”])|tick_labelset\s*=\s*(\S+)/g;
 
 const named = new WeakMap<SheetRow, readonly string[]>();
 /** The lists that formulas and the labels of a range name. */
@@ -273,28 +239,6 @@ function remember(id: number, code: string, wording: string, language: string | 
 const takenIn = (list: List, but?: number): ReadonlySet<string> =>
     new Set(list.choices.filter((x) => x.id !== but && x.name).map((x) => x.name));
 
-/** Columns whose cells hold an expression. */
-const FORMULAS = new Set([
-    'relevant',
-    'constraint',
-    'calculation',
-    'required',
-    'read_only',
-    'default',
-    'choice_filter',
-    'repeat_count',
-    'instance_name',
-    'create_if',
-    'update_if',
-    'entity_id',
-]);
-/** The places of the columns with expressions. On the sheet "entities" the label is one too. */
-export const formulaPlaces = (sheet: Sheet): { i: number; key: string }[] =>
-    columnsOf(sheet).flatMap((c, i) =>
-        c && (FORMULAS.has(c.key) || (sheet.role === 'entities' && c.key === 'label'))
-            ? [{ i, key: c.key }]
-            : [],
-    );
 const formulaTexts = new WeakMap<Sheet, string>();
 /** All expressions of the form as one text, to see quickly whether a code stands in one of them. */
 const formulasOf = (book: Workbook): string =>
@@ -313,62 +257,20 @@ const formulasOf = (book: Workbook): string =>
         })
         .join('\n');
 
-interface Filtered {
-    role: ChoiceRole;
-    list: string;
-    key: string;
-}
-/** The filters that let a column of another list equal the answer of one of these questions. */
-function filteredBy(book: Workbook, names: readonly string[]): Filtered[] {
-    const sheet = sheetOf(book, 'survey')!;
-    if (!names.length) return [];
-    const answer = answerOf(names);
-    const column = String.raw`([\p{L}_][\p{L}\p{M}\p{N}_.-]*)`;
-    const shapes = [
-        new RegExp(`(?<![$\\w{])${column}\\s*=\\s*${answer}`, 'gu'),
-        new RegExp(`${answer}\\s*=\\s*${column}(?![\\w(}])`, 'gu'),
-        new RegExp(`selected\\(\\s*${answer}\\s*,\\s*${column}\\s*\\)`, 'gu'),
-    ];
-    return outlineOf(book).all.flatMap((item) => {
-        if (!OWN_LIST.has(item.type)) return [];
-        const filter = valueOf(sheet, sheet.rows[item.row], 'choice_filter');
-        if (!filter.includes('${')) return [];
-        const role = item.type === 'select_one_external' ? 'external_choices' : 'choices';
-        return shapes
-            .flatMap((shape) => [...filter.matchAll(shape)].map((x) => x[1]!))
-            .filter((key) => key !== 'name' && key !== 'label')
-            .map((key) => ({ role, list: item.list, key }));
-    });
-}
-
-/** The rows of a list that belong to a code: those that have it in this column. */
-function belonging(book: Workbook, { role, list, key }: Filtered, code: string): number[] {
-    const sheet = sheetOf(book, role)!;
-    const all = listsOf(book, role).get(list)?.choices ?? [];
-    return all.map(({ row }) => row).filter((row) => valueOf(sheet, sheet.rows[row], key) === code);
-}
-
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 const answerOf = (names: readonly string[]) =>
     String.raw`\$\{\s*(?:last-saved#)?(?:${names.map(literal).join('|')})\s*\}`;
-/** The answer of any question. */
-const ANSWER = String.raw`\$\{[^}]*\}`;
 const ITSELF = String.raw`(?<![\w.\])/])\.(?![\w./])`;
-/** The code of a choice, in a filter of its list. */
-const OF_CHOICE = String.raw`(?<![\w.:/@$\{-])name(?![\w.:/-]|\s*\()`;
 
 /** Whether a rule, a filter or a start value names a code of a list. Then it cannot change by itself. */
 function isNamed(book: Workbook, list: string, code: string): boolean {
     const text = formulasOf(book);
     if (text.includes(`'${code}'`) || text.includes(`"${code}"`)) return true;
-    const sheet = sheetOf(book, 'survey');
-    const outline = outlineOf(book);
-    const asked = usersOf(book, list).map((id) => outline.byId.get(id)!);
     if (/^\d+$/.test(code) && new RegExp(`(?<![\\w.])${code}(?![\\w.])`).test(text)) return true;
-    if (asked.some((x) => valueOf(sheet!, sheet!.rows[x.row], 'default').split(/\s+/).includes(code)))
-        return true;
-    if (asked.some((x) => x.kind === 'block' && namesMatrix(book, x, list, code))) return true;
-    return filteredBy(book, namesOf(asked)).some((filtered) => belonging(book, filtered, code).length > 0);
+    const { byId } = outlineOf(book);
+    const blocks = usersOf(book, list).filter((id) => byId.get(id)!.kind === 'block');
+    if (blocks.some((id) => namesMatrix(book, byId.get(id)!, list, code))) return true;
+    return isUsed(book, list, code);
 }
 
 /** Whether anything uses one of the questions that a matrix makes for this choice, see codesOfBlock(). */
@@ -380,70 +282,22 @@ function namesMatrix(book: Workbook, block: Item, list: string, code: string): b
         .some((row) => usesOf(book, `${code}_${valueOf(sheet, row, 'name')}`).length > 0);
 }
 
-const namesOf = (items: readonly Item[]): string[] => [...new Set(items.map((x) => x.name).filter(Boolean))];
-
 /**
  * Gives a choice another code, and with it the rules that compare an answer with it, the filters of its list, the start
- * values, and the choices of other lists that belong to it. For what is left then see codeLeft().
+ * values, and the choices of other lists that belong to it. For what is `left` see withCodes().
  */
-export function renameChoice(book: Workbook, id: number, to: string): Workbook {
+export function changeCode(book: Workbook, id: number, to: string): { book: Workbook; left: Left } {
     const found = choiceOf(book, id);
-    if (!found || found.choice.name === to) return book;
+    const from = found?.choice.name;
+    const none = { codes: [], spots: [] };
+    if (!found || from === to) return { book, left: none };
     const { choice, list } = found;
-    const from = choice.name;
-    let next = withValue(book, 'choices', choice.row, 'name', to);
-    if (!from || !to || takenIn(list, id).has(from)) return next;
-    const outline = outlineOf(book);
-    const asked = usersOf(book, list.name).map((x) => outline.byId.get(x)!);
-    const names = namesOf(asked);
-    for (const filtered of filteredBy(book, names))
-        for (const row of belonging(next, filtered, from))
-            next = withValue(next, filtered.role, row, filtered.key, to);
-    const own = new Map(asked.map((x) => [x.row, x]));
-    const inList = new RegExp(
-        String.raw`(instance\(\s*(?:'${literal(list.name)}'|"${literal(list.name)}")\s*\)/root/item\[)([^\]]*)`,
-        'gu',
-    );
-    return withFormulas(next, (text, key, row) => {
-        if (!text.includes(from)) return text;
-        const mine = own.get(row);
-        if (mine && key === 'default' && !/[${}'"()]/.test(text))
-            return text.replace(/\S+/g, (word) => (word === from ? to : word));
-        const subjects = names.length ? [answerOf(names)] : [];
-        if (mine) subjects.push(ITSELF);
-        if (key === 'choice_filter' && mine?.list === list.name && mine.type !== 'select_one_external')
-            subjects.push(OF_CHOICE);
-        return inFormula(text, subjects, from, to).replace(
-            inList,
-            (_, before: string, inside: string) => before + inFormula(inside, [OF_CHOICE], from, to),
-        );
-    });
+    const isMeant = !!from && !!to && !takenIn(list, id).has(from);
+    const next = isMeant ? withCodes(book, list.name, new Map([[from, to]])) : { book, left: none };
+    return { ...next, book: withValue(next.book, 'choices', choice.row, 'name', to) };
 }
-
-/** The formulas about a question of this list that still have a code as a text, after it was changed. */
-export function codeLeft(book: Workbook, list: string, code: string): Spot[] {
-    const outline = outlineOf(book);
-    if (
-        !code ||
-        listsOf(book)
-            .get(list)
-            ?.choices.some((x) => x.name === code)
-    )
-        return [];
-    const asked = usersOf(book, list).map((x) => outline.byId.get(x)!);
-    const names = namesOf(asked);
-    const isAsked = names.length ? new RegExp(answerOf(names), 'u') : null;
-    const own = new Set(asked.map((x) => x.row));
-    return formulasIn(book).flatMap(({ role, at, key, text }) => {
-        const mine = role === 'survey' && own.has(at) && new RegExp(ITSELF, 'u').test(text);
-        if (!mine && !isAsked?.test(text)) return [];
-        // Compared with the answer of a question it is a code of that one, or it would have been changed.
-        // So it is behind "name" in a filter: it belongs to the list that is filtered.
-        const rest = inFormula(text, key === 'choice_filter' ? [ANSWER, OF_CHOICE] : [ANSWER], code, '');
-        if (!rest.includes(`'${code}'`) && !rest.includes(`"${code}"`)) return [];
-        return [{ role, ...(role === 'survey' && { id: idOf(sheetOf(book, role)!.rows[at]!) }), key }];
-    });
-}
+export const renameChoice = (book: Workbook, id: number, to: string): Workbook =>
+    changeCode(book, id, to).book;
 
 /** Every expression of the form. */
 const formulasIn = (book: Workbook) =>
@@ -513,37 +367,10 @@ export function withAnswers(book: Workbook, item: Item, several: boolean): Workb
     });
 }
 
-/** The formula with the new code where one of the subjects, such as an answer, is compared with the old one. */
-function inFormula(text: string, subjects: readonly string[], from: string, to: string): string {
-    // One with both kinds of quotes cannot stand in a formula. The person hears then where the old one still is.
-    if (!subjects.length || (to.includes("'") && to.includes('"'))) return text;
-    const subject = `(?:${subjects.join('|')})`;
-    const quoted = String.raw`(?:'${literal(from)}'|"${literal(from)}"`;
-    const code = `${quoted}${/^\d+$/.test(from) ? `|(?<![\\w.'"])${from}(?![\\w.'"])` : ''})`;
-    const put = (old: string) => {
-        const before = /^['"]/.exec(old)?.[0] ?? (/^\d+$/.test(to) ? '' : "'");
-        const quote = before && to.includes(before) ? (before === "'" ? '"' : "'") : before;
-        return `${quote}${to}${quote}`;
-    };
-    return [
-        `(${subject}\\s*(?:!=|=)\\s*)(${code})()`,
-        `()(${code})(\\s*(?:!=|=)\\s*${subject})`,
-        `(selected\\(\\s*${subject}\\s*,\\s*)(${code})()`,
-        `(jr:choice-name\\(\\s*)(${code})(\\s*,\\s*['"]${subject}['"])`,
-    ].reduce(
-        (now, shape) =>
-            now.replace(
-                new RegExp(shape, 'gu'),
-                (_: string, before: string, old: string, after: string) => before + put(old) + after,
-            ),
-        text,
-    );
-}
-
 // Changing lists -------------------------------------------------------------------------------------------------
 
-/** What the converter takes as the name of a list. */
-export const isListName = (text: string): boolean => /^\S+$/.test(text) && !text.includes('${');
+/** What the converter takes as the name of a list. With an apostrophe the form would open nowhere. */
+export const isListName = (text: string): boolean => /^[^\s'‘’]+$/.test(text) && !text.includes('${');
 
 /** A name for a list that is still free. */
 export const listNameFrom = (book: Workbook, wish: string): string =>
@@ -960,7 +787,7 @@ export function fillChoices(
     from: readonly Place[],
     text: string,
     published?: KnownCodes,
-): { book: Workbook; refused?: Refusal } {
+): { book: Workbook; refused?: Refusal; left?: Left } {
     const table = readTable(text).map((cells) => cells.slice(0, from.length));
     const columns = from.slice(0, Math.max(0, ...table.map((cells) => cells.length)));
     const before = listsOf(book).get(list)?.choices ?? [];
@@ -983,15 +810,17 @@ export function fillChoices(
     if (refused) return { book, refused };
 
     // The rules about a choice that has only got another code follow it.
+    const had = countOf(before.map((x) => x.name));
     const renamed = lines.flatMap((x, i) => {
         const same = columns.every(
             ({ key, language }, j) =>
                 key !== 'label' || textOf(table[i]![j]) === wordingOf(book, x?.row ?? -1, key, language),
         );
         const other = !!x?.name && !!codes[i] && codes[i] !== x.name && same;
-        return other && isNamed(book, list, x.name) ? [{ id: x.id, from: x.name, to: codes[i]! }] : [];
+        return other && had.get(x.name) === 1 ? [[x.name, codes[i]!] as const] : [];
     });
-    let next = renameChoices(book, renamed);
+    const { book: followed, left: named } = withCodes(book, list, new Map(renamed));
+    let next = followed;
 
     const needed = columns.filter((_, j) => table.some((cells) => cells[j]));
     for (const { key, language } of [
@@ -1039,7 +868,15 @@ export function fillChoices(
     });
     return {
         book: rows.some((row, i) => row !== sheet.rows[i]) ? withSheet(next, { ...sheet, rows }) : next,
+        ...(named.spots.length && { left: named }),
     };
+}
+
+/** How often each of some names is there. */
+function countOf(names: readonly string[]): Map<string, number> {
+    const all = new Map<string, number>();
+    for (const name of names) all.set(name, (all.get(name) ?? 0) + 1);
+    return all;
 }
 
 /** What is wrong with codes that shall go into the lines of a block; `lines` are the choices that will stand there. */
@@ -1051,14 +888,9 @@ function refusalOf(
     lines: readonly (Choice | undefined)[],
     inRecords: ReadonlySet<string>,
 ): Refusal | undefined {
-    const count = (names: readonly string[]) => {
-        const all = new Map<string, number>();
-        for (const name of names) all.set(name, (all.get(name) ?? 0) + 1);
-        return all;
-    };
-    const had = count(before.map((x) => x.name));
+    const had = countOf(before.map((x) => x.name));
     const others = [...before.slice(0, first), ...before.slice(first + codes.length)].map((x) => x.name);
-    const now = count([...others, ...lines.flatMap((x, i) => (x && !codes[i] ? [x.name] : []))]);
+    const now = countOf([...others, ...lines.flatMap((x, i) => (x && !codes[i] ? [x.name] : []))]);
     const doubles = isYes(settingOf(book, 'allow_choice_duplicates'));
     for (const [i, code] of codes.entries()) {
         if (!code) continue;
@@ -1075,19 +907,4 @@ function refusalOf(
         return !now.has(name) || (line >= 0 && !!lines[line] && lines[line].name !== name);
     });
     return lost < 0 ? undefined : { why: 'published', code: before[lost]!.name, row: lost + 1 };
-}
-
-/** Several at once, also where one takes the code that another one had. */
-function renameChoices(book: Workbook, all: readonly { id: number; from: string; to: string }[]): Workbook {
-    const left = new Map(all.map((x) => [x.from, x]));
-    let next = book;
-    while (left.size) {
-        const free = [...left.values()].find((x) => !left.has(x.to));
-        const one = free ?? [...left.values()][0]!;
-        left.delete(one.from);
-        // Two that change their codes over need a third one for a moment.
-        next = renameChoice(next, one.id, free ? one.to : '~');
-        if (!free) left.set('~', { ...one, from: '~' });
-    }
-    return next;
 }

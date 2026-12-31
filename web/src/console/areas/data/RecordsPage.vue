@@ -168,6 +168,10 @@ function reviewed() {
     reviewing.value = null;
     selected.value = new Set();
 }
+function decided() {
+    reviewed();
+    form.recount();
+}
 // Also from the page of a record, whose message offers to bring it back when this page is on screen already.
 watch(
     () => form.changes,
@@ -274,7 +278,7 @@ const acts = computed(() => can('submission.review') || can('submission.delete')
         :ids="[...selected]"
         :state="reviewing"
         :attempt="review"
-        @done="reviewed"
+        @done="decided"
         @close="reviewing = null"
     />
 </template>

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { type Expression, quote } from '@/engine/xpath';
-import { scan, straight } from './formulas';
+import { bare, literal, scan, straight } from './scan';
 
 // Conditions as rows of "question, is, value", read from the text of a cell and written back. Only what means
 // exactly the same in both ways is read; every other formula stays the text that it is.
@@ -78,9 +78,6 @@ function joined(e: Expression): { join: 'and' | 'or'; parts: Expression[] } {
     return { join, parts: collect(whole) };
 }
 
-/** Without the brackets around it. */
-const bare = (e: Expression): Expression => (e.kind === 'brackets' ? bare(e.inside) : e);
-
 class Parts {
     constructor(
         private readonly names: ReadonlyMap<string, string>,
@@ -125,7 +122,12 @@ class Parts {
         const question = this.whom(among);
         const value = this.value(what);
         const isChoice = value?.kind === 'text' ? !!value.text : /number|question/.test(value?.kind ?? '');
-        if (question && value && isChoice) return { question, is: 'has', value };
+        // Phones stop at a number without quotes. As a text it is the same code.
+        const code: Value | null =
+            value?.kind === 'number' && String(Number(value.text)) === value.text
+                ? { kind: 'text', text: value.text }
+                : value;
+        if (question && code && isChoice) return { question, is: 'has', value: code };
         const one = this.whom(what);
         const list = this.value(among);
         return one && list?.kind === 'question' ? { question: one, is: 'in', value: list } : null;
@@ -167,14 +169,6 @@ class Parts {
         const name = this.name(e);
         return name ? { kind: 'question', name } : null;
     }
-}
-
-/** The text of 'a text', and of concat('it', "'", 's'), which is how one with both kinds of quotes is written. */
-function literal(e: Expression): string | null {
-    if (e.kind === 'constant') return /^["']/.test(e.text) ? e.text.slice(1, -1) : null;
-    if (e.kind !== 'call' || e.name !== 'concat' || !e.args.length) return null;
-    const parts = e.args.map(literal);
-    return parts.every((part) => part !== null) ? parts.join('') : null;
 }
 
 /** 2026-12-26, a day that exists. */

@@ -111,6 +111,21 @@ describe('copying into another form', () => {
             "calculate | c_2 | count(instance('q')/root/item)",
         ]);
     });
+    it('gives no list a name with an apostrophe', () => {
+        const form = (list: string, code: string) =>
+            book(
+                sheet('survey', 'type | name | label', [[`select_one ${list}`, 'q', 'Q']]),
+                sheet('choices', 'list_name | name | label', [[list, code, 'A']]),
+            );
+        const paste = (from: Workbook, to: Workbook) => {
+            const next = pasteClip(to, clipOf(from, [id(from, 'q')]), end).book;
+            expect([...listsOf(next).keys()]).toContain(outlineOf(next).all.at(-1)!.list);
+            return outlineOf(next).all.at(-1)!.list;
+        };
+        expect(paste(form("men's", 'a'), form("men's", 'b'))).toBe('mens');
+        expect(paste(form('women', 'a'), form("men's", 'a'))).toBe('women');
+    });
+
     it('shares no list of which it has not compared the wording, and none that is still empty', () => {
         const form = (list: string, language: string, ...rows: string[][]) =>
             book(

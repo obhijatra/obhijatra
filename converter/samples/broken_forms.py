@@ -442,6 +442,35 @@ end_repeat | |
         problems=("choice_list_with_space@survey!A2",),
     ),
     Sample(
+        "list_with_apostrophe",
+        {
+            "survey": """
+type | name | label | choice_filter | parameters
+select_one men's | a | One | |
+select_multiple men’s | b | Two | |
+rank women’s | c | Three | name != 'x' |
+select_one_from_file farmer's.csv | d | Four | |
+select_one m"s | e | Five | |
+range | f | Six | | start=1 end=2 step=1 tick_labelset=it's
+""",
+            "choices": """
+list_name | name | label
+men's | x | X
+women’s | y | Y
+m"s | z | Z
+it's | 1 | Low
+it's | 2 | High
+""",
+        },
+        problems=(
+            "choice_list_apostrophe@survey!A2",
+            "choice_list_apostrophe@survey!A3",
+            "choice_list_apostrophe@survey!A4",
+            "choice_file_apostrophe@survey!A5",
+            "choice_list_apostrophe@survey!E7",
+        ),
+    ),
+    Sample(
         "file_ending",
         {"survey": "type | name | label\nselect_one_from_file shops.xlsx | a | One"},
         problems=("choice_file_extension@survey!A2",),

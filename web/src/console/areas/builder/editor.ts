@@ -9,6 +9,8 @@ import { type Item, type Outline, outlineOf } from './model/outline';
 
 export interface Editor {
     readonly book: Workbook;
+    /** The same with all states to which undoing and redoing can lead. */
+    readonly states: readonly Workbook[];
     readonly outline: Outline;
     /** The question or group that is open: its number, see idOf(). */
     open: number | null;
@@ -65,6 +67,7 @@ export function createEditor(start: Workbook, now: () => number = Date.now): Edi
         open: null,
         language: null,
         book,
+        states: computed(() => [...before.value, { book: book.value }, ...after.value].map((x) => x.book)),
         outline,
         turn,
         item: computed(() => (editor.open === null ? undefined : outline.value.byId.get(editor.open))),

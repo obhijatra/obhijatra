@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Cell, Sheet, SheetRole, SheetRow, Workbook } from '@/converter/types';
-import { type List, listsOf, renameList, usersOf } from './choices';
+import { isListName, type List, listsOf, renameList, usersOf } from './choices';
 import { isFile, type Language, languagesForFile, languagesOf } from './languages';
 import { fallbackFor, makeName, numbered, takenNames, withNames } from './names';
 import { type Item, outlineOf, readType } from './outline';
@@ -376,8 +376,12 @@ export function pasteClip(
             const same = (other: List | undefined) =>
                 worded && !!other && contentOf(mine!, other, placed) === content;
             // A list that got another name when it was pasted before is found by what is in it.
-            const shared = same(there.get(list.name)) ? list.name : [...there.values()].find(same)?.name;
-            const name = shared ?? (there.has(list.name) ? numbered(list.name, taken) : list.name);
+            const shared = same(there.get(list.name))
+                ? list.name
+                : [...there.values()].find((other) => isListName(other.name) && same(other))?.name;
+            // One with an apostrophe is no name to give.
+            const free = () => numbered(list.name.replace(/['‘’]/g, ''), taken);
+            const name = shared ?? (there.has(list.name) ? free() : list.name);
             taken.add(name);
             return { list, name, shared: shared !== undefined };
         });

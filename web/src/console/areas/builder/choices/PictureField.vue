@@ -37,7 +37,7 @@ function chosen() {
     input.value!.value = '';
     // Another picture that happens to have the same name must not take the place of the first.
     const cells = { role: 'choices', id: props.choice, key: 'image' } as const;
-    const fresh = named(file, takenNames(session, editor.book, cells));
+    const fresh = named(file, takenNames(session, editor.states, cells));
     session.addFiles([fresh]);
     model.value = fresh.name;
 }

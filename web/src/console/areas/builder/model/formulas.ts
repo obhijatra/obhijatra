@@ -2,84 +2,16 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Sheet, Workbook } from '@/converter/types';
-import { type Expression, parseExpression } from '@/engine/xpath';
+import { type Expression, writeExpression } from '@/engine/xpath';
 import { plain } from '@/lib/search';
-import { listsOf } from './choices';
-import { hasAnswer, type Item, outlineOf } from './outline';
+import { neverBegins } from './begins';
+import { type List, listsOf } from './lists';
+import { FILLED_IN_BY_THE_FORM, hasAnswer, isInside, type Item, outlineOf } from './outline';
+import { bare, literal, NAME, REFERENCE, scan, straight, type Token } from './scan';
 import { columnsOf, sheetOf, textOf, valueOf } from './sheets';
 
 // What can be said about a formula while somebody types it: what is wrong with it, and what could come next. The
 // converter has the last word on both (converter/…/check_sheets.py); its codes are used here where it has one.
-
-const NAME = String.raw`[\p{L}_][\p{L}\p{N}\p{M}\u200c\u200d_.\-·]*`;
-const TOKEN = new RegExp(
-    [
-        String.raw`(?<text>"[^"]*"|'[^']*')`,
-        String.raw`(?<reference>\$\{[^}]*\})`,
-        String.raw`(?<number>\d+(?:\.\d*)?|\.\d+)`,
-        String.raw`(?<call>${NAME}(?::(?!:)${NAME})?)(?=\s*\()`,
-        String.raw`(?<name>${NAME}(?::(?!:)${NAME})?)`,
-        String.raw`(?<space>\s+)`,
-        String.raw`(?<operator>==|&&|\|\||<>|=>|=<|!(?!=)|%|&|;)`,
-        String.raw`(?<sign>!=|<=|>=|\/\/|\.\.|::|[=<>+\-*\/|.,()[\]@])`,
-        String.raw`(?<quote>["'])`,
-        String.raw`(?<character>.)`,
-    ].join('|'),
-    'gsu',
-);
-const REFERENCE = new RegExp(`^\\$\\{((?:last-saved#)?${NAME})\\}$`, 'u');
-const CURLY: Record<string, string> = { '‘': "'", '’': "'", '“': '"', '”': '"' };
-
-/** With straight quotes instead of those that word processors type, as the converter reads it. */
-export const straight = (text: string): string => text.replace(/[‘’“”]/g, (sign) => CURLY[sign]!);
-
-export interface Token {
-    kind: string;
-    text: string;
-    at: number;
-}
-
-export interface Scan {
-    tokens: readonly Token[];
-    /** The names in ${…} by the words that stand for them in what parsed() gives: /word. */
-    names: ReadonlyMap<string, string>;
-    /** The formula as a tree; null when it cannot be read. */
-    parsed(): Expression | null;
-}
-
-export function scan(text: string): Scan {
-    const plainQuotes = straight(text);
-    const tokens = Array.from(plainQuotes.matchAll(TOKEN), (match) => ({
-        kind: Object.entries(match.groups!).find(([, part]) => part !== undefined)![0],
-        text: match[0],
-        at: match.index,
-    }));
-    // A word that the formula itself does not have.
-    let word = 'ref';
-    while (plainQuotes.includes(word)) word += 'f';
-    const names = new Map<string, string>();
-    let whole = tokens.every((token) => token.kind !== 'quote');
-    const readable = tokens.map((token) => {
-        if (token.kind !== 'reference') return token.text;
-        const name = REFERENCE.exec(token.text)?.[1];
-        if (!name) whole = false;
-        const place = `${word}${names.size}`;
-        names.set(place, name ?? '');
-        return ` /${place} `;
-    });
-    return {
-        tokens,
-        names,
-        parsed: () => {
-            if (!whole) return null;
-            try {
-                return parseExpression(readable.join(''));
-            } catch {
-                return null;
-            }
-        },
-    };
-}
 
 /** Whether a formula can be read at all, right or wrong. */
 export const isReadable = (text: string): boolean => scan(text).parsed() !== null;
@@ -132,9 +64,62 @@ const VALUES = new Map(
     }).flatMap(([range, names]) => names.split(' ').map((name) => [name, range.split(' ').map(Number)])),
 );
 const NOT_FUNCTIONS = new Set('and or div mod node text comment processing-instruction'.split(' '));
-/** These take all answers of a repeat together, so what they are given may come from inside one. */
-const TAKES_MANY =
-    /^(count|count-non-empty|sum|min|max|join|concat|indexed-repeat|randomize|position|(count|sum|min|max|join)-if)$/;
+/**
+ * Whether a function takes all answers of a repeat together at this place between its `n` values, so that what stands
+ * there may come from inside one. Most do so only for a single value: apps join or compare several as one answer each,
+ * and stop when one of them is many. `many` says whether what the function gives may be many.
+ */
+function takesMany(name: string, i: number, n: number, many: boolean): boolean {
+    switch (name) {
+        case 'join':
+            return i === 1 && n === 2;
+        case 'indexed-repeat':
+            return i === 0 || i % 2 === 1;
+        case 'checklist':
+            return i === 2 && n === 3;
+        case 'weighted-checklist':
+            return i >= 2 && n === 4;
+        case 'geofence':
+            return i === 1;
+        case 'if':
+            return i > 0 && many;
+        case 'once':
+        case 'depend':
+        case 'randomize':
+            return i === 0 && many;
+    }
+    return n === 1 && ALL_OF_ONE.test(name);
+}
+const ALL_OF_ONE = /^(count|count-non-empty|sum|min|max|concat|position|distance|area|enclosed-area)$/;
+/** Those of SurveyCTO look at the entries one by one. The converter writes them with [ ]. */
+const EACH = /^(count|sum|min|max|join)-if$/;
+/** Without answers or a repeat to go through these cannot be worked out at all, and the form does not open. */
+const NEEDS_ANSWERS = /^(count|count-non-empty|sum|position|indexed-repeat)$/;
+/** These can give answers as they are. All other functions make something new. */
+const PASSES_ON = /^(once|depend|randomize|indexed-repeat|instance|current)$/;
+
+const isMany = (e: Expression): boolean => {
+    const its = bare(e);
+    if (its.kind !== 'call') return its.kind === 'path';
+    if (its.name === 'if') return its.args.slice(1).every(isMany);
+    return PASSES_ON.test(its.name) || !ALSO_KNOWN.has(its.name);
+};
+
+/** Which of its values a function looks for among the choices. Apps stop when it is a number and not a text. */
+const LOOKED_FOR: Record<string, number> = { selected: 1, 'is-selected': 1, 'item-present': 2 };
+const GIVES_NUMBER =
+    /^(number|int|round|abs|count|count-non-empty|count-selected|sum|min|max|position|index|string-length)$/;
+
+/** The types whose answer is a number. */
+const NUMBERS = /^(integer|decimal|range)$/;
+
+/** Whether this is a number whatever people answer. */
+function isNumber(e: Expression): boolean {
+    const its = bare(e);
+    if (its.kind === 'constant') return literal(its) === null;
+    if (its.kind === 'binary') return /^([-+*]|div|mod)$/.test(its.operator);
+    return its.kind === 'minus' || (its.kind === 'call' && GIVES_NUMBER.test(its.name));
+}
 
 /** What is worked out before the question is answered, so that it cannot wait for the answer. */
 const BEFORE_ANSWER = new Set(['calculation', 'relevant', 'read_only', 'required']);
@@ -164,7 +149,13 @@ export interface FormulaProblem {
         | 'filter_column_unknown'
         | 'inside'
         | 'later'
-        | 'other_repeat';
+        | 'other_repeat'
+        | 'answers_calculated'
+        | 'answers_compared'
+        | 'not_in_repeat'
+        | 'selected_number'
+        | 'selected_number_answer'
+        | 'never_begins';
     /** Where in the text, counted from 0. */
     at?: number;
     name?: string;
@@ -206,7 +197,7 @@ export function formulaProblems(
 
     const outline = outlineOf(book);
     const own = outline.byId.get(id);
-    const uses = usesIn(tree, names);
+    const uses = usesIn(tree, names, book);
     for (const [i, { name, args }] of uses.calls.entries()) {
         const [least, most] = VALUES.get(name) ?? [0, Infinity];
         const problem = { at: calls[i]!.at, name, given: args.length };
@@ -219,7 +210,10 @@ export function formulaProblems(
     // "One more as long as the last one says so" counts what is there already. A single answer from inside the repeat
     // is never there, because the repeat would not have begun.
     const decides = (word: string) =>
-        column === 'relevant' || (column === 'repeat_count' && !uses.together.has(word));
+        column === 'relevant' ||
+        (column === 'repeat_count' &&
+            standsAlone(uses.single.get(word)) &&
+            uses.calculated?.compared?.word !== word);
     const found = [...names].map(([word, written], i): FormulaProblem | null => {
         const at = references[i]!.at;
         const saved = written.startsWith('last-saved#');
@@ -236,12 +230,69 @@ export function formulaProblems(
     });
     const wrong = found.find((problem) => problem);
     if (wrong) return [wrong];
+    if (uses.calculated) {
+        const { call, compared } = uses.calculated;
+        const { at, text: name } = calls[call]!;
+        if (compared) {
+            const counted = countOf(names.get(compared.word)!, compared);
+            const example = (own && column === 'repeat_count' && neverBegins(book, own, counted)) || counted;
+            return [{ code: 'answers_compared', at, name, example }];
+        }
+        const example =
+            name === 'position'
+                ? 'position(..)'
+                : name === 'indexed-repeat'
+                  ? 'indexed-repeat(${amount}, ${item}, 1)'
+                  : `${name}(\${amount})`;
+        return [{ code: 'answers_calculated', at, name, example }];
+    }
+    if (uses.misplaced) {
+        const { call, item } = uses.misplaced;
+        const { args } = uses.calls[call]!;
+        // The number of each entry stays; the repeats are those around the question, the outermost first.
+        const pairs = [...repeatsOf(item)].reverse().map(({ name }, i) => {
+            const number = args[2 * i + 2];
+            return `, \${${name}}, ${number ? asWritten(number, names) : 1}`;
+        });
+        const answer = `\${${item.name}}`;
+        const example = pairs.length ? `indexed-repeat(${answer}${pairs.join('')})` : answer;
+        return [{ code: 'not_in_repeat', at: calls[call]!.at, name: item.name, example }];
+    }
+    /** The question behind a reference, or the one that the formula belongs to. */
+    const asked = (word: string): Item | undefined =>
+        word === '.' ? own : outline.byName.get(names.get(word)!.replace('last-saved#', ''))?.[0];
+    const hints: FormulaProblem[] = [];
+    for (const [i, { name, args, inList }] of uses.calls.entries()) {
+        /** The question behind a value that is always a number. The answer from the last form is a text. */
+        const numeric = (e: Expression): Item | undefined => {
+            const word = wordOf(e, names);
+            if (!word || (word === '.' && inList) || names.get(word)?.includes('#')) return undefined;
+            const item = asked(word);
+            const worked = item?.type === 'calculate' && scan(cell(book, item, 'calculation')).parsed();
+            return item && (worked ? isNumber(worked) : NUMBERS.test(item.type)) ? item : undefined;
+        };
+        const place = LOOKED_FOR[name];
+        const [among, what] = place ? args.slice(place - 1, place + 1) : [];
+        if (!among || !what) continue;
+        const item = numeric(what);
+        if (!item && !isNumber(what)) continue;
+        const [left, right] = [among, what].map((e) => asWritten(e, names));
+        const number = constantOf(what);
+        const text = number === null ? `string(${right})` : `'${number}'`;
+        const before = place === 2 ? `${asWritten(args[0]!, names)}, ` : '';
+        // Nor can apps look for a text in a number.
+        const example = numeric(among) ? `${left} = ${right}` : `${name}(${before}${left}, ${text})`;
+        const { at } = calls[i]!;
+        if (!item) return [{ code: 'selected_number', at, name, example }];
+        hints.push({ code: 'selected_number_answer', at, name: item.name, example });
+    }
     if (waits && uses.itself) {
         const at = tokens.find((token) => token.text === '.')?.at ?? 0;
         return [{ code: 'reference_to_itself', at, name: own.name }];
     }
 
-    const hints: FormulaProblem[] = [];
+    const begins = own && column === 'repeat_count' && neverBegins(book, own, text);
+    if (begins) hints.push({ code: 'never_begins', example: begins });
     for (const word of uses.words) {
         const at = tokens.find((token) => token.kind === 'name' && token.text === word)?.at ?? 0;
         if (column !== 'choice_filter') hints.push({ code: 'name_without_braces', at, name: word });
@@ -249,18 +300,18 @@ export function formulaProblems(
             hints.push({ code: 'filter_column_unknown', at, name: word });
     }
     const words = [...names.keys()];
-    [...names].forEach(([word, name], i) => {
-        const item = outline.byName.get(name)?.[0];
+    [...names].forEach(([word, written], i) => {
+        const single = uses.single.get(word);
+        // Of ${repeat}/name it is the last one that is meant.
+        const item = single?.item ?? outline.byName.get(written)?.[0];
         if (!item) return;
+        const { name } = item;
         const at = references[i]!.at;
-        if (!uses.together.has(word) && !isInReach(item, own, column))
-            hints.push({ code: 'other_repeat', at, name });
+        if (single && !isInReach(item, own, column, single))
+            hints.push({ code: 'other_repeat', at, name, example: togetherWith(item, single) });
         else if (own && !ANYWHERE.has(column) && item !== own && comesLater(book, item, own))
             hints.push({ code: 'later', at, name });
     });
-    /** The question behind a reference, or the one that the formula belongs to. */
-    const asked = (word: string): Item | undefined =>
-        word === '.' ? own : outline.byName.get(names.get(word)!.replace('last-saved#', ''))?.[0];
     const placed = (word: string) => (word === '.' ? {} : { at: references[words.indexOf(word)]!.at });
     for (const { word, code } of uses.codes) {
         const item = asked(word);
@@ -276,6 +327,29 @@ export function formulaProblems(
         break;
     }
     return hints.map((hint) => ({ ...hint, warning: true }));
+}
+
+const countOf = (name: string, { sign, with: value }: Compared): string =>
+    `count(\${${name}}[. ${sign} ${value}])`;
+
+/** All answers to a question as one value. The function in which it stands is kept where that is possible. */
+function togetherWith(item: Item, { call = '', filtered, among, compared }: Single): string {
+    const { kind, type, name } = item;
+    if (compared && among.length) return `${countOf(name, compared)} > 0`;
+    const all = filtered ?? `\${${name}}`;
+    if (kind === 'repeat') return `count(${all})`;
+    // For apps an answer is always the first one in its entry. What is meant is the number of the entry.
+    if (/\[position\(\) = [^\]]*\]$/.test(all)) return all.replace(/position\(\)(?=[^[]*$)/, entryOf(item));
+    if (call === 'min' || call === 'max') return `${call}(${all})`;
+    const isCounted = NUMBERS.test(type) || type === 'calculate';
+    return isCounted && call !== 'concat' && call !== 'join' ? `sum(${all})` : `join(', ', ${all})`;
+}
+
+/** The number of the entry in which a question is: position(..), or position(../..) from within a group. */
+function entryOf({ parent }: Item): string {
+    let steps = '..';
+    for (let up = parent; up && up.kind !== 'repeat'; up = up.parent) steps += '/..';
+    return `position(${steps})`;
 }
 
 /** What no program could read. */
@@ -319,23 +393,47 @@ function joined(tokens: readonly Token[], last: Token, token: Token): string {
     return `concat(${[left, space, right].filter(Boolean).join(', ')})`;
 }
 
+interface Compared {
+    sign: string;
+    with: string;
+}
+
+/** One reference that has to be a single answer. */
+interface Single {
+    /** What the path leads to. */
+    item?: Item | undefined;
+    /** The function that is given the answer. */
+    call?: string | undefined;
+    /** With a fixed value. */
+    compared?: Compared | undefined;
+    /** The path as it is written, if it has [ ]. */
+    filtered?: string | undefined;
+    /** The repeats of which its [ ] leave one entry. */
+    picked: readonly Item[];
+    /** What stands in front of the [ ] around it; undefined for what is not known here. */
+    among: readonly (Item | undefined)[];
+}
+
+const standsAlone = (one: Single | undefined): boolean => !!one && !one.filtered && !one.among.length;
+
 interface Uses {
     /** Whether "." stands for the answer itself, and not for an item of a list. */
     itself: boolean;
     /** Words that stand alone where a value is expected, such as age in "age > 5". */
     words: ReadonlySet<string>;
-    /** References of which all answers in a repeat are taken together, or one of them is picked out. */
-    together: ReadonlySet<string>;
-    /** The functions in the order in which they are written. */
-    calls: readonly { name: string; args: readonly Expression[] }[];
+    /** The references of which not all answers in a repeat are taken together. */
+    single: ReadonlyMap<string, Single>;
+    /** A function that goes through answers and is given something else: its number among the calls. */
+    calculated?: { call: number; compared?: (Compared & { word: string }) | undefined } | undefined;
+    /** An indexed-repeat() with a question that is not in all of its repeats: its number among the calls. */
+    misplaced?: { call: number; item: Item } | undefined;
+    /** The functions in the order in which they are written. `inList`: within [ ]. */
+    calls: readonly { name: string; args: readonly Expression[]; inList: boolean }[];
     /** Answers that are compared with a fixed one: the word of the reference, or "." for the answer itself. */
     codes: readonly { word: string; code: string }[];
     /** Answers that are calculated with. The sides are words, constants, or "…" for all else. */
     counted: readonly { word: string; sign: string; sides: readonly string[] }[];
 }
-
-/** What stands in brackets, if there are any. */
-const bare = (e: Expression): Expression => (e.kind === 'brackets' ? bare(e.inside) : e);
 
 /** A fixed value as it is written, also a negative number. */
 function constantOf(e: Expression): string | null {
@@ -345,83 +443,211 @@ function constantOf(e: Expression): string | null {
     return of && /^[\d.]/.test(of) ? `-${of}` : null;
 }
 
-function usesIn(tree: Expression, names: ReadonlyMap<string, string>): Uses {
-    const words = new Set<string>();
-    const together = new Set<string>();
-    const calls: { name: string; args: readonly Expression[] }[] = [];
+/** A text that is written in pieces because it has both kinds of quotes, as if it were in one. */
+function quoted(e: Expression): string | null {
+    const text = literal(bare(e));
+    return text === null ? null : `'${text}'`;
+}
+
+/** With the names in ${…} again. */
+const asWritten = (e: Expression, names: ReadonlyMap<string, string>): string =>
+    writeExpression(e).replace(/\/(\w+)/g, (path, word) =>
+        names.has(word) ? `\${${names.get(word)}}` : path,
+    );
+
+/** The word of a reference that stands alone, or "." for the answer itself. */
+function wordOf(e: Expression, names: ReadonlyMap<string, string>): string | null {
+    const its = bare(e);
+    if (its.kind !== 'path' || its.head) return null;
+    const [first, second] = its.steps;
+    if (its.steps.length === 1 && first === '.') return '.';
+    const isOne = its.steps.length === 2 && first === '/' && typeof second === 'string';
+    return isOne && names.has(second) ? second : null;
+}
+
+function usesIn(tree: Expression, names: ReadonlyMap<string, string>, book: Workbook): Uses {
+    const { byName } = outlineOf(book);
+    const alone = new Set<string>();
+    const single = new Map<string, Single>();
+    let calculated: Uses['calculated'];
+    let misplaced: Uses['misplaced'];
+    const calls: { name: string; args: readonly Expression[]; inList: boolean }[] = [];
     const codes: { word: string; code: string }[] = [];
     const counted: { word: string; sign: string; sides: string[] }[] = [];
     let itself = false;
-    /** The word of a reference that stands alone. */
-    const wordOf = (e: Expression): string | null => {
+    /** Where a step of a path leads from an item. */
+    const next = (from: Item | undefined, step: string | Expression): Item | undefined => {
+        if (typeof step !== 'string' || /^[./]$/.test(step)) return from;
+        if (step === '..') return from?.parent ?? undefined;
+        const items = byName.get(names.get(step) ?? step)?.filter((item) => !item.disabled);
+        return items?.length === 1 ? items[0] : undefined;
+    };
+    const leadsTo = (path: Expression): Item | undefined => {
+        const its = bare(path);
+        return its.kind === 'path' && !its.head ? its.steps.reduce(next, undefined) : undefined;
+    };
+    /** The entry whose number this is, seen from an item: position(..), or a question that keeps it. */
+    const numberedBy = (e: Expression, from: Item | undefined): Item | null | undefined => {
         const its = bare(e);
-        if (its.kind !== 'path' || its.head) return null;
-        const [first, second] = its.steps;
-        if (its.steps.length === 1 && first === '.') return '.';
-        const isOne = its.steps.length === 2 && first === '/' && typeof second === 'string';
-        return isOne && names.has(second) ? second : null;
+        if (its.kind === 'call' && its.name === 'position') {
+            const [where] = its.args;
+            if (!where) return from;
+            return where.kind === 'path' && !where.head ? where.steps.reduce(next, from) : undefined;
+        }
+        const word = wordOf(its, names);
+        const item = word && word !== '.' ? next(undefined, word) : undefined;
+        return item && /^position\(\s*\.\.\s*\)$/.test(cell(book, item, 'calculation'))
+            ? item.parent
+            : undefined;
+    };
+    /** The repeats of which a condition in [ ] behind an item leaves one entry, such as [position(..) = 2]. */
+    const pickedBy = (condition: Expression, from: Item | undefined): readonly Item[] => {
+        const its = bare(condition);
+        // With [2] apps find nothing, or the entry of this number.
+        if (its.kind === 'constant') return repeatsOf(from);
+        if (its.kind !== 'binary') return [];
+        const sides = [its.left, its.right];
+        if (its.operator === 'and') return sides.flatMap((side) => pickedBy(side, from));
+        const entries = its.operator === '=' ? sides.map((side) => numberedBy(side, from)) : [];
+        return entries.filter((entry) => entry?.kind === 'repeat') as Item[];
     };
     /** The same through functions that give an answer as it is, or one of several. */
     const answerIn = (e: Expression): string | null => {
         const its = bare(e);
-        if (its.kind !== 'call') return wordOf(its);
+        if (its.kind !== 'call') return wordOf(its, names);
         const [first, second] = its.args;
         const isEmpty = second && /^(''|"")$/.test(constantOf(second) ?? '');
         const isSame = /^(string|normalize-space|selected-at)$/.test(its.name);
-        return first && (isSame || (its.name === 'coalesce' && isEmpty)) ? wordOf(first) : null;
+        return first && (isSame || (its.name === 'coalesce' && isEmpty)) ? wordOf(first, names) : null;
     };
     const compare = (left: Expression, right: Expression, inList: boolean) => {
         const word = answerIn(left);
-        const code = constantOf(right);
+        const code = constantOf(right) ?? quoted(right);
         if (word && code !== null && !(word === '.' && inList)) codes.push({ word, code });
     };
-    const look = (e: Expression, many: boolean, inList: boolean): void => {
+    /** Answers that are compared with a fixed value, the other way round where that stands first. */
+    const comparedIn = (e: Expression) => {
+        const its = bare(e);
+        const signs: Record<string, string> = {
+            '=': '=',
+            '!=': '!=',
+            '<': '>',
+            '<=': '>=',
+            '>': '<',
+            '>=': '<=',
+        };
+        if (its.kind !== 'binary' || !signs[its.operator]) return undefined;
+        const [left, right] = [wordOf(its.left, names), wordOf(its.right, names)];
+        const [first, last] = [constantOf(its.left), constantOf(its.right)];
+        if (left && names.has(left) && last) return { word: left, sign: its.operator, with: last };
+        return right && names.has(right) && first
+            ? { word: right, sign: signs[its.operator]!, with: first }
+            : undefined;
+    };
+    /**
+     * `many`: all answers of a repeat can stand here. `inList`: within [ ], where "." and names alone are something
+     * else. `among`: what stands in front of each [ ] around it, where an answer is that of the same entry. `call`:
+     * the function around it.
+     */
+    const look = (
+        e: Expression,
+        many: boolean,
+        inList: boolean,
+        among: Single['among'],
+        call?: string,
+    ): void => {
         switch (e.kind) {
             case 'constant':
                 return;
-            case 'binary':
-                look(e.left, many, inList);
-                look(e.right, many, inList);
+            case 'binary': {
+                const both = e.operator === '|' && many;
+                look(e.left, both, inList, among, call);
+                look(e.right, both, inList, among, call);
+                const compared = comparedIn(e);
+                const one = compared && single.get(compared.word);
+                if (one) one.compared = compared;
                 if (/^!?=$/.test(e.operator)) {
                     compare(e.left, e.right, inList);
                     compare(e.right, e.left, inList);
                 } else if (/^([-+*]|div|mod)$/.test(e.operator)) {
-                    const sides = [e.left, e.right].map((side) => wordOf(side) ?? constantOf(side) ?? '…');
+                    const sides = [e.left, e.right].map(
+                        (side) => wordOf(side, names) ?? constantOf(side) ?? '…',
+                    );
                     for (const word of sides)
                         if (names.has(word)) counted.push({ word, sign: e.operator, sides });
                 }
                 return;
+            }
             case 'minus':
-                return look(e.of, many, inList);
+                return look(e.of, false, inList, among, call);
             case 'brackets':
-                return look(e.inside, many, inList);
-            case 'call':
-                calls.push(e);
-                if (e.name === 'selected' && e.args.length === 2) compare(e.args[0]!, e.args[1]!, inList);
-                return e.args.forEach((part) => look(part, many || TAKES_MANY.test(e.name), inList));
+                return look(e.inside, many, inList, among, call);
+            case 'call': {
+                const { name, args } = e;
+                if (NEEDS_ANSWERS.test(name) && args[0] && !isMany(args[0]))
+                    calculated ??= { call: calls.length, compared: comparedIn(args[0]) };
+                if (name === 'indexed-repeat') {
+                    const [item, ...repeats] = args.filter((_, i) => i === 0 || i % 2).map(leadsTo);
+                    if (item && repeats.some((repeat) => repeat && !isInside(item, repeat)))
+                        misplaced ??= { call: calls.length, item };
+                }
+                calls.push({ name, args, inList });
+                if (name === 'selected' && args.length === 2) compare(args[0]!, args[1]!, inList);
+                // Its answers and their weights go together: many of both, or one.
+                const inPairs = name !== 'weighted-checklist' || args.slice(2).every(isMany);
+                const field = EACH.test(name) ? args[name === 'join-if' ? 1 : 0] : undefined;
+                const each = field && next(undefined, wordOf(field, names) ?? '');
+                return args.forEach((part, i) =>
+                    look(
+                        part,
+                        part === field || (inPairs && takesMany(name, i, args.length, many)),
+                        inList,
+                        field ? [...among, each] : among,
+                        name,
+                    ),
+                );
+            }
         }
-        if (e.head) look(e.head, many, inList);
+        if (e.head) look(e.head, many, inList, among, call);
         const [first, second] = e.steps;
         if (!e.head && first === '.' && !inList) itself = true;
-        const place = first === '/' && typeof second === 'string' && names.has(second) ? second : null;
-        if (place && (many || inList || e.steps.length > 2)) together.add(place);
         if (!e.head && e.steps.length === 1 && !inList && typeof first === 'string' && /^[^.@*]/.test(first))
-            words.add(first);
-        for (const step of e.steps) if (typeof step !== 'string') look(step, many, true);
+            alone.add(first);
+        const isTable = e.head?.kind === 'call' && e.head.name === 'instance';
+        const picked: Item[] = [];
+        let item: Item | undefined;
+        for (const step of e.steps) {
+            item = next(item, step);
+            if (typeof step === 'string') continue;
+            look(step, false, true, isTable ? among : [...among, item]);
+            picked.push(...pickedBy(step, item));
+        }
+        if (many || first !== '/' || typeof second !== 'string' || !names.has(second)) return;
+        const isFiltered = e.steps.some((step) => typeof step !== 'string');
+        single.set(second, {
+            item,
+            call,
+            picked,
+            among,
+            filtered: isFiltered ? asWritten(e, names) : undefined,
+        });
     };
-    look(tree, false, false);
-    return { itself, words, together, calls, codes, counted };
+    look(tree, false, false, []);
+    return { itself, words: alone, single, calculated, misplaced, calls, codes, counted };
 }
+
+const straightCodes = new WeakMap<List, readonly string[]>();
 
 /** The codes of the choices of a question; none when they are in a file, or come from a repeat. */
 function codesOf(book: Workbook, item: Item): readonly string[] {
     const sheet = choicesSheet(book, item);
     // With search() of SurveyCTO the list only names the columns of a file.
     if (!sheet || cell(book, item, 'appearance').includes('search(')) return [];
-    const all =
-        listsOf(book, sheet.role as 'choices')
-            .get(item.list)
-            ?.choices.map(({ name }) => name) ?? [];
+    const list = listsOf(book, sheet.role as 'choices').get(item.list);
+    if (!list) return [];
+    // Phones know them as the converter writes them, and so does scan().
+    let all = straightCodes.get(list);
+    if (!all) straightCodes.set(list, (all = list.choices.map(({ name }) => straight(name))));
     return all.length && item.other ? [...all, 'other'] : all;
 }
 
@@ -430,7 +656,7 @@ function missingCodes(book: Workbook, item: Item, constant: string): readonly st
     const all = codesOf(book, item);
     if (!all.length) return null;
     const isText = /^['"]/.test(constant);
-    const code = isText ? constant.slice(1, -1).trim() : constant;
+    const code = isText ? straight(constant.slice(1, -1).trim()) : constant;
     // Several answers are one text, with a space between them.
     const asked = item.type === 'select_multiple' || item.type === 'rank' ? code.split(/\s+/) : [code];
     return asked.filter(
@@ -462,33 +688,37 @@ const cell = (book: Workbook, item: Item, key: string): string => {
     return valueOf(sheet, sheet.rows[item.row], key);
 };
 
-const isInside = (item: Item, group: Item): boolean => {
-    for (let up = item.parent; up; up = up.parent) if (up === group) return true;
-    return false;
-};
-
-const repeatOf = (item: Item | null | undefined): Item | null => {
-    for (let up = item?.parent; up; up = up.parent) if (up.kind === 'repeat') return up;
-    return null;
-};
-
-/** Whether one answer is meant: the item is in no repeat, or in one that this question is in as well. */
-function isInReach(item: Item, own: Item | undefined, column: string): boolean {
-    const repeat = repeatOf(item);
-    if (!repeat) return true;
-    // Choices that come from the answers in a repeat are looked at from there.
-    if (own && column === 'choice_filter' && own.list.startsWith('${')) return true;
-    return !!own && (own === repeat || isInside(own, repeat));
+/** The repeats in which something is asked, the nearest first. A repeat is one of its own. */
+function repeatsOf(item: Item | undefined): readonly Item[] {
+    const all: Item[] = [];
+    for (let up: Item | null | undefined = item; up; up = up.parent) if (up.kind === 'repeat') all.push(up);
+    return all;
 }
 
-/** Types that people never answer. The form fills them in wherever they stand. */
-const FILLED_IN_BY_THE_FORM = new Set(
-    (
-        'calculate hidden start end today deviceid username phonenumber email subscriberid simserial imei audit ' +
-        'start-geopoint background-audio background-geopoint csv-external xml-external calculate_here ' +
-        'caseid'
-    ).split(' '),
-);
+/**
+ * Whether one answer is meant: for each repeat that the item is in, this question or what stands in front of the
+ * [ ] around it is in there as well, or a [ ] picks one entry.
+ */
+function isInReach(
+    item: Item,
+    own: Item | undefined,
+    column: string,
+    { picked, among }: Pick<Single, 'picked' | 'among'> = { picked: [], among: [] },
+): boolean {
+    // Choices that come from the answers in a repeat are looked at from there.
+    if (own && column === 'choice_filter' && own.list.startsWith('${')) return true;
+    // How often a repeat comes is worked out in front of it.
+    const from = column === 'repeat_count' ? own?.parent : own;
+    const isNear = (one: Item | null | undefined, repeat: Item) =>
+        !!one && (one === repeat || isInside(one, repeat));
+    return (
+        among.includes(undefined) ||
+        repeatsOf(item).every(
+            (repeat) =>
+                picked.includes(repeat) || isNear(from, repeat) || among.some((one) => isNear(one, repeat)),
+        )
+    );
+}
 
 /** Whether people come to this question only after the other one. What is inside a repeat is counted before it goes on. */
 const comesLater = (book: Workbook, item: Item, own: Item): boolean =>
@@ -610,7 +840,9 @@ export function offers(
         const offer: Offer = { kind, name, from, to, insert, caret: from + insert.length, ...more };
         ranked.push({ offer, rank });
     };
-    for (const item of nameable(book, own, column))
+    // What is asked inside a repeat cannot tell alone how often it comes.
+    const isOut = column === 'repeat_count' && !canBeMany(text.slice(0, from));
+    for (const item of nameable(book, own, column).filter((one) => !isOut || !own || !isInside(one, own)))
         put('question', item.name, `\${${item.name}}`, { id: item.id }, item);
     if (!reference) {
         if (column === 'choice_filter' && own)
@@ -641,6 +873,23 @@ const isWord = (text: string): boolean => new RegExp(`^${NAME}$`, 'u').test(text
 
 /** Whether a text ends inside quotes. */
 const inText = (text: string): boolean => scan(text).tokens.some((token) => token.kind === 'quote');
+
+/** Whether all answers of a repeat can stand next, behind a text in which brackets are still open. */
+function canBeMany(before: string): boolean {
+    const open: { name: string; i: number }[] = [];
+    let last: Token | undefined;
+    for (const token of scan(before).tokens) {
+        const { kind, text } = token;
+        if (kind === 'space') continue;
+        if (text === '(') open.push({ name: last && isCall(last) ? last.text : '', i: 0 });
+        else if (text === '[') open.push({ name: last?.kind === 'reference' ? text : 'instance', i: 0 });
+        else if (text === ')' || text === ']') open.pop();
+        else if (text === ',' && open.length) open.at(-1)!.i++;
+        last = token;
+    }
+    const { name, i } = open.filter((one) => one.name).at(-1) ?? { name: '', i: 0 };
+    return name === '[' || EACH.test(name) || takesMany(name, i, i + 1, false);
+}
 
 /** What a formula can name: also repeats, for count(), and what is in them, for sum(). */
 function nameable(book: Workbook, own: Item | undefined, column: string): readonly Item[] {

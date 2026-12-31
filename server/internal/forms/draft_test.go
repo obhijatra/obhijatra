@@ -175,6 +175,12 @@ func TestAnOlderDraftIsNoMissingFile(t *testing.T) {
 		d.is(d.f.SaveDraft(ctx, f.ID, mine, d.by), forms.ErrDraftChanged)
 		mine.Base = d.draftAt(f.ID)
 		d.invalid(d.f.SaveDraft(ctx, f.ID, mine, d.by), "files", "upload_missing")
+		// A copy is refused as well, and hears which file it is.
+		_, err := d.f.Create(ctx, d.project, "", mine, d.by)
+		var p forms.Problem
+		if d.invalid(err, "files", "upload_missing"); !errors.As(err, &p) || p.Detail != "b.png" {
+			d.t.Error(p.Detail)
+		}
 	})
 }
 

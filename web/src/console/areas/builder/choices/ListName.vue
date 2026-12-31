@@ -27,6 +27,7 @@ watch(open, () => {
 const name = computed(() => text.value.trim().replace(/\s+/g, '_'));
 const problem = computed(() => {
     if (!name.value) return c('list_name_empty');
+    if (name.value !== props.now && /['‘’]/.test(name.value)) return c('list_name_apostrophe');
     return name.value !== props.now && listsOf(editor.book).has(name.value) ? c('list_name_taken') : '';
 });
 function take() {

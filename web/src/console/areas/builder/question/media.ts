@@ -70,13 +70,13 @@ const isAmong = (all: Taken, name: string) => all.some((x) => x.name === name);
 
 /**
  * The names that a new picture, sound or film cannot have, or it would show up in another place as well: those of all
- * files that the form has or had, and those for which other cells still ask.
+ * files that the form has or had, and those for which other cells ask, also after undoing.
  */
 export const takenNames = (
     { files, had }: Pick<Session, 'files' | 'had'>,
-    book: Workbook,
+    states: readonly Workbook[],
     own: Own,
-): Taken => [...files, ...[...had.keys(), ...namedElsewhere(book, own)].map((name) => ({ name }))];
+): Taken => [...files, ...[...had.keys(), ...namedElsewhere(states, own)].map((name) => ({ name }))];
 
 /** The file under a name that a cell can say, and that is not taken: telephones call every photo "image.jpg". */
 export function named(file: File, there: Taken, isTaken = (name: string) => isAmong(there, name)): File {

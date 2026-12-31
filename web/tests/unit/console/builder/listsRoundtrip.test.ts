@@ -10,6 +10,7 @@ import {
     addChoice,
     choiceOf,
     copyList,
+    isListName,
     listsOf,
     moveChoice,
     newList,
@@ -113,7 +114,9 @@ describe.each(samples.map(([name, , book]) => [name, book] as const))('%s', (_, 
         for (const list of listsOf(book).keys()) {
             const other = renameList(book, list, 'zz_other');
             expect([...listsOf(other).keys()]).toContain('zz_other');
-            expect(seen(renameList(other, 'zz_other', list))).toEqual(seen(book));
+            // A name that keeps the form from opening can go, and not come again.
+            const again = isListName(list) ? book : other;
+            expect(seen(renameList(other, 'zz_other', list))).toEqual(seen(again));
             const copy = copyList(book, list);
             expect(seen(removeList(copy.book, copy.list))).toEqual(seen(book));
         }

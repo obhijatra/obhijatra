@@ -15,6 +15,7 @@ import { useSession } from '../session';
 import { titleOf } from '../titles';
 import { c } from '../words';
 import ChoiceTableRow, { type TableColumn } from './ChoiceTableRow.vue';
+import { sayLeft } from './code';
 import type { useRows } from './rows';
 import { optionsOf, pictureHeaders, picturesIn, sayGone, shownLanguage } from './shown';
 
@@ -109,17 +110,15 @@ function put(id: number, { key, language, header }: TableColumn, text: string) {
 const refused = ref<{ id: number; text: string }>();
 watch([() => props.list, () => editor.turn], () => (refused.value = undefined));
 function fill(id: number, from: number, text: string) {
-    const { book, refused: no } = fillChoices(
-        editor.book,
-        props.list,
-        id,
-        columns.value.slice(from),
-        text,
-        session.published.codes,
-    );
+    const {
+        book,
+        refused: no,
+        left,
+    } = fillChoices(editor.book, props.list, id, columns.value.slice(from), text, session.published.codes);
     refused.value = no && { id, text: c(`fill_${no.why}`, { code: no.code, row: no.row }) };
     if (no) return;
     editor.change(() => book);
+    if (left) sayLeft(editor, left);
     props.rows.reach(props.rows.placeOf(id) + text.split('\n').length);
 }
 /** To the same column of the next row or the one before; behind the last one there is a new one. */

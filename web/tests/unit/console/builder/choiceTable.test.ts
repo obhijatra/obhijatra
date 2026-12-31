@@ -12,6 +12,7 @@ import { builderWords } from '@/console/areas/builder/words';
 import type { Workbook } from '@/converter/types';
 import { common, startStrings } from '@/lib/i18n';
 import { errors } from '@/lib/i18n/errors';
+import { snack } from '@/ui/snackbar';
 import { book, sheet, table } from './forms';
 
 beforeAll(() => startStrings([common, errors, builderWords as never]));
@@ -65,6 +66,31 @@ it('says beside the choice why a piece of a spreadsheet is not taken, until some
         'crops | rice | Rice',
         'crops | tea | Tea',
     ]);
+});
+
+it('says which formulas to check after a piece of a spreadsheet changed codes', async () => {
+    const { root } = show(
+        book(
+            sheet('survey', 'type | name | label | relevant', [
+                ['select_one crops', 'main', 'Main crop'],
+                ['text', 'why', 'Why?', "contains(${main}, 'jut') or concat(${main}, '') = 'tea'"],
+            ]),
+            sheet('choices', 'list_name | name', [
+                ['crops', 'jute'],
+                ['crops', 'tea'],
+            ]),
+        ),
+        true,
+    );
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'fibre\ncha');
+    root.querySelector('[data-cell="name"]')!.dispatchEvent(
+        new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }),
+    );
+    await nextTick();
+    expect(snack.value!.text).toBe(
+        'The codes are changed. Check these formulas, because they may now give a different result: “Why?, Show only if”',
+    );
 });
 
 it('Enter makes a new choice, but never a second empty one beside another', async () => {

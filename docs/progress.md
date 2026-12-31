@@ -21,7 +21,7 @@ A form can now be made on the website without Excel, and a form that came from E
 
 **How it is checked**
 
-- About 2,800 small tests, among them round trips: whatever is done and undone, the spreadsheet is the same afterwards. Saving is tried in random orders of typing, undoing, files, lost connections, somebody else who saves too, and days in between: what the server holds is never older than what it had, nothing that was given up comes back, a form is called finished only when it can be published, and "Saved" is shown only when it is true.
+- About 3,130 small tests, among them round trips: whatever is done and undone, the spreadsheet is the same afterwards. Saving is tried in random orders of typing, undoing, files, lost connections, somebody else who saves too, and days in between: what the server holds is never older than what it had, nothing that was given up comes back, a form is called finished only when it can be published, and "Saved" is shown only when it is true.
 - Twelve tests against the real server program, two of them for each of three sizes of screen, which GitHub runs in Chromium, Firefox and WebKit for every change: from an empty page to a published form that is filled in with the collection app, two people at once, a lost connection, the keyboard alone, a phone, and two languages with districts and villages. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
 
 **Found by separate automatic reviews, and corrected**
@@ -30,6 +30,7 @@ No human being has reviewed this yet. The reviews were made by separate sessions
 
 - They tried the joined version and found 57 faults. A second look at the corrections found 19 more, 5 of them serious: when the converter was slow, an older state could be saved over a newer one for a moment; a picture that could not be saved was not always named; a new photo with the same name could take the place of another question's picture; a file could be lost when the one meant to replace it did not arrive; and a group that repeats as long as the answer is yes was called a mistake.
 - A third look found 23 more, among them one that could spoil a form without a word: changing the code of a choice also changed rules about other questions that only looked something up in the same list. Others were that a state which somebody had just given up for a colleague's was saved over it for some seconds, and that a table chosen for one question could take the place of another question's table with the same name.
+- What was corrected after the third look was looked at once more. About saving that found nothing critical, one major point and seven small ones, all rare: nobody could keep their work as a copy when a colleague had taken a file out more than a day before, because the server had cleaned that file up. The copy is now made without it, and says that it is missing. About rules and codes it found nine points, four of them major: the page stood still for seconds when a code changed in a form that puts a text together step by step, and three kinds of formulas over repeated groups or several choices went through although the form would not open, or would stop, on a phone.
 - All are corrected, most with a test of their own, except the many lines in the audit log, which are left on purpose (see below).
 
 **Open**
@@ -40,6 +41,8 @@ No human being has reviewed this yet. The reviews were made by separate sessions
 - Every automatic save of a draft stands in the audit log with up to three lines, one for each of its two files and one for the draft, and one more for each new picture, sound, film or table. This stays, because every change by a person belongs there.
 - Hidden questions with which a form makes a new row of a shared list show as calculations.
 - A formula that makes an ID with `uuid()` inside `coalesce()` gives another ID when a sent record is corrected; the builder writes `once(uuid())`, but nothing warns about the other way in a spreadsheet.
+- What the builder says about formulas that a phone cannot work out is not said when a spreadsheet is brought in from a file; it shows once the form is opened in the builder. Some rare formulas are not named: calculating with codes, `search()`, and a number question as the first value of `selected()`.
+- The engine of the browser takes the codes `10` and `010` for the same when it compares them, the one of the phone does not.
 
 ## 31 December 2026: a server that somebody without training can keep safe
 

@@ -109,8 +109,48 @@ describe('what the form needs besides what the converter finds', () => {
         const last = `indexed-repeat(\${more}, \${plant}, ${seen})`;
         expect(found(again(`if(${seen} = 0 or ${last} = 'yes', ${seen} + 1, ${seen})`))).toEqual([]);
         expect(found(again('count-non-empty(${species}) + 1'))).toEqual([]);
-        // This one never begins.
+        // These never begin, the second one only in the browser.
         expect(found(again('${more}'))).toEqual(['error inside survey D2 repeat_count']);
+        expect(found(again('count-non-empty(${species})'))).toEqual([
+            'warning never_begins survey D2 repeat_count',
+        ]);
+    });
+    it('is a formula for all answers of a repeat that no phone can work out', () => {
+        const total = (formula: string) =>
+            form([
+                ['begin_repeat', 'item', 'Item'],
+                ['integer', 'n', 'How many?'],
+                ['integer', 'price', 'Price'],
+                ['end_repeat'],
+                ['calculate', 'total', null, null, formula],
+                ['integer', 'age', 'How old are you?'],
+            ]);
+        expect(found(total('sum(${n} * ${price})'))).toEqual([
+            'error answers_calculated survey E6 calculation',
+        ]);
+        expect(found(total('count(${n} > 2)'))).toEqual(['error answers_compared survey E6 calculation']);
+        expect(found(total('max(${n}, 0)'))).toEqual(['warning other_repeat survey E6 calculation']);
+        expect(found(total('count(${n}[. > 2]) + max(${n})'))).toEqual([]);
+        expect(found(total('indexed-repeat(${n}, ${item}, 1)'))).toEqual([]);
+        expect(found(total('indexed-repeat(${age}, ${item}, 1)'))).toEqual([
+            'error not_in_repeat survey E6 calculation',
+        ]);
+    });
+    it('is a number that is looked for among choices', () => {
+        const only = (relevant: string) =>
+            book(
+                sheet('survey', 'type | name | label | relevant', [
+                    ['select_multiple yn', 'crops', 'Which crops?'],
+                    ['integer', 'n', 'How many?'],
+                    ['note', 'thanks', 'Thank you', relevant],
+                ]),
+                sheet('choices', 'list_name | name | label', [['yn', '1', 'Rice']]),
+            );
+        expect(found(only("selected(${crops}, '1')"))).toEqual([]);
+        expect(found(only('selected(${crops}, 1)'))).toEqual(['error selected_number survey D4 relevant']);
+        expect(found(only('selected(${crops}, ${n})'))).toEqual([
+            'warning selected_number_answer survey D4 relevant',
+        ]);
     });
     it('is no total at the end that the form works out by itself', () => {
         const total = (trigger: string | null) =>

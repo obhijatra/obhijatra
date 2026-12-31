@@ -327,6 +327,12 @@ func (s Service) uploads(ctx context.Context, project string, d *Draft) ([]store
 					return Problem{Code: "invalid", Fields: map[string]string{"files": "list_missing"}, Detail: f.Name}
 				}
 			} else if a.Size, err = use(f.SHA, "files"); err != nil {
+				// Which one it is: a person can only add it again when they know that.
+				var p Problem
+				if errors.As(err, &p) {
+					p.Detail = f.Name
+					return p
+				}
 				return err
 			}
 			out = append(out, a)

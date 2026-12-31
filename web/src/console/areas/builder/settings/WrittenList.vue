@@ -29,6 +29,7 @@ import { unsaid } from '../question/opened';
 import RuleInput from '../RuleInput.vue';
 import { askedTitle } from '../ruleWords';
 import { useSession } from '../session';
+import { isFreeTable } from '../tables';
 import { c } from '../words';
 import AnswerColumns from './AnswerColumns.vue';
 
@@ -56,13 +57,13 @@ const doing = computed({
 });
 const choosers = computed(() => choosersOf(editor.book, props.written.list));
 const chooser = computed(() => chosenIn(props.written.which));
-/** The form has a table of its own under the name that the rows of this list have to have. */
+/** The form has, or had, a table of its own under the name that the rows of this list have to have. */
 const ownTable = computed(() => {
+    if (props.written.doing !== 'adds') return '';
     const name = `${props.written.list}.csv`;
-    const there = session.files.find((x) => x.name === name);
-    return props.written.doing === 'adds' && there && (!there.list || there.list !== shared.value?.id)
-        ? name
-        : '';
+    // Where a question asks for these rows, and nothing has ever come, nothing is taken away from it.
+    const isOpen = choosers.value.length && !session.had.has(name);
+    return isOpen || isFreeTable(session, editor.states, name, shared.value?.id) ? '' : name;
 });
 /** Somebody has written a formula that says which row it is. */
 const byFormula = computed(() => !!props.written.which && !chooser.value);

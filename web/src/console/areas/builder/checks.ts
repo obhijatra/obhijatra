@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Place, Problem, Sheet, Workbook } from '@/converter/types';
-import { formulaPlaces } from './model/choices';
+import { formulaPlaces } from './model/codes';
 import { placeOfWritten, writtenOf } from './model/entities';
 import { choiceGone, type FormulaProblem, formulaProblems } from './model/formulas';
 import { outlineOf } from './model/outline';
@@ -26,6 +26,12 @@ const OURS: ReadonlySet<FormulaProblem['code']> = new Set([
     'inside',
     'later',
     'other_repeat',
+    'answers_calculated',
+    'answers_compared',
+    'not_in_repeat',
+    'selected_number',
+    'selected_number_answer',
+    'never_begins',
 ]);
 
 /** No question has this number: the end of the form, where every answer is there. */
