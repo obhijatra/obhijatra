@@ -4,6 +4,7 @@
 package live
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -27,7 +28,7 @@ type ListQuery struct {
 	State  string
 	Star   bool
 	Cursor string
-	// After is what the page has. It gets nothing if that is the newest.
+	// After is the number of the page that is there. It gets nothing if that is the newest.
 	After int64
 }
 
@@ -73,7 +74,7 @@ func (h *hub) list(ctx context.Context, to audience, q ListQuery) ([]byte, error
 	if to == hosts {
 		changed = revs.hosts
 	}
-	if q.After >= changed && q.After > 0 {
+	if q.After > 0 && q.After == changed {
 		return nil, nil
 	}
 	if to != hosts && (seen.Totals == nil || seen.Totals.Few || seen.Results == "hidden" || seen.Totals.Parts[q.Part].Few) {
@@ -94,7 +95,7 @@ func (h *hub) list(ctx context.Context, to audience, q ListQuery) ([]byte, error
 		if listed(i.Kind) {
 			out.Items, err = h.items(t, i, to, q, offset)
 		} else {
-			out.Items, err = texts(t, i, to, q.Part, offset, blocked)
+			out.Items, err = h.texts(t, i, to, q.Part, offset, blocked)
 		}
 		return err
 	})
@@ -151,8 +152,9 @@ func (h *hub) items(t *store.Tx, i *interaction, to audience, q ListQuery, offse
 	return out, err
 }
 
-// texts lists what participants wrote in a poll that has no items, in no order and without names.
-func texts(t *store.Tx, i *interaction, to audience, part string, offset int, blocked Blocked) ([]Item, error) {
+// texts lists what participants wrote in a poll that has no items, without names. Their order is another one
+// for each question and says nothing, so that nobody can tell which texts are from the same person.
+func (h *hub) texts(t *store.Tx, i *interaction, to audience, part string, offset int, blocked Blocked) ([]Item, error) {
 	out := []Item{}
 	kind := i.Kind
 	if part != "" {
@@ -167,6 +169,11 @@ func texts(t *store.Tx, i *interaction, to audience, part string, offset int, bl
 	if err != nil {
 		return nil, err
 	}
+	place := make(map[string]string, len(as))
+	for _, a := range as {
+		place[a.Person] = string(mac(h.s.macKey, i.ID+"|"+part, a.Person))
+	}
+	slices.SortFunc(as, func(a, b store.LiveAnswer) int { return cmp.Compare(place[a.Person], place[b.Person]) })
 	vs, err := values(as)
 	if err != nil {
 		return nil, err

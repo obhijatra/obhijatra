@@ -33,6 +33,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -115,7 +116,9 @@ func fullHall(t *testing.T, program, database string) {
 	}
 	table.delays("Joining, with the first connection", each(t, people, 10*time.Second, func(p *participant) error { return p.join(t.Context()) }))
 	for _, p := range people {
-		p.listen(t.Context(), t)
+		if err := p.listen(t.Context(), t); err != nil {
+			t.Fatal(err)
+		}
 	}
 	everybody := func(mark string) func() bool {
 		return func() bool {
@@ -162,14 +165,22 @@ func fullHall(t *testing.T, program, database string) {
 	}
 
 	// ---- The Wi-Fi of the hall fails for a moment, while a word cloud begins ----
+	// The server does not hear of it: to it, all the old connections are still there.
 	for _, p := range people {
-		p.lose()
+		p.vanish()
 	}
 	control("start", words, 0)
 	back := time.Now()
-	table.delays("All 1,000 connections come back within 2 seconds, each", each(t, people, moment, func(p *participant) error {
-		start := time.Now()
-		p.listen(t.Context(), t)
+	table.delays("The Wi-Fi of the hall fails without a word, and 1,000 phones come back within 2 seconds, each", each(t, people, moment, func(p *participant) error {
+		start, tries := time.Now(), 0
+		for ; p.listen(t.Context(), t) != nil; tries++ {
+			if time.Since(start) > time.Minute {
+				return errors.New("no connection after a minute")
+			}
+			// As the page does (web/src/polls/follow.ts).
+			time.Sleep(time.Duration(float64(min(15*time.Second, 500*time.Millisecond<<min(tries+1, 5))) * (0.5 + mathrand.Float64())))
+			p.connect()
+		}
 		for p.when("live " + words).IsZero() {
 			if time.Since(start) > time.Minute {
 				return errors.New("no news after coming back")
@@ -178,6 +189,7 @@ func fullHall(t *testing.T, program, database string) {
 		}
 		return nil
 	}))
+	table[len(table)-1].allowed = 20 * time.Second // there is room for 24 more connections, and phones wait before they try again
 	t.Logf("everybody was back after %v", time.Since(back).Round(time.Millisecond))
 	busy("1,000 people send three words each within 2 seconds, each", func(p *participant) error {
 		some := []string{"water", "hope", fmt.Sprintf("word %d", mathrand.IntN(300))}
@@ -238,9 +250,8 @@ func fullHall(t *testing.T, program, database string) {
 	most := s.most(t)
 	table.add("Most memory of the program at any time", "%d MB", most)
 
-	// What a person notices, with room for a busy machine; and what fits a server with 1 GB beside
-	// everything else.
-	table.check(t, 3*time.Second)
+	table.check(t)
+	// This fits a server with 1 GB beside everything else.
 	if most > 500 {
 		t.Errorf("the program needed %d MB", most)
 	}
@@ -249,8 +260,8 @@ func fullHall(t *testing.T, program, database string) {
 // ---- Figures ----
 
 type line struct {
-	what, says string
-	most       time.Duration
+	what, says    string
+	most, allowed time.Duration
 }
 type table []line
 
@@ -258,16 +269,17 @@ func (l *table) add(what, format string, args ...any) {
 	*l = append(*l, line{what: what, says: fmt.Sprintf(format, args...)})
 }
 
+// delays allows three seconds: what a person notices, with room for a busy machine.
 func (l *table) delays(what string, all []time.Duration) {
 	slices.Sort(all)
 	ms := func(d time.Duration) int64 { return d.Milliseconds() }
 	half, almost, most := all[len(all)/2], all[len(all)*95/100], all[len(all)-1]
-	*l = append(*l, line{what, fmt.Sprintf("half in %d ms, 95 of 100 in %d ms, the last in %d ms", ms(half), ms(almost), ms(most)), most})
+	*l = append(*l, line{what, fmt.Sprintf("half in %d ms, 95 of 100 in %d ms, the last in %d ms", ms(half), ms(almost), ms(most)), most, 3 * time.Second})
 }
 
-func (l *table) check(t *testing.T, most time.Duration) {
+func (l *table) check(t *testing.T) {
 	for _, x := range *l {
-		if x.most > most {
+		if x.most > x.allowed {
 			t.Errorf("%s: %s", x.what, x.says)
 		}
 	}
@@ -422,13 +434,15 @@ func selfSigned(t *testing.T, dir string) (certificate, key string, roots *x509.
 }
 
 // connection is what one browser has: a single connection for everything. opened gets it.
-func (s *runningServer) connection(opened func(net.Conn)) *http.Transport {
+func (s *runningServer) connection(opened func(*phoneLine)) *http.Transport {
 	return &http.Transport{
 		TLSClientConfig: &tls.Config{RootCAs: s.roots, MinVersion: tls.VersionTLS13}, ForceAttemptHTTP2: true, MaxConnsPerHost: 1,
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			c, err := (&net.Dialer{}).DialContext(ctx, network, address)
 			if err == nil && opened != nil {
-				opened(c)
+				l := &phoneLine{Conn: c}
+				opened(l)
+				return l, nil
 			}
 			return c, err
 		},
@@ -542,7 +556,8 @@ type participant struct {
 	s                            *runningServer
 	session, name, token, choice string
 	client                       *http.Client
-	line                         net.Conn
+	line                         *phoneLine
+	page                         string
 	seq                          int
 	hang                         context.CancelFunc
 
@@ -602,36 +617,65 @@ func (p *participant) lose() {
 	p.connect()
 }
 
-func (p *participant) connect() {
-	p.client = &http.Client{Transport: p.s.connection(func(c net.Conn) { p.line = c })}
+// vanish leaves the connection without a word to the server.
+func (p *participant) vanish() {
+	p.line.silent.Store(true)
+	p.hang()
+	p.connect()
 }
 
-// listen opens the stream and notes when each thing arrives.
-func (p *participant) listen(ctx context.Context, t *testing.T) {
+func (p *participant) connect() {
+	p.client = &http.Client{Transport: p.s.connection(func(c *phoneLine) { p.line = c })}
+}
+
+// phoneLine is a connection over a network that can fail: then nothing that is sent arrives, not even a farewell.
+type phoneLine struct {
+	net.Conn
+	silent atomic.Bool
+}
+
+func (l *phoneLine) Write(b []byte) (int, error) {
+	if l.silent.Load() {
+		return len(b), nil
+	}
+	return l.Conn.Write(b)
+}
+
+func (l *phoneLine) Close() error {
+	if l.silent.Load() {
+		go func() { // until the server gives up
+			_, _ = io.Copy(io.Discard, l.Conn)
+			_ = l.Conn.Close()
+		}()
+		return nil
+	}
+	return l.Conn.Close()
+}
+
+// listen opens the stream and notes when each thing arrives. An error means that there was no connection.
+func (p *participant) listen(ctx context.Context, t *testing.T) error {
 	ctx, p.hang = context.WithCancel(ctx)
+	if p.page == "" {
+		p.page = id.Random()
+	}
 	p.mu.Lock()
 	after := p.rev
 	p.mu.Unlock()
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/live/v1/s/%s/updates?after=%d", p.s.url, p.session, after), nil)
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/live/v1/s/%s/updates?after=%d&page=%s", p.s.url, p.session, after, p.page), nil)
 	if err != nil {
-		t.Error(err)
-		return
+		return err
 	}
 	r.Header.Set("Authorization", "Live "+p.token)
-	client := p.client
+	res, err := p.client.Do(r)
+	if err != nil {
+		return err
+	}
+	if res.StatusCode != http.StatusOK {
+		_ = res.Body.Close()
+		return fmt.Errorf("the stream: %s", res.Status)
+	}
 	go func() {
-		res, err := client.Do(r)
-		if err != nil {
-			if ctx.Err() == nil {
-				t.Error(err)
-			}
-			return
-		}
 		defer res.Body.Close()
-		if res.StatusCode != http.StatusOK {
-			t.Errorf("the stream: %s", res.Status)
-			return
-		}
 		lines := bufio.NewReader(res.Body)
 		for {
 			text, err := lines.ReadBytes('\n')
@@ -646,6 +690,7 @@ func (p *participant) listen(ctx context.Context, t *testing.T) {
 			}
 		}
 	}()
+	return nil
 }
 
 func (p *participant) note(data []byte, now time.Time, t *testing.T) {

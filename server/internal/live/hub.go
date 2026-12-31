@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"sync"
@@ -26,8 +27,20 @@ const (
 	lookEvery   = 5_000  // how often to see who is still here
 	projectLook = 30_000 // how often to see whether the project is still in use
 	hubIdle     = time.Minute
-	maxLists    = 200 // pages of lists kept ready
+	maxLists    = 200      // pages of lists kept ready
+	maxWait     = 3600_000 // how long the timer waits at most; then it looks again
 )
+
+// The numbers of changes (contracts/live-v1.md, section 5) grow with the clock, and with every change. Their
+// last digits are the mark of this hub: a page that has a number from before the server was started again
+// gets everything, also when the clock was set back in between.
+const revMarks = 1024
+
+func (h *hub) nextRev(now int64) int64 { return max(h.rev+revMarks, now*revMarks+h.mark) }
+
+// knows reports whether the page that has seen everything up to this number has it from this hub. The caller
+// holds pub.
+func (h *hub) knows(rev int64) bool { return rev >= h.base && rev <= h.rev && rev%revMarks == h.mark }
 
 // hub is one session in memory, for as long as somebody has to do with it. The database has everything that
 // must last; a hub makes sure that many people can watch without each of them asking it.
@@ -40,11 +53,12 @@ type hub struct {
 	users   int         // guarded by Service.mu, like idle
 	idle    *time.Timer // drops the hub when nobody has used it for a while
 
-	// mu lets one change after another in. It guards everything down to the timer; standings, tokens and
-	// names change only while pub is held as well, so either is enough for reading them.
+	// mu lets one change after another in. It guards everything down to the timer; standings, tokens,
+	// names and screens change only while pub is held as well, so either is enough for reading them.
 	mu           sync.Mutex
 	active       atomic.Bool // the project is in use
 	deleted      bool        // the session is not there any more
+	unsure       bool        // the database may have saved something without being able to say so
 	lookedAt     int64
 	session      store.LiveSession
 	links        []Link
@@ -53,13 +67,17 @@ type hub struct {
 	totals       map[string]*Totals
 	standings    map[string]*standings
 	pointed      map[string]*store.LiveItem // what hosts point at
+	readable     map[string]string          // which lists participants can read
 	changed      map[string]listRevs
 	count        map[string]int64 // items of an interaction
+	made         map[string]int64 // with those that were removed
 	dirty        map[string]*dirt
 	joined       bool // somebody has joined since
 	refreshed    int64
 	tokens       map[string]string // MAC of the token → participant
 	names        map[string]string // participant → name
+	came         map[string]int64  // when somebody joined, if the hub was there
+	screens      map[string]bool   // MACs of the tokens of screens
 	// Whom to tell next time about something that their page cannot know: some, all, or all about their
 	// standing in a quiz.
 	tellSome          map[string]bool
@@ -74,8 +92,12 @@ type hub struct {
 	quizRev int64
 	rev     int64
 	base    int64
-	views   [3]view
-	here    map[string]*presence
+	mark    int64
+	// loadedAt is when it was read from the database.
+	loadedAt int64
+	views    [3]view
+	here     map[string]*presence
+	lines    map[string]*listening // the streams of pages
 
 	listing sync.Mutex
 	lists   map[string]readyList
@@ -122,8 +144,8 @@ type view struct {
 }
 
 func (s *Service) newHub(session string) *hub {
-	h := &hub{s: s, id: session, totals: map[string]*Totals{}, standings: map[string]*standings{}, pointed: map[string]*store.LiveItem{}, changed: map[string]listRevs{},
-		count: map[string]int64{}, dirty: map[string]*dirt{}, tokens: map[string]string{}, names: map[string]string{}, meRev: map[string]int64{}, tellSome: map[string]bool{}, here: map[string]*presence{}, lists: map[string]readyList{}}
+	h := &hub{s: s, id: session, mark: rand.Int64N(revMarks), totals: map[string]*Totals{}, standings: map[string]*standings{}, pointed: map[string]*store.LiveItem{}, readable: map[string]string{}, changed: map[string]listRevs{},
+		count: map[string]int64{}, made: map[string]int64{}, dirty: map[string]*dirt{}, tokens: map[string]string{}, names: map[string]string{}, came: map[string]int64{}, screens: map[string]bool{}, meRev: map[string]int64{}, tellSome: map[string]bool{}, here: map[string]*presence{}, lines: map[string]*listening{}, lists: map[string]readyList{}}
 	for i := range h.views {
 		h.views[i] = view{things: map[string]object{}, gone: map[string]int64{}, ready: map[int64][]byte{}, wake: make(chan struct{})}
 	}
@@ -140,42 +162,76 @@ func (h *hub) load(ctx context.Context) error {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	now := h.s.Site.Clock.Ms()
-	var ps []store.LivePerson
-	var as stored
-	err := h.s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
-		if as, err = readStored(t, h.id); err != nil {
-			return err
-		}
-		h.keep(as)
-		if ps, err = t.LivePeople(h.id); err != nil {
-			return err
-		}
-		for _, i := range h.interactions {
-			if listed(i.Kind) {
-				if _, h.count[i.ID], err = t.CountLiveItems(i.ID, ""); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
+	h.loadedAt = h.s.Site.Clock.Ms()
 	h.pub.Lock()
-	h.base = now
-	h.rev = now
-	for _, p := range ps {
-		h.tokens[p.Token], h.names[p.ID] = p.ID, p.Name
-	}
+	h.base = h.loadedAt*revMarks + h.mark
+	h.rev = h.base
 	h.pub.Unlock()
-	h.lookedAt = now
+	h.unsure = true
 	if err := h.refresh(ctx, true); err != nil {
 		return err
 	}
 	h.loaded.Store(true)
 	return nil
+}
+
+// read takes from the database what the hub keeps of a session. The caller holds h.mu.
+func (h *hub) read(ctx context.Context) error {
+	var ps []store.LivePerson
+	var walls []string
+	var as stored
+	var now, ever map[string]int64
+	if err := h.s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
+		if as, err = readStored(t, h.id); err != nil {
+			return err
+		}
+		if ps, err = t.LivePeople(h.id); err != nil {
+			return err
+		}
+		if walls, err = t.LiveScreens(h.id); err != nil {
+			return err
+		}
+		now, ever = map[string]int64{}, map[string]int64{}
+		for _, i := range as.interactions {
+			if listed(i.Kind) {
+				if now[i.ID], ever[i.ID], err = t.CountLiveItems(i.ID); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	h.keep(as)
+	h.count, h.made = now, ever
+	h.pub.Lock()
+	defer h.pub.Unlock()
+	clear(h.tokens)
+	clear(h.names)
+	for _, p := range ps {
+		h.tokens[p.Token], h.names[p.ID] = p.ID, p.Name
+	}
+	for _, token := range walls {
+		h.screens[token] = true
+	}
+	h.unsure, h.tellAll = false, true
+	return nil
+}
+
+// vanish is for a session that is not there any more. The caller holds h.mu.
+func (h *hub) vanish() {
+	h.s.drop(h)
+	if h.timer != nil {
+		h.timer.Stop()
+	}
+	h.deleted = true
+	h.active.Store(false)
+	h.pub.Lock()
+	defer h.pub.Unlock()
+	for i := range h.views {
+		h.views[i].tell()
+	}
 }
 
 // stored is a session with its interactions, read from the database.
@@ -243,9 +299,15 @@ func (h *hub) touch(interaction, part string, shown, hosts bool) *dirt {
 // refresh adds up what has changed and shows it. With all it does so for everything. The caller holds h.mu.
 func (h *hub) refresh(ctx context.Context, all bool) error {
 	now := h.s.Site.Clock.Ms()
-	rev := max(h.rev+1, now)
+	rev := h.nextRev(now)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
+	if h.unsure {
+		if err := h.read(ctx); err != nil {
+			return err
+		}
+		all = true
+	}
 	totals, stands, pointed := map[string]*Totals{}, map[string]*standings{}, map[string]*store.LiveItem{}
 	if all || len(h.dirty) > 0 || h.lookedAt+projectLook <= now {
 		err := h.s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
@@ -332,6 +394,15 @@ func (h *hub) refresh(ctx context.Context, all bool) error {
 
 // publish shows everybody what is different now. The caller holds h.mu.
 func (h *hub) publish(now, rev int64) {
+	for _, i := range h.interactions {
+		// A page that has asked in between has an empty list.
+		if can := h.open(i, now); can != h.readable[i.ID] {
+			h.readable[i.ID] = can
+			c := h.changed[i.ID]
+			c.shown = rev
+			h.changed[i.ID] = c
+		}
+	}
 	var next [3]map[string][]byte
 	var order [3][]string
 	var session, notice [3][]byte
@@ -398,6 +469,21 @@ func (h *hub) publish(now, rev int64) {
 	if moved {
 		h.rev = rev
 	}
+}
+
+// open says which lists of an interaction participants can read now. The caller holds h.mu.
+func (h *hub) open(i *interaction, now int64) string {
+	out := h.render(i, people, now)
+	if out == nil || out.Totals == nil || out.Totals.Few {
+		return ""
+	}
+	can := []string{"all"}
+	for _, p := range i.content.Parts {
+		if p.Kind == Text && !out.Totals.Parts[p.ID].Few {
+			can = append(can, p.ID)
+		}
+	}
+	return strings.Join(can, " ")
 }
 
 func (o *object) put(b []byte, rev int64) bool {
@@ -482,7 +568,7 @@ func (h *hub) since(to audience, after int64) []byte {
 func (h *hub) ready(to audience, after int64) (body []byte, all bool, rev int64, wake chan struct{}) {
 	h.pub.RLock()
 	v, from := &h.views[to], after
-	if all = after < h.base || after > h.rev; all {
+	if all = !h.knows(after); all {
 		from = -1
 	}
 	rev, wake = h.rev, v.wake
@@ -493,7 +579,7 @@ func (h *hub) ready(to audience, after int64) (body []byte, all bool, rev int64,
 	}
 	h.pub.Lock()
 	defer h.pub.Unlock()
-	if all = after < h.base || after > h.rev; all {
+	if all = !h.knows(after); all {
 		from = -1
 	}
 	rev, wake = h.rev, v.wake
@@ -580,7 +666,7 @@ func (h *hub) arm(now int64) {
 			next(i.step.EndsAt)
 		}
 	}
-	if len(h.dirty) > 0 || h.joined {
+	if len(h.dirty) > 0 || h.joined || h.unsure {
 		next(max(h.refreshed+totalsEvery, now+1))
 	}
 	h.pub.RLock()
@@ -591,6 +677,7 @@ func (h *hub) arm(now int64) {
 	if at == 0 || h.timer != nil && h.timerAt > now && h.timerAt <= at {
 		return
 	}
+	at = min(at, now+maxWait)
 	h.timerAt = at
 	wait := time.Duration(at-now) * time.Millisecond
 	if h.timer == nil {
@@ -614,7 +701,11 @@ func (h *hub) tick() {
 
 // look refreshes the hub, and tries again later if the database does not answer. The caller holds h.mu.
 func (h *hub) look(ctx context.Context) {
-	if err := h.refresh(ctx, false); err != nil {
+	err := h.refresh(ctx, false)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		h.vanish()
+	case err != nil:
 		h.s.Site.Log.Warn("a live session could not be brought up to date", "session", h.id, "error", err)
 		h.refreshed = h.s.Site.Clock.Ms()
 		h.arm(h.refreshed)

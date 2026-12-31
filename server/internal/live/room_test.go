@@ -111,8 +111,30 @@ func (r *room) live(d Draft) string {
 	return made
 }
 
+// items does something with items as they are now.
 func (r *room) items(do string, ids ...string) error {
-	return r.svc.Items(background, r.may, r.session, ItemsDo{IDs: ids, Do: do}, "")
+	r.t.Helper()
+	changed, err := r.svc.Items(background, r.may, r.session, ItemsDo{IDs: ids, Seen: r.versions(ids...), Do: do}, "")
+	if len(changed) > 0 {
+		r.t.Errorf("%v have changed", changed)
+	}
+	return err
+}
+
+// versions are those that a host has who has just looked.
+func (r *room) versions(ids ...string) (out []string) {
+	r.t.Helper()
+	r.read(func(t *store.Tx) error {
+		for _, one := range ids {
+			m, err := t.LiveItem(r.session, one)
+			if err != nil {
+				return err
+			}
+			out = append(out, version(m))
+		}
+		return nil
+	})
+	return out
 }
 
 // later moves time on and brings the totals up to date, as the clock of the server would.

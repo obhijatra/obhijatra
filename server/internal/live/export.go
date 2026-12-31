@@ -134,10 +134,10 @@ func (d *dump) read(t *store.Tx, session string) (err error) {
 		}
 		parts := []string{""}
 		if i.Kind == Quiz {
-			parts = i.answered()
-			if d.stands[i.ID], err = t.LiveStandings(i.ID, parts); err != nil {
+			if d.stands[i.ID], err = t.LiveStandings(i.ID, i.answered()); err != nil {
 				return err
 			}
+			parts = i.asked()
 		}
 		for _, p := range parts {
 			as, err := t.LiveAnswers(i.ID, p)
@@ -292,6 +292,11 @@ func (d *dump) sheetAnswers() export.Sheet {
 	return out
 }
 
+// known reports whether the file may say which participant wrote m: not when somebody with a name left it out here.
+func (d *dump) known(m store.LiveItem) bool {
+	return m.Person != "" && (m.Name != "" || d.name[m.Person] == "")
+}
+
 // entries has a line for each text that others could see.
 func (d *dump) entries() export.Sheet {
 	out := export.Sheet{Columns: []string{"No.", "Interaction", "Kind", "Entry", "Reply to", "Text", "Participant", "Name", "Time (UTC)", "State", "Label or group", "Votes for", "Votes against", "Reactions"}}
@@ -307,9 +312,9 @@ func (d *dump) entries() export.Sheet {
 			switch {
 			case m.Person == "":
 				name = "(host)"
-			case m.Named && m.Name != "":
+			case m.Name != "":
 				person, name, at = d.number[m.Person], m.Name, time.UnixMilli(m.At).UTC().Format(time.DateTime)
-			case d.name[m.Person] == "":
+			case d.known(m):
 				person = d.number[m.Person]
 			}
 			reactions := int64(0)
@@ -347,7 +352,17 @@ func (d *dump) quiz() export.Sheet {
 
 // sheetPeople has a line for each participant.
 func (d *dump) sheetPeople() export.Sheet {
-	out := export.Sheet{Columns: []string{"Participant", "Name", "Polls and quiz questions answered"}}
+	out := export.Sheet{Columns: []string{"Participant", "Name", "Polls and quiz questions answered", "Texts, ideas and questions"}}
+	written := map[string]int{}
+	for _, by := range []map[string][]store.LiveItem{d.items, d.replies} {
+		for _, ms := range by {
+			for _, m := range ms {
+				if d.known(m) {
+					written[m.Person]++
+				}
+			}
+		}
+	}
 	for _, p := range d.people {
 		n := 0
 		for _, by := range d.answers {
@@ -355,7 +370,7 @@ func (d *dump) sheetPeople() export.Sheet {
 				n++
 			}
 		}
-		out.Rows = append(out.Rows, []any{d.number[p.ID], p.Name, n})
+		out.Rows = append(out.Rows, []any{d.number[p.ID], p.Name, n, written[p.ID]})
 	}
 	slices.SortFunc(out.Rows, func(a, b []any) int { return a[0].(int) - b[0].(int) }) //nolint:forcetypeassert // made above
 	return out

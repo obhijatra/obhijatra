@@ -66,10 +66,9 @@ func spoken(text string) string {
 type Word struct {
 	Text string `json:"text"`
 	N    int64  `json:"n"`
+	// Blocked is set when the settings of the session leave it out, so that putting it back changes nothing.
+	Blocked bool `json:"blocked,omitempty"`
 }
-
-// shownWords is how many words of a cloud there are at most.
-const shownWords = 100
 
 // cloud joins what each participant wrote, most frequent first. out holds words that hosts have taken out;
 // they, and those with blocked words, are in the second list.
@@ -104,15 +103,15 @@ func cloud(entries [][]string, out map[string]bool, blocked Blocked) (shown, lef
 				best = text
 			}
 		}
-		if out[k] || blocked.In(best) || blocked.In(k) {
-			left = append(left, Word{best, w.n})
+		one := Word{best, w.n, blocked.In(best) || blocked.In(k)}
+		if out[k] || one.Blocked {
+			left = append(left, one)
 		} else {
-			shown = append(shown, Word{best, w.n})
+			shown = append(shown, one)
 		}
 	}
 	for _, ws := range []*[]Word{&shown, &left} {
 		slices.SortFunc(*ws, func(a, b Word) int { return cmp.Or(cmp.Compare(b.N, a.N), cmp.Compare(a.Text, b.Text)) })
-		*ws = (*ws)[:min(len(*ws), shownWords)]
 	}
 	return shown, left
 }

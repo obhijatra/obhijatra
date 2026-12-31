@@ -11,9 +11,9 @@ Somebody with a computer and a screen asks a room, and people answer on their ow
 
 **Built**
 
-- **Joining** with a code of six digits, a word, a link or the QR code on the screen; if the host wants, with a passcode or a name. A page says before the first answer whether hosts will see the name. A session can open and end by itself at set times.
+- **Joining** with a code of six digits, a word, a link or the QR code on the screen; if the host wants, with a passcode or a name. A page says before the first answer whether hosts will see the name. Once a host has opened a session, it can let people in and end by itself at set times.
 - **What can be asked:** one or several choices, also with pictures and with one's own words; quizzes with time, points and a table of the best; word clouds; open answers; ratings; rankings; surveys of several questions; ideas with groups; and questions of the audience, with votes, replies and topics.
-- **Moderating:** with it switched on, others see a text only after a host has looked at it. Hosts can also correct, hide, mark, answer and delete, many at once, and keep a list of words that wait for a look.
+- **Moderating:** where it is switched on, for questions, open answers and ideas, others see a text only after a host has looked at it, and exactly as the host has read it. Hosts can also correct, hide, mark, answer and delete, many at once, and keep a list of words that wait for a look.
 - **Three views:** the pages for hosts on the website, the page for the big screen, and the page for phones (84 kB for the first visit).
 - **Results** stay on the server that asked. They can be exported as Excel and CSV files; an export of a session without names holds no names and no times. After 90 days, or as long as the host chose, single answers are deleted and totals stay.
 - **Rights:** `live.host` prepares and leads, `live.results` sees results and exports. The ready-made role "Live host" has both.
@@ -31,6 +31,7 @@ Somebody with a computer and a screen asks a room, and people answer on their ow
 - No list of unwanted words comes with the server.
 - The Bangla wording is a draft that nobody has approved yet.
 - Nothing was tried on a real phone, on a real projector, with a real screen reader or in a real room.
+- The written answers in a survey cannot be looked at one by one first. They stay with the hosts until the results of the survey are shown; then everybody sees them, except those with an unwanted word.
 - After a quiz question a person's own points can come about two seconds later than the right answer, because the server still waits for answers that were given in time.
 - When two tabs of one browser are open, one of them learns of an answer in the other only after it is loaded again.
 - Not built: joining with a list of e-mail addresses, several rooms in one session, a video above the questions, a link to results that expires, a look at how sessions went over time, and saving a word cloud as a picture. `tracker/features.json` lists every feature.

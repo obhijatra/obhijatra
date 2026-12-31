@@ -90,23 +90,21 @@ type LiveItem struct {
 	Interaction string
 	Parent      string
 	Person      string // empty for a host
-	// Name is that of the person, filled when reading.
-	Name      string
-	Text      string
-	State     string // waiting, shown, answered, dismissed or gone
-	Label     string
-	Group     string
-	Named     bool
-	Private   bool
-	Star      bool
-	Held      bool
-	At        int64
-	ShownAt   int64
-	Seq       int64
-	Event     string
-	Up        int64
-	Down      int64
-	Reactions map[string]int64
+	Name        string // what stands beside it, if its author wanted that
+	Text        string
+	State       string // waiting, shown, answered, dismissed or gone
+	Label       string
+	Group       string
+	Private     bool
+	Star        bool
+	Held        bool
+	At          int64
+	ShownAt     int64
+	Seq         int64
+	Event       string
+	Up          int64
+	Down        int64
+	Reactions   map[string]int64
 }
 
 // LiveReactions are the reactions there are, which are also columns of live_items.
@@ -318,8 +316,13 @@ func (t *Tx) deleteLiveAnswers(session, interaction string, forGood bool) error 
 	if interaction != "" {
 		of, args = `interaction_id IN (SELECT id FROM live_interactions WHERE session_id = ? AND id = ?)`, []any{session, interaction}
 	}
+	// What a page sends again after the answers were cleared must not come back, so what was sent stays known.
+	answers := `UPDATE live_answers SET value = NULL, used = 0, is_right = 0, points = 0 WHERE value IS NOT NULL AND ` + of
+	if forGood {
+		answers = `DELETE FROM live_answers WHERE ` + of
+	}
 	for _, q := range []string{
-		`DELETE FROM live_answers WHERE ` + of,
+		answers,
 		`DELETE FROM live_votes WHERE item_id IN (SELECT id FROM live_items WHERE ` + of + `)`,
 	} {
 		if _, err := t.Exec(q, args...); err != nil {
@@ -327,8 +330,7 @@ func (t *Tx) deleteLiveAnswers(session, interaction string, forGood bool) error 
 		}
 	}
 	if !forGood {
-		// What a page sends again after this must not come back.
-		_, err := t.Exec(`UPDATE live_items SET state = 'gone', text = '', label = '', in_group = '' WHERE state <> 'gone' AND `+of, args...)
+		_, err := t.Exec(`UPDATE live_items SET state = 'gone', text = '', name = '', label = '', in_group = '' WHERE state <> 'gone' AND `+of, args...)
 		return err
 	}
 	for _, which := range []string{` AND parent_id IS NOT NULL`, ``} {
@@ -403,7 +405,46 @@ func (t *Tx) NameLivePerson(p LivePerson) (bool, error) {
 
 // UnnameLivePerson takes the name of a participant away, whatever they send later under a lower number.
 func (t *Tx) UnnameLivePerson(id string) error {
-	return t.MustChange(`UPDATE live_people SET name = '' WHERE id = ?`, id)
+	if err := t.MustChange(`UPDATE live_people SET name = '' WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return t.NameLiveItems(id, "", nil)
+}
+
+// UnnameLivePeople takes the names of all participants of a session away.
+func (t *Tx) UnnameLivePeople(session string) error {
+	if _, err := t.Exec(`UPDATE live_items SET name = '' WHERE name <> '' AND interaction_id IN (SELECT id FROM live_interactions WHERE session_id = ?)`, session); err != nil {
+		return err
+	}
+	_, err := t.Exec(`UPDATE live_people SET name = '' WHERE session_id = ? AND name <> ''`, session)
+	return err
+}
+
+// NameLiveItems puts another name beside what a participant has written with one. In the interactions keep an
+// entry that others can see keeps the name it has, unless the new one is empty.
+func (t *Tx) NameLiveItems(person, name string, keep []string) error {
+	q, args := `UPDATE live_items SET name = ? WHERE person_id = ? AND name <> ''`, []any{name, person}
+	if name != "" && len(keep) > 0 {
+		q, args = q+` AND (state NOT IN ('shown', 'answered') OR interaction_id NOT IN (`+In(len(keep))+`))`, append(args, Args(keep)...)
+	}
+	_, err := t.Exec(q, args...)
+	return err
+}
+
+// IdleLivePeople lists the participants of a session who have given nothing yet.
+func (t *Tx) IdleLivePeople(session string) ([]string, error) {
+	return t.liveIDs(`SELECT p.id FROM live_people p WHERE p.session_id = ? AND NOT EXISTS (SELECT 1 FROM live_answers a WHERE a.person_id = p.id)
+		AND NOT EXISTS (SELECT 1 FROM live_items m WHERE m.person_id = p.id) AND NOT EXISTS (SELECT 1 FROM live_votes v WHERE v.person_id = p.id) ORDER BY p.id`, session)
+}
+
+// DeleteLivePerson removes a participant who has given nothing.
+func (t *Tx) DeleteLivePerson(id string) error {
+	return t.MustChange(`DELETE FROM live_people WHERE id = ?`, id)
+}
+
+// LivePersonWith returns the participant with a token.
+func (t *Tx) LivePersonWith(session, token string) (p LivePerson, err error) {
+	return p, t.Row(`SELECT `+livePersonCols+` FROM live_people p WHERE p.session_id = ? AND p.token = ?`, []any{session, token}, &p.ID, &p.Session, &p.Token, &p.Name, &p.Seq, &p.Event)
 }
 
 // LivePersonEvent returns the event that gave a participant their name.
@@ -505,18 +546,18 @@ func (t *Tx) LiveStandings(interaction string, parts []string) ([]LiveStanding, 
 	return out, err
 }
 
-const liveItemCols = `m.id, m.interaction_id, COALESCE(m.parent_id, ''), COALESCE(m.person_id, ''), COALESCE(p.name, ''), m.text, m.state, m.label, m.in_group, m.named, m.private, m.star, m.held,
+const liveItemCols = `m.id, m.interaction_id, COALESCE(m.parent_id, ''), COALESCE(m.person_id, ''), m.name, m.text, m.state, m.label, m.in_group, m.private, m.star, m.held,
 	m.at, m.shown_at, m.seq, m.event, m.up, m.down, m.thumb, m.heart, m.laugh, m.wow, m.clap`
 
 func (t *Tx) liveItems(where string, args ...any) ([]LiveItem, error) {
 	out := []LiveItem{}
-	err := t.Rows(`SELECT `+liveItemCols+` FROM live_items m LEFT JOIN live_people p ON p.id = m.person_id `+where, args, func(scan func(...any) error) error {
+	err := t.Rows(`SELECT `+liveItemCols+` FROM live_items m `+where, args, func(scan func(...any) error) error {
 		var m LiveItem
-		var named, private, star, held int
+		var private, star, held int
 		n := make([]int64, len(LiveReactions))
-		err := scan(&m.ID, &m.Interaction, &m.Parent, &m.Person, &m.Name, &m.Text, &m.State, &m.Label, &m.Group, &named, &private, &star, &held,
+		err := scan(&m.ID, &m.Interaction, &m.Parent, &m.Person, &m.Name, &m.Text, &m.State, &m.Label, &m.Group, &private, &star, &held,
 			&m.At, &m.ShownAt, &m.Seq, &m.Event, &m.Up, &m.Down, &n[0], &n[1], &n[2], &n[3], &n[4])
-		m.Named, m.Private, m.Star, m.Held = named != 0, private != 0, star != 0, held != 0
+		m.Private, m.Star, m.Held = private != 0, star != 0, held != 0
 		m.Reactions = map[string]int64{}
 		for i, r := range LiveReactions {
 			if n[i] > 0 {
@@ -594,11 +635,16 @@ func (t *Tx) LiveItemsOf(person string) ([]LiveItem, error) {
 	return t.liveItems(`WHERE m.person_id = ? AND m.state <> 'gone' ORDER BY m.at DESC, m.id DESC`, person)
 }
 
-// CountLiveItems returns how many entries of an interaction one participant has now, and how many there are
-// at all, without replies.
-func (t *Tx) CountLiveItems(interaction, person string) (own, all int64, err error) {
-	return own, all, t.Row(`SELECT COALESCE(SUM(CASE WHEN person_id = ? THEN 1 ELSE 0 END), 0), COUNT(*) FROM live_items
-		WHERE interaction_id = ? AND parent_id IS NULL AND state <> 'gone'`, []any{person, interaction}, &own, &all)
+// CountLiveItems returns how many entries an interaction has now, and how many it ever had, without replies.
+func (t *Tx) CountLiveItems(interaction string) (now, ever int64, err error) {
+	return now, ever, t.Row(`SELECT COALESCE(SUM(CASE WHEN state <> 'gone' THEN 1 ELSE 0 END), 0), COUNT(*) FROM live_items
+		WHERE interaction_id = ? AND parent_id IS NULL`, []any{interaction}, &now, &ever)
+}
+
+// CountLiveItemsOf is CountLiveItems for what one participant wrote.
+func (t *Tx) CountLiveItemsOf(interaction, person string) (now, ever int64, err error) {
+	return now, ever, t.Row(`SELECT COALESCE(SUM(CASE WHEN state <> 'gone' THEN 1 ELSE 0 END), 0), COUNT(*) FROM live_items
+		WHERE person_id = ? AND interaction_id = ? AND parent_id IS NULL`, []any{person, interaction}, &now, &ever)
 }
 
 // CountLiveReplies returns how many replies one participant has written in an interaction.
@@ -620,16 +666,22 @@ func (t *Tx) LiveItemTotals(interaction string) (n LiveItemTotals, err error) {
 
 // CreateLiveItem saves an entry or a reply. It reports false when one with this ID is there already.
 func (t *Tx) CreateLiveItem(m LiveItem) (bool, error) {
-	n, err := t.Exec(`INSERT INTO live_items (id, interaction_id, parent_id, person_id, text, state, label, in_group, named, private, held, at, shown_at, seq, event)
+	n, err := t.Exec(`INSERT INTO live_items (id, interaction_id, parent_id, person_id, text, state, label, in_group, name, private, held, at, shown_at, seq, event)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`, m.ID, m.Interaction, null(m.Parent), null(m.Person), m.Text, m.State, m.Label, m.Group,
-		flag(m.Named), flag(m.Private), flag(m.Held), m.At, m.ShownAt, m.Seq, m.Event)
+		m.Name, flag(m.Private), flag(m.Held), m.At, m.ShownAt, m.Seq, m.Event)
 	return n > 0, err
 }
 
 // PutLiveItem saves what can change about an entry, except its votes.
 func (t *Tx) PutLiveItem(m LiveItem) error {
-	return t.MustChange(`UPDATE live_items SET text = ?, state = ?, label = ?, in_group = ?, star = ?, held = ?, shown_at = ?, seq = ?, event = ? WHERE id = ?`,
-		m.Text, m.State, m.Label, m.Group, flag(m.Star), flag(m.Held), m.ShownAt, m.Seq, m.Event, m.ID)
+	return t.MustChange(`UPDATE live_items SET name = ?, text = ?, state = ?, label = ?, in_group = ?, star = ?, held = ?, shown_at = ?, seq = ?, event = ? WHERE id = ?`,
+		m.Name, m.Text, m.State, m.Label, m.Group, flag(m.Star), flag(m.Held), m.ShownAt, m.Seq, m.Event, m.ID)
+}
+
+// DropLiveReplies removes the replies to an entry that is removed.
+func (t *Tx) DropLiveReplies(item string) error {
+	_, err := t.Exec(`UPDATE live_items SET state = 'gone', text = '', name = '' WHERE parent_id = ? AND state <> 'gone'`, item)
+	return err
 }
 
 // PutLiveVote saves a vote or a reaction if it is newer than the one that is there, moves the sums along, and
@@ -688,15 +740,15 @@ func (t *Tx) LiveVotesOf(person string) ([]LiveVote, error) {
 	return out, err
 }
 
+// LiveScreens lists the tokens of the pages for the wall of a session.
+func (t *Tx) LiveScreens(session string) ([]string, error) {
+	return t.liveIDs(`SELECT token FROM live_screens WHERE session_id = ? ORDER BY token`, session)
+}
+
 // CreateLiveScreen saves the token of a page for the wall.
 func (t *Tx) CreateLiveScreen(token, session string, at int64) error {
 	_, err := t.Exec(`INSERT INTO live_screens (token, session_id, created_at) VALUES (?, ?, ?)`, token, session, at)
 	return err
-}
-
-// IsLiveScreen reports whether a token belongs to a screen of a session.
-func (t *Tx) IsLiveScreen(session, token string) (bool, error) {
-	return t.exists(`SELECT 1 FROM live_screens WHERE session_id = ? AND token = ?`, session, token)
 }
 
 // CreateLivePicture notes a picture of a session. Its content must be stored already.

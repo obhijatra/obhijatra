@@ -144,7 +144,8 @@ type Item struct {
 	Reactions   map[string]int64 `json:"reactions,omitempty"`
 	Star        bool             `json:"star,omitempty"`
 	Held        bool             `json:"held,omitempty"`
-	Named       bool             `json:"named,omitempty"`
+	// Version is for hosts: another text or name has another one.
+	Version string `json:"version,omitempty"`
 	// EditableUntil is 0 while nobody else can see it.
 	EditableUntil int64   `json:"editable_until,omitempty"`
 	Replies       []Reply `json:"replies,omitempty"`
@@ -160,6 +161,7 @@ type Reply struct {
 	State   string `json:"state,omitempty"`
 	Private bool   `json:"private,omitempty"`
 	Held    bool   `json:"held,omitempty"`
+	Version string `json:"version,omitempty"`
 }
 
 // List is a page of items.
@@ -175,7 +177,20 @@ type Me struct {
 	Answers *map[string]MyAnswer `json:"answers,omitempty"`
 	Votes   *map[string]MyVote   `json:"votes,omitempty"`
 	Items   *[]Item              `json:"items,omitempty"`
-	Quiz    *map[string]MyQuiz   `json:"quiz,omitempty"`
+	// Replies are those that the participant has written to questions, their own or others'.
+	Replies *[]MyReply         `json:"replies,omitempty"`
+	Quiz    *map[string]MyQuiz `json:"quiz,omitempty"`
+}
+
+// MyReply is a reply that a participant has written. To is the question.
+type MyReply struct {
+	ID          string `json:"id"`
+	Interaction string `json:"interaction"`
+	To          string `json:"to"`
+	Text        string `json:"text"`
+	Name        string `json:"name,omitempty"`
+	State       string `json:"state"`
+	At          int64  `json:"at"`
 }
 
 // MyAnswer is what a participant has answered.
@@ -216,7 +231,13 @@ type step struct {
 	Revealed  bool   `json:"revealed,omitempty"`
 	Part      string `json:"part,omitempty"`
 	Item      string `json:"item,omitempty"`
+	// Cut is set when the session ended while a question of a quiz was on: what is on its way still counts.
+	Cut bool `json:"cut,omitempty"`
 }
+
+// taking reports whether the question of a quiz that is on can still get answers: nobody has seen the right
+// options.
+func (s step) taking() bool { return s.Phase == asking || s.Phase == stopped || s.Cut }
 
 // The phases of a quiz.
 const (
@@ -288,7 +309,9 @@ func (i *interaction) part() (Part, bool) {
 }
 
 func (i *interaction) revision() string {
-	sum := sha256.Sum256(pack([]any{i.Title, i.Picture, i.Shown, i.content}))
+	c := i.content
+	c.Asking, c.Voting = false, false // like Shown, they change with a step
+	sum := sha256.Sum256(pack([]any{i.Title, i.Picture, c}))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -304,13 +327,22 @@ func Revision(i store.LiveInteraction) (string, error) {
 // StateOf returns the state of a session now, and since when it has ended.
 func StateOf(s store.LiveSession, now int64) (state string, since int64) { return sessionState(s, now) }
 
-// answered lists the IDs of the questions of a quiz whose answers were shown.
-func (i *interaction) answered() (out []string) {
+// asked lists the IDs of the questions of a quiz that people could answer.
+func (i *interaction) asked() (out []string) {
 	for _, n := range i.step.Asked {
-		if n == i.step.N && (i.step.Phase == asking || i.step.Phase == stopped) || n > len(i.content.Parts) {
-			continue
+		if n <= len(i.content.Parts) {
+			out = append(out, i.content.Parts[n-1].ID)
 		}
-		out = append(out, i.content.Parts[n-1].ID)
+	}
+	return out
+}
+
+// answered lists the IDs of the questions of a quiz that count: those whose answers were shown, and in a quiz that
+// was closed all.
+func (i *interaction) answered() []string {
+	out := i.asked()
+	if n := i.step.N; i.State != "closed" && (i.step.Phase == asking || i.step.Phase == stopped) && n > 0 && n <= len(i.content.Parts) {
+		out = slices.DeleteFunc(out, func(id string) bool { return id == i.content.Parts[n-1].ID })
 	}
 	return out
 }
@@ -343,10 +375,7 @@ func (h *hub) render(i *interaction, to audience, now int64) *Interaction {
 	if to != hosts && (state == "draft" || state == "closed" || session == "draft" || session == "soon") {
 		return nil
 	}
-	out := &Interaction{ID: i.ID, Kind: i.Kind, Title: i.Title, Picture: i.Picture, State: state, Results: "hidden", Position: i.Position, Content: i.content}
-	if i.Shown {
-		out.Results = "shown"
-	}
+	out := &Interaction{ID: i.ID, Kind: i.Kind, Title: i.Title, Picture: i.Picture, State: state, Results: results(i.Shown), Position: i.Position, Content: i.content}
 	s := Step{Revealed: i.step.Revealed}
 	if to != people {
 		s.Part = i.step.Part
@@ -408,10 +437,10 @@ func (h *hub) show(i *interaction, to audience, phase string) *Totals {
 	if all == nil {
 		return nil
 	}
+	t := all.few()
 	if to == hosts {
-		return all
+		return &t
 	}
-	t := *all
 	shown := i.Shown
 	if i.Kind == Quiz {
 		p, on := i.part()
@@ -454,6 +483,21 @@ func (h *hub) show(i *interaction, to audience, phase string) *Totals {
 	return &t
 }
 
+// shownWords is how many words of a cloud are shown. The table for hosts and what is kept have them all.
+const shownWords = 100
+
+// few returns totals with no more words than are shown.
+func (t Totals) few() Totals {
+	t.Words, t.LeftOut = t.Words[:min(len(t.Words), shownWords)], t.LeftOut[:min(len(t.LeftOut), shownWords)]
+	if len(t.Parts) > 0 {
+		t.Parts = maps.Clone(t.Parts)
+		for id, p := range t.Parts {
+			t.Parts[id] = p.few()
+		}
+	}
+	return t
+}
+
 // boardShown is how many places participants and screens see; hosts see boardHosts.
 const (
 	boardShown = 5
@@ -463,27 +507,30 @@ const (
 // item returns a stored item as an audience sees it, without its replies.
 func (h *hub) item(i *interaction, m store.LiveItem, to audience) Item {
 	out := Item{ID: m.ID, Text: m.Text, At: m.ShownAt, State: m.State, Label: m.Label, Group: m.Group, Up: m.Up, Down: m.Down, Reactions: m.Reactions}
-	if m.Named && (to == hosts || i.Kind == Questions || i.content.ShowNames) {
+	if to == hosts || i.Kind == Questions || i.content.ShowNames {
 		out.Name = m.Name
 	}
 	if to == hosts {
-		out.At, out.Star, out.Held, out.Named = m.At, m.Star, m.Held, m.Named
+		out.At, out.Star, out.Held, out.Version = m.At, m.Star, m.Held, version(m)
 	}
 	return out
 }
 
 func reply(m store.LiveItem, to audience) Reply {
-	out := Reply{ID: m.ID, From: "participant", Text: m.Text, At: m.At, Private: m.Private}
+	out := Reply{ID: m.ID, From: "participant", Name: m.Name, Text: m.Text, At: m.At, Private: m.Private}
 	if m.Person == "" {
 		out.From = "host"
 	}
-	if m.Named {
-		out.Name = m.Name
-	}
 	if to == hosts {
-		out.State, out.Held = m.State, m.Held
+		out.State, out.Held, out.Version = m.State, m.Held, version(m)
 	}
 	return out
+}
+
+// version stands for what others would read of an item. A host who shows it says which one they have seen.
+func version(m store.LiveItem) string {
+	sum := sha256.Sum256([]byte(m.Name + "\x00" + m.Text))
+	return hex.EncodeToString(sum[:16])
 }
 
 // sessionOut is the session as an audience sees it.

@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
@@ -87,7 +88,7 @@ func (s *Settings) tidy() error {
 	switch {
 	case s.Code != "" && !goodCode.MatchString(s.Code):
 		err = errors.Join(err, wrong("code", "live_code"))
-	case s.Passcode != "" && (letters(s.Passcode) < 4 || letters(s.Passcode) > 64 || !plain(s.Passcode)):
+	case s.Passcode != "" && (letters(s.Passcode) < 6 || letters(s.Passcode) > 64 || !plain(s.Passcode)):
 		err = errors.Join(err, wrong("passcode", "live_passcode"))
 	case s.OpensAt < 0 || s.ClosesAt < 0 || s.ClosesAt > 0 && s.ClosesAt <= s.OpensAt:
 		err = errors.Join(err, wrong("closes_at", "live_times"))
@@ -132,7 +133,20 @@ func (s *Service) SettingsOf(l store.LiveSession, withPasscode bool) (Settings, 
 	return out, err
 }
 
+// ahead is how far away the beginning and the end of a session can be: whoever goes beyond has mistyped the year.
+const ahead = 10 * 366 * 24 * 60 * 60 * 1000
+
 func (s *Service) apply(in Settings, l *store.LiveSession) (err error) {
+	now := s.Site.Clock.Ms()
+	for field, at := range map[string]int64{"opens_at": in.OpensAt, "closes_at": in.ClosesAt} {
+		if at > now+ahead {
+			return wrong(field, "live_far")
+		}
+	}
+	if in.ClosesAt > 0 && in.ClosesAt <= now && in.ClosesAt != l.ClosesAt {
+		// The days for which answers are kept count from the end: with last year's date they would all be gone.
+		return wrong("closes_at", "live_past")
+	}
 	l.Name, l.Place, l.Names, l.MinShown, l.Language, l.Theme, l.OpensAt, l.ClosesAt, l.KeepDays = in.Name, in.Place, in.Names, in.MinShown, in.Language, in.Theme, in.OpensAt, in.ClosesAt, in.KeepDays
 	l.Links, l.Blocked = json.RawMessage(store.JSON(in.Links)), json.RawMessage(store.JSON(in.Blocked))
 	if l.Passcode = nil; in.Passcode != "" {
@@ -239,7 +253,9 @@ func (s *Service) changeAs(ctx context.Context, who authz.Principal, session, ip
 	defer h.mu.Unlock()
 	var w *work
 	var after stored
+	through := false
 	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
+		through = false
 		before, err := readStored(t, session)
 		if err != nil {
 			return err
@@ -254,24 +270,22 @@ func (s *Service) changeAs(ctx context.Context, who authz.Principal, session, ip
 		if err := s.log(t, who, ip, before.session, w.action, w.details); err != nil {
 			return err
 		}
-		if w.action == "live.deleted" {
+		if through = w.action == "live.deleted"; through {
 			return nil
 		}
 		after, err = readStored(t, session)
+		through = err == nil
 		return err
 	})
 	if err != nil {
+		if through {
+			h.unsure = true
+			h.look(context.Background())
+		}
 		return err
 	}
 	if w.action == "live.deleted" {
-		s.drop(h)
-		h.deleted = true
-		h.active.Store(false)
-		h.pub.Lock()
-		defer h.pub.Unlock()
-		for i := range h.views {
-			h.views[i].tell()
-		}
+		h.vanish()
 		return nil
 	}
 	h.keep(after)
@@ -293,7 +307,7 @@ func (s *Service) Change(ctx context.Context, may authz.Scope, session string, i
 		if err := s.apply(in, &l); err != nil {
 			return err
 		}
-		if in.Code != l.Code && l.State != "ended" {
+		if in.Code != l.Code {
 			if err := code(w.t, &l, in.Code); err != nil {
 				return err
 			}
@@ -301,8 +315,26 @@ func (s *Service) Change(ctx context.Context, may authz.Scope, session string, i
 		for _, i := range w.interactions {
 			w.again(i.ID) // other words may be blocked now
 		}
+		if l.Names == "off" && w.session.Names != "off" {
+			// From now on the pages say that nobody can find out who answered what.
+			w.details = map[string]any{"names": "deleted"}
+			if err := w.t.UnnameLivePeople(session); err != nil {
+				return err
+			}
+			w.then = append(w.then, w.h.unname)
+		}
 		return w.t.PutLiveSession(l)
 	})
+}
+
+// unname forgets all names. The caller holds h.mu.
+func (h *hub) unname() {
+	h.pub.Lock()
+	defer h.pub.Unlock()
+	for person := range h.names {
+		h.names[person] = ""
+	}
+	h.tellAll = true
 }
 
 // Delete removes a session with everything in it.
@@ -383,6 +415,14 @@ type Draft struct {
 	Picture string  `json:"picture"`
 	Results string  `json:"results"`
 	Content Content `json:"content"`
+}
+
+// results is how Draft and Interaction say whether everybody sees them.
+func results(shown bool) string {
+	if shown {
+		return "shown"
+	}
+	return "hidden"
 }
 
 func (d *Draft) tidy() error {
@@ -471,6 +511,10 @@ func (s *Service) Edit(ctx context.Context, may authz.Scope, session, interactio
 		if err := w.pictured(d); err != nil {
 			return err
 		}
+		if i.State != "draft" {
+			// Hosts change these with a step while the poll runs, not with its wording.
+			d.Results, d.Content.Asking, d.Content.Voting = results(i.Shown), i.content.Asking, i.content.Voting
+		}
 		i.Title, i.Picture, i.Shown, i.content = d.Title, d.Picture, d.Results == "shown", d.Content
 		if _, ok := i.content.part(i.step.Part); !ok {
 			i.step.Part = ""
@@ -503,7 +547,9 @@ func (h *hub) forget(interaction string) {
 	delete(h.totals, interaction)
 	delete(h.pointed, interaction)
 	delete(h.changed, interaction)
+	delete(h.readable, interaction)
 	delete(h.count, interaction)
+	delete(h.made, interaction)
 	delete(h.dirty, interaction)
 	h.pub.Lock()
 	defer h.pub.Unlock()
@@ -569,7 +615,7 @@ type Control struct {
 
 // Do takes a step.
 func (s *Service) Do(ctx context.Context, may authz.Scope, session string, c Control, ip string) error {
-	if c.Do == "answer" {
+	if c.Do == "answer" || c.Do == "ask" || c.Do == "final" {
 		if err := s.collect(ctx, session, c.Interaction); err != nil {
 			return err
 		}
@@ -587,7 +633,7 @@ func (s *Service) Do(ctx context.Context, may authz.Scope, session string, c Con
 }
 
 // collect waits until the last answers to a question of a quiz can be here, two seconds at most: the correct
-// options are not to be seen before.
+// options are not to be seen before, and what comes after the next step does not count.
 func (s *Service) collect(ctx context.Context, session, interaction string) error {
 	h, release, err := s.hub(ctx, session)
 	if err != nil {
@@ -604,7 +650,7 @@ func (s *Service) collect(ctx context.Context, session, interaction string) erro
 		return nil
 	}
 	select {
-	case <-time.After(time.Duration(min(wait, lateAnswer)) * time.Millisecond):
+	case <-time.After(time.Duration(min(wait, lateAnswer))*time.Millisecond + 2*gather): // they are saved a moment later
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
@@ -667,12 +713,26 @@ func (w *work) control(c Control) error {
 		}
 	case "show", "hide":
 		i.Shown = c.Do == "show"
+	case "take_questions", "stop_questions", "take_votes", "stop_votes":
+		if i.Kind != Questions {
+			return ErrStep
+		}
+		do, what, _ := strings.Cut(c.Do, "_")
+		if what == "votes" {
+			i.content.Voting = do == "take"
+		} else {
+			i.content.Asking = do == "take"
+		}
 	case "reveal", "conceal":
 		if i.Kind != Choice || len(i.content.correct()) == 0 || !shown {
 			return ErrStep
 		}
 		if i.step.Revealed = c.Do == "reveal"; i.State == "live" {
-			i.State, i.StoppedAt = "locked", w.now // nobody answers with the solution before their eyes
+			i.State, i.StoppedAt = "locked", w.now
+		}
+		if i.step.Revealed {
+			// Nobody answers with the solution before their eyes, so what arrives from now on is late.
+			i.StoppedAt = min(i.StoppedAt, w.now-lateGrace-1)
 		}
 	case "focus":
 		if i.State == "draft" {
@@ -680,6 +740,7 @@ func (w *work) control(c Control) error {
 		}
 		if i.State == "closed" {
 			i.State = "locked"
+			w.again(i.ID)
 		}
 		l.Focus = i.ID
 		if err := w.t.PutLiveSession(*l); err != nil {
@@ -725,11 +786,20 @@ func (w *work) open() error {
 // end ends the session as of at.
 func (w *work) end(at int64) error {
 	for _, i := range w.interactions {
+		cut := i.Kind == Quiz && (i.step.Phase == asking || i.step.Phase == stopped)
+		if i.State != "live" && !cut {
+			continue
+		}
 		if i.State == "live" {
 			i.State, i.StoppedAt = "locked", at
-			if err := i.put(w.t); err != nil {
-				return err
-			}
+		}
+		if cut {
+			// Nobody can go on with it, and what people have answered counts.
+			i.step.Phase, i.step.EndsAt, i.step.Cut = finished, min(i.step.EndsAt, at), true
+			w.again(i.ID)
+		}
+		if err := i.put(w.t); err != nil {
+			return err
 		}
 	}
 	w.session.State, w.session.EndedAt = "ended", at
@@ -741,6 +811,9 @@ func (w *work) close(i *interaction) {
 		i.StoppedAt = w.now
 	}
 	i.State = "closed"
+	if i.Kind == Quiz {
+		w.again(i.ID) // the last question may count now
+	}
 }
 
 func (w *work) start(i *interaction, alone bool) error {
@@ -780,7 +853,7 @@ func (w *work) quiz(i *interaction, do string, n int) error {
 		if phase == asking || slices.Contains(st.Asked, n) {
 			return ErrStep
 		}
-		st.N, st.Phase, st.StartedAt, st.Asked = n, asking, w.now, append(slices.Clip(st.Asked), n)
+		st.N, st.Phase, st.StartedAt, st.Cut, st.Asked = n, asking, w.now, false, append(slices.Clip(st.Asked), n)
 		st.EndsAt = w.now + int64(i.content.Parts[n-1].Seconds)*1000
 	case "stop":
 		if phase != asking {
@@ -807,9 +880,11 @@ func (w *work) quiz(i *interaction, do string, n int) error {
 	return nil
 }
 
-// ItemsDo is something to do with some items.
+// ItemsDo is something to do with some items. Seen has the versions of them that the host has read, in the same
+// order: what others do not see yet is put up only as it was read.
 type ItemsDo struct {
 	IDs  []string `json:"ids"`
+	Seen []string `json:"seen"`
 	Do   string   `json:"do"`
 	To   string   `json:"to"`
 	Text string   `json:"text"`
@@ -817,14 +892,21 @@ type ItemsDo struct {
 
 const maxItemsDo = 200
 
-// Items does the same with some items, all or none.
-func (s *Service) Items(ctx context.Context, may authz.Scope, session string, in ItemsDo, ip string) error {
-	if len(in.IDs) == 0 || len(in.IDs) > maxItemsDo || (in.Do == "edit" || in.Do == "highlight") && len(in.IDs) != 1 {
-		return wrong("ids", "invalid")
+// Items does the same with some items. It leaves out those that have changed since the host read them, and says
+// which; with the others it does it to all or none.
+func (s *Service) Items(ctx context.Context, may authz.Scope, session string, in ItemsDo, ip string) (changed []string, err error) {
+	if len(in.IDs) == 0 || len(in.IDs) > maxItemsDo || slices.Contains([]string{"edit", "highlight", "unname"}, in.Do) && len(in.IDs) != 1 {
+		return nil, wrong("ids", "invalid")
 	}
-	return s.change(ctx, may, session, ip, func(w *work) error {
-		w.action, w.details = "live.items", map[string]any{"do": in.Do, "items": len(in.IDs)}
-		for _, item := range in.IDs {
+	if len(in.Seen) != 0 && len(in.Seen) != len(in.IDs) {
+		return nil, wrong("seen", "invalid")
+	}
+	return changed, s.change(ctx, may, session, ip, func(w *work) error {
+		changed = []string{}
+		defer func() {
+			w.action, w.details = "live.items", map[string]any{"do": in.Do, "items": len(in.IDs) - len(changed)}
+		}()
+		for n, item := range in.IDs {
 			if !id.Valid(item) {
 				return store.ErrNotFound
 			}
@@ -842,6 +924,10 @@ func (s *Service) Items(ctx context.Context, may authz.Scope, session string, in
 				}
 				return store.ErrNotFound
 			}
+			if (in.Do == "show" || in.Do == "answered") && !isUp(m) && (len(in.Seen) == 0 || in.Seen[n] != version(m)) {
+				changed = append(changed, item)
+				continue
+			}
 			if err := w.item(i, m, in); err != nil {
 				return err
 			}
@@ -850,11 +936,14 @@ func (s *Service) Items(ctx context.Context, may authz.Scope, session string, in
 	})
 }
 
+// isUp reports whether everybody can see an item.
+func isUp(m store.LiveItem) bool { return m.State == "shown" || m.State == "answered" }
+
 func (w *work) item(i *interaction, m store.LiveItem, in ItemsDo) error {
 	has := func(ls []Label) bool {
 		return in.To == "" || slices.ContainsFunc(ls, func(l Label) bool { return l.ID == in.To })
 	}
-	visible := m.State == "shown" || m.State == "answered"
+	was := isUp(m)
 	switch in.Do {
 	case "show", "dismiss", "answered":
 		if in.Do == "answered" && (i.Kind != Questions || m.Parent != "") {
@@ -865,7 +954,7 @@ func (w *work) item(i *interaction, m store.LiveItem, in ItemsDo) error {
 			m.ShownAt = w.now
 		}
 	case "highlight", "lower":
-		if m.Parent != "" || in.Do == "highlight" && !visible {
+		if m.Parent != "" || in.Do == "highlight" && !was {
 			return ErrStep
 		}
 		i.step.Item = ""
@@ -892,24 +981,29 @@ func (w *work) item(i *interaction, m store.LiveItem, in ItemsDo) error {
 		}
 		m.Held = w.blocked.In(m.Text)
 	case "delete":
-		m.State, m.Text, m.Label, m.Group = "gone", "", "", ""
+		if err := remove(w.t, &m); err != nil {
+			return err
+		}
 		if m.Parent == "" {
 			w.then = append(w.then, func() { w.h.count[i.ID]-- })
 		}
 	case "unname":
-		if m.Person != "" {
-			if err := w.t.UnnameLivePerson(m.Person); err != nil {
-				return err
-			}
-			w.then = append(w.then, func() { w.h.rename(map[string]string{m.Person: ""}) })
+		if m.Name == "" {
+			// Whether its author has a name is not for a host to find out this way.
+			return ErrStep
 		}
+		if err := w.t.UnnameLivePerson(m.Person); err != nil {
+			return err
+		}
+		m.Name = ""
+		w.then = append(w.then, func() { w.h.rename(map[string]string{m.Person: ""}) })
 	default:
 		return wrong("do", "choice")
 	}
 	if err := w.t.PutLiveItem(m); err != nil {
 		return err
 	}
-	everybody := visible || m.State == "shown" || m.State == "answered"
+	everybody := was || isUp(m)
 	w.then = append(w.then, func() {
 		w.h.touch(i.ID, "", everybody && in.Do != "star" && in.Do != "unstar", true)
 		if m.Person != "" {
@@ -995,7 +1089,13 @@ func (s *Service) Screen(ctx context.Context, may authz.Scope, session, ip strin
 	token := id.Token(32)
 	return session + "." + token, s.change(ctx, may, session, ip, func(w *work) error {
 		w.action = "live.screen"
-		return w.t.CreateLiveScreen(s.kept(session, token), session, w.now)
+		kept := s.kept(session, token)
+		w.then = append(w.then, func() {
+			w.h.pub.Lock()
+			defer w.h.pub.Unlock()
+			w.h.screens[kept] = true
+		})
+		return w.t.CreateLiveScreen(kept, session, w.now)
 	})
 }
 

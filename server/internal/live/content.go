@@ -184,7 +184,7 @@ func (c *Content) tidy(kind string) error {
 		out = Content{Length: orN(in.Length, 25), Entries: orN(in.Entries, 3)}
 		err = errors.Join(number("length", out.Length, 1, 50), number("entries", out.Entries, 1, 10))
 	case Text:
-		out = Content{Length: orN(in.Length, 300), Entries: orN(in.Entries, 1), Reactions: in.Reactions, ShowNames: in.ShowNames, Sort: or(in.Sort, "new")}
+		out = Content{Length: orN(in.Length, 300), Entries: orN(in.Entries, 1), Reactions: in.Reactions, ShowNames: in.ShowNames, Sort: or(in.Sort, "new"), Moderated: in.Moderated}
 		err = errors.Join(number("length", out.Length, 1, 2000), number("entries", out.Entries, 1, 20), oneOf("sort", out.Sort, "new", "liked"))
 	case Rating:
 		out = Content{Steps: orN(in.Steps, 5), Look: or(in.Look, "stars"), Low: line(in.Low), High: line(in.High)}
@@ -202,7 +202,7 @@ func (c *Content) tidy(kind string) error {
 		out = Content{Parts: in.Parts, Intro: lines(in.Intro)}
 		err = errors.Join(parts(out.Parts, Survey), text("intro", out.Intro, 0, maxIntro))
 	case Ideas:
-		out = Content{Length: orN(in.Length, 300), Entries: orN(in.Entries, 10), Reactions: in.Reactions, ShowNames: in.ShowNames, Sort: or(in.Sort, "new"), Groups: in.Groups}
+		out = Content{Length: orN(in.Length, 300), Entries: orN(in.Entries, 10), Reactions: in.Reactions, ShowNames: in.ShowNames, Sort: or(in.Sort, "new"), Groups: in.Groups, Moderated: in.Moderated}
 		err = errors.Join(number("length", out.Length, 1, 1000), number("entries", out.Entries, 1, 50), oneOf("sort", out.Sort, "new", "liked"), labels("groups", out.Groups, 60))
 	case Questions:
 		out = Content{Length: orN(in.Length, 300), Moderated: in.Moderated, Down: in.Down, Replies: or(in.Replies, "hosts"), Labels: in.Labels, OwnLabels: in.OwnLabels, Asking: in.Asking, Voting: in.Voting}
@@ -357,7 +357,7 @@ func (p *Part) tidy(of string, seen map[string]bool) error {
 			}
 		}
 		if p.Kind == Text {
-			if p.Entries > 1 || p.Reactions || p.ShowNames {
+			if p.Entries > 1 || p.Reactions || p.ShowNames || p.Moderated {
 				return wrong("entries", "not_available")
 			}
 		}
@@ -442,6 +442,11 @@ func sameShape(kind string, was, now Content) bool {
 		i := slices.IndexFunc(now.Options, func(n Option) bool { return n.ID == o.ID })
 		if i < 0 || now.Options[i].Correct != o.Correct {
 			return false
+		}
+	}
+	for _, o := range now.Options {
+		if o.Correct && !was.option(o.ID) {
+			return false // everybody who has answered would be wrong
 		}
 	}
 	for i, p := range was.Parts {

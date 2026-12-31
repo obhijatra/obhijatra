@@ -45,7 +45,7 @@ func TestModeration(t *testing.T) {
 		}
 		mine := func() Item { return (*karim.state().Me.Items)[0] }
 		unseen("at first")
-		if m := mine(); m.State != "waiting" || m.Text != secret || !m.Named {
+		if m := mine(); m.State != "waiting" || m.Text != secret || m.Name != "Karim" {
 			t.Errorf("%+v", m)
 		}
 		if h := r.host().of(questions).Totals; h.Waiting != 1 || h.Items != 0 {
@@ -290,7 +290,8 @@ func TestLists(t *testing.T) {
 			t.Errorf("the ID of somebody else's: %s", got)
 		}
 		r.must(r.items("group", ids[3], ids[4]))
-		r.must(r.svc.Items(background, r.may, r.session, ItemsDo{IDs: []string{ids[3], ids[4]}, Do: "group", To: groups[0].ID}, ""))
+		_, err := r.svc.Items(background, r.may, r.session, ItemsDo{IDs: []string{ids[3], ids[4]}, Do: "group", To: groups[0].ID}, "")
+		r.must(err)
 		r.must(r.items("star", ids[9]))
 		r.later(time.Second)
 		first := fan.list(ideas, "sort=old")

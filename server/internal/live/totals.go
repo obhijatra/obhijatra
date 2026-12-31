@@ -315,7 +315,7 @@ func (h *hub) stand(t *store.Tx, i *interaction) (*standings, error) {
 
 // mine reads what one participant has done. The caller has not locked anything.
 func (h *hub) mine(ctx context.Context, person, name string) (*Me, error) {
-	answers, votes, items := map[string]MyAnswer{}, map[string]MyVote{}, []Item{}
+	answers, votes, items, replies := map[string]MyAnswer{}, map[string]MyVote{}, []Item{}, []MyReply{}
 	err := h.s.Site.DB.Read(ctx, func(t *store.Tx) error {
 		as, err := t.LiveAnswersOf(person)
 		if err != nil {
@@ -337,20 +337,21 @@ func (h *hub) mine(ctx context.Context, person, name string) (*Me, error) {
 		for _, v := range vs {
 			votes[v.Item] = MyVote{v.Vote, v.Reaction}
 		}
-		items, err = myItems(t, person)
+		items, replies, err = myItems(t, person)
 		return err
 	})
-	return &Me{Name: &name, Answers: &answers, Votes: &votes, Items: &items}, err
+	return &Me{Name: &name, Answers: &answers, Votes: &votes, Items: &items, Replies: &replies}, err
 }
 
-func myItems(t *store.Tx, person string) ([]Item, error) {
+func myItems(t *store.Tx, person string) ([]Item, []MyReply, error) {
 	ms, err := t.LiveItemsOf(person)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out, at, ids := []Item{}, map[string]int{}, []string{}
+	out, mine, at, ids := []Item{}, []MyReply{}, map[string]int{}, []string{}
 	for _, m := range ms {
 		if m.Parent != "" {
+			mine = append(mine, MyReply{m.ID, m.Interaction, m.Parent, m.Text, m.Name, m.State, m.At})
 			continue
 		}
 		at[m.ID] = len(out)
@@ -359,18 +360,16 @@ func myItems(t *store.Tx, person string) ([]Item, error) {
 	}
 	rs, err := t.LiveReplies(ids)
 	for _, r := range rs {
-		if r.State == "shown" || r.Person == person {
-			mine := reply(r, people)
-			mine.State = r.State
+		if r.State == "shown" && r.Person != person {
 			it := &out[at[r.Parent]]
-			it.Replies = append(it.Replies, mine)
+			it.Replies = append(it.Replies, reply(r, people))
 		}
 	}
-	return out, err
+	return out, mine, err
 }
 
 func myItem(m store.LiveItem) Item {
-	out := Item{ID: m.ID, Interaction: m.Interaction, Text: m.Text, State: m.State, Label: m.Label, Named: m.Named, At: m.At, Up: m.Up, Down: m.Down, Reactions: m.Reactions}
+	out := Item{ID: m.ID, Interaction: m.Interaction, Text: m.Text, Name: m.Name, State: m.State, Label: m.Label, Group: m.Group, At: m.At, Up: m.Up, Down: m.Down, Reactions: m.Reactions}
 	if m.ShownAt > 0 {
 		out.EditableUntil = m.ShownAt + editTime
 	}

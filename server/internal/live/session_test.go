@@ -90,16 +90,16 @@ func TestNamesAndPasscodes(t *testing.T) {
 		if _, code := r.enter(in); code != "" {
 			t.Error(code)
 		}
-		for range freePasscodes + 5 {
+		for range int(r.svc.wrongPasscodes()) + 5 {
 			r.enter(entering{Key: id.Random(), Passcode: "guess"})
 		}
-		if _, code := r.enter(entering{Key: id.Random(), Passcode: "open sesame"}); code != "too_fast" {
+		if _, code := r.enter(entering{Key: id.Random(), Passcode: "open sesame"}); code != "passcode_tries" {
 			t.Errorf("after many wrong guesses: %q", code)
 		}
 		if _, code := r.enter(in); code != "" {
 			t.Errorf("who is in already: %q", code)
 		}
-		c.Add(passcodeEvery * time.Second)
+		c.Add(time.Second)
 		if _, code := r.enter(entering{Key: id.Random(), Passcode: "open sesame"}); code != "" {
 			t.Errorf("a while later: %q", code)
 		}
@@ -467,11 +467,12 @@ func TestVotes(t *testing.T) {
 				t.Errorf("%d: %s, want %s", i, got, x.want)
 			}
 		}
-		r.must(r.svc.Edit(background, r.may, r.session, questions, Draft{Kind: Questions, Title: "Questions", Content: Content{Asking: true}}, ""))
+		r.do(Control{Do: "stop_votes", Interaction: questions})
 		if got := g.send("vote", asked, say{"vote": 1}); got != "not_open" {
 			t.Errorf("voting is closed: %s", got)
 		}
-		r.must(r.svc.Edit(background, r.may, r.session, questions, Draft{Kind: Questions, Title: "Questions", Content: Content{Voting: true}}, ""))
+		r.do(Control{Do: "take_votes", Interaction: questions})
+		r.do(Control{Do: "stop_questions", Interaction: questions})
 		if got := g.send("item", questions, say{"item": id.Random(), "text": "And tea?"}); got != "not_open" {
 			t.Errorf("asking is closed: %s", got)
 		}

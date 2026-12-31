@@ -35,12 +35,21 @@ func (s *Service) Clean(ctx context.Context) (done int, err error) {
 		}))
 	}
 	for _, session := range forget {
-		err = errors.Join(err, s.changeAs(ctx, authz.System, session, "", func(w *work) error {
-			w.action = "live.forgotten"
-			return w.forget()
-		}))
+		err = errors.Join(err, s.forget(ctx, session))
 	}
 	return len(end) + len(forget), err
+}
+
+// forget leaves only the totals of a session whose time is over.
+func (s *Service) forget(ctx context.Context, session string) error {
+	return s.changeAs(ctx, authz.System, session, "", func(w *work) error {
+		w.action = "live.forgotten"
+		// A host may have opened it again since it was found, or chosen to keep it for longer.
+		if l := w.session; l.State != "ended" || l.ClearedAt > 0 || l.EndedAt+l.KeepDays*24*3600_000 > w.now {
+			return ErrStep
+		}
+		return w.forget()
+	})
 }
 
 // forget keeps the totals of a session and deletes everything else that participants gave.
@@ -81,8 +90,10 @@ func (w *work) forget() error {
 		defer w.h.pub.Unlock()
 		clear(w.h.tokens)
 		clear(w.h.names)
+		clear(w.h.came)
 		clear(w.h.standings)
 		clear(w.h.count)
+		clear(w.h.made)
 		w.h.tellAll = true
 	})
 	return w.t.PutLiveSession(w.session)

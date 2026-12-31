@@ -489,7 +489,8 @@
           },
           {
             "text": "old rubbish",
-            "n": 1
+            "n": 1,
+            "blocked": true
           }
         ]
       }
@@ -735,6 +736,45 @@
           "three",
           "two",
           "one"
+        ],
+        "results": [
+          "taken",
+          "old",
+          "old"
+        ],
+        "answer": null
+      },
+      {
+        "order": [
+          "one",
+          "three",
+          "two"
+        ],
+        "results": [
+          "taken",
+          "taken",
+          "old"
+        ],
+        "answer": null
+      },
+      {
+        "order": [
+          "two",
+          "three",
+          "one"
+        ],
+        "results": [
+          "taken",
+          "taken",
+          "old"
+        ],
+        "answer": null
+      },
+      {
+        "order": [
+          "three",
+          "one",
+          "two"
         ],
         "results": [
           "taken",

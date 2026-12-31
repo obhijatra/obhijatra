@@ -72,6 +72,11 @@ type LiveOrderIn struct {
 	IDs []string `json:"ids"`
 }
 
+// LiveItemsDone names the entries that were left as they are, because they have changed since the page fetched them.
+type LiveItemsDone struct {
+	Changed []string `json:"changed"`
+}
+
 // LiveReplyIn is a written answer to a question. Only its author sees a private one.
 type LiveReplyIn struct {
 	Text    string `json:"text"`
@@ -221,8 +226,9 @@ func (a *API) liveRunRoutes(s *live.Service, host, read Access) {
 	route(a, "POST /api/v1/live/{session}/control", host, func(r *Req, in live.Control) (None, error) {
 		return None{}, s.Do(r.Ctx(), r.Scope, r.Path("session"), in, r.Origin.IP)
 	})
-	route(a, "POST /api/v1/live/{session}/items", host, func(r *Req, in live.ItemsDo) (None, error) {
-		return None{}, s.Items(r.Ctx(), r.Scope, r.Path("session"), in, r.Origin.IP)
+	route(a, "POST /api/v1/live/{session}/items", host, func(r *Req, in live.ItemsDo) (LiveItemsDone, error) {
+		changed, err := s.Items(r.Ctx(), r.Scope, r.Path("session"), in, r.Origin.IP)
+		return LiveItemsDone{changed}, err
 	})
 	route(a, "POST /api/v1/live/{session}/items/{item}/reply", host, func(r *Req, in LiveReplyIn) (None, error) {
 		return None{}, s.Reply(r.Ctx(), r.Scope, r.Path("session"), r.Path("item"), in.Text, in.Private, r.Origin.IP)

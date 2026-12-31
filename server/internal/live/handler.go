@@ -50,6 +50,10 @@ func problemFor(err error) problem {
 		return problem{Status: http.StatusConflict, Code: err.Error()}
 	case errors.Is(err, errFast):
 		return errTooFast
+	case errors.Is(err, errTries):
+		return problem{Status: http.StatusTooManyRequests, Code: err.Error()}
+	case errors.Is(err, store.ErrText):
+		return problem{Status: http.StatusBadRequest, Code: errValue.Error()}
 	case errors.Is(err, store.ErrNotFound):
 		return problem{Status: http.StatusNotFound, Code: "not_found"}
 	case errors.Is(err, store.ErrBusy), errors.Is(err, context.DeadlineExceeded):
@@ -181,11 +185,14 @@ func answer(w http.ResponseWriter, b []byte) error {
 func (s *Service) serveFind(w http.ResponseWriter, r *http.Request) error {
 	// Trying out codes is what this slows down. The pages of a full hall that waits for the beginning behind
 	// one address ask for a code that exists, which counts less.
-	from := "find|" + s.crowd(r)
+	from, code := "find|"+s.crowd(r), r.PathValue("code")
 	if !s.limits.has(from, 1000, 10) {
 		return errTooFast
 	}
-	found, err := s.find(r.Context(), r.PathValue("code"))
+	if !plain(code) {
+		return store.ErrNotFound
+	}
+	found, err := s.find(r.Context(), code)
 	if err != nil {
 		s.limits.allow(from, 1000, 10)
 		return err
@@ -195,10 +202,6 @@ func (s *Service) serveFind(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Service) serveJoin(w http.ResponseWriter, r *http.Request) error {
-	from := s.crowd(r)
-	if !s.limits.allow("join|"+from, 1000, 10) {
-		return errTooFast
-	}
 	var in struct {
 		Key      string `json:"key"`
 		Name     string `json:"name"`
@@ -209,6 +212,10 @@ func (s *Service) serveJoin(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !id.Valid(in.Key) {
 		return wrong("key", "invalid")
+	}
+	from := s.crowd(r)
+	if !s.limits.allow("join|"+from, 1000, 10) {
+		return errTooFast
 	}
 	token, err := s.join(r.Context(), r.PathValue("session"), in.Key, in.Name, in.Passcode, from)
 	if err != nil {
@@ -223,6 +230,7 @@ func (s *Service) serveJoin(w http.ResponseWriter, r *http.Request) error {
 type visitor struct {
 	h      *hub
 	to     audience
+	kept   string // MAC of the token
 	person string // of a participant
 }
 
@@ -245,21 +253,15 @@ func (s *Service) inside(fn func(http.ResponseWriter, *http.Request, visitor) er
 		if !h.active.Load() {
 			return store.ErrNotFound
 		}
-		v := visitor{h: h}
 		kept := s.kept(session, token)
+		v := visitor{h: h, kept: kept}
 		h.pub.RLock()
 		v.person = h.tokens[kept]
+		screen := h.screens[kept]
 		h.pub.RUnlock()
 		if v.person == "" {
-			// Asking the database costs something, so nobody can do it as often as they like with made-up
-			// tokens.
-			from := "stranger|" + s.crowd(r)
-			if !s.limits.has(from, 1000, 10) {
-				return errTooFast
-			}
-			if err := h.screen(r.Context(), kept); err != nil {
-				s.limits.allow(from, 1000, 10)
-				return err
+			if !screen || h.dark() {
+				return errJoin
 			}
 			v.to = screens
 		}
@@ -270,21 +272,13 @@ func (s *Service) inside(fn func(http.ResponseWriter, *http.Request, visitor) er
 	}
 }
 
-// screen lets a screen in, until a day after the end.
-func (h *hub) screen(ctx context.Context, kept string) error {
+// dark reports whether screens show nothing any more: a day after the end.
+func (h *hub) dark() bool {
+	now := h.s.Site.Clock.Ms()
 	h.mu.Lock()
-	state, since := sessionState(h.session, h.s.Site.Clock.Ms())
-	h.mu.Unlock()
-	if state == "ended" && since+screenFor < h.s.Site.Clock.Ms() {
-		return errJoin
-	}
-	return h.s.Site.DB.Read(ctx, func(t *store.Tx) error {
-		ok, err := t.IsLiveScreen(h.id, kept)
-		if err == nil && !ok {
-			err = errJoin
-		}
-		return err
-	})
+	defer h.mu.Unlock()
+	state, since := sessionState(h.session, now)
+	return state == "ended" && since+screenFor < now
 }
 
 func (s *Service) serveState(w http.ResponseWriter, r *http.Request, v visitor) error {
@@ -321,15 +315,47 @@ func (s *Service) serveUpdates(w http.ResponseWriter, r *http.Request, v visitor
 	return s.stream(w, r, v)
 }
 
-// quiet is how often a stream says that it is still there.
-const quiet = 25 * time.Second
-
 type connection struct{}
 
 // WithConnection lets streams notice when nobody is at the other end any more: a phone that lost its
 // network says nothing. It is the ConnContext of the web server.
 func WithConnection(ctx context.Context, c net.Conn) context.Context {
 	return context.WithValue(ctx, connection{}, c)
+}
+
+// listening is the stream that a page has.
+type listening struct {
+	on  net.Conn
+	end chan struct{}
+}
+
+// follow notes that a page listens, and ends the stream it had before: when a network has failed without a
+// word, the old connection would count for a while, and there may be no room for others at the same address. With
+// close it also ends that connection, which is only right if nobody but this visitor uses it. mine is closed when
+// the page has yet another stream. The caller calls left at the end.
+func (h *hub) follow(page string, on net.Conn, closing bool) (mine <-chan struct{}, left func()) {
+	now := &listening{on, make(chan struct{})}
+	h.pub.Lock()
+	old := h.lines[page]
+	h.lines[page] = now
+	h.pub.Unlock()
+	if old != nil {
+		close(old.end)
+		if closing && old.on != nil && old.on != on {
+			c := old.on
+			if t, ok := c.(interface{ NetConn() net.Conn }); ok {
+				c = t.NetConn() // without a farewell, which nobody would hear
+			}
+			_ = c.Close()
+		}
+	}
+	return now.end, func() {
+		h.pub.Lock()
+		defer h.pub.Unlock()
+		if h.lines[page] == now {
+			delete(h.lines, page)
+		}
+	}
 }
 
 // stream sends the news of a session for as long as the page listens (contracts/live-v1.md, section 5).
@@ -344,15 +370,22 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request, v visitor) erro
 	if b == nil {
 		b = v.h.whole(rev, nil, nil)
 	}
+	var replaced <-chan struct{}
 	// Otherwise the system would try for a quarter of an hour to reach a phone that is gone, and count its
 	// connection for all that time, while the phone is back with a new one.
-	if on, ok := ctx.Value(connection{}).(net.Conn); ok {
+	on, _ := ctx.Value(connection{}).(net.Conn)
+	if on != nil {
 		wire.GiveUpAfter(on, s.goneAfter)
+	}
+	if page := r.URL.Query().Get("page"); v.kept != "" && id.Valid(page) {
+		mine, left := v.h.follow(v.kept+"|"+page, on, !s.TrustProxy)
+		defer left()
+		replaced = mine
 	}
 	head := w.Header()
 	head.Set("Content-Type", "text/event-stream; charset=utf-8")
 	head.Set("X-Accel-Buffering", "no") // proxies that collect answers must not collect this one
-	still := time.NewTicker(quiet)
+	still := time.NewTicker(s.quiet)
 	defer still.Stop()
 	for {
 		if b != nil {
@@ -369,7 +402,12 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request, v visitor) erro
 			return nil
 		case <-s.ended:
 			return nil
+		case <-replaced:
+			return nil
 		case <-still.C:
+			if v.to == screens && v.h.dark() {
+				return nil
+			}
 			if _, err := io.WriteString(w, ":\n\n"); err != nil || c.Flush() != nil {
 				return nil
 			}

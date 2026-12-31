@@ -56,11 +56,13 @@ var (
 	errFast     = errors.New("too_fast")
 	errName     = errors.New("name_refused")
 	errGone     = errors.New("gone")
+	errNotSaved = errors.New("live events could not be saved")
 )
 
 // job is what one request sends.
 type job struct {
 	join    *joining // or nil
+	comes   *store.LivePerson
 	person  string
 	at      int64
 	events  []Event
@@ -121,62 +123,165 @@ func (h *hub) flush() {
 // effects is what a batch changes in memory, once it is saved.
 type effects struct {
 	touched []func()
-	count   map[string]int64
+	count   map[string]int64 // entries more, or fewer
+	made    map[string]int64 // new entries
 	names   map[string]string
 }
 
+// save saves what some requests have sent, all together. If that does not work, it saves each by itself, so
+// that nobody can spoil the answers of others.
 func (h *hub) save(jobs []*job) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	replied := false
-	answer := func() {
-		if !replied {
-			replied = true
-			for _, j := range jobs {
-				close(j.done)
-			}
-		}
-	}
-	defer func() {
-		if p := recover(); p != nil && !replied {
-			h.s.Site.Log.Error("panic", "session", h.id, "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
-			for _, j := range jobs {
-				j.err = errors.New("live events could not be saved")
-			}
-		}
-		answer()
-	}()
-	if h.deleted {
-		for _, j := range jobs {
-			j.err = store.ErrNotFound
-		}
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), saving)
 	defer cancel()
-	come := map[string]store.LivePerson{}
+	told := 0
+	defer func() {
+		if p := recover(); p != nil {
+			h.s.Site.Log.Error("panic", "session", h.id, "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+		}
+		for _, j := range jobs[told:] {
+			j.err = errNotSaved
+			close(j.done)
+		}
+	}()
+	h.admitAll(ctx, jobs)
+	err := h.together(ctx, jobs)
+	apart := len(jobs) > 1 && err != nil && ctx.Err() == nil && !errors.Is(err, store.ErrBusy) && !errors.Is(err, store.ErrNotFound)
+	if apart {
+		h.s.Site.Log.Warn("live events are saved one by one", "session", h.id, "error", err)
+	}
 	for _, j := range jobs {
-		if j.join == nil || h.tokens[j.join.kept] != "" || come[j.join.kept].ID != "" {
+		if apart {
+			err = h.together(ctx, []*job{j})
+		}
+		j.err = either(j.err, err)
+		close(j.done)
+		told++
+	}
+	if len(h.dirty) > 0 || h.joined || h.unsure {
+		h.soon(ctx)
+	}
+}
+
+// admitAll decides who of those who want to come in may.
+func (h *hub) admitAll(ctx context.Context, jobs []*job) {
+	if h.deleted {
+		return
+	}
+	var come []*job
+	seen := map[string]bool{}
+	for _, j := range jobs {
+		if j.join == nil || h.tokens[j.join.kept] != "" || seen[j.join.kept] {
 			continue
 		}
 		p, err := h.admit(j.join)
-		if err == nil && len(h.names)+len(come) >= h.s.Most {
-			err = errFull
-		}
 		if j.err = err; err == nil {
-			come[p.Token] = p
+			seen[p.Token], j.comes = true, &p
+			come = append(come, j)
+		}
+	}
+	over := len(h.names) + len(come) - h.s.Most
+	if over <= 0 || len(come) == 0 {
+		return
+	}
+	free, err := h.makeRoom(ctx, over)
+	if err != nil {
+		h.s.Site.Log.Warn("no places could be freed in a live session", "session", h.id, "error", err)
+	}
+	for _, j := range come[max(0, len(come)-over+free):] {
+		j.comes, j.err = nil, errFull
+	}
+}
+
+// idleAfter is how long somebody has a place in a full session who has joined and does nothing.
+const idleAfter = 60_000
+
+// makeRoom frees places of participants who are not here and have given nothing. Their pages can join again
+// with the same key, if there is room.
+func (h *hub) makeRoom(ctx context.Context, want int) (int, error) {
+	now := h.s.Site.Clock.Ms()
+	if now < h.loadedAt+idleAfter {
+		return 0, nil // the server was started a moment ago, and nobody can be back yet
+	}
+	h.pub.Lock()
+	h.present(now)
+	h.pub.Unlock()
+	var gone map[string]bool
+	through := false
+	if err := h.s.Site.DB.Write(ctx, func(t *store.Tx) error {
+		gone, through = map[string]bool{}, false
+		idle, err := t.IdleLivePeople(h.id)
+		if err != nil {
+			return err
+		}
+		h.pub.RLock()
+		defer h.pub.RUnlock()
+		for _, person := range idle {
+			if len(gone) == want {
+				break
+			}
+			if h.here[person] != nil || h.came[person]+idleAfter > now {
+				continue
+			}
+			if err := t.DeleteLivePerson(person); err != nil {
+				return err
+			}
+			gone[person] = true
+		}
+		through = true
+		return nil
+	}); err != nil {
+		h.unsure = h.unsure || through
+		return 0, err
+	}
+	h.pub.Lock()
+	defer h.pub.Unlock()
+	for token, person := range h.tokens {
+		if gone[person] {
+			delete(h.tokens, token)
+			delete(h.names, person)
+			delete(h.meRev, person)
+			delete(h.came, person)
+		}
+	}
+	return len(gone), nil
+}
+
+// together saves what some requests have sent in one transaction, or nothing of it. The caller holds h.mu.
+func (h *hub) together(ctx context.Context, jobs []*job) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			h.s.Site.Log.Error("panic", "session", h.id, "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+			err = errNotSaved
+		}
+	}()
+	if h.deleted {
+		return store.ErrNotFound
+	}
+	var come []store.LivePerson
+	for _, j := range jobs {
+		if j.comes != nil {
+			come = append(come, *j.comes)
 		}
 	}
 	var fx effects
-	err := h.s.Site.DB.Write(ctx, func(t *store.Tx) error {
-		fx = effects{count: map[string]int64{}, names: map[string]string{}}
+	through := false
+	if err := h.s.Site.DB.Write(ctx, func(t *store.Tx) error {
+		through = false
+		fx = effects{count: map[string]int64{}, made: map[string]int64{}, names: map[string]string{}}
 		active, err := t.ProjectActive(h.session.Project)
 		if err != nil {
 			return err
 		}
 		h.active.Store(active)
-		for _, p := range come {
-			if _, err := t.CreateLivePerson(p); err != nil {
+		for i, p := range come {
+			new, err := t.CreateLivePerson(p)
+			if err == nil && !new {
+				// They came in before, only the database could not say so.
+				come[i], err = t.LivePersonWith(p.Session, p.Token)
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -188,18 +293,16 @@ func (h *hub) save(jobs []*job) {
 				}
 			}
 		}
+		through = true
 		return nil
-	})
-	if err != nil {
-		for _, j := range jobs {
-			j.err = either(j.err, err)
-		}
-		return
+	}); err != nil {
+		h.unsure = h.unsure || through // it may be there all the same, if only the answer of the database was lost
+		return err
 	}
 	if len(come) > 0 {
 		h.pub.Lock()
 		for _, p := range come {
-			h.tokens[p.Token], h.names[p.ID] = p.ID, p.Name
+			h.tokens[p.Token], h.names[p.ID], h.came[p.ID] = p.ID, p.Name, h.s.Site.Clock.Ms()
 		}
 		h.pub.Unlock()
 	}
@@ -209,14 +312,14 @@ func (h *hub) save(jobs []*job) {
 	for i, n := range fx.count {
 		h.count[i] += n
 	}
+	for i, n := range fx.made {
+		h.made[i] += n
+	}
 	if len(fx.names) > 0 {
 		h.rename(fx.names)
 	}
 	h.joined = h.joined || len(come) > 0
-	answer()
-	if len(h.dirty) > 0 || h.joined {
-		h.soon(ctx)
-	}
+	return nil
 }
 
 // rename notes the names that participants have now. The caller holds h.mu.
@@ -225,6 +328,7 @@ func (h *hub) rename(names map[string]string) {
 	for person, name := range names {
 		if _, there := h.names[person]; there {
 			h.names[person] = name
+			h.tellSome[person] = true // which of their entries have it
 		}
 	}
 	h.pub.Unlock()
@@ -249,6 +353,8 @@ func (h *hub) take(t *store.Tx, fx *effects, j *job, e Event) (Result, error) {
 	case errors.Is(err, errValue), errors.Is(err, errLong), errors.Is(err, errMany), errors.Is(err, errNotOpen), errors.Is(err, errAnswered),
 		errors.Is(err, errFast), errors.Is(err, errName), errors.Is(err, errGone):
 		out.Result, out.Code = "refused", err.Error()
+	case errors.Is(err, store.ErrText):
+		out.Result, out.Code = "refused", errValue.Error()
 	default:
 		return out, err
 	}
@@ -347,6 +453,9 @@ func later(e Event, seq int64, event string) bool {
 }
 
 func (h *hub) quizAnswer(t *store.Tx, fx *effects, j *job, e Event, i *interaction) error {
+	if _, known := i.content.part(e.Part); !known || e.Type != "answer" {
+		return errValue
+	}
 	was, err := t.LiveAnswerOf(i.ID, e.Part, j.person)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -354,25 +463,19 @@ func (h *hub) quizAnswer(t *store.Tx, fx *effects, j *job, e Event, i *interacti
 		return err
 	case was.Event == e.ID:
 		return errSame
-	default:
+	case was.Value != nil:
 		return errAnswered
+	case !later(e, was.Seq, was.Event): // from before a host has cleared the answers
+		return errOld
 	}
-	p, on := i.part()
-	if _, known := i.content.part(e.Part); !known || e.Type != "answer" {
-		return errValue
+	n := slices.IndexFunc(i.content.Parts, func(p Part) bool { return p.ID == e.Part }) + 1
+	if !slices.Contains(i.step.Asked, n) {
+		return errNotOpen
 	}
-	if !on || p.ID != e.Part {
-		if n := slices.IndexFunc(i.content.Parts, func(p Part) bool { return p.ID == e.Part }); !slices.Contains(i.step.Asked, n+1) {
-			return errNotOpen
-		}
+	if n != i.step.N || !i.step.taking() || j.at > h.stopOf(i, j.at)+lateAnswer {
 		return errLate
 	}
-	if i.step.Phase != asking && i.step.Phase != stopped || j.at > i.step.EndsAt+lateAnswer {
-		return errLate
-	}
-	if state, _ := sessionState(h.session, j.at); state != "open" || i.State != "live" {
-		return errLate
-	}
+	p := i.content.Parts[n-1]
 	var v Value
 	if strictly(e.Value, &v) != nil {
 		return errValue
@@ -393,8 +496,21 @@ func (h *hub) quizAnswer(t *store.Tx, fx *effects, j *job, e Event, i *interacti
 	if _, err := t.PutLiveAnswer(a); err != nil {
 		return err
 	}
-	fx.touched = append(fx.touched, func() { h.touch(i.ID, p.ID, false, false) })
+	fx.touched = append(fx.touched, func() { h.touch(i.ID, p.ID, false, false).stand = i.step.Phase == finished || i.State == "closed" })
 	return nil
+}
+
+// stopOf is when the question of a quiz that is on stops, or has stopped: by itself or by a host, or because the
+// quiz or the session was stopped.
+func (h *hub) stopOf(i *interaction, now int64) int64 {
+	stop := i.step.EndsAt
+	if i.State != "live" {
+		stop = min(stop, i.StoppedAt)
+	}
+	if state, since := sessionState(h.session, now); state == "ended" {
+		stop = min(stop, since)
+	}
+	return stop
 }
 
 // said is the value of an event about an item.
@@ -464,7 +580,7 @@ func (h *hub) newItem(t *store.Tx, fx *effects, j *job, e Event) (string, error)
 	if v.Label != "" && (!c.OwnLabels || !slices.ContainsFunc(c.Labels, func(l Label) bool { return l.ID == v.Label })) {
 		return "", errValue
 	}
-	own, _, err := t.CountLiveItems(i.ID, j.person)
+	own, ever, err := t.CountLiveItemsOf(i.ID, j.person)
 	if err != nil {
 		return "", err
 	}
@@ -472,18 +588,19 @@ func (h *hub) newItem(t *store.Tx, fx *effects, j *job, e Event) (string, error)
 	if i.Kind == Questions {
 		most = maxQuestions
 	}
-	if own >= most || h.count[i.ID]+fx.count[i.ID] >= maxItems {
+	if own >= most || ever >= most+maxRemoved || h.count[i.ID]+fx.count[i.ID] >= maxItems || h.made[i.ID]+fx.made[i.ID] >= maxMade {
 		return "", errMany
 	}
 	if i.Kind == Questions && !h.s.limits.allow("question|"+i.ID+"|"+j.person, freeQuestions, 1000.0/questionEvery) {
 		return "", errFast
 	}
-	m := store.LiveItem{ID: v.Item, Interaction: i.ID, Person: j.person, Text: text, Label: v.Label, Named: h.named(fx, j.person, v.Named), At: j.at, Seq: e.Seq, Event: e.ID}
+	m := store.LiveItem{ID: v.Item, Interaction: i.ID, Person: j.person, Name: h.named(fx, j.person, v.Named), Text: text, Label: v.Label, At: j.at, Seq: e.Seq, Event: e.ID}
 	h.put(&m, i, j.at)
 	if ok, err := t.CreateLiveItem(m); err != nil || !ok {
 		return "", either(err, errValue) // the ID is that of an item in another session
 	}
 	fx.count[i.ID]++
+	fx.made[i.ID]++
 	fx.touched = append(fx.touched, func() { h.touch(i.ID, "", m.State == "shown", true) })
 	return m.State, nil
 }
@@ -495,19 +612,29 @@ func either(a, b error) error {
 	return b
 }
 
-// named reports whether an item shows the name of its author.
-func (h *hub) named(fx *effects, person string, wants bool) bool {
+// maxRemoved is how many entries somebody can take back in an interaction before they cannot write any more, and
+// maxMade how many an interaction can have had: each leaves something behind (see live_items).
+const (
+	maxRemoved = 100
+	maxMade    = 4 * maxItems
+)
+
+// named returns the name that stands beside what somebody writes: theirs, if they want it there.
+func (h *hub) named(fx *effects, person string, wants bool) string {
 	name, now := fx.names[person]
 	if !now {
 		name = h.names[person]
 	}
-	return name != "" && (wants || h.session.Names == "needed")
+	if !wants || h.session.Names == "off" {
+		return ""
+	}
+	return name
 }
 
 // put decides whether others see an item at once (contracts/live-v1.md, section 4).
 func (h *hub) put(m *store.LiveItem, i *interaction, at int64) {
 	m.Held = h.blocked.In(m.Text)
-	if m.Held || i.Kind == Questions && i.content.Moderated {
+	if m.Held || i.content.Moderated {
 		m.State, m.ShownAt = "waiting", 0
 		return
 	}
@@ -561,7 +688,9 @@ func (h *hub) ownItem(t *store.Tx, fx *effects, j *job, e Event) (string, error)
 	was := m.State
 	m.Seq, m.Event = e.Seq, e.ID
 	if e.Type == "withdraw" {
-		m.State, m.Text, m.Label, m.Group = "gone", "", "", ""
+		if err := remove(t, &m); err != nil {
+			return "", err
+		}
 	} else {
 		if m.State == "answered" || m.State == "dismissed" || m.ShownAt > 0 && j.at > m.ShownAt+editTime {
 			return "", errNotOpen
@@ -569,6 +698,7 @@ func (h *hub) ownItem(t *store.Tx, fx *effects, j *job, e Event) (string, error)
 		if m.Text, err = wording(v.Text, i.content.Length); err != nil {
 			return "", err
 		}
+		m.Name = h.named(fx, j.person, m.Name != "")
 		h.put(&m, i, j.at)
 	}
 	if err := t.PutLiveItem(m); err != nil {
@@ -579,6 +709,12 @@ func (h *hub) ownItem(t *store.Tx, fx *effects, j *job, e Event) (string, error)
 	}
 	fx.touched = append(fx.touched, func() { h.touch(i.ID, "", was != "waiting" || m.State == "shown", true) })
 	return m.State, nil
+}
+
+// remove empties an item that is not to be there any more, and does away with the replies to it.
+func remove(t *store.Tx, m *store.LiveItem) error {
+	m.State, m.Name, m.Text, m.Label, m.Group = "gone", "", "", "", ""
+	return t.DropLiveReplies(m.ID)
 }
 
 func (h *hub) vote(t *store.Tx, fx *effects, j *job, e Event) error {
@@ -680,7 +816,7 @@ func (h *hub) replyTo(t *store.Tx, fx *effects, j *job, e Event) (string, error)
 	if !h.s.limits.allow("question|"+i.ID+"|"+j.person, freeQuestions, 1000.0/questionEvery) {
 		return "", errFast
 	}
-	m := store.LiveItem{ID: v.Item, Interaction: i.ID, Parent: to.ID, Person: j.person, Text: text, Named: h.named(fx, j.person, v.Named), At: j.at, Seq: e.Seq, Event: e.ID}
+	m := store.LiveItem{ID: v.Item, Interaction: i.ID, Parent: to.ID, Person: j.person, Name: h.named(fx, j.person, v.Named), Text: text, At: j.at, Seq: e.Seq, Event: e.ID}
 	h.put(&m, i, j.at)
 	if ok, err := t.CreateLiveItem(m); err != nil || !ok {
 		return "", either(err, errValue)
@@ -707,6 +843,12 @@ func (h *hub) name(t *store.Tx, fx *effects, j *job, e Event) error {
 	if err != nil {
 		return err
 	}
+	if state, since := sessionState(h.session, j.at); state == "ended" && j.at > since+lateGrace {
+		if event, err := t.LivePersonEvent(j.person); err != nil || event != e.ID {
+			return either(err, errLate)
+		}
+		return errSame
+	}
 	name, err := h.naming(v.Name)
 	if err != nil {
 		return err
@@ -722,10 +864,17 @@ func (h *hub) name(t *store.Tx, fx *effects, j *job, e Event) error {
 			return errGone
 		}
 		if err == nil && event == e.ID {
+			fx.names[j.person] = name
 			err = errSame
 		}
 		return either(err, errOld)
 	}
 	fx.names[j.person] = name
-	return nil
+	var seen []string // where a host has looked at what is up, with the name beside it
+	for _, i := range h.interactions {
+		if i.content.Moderated {
+			seen = append(seen, i.ID)
+		}
+	}
+	return t.NameLiveItems(j.person, name, seen)
 }

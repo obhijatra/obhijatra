@@ -47,11 +47,13 @@ type Service struct {
 	// goneAfter is how long a page that listens may acknowledge nothing. It is as long as such a page waits
 	// for a sign of the server.
 	goneAfter time.Duration
+	// quiet is how often a stream says that it is still there.
+	quiet time.Duration
 }
 
 // New makes the service of a site.
 func New(s *site.Site) *Service {
-	return &Service{Site: s, Most: DefaultMost, hubs: map[string]*hub{}, limits: &limits{s.Clock, recent.New[bucket](100_000)}, ended: make(chan struct{}), goneAfter: 40 * time.Second,
+	return &Service{Site: s, Most: DefaultMost, hubs: map[string]*hub{}, limits: &limits{s.Clock, recent.New[bucket](100_000)}, ended: make(chan struct{}), goneAfter: 40 * time.Second, quiet: 25 * time.Second,
 		tokenKey: s.Keys.MAC("live/token"), macKey: s.Keys.MAC("live/kept-token")}
 }
 
@@ -105,9 +107,17 @@ func (s *Service) release(h *hub) {
 	}
 	h.idle = time.AfterFunc(hubIdle, func() {
 		s.mu.Lock()
-		defer s.mu.Unlock()
-		if h.users == 0 && s.hubs[h.id] == h {
+		dropped := h.users == 0 && s.hubs[h.id] == h
+		if dropped {
 			delete(s.hubs, h.id)
+		}
+		s.mu.Unlock()
+		if dropped {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if h.timer != nil {
+				h.timer.Stop() // it would keep the hub in memory
+			}
 		}
 	})
 }
@@ -125,6 +135,7 @@ func (s *Service) drop(h *hub) {
 var (
 	errJoin        = errors.New("join_again")
 	errPasscode    = errors.New("passcode_wrong")
+	errTries       = errors.New("passcode_tries") // too many wrong ones from this address
 	errNameNeeded  = errors.New("name_needed")
 	errSoon        = errors.New("session_soon")
 	errSessionOver = errors.New("session_ended")
@@ -219,15 +230,15 @@ func (h *hub) admit(in *joining) (store.LivePerson, error) {
 	}
 	if len(h.session.Passcode) > 0 {
 		tries := "passcode|" + h.id + "|" + in.from
-		if !h.s.limits.has(tries, freePasscodes, 1.0/passcodeEvery) {
-			return p, errFast
+		if !h.s.limits.has(tries, h.s.wrongPasscodes(), 1) {
+			return p, errTries
 		}
 		right, err := h.s.passcode(h.session)
 		if err != nil {
 			return p, err
 		}
 		if !hmac.Equal([]byte(line(in.passcode)), []byte(right)) {
-			h.s.limits.allow(tries, freePasscodes, 1.0/passcodeEvery)
+			h.s.limits.allow(tries, h.s.wrongPasscodes(), 1)
 			return p, errPasscode
 		}
 	}
@@ -247,11 +258,9 @@ func (s *Service) passcode(l store.LiveSession) (string, error) {
 	return string(b), err
 }
 
-// Wrong passcodes from one address: so many at once, then one in so many seconds.
-const (
-	freePasscodes = 20
-	passcodeEvery = 30
-)
+// wrongPasscodes is how many wrong passcodes one address can send at once, and then one a second. A hall full of
+// people can have one address, and one in ten of them may mistype it.
+func (s *Service) wrongPasscodes() float64 { return max(20, float64(s.Most)/10) }
 
 // limits holds a token bucket for each key, in memory.
 type limits struct {
@@ -282,7 +291,7 @@ func (l *limits) has(key string, burst, perSecond float64) bool {
 func (l *limits) take(key string, burst, perSecond, n float64) (ok bool) {
 	now := l.clock.Ms()
 	l.buckets.Change(key, func(b *bucket) {
-		b.used = max(0, b.used-float64(now-b.at)/1000*perSecond)
+		b.used = max(0, b.used-float64(max(0, now-b.at))/1000*perSecond) // the clock may have been set back
 		b.at = now
 		if ok = b.used+max(n, 1) <= burst; ok {
 			b.used += n

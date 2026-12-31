@@ -93,7 +93,9 @@ CREATE TABLE live_items (
   state TEXT NOT NULL CHECK (state IN ('waiting', 'shown', 'answered', 'dismissed', 'gone')),
   label TEXT NOT NULL DEFAULT '',
   in_group TEXT NOT NULL DEFAULT '',
-  named {int} NOT NULL DEFAULT 0,
+  -- The name that stands beside it, for those who want one there. A host has seen it where hosts look first,
+  -- so a later name of the same person does not take its place by itself.
+  name TEXT NOT NULL DEFAULT '',
   private {int} NOT NULL DEFAULT 0,
   star {int} NOT NULL DEFAULT 0,
   -- A blocked word is in it.
