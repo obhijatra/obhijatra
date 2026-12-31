@@ -208,6 +208,20 @@ class KeyboardTest {
     }
 
     @Test
+    fun theArrowsMoveInASheetAndNotBehindIt() = show({
+        Column { for (n in 1..3) DsButton("Behind $n", {}) }
+        DsSheet("Which one?", {}) { for (n in 1..3) DsButton("In front $n", {}) }
+    }) { keys ->
+        keys.goTo("Close")
+        for (n in 1..3) {
+            keys.press(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertEquals("In front $n", keys.focused)
+        }
+        keys.press(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals("In front 2", keys.focused)
+    }
+
+    @Test
     fun theWordsOfAQuestionCanBeReadToTheEnd() = show({
         DsDialog("Delete?", "Delete draft", {}, {}) { Lines() }
     }) { keys ->

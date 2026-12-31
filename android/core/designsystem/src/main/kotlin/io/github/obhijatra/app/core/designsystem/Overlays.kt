@@ -81,7 +81,6 @@ fun DsSheet(
         modifier
             // Material would call every sheet "Bottom sheet".
             .semantics { paneTitle = title }
-            .movedByKeys(scroll) { scroll.viewportSize }
             .onKeyEvent {
                 // Dialogs and menus know this key by themselves.
                 (it.key == Key.Escape && it.type == KeyEventType.KeyUp).also { isEscape -> if (isEscape) close() }
@@ -95,23 +94,26 @@ fun DsSheet(
         scrimColor = Ds.colours.scrim,
         dragHandle = null
     ) {
-        Row(
-            Modifier.padding(start = DsTokens.space24, end = DsTokens.space12, top = DsTokens.space12),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(title, Modifier.weight(1f).semantics { heading() }, style = DsType.title)
-            DsIconButton(DsIcons.Close, words(R.string.common_close), close)
+        // Inside, where the focus is that of the sheet. Outside the arrows would first go through what lies behind it.
+        Column(Modifier.movedByKeys(scroll) { scroll.viewportSize }) {
+            Row(
+                Modifier.padding(start = DsTokens.space24, end = DsTokens.space12, top = DsTokens.space12),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(title, Modifier.weight(1f).semantics { heading() }, style = DsType.title)
+                DsIconButton(DsIcons.Close, words(R.string.common_close), close)
+            }
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(scroll)
+                    .padding(horizontal = DsTokens.space24)
+                    .padding(top = DsTokens.space8, bottom = DsTokens.space24),
+                verticalArrangement = Arrangement.spacedBy(DsTokens.space16),
+                content = content
+            )
+            if (actions != null) DsActionArea(content = actions)
         }
-        Column(
-            Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(scroll)
-                .padding(horizontal = DsTokens.space24)
-                .padding(top = DsTokens.space8, bottom = DsTokens.space24),
-            verticalArrangement = Arrangement.spacedBy(DsTokens.space16),
-            content = content
-        )
-        if (actions != null) DsActionArea(content = actions)
     }
 }
 
