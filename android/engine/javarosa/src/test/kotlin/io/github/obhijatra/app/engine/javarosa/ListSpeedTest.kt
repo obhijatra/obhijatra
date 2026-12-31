@@ -25,7 +25,8 @@ class ListSpeedTest {
         val filters = mapOf(
             "without a filter" to "/data/p[./name != '']",
             "with a filter" to "/data/p[./name != '' and ./age &gt; 17]",
-            "of all others" to "/data/p[./name != '' and ./name != current()/../name]"
+            "of all others" to "/data/p[./name != '' and ./name != current()/../name]",
+            "of all but oneself, by their place" to "/data/p[position() != position(current()/..)]"
         )
         val lines = filters.map { (name, nodes) ->
             val (one, all) = timesOf(nodes)
@@ -68,8 +69,44 @@ class ListSpeedTest {
         return middleOf(nextOne, left = MANY - 1) to middleOf(theSecond, left = 1)
     }
 
+    /** A hundred and twenty households that each have a plot, and no two the same: a list of its own for each, after every answer. */
+    @Test
+    fun choicesThatNoOtherEntryHasStayQuick() = runBlocking<Unit> {
+        val others = "join(' ', /data/p[position() != position(current()/..)]/plot)"
+        val plot = "<select1 ref=\"/data/p/plot\"><label>plot</label>" +
+            "<itemset nodeset=\"instance('l')/root/item[not(selected($others, name))]\">" +
+            "<value ref=\"name\"/><label ref=\"name\"/></itemset></select1>"
+        val plots = (1..PLOTS).joinToString("") { "<item><name>a$it</name></item>" }
+        val form = SmallForm.load(
+            SmallForm.xml(
+                "<p><plot/></p>",
+                repeat("p", plot),
+                model = "<instance id=\"l\"><root>$plots</root></instance>"
+            )
+        )
+        val record = (1..HOUSEHOLDS).joinToString("", "<data id=\"test\" version=\"1\">", "</data>") {
+            "<p><plot>a$it</plot></p>"
+        }
+        form.open(SessionOptions(mode = SessionMode.EDIT, record = SavedRecord(record))).use { session ->
+            val times = (1..5).map { round ->
+                val started = System.nanoTime()
+                session.answer("/data/p[2]/plot", Answer.One("a${HOUSEHOLDS + round}"))
+                assertEquals("a$HOUSEHOLDS", session.question("/data/p[$HOUSEHOLDS]/plot").written)
+                (System.nanoTime() - started) / 1e6
+            }
+            val middle = times.sorted()[times.size / 2]
+            Evidence.write(
+                "speed-plots",
+                listOf("- $HOUSEHOLDS entries, each with a plot that no other has, of $PLOTS: %.0f ms".format(middle))
+            )
+            assertTrue("$times", middle < MOST_MILLIS)
+        }
+    }
+
     private companion object {
         const val MANY = 1000
+        const val HOUSEHOLDS = 120
+        const val PLOTS = 500
 
         /** Of a computer, and wide: it is there to notice work that grows with the square of the number of people. */
         const val MOST_MILLIS = 1500.0

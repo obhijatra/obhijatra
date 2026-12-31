@@ -74,6 +74,6 @@ ADR-18 D2.2 allows these without further review; anything else must be listed in
 | `org.javarosa.xpath.expr.XPathBoolExpr` | To see whether both halves of a filter have an index | Full engine, December 2026 |
 | `org.javarosa.xpath.expr.XPathExpression` | A rule that has been read; `eval` | Full engine, December 2026 |
 | `org.javarosa.xpath.expr.XPathFuncExpr` | The engine's own conversions: `unpack`, `toBoolean`, `toString`, `toDate` | Full engine, December 2026 |
-| `org.javarosa.xpath.expr.XPathPathExpr` | `getReference`: the way to the entries that a list is made of, with its filters, to ask for one entry alone | Full engine, December 2026 |
+| `org.javarosa.xpath.expr.XPathPathExpr` | `getReference`: the way to the entries or rows that a list is made of, with its filters, to ask for one of them alone | Full engine, December 2026 |
 | `org.javarosa.xpath.parser.XPathSyntaxException` | A rule that cannot be read, reported as `form_expression` | Full engine, December 2026 |
 <!-- touchpoints:end -->

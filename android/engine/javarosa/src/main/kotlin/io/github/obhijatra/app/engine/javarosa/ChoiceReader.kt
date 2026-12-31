@@ -34,11 +34,11 @@ internal sealed interface ChoiceSource {
         val certain: Listed?,
         /** Its filter looks at entries around the question other than the one that the question is in. */
         val seesOtherEntries: Boolean,
-        /** Its filter decides about each row by itself, and not by the place of the row among the others. */
+        /** Its filter decides about each row by itself, and not by which others it lets through. */
         goesByRow: Boolean
     ) : ChoiceSource {
-        /** The way to the entries that are choices, when each can be asked for alone whether it is offered. */
-        val way: TreeReference? = if (isFromRecord && goesByRow) (nodes as? XPathPathExpr)?.reference else null
+        /** The way to the rows that are choices, when each can be asked for alone whether it is offered. */
+        val way: TreeReference? = if (goesByRow) (nodes as? XPathPathExpr)?.reference else null
 
         /** Fields of the record that the list follows: those that its filter looks at, and the values in its entries. */
         val watched: List<TreeReference> = fieldsIn(nodes, ref) + if (isFromRecord) valuesIn(ref) else emptyList()
@@ -102,7 +102,7 @@ internal class ChoiceReader(
             .orEmpty().map(Places::refOf)
 
         val seesOthers = nodes != null && rules.seesOthers(nodes, ref)
-        val goesByRow = path != null && path.steps.all { it !is Step.Predicate || goesByRow(it.rule) }
+        val goesByRow = path != null && goesByRow(path)
 
         fun rows(nodes: XPathExpression, order: ChoiceSource.Order?, certain: ChoiceSource.Listed?) =
             ChoiceSource.Listed(
@@ -113,11 +113,14 @@ internal class ChoiceReader(
         return rows(expression, order, rows(certain, null, null))
     }
 
-    /** Not so for `[1]` and `[position() < 3]`. */
-    private fun goesByRow(filter: Expression): Boolean {
+    /** Not so for `[1]`, nor for a place among those that an earlier filter lets through. */
+    private fun goesByRow(nodes: Expression.Path): Boolean {
+        val filters = nodes.steps.filterIsInstance<Step.Predicate>().map { it.rule }
         var looksAtPlaces = false
-        XPath.visit(filter) { if (it is Expression.Call && it.name in PLACES) looksAtPlaces = true }
-        return !looksAtPlaces && RuleWriter.isYesOrNo(filter)
+        for (filter in filters) {
+            XPath.visit(filter) { if (it is Expression.Call && it.name in PLACES) looksAtPlaces = true }
+        }
+        return filters.all(RuleWriter::isYesOrNo) && (filters.size <= 1 || !looksAtPlaces)
     }
 
     /** Every row that the list ever offers. */
