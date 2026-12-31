@@ -204,6 +204,21 @@ class WaitsTest {
     }
 
     @Test
+    fun `on another network a server is asked again when it allows, however long the wait had become`() =
+        atWork(timeout = 1.minutes) {
+            between(at("POST", "/packages", always { answer(503, """{"code":"busy"}""", mapOf("Retry-After" to "90")) }))
+            val made = record()
+            while (state.nextTry - phone.now() < 20 * MINUTES) passInUse(5000)
+            direct()
+            networkChanged(NetworkFacts(offline = false, metered = false, id = "office"))
+            passInUse(MINUTES)
+            assertTrue("not before", made.instance !in server.packages.records)
+            // The connection is looked at every five minutes.
+            passInUse(5 * MINUTES)
+            assertTrue(made.instance in server.packages.records)
+        }
+
+    @Test
     fun `it does not end because uploads themselves made the connection look bad`() = afterALongWait { made ->
         val before = asked("POST /packages")
         pass(state.nextTry - phone.now() - MINUTES)
