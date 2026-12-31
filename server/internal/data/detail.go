@@ -135,16 +135,30 @@ func (s Service) Get(ctx context.Context, sc authz.Scope, id string) (Record, er
 		if out.Data, err = sh.marked(out.Version, out.Data); err != nil {
 			return err
 		}
-		if out.Device == "" {
-			return nil
-		}
-		d, err := t.Device(out.Device)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil
-		}
-		out.MadeWith = RecordDevice{Model: d.Model, OS: d.OS, App: d.App}
+		out.MadeWith, err = madeWith(t, out.Submission)
 		return err
 	})
+	return out, err
+}
+
+// madeWith says what a phone calls itself. One with another survey app says only which app it has; its name is
+// the one that somebody gave it here.
+func madeWith(t *store.Tx, sub store.Submission) (out RecordDevice, err error) {
+	switch {
+	case sub.Device == "":
+		return out, nil
+	case sub.Source == sourceOpenRosa:
+		var a store.SurveyApp
+		a, err = t.SurveyApp(sub.Device)
+		out = RecordDevice{Model: a.Name, App: a.App}
+	default:
+		var d store.Device
+		d, err = t.Device(sub.Device)
+		out = RecordDevice{Model: d.Model, OS: d.OS, App: d.App}
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		err = nil
+	}
 	return out, err
 }
 

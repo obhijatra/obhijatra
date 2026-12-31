@@ -478,9 +478,9 @@ func TestEditByCollector(t *testing.T) {
 		stray := w.send(other, rec("uuid:3", "uuid:2", `{"name":"X"}`), "quarantined edit_not_allowed")
 		want(w.t, "kept apart", stray != sub && !w.get(sub).Conflict, true)
 
-		// Unknown, and not from a device that could still send the original: a new record with a flag.
+		// Unknown, and not from a phone that could still send the original: a new record with a flag.
 		in := w.incoming(w.collector, rec("uuid:5", "uuid:nowhere", `{}`))
-		in.Source = "openrosa"
+		in.Source = "import"
 		n := w.receive(w.collector, in)
 		want(w.t, "status", n.Status, data.Accepted)
 		want(w.t, "flags", w.get(n.Submission).Flags, []xform.Flag{{Path: "meta/deprecatedID", Code: "replaces_unknown"}})

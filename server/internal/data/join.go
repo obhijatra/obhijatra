@@ -22,7 +22,10 @@ import (
 // "original_missing". When the original comes, both become one. So do they when a person has let the edit
 // count meanwhile, or the same visit would count twice.
 
-const sourceDevice = "device"
+const (
+	sourceDevice   = "device"
+	sourceOpenRosa = "openrosa"
+)
 
 // Everybody else waits while the revisions of a record move to another one. So there is a limit to what may
 // wait for one record; the rest stays apart, for a person.
@@ -169,7 +172,7 @@ func (s Service) join(t *store.Tx, id string) (bool, error) {
 			return false, err
 		}
 	}
-	who, err := sender(t, rs[0], now)
+	who, err := sender(t, project, rs[0], now)
 	if err != nil {
 		return false, err
 	}
@@ -410,7 +413,7 @@ func (s Service) reasons(t *store.Tx, id string) (map[int64]string, error) {
 
 // sender is the person who sent a stored revision, with the rights they have now. Nobody is known for one
 // that came through a public link.
-func sender(t *store.Tx, r store.SubmissionRevision, now int64) (authz.Principal, error) {
+func sender(t *store.Tx, project string, r store.SubmissionRevision, now int64) (authz.Principal, error) {
 	if r.Account == "" {
 		return authz.Principal{}, nil
 	}
@@ -419,8 +422,11 @@ func sender(t *store.Tx, r store.SubmissionRevision, now int64) (authz.Principal
 		return authz.Principal{}, err
 	}
 	who, err := t.Principal(a, now)
-	if r.Source == sourceDevice {
+	switch r.Source {
+	case sourceDevice:
 		who.Kind, who.Device = "device", r.Device
+	case sourceOpenRosa:
+		who = who.OnSurveyApp(r.Device, project)
 	}
 	return who, err
 }
