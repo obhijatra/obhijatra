@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -198,6 +199,37 @@ func TestReadingInAnyOrder(t *testing.T) {
 		if rest, err := io.ReadAll(f); err != nil || string(rest) != content[from+5:] {
 			t.Fatalf("from %d: %d bytes, %v", from, len(rest), err)
 		}
+	}
+}
+
+// On Windows a file stays while somebody reads it, for example a backup. Elsewhere the reader keeps what it has open.
+func TestDeleteUnusedWhileSomebodyReads(t *testing.T) {
+	keys, err := crypto.NewKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := blob.Open(t.TempDir(), keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha, _, err := s.Put(t.Context(), strings.NewReader("a photo"), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.Open(sha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if gone, err := s.DeleteUnused(sha, 0); err != nil || gone == (runtime.GOOS == "windows") {
+		t.Error(gone, err)
+	}
+	if b, err := io.ReadAll(f); err != nil || string(b) != "a photo" {
+		t.Errorf("%q %v", b, err)
+	}
+	_ = f.Close()
+	if gone, err := s.DeleteUnused(sha, 0); err != nil || !gone {
+		t.Error(gone, err)
 	}
 }
 

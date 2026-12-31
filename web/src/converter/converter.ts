@@ -301,6 +301,12 @@ function shippedBundle(): Bundle | null {
     return { base: `${location.origin}/tools/${__CONVERTER__.folder}/`, files: __CONVERTER__.files };
 }
 
+/** Where the terms of the programs in the converter are, if this website has a converter. */
+export function licencesURL(): string | null {
+    const bundle = shippedBundle();
+    return bundle && `${bundle.base}licences.txt`;
+}
+
 function createWorker(): Worker {
     return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'converter' });
 }

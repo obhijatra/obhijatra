@@ -53,7 +53,7 @@ func TestRun(t *testing.T) {
 			return slices.Clone(did), busy
 		}
 		job := func(name string, every time.Duration, takes time.Duration, err error) Job {
-			return Job{name, every, func(ctx context.Context) (int, error) {
+			return Job{name, name, every, func(ctx context.Context) (int, error) {
 				begin(name + " " + time.Since(start).String())
 				defer end()
 				select {
@@ -68,7 +68,7 @@ func TestRun(t *testing.T) {
 		s := New(clock.System, slog.New(slog.NewTextHandler(&log, nil)), []Job{
 			job("a", time.Hour, 5*time.Minute, nil),
 			job("b", 90*time.Minute, 0, errors.New("the disk is full")),
-			{"c", 1000 * time.Hour, func(context.Context) (int, error) { panic("a mistake") }},
+			{"c", "c", 1000 * time.Hour, func(context.Context) (int, error) { panic("a mistake") }},
 		})
 		go func() { defer close(done); s.Run(ctx) }()
 		time.Sleep(2*time.Hour + 9*time.Minute)
@@ -76,6 +76,11 @@ func TestRun(t *testing.T) {
 		want := []string{"a 1m0s", "b 6m0s", "a 1h6m0s", "b 1h36m0s"}
 		if did, _ := soFar(); !slices.Equal(did, want) {
 			t.Errorf("%q, want %q", did, want)
+		}
+		for i, want := range []Done{{"a", start.Add(71 * time.Minute).UnixMilli(), false}, {"b", start.Add(96 * time.Minute).UnixMilli(), true}, {"c", start.Add(6 * time.Minute).UnixMilli(), true}} {
+			if got := s.Done()[i]; got != want {
+				t.Errorf("%+v, want %+v", got, want)
+			}
 		}
 		time.Sleep(3 * time.Minute) // a runs again, for five minutes
 		stop()
@@ -99,7 +104,7 @@ func TestRun(t *testing.T) {
 // they reach the internet.
 func TestClockPutRight(t *testing.T) {
 	now, runs := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), 0
-	s := New(func() time.Time { return now }, slog.New(slog.DiscardHandler), []Job{{"a", time.Hour, func(context.Context) (int, error) { runs++; return 0, nil }}})
+	s := New(func() time.Time { return now }, slog.New(slog.DiscardHandler), []Job{{"a", "a", time.Hour, func(context.Context) (int, error) { runs++; return 0, nil }}})
 	s.due(t.Context())
 	s.due(t.Context())
 	now = time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)

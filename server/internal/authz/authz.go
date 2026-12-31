@@ -290,6 +290,11 @@ func SameRights(a, b Principal, project string) bool {
 		})
 }
 
+// HoldsEverything reports whether p may do everything there is, on the whole site.
+func HoldsEverything(p Principal) bool {
+	return !slices.ContainsFunc(Every(), func(c Cap) bool { return !siteWide(p, c) })
+}
+
 func siteWide(p Principal, c Cap) bool {
 	if p.Only != nil || p.OnlyProject != "" {
 		return false

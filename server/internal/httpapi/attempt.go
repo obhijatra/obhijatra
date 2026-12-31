@@ -33,7 +33,7 @@ var errArrived = Problem{Status: http.StatusConflict, Code: "arrived_before"}
 // done it, nothing is saved and the answer is the earlier one.
 func (a *API) once(r *Req, work func() ([]byte, error)) ([]byte, error) {
 	name := r.Header.Get("X-Obhijatra-Attempt")
-	if name == "" || r.access.public || r.Method == http.MethodGet {
+	if name == "" || r.access.public || r.access.secret || r.Method == http.MethodGet {
 		return work()
 	}
 	if !id.Valid(name) {

@@ -35,6 +35,8 @@ type Config struct {
 	Data string
 	// KeyFile holds the server's secrets. Keep it apart from Data.
 	KeyFile string
+	// Backups is the folder for backups; see BackupFolder. Empty means a folder next to Data.
+	Backups string
 	// DatabaseURL is a postgres:// address, or empty for the built-in database.
 	DatabaseURL string
 	// DatabaseConnections is the most connections to open to that address, 3 or more; 0 leaves it to
@@ -44,8 +46,15 @@ type Config struct {
 	PublicURL string
 	// KeepFree is how many bytes of the disk with Data stay free; see Site.Room. 0 leaves it to the operator.
 	KeepFree int64
-	Clock    clock.Clock
-	Log      *slog.Logger
+	// Locked says that the caller holds Lock.
+	Locked bool
+	// AfterRestore lets Open open data that was put back from a backup, for osp.AfterRestore.
+	AfterRestore bool
+	// BeforeUpdate is called before this version of the program first uses data that another version has used,
+	// and before it changes any tables. If it returns an error, everything stays as it is. Nil means nothing.
+	BeforeUpdate func(context.Context, Update) error
+	Clock        clock.Clock
+	Log          *slog.Logger
 }
 
 // Site is an open server.
@@ -174,6 +183,9 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err := disk.MkdirAll(c.Data); err != nil {
 		return nil, err
 	}
+	if err := c.restored(); err != nil {
+		return nil, err
+	}
 	hasFile := c.DatabaseURL == "" && !missing(c.file())
 
 	keys, err := crypto.LoadKeys(c.KeyFile)
@@ -195,7 +207,7 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("key file: %w", err)
 	}
-	db, err := store.Open(ctx, store.Config{URL: c.DatabaseURL, Connections: c.DatabaseConnections, Path: c.file(), Key: keys.Database(), Log: c.Log})
+	db, err := store.Connect(ctx, store.Config{URL: c.DatabaseURL, Connections: c.DatabaseConnections, Path: c.file(), Key: keys.Database(), Log: c.Log})
 	if errors.Is(err, store.ErrKey) {
 		return nil, wrongKeys(c)
 	}
@@ -204,9 +216,9 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	}
 	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings(), signers: map[string]*crypto.Signer{}, Free: disk.Free}
 	s.open, s.close = context.WithCancel(context.WithoutCancel(ctx))
-	if s.Blobs, err = blob.Open(filepath.Join(c.Data, "files"), keys); err == nil {
+	if s.Blobs, err = blob.Open(filepath.Join(c.Data, FilesFolder), keys); err == nil {
 		s.Blobs.Now, s.Blobs.Room = c.Clock, s.Room
-		err = s.prepare(ctx, fresh && c.DatabaseURL != "")
+		err = s.update(ctx, fresh && c.DatabaseURL != "")
 	}
 	if err != nil {
 		_ = s.Close()
@@ -240,39 +252,40 @@ func (s *Site) Close() error {
 
 // prepare loads what the database holds, or makes it on the first start. With saveKeys it also saves
 // the key file, last of all: a database that already has keys is found out before that.
-func (s *Site) prepare(ctx context.Context, saveKeys bool) error {
-	return s.DB.Write(ctx, func(t *store.Tx) error {
-		now := s.Clock.Ms()
-		s.ID = ""
-		if err := t.Setting("site.id", &s.ID); err != nil {
+func (s *Site) prepare(t *store.Tx, saveKeys bool) error {
+	now := s.Clock.Ms()
+	s.ID = ""
+	if err := t.Setting("site.id", &s.ID); err != nil {
+		return err
+	}
+	if s.ID == "" {
+		s.ID = id.New()
+		if err := t.PutSetting("site.id", s.ID, now); err != nil {
 			return err
 		}
-		if s.ID == "" {
-			s.ID = id.New()
-			if err := t.PutSetting("site.id", s.ID, now); err != nil {
-				return err
-			}
+	}
+	var err error
+	if s.settings, err = savedSettings(t); err != nil {
+		return err
+	}
+	if err := s.noteVersion(t, now); err != nil {
+		return err
+	}
+	if err := s.readyMadeRoles(t, now); err != nil {
+		return err
+	}
+	if err := s.loadSigner(t, now); err != nil {
+		return err
+	}
+	if err := s.loadSealers(t, now); err != nil {
+		return err
+	}
+	if saveKeys {
+		if err := s.Keys.Save(s.Config.KeyFile); err != nil {
+			return fmt.Errorf("key file: %w", err)
 		}
-		var err error
-		if s.settings, err = savedSettings(t); err != nil {
-			return err
-		}
-		if err := s.readyMadeRoles(t, now); err != nil {
-			return err
-		}
-		if err := s.loadSigner(t, now); err != nil {
-			return err
-		}
-		if err := s.loadSealers(t, now); err != nil {
-			return err
-		}
-		if saveKeys {
-			if err := s.Keys.Save(s.Config.KeyFile); err != nil {
-				return fmt.Errorf("key file: %w", err)
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // readyMadeRoles saves the ready-made roles as this version of the program has them. Where that changes

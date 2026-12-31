@@ -175,6 +175,8 @@ func wrap(err error) error {
 		return fmt.Errorf("%w: %w", ErrText, err)
 	case isBusy(err):
 		return fmt.Errorf("%w: %w", ErrBusy, err)
+	case errors.Is(err, sqlite3.FULL):
+		return fmt.Errorf("%w: %w", ErrFull, err)
 	default:
 		return err
 	}

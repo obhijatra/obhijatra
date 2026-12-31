@@ -116,7 +116,7 @@ jobs:
           # The runner's own Go fetches exactly this version and checks it against Go's public
           # checksum database (sum.golang.org).
           GOTOOLCHAIN: go${{ env.GO_VERSION }}
-        run: go test -timeout 15m ./internal/blob ./internal/crypto ./internal/site ./internal/store
+        run: go test -timeout 15m ./internal/backup ./internal/blob ./internal/crypto ./internal/disk ./internal/site ./internal/store
 
   build:
     name: Converter, website and server program

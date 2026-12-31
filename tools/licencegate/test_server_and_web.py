@@ -151,6 +151,25 @@ class GoModules(Folder):
         for path in ("golang.org/x/text", "google.golang.org/protobuf", "github.com/google/uuid"):
             self.assertTrue(self.judge(path=path)[2], path)
 
+    def test_go_itself_is_part_of_the_program(self):
+        self.put("LICENSE", TEXTS["BSD-3-Clause"])
+        self.put("PATENTS", "About patents.")
+        self.put("src/cmd/vendor/tool/LICENSE", "Other terms, of a tool that is in no program of ours.")
+        _, use, passed, licence, texts = gate.judge_go_itself(POLICY, NOTHING, self.root)
+        self.assertEqual((use, passed, licence, texts[1]), ("server", True, "BSD-3-Clause", "About patents."))
+        self.put("LICENSE", "Other terms.")
+        self.assertFalse(gate.judge_go_itself(POLICY, NOTHING, self.root)[2])
+
+    def test_trap_the_program_with_the_texts_of_other_libraries(self):
+        texts = gate.all_notices([("a@1", "server", True, "MIT", ["Terms of A."]), ("b@1", "server test", True, "MIT", ["B"]),
+                                  ("licences.txt", "server", True, "", [])], ("server",))
+        self.assertIn(f"{RULE}\na@1 (MIT)\n{RULE}\n\nTerms of A.\n", texts)
+        self.assertEqual(texts.count(RULE), 2)
+        self.assertFalse(gate.judge_program(texts, self.root / "licences.txt")[2])
+        self.put("licences.txt", texts)
+        self.assertTrue(gate.judge_program(texts, self.root / "licences.txt")[2])
+        self.assertFalse(gate.judge_program(texts + "\nMore.\n", self.root / "licences.txt")[2])
+
     def test_sees_every_computer_and_the_tests(self):
         names = {"everywhere": "main.go", "onwindows": "only_windows.go", "onarm": "only_arm64.go",
                  "onmac": "only_darwin.go", "intests": "main_test.go", "inwindowstests": "win_windows_test.go"}

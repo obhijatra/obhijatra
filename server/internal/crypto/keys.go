@@ -65,6 +65,11 @@ func LoadKeys(path string) (*Keys, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ParseKeys(b)
+}
+
+// ParseKeys reads the content of a key file.
+func ParseKeys(b []byte) (*Keys, error) {
 	var f keyFile
 	if err := json.Unmarshal(b, &f); err != nil || f.Format != keyFormat || len(f.Master) != 32 {
 		return nil, ErrKeyFile
@@ -76,6 +81,15 @@ func LoadKeys(path string) (*Keys, error) {
 	return &Keys{master: f.Master, storage: s}, nil
 }
 
+// File returns the content of the key file.
+func (k *Keys) File() []byte {
+	b, err := json.MarshalIndent(keyFile{keyFormat, keyAbout, k.master, k.storage.String()}, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	return append(b, '\n')
+}
+
 // Save writes the key file, readable only by this user. It never replaces an existing file, and a
 // file with this name is always complete: a full disk or a power cut leaves none.
 func (k *Keys) Save(path string) error {
@@ -83,16 +97,12 @@ func (k *Keys) Save(path string) error {
 	if err := disk.MkdirAll(dir); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(keyFile{keyFormat, keyAbout, k.master, k.storage.String()}, "", "  ")
-	if err != nil {
-		return err
-	}
 	tmp, err := os.CreateTemp(dir, ".keys-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	_, werr := tmp.Write(append(b, '\n'))
+	_, werr := tmp.Write(k.File())
 	if err := errors.Join(werr, tmp.Sync(), tmp.Close()); err != nil {
 		return err
 	}
@@ -128,6 +138,16 @@ func (k *Keys) Database() []byte { return k.derive("obhijatra/db/v1", 64) }
 
 // MAC returns a key for keyed hashes of the given purpose.
 func (k *Keys) MAC(purpose string) []byte { return k.derive("obhijatra/mac/v1/"+purpose, 32) }
+
+// Backup returns the key that opens every backup this server has made. It follows from the key file, so a
+// copy of that is enough to put a backup back.
+func (k *Keys) Backup() *Sealer {
+	s, err := ParseSealer(bech32("AGE-SECRET-KEY-PQ-", k.derive("obhijatra/backup/v1", 32)))
+	if err != nil {
+		panic(err) // any 32 bytes are a key
+	}
+	return s
+}
 
 // EncryptSecret encrypts a small secret for one place in the database. where is "table|column|row".
 func (k *Keys) EncryptSecret(where string, secret []byte) ([]byte, error) {
@@ -203,6 +223,9 @@ func (s *Sealer) Secret() string { return s.id.String() }
 // Recipient returns the public key as text ("age1pq1…").
 func (s *Sealer) Recipient() string { return s.id.Recipient().String() }
 
+// ErrSealed means that none of the keys opens the content.
+var ErrSealed = errors.New("sealed for somebody else")
+
 // Open decrypts a sealed stream with any of the keys.
 func Open(src io.Reader, keys ...*Sealer) (io.Reader, error) {
 	ids := make([]age.Identity, len(keys))
@@ -210,14 +233,18 @@ func Open(src io.Reader, keys ...*Sealer) (io.Reader, error) {
 		ids[i] = k.id
 	}
 	r, err := age.Decrypt(src, ids...)
+	if errors.As(err, new(*age.NoIdentityMatchError)) {
+		return nil, fmt.Errorf("cannot open sealed content: %w", ErrSealed)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("cannot open sealed content: %w", err)
 	}
 	return r, nil
 }
 
-// Seal encrypts b to the recipients.
-func Seal(b []byte, recipients ...string) ([]byte, error) {
+// SealWriter returns a writer that encrypts to the recipients and writes the result to dst. It must be
+// closed.
+func SealWriter(dst io.Writer, recipients ...string) (io.WriteCloser, error) {
 	rs := make([]age.Recipient, len(recipients))
 	for i, r := range recipients {
 		p, err := age.ParseHybridRecipient(r)
@@ -226,8 +253,13 @@ func Seal(b []byte, recipients ...string) ([]byte, error) {
 		}
 		rs[i] = p
 	}
+	return age.Encrypt(dst, rs...)
+}
+
+// Seal encrypts b to the recipients.
+func Seal(b []byte, recipients ...string) ([]byte, error) {
 	var out bytes.Buffer
-	w, err := age.Encrypt(&out, rs...)
+	w, err := SealWriter(&out, recipients...)
 	if err != nil {
 		return nil, err
 	}

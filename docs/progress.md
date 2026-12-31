@@ -5,7 +5,7 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
-## 27 December 2026: the Android app, from the invitation to the corrected record
+## 31 December 2026: the Android app, from the invitation to the corrected record
 
 The Android app is no longer an empty screen. A person joins a server with it, fills in forms without a connection, sends the records and corrects what the office sends back. **There is no release to install, and no real phone has been used yet.**
 
@@ -35,6 +35,7 @@ The Android app is no longer an empty screen. A person joins a server with it, f
 - *Notifications.* Whoever does not open the app does not hear of a message or a correction.
 - *A way without a server:* forms and records cannot be handed over as files. A finished record cannot be deleted by hand, nor used as the start of a new one.
 - *Live sessions.*
+- *An office without internet whose server has made its certificate itself.* The app accepts only certificates that Android accepts by itself, also when somebody has installed another one on the phone. It cannot reach such a server yet.
 
 **Not tried**
 
@@ -42,6 +43,33 @@ The Android app is no longer an empty screen. A person joins a server with it, f
 - No real screen reader (TalkBack). Tests check what the app hands to one, not how it sounds.
 - The Bangla wording is a draft that nobody has approved.
 - No outside expert has audited the app. The limits of its design are in `docs/security/limits.md`.
+
+## 31 December 2026: a server that somebody without training can keep safe
+
+**Built**
+
+- **Backups.** The server copies everything into one encrypted file while people go on working, by itself every night or week, and again before a new version changes the database. It reads each file back from start to end and puts the rows into a new database once. A code that is shown once, or a key of the organisation, opens it.
+- **Putting back.** `obhijatra restore` tests a backup or puts it back, on the same computer or a new one, also from the built-in database into PostgreSQL and the other way round. What was there is moved aside, not deleted.
+- **The page "Server"** on the website: backups with their timetable, the room on the disk, work that is not finished, the version, and the licence texts of all libraries, which `obhijatra licences` shows too. The overview warns when nobody has set up backups, when the last one failed, and when the last good one is too old.
+
+**How it is checked**
+
+- On both databases: every table comes back as it was; a changed, cut or mixed-up file is refused; files that the server itself had lost are named, and older backups are then kept; nothing readable shows in a backup; people can send records while one is made.
+- In a browser, against the real program: a server with a record and a photo is backed up and thrown away; a new one is made from the file and the code, and shows both. The phone then sends the record that was newer than the backup once more (tested without a browser).
+
+**Found by separate automatic reviews, and corrected**
+
+No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing it.
+
+- Four of them looked at the backups, the page, the commands and the documents; four others tried every fault again. 63 were confirmed, 14 of them serious. The worst: a wrong clock could make the server delete its newest backup; with the disk for backups pulled out, the server went on writing them to its own disk; a restore that broke off half-way left old and new data mixed; the page called a backup ready that had broken off; and the overview hid warnings about backups from the person who looks after them.
+- Three more tried the corrected version, and three others tried their faults again. That brought 27, 3 of them serious: two servers with one folder for backups replaced each other's file; and a restore that was cut off at its last step, or could not write the new key file, could not be undone without damage. They are corrected too.
+- A last look at those corrections found 7 more, none of them serious. For example, a server that was moved to another computer together with its backups took the disk for backups for missing, and the overview did not say that photos were missing in the last backup. All are corrected, each with a test.
+
+**Open**
+
+- The largest backup tried holds a few megabytes. How long one takes with many gigabytes of photos is not measured yet.
+- A backup always holds everything. With much more than 100 GB of photos, a daily one takes much room and time.
+- Backups on the same disk as the data do not help when that disk breaks. The website says so, and does not carry them anywhere by itself.
 
 ## 26 and 27 December 2026: from a spreadsheet to a checked record
 
@@ -63,19 +91,19 @@ The parts that were built side by side now work as one: a form goes from a sprea
 
 - The server's tests run on SQLite and on PostgreSQL.
 - The website is tried in a real browser against the real server program: every flow with its errors, people without the right, a lost connection and two people at once. axe-core, a program that looks for barriers for people with disabilities, checks each page in several sizes, colours and languages.
-- Small stories about filling in forms, and forms that must be refused (`conformance/`), say what the browser must do. They are told in Chromium, Firefox and WebKit; the Android app has to pass the same ones (section above).
+- Small stories about filling in forms, and forms that must be refused (`conformance/`), say what the browser must do. They are told in Chromium, Firefox and WebKit; the Android app has to pass the same ones (first section of 31 December).
 - GitHub makes the converter, the website and the server program once for every change, and tries them in Chromium, Firefox and WebKit, the browser engine of Safari. Pictures of what fails are kept for seven days.
 - Everything that is passed on names its authors: `PROVENANCE.csv`, `THIRD-PARTY-NOTICES.txt`, and a licence check that now also covers the Python packages of the converter.
 
-**Found by separate reviews, and corrected**
+**Found by separate automatic reviews, and corrected**
 
-- People who had not written the code reviewed the server, the website and the checks themselves. A second one confirmed 95 faults, 21 of them serious. The worst: a collector could fetch rows of a shared list outside their own area; an encrypted correction could blank a readable record; answers that depend on dates, times or patterns came out wrong in the browser; a record could be deleted after a wipe although it had never been sent; saving an old page could switch a switched-off account on again; no check stopped a red change to the website or the server.
-- Somebody else then tried every correction on the joined version. That brought smaller faults, among them one where two corrections had met; they are corrected too.
+- Separate sessions of Claude, which had not written the code, reviewed the server, the website and the checks themselves; no human being has done so yet. A second one confirmed 95 faults, 21 of them serious. The worst: a collector could fetch rows of a shared list outside their own area; an encrypted correction could blank a readable record; answers that depend on dates, times or patterns came out wrong in the browser; a record could be deleted after a wipe although it had never been sent; saving an old page could switch a switched-off account on again; no check stopped a red change to the website or the server.
+- Another one then tried every correction on the joined version. That brought smaller faults, among them one where two corrections had met; they are corrected too.
 
 **Open**
 
 - **No outside expert has audited anything.** Do not use it for real data yet.
-- **Not built yet:** public forms and live sessions in the browser, drawing a form on the screen instead of in a spreadsheet, a command for backup and restore, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- **Not built yet:** public forms and live sessions in the browser, drawing a form on the screen instead of in a spreadsheet, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
 - A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.
@@ -92,7 +120,6 @@ The parts that were built side by side now work as one: a form goes from a sprea
 - In a repeat with a number that another answer gives, bringing back about 200 entries at once can take a minute in a form with many formulas.
 - A table on the website with more than 120 records: after the last "Show more" the keyboard goes back to the top of the table.
 - PostgreSQL is accepted only with databases in UTF-8.
-- The collection app shows the licence texts of the website. Those of the libraries in the server program are collected by the licence check, but no page shows them yet.
 - **Open licence questions**, for the owner to decide: the two Python packages pyxform and openpyxl, which are inside the converter, hold a few short pieces that they credit to a forum answer, a blog, two published recipes and a program whose page is closed. Both packages are published under licences that are allowed here. The licence check names each piece in its report (`licensing/reviewed-libraries.yaml`, at the end).
 - The limits of the design are in `docs/security/limits.md`.
 

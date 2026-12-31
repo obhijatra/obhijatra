@@ -13,4 +13,6 @@ func (a *API) featureRoutes(records data.Service) {
 	a.messageRoutes()
 	a.waitingRoutes()
 	a.deviceRoutes()
+	a.serverRoutes()
+	a.backupRoutes()
 }
