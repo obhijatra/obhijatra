@@ -492,82 +492,91 @@ test('On a phone every question is a page of its own, and “back” leads to th
     await expect(page.getByRole('textbox', { name: 'Choice 2' })).toHaveCount(0);
 });
 
-test('The page of the builder in every size, language and colour', async ({ open, owner }) => {
-    const project = await owner.project('Pictures of it');
-    const first = await open(owner, `/projects/${project.id}/forms/new`);
-    const sheets = wells();
-    sheets.survey.splice(
-        2,
-        0,
-        ['begin group', 'visit', 'The visit', 'পরিদর্শন', ''],
-        ['date', 'day', 'On which day?', 'কবে?', ''],
-        ['end group', '', '', '', ''],
-    );
-    await bring(first, sheets);
-    const at = new URL(first.url()).pathname;
-    for (const look of LOOKS) {
-        const say = words(look.language ?? 'en', 'common', 'builder');
-        const page = await open(owner, at, look);
-        await expect(lines(page)).toHaveCount(5);
-        await inspect(page, 'builder', look);
-        await button(page, say('add')).first().click();
-        await expect(page.getByRole('dialog', { name: say('add') })).toBeVisible();
-        await inspect(page, 'builder-add', look);
-        await page.keyboard.press('Escape');
-        await lines(page).nth(1).focus();
-        await page.keyboard.press('Shift+F10');
-        await expect(page.getByRole('menu')).toBeVisible();
-        await inspect(page, 'builder-menu', look);
-        await page.keyboard.press('Escape');
-        await lines(page).nth(4).click();
-        await expect(page.locator('.q-panel')).toBeVisible();
-        await inspect(page, 'builder-question', look);
-        await page.context().close();
-    }
-});
-
-test('The other parts of the builder in every size, language and colour', async ({ open, owner }) => {
-    const project = await owner.project('More pictures of it');
-    const first = await open(owner, `/projects/${project.id}/forms/new`);
-    const sheets = wells();
-    sheets.survey.forEach((row, i) => row.push(['relevant', '', "${owner} != ''", ''][i]!));
-    await bring(first, sheets);
-    // A mistake can be made here only: a spreadsheet with one is not taken.
-    await line(first, 'Does it give water').click();
-    await wording(first).fill('Does it give ${ownr} water?');
-    await saved(first);
-    const at = new URL(first.url()).pathname;
-    for (const look of LOOKS) {
-        const say = words(look.language ?? 'en', 'common', 'builder', 'builder_question', 'builder_choices');
-        const page = await open(owner, `${at}?part=choices&list=state`, look);
-        await expect(page.locator('[data-choice]')).toHaveCount(3);
-        await inspect(page, 'builder-choices', look);
-        for (const part of ['languages', 'settings']) {
-            await page.goto(`${at}?part=${part}`);
-            await expect(page.getByRole('main').getByRole('textbox').first()).toBeVisible();
-            await inspect(page, `builder-${part}`, look);
+// Every size with its languages and colours.
+for (const size of ['desktop', 'tablet', 'phone'] as const) {
+    test(`The page of the builder: ${size}`, async ({ open, owner }) => {
+        const project = await owner.project('Pictures of it');
+        const first = await open(owner, `/projects/${project.id}/forms/new`);
+        const sheets = wells();
+        sheets.survey.splice(
+            2,
+            0,
+            ['begin group', 'visit', 'The visit', 'পরিদর্শন', ''],
+            ['date', 'day', 'On which day?', 'কবে?', ''],
+            ['end group', '', '', '', ''],
+        );
+        await bring(first, sheets);
+        const at = new URL(first.url()).pathname;
+        for (const look of LOOKS.filter((x) => x.size === size)) {
+            const say = words(look.language ?? 'en', 'common', 'builder');
+            const page = await open(owner, at, look);
+            await expect(lines(page)).toHaveCount(5);
+            await inspect(page, 'builder', look);
+            await button(page, say('add')).first().click();
+            await expect(page.getByRole('dialog', { name: say('add') })).toBeVisible();
+            await inspect(page, 'builder-add', look);
+            await page.keyboard.press('Escape');
+            await lines(page).nth(1).focus();
+            await page.keyboard.press('Shift+F10');
+            await expect(page.getByRole('menu')).toBeVisible();
+            await inspect(page, 'builder-menu', look);
+            await page.keyboard.press('Escape');
+            await lines(page).nth(4).click();
+            await expect(page.locator('.q-panel')).toBeVisible();
+            await inspect(page, 'builder-question', look);
+            await page.goto(`${at}?part=try`);
+            await expect(page.locator('.try-screen').getByRole('textbox')).toBeVisible(converted);
+            await inspect(page, 'builder-try', look);
+            await page.context().close();
         }
-        await page.goto(`${at}?part=try`);
-        await expect(page.locator('.try-part-wait')).toHaveCount(0, converted);
-        await inspect(page, 'builder-try', look);
+    });
 
-        // A rule.
-        await page.goto(at);
-        await lines(page).nth(1).click();
-        await button(page, new RegExp(`^${say('set_relevant')}`)).click();
-        await inspect(page, 'builder-rule', look);
+    test(`The other parts of the builder: ${size}`, async ({ open, owner }) => {
+        const project = await owner.project('More pictures of it');
+        const first = await open(owner, `/projects/${project.id}/forms/new`);
+        const sheets = wells();
+        sheets.survey.forEach((row, i) => row.push(['relevant', '', "${owner} != ''", ''][i]!));
+        await bring(first, sheets);
+        // A mistake can be made here only: a spreadsheet with one is not taken.
+        await line(first, 'Does it give water').click();
+        await wording(first).fill('Does it give ${ownr} water?');
+        await saved(first);
+        const at = new URL(first.url()).pathname;
+        for (const look of LOOKS.filter((x) => x.size === size)) {
+            const say = words(
+                look.language ?? 'en',
+                ...['common', 'builder', 'builder_question', 'builder_choices', 'builder_saving'],
+            );
+            const page = await open(owner, `${at}?part=choices&list=state`, look);
+            await expect(page.locator('[data-choice]')).toHaveCount(3);
+            await inspect(page, 'builder-choices', look);
+            for (const part of ['languages', 'settings']) {
+                await page.goto(`${at}?part=${part}`);
+                await expect(page.getByRole('main').getByRole('textbox').first()).toBeVisible();
+                await inspect(page, `builder-${part}`, look);
+            }
+            await page.goto(`${at}?part=try`);
+            await expect(page.getByText(say('try_none'))).toBeVisible(converted);
+            await inspect(page, 'builder-try-none', look);
 
-        // What is wrong, and where else choices can come from.
-        await page.goto(at);
-        await button(page, new RegExp(`^${say('problems')}`)).click(converted);
-        await expect(page.getByRole('dialog').getByRole('listitem').first()).toBeVisible();
-        await inspect(page, 'builder-problems', look);
-        await page.keyboard.press('Escape');
-        await lines(page).nth(2).click();
-        await button(page, 'state').click();
-        await page.getByRole('menuitem', { name: say('source_change') }).click();
-        await expect(page.getByRole('dialog', { name: say('source') })).toBeVisible();
-        await inspect(page, 'builder-source', look);
-        await page.context().close();
-    }
-});
+            // A rule.
+            await page.goto(at);
+            await lines(page).nth(1).click();
+            await button(page, new RegExp(`^${say('set_relevant')}`)).click();
+            await inspect(page, 'builder-rule', look);
+
+            // What is wrong, and where else choices can come from.
+            await page.goto(at);
+            await button(page, new RegExp(`^${say('problems')}`)).click(converted);
+            await expect(page.getByRole('dialog').getByRole('listitem').first()).toBeVisible();
+            await inspect(page, 'builder-problems', look);
+            await page.keyboard.press('Escape');
+            await lines(page).nth(2).click();
+            await button(page, 'state').click();
+            await page.getByRole('menuitem', { name: say('source_change') }).click();
+            await expect(page.getByRole('dialog', { name: say('source') })).toBeVisible();
+            await inspect(page, 'builder-source', look);
+            await page.context().close();
+        }
+    });
+}
