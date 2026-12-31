@@ -36,6 +36,8 @@ internal object Values {
     /** Closer than this to a whole number is that number, as the engine has it. */
     private const val NO_FRACTION = 1e-12
 
+    private const val JAVA_ENDINGS = "dDfF"
+
     private const val DAY_LENGTH = 10
     private val LOOKS_LIKE_A_DATE = Regex("""\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}\S*)?""")
 
@@ -146,8 +148,15 @@ internal object Values {
     fun dateIn(text: String): Date? =
         if (text.length >= DAY_LENGTH && LOOKS_LIKE_A_DATE.matches(text)) DateUtils.parseDateTime(text) else null
 
+    /** The number that [text] is. Java would take `1d`, `1f` and `0x1p1` for numbers too, which no other platform does. */
+    fun numberIn(text: String): Double? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed.last() in JAVA_ENDINGS || trimmed.contains('x', ignoreCase = true)) return null
+        return trimmed.toDoubleOrNull()
+    }
+
     private fun number(text: String, type: Int): IAnswerData? {
-        val number = text.trim().toDouble()
+        val number = numberIn(text) ?: return null
         val fits = type != Constants.DATATYPE_INTEGER || number == number.toInt().toDouble()
         return when {
             !fits -> null

@@ -119,9 +119,8 @@ internal class RepeatEntries(
     private fun follow(repeat: LiveRepeat, isDoubtful: () -> Boolean): Boolean {
         val count = repeat.item.count
         if (count == null || !repeat.isRelevant) return false
-        val text = model.value(count, repeat.ref).toString()
-        val asked = if (text.isEmpty()) 0.0 else text.toDoubleOrNull() ?: return false
-        val wanted = asked.toInt().coerceIn(0, Entries.MOST)
+        val asked = count.asked(model.value(count.rule, repeat.ref)) ?: return false
+        val wanted = asked.coerceIn(0, Entries.MOST)
         val lacking = wanted - repeat.entries.size
         val more = if (lacking > 0) minOf(lacking, roomFor(repeat)) else lacking
         if (more == 0 || (more > FEW && isDoubtful())) return false

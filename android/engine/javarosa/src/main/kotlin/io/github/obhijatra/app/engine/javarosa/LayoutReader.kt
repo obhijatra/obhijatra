@@ -170,7 +170,6 @@ internal class LayoutReader(
 
     private fun repeat(repeat: Element, wrapper: Element?, counter: Counter): LayoutItem {
         val ref = mustBeInForm(repeat)
-        val count = repeat.setting("count", JAVAROSA)?.takeIf { XPath.resolve(ref, XPath.withoutPrefixes(it)) != ref }
         val label = wrapper?.let { phrases.inside(it, "label", ref) } ?: phrases.inside(repeat, "label", ref)
         return RepeatItem(
             ref,
@@ -178,9 +177,17 @@ internal class LayoutReader(
             label,
             counter.section,
             children(repeat, counter),
-            count?.let { rules.read(it, ref, RuleKind.SHOWN) },
+            repeat.setting("count", JAVAROSA)?.let { count(it, ref) },
             isFixed = repeat.setting("noAddRemove", JAVAROSA)?.startsWith("true") == true
         )
+    }
+
+    /** Null where the form names the repeat itself: then people add the entries. */
+    private fun count(text: String, repeat: String): EntryCount? {
+        val field = XPath.resolve(repeat, XPath.withoutPrefixes(text))
+        if (field == repeat) return null
+        val canHoldWords = form.has(field) && form.bindOf(field).type !in NUMBERS
+        return EntryCount(rules.read(text, repeat, RuleKind.SHOWN), canHoldWords)
     }
 
     private fun question(control: Element, counter: Counter): LayoutItem {
@@ -216,6 +223,7 @@ internal class LayoutReader(
 
     companion object {
         private val TEXTS = setOf("input", "secret")
+        private val NUMBERS = setOf("int", "decimal")
         private val WITH_CHOICES = setOf(
             QuestionType.SELECT_ONE,
             QuestionType.SELECT_MULTIPLE,
