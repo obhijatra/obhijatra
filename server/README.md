@@ -25,11 +25,11 @@ Without options the server answers only on the computer it runs on. It refuses t
 | A server on the internet with its own domain name | `--domain survey.example.org`: gets a free certificate and renews it |
 | A web server such as nginx, Caddy or HAProxy in front | `--behind-proxy --url https://survey.example.org`: that server encrypts, and tells this one who the visitor is (see below) |
 | An office without internet, or a certificate of your own | `--listen 0.0.0.0:8443 --tls-cert server.crt --tls-key server.key --url https://survey.office:8443` |
-| A closed test network | `--listen 0.0.0.0:8080 --insecure-http`: nothing is encrypted |
+| A closed test network | `--listen 0.0.0.0:8080 --insecure-http`: nothing is encrypted, and the Android app refuses to connect |
 
 A *certificate* is a small file that proves to a browser that it talks to the right server. An office without internet can get one in two ways:
 
-- **With a domain name (nothing to install on phones).** On a computer that does have internet, get a certificate for a name you own, for example `survey.example.org`, with any program that can prove the name through a DNS record. Copy the two files to the server and let the office router answer the server's local address for that name. Do this again before the certificate ends.
+- **With a domain name (nothing to install on phones).** The Android app needs this way. On a computer that does have internet, get a certificate for a name you own, for example `survey.example.org`, with any program that can prove the name through a DNS record. Copy the two files to the server and let the office router answer the server's local address for that name. Do this again before the certificate ends.
 - **With your own certificate authority.** Make one once, then a certificate for the server (OpenSSL 3; put in the server's own name and address):
 
   ```bash
@@ -38,7 +38,7 @@ A *certificate* is a small file that proves to a browser that it talks to the ri
   openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -days 397 -copy_extensions copy -out server.crt
   ```
 
-  Install `ca.crt` as a trusted certificate on every phone and computer. Keep `ca.key` offline: whoever has it can pretend to be any website to those devices. Make a new server certificate every year.
+  Install `ca.crt` as a trusted certificate on every computer and phone whose *browser* is to be used. The Android app does not accept a certificate authority that somebody has installed on the phone, only those that Android itself knows, so it finds no connection to such a server. Keep `ca.key` offline: whoever has it can pretend to be any website to those devices. Make a new server certificate every year.
 
 **Behind a proxy.** A *proxy* is a web server that takes the visitors' requests and passes them on. It must send two headers with every request: `X-Forwarded-For` with the visitor's address added at the end, and `X-Forwarded-Proto` with `https`. Caddy does so by itself; nginx needs these lines:
 

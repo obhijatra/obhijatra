@@ -5,6 +5,8 @@
 
 A native app in Kotlin and Compose for Android 10 and newer. It joins an organisation's server, keeps a person's forms and answers encrypted on the phone, works without a connection, and sends finished records when the connection is good enough. The rules it shares with the server and the web app are in [`contracts/`](../contracts); why it is built this way is in [`docs/decisions/`](docs/decisions).
 
+There is no release to install yet, and nobody has used the app on a real phone. What works, what proves it and what is still missing is in [`docs/progress.md`](../docs/progress.md).
+
 ## Parts
 
 | Module               | What it does                                                                                        | Runs without a phone |

@@ -124,10 +124,19 @@ class OkHttpHttp internal constructor(
     /**
      * Not every fault of TLS: a line that breaks during the handshake ends in an SSLException too. Only a certificate
      * that was looked at and refused shows that somebody answers and that the date or the authority may be wrong.
+     *
+     * A server can have several addresses, such as one of IPv6 that nobody reaches from here. OkHttp tries them all,
+     * throws the fault of the first and keeps the others in it.
      */
     private fun isAboutCertificate(e: IOException): Boolean {
-        val causes = generateSequence<Throwable>(e) { it.cause }
-        return causes.any { it is CertificateException || it is SSLPeerUnverifiedException }
+        val seen = mutableSetOf<Throwable>()
+        val left = ArrayDeque<Throwable>(listOf(e))
+        while (left.isNotEmpty()) {
+            val fault = left.removeFirst()
+            if (fault is CertificateException || fault is SSLPeerUnverifiedException) return true
+            if (seen.add(fault)) left += listOfNotNull(fault.cause) + fault.suppressed
+        }
+        return false
     }
 
     /** MODERN_TLS is TLS 1.2 and 1.3. */

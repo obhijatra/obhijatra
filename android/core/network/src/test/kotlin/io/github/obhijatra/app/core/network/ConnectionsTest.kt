@@ -85,6 +85,16 @@ class ConnectionsTest {
         refusesCertificate { trustingHttp().send(get(server.address())) }
     }
 
+    /** As with a server that has an address of IPv6 too, on a network without it. */
+    @Test
+    fun refusesACertificateAlsoWhenAnotherAddressDoesNotAnswer() = runBlocking {
+        val nobody = InetAddress.getByName("127.0.0.2")
+        for (addresses in listOf(listOf(nobody, loopbackAddress), listOf(loopbackAddress, nobody))) {
+            val server = server(Certificates.server(host = "elsewhere.example"))
+            refusesCertificate { trustingHttp { dns { addresses } }.send(get(server.address())) }
+        }
+    }
+
     /** The person is told to look at the date of the phone, so a line that breaks must not end there. */
     @Test
     fun aHandshakeThatBreaksOffSaysNothingAboutTheCertificate() = runBlocking {
