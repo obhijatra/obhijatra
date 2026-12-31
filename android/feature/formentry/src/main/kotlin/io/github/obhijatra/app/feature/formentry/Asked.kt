@@ -21,9 +21,11 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.input.ImeAction
 import io.github.obhijatra.app.core.designsystem.DsError
 import io.github.obhijatra.app.core.designsystem.DsTextField
@@ -91,6 +93,7 @@ internal fun TypedBox(
     end: (@Composable () -> Unit)? = null
 ) {
     val focus = LocalFocusManager.current
+    val mode = LocalInputModeManager.current
     val isLastBox = box == field.boxes.lastIndex
     val goesOn = asked.isAlone && isLastBox
     val isEnd = asked.isLast && isLastBox && !asked.isAlone
@@ -122,7 +125,13 @@ internal fun TypedBox(
 
                 isEnd -> {
                     asked.form.answers.checkNow(asked.question.id)
-                    focus.clearFocus()
+                    // The phone's own keyboard goes away. Without a focus the next key of another one would begin at the
+                    // top of the screen, where it closes the form.
+                    if (mode.inputMode == InputMode.Keyboard) {
+                        focus.moveFocus(FocusDirection.Next)
+                    } else {
+                        focus.clearFocus()
+                    }
                 }
 
                 else -> focus.moveFocus(FocusDirection.Next)
