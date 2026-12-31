@@ -5,7 +5,7 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
-## 27 December 2026: a server that somebody without training can keep safe
+## 31 December 2026: a server that somebody without training can keep safe
 
 **Built**
 
@@ -17,6 +17,10 @@ Newest first. Facts only: what was built, how it was checked, what is still open
 
 - On both databases: every table comes back as it was; a changed, cut or mixed-up file is refused; files that the server itself had lost are named, and older backups are then kept; nothing readable shows in a backup; people can send records while one is made.
 - In a browser, against the real program: a server with a record and a photo is backed up and thrown away; a new one is made from the file and the code, and shows both. The phone then sends the record that was newer than the backup once more (tested without a browser).
+
+**Found by a separate review, and corrected**
+
+- Four people who had not written it looked at the backups, the page, the commands and the documents; four others tried every fault again. 63 were confirmed, 14 of them serious. The worst: a wrong clock could make the server delete its newest backup; with the disk for backups pulled out, the server went on writing them to its own disk; a restore that broke off half-way left old and new data mixed; the page called a backup ready that had broken off; and the overview hid warnings about backups from the person who looks after them.
 
 **Open**
 

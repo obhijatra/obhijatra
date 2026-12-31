@@ -248,6 +248,9 @@ func New(s *site.Site) *Runner { return &Runner{Site: s, asked: make(chan Asked,
 
 // Run makes the backups that are due and those that Start asks for, until ctx ends.
 func (r *Runner) Run(ctx context.Context) {
+	if err := r.brokenOff(ctx); err != nil && ctx.Err() == nil {
+		r.Site.Log.Error("cannot find out whether the last backup broke off", "error", err)
+	}
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
@@ -283,32 +286,45 @@ func (r *Runner) due(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	p, err := r.plan(ctx)
-	if err != nil || p.Lock == nil {
+	if err != nil {
 		return false, err
 	}
+	next := r.Next(p)
+	return !next.IsZero() && !next.After(r.Site.Clock()), nil
+}
+
+// Next returns when the next backup is made by itself: now if one is due, and the zero time for never.
+func (r *Runner) Next(p Plan) time.Time {
 	now := r.Site.Clock()
+	next := now
+	switch {
+	case p.Lock == nil:
+		return time.Time{}
+	case !p.covered():
+		// At once: whoever has the present code can open nothing yet.
+	case p.Settings.Every == "off":
+		return time.Time{}
+	default:
+		last := int64(0)
+		for _, at := range []int64{p.State.Scheduled, p.State.Good.At} {
+			if at <= now.UnixMilli() { // else the clock was wrong then
+				last = max(last, at)
+			}
+		}
+		if last >= p.Settings.slot(now).UnixMilli() {
+			next = p.Settings.Next(now)
+		}
+	}
 	r.mu.Lock()
 	failed := r.failed
 	r.mu.Unlock()
 	if p.State.Failed != "" {
 		failed = max(failed, p.State.FailedAt)
 	}
-	if ago := now.Sub(time.UnixMilli(failed)); ago >= 0 && ago < retry {
-		return false, nil
+	if at := time.UnixMilli(failed); !at.After(now) && next.Before(at.Add(retry)) {
+		next = at.Add(retry).In(now.Location())
 	}
-	if !p.covered() {
-		return true, nil // whoever has the present code can open nothing yet
-	}
-	if p.Settings.Every == "off" {
-		return false, nil
-	}
-	last := int64(0)
-	for _, at := range []int64{p.State.Scheduled, p.State.Good.At} {
-		if at <= now.UnixMilli() { // else the clock was wrong then
-			last = max(last, at)
-		}
-	}
-	return last < p.Settings.slot(now).UnixMilli(), nil
+	return next
 }
 
 // brokenOff notes that a backup which had begun never ended, unless another program is still making it.
@@ -425,7 +441,9 @@ func (r *Runner) once(ctx context.Context, l *hold, kind string, who Asked) (mad
 		return made, cmp.Or(err, ctx.Err())
 	}
 	_ = l.end()
+	ended := s.Clock.Ms()
 	noted := r.note(ctx, func(state *State, now int64) {
+		ended = now
 		if err != nil {
 			state.Failed, state.FailedAt = reason(err), now
 			return
@@ -444,7 +462,7 @@ func (r *Runner) once(ctx context.Context, l *hold, kind string, who Asked) (mad
 	r.mu.Lock()
 	r.failed = 0
 	if err != nil || noted != nil {
-		r.failed = s.Clock.Ms()
+		r.failed = ended
 	}
 	r.mu.Unlock()
 	if err != nil {
@@ -922,6 +940,15 @@ func (r *Runner) OpenFile(name string) (*os.File, error) {
 		return nil, store.ErrNotFound
 	}
 	return f, err
+}
+
+// Has reports whether a backup of this name is in the folder.
+func (r *Runner) Has(name string) bool {
+	if !fileName.MatchString(name) {
+		return false
+	}
+	st, err := os.Lstat(filepath.Join(r.Folder(), name))
+	return err == nil && st.Mode().IsRegular()
 }
 
 // Remove deletes a backup in the folder.

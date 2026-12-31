@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, test } from 'vitest';
-import { pathOf, reason } from '@/console/areas/server/backups';
+import { onServerClock, pathOf, reason, REASONS } from '@/console/areas/server/backups';
 import { programsOf, sectionsOf } from '@/console/areas/server/licences';
 import { s } from '@/console/areas/server/words';
 
@@ -46,7 +46,22 @@ test('Where a backup is, is written as the system of the server writes it', () =
     );
 });
 
+test('A time is told as the clock of the server shows it', () => {
+    const when = Date.UTC(2026, 11, 26, 20);
+    for (const [zone, wall] of [
+        ['+00:00', '20:00'],
+        ['+06:00', '02:00'],
+        ['+05:30', '01:30'],
+        ['-03:30', '16:30'],
+    ] as const) {
+        const there = new Date(onServerClock(when, zone));
+        const read = [there.getHours(), there.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
+        expect(read, zone).toBe(wall);
+    }
+});
+
 test('A reason that this website does not know yet still gets words', () => {
     expect(reason('room')).not.toBe(reason('folder'));
     expect(reason('something-new')).toBe(reason('another'));
+    expect(new Set([...REASONS, 'other'].map(reason)).size).toBe(REASONS.length + 1);
 });

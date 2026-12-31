@@ -121,6 +121,7 @@ type Access struct {
 	project func(t *store.Tx, r *http.Request) (string, error)
 	confirm bool
 	early   bool
+	secret  bool
 }
 
 // Public lets anyone in. The handler must do its own checks.
@@ -143,6 +144,10 @@ func (a Access) Confirmed() Access { a.confirm = true; return a }
 // BeforeSecondStep also lets in people who must add a second step and have not yet. Only for what they
 // need to do that and to look after their own account.
 func (a Access) BeforeSecondStep() Access { a.early = true; return a }
+
+// NeverKept is for an answer that nobody but this person may ever have, such as a new code. It is not kept for
+// another try, as attempt.go says of the others: a page that got no answer asks for a new one.
+func (a Access) NeverKept() Access { a.secret = true; return a }
 
 // InPath finds the project in the {project} part of the address.
 func InPath(_ *store.Tx, r *http.Request) (string, error) { return r.PathValue("project"), nil }

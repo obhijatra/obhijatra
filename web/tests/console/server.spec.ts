@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import type { BackupsOut } from '@/lib/api/types.gen';
 import { find } from './fieldwork';
 import { Phone, publish, visit, visitForm } from './phone';
 import { askForPassword, expect, OWNER, PASSWORD, Server, Someone, test } from './site';
@@ -47,7 +48,7 @@ test('Backups are set up with a code, and the downloaded file opens with it', as
     open,
 }, info) => {
     const page = await open(await owned(fresh), '/server', {}, fresh);
-    await expect(page.getByText('There are no backups yet')).toBeVisible();
+    await expect(page.getByText('Backups are not set up yet')).toBeVisible();
     await page.getByRole('link', { name: 'Set up backups' }).click();
     await askForPassword(page, '**/api/v1/backups/code');
     await button(page, 'Make the code').click();
@@ -62,11 +63,20 @@ test('Backups are set up with a code, and the downloaded file opens with it', as
     await button(page, 'Save as a file').click();
     expect(readFileSync(await (await paper).path(), 'utf8')).toContain(code);
 
+    // The paper that is printed holds the code and not the question about it.
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('.ui-code code')).toBeVisible();
+    await expect(page.getByText('Type the last four characters')).toBeHidden();
+    await page.emulateMedia({ media: null });
+
     // A code that nobody wrote down must not count.
     await page.getByLabel(/last four/).fill('WWWW');
     await button(page, 'Use this code').click();
     await expect(page.getByLabel(/last four/)).toHaveAttribute('aria-invalid', 'true');
-    await page.getByLabel(/last four/).fill(code.slice(-4).toLowerCase());
+    // Somebody's 0 looks like an O, and their 1 like an l. The code itself has neither letter.
+    await page
+        .getByLabel(/last four/)
+        .fill(code.slice(-4).toLowerCase().replaceAll('0', 'o').replaceAll('1', 'l'));
     await button(page, 'Use this code').click();
 
     // The first backup is made at once, and the page follows it by itself.
@@ -142,6 +152,8 @@ test('The timetable is changed, and somebody else’s change in the meantime is 
     await expect(when.getByRole('status')).toContainText('Now: 30 backups');
     await when.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved')).toBeVisible();
+    // Whatever clock this browser has, the page tells the time that was chosen.
+    await expect(page.locator('.c-facts').first()).toContainText(', 22:00');
     const { settings, next } = await owner.call('GET /api/v1/backups');
     expect(settings).toEqual({ every: 'week', at: '22:00', weekday: 4, keep: 30 });
     expect(next).toBeGreaterThan(Date.now());
@@ -162,8 +174,10 @@ test('A backup is made by hand, and the last one is deleted only after a clear w
     const page = await open(owner, '/server/backups', {}, fresh);
     const kept = section(page, 'Kept backups').locator('.ui-list > li');
     await expect(kept).toHaveCount(1);
-    await button(page, 'Make a backup now').click();
+    await button(page, 'Make a backup now').press('Enter');
     await expect(kept).toHaveCount(2);
+    await expect(page.getByText('The backup is ready')).toBeVisible();
+    await expect(button(page, 'Make a backup now')).toBeFocused();
     for (const warning of [/downloaded stay/, /only complete backup/]) {
         await kept
             .first()
@@ -176,6 +190,106 @@ test('A backup is made by hand, and the last one is deleted only after a clear w
     await expect(kept).toHaveCount(0);
 });
 
+/** Lets the page see the backups in another state than they are in. */
+const seen = (page: Page, change: (now: BackupsOut) => void) =>
+    page.route('**/api/v1/backups', async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const answer = await route.fetch();
+        const now = (await answer.json()) as BackupsOut;
+        change(now);
+        return route.fulfill({ response: answer, json: now });
+    });
+const under = { since: 1, doing: 'writing', done: 0, total: 0 };
+
+test('A backup that broke off is not called ready, and one that cannot begin has not begun', async ({
+    fresh,
+    open,
+}) => {
+    const owner = await owned(fresh);
+    await locked(owner);
+    const page = await open(owner, '/server', {}, fresh);
+    let doing = true;
+    let failed = '';
+    await seen(page, (now) => {
+        now.doing = doing ? under : null;
+        now.failed = failed;
+        now.failed_at = failed ? Date.now() : 0;
+    });
+    await page.getByRole('link', { name: 'See the backups' }).click();
+    await expect(page.getByText('The backup is being written')).toBeVisible();
+    // The server was switched off and is back. Nothing was made.
+    doing = false;
+    await expect(page.getByText('The backup broke off')).toBeVisible();
+    await expect(page.getByText('The backup is ready')).toHaveCount(0);
+
+    await page.route('**/api/v1/backups', (route) =>
+        route.request().method() === 'POST' ? route.fulfill({ status: 204 }) : route.fallback(),
+    );
+    failed = 'room';
+    await button(page, 'Make a backup now').click();
+    await expect(page.getByText('The last backup did not work')).toBeVisible();
+    await expect(page.getByText(/^The backup has begun/)).toHaveCount(0);
+    for (const [why, words] of [
+        ['away', /disk for backups is not connected/],
+        ['stopped', /switched off or restarted/],
+    ] as const) {
+        failed = why;
+        await page.reload();
+        await expect(page.getByText(words)).toBeVisible();
+    }
+});
+
+test('Who is signed out while a backup is made can sign in on the spot', async ({ fresh, open }) => {
+    const owner = await owned(fresh);
+    await locked(owner);
+    const page = await open(owner, '/server', {}, fresh);
+    await seen(page, (now) => {
+        now.doing = under;
+    });
+    await page.getByRole('link', { name: 'See the backups' }).click();
+    await expect(page.getByText('The backup is being written')).toBeVisible();
+    await page.unroute('**/api/v1/backups');
+    await page.context().clearCookies();
+    const again = button(page, 'Try again');
+    await expect(again).toBeVisible();
+    await again.click();
+    await page.locator('dialog input[type=password]').fill(PASSWORD);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('dialog')).toHaveCount(0);
+    await expect(page.getByText('Read again, and the database put back once')).toBeVisible();
+});
+
+test('Backups that nobody has a code for, and a disk that is not connected, are told as they are', async ({
+    fresh,
+    open,
+}) => {
+    const owner = await owned(fresh);
+    await locked(owner);
+    const page = await open(owner, '/server', {}, fresh);
+    let away = false;
+    await seen(page, (now) => {
+        if (away) Object.assign(now, { away, items: [], free: null, same_disk: false });
+        else Object.assign(now, { lock: null, items: now.items.map((i) => ({ ...i, opens: '' })) });
+    });
+    await page.goto('/server/backups');
+    await expect(page.getByText('Backups are not set up yet')).toBeVisible();
+    await expect(page.getByText('Opens only with the key file of this server')).toBeVisible();
+    away = true;
+    await page.reload();
+    await expect(page.getByText(/The disk for backups is not connected, so the server/)).toBeVisible();
+    await expect(page.getByText('None is in the folder at the moment.')).toHaveCount(0);
+});
+
+test('On the smallest phone with the largest letters nothing sticks out', async ({ fresh, open }) => {
+    const owner = await owned(fresh);
+    await locked(owner);
+    const page = await open(owner, '/server/backups', { size: 'phone', text: 200 }, fresh);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(page.getByRole('button', { name: /^Delete/ })).toBeVisible();
+    const over = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(await over()).toBeLessThanOrEqual(0);
+});
+
 test('The overview says that backups are missing once there is something to lose', async ({
     fresh,
     open,
@@ -183,13 +297,13 @@ test('The overview says that backups are missing once there is something to lose
     const owner = await owned(fresh);
     const page = await open(owner, '/', {}, fresh);
     await expect(page.getByRole('link', { name: 'Server', exact: true })).toBeVisible();
-    await expect(page.getByText('There are no backups yet')).toHaveCount(0);
+    await expect(page.getByText('Backups are not set up yet')).toHaveCount(0);
 
     const { id: project } = await owner.project('Household survey 2027');
     const form = await publish(owner, project, 'Household visit', visitForm);
     await (await Phone.connect(owner, project, 'Mizan Rahman')).send(form, [visit(1)]);
     await page.reload();
-    await expect(page.getByText('There are no backups yet')).toBeVisible();
+    await expect(page.getByText('Backups are not set up yet')).toBeVisible();
     await page.getByRole('link', { name: 'Go to the backups' }).click();
     await expect(page.getByRole('link', { name: 'Set up backups' })).toBeVisible();
 });
@@ -225,6 +339,8 @@ test('A server that was lost comes back on another computer from one file and th
         const page = await open(same, `/projects/${project}/data/${form}/${record!.id}`, {}, other);
         await expect(page.locator('h1')).toContainText(record!.title);
         const picture = page.locator('main img').first();
+        // It is not fetched before somebody comes near it.
+        await picture.scrollIntoViewIfNeeded();
         await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
     } finally {
         await other.stop();

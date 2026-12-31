@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { onScopeDispose, watch } from 'vue';
-import { call } from '@/lib/api/client';
+import { ApiError, call } from '@/lib/api/client';
 import type { BackupsOut } from '@/lib/api/types.gen';
 import { showSnack } from '@/ui/snackbar';
 import { type Async, useAsync } from '@/ui/use/async';
@@ -13,18 +13,42 @@ export function useBackups(): Async<BackupsOut> {
     let looking = false;
     const of = useAsync((signal) => call('GET /api/v1/backups', { signal, background: looking }));
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /** Only these looks are the page's own. What a person asks for keeps them signed in, or lets them sign in. */
+    const look = () => {
+        looking = true;
+        void of.run(); // reads looking before it comes back
+        looking = false;
+    };
     watch([() => of.data, () => of.error], ([now, error], [before]) => {
         clearTimeout(timer);
-        looking = !!now?.doing;
-        if (looking) timer = setTimeout(() => void of.run(), error ? 5_000 : 1_500);
-        else if (before?.doing && now && !now.failed) showSnack(s('make_done'));
+        if (error instanceof ApiError && error.status === 401) return;
+        if (now?.doing) timer = setTimeout(look, error ? 5_000 : 1_500);
+        else if (before?.doing && now) ended(before, now);
     });
     onScopeDispose(() => clearTimeout(timer));
     return of;
 }
 
+/** Says how a backup ended. Why one failed stands on the page. */
+export function ended(before: BackupsOut, now: BackupsOut): void {
+    if (now.good && now.good.at !== before.good?.at) showSnack(s('make_done'));
+    else if (!now.failed) showSnack(s('make_broken')); // the server was switched off meanwhile
+}
+
+/**
+ * A time as the clock of the server shows it, for formatDateTime, which knows only the clock of this computer.
+ * `zone` is as the server writes it, such as +06:00.
+ */
+export function onServerClock(when: number, zone: string): number {
+    return when + (minutes(zone) + new Date(when).getTimezoneOffset()) * 60_000;
+}
+function minutes(zone: string): number {
+    const [, sign, h, m] = /^([+-])(\d\d):(\d\d)$/.exec(zone) ?? [];
+    return (sign === '-' ? -1 : 1) * (Number(h ?? 0) * 60 + Number(m ?? 0));
+}
+
 /** Why the last one failed, as the server names it. */
-export const REASONS = ['room', 'folder', 'check'] as const;
+export const REASONS = ['room', 'away', 'folder', 'check', 'stopped'] as const;
 
 export function reason(failed: string): string {
     const known = REASONS.find((r) => r === failed);

@@ -141,6 +141,7 @@ export interface BackupsOut {
   may_lock: boolean;
   folder: string;
   same_disk: boolean;
+  away: boolean;
   free: number | null;
   items: BackupItem[];
   unreadable: boolean;

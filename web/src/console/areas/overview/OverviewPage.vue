@@ -68,10 +68,6 @@ const records = computed(() =>
         0,
     ),
 );
-/** On a new server there is nothing yet that a backup could save, and other things come first. */
-const warnings = computed(() =>
-    server.value.filter((w) => w.to !== '/server/backups' || records.value !== 0),
-);
 const opened = Date.now();
 </script>
 
@@ -85,7 +81,7 @@ const opened = Date.now();
         "
     />
     <div class="ui-stack-l c-overview">
-        <Banner v-for="w in warnings" :key="w.heading" :tone="w.tone" :heading="w.heading">
+        <Banner v-for="w in server" :key="w.heading" :tone="w.tone" :heading="w.heading">
             {{ w.text }}
             <template v-if="w.to" #actions>
                 <Button kind="text" :to="w.to">{{ t('backup_open') }}</Button>

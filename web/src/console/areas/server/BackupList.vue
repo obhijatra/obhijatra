@@ -61,7 +61,9 @@ async function remove(i: BackupItem) {
 </script>
 
 <template>
-    <Banner v-if="of.unreadable" tone="error">{{ s('kept_unreadable') }}</Banner>
+    <Banner v-if="of.away || of.unreadable" tone="error">{{
+        s(of.away ? 'kept_away' : 'kept_unreadable')
+    }}</Banner>
     <template v-else>
         <Banner v-if="of.same_disk" :heading="s('same_disk')">{{ s('same_disk_text') }}</Banner>
         <p v-if="!of.items.length">{{ s('kept_none') }}</p>
@@ -76,17 +78,20 @@ async function remove(i: BackupItem) {
                     <span v-for="line in about(i)" :key="line" class="c-backup-line">{{ line }}</span>
                 </template>
                 <template #end>
-                    <IconButton
-                        v-if="!i.broken"
-                        :icon="iconDownload"
-                        :label="s('download', { when: when(i) })"
-                        @click="save(i)"
-                    />
-                    <IconButton
-                        :icon="iconDelete"
-                        :label="s('remove', { when: when(i) })"
-                        @click="remove(i)"
-                    />
+                    <!-- With large letters on a small phone one button stands above the other. -->
+                    <span class="ui-cluster">
+                        <IconButton
+                            v-if="!i.broken"
+                            :icon="iconDownload"
+                            :label="s('download', { when: when(i) })"
+                            @click="save(i)"
+                        />
+                        <IconButton
+                            :icon="iconDelete"
+                            :label="s('remove', { when: when(i) })"
+                            @click="remove(i)"
+                        />
+                    </span>
                 </template>
             </ListRow>
         </ul>

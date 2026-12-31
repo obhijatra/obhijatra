@@ -14,7 +14,7 @@ go run ./cmd/obhijatra help                            # every command and optio
 
 The program makes a key file on first start (`obhijatra/keys.json` in your configuration folder). **Without it the data cannot be read by anyone.** Keep a copy somewhere safe, apart from the data, or set up [backups](#backups): they hold a copy, locked with your code.
 
-There has been no release yet. Until the first one, a newer version can need an empty database, and it does not say so. From the first release on, `serve` copies the database into the folder for backups before a new version changes it.
+There has been no release yet. Until the first one, a newer version can need an empty database, and it does not say so. From the first release on, `serve` copies the database into the folder for backups before a new version changes it; see [below](#before-an-update).
 
 ## Who can connect
 
@@ -87,15 +87,23 @@ obhijatra backup --new-code   # makes a code, shows it, and makes a first backup
 obhijatra backup              # makes one more now
 ```
 
-In place of a code an organisation can use a key of its own: `obhijatra backup --lock-to age1pq1…`, with the public half that `age-keygen -pq` prints ([age](https://age-encryption.org), a free program). The server never sees the secret half.
+In place of a code an organisation can use a key of its own: `obhijatra backup --lock-to age1pq1…`, with the public half that `age-keygen -pq` prints ([age](https://age-encryption.org), a free program, version 1.3.0 or newer). The server never sees the secret half. Give the public half to nobody else: whoever has it could make a file that opens with your key and looks like a backup.
 
 **Where they are.** In the folder `obhijatra-backups` next to the data folder, unless you name another one with `--backups` (or `OBHIJATRA_BACKUPS`). A disk of its own is best: a backup on the disk that breaks is lost with it. And keep one in another building; the website has a button to download it. The file can go on any stick or into any cloud store, because nobody can read it without the code.
 
-**What opens a backup:** the code (or your own key) that was chosen when it was made, or a copy of the server's key file. If all of them are gone, nobody can open it.
+If backups went to a disk of its own and it is not connected, none is made, and the website says so. The server does not write them onto the disk with the data instead. If you want them there from now on, name another folder with `--backups`.
+
+**What opens a backup:** the code (or your own key) that was chosen when it was made, or a copy of the server's key file. If all of them are gone, nobody can open it. Keep the copy of the key file apart from the backups, like the code.
+
+Make a new code when somebody who knows the old one leaves. If they may have had a backup as well, the new code does not shut them out: both together hold the key file, which opens later backups too. Then see that they cannot reach any later file.
 
 **Which ones are deleted.** Only those that the server made by itself, when there are more than you want to keep, and the oldest of those from before an update, of which 3 stay. Those that somebody asked for stay until somebody deletes them. While photos or other files are missing or damaged on the server nothing is deleted, because an older backup may still have them.
 
-A backup needs about as much room as all files together, and up to half of the database. If there is too little, none is made, and the website says so.
+Two servers can use one folder, for example the old one and one that was put back on a second computer. Each has a mark of its own in its data folder (`backup-mark`), writes it into its backups, and deletes only those.
+
+A backup needs about as much room as all files together and a third of the database, or as much as the whole database if many forms are end-to-end encrypted. If there is too little, the server first deletes what is more than you want to keep; if that is not enough, none is made, and the website says so.
+
+**What is not in it:** start options, and a certificate of your own (`--tls-cert`, `--tls-key`). Certificates that the server fetched itself are.
 
 ## Putting a backup back
 
@@ -111,22 +119,32 @@ To put it back on a new computer, install the same or a newer version of Obhijat
 obhijatra restore /path/to/obhijatra-2026-12-27-0200.zip
 ```
 
-It asks for the code. With your own key, add `--secret-key` and the file that holds it. The data and the key file go to the places that `--data` and `--keys` name, as with `serve`.
+It asks for the code, unless the key file of this very server is there and opens it. To see that the code on your paper is right, add `--with-code`. With your own key, add `--secret-key` and the file that holds it. The data and the key file go to the places that `--data` and `--keys` name, as with `serve`.
 
-If a server's data is there already, stop `serve` and add `--replace`. What was there is moved into a folder `before-restore-…` inside the data folder, and nothing is deleted. The restored data takes its place only when all of it has been read and checked; if the power goes at the last moment, `serve` refuses to start and says that `restore` has to be run again.
+If a server's data is there already, stop `serve` and add `--replace`. What was there is moved into a folder `before-restore-…` inside the data folder, and nothing is deleted. The restored data takes its place only when all of it has been read and checked, and if something goes wrong then, everything is moved back. If the power goes at that moment, `serve` refuses to start and says what to do: run the same `restore` again, or bring back what was there before with `obhijatra restore --undo`.
 
-With PostgreSQL, make a new, empty database and name it with `--database`; the old one stays as it is. A backup from the built-in database can be put into PostgreSQL and the other way round.
+With PostgreSQL, make a new, empty database and name it with `--database`; the old one stays as it is. If there is a data folder already, `--replace` is needed too, because the files are in it. A backup from the built-in database can be put into PostgreSQL and the other way round.
 
 ```bash
 createdb --host=host --username=user --encoding=UTF8 --locale=C.UTF-8 --template=template0 obhijatra2
-obhijatra restore --database postgres://user:password@host:5432/obhijatra2 obhijatra-2026-12-27-0200.zip
+obhijatra restore --replace --database postgres://user:password@host:5432/obhijatra2 obhijatra-2026-12-27-0200.zip
 ```
+
+`backup` and `restore` may be typed as administrator (`sudo`): they read what only an administrator can read, and then go on as the owner of the data folder, so that `serve` can use what they write.
 
 **What happens afterwards.** A server that was put back knows nothing of what happened after the backup was made. Phones and browsers do: they have fetched changes that are gone, and have receipts for records that are gone. So `restore` makes every phone and browser fetch everything again when it is next in contact, and send once more the records it still has. By default that is what was sent in the last 30 days; each form has its own number. The rows of shared lists get version numbers that no device has seen. Everyone has to sign in again, and unused links and device codes are cancelled.
 
 The rest is for you, and the command prints it as a list: people who were switched off, roles that were taken away, and devices that were disconnected after the backup was made are as they were before. A phone that was connected after the backup is not known any more and needs a new device code. So does every phone and browser if the server's signing key was changed after the backup was made. A backup from during such a change, made before every phone had heard of the new key, is no problem: each phone shows the server which key it knows. Only do not change the key again, and do not connect such a phone with a new device code, before it has been in contact; what waits on it would arrive without the phone learning of it.
 
 Never let two servers run on the same data at the same time.
+
+### Before an update
+
+When a new version of Obhijatra has to change the database, `serve` first copies it into the folder for backups, as `obhijatra-…-before-update.zip`. This works without a code too: the key file of the server opens it. It holds the database and not the photos and other files, because an update does not touch those. If the copy fails, nothing is changed and `serve` says why. If there is no room for it, and only if you have a backup of your own, start once with `serve --update-without-backup`.
+
+The new version changes all of the database or nothing. If that fails, the version before still works with the data.
+
+To go back to the version before, stop `serve`, install that version, and put the copy back over the same data folder: `obhijatra restore --replace obhijatra-…-before-update.zip`. What came in after the update is then gone from the server; phones send again what they still have, as described above.
 
 **Data that came back in another way**, for example with a copy of the whole disk or with `pg_restore`: run `obhijatra after-restore` once, with the same options. It does the same with the devices.
 

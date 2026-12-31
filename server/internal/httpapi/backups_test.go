@@ -7,6 +7,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -77,8 +79,8 @@ func TestBackupsOnTheWebsite(t *testing.T) {
 		if out.Lock != nil || !out.MayLock || out.Concern != "none" || out.Next != 0 || len(out.Items) != 0 || out.Good != nil || out.Folder != s.Config.BackupFolder() || out.Clock.Time != "06:00" {
 			t.Errorf("at first: %+v", out)
 		}
-		if got := waitsForServer(owner); !slices.Equal(got, []string{"backup_none"}) {
-			t.Errorf("the overview says %q", got)
+		if got := waitsForServer(owner); len(got) != 0 {
+			t.Errorf("there is nothing yet that a backup could save, and the overview says %q", got)
 		}
 		owner.fails("POST", backups, nil, "backup_no_lock")
 
@@ -201,13 +203,19 @@ func TestABackupThatFailed(t *testing.T) {
 	if out.Concern != "failed" || out.Failed != "room" || out.FailedAt == 0 || out.Good != nil || *out.Free != 5_000 {
 		t.Errorf("%+v", out)
 	}
+	if out.Next != out.FailedAt+time.Hour.Milliseconds() {
+		t.Errorf("it is tried again at %s", time.UnixMilli(out.Next).UTC())
+	}
 	if got := waitsForServer(owner); !slices.Contains(got, "backup_failed") {
 		t.Errorf("the overview says %q", got)
 	}
-	// A file in the place of the folder.
-	if err := os.WriteFile(filepath.Join(t.TempDir(), "x"), nil, 0o600); err != nil {
-		t.Fatal(err)
+	// Then it is due, and stays so while nobody makes it.
+	c.Add(3 * time.Hour)
+	owner = w.as("Other Owner", authz.RoleOwner, "")
+	if out := owner.backups(); out.Doing == nil && out.Next != c.Now().UnixMilli() {
+		t.Errorf("it is tried again at %s, and now it is %s", time.UnixMilli(out.Next).UTC(), c.Now())
 	}
+	// A file in the place of the folder.
 	s.Config.Backups = filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(s.Config.Backups, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -240,6 +248,13 @@ func TestWhoMayOpenBackups(t *testing.T) {
 		owner := w.as("Own Er", authz.RoleOwner, "")
 		var code BackupCode
 		owner.ok("POST", backups+"/code", nil, &code)
+		// The same try asked again gets another code, because no answer with a code in it is kept anywhere.
+		try := id.New()
+		_, first := owner.again(try, "POST "+backups+"/code", asJSON, "")
+		status, second := owner.again(try, "POST "+backups+"/code", asJSON, "")
+		if err := json.Unmarshal([]byte(second), &code); status != 200 || err != nil || first == second || len(code.Code) < 20 {
+			t.Errorf("%d %q, then %q", status, first, second)
+		}
 		owner.ok("POST", backups+"/code/kept", BackupCodeKept{code.Since}, nil)
 		owner.idle(c)
 		helper.ok("POST", backups, nil, nil)
@@ -249,6 +264,88 @@ func TestWhoMayOpenBackups(t *testing.T) {
 		}
 		helper.ok("DELETE", backups+"/"+out.Items[0].Name, nil, nil)
 	})
+}
+
+// The code or key outlives the role of whoever chose it.
+func TestWhoIsOwnerForAWhileCannotOpenBackups(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		guest, _ := testkit.Person(t, s, "Guest Person", "", "")
+		w.holds(guest.ID, authz.RoleOwner, "", authz.Rows{Kind: "all"}, c.Now().Add(24*time.Hour).UnixMilli())
+		b := w.signIn(guest)
+		if b.backups().MayLock {
+			t.Error("the page offers it")
+		}
+		b.fails("POST", backups+"/code", nil, "not_allowed")
+		b.fails("POST", backups+"/code/kept", BackupCodeKept{1}, "not_allowed")
+		b.fails("POST", backups+"/key", BackupKeyIn{"age1"}, "not_allowed")
+		if !w.as("Own Er", authz.RoleOwner, "").backups().MayLock {
+			t.Error("an owner for good may")
+		}
+	})
+}
+
+// The overview speaks of backups that nobody has set up from the first record on, and of nothing else.
+func TestBackupsAreMissedFromTheFirstRecordOn(t *testing.T) {
+	eachRecords(t, func(w *records) {
+		if got := waitsForServer(w.as("Own Er", authz.RoleOwner, "")); !slices.Equal(got, []string{"backup_none"}) {
+			w.t.Errorf("the overview says %q", got)
+		}
+	})
+}
+
+// What is not there is not deleted, and the audit log does not say that it was.
+func TestDeletingABackup(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		owner := w.as("Own Er", authz.RoleOwner, "")
+		const name = "obhijatra-2026-12-01-0200.zip"
+		entries := func() (n int) {
+			var out AuditPage
+			owner.ok("GET", "/api/v1/audit?action=backup.removed", nil, &out)
+			return len(out.Entries)
+		}
+		owner.fails("DELETE", backups+"/"+name, nil, "not_found")
+		if entries() != 0 {
+			t.Error("the audit log says that it was deleted")
+		}
+		// A folder of that name cannot be a backup.
+		file := filepath.Join(s.Config.BackupFolder(), name)
+		if err := os.MkdirAll(filepath.Join(file, "inside"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		owner.fails("DELETE", backups+"/"+name, nil, "not_found")
+		if err := errors.Join(os.RemoveAll(file), os.WriteFile(file, []byte("x"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		owner.ok("DELETE", backups+"/"+name, nil, nil)
+		if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) || entries() != 1 {
+			t.Error(err, entries())
+		}
+	})
+}
+
+// The disk for backups is not connected, so the page says that and nothing about the files.
+func TestTheDiskForBackupsIsNotConnected(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newWorld(t, s, c)
+	owner := w.as("Own Er", authz.RoleOwner, "")
+	lock, _, err := backup.NewLock(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Config.Backups = filepath.Join(t.TempDir(), "stick")
+	good := &backup.Made{Name: "obhijatra-2026-12-01-0200.zip", At: c.Now().UnixMilli(), LockedSince: 1, Folder: s.Config.Backups, Apart: true}
+	w.tx(func(t *store.Tx) error {
+		return errors.Join(backup.SaveLock(t, lock, 1, backup.Asked{By: authz.System}, s.ID), t.PutSetting("backup.state", backup.State{Good: good}, 1))
+	})
+	if out := owner.backups(); !out.Away || out.Unreadable || out.SameDisk || out.Free != nil || out.Good == nil {
+		t.Errorf("%+v", out)
+	}
+	s.Config.Backups = t.TempDir() // another folder is a decision
+	if out := owner.backups(); out.Away || !out.SameDisk || out.Free == nil {
+		t.Errorf("%+v", out)
+	}
 }
 
 func TestTheServerItself(t *testing.T) {

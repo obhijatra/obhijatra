@@ -34,13 +34,16 @@ const key = ref('');
 const heading = useTemplateRef<HTMLElement>('heading');
 useUnsaved(() => made.value !== undefined);
 
+/** As the server reads a code: it holds no O, I or L, so these are a 0 and a 1 in somebody's handwriting. */
 const letters = (text: string) =>
     toLatinDigits(text)
         .toUpperCase()
-        .replace(/[^A-Z0-9]/g, '');
+        .replace(/[^A-Z0-9]/g, '')
+        .replace(/O/g, '0')
+        .replace(/[IL]/g, '1');
 
-const make = useSubmit([], async (attempt) => {
-    made.value = await call('POST /api/v1/backups/code', { attempt });
+const make = useSubmit([], async () => {
+    made.value = await call('POST /api/v1/backups/code', {});
     await nextTick();
     heading.value?.focus();
 });
@@ -75,8 +78,10 @@ const own = useSubmit(
 
 async function done() {
     const again = !!backups.data?.lock;
+    // It has begun, unless there is no room, or another one was being made at that moment.
+    const now = await call('GET /api/v1/backups', {}).catch(() => undefined);
     await router.push('/server/backups');
-    showSnack(s(again ? 'locked_new' : 'locked'));
+    showSnack(now?.doing ? s(again ? 'locked_new' : 'locked') : t('saved'));
 }
 function save() {
     const { code, since } = made.value!;
@@ -112,19 +117,20 @@ const print = () => window.print();
                     <Button :icon="iconDownload" @click="save">{{ s('code_save') }}</Button>
                 </div>
             </div>
-            <TextField
-                v-model="typed"
-                class="ui-no-print"
-                code
-                width="s"
-                autocomplete="off"
-                autocapitalize="characters"
-                spellcheck="false"
-                maxlength="8"
-                :label="s('code_check')"
-                :hint="s('code_check_hint')"
-                :error="use.errors['end']"
-            />
+            <div class="ui-no-print">
+                <TextField
+                    v-model="typed"
+                    code
+                    width="s"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    spellcheck="false"
+                    maxlength="8"
+                    :label="s('code_check')"
+                    :hint="s('code_check_hint')"
+                    :error="use.errors['end']"
+                />
+            </div>
             <Banner v-if="use.failure" tone="error">{{ use.failure }}</Banner>
             <div class="c-form-actions ui-no-print">
                 <Button kind="filled" type="submit" :busy="use.busy">{{ s('code_use') }}</Button>

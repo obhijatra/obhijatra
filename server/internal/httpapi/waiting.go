@@ -19,7 +19,8 @@ type WaitingOut struct {
 	// problem), "list" (rows and changes to decide) or "message" (not received after a day). About the
 	// server itself it is "disk_low" (its disk will soon be too full) or "disk_full" (nothing more is
 	// taken in from devices, and no uploads or imports), and for its backups "backup_none" (nobody has set
-	// them up), "backup_failed" (the last one) or "backup_old" (there was no good one for long).
+	// them up, although there are records), "backup_failed" (the last one) or "backup_old" (there was no good
+	// one for long).
 	Kind string `json:"kind"`
 	// Project is empty for what is about the server itself.
 	Project string `json:"project"`
@@ -90,6 +91,12 @@ func (a *API) backupConcern(t *store.Tx, who authz.Principal) ([]WaitingOut, err
 	concern := p.Concern(a.Site.Clock())
 	if concern == "" {
 		return nil, nil
+	}
+	if concern == "none" {
+		// On a new server other things come first.
+		if any, err := t.AnySubmission(); err != nil || !any {
+			return nil, err
+		}
 	}
 	w := WaitingOut{Kind: "backup_" + concern}
 	if p.State.Good != nil {

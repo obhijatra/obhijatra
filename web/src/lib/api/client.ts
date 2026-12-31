@@ -27,7 +27,7 @@ type Body<K extends keyof Routes> = Routes[K]['in'] extends void ? object : { bo
  */
 type Harmless =
     | `POST /api/v1/forms/{form}/${'submissions/query' | 'submissions/points' | 'submissions/summary' | 'exports'}`
-    | 'POST /api/v1/audit/check'
+    | `POST /api/v1/${'audit/check' | 'backups/code'}`
     | `POST /api/v1/${'me' | 'people/{person}' | 'projects/{project}/team/{person}'}/enrolment`
     | `POST /api/v1/${'people/{person}' | 'projects/{project}/team/{person}'}/link`
     | `POST /api/v1/me/${'confirm' | 'second-step'}`
