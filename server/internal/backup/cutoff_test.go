@@ -200,6 +200,22 @@ func TestPuttingBackCannotBegin(t *testing.T) {
 	}
 }
 
+// copyTree copies all but the locks, which nobody can read on Windows while they are held.
+func copyTree(t *testing.T, to, from string) {
+	t.Helper()
+	must(t, filepath.WalkDir(from, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.Name() == "lock" || d.Name() == "backup.lock" {
+			return err
+		}
+		name := filepath.Join(to, strings.TrimPrefix(p, from))
+		if d.IsDir() {
+			return os.MkdirAll(name, 0o700)
+		}
+		b, err := os.ReadFile(p)
+		return errors.Join(err, os.WriteFile(name, b, 0o600))
+	}))
+}
+
 // The power goes after the note was written, and before anything was moved, or in the middle of that.
 func TestThePowerGoes(t *testing.T) {
 	a := aServerAndABackup(t)
@@ -209,7 +225,7 @@ func TestThePowerGoes(t *testing.T) {
 		n := 0
 		backup.Renames(t, func(from, to string) error {
 			if n++; n == at {
-				must(t, os.CopyFS(picture, os.DirFS(a.dir)))
+				copyTree(t, picture, a.dir)
 			}
 			return os.Rename(from, to)
 		})
@@ -220,7 +236,7 @@ func TestThePowerGoes(t *testing.T) {
 		backup.Renames(t, os.Rename)
 		must(t, os.RemoveAll(a.c.Data))
 		must(t, os.RemoveAll(filepath.Dir(a.c.KeyFile)))
-		must(t, os.CopyFS(a.dir, os.DirFS(picture)))
+		copyTree(t, a.dir, picture)
 		if err := a.c.InUse(); err == nil || !strings.Contains(err.Error(), "restore --undo") {
 			t.Fatalf("move %d: %v", at, err)
 		}

@@ -280,7 +280,8 @@ func (s *Store) Has(sha string) bool {
 
 // DeleteUnused removes a stored file, unless it was stored less than olderThan ago, and reports
 // whether it is gone. First make sure that nothing refers to the file. The age protects a file that
-// arrived again since then and whose record is still on its way into the database: a day is enough.
+// arrived again since then and whose record is still on its way into the database: a day is enough. On Windows one
+// that somebody reads, such as a backup, stays too.
 func (s *Store) DeleteUnused(sha string, olderThan time.Duration) (gone bool, err error) {
 	if !ValidHash(sha) {
 		return false, nil
@@ -293,6 +294,9 @@ func (s *Store) DeleteUnused(sha string, olderThan time.Duration) (gone bool, er
 			return false, nil
 		}
 		err = os.Remove(s.path(sha))
+	}
+	if disk.IsInUse(err) {
+		return false, nil
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, err

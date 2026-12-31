@@ -821,7 +821,7 @@ func TestBackupWhileFilesAreRemoved(t *testing.T) {
 			done := make(chan error)
 			go func() {
 				n, err := s.CleanFiles(t.Context())
-				if err == nil && n != 60 {
+				if err == nil && n != 60 && runtime.GOOS != "windows" { // there a file that the backup reads stays
 					err = fmt.Errorf("only %d were removed", n)
 				}
 				done <- err

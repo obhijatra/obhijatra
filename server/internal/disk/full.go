@@ -26,6 +26,12 @@ func IsTooManyOpen(err error) bool {
 	return errors.Is(err, syscall.EMFILE) || errors.Is(err, syscall.ENFILE)
 }
 
+// IsInUse reports whether an error means that a file cannot be removed because somebody reads it, as on Windows.
+func IsInUse(err error) bool {
+	const sharingViolation = syscall.Errno(32)
+	return runtime.GOOS == "windows" && errors.Is(err, sharingViolation)
+}
+
 // IsFull reports whether an error means that a disk has no room left.
 func IsFull(err error) bool {
 	if runtime.GOOS == "windows" {
