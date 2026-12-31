@@ -110,7 +110,7 @@ func (d *exportDesk) end(account string) {
 
 func (a *API) exportRoutes(exports export.Service) {
 	const base = "/api/v1/forms/{form}/exports"
-	may := Project(authz.SubmissionExport, recordFormProject)
+	may := Project(authz.SubmissionExport, recordFormProject).ForPrograms()
 	desk := &exportDesk{running: map[string]int{}}
 	route(a, "POST "+base, may, func(r *Req, in ExportIn) (ExportOut, error) {
 		j, err := exports.Prepare(r.Ctx(), r.Scope, r.Path("form"), export.Options(in))
@@ -151,4 +151,6 @@ func (a *API) exportRoutes(exports export.Service) {
 }
 
 // whoAsks tells people and keys of an account apart.
-func whoAsks(r *Req) string { return r.Who.Kind + "|" + r.Who.Account + "|" + r.Who.Device }
+func whoAsks(r *Req) string {
+	return r.Who.Kind + "|" + r.Who.Account + "|" + r.Who.Device + "|" + r.Who.Via
+}

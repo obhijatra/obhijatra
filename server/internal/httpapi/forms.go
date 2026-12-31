@@ -240,7 +240,7 @@ func ofForm(t *store.Tx, r *http.Request) (string, error) {
 }
 
 func (a *API) formReading(fs forms.Service) {
-	route(a, "GET /api/v1/projects/{project}/forms", Project(authz.FormRead, InPath), func(r *Req, _ None) (out []FormOut, err error) {
+	route(a, "GET /api/v1/projects/{project}/forms", Project(authz.FormRead, InPath).ForPrograms(), func(r *Req, _ None) (out []FormOut, err error) {
 		out = []FormOut{}
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			list, err := t.FormSummaries(r.Project)
@@ -258,7 +258,7 @@ func (a *API) formReading(fs forms.Service) {
 		})
 		return out, err
 	})
-	route(a, "GET /api/v1/forms/{form}", Project(authz.FormRead, ofForm), func(r *Req, _ None) (FormOut, error) {
+	route(a, "GET /api/v1/forms/{form}", Project(authz.FormRead, ofForm).ForPrograms(), func(r *Req, _ None) (FormOut, error) {
 		return a.oneForm(r, r.Path("form"))
 	})
 	route(a, "GET /api/v1/forms/{form}/versions", Project(authz.FormRead, ofForm), func(r *Req, _ None) (out []FormVersionOut, err error) {

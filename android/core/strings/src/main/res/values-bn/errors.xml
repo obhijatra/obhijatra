@@ -106,6 +106,11 @@
     <string name="errors_nonce_expired" formatted="false">অনুরোধটি পৌঁছাতে বেশি সময় লেগেছে। আবার চেষ্টা করুন।</string>
     <string name="errors_too_many_attempts" formatted="false">অনেকবার ভুল কোড দেওয়া হয়েছে। এক মিনিট পরে আবার চেষ্টা করুন।</string>
     <string name="errors_key_in_use" formatted="false">এই ডিভাইস আগে থেকেই যুক্ত আছে। আগে অ্যাপ থেকে সংযোগটি সরান, তারপর নতুন কোড দিন।</string>
+    <string name="errors_api_key_invalid" formatted="false">এই চাবি কাজ করে না: হয় এটি বাতিল বা মেয়াদ শেষ হয়েছে, নয়তো যাঁর চাবি তিনি আর চাবি রাখতে পারেন না। ওয়েবসাইটে নতুন একটি তৈরি করুন।</string>
+    <string name="errors_not_for_programs" formatted="false">চাবি দিয়ে কোনো প্রোগ্রাম এই কাজ করতে পারে না। এটি ওয়েবসাইটে করুন, অথবা প্রোগ্রামের জন্য তৈরি ঠিকানা ব্যবহার করুন।</string>
+    <string name="errors_key_rights" formatted="false">প্রোগ্রাম কী কী করতে পারবে, তালিকা থেকে অন্তত একটি বেছে নিন।</string>
+    <string name="errors_key_end" formatted="false">চাবির শেষ দিন বেছে নিন: আজকের পরের কোনো দিন, তবে এক বছরের বেশি দূরে নয়।</string>
+    <string name="errors_too_many_keys" formatted="false">একজনের যতগুলো চাবি থাকতে পারে, আপনার ততগুলোই আছে। দরকার নেই এমন একটি বাতিল করুন, তারপর নতুনটি তৈরি করুন।</string>
     <string name="errors_too_many_open" formatted="false">এই ডিভাইস থেকে অনেক রেকর্ড এখনো আসছে। সেগুলো পৌঁছালে নতুনগুলো পাঠানো যাবে।</string>
     <string name="errors_wrong_offset" formatted="false">একটি ফাইলের কিছু অংশ পৌঁছায়নি। অ্যাপ নিজেই আবার পাঠাবে।</string>
     <string name="errors_offset_invalid" formatted="false">একটি ফাইলের কিছু অংশ ভুল জায়গায় পৌঁছেছে। অ্যাপ নিজেই আবার পাঠাবে।</string>

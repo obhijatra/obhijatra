@@ -296,8 +296,8 @@ func (a *API) recordRoutes(records data.Service) {
 
 func (a *API) recordListRoutes(records data.Service) {
 	const base = "/api/v1/forms/{form}/submissions"
-	read := Project(authz.SubmissionRead, recordFormProject)
-	route(a, "GET "+base+"/fields", Project(authz.FormRead, recordFormProject), func(r *Req, _ None) (out RecordForm, err error) {
+	read := Project(authz.SubmissionRead, recordFormProject).ForPrograms()
+	route(a, "GET "+base+"/fields", Project(authz.FormRead, recordFormProject).ForPrograms(), func(r *Req, _ None) (out RecordForm, err error) {
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			sh, err := records.Shape(t, r.Path("form"))
 			if err != nil {
@@ -324,7 +324,7 @@ func (a *API) recordListRoutes(records data.Service) {
 		out.Points, out.More, err = records.Points(r.Ctx(), r.Scope, r.Path("form"), in.Records, in.Question)
 		return out, err
 	})
-	route(a, "POST "+base+"/summary", Project(authz.SubmissionSummary, recordFormProject), func(r *Req, in RecordSummaryIn) (RecordSummary, error) {
+	route(a, "POST "+base+"/summary", Project(authz.SubmissionSummary, recordFormProject).ForPrograms(), func(r *Req, in RecordSummaryIn) (RecordSummary, error) {
 		zone, err := time.LoadLocation(in.TimeZone)
 		if err != nil || in.TimeZone == "Local" {
 			return RecordSummary{}, Invalid("time_zone", "choice")
@@ -341,7 +341,7 @@ func (a *API) recordListRoutes(records data.Service) {
 func (a *API) recordBulkRoutes(records data.Service) {
 	const base = "POST /api/v1/forms/{form}/submissions"
 	remove := Project(authz.SubmissionDelete, recordFormProject)
-	route(a, base+"/review", Project(authz.SubmissionReview, recordFormProject), func(r *Req, in RecordReviewsIn) (data.RecordBulk, error) {
+	route(a, base+"/review", Project(authz.SubmissionReview, recordFormProject).ForPrograms(), func(r *Req, in RecordReviewsIn) (data.RecordBulk, error) {
 		return records.ReviewMany(r.Ctx(), r.Scope, r.Path("form"), in.IDs, in.State, in.Note, recordOrigin(r))
 	})
 	route(a, base+"/delete", remove, func(r *Req, in RecordIDsIn) (data.RecordBulk, error) {
@@ -357,7 +357,7 @@ func (a *API) recordBulkRoutes(records data.Service) {
 
 func (a *API) oneRecordRoutes(records data.Service) {
 	const base = "/api/v1/submissions/{submission}"
-	read, review := Project(authz.SubmissionRead, recordProject), Project(authz.SubmissionReview, recordProject)
+	read, review := Project(authz.SubmissionRead, recordProject).ForPrograms(), Project(authz.SubmissionReview, recordProject)
 	route(a, "GET "+base, read, func(r *Req, _ None) (RecordDetail, error) {
 		rec, err := records.Get(r.Ctx(), r.Scope, r.Path("submission"))
 		return recordDetail(rec), err
@@ -370,7 +370,7 @@ func (a *API) oneRecordRoutes(records data.Service) {
 		v, err := records.GetRevision(r.Ctx(), r.Scope, r.Path("submission"), n)
 		return RecordRevisionData{v.Rev, v.Instance, v.Version, v.Data}, err
 	})
-	route(a, "POST "+base+"/review", review, func(r *Req, in RecordReviewIn) (None, error) {
+	route(a, "POST "+base+"/review", review.ForPrograms(), func(r *Req, in RecordReviewIn) (None, error) {
 		return None{}, records.Review(r.Ctx(), r.Scope, r.Path("submission"), in.Revision, in.State, in.Note, recordOrigin(r))
 	})
 	route(a, "POST "+base+"/comments", review, func(r *Req, in RecordCommentIn) (None, error) {
@@ -390,7 +390,7 @@ func (a *API) oneRecordRoutes(records data.Service) {
 
 func (a *API) recordContentRoutes(records data.Service) {
 	const base = "/api/v1/submissions/{submission}"
-	read := Project(authz.SubmissionRead, recordProject)
+	read := Project(authz.SubmissionRead, recordProject).ForPrograms()
 	raw(a, "GET "+base+"/xml", read, func(r *Req) error {
 		rev, err := revisionNumber(r.URL.Query().Get("revision"))
 		if err != nil {

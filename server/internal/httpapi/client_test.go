@@ -29,6 +29,8 @@ type browser struct {
 	c    *http.Client
 	// person is whose pages it shows, if it says so.
 	person string
+	// key makes it a program instead of a browser.
+	key string
 }
 
 type world struct {
@@ -121,7 +123,7 @@ func (b *browser) do(method, path string, in any) (int, []byte) {
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	r.Header.Set("X-Obhijatra", "1")
+	b.introduce(r)
 	if b.person != "" {
 		r.Header.Set("X-Obhijatra-Person", b.person)
 	}
@@ -138,6 +140,15 @@ func (b *browser) do(method, path string, in any) (int, []byte) {
 		b.t.Fatal(err)
 	}
 	return res.StatusCode, out
+}
+
+// introduce adds the headers by which the server knows that a request is not from another website.
+func (b *browser) introduce(r *http.Request) {
+	if b.key != "" {
+		r.Header.Set("Authorization", "Bearer "+b.key)
+		return
+	}
+	r.Header.Set("X-Obhijatra", "1")
 }
 
 // opened writes the present revision into a body that names none, as a page does that was opened just

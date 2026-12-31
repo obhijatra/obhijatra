@@ -63,7 +63,7 @@ func (b *browser) try(method string, e example) string {
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	r.Header.Set("X-Obhijatra", "1")
+	b.introduce(r)
 	r.Header.Set("Content-Type", kind)
 	res, err := b.c.Do(r)
 	if err != nil {
@@ -114,6 +114,8 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	add("DELETE /api/v1/me/sessions/{session}", example{path: "/api/v1/me/sessions/others"})
 	add("POST /api/v1/me/enrolment", example{path: "/api/v1/me/enrolment", in: EnrolIn{}})
 	add("DELETE /api/v1/me/devices/{device}", example{path: "/api/v1/me/devices/" + w.addDevice(me.ID, "Mine")})
+	add("POST /api/v1/keys", example{path: "/api/v1/keys", in: KeyNew{Name: "Dashboard", Capabilities: []authz.Cap{authz.SubmissionRead}, ExpiresAt: c.Now().AddDate(0, 1, 0).UnixMilli()}})
+	add("DELETE /api/v1/keys/{key}", example{path: "/api/v1/keys/" + w.addKey(me.ID)})
 	add("POST /api/v1/logout", example{path: "/api/v1/logout"})
 
 	karim := w.karim.Account

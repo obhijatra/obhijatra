@@ -123,7 +123,8 @@ type fingerprint struct {
 func (a *API) fingerprint(r *Req) *fingerprint {
 	// With a key, because a request can hold a password, and a plain hash of that is soon guessed.
 	f := &fingerprint{Hash: hmac.New(sha256.New, a.Site.Keys.MAC("attempt"))}
-	_, _ = io.WriteString(f.Hash, r.Method+" "+r.URL.String()+"\n")
+	// A key does not get the answer that its owner had, nor that of another key.
+	_, _ = io.WriteString(f.Hash, r.Who.Via+" "+r.Method+" "+r.URL.String()+"\n")
 	if _, about, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err == nil {
 		f.boundary = []byte(about["boundary"])
 	}

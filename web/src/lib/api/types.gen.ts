@@ -492,6 +492,34 @@ export interface InvitationOut {
   site: string;
 }
 
+export interface KeyMade {
+  key: KeyOut;
+  secret: string;
+}
+
+export interface KeyNew {
+  name: string;
+  capabilities: Cap[];
+  project?: string;
+  expires_at: number;
+}
+
+export interface KeyOut {
+  id: string;
+  name: string;
+  hint: string;
+  capabilities: Cap[];
+  project: string;
+  created_at: number;
+  expires_at: number;
+  last_used_at: number;
+}
+
+export interface KeysOut {
+  keys: KeyOut[];
+  can: Cap[];
+}
+
 export interface LinkOut {
   kind: string;
   url: string;
@@ -1609,6 +1637,7 @@ export interface Routes {
   'DELETE /api/v1/devices/{device}': { in: void; out: void };
   'DELETE /api/v1/forms/{form}': { in: void; out: void };
   'DELETE /api/v1/forms/{form}/draft': { in: void; out: void };
+  'DELETE /api/v1/keys/{key}': { in: void; out: void };
   'DELETE /api/v1/lists/{list}': { in: void; out: void };
   'DELETE /api/v1/lists/{list}/held/{held}': { in: void; out: void };
   'DELETE /api/v1/lists/{list}/properties/{property}': { in: void; out: void };
@@ -1634,6 +1663,7 @@ export interface Routes {
   'GET /api/v1/forms/{form}/submissions/fields': { in: void; out: RecordForm };
   'GET /api/v1/forms/{form}/versions': { in: void; out: FormVersionOut[] };
   'GET /api/v1/forms/{form}/versions/{version}': { in: void; out: FormVersionDetail };
+  'GET /api/v1/keys': { in: void; out: KeysOut };
   'GET /api/v1/lists/{list}': { in: void; out: ListOut };
   'GET /api/v1/lists/{list}/held': { in: void; out: ListHeldPage };
   'GET /api/v1/lists/{list}/rows': { in: void; out: ListRows };
@@ -1648,6 +1678,7 @@ export interface Routes {
   'GET /api/v1/me/sessions': { in: void; out: SessionOut[] };
   'GET /api/v1/people': { in: void; out: Person[] };
   'GET /api/v1/people/{person}': { in: void; out: Person };
+  'GET /api/v1/people/{person}/keys': { in: void; out: KeysOut };
   'GET /api/v1/projects': { in: void; out: ProjectOut[] };
   'GET /api/v1/projects/{project}': { in: void; out: ProjectOut };
   'GET /api/v1/projects/{project}/devices': { in: void; out: DevicePage };
@@ -1685,6 +1716,7 @@ export interface Routes {
   'POST /api/v1/forms/{form}/submissions/summary': { in: RecordSummaryIn; out: RecordSummary };
   'POST /api/v1/invitation': { in: TokenIn; out: InvitationOut };
   'POST /api/v1/invitation/accept': { in: AcceptIn; out: Me };
+  'POST /api/v1/keys': { in: KeyNew; out: KeyMade };
   'POST /api/v1/lists/{list}/assign': { in: ListAssignIn; out: ListAssignOut };
   'POST /api/v1/lists/{list}/held/{held}/apply': { in: ListHeldIn; out: ListRow };
   'POST /api/v1/lists/{list}/import': { in: void; out: ListImportOut };

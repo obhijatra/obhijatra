@@ -27,6 +27,7 @@ export const ACTIONS: readonly (readonly [group: string, actions: readonly strin
         'device',
         ['code_made', 'enrolled', 'revoked', 'command', 'command_done', 'command_failed', 'late_records'],
     ],
+    ['key', ['made', 'revoked']],
     ['project', ['created', 'updated']],
     [
         'form',

@@ -99,6 +99,8 @@ type Req struct {
 	Who     authz.Principal
 	Account store.Account
 	Session store.Session
+	// Key is set instead of Session when a program asks.
+	Key store.APIKey
 	// Scope is the outcome of the route's permission check. Pass it to store functions.
 	Scope authz.Scope
 	// Project is the project the route is about, if any.
@@ -131,6 +133,7 @@ type Access struct {
 	confirm bool
 	early   bool
 	secret  bool
+	program bool
 }
 
 // Public lets anyone in. The handler must do its own checks.
@@ -158,6 +161,11 @@ func (a Access) BeforeSecondStep() Access { a.early = true; return a }
 // another try, as attempt.go says of the others: a page that got no answer asks for a new one.
 func (a Access) NeverKept() Access { a.secret = true; return a }
 
+// ForPrograms lets in programs with a key too, as far as the key and its owner go. These routes are described in
+// contracts/api-v1.json, and what they take and answer is added to but never renamed or taken away. All others
+// refuse a key, so the website can change them at any time.
+func (a Access) ForPrograms() Access { a.program = true; return a }
+
 // InPath finds the project in the {project} part of the address.
 func InPath(_ *store.Tx, r *http.Request) (string, error) { return r.PathValue("project"), nil }
 
@@ -169,7 +177,7 @@ const (
 
 // route declares a JSON route. What fn may rely on, and what it must do, is said at guard.
 func route[In, Out any](a *API, pattern string, access Access, fn func(*Req, In) (Out, error)) {
-	a.routes = append(a.routes, routeInfo{pattern, access, reflect.TypeFor[In](), reflect.TypeFor[Out]()})
+	a.declare(routeInfo{pattern, access, reflect.TypeFor[In](), reflect.TypeFor[Out]()})
 	a.mux.HandleFunc(pattern, a.wrap(access, func(r *Req) error {
 		return a.reply(r, func() (any, error) {
 			var in In
@@ -205,8 +213,16 @@ func (a *API) reply(r *Req, work func() (any, error)) error {
 // raw declares a route that reads or writes something other than JSON, such as a file. A handler that
 // reads the body reads it to its end before it does anything with it: see guard.
 func raw(a *API, pattern string, access Access, fn func(*Req) error) {
-	a.routes = append(a.routes, routeInfo{pattern, access, nil, nil})
+	a.declare(routeInfo{pattern, access, nil, nil})
 	a.mux.HandleFunc(pattern, a.wrap(access, fn))
+}
+
+func (a *API) declare(r routeInfo) {
+	if r.access.program && (r.access.public || r.access.confirm || r.access.secret) {
+		// A program has no password to enter again, and is given no other credentials.
+		panic(r.pattern + " cannot be for programs")
+	}
+	a.routes = append(a.routes, r)
 }
 
 func decode(r *Req, out any) error {
@@ -352,6 +368,9 @@ func (a *API) check(r *Req) error {
 	if err := a.identify(r); err != nil {
 		return err
 	}
+	if r.byKey() {
+		return a.checkKey(r)
+	}
 	if of := r.Header.Get("X-Obhijatra-Person"); of != "" && of != r.Account.ID {
 		return errOtherPerson
 	}
@@ -374,17 +393,19 @@ var errRightsChanged = Problem{Status: http.StatusConflict, Code: "rights_change
 // handler was told about the person must hold too, or its answer is an error.
 func (a *API) still(t *store.Tx, given Req) error {
 	n := given
-	if h := n.Header.Get("Authorization"); h != "" {
-		if err := a.identifyKey(&n, h); err != nil {
+	if n.byKey() {
+		if err := a.loadKey(t, &n); err != nil {
 			return err
 		}
-	} else if err := a.load(t, &n); err != nil {
-		return err
-	}
-	// That the session was not used lately does not count: this request uses it, and a large file or
-	// an export can take longer than people may be away.
-	if a.over(&n) {
-		return errNotSignedIn
+	} else {
+		if err := a.load(t, &n); err != nil {
+			return err
+		}
+		// That the session was not used lately does not count: this request uses it, and a large file or
+		// an export can take longer than people may be away.
+		if a.over(&n) {
+			return errNotSignedIn
+		}
 	}
 	if err := a.decide(t, &n); err != nil {
 		return err
@@ -535,6 +556,11 @@ func (a *API) decide(t *store.Tx, r *Req) (err error) {
 			return err
 		}
 	}
+	if r.byKey() {
+		if err := keyFits(r); err != nil {
+			return err
+		}
+	}
 	r.Scope, err = authz.Decide(r.Who, access.cap, r.Project)
 	if err != nil && r.Project != "" && !authz.Can(r.Who, authz.ProjectRead, r.Project) {
 		// Do not confirm that a project the person cannot see exists.
@@ -554,8 +580,8 @@ func (a *API) confirmed(r *Req) error {
 var errNotSignedIn = Problem{Status: http.StatusUnauthorized, Code: "sign_in"}
 
 func (a *API) identify(r *Req) error {
-	if h := r.Header.Get("Authorization"); h != "" {
-		return a.identifyKey(r, h)
+	if r.byKey() {
+		return a.identifyKey(r)
 	}
 	if err := a.Site.DB.Read(r.Context(), func(t *store.Tx) error { return a.load(t, r) }); err != nil {
 		return err
@@ -569,9 +595,16 @@ func (a *API) identify(r *Req) error {
 	return nil
 }
 
-// seen notes that the session is in use, at most once a minute.
+// seen notes that the session or the key is in use, at most once a minute.
 func (a *API) seen(r *Req) {
 	now := a.Site.Clock.Ms()
+	if r.byKey() {
+		if now-r.Key.LastUsedAt > 60_000 {
+			a.note(r, func(t *store.Tx) error { return t.APIKeyUsed(r.Key.ID, now) })
+			r.Key.LastUsedAt = now
+		}
+		return
+	}
 	if now-r.Session.LastSeenAt > 60_000 && r.Header.Get("X-Obhijatra") != "background" {
 		a.note(r, func(t *store.Tx) error { return t.TouchSession(r.Session.Hash, now) })
 		r.Session.LastSeenAt = now
@@ -654,13 +687,13 @@ func (r *Req) Ctx() context.Context { return r.Context() }
 // idle is after how many milliseconds without use a session ends.
 func (a *API) idle() int64 { return int64(a.Site.Settings().SessionIdleMinutes) * 60_000 }
 
-// note saves something about the session that the request does not depend on. People must be able to
+// note saves something about the session or the key that the request does not depend on. People must be able to
 // look at their data while the disk is full or changes wait. If the time of last use cannot be saved
 // for long, the person is signed out as if they had been away, which is the safe side.
 func (a *API) note(r *Req, fn func(*store.Tx) error) {
 	ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 	defer cancel()
 	if err := a.Site.DB.Write(ctx, fn); err != nil && r.Context().Err() == nil {
-		a.Site.Log.Warn("the last use of a session could not be saved", "error", err)
+		a.Site.Log.Warn("the last use of a session or a key could not be saved", "error", err)
 	}
 }

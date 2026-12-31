@@ -134,6 +134,57 @@ func TestNarrowing(t *testing.T) {
 	}
 }
 
+func TestEverywhere(t *testing.T) {
+	for name, c := range map[string]struct {
+		p    Principal
+		want bool
+	}{
+		"on the site":          {with(RoleOwner, "", AllRows), true},
+		"in one project":       {with("project-manager", "p1", AllRows), false},
+		"only their own":       {with(RoleOwner, "", Rows{Kind: "own"}), false},
+		"without the right":    {with("people-manager", "", AllRows), false},
+		"nobody in particular": {Principal{}, false},
+	} {
+		if got := Everywhere(c.p, SubmissionRead); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	narrow := with(RoleOwner, "", AllRows)
+	narrow.OnlyProject = "p1"
+	if Everywhere(narrow, SubmissionRead) {
+		t.Error("whoever is limited to one project has nothing everywhere")
+	}
+}
+
+func TestSeesNames(t *testing.T) {
+	p := with("analyst", "p1", AllRows) // has no right to the team
+	if !SeesNames(p, "p1") {
+		t.Error("people are told who sent the records that they read")
+	}
+	p = with("data-manager", "p1", AllRows)
+	p.Kind, p.Only = "apikey", []Cap{ProjectRead, FormRead, SubmissionRead}
+	if SeesNames(p, "p1") {
+		t.Error("a key gives away names although it does not say so")
+	}
+	p.Only = append(p.Only, TeamRead)
+	if !SeesNames(p, "p1") || SeesNames(p, "p2") {
+		t.Error("a key that may see the team sees it in its owner's project and nowhere else")
+	}
+}
+
+func TestWithNeeds(t *testing.T) {
+	got := WithNeeds([]Cap{SubmissionReview, ListRead, ListRead})
+	if want := []Cap{ProjectRead, FormRead, SubmissionRead, SubmissionReview, ListRead}; !slices.Equal(got, want) {
+		t.Errorf("%v, not %v", got, want)
+	}
+	if got := WithNeeds([]Cap{"nothing"}); !slices.Equal(got, []Cap{"nothing"}) {
+		t.Errorf("an unknown one is there for the caller to refuse, not %v", got)
+	}
+	if got := WithNeeds(nil); len(got) != 0 {
+		t.Error(got)
+	}
+}
+
 func TestRows(t *testing.T) {
 	own := Rows{Kind: "own"}
 	match := Rows{Kind: "match", Field: "district", Property: "district"}

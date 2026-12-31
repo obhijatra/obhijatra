@@ -256,7 +256,7 @@ const maxListFile = 200 << 20
 func (a *API) listRoutes() {
 	lists := entities.Service{Site: a.Site}
 
-	route(a, "GET /api/v1/projects/{project}/lists", Project(authz.ListRead, InPath), func(r *Req, _ None) (out []ListOut, err error) {
+	route(a, "GET /api/v1/projects/{project}/lists", Project(authz.ListRead, InPath).ForPrograms(), func(r *Req, _ None) (out []ListOut, err error) {
 		out = []ListOut{}
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			ls, err := t.Lists([]string{r.Project}, false)
@@ -286,7 +286,7 @@ func (a *API) listRoutes() {
 		}
 		return a.oneList(r, lists, l.ID)
 	})
-	route(a, "GET /api/v1/lists/{list}", Project(authz.ListRead, ofList), func(r *Req, _ None) (ListOut, error) {
+	route(a, "GET /api/v1/lists/{list}", Project(authz.ListRead, ofList).ForPrograms(), func(r *Req, _ None) (ListOut, error) {
 		return a.oneList(r, lists, r.Path("list"))
 	})
 	route(a, "PUT /api/v1/lists/{list}", Project(authz.ListManage, ofList), func(r *Req, in ListIn) (ListOut, error) {
@@ -330,7 +330,7 @@ func (a *API) listRoutes() {
 func (a *API) listRowRoutes(lists entities.Service) {
 	// q (words or an ID), p.<property> (exact value), owner (an ID or "none"), conflict, deleted,
 	// sort (label or newest), after, limit.
-	route(a, "GET /api/v1/lists/{list}/rows", Project(authz.ListRead, ofList), func(r *Req, _ None) (out ListRows, err error) {
+	route(a, "GET /api/v1/lists/{list}/rows", Project(authz.ListRead, ofList).ForPrograms(), func(r *Req, _ None) (out ListRows, err error) {
 		out.Rows = []ListRow{}
 		q, err := listQuery(r)
 		if err != nil {
@@ -339,25 +339,25 @@ func (a *API) listRowRoutes(lists entities.Service) {
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			rows, next, err := lists.Rows(t, r.Scope, r.Path("list"), q)
 			for _, e := range rows {
-				out.Rows = append(out.Rows, listRow(e))
+				out.Rows = append(out.Rows, listRow(r, e))
 			}
 			out.Next = next
 			return err
 		})
 		return out, err
 	})
-	route(a, "POST /api/v1/lists/{list}/rows", Project(authz.ListEdit, ofList), func(r *Req, in ListRowNew) (ListRow, error) {
+	route(a, "POST /api/v1/lists/{list}/rows", Project(authz.ListEdit, ofList).ForPrograms(), func(r *Req, in ListRowNew) (ListRow, error) {
 		e, err := lists.CreateRow(r.Ctx(), r.Scope, r.Path("list"), entities.RowNew{ID: in.ID, Label: in.Label, Data: in.Data, Owner: in.Owner}, r.Origin.IP)
-		return listRow(e), err
+		return listRow(r, e), err
 	})
-	route(a, "GET /api/v1/lists/{list}/rows/{row}", Project(authz.ListRead, ofList), func(r *Req, _ None) (out ListRow, err error) {
+	route(a, "GET /api/v1/lists/{list}/rows/{row}", Project(authz.ListRead, ofList).ForPrograms(), func(r *Req, _ None) (out ListRow, err error) {
 		row, err := listPath(r, "row")
 		if err != nil {
 			return out, err
 		}
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			e, err := lists.Row(t, r.Scope, r.Path("list"), row)
-			out = listRow(e)
+			out = listRow(r, e)
 			return err
 		})
 		return out, err
@@ -370,16 +370,16 @@ func (a *API) listRowRoutes(lists entities.Service) {
 				return ListRow{}, err
 			}
 			e, err := fn(r, row, entities.RowChange{Version: in.Version, Label: in.Label, Data: in.Data})
-			return listRow(e), err
+			return listRow(r, e), err
 		}
 	}
-	route(a, "PATCH /api/v1/lists/{list}/rows/{row}", Project(authz.ListEdit, ofList), changes(func(r *Req, row string, in entities.RowChange) (store.Entity, error) {
+	route(a, "PATCH /api/v1/lists/{list}/rows/{row}", Project(authz.ListEdit, ofList).ForPrograms(), changes(func(r *Req, row string, in entities.RowChange) (store.Entity, error) {
 		return lists.ChangeRow(r.Ctx(), r.Scope, r.Path("list"), row, in, r.Origin.IP)
 	}))
 	route(a, "POST /api/v1/lists/{list}/rows/{row}/settle", Project(authz.ListEdit, ofList), changes(func(r *Req, row string, in entities.RowChange) (store.Entity, error) {
 		return lists.SettleRow(r.Ctx(), r.Scope, r.Path("list"), row, in, r.Origin.IP)
 	}))
-	route(a, "DELETE /api/v1/lists/{list}/rows/{row}", Project(authz.ListEdit, ofList), func(r *Req, _ None) (None, error) {
+	route(a, "DELETE /api/v1/lists/{list}/rows/{row}", Project(authz.ListEdit, ofList).ForPrograms(), func(r *Req, _ None) (None, error) {
 		row, err := listPath(r, "row")
 		if err != nil {
 			return None{}, err
@@ -392,7 +392,7 @@ func (a *API) listRowRoutes(lists entities.Service) {
 			return ListRow{}, err
 		}
 		e, err := lists.RestoreRow(r.Ctx(), r.Scope, r.Path("list"), row, r.Origin.IP)
-		return listRow(e), err
+		return listRow(r, e), err
 	})
 	route(a, "GET /api/v1/lists/{list}/rows/{row}/history", Project(authz.ListRead, ofList), func(r *Req, _ None) (out ListRowHistory, err error) {
 		out.Steps = []ListRowStep{}
@@ -423,7 +423,7 @@ func (a *API) listRowRoutes(lists entities.Service) {
 func (a *API) listFileRoutes(lists entities.Service) {
 	// The body is the file. format (csv or geojson), dry_run, skip_refused, key (a property or
 	// "label" that tells which row is meant), map.<column number from 0> (what the column holds).
-	route(a, "POST /api/v1/lists/{list}/import", Project(authz.ListEdit, ofList), func(r *Req, _ None) (ListImportOut, error) {
+	route(a, "POST /api/v1/lists/{list}/import", Project(authz.ListEdit, ofList).ForPrograms(), func(r *Req, _ None) (ListImportOut, error) {
 		o := entities.ImportOptions{Format: r.URL.Query().Get("format"), Key: r.URL.Query().Get("key"), Columns: map[int]string{}}
 		var err1, err2 error
 		o.DryRun, err1 = listFlag(r, "dry_run")
@@ -447,7 +447,7 @@ func (a *API) listFileRoutes(lists entities.Service) {
 		return listImportOut(res), err
 	})
 	// format, and the same choice of rows as in the page of rows.
-	raw(a, "GET /api/v1/lists/{list}/export", Project(authz.ListRead, ofList), func(r *Req) error {
+	raw(a, "GET /api/v1/lists/{list}/export", Project(authz.ListRead, ofList).ForPrograms(), func(r *Req) error {
 		q, err := listQuery(r)
 		if err != nil {
 			return err
@@ -494,7 +494,7 @@ func (a *API) listHeldRoutes(lists entities.Service) {
 			return ListRow{}, err
 		}
 		e, err := lists.ApplyHeld(r.Ctx(), r.Scope, r.Path("list"), held, in.Label, r.Origin.IP)
-		return listRow(e), err
+		return listRow(r, e), err
 	})
 	route(a, "DELETE /api/v1/lists/{list}/held/{held}", Project(authz.ListEdit, ofList), func(r *Req, _ None) (None, error) {
 		held, err := listPath(r, "held")
@@ -557,7 +557,10 @@ func listsOut(r *Req, t *store.Tx, ls []store.List, now int64) ([]ListOut, error
 	return out, nil
 }
 
-func listRow(e store.Entity) ListRow {
+func listRow(r *Req, e store.Entity) ListRow {
+	if !authz.SeesNames(r.Who, r.Project) {
+		e.OwnerName = ""
+	}
 	return ListRow{e.ID, e.Label, e.Version, e.Data, e.Conflict, e.Owner, e.OwnerName, e.CreatedAt, e.UpdatedAt, e.DeletedAt}
 }
 

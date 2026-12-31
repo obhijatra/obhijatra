@@ -48,6 +48,9 @@ func (s Service) Export(ctx context.Context, may authz.Scope, list string, q Que
 			each := func(fn func(store.Entity) error) error {
 				return t.EachEntity(l, store.ScopeRows(may), sq, func(e store.Entity, _ store.EntityCursor) error {
 					e.Data = shown(l, e.Data)
+					if !authz.SeesNames(may.Who(), may.Project()) {
+						e.OwnerName = ""
+					}
 					rows++
 					return fn(e)
 				})
