@@ -193,8 +193,9 @@ test('a large photo waits for Wi-Fi when she wants that', async ({ office, phone
     await rina.unlock();
     await only.click();
     await expect(only).toBeChecked();
-    await page.goto('/collect/');
-    await rina.unlock();
+    // The switch turns before the wish is stored, so this page is not loaded anew.
+    await page.getByRole('link', { name: 'Back' }).click();
+    await rina.go('Forms');
     await rina.visit({ name: 'Rahima Khatun', age: '41', photo: 'large' });
     await rina.go('Outbox');
     await expect(page.getByText(/^Large files wait for Wi-Fi$/)).toBeVisible({ timeout: 45_000 });

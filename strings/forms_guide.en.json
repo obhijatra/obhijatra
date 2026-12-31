@@ -1,6 +1,6 @@
 {
   "title": "Your first form",
-  "note": "A form is a spreadsheet with one question in each row. This page takes about ten minutes.",
+  "note": "This is how a form is written in a spreadsheet: one question in each row. This page takes about ten minutes.",
   "steps": "In five steps",
   "steps_text": "A small survey about drinking water, from the empty file to the first record.",
   "step_download": "Download the blank form and open it in Excel, LibreOffice or Google Sheets.",

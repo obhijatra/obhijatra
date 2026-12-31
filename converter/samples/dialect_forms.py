@@ -97,7 +97,6 @@ animal | goat | Goats | ছাগল
         },
         dialect="kobo",
         changes=("kobo_matrix",),
-        warnings=("choice_list_unused",),
         twin={
             "survey": """
 type | name | label::English (en) | label::Bangla (bn) | relevant | appearance

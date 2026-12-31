@@ -178,7 +178,16 @@ _COVERED = re.compile(
 )
 
 # One mistake that we call by another name.
-_SAME_MISTAKE = {"end_without_begin": ("end_of_other_kind",), "choices_sheet_missing": ("column_missing",)}
+_SAME_MISTAKE = {
+    "end_without_begin": ("end_of_other_kind",),
+    "choices_sheet_missing": ("column_missing",),
+    "type_unknown": (
+        "choice_list_not_named",
+        "choice_list_with_space",
+        "choice_file_not_named",
+        "choice_file_with_space",
+    ),
+}
 # pyxform reports these without a row, so the same mistake cannot be recognised by its place.
 _FOUND_BY_US = {"type_unknown", "choice_name_with_space", "reference_ambiguous", "column_duplicate"}
 
@@ -187,9 +196,8 @@ def add_error(failure: PyXFormError, source: Source, report: Report) -> None:
     """Report the error that stopped pyxform, unless our own checks already found it."""
     original = str(failure)
     code, at, args = _coded(failure, source) if failure.code else _worded(original, source)
-    if report.has_error(code, *_SAME_MISTAKE.get(code, ()), at=at):
-        return
-    if code in _FOUND_BY_US and report.has_error(code):
+    same = (code, *_SAME_MISTAKE.get(code, ()))
+    if report.has_error(*same, at=None if code in _FOUND_BY_US else at):
         return
     if _has_gap(code, args):
         # A sentence with a gap in it helps nobody: pyxform's own words are better then.

@@ -113,6 +113,22 @@ func TestTheLastWordIsNotLost(t *testing.T) {
 	}
 }
 
+func TestTheNoteGoesWhenNobodyHoldsItAnyMore(t *testing.T) {
+	dir := t.TempDir()
+	n := Begin(dir, "1.0.0")
+	// A folder with something in it cannot be taken away, like a file on Windows that somebody else reads.
+	note := filepath.Join(dir, File)
+	held := filepath.Join(note, "x")
+	if err := cmp.Or(os.Remove(note), os.MkdirAll(held, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(200*time.Millisecond, func() { _ = os.Remove(held) })
+	n.End(nil)
+	if s, _, err := Read(dir); err != nil || s.State != "" {
+		t.Error("the note is still there:", s, err)
+	}
+}
+
 // Before a server has a certificate for its domain it refuses everybody, but it is there. One that has ended is not.
 func TestAServerWithoutACertificate(t *testing.T) {
 	web := httptest.NewUnstartedServer(http.NotFoundHandler())

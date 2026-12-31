@@ -13,10 +13,13 @@ const SLOWER = 6;
 const LIMIT = 100;
 /** For another question, which is more than showing an answer. */
 const NEXT = 200;
+/** The browser says nothing of a press that took less. On a fast computer that can be all letters of a word. */
+const SHORTEST = 16;
 
 declare global {
     interface Window {
         presses: { name: string; took: number }[];
+        arrived: number;
     }
 }
 
@@ -24,12 +27,16 @@ declare global {
 test.describe.configure({ retries: 2 });
 test.skip(({ browserName }) => browserName !== 'chromium');
 
-/** The slowest press since the last time this was asked, in milliseconds. */
-async function slowest(page: Page): Promise<number> {
+/** The slowest press since the last time this was asked, in milliseconds, and how many the browser spoke of. */
+async function slowest(page: Page): Promise<{ took: number; spoken: number }> {
     await page.waitForTimeout(300);
-    const presses = await page.evaluate(() => window.presses.splice(0));
-    expect(presses.length, 'no press was measured').toBeGreaterThan(0);
-    return Math.max(...presses.map((p) => p.took));
+    const [presses, arrived] = await page.evaluate(() => {
+        const all = window.arrived;
+        window.arrived = 0;
+        return [window.presses.splice(0), all] as const;
+    });
+    expect(arrived, 'no press arrived').toBeGreaterThan(0);
+    return { took: Math.max(SHORTEST, ...presses.map((p) => p.took)), spoken: presses.length };
 }
 
 test('answers show at once in a form with 500 questions', async ({ browser }) => {
@@ -38,6 +45,9 @@ test('answers show at once in a form with 500 questions', async ({ browser }) =>
     const page = await context.newPage();
     await page.addInitScript(() => {
         window.presses = [];
+        window.arrived = 0;
+        for (const kind of ['keydown', 'click'])
+            addEventListener(kind, () => window.arrived++, { capture: true });
         new PerformanceObserver((list) => {
             for (const e of list.getEntries()) window.presses.push({ name: e.name, took: e.duration });
         }).observe({ type: 'event', durationThreshold: 16, buffered: true } as PerformanceObserverInit);
@@ -48,11 +58,16 @@ test('answers show at once in a form with 500 questions', async ({ browser }) =>
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWER });
 
     const took: Record<string, number> = {};
+    let spoken = 0;
     const measure = async (what: string, act: () => Promise<unknown>) => {
         await page.waitForTimeout(200);
-        await page.evaluate(() => window.presses.splice(0));
+        await page.evaluate(() => {
+            window.presses.length = window.arrived = 0;
+        });
         await act();
-        took[what] = await slowest(page);
+        const one = await slowest(page);
+        took[what] = one.took;
+        spoken += one.spoken;
     };
 
     // One question on each screen.
@@ -84,6 +99,7 @@ test('answers show at once in a form with 500 questions', async ({ browser }) =>
 
     test.info().annotations.push({ type: 'milliseconds', description: JSON.stringify(took) });
     console.log(took);
+    expect(spoken, 'no press was measured').toBeGreaterThan(0);
     const slow = Object.entries(took).filter(([what, ms]) => ms > (what === 'next' ? NEXT : LIMIT));
     expect(slow, 'took too long').toEqual([]);
 });

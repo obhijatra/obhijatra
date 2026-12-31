@@ -147,18 +147,23 @@ func (n *Note) End(err error) {
 	n.once.Do(func() { close(n.stop) })
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if err == nil {
-		_ = os.Remove(n.path)
-		return
+	n.now.State = "" // so that a beat which waits for the lock writes no new note
+	if err != nil {
+		n.now.State, n.now.Error = Failed, err.Error()
 	}
-	n.now.State, n.now.Error = Failed, err.Error()
-	n.write()
 	for range 20 {
+		if err != nil {
+			n.write()
+		} else {
+			// Windows also takes no file away that somebody else reads. A note that stays looks like a server that
+			// has ended without a word.
+			gone := os.Remove(n.path)
+			n.late = gone != nil && !errors.Is(gone, fs.ErrNotExist)
+		}
 		if !n.late {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
-		n.write()
 	}
 }
 

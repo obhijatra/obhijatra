@@ -190,12 +190,15 @@ CREATE TABLE form_versions (
   source_name TEXT,
   -- TEXT, because JSONB on PostgreSQL loses the order of columns and the exact numbers.
   workbook TEXT,
+  -- 1 while the workbook of a draft is newer than its XForm, because no form can be made of it yet.
+  unfinished {int} NOT NULL DEFAULT 0 CHECK (unfinished = 0 OR state = 'draft'),
   schema {json} NOT NULL,
   converter {json} NOT NULL,
   notes TEXT NOT NULL DEFAULT '',
   created_at {int} NOT NULL,
   created_by TEXT,
   updated_at {int} NOT NULL,
+  updated_by TEXT,
   published_at {int},
   published_by TEXT
 );

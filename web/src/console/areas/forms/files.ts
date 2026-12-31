@@ -82,8 +82,7 @@ export const namedIn = (xform: string): string[] => [
     ),
 ];
 
-/** The files there are, with these put in or in place of others. */
+/** The files there are, with these put in or in the place of others. */
 export const merged = (old: readonly Attached[], fresh: readonly Attached[]): Attached[] => [
-    ...old.filter((x) => !fresh.some((y) => y.name === x.name)),
-    ...fresh,
+    ...new Map([...old, ...fresh].map((x) => [x.name, x])).values(),
 ];
