@@ -43,8 +43,8 @@ internal class Plan(
 
 /** What waits to be done. */
 private class Work(
-    /** Packages whose turn it is. */
-    val due: Set<String>,
+    /** Packages whose turn it is, and whether they are in doubt. */
+    val due: Map<String, Boolean>,
     /** Milliseconds until the next package that failed may be tried again. */
     val nextIn: Long,
     /** Anything at all: then the connection is checked now and then. */
@@ -109,7 +109,7 @@ internal class Turns(
     private var found = Connection.CHECKING
 
     /** Packages that were due when we last looked, to tell new ones. */
-    private var seen = emptySet<String>()
+    private var seen = emptyMap<String, Boolean>()
 
     /** Somebody has opened the app. That the phone starts it to work in the background is something else. */
     fun opened() {
@@ -340,7 +340,7 @@ internal class Turns(
         val (due, later) = packages.partition { isDue(it.nextAt, now) }
         val files = if (vault.unlocked.value) vault.library.missingFiles().size else 0
         return Work(
-            due = due.map { it.id }.toSet(),
+            due = due.associate { it.id to it.inDoubt },
             nextIn = later.minOfOrNull { it.nextAt - now } ?: Plan.NEVER,
             waiting = news.isWanted || packages.isNotEmpty() || files > 0 || hasReports() ||
                 // While that waits, it alone is no reason to look at the connection every few minutes.
@@ -350,9 +350,9 @@ internal class Turns(
 
     private suspend fun hasReports() = vault.db.read { Meta.reports.get(it) }.orEmpty().isNotEmpty()
 
-    /** True if a package has become due since the last time this was asked. */
-    private fun isNew(due: Set<String>): Boolean {
-        val fresh = due.any { it !in seen }
+    /** True if a package has become due, or has come into doubt, since the last time this was asked. */
+    private fun isNew(due: Map<String, Boolean>): Boolean {
+        val fresh = due.any { (id, inDoubt) -> id !in seen || (inDoubt && seen[id] == false) }
         seen = due
         return fresh
     }

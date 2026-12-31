@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.sync.device.sync
 
+import io.github.obhijatra.app.core.crypto.asText
 import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.sync.device.BackgroundResult
 import io.github.obhijatra.app.sync.device.phone.NetworkFacts
 import io.github.obhijatra.app.sync.device.vault.RecordSummary.State
+import io.github.obhijatra.app.sync.device.vault.Tables
 import java.io.IOException
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.async
@@ -337,6 +339,26 @@ class BackgroundTest {
             pass(15 * MINUTES)
         }
         assertEquals(BackgroundResult.DONE, device.sendInBackground())
+    }
+
+    @Test
+    fun `hands in the answers again in the visit in which it hears that it has to`() = atWork {
+        networkChanged(NetworkFacts(offline = false, metered = true, id = "mobile"))
+        vault.setWifiOnly(true)
+        line = noNetwork
+        val film = record(files = mapOf("video.mp4" to noise(1_100_000)))
+        val correction = record(corrects = film.id)
+        wakeUp()
+        // The second time they are known to wait for Wi-Fi, and have been asked about.
+        repeat(2) { assertEquals(BackgroundResult.NEEDS_WIFI, device.sendInBackground()) }
+        server.packages.forget()
+        server.order("c-1", """{"type":"resend","since":0}""")
+        pass(6 * MINUTES)
+        // The correction waits for the film, and is no reason to wake the phone before there is Wi-Fi.
+        assertEquals(BackgroundResult.NEEDS_WIFI, device.sendInBackground())
+        assertEquals(listOf(film.instance), server.packages.manifests().map { it["instance"].asText() })
+        val waiting = look(person) { Tables.outbox.all(it) }.associate { it.instance to it.inDoubt }
+        assertEquals(mapOf(film.instance to false, correction.instance to true), waiting)
     }
 
     @Test
