@@ -525,7 +525,7 @@ test('a quiz can go to any question, and without speed every right answer is wor
 });
 
 test('the screen: larger letters, the whole monitor, its colours, and a message', async ({ host, open }) => {
-    const e = await Event.make(host, { theme: 'dark', passcode: 'mango' });
+    const e = await Event.make(host, { theme: 'dark', passcode: 'mango tree' });
     await e.do('open');
     const screen = await open(null, await e.screen());
     const size = () =>
@@ -546,7 +546,7 @@ test('the screen: larger letters, the whole monitor, its colours, and a message'
     }
 
     const phone = await open(null, e.link);
-    await phone.getByLabel('Passcode').fill('mango');
+    await phone.getByLabel('Passcode').fill('mango tree');
     await join(phone);
     const page = await open(host, at(e));
     await button(page, 'More for this session').click();

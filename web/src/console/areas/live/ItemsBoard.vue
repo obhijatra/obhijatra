@@ -143,8 +143,9 @@ async function choose(what: string, item: LiveItem) {
         if (done) await list.reload();
     } else await act(what, [item]);
 }
-function press(work: () => unknown) {
-    if (!busy.value && !settle.on) void work();
+/** What a button of an entry asks for. The two that decide what others see stand where those of the last one were. */
+function press(what: string, work: () => unknown) {
+    if (!busy.value && !(settle.on && ['show', 'dismiss'].includes(what))) void work();
 }
 
 async function all(what: 'show' | 'dismiss') {
@@ -180,10 +181,10 @@ async function all(what: 'show' | 'dismiss') {
                     />
                 </div>
                 <div v-if="view === 'waiting' && session.may && list.items.length > 1" class="ui-cluster">
-                    <Button :busy="busy === 'all'" @click="press(() => all('show'))">{{
+                    <Button :busy="busy === 'all'" @click="press('all', () => all('show'))">{{
                         h('show_all', { n: list.items.length })
                     }}</Button>
-                    <Button kind="text" :busy="busy === 'all'" @click="press(() => all('dismiss'))">{{
+                    <Button kind="text" :busy="busy === 'all'" @click="press('all', () => all('dismiss'))">{{
                         h('dismiss_all')
                     }}</Button>
                 </div>
@@ -196,7 +197,7 @@ async function all(what: 'show' | 'dismiss') {
                     :heading="NONE[view]()"
                     :text="view === 'waiting' ? h('none_waiting_text') : undefined"
                 />
-                <ul :class="['h-items', { 'h-items-moved': settle.on }]">
+                <ul class="h-items">
                     <HostItem
                         v-for="i in list.items"
                         :key="i.id ?? ''"
@@ -205,8 +206,9 @@ async function all(what: 'show' | 'dismiss') {
                         :highlighted="poll.step?.item?.id === i.id"
                         :may="session.may"
                         :busy="busy === i.id"
-                        @choose="(what) => press(() => choose(what, i))"
-                        @reply="(what, r) => press(() => act(what, [r]))"
+                        :moved="settle.on"
+                        @choose="(what) => press(what, () => choose(what, i))"
+                        @reply="(what, r) => press(what, () => act(what, [r]))"
                     />
                 </ul>
                 <div v-if="list.more">
@@ -225,11 +227,6 @@ async function all(what: 'show' | 'dismiss') {
 </template>
 
 <style>
-/* They take nothing for a moment, because each stands where another one was. */
-.h-items-moved .h-item-do {
-    opacity: 0.5;
-}
-
 .h-items-tools {
     display: flex;
     flex-wrap: wrap;

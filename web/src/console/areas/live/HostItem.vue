@@ -38,6 +38,8 @@ const props = defineProps<{
     may: boolean;
     /** Something is being done with it. */
     busy?: boolean | undefined;
+    /** It has just taken the place of another one: a press now was most likely meant for that. */
+    moved?: boolean | undefined;
 }>();
 const emit = defineEmits<{ choose: [what: string]; reply: [what: string, reply: LiveReply] }>();
 
@@ -121,7 +123,12 @@ const lines = computed<MenuItem[]>(() => [
                     </div>
                 </li>
             </ul>
-            <div v-if="may" class="ui-cluster h-item-do">
+            <div
+                v-if="may"
+                class="ui-cluster h-item-do"
+                :role="moved ? 'group' : undefined"
+                :aria-disabled="moved || undefined"
+            >
                 <template v-if="state === 'waiting'">
                     <Button kind="tonal" :icon="iconCheck" :busy="busy" @click="emit('choose', 'show')">{{
                         h('show_item')
@@ -200,6 +207,10 @@ const lines = computed<MenuItem[]>(() => [
     flex-wrap: wrap;
     align-items: center;
     gap: var(--kds-space-4) var(--kds-space-12);
+}
+
+.h-item-do[aria-disabled] {
+    opacity: 0.5;
 }
 
 .h-item-do {

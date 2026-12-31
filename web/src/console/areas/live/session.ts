@@ -6,6 +6,7 @@ import type { LiveInteraction, LiveSession } from '@/lib/api/types.gen';
 import type { Move } from '@/polls/course';
 import type { AskList } from '@/polls/entries';
 import type { Room } from '@/polls/room';
+import type { Settle } from '@/polls/settle';
 import type { Tone } from '@/ui/states';
 import type { IconShape } from '@/ui/icons/shape';
 import { iconCheckCircle, iconEditNote, iconLock, iconPlayCircle, iconSchedule } from '@/ui/icons/icons';
@@ -23,6 +24,8 @@ export interface SessionContext {
     now(): number;
     /** What the server is doing for this page at the moment: the `do` of a move and its poll, or empty. */
     readonly doing: string;
+    /** Begins when the page of the next poll has taken the place of the last one. */
+    readonly settle: Settle;
     /** Does something with the session. True when it was done; otherwise the person was told why not. */
     act(move: Move): Promise<boolean>;
     /** Runs a request about the session, says if it fails, and looks at once what has changed. */

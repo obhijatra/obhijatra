@@ -22,7 +22,7 @@ for (const look of PHONES) {
     test(`joining and polls: ${title}`, async ({ host, open }) => {
         const e = await Event.make(host, {
             names: 'asked',
-            passcode: 'river',
+            passcode: 'the river',
             links: [{ text: 'Programme of the day', url: 'https://example.org/programme' }],
         });
         const options = [
@@ -56,14 +56,14 @@ for (const look of PHONES) {
         const page = await open(null, e.link, look);
         await page.getByRole('heading', { name: 'Village health day' }).waitFor();
         await inspect(page, 'live-join', look);
-        await page.getByLabel(w('passcode')).fill('river');
+        await page.getByLabel(w('passcode')).fill('the river');
         await page.getByLabel(w('your_name')).fill('Rahima');
         await enter(page, w);
         await page.getByText(w('wait_title')).waitFor();
         await inspect(page, 'live-wait', look);
 
         const guests: Guest[] = [];
-        for (let i = 0; i < 12; i++) guests.push(await Guest.join(e.site, e.id, '', 'river'));
+        for (let i = 0; i < 12; i++) guests.push(await Guest.join(e.site, e.id, '', 'the river'));
         await e.do('start', choice);
         await page.getByRole('heading', { name: 'What does your village need first?' }).waitFor();
         await page.getByRole('radio', { name: 'Clean water' }).check();

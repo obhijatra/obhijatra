@@ -21,6 +21,7 @@ import { showSnack } from '@/ui/snackbar';
 import StatusChip from '@/ui/StatusChip.vue';
 import { type Move, wholeMove } from '@/polls/course';
 import { Follower } from '@/polls/follow';
+import { useSettle } from '@/polls/settle';
 import NotAllowed from '../../frame/NotAllowed.vue';
 import NotFound from '../../frame/NotFound.vue';
 import Pages from '../../parts/Pages.vue';
@@ -81,6 +82,7 @@ provide<SessionContext>(
         may,
         now: follower.now,
         doing,
+        settle: useSettle(),
         act,
         run,
         look: () => follower.nudge(),

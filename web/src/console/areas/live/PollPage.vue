@@ -23,7 +23,6 @@ import Switch from '@/ui/Switch.vue';
 import { beside, goTo, type Move, phaseOf } from '@/polls/course';
 import { kindName } from '@/polls/kinds';
 import { pictureUrl } from '@/polls/room';
-import { useSettle } from '@/polls/settle';
 import { w } from '@/polls/words';
 import NotFound from '../../frame/NotFound.vue';
 import { useTitle } from '../../title';
@@ -67,12 +66,10 @@ async function act(move: Move) {
 }
 const busy = (what: string) => session.doing === `${what} ${id}`;
 
-// The same button stands on the page of the next poll, which would then be over before anybody has seen it.
-const settle = useSettle();
-settle.begin();
 async function go(to: LiveInteraction) {
-    if (settle.on) return;
     if (running.value && session.may && !(await session.act(goTo(to)))) return;
+    // The same button stands on the next page. Pressed twice, that poll would be over before anybody has seen it.
+    session.settle.begin();
     await router.push(session.at('polls', to.id));
 }
 </script>
@@ -207,6 +204,7 @@ async function go(to: LiveInteraction) {
                             :kind="done ? 'filled' : 'outlined'"
                             block
                             :trailing="iconArrowForward"
+                            :busy="session.settle.on"
                             @click="go(next)"
                             >{{ h('next', { title: next.title }) }}</Button
                         >
@@ -215,6 +213,7 @@ async function go(to: LiveInteraction) {
                             kind="text"
                             block
                             :icon="iconChevronLeft"
+                            :busy="session.settle.on"
                             @click="go(previous)"
                             >{{ h('previous', { title: previous.title }) }}</Button
                         >

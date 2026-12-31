@@ -118,11 +118,10 @@ if (fits && !framed)
         () => {},
     );
 
+type Choice = (now: typeof room) => Move | null;
 let busy = false;
-// Somebody who presses the space bar twice wants one step: the second would end a question as soon as it was asked.
-const settle = useSettle();
-async function lead(choose: (now: typeof room) => Move | null) {
-    if (busy || settle.on || !mayLead.value) return;
+async function lead(choose: Choice) {
+    if (busy || !mayLead.value) return;
     busy = true;
     try {
         // Hosts see drafts too, and the screen does not know them.
@@ -134,7 +133,6 @@ async function lead(choose: (now: typeof room) => Move | null) {
             body: wholeMove(move),
             attempt: new Attempt(),
         });
-        settle.begin();
         follower.nudge();
     } catch (e) {
         showSnack(errorText(e));
@@ -143,6 +141,12 @@ async function lead(choose: (now: typeof room) => Move | null) {
     }
 }
 const toJoin = (): Move => ({ do: 'focus' });
+// Somebody who presses the space bar twice wants one step: the second would end a question as soon as it was asked.
+const settle = useSettle();
+function step(choose: Choice) {
+    if (settle.on || busy) return;
+    void lead(choose).then(settle.begin);
+}
 
 const full = ref(false);
 const canFill = document.fullscreenEnabled;
@@ -153,13 +157,13 @@ function fill() {
 }
 
 const KEYS: Record<string, () => void> = {
-    ' ': () => void lead(onward),
-    ArrowRight: () => void lead((now) => toBeside(now, 1)),
-    ArrowDown: () => void lead((now) => toBeside(now, 1)),
-    PageDown: () => void lead(onward),
-    ArrowLeft: () => void lead((now) => toBeside(now, -1)),
-    ArrowUp: () => void lead((now) => toBeside(now, -1)),
-    PageUp: () => void lead((now) => toBeside(now, -1)),
+    ' ': () => step(onward),
+    ArrowRight: () => step((now) => toBeside(now, 1)),
+    ArrowDown: () => step((now) => toBeside(now, 1)),
+    PageDown: () => step(onward),
+    ArrowLeft: () => step((now) => toBeside(now, -1)),
+    ArrowUp: () => step((now) => toBeside(now, -1)),
+    PageUp: () => step((now) => toBeside(now, -1)),
     l: () => void lead(lockOrUnlock),
     r: () => void lead(showOrHide),
     j: () => void lead(toJoin),
@@ -246,13 +250,13 @@ onMounted(() => {
                 <IconButton
                     :icon="iconChevronLeft"
                     :label="w('screen_back')"
-                    @click="lead((now) => toBeside(now, -1))"
+                    @click="step((now) => toBeside(now, -1))"
                 />
-                <IconButton :icon="iconPlayArrow" :label="w('screen_on')" @click="lead(onward)" />
+                <IconButton :icon="iconPlayArrow" :label="w('screen_on')" @click="step(onward)" />
                 <IconButton
                     :icon="iconChevronRight"
                     :label="w('screen_next')"
-                    @click="lead((now) => toBeside(now, 1))"
+                    @click="step((now) => toBeside(now, 1))"
                 />
                 <IconButton :icon="iconLock" :label="w('screen_lock')" @click="lead(lockOrUnlock)" />
                 <IconButton :icon="iconBarChart" :label="w('screen_results')" @click="lead(showOrHide)" />
