@@ -60,8 +60,31 @@ func (t *Tx) ReleaseBlob(sha string, at int64) (free bool, err error) {
 
 // UnusedBlobs lists files that were marked as unused before a time.
 func (t *Tx) UnusedBlobs(before int64, limit int) ([]string, error) {
+	return t.hashes(`SELECT sha256 FROM blobs WHERE unused_since < ? ORDER BY unused_since, sha256 LIMIT ?`, before, limit)
+}
+
+// ForgetBlob removes the entry of a file whose content is gone.
+func (t *Tx) ForgetBlob(sha string) error {
+	_, err := t.Exec(`DELETE FROM blobs WHERE sha256 = ?`, sha)
+	return err
+}
+
+// BlobsAfter lists files that the database knows, in the order of their hashes.
+func (t *Tx) BlobsAfter(sha string, limit int) ([]string, error) {
+	return t.hashes(`SELECT sha256 FROM blobs WHERE sha256 > ? ORDER BY sha256 LIMIT ?`, sha, limit)
+}
+
+// KnownBlobs returns those of the hashes that the database knows.
+func (t *Tx) KnownBlobs(sha []string) ([]string, error) {
+	if len(sha) == 0 {
+		return nil, nil
+	}
+	return t.hashes(`SELECT sha256 FROM blobs WHERE sha256 IN (`+In(len(sha))+`)`, Args(sha)...)
+}
+
+func (t *Tx) hashes(query string, args ...any) ([]string, error) {
 	var out []string
-	err := t.Rows(`SELECT sha256 FROM blobs WHERE unused_since < ? ORDER BY unused_since, sha256 LIMIT ?`, []any{before, limit}, func(scan func(...any) error) error {
+	err := t.Rows(query, args, func(scan func(...any) error) error {
 		var sha string
 		err := scan(&sha)
 		out = append(out, sha)
@@ -70,8 +93,18 @@ func (t *Tx) UnusedBlobs(before int64, limit int) ([]string, error) {
 	return out, err
 }
 
-// ForgetBlob removes the entry of a file whose content is gone.
-func (t *Tx) ForgetBlob(sha string) error {
-	_, err := t.Exec(`DELETE FROM blobs WHERE sha256 = ?`, sha)
-	return err
+// BlobBytes is how much room all files that the database knows take, without encryption.
+func (t *Tx) BlobBytes() (files, bytes int64, err error) {
+	err = t.Row(`SELECT COUNT(*), CAST(COALESCE(SUM(size), 0) AS `+t.kind.translate("{int}")+`) FROM blobs`, nil, &files, &bytes)
+	return files, bytes, err
+}
+
+// Size is how much room the database takes.
+func (t *Tx) Size() (bytes int64, err error) {
+	q := `SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()`
+	if t.kind == Postgres {
+		q = `SELECT pg_database_size(current_database())`
+	}
+	err = t.Row(q, nil, &bytes)
+	return bytes, err
 }

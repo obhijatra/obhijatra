@@ -79,7 +79,8 @@ export const ACTIONS: readonly (readonly [group: string, actions: readonly strin
         ['created', 'updated', 'assigned', 'settled', 'deleted', 'restored', 'held_applied', 'held_dropped'],
     ],
     ['message', ['sent', 'deleted']],
-    ['site', ['setup', 'settings', 'signing_key', 'restored']],
+    ['site', ['setup', 'settings', 'signing_key', 'updated', 'restored']],
+    ['backup', ['asked', 'made', 'downloaded', 'removed', 'settings', 'code', 'locked']],
 ];
 
 type Key = Parameters<typeof p>[0];

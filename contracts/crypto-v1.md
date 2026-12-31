@@ -17,7 +17,7 @@ Only what is listed here is accepted. There is no negotiation inside a version.
 | Master key | 32 random bytes | server, in the key file, outside the data folder | Encrypts the built-in database and secrets |
 | Storage key | age X25519 identity, made at random | server, in the same key file | Encrypts stored files |
 
-The key file holds two independent secrets. Neither can be made from the other, so a copy of the whole file is needed to restore a server.
+The key file holds two independent secrets. Neither can be made from the other, so a copy of the whole file is needed to restore a server. A backup can hold that copy, encrypted ([`backup-v1.md`](backup-v1.md)).
 
 Public signing keys travel as JWK `{"kty":"EC","crv":"P-256","x":…,"y":…}`. A key's ID (`kid`) is its RFC 7638 SHA-256 thumbprint in base64url. The *site fingerprint* is the site signing key's `kid`.
 

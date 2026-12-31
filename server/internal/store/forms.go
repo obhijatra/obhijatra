@@ -143,6 +143,10 @@ func (t *Tx) FormHasRecords(form string) (bool, error) {
 	return t.exists(`SELECT 1 FROM submissions WHERE form_id = ?`, form)
 }
 
+// AnySubmission reports whether there is a record on this server at all, also one held back or deleted. It tells
+// nothing else, so it needs no scope.
+func (t *Tx) AnySubmission() (bool, error) { return t.exists(`SELECT 1 FROM submissions`) }
+
 func (t *Tx) exists(query string, args ...any) (bool, error) {
 	var n int
 	err := t.Row(`SELECT COUNT(*) FROM (`+query+` LIMIT 1) x`, args, &n)

@@ -17,16 +17,18 @@ A form can now be made on the website without Excel, and a form that came from E
 - **Changes that take care of each other.** Codes stay with their wording and with the records that hold them, rules follow a name or a code that changes, and conditions keep their meaning when a question changes between one and several choices. What cannot follow is named. A piece of a spreadsheet that is pasted over the choices is taken as a whole or not at all.
 - **Trying the form** at any moment, as on a phone, without saving it.
 - **Saving by itself** as a draft. A form with mistakes is kept as well, but cannot be published; every mistake leads to its place. The builder looks at every formula itself after the converter, because some mistakes would show only on a phone. When somebody else has changed the same form, nothing is overwritten. Without a connection the work stays on the page and is saved later.
-- **The rest of a spreadsheet stays**: the builder changes single cells of it. Cells, columns, sheets and formulas that it does not know stay as they were. Comments, drop-down lists, colours, column widths, pictures and charts of an Excel file are not kept (`docs/decisions/0012-form-builder.md`).
+- **The rest of a spreadsheet stays**: the builder changes single cells of it. Cells, columns, sheets and formulas that it does not know stay as they were. Comments, drop-down lists, colours, column widths, pictures and charts of an Excel file are not kept (`docs/decisions/0013-form-builder.md`).
 
 **How it is checked**
 
 - About 2,800 small tests, among them round trips: whatever is done and undone, the spreadsheet is the same afterwards. Saving is tried in random orders of typing, undoing, files and lost connections: what the server holds is never older than what it had, and "Saved" is shown only when it is true.
 - Twelve tests against the real server program, two of them for each of three sizes of screen, which GitHub runs in Chromium, Firefox and WebKit for every change: from an empty page to a published form that is filled in with the collection app, two people at once, a lost connection, the keyboard alone, a phone, and two languages with districts and villages. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
 
-**Found by separate reviews, and corrected**
+**Found by separate automatic reviews, and corrected**
 
-- People who had not written the code tried the joined version and found 57 faults. A second look at the corrections found 19 more, 5 of them serious: when the converter was slow, an older state could be saved over a newer one for a moment; a picture that could not be saved was not always named; a new photo with the same name could take the place of another question's picture; a file could be lost when the one meant to replace it did not arrive; and a group that repeats as long as the answer is yes was called a mistake. All are corrected, most with a test of their own.
+No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing it.
+
+- They tried the joined version and found 57 faults. A second look at the corrections found 19 more, 5 of them serious: when the converter was slow, an older state could be saved over a newer one for a moment; a picture that could not be saved was not always named; a new photo with the same name could take the place of another question's picture; a file could be lost when the one meant to replace it did not arrive; and a group that repeats as long as the answer is yes was called a mistake. All are corrected, most with a test of their own.
 
 **Open**
 
@@ -36,6 +38,33 @@ A form can now be made on the website without Excel, and a form that came from E
 - Every automatic save of a draft stands in the audit log with up to three lines, one for each of its two files and one for the draft, and one more for each new picture, sound, film or table.
 - Hidden questions with which a form makes a new row of a shared list show as calculations.
 - A formula that makes an ID with `uuid()` inside `coalesce()` gives another ID when a sent record is corrected; the builder writes `once(uuid())`, but nothing warns about the other way in a spreadsheet.
+
+## 31 December 2026: a server that somebody without training can keep safe
+
+**Built**
+
+- **Backups.** The server copies everything into one encrypted file while people go on working, by itself every night or week, and again before a new version changes the database. It reads each file back from start to end and puts the rows into a new database once. A code that is shown once, or a key of the organisation, opens it.
+- **Putting back.** `obhijatra restore` tests a backup or puts it back, on the same computer or a new one, also from the built-in database into PostgreSQL and the other way round. What was there is moved aside, not deleted.
+- **The page "Server"** on the website: backups with their timetable, the room on the disk, work that is not finished, the version, and the licence texts of all libraries, which `obhijatra licences` shows too. The overview warns when nobody has set up backups, when the last one failed, and when the last good one is too old.
+
+**How it is checked**
+
+- On both databases: every table comes back as it was; a changed, cut or mixed-up file is refused; files that the server itself had lost are named, and older backups are then kept; nothing readable shows in a backup; people can send records while one is made.
+- In a browser, against the real program: a server with a record and a photo is backed up and thrown away; a new one is made from the file and the code, and shows both. The phone then sends the record that was newer than the backup once more (tested without a browser).
+
+**Found by separate automatic reviews, and corrected**
+
+No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing it.
+
+- Four of them looked at the backups, the page, the commands and the documents; four others tried every fault again. 63 were confirmed, 14 of them serious. The worst: a wrong clock could make the server delete its newest backup; with the disk for backups pulled out, the server went on writing them to its own disk; a restore that broke off half-way left old and new data mixed; the page called a backup ready that had broken off; and the overview hid warnings about backups from the person who looks after them.
+- Three more tried the corrected version, and three others tried their faults again. That brought 27, 3 of them serious: two servers with one folder for backups replaced each other's file; and a restore that was cut off at its last step, or could not write the new key file, could not be undone without damage. They are corrected too.
+- A last look at those corrections found 7 more, none of them serious. For example, a server that was moved to another computer together with its backups took the disk for backups for missing, and the overview did not say that photos were missing in the last backup. All are corrected, each with a test.
+
+**Open**
+
+- The largest backup tried holds a few megabytes. How long one takes with many gigabytes of photos is not measured yet.
+- A backup always holds everything. With much more than 100 GB of photos, a daily one takes much room and time.
+- Backups on the same disk as the data do not help when that disk breaks. The website says so, and does not carry them anywhere by itself.
 
 ## 26 and 27 December 2026: from a spreadsheet to a checked record
 
@@ -61,15 +90,15 @@ The parts that were built side by side now work as one: a form goes from a sprea
 - GitHub makes the converter, the website and the server program once for every change, and tries them in Chromium, Firefox and WebKit, the browser engine of Safari. Pictures of what fails are kept for seven days.
 - Everything that is passed on names its authors: `PROVENANCE.csv`, `THIRD-PARTY-NOTICES.txt`, and a licence check that now also covers the Python packages of the converter.
 
-**Found by separate reviews, and corrected**
+**Found by separate automatic reviews, and corrected**
 
-- People who had not written the code reviewed the server, the website and the checks themselves. A second one confirmed 95 faults, 21 of them serious. The worst: a collector could fetch rows of a shared list outside their own area; an encrypted correction could blank a readable record; answers that depend on dates, times or patterns came out wrong in the browser; a record could be deleted after a wipe although it had never been sent; saving an old page could switch a switched-off account on again; no check stopped a red change to the website or the server.
-- Somebody else then tried every correction on the joined version. That brought smaller faults, among them one where two corrections had met; they are corrected too.
+- Separate sessions of Claude, which had not written the code, reviewed the server, the website and the checks themselves; no human being has done so yet. A second one confirmed 95 faults, 21 of them serious. The worst: a collector could fetch rows of a shared list outside their own area; an encrypted correction could blank a readable record; answers that depend on dates, times or patterns came out wrong in the browser; a record could be deleted after a wipe although it had never been sent; saving an old page could switch a switched-off account on again; no check stopped a red change to the website or the server.
+- Another one then tried every correction on the joined version. That brought smaller faults, among them one where two corrections had met; they are corrected too.
 
 **Open**
 
 - **No outside expert has audited anything.** Do not use it for real data yet.
-- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, a command for backup and restore, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- **Not built yet:** the screens of the Android app, public forms and live sessions in the browser, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
 - A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.
@@ -86,7 +115,6 @@ The parts that were built side by side now work as one: a form goes from a sprea
 - In a repeat with a number that another answer gives, bringing back about 200 entries at once can take a minute in a form with many formulas.
 - A table on the website with more than 120 records: after the last "Show more" the keyboard goes back to the top of the table.
 - PostgreSQL is accepted only with databases in UTF-8.
-- The collection app shows the licence texts of the website. Those of the libraries in the server program are collected by the licence check, but no page shows them yet.
 - **Open licence questions**, for the owner to decide: the two Python packages pyxform and openpyxl, which are inside the converter, hold a few short pieces that they credit to a forum answer, a blog, two published recipes and a program whose page is closed. Both packages are published under licences that are allowed here. The licence check names each piece in its report (`licensing/reviewed-libraries.yaml`, at the end).
 - The limits of the design are in `docs/security/limits.md`.
 

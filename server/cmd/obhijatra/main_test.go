@@ -30,6 +30,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/testkit"
+	"github.com/obhijatra/obhijatra/server/internal/webui"
 )
 
 func quiet(t *testing.T) *bytes.Buffer {
@@ -273,9 +274,17 @@ func TestAfterRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A copy of the whole folder has the mark of the first server, which may still use the same folder for backups.
+	mark := filepath.Join(dir, "data", "backup-mark")
+	if err := os.WriteFile(mark, []byte("of the first server"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	out, err := command(t.Context(), dir, "after-restore")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(mark); !errors.Is(err, os.ErrNotExist) {
+		t.Error("both have the same mark:", err)
 	}
 	for _, text := range []string{filepath.Join(dir, "data"), "knows (1)", "sign in again", "switch off again", "disconnect again", "new device code"} {
 		if !strings.Contains(out, text) {
@@ -294,6 +303,22 @@ func TestAfterRestore(t *testing.T) {
 	}
 	if out, err := command(t.Context(), dir, "after-restore"); err != nil || !strings.Contains(out, during) {
 		t.Error(err, out)
+	}
+}
+
+func TestLicences(t *testing.T) {
+	var out bytes.Buffer
+	if err := run(t.Context(), &out, []string{"licences"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Go and its standard library", "github.com/jackc/pgx/v5", "github.com/ncruces/go-sqlite3"} {
+		if !strings.Contains(out.String(), name) {
+			t.Errorf("%s is missing", name)
+		}
+	}
+	// Those of the website are there when the website is in the program, which it is not in every test.
+	if texts, err := webui.Texts("collect/licences.txt"); err != nil || len(texts) == 1 && !strings.Contains(out.String(), texts[0]) {
+		t.Error("the texts of the website are missing", err)
 	}
 }
 

@@ -16,7 +16,7 @@ import (
 // are encrypted like every other secret there: a copy of the folder is not enough to pose as this
 // server.
 func (s *Site) Certificates() autocert.Cache {
-	return certificates{autocert.DirCache(filepath.Join(s.Config.Data, "certificates")), s.Keys}
+	return certificates{autocert.DirCache(filepath.Join(s.Config.Data, CertsFolder)), s.Keys}
 }
 
 type certificates struct {

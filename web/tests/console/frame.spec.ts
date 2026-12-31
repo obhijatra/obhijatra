@@ -19,6 +19,7 @@ test('Everybody sees the places and tabs that their roles open', async ({ open, 
         'People',
         'Devices',
         'Audit log',
+        'Server',
         'Settings',
     ]);
 

@@ -63,7 +63,7 @@ No network, device or server is trusted because of where it is. In practice:
 | Can someone on the network read or change it? | Traffic uses TLS. Inside that, the contents of records and their files are also encrypted to the server's key before they leave the device, so a proxy or relay sees only their sizes and times, and the IDs of the device, person, form and record they belong to. What the server sends down (forms, shared lists, review notes, messages) is signed, so nobody can change it, but **not encrypted a second time**: a proxy that opens TLS can read it. |
 | Is this the right server? | The enrolment code carries the fingerprint of the server's signing key. The device checks it before it sends the code, and sends the code encrypted to that server. Everything the server sends down is signed and checked. |
 | Who may do this? | Every request passes one permission check (`server/internal/authz`). The default answer is no. Rights come from roles the administrator grants, limited to a project and, if wanted, to certain rows. Database functions need the resulting scope, so a missing check does not compile or returns nothing. The same check runs again inside every transaction that saves something, so a right that has ended a moment ago no longer changes anything ([0008](decisions/0008-roles.md)). |
-| What if the server's disk is stolen? | Obhijatra encrypts the built-in SQLite database and the stored files, so a copy of the data folder is encrypted too. The key is kept apart from the data. **A PostgreSQL database is not encrypted by Obhijatra**: whoever sets it up must put it, and its backups, on an encrypted disk. |
+| What if the server's disk is stolen? | Obhijatra encrypts the built-in SQLite database and the stored files, so a copy of the data folder is encrypted too. The key is kept apart from the data. **A PostgreSQL database is not encrypted by Obhijatra**: whoever sets it up must put it on an encrypted disk. Backups that Obhijatra makes are encrypted in both cases. |
 | What if even the server must not read the answers? | Per form, *end-to-end encryption* encrypts to the organisation's own key. The server stores what it cannot read. Table, map, review by content and export then happen in the key holder's browser. |
 | What happened, and who did it? | Every sensitive action is written to an audit log whose entries are chained by hash, so a deleted or changed entry shows. |
 
@@ -71,7 +71,7 @@ What this does not protect against is listed in [`security/limits.md`](security/
 
 ## Server
 
-One static program. `obhijatra serve` runs it. Its other commands give a new code for the first set-up, make a link for someone who is locked out, put devices and people right after a backup was put back, and change the server's signing key. Commands that make a backup, put it back and check the data are *not built yet*; [`../server/README.md`](../server/README.md) says how to make one by hand.
+One static program. `obhijatra serve` runs it. Its other commands make a backup and put it back, give a new code for the first set-up, make a link for someone who is locked out, change the server's signing key, and show the licences of the libraries in it. [`../server/README.md`](../server/README.md) says how to use them.
 
 ```
 cmd/obhijatra        command line
@@ -92,6 +92,8 @@ internal/messages    notes from the office to the people of a project
 internal/export      CSV, XLSX, GeoJSON, KML, SPSS and Stata syntax, media ZIP
 internal/osp         the sync protocol with devices
 internal/ops         small jobs that clear up now and then
+internal/backup      makes backups, reads them back, and puts them back
+internal/licences    the licence texts of the libraries in the program
 internal/site        opens what one server needs: database, files, keys and settings
 internal/httpapi     HTTP routes for the website and API; no business rules
 internal/webui       the built website, embedded
@@ -103,10 +105,12 @@ Not built yet, so that none of it can be used today:
 internal/openrosa    ODK-compatible endpoints, so that the app ODK Collect can be used too
 internal/live        polls, quizzes, questions, present mode
 internal/relay       office server to parent server, with the same sync protocol
-in internal/ops      backup, restore, a check of the data, webhooks (telling other programs), e-mail
+in internal/ops      a check of the data, webhooks (telling other programs), e-mail
 ```
 
 Rules: `httpapi` and `osp` never touch SQL; only `store` and, for the audit log alone, `audit` do. Packages below `httpapi` do not import it. Nothing imports `cmd`.
+
+**Backups.** One encrypted file with the rows, all files, the certificates and the key file, made while the server runs and read back each time ([0012](decisions/0012-backups.md), [`backup-v1.md`](../contracts/backup-v1.md)). Before a new version of the program changes the database, it is copied in the same way.
 
 **Database.** SQLite (encrypted file) for one office or a small organisation; PostgreSQL, on an encrypted disk, for larger ones. The same tests run on both. On both, changes are written one after another, so a rule that reads before it writes cannot be beaten by two requests at the same moment.
 

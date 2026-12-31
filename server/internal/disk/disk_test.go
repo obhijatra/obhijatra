@@ -6,6 +6,7 @@ package disk
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -52,5 +53,49 @@ func TestFree(t *testing.T) {
 	}
 	if _, err := Free(filepath.Join(dir, "missing")); err == nil {
 		t.Error("room in a folder that is not there")
+	}
+}
+
+func TestWriteFile(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "note")
+	for _, text := range []string{"one", "", "another"} {
+		if err := WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(file); err != nil || string(b) != text {
+			t.Errorf("%q %v", b, err)
+		}
+	}
+	if list, err := os.ReadDir(dir); err != nil || len(list) != 1 {
+		t.Error("something was left:", list, err)
+	}
+}
+
+func TestNearest(t *testing.T) {
+	dir := t.TempDir()
+	for _, below := range []string{"", "a", filepath.Join("a", "b", "c")} {
+		if got := Nearest(filepath.Join(dir, below)); got != dir {
+			t.Errorf("%q: %s", below, got)
+		}
+	}
+}
+
+func TestUncached(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, []byte("text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if able := Uncached(f); able != (runtime.GOOS == "linux" || runtime.GOOS == "darwin") {
+		t.Error(able)
+	}
+	b := make([]byte, 4)
+	if _, err := f.Read(b); err != nil || string(b) != "text" {
+		t.Errorf("%q %v", b, err)
 	}
 }
