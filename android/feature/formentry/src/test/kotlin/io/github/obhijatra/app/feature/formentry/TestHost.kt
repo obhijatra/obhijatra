@@ -10,6 +10,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The app around a form, in memory. */
 internal class TestHost(private val formFiles: Map<String, ByteArray> = emptyMap()) : FillHost {
@@ -30,6 +32,9 @@ internal class TestHost(private val formFiles: Map<String, ByteArray> = emptyMap
     /** Storing a finished record goes on until this is done. */
     var storing: CompletableDeferred<Unit>? = null
 
+    /** Storing a file goes on until this is done. */
+    var keeping: CompletableDeferred<Unit>? = null
+
     /** Reading a file of the form goes on until this is open. */
     var reading: CountDownLatch? = null
 
@@ -49,6 +54,8 @@ internal class TestHost(private val formFiles: Map<String, ByteArray> = emptyMap
     override suspend fun keepFile(file: NewFile, draft: Draft): Long {
         fail()
         drafts += draft
+        // As in the app, where the store works on another thread.
+        keeping?.let { withContext(Dispatchers.IO) { it.await() } }
         val bytes = file.content().use { it.readBytes() }
         files[file.name] = bytes
         steps += "keep ${files.size} for ${file.question}"

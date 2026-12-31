@@ -3,6 +3,7 @@
 
 package io.github.obhijatra.app.feature.formentry
 
+import android.os.Looper
 import androidx.compose.material3.Text
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.words
@@ -14,6 +15,7 @@ import io.github.obhijatra.app.engine.api.RepeatNode
 import io.github.obhijatra.app.engine.api.SavedRecord
 import io.github.obhijatra.app.engine.api.SessionMode
 import io.github.obhijatra.app.engine.api.SessionOptions
+import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -249,6 +252,20 @@ internal class FillStateTest : FormTest() {
     private val photo = TestForm()
         .ask("photo", "Photo", "ছবি", "binary", "upload", attributes = "mediatype=\"image/*\"")
         .ask("name", "What is your name?", "আপনার নাম কী?")
+
+    @Test
+    fun `no draft is saved between a photo and the answer that names it`() {
+        val state = open(photo)
+        val stored = CompletableDeferred<Unit>()
+        host.keeping = stored
+        state.answers.giveFile(state.question, "image/jpeg", null, { byteArrayOf(7).inputStream() })
+        until { host.drafts.isNotEmpty() }
+        // On a slow phone this takes longer than a save waits.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        stored.complete(Unit)
+        state.settled()
+        assertEquals(listOf("keep 1 for /data/photo", "save 1"), host.steps)
+    }
 
     private fun FillState.takePhoto(content: Int) {
         answers.giveFile(question, "image/jpeg", null, { byteArrayOf(content.toByte()).inputStream() })
