@@ -174,6 +174,54 @@ internal class KeyboardTest : FormTest() {
         }
     }
 
+    private fun members() = TestForm().repeat("member", "Member", "সদস্য") { ask("name", "Name", "নাম") }
+
+    private fun Walk.add(vararg names: String) = names.forEachIndexed { i, name ->
+        press(if (i == 0) word(R.string.fill_entry_add, "label" to "Member") else word(R.string.common_add))
+        type(name)
+        next()
+    }
+
+    @Test
+    fun `where an entry was deleted the keys go on with the next one`() = show(open(members())) {
+        add("Rahima", "Karim")
+        press(R.string.fill_add_no)
+        goTo("member")
+        val keys = Keyboard(ui, ::settle)
+
+        fun delete(entry: String) {
+            keys.choose(word(R.string.fill_entry_options, "title" to entry))
+            keys.goTo(word(R.string.fill_entry_delete, "title" to entry), KeyEvent.KEYCODE_DPAD_DOWN)
+            keys.press(KeyEvent.KEYCODE_ENTER)
+            keys.choose(word(R.string.fill_entry_remove))
+        }
+
+        fun isAt(words: String) = assertTrue("$words, not ${keys.focused}", words in keys.focused.orEmpty())
+        delete("Member 1")
+        isAt("Karim")
+        delete("Member 1")
+        isAt(word(R.string.fill_entry_add, "label" to "Member"))
+        keys.choose(word(R.string.common_undo))
+        isAt("Karim")
+    }
+
+    @Test
+    fun `on a page with other questions the keys go on at the entry that was added`() {
+        val form = TestForm().group("all", "All", "সব", "field-list") {
+            ask("village", "Village", "গ্রাম")
+            repeat("member", "Member", "সদস্য") { ask("name", "Name", "নাম") }
+        }
+        show(open(form)) {
+            val keys = Keyboard(ui, ::settle)
+            keys.choose(word(R.string.fill_entry_add, "label" to "Member"))
+            assertEquals("Member 1", keys.focused)
+            keys.choose(word(R.string.fill_entry_options, "title" to "Member 1"))
+            keys.goTo(word(R.string.fill_entry_delete, "title" to "Member 1"), KeyEvent.KEYCODE_DPAD_DOWN)
+            keys.press(KeyEvent.KEYCODE_ENTER)
+            assertEquals(word(R.string.fill_entry_add, "label" to "Member"), keys.focused)
+        }
+    }
+
     private companion object {
         val RING = DsSchemeLight.colorFocusRing
 

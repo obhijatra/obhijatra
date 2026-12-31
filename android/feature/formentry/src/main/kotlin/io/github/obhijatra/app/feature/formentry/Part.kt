@@ -66,11 +66,13 @@ internal sealed interface Part {
     }
 
     data class Add(val repeat: RepeatNode) : Part {
-        override val key = "add ${repeat.id.value}"
+        override val key = addTo(repeat.id)
     }
 
     companion object {
         fun keyOf(id: NodeId) = "node ${id.value}"
+
+        fun addTo(repeat: NodeId) = "add ${repeat.value}"
     }
 }
 

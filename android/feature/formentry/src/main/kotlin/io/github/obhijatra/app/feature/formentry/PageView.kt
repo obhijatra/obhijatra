@@ -24,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -59,6 +60,7 @@ internal fun PageView(form: FillState, view: View) {
             At.Top, At.Problems -> 0
             is At.Question -> ABOVE + parts.indexOfFirst { it.key == Part.keyOf(at.id) }
             is At.Fault -> ABOVE + parts.indexOfFirst { it.key == Part.keyOf(at.id) }
+            is At.Entry -> ABOVE + parts.indexOfFirst { it.key == at.id?.let(Part::keyOf) ?: Part.addTo(at.repeat) }
         }
     }
     val isAlone = page.ref.kind == PageKind.QUESTION
@@ -205,11 +207,12 @@ private fun PartView(form: FillState, part: Part, isAlone: Boolean, focuses: Foc
 
         is Part.About -> AboutRepeat(form, part.repeat, !form.isShared, focuses, modifier)
 
-        is Part.Card -> EntryCard(form, part.repeat, part.entry, modifier)
+        is Part.Card ->
+            EntryCard(form, part.repeat, part.entry, modifier, Modifier.focusRequester(focuses.answer(part.entry.id)))
 
         is Part.EntryHeading -> EntryHeading(form, part.repeat, part.entry, focuses, modifier)
 
-        is Part.Add -> AddEntry(form, part.repeat, modifier)
+        is Part.Add -> AddEntry(form, part.repeat, modifier, Modifier.focusRequester(focuses.answer(part.repeat.id)))
     }
 }
 

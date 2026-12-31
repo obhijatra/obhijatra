@@ -8,6 +8,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -294,6 +296,37 @@ internal class HearingTest : FormTest() {
             press(R.string.fill_entry_delete, "title" to "Member 1")
             val told = listens().told { press(R.string.fill_entry_remove) }
             assertEquals("$told", 1, told.count { word(R.string.fill_entry_removed, "title" to "Member 1") in it })
+        }
+    }
+
+    @Test
+    fun `an entry that is added to a page is told, and nothing moves for whoever sees it`() {
+        val form = TestForm().group("all", "All", "সব", "field-list") {
+            repeat("member", "Member", "সদস্য") { ask("name", "Name", "নাম") }
+        }
+        val button = hasText(RuntimeEnvironment.getApplication().words(R.string.fill_entry_add, "label" to "Member"))
+        show(open(form)) {
+            repeat(2) { press(R.string.fill_entry_add, "label" to "Member") }
+            sees(R.string.fill_entry_add, "label" to "Member")
+            // The question that is being answered, which is above the button.
+            ui.onAllNodes(hasSetTextAction()).onLast().performClick()
+            settle()
+
+            fun place() = with(state.view.list) { firstVisibleItemIndex to firstVisibleItemScrollOffset }
+
+            fun focused() = ui.onNode(isFocused()).fetchSemanticsNode().id
+
+            val before = place() to focused()
+            ui.onNode(button).performClick()
+            settle()
+            assertEquals(before, place() to focused())
+        }
+        show(open(form)) {
+            val told = listens().told {
+                ui.onNode(button).performClick()
+                settle()
+            }
+            assertEquals("$told", "focus: Member 1, heading", told.lastOrNull())
         }
     }
 

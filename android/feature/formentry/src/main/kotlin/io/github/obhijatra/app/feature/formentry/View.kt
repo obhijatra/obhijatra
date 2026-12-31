@@ -112,6 +112,12 @@ internal sealed interface At {
     /** One question on a page of several. */
     data class Question(val id: NodeId) : At
 
+    /**
+     * What stands where an entry has come or gone, null for the button that adds one. Whoever touches the screen sees
+     * it, and nothing moves for them.
+     */
+    data class Entry(val repeat: NodeId, val id: NodeId?, val hasCome: Boolean) : At
+
     /** Where a mistake is put right: the field with the keyboard, or the words that say what is wrong. */
     data class Fault(val id: NodeId) : At
 
