@@ -4,6 +4,7 @@ package io.github.obhijatra.app.sync.device.sync
 
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.phone.NetworkFacts
+import io.github.obhijatra.app.sync.device.vault.Meta
 import java.io.IOException
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.delay
@@ -122,6 +123,27 @@ class FilesLeftTest {
         passInUse(10 * MINUTES)
         assertEquals(listOf(made.instance), server.packages.records.keys.toList())
         assertEquals(1, state.unsent)
+    }
+
+    @Test
+    fun `are asked about again soon when the server could not say what became of the last piece`() = atWork {
+        line = noNetwork
+        val made = record(files = mapOf("film.mp4" to noise(2_000_000)))
+        direct()
+        between(
+            at("PATCH", "/packages/") { next ->
+                { r -> next(r).also { if (made.instance in server.packages.records) throw IOException("lost") } }
+            }
+        )
+        // The server has been asked about all of them a moment ago.
+        vault.db.write { Meta.lastAskedAll.put(it, phone.now()) }
+        sync()
+        assertEquals(true to 1, (made.instance in server.packages.records) to state.unsent)
+        var isBusy = true
+        server.packages.fail = { if (isBusy) "busy".also { isBusy = false } else null }
+        filesWait()
+        passInUse(3 * MINUTES)
+        assertEquals(false to 0, isBusy to state.unsent)
     }
 
     @Test

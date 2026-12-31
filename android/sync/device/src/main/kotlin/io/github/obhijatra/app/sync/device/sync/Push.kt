@@ -223,7 +223,7 @@ internal class Push(
         served = true
         for ((entry, result) in batch.zip(results)) {
             val p = entry.row
-            learn(if (p.alone || p.inDoubt) update(p) { it.copy(alone = false, inDoubt = false) } else p, result)
+            learn(if (p.alone) update(p) { it.copy(alone = false) } else p, result)
         }
         return emptyList()
     }
@@ -359,10 +359,15 @@ internal class Push(
 
     // ---- Outcomes ----
 
-    /** Notes what the server has of a package. If that [isMore] than before, the next failure is the first again. */
+    /**
+     * Notes what the server has of a package, which is then not in doubt any more. If that [isMore] than before, the
+     * next failure is the first again.
+     */
     private suspend fun arrived(p: PackageRow, parts: List<Part>, isMore: Boolean): PackageRow {
         if (isMore) progress()
-        return update(p) { (if (isMore) it.copy(attempts = 0, reason = "") else it).copy(parts = parts) }
+        return update(p) {
+            (if (isMore) it.copy(attempts = 0, reason = "") else it).copy(parts = parts, inDoubt = false)
+        }
     }
 
     /** Acts on a receipt that the site signed for exactly this manifest. Any other is as good as none. */
