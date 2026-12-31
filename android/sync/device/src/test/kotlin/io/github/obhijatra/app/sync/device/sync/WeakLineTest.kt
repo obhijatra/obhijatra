@@ -196,6 +196,30 @@ class WeakLineTest {
             assertTrue("$pages pages", pages <= 30)
         }
 
+    @Test
+    fun `nor for fewer because the app is ended each time in the middle of many`() = atWork(timeout = 1.minutes) {
+        line = noNetwork
+        repeat(2000) { server.addMessage("m-$it", "a".repeat(800)) }
+        val first = List(4) {
+            val who = person
+            die()
+            direct()
+            val pages = mutableListOf<String>()
+            between(
+                at("GET", "/pull") { next ->
+                    { r ->
+                        pages += r.url.substringAfter("limit=")
+                        next(r).also { delay(it.body.size * 8L / 64) }
+                    }
+                }
+            )
+            start(who, unlock = true)
+            pass(MINUTES)
+            pages.first()
+        }
+        assertEquals(List(4) { "100" }, first)
+    }
+
     /** Step by step: nobody knows whether this one is better. */
     @Test
     fun `sends large requests again on another network`() = atWork(timeout = 3.minutes) {
