@@ -46,8 +46,10 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
@@ -243,7 +245,12 @@ fun DsSnackbars(state: SnackbarHostState, modifier: Modifier = Modifier) {
         ) {
             Text(
                 data.visuals.message,
-                Modifier.weight(1f).padding(end = DsTokens.space12).padding(vertical = DsTokens.space12),
+                Modifier
+                    .weight(1f)
+                    .padding(end = DsTokens.space12)
+                    .padding(vertical = DsTokens.space12)
+                    // Material says "Alert" when this comes, and not what has happened.
+                    .semantics { liveRegion = LiveRegionMode.Polite },
                 color = colours.onInverse,
                 style = DsType.body
             )

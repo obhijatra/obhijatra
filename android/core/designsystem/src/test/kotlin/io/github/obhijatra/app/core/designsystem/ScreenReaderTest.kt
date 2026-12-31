@@ -8,15 +8,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import io.github.obhijatra.app.core.designsystem.testing.ScreenReader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,5 +85,18 @@ class ScreenReaderTest {
         assertEquals("but nobody comes across it later", emptyList<String>(), ear.screen())
         assertEquals(emptyList<String>(), ear.told { said = "" })
         assertEquals(listOf("live: 1 result"), ear.told { said = "1 result" })
+    }
+
+    @Test
+    fun whatCanBeUndoneIsSaidWithItsWords() = runComposeUiTest {
+        val state = SnackbarHostState()
+        lateinit var scope: CoroutineScope
+        setContent {
+            scope = rememberCoroutineScope()
+            DsTheme { DsSnackbars(state) }
+        }
+        val ear = ScreenReader(mainClock, ::waitForIdle)
+        val told = ear.told { scope.launch { state.showSnackbar("Draft deleted", "Undo") } }
+        assertEquals("$told", 1, told.count { "Draft deleted" in it })
     }
 }
