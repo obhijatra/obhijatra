@@ -250,7 +250,7 @@ func (s *Service) inside(fn func(http.ResponseWriter, *http.Request, visitor) er
 			return err
 		}
 		defer release()
-		if !h.active.Load() {
+		if !h.inUse(r.Context()) {
 			return store.ErrNotFound
 		}
 		kept := s.kept(session, token)

@@ -666,7 +666,7 @@ func (h *hub) arm(now int64) {
 			next(i.step.EndsAt)
 		}
 	}
-	if len(h.dirty) > 0 || h.joined || h.unsure {
+	if len(h.dirty) > 0 || h.joined || h.unsure || h.over() {
 		next(max(h.refreshed+totalsEvery, now+1))
 	}
 	h.pub.RLock()
@@ -694,9 +694,36 @@ func (h *hub) tick() {
 	}
 	defer h.s.release(h)
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.timerAt = 0
-	h.look(context.Background())
+	over := h.over()
+	if !over {
+		h.look(context.Background())
+	}
+	h.mu.Unlock()
+	if !over {
+		return
+	}
+	// The quiz that is on goes to its end now, and not only when Clean comes by.
+	if err := h.s.endOver(context.Background(), h.id); err != nil && !errors.Is(err, store.ErrNotFound) {
+		h.s.Site.Log.Warn("a live session could not be ended", "session", h.id, "error", err)
+		h.mu.Lock()
+		h.look(context.Background())
+		h.mu.Unlock()
+	}
+}
+
+// inUse reports whether the project of the session is in use. When it was not, it looks again now and then: a project
+// can come back.
+func (h *hub) inUse(ctx context.Context) bool {
+	if h.active.Load() {
+		return true
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.deleted && h.lookedAt+projectLook <= h.s.Site.Clock.Ms() {
+		h.look(ctx)
+	}
+	return h.active.Load()
 }
 
 // look refreshes the hub, and tries again later if the database does not answer. The caller holds h.mu.

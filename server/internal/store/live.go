@@ -67,6 +67,7 @@ type LivePerson struct {
 	Session string
 	Token   string // its MAC
 	Name    string
+	Named   bool // has had a name, now or before
 	Seq     int64
 	Event   string
 }
@@ -372,14 +373,14 @@ func (t *Tx) liveIDs(q string, args ...any) ([]string, error) {
 	return out, err
 }
 
-const livePersonCols = `p.id, p.session_id, p.token, p.name, p.seq, p.event`
+const livePersonCols = `p.id, p.session_id, p.token, p.name, p.named, p.seq, p.event`
 
 // LivePeople lists the participants of a session.
 func (t *Tx) LivePeople(session string) ([]LivePerson, error) {
 	out := []LivePerson{}
 	err := t.Rows(`SELECT `+livePersonCols+` FROM live_people p WHERE p.session_id = ? ORDER BY p.id`, []any{session}, func(scan func(...any) error) error {
 		var p LivePerson
-		err := scan(&p.ID, &p.Session, &p.Token, &p.Name, &p.Seq, &p.Event)
+		err := scan(&p.ID, &p.Session, &p.Token, &p.Name, &p.Named, &p.Seq, &p.Event)
 		out = append(out, p)
 		return err
 	})
@@ -388,7 +389,7 @@ func (t *Tx) LivePeople(session string) ([]LivePerson, error) {
 
 // CreateLivePerson saves a participant. It reports false when one with this token is there already.
 func (t *Tx) CreateLivePerson(p LivePerson) (bool, error) {
-	n, err := t.Exec(`INSERT INTO live_people (id, session_id, token, name) VALUES (?, ?, ?, ?) ON CONFLICT (session_id, token) DO NOTHING`, p.ID, p.Session, p.Token, p.Name)
+	n, err := t.Exec(`INSERT INTO live_people (id, session_id, token, name, named) VALUES (?, ?, ?, ?, ?) ON CONFLICT (session_id, token) DO NOTHING`, p.ID, p.Session, p.Token, p.Name, flag(p.Name != ""))
 	return n > 0, err
 }
 
@@ -399,7 +400,7 @@ func newer(table string) string {
 
 // NameLivePerson gives a participant another name, if this event is newer than the last one.
 func (t *Tx) NameLivePerson(p LivePerson) (bool, error) {
-	n, err := t.Exec(`UPDATE live_people SET name = ?, seq = ?, event = ? WHERE id = ? AND (seq < ? OR (seq = ? AND event < ?))`, p.Name, p.Seq, p.Event, p.ID, p.Seq, p.Seq, p.Event)
+	n, err := t.Exec(`UPDATE live_people SET name = ?, named = CASE WHEN named = 1 THEN 1 ELSE ? END, seq = ?, event = ? WHERE id = ? AND (seq < ? OR (seq = ? AND event < ?))`, p.Name, flag(p.Name != ""), p.Seq, p.Event, p.ID, p.Seq, p.Seq, p.Event)
 	return n > 0, err
 }
 
@@ -444,12 +445,13 @@ func (t *Tx) DeleteLivePerson(id string) error {
 
 // LivePersonWith returns the participant with a token.
 func (t *Tx) LivePersonWith(session, token string) (p LivePerson, err error) {
-	return p, t.Row(`SELECT `+livePersonCols+` FROM live_people p WHERE p.session_id = ? AND p.token = ?`, []any{session, token}, &p.ID, &p.Session, &p.Token, &p.Name, &p.Seq, &p.Event)
+	return p, t.Row(`SELECT `+livePersonCols+` FROM live_people p WHERE p.session_id = ? AND p.token = ?`, []any{session, token}, &p.ID, &p.Session, &p.Token, &p.Name, &p.Named, &p.Seq, &p.Event)
 }
 
-// LivePersonEvent returns the event that gave a participant their name.
-func (t *Tx) LivePersonEvent(id string) (event string, err error) {
-	return event, t.Row(`SELECT event FROM live_people WHERE id = ?`, []any{id}, &event)
+// LiveNameOf returns the name of a participant, and the event with which they last gave one. A host may have taken it
+// away since.
+func (t *Tx) LiveNameOf(person string) (name, event string, err error) {
+	return name, event, t.Row(`SELECT name, event FROM live_people WHERE id = ?`, []any{person}, &name, &event)
 }
 
 // PutLiveAnswer saves an answer if it is newer than the one that is there, and reports whether it did.

@@ -99,8 +99,9 @@ async function choose(what: string, p: LiveInteraction) {
 }
 
 async function start(p: LiveInteraction) {
-    if (await session.act({ do: 'start', interaction: p.id, alone: true }))
-        await router.push(session.at('polls', p.id));
+    if (!(await session.act({ do: 'start', interaction: p.id, alone: true }))) return;
+    session.settle.begin();
+    await router.push(session.at('polls', p.id));
 }
 </script>
 

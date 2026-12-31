@@ -188,8 +188,8 @@ watch(
             told.set(i.id, mark);
             // When something was only taken away, such as the results, there is nothing to say.
             if (before?.startsWith(mark)) continue;
-            // The end of the session is said for all of them.
-            if (start || over.value) continue;
+            // The end of the session is said for all of them, and here only what it has brought.
+            if (start || (over.value && (!before || mark === 'closed'))) continue;
             if (words) news.push(words);
             if (!before || mark.startsWith('ask ')) void show(i.id, true);
         }

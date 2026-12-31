@@ -632,8 +632,8 @@ func (s *Service) Do(ctx context.Context, may authz.Scope, session string, c Con
 	})
 }
 
-// collect waits until the last answers to a question of a quiz can be here, two seconds at most: the correct
-// options are not to be seen before, and what comes after the next step does not count.
+// collect waits until the last answers to a question of a quiz can be here, two seconds at most, and until all that have
+// come are saved: the correct options are not to be seen before, and what comes after the next step does not count.
 func (s *Service) collect(ctx context.Context, session, interaction string) error {
 	h, release, err := s.hub(ctx, session)
 	if err != nil {
@@ -646,15 +646,18 @@ func (s *Service) collect(ctx context.Context, session, interaction string) erro
 		wait = i.step.EndsAt + lateAnswer - s.Site.Clock.Ms()
 	}
 	h.mu.Unlock()
-	if wait <= 0 {
-		return nil
+	if wait > 0 {
+		select {
+		case <-time.After(time.Duration(min(wait, lateAnswer)) * time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
-	select {
-	case <-time.After(time.Duration(min(wait, lateAnswer))*time.Millisecond + 2*gather): // they are saved a moment later
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
+	// What is sent is saved in its turn, so everything that came before this is there after it.
+	if _, err := h.send(ctx, &job{}); err != nil && ctx.Err() != nil {
+		return err
 	}
+	return nil
 }
 
 func (w *work) control(c Control) error {
@@ -794,8 +797,7 @@ func (w *work) end(at int64) error {
 			i.State, i.StoppedAt = "locked", at
 		}
 		if cut {
-			// Nobody can go on with it, and what people have answered counts.
-			i.step.Phase, i.step.EndsAt, i.step.Cut = finished, min(i.step.EndsAt, at), true
+			i.cut(at)
 			w.again(i.ID)
 		}
 		if err := i.put(w.t); err != nil {
@@ -811,9 +813,15 @@ func (w *work) close(i *interaction) {
 		i.StoppedAt = w.now
 	}
 	i.State = "closed"
-	if i.Kind == Quiz {
-		w.again(i.ID) // the last question may count now
+	if i.Kind == Quiz && (i.step.Phase == asking || i.step.Phase == stopped) {
+		i.cut(w.now)
+		w.again(i.ID)
 	}
+}
+
+// cut ends a quiz while a question is on: what people have answered counts, and nobody has to show the answer first.
+func (i *interaction) cut(at int64) {
+	i.step.Phase, i.step.EndsAt, i.step.Cut = finished, min(i.step.EndsAt, at), true
 }
 
 func (w *work) start(i *interaction, alone bool) error {
@@ -919,10 +927,14 @@ func (s *Service) Items(ctx context.Context, may authz.Scope, session string, in
 				return err
 			}
 			if m.State == "gone" {
-				if in.Do == "delete" {
-					continue
+				switch {
+				case in.Do == "delete":
+				case len(in.IDs) == 1:
+					return store.ErrNotFound
+				default: // somebody has just taken theirs back, and that is no reason to leave the others
+					changed = append(changed, item)
 				}
-				return store.ErrNotFound
+				continue
 			}
 			if (in.Do == "show" || in.Do == "answered") && !isUp(m) && (len(in.Seen) == 0 || in.Seen[n] != version(m)) {
 				changed = append(changed, item)

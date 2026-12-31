@@ -66,6 +66,7 @@ type job struct {
 	person  string
 	at      int64
 	events  []Event
+	asked   map[string]bool // the events for which a question was allowed, however often they are saved
 	results []Result
 	err     error
 	done    chan struct{}
@@ -185,7 +186,7 @@ func (h *hub) admitAll(ctx context.Context, jobs []*job) {
 	if over <= 0 || len(come) == 0 {
 		return
 	}
-	free, err := h.makeRoom(ctx, over)
+	free, err := h.makeRoom(ctx, jobs, over)
 	if err != nil {
 		h.s.Site.Log.Warn("no places could be freed in a live session", "session", h.id, "error", err)
 	}
@@ -197,9 +198,9 @@ func (h *hub) admitAll(ctx context.Context, jobs []*job) {
 // idleAfter is how long somebody has a place in a full session who has joined and does nothing.
 const idleAfter = 60_000
 
-// makeRoom frees places of participants who are not here and have given nothing. Their pages can join again
-// with the same key, if there is room.
-func (h *hub) makeRoom(ctx context.Context, want int) (int, error) {
+// makeRoom frees places of participants who are not here and have given nothing, also not in what is waiting to be
+// saved. Their pages can join again with the same key, if there is room.
+func (h *hub) makeRoom(ctx context.Context, jobs []*job, want int) (int, error) {
 	now := h.s.Site.Clock.Ms()
 	if now < h.loadedAt+idleAfter {
 		return 0, nil // the server was started a moment ago, and nobody can be back yet
@@ -207,6 +208,12 @@ func (h *hub) makeRoom(ctx context.Context, want int) (int, error) {
 	h.pub.Lock()
 	h.present(now)
 	h.pub.Unlock()
+	giving := map[string]bool{}
+	h.queue.Lock()
+	for _, j := range append(slices.Clip(jobs), h.jobs...) {
+		giving[j.person] = true
+	}
+	h.queue.Unlock()
 	var gone map[string]bool
 	through := false
 	if err := h.s.Site.DB.Write(ctx, func(t *store.Tx) error {
@@ -221,7 +228,7 @@ func (h *hub) makeRoom(ctx context.Context, want int) (int, error) {
 			if len(gone) == want {
 				break
 			}
-			if h.here[person] != nil || h.came[person]+idleAfter > now {
+			if giving[person] || h.here[person] != nil || h.came[person]+idleAfter > now {
 				continue
 			}
 			if err := t.DeleteLivePerson(person); err != nil {
@@ -274,7 +281,9 @@ func (h *hub) together(ctx context.Context, jobs []*job) (err error) {
 		if err != nil {
 			return err
 		}
-		h.active.Store(active)
+		if h.active.Swap(active) != active {
+			h.tellAll = true // open pages have to be told
+		}
 		for i, p := range come {
 			new, err := t.CreateLivePerson(p)
 			if err == nil && !new {
@@ -286,6 +295,10 @@ func (h *hub) together(ctx context.Context, jobs []*job) (err error) {
 			}
 		}
 		for _, j := range jobs {
+			if _, there := h.names[j.person]; !there && len(j.events) > 0 {
+				j.err = errJoin // somebody else has their place now
+				continue
+			}
 			j.results = make([]Result, len(j.events))
 			for i, e := range j.events {
 				if j.results[i], err = h.take(t, &fx, j, e); err != nil {
@@ -591,7 +604,7 @@ func (h *hub) newItem(t *store.Tx, fx *effects, j *job, e Event) (string, error)
 	if own >= most || ever >= most+maxRemoved || h.count[i.ID]+fx.count[i.ID] >= maxItems || h.made[i.ID]+fx.made[i.ID] >= maxMade {
 		return "", errMany
 	}
-	if i.Kind == Questions && !h.s.limits.allow("question|"+i.ID+"|"+j.person, freeQuestions, 1000.0/questionEvery) {
+	if i.Kind == Questions && !h.mayAsk(j, e, i) {
 		return "", errFast
 	}
 	m := store.LiveItem{ID: v.Item, Interaction: i.ID, Person: j.person, Name: h.named(fx, j.person, v.Named), Text: text, Label: v.Label, At: j.at, Seq: e.Seq, Event: e.ID}
@@ -603,6 +616,22 @@ func (h *hub) newItem(t *store.Tx, fx *effects, j *job, e Event) (string, error)
 	fx.made[i.ID]++
 	fx.touched = append(fx.touched, func() { h.touch(i.ID, "", m.State == "shown", true) })
 	return m.State, nil
+}
+
+// mayAsk takes one of the questions that a participant may ask now. When what they have sent is saved a second time,
+// because the first did not work, it takes none again.
+func (h *hub) mayAsk(j *job, e Event, i *interaction) bool {
+	if j.asked[e.ID] {
+		return true
+	}
+	if !h.s.limits.allow("question|"+i.ID+"|"+j.person, freeQuestions, 1000.0/questionEvery) {
+		return false
+	}
+	if j.asked == nil {
+		j.asked = map[string]bool{}
+	}
+	j.asked[e.ID] = true
+	return true
 }
 
 func either(a, b error) error {
@@ -813,7 +842,7 @@ func (h *hub) replyTo(t *store.Tx, fx *effects, j *job, e Event) (string, error)
 	if n >= maxReplies {
 		return "", errMany
 	}
-	if !h.s.limits.allow("question|"+i.ID+"|"+j.person, freeQuestions, 1000.0/questionEvery) {
+	if !h.mayAsk(j, e, i) {
 		return "", errFast
 	}
 	m := store.LiveItem{ID: v.Item, Interaction: i.ID, Parent: to.ID, Person: j.person, Name: h.named(fx, j.person, v.Named), Text: text, At: j.at, Seq: e.Seq, Event: e.ID}
@@ -844,7 +873,7 @@ func (h *hub) name(t *store.Tx, fx *effects, j *job, e Event) error {
 		return err
 	}
 	if state, since := sessionState(h.session, j.at); state == "ended" && j.at > since+lateGrace {
-		if event, err := t.LivePersonEvent(j.person); err != nil || event != e.ID {
+		if _, event, err := t.LiveNameOf(j.person); err != nil || event != e.ID {
 			return either(err, errLate)
 		}
 		return errSame
@@ -859,12 +888,12 @@ func (h *hub) name(t *store.Tx, fx *effects, j *job, e Event) error {
 		return err
 	}
 	if !ok {
-		event, err := t.LivePersonEvent(j.person)
+		now, event, err := t.LiveNameOf(j.person)
 		if errors.Is(err, store.ErrNotFound) {
 			return errGone
 		}
 		if err == nil && event == e.ID {
-			fx.names[j.person] = name
+			fx.names[j.person] = now // a host may have taken it away since
 			err = errSame
 		}
 		return either(err, errOld)

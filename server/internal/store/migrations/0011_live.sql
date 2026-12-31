@@ -61,6 +61,8 @@ CREATE TABLE live_people (
   session_id TEXT NOT NULL REFERENCES live_sessions (id),
   token TEXT NOT NULL,
   name TEXT NOT NULL,
+  -- They have given a name, now or before. What they wrote without it is theirs in no file, also when the name is gone.
+  named {int} NOT NULL DEFAULT 0,
   seq {int} NOT NULL DEFAULT 0,
   event TEXT NOT NULL DEFAULT ''
 );

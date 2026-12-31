@@ -38,10 +38,16 @@ const props = defineProps<{
     may: boolean;
     /** Something is being done with it. */
     busy?: boolean | undefined;
-    /** It has just taken the place of another one: a press now was most likely meant for that. */
+    /** Something else stood here a moment ago: a press on its buttons now was most likely meant for that. */
     moved?: boolean | undefined;
 }>();
 const emit = defineEmits<{ choose: [what: string]; reply: [what: string, reply: LiveReply] }>();
+
+function early(e: Event) {
+    if (!props.moved) return;
+    e.stopPropagation();
+    e.preventDefault();
+}
 
 const question = computed(() => props.poll.kind === 'questions');
 const state = computed(() => props.item.state ?? 'shown');
@@ -103,7 +109,13 @@ const lines = computed<MenuItem[]>(() => [
                         <span v-if="r.state === 'waiting'">{{ h('items_waiting') }}</span>
                         <span v-if="r.state === 'dismissed'">{{ h('items_dismissed') }}</span>
                     </p>
-                    <div v-if="may" class="ui-cluster">
+                    <div
+                        v-if="may"
+                        class="ui-cluster h-item-do"
+                        :role="moved ? 'group' : undefined"
+                        :aria-disabled="moved || undefined"
+                        @click.capture="early"
+                    >
                         <Button v-if="r.state === 'waiting'" @click="emit('reply', 'show', r)">{{
                             h('show_item')
                         }}</Button>
@@ -128,6 +140,7 @@ const lines = computed<MenuItem[]>(() => [
                 class="ui-cluster h-item-do"
                 :role="moved ? 'group' : undefined"
                 :aria-disabled="moved || undefined"
+                @click.capture="early"
             >
                 <template v-if="state === 'waiting'">
                     <Button kind="tonal" :icon="iconCheck" :busy="busy" @click="emit('choose', 'show')">{{
@@ -162,6 +175,7 @@ const lines = computed<MenuItem[]>(() => [
                 :icon="iconStar"
                 :label="h('star')"
                 :pressed="!!item.star"
+                @click.capture="early"
                 @click="emit('choose', item.star ? 'unstar' : 'star')"
             />
             <Menu :items="lines" placement="below-end" @choose="emit('choose', $event)">

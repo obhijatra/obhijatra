@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, useId, watch } from 'vue';
+import { computed, useId } from 'vue';
 import type { LiveOption } from '@/lib/api/types.gen';
 import Field from '@/ui/Field.vue';
 import '@/ui/styles/choice.css';
@@ -30,7 +30,10 @@ const options = computed<readonly LiveOption[]>(() => {
     const all = c.value.options ?? [];
     return c.value.shuffle && props.seed ? shuffled(all, `${props.seed} ${props.asked.id}`) : all;
 });
-const chosen = computed(() => model.value.options ?? []);
+/** A host may have replaced an option that somebody had chosen. */
+const chosen = computed(() =>
+    (model.value.options ?? []).filter((id) => options.value.some((o) => o.id === id)),
+);
 /** The box for own words is ticked, also while nothing is written in it yet. */
 const others = computed(() => model.value.other !== undefined);
 const count = computed(() => chosen.value.length + (others.value ? 1 : 0));
@@ -52,12 +55,6 @@ function own(on: boolean) {
     else if (on) model.value = { options: chosen.value, other: '' };
     else model.value = { options: chosen.value };
 }
-
-// An option can go while somebody is choosing.
-watch(options, (now) => {
-    const there = chosen.value.filter((id) => now.some((o) => o.id === id));
-    if (there.length !== chosen.value.length) model.value = { ...model.value, options: there };
-});
 </script>
 
 <template>

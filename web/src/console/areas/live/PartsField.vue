@@ -29,6 +29,7 @@ import ContentFields from './ContentFields.vue';
 import { newContent, newPart } from './draft';
 import OptionsField from './OptionsField.vue';
 import PictureField from './PictureField.vue';
+import { failed, sending } from './picture';
 import { h } from './words';
 
 // The questions of a quiz or a survey. One is open at a time, so that a long quiz stays in sight.
@@ -47,6 +48,26 @@ const put = (id: string, change: Partial<LivePart>) =>
     (model.value = model.value.map((p) => (p.id === id ? { ...p, ...change } : p)));
 const wrong = (at: number) =>
     Object.entries(props.errors).some(([k, v]) => v && k.startsWith(`content.parts.${at}.`));
+
+/**
+ * Questions that were closed while a picture was on its way. They stay on the page, out of sight, until it has arrived:
+ * otherwise nothing would be there to take it in.
+ */
+const waiting = ref<readonly string[]>([]);
+watch(
+    open,
+    (_, was) => {
+        if (was && sending.value) waiting.value = [...waiting.value, was];
+    },
+    { flush: 'sync' },
+);
+watch(sending, (n) => {
+    if (n) return;
+    // One that did not arrive is said where it was chosen.
+    const at = waiting.value.length ? failed.value?.closest<HTMLElement>('[data-part]') : undefined;
+    if (at && list.value?.contains(at)) open.value = at.dataset['part']!;
+    waiting.value = [];
+});
 
 async function show(id: string) {
     open.value = id;
@@ -125,7 +146,12 @@ watch(
 <template>
     <div class="ui-stack">
         <ol ref="list" class="h-parts">
-            <li v-for="(p, i) in model" :key="p.id" :class="['h-part', { 'h-part-open': open === p.id }]">
+            <li
+                v-for="(p, i) in model"
+                :key="p.id"
+                :class="['h-part', { 'h-part-open': open === p.id }]"
+                :data-part="p.id"
+            >
                 <div class="h-part-head">
                     <button
                         type="button"
@@ -150,7 +176,11 @@ watch(
                         /></template>
                     </Menu>
                 </div>
-                <div v-if="open === p.id" class="ui-stack h-part-body">
+                <div
+                    v-if="open === p.id || waiting.includes(p.id)"
+                    v-show="open === p.id"
+                    class="ui-stack h-part-body"
+                >
                     <TextField
                         autocomplete="off"
                         :label="h('question')"

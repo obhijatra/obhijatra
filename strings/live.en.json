@@ -239,6 +239,7 @@
   "survey_screen": "{n, plural, one {One question for you on your phone} other {# questions for you on your phone}}",
   "nothing_written": "Nothing here yet. Write something on your phone.",
   "and_more": "{n, plural, one {and # more on the phones} other {and # more on the phones}}",
+  "screen_cut": "Not everything fits here. The rest is on your phone.",
   "screen_gone": "This screen is not connected to a session any more",
   "screen_link": "This link is not complete",
   "screen_again": "Open the screen again from the page of the session.",

@@ -19,10 +19,22 @@
 }
 
 .s-stage {
+    grid-row: 2;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     padding: 1.5rem 3rem;
     overflow: auto;
+}
+
+/* Over the lower edge of a page that does not fit. Its letters stay readable where those of the page had to shrink. */
+.s-cut {
+    grid-row: 2;
+    align-self: end;
+    padding: 1.5em 3rem 0.4em;
+    background: linear-gradient(transparent, var(--kds-color-surface) 1.5em);
+    font-size: max(1.25rem, min(1.4vw, 2.5vh));
+    font-weight: var(--kds-weight-strong);
+    pointer-events: none;
 }
 
 /* In the middle, but from the top where it does not fit. */
@@ -385,6 +397,7 @@
 /* The foot, and the buttons for the person at the computer */
 
 .s-foot {
+    grid-row: 3;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -432,6 +445,11 @@
 @media (max-width: 40em) {
     .s-stage {
         padding: 1rem;
+    }
+
+    /* Here it is scrolled with a finger, as any page. */
+    .s-cut {
+        display: none;
     }
 
     .s-join:not(.s-join-small) {

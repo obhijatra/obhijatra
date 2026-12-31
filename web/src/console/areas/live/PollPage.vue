@@ -63,12 +63,22 @@ const note = computed(() =>
 const tries = ref(0);
 async function act(move: Move) {
     if (!(await session.act({ interaction: id, ...move }))) tries.value++;
+    // Other buttons stand where this one was. A switch stays, and the next one may be meant.
+    else if (!SWITCHES.includes(move.do)) session.settle.begin();
 }
+const SWITCHES: readonly Move['do'][] = [
+    'show',
+    'hide',
+    'take_questions',
+    'stop_questions',
+    'take_votes',
+    'stop_votes',
+];
 const busy = (what: string) => session.doing === `${what} ${id}`;
 
 /**
- * After "Next", the buttons of the next poll stand where those of the last one were. Pressed twice, that poll would
- * be over before anybody has seen it.
+ * After "Next" or "Start", other buttons stand where the last ones were. Pressed twice, the poll would be over, or the
+ * right answer shown, before anybody has seen it.
  */
 function early(e: Event) {
     if (!session.settle.on) return;

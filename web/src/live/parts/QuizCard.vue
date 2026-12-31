@@ -12,7 +12,7 @@ import Board from '@/polls/results/Board.vue';
 import Results from '@/polls/results/Results.vue';
 import { phaseOf } from '@/polls/course';
 import { askedPart, isOpen, pictureUrl, type Value } from '@/polls/room';
-import { isEmpty, solutionOf } from '@/polls/value';
+import { isEmpty, solutionOf, tidied } from '@/polls/value';
 import { theirs, w } from '@/polls/words';
 import { useHere } from '../here';
 import FateLine from './FateLine.vue';
@@ -84,9 +84,14 @@ function send(options: string[]) {
                 :until="step.ends_at"
                 :now="time"
             />
-            <form v-if="asking && many" class="p-form" novalidate @submit.prevent="send(draft.options ?? [])">
+            <form
+                v-if="asking && many"
+                class="p-form"
+                novalidate
+                @submit.prevent="send(tidied(asked!, draft).options ?? [])"
+            >
                 <AnswerControl v-model="draft" :asked="asked!" :label="part!.title" hide-label />
-                <Button kind="filled" size="l" block type="submit" :disabled="isEmpty('quiz', draft)">{{
+                <Button kind="filled" size="l" block type="submit" :disabled="isEmpty(asked!, draft)">{{
                     w('send')
                 }}</Button>
             </form>

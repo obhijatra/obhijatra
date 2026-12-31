@@ -26,6 +26,55 @@ afterEach(() => {
 });
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 
+describe('what goes on by itself', () => {
+    const someone = (ticket: Ticket, sent: Event[]) =>
+        new Mine(
+            ticket,
+            reactive(emptyRoom()),
+            (events) => {
+                sent.push(...events);
+                const all = events.map((e) => ({ id: e.id, result: 'refused' as const, code: 'too_fast' }));
+                return Promise.resolve({ results: all, rev: 1 });
+            },
+            () => Date.now(),
+            () => {},
+        );
+    const ask = (mine: Mine) => mine.do('item', { target: 'q', value: { item: 'i1', text: 'Mine' } });
+
+    it('ends when somebody leaves, and nothing of theirs is there for the next person on this phone', async () => {
+        const ticket = new Ticket('shared');
+        const sent: Event[] = [];
+        const mine = someone(ticket, sent);
+        ask(mine);
+        await tick();
+        expect(sent).toHaveLength(1);
+        mine.stop();
+        ticket.forget();
+        await tick(60_000);
+        ask(mine); // also what a page still does in its last moment
+        expect(sent).toHaveLength(1);
+        expect(new Ticket('shared').waiting()).toEqual([]);
+        expect(localStorage).toHaveLength(0);
+    });
+
+    it('goes on once, and not twice, when the page joins again with the same ticket', async () => {
+        const ticket = new Ticket('back');
+        const mine = someone(ticket, []);
+        ask(mine);
+        await tick();
+        mine.stop();
+        const sent: Event[] = [];
+        const next = someone(ticket, sent);
+        next.start();
+        await tick(5_000);
+        expect(ticket.waiting()).toHaveLength(1);
+        await tick(6_000);
+        expect(sent).toHaveLength(2); // at once, and after the pause that the server wants
+        expect(ticket.waiting()).toHaveLength(1);
+        next.stop();
+    });
+});
+
 describe('what this browser keeps', () => {
     /** The same storage without room for anything more. */
     const full = () =>

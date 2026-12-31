@@ -38,6 +38,10 @@ export const toMistake = (form: HTMLElement | null | undefined): Promise<void> =
         ),
     );
 
+/** What is written already, and below it what comes back into the same box. */
+export const besides = (written: string, back: string): string =>
+    written.trim() ? `${written.trimEnd()}\n${back}` : back;
+
 const DRAFTS = 'obhijatra.live-draft.';
 
 /** What somebody has begun to write. It outlasts a reload, and is gone when the tab is closed. */

@@ -15,7 +15,7 @@ import { nextStep, onward } from '@/polls/course';
 import { eventsIn, Follower } from '@/polls/follow';
 import { emptyRoom, KINDS, merged, plainCode, shuffled, spacedCode } from '@/polls/room';
 import { resultsInWords } from '@/polls/results/spoken';
-import { problemWith } from '@/polls/value';
+import { isEmpty, problemWith, tidied } from '@/polls/value';
 import { w } from '@/polls/words';
 
 beforeAll(async () => {
@@ -403,5 +403,19 @@ describe('an answer', () => {
         );
         expect(problemWith(asked('text', { length: 2 }), { text: '👩‍🌾' })).toBeDefined();
         expect(problemWith(asked('rating', {}), {})).toBe('Choose a step.');
+    });
+
+    it('leaves out an option that a host has replaced meanwhile', () => {
+        const options = [
+            { id: 'a', text: 'A' },
+            { id: 'b', text: 'B' },
+        ];
+        const some = asked('choice', { min: 1, max: 2, options });
+        expect(problemWith(some, { options: ['a', 'gone', 'b'] })).toBeUndefined();
+        expect(tidied(some, { options: ['a', 'gone', 'b'] })).toEqual({ options: ['a', 'b'] });
+        expect(problemWith(some, { options: ['gone'] })).toBe('Choose as many as you like.');
+        expect(isEmpty(some, { options: ['gone'] })).toBe(true);
+        const ranking = asked('ranking', { rank: 2, options });
+        expect(tidied(ranking, { order: ['gone', 'b'] })).toEqual({ order: ['b'] });
     });
 });

@@ -10,7 +10,7 @@ import { useEntries } from '@/polls/entries';
 import { isOpen } from '@/polls/room';
 import { letters } from '@/polls/value';
 import { w } from '@/polls/words';
-import { itemsOf, toMistake, useDraft, useHere } from '../here';
+import { besides, itemsOf, toMistake, useDraft, useHere } from '../here';
 import { randomId } from '@/lib/uuid';
 import type { MyItem } from '../mine';
 import EntryLine from './EntryLine.vue';
@@ -98,7 +98,8 @@ function add() {
                     :key="i.id!"
                     :item="seen(i)"
                     :own="i"
-                    @again="draft = $event"
+                    :can-again="open"
+                    @again="draft = besides(draft, $event)"
                     :label="group(i.group)"
                     :limit="limit"
                     :reactions="c.reactions ? { open: false } : undefined"

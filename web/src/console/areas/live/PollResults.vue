@@ -125,12 +125,12 @@ async function takeOut(q: Question, word: string) {
                 v-else-if="q.kind === 'text' && !cleared"
                 :poll="poll"
                 :part="q.part"
-                :changed="q.totals.changed ?? totals.changed ?? q.totals.people"
+                :changed="q.totals.changed ?? q.totals.people"
             />
             <Results v-else :kind="q.kind" :content="q.content" :totals="q.totals" :least="1" revealed />
             <template v-if="q.kind === 'choice' && q.content.other && q.totals.other && !cleared">
                 <component :is="below(q)" class="ui-label">{{ h('other_words') }}</component>
-                <TextList :poll="poll" :part="q.part" :changed="q.totals.other" />
+                <TextList :poll="poll" :part="q.part" :changed="q.totals.changed ?? q.totals.other" />
             </template>
         </section>
     </template>

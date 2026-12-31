@@ -86,7 +86,7 @@ An interaction that has answers can still get other wording. Its options and par
 
 **Points.** A question counts as right only if exactly the right options were chosen. With `speed` a right answer gives `1000 − 500 × used ÷ allowed`, rounded half up; without it 1000. A wrong answer gives 0. `used` is the time the participant's page measured from showing the question to the tap, but at least the server's own measure minus 1,500 ms, at most the server's own measure, never below 0 and never above the time allowed. So a slow network costs little, and nobody gains by sending a made-up time.
 
-The first answer to a question counts; it cannot be changed. An answer that arrives more than 2 seconds after the end is `late`, whether the time ran out or a host stopped the question, locked or closed the quiz, or ended the session. So `answer`, `ask` and `final` take effect 2 seconds after the end at the earliest. When the session ends while a question is on, the quiz goes to `final`, and that question counts. In a quiz that a host closes all questions that were asked count. Equal points: the smaller sum of `used` for right answers is first; if that is equal too, both share the place. Who has answered nothing has no place.
+The first answer to a question counts; it cannot be changed. An answer that arrives more than 2 seconds after the end is `late`, whether the time ran out or a host stopped the question, locked or closed the quiz, or ended the session. So `answer`, `ask` and `final` take effect 2 seconds after the end at the earliest. When the session ends while a question is on, the quiz goes to `final`, and that question counts. A quiz that a host closes meanwhile ends in the same way, and stays so when it is put on the screen again. Equal points: the smaller sum of `used` for right answers is first; if that is equal too, both share the place. Who has answered nothing has no place.
 
 ### Totals
 
@@ -98,9 +98,9 @@ The first answer to a question counts; it cannot be changed. An answer that arri
 | `ranking` | `{"people":41,"points":{"<option>":3.4}}`: with N options the first place gives N points, the next N − 1, one that was not ranked 0; the mean over all who answered |
 | `text`, `ideas`, `questions` | `{"people":12,"items":17,"changed":<rev>}`; the entries come from the lists of section 5 |
 | `quiz` | `{"people":41,"votes":{…}}` of the question `step.n`, and in `board` and `final` also `"board":[{"place":1,"name":"…","points":3150}]`, the first 5 places |
-| `survey` | `{"people":41,"parts":{"<part>":{…}}}`, each as its kind; a `text` part only has `people` |
+| `survey` | `{"people":41,"parts":{"<part>":{…}}}`, each as its kind; a `text` part has `people` and `changed` |
 
-Numbers with a fraction are rounded to two places. While `results` is `hidden`, participants get no `totals` and a screen only `people`. When fewer than `min_shown` have answered, both get only `people` and `"few":true`, which says that this is why. Hosts get everything, also `left_out` (words; `"blocked":true` for those that the settings of the session leave out), `waiting` and `dismissed` (items), and for a quiz `parts` with every question that was asked. For a `quiz` only the phase and `min_shown` count, and `board` is not held back by `min_shown`.
+Numbers with a fraction are rounded to two places. While `results` is `hidden`, participants get no `totals` and a screen only `people`. When fewer than `min_shown` have answered, both get only `people` and `"few":true`, which says that this is why. Hosts get everything, also `changed` where people may answer a `choice` in their own words, `left_out` (words; `"blocked":true` for those that the settings of the session leave out), `waiting` and `dismissed` (items), and for a quiz `parts` with every question that was asked. For a `quiz` only the phase and `min_shown` count, and `board` is not held back by `min_shown`.
 
 **Words** are joined without regard to capitals, spaces at the ends or in a row, punctuation at the ends, and signs that nobody sees, such as those that only say how letters are to be joined; letters are compared in Unicode NFC. Accents and the vowel signs of Bangla are part of the word: with another one it is another word. The spelling that most people used is shown; of two with as many, the one that comes first in the order of their code points. One participant counts once for a word.
 
@@ -227,7 +227,7 @@ Every route needs `live.host` in the project; reading alone needs `live.results`
 | `PUT live/{session}/order` | Their order |
 | `POST live/{session}/interactions/{interaction}/clear` | Deletes the answers, for example those of a rehearsal |
 | `POST live/{session}/control` | `{"do":"start","interaction":"…"}`; see below |
-| `POST live/{session}/items` | Up to 200 items at once: `{"ids":["…"],"seen":["<version>"],"do":"show"}` → `{"changed":["…"]}`. `seen` has the versions of the items, in the same order; it is needed for `show` and `answered` of what others do not see yet. `changed` names those that were left out, because they are not as the host has read them |
+| `POST live/{session}/items` | Up to 200 items at once: `{"ids":["…"],"seen":["<version>"],"do":"show"}` → `{"changed":["…"]}`. `seen` has the versions of the items, in the same order; it is needed for `show` and `answered` of what others do not see yet. `changed` names those that were left out, because they are not as the host has read them, or, among several, because somebody has taken theirs back meanwhile |
 | `POST live/{session}/items/{item}/reply` | `{"text":"…","private":false}`. Only the author sees a private reply |
 | `POST live/{session}/words` | Takes a word out of a word cloud, or puts it back |
 | `POST live/{session}/screen` | Makes a link for the screen |

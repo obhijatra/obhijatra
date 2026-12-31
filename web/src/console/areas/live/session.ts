@@ -24,7 +24,7 @@ export interface SessionContext {
     now(): number;
     /** What the server is doing for this page at the moment: the `do` of a move and its poll, or empty. */
     readonly doing: string;
-    /** Begins when the page of the next poll has taken the place of the last one. */
+    /** Begins when other buttons have taken the place of those that were pressed, here or on the page of the next poll. */
     readonly settle: Settle;
     /** Does something with the session. True when it was done; otherwise the person was told why not. */
     act(move: Move): Promise<boolean>;

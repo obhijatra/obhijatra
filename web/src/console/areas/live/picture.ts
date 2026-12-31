@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { reactive, ref, watch } from 'vue';
+import { reactive, ref, shallowRef, watch } from 'vue';
 import { Attempt } from '@/lib/api/attempt';
 import { ApiError, send } from '@/lib/api/client';
 import type { LiveMade } from '@/lib/api/types.gen';
@@ -11,9 +11,10 @@ import { useSession } from './session';
 const LARGEST = 5 * 1024 * 1024;
 export const PICTURES = 'image/png,image/jpeg,image/webp,image/gif';
 
-/** How many pictures are on their way to the server, and whether one of them has failed since all was quiet. */
+/** How many pictures are on their way to the server. */
 export const sending = ref(0);
-let failed = false;
+/** The field of the last one that has not arrived, since all was quiet. */
+export const failed = shallowRef<HTMLElement>();
 
 /** Waits for the pictures that are on their way. False when one of them has not arrived. */
 export async function picturesSent(): Promise<boolean> {
@@ -25,7 +26,7 @@ export async function picturesSent(): Promise<boolean> {
             resolve();
         });
     });
-    return !failed;
+    return !failed.value;
 }
 
 /**
@@ -42,7 +43,7 @@ export function usePicture(into: { value: string | undefined }, maxPixels: numbe
             const file = el.files?.[0];
             if (!file || state.busy) return;
             state.busy = true;
-            if (!sending.value++) failed = false;
+            if (!sending.value++) failed.value = undefined;
             state.wrong = undefined;
             try {
                 const { picture } = await import('@/fill/pictures');
@@ -59,7 +60,7 @@ export function usePicture(into: { value: string | undefined }, maxPixels: numbe
                 into.value = ((await res.json()) as LiveMade).id;
             } catch (e) {
                 state.wrong = errorText(e);
-                failed = true;
+                failed.value = el;
             } finally {
                 state.busy = false;
                 sending.value--;

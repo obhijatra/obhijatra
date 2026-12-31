@@ -16,7 +16,6 @@ import Menu from '@/ui/Menu.vue';
 import { useClock } from '@/polls/clock';
 import Countdown from '@/polls/Countdown.vue';
 import { nextStep, phaseOf, type QuizStep } from '@/polls/course';
-import { useSettle } from '@/polls/settle';
 import { w } from '@/polls/words';
 import { useSession } from './session';
 import { h } from './words';
@@ -50,10 +49,9 @@ const others = computed(() =>
               ),
 );
 // The button for the next step stands where the last one was, and a question can be asked only once.
-const settle = useSettle();
-const held = computed(() => !!session.doing || settle.on);
+const held = computed(() => !!session.doing || session.settle.on);
 async function act(s: QuizStep) {
-    if (!held.value && (await session.act({ ...s, interaction: props.poll.id }))) settle.begin();
+    if (!held.value && (await session.act({ ...s, interaction: props.poll.id }))) session.settle.begin();
 }
 </script>
 

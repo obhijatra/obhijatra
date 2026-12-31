@@ -337,11 +337,10 @@ func (i *interaction) asked() (out []string) {
 	return out
 }
 
-// answered lists the IDs of the questions of a quiz that count: those whose answers were shown, and in a quiz that
-// was closed all.
+// answered lists the IDs of the questions of a quiz that count: those whose answers were shown.
 func (i *interaction) answered() []string {
 	out := i.asked()
-	if n := i.step.N; i.State != "closed" && (i.step.Phase == asking || i.step.Phase == stopped) && n > 0 && n <= len(i.content.Parts) {
+	if n := i.step.N; (i.step.Phase == asking || i.step.Phase == stopped) && n > 0 && n <= len(i.content.Parts) {
 		out = slices.DeleteFunc(out, func(id string) bool { return id == i.content.Parts[n-1].ID })
 	}
 	return out
@@ -431,6 +430,25 @@ func public(i *interaction, phase string) Content {
 	return c
 }
 
+// written adds for hosts when somebody last wrote something for which a page has a list of its own: a text in a survey,
+// or an answer in their own words.
+func (i *interaction) written(t Totals, changed int64) *Totals {
+	lists := func(kind string, c Content) bool { return kind == Text || kind == Choice && c.Other }
+	if lists(i.Kind, i.content) {
+		t.Changed = changed
+	}
+	if i.Kind == Survey && t.Parts != nil {
+		t.Parts = maps.Clone(t.Parts)
+		for id, p := range t.Parts {
+			if part, _ := i.content.part(id); lists(part.Kind, part.Content) {
+				p.Changed = changed
+				t.Parts[id] = p
+			}
+		}
+	}
+	return &t
+}
+
 // show returns the totals that an audience may see now.
 func (h *hub) show(i *interaction, to audience, phase string) *Totals {
 	all := h.totals[i.ID]
@@ -439,7 +457,7 @@ func (h *hub) show(i *interaction, to audience, phase string) *Totals {
 	}
 	t := all.few()
 	if to == hosts {
-		return &t
+		return i.written(t, h.changed[i.ID].hosts)
 	}
 	shown := i.Shown
 	if i.Kind == Quiz {

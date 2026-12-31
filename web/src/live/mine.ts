@@ -100,11 +100,14 @@ export class Mine {
 
     start(): void {
         this.stopped = false;
+        this.rest();
         void this.flush();
     }
 
     stop(): void {
         this.stopped = true;
+        // Somebody else may be here next: nothing of this person goes on by itself.
+        this.rest();
         this.wake?.();
     }
 
@@ -345,14 +348,15 @@ export class Mine {
             if (r.result === 'late' || r.result === 'refused') {
                 if (r.code === 'too_fast') {
                     // The server wants a pause between two questions. It goes again by itself, as a new event.
-                    setTimeout(() => {
+                    const timer = setTimeout(() => {
+                        this.held.delete(e.id);
                         this.settle(e.id);
                         this.do(e.type, {
                             ...(e.target && { target: e.target }),
                             ...(e.value && { value: e.value }),
                         });
                     }, TOO_FAST);
-                    this.held.add(e.id);
+                    this.held.set(e.id, timer);
                     continue;
                 }
                 // A newer one about the same thing is what counts now.
@@ -371,7 +375,13 @@ export class Mine {
     }
 
     /** Refused for now; they go again later. */
-    private held = new Set<string>();
+    private readonly held = new Map<string, ReturnType<typeof setTimeout>>();
+
+    /** What waits for its turn waits no longer: it goes as it is when this starts again, here or after a reload. */
+    private rest(): void {
+        for (const timer of this.held.values()) clearTimeout(timer);
+        this.held.clear();
+    }
 
     private async flush(): Promise<void> {
         if (this.busy) return;

@@ -4,7 +4,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { Attempt } from '@/lib/api/attempt';
 import { call } from '@/lib/api/client';
-import type { LiveInteraction, LiveItem } from '@/lib/api/types.gen';
+import type { LiveInteraction, LiveItem, LiveReply } from '@/lib/api/types.gen';
 import { errorText } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
@@ -99,12 +99,14 @@ async function act(what: string, these: readonly Read[], to = ''): Promise<numbe
     });
     if (changed.length) showSnack(h('changed_items', { n: changed.length }));
     await list.reload();
+    // Other entries and buttons stand there now. A star stays where it is, except in the list of those with one.
+    if (view.value === 'star' || !['star', 'unstar'].includes(what)) settle.begin();
     busy.value = '';
     return done;
 }
 
-// When an entry goes, the next one takes its place, and with it a second press that was meant for the first.
-// What waits must not be shown to everybody that way, before anybody has read it.
+// When an entry goes, the next one takes its place, and with it a second press that was meant for the first. What
+// waits or was put aside must not be shown to everybody that way, before anybody has read it.
 const settle = useSettle();
 /** Entries that came while the list was being read, and when. */
 const fresh = new Map<string, number>();
@@ -114,8 +116,9 @@ watch(
     (now, was) => {
         const another = listed !== view.value;
         listed = view.value;
-        if (another || view.value !== 'waiting') return fresh.clear();
-        if (fetching) return;
+        if (another) return fresh.clear();
+        // What everybody sees moves with each vote. There a pause comes only after something was done here.
+        if (fetching || !['waiting', 'dismissed'].includes(view.value)) return;
         const before = was.map((i) => i.id);
         for (const i of now) if (!before.includes(i.id)) fresh.set(i.id!, Date.now());
         if (now.some((i, at) => before.includes(i.id) && before[at] !== i.id)) settle.begin();
@@ -153,12 +156,36 @@ async function choose(what: string, item: LiveItem) {
                     attempt: new Attempt(),
                 }),
         });
-        if (done) await list.reload();
+        if (!done) return;
+        settle.begin();
+        await list.reload();
+        settle.begin();
     } else await act(what, [item]);
 }
-/** What a button of an entry asks for. The two that decide what others see stand where those of the last one were. */
-function press(what: string, work: () => unknown) {
-    if (!busy.value && !(settle.on && ['show', 'dismiss'].includes(what))) void work();
+
+async function reply(what: string, r: LiveReply) {
+    if (what !== 'delete') return void act(what, [r]);
+    const done = await confirm({
+        title: h('reply_delete'),
+        text: h('reply_delete_text'),
+        confirm: h('delete_item_do'),
+        danger: true,
+        work: () =>
+            call('POST /api/v1/live/{session}/items', {
+                path: { session: session.id },
+                body: { do: what, ids: [r.id], seen: [], to: '', text: '' },
+                attempt: new Attempt(),
+            }),
+    });
+    if (!done) return;
+    settle.begin();
+    await list.reload();
+    settle.begin();
+}
+
+/** What a button asks for, one after the other. */
+function press(work: () => unknown) {
+    if (!busy.value) void work();
 }
 
 async function all(what: 'show' | 'dismiss') {
@@ -194,10 +221,10 @@ async function all(what: 'show' | 'dismiss') {
                     />
                 </div>
                 <div v-if="view === 'waiting' && session.may && list.items.length > 1" class="ui-cluster">
-                    <Button :busy="busy === 'all'" @click="press('all', () => all('show'))">{{
+                    <Button :busy="busy === 'all'" @click="press(() => all('show'))">{{
                         h('show_all', { n: list.items.length })
                     }}</Button>
-                    <Button kind="text" :busy="busy === 'all'" @click="press('all', () => all('dismiss'))">{{
+                    <Button kind="text" :busy="busy === 'all'" @click="press(() => all('dismiss'))">{{
                         h('dismiss_all')
                     }}</Button>
                 </div>
@@ -220,8 +247,8 @@ async function all(what: 'show' | 'dismiss') {
                         :may="session.may"
                         :busy="busy === i.id"
                         :moved="settle.on"
-                        @choose="(what) => press(what, () => choose(what, i))"
-                        @reply="(what, r) => press(what, () => act(what, [r]))"
+                        @choose="(what) => press(() => choose(what, i))"
+                        @reply="(what, r) => press(() => reply(what, r))"
                     />
                 </ul>
                 <div v-if="list.more">

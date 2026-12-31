@@ -44,6 +44,8 @@ const props = defineProps<{
     reactions?: { open: boolean } | undefined;
     /** Everybody may reply, with these words before the name. */
     canReply?: boolean | undefined;
+    /** There is a box in which a text that was not taken can be written anew. */
+    canAgain?: boolean | undefined;
 }>();
 const emit = defineEmits<{ again: [text: string] }>();
 const { mine, time, follower, over } = useHere();
@@ -78,7 +80,7 @@ const lines = computed<MenuItem[]>(() => {
     if (bad.value && there.value) return [{ id: 'drop', label: w('keep_old'), icon: iconUndo }];
     if (bad.value)
         return [
-            { id: 'again', label: w('write_again'), icon: iconEdit },
+            ...(props.canAgain ? [{ id: 'again', label: w('write_again'), icon: iconEdit }] : []),
             { id: 'drop', label: w('withdraw'), icon: iconDelete, danger: true },
         ];
     return [
@@ -194,9 +196,9 @@ const react = (r: string) =>
                     <Button kind="text" @click="editing = false">{{ w('leave_it') }}</Button>
                 </div>
             </form>
-            <p v-else class="p-entry-text" dir="auto">{{ own?.fate === 'sending' ? own.text : item.text }}</p>
+            <p v-else class="p-entry-text" dir="auto">{{ (own ?? item).text }}</p>
             <p class="ui-caption ui-muted">
-                <bdi>{{ item.name || w('no_name') }}</bdi>
+                <bdi>{{ (own ?? item).name || w('no_name') }}</bdi>
                 <template v-if="item.at"> · {{ formatRelative(item.at, Math.max(time, item.at)) }}</template>
             </p>
             <p v-if="own?.state === 'waiting' && own.fate === 'sent'" class="p-entry-note">

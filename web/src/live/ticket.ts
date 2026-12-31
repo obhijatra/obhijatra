@@ -90,6 +90,7 @@ function parsed<T>(text: string | null): T | undefined {
 
 export class Ticket {
     private readonly at: string;
+    private left = false;
 
     constructor(readonly session: string) {
         this.at = PREFIX + session;
@@ -135,11 +136,12 @@ export class Ticket {
         this.change({ token });
     }
 
-    /** Gives an event its number and keeps it until `done`. */
+    /** Gives an event its number and keeps it until `done`. Of somebody who has left, nothing is kept. */
     keep(event: Omit<Event, 'id' | 'seq'>): Event {
         const seq = this.kept.seq + 1;
-        this.change({ seq });
         const whole: Event = { id: randomId(), seq, ...event };
+        if (this.left) return whole;
+        this.change({ seq });
         write(`${this.at}.${whole.id}`, JSON.stringify(whole));
         return whole;
     }
@@ -163,6 +165,7 @@ export class Ticket {
 
     /** Forgets the session on this device. */
     forget(): void {
+        this.left = true;
         for (const n of names()) if (n === this.at || n.startsWith(`${this.at}.`)) remove(n);
     }
 }

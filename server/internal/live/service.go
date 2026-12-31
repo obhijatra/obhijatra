@@ -199,7 +199,7 @@ func (s *Service) join(ctx context.Context, session, key, name, passcode, from s
 		return "", err
 	}
 	defer release()
-	if !h.active.Load() {
+	if !h.inUse(ctx) {
 		return "", store.ErrNotFound
 	}
 	token := s.token(session, key)

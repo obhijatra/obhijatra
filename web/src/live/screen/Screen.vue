@@ -106,6 +106,20 @@ const page = () => {
         : `join ${over.value}`;
 };
 const { cut, larger } = useFit(stage, () => (room.session?.theme as Scheme | undefined) ?? 'light', page);
+/** Whoever has scrolled to the end has seen the rest. */
+const ended = ref(false);
+function scrolled() {
+    const el = stage.value!;
+    ended.value = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+}
+watch(
+    page,
+    () => {
+        ended.value = false;
+        if (stage.value) stage.value.scrollTop = 0;
+    },
+    { flush: 'post' },
+);
 
 // ---- For the person at the computer ----
 
@@ -218,7 +232,13 @@ onMounted(() => {
                     ><span dir="auto">{{ notice }}</span></Banner
                 >
             </div>
-            <main id="main" ref="stage" class="s-stage" :tabindex="cut ? 0 : undefined">
+            <main
+                id="main"
+                ref="stage"
+                class="s-stage"
+                :tabindex="cut ? 0 : undefined"
+                @scroll.passive="scrolled"
+            >
                 <div>
                     <Stage
                         v-if="poll"
@@ -237,6 +257,7 @@ onMounted(() => {
                     </div>
                 </div>
             </main>
+            <p v-if="cut && !ended" class="s-cut">{{ w('screen_cut') }}</p>
             <footer class="s-foot">
                 <p class="s-name">{{ poll ? room.session.name : '' }}</p>
                 <p v-if="link === 'lost'" class="s-lost" role="status">

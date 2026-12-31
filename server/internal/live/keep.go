@@ -26,18 +26,33 @@ func (s *Service) Clean(ctx context.Context) (done int, err error) {
 		return 0, err
 	}
 	for _, session := range end {
-		err = errors.Join(err, s.changeAs(ctx, authz.System, session, "", func(w *work) error {
-			w.action = "live.ended"
-			if w.session.State != "open" || w.session.ClosesAt == 0 || w.session.ClosesAt > w.now {
-				return ErrStep
-			}
-			return w.end(w.session.ClosesAt)
-		}))
+		err = errors.Join(err, s.endOver(ctx, session))
 	}
 	for _, session := range forget {
 		err = errors.Join(err, s.forget(ctx, session))
 	}
 	return len(end) + len(forget), err
+}
+
+// endOver ends a session whose time is over, if nobody has done it yet.
+func (s *Service) endOver(ctx context.Context, session string) error {
+	err := s.changeAs(ctx, authz.System, session, "", func(w *work) error {
+		w.action = "live.ended"
+		if w.session.State != "open" || w.session.ClosesAt == 0 || w.session.ClosesAt > w.now {
+			return ErrStep
+		}
+		return w.end(w.session.ClosesAt)
+	})
+	if errors.Is(err, ErrStep) {
+		return nil
+	}
+	return err
+}
+
+// over reports whether the time of the session is over and it has not been ended yet. The caller holds h.mu.
+func (h *hub) over() bool {
+	l := h.session
+	return l.State == "open" && l.ClosesAt > 0 && l.ClosesAt <= h.s.Site.Clock.Ms()
 }
 
 // forget leaves only the totals of a session whose time is over.

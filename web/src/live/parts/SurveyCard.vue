@@ -78,12 +78,12 @@ function send() {
     const value: Record<string, Value> = {};
     for (const p of parts.value) {
         const v = draft.value[p.id] ?? {};
-        const empty = isEmpty(p.kind, v);
+        const empty = isEmpty(p, v);
         const problem = empty ? (p.needed ? w('part_needed') : undefined) : problemWith(p, v);
         if (problem) wrong[p.id] = problem;
         else {
             delete wrong[p.id];
-            if (!empty) value[p.id] = tidied(p.kind, v);
+            if (!empty) value[p.id] = tidied(p, v);
         }
     }
     if (parts.value.some((p) => wrong[p.id])) return void toMistake(form.value);

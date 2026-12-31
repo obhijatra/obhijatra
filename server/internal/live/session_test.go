@@ -136,7 +136,7 @@ func TestNobodyIsTraced(t *testing.T) {
 		r.later(time.Second)
 		r.read(func(tx *store.Tx) error {
 			// With another number of columns this fails. Then see whether the new one leads to a person.
-			for table, columns := range map[string]int{"live_people": 6, "live_answers": 9, "live_items": 23, "live_votes": 6, "audit_log": 12} {
+			for table, columns := range map[string]int{"live_people": 7, "live_answers": 9, "live_items": 23, "live_votes": 6, "audit_log": 12} {
 				rows := 0
 				err := tx.Rows("SELECT * FROM "+table, nil, func(scan func(...any) error) error {
 					row, into := make([]any, columns), make([]any, columns)
@@ -314,7 +314,13 @@ func TestAnswers(t *testing.T) {
 			survey: fmt.Sprintf(`{"people":1,"parts":{%q:{"people":1,"votes":{"1":0,"2":0,"3":1,"4":0,"5":0},"mean":3},%q:{"people":1},%q:{"people":0,"votes":{%q:0,%q:0,%q:0}}}}`,
 				part[0], part[1], part[2], three[0].ID, three[1].ID, three[2].ID),
 		} {
-			if got := pack(h.of(i).Totals); !same(got, []byte(want)) {
+			totals := *h.of(i).Totals
+			totals.Changed = 0 // when somebody wrote, which TestHostsHearOfNewWords looks at
+			for id, p := range totals.Parts {
+				p.Changed = 0
+				totals.Parts[id] = p
+			}
+			if got := pack(totals); !same(got, []byte(want)) {
 				t.Errorf("%s:\n got %s\nwant %s", h.of(i).Kind, got, want)
 			}
 		}

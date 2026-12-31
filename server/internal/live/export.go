@@ -51,6 +51,13 @@ func (s *Service) Export(ctx context.Context, may authz.Scope, session, what, fo
 	}
 	defer release()
 	h.mu.Lock()
+	if h.over() {
+		h.mu.Unlock()
+		if err := s.endOver(ctx, session); err != nil {
+			return nil, err
+		}
+		h.mu.Lock()
+	}
 	if len(h.dirty) > 0 {
 		h.look(ctx)
 	}
@@ -91,6 +98,7 @@ type dump struct {
 	people  []store.LivePerson
 	number  map[string]int // of a participant, for this file
 	name    map[string]string
+	named   map[string]bool             // has or had one
 	answers map[string]map[string]Value // by interaction and part, then participant
 	items   map[string][]store.LiveItem
 	replies map[string][]store.LiveItem
@@ -105,9 +113,9 @@ func (d *dump) read(t *store.Tx, session string) (err error) {
 		return err
 	}
 	rand.Shuffle(len(d.people), func(i, j int) { d.people[i], d.people[j] = d.people[j], d.people[i] })
-	d.number, d.name = map[string]int{}, map[string]string{}
+	d.number, d.name, d.named = map[string]int{}, map[string]string{}, map[string]bool{}
 	for n, p := range d.people {
-		d.number[p.ID], d.name[p.ID] = n+1, p.Name
+		d.number[p.ID], d.name[p.ID], d.named[p.ID] = n+1, p.Name, p.Named
 	}
 	d.answers, d.items, d.replies, d.stands = map[string]map[string]Value{}, map[string][]store.LiveItem{}, map[string][]store.LiveItem{}, map[string][]store.LiveStanding{}
 	for _, i := range d.interactions {
@@ -292,9 +300,10 @@ func (d *dump) sheetAnswers() export.Sheet {
 	return out
 }
 
-// known reports whether the file may say which participant wrote m: not when somebody with a name left it out here.
+// known reports whether the file may say which participant wrote m: not when somebody who has a name, or had one until a
+// host or they themselves took it away, left it out here. Beside another text a host has seen that name.
 func (d *dump) known(m store.LiveItem) bool {
-	return m.Person != "" && (m.Name != "" || d.name[m.Person] == "")
+	return m.Person != "" && (m.Name != "" || !d.named[m.Person])
 }
 
 // entries has a line for each text that others could see.

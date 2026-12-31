@@ -21,7 +21,7 @@ Somebody with a computer and a screen asks a room, and people answer on their ow
 **How it is checked**
 
 - The server's tests run on SQLite and on PostgreSQL. Every route is called by a stranger, by somebody without roles and by somebody from another project.
-- 75 tests in a real browser against the real server program: a lost connection, an answer whose receipt was lost, two tabs of one person, a network that lets no continuous updates through, moderation, a quiz, two hosts at once, people who may only read, and what a host can do by mistake in front of a full room, such as pressing a button twice. axe-core checks each page in several sizes, colours and languages.
+- 85 tests in a real browser against the real server program: a lost connection, an answer whose receipt was lost, two tabs of one person, a network that lets no continuous updates through, moderation, a quiz, two hosts at once, people who may only read, and what a host can do by mistake in front of a full room, such as pressing a button twice. axe-core checks each page in several sizes, colours and languages.
 - `contracts/vectors/live.json` holds examples of points, totals and words that the server and the pages must work out alike.
 - **A thousand people who all answer within two seconds** are played through on GitHub's computer for every change, with both databases. The job "Server with a lot of data" shows how long each step took and how much memory the program needed, and fails when it is too much.
 
@@ -38,8 +38,11 @@ Somebody with a computer and a screen asks a room, and people answer on their ow
 
 **Found by separate reviews, and corrected**
 
-- Four people who had not written it looked at privacy and abuse, at simultaneous changes and lost data, at the pages for phones and the screen, and at the pages for hosts. Others checked each finding: 89 faults, 10 of them serious. The worst: one participant could stop the answers of everybody else from being saved; "without my name" was not kept where names were required; with moderation on, a changed name reached the screen unseen; twenty mistyped passcodes locked out everybody behind the same Wi-Fi; an end in the past deleted all answers minutes later; and pressing a button twice asked the next question of a quiz or showed a text that nobody had read.
+No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing it.
+
+- Four of them looked at privacy and abuse, at simultaneous changes and lost data, at the pages for phones and the screen, and at the pages for hosts. Others checked each finding: 89 faults, 10 of them serious. The worst: one participant could stop the answers of everybody else from being saved; "without my name" was not kept where names were required; with moderation on, a changed name reached the screen unseen; twenty mistyped passcodes locked out everybody behind the same Wi-Fi; an end in the past deleted all answers minutes later; and pressing a button twice asked the next question of a quiz or showed a text that nobody had read.
 - The new tests for these corrections found five more: for example, a second press on "Next" could finish the poll that had just begun, and a very long name made the page wider than a phone.
+- Two more looked at the corrected version and found 20, five of them serious: in the export, the number beside a named text led to the nameless ones of the same person once the name had been taken away; hosts did not see new answers in a survey until they loaded the page again; a question that waited for its turn was sent under the name of the next person who used the phone; "Start" pressed twice showed the right answer; and "Show after all" pressed twice also showed the next text that was put aside. All are corrected, each with a test.
 
 **Open**
 

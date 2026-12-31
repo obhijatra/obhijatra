@@ -120,7 +120,7 @@ test('looking at texts first: what nobody has read does not go up', async ({ hos
     await calm(page);
     await expect(entry(page, 'A lid')).not.toContainText('nasty');
     await entry(page, 'A lid').getByRole('button', { name: 'Show to everybody' }).click();
-    await expect(page.getByText('This text has changed since you read it')).toBeVisible();
+    await expect(page.getByText('One text has changed or was taken back since you read it')).toBeVisible();
     await page.unroute(/\/items\?/);
     await expect(entry(page, 'A lid, and something nasty')).toBeVisible();
     expect(await e.items(ideas, 'waiting')).toHaveLength(1);

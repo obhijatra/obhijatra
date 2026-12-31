@@ -15,27 +15,29 @@ export const letters = (text: string): number => [...text].length;
 const line = (text: string | undefined): string => (text ?? '').trim().replace(/\s+/g, ' ');
 
 /** The answer as it is sent, without what is empty. */
-export function tidied(kind: string, value: Value): Value {
+export function tidied({ kind, content: c }: Asked, value: Value): Value {
+    /** A host may have replaced an option that somebody had chosen. */
+    const still = (ids: readonly string[] = []) => ids.filter((id) => c.options?.some((o) => o.id === id));
     switch (kind) {
         case 'choice':
         case 'quiz': {
             const other = line(value.other);
-            return { options: value.options ?? [], ...(other && { other }) };
+            return { options: still(value.options), ...(other && { other }) };
         }
         case 'words':
             return { words: (value.words ?? []).map(line).filter(Boolean) };
         case 'rating':
             return { step: value.step ?? 0 };
         case 'ranking':
-            return { order: value.order ?? [] };
+            return { order: still(value.order) };
         case 'text':
             return { text: (value.text ?? '').trim() };
     }
     return value;
 }
 
-export function isEmpty(kind: string, value: Value): boolean {
-    const v = tidied(kind, value);
+export function isEmpty(asked: Asked, value: Value): boolean {
+    const v = tidied(asked, value);
     return !(v.options?.length || v.other || v.words?.length || v.step || v.order?.length || v.text);
 }
 
@@ -50,8 +52,9 @@ export function howMany(c: LiveContent): string {
 }
 
 /** What is wrong with an answer, or nothing if it can be sent. */
-export function problemWith({ kind, content: c }: Asked, value: Value): string | undefined {
-    const v = tidied(kind, value);
+export function problemWith(asked: Asked, value: Value): string | undefined {
+    const { kind, content: c } = asked;
+    const v = tidied(asked, value);
     switch (kind) {
         case 'choice': {
             const n = (v.options?.length ?? 0) + (v.other ? 1 : 0);

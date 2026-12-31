@@ -52,7 +52,7 @@ watch(open, (now) => {
 watch(
     () => standing.value?.fate,
     (fate) => {
-        if (fate !== 'refused' || !open.value || !isEmpty(props.poll.kind, draft.value)) return;
+        if (fate !== 'refused' || !open.value || !isEmpty(props.poll, draft.value)) return;
         draft.value = copyOf(standing.value!.value);
     },
     { immediate: true },
@@ -66,7 +66,7 @@ function change() {
 function send() {
     wrong.value = problemWith(props.poll, draft.value);
     if (wrong.value) return void toMistake(form.value);
-    mine.do('answer', { target: props.poll.id, value: tidied(props.poll.kind, draft.value) });
+    mine.do('answer', { target: props.poll.id, value: tidied(props.poll, draft.value) });
     stop();
 }
 

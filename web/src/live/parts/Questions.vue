@@ -13,7 +13,7 @@ import { iconForum } from '@/ui/icons/icons';
 import { useEntries } from '@/polls/entries';
 import { letters } from '@/polls/value';
 import { theirs, w } from '@/polls/words';
-import { itemsOf, toMistake, useDraft, useHere } from '../here';
+import { besides, itemsOf, toMistake, useDraft, useHere } from '../here';
 import { randomId } from '@/lib/uuid';
 import EntryLine from './EntryLine.vue';
 
@@ -37,14 +37,14 @@ const topic = computed(() => (label(chosen.value) === undefined ? '' : chosen.va
 watch(draft, () => (wrong.value = undefined), { deep: true });
 
 const own = computed(() => mine.items(props.poll.id));
-/** One's own that are not in the list of all: they wait, were not put up, or are on their way. */
+/** One's own that the list below does not have, although they are about the topic that is chosen. */
 const apart = computed(() =>
     own.value.filter(
         (i) =>
-            i.fate === 'sending' ||
+            i.fate !== 'sent' ||
             i.state === 'waiting' ||
             i.state === 'dismissed' ||
-            ((!topic.value || i.label === topic.value) && !listed.value.has(i.id!)),
+            (!listed.value.has(i.id!) && (!topic.value || i.label === topic.value)),
     ),
 );
 const list = useEntries(itemsOf(ticket, props.poll.id), {
@@ -61,6 +61,8 @@ function ask() {
     const text = draft.value.text.trim();
     wrong.value = !text ? w('question_needed') : letters(text) > limit.value ? w('too_long') : undefined;
     if (wrong.value) return void toMistake(form.value);
+    // Nobody should have to look for what they have just asked.
+    if (topic.value !== draft.value.label) chosen.value = '';
     mine.do('item', {
         target: props.poll.id,
         value: {
@@ -116,7 +118,8 @@ function ask() {
                     :key="i.id!"
                     :item="i"
                     :own="i"
-                    @again="draft.text = $event"
+                    :can-again="live && c.asking"
+                    @again="draft.text = besides(draft.text, $event)"
                     :label="label(i.label)"
                     :limit="limit"
                 />
