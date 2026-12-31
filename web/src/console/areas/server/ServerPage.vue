@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { ServerOut } from '@/lib/api/types.gen';
 import { formatBytes, formatDate, formatDateTime, formatRelative, toLocalDigits } from '@/lib/i18n';
@@ -21,8 +21,18 @@ import { s } from './words';
 // How the server is doing, for whoever looks after it. Backups come first: they are what cannot be
 // made up for later.
 const backups = can('backup.manage') ? useBackups() : undefined;
-const server = can('site.manage') ? useAsync((signal) => call('GET /api/v1/server', { signal })) : undefined;
+/** The time here when the server told its own. */
+const here = ref(0);
+const server = can('site.manage')
+    ? useAsync(async (signal) => {
+          const answer = await call('GET /api/v1/server', { signal });
+          here.value = Date.now();
+          return answer;
+      })
+    : undefined;
 const x = computed(() => server!.data!);
+// Without the internet nobody corrects the clock of a small computer.
+const clocksDiffer = computed(() => Math.abs(x.value.clock.now - here.value) > 5 * 60_000);
 
 const low = computed(() => x.value.free !== null && x.value.free < 2 * x.value.keep_free);
 const failing = computed(() => x.value.chores.filter((c) => c.failed));
@@ -97,7 +107,53 @@ function system(of: ServerOut): string {
                 </template>
             </dl>
         </PageSection>
+        <PageSection :heading="s('connection')" :text="x.certificate ? s('connection_text') : undefined">
+            <Banner v-if="x.certificate?.late" tone="error">{{
+                s(x.certificate.renews ? 'certificate_late' : 'certificate_late_own', {
+                    when: formatDate(x.certificate.until),
+                })
+            }}</Banner>
+            <dl class="c-facts">
+                <dt>{{ s('address') }}</dt>
+                <dd v-if="x.address" lang="en" translate="no">{{ x.address }}</dd>
+                <dd v-else>{{ s('address_none') }}</dd>
+                <template v-if="x.certificate && !x.certificate.late">
+                    <dt>{{ s('certificate') }}</dt>
+                    <dd>
+                        {{
+                            s(x.certificate.renews ? 'certificate_renews' : 'certificate_own', {
+                                when: formatDate(x.certificate.until),
+                            })
+                        }}
+                    </dd>
+                </template>
+            </dl>
+        </PageSection>
+        <PageSection v-if="x.office" :heading="s('office')" :text="s('office_text')">
+            <Banner v-if="x.office.elsewhere" tone="warning">{{
+                s('office_elsewhere', { address: x.address })
+            }}</Banner>
+            <dl class="c-facts">
+                <template v-if="x.office.page">
+                    <dt>{{ s('office_page') }}</dt>
+                    <dd lang="en" translate="no">{{ x.office.page }}</dd>
+                </template>
+                <dt>{{ s('office_name') }}</dt>
+                <dd lang="en" translate="no">{{ x.office.name }}</dd>
+                <dt>{{ s('office_until') }}</dt>
+                <dd>{{ formatDate(x.office.until) }}</dd>
+            </dl>
+            <div v-if="x.office.page">
+                <Button to="/server/notice">{{ s('notice') }}</Button>
+            </div>
+        </PageSection>
         <PageSection :heading="s('program')">
+            <Banner v-if="clocksDiffer" tone="warning">{{
+                s('clock_wrong', {
+                    server: formatDateTime(x.clock.now),
+                    device: formatDateTime(here),
+                })
+            }}</Banner>
             <dl class="c-facts">
                 <dt>{{ s('version') }}</dt>
                 <dd>{{ x.version }}</dd>
@@ -105,9 +161,6 @@ function system(of: ServerOut): string {
                 <dd>{{ formatDateTime(x.started) }}</dd>
                 <dt>{{ s('system') }}</dt>
                 <dd>{{ system(x) }}</dd>
-                <dt>{{ s('address') }}</dt>
-                <dd v-if="x.address" lang="en" translate="no">{{ x.address }}</dd>
-                <dd v-else>{{ s('address_none') }}</dd>
                 <dt>{{ s('clock') }}</dt>
                 <dd>
                     {{

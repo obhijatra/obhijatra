@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { WaitingOut } from '@/lib/api/types.gen';
-import { formatBytes, formatRelative } from '@/lib/i18n';
+import { formatBytes, formatDate, formatRelative } from '@/lib/i18n';
 import { t } from '../../words';
 
 export interface Warning {
@@ -31,6 +31,15 @@ export function serverWarnings(items: readonly WaitingOut[]): Warning[] {
                         tone: 'warning',
                         heading: t(kind),
                         text: t('disk_low_text', { free: formatBytes(count) }),
+                    },
+                ];
+            case 'certificate':
+                return [
+                    {
+                        tone: 'error',
+                        heading: t(kind),
+                        text: t('certificate_text', { when: formatDate(count) }),
+                        to: '/server',
                     },
                 ];
             case 'backup_none':

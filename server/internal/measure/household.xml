@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms">
+<h:head><h:title>Household visit</h:title><model>
+<instance><data id="measured" version="1"><start/><end/><district/><village/><name/><phone/><place/><home><rooms/><roof/><water/><toilet/><power/></home><money><income/><savings/><loan/><crops/></money><member jr:template=""><member_name/><age/><sex/><school/></member><remarks/><orx:meta><orx:instanceID/><orx:instanceName/></orx:meta></data></instance>
+<bind nodeset="/data/start" type="dateTime" jr:preload="timestamp" jr:preloadParams="start"/>
+<bind nodeset="/data/end" type="dateTime" jr:preload="timestamp" jr:preloadParams="end"/>
+<bind nodeset="/data/district" type="string" required="true()"/>
+<bind nodeset="/data/village" type="string"/>
+<bind nodeset="/data/name" type="string"/>
+<bind nodeset="/data/phone" type="string"/>
+<bind nodeset="/data/place" type="geopoint"/>
+<bind nodeset="/data/home/rooms" type="int"/>
+<bind nodeset="/data/home/roof" type="string"/>
+<bind nodeset="/data/home/water" type="string"/>
+<bind nodeset="/data/home/toilet" type="string"/>
+<bind nodeset="/data/home/power" type="string"/>
+<bind nodeset="/data/money/income" type="int"/>
+<bind nodeset="/data/money/savings" type="int"/>
+<bind nodeset="/data/money/loan" type="string"/>
+<bind nodeset="/data/money/crops" type="string"/>
+<bind nodeset="/data/member/member_name" type="string"/>
+<bind nodeset="/data/member/age" type="int"/>
+<bind nodeset="/data/member/sex" type="string"/>
+<bind nodeset="/data/member/school" type="string"/>
+<bind nodeset="/data/remarks" type="string"/>
+<bind nodeset="/data/orx:meta/orx:instanceID" type="string" readonly="true()" jr:preload="uid"/>
+<bind nodeset="/data/orx:meta/orx:instanceName" type="string" calculate="concat('Visit ', /data/village)"/>
+</model></h:head>
+<h:body>
+<select1 ref="/data/district"><label>District</label><item><label>Dhaka</label><value>dhaka</value></item><item><label>Sylhet</label><value>sylhet</value></item><item><label>Rangpur</label><value>rangpur</value></item><item><label>Khulna</label><value>khulna</value></item><item><label>Barishal</label><value>barishal</value></item><item><label>Rajshahi</label><value>rajshahi</value></item><item><label>Chattogram</label><value>chattogram</value></item><item><label>Mymensingh</label><value>mymensingh</value></item></select1>
+<input ref="/data/village"><label>Village</label></input>
+<input ref="/data/name"><label>Who do you speak with?</label></input>
+<input ref="/data/phone"><label>Phone number</label></input>
+<input ref="/data/place"><label>Where is the house?</label></input>
+<group ref="/data/home"><label>The house</label>
+<input ref="/data/home/rooms"><label>Rooms</label></input>
+<select1 ref="/data/home/roof"><label>Roof</label><item><label>Tin</label><value>tin</value></item><item><label>Straw</label><value>straw</value></item><item><label>Concrete</label><value>concrete</value></item></select1>
+<select1 ref="/data/home/water"><label>Safe water?</label><item><label>Yes</label><value>yes</value></item><item><label>No</label><value>no</value></item></select1>
+<select1 ref="/data/home/toilet"><label>A toilet of their own?</label><item><label>Yes</label><value>yes</value></item><item><label>No</label><value>no</value></item></select1>
+<select1 ref="/data/home/power"><label>Electricity?</label><item><label>Yes</label><value>yes</value></item><item><label>No</label><value>no</value></item></select1>
+</group>
+<group ref="/data/money"><label>Income</label>
+<input ref="/data/money/income"><label>Income in a month</label></input>
+<input ref="/data/money/savings"><label>Savings</label></input>
+<select1 ref="/data/money/loan"><label>A loan?</label><item><label>Yes</label><value>yes</value></item><item><label>No</label><value>no</value></item></select1>
+<select ref="/data/money/crops"><label>What do they grow?</label><item><label>Rice</label><value>rice</value></item><item><label>Jute</label><value>jute</value></item><item><label>Fish</label><value>fish</value></item></select>
+</group>
+<group ref="/data/member"><label>Member of the household</label><repeat nodeset="/data/member">
+<input ref="/data/member/member_name"><label>Name</label></input>
+<input ref="/data/member/age"><label>Age</label></input>
+<select1 ref="/data/member/sex"><label>Sex</label><item><label>Female</label><value>f</value></item><item><label>Male</label><value>m</value></item></select1>
+<select1 ref="/data/member/school"><label>Goes to school?</label><item><label>Yes</label><value>yes</value></item><item><label>No</label><value>no</value></item></select1>
+</repeat></group>
+<input ref="/data/remarks"><label>Remarks</label></input>
+</h:body></h:html>

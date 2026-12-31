@@ -163,8 +163,8 @@ func TestCommandsOfAnAdministrator(t *testing.T) {
 		t.Error(out, err)
 	}
 
-	// The server itself runs as administrator, in a folder that somebody else has made, or after somebody has
-	// started it as themselves.
+	// An administrator starts the server itself, in a folder that somebody else has made, or after that person has
+	// started it. It goes on as the owner of the folder too.
 	serve := func(as uint32) (stop func()) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -203,36 +203,19 @@ func TestCommandsOfAnAdministrator(t *testing.T) {
 			of(filepath.Join(data, "obhijatra.db"), user)
 		}
 		stop := serve(0)
+		of(filepath.Join(data, "obhijatra.db"), user)
 		if out, err := run(0, "backup"); err != nil {
 			t.Error(out, err)
-		}
-		// A photo arrives. Only the administrator can go into the folder that it makes.
-		photo := filepath.Join(data, "files", "ab", strings.Repeat("ab", 32))
-		if err := errors.Join(os.MkdirAll(filepath.Dir(photo), 0o700), os.WriteFile(photo, []byte("photo"), 0o600)); err != nil {
-			t.Fatal(err)
 		}
 		stop()
-		if out, err := run(0, "backup"); err != nil {
-			t.Error(out, err)
-		}
 		list, err := filepath.Glob(filepath.Join(dir, "obhijatra-backups", "*.zip"))
-		if err != nil || len(list) != 2 {
+		if err != nil || len(list) != 1 {
 			t.Fatal(list, err)
 		}
-		if out, err := run(0, "restore", "--replace", list[1]); err != nil {
+		if out, err := run(0, "restore", "--replace", list[0]); err != nil {
 			t.Error(out, err)
 		}
-		// Whoever gives the data to another user gives them everything.
-		if out, err := exec.CommandContext(t.Context(), "chown", "-R", strconv.Itoa(user), dir).CombinedOutput(); err != nil { //nolint:gosec // as above
-			t.Fatal(string(out), err)
-		}
-		if out, err := run(0, "backup"); err != nil {
-			t.Error(out, err)
-		}
-		of(filepath.Join(data, "backup.lock"), user)
+		of(filepath.Join(data, "obhijatra.db"), user)
 		serve(user)()
-		if _, err := os.Stat(filepath.Join(data, markFile)); !errors.Is(err, fs.ErrNotExist) {
-			t.Error("the mark stays:", err)
-		}
 	}
 }

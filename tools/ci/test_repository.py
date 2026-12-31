@@ -98,9 +98,10 @@ class RepositoryTests(unittest.TestCase):
             self.assertEqual(there, name in built, f"internal/{name} stands in the wrong list")
 
     def test_the_documents_name_only_commands_that_the_server_has(self):
-        commands = set(re.findall(r'^\tcase "([\w-]+)"', read("server/cmd/obhijatra/main.go"), re.MULTILINE))
+        cases = re.findall(r'^\tcase ("[\w-]+"(?:, "[\w-]+")*):', read("server/cmd/obhijatra/main.go"), re.MULTILINE)
+        commands = set(re.findall(r"[\w-]+", " ".join(cases)))
         self.assertIn("serve", commands)
-        for page in ("server/README.md", "docs/architecture.md", "docs/security/limits.md"):
+        for page in ("server/README.md", "docs/architecture.md", "docs/security/limits.md", "docs/releasing.md"):
             named = set(re.findall(r"(?:cmd/obhijatra|`obhijatra) ([a-z][\w-]+)", read(page)))
             self.assertLessEqual(named, commands, page)
         says_none = "There is no backup command yet" in read("docs/security/limits.md")

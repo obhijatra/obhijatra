@@ -16,12 +16,21 @@ import (
 // are encrypted like every other secret there: a copy of the folder is not enough to pose as this
 // server.
 func (s *Site) Certificates() autocert.Cache {
-	return certificates{autocert.DirCache(filepath.Join(s.Config.Data, CertsFolder)), s.Keys}
+	return s.certificates(true)
+}
+
+// Authority keeps what an office's own authority consists of in the same place. Nobody can fetch that again, so
+// a file that cannot be read is an error here.
+func (s *Site) Authority() autocert.Cache { return s.certificates(false) }
+
+func (s *Site) certificates(again bool) certificates {
+	return certificates{autocert.DirCache(filepath.Join(s.Config.Data, CertsFolder)), s.Keys, again}
 }
 
 type certificates struct {
 	files autocert.DirCache
 	keys  *crypto.Keys
+	again bool // whether a new one can take the place of one that is damaged
 }
 
 func (c certificates) Get(ctx context.Context, name string) ([]byte, error) {
@@ -29,10 +38,11 @@ func (c certificates) Get(ctx context.Context, name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if b, err = c.keys.DecryptSecret("certificates|"+name, b); err != nil {
+	b, err = c.keys.DecryptSecret("certificates|"+name, b)
+	if err != nil && c.again {
 		return nil, autocert.ErrCacheMiss // a new certificate costs less than a server that is not reachable
 	}
-	return b, nil
+	return b, err
 }
 
 func (c certificates) Put(ctx context.Context, name string, b []byte) error {

@@ -274,6 +274,11 @@ func TestReceiveOnce(t *testing.T) {
 		want(w.t, "changes to lists", w.lists.got, []string{"h1"})
 		want(w.t, "completed without a time from the device", got.CompletedAt, got.ReceivedAt)
 		want(w.t, "the person's other devices hear of it", w.change(first), "put")
+		for at, n := range map[int64]int{got.ReceivedAt - 1: 1, got.ReceivedAt: 1, got.ReceivedAt + 1: 0} {
+			var since int
+			err := w.s.DB.Read(ctx, func(t *store.Tx) (err error) { since, err = t.RecordsSince(at); return err })
+			want(w.t, "records that somebody would lose who goes back", fmt.Sprint(since, err), fmt.Sprint(n, nil))
+		}
 
 		// The same again, with another file on its way later.
 		want(w.t, "same record", w.sendFrom("openrosa", w.collector, r, "duplicate", photo), first)

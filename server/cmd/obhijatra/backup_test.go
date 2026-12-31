@@ -4,6 +4,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,8 +24,19 @@ func TestMain(m *testing.M) {
 		main()
 		os.Exit(0)
 	}
+	if part := os.Getenv("TEST_PART"); part != "" {
+		if err := parts[part](); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	_ = os.Setenv("OBHIJATRA_SETTINGS", "") // not those of a server on this computer
 	os.Exit(m.Run())
 }
+
+// parts are what this program does when a test starts it with TEST_PART.
+var parts = map[string]func() error{}
 
 // types puts what a person types in the place of the keyboard.
 func types(t *testing.T, text string) {
@@ -76,8 +88,9 @@ func TestBackupAndRestore(t *testing.T) {
 	if left, err := os.ReadDir(away); err != nil || len(left) != 0 {
 		t.Error("a test left something:", left, err)
 	}
-	// Beside the server its key file opens everything, so this says when nobody has typed the code.
-	if out, err := command(t.Context(), dir, "restore", "--try", file); err != nil || !strings.Contains(out, "add --with-code") {
+	// Beside the server its key file opens everything, so this says when nobody has typed the code. The name alone is
+	// enough there.
+	if out, err := command(t.Context(), dir, "restore", "--try", filepath.Base(file)); err != nil || !strings.Contains(out, "add --with-code") {
 		t.Error(out, err)
 	}
 	types(t, code[1])

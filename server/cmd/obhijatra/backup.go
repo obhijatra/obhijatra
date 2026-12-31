@@ -22,6 +22,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/disk"
 	"github.com/obhijatra/obhijatra/server/internal/osp"
+	"github.com/obhijatra/obhijatra/server/internal/service"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -117,7 +118,15 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, err := backup.Open(f.Arg(0))
+	file := f.Arg(0)
+	// The website shows only the names, so a name alone is enough for a file in the folder for backups.
+	if _, err := os.Stat(file); err != nil && filepath.Base(file) == file {
+		there := filepath.Join(c.BackupFolder(), file)
+		if _, err := os.Stat(there); err == nil {
+			file = there
+		}
+	}
+	b, err := backup.Open(file)
 	if err != nil {
 		return err
 	}
@@ -147,6 +156,9 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 		return err
 	}
 	l, err := c.Lock()
+	if errors.Is(err, site.ErrRunning) && (service.System{}).Installed() {
+		return fmt.Errorf("%w, with: %sobhijatra stop", err, service.Sudo)
+	}
 	if err != nil {
 		return err
 	}
@@ -175,7 +187,10 @@ func restore(ctx context.Context, out io.Writer, args []string) error {
 	if err := putRight(ctx, out, *c); err != nil {
 		return fmt.Errorf("the data is back, but the last step is missing, and the server does not start without it. Run: obhijatra after-restore. The error was: %w", err)
 	}
-	return nil
+	if (service.System{}).Installed() && os.Getenv(byInstaller) == "" {
+		_, err = fmt.Fprintf(out, "\nThe server that is installed on this computer is stopped. Start it with: %sobhijatra start\n", service.Sudo)
+	}
+	return err
 }
 
 // moment writes a time for people. The website shows it in the time zone of the browser, so it needs its zone.
@@ -211,7 +226,11 @@ func restored(r backup.Report, b *backup.File, c site.Config) string {
 		text += "The audit log had been changed or damaged outside Obhijatra before the backup was made: " + r.AuditBroken + ".\n"
 	}
 	if c.DatabaseURL != "" {
-		text += fmt.Sprintf("The data is in the database %s now. Start the server with this --database from now on.\n", c.Where())
+		text += fmt.Sprintf("The data is in the database %s now.", c.Where())
+		if os.Getenv(byInstaller) == "" {
+			text += " Start the server with this --database from now on."
+		}
+		text += "\n"
 	}
 	switch {
 	case r.Lock == nil:

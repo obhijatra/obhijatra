@@ -155,6 +155,12 @@ export interface BackupsOut {
   clock: ClockOut;
 }
 
+export interface CertificateOut {
+  until: number;
+  renews: boolean;
+  late: boolean;
+}
+
 export interface Change {
   path: string;
   level: string;
@@ -749,6 +755,15 @@ export interface NumberSummary {
   bins: NumberBin[];
 }
 
+export interface OfficeOut {
+  page: string;
+  elsewhere: boolean;
+  name: string;
+  fingerprint: string;
+  thumbprint: string;
+  until: number;
+}
+
 export interface PasswordIn {
   current: string;
   password: string;
@@ -1152,6 +1167,8 @@ export interface ServerOut {
   arriving_since: number;
   chores: Chore[];
   clock: ClockOut;
+  certificate: CertificateOut | null;
+  office: OfficeOut | null;
 }
 
 export interface SessionOut {

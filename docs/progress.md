@@ -5,6 +5,28 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 31 December 2026: installing, updating and going back
+
+**Built**
+
+- **`obhijatra install`** copies the program to its place and makes it a service that starts with the computer, on Linux, Windows and macOS. It asks who will use the server and where the backups go, and says what is wrong in plain words.
+- **`obhijatra update`** fetches the newest release, says what is new, copies the database and puts the new version in place. If that version does not start, everything goes back by itself; only PostgreSQL needs a new, empty database for that. `obhijatra go-back` does the same days later.
+- **An office without internet** gets encryption from the server's own certificate. A page explains for each kind of phone and computer how to install it, and the overview warns before it ends.
+- **A container image** that holds the program and nothing else.
+- **Releases**: GitHub builds, tries and signs the programs and leaves a draft; only the owner publishes it ([how](releasing.md)). With them come checksums, a list of every library inside, and the licence texts. No release has been made yet.
+
+**How it is checked**
+
+- On GitHub's own Linux (two kinds of processor), Windows and macOS computers, three versions are really installed one after the other, one of them broken on purpose: install, back up, refuse a damaged download, update, go back, survive the broken one, stop, start, serve an office with its own certificate, take away and install again, with the data still there each time. On Linux the same is done with the container.
+- With a computer that is only pretended, every single step of installing, updating and going back goes wrong once, and the power is cut at each: a server must run again afterwards, by itself or with the one command that the message names. Ctrl-C and a closed window are tried with real programs.
+- The way back with PostgreSQL, into a new database, is tried with real versions on Linux.
+
+**Open**
+
+- Nothing was tried on a real Raspberry Pi, an old laptop, or a rented server; GitHub's computers stand in for them.
+- The program does not check by itself who made a release ([decision 0014](decisions/0014-installing.md)); that can be checked by hand.
+- Windows and macOS warn before they open the program, because neither maker knows it.
+
 ## 31 December 2026: a server that somebody without training can keep safe
 
 **Built**

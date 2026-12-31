@@ -21,21 +21,22 @@ type WaitingOut struct {
 	// taken in from devices, and no uploads or imports), and for its backups "backup_none" (nobody has set
 	// them up, although there are records), "backup_failed" (the last one), "backup_old" (there was no good
 	// one for long) or "backup_missing" (the server does not have some files any more, or cannot read them).
+	// It is "certificate" when browsers will soon refuse the one of the website, or do so already.
 	Kind string `json:"kind"`
 	// Project is empty for what is about the server itself.
 	Project string `json:"project"`
 	// ID and Name are those of the form, list or message. The others have neither.
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// Count is how many there are, for the disk how many bytes are free, and for backups when the last good
-	// one was made, 0 for never.
+	// Count is how many there are, for the disk how many bytes are free, for backups when the last good
+	// one was made, 0 for never, and for the certificate when it ends.
 	Count int64 `json:"count"`
 }
 
 func (a *API) waitingRoutes() {
 	// One answer for all projects: a person can be in hundreds of them.
 	route(a, "GET /api/v1/waiting", SignedIn(), func(r *Req, _ None) (out []WaitingOut, err error) {
-		out = a.shortOfRoom(r.Who)
+		out = append(a.shortOfRoom(r.Who), a.lateCertificate(r.Who)...)
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			late, err := a.backupConcern(t, r.Who)
 			if err != nil {
@@ -79,6 +80,18 @@ func (a *API) shortOfRoom(who authz.Principal) []WaitingOut {
 	return []WaitingOut{{Kind: kind, Count: free}}
 }
 
+// lateCertificate warns whoever looks after the server when browsers will soon refuse to open the website.
+func (a *API) lateCertificate(who authz.Principal) []WaitingOut {
+	if a.Certificate == nil || !authz.Can(who, authz.SiteManage, "") {
+		return nil
+	}
+	c := a.Certificate()
+	if !c.Late {
+		return nil
+	}
+	return []WaitingOut{{Kind: "certificate", Count: c.Until}}
+}
+
 // backupConcern warns whoever looks after the backups when something is wrong with them.
 func (a *API) backupConcern(t *store.Tx, who authz.Principal) ([]WaitingOut, error) {
 	if !authz.Can(who, authz.BackupManage, "") {
@@ -88,15 +101,9 @@ func (a *API) backupConcern(t *store.Tx, who authz.Principal) ([]WaitingOut, err
 	if err != nil {
 		return nil, err
 	}
-	concern := p.Concern(a.Site.Clock())
+	concern, err := p.Worry(t, a.Site.Clock())
 	if concern == "" {
-		return nil, nil
-	}
-	if concern == "none" {
-		// On a new server other things come first.
-		if any, err := t.AnySubmission(); err != nil || !any {
-			return nil, err
-		}
+		return nil, err
 	}
 	w := WaitingOut{Kind: "backup_" + concern}
 	if p.State.Good != nil {

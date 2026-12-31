@@ -16,29 +16,87 @@ The program makes a key file on first start (`obhijatra/keys.json` in your confi
 
 There has been no release yet. Until the first one, a newer version can need an empty database, and it does not say so. From the first release on, `serve` copies the database into the folder for backups before a new version changes it; see [below](#before-an-update).
 
+## Installing it for good
+
+`serve` runs in the window in which it was typed. To have a server that starts with the computer, let the program install itself. Two guides explain every step with pictures: [for a small office](../docs/guides/small-office.md), and [for a rented computer on the internet](../docs/guides/rented-server.md). In short:
+
+1. Fetch the file for your computer from the [releases](https://github.com/obhijatra/obhijatra/releases).
+2. On Linux and macOS, open a terminal in the folder with the file and type this, with the name of your file:
+
+   ```bash
+   chmod +x obhijatra-1.0.0-linux-amd64
+   sudo ./obhijatra-1.0.0-linux-amd64 install
+   ```
+
+   macOS stops it the first time, because Apple does not know the program: open System Settings, Privacy & Security, press *Open Anyway* ([Apple explains it](https://support.apple.com/en-us/102445)), and type the last line again.
+3. On Windows, click on the file twice. Windows warns, because Microsoft does not know the program: press *More info*, then *Run anyway*.
+
+(How macOS and Windows word these warnings was not tried yet.) From then on the command is just `obhijatra`. On Linux and macOS put `sudo` in front of the commands below; on Windows type them in a window that was opened as administrator.
+
+`install` asks who will use the server and where the backups go, and explains each choice. With options it asks nothing: `install --office 192.168.1.10 --backups /mnt/backup/obhijatra`. Every option of `serve` works here and is kept, so commands such as `obhijatra backup` and `obhijatra status` need none of them afterwards. To change one, run `obhijatra install` with the new value; an option without a value (`--office=`) is taken back. Whoever chooses another way to encrypt does not have to take the old one back.
+
+`--data` with another folder does not move the data. Stop the server, copy the folder with everything in it so that its owner stays the same (`sudo cp -a`), and then run `install --data` with the new place. If nothing is there, `install` refuses, because the server would start empty. For another PostgreSQL database, [put a backup into it](#putting-a-backup-back) first.
+
+| | Linux with systemd | Windows | macOS |
+|---|---|---|---|
+| Program | `/usr/local/bin/obhijatra` | `C:\Program Files\Obhijatra` | `/usr/local/bin/obhijatra` |
+| Data, key file, backups | `/var/lib/obhijatra` | `C:\ProgramData\Obhijatra` | `/Library/Application Support/Obhijatra` |
+| Options | `/etc/obhijatra/settings.env` | `settings.env` in the same folder | `settings.env` in the same folder |
+| Log | `journalctl -u obhijatra` | `log\obhijatra.log` in the same folder | `log/obhijatra.log` in the same folder |
+| Runs as | a user `obhijatra` of its own | the account of this service, `NT SERVICE\Obhijatra` | the person who installed it |
+
+| Command | What it does |
+|---|---|
+| `obhijatra status` | says whether the server answers, how much room there is and when the last backup was made. It ends with an error if the server does not answer, takes in nothing more because the disk is too full, has a certificate for another address than its own, or has records and no good backup, so other programs can watch it. With `--answering` only the first counts |
+| `obhijatra stop`, `start` | stop or start it |
+| `obhijatra update` | fetches the newest version and installs it (see below) |
+| `obhijatra go-back` | returns to the version before |
+| `obhijatra uninstall` | takes the program away. The data, the key file, the backups and the options stay |
+
+**Updating.** `obhijatra update` fetches the newest release from GitHub, compares its size and checksum with the list of that release, says what is new and asks. The server never looks for updates by itself. Without internet, bring the new program on a memory stick and run its `install`. Then the server stops, the database is copied (see [below](#before-an-update)), and the new version starts. If it does not start, the program, the options and the database go back to how they were, and the old version runs again. If the connection to the server breaks meanwhile, or somebody closes the window, it goes on to the end. If the power fails, type the same command again.
+
+There is one exception. If the new version has changed the tables in **PostgreSQL** and then does not start, the old one cannot use them, and the server may not empty a database that it did not make. It then stays off and says so: make a new, empty database and run `obhijatra go-back --database` with its address.
+
+**Going back.** `obhijatra go-back` also works days later, for one version. If the newer one has changed the tables, the database is put back as it was before the update; the command counts the records that came in since, makes one more backup and asks first. Phones send again what they still have. With PostgreSQL it needs a new, empty database for that (`--database`), and leaves the present one as it is.
+
+`OBHIJATRA_RELEASES` names another place for releases, for an organisation that keeps copies of its own: a folder on a web server with https, with `release.json` and the programs.
+
+## In a container
+
+[`container/compose.yaml`](container/compose.yaml) runs the server with Docker or Podman. The image holds this program and nothing else. Before the first start, make the folder for backups and give it to the user of the container: `mkdir backups && sudo chown 10001:10001 backups`. On Red Hat, Rocky, Alma and Fedora, also change the one path that the file names for them. The set-up code is in the log (`docker compose logs`). Commands go like this: `docker compose exec obhijatra /obhijatra status`.
+
+To update, write the new version into the file `.env` (`OBHIJATRA_VERSION=1.1.0`) and run `docker compose up -d`. The server copies the database first, as it does everywhere. `update` and `go-back` are not for containers. To go back, stop the server with the new version, write the old one into `.env`, and put the copy back:
+
+```bash
+docker compose down
+docker compose run --rm obhijatra restore --replace /backups/obhijatra-…-before-update.zip
+docker compose up -d
+```
+
+To make an image yourself: `tools/ci/image.sh folder amd64=./obhijatra`, then `docker build --build-arg TARGETARCH=amd64 folder`.
+
 ## Who can connect
 
-Without options the server answers only on the computer it runs on. It refuses to serve other computers without encryption, because anyone on the same network could then read passwords and answers. There are three ways to encrypt, and one to go without.
+Without options the server answers only on the computer it runs on. It refuses to serve other computers without encryption, because anyone on the same network could then read passwords and answers. There are four ways to encrypt, and one to go without.
 
 | Situation | Start with |
 |---|---|
-| A server on the internet with its own domain name | `--domain survey.example.org`: gets a free certificate and renews it |
+| A server on the internet with its own domain name | `--domain survey.example.org`: gets a free certificate and renews it. The name has to lead to this computer, and its ports 80 and 443 have to be open from the internet |
 | A web server such as nginx, Caddy or HAProxy in front | `--behind-proxy --url https://survey.example.org`: that server encrypts, and tells this one who the visitor is (see below) |
-| An office without internet, or a certificate of your own | `--listen 0.0.0.0:8443 --tls-cert server.crt --tls-key server.key --url https://survey.office:8443` |
+| An office without internet | `--office 192.168.1.10`: makes a certificate that people install once on their phones and computers |
+| A certificate of your own | `--listen 0.0.0.0:443 --tls-cert server.crt --tls-key server.key --url https://survey.example.org`. Keep the two files in a folder such as `/etc/obhijatra-certificate`, where the server's user can read them |
 | A closed test network | `--listen 0.0.0.0:8080 --insecure-http`: nothing is encrypted |
 
-A *certificate* is a small file that proves to a browser that it talks to the right server. An office without internet can get one in two ways:
+A *certificate* is a small file that proves to a browser that it talks to the right server.
 
-- **With a domain name (nothing to install on phones).** On a computer that does have internet, get a certificate for a name you own, for example `survey.example.org`, with any program that can prove the name through a DNS record. Copy the two files to the server and let the office router answer the server's local address for that name. Do this again before the certificate ends.
-- **With your own certificate authority.** Make one once, then a certificate for the server (OpenSSL 3; put in the server's own name and address):
+**In an office without internet** nobody from outside can vouch for the server, so it does that itself. `--office` takes the address of this computer in the office's network, and names if it has any (`--office 192.168.1.10,survey.lan`). The server then makes an authority of its own and shows a page at `http://192.168.1.10` from which people install its certificate, once on each phone and computer. That page is the only thing that is not encrypted. It explains the steps for the device that opened it, and where the device shows the certificate's *fingerprint*, a short form of it. Compare that with the one that `obhijatra status` prints, or with the notice that can be printed on the website under *Server*: somebody in the same network could show a page of their own. From then on the website is at `https://192.168.1.10`.
 
-  ```bash
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj "/CN=Office certificates" -keyout ca.key -out ca.crt
-  openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=survey.office" -addext "subjectAltName=DNS:survey.office,IP:192.168.1.10" -addext "extendedKeyUsage=serverAuth" -keyout server.key -out server.csr
-  openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -days 397 -copy_extensions copy -out server.crt
-  ```
+- The address must stay the same. Give the computer a fixed one in the router. If it has another one, `obhijatra status`, the log and the page say so.
+- Names have to end in `.lan`, `.local`, `.internal` or `.home.arpa`, which exist only inside networks. The authority is believed for these and for addresses of private networks, and cannot vouch for any website on the internet. The key that could do more is thrown away as soon as the certificate is made.
+- It lasts 20 years. It is kept with the data and is in every backup, so a server that was put back on another computer is known to the phones, as long as it gets the same address.
+- `--office-page :8080` shows the page on another port, and `--office-page off` turns it off when every device knows the server.
 
-  Install `ca.crt` as a trusted certificate on every phone and computer. Keep `ca.key` offline: whoever has it can pretend to be any website to those devices. Make a new server certificate every year.
+An office that has a domain name of its own can spare people the installing: on a computer with internet, get a certificate for a name such as `survey.example.org` with any program that can prove the name through a DNS record, copy the two files to the server (`--tls-cert`, `--tls-key`), and let the router answer the server's address for that name. The server notices within a minute when the files are replaced by newer ones. The overview of the website warns before the certificate ends.
 
 **Behind a proxy.** A *proxy* is a web server that takes the visitors' requests and passes them on. It must send two headers with every request: `X-Forwarded-For` with the visitor's address added at the end, and `X-Forwarded-Proto` with `https`. Caddy does so by itself; nginx needs these lines:
 
@@ -113,11 +171,17 @@ On the server itself, not on the website. Try it once before you need it; this c
 obhijatra restore --try /path/to/obhijatra-2026-12-27-0200.zip
 ```
 
-To put it back on a new computer, install the same or a newer version of Obhijatra there, and run this before you start `serve`:
+For a file in the folder for backups the name alone is enough.
+
+To put it back on a new computer, [install](#installing-it-for-good) the same or a newer version of Obhijatra there first, and then:
 
 ```bash
-obhijatra restore /path/to/obhijatra-2026-12-27-0200.zip
+sudo obhijatra stop
+sudo obhijatra restore --replace /path/to/obhijatra-2026-12-27-0200.zip
+sudo obhijatra start
 ```
+
+`--replace` is needed because installing has made a new, empty server; that one is moved aside. If you do without installing, run `obhijatra restore` before the first `serve`, with the same `--data` and `--keys` and without `--replace`.
 
 It asks for the code, unless the key file of this very server is there and opens it. The question names the day and the time at which that code was made, by the clock of this computer. To see that the code on your paper is right, add `--with-code`. With your own key, add `--secret-key` and the file that holds it. The data and the key file go to the places that `--data` and `--keys` name, as with `serve`.
 
@@ -132,7 +196,7 @@ obhijatra restore --replace --database postgres://user:password@host:5432/obhija
 
 From then on start `serve` with this new `--database`, also where it is set as `OBHIJATRA_DATABASE`. The old database does not fit the files any more.
 
-`backup` and `restore` may be typed as administrator (`sudo`): they read what only an administrator can read, and then go on as the user that the data belongs to, so that `serve` can use what they write. If you did not name the key file, it is the one of that user. Data that `serve` wrote as administrator stays the administrator's. On a new computer there may be no data folder yet; then the owner of the folder that it comes into counts. If that is the administrator, and `serve` runs as another user, give the data folder and the key file to that user; the command says how. A key file that you did not name is then in the administrator's own folder, where no other user can open it: move it first, and start `serve` with its new place as `--keys`.
+`backup` and `restore` may be typed as administrator (`sudo`): they read what only an administrator can read, and then go on as the user that the data belongs to, so that `serve` can use what they write. If you did not name the key file, it is the one of that user. `serve` does the same after it has opened its ports. Data that belongs to an administrator stays the administrator's. On a new computer there may be no data folder yet; then the owner of the folder that it comes into counts. If that is the administrator, and `serve` runs as another user, give the data folder and the key file to that user; the command says how. A key file that you did not name is then in the administrator's own folder, where no other user can open it: move it first, and start `serve` with its new place as `--keys`.
 
 **What happens afterwards.** A server that was put back knows nothing of what happened after the backup was made. Phones and browsers do: they have fetched changes that are gone, and have receipts for records that are gone. So `restore` makes every phone and browser fetch everything again when it is next in contact, and send once more the records it still has. By default that is what was sent in the last 30 days; each form has its own number. The rows of shared lists get version numbers that no device has seen. Everyone has to sign in again, and unused links and device codes are cancelled. The next backups open with the code that counted when the backup was made. A newer code does not count any more; if there was one, make a new one.
 
@@ -142,11 +206,11 @@ Never let two servers run on the same data at the same time.
 
 ### Before an update
 
-When a new version of Obhijatra has to change the database, `serve` first copies it into the folder for backups, as `obhijatra-…-before-update.zip`. This works without a code too: the key file of the server opens it. It holds the database and not the photos and other files, because an update does not touch those. If the copy fails, nothing is changed and `serve` says why. If there is no room for it, and only if you have a backup of your own, start once with `serve --update-without-backup`.
+When a new version of Obhijatra has to change the database, `serve` first copies it into the folder for backups, as `obhijatra-…-before-update.zip`. This works without a code too: the key file of the server opens it. It holds the database and not the photos and other files, because an update does not touch those. If the copy fails, nothing is changed and `serve` says why. If there is no room for it, name another folder with `--backups`. Only if you have a backup of your own, do it once without the copy: `obhijatra update --update-without-backup` for a server that is installed, otherwise `serve --update-without-backup`. There is then no way back.
 
 The new version changes all of the database or nothing. If that fails, the version before still works with the data.
 
-To go back to the version before, stop `serve`, install that version, and put the copy back over the same data folder: `obhijatra restore --replace obhijatra-…-before-update.zip`. What came in after the update is then gone from the server; phones send again what they still have, as described above.
+To go back to the version before, use `obhijatra go-back` if the program was [installed](#installing-it-for-good). Otherwise stop `serve`, take the program of that version, and put the copy back over the same data folder: `obhijatra restore --replace obhijatra-…-before-update.zip`. What came in after the update is then gone from the server; phones send again what they still have, as described above.
 
 **Data that came back in another way**, for example with a copy of the whole disk or with `pg_restore`: run `obhijatra after-restore` once, with the same options. It does the same with the devices.
 
@@ -159,7 +223,7 @@ The server signs what it sends to phones and browsers, so that nobody can pass f
 To change the key, run this on the server itself, also while `serve` is running, with the same `--data`, `--keys` and `--database`:
 
 ```bash
-go run ./cmd/obhijatra change-signing-key
+obhijatra change-signing-key
 ```
 
 Phones and browsers learn of the new key by themselves, each when it is next in contact, and nobody has to do anything on them. The server keeps an old key for as long as some device has not heard of the new one. Device codes that were not used yet stop working, because the link holds the old fingerprint; the command names the people who need a new one. Make a new backup afterwards, since an older one has only the old key.
@@ -189,7 +253,7 @@ Ten wrong passwords in a row lock an account for 15 minutes, and every five more
 Someone who manages people or the project's team, and may see everything that this person may, can make a link for a new password on the website. When nobody can, for example because the only owner forgot the password, run this on the server itself, with the same `--data`, `--keys` and `--database` as `serve`:
 
 ```bash
-go run ./cmd/obhijatra reset-link rina@example.org
+obhijatra reset-link rina@example.org
 ```
 
 It prints a link that works once and writes an entry in the audit log. If it says that there is no data, or that nobody has this address, it looked in another place than the server does: use the same options, and for a service also the same `OBHIJATRA_…` settings and folder.

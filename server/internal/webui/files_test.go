@@ -110,3 +110,31 @@ func TestWebsiteNotBuilt(t *testing.T) {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }
+
+func TestOfficePage(t *testing.T) {
+	files := fstest.MapFS{"index.html": {Data: []byte("<p>console")}, "office/index.html": {Data: []byte("<p>office")}, "assets/a.js": {Data: []byte("let a")}}
+	h := office(files, "https://192.168.1.10", []byte(`{"name":"x"}`), []byte("DER"))
+	for path, want := range map[string]string{
+		"/": "<p>office", "/index.html": "<p>office", "/collect/records": "<p>office", "/api/v1/status": "<p>office", "/office/index.html": "<p>office",
+		"/office.json": `{"name":"x"}`, "/obhijatra.crt": "DER", "/assets/a.js": "let a",
+	} {
+		w := get(h, "http://192.168.1.10"+path)
+		if w.Code != 200 || w.Body.String() != want || !strings.Contains(w.Header().Get("Content-Security-Policy"), "connect-src 'self' https://192.168.1.10;") {
+			t.Errorf("%s: %d %q %v", path, w.Code, w.Body, w.Header())
+		}
+	}
+	if w := get(h, "/assets/gone.js"); w.Code != 404 {
+		t.Errorf("%d", w.Code)
+	}
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/login", strings.NewReader("{}"))
+	w := httptest.NewRecorder()
+	if h.ServeHTTP(w, r); w.Code != 405 {
+		t.Errorf("%d", w.Code)
+	}
+	if w := get(office(fstest.MapFS{".gitkeep": {}}, "", nil, nil), "/"); w.Code != 404 || !strings.Contains(w.Body.String(), "npm run build") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	if w := get(handler(files), "/office/index.html"); w.Body.String() != "<p>console" {
+		t.Errorf("the encrypted website shows the page too: %s", w.Body)
+	}
+}
