@@ -228,6 +228,29 @@ class WaitsTest {
         }
 
     @Test
+    fun `it ends when the app is opened although the connection was good already when it began`() = atWork {
+        line = noNetwork
+        val made = record()
+        val who = person
+        close()
+        wake()
+        direct()
+        between(at("POST", "/packages", always { answer(429, """{"code":"too_many_open"}""") }))
+        engine = device.engine(who)
+        // The first visits find it fair, the last ones good.
+        repeat(5) {
+            device.sendInBackground()
+            fast()
+        }
+        assertEquals(Connection.GOOD, engine.monitor.connection.value)
+        assertTrue(outbox().single().nextAt - phone.now() > 10_000)
+        direct()
+        start(who, unlock = true)
+        pass(5000)
+        assertTrue(made.instance in server.packages.records)
+    }
+
+    @Test
     fun `it ends when other records have shown the connection to be good`() = atWork(timeout = 1.minutes) {
         line = noNetwork
         val made = record()
