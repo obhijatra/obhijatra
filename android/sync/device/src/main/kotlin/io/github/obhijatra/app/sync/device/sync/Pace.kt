@@ -33,8 +33,12 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
     private var lost = Long.MAX_VALUE
     private var lostUntil = 0L
 
+    /** When the phone last reported another network. */
+    private var movedAt = 0L
+
     /** What something on the way lets pass at most, as far as that is known since somebody opened the app. */
     private var most = LARGEST_CHUNK
+    private var isOpened = false
     private var trickledAt: Long? = null
 
     /** Something of this has changed since [learned] was asked last. */
@@ -82,9 +86,12 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
             if (size <= SMALLEST_CHUNK) return false
             if (e.isTooSlow) {
                 limit = minOf(limit, maxOf(size / 2, SMALLEST_CHUNK))
-                val now = elapsed()
-                lost = if (lostUntil > now) minOf(lost, size) else size
-                lostUntil = now + LOST_FOR_MS
+                // What broke together with an earlier network may get through on this one.
+                if (since >= movedAt) {
+                    val now = elapsed()
+                    lost = if (lostUntil > now) minOf(lost, size) else size
+                    lostUntil = now + LOST_FOR_MS
+                }
                 isNew = true
             }
             if (!e.isTooLargeOnTheWay) return false
@@ -96,19 +103,30 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
     }
 
     /**
-     * This is another line, and nobody knows yet what it can carry. What a proxy lets pass stays as it is: that may
-     * stand in front of the server.
+     * The phone reports another network. What did not get through on the last one may get through on this one, but the
+     * size still grows step by step: mobile data are another network after every gap in the signal. What a proxy lets
+     * pass stays as it is, because that may stand in front of the server.
      */
-    fun startAgain() {
-        limit = LARGEST_CHUNK
+    fun networkChanged() {
+        movedAt = elapsed()
+        if (lostUntil <= movedAt) return
         lostUntil = 0
+        isNew = true
+    }
+
+    /** Somebody has opened the app, so what a proxy lets pass is to be found out anew. */
+    fun opened() {
+        isOpened = true
+        if (most == LARGEST_CHUNK) return
+        most = LARGEST_CHUNK
         isNew = true
     }
 
     /**
      * What was learned, if that has changed since this was asked last. Android ends an app in the background after
-     * every try, and one that begins with large requests again each time never gets a file over a line that cuts them.
-     * [now] is the time by the phone's clock, which goes on when the phone is switched off.
+     * every try, and many people open it for a few minutes at a time. One that begins with large requests again each
+     * time never gets a file over a line that cuts them. [now] is the time by the phone's clock, which goes on when
+     * the phone is switched off.
      */
     fun learned(now: Long): LearnedSizes? {
         if (!isNew) return null
@@ -116,12 +134,12 @@ internal class Pace(private val elapsed: () -> Long, private val speed: () -> Do
         return LearnedSizes(limit, lost, lostUntil = now + lostUntil - elapsed(), most)
     }
 
-    /** Goes on with what was [learned]. */
+    /** Goes on with what was [learned], whoever starts the app. Only the proxy gets another chance; see [opened]. */
     fun recall(was: LearnedSizes, now: Long) {
         limit = was.limit
         lost = was.lost
         lostUntil = elapsed() + (was.lostUntil - now).coerceIn(0, LOST_FOR_MS)
-        most = was.most
+        if (isOpened) isNew = was.most < LARGEST_CHUNK else most = was.most
     }
 
     fun trickle(way: Way) {

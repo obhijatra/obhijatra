@@ -92,6 +92,7 @@ class WeakLineTest {
         assertTrue(made.instance in server.packages.records)
     }
 
+    /** Step by step: nobody knows whether this one is better. */
     @Test
     fun `sends large requests again on another network`() = atWork(timeout = 3.minutes) {
         line = noNetwork
@@ -101,13 +102,13 @@ class WeakLineTest {
         repeat(2) { sync() }
         line = noNetwork
         networkChanged(mobile)
-        repeat(20) { n -> record { answers(20 + n) } }
+        repeat(40) { n -> record { answers(20 + n) } }
         direct()
         val sizes = breaksAfter(1_000_000)
         networkChanged(NetworkFacts(offline = false, metered = false, id = "office"))
         pass(10_000)
-        assertEquals(40, server.packages.records.size)
-        assertTrue("$sizes", sizes.first() > 200_000)
+        assertEquals(60, server.packages.records.size)
+        assertTrue("$sizes", sizes.first() < 100_000 && sizes.indexOfFirst { it > 200_000 } == 2)
     }
 
     @Test

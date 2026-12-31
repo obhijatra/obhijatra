@@ -133,6 +133,7 @@ internal class Push(
             val batch = mutableListOf<Entry>()
             // One request should not take longer than one chunk.
             val most = mostAtOnce()
+            // It was read before the last request, which may have shown that less gets through.
             while (next != null && batch.size < MOST_PACKAGES) {
                 val alone = next.row.alone || batch.any { it.row.alone }
                 if (batch.isNotEmpty() && (alone || batch.sumOf { it.size } + next.size > most)) break
@@ -167,7 +168,7 @@ internal class Push(
         // After a failure the content goes up in pieces that can be resumed, and so does what would be too much for
         // one request.
         val whole = p.manifest.length + textSize(content.size) + PER_PACKAGE
-        val fits = content.size <= LARGEST_INLINE && whole <= mostAtOnce()
+        val fits = content.size <= LARGEST_INLINE && whole <= LARGEST_REQUEST
         if (!fits || p.attempts > 0 || content.have == content.size) return Entry(p, null)
         return read(p, 0, 0, content.size)?.let { Entry(p, base64url(it)) }
     }

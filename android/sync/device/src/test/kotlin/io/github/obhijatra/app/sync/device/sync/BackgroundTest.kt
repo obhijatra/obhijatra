@@ -167,43 +167,73 @@ class BackgroundTest {
         wake()
     }
 
+    /** No piece of a file arrives, for the reason that [answer] gives. Notes the size of each in KiB. */
+    private fun Field.noPieces(answer: suspend (size: Int) -> Reply): MutableList<Int> =
+        mutableListOf<Int>().also { sizes ->
+            between(
+                at("PATCH", "/packages/") {
+                    { r ->
+                        val size = checkNotNull(r.body).size
+                        sizes += size / 1024
+                        answer(size)
+                    }
+                }
+            )
+        }
+
     @Test
-    fun `begins with large requests again after somebody has opened the app`() = atWork {
+    fun `whoever opens the app goes on with the small requests that the background came to`() = atWork {
         line = noNetwork
         val made = record(files = mapOf("photo.jpg" to noise(900_000)))
         wakeUp()
-        val pieces = mutableListOf<Int>()
-        between(
-            at("PATCH", "/packages/") {
-                { r ->
-                    pieces += r.body?.size ?: 0
-                    noNetwork(r)
-                }
-            }
-        )
-
-        suspend fun visit(): Int {
-            pieces.clear()
+        val pieces = noPieces { throw IOException("connection reset") }
+        repeat(2) {
             device.sendInBackground()
             close()
             wake()
-            return pieces.first()
         }
-        val most = 256 * 1024
-        assertEquals(listOf(most, most / 2), listOf(visit(), visit()))
-        // Somebody opens the app where there is no connection at all, so that nothing new is learned.
-        val lines = line
-        line = noNetwork
+        assertEquals(listOf(256, 128), pieces)
         start(person, unlock = true)
-        pass(MINUTES)
+        pass(10_000)
+        assertEquals(listOf(256, 128, 64), pieces)
         close()
         wake()
-        line = lines
-        assertEquals(most, visit())
         direct()
         assertEquals(BackgroundResult.DONE, device.sendInBackground())
         assertTrue(made.instance in server.packages.records)
     }
+
+    @Test
+    fun `a proxy that refused large requests gets another chance when somebody opens the app, and only then`() =
+        atWork {
+            line = noNetwork
+            record(files = mapOf("photo.jpg" to noise(900_000)))
+            wakeUp()
+            val pieces = noPieces { size -> if (size > 100_000) answer(413, "<html>") else throw IOException("reset") }
+
+            suspend fun after(work: suspend () -> Unit): List<Int> {
+                pieces.clear()
+                work()
+                return pieces.take(3)
+            }
+            val again = listOf(256, 128, 64)
+            assertEquals(again, after { device.sendInBackground() })
+            close()
+            wake()
+            assertEquals(listOf(64), after { device.sendInBackground() })
+            // The app is still there, and waits after the last failure.
+            val opening = suspend {
+                start(person, unlock = true)
+                pass(2 * MINUTES)
+            }
+            assertEquals(again, after(opening))
+            close()
+            wake()
+            assertEquals(listOf(64), after { device.sendInBackground() })
+            close()
+            wake()
+            assertEquals(again, after(opening))
+        }
 
     @Test
     fun `keeps large files for Wi-Fi when the person wanted that`() = atWork {

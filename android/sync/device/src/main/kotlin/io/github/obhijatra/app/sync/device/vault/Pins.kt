@@ -20,6 +20,8 @@ import io.github.obhijatra.app.sync.device.ErrorFacts
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 const val MOST_WRONG_PINS = 10
@@ -76,6 +78,9 @@ internal fun costFor(ms: Long): StretchCost {
 internal class Pins(private val registry: Registry) {
     private val phone get() = registry.phone
 
+    /** One try at a time, so that what is taken back is that try, and no other sees it as used up meanwhile. */
+    private val trying = Mutex()
+
     /** Makes the lock of a new store: a new data key, which only this PIN on this phone opens. */
     suspend fun newLock(person: String, pin: String, cost: StretchCost): Wrapping = registry.off {
         phone.keys.createFactor(factorOf(person))
@@ -93,10 +98,11 @@ internal class Pins(private val registry: Registry) {
 
     /**
      * Tries a PIN. The try is counted before the PIN is checked, so making the app end at the right moment does
-     * not give a free guess. For the same reason nobody can cancel it half-way.
+     * not give a free guess. For the same reason nobody can cancel it half-way. It is taken back only if this phone
+     * could not work out the PIN at all.
      */
-    suspend fun open(person: String, pin: String): MemoryKey = withContext(NonCancellable) {
-        registry.off { check(person, pin) }
+    suspend fun open(person: String, pin: String): MemoryKey = trying.withLock {
+        withContext(NonCancellable) { registry.off { check(person, pin) } }
     }
 
     private suspend fun check(person: String, pin: String): MemoryKey {
@@ -109,7 +115,7 @@ internal class Pins(private val registry: Registry) {
         } catch (e: Throwable) {
             // The key store failed, or the memory did not suffice. Nobody learnt anything about the PIN, and a
             // phone with such a fault must not lock the store for good.
-            registry.change(person) { if (it.wrongPins == tries) it.countedAs(before) else it }
+            registry.change(person) { it.countedAs(before) }
             throw e
         }
         if (key == null) {

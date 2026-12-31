@@ -77,7 +77,6 @@ internal class Turns(
 
     /** False until this knows what was learned about the size of requests before the app started. */
     private var isRecalled = false
-    private var isOpened = false
 
     private var checkAt = 0L
     private var purgeAt = 0L
@@ -96,7 +95,6 @@ internal class Turns(
 
     /** The network on which we were when we last heard of one. */
     private var network = phone.network.facts.value.id
-    private var wasMetered = phone.network.facts.value.metered
 
     /** Finished records that the server does not have, when it was last decided what to do. */
     private var isUnsent = false
@@ -113,7 +111,7 @@ internal class Turns(
     /** Somebody has opened the app. That the phone starts it to work in the background is something else. */
     fun opened() {
         isUntried = true
-        isOpened = true
+        pace.opened()
     }
 
     /**
@@ -129,10 +127,7 @@ internal class Turns(
         network = here.id
         isUntried = true
         forgetBarrier()
-        if (here.offline) return
-        // Mobile data have another ID after every gap in the signal, but they are the same line.
-        if (wasMetered && !here.metered) pace.startAgain()
-        wasMetered = here.metered
+        pace.networkChanged()
     }
 
     /**
@@ -177,15 +172,7 @@ internal class Turns(
 
     private suspend fun recallSizes() {
         if (isRecalled) return
-        val was = vault.db.read { Meta.sizes.get(it) }
-        when {
-            was == null -> Unit
-
-            // Whoever opens the app begins with large requests again, and so does the background after that.
-            isOpened -> pace.startAgain()
-
-            else -> pace.recall(was, phone.now())
-        }
+        vault.db.read { Meta.sizes.get(it) }?.let { pace.recall(it, phone.now()) }
         isRecalled = true
     }
 
