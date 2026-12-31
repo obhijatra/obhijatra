@@ -34,10 +34,25 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
      */
     val narrowed = IdentityHashMap<TreeElement, Narrowing>()
 
+    /** What each question holds and its list leaves out for no other reason than that it is chosen: see [keep]. */
+    private val kept = IdentityHashMap<TreeElement, List<String>>()
+
     /** For looking at the lists of many entries at one moment. */
     fun <T> whileNothingChanges(look: () -> T): T = lists.whileNothingChanges(look)
 
+    /** The question goes on offering [values] as long as it holds them, although its list leaves out what is chosen. */
+    fun keep(node: TreeElement, values: List<String>) {
+        kept[node] = values
+    }
+
     fun of(question: QuestionItem, node: TreeElement): LoadedChoices {
+        val offered = listed(question, node)
+        val held = kept[node]?.let { it.filter(heldIn(question, node)::contains) - offered.values }.orEmpty()
+        return completed(question, offered, held, areGone = false)
+    }
+
+    /** The choices of the list at this moment, with those that it had lost before the record was opened here. */
+    fun listed(question: QuestionItem, node: TreeElement): LoadedChoices {
         val listed = lists.of(question, node.ref)
         // At these moments the lists are not yet what they will be, so nothing follows from what they lack.
         if (isArriving || model.form.watch.hidesNothing) {
@@ -52,8 +67,15 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
         }
     }
 
-    private fun completed(question: QuestionItem, listed: LoadedChoices, more: List<String>): LoadedChoices =
-        if (more.isEmpty()) listed else WithGone(listed, more) { value, at -> lists.gone(question, value, at) }
+    private fun completed(
+        question: QuestionItem,
+        listed: LoadedChoices,
+        more: List<String>,
+        areGone: Boolean = true
+    ): LoadedChoices {
+        if (more.isEmpty()) return listed
+        return WithMore(listed, more) { value, at -> lists.gone(question, value, at).copy(isGone = areGone) }
+    }
 
     /** What the question offers beside its list, unless an answer rules it out at this moment. */
     private fun goneFrom(question: QuestionItem, node: TreeElement): Gone? =
@@ -132,19 +154,19 @@ internal class OfferedChoices(private val model: FormModel, private val lists: C
     }
 }
 
-/** The choices of a list, then those that are no longer in it. */
-private class WithGone(
+/** The choices of a list, then those that are not in it. */
+private class WithMore(
     private val listed: LoadedChoices,
-    private val gone: List<String>,
+    private val more: List<String>,
     private val choiceFor: (String, TreeReference) -> Choice
 ) : LoadedChoices {
-    override val values: List<String> by lazy(LazyThreadSafetyMode.NONE) { listed.values + gone }
+    override val values: List<String> by lazy(LazyThreadSafetyMode.NONE) { listed.values + more }
 
-    override fun contains(value: String): Boolean = value in listed || value in gone
+    override fun contains(value: String): Boolean = value in listed || value in more
 
     override fun choices(language: String, at: TreeReference): List<Choice> =
-        listed.choices(language, at) + gone.map { choiceFor(it, at) }
+        listed.choices(language, at) + more.map { choiceFor(it, at) }
 
     override fun choice(value: String, at: TreeReference): Choice? =
-        if (value in gone) choiceFor(value, at) else listed.choice(value, at)
+        if (value in more) choiceFor(value, at) else listed.choice(value, at)
 }

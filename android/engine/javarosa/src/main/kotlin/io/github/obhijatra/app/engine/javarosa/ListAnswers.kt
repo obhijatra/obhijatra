@@ -4,6 +4,7 @@ package io.github.obhijatra.app.engine.javarosa
 
 import io.github.obhijatra.app.engine.api.QuestionType
 import io.github.obhijatra.app.engine.javarosa.OfferedChoices.Companion.heldIn
+import java.util.Collections
 import java.util.IdentityHashMap
 import org.javarosa.core.model.instance.TreeElement
 import org.javarosa.core.model.instance.TreeReference
@@ -65,10 +66,10 @@ internal class ListAnswers(private val model: FormModel, private val choices: Of
     private fun everywhere() = watchers.associateWith { setOf(it.ref) }
 
     private fun follow(first: Map<ListWatcher, Set<TreeReference>>, correct: (List<Correction>) -> List<Change>?) {
-        val losses = IdentityHashMap<TreeElement, Int>()
+        val cameBack = Collections.newSetFromMap(IdentityHashMap<TreeElement, Boolean>())
         var places = first
         repeat(MOST_IN_A_ROW) {
-            val corrections = choices.whileNothingChanges { correctionsAt(places, losses) }
+            val corrections = choices.whileNothingChanges { correctionsAt(places, cameBack) }
             if (corrections.isEmpty()) return
             for ((correction, given) in corrections) remember(correction, given)
             val changes = correct(corrections.map { it.first })
@@ -81,23 +82,29 @@ internal class ListAnswers(private val model: FormModel, private val choices: Of
         if (left == given.joinToString(" ")) remembered.remove(node) else remembered[node] = Remembered(given, left)
     }
 
-    /** All that is wrong at one moment, each with what was answered. */
+    /** All that is wrong at one moment, each with what was answered; [cameBack] has the answers that were given back. */
     private fun correctionsAt(
         places: Map<ListWatcher, Set<TreeReference>>,
-        losses: MutableMap<TreeElement, Int>
+        cameBack: MutableSet<TreeElement>
     ): List<Pair<Correction, List<String>>> = places.flatMap { (watcher, refs) ->
         refs.flatMap(model::nodesAt).mapNotNull { node ->
             val held = heldIn(watcher.question, node)
             val given = remembered[node]?.takeIf { it.left == Values.written(node) }?.given ?: held
             if (given.isEmpty() || !node.isRelevant) return@mapNotNull null
-            val right = rightOf(given, watcher.question, node).let { right ->
-                // A list that loses what is chosen from it, and offers it again when it is not, has no end.
-                if ((losses[node] ?: 0) < MOST_LOSSES) right else right.filter { it in held }
-            }
+            val right = rightOf(given, watcher.question, node)
             choices.noteNarrowing(watcher.question, node)
-            if (right == held) return@mapNotNull null
-            if (!right.containsAll(held)) losses[node] = (losses[node] ?: 0) + 1
-            Correction(node, right.joinToString(" ")) to given
+            val next = when {
+                right == held -> return@mapNotNull null
+
+                right.containsAll(held) -> right.also { cameBack.add(node) }
+
+                node !in cameBack -> right.filter { it in held }
+
+                // The list offered it, and loses it as soon as it is there: it leaves out whatever is chosen, also by
+                // this question. Such an answer could never be given.
+                else -> return@mapNotNull null.also { choices.keep(node, held - right.toSet()) }
+            }
+            Correction(node, next.joinToString(" ")) to given
         }
     }
 
@@ -106,7 +113,7 @@ internal class ListAnswers(private val model: FormModel, private val choices: Of
      * that nobody gave, so the question is asked again.
      */
     private fun rightOf(given: List<String>, question: QuestionItem, node: TreeElement): List<String> {
-        val offered = choices.of(question, node)
+        val offered = choices.listed(question, node)
         return when {
             question.type != QuestionType.RANK -> given.filter { it in offered }
             given.toSet() == offered.values.toSet() -> given
@@ -117,7 +124,6 @@ internal class ListAnswers(private val model: FormModel, private val choices: Of
     private companion object {
         /** Lists that follow each other without end stop here. */
         const val MOST_IN_A_ROW = 20
-        const val MOST_LOSSES = 2
     }
 }
 

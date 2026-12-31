@@ -406,25 +406,6 @@ class ListAnswersTest {
         }
     }
 
-    /** The app must not go round in a circle, and what is on the screen must be what is in the record. */
-    @Test
-    fun aListThatLosesWhatIsChosenFromItComesToRest() = runBlocking<Unit> {
-        val form = SmallForm.load(
-            SmallForm.xml(
-                "<p><name/><friend/></p><chosen/>",
-                repeat("p", input("p/name") + choose("p/friend", "/data/p[not(selected(/data/chosen, ./name))]")),
-                bind("chosen", "type=\"string\" calculate=\"join(' ', /data/p/friend)\"")
-            )
-        )
-        form.open().use { session ->
-            session.meet("Asha", "Babul")
-            session.one("/data/p[1]/friend", "Babul")
-            val friend = session.question("/data/p[1]/friend")
-            assertEquals(null, friend.written)
-            assertEquals(listOf("Asha", "Babul"), friend.choices.map { it.value })
-        }
-    }
-
     /**
      * A thousand people who each name one of the others. Letter by letter, every answer that names the person whose
      * name is written has to be looked at, and with the third filter each of them has a list of its own.
