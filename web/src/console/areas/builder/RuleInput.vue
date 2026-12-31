@@ -99,7 +99,7 @@ function fresh(): Test {
 }
 
 const questions = computed<readonly { value: string; label: string; hint?: string }[]>((before) => {
-    const next = askable(editor.outline, own.value, props.column).map((item) => ({
+    const next = askable(editor.book, own.value, props.column).map((item) => ({
         value: item.name,
         label: askedTitle(editor.book, item, editor.language),
         hint: item.name,

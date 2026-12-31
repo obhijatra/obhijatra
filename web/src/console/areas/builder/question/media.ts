@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Workbook } from '@/converter/types';
+import { namedElsewhere, type Own } from '../model/files';
 import { languagesOf } from '../model/languages';
 import type { Item } from '../model/outline';
 import { setValue, textFor } from '../model/questions';
 import { textOf } from '../model/sheets';
+import type { Session } from '../session';
 
 // Pictures, sounds and films of a question. In a form with languages the converter gives a file that stands in a column
 // without a language to the main one alone, or to a language of its own that nobody chooses. So a file that is meant
@@ -64,11 +66,20 @@ const FILE: Record<Medium, RegExp> = {
 };
 export const fits = (key: Medium, name: string): boolean => FILE[key].test(name);
 
+type Taken = readonly { name: string; file?: File }[];
+
 /**
- * The file under a name that a cell can say, and that no other file of the form has: telephones call every photo
- * "image.jpg".
+ * The names that a new picture, sound or film cannot have, or it would show up in another place as well: those of all
+ * files that the form has or had, and those for which other cells still ask.
  */
-export function named(file: File, taken: readonly { name: string; file?: File }[]): File {
+export const takenNames = (
+    { files, had }: Pick<Session, 'files' | 'had'>,
+    book: Workbook,
+    own: Own,
+): Taken => [...files, ...[...had, ...namedElsewhere(book, own)].map((name) => ({ name }))];
+
+/** The file under a name that a cell can say, and that is not taken: telephones call every photo "image.jpg". */
+export function named(file: File, taken: Taken): File {
     const own = textOf(file.name);
     const { type, lastModified } = file;
     const as = (name: string) => (name === file.name ? file : new File([file], name, { type, lastModified }));

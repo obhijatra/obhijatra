@@ -5,12 +5,15 @@ import { computed, onBeforeUnmount, shallowRef, useId, useTemplateRef, watch } f
 import { common } from '@/lib/i18n';
 import Button from '@/ui/Button.vue';
 import { iconImage } from '@/ui/icons/icons';
+import { useEditor } from '../editor';
+import { named, takenNames } from '../question/media';
 import { useSession } from '../session';
 import { c } from '../words';
 
 // The picture of a choice: chosen from a file, which goes along with the form.
-defineProps<{ label: string; name: string }>();
+const props = defineProps<{ choice: number; label: string; name: string }>();
 const model = defineModel<string>({ required: true });
+const editor = useEditor();
 const session = useSession();
 const id = useId();
 const input = useTemplateRef<HTMLInputElement>('input');
@@ -32,14 +35,11 @@ function chosen() {
     const file = input.value?.files?.[0];
     if (!file) return;
     input.value!.value = '';
-    const dot = file.name.lastIndexOf('.');
-    const [stem, ending] = dot > 0 ? [file.name.slice(0, dot), file.name.slice(dot)] : [file.name, ''];
     // Another picture that happens to have the same name must not take the place of the first.
-    let name = file.name;
-    for (let n = 2; name !== model.value && session.files.some((x) => x.name === name); n++)
-        name = `${stem}_${n}${ending}`;
-    session.addFiles([name === file.name ? file : new File([file], name, { type: file.type })]);
-    model.value = name;
+    const cells = { role: 'choices', id: props.choice, key: 'image' } as const;
+    const fresh = named(file, takenNames(session, editor.book, cells));
+    session.addFiles([fresh]);
+    model.value = fresh.name;
 }
 </script>
 

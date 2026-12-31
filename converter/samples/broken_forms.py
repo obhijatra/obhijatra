@@ -263,6 +263,7 @@ town | far east | Far east
 town | | No name
 town | west |
 town | ${a} | Answer
+town | |
 """,
         },
         problems=(
@@ -271,6 +272,7 @@ town | ${a} | Answer
             "choice_name_missing@choices!B5",
             "choice_label_missing@choices!C6",
             "choice_name_reference@choices!B7",
+            "choice_empty@choices!B8",
         ),
     ),
     Sample(

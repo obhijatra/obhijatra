@@ -87,10 +87,14 @@ export function useRows(list: () => string, box: () => HTMLElement | null) {
         });
         show(id, cell);
     }
-    /** Enter behind the last choice makes a new one; one empty choice at the end is enough. */
+    const isEmpty = (x: Choice) => !x.name && !wording(x) && !wordingOf(editor.book, x.row, 'image');
+    /** Enter makes a new choice behind this one, or goes on to the next: two empty ones together help nobody. */
     function addBehind(id: number, cell?: string) {
-        const x = all.value[placeOf(id)]!;
-        if (x.name || wording(x) || placeOf(id) < all.value.length - 1) add(id, cell);
+        const at = placeOf(id);
+        const next = all.value[at + 1];
+        const isBlank = isEmpty(all.value[at]!);
+        if (next && (isBlank || isEmpty(next))) show(next.id, cell);
+        else if (!isBlank) add(id, cell);
     }
 
     function remove(id: number) {
@@ -103,7 +107,7 @@ export function useRows(list: () => string, box: () => HTMLElement | null) {
         const at = shown.value.findIndex((x) => x.id === id);
         const x = shown.value[at]!;
         const beside = shown.value[at - 1] ?? shown.value[at + 1];
-        if (!beside || x.name || wording(x) || wordingOf(editor.book, x.row, 'image')) return;
+        if (!beside || !isEmpty(x)) return;
         editor.change((book) => removeChoices(book, [id]));
         void focus(beside.id, cell);
     }

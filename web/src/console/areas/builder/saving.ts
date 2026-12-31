@@ -23,12 +23,14 @@ import { checkForm } from './checks';
 import { createEditor, type Editor, editorKey } from './editor';
 import { differences } from './model/differences';
 import { writtenOf } from './model/entities';
+import { asksFor } from './model/files';
 import { outlineOf } from './model/outline';
 import { located, spotOf } from './model/problems';
 import { settingOf } from './model/settings';
 import { sheetOf } from './model/sheets';
 import { short } from './ruleWords';
 import { type Found, type Saving, type Session, sessionKey, type Theirs } from './session';
+import { columnsMissing, headersOf, startOf, tablesOf } from './tables';
 import { wordingOf } from './titles';
 import { s } from './words';
 
@@ -124,12 +126,16 @@ const AT_LATEST = 20_000;
 const WITHOUT_CONVERTER_AFTER = 10_000;
 /** When the server has trouble of its own. For a lost connection nobody has to count: it says when it is back. */
 const AGAIN_AFTER = 30_000;
+/** How long the first line of a table holds up the look at a form. */
+const TABLES_WITHIN = 5000;
 
 /** A state of the form that the converter has looked at. `form` is null when it could not. */
 interface Seen {
     book: Workbook;
     files: readonly Attached[];
     form: Brought | null;
+    /** How many changes there were before it. */
+    turn: number;
 }
 
 /** A state of the form that the server has, or may have. */
@@ -137,6 +143,8 @@ interface Kept {
     book: Workbook;
     files: readonly Attached[];
     unfinished: boolean;
+    /** Whether it was sent from here. A draft that was only opened is not saved because of a mistake that was in it. */
+    own?: boolean;
     /** Its files as the server knows them. `fresh` ones are new to it, and it may write their text differently. */
     named: readonly { name: string; sha256?: string; list?: string; fresh?: boolean }[];
 }
@@ -162,10 +170,14 @@ export function createSession(
     /** The long lists of that form when it is the server's. */
     let itemsets: Attached[] = [];
     const there = shallowRef<Kept>({ book: editor.book, files: [], unfinished: false, named: [] });
-    /** Sent without an answer, so the server may have it. */
+    /** Sent without an answer, so the server may have one of them: whichever came through first. */
     const unsure = shallowRef<readonly Kept[]>([]);
 
     const files = shallowRef<readonly Attached[]>([]);
+    /** The names that they have had here. None is given to another file, or undoing would bring back the wrong one. */
+    const had = new Set<string>();
+    /** While a new file is on its way: the one before it. It stays until the new one has arrived. */
+    const before = new Map<string, Attached>();
     /** Files chosen here that cannot be saved. */
     const lost = shallowRef<Session['lost']>([]);
     const lists = shallowRef(opened.lists);
@@ -185,13 +197,19 @@ export function createSession(
 
     const isNewest = (state: { book: Workbook; files: readonly Attached[] } | null, chosen = files.value) =>
         state?.book === editor.book && isSame(state.files, chosen);
+    const isAlike = (some: Kept, other: Kept) => some.book === other.book && isSame(some.files, other.files);
     /** Whether the server has what is on screen, also whether it knows that the form is without mistakes. */
     const isThere = (chosen = files.value) =>
         isNewest(there.value, chosen) &&
         !unsure.value.length &&
-        !(there.value.unfinished && isNewest(seen.value) && seen.value?.form?.xform);
+        !(isNewest(seen.value) && seen.value?.form && isWrong(!seen.value.form.xform));
+    const isWrong = (unfinished: boolean) =>
+        unfinished ? !!there.value.own && !there.value.unfinished : there.value.unfinished;
     /** The same without the new files that are still on their way: until they arrive there is nothing to save. */
     const isSent = () => isThere(arrived(files.value));
+    /** The files that the server has, or takes from a shared list. */
+    const arrived = (all: readonly Attached[]): readonly Attached[] =>
+        all.flatMap((x) => (hasArrived(x) ? [x] : (before.get(x.name) ?? [])));
 
     function begin({ book, from, draft, ...other }: Opened): void {
         const all = attachedTo(from);
@@ -203,6 +221,7 @@ export function createSession(
         itemsets = all.filter((x) => itemsetsOf(book!, x.name));
         unsure.value = [];
         files.value = all.filter((x) => !itemsets.includes(x));
+        note();
         // With a version that is published already nobody can publish it: the converter has to give it another one.
         const outdated = !!draft.at && other.published.versions.includes(from.version.version);
         const unfinished = draft.unfinished || outdated;
@@ -220,6 +239,9 @@ export function createSession(
         theirs.value = null;
         deciding.value = false;
     }
+    function note(): void {
+        for (const { name } of files.value) had.add(name);
+    }
     begin(opened);
 
     /** Records know the questions and choices of older versions too. The page does not wait to hear of them. */
@@ -229,12 +251,12 @@ export function createSession(
         if (partly) void learn();
     }
     async function learn(): Promise<void> {
-        const before = published.value;
+        const now = published.value;
         try {
             const path = { form: id };
             const all = await call('GET /api/v1/forms/{form}/submissions/fields', { path, background: true });
-            if (closed || published.value !== before) return;
-            published.value = { ...before, ...knownFrom(all.fields) };
+            if (closed || published.value !== now) return;
+            published.value = { ...now, ...knownFrom(all.fields) };
             learnt = true;
         } catch {
             // Once more when the server answers again.
@@ -254,8 +276,12 @@ export function createSession(
     let unsentSince = 0;
     /** The server gets some rest after a very large form. */
     let rest = 0;
+    let turn = 0;
+    /** The turn of the state that was sent last. The server never gets an older one after it. */
+    let sentTurn = 0;
 
     function touched(): void {
+        turn++;
         if (closed || saving.value === 'conflict') return;
         const now = Date.now();
         const within = (wait: number, since: number) => Math.max(0, Math.min(wait, since + AT_LATEST - now));
@@ -282,7 +308,7 @@ export function createSession(
         if (!impatient.runs) impatient.start(WITHOUT_CONVERTER_AFTER);
     }
     const impatient = clock(() => {
-        if (due && looking) void put({ book: editor.book, files: files.value, form: null });
+        if (due && looking) void put({ book: editor.book, files: files.value, form: null, turn });
     });
 
     let looking: Promise<void> | undefined;
@@ -292,9 +318,12 @@ export function createSession(
         return (looking ??= lookNow().finally(() => {
             looking = undefined;
             if (closed || saving.value === 'conflict') return;
-            // Also when somebody has gone on meanwhile, or nothing would be saved while they do not pause.
-            if (due) void put();
-            else if (isNewest(seen.value) && !isSent() && !saveSoon.runs) saveSoon.start(0);
+            if (due) {
+                // Also when somebody has gone on meanwhile, or nothing would be saved while they do not pause.
+                if (seen.value && seen.value.turn >= sentTurn) void put();
+                // Saved without the converter in the meantime, so what it has looked at is older than that.
+                else goOn();
+            } else if (isNewest(seen.value) && !isSent() && !saveSoon.runs) saveSoon.start(0);
             // The clock ran out in the meantime.
             if (!isNewest(seen.value) && !lookSoon.runs) lookSoon.start(0);
         }));
@@ -302,21 +331,25 @@ export function createSession(
 
     async function lookNow(): Promise<void> {
         const { book } = editor;
-        const had = files.value;
+        const chosen = files.value;
+        const at = turn;
         lookSoon.stop();
         unseenSince = 0;
         const own = listsMadeBy(book);
         let form: Brought | null = null;
         let failure = '';
         try {
-            const names = [...had.map((x) => x.name), ...own];
-            form = await make(book, { versions: published.value.versions }, names);
+            const names = [...chosen.map((x) => x.name), ...own];
+            [form] = await Promise.all([
+                make(book, { versions: published.value.versions }, names),
+                readTables(book, chosen),
+            ]);
         } catch (e) {
             failure = problemText(e);
         }
         if (closed) return;
         unchecked.value = failure;
-        seen.value = { book, files: had, form };
+        seen.value = { book, files: chosen, form, turn: at };
         if (!form) return;
         // The form fills these itself, whether it shows them or not.
         form.notes = form.notes.filter(
@@ -327,13 +360,47 @@ export function createSession(
                     own.includes(String(note.args['file']))
                 ),
         );
-        for (const problem of checkForm(book, form.errors))
+        for (const problem of [...checkForm(book, form.errors), ...tablesUnfit(book, chosen)])
             (problem.severity === 'error' ? form.errors : form.notes).push(problem);
         if (form.errors.length) form.xform = null;
         problems.value = located(book, [...form.errors, ...form.notes.filter(isProblem)].map(withReason));
         if (form.xform === null) return;
         good = form;
         xform.value = form.xform;
+    }
+
+    /** The columns of tables, by the chosen file or by its fingerprint. */
+    const headers = new Map<File | string, readonly string[]>();
+    const reading = new Set<File | string>();
+    const keyOf = (all: readonly Attached[], name: string) => {
+        const one = all.find((x) => x.name === name);
+        return one?.file ?? one?.sha256;
+    };
+    const tablesUnfit = (book: Workbook, all: readonly Attached[]) =>
+        columnsMissing(book, (name) => headers.get(keyOf(all, name) ?? ''));
+
+    /** Nobody waits long for the first line of a table that only the server has: the form is looked at once more. */
+    async function readTables(book: Workbook, all: readonly Attached[]): Promise<void> {
+        let isLate = false;
+        const names = new Set(tablesOf(book).map((x) => x.list));
+        const read = [...names].map(async (name) => {
+            const key = keyOf(all, name);
+            if (!key || headers.has(key) || reading.has(key)) return;
+            reading.add(key);
+            try {
+                const content =
+                    typeof key === 'string'
+                        ? await startOf(await send('GET', partOf(id, version, 'files', name)))
+                        : key;
+                headers.set(key, await headersOf(content));
+            } catch {
+                // Tried again with the next look.
+            }
+            reading.delete(key);
+            if (isLate && !closed && tablesUnfit(editor.book, files.value).length) session.check();
+        });
+        await Promise.race([Promise.all(read), later(TABLES_WITHIN)]);
+        isLate = true;
     }
 
     /** Has the server take what the converter has seen last. Resolves to false when something is in the way. */
@@ -355,6 +422,8 @@ export function createSession(
         saveSoon.stop();
         again.stop();
         unsentSince = 0;
+        // After undoing, an earlier look can be at the newest state.
+        sentTurn = isNewest(state) ? turn : state.turn;
         sendFiles();
         // Trouble stays in sight until the server takes the form.
         if (!['offline', 'refused'].includes(saving.value)) saving.value = 'saving';
@@ -396,10 +465,12 @@ export function createSession(
         /** Everything else can be saved, and the person hears which file it is. */
         const giveUp = (why: string) => {
             if (!isChosen()) return true;
-            lost.value = [...lost.value.filter((x) => x.name !== name), { name, why }];
+            const old = before.get(name);
+            forget(name);
+            lost.value = [...lost.value, { name, why, stays: !!old }];
             // The converter may have said already that it is missing, but not why.
             seen.value = null;
-            files.value = files.value.filter((x) => x.file !== file);
+            files.value = files.value.flatMap((x) => (x.file === file ? (old ?? []) : [x]));
             return true;
         };
         try {
@@ -427,8 +498,8 @@ export function createSession(
 
     /** What the converter says of a file that was chosen and got lost. */
     const withReason = (problem: Problem): Problem => {
-        const one =
-            problem.code === 'media_file_missing' && lost.value.find((x) => x.name === problem.args['file']);
+        const file = problem.args['file'];
+        const one = problem.code === 'media_file_missing' && lost.value.find((x) => x.name === file);
         return one ? { ...problem, code: LOST, args: { ...problem.args, why: one.why } } : problem;
     };
 
@@ -482,6 +553,7 @@ export function createSession(
                 book,
                 files: here,
                 unfinished,
+                own: true,
                 named: here.map((x) => ({ ...x, fresh: !isKnown(x) })),
             },
         };
@@ -501,7 +573,8 @@ export function createSession(
                 took(now, now.version.saved_at, sent);
                 return true;
             } catch (e) {
-                if (isLost(e)) unsure.value = [...unsure.value, sent].slice(-5);
+                if (isLost(e))
+                    unsure.value = [...unsure.value.filter((x) => !isAlike(x, sent)), sent].slice(-50);
                 // A few answers can get lost. After that the server contradicts itself.
                 if (!(e instanceof ApiError) || e.code !== 'draft_changed' || round > 3) throw e;
             }
@@ -518,8 +591,11 @@ export function createSession(
                 } else differ(now);
                 return false;
             }
-            took(now.from, now.draft.at, known);
-            if (now.inUse === inUse) continue;
+            took(now.from, now.draft.at, { ...known, unfinished: now.draft.unfinished });
+            if (now.inUse === inUse) {
+                if (isSent()) return true;
+                continue;
+            }
             inUse = now.inUse;
             know(now);
             // The form in hand still has the version that is published now, so the converter makes it anew.
@@ -555,6 +631,7 @@ export function createSession(
             (sent.files.some((y) => y.file === x.file && y.name === x.name) &&
                 detail.files.find((y) => y.name === x.name)?.sha256) ||
             x.sha256;
+        before.forEach((x, name) => before.set(name, { ...x, ...(x.sha256 && { sha256: stored(x)! }) }));
         if (files.value.some((x) => stored(x) !== x.sha256))
             files.value = files.value.map((x) => (x.sha256 ? { ...x, sha256: stored(x)! } : x));
         refusal.value = '';
@@ -572,10 +649,12 @@ export function createSession(
         if ([...last.values()].some((x) => x.reused)) due = true;
         last.clear();
         if (e.fields['files'] !== 'upload_missing') return;
-        const gone = files.value.filter(
-            ({ file, sha256 }) =>
-                file && sha256 && !resent.has(file) && !there.value.named.some((y) => y.sha256 === sha256),
-        );
+        const isGone = ({ file, sha256 }: Attached) =>
+            file && sha256 && !there.value.named.some((y) => y.sha256 === sha256);
+        before.forEach((x, name) => {
+            if (isGone(x)) due = before.delete(name);
+        });
+        const gone = files.value.filter((x) => isGone(x) && !resent.has(x.file!));
         gone.forEach((x) => resent.add(x.file!));
         if (gone.length)
             files.value = files.value.map((x) => (gone.includes(x) ? { name: x.name, file: x.file! } : x));
@@ -594,7 +673,7 @@ export function createSession(
 
     /** Somebody else has saved, published or thrown away the draft. */
     function differ(now: Opened): void {
-        const before = there.value.book;
+        const from = there.value.book;
         const { by, at } = now.draft;
         const what = at ? 'saved' : now.inUse === inUse ? 'discarded' : 'published';
         theirs.value = {
@@ -602,10 +681,10 @@ export function createSession(
             what,
             at: at || (what === 'published' ? now.from.version.published_at : 0),
             get changed() {
-                return now.book && differences(before, now.book);
+                return now.book && differences(from, now.book);
             },
             get mine() {
-                return differences(before, editor.book);
+                return differences(from, editor.book);
             },
         };
         lookSoon.stop();
@@ -633,6 +712,7 @@ export function createSession(
     watch(
         files,
         () => {
+            note();
             sendFiles();
             touched();
         },
@@ -670,16 +750,20 @@ export function createSession(
         lists,
         published,
         start,
-        // The converter tells whether the form still asks for them.
+        had,
+        // As long as the form asks for them. The converter knows best, but not while it loads or the form has mistakes.
         lost: computed(() =>
             lost.value.filter(
-                (x) =>
-                    unchecked.value ||
+                ({ name }) =>
+                    asksFor(editor.book, name) ||
                     problems.value.some(
-                        ({ problem: { code, args } }) => code === LOST && args['file'] === x.name,
+                        ({ problem: { code, args } }) => code === LOST && args['file'] === name,
                     ),
             ),
         ),
+        heard() {
+            lost.value = lost.value.filter((x) => !x.stays);
+        },
         dirty: computed(() => !left.value && (!!putting.value || !isThere())),
         check() {
             seen.value = null;
@@ -705,7 +789,12 @@ export function createSession(
         },
         addFiles(added: readonly File[]) {
             const fresh = added.map((file) => ({ name: composed(file.name), file }));
-            for (const { name } of fresh) forget(name);
+            for (const { name } of fresh) {
+                const old = files.value.find((x) => x.name === name);
+                if (!old) before.delete(name);
+                else if (hasArrived(old)) before.set(name, old);
+                forget(name);
+            }
             files.value = merged(files.value, fresh);
         },
         removeFile(name: string) {
@@ -790,8 +879,7 @@ function clock(ring: () => void) {
 /** A problem of the builder itself: a file that the form asks for was chosen here, and cannot be saved. */
 const LOST = 'file_not_saved';
 
-/** The files that the server has, or takes from a shared list. */
-const arrived = (all: readonly Attached[]): readonly Attached[] => all.filter((x) => x.list || x.sha256);
+const hasArrived = (x: Attached): boolean => !!(x.list || x.sha256);
 
 /** The same files, whether or not the server has given them a fingerprint meanwhile. */
 const isSame = (some: readonly Attached[], others: readonly Attached[]): boolean =>

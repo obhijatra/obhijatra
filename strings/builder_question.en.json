@@ -274,7 +274,7 @@
   "name_wrong": "Use letters, digits, _ - and . without spaces, and begin with a letter.",
   "name_taken": "Something else in this form is called “{name}” already. Choose another name.",
   "name_kept": "“{to}” cannot be taken as a name. It is still “{name}”.",
-  "name_published": "This name is in records already.",
+  "name_published": "The form was published with this name, so records may have it.",
   "name_published_title": "Change the name “{from}”?",
   "name_published_text": "Records that you have already keep their answers under “{from}”. New answers go into a new column “{to}”.",
   "name_change": "Change the name",

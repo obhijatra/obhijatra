@@ -82,12 +82,15 @@ async function focus(language: string | null | undefined, at?: number) {
     area?.focus();
     if (at !== undefined) area?.setSelectionRange(at, at);
 }
-async function insert(text: string) {
+/** What is put in stands by itself: with a space before it, unless a line or a bracket begins there. */
+async function insert(answer: string) {
     const place = caret.value ?? { language: current.value, at: Infinity, text: '' };
     const now = areaOf(place.language)?.value ?? '';
     // Once the field is left it shows no space at its end any more, but the caret stood behind that.
     const before = textOf(place.text) === now ? place.text : now;
     const at = Math.min(place.at, before.length);
+    const isJoined = /[\p{L}\p{M}\p{N}\p{Pe}\p{Pf}.,:;!?%…।]$/u.test(before.slice(0, at));
+    const text = isJoined ? ` ${answer}` : answer;
     const next = before.slice(0, at) + text + before.slice(at);
     cells.write(props.column, next, place.language);
     await focus(place.language, at + text.length);

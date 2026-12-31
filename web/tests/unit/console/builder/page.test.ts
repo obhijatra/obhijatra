@@ -62,6 +62,8 @@ async function show(open = '', { form = wells(), width = 1280, part = '' } = {})
         checking: false,
         files: [],
         lost: [],
+        had: new Set(),
+        heard() {},
         lists: [],
         published: { names: new Set(), codes: new Map(), versions: [], formId: '' },
         save: async () => true,

@@ -20,7 +20,7 @@ const open = ref(false);
 
 const questions = computed(() =>
     open.value
-        ? askable(editor.outline, props.item, 'label')
+        ? askable(editor.book, props.item, 'label')
               .filter((one) => one.row < props.item.row)
               .map((one) => ({
                   value: one.name,

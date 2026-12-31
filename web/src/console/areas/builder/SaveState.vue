@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { common } from '@/lib/i18n';
 import Button from '@/ui/Button.vue';
 import Dialog from '@/ui/Dialog.vue';
@@ -62,19 +62,33 @@ async function save() {
 const said = ref('');
 /** Saving was in trouble, and nobody has said yet that it is over. */
 let troubled = false;
-watch([calm, sign, () => session.saving], () => {
+function speak() {
     const { saving } = session;
     if (!calm.value) said.value = sign.value;
     else if (!troubled) said.value = '';
     else if (saving === 'saved') said.value = s('again');
     if (trouble.value) troubled = true;
     else if (saving === 'saved') troubled = false;
-    if (calm.value || saving === 'conflict') open.value = false;
+}
+watch([calm, sign, () => session.saving], () => {
+    speak();
+    if (calm.value || session.saving === 'conflict') open.value = false;
+});
+// Trouble that was there before this part of the page. A screen reader speaks only of what changes afterwards.
+onMounted(() => void nextTick(speak));
+
+const root = useTemplateRef<HTMLElement>('root');
+watch(open, async (on) => {
+    if (on) return;
+    if (lost.value) session.heard();
+    // The button that had opened it can be gone with the trouble.
+    await nextTick();
+    if (document.activeElement === document.body) root.value?.focus();
 });
 </script>
 
 <template>
-    <div class="save-state">
+    <div ref="root" class="save-state" tabindex="-1">
         <Button
             v-if="!calm"
             kind="text"
@@ -90,8 +104,9 @@ watch([calm, sign, () => session.saving], () => {
         <span class="ui-visually-hidden" role="status">{{ said }}</span>
         <Dialog v-if="lost" v-model:open="open" :title="sign">
             <div class="ui-stack">
-                <p v-for="{ name, why } in session.lost" :key="name">
+                <p v-for="{ name, why, stays } in session.lost" :key="name">
                     {{ s('what_file_not_saved', { file: name }) }} {{ why }}
+                    <template v-if="stays">{{ s('file_stays') }}</template>
                 </p>
                 <p class="ui-muted">{{ s('files_lost_text') }}</p>
             </div>
@@ -124,6 +139,7 @@ watch([calm, sign, () => session.saving], () => {
 
 <style>
 .save-state {
+    outline: none;
     display: flex;
     align-items: center;
     min-inline-size: 0;

@@ -9,6 +9,7 @@ import ChoiceList from '@/console/areas/builder/choices/ChoiceList.vue';
 import { createEditor, editorKey } from '@/console/areas/builder/editor';
 import { type Session, sessionKey } from '@/console/areas/builder/session';
 import { builderWords } from '@/console/areas/builder/words';
+import type { Workbook } from '@/converter/types';
 import { common, startStrings } from '@/lib/i18n';
 import { errors } from '@/lib/i18n/errors';
 import { book, sheet, table } from './forms';
@@ -16,6 +17,21 @@ import { book, sheet, table } from './forms';
 beforeAll(() => startStrings([common, errors, builderWords as never]));
 let close = () => {};
 afterEach(() => close());
+
+function show(form: Workbook, asTable: boolean) {
+    const editor = createEditor(form);
+    const root = document.body.appendChild(document.createElement('div'));
+    const app = createApp({ render: () => h(ChoiceList, { list: 'crops', table: asTable }) });
+    app.provide(editorKey, editor);
+    app.provide(sessionKey, {
+        problems: [],
+        files: [],
+        published: { codes: new Map([['crop', new Set(['rice'])]]) },
+    } as unknown as Session);
+    app.mount(root);
+    close = () => (app.unmount(), root.remove());
+    return { editor, root };
+}
 
 it('says beside the choice why a piece of a spreadsheet is not taken, until something changes', async () => {
     const form = book(
@@ -25,17 +41,7 @@ it('says beside the choice why a piece of a spreadsheet is not taken, until some
             ['crops', 'jute', 'Jute'],
         ]),
     );
-    const editor = createEditor(form);
-    const root = document.body.appendChild(document.createElement('div'));
-    const app = createApp({ render: () => h(ChoiceList, { list: 'crops', table: true }) });
-    app.provide(editorKey, editor);
-    app.provide(sessionKey, {
-        problems: [],
-        files: [],
-        published: { codes: new Map([['crop', new Set(['rice'])]]) },
-    } as unknown as Session);
-    app.mount(root);
-    close = () => (app.unmount(), root.remove());
+    const { editor, root } = show(form, true);
 
     const paste = async (text: string) => {
         const clipboardData = new DataTransfer();
@@ -46,10 +52,10 @@ it('says beside the choice why a piece of a spreadsheet is not taken, until some
     };
     const said = () => root.querySelector('.choice-problem')?.textContent;
     await paste('wheat\tWheat\njute\tJute');
-    expect(said()).toContain('Records have the code “rice” already');
+    expect(said()).toContain('The form was published with the code “rice”');
     expect(root.querySelector('[data-cell="name"]')!.getAttribute('aria-describedby')).toBeTruthy();
     await paste('rice\tRice\ntea leaf\tTea');
-    expect(said()).toContain('Line 2 has the code “tea leaf”');
+    expect(said()).toContain('Row 2 has the code “tea leaf”');
     expect(editor.book).toBe(form);
 
     await paste('jute\tJute\nrice\tRice\ntea\tTea');
@@ -59,4 +65,34 @@ it('says beside the choice why a piece of a spreadsheet is not taken, until some
         'crops | rice | Rice',
         'crops | tea | Tea',
     ]);
+});
+
+it('Enter makes a new choice, but never a second empty one beside another', async () => {
+    const form = book(
+        sheet('survey', 'type | name', [['select_one crops', 'crop']]),
+        sheet('choices', 'list_name | name | label', [
+            ['crops', 'rice', 'Rice'],
+            ['crops', null, null],
+            ['crops', 'jute', 'Jute'],
+        ]),
+    );
+    const { editor, root } = show(form, false);
+    const rows = () => [...root.querySelectorAll('[data-choice]')];
+    const enter = async (at: number) => {
+        const field = rows()[at]!.querySelector('textarea')!;
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await nextTick();
+        await nextTick();
+        await nextTick();
+        return rows().findIndex((row) => row.contains(document.activeElement));
+    };
+    expect(await enter(0)).toBe(1);
+    expect(editor.book).toBe(form);
+    expect(await enter(2)).toBe(3);
+    expect(rows()).toHaveLength(4);
+    // One empty choice at the end is enough.
+    await enter(3);
+    expect(rows()).toHaveLength(4);
+    expect(await enter(1)).toBe(2);
+    expect(rows()).toHaveLength(4);
 });

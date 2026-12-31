@@ -94,6 +94,36 @@ describe('what the form needs besides what the converter finds', () => {
             { severity: 'warning', code: 'later', args: { name: 'sick' }, at: { sheet: 'survey', row: 2 } },
         ]);
     });
+    it('is no repeat that goes on as long as the last answer says so', () => {
+        const again = (times: string) =>
+            book(
+                sheet('survey', 'type | name | label | repeat_count', [
+                    ['begin repeat', 'plant', 'Plant', times],
+                    ['text', 'species', 'Which plant?'],
+                    ['select_one yn', 'more', 'Is there another plant?'],
+                    ['end repeat'],
+                ]),
+                sheetOf(visit, 'choices')!,
+            );
+        const seen = 'count(${plant})';
+        const last = `indexed-repeat(\${more}, \${plant}, ${seen})`;
+        expect(found(again(`if(${seen} = 0 or ${last} = 'yes', ${seen} + 1, ${seen})`))).toEqual([]);
+        expect(found(again('count-non-empty(${species}) + 1'))).toEqual([]);
+        // This one never begins.
+        expect(found(again('${more}'))).toEqual(['error inside survey D2 repeat_count']);
+    });
+    it('is no total at the end that the form works out by itself', () => {
+        const total = (trigger: string | null) =>
+            book(
+                sheet('survey', 'type | name | label | relevant | calculation | trigger', [
+                    ['integer', 'price', 'Price'],
+                    ['note', 'much', 'That is a lot', '${total} > 500'],
+                    ['integer', 'total', 'Total', null, '${price} * 2', trigger],
+                ]),
+            );
+        expect(found(total(null))).toEqual([]);
+        expect(found(total('${price}'))).toEqual(['warning later survey D3 relevant']);
+    });
     it('is found quickly in a long form', () => {
         const rows = Array.from({ length: 1000 }, (_, i): Cell[] => [
             i % 2 ? 'text' : 'select_one yn',

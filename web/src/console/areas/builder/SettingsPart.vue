@@ -48,7 +48,7 @@ const END = -1;
 
 /** How two answers become one name, with two questions of this form that people answer. */
 const joined = computed(() => {
-    const asked = askable(editor.outline, undefined, 'instance_name');
+    const asked = askable(editor.book, undefined, 'instance_name');
     const [first, second] = asked.filter(({ type }) => /^(text|integer|date)$/.test(type));
     return second && `concat(\${${first!.name}}, ' ', \${${second.name}})`;
 });

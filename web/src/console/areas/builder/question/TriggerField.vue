@@ -26,7 +26,7 @@ const chosen = computed(() =>
     }),
 );
 const options = computed(() =>
-    askable(editor.outline, props.item, 'calculation')
+    askable(editor.book, props.item, 'calculation')
         .filter(({ name }) => !chosen.value.some((one) => one.name === name))
         .map((item) => ({ value: item.name, label: titled(item), hint: item.name })),
 );

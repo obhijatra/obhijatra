@@ -21,7 +21,7 @@ import { useEditor } from '../editor';
 import type { Item } from '../model/outline';
 import { useSession } from '../session';
 import { q } from '../words';
-import { fileFor, fits, mediumFor, type Medium, named, setForAll, setForOne } from './media';
+import { fileFor, fits, mediumFor, type Medium, named, setForAll, setForOne, takenNames } from './media';
 import Notes from './Notes.vue';
 import { useField, useFound, useLanguages } from './opened';
 
@@ -91,7 +91,11 @@ function chosen() {
     input.value!.value = '';
     choosing.value = false;
     // The file that a cell names already keeps that name, so that the cell stays as it is.
-    const fresh = bringing ? new File([one], file.value, { type: one.type }) : named(one, session.files);
+    const { id } = props.item;
+    const cells = { role: 'survey', id, key: props.medium, ...(own && { language: current.value }) } as const;
+    const fresh = bringing
+        ? new File([one], file.value, { type: one.type })
+        : named(one, takenNames(session, editor.book, cells));
     session.addFiles([fresh]);
     if (!bringing) put(fresh.name);
     bringing = false;

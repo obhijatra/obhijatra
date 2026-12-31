@@ -158,6 +158,7 @@ function choosePicture(file: string) {
         <td :colspan="columns.length + 2" class="choice-table-picture">
             <PictureField
                 :model-value="picture"
+                :choice="props.id"
                 :label="c('picture')"
                 :name="name"
                 @update:model-value="choosePicture"

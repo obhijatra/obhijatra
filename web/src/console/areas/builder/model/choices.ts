@@ -438,7 +438,8 @@ export function codeLeft(book: Workbook, list: string, code: string): Spot[] {
         const mine = role === 'survey' && own.has(at) && new RegExp(ITSELF, 'u').test(text);
         if (!mine && !isAsked?.test(text)) return [];
         // Compared with the answer of a question it is a code of that one, or it would have been changed.
-        const rest = inFormula(text, [ANSWER], code, '');
+        // So it is behind "name" in a filter: it belongs to the list that is filtered.
+        const rest = inFormula(text, key === 'choice_filter' ? [ANSWER, OF_CHOICE] : [ANSWER], code, '');
         if (!rest.includes(`'${code}'`) && !rest.includes(`"${code}"`)) return [];
         return [{ role, ...(role === 'survey' && { id: idOf(sheetOf(book, role)!.rows[at]!) }), key }];
     });
@@ -514,12 +515,14 @@ export function withAnswers(book: Workbook, item: Item, several: boolean): Workb
 
 /** The formula with the new code where one of the subjects, such as an answer, is compared with the old one. */
 function inFormula(text: string, subjects: readonly string[], from: string, to: string): string {
-    if (!subjects.length) return text;
+    // One with both kinds of quotes cannot stand in a formula. The person hears then where the old one still is.
+    if (!subjects.length || (to.includes("'") && to.includes('"'))) return text;
     const subject = `(?:${subjects.join('|')})`;
     const quoted = String.raw`(?:'${literal(from)}'|"${literal(from)}"`;
     const code = `${quoted}${/^\d+$/.test(from) ? `|(?<![\\w.'"])${from}(?![\\w.'"])` : ''})`;
     const put = (old: string) => {
-        const quote = /^['"]/.exec(old)?.[0] ?? (/^\d+$/.test(to) ? '' : "'");
+        const before = /^['"]/.exec(old)?.[0] ?? (/^\d+$/.test(to) ? '' : "'");
+        const quote = before && to.includes(before) ? (before === "'" ? '"' : "'") : before;
         return `${quote}${to}${quote}`;
     };
     return [

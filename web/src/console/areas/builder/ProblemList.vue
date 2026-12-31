@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, useTemplateRef } from 'vue';
 import type { Problem } from '@/converter/types';
 import { common } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
@@ -55,6 +55,21 @@ function removeRow(id: number) {
     editor.change((book) => removeRows(book, 'survey', placeOfRow(id)));
     sayGone(editor, s('row_removed'));
 }
+/** Some places have no field for the file, such as the sound of a choice. It can be chosen right here for all. */
+const NO_FILE = ['media_file_missing', 'file_not_saved'];
+const input = useTemplateRef<HTMLInputElement>('input');
+let wanted = '';
+function choose(file: unknown) {
+    wanted = String(file);
+    input.value!.accept = /\.[^.]+$/.exec(wanted)?.[0] ?? '';
+    input.value!.click();
+}
+function chosen() {
+    const file = input.value!.files?.[0];
+    input.value!.value = '';
+    // The form asks for it by this name.
+    if (file) session.addFiles([new File([file], wanted, { type: file.type })]);
+}
 const entriesOf = (all: readonly Finding[]) =>
     all.slice(0, shown.value).map((one) => ({ ...one, ...wordsOf(one.problem), places: placesOf(one) }));
 
@@ -98,6 +113,13 @@ function go(spot: Spot) {
                             >{{ s('file_remove') }}</Button
                         >
                         <Button
+                            v-if="NO_FILE.includes(problem.code)"
+                            kind="text"
+                            class="c-flush"
+                            @click="choose(problem.args['file'])"
+                            >{{ s('file_choose') }}</Button
+                        >
+                        <Button
                             v-if="problem.code === 'row_skipped' && where[0]"
                             kind="text"
                             class="c-flush"
@@ -133,6 +155,7 @@ function go(spot: Spot) {
                 {{ common('show_more') }}
             </Button>
         </section>
+        <input ref="input" type="file" hidden @change="chosen" />
     </div>
 </template>
 

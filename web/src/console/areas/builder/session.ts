@@ -82,9 +82,13 @@ export interface Session {
     removeFile(name: string): void;
     /**
      * Files that were chosen here and cannot be saved, and why, in words, as long as the form asks for them. Everything
-     * else is saved without them.
+     * else is saved without them. `stays` means that the form keeps the file of this name that it had before.
      */
-    readonly lost: readonly { name: string; why: string }[];
+    readonly lost: readonly { name: string; why: string; stays?: boolean }[];
+    /** The person knows of the files in whose place the one before stays. */
+    heard(): void;
+    /** The names of all files that the form has had since the page was opened. */
+    readonly had: ReadonlySet<string>;
     /** The shared lists of the project. */
     readonly lists: readonly ListName[];
     /** Takes the rows of a shared list, by its ID, in place of the file `name`, such as "villages.csv". */

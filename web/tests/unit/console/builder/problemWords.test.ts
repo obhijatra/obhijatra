@@ -42,7 +42,11 @@ const placeholders = (...texts: (string | undefined)[]) =>
     new Set(texts.flatMap((text = '') => [...text.matchAll(/\{(\w+)[,}]/g)].map(([, name]) => name!)));
 
 /** What the page finds itself, and what it tells about it. */
-const OWN: Record<string, string[]> = { file_not_saved: ['file', 'why'] };
+const OWN: Record<string, string[]> = {
+    file_not_saved: ['file', 'why'],
+    translation_missing_unnamed: ['count'],
+    translation_column_missing_unnamed: [],
+};
 
 test('Every sentence of this page is about a problem that the converter knows, with what it tells about it', () => {
     const languages = [
@@ -78,6 +82,13 @@ test('What is wrong and what to do, also for problems without words of their own
     const other = wordsOf(problem('reference_unknown', { name: 'ownr' }));
     expect(other.text).toContain('“ownr”');
     expect(other.text).not.toMatch(/reference_unknown/);
+    // Wording without a language has a name of its own here, not the converter's.
+    const bare = { language: 'default', column: 'label', count: 2 };
+    expect(wordsOf(problem('translation_missing', bare))).toEqual({
+        text: '2 texts are missing in the wording without a language.',
+        fix: 'Write them under “Languages”. A missing text is shown as “-”.',
+    });
+    expect(wordsOf(problem('translation_column_missing', bare)).text).not.toContain('default');
     // A newer converter: never an empty line.
     expect(wordsOf(problem('from_the_future')).text).not.toBe('');
     await setLocale('bn');
@@ -99,6 +110,8 @@ const wells = book(
         ['yn', 'yes', 'হ্যাঁ'],
         ['yn', 'yes'],
         ['other', null],
+        [null, 'two', 'দুই'],
+        [null, 'three'],
     ]),
     sheet('settings', 'form_title | default_language', [['Wells', 'Hindi (hi)']]),
     sheet('entities', 'list_name | label', [['wells', '${owner}']]),
@@ -154,6 +167,18 @@ test('Choices go by their wording or their number, settings and lists by their p
     expect(isShown(notes!.spot) || isShown(nowhere!.spot)).toBe(false);
 });
 
+test('A choice that belongs to no list leads nowhere', () => {
+    const places = placesOf(
+        { sheet: 'choices', row: 5, column: 'list_name' },
+        { sheet: 'choices', row: 6, column: 'list_name' },
+    );
+    expect(places.map((x) => x.name)).toEqual([
+        'Choice “দুই”, which belongs to no list',
+        'Choice “three”, which belongs to no list',
+    ]);
+    expect(places.some((x) => isShown(x.spot))).toBe(false);
+});
+
 test('Only what has languages leads to them, and a missing language is the one that is named', () => {
     const [own, code, rule, row] = placesOf(
         { sheet: 'survey', column: 'office_note' },
@@ -205,6 +230,26 @@ test('A row that is no question can be deleted where it is listed', async () => 
     expect(root.textContent).not.toContain('Row 7 of the sheet');
     snack.value!.action!.run();
     expect(editor.book).toEqual(wells);
+});
+
+test('A file that is missing can be chosen in the list, whatever its own name is', async () => {
+    const at = { sheet: 'choices', row: 2, column: 'audio' };
+    const missing = problem('media_file_missing', { file: 'yes.mp3' }, at);
+    const added: File[] = [];
+    const session = {
+        problems: located(wells, [missing]),
+        addFiles: (files: File[]) => added.push(...files),
+    };
+    const root = mount(createEditor(wells), session, () => () => h(ProblemList));
+    const input = root.querySelector('input')!;
+    let asked = 0;
+    input.click = () => void asked++;
+    [...root.querySelectorAll('button')].find((x) => x.textContent!.includes('Choose the file'))!.click();
+    expect([asked, input.accept]).toEqual([1, '.mp3']);
+    Object.defineProperty(input, 'files', { value: [new File(['yes'], 'recording 7.mp3')] });
+    input.dispatchEvent(new Event('change'));
+    expect(added.map((x) => x.name)).toEqual(['yes.mp3']);
+    expect(await added[0]!.text()).toBe('yes');
 });
 
 test('A formula that does not follow a changed code is named', () => {

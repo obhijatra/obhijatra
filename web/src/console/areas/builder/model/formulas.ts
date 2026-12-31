@@ -5,7 +5,7 @@ import type { Sheet, Workbook } from '@/converter/types';
 import { type Expression, parseExpression } from '@/engine/xpath';
 import { plain } from '@/lib/search';
 import { listsOf } from './choices';
-import { hasAnswer, type Item, type Outline, outlineOf } from './outline';
+import { hasAnswer, type Item, outlineOf } from './outline';
 import { columnsOf, sheetOf, textOf, valueOf } from './sheets';
 
 // What can be said about a formula while somebody types it: what is wrong with it, and what could come next. The
@@ -216,7 +216,11 @@ export function formulaProblems(
     const references = tokens.filter((token) => token.kind === 'reference');
     const actsLater = column === 'calculation' && !!own && !!cell(book, own, 'trigger');
     const waits = !!own && BEFORE_ANSWER.has(column) && !actsLater;
-    const found = [...names.values()].map((written, i): FormulaProblem | null => {
+    // "One more as long as the last one says so" counts what is there already. A single answer from inside the repeat
+    // is never there, because the repeat would not have begun.
+    const decides = (word: string) =>
+        column === 'relevant' || (column === 'repeat_count' && !uses.together.has(word));
+    const found = [...names].map(([word, written], i): FormulaProblem | null => {
         const at = references[i]!.at;
         const saved = written.startsWith('last-saved#');
         const name = written.slice(saved ? 11 : 0);
@@ -227,8 +231,7 @@ export function formulaProblems(
         const item = items[0]!;
         if (saved || !own) return null;
         if (waits && item === own) return { code: 'reference_to_itself', at, name };
-        if ((column === 'relevant' || column === 'repeat_count') && isInside(item, own))
-            return { code: 'inside', at, name };
+        if (isInside(item, own) && decides(word)) return { code: 'inside', at, name };
         return null;
     });
     const wrong = found.find((problem) => problem);
@@ -252,7 +255,7 @@ export function formulaProblems(
         const at = references[i]!.at;
         if (!uses.together.has(word) && !isInReach(item, own, column))
             hints.push({ code: 'other_repeat', at, name });
-        else if (own && !ANYWHERE.has(column) && item !== own && comesLater(item, own))
+        else if (own && !ANYWHERE.has(column) && item !== own && comesLater(book, item, own))
             hints.push({ code: 'later', at, name });
     });
     /** The question behind a reference, or the one that the formula belongs to. */
@@ -487,8 +490,12 @@ const FILLED_IN_BY_THE_FORM = new Set(
     ).split(' '),
 );
 
-const comesLater = (item: Item, own: Item): boolean =>
-    item.row > own.row && !FILLED_IN_BY_THE_FORM.has(item.type);
+/** Whether people come to this question only after the other one. What is inside a repeat is counted before it goes on. */
+const comesLater = (book: Workbook, item: Item, own: Item): boolean =>
+    item.row > own.row &&
+    !FILLED_IN_BY_THE_FORM.has(item.type) &&
+    !isInside(item, own) &&
+    (!cell(book, item, 'calculation') || !!cell(book, item, 'trigger'));
 
 /** Names that are in no row: those every form has, and those the converter makes of the blocks of KoboToolbox. */
 function isMadeByConverter(name: string, book: Workbook): boolean {
@@ -534,14 +541,15 @@ export function filterColumns(book: Workbook, item: Item): readonly string[] {
  * The questions whose answer a condition of this item can ask for: those before it, those that the form fills in
  * by itself, and in repeats only those of the same one. For a calculation it is every question.
  */
-export function askable(outline: Outline, own: Item | undefined, column: string): readonly Item[] {
+export function askable(book: Workbook, own: Item | undefined, column: string): readonly Item[] {
+    const outline = outlineOf(book);
     return outline.all.filter(
         (item) =>
             hasAnswer(item) &&
             !item.disabled &&
             item !== own &&
             isInReach(item, own, column) &&
-            (!own || ANYWHERE.has(column) || !(comesLater(item, own) || isInside(item, own))) &&
+            (!own || ANYWHERE.has(column) || !(comesLater(book, item, own) || isInside(item, own))) &&
             outline.byName.get(item.name)!.length === 1,
     );
 }
@@ -602,7 +610,7 @@ export function offers(
         const offer: Offer = { kind, name, from, to, insert, caret: from + insert.length, ...more };
         ranked.push({ offer, rank });
     };
-    for (const item of nameable(outline, own, column))
+    for (const item of nameable(book, own, column))
         put('question', item.name, `\${${item.name}}`, { id: item.id }, item);
     if (!reference) {
         if (column === 'choice_filter' && own)
@@ -635,9 +643,13 @@ const isWord = (text: string): boolean => new RegExp(`^${NAME}$`, 'u').test(text
 const inText = (text: string): boolean => scan(text).tokens.some((token) => token.kind === 'quote');
 
 /** What a formula can name: also repeats, for count(), and what is in them, for sum(). */
-function nameable(outline: Outline, own: Item | undefined, column: string): readonly Item[] {
-    const good = new Set(askable(outline, own, column));
-    const later = (item: Item) => !!own && !ANYWHERE.has(column) && comesLater(item, own);
+function nameable(book: Workbook, own: Item | undefined, column: string): readonly Item[] {
+    const outline = outlineOf(book);
+    const good = new Set(askable(book, own, column));
+    const later = (item: Item) =>
+        !!own &&
+        !ANYWHERE.has(column) &&
+        (comesLater(book, item, own) || (column === 'relevant' && isInside(item, own)));
     const others = outline.all.filter(
         (item) =>
             !good.has(item) &&

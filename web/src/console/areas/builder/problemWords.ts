@@ -18,7 +18,12 @@ export const functionWords = (name: string): string => r(`fn_${name.replace(/[-:
 /** What is wrong, and what to do about it. */
 export function wordsOf(problem: Problem): { text: string; fix: string } {
     const { text, fix } = sentencesOf(problem);
-    const own = (key: string, otherwise: string) => (s.has(key) ? s(key, problem.args) : otherwise);
+    // The converter's word for wording without a language, which people here do not know.
+    const rest = problem.args['language'] === 'default' ? '_unnamed' : '';
+    const own = (key: string, otherwise: string) => {
+        const found = [key + rest, key].find((x) => s.has(x));
+        return found ? s(found, problem.args) : otherwise;
+    };
     const usage = problem.code.startsWith('function_values_') && functionWords(`${problem.args['function']}`);
     return {
         text: own(`what_${problem.code}`, text),
@@ -61,7 +66,7 @@ export function findings(found: readonly Found[]): Finding[] {
 /** Whether the page can lead to it: not to a sheet of notes, a column of its own, or a row that is no question. */
 export const isShown = (spot: Spot): boolean =>
     spot.id !== undefined ||
-    spot.choice !== undefined ||
+    (spot.choice !== undefined && spot.list !== undefined) ||
     isAboutLanguages(spot) ||
     ['settings', 'external_choices', 'entities'].includes(spot.role ?? '');
 
@@ -105,7 +110,9 @@ function wholeOf(
         const row = sheet?.rows.find((r) => idOf(r) === spot.choice);
         if (!row) return '';
         const choice = valueOf(sheet!, row, 'label', language) || valueOf(sheet!, row, 'label');
-        const list = spot.list ?? '';
+        const { list } = spot;
+        if (list === undefined)
+            return s('place_choice_unlisted', { choice: choice || valueOf(sheet!, row, 'name') });
         if (choice) return s('place_choice', { choice, list });
         const n = sheet!.rows.filter((r) => valueOf(sheet!, r, 'list_name') === list).indexOf(row) + 1;
         return s('place_choice_n', { n, list });

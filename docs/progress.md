@@ -21,15 +21,19 @@ A form can now be made on the website without Excel, and a form that came from E
 
 **How it is checked**
 
-- About 2,600 small tests, among them round trips: whatever is done and undone, the spreadsheet is the same afterwards.
+- About 2,800 small tests, among them round trips: whatever is done and undone, the spreadsheet is the same afterwards. Saving is tried in random orders of typing, undoing, files and lost connections: what the server holds is never older than what it had, and "Saved" is shown only when it is true.
 - Twelve tests against the real server program, two of them for each of three sizes of screen, which GitHub runs in Chromium, Firefox and WebKit for every change: from an empty page to a published form that is filled in with the collection app, two people at once, a lost connection, the keyboard alone, a phone, and two languages with districts and villages. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
+
+**Found by separate reviews, and corrected**
+
+- People who had not written the code tried the joined version and found 57 faults. A second look at the corrections found 19 more, 5 of them serious: when the converter was slow, an older state could be saved over a newer one for a moment; a picture that could not be saved was not always named; a new photo with the same name could take the place of another question's picture; a file could be lost when the one meant to replace it did not arrive; and a group that repeats as long as the answer is yes was called a mistake. All are corrected, most with a test of their own.
 
 **Open**
 
 - Not tried with a real screen reader, on a real phone or by touch dragging on one.
 - The Bangla wording is a draft.
 - Not built: ready-made forms to start from, a library of questions to use again, a view of all values while trying a form, and two people writing in one form letter by letter.
-- Every automatic save of a draft stands in the audit log with three lines: one for each of its two files, and one for the draft.
+- Every automatic save of a draft stands in the audit log with up to three lines, one for each of its two files and one for the draft, and one more for each new picture, sound, film or table.
 - Hidden questions with which a form makes a new row of a shared list show as calculations.
 - A formula that makes an ID with `uuid()` inside `coalesce()` gives another ID when a sent record is corrected; the builder writes `once(uuid())`, but nothing warns about the other way in a spreadsheet.
 

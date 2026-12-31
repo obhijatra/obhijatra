@@ -86,7 +86,7 @@ const more = computed(() => {
             :model-value="text(x.key, x.language)"
             @update:model-value="put(x.key, $event, x.language)"
         />
-        <PictureField v-model="picture" :label="c('picture')" :name="name" />
+        <PictureField v-model="picture" :choice="props.id" :label="c('picture')" :name="name" />
     </div>
 </template>
 

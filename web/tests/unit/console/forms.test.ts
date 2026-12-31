@@ -132,8 +132,8 @@ test('Files find their place by name, whatever phones made of the name', () => {
             [{ name: 'a.png', list: 'l' }],
         ),
     ).toEqual([
-        { name: 'b.png', sha256: '2' },
         { name: 'a.png', list: 'l' },
+        { name: 'b.png', sha256: '2' },
     ]);
 });
 

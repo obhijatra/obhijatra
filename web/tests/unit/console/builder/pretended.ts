@@ -181,7 +181,14 @@ export function pretend(
         refuse(status: number, code: string, fields = {}) {
             this.next(() => refusal(status, code, fields));
         },
+        /** Nothing more happens to requests. */
+        calm() {
+            plans.length = 0;
+        },
         /** What the server has. */
+        get files(): FormFileIn[] {
+            return (draft ?? inUse()!).files;
+        },
         get book(): Workbook {
             return JSON.parse(blob((draft ?? inUse()!).workbook)!) as Workbook;
         },
@@ -192,6 +199,7 @@ export function pretend(
         async blocks(): Promise<string[]> {
             return ((await (await drafts()).json()) as { blocks: string[] }).blocks;
         },
+        keep,
         text: (sha: string | undefined) => blob(sha),
         otherSaves(next: Workbook | null, files: FormFileIn[] = [], xform = 'their form') {
             draft = put(

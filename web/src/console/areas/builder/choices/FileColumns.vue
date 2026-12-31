@@ -5,13 +5,13 @@ import { computed, shallowRef, watch } from 'vue';
 import { formatList } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import Select from '@/ui/Select.vue';
-import { readCsv } from '../../forms/csv';
 import type { Attached } from '../../forms/save';
 import { isName } from '../model/names';
 import type { Item } from '../model/outline';
 import { useCells } from '../question/opened';
-import { parameterOf, withParameter } from '../question/parameters';
+import { withParameter } from '../question/parameters';
 import { useSession } from '../session';
+import { columnsFor, headersOf, isText, USUAL } from '../tables';
 import { parameterName } from '../typeWords';
 import { c } from '../words';
 
@@ -21,29 +21,19 @@ const props = defineProps<{ item: Item; file: Attached }>();
 const session = useSession();
 const cells = useCells(() => props.item);
 
-/** So much of a file has its first line in it, however many columns there are. */
-const START = 64 * 1024;
 const headers = shallowRef<readonly string[]>([]);
 watch(
     () => props.file,
     async (file) => {
-        // Only a table made of text has a first line with the names; the converter checks the others.
-        const content = /\.csv$/i.test(file.name) && (await session.contentOf(file.name).catch(() => null));
-        const [first = []] = content ? readCsv(await content.slice(0, START).text()) : [];
-        if (file === props.file) headers.value = first.filter(Boolean);
+        const content = isText(file.name) && (await session.contentOf(file.name).catch(() => null));
+        const names = content ? await headersOf(content).catch(() => []) : [];
+        if (file === props.file) headers.value = names;
     },
     { immediate: true },
 );
 
-const USUAL = { value: 'name', label: 'label' };
-const KEYS = ['value', 'label'] as const;
 const text = computed(() => cells.text('parameters'));
-const fields = computed(() =>
-    KEYS.map((key) => {
-        const own = parameterOf(text.value, key);
-        return { key, own, column: own || USUAL[key] };
-    }),
-);
+const fields = computed(() => columnsFor(text.value));
 const missing = computed(() => fields.value.some(({ column }) => !headers.value.includes(column)));
 const options = computed(() => headers.value.filter(isName).map((name) => ({ value: name, label: name })));
 /** A formula cannot name them. */

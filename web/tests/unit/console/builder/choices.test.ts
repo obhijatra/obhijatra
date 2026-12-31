@@ -540,6 +540,52 @@ describe('a choice', () => {
         ).toEqual([]);
     });
 
+    it('leaves a code of the same name in the filter of another list alone', () => {
+        const b = book(
+            sheet(
+                'survey',
+                ['type', 'name', 'label', 'choice_filter'],
+                [
+                    ['select_one a', 'first', 'First?'],
+                    ['select_one b', 'second', 'Second?', "name != 'x' or ${first} = 'y'"],
+                ],
+            ),
+            sheet(
+                'choices',
+                ['list_name', 'name', 'label'],
+                [
+                    ['a', 'x', 'X'],
+                    ['a', 'y', 'Y'],
+                    ['b', 'x', 'X'],
+                    ['b', 'z', 'Z'],
+                ],
+            ),
+        );
+        const next = renameChoice(b, choice(b, 'a', 'x'), 'xx');
+        expect(codeLeft(next, 'a', 'x')).toEqual([]);
+    });
+
+    it('writes a code with an apostrophe so that the rules can still be read', () => {
+        const rule = (to: string) => {
+            const b = book(
+                sheet(
+                    'survey',
+                    ['type', 'name', 'label', 'relevant'],
+                    [
+                        ['select_one a', 'first', 'First?'],
+                        ['text', 'why', 'Why?', '${first} = \'x\' and selected(${first}, "x")'],
+                    ],
+                ),
+                sheet('choices', ['list_name', 'name', 'label'], [['a', 'x', 'X']]),
+            );
+            return cellsOf(renameChoice(b, choice(b, 'a', 'x'), to), 'survey')[1]![3];
+        };
+        expect(rule("it's")).toBe('${first} = "it\'s" and selected(${first}, "it\'s")');
+        expect(rule('5"')).toBe("${first} = '5\"' and selected(${first}, '5\"')");
+        // One with both cannot stand in a formula.
+        expect(rule('5\'6"')).toBe('${first} = \'x\' and selected(${first}, "x")');
+    });
+
     it('says what is wrong with a code', () => {
         const b = crops();
         const jute = choice(b, 'crops', 'jute');

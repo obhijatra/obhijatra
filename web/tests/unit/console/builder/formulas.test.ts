@@ -241,7 +241,7 @@ describe('what is wrong with a formula', () => {
 
 describe('questions that a condition can ask for', () => {
     const names = (of: string, column = 'relevant') =>
-        askable(outline, outline.byName.get(of)?.[0], column).map((item) => item.name);
+        askable(book, outline.byName.get(of)?.[0], column).map((item) => item.name);
 
     it('are those before it, those the form fills in, and in repeats those of the same one', () => {
         expect(names('upazila')).toEqual(['start', 'district', 'age', 'counter', 'total']);

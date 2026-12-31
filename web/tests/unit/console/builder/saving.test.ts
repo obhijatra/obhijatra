@@ -855,7 +855,9 @@ test('A file that the browser cannot read any more is named, and everything else
     expect(labelOf(server.book)).toBe('One');
     expect(server.draft!.files.map((x) => x.name)).toEqual(['pump.png']);
     expect(session).toMatchObject({ saving: 'saved', dirty: false });
-    expect(session.lost).toEqual([{ name: 'well.png', why: expect.stringContaining('Choose it again') }]);
+    expect(session.lost).toEqual([
+        { name: 'well.png', why: expect.stringContaining('Choose it again'), stays: false },
+    ]);
     const found = session.problems.map((x) => x.problem).filter((x) => x.args['file'] === 'well.png');
     expect(found.map((x) => x.code)).toEqual(['file_not_saved']);
     expect(wordsOf(found[0]!).text).toContain('“well.png”');
@@ -886,11 +888,275 @@ test('One that the server does not take is named as well, as long as the form as
     await wait(5000);
     expect(labelOf(server.book)).toBe('One');
     expect(session.saving).toBe('saved');
-    expect(session.lost).toEqual([{ name: 'well.mp4', why: expect.stringContaining('larger') }]);
+    expect(session.lost).toEqual([
+        { name: 'well.mp4', why: expect.stringContaining('larger'), stays: false },
+    ]);
     tool.needs = [];
     type('Two');
     await wait(5000);
     expect(session.lost).toEqual([]);
+});
+
+/** The picture of the first question. */
+const shows = (form: Workbook, file: string): Workbook => withValue(form, 'survey', 0, 'image', file);
+const filesOf = (server: ReturnType<typeof pretend>) =>
+    server.draft!.files.map(({ name, sha256 }) => `${name}: ${server.text(sha256!)}`);
+
+test('A lost file is named also while the form has mistakes or the converter loads, until no cell names it', async () => {
+    const { server, editor, session, type } = await open();
+    editor.change((form) => shows(form, 'well.png'));
+    session.addFiles([unreadable('well.png')]);
+    type('Hello ${nobody}');
+    await wait(6000);
+    expect(session.saving).toBe('saved');
+    expect(session.lost.map((x) => x.name)).toEqual(['well.png']);
+    tool.delay = 300_000;
+    type('Hello');
+    await wait(15_000);
+    expect(server.draft).toMatchObject({ unfinished: true });
+    expect(session).toMatchObject({ saving: 'saved', checking: true });
+    expect(session.lost.map((x) => x.name)).toEqual(['well.png']);
+    editor.change((form) => shows(form, 'farewell.png'));
+    expect(session.lost).toEqual([]);
+});
+
+test('A file stays until the one that takes its place has arrived', async () => {
+    const { server, session, type } = await open();
+    session.addFiles([new File(['old'], 'well.png'), new File(['a'], 'a.png')]);
+    await wait(3500);
+    server.next(async (go) => {
+        await new Promise((r) => setTimeout(r, 60_000));
+        return go();
+    }, UPLOAD);
+    session.addFiles([new File(['new'], 'well.png')]);
+    type('One');
+    await wait(5000);
+    expect(labelOf(server.book)).toBe('One');
+    expect(filesOf(server)).toEqual(['well.png: old', 'a.png: a']);
+    // Nobody asks the server for nothing meanwhile.
+    const { length } = server.saves;
+    await wait(40_000);
+    expect(server.saves).toHaveLength(length);
+    expect(session).toMatchObject({ saving: 'waiting', dirty: true });
+    await wait(20_000);
+    expect(filesOf(server)).toEqual(['well.png: new', 'a.png: a']);
+    expect(session).toMatchObject({ saving: 'saved', dirty: false, lost: [] });
+});
+
+test('It stays for good when the new one cannot be saved, and the person hears of it', async () => {
+    const { server, editor, session, type } = await open();
+    editor.change((form) => shows(form, 'well.png'));
+    session.addFiles([new File(['old'], 'well.png')]);
+    await wait(3500);
+    // Also one that has arrived, but was not saved yet.
+    session.addFiles([new File(['middle'], 'well.png')]);
+    await wait(100);
+    session.addFiles([unreadable('well.png')]);
+    type('One');
+    await wait(6000);
+    expect(filesOf(server)).toEqual(['well.png: middle']);
+    expect(await (await session.contentOf('well.png'))!.text()).toBe('middle');
+    expect(session).toMatchObject({ saving: 'saved', dirty: false });
+    expect(session.lost).toEqual([{ name: 'well.png', why: expect.any(String), stays: true }]);
+    session.heard();
+    expect(session.lost).toEqual([]);
+    // One that was taken away does not come back.
+    session.removeFile('well.png');
+    session.addFiles([unreadable('well.png')]);
+    await wait(6000);
+    expect(filesOf(server)).toEqual([]);
+    expect(session.lost).toEqual([{ name: 'well.png', why: expect.any(String), stays: false }]);
+});
+
+test('A look that ends late does not put an older state over a newer one', async () => {
+    const { server, session, type } = await open();
+    tool.delay = 20_000;
+    type('One');
+    await wait(1500);
+    type('Two');
+    await wait(14_000);
+    // The converter still looks at "One".
+    const labels = () => server.saves.map((x) => labelOf(JSON.parse(server.text(x.workbook)!)));
+    expect(labels()).toEqual(['Two']);
+    type('Three');
+    await wait(8000);
+    // It has ended, and "Three" waits for the next look.
+    expect(tool.seen.map(labelOf)).toEqual(['Owner', 'One', 'Three']);
+    for (let i = 0; i < 40; i++) {
+        type(`Three ${i}`);
+        await wait(1000);
+    }
+    await wait(60_000);
+    const order = ['Two', 'Three', ...Array.from({ length: 40 }, (_, i) => `Three ${i}`)];
+    const places = labels().map((x) => order.indexOf(x));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((x, y) => x - y));
+    expect(session).toMatchObject({ saving: 'saved', dirty: false });
+    expect(labelOf(server.book)).toBe('Three 39');
+    expect(server.draft!.unfinished).toBe(false);
+});
+
+test('What is undone while the converter is late is saved, although it was looked at before', async () => {
+    const { server, editor, session, type } = await open();
+    tool.delay = 20_000;
+    type('One');
+    await wait(1500);
+    type('Two');
+    await wait(14_000);
+    expect(labelOf(server.book)).toBe('Two');
+    editor.undo();
+    await wait(60_000);
+    expect(labelOf(server.book)).toBe('One');
+    type('Three');
+    await wait(60_000);
+    expect(labelOf(server.book)).toBe('Three');
+    expect(session).toMatchObject({ saving: 'saved', dirty: false });
+});
+
+/** A question with choices from a table. */
+const asks = (form: Workbook): Workbook =>
+    withValue(form, 'survey', 0, 'type', 'select_one_from_file villages.csv');
+
+test('A table without the usual columns is a mistake until the question names its own', async () => {
+    const { server, editor, session } = await open();
+    editor.change(asks);
+    session.addFiles([new File(['id,village\n1,Char'], 'villages.csv')]);
+    await wait(3500);
+    expect(session.problems[0]).toMatchObject({
+        problem: { code: 'file_columns_missing', args: { file: 'villages.csv' } },
+        spot: { role: 'survey' },
+    });
+    expect(server.draft).toMatchObject({ unfinished: true });
+    editor.change((form) => withValue(form, 'survey', 0, 'parameters', 'value=id label=village'));
+    await wait(3500);
+    expect(session.problems.map((x) => x.problem.code)).not.toContain('file_columns_missing');
+    expect(server.draft).toMatchObject({ unfinished: false });
+});
+
+test('Of a table that only the server has, the first line is fetched once, and nobody waits long for it', async () => {
+    tool.needs = ['villages.csv'];
+    const server = pretend(asks(wells));
+    server.otherSaves(asks(wells), [{ name: 'villages.csv', sha256: server.keep('id,village\n1,Char') }]);
+    const slow = async (go: () => Response | Promise<Response>) => {
+        await new Promise((r) => setTimeout(r, 60_000));
+        return go();
+    };
+    const part = `GET /api/v1/forms/f/versions/${server.draft!.id}/files/villages.csv`;
+    server.next(slow, part);
+    const { session, type } = await open(server);
+    type('One');
+    await wait(9000);
+    expect(server.draft).toMatchObject({ unfinished: false });
+    const codes = () => session.problems.map((x) => x.problem.code);
+    expect(codes()).not.toContain('file_columns_missing');
+    await wait(60_000);
+    expect(codes()).toContain('file_columns_missing');
+    // The server hears that the form it has from here is not finished.
+    expect(server.draft).toMatchObject({ unfinished: true });
+    expect(session).toMatchObject({ saving: 'saved', dirty: false });
+    type('Two');
+    await wait(5000);
+    expect(server.asked.filter((x) => x.includes('villages.csv'))).toHaveLength(1);
+});
+
+/** The same numbers for the same seed. */
+const dice = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+};
+
+test.each(Array.from({ length: 100 }, (_, i) => i))('In any order, round %i', async (seed) => {
+    const { server, editor, session, type } = await open();
+    const random = dice(seed);
+    const any = <T>(all: readonly T[]): T => all[Math.floor(random() * all.length)]!;
+    const NAMES = ['a.png', 'b.png'];
+    /** When each state came on screen, and the last file that was chosen for each name. */
+    const shown: Workbook[] = [];
+    const chosen = new Map<string, { text: string; good: boolean }>();
+    const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
+    scope.run(() =>
+        watch(
+            () => editor.book,
+            (now) => shown.push(now),
+            { flush: 'sync', immediate: true },
+        ),
+    );
+
+    let checked = 0;
+    let least = 0;
+    let n = 0;
+    function check() {
+        for (; checked < server.saves.length; checked++) {
+            const book = JSON.parse(server.text(server.saves[checked]!.workbook)!) as Workbook;
+            const last = shown.findLastIndex((x) => same(x, book));
+            expect(last).toBeGreaterThanOrEqual(least);
+            // It may have been there before as well, when somebody has undone something.
+            least = shown.findIndex((x, i) => i >= least && same(x, book));
+        }
+        if (session.saving !== 'saved') return;
+        expect(server.book).toEqual(JSON.parse(JSON.stringify(editor.book)));
+        const there = new Map(server.files.map((x) => [x.name, server.text(x.sha256)]));
+        expect([...there.keys()].sort()).toEqual(session.files.map((x) => x.name).sort());
+        const cell = String(editor.book.sheets[0]!.rows[0]!.cells[3] ?? '');
+        for (const [name, { text, good }] of chosen) {
+            if (good) expect(there.get(name)).toBe(text);
+            else expect(there.get(name)).not.toBe(text);
+            if (cell === name) expect(session.lost.some((x) => x.name === name)).toBe(!good);
+        }
+    }
+
+    const slowly = (ms: number) => async (go: () => Response | Promise<Response>) => {
+        await new Promise((r) => setTimeout(r, ms));
+        return go();
+    };
+    const ways: (() => unknown)[] = [
+        () => type(`Label ${++n}`),
+        () => type(`Label ${++n}`),
+        () => type(`Label ${++n} \${nobody}`),
+        () => editor.undo(),
+        () => editor.redo(),
+        () => editor.change((form) => shows(form, any([...NAMES, '']))),
+        () => {
+            const name = any(NAMES);
+            chosen.set(name, { text: `picture ${++n}`, good: true });
+            session.addFiles([new File([`picture ${n}`], name)]);
+        },
+        () => {
+            const name = any(NAMES);
+            chosen.set(name, { text: 'picture', good: false });
+            session.addFiles([unreadable(name)]);
+        },
+        () => {
+            const name = any(NAMES);
+            chosen.delete(name);
+            session.removeFile(name);
+        },
+        () => server.next(slowly(random() * 60_000), any([UPLOAD, undefined])),
+        () => server.loseRequest(any([UPLOAD, undefined])),
+        () => server.loseAnswer(),
+        () => server.refuse(503, 'busy'),
+        // Nobody can publish one with mistakes.
+        () => server.draft?.unfinished === false && server.publish(),
+        () => (tool.delay = any([10, 100, 3000, 12_000, 40_000])),
+        () => (tool.broken = !tool.broken),
+        () => returns.value++,
+        () => void session.save(),
+        () => session.check(),
+    ];
+    for (let i = 0; i < 40; i++) {
+        any(ways)();
+        await wait(any([0, 0, 50, 1000, 3000, 8000, 30_000]));
+        check();
+    }
+    Object.assign(tool, { broken: false, delay: 100 });
+    server.calm();
+    returns.value++;
+    await wait(900_000);
+    expect(session).toMatchObject({ saving: 'saved', dirty: false, checking: false });
+    expect(server.draft?.unfinished ?? false).toBe(!!labelOf(editor.book).includes('${'));
+    check();
 });
 
 test('A copy of what is on screen takes along the files that can be read', async () => {
@@ -986,6 +1252,47 @@ test('Who listens or reads hears that all is saved again only when it is', async
     button(root, 'One file is not saved').click();
     await wait(100);
     expect(dialog()!.textContent).toContain('“well.png” is not saved. It can no longer be read here');
+    app.unmount();
+    root.remove();
+});
+
+test('Trouble from before is spoken too, and a file whose place is kept is named until somebody has read it', async () => {
+    const { server, editor, session, type } = await open();
+    editor.change((form) => shows(form, 'well.png'));
+    session.addFiles([new File(['old'], 'well.png')]);
+    await wait(3500);
+    for (let i = 0; i < 2; i++) server.loseRequest(UPLOAD);
+    type('One');
+    await wait(4000);
+    expect(session.saving).toBe('offline');
+    const root = document.body.appendChild(document.createElement('div'));
+    const app = createApp(SaveState).provide(editorKey, editor).provide(sessionKey, session);
+    app.mount(root);
+    const status = root.querySelector('[role=status]')!;
+    // A screen reader speaks only of what changes while it is there.
+    expect(status.textContent).toBe('');
+    await wait();
+    expect(status.textContent).toBe('No connection');
+    returns.value++;
+    await wait(1000);
+    expect(status.textContent).toBe('Everything is saved again');
+
+    session.addFiles([unreadable('well.png')]);
+    await wait(5000);
+    expect(status.textContent).toBe('One file is not saved');
+    const button = root.querySelector('button')!;
+    button.focus();
+    button.click();
+    await wait(100);
+    const dialog = document.querySelector('dialog[open]')!;
+    expect(dialog.textContent).toContain('The one that was there before stays in the form.');
+    dialog.querySelector<HTMLElement>('button[aria-label="Close"]')!.click();
+    await wait(1000);
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(session.lost).toEqual([]);
+    expect(root.querySelector('button')).toBeNull();
+    // Whoever uses the keyboard is still at this place.
+    expect(document.activeElement).toBe(root.querySelector('.save-state'));
     app.unmount();
     root.remove();
 });
