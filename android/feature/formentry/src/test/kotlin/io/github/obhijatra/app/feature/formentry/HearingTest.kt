@@ -292,6 +292,8 @@ internal class HearingTest : FormTest() {
             press(R.string.common_done)
             menu()
             press(R.string.fill_contents)
+            // They come from the engine, which works elsewhere.
+            await { ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
             searches()
         }
     }
