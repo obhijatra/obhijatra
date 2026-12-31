@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { inspect, LOOKS, words } from './looks';
 import { askForPassword, expect, type Look, OWNER, PASSWORD, Server, Someone, test } from './site';
 import { totp } from './totp';
@@ -170,6 +170,17 @@ interface Scene {
 }
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).first();
+
+/** Waits for `next`. On a slow computer the pictures before took so long that the server asks for the password. */
+async function confirmed(page: Page, next: Locator): Promise<void> {
+    const asked = page.locator('dialog input[type=password]');
+    await next.or(asked).first().waitFor();
+    if (await asked.isVisible()) {
+        await asked.fill(PASSWORD);
+        await asked.press('Enter');
+        await next.waitFor();
+    }
+}
 const stranger = () => null;
 const inProject = (path: string) => (t: Town) => `/projects/${t.project}/${path}`;
 
@@ -282,7 +293,7 @@ const SCENES: Record<string, Scene> = {
         at: '/server/backups/code',
         act: async (page, say) => {
             await button(page, say('code_make')).click();
-            await page.locator('.ui-code').waitFor();
+            await confirmed(page, page.locator('.ui-code'));
             await button(page, say('code_use')).click();
         },
     },
@@ -301,8 +312,8 @@ const SCENES: Record<string, Scene> = {
     'account-second-step': { at: '/account/second-step' },
     'account-second-step-on': { who: (t) => t.guarded, at: '/account/second-step' },
     'recovery-codes': {
-        // The server lets nobody try more than five codes in a row, so the last look is somebody else.
-        who: (t, look) => (look.text ? t.collector : t.renewing),
+        // The server lets nobody try more than five codes and passwords in a row, so the last looks are somebody else.
+        who: (t, look) => (look.size === 'phone' ? t.collector : t.renewing),
         at: '/account/second-step',
         act: async (page, say) => {
             // From the second look on it is there already and is renewed.
@@ -310,13 +321,7 @@ const SCENES: Record<string, Scene> = {
             const code = page.locator('.c-steps code');
             await code.or(again).waitFor();
             if (await again.isVisible()) await again.click();
-            // On a slow computer the pictures before took so long that the server asks for the password.
-            const asked = page.locator('dialog input[type=password]');
-            await code.or(asked).waitFor();
-            if (await asked.isVisible()) {
-                await asked.fill(PASSWORD);
-                await asked.press('Enter');
-            }
+            await confirmed(page, code);
             const secret = (await code.innerText()).replace(/\s/g, '');
             await page.locator('.c-steps input').fill(totp(secret));
             await button(page, say('second_step_switch_on')).click();
