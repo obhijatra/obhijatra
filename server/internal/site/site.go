@@ -7,6 +7,7 @@ package site
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -76,7 +77,8 @@ type Site struct {
 	// Free is disk.Free. Tests put their own in its place.
 	Free func(dir string) (int64, error)
 
-	sealers []*crypto.Sealer
+	sealers     []*crypto.Sealer
+	authorities []string // see Announce
 
 	signing  sync.Mutex
 	signers  map[string]*crypto.Signer // those read so far, by ID
@@ -493,6 +495,30 @@ func (s *Site) Describe(t *store.Tx) error {
 	return errors.Join(t.PutSetting(describedKey, max(now, before+1), now), t.Changed("site", s.ID, "", ""))
 }
 
+// announcedKey holds a hash of the authorities that were in Descriptor last, or nothing if there were none.
+const announcedKey = "site.announced"
+
+// Announce puts the authorities, as DER, that the server made itself and shows a certificate of, into Descriptor.
+// Every device hears of them if they are not the same as at the last start. Call it before anybody asks for
+// Descriptor.
+func (s *Site) Announce(ctx context.Context, authorities ...[]byte) error {
+	s.authorities = nil
+	for _, a := range authorities {
+		s.authorities = append(s.authorities, base64.RawURLEncoding.EncodeToString(a))
+	}
+	what := ""
+	if len(authorities) > 0 {
+		what = crypto.Hash64([]byte(strings.Join(s.authorities, " ")))
+	}
+	return s.DB.Write(ctx, func(t *store.Tx) error {
+		var before string
+		if err := t.Setting(announcedKey, &before); err != nil || before == what {
+			return err
+		}
+		return errors.Join(t.PutSetting(announcedKey, what, s.Clock.Ms()), s.Describe(t))
+	})
+}
+
 // Descriptor is the site's signed description of itself for devices that trust the key by. While that is
 // not the newest, it also names the newest, and the device trusts both from then on. Devices move to the
 // address in it, so that is only ever an address that was set here. The one in a request is chosen by
@@ -507,6 +533,9 @@ func (s *Site) Descriptor(keys SignKeys, by *crypto.Signer) (string, error) {
 	}
 	if u := s.Address(); u != "" {
 		d["url"] = u
+	}
+	if len(s.authorities) > 0 {
+		d["tls"] = s.authorities
 	}
 	return by.Sign(crypto.KindSite, d)
 }

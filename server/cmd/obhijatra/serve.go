@@ -295,6 +295,9 @@ func serve(ctx context.Context, args []string) (err error) {
 		return err
 	}
 	s.Spelled = w.tls != nil && !d.usual()
+	if err := s.Announce(ctx, w.made...); err != nil {
+		return err
+	}
 	h := buildHandler(s, devices, audience, func(api *httpapi.API) {
 		api.Backups, api.Chores, api.TrustProxy, api.Proxies = backups, chores, o.proxy, o.proxies
 		if w.office != nil {
@@ -407,6 +410,7 @@ type web struct {
 	plain   http.Handler // for the second port
 	shown   string       // the address for people, if it is not where the server listens
 	office  *httpapi.OfficeOut
+	made    [][]byte // the authorities that the server made itself
 	watched *watched // which certificate it is, or nil without one of our own
 	trouble func(string)
 	hangUp  func() // ends what pages follow, or the server would wait for them when it stops
@@ -426,6 +430,7 @@ func (w *web) encrypt(ctx context.Context) error {
 			return err
 		}
 		w.tls, w.shown = a.TLSConfig(), w.site.Config.PublicURL
+		w.made = append(w.made, a.Certificate())
 		i := a.Info()
 		w.office = &httpapi.OfficeOut{Name: i.Name, Fingerprint: i.Fingerprint, Thumbprint: i.Thumbprint, Until: i.Until}
 		if o.second() == "" {

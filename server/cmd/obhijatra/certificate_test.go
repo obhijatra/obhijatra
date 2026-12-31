@@ -12,6 +12,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -117,6 +118,10 @@ func TestAnOfficeWithoutInternet(t *testing.T) {
 	if err != nil || text != "ok\n" || w.Header.Get("Strict-Transport-Security") != "" || w.Header.Get("Cross-Origin-Resource-Policy") != "cross-origin" {
 		t.Error(err, text, w)
 	}
+	// The app finds the same certificate in what the server signs, so nobody has to install it there.
+	if said := descriptor(t, phone, "https://"+main); len(said.TLS) != 1 || said.TLS[0] != base64.RawURLEncoding.EncodeToString([]byte(der)) || said.URL != "https://"+main {
+		t.Errorf("%+v", said)
+	}
 	// Nothing that needs protection can be asked for without encryption.
 	for _, path := range []string{"/api/v1/status", "/osp/v1/hello", "/healthz"} {
 		if w, text, err := get(t, stranger, "http://"+page+path); err != nil || strings.Contains(text, "version") || text == "ok\n" || w.Header.Get("Set-Cookie") != "" {
@@ -133,6 +138,26 @@ func TestAnOfficeWithoutInternet(t *testing.T) {
 	if err := stop(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// described is part of what a server says about itself to devices.
+type described struct {
+	URL string   `json:"url"`
+	TLS []string `json:"tls"`
+}
+
+func descriptor(t *testing.T, client *http.Client, address string) (d described) {
+	t.Helper()
+	_, text, err := get(t, client, address+"/osp/v1/site")
+	var signed struct{ Site string }
+	if err != nil || json.Unmarshal([]byte(text), &signed) != nil {
+		t.Fatal(err, text)
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(strings.Split(signed.Site+"..", ".")[1])
+	if err := errors.Join(err, json.Unmarshal(payload, &d)); err != nil {
+		t.Fatal(err, text)
+	}
+	return d
 }
 
 // Without the page nothing is open that is not encrypted, also when it was turned off once and for all.
