@@ -13,6 +13,7 @@ import WordsAnswer from './WordsAnswer.vue';
 const props = defineProps<{
     asked: Asked;
     label: string;
+    labelLang?: string | undefined;
     hideLabel?: boolean | undefined;
     error?: string | undefined;
     required?: boolean | undefined;
@@ -36,12 +37,12 @@ const seeded = computed(() =>
         :is="control"
         v-if="control"
         v-model="model"
-        v-bind="{ asked, label, hideLabel, error, required, ...seeded }"
+        v-bind="{ asked, label, labelLang, hideLabel, error, required, ...seeded }"
     />
     <TextArea
         v-else
         :model-value="model.text ?? ''"
-        v-bind="{ label, hideLabel, error, required }"
+        v-bind="{ label, labelLang, hideLabel, error, required }"
         :limit="asked.content.length ?? 300"
         @update:model-value="model = { text: $event }"
     />

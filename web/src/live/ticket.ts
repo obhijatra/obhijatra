@@ -28,6 +28,8 @@ interface Kept {
     token: string;
     /** The highest number given to an event. */
     seq: number;
+    /** The code of the session when it was last heard. */
+    code: string;
     /** When it was last used. */
     seen: number;
 }
@@ -35,14 +37,17 @@ interface Kept {
 const PREFIX = 'obhijatra.live.';
 const DAY = 86_400_000;
 
-/** In a browser that keeps nothing, it lasts until the page is closed. */
+/** What this browser would not keep. It lasts until the page is closed. */
 const memory = new Map<string, string>();
 
 function read(name: string): string | null {
+    // What stands here is newer than what is stored under the same name.
+    const here = memory.get(name);
+    if (here !== undefined) return here;
     try {
-        return localStorage.getItem(name) ?? memory.get(name) ?? null;
+        return localStorage.getItem(name);
     } catch {
-        return memory.get(name) ?? null;
+        return null;
     }
 }
 
@@ -91,7 +96,7 @@ export class Ticket {
     }
 
     private get kept(): Kept {
-        return { key: '', token: '', seq: 0, seen: 0, ...parsed<Kept>(read(this.at)) };
+        return { key: '', token: '', seq: 0, code: '', seen: 0, ...parsed<Kept>(read(this.at)) };
     }
 
     private change(some: Partial<Kept>): void {
@@ -105,6 +110,21 @@ export class Ticket {
         const made = randomId();
         this.change({ key: made });
         return made;
+    }
+
+    /** False once another tab has left the session on this device. */
+    get known(): boolean {
+        return !!this.kept.key;
+    }
+
+    /** Something would be lost with the page, because this browser did not store it. */
+    get loose(): boolean {
+        return [...memory.keys()].some((n) => n === this.at || n.startsWith(`${this.at}.`));
+    }
+
+    /** Hosts can change the code. With the last one, whoever comes back finds the session all the same. */
+    heardCode(code: string): void {
+        if (this.known && this.kept.code !== code) this.change({ code });
     }
 
     get token(): string {
@@ -145,6 +165,17 @@ export class Ticket {
     forget(): void {
         for (const n of names()) if (n === this.at || n.startsWith(`${this.at}.`)) remove(n);
     }
+}
+
+/** The session that had this code when somebody was in it on this device. */
+export function sessionWith(code: string): string | undefined {
+    return names()
+        .filter((n) => !n.slice(PREFIX.length).includes('.'))
+        .find((n) => {
+            const kept = parsed<Kept>(read(n));
+            return !!kept?.token && kept.code === code;
+        })
+        ?.slice(PREFIX.length);
 }
 
 /** Forgets sessions that nobody has opened here for a long time. */

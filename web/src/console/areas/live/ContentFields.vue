@@ -36,12 +36,17 @@ const lengths = (all: number[], now: number) =>
         .sort((a, b) => a - b)
         .map((n) => ({ value: n, label: h('letters_n', { n }) }));
 
-const options = computed({
-    get: () => model.value.options ?? [],
-    set: (o) => put({ options: o }),
-});
+const options = computed({ get: () => model.value.options ?? [], set: (o) => follow({ options: o }) });
 const all = computed(() => options.value.length + (model.value.other ? 1 : 0));
 const many = computed(() => (model.value.max ?? 1) > 1);
+
+/** Who could choose everything still can when there is more to choose from. */
+function follow(change: Partial<LiveContent>) {
+    const everything = many.value && model.value.max === all.value;
+    const next = { ...model.value, ...change };
+    if (everything) next.max = Math.max(2, (next.options?.length ?? 0) + (next.other ? 1 : 0));
+    model.value = next;
+}
 
 function several(on: boolean) {
     put(on ? { min: 1, max: Math.max(2, all.value) } : { min: 1, max: 1 });
@@ -52,9 +57,7 @@ function most(max: number) {
 function look(l: string) {
     put({ look: l, ...(l === 'faces' && (model.value.steps ?? 5) > 5 && { steps: 5 }) });
 }
-const check = (
-    name: 'other' | 'shuffle' | 'reactions' | 'show_names' | 'moderated' | 'down' | 'own_labels',
-) => ({
+const check = (name: 'shuffle' | 'reactions' | 'show_names' | 'moderated' | 'down' | 'own_labels') => ({
     modelValue: !!model.value[name],
     'onUpdate:modelValue': (on: boolean) => put({ [name]: on }),
 });
@@ -69,19 +72,26 @@ const check = (
                 <Select
                     width="s"
                     :label="h('at_least')"
-                    :options="numbers(1, model.max ?? 1)"
+                    :error="errors[`${at}min`]"
+                    :options="numbers(1, Math.min(model.max ?? 1, Math.max(all, 1)))"
                     :model-value="model.min ?? 1"
                     @update:model-value="put({ min: $event ?? 1 })"
                 />
                 <Select
                     width="s"
                     :label="h('at_most')"
+                    :error="errors[`${at}max`]"
                     :options="numbers(1, Math.max(all, 1))"
                     :model-value="Math.min(model.max ?? 1, Math.max(all, 1))"
                     @update:model-value="most($event ?? 1)"
                 />
             </div>
-            <Checkbox v-bind="check('other')" :label="h('other')" :hint="h('other_hint')" />
+            <Checkbox
+                :label="h('other')"
+                :hint="h('other_hint')"
+                :model-value="!!model.other"
+                @update:model-value="follow({ other: $event })"
+            />
             <Checkbox v-bind="check('shuffle')" :label="h('shuffle')" />
             <Checkbox
                 :label="h('order_votes')"
@@ -177,6 +187,11 @@ const check = (
             />
         </div>
         <div v-if="kind !== 'questions' && !inSurvey" class="h-ticks">
+            <Checkbox
+                v-bind="check('moderated')"
+                :label="h('moderated_text')"
+                :hint="h('moderated_text_hint')"
+            />
             <Checkbox v-bind="check('reactions')" :label="h('reactions')" />
             <Checkbox v-if="names" v-bind="check('show_names')" :label="h('show_names')" />
             <Checkbox

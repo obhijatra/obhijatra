@@ -6,6 +6,7 @@ import type { LiveInteraction } from '@/lib/api/types.gen';
 import Icon from '@/ui/Icon.vue';
 import { kindIcon, kindName } from '@/polls/kinds';
 import { pictureUrl } from '@/polls/room';
+import { theirs } from '@/polls/words';
 
 // What stands around every poll: its kind, its question and its picture.
 defineProps<{
@@ -27,7 +28,9 @@ const id = useId();
                 <span>{{ kindName(poll.kind) }}</span>
                 <span v-if="note" class="p-poll-note ui-num">{{ note }}</span>
             </p>
-            <h2 :id="id" class="p-poll-title" tabindex="-1">{{ title ?? poll.title }}</h2>
+            <h2 :id="id" class="p-poll-title" tabindex="-1" dir="auto" :lang="theirs">
+                {{ title ?? poll.title }}
+            </h2>
         </header>
         <img
             v-if="picture ?? poll.picture"

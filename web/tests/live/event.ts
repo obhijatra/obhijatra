@@ -146,11 +146,15 @@ export class Event {
         return items;
     }
 
-    /** Does something with what people have written, as a moderator. */
-    treat(what: string, ...ids: string[]) {
+    /** Does something with what people have written, as a moderator who has just read it. */
+    async treat(what: string, ...ids: string[]) {
+        const versions = new Map<string, string>();
+        for (const { id } of (await this.state()).interactions ?? [])
+            for (const state of ['waiting', 'dismissed'])
+                for (const i of await this.items(id, state)) versions.set(i.id!, i.version!);
         return this.host.call('POST /api/v1/live/{session}/items', {
             path: { session: this.id },
-            body: { ids, do: what, to: '', text: '' },
+            body: { ids, seen: ids.map((i) => versions.get(i) ?? ''), do: what, to: '', text: '' },
         });
     }
 

@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import AppearanceSettings from '@/ui/AppearanceSettings.vue';
 import BottomSheet from '@/ui/BottomSheet.vue';
 import Button from '@/ui/Button.vue';
@@ -11,8 +11,8 @@ import { confirm } from '@/ui/dialogs';
 import { iconOpenInNew } from '@/ui/icons/icons';
 import { spacedCode } from '@/polls/room';
 import { letters } from '@/polls/value';
-import { w } from '@/polls/words';
-import { useHere } from '../here';
+import { theirs, w } from '@/polls/words';
+import { toMistake, useHere } from '../here';
 import { leave } from '../state';
 import FateLine from './FateLine.vue';
 import Kept from './Kept.vue';
@@ -23,12 +23,20 @@ const { mine, follower, over } = useHere();
 const session = computed(() => follower.room.session!);
 const name = ref(mine.name);
 const wrong = ref<string>();
+const form = useTemplateRef<HTMLElement>('form');
 const trouble = computed(() => mine.trouble('name'));
+/** The name in the field was sent just now. */
+const saved = ref(false);
+const fate = computed(() =>
+    mine.isWaiting('name') ? 'sending' : (trouble.value?.fate ?? (saved.value ? 'sent' : undefined)),
+);
 watch(open, (now) => {
     if (!now) return;
     name.value = mine.name;
     wrong.value = undefined;
+    saved.value = false;
 });
+watch(name, () => (saved.value = false));
 
 function save() {
     const n = name.value.trim().replace(/\s+/g, ' ');
@@ -38,7 +46,9 @@ function save() {
             : letters(n) > 60
               ? w('name_long')
               : undefined;
-    if (!wrong.value && n !== mine.name) mine.do('name', { value: { name: n } });
+    if (wrong.value) return void toMistake(form.value);
+    if (n !== mine.name) mine.do('name', { value: { name: n } });
+    saved.value = true;
 }
 
 async function go() {
@@ -56,10 +66,16 @@ async function go() {
     <BottomSheet v-model:open="open" :title="w('menu')">
         <div class="ui-stack-l">
             <p>
-                <strong>{{ session.name }}</strong><br />
+                <strong dir="auto">{{ session.name }}</strong><br />
                 <span class="ui-muted">{{ w('code_is', { code: spacedCode(session.code) }) }}</span>
             </p>
-            <form v-if="session.names !== 'off' && !over" class="p-form" novalidate @submit.prevent="save">
+            <form
+                v-if="session.names !== 'off' && !over"
+                ref="form"
+                class="p-form"
+                novalidate
+                @submit.prevent="save"
+            >
                 <TextField
                     v-model="name"
                     :label="w('your_name')"
@@ -69,10 +85,7 @@ async function go() {
                 />
                 <div class="ui-cluster">
                     <Button type="submit">{{ w('name_save') }}</Button>
-                    <FateLine
-                        :fate="mine.isWaiting('name') ? 'sending' : trouble?.fate"
-                        :code="trouble?.code"
-                    />
+                    <FateLine :fate="fate" :code="trouble?.code" />
                 </div>
             </form>
             <section v-if="session.links.length" class="ui-stack-s">
@@ -80,7 +93,8 @@ async function go() {
                 <ul class="p-links">
                     <li v-for="(l, i) in session.links" :key="i">
                         <a :href="l.url" target="_blank" rel="noopener noreferrer"
-                            >{{ l.text }}<Icon :icon="iconOpenInNew" size="s" :label="w('new_tab')"
+                            ><bdi :lang="theirs">{{ l.text }}</bdi
+                            ><Icon :icon="iconOpenInNew" size="s" :label="w('new_tab')"
                         /></a>
                     </li>
                 </ul>

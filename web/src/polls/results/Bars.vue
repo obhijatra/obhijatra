@@ -5,7 +5,7 @@ import { formatNumber, formatPercent } from '@/lib/i18n/format';
 import Icon from '@/ui/Icon.vue';
 import { iconCheckCircle } from '@/ui/icons/icons';
 import { pictureUrl } from '../room';
-import { w } from '../words';
+import { theirs, w } from '../words';
 
 export interface Bar {
     id: string;
@@ -30,7 +30,12 @@ defineProps<{
 </script>
 
 <template>
-    <TransitionGroup tag="ul" name="l-bar" class="l-bars">
+    <TransitionGroup
+        tag="ul"
+        name="l-bar"
+        :class="['l-bars', { 'l-bars-two': bars.length > 8, 'l-bars-three': bars.length > 16 }]"
+        :style="{ '--half': Math.ceil(bars.length / 2), '--third': Math.ceil(bars.length / 3) }"
+    >
         <li
             v-for="b in bars"
             :key="b.id"
@@ -41,7 +46,7 @@ defineProps<{
                 <p class="l-bar-line">
                     <span class="l-bar-name">
                         <span v-if="b.place" class="ui-num ui-muted">{{ formatNumber(b.place) }}.</span>
-                        {{ b.text }}
+                        <bdi :lang="theirs">{{ b.text }}</bdi>
                         <Icon
                             v-if="revealed && b.correct"
                             :icon="iconCheckCircle"

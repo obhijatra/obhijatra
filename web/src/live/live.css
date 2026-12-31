@@ -13,6 +13,21 @@
     padding: var(--kds-space-8) var(--kds-space-page) var(--kds-space-64);
 }
 
+/* What stands in index.html until the page itself is there: nothing, unless that takes long. */
+.p-late {
+    display: grid;
+    gap: var(--kds-space-8);
+    padding: 30vh var(--kds-space-page) 0;
+    text-align: center;
+    animation: p-late 5s step-end;
+}
+
+@keyframes p-late {
+    from {
+        visibility: hidden;
+    }
+}
+
 .p-starting {
     display: grid;
     justify-items: center;
@@ -25,11 +40,16 @@
 
 .p-door {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--kds-space-32);
     padding-block-start: clamp(var(--kds-space-24), 10vh, var(--kds-space-64));
 }
 
-.p-door h1 {
+.p-door h1,
+.p-door-place,
+.p-notices,
+.p-entry-body > .ui-caption,
+.p-reply > .ui-caption {
     overflow-wrap: anywhere;
 }
 
@@ -46,6 +66,7 @@
 
 .p-notices {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--kds-space-12);
 }
 
@@ -180,13 +201,13 @@
     font-weight: var(--kds-weight-strong);
 }
 
-.p-tile:disabled {
+.p-tile[aria-disabled='true'] {
     color: var(--kds-color-on-surface-variant);
     cursor: default;
 }
 
 .p-tile-mine,
-.p-tile-mine:disabled {
+.p-tile-mine[aria-disabled='true'] {
     border-color: var(--kds-color-primary);
     outline: 1px solid var(--kds-color-primary);
     background: var(--kds-color-tint-selected);
@@ -211,6 +232,18 @@
     align-items: center;
     gap: var(--kds-space-8);
     font-weight: var(--kds-weight-strong);
+}
+
+.p-solution {
+    display: flex;
+    align-items: center;
+    gap: var(--kds-space-8);
+    font-weight: var(--kds-weight-strong);
+}
+
+.p-solution > .ui-icon {
+    flex: none;
+    color: var(--kds-color-success);
 }
 
 .p-verdict,
@@ -266,6 +299,7 @@
 
 .p-ask {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--kds-space-12);
 }
 
@@ -289,6 +323,7 @@
 
 .p-entry-body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     flex: 1;
     align-content: start;
     justify-items: start;
@@ -396,6 +431,7 @@
 
 .p-replies {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--kds-space-8);
     justify-self: stretch;
     margin-block-start: var(--kds-space-4);

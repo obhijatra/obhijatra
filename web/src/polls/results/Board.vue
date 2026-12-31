@@ -17,7 +17,7 @@ defineProps<{ places: readonly LivePlace[] }>();
             :class="['l-place', { 'l-place-first': p.place === 1, 'l-place-top': p.place <= 3 }]"
         >
             <span class="l-place-n ui-num">{{ formatNumber(p.place) }}</span>
-            <span class="l-place-name">{{ p.name || w('no_name') }}</span>
+            <span class="l-place-name" dir="auto">{{ p.name || w('no_name') }}</span>
             <span class="ui-num">{{ w('points_n', { n: p.points }) }}</span>
         </li>
     </ol>

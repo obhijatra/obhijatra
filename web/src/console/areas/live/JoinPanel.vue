@@ -8,6 +8,7 @@ import Button from '@/ui/Button.vue';
 import CodeText from '@/ui/CodeText.vue';
 import { iconCoPresent, iconPlayArrow, iconSchedule } from '@/ui/icons/icons';
 import QrCode from '@/ui/QrCode.vue';
+import { useClock } from '@/polls/clock';
 import { spacedCode } from '@/polls/room';
 import { person } from '../../session';
 import ScreenDialog from './ScreenDialog.vue';
@@ -21,6 +22,8 @@ const address = `${person().site.url}/live/`;
 const link = computed(() => `${address}#${encodeURIComponent(it.value.code)}`);
 const counts = computed(() => session.room.counts);
 const showing = ref(false);
+/** Only a draft waits for a time here. */
+const time = useClock(session.now, () => it.value.state === 'draft' && it.value.opens_at > 0);
 </script>
 
 <template>
@@ -32,7 +35,15 @@ const showing = ref(false);
         }}
     </Banner>
     <Banner v-else-if="it.state === 'draft'" class="c-after-head" :heading="h('draft_head')">
-        {{ session.room.interactions.length ? h('draft_text') : h('draft_empty') }}
+        {{
+            !session.room.interactions.length
+                ? h('draft_empty')
+                : it.opens_at
+                  ? h(it.opens_at > time ? 'draft_planned' : 'draft_overdue', {
+                        when: formatDateTime(it.opens_at),
+                    })
+                  : h('draft_text')
+        }}
         <template v-if="session.may && session.room.interactions.length" #actions>
             <Button
                 kind="filled"

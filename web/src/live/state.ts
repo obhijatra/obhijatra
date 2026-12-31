@@ -10,7 +10,7 @@ import { w } from '@/polls/words';
 import { showSnack } from '@/ui/snackbar';
 import { forgetDrafts } from './here';
 import { Mine, type Result } from './mine';
-import { Ticket, tidyTickets, type Event } from './ticket';
+import { sessionWith, Ticket, tidyTickets, type Event } from './ticket';
 import { whyNot } from './wording';
 
 // Joining a session, and what the page then has of it.
@@ -47,6 +47,8 @@ export const live = shallowReactive({
     problem: null as unknown,
     /** Joining is on its way, or is tried again by itself. */
     busy: false,
+    /** The person has just pressed the button for joining. */
+    pressed: false,
 });
 
 export interface Joined {
@@ -62,7 +64,10 @@ const JSON_TYPE = { 'Content-Type': 'application/json' };
 
 /** Whether it is worth trying the same again in a moment without asking the person. */
 const crowded = (e: unknown): boolean =>
-    e instanceof ApiError && (e.status === 429 || e.status >= 500 || e.code === 'session_full');
+    e instanceof ApiError &&
+    // After too many wrong passcodes the same one again only makes it longer.
+    e.code !== 'passcode_tries' &&
+    (e.status === 429 || e.status >= 500 || e.code === 'session_full');
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms * (0.7 + 0.6 * Math.random())));
 
@@ -73,7 +78,14 @@ export async function find(typed: string): Promise<void> {
     const code = plainCode(typed);
     const mine = ++latest;
     leaveRoom();
-    Object.assign(live, { code, problem: null, busy: true, found: null, stage: 'finding' });
+    Object.assign(live, {
+        code,
+        problem: null,
+        busy: true,
+        pressed: false,
+        found: null,
+        stage: 'finding',
+    });
     if (!code) {
         Object.assign(live, { stage: 'code', busy: false });
         return;
@@ -91,6 +103,11 @@ export async function find(typed: string): Promise<void> {
             return;
         } catch (e) {
             if (mine !== latest) return;
+            const before = e instanceof ApiError && e.code === 'not_found' && sessionWith(code);
+            if (before) {
+                enter(before);
+                return;
+            }
             live.problem = e;
             if (crowded(e)) await wait(3_000);
             else {
@@ -127,8 +144,10 @@ export async function join(name: string, passcode: string): Promise<void> {
     for (;;) {
         try {
             ticket.token = await tokenFor(ticket, name, passcode);
-            if (mine === latest) enter(session);
-            else live.busy = false;
+            if (mine === latest) {
+                live.pressed = true;
+                enter(session);
+            } else live.busy = false;
             return;
         } catch (e) {
             if (mine !== latest) return;
@@ -174,6 +193,7 @@ function enter(session: string): void {
         follower.now,
         () => void rejoin(),
         tell,
+        () => follower.doubt(),
     );
     over.me = mine;
     joined.value = { ticket, follower, mine };
@@ -187,9 +207,19 @@ function enter(session: string): void {
 function tell(event: Event, { result, code, state }: Result): void {
     const taken = result !== 'late' && result !== 'refused';
     if (event.type === 'reply' && taken) showSnack(w(state === 'waiting' ? 'reply_waits' : 'reply_sent'));
-    // An answer, an entry and a name say so where they stand.
-    if (!taken && ['reply', 'vote', 'react', 'edit', 'withdraw'].includes(event.type))
+    // An answer, an entry, a reply and a name say so where they stand, unless that place has gone too.
+    const nowhere = event.type === 'reply' && code === 'gone';
+    if (!taken && (nowhere || ['vote', 'react', 'edit', 'withdraw'].includes(event.type)))
         showSnack(result === 'late' ? w('fate_late') : whyNot(code));
+}
+
+/** The address keeps up when a host changes the code, so that loading the page again leads back here. */
+export function heardCode(code: string): void {
+    const plain = plainCode(code);
+    joined.value?.ticket.heardCode(plain);
+    if (plain === live.code) return;
+    live.code = plain;
+    history.replaceState(null, '', `/live/#${encodeURIComponent(plain)}`);
 }
 
 function leaveRoom(): void {
@@ -207,7 +237,8 @@ export async function rejoin(): Promise<void> {
     const name = at.mine.name;
     leaveRoom();
     live.stage = 'finding';
-    if (Date.now() - rejoinedAt > 60_000) {
+    // Whoever has left in another tab decides themselves whether to come back as somebody new.
+    if (at.ticket.known && Date.now() - rejoinedAt > 60_000) {
         rejoinedAt = Date.now();
         try {
             at.ticket.token = await tokenFor(at.ticket, name, '');
@@ -217,7 +248,7 @@ export async function rejoin(): Promise<void> {
             // It needs the passcode or a name: the form asks for them.
         }
     }
-    at.ticket.token = '';
+    if (at.ticket.known) at.ticket.token = '';
     await find(live.code);
 }
 

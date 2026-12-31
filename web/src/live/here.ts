@@ -4,6 +4,7 @@
 import { inject, type InjectionKey, ref, type Ref, watch } from 'vue';
 import { send } from '@/lib/api/client';
 import type { AskList } from '@/polls/entries';
+import { moveFocusTo } from '@/ui/use/focus';
 import type { Joined } from './state';
 import type { Ticket } from './ticket';
 
@@ -11,6 +12,8 @@ import type { Ticket } from './ticket';
 export interface Here extends Joined {
     /** The time by the server's clock; it moves only while something is timed. */
     readonly time: Readonly<Ref<number>>;
+    /** So many must have answered before results are shown. */
+    readonly least: Readonly<Ref<number>>;
     /** Nothing more is taken: the session has ended. */
     readonly over: Readonly<Ref<boolean>>;
 }
@@ -27,15 +30,25 @@ export const itemsOf =
             signal,
         });
 
+/** After a press that was refused: to the first control with a mistake, where a screen reader reads out why. */
+export const toMistake = (form: HTMLElement | null | undefined): Promise<void> =>
+    moveFocusTo(() =>
+        form?.querySelector<HTMLElement>(
+            '.ui-field-wrong :is(input, textarea, select, button):not(:disabled)',
+        ),
+    );
+
 const DRAFTS = 'obhijatra.live-draft.';
 
 /** What somebody has begun to write. It outlasts a reload, and is gone when the tab is closed. */
 export function useDraft<T>(session: string, about: string, empty: () => T) {
     const name = `${DRAFTS}${session}.${about}`;
     let first = empty();
+    let kept = false;
     try {
-        const kept = sessionStorage.getItem(name);
-        if (kept) first = JSON.parse(kept) as T;
+        const text = sessionStorage.getItem(name);
+        if (text) first = JSON.parse(text) as T;
+        kept = !!text;
     } catch {
         // Nothing is kept then.
     }
@@ -56,6 +69,8 @@ export function useDraft<T>(session: string, about: string, empty: () => T) {
     );
     return {
         value,
+        /** It was there already: the page was loaded again before it was sent. */
+        kept,
         clear() {
             quiet = true;
             value.value = empty();

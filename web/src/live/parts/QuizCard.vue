@@ -12,15 +12,16 @@ import Board from '@/polls/results/Board.vue';
 import Results from '@/polls/results/Results.vue';
 import { phaseOf } from '@/polls/course';
 import { askedPart, isOpen, pictureUrl, type Value } from '@/polls/room';
-import { isEmpty } from '@/polls/value';
-import { w } from '@/polls/words';
+import { isEmpty, solutionOf } from '@/polls/value';
+import { theirs, w } from '@/polls/words';
 import { useHere } from '../here';
 import FateLine from './FateLine.vue';
 import PollFrame from './PollFrame.vue';
+import Solution from './Solution.vue';
 
 // A quiz: one question at a time, against the clock. The first answer counts.
 const props = defineProps<{ poll: LiveInteraction }>();
-const { mine, follower, time, over } = useHere();
+const { mine, follower, time, over, least } = useHere();
 
 const phase = computed(() => phaseOf(props.poll));
 const step = computed(() => props.poll.step ?? {});
@@ -43,6 +44,9 @@ const ranked = computed(() => props.poll.content.board !== 'off');
 const showsQuestion = computed(() => ['ask', 'stop', 'answer'].includes(phase.value) && !!part.value);
 const chosen = computed(() => standing.value?.value.options ?? []);
 const last = computed(() => (phase.value === 'answer' ? me.value?.last : undefined));
+
+const bars = computed(() => !!props.poll.totals && !props.poll.totals.few && !!props.poll.totals.people);
+const solution = computed(() => (phase.value === 'answer' ? solutionOf(part.value ?? {}) : ''));
 
 const draft = ref<Value>({});
 /** When the question came on this screen, for a fair measure of the time. */
@@ -91,12 +95,14 @@ function send(options: string[]) {
                     <button
                         type="button"
                         :class="['p-tile ui-press', { 'p-tile-mine': chosen.includes(o.id) }]"
-                        :disabled="!asking"
+                        :aria-disabled="!asking || undefined"
                         :aria-pressed="standing ? chosen.includes(o.id) : undefined"
                         @click="send([o.id])"
                     >
                         <img v-if="o.picture" class="p-tile-picture" :src="pictureUrl(o.picture)" alt="" />
-                        <span class="p-tile-text">{{ o.text || w('picture_n', { n: i + 1 }) }}</span>
+                        <span class="p-tile-text" dir="auto" :lang="theirs">{{
+                            o.text || w('picture_n', { n: i + 1 })
+                        }}</span>
                     </button>
                 </li>
             </ul>
@@ -116,7 +122,10 @@ function send(options: string[]) {
                     :totals="poll.totals"
                     revealed
                     :mine="standing?.value"
+                    :least="least"
+                    closed
                 />
+                <Solution v-if="!bars && solution" :text="solution" />
             </template>
             <p v-else-if="!running" class="p-wait"><Icon :icon="iconHourglassEmpty" />{{ w('time_up') }}</p>
             <p v-else-if="standing?.fate === 'sent'" class="ui-muted">{{ w('quiz_sent') }}</p>

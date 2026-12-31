@@ -8,13 +8,14 @@ import Field from '@/ui/Field.vue';
 import IconButton from '@/ui/IconButton.vue';
 import { iconArrowUpward, iconClose } from '@/ui/icons/icons';
 import { pictureUrl, shuffled, type Asked, type Value } from '../room';
-import { w } from '../words';
+import { theirs, w } from '../words';
 
 // Putting options in order: pressing one gives it the next place. That needs no dragging, so it works with
 // a thumb, a keyboard and a screen reader alike.
 const props = defineProps<{
     asked: Asked;
     label: string;
+    labelLang?: string | undefined;
     hideLabel?: boolean | undefined;
     error?: string | undefined;
     required?: boolean | undefined;
@@ -72,7 +73,7 @@ function up(at: number) {
     <Field
         v-slot="{ id }"
         group="group"
-        v-bind="{ label, hideLabel, error, required }"
+        v-bind="{ label, labelLang, hideLabel, error, required }"
         :hint="most < options.length ? w('rank_hint_some', { n: most }) : w('rank_hint')"
     >
         <div :id="id" ref="box" class="l-rank">
@@ -80,7 +81,7 @@ function up(at: number) {
                 <li v-for="(o, i) in order" :key="o.id" class="l-rank-item">
                     <span class="l-rank-place ui-num">{{ formatNumber(i + 1) }}</span>
                     <img v-if="o.picture" class="l-rank-picture" :src="pictureUrl(o.picture)" alt="" />
-                    <span class="l-rank-name">{{ nameOf(o) }}</span>
+                    <span class="l-rank-name" dir="auto" :lang="theirs">{{ nameOf(o) }}</span>
                     <span v-if="i > 0" class="l-rank-up"
                         ><IconButton
                             :icon="iconArrowUpward"
@@ -105,7 +106,7 @@ function up(at: number) {
                     >
                         <span class="l-rank-place l-rank-free" />
                         <img v-if="o.picture" class="l-rank-picture" :src="pictureUrl(o.picture)" alt="" />
-                        <span class="l-rank-name">{{ nameOf(o) }}</span>
+                        <span class="l-rank-name" dir="auto" :lang="theirs">{{ nameOf(o) }}</span>
                     </button>
                 </li>
             </ul>

@@ -20,8 +20,9 @@ import { snapshot, useSubmit, useUnsaved } from '../../form';
 import SaveChanges from '../../parts/SaveChanges.vue';
 import { useTitle } from '../../title';
 import ContentFields from './ContentFields.vue';
-import { draftOf, newDraft, problems, withoutBlanks } from './draft';
+import { draftOf, newDraft, problems, withoutBlanks, withStepsOf } from './draft';
 import PartsField from './PartsField.vue';
+import { picturesSent, sending } from './picture';
 import PictureField from './PictureField.vue';
 import PollPreview from './PollPreview.vue';
 import { useSession } from './session';
@@ -67,14 +68,14 @@ function takeTheirs() {
 
 /** What the server says about a field that has a place on this page stands beside it. */
 const shown = (field: string) =>
-    /^(title|content\.(intro|options|parts|(groups|labels)\.\d+\.name|(parts\.\d+\.)?(title|options(\.\d+\.text)?)))$/.test(
+    /^(title|content\.(intro|options|parts|(groups|labels)\.\d+\.name|(parts\.\d+\.)?(title|min|max|options(\.\d+\.text)?)))$/.test(
         field,
     );
 const form = useSubmit(
     shown,
     async (attempt) => {
         const path = { session: session.id };
-        const body = draft.value;
+        const body = before && now.value ? withStepsOf(draft.value, before, now.value) : draft.value;
         if (id)
             await call('PUT /api/v1/live/{session}/interactions/{interaction}', {
                 path: { ...path, interaction: id },
@@ -91,6 +92,12 @@ const form = useSubmit(
         return problems(draft.value);
     },
 );
+/** A picture that is still on its way belongs to the poll as well. */
+async function save(e: Event) {
+    // Vue forgets currentTarget once this function waits.
+    const from = { currentTarget: e.currentTarget } as Event;
+    if (await picturesSent()) await form.submit(from);
+}
 const boards = () =>
     (['each', 'end', 'off'] as const).map((b) => ({
         value: b,
@@ -117,7 +124,7 @@ const boards = () =>
             h('has_answers_text')
         }}</Banner>
         <div class="h-write">
-            <form class="ui-stack-l" novalidate :inert="form.busy" @submit.prevent="form.submit">
+            <form class="ui-stack-l" novalidate :inert="form.busy" @submit.prevent="save">
                 <TextField
                     v-model="draft.title"
                     autocomplete="off"
@@ -173,7 +180,7 @@ const boards = () =>
                     :names="session.session.names !== 'off'"
                 />
                 <Checkbox
-                    v-if="kind !== 'quiz' && kind !== 'questions'"
+                    v-if="kind !== 'quiz' && kind !== 'questions' && (now?.state ?? 'draft') === 'draft'"
                     :label="h('results_shown')"
                     :hint="h('results_shown_hint')"
                     :model-value="draft.results === 'shown'"
@@ -186,7 +193,7 @@ const boards = () =>
                         :fresh="!id"
                         :dirty="dirty"
                         :label="id ? undefined : h('add_this')"
-                        :busy="form.busy"
+                        :busy="form.busy || sending > 0"
                     />
                 </div>
             </form>

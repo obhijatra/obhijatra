@@ -35,6 +35,8 @@ export function useEntries(
     /** How far somebody has looked: so many pages are kept fresh. */
     let pages = 1;
     let have = -1;
+    /** What the stream had said when that list was asked for. */
+    let said = -1;
     let fetchedAt = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let running: AbortController | undefined;
@@ -66,6 +68,7 @@ export function useEntries(
             items.value = all.filter((i) => !i.id || (!seen.has(i.id) && !!seen.add(i.id)));
             next.value = cursor;
             have = Math.max(changed, wanted);
+            said = wanted;
             error.value = null;
             round.value++;
         } catch (e) {
@@ -81,7 +84,9 @@ export function useEntries(
     }
 
     function look(): void {
-        if (timer || (loading.value && running) || o.changed() <= have) return;
+        // After a new start of the server the numbers may be smaller than before.
+        const now = o.changed();
+        if (timer || (loading.value && running) || (now <= have && now >= said)) return;
         timer = setTimeout(fetchAll, Math.max(0, fetchedAt + o.every - Date.now()));
     }
 

@@ -39,7 +39,7 @@ defineExpose({ focus: () => area.value?.focus() });
 <template>
     <Field
         v-slot="{ attrs }"
-        v-bind="{ label, hint, error, required, optional, hideLabel }"
+        v-bind="{ label, labelLang, hint, error, required, optional, hideLabel }"
         :control-id="$attrs.id as string | undefined"
     >
         <span :class="['ui-box', { 'ui-box-off': disabled }]">

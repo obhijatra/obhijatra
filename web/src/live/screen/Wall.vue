@@ -49,13 +49,13 @@ const group = (id: string | undefined) =>
                 }}</span
             >
             <div class="s-card-body">
-                <p class="s-card-text">{{ i.text }}</p>
+                <p class="s-card-text" dir="auto">{{ i.text }}</p>
                 <p v-if="i.name || group(i.group ?? i.label) || i.state === 'answered'" class="s-card-foot">
                     <span v-if="i.state === 'answered'"
                         ><Icon :icon="iconCheckCircle" size="s" /> {{ w('answered_mark') }}</span
                     >
-                    <span v-if="i.name">{{ i.name }}</span>
-                    <span v-if="group(i.group ?? i.label)">{{ group(i.group ?? i.label) }}</span>
+                    <span v-if="i.name" dir="auto">{{ i.name }}</span>
+                    <span v-if="group(i.group ?? i.label)" dir="auto">{{ group(i.group ?? i.label) }}</span>
                 </p>
                 <p v-if="given(i.reactions).length" class="s-card-foot">
                     <span v-for="[r, count] in given(i.reactions)" :key="r"

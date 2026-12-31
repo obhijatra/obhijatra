@@ -31,7 +31,7 @@ const props = defineProps<{
     at: string;
     /** Options can be marked as right. */
     correct?: boolean | undefined;
-    /** These were chosen by somebody already: they stay, and so does what is right. */
+    /** There are answers already: these options stay, and what is right cannot change any more. */
     fixed?: ReadonlySet<string> | undefined;
 }>();
 const model = defineModel<LiveOption[]>({ required: true });
@@ -66,7 +66,10 @@ function paste(e: ClipboardEvent, at: number) {
     void focus(Math.min(at + made.length - (empty ? 1 : 0), model.value.length - 1));
 }
 
-const pictures = ref<InstanceType<typeof OptionPicture>[]>([]);
+/** By the ID of the option: lines come and go, and change places. */
+const pictures = new Map<string, InstanceType<typeof OptionPicture>>();
+const keep = (id: string, el: unknown) =>
+    el ? pictures.set(id, el as InstanceType<typeof OptionPicture>) : pictures.delete(id);
 const lines = (o: LiveOption, at: number): MenuItem[] => [
     o.picture
         ? { id: 'plain', label: h('picture_remove'), icon: iconDelete }
@@ -88,7 +91,7 @@ function choose(what: string, at: number) {
     const all = [...model.value];
     if (what === 'remove') return void remove(all[at]!);
     if (what === 'plain') put(at, { picture: '' });
-    else if (what === 'picture') pictures.value[at]?.choose();
+    else if (what === 'picture') pictures.get(all[at]!.id)?.choose();
     else {
         const to = what === 'up' ? at - 1 : at + 1;
         [all[at], all[to]] = [all[to]!, all[at]!];
@@ -111,7 +114,7 @@ function choose(what: string, at: number) {
                     :icon="iconCheck"
                     :kind="o.correct ? 'filled' : 'outlined'"
                     :pressed="!!o.correct"
-                    :disabled="isFixed(o)"
+                    :disabled="!!fixed"
                     :label="h('option_correct', { n: i + 1 })"
                     @click="put(i, { correct: !o.correct })"
                 />
@@ -143,7 +146,7 @@ function choose(what: string, at: number) {
                     @click="remove(o)"
                 />
                 <OptionPicture
-                    ref="pictures"
+                    :ref="(el) => void keep(o.id, el)"
                     :label="h('picture_for', { n: i + 1 })"
                     @done="put(i, { picture: $event })"
                 />

@@ -20,10 +20,14 @@
 
 .s-stage {
     display: grid;
-    align-items: safe center;
     grid-template-columns: minmax(0, 1fr);
     padding: 1.5rem 3rem;
     overflow: auto;
+}
+
+/* In the middle, but from the top where it does not fit. */
+.s-stage > div {
+    margin-block: auto;
 }
 
 .s-lobby {
@@ -173,6 +177,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.s-options-many {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .s-options > li {
     display: flex;
     align-items: center;
@@ -182,6 +190,22 @@
     border-radius: var(--kds-radius-m);
     font-size: 1.5rem;
     overflow-wrap: anywhere;
+}
+
+.s-options-many > li {
+    padding: 0.5rem 1rem;
+    font-size: 1.25rem;
+}
+
+.s-option-right {
+    border-color: var(--kds-color-success);
+    font-weight: var(--kds-weight-strong);
+}
+
+.s-option-right > .ui-icon {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--kds-color-success);
 }
 
 .s-option-picture {
@@ -232,6 +256,20 @@
 .s-main .l-bars {
     gap: 1rem;
     font-size: 1.5rem;
+}
+
+@media (min-width: 40em) {
+    .s-main .l-bars-two {
+        grid-template-rows: repeat(var(--half), auto);
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+        column-gap: 2.5rem;
+    }
+
+    .s-main .l-bars-three {
+        grid-template-rows: repeat(var(--third), auto);
+        font-size: 1.25rem;
+    }
 }
 
 .s-main .l-bar-track {
@@ -403,6 +441,10 @@
 
     .s-with-picture {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .s-options-many {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .s-foot {

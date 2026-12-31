@@ -18,6 +18,7 @@ const who = computed(() =>
 <template>
     <div class="p-kept ui-stack-s">
         <p>{{ who }}</p>
+        <p>{{ w('kept_times') }}</p>
         <p>{{ w('kept_long', { n: days }) }}</p>
         <p>{{ w('kept_not') }}</p>
     </div>

@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Attempt } from '@/lib/api/attempt';
 import { call } from '@/lib/api/client';
 import type { LiveInteraction, LiveItem } from '@/lib/api/types.gen';
@@ -15,6 +15,7 @@ import Select from '@/ui/Select.vue';
 import { showSnack } from '@/ui/snackbar';
 import Tabs from '@/ui/Tabs.vue';
 import { useEntries } from '@/polls/entries';
+import { useSettle } from '@/polls/settle';
 import { w } from '@/polls/words';
 import EditItem from './EditItem.vue';
 import HostItem from './HostItem.vue';
@@ -61,17 +62,61 @@ const list = useEntries(session.list(props.poll.id), {
 });
 const groups = computed(() => props.poll.content.groups ?? []);
 
-async function act(what: string, ids: string[], more: { to?: string; text?: string } = {}) {
-    const done = await session.run(() =>
-        call('POST /api/v1/live/{session}/items', {
-            path: { session: session.id },
-            body: { do: what, ids, to: '', text: '', ...more },
-            attempt: new Attempt(),
-        }),
-    );
-    if (done) await list.reload();
+/** An entry or a reply to one, as it stands on this page. */
+type Read = Pick<LiveItem, 'id' | 'version'>;
+/** The entry with which something is being done. */
+const busy = ref('');
+/** The server does this with so many at once. */
+const AT_ONCE = 200;
+
+/** Does the same with some entries, and says with how many it was done. */
+async function act(what: string, these: readonly Read[], to = ''): Promise<number> {
+    let done = 0;
+    const changed: string[] = [];
+    busy.value = these.length === 1 ? these[0]!.id! : 'all';
+    await session.run(async () => {
+        for (let from = 0; from < these.length; from += AT_ONCE) {
+            const some = these.slice(from, from + AT_ONCE);
+            const answer = await call('POST /api/v1/live/{session}/items', {
+                path: { session: session.id },
+                body: {
+                    do: what,
+                    ids: some.map((i) => i.id!),
+                    // What nobody has read in this form stays where it is.
+                    seen: some.map((i) => i.version ?? ''),
+                    to,
+                    text: '',
+                },
+                attempt: new Attempt(),
+            });
+            changed.push(...answer.changed);
+            done += some.length - answer.changed.length;
+        }
+    });
+    if (changed.length) showSnack(h('changed_items', { n: changed.length }));
+    await list.reload();
+    busy.value = '';
     return done;
 }
+
+// When an entry goes, the next one takes its place, and with it a second press that was meant for the first.
+// What waits must not be shown to everybody that way, before anybody has read it.
+const settle = useSettle();
+/** Entries that came while the list was being read, and when. */
+const fresh = new Map<string, number>();
+let listed: View | undefined;
+watch(
+    () => list.items,
+    (now, was) => {
+        const another = listed !== view.value;
+        listed = view.value;
+        if (another || view.value !== 'waiting') return fresh.clear();
+        const before = was.map((i) => i.id);
+        for (const i of now) if (!before.includes(i.id)) fresh.set(i.id!, Date.now());
+        if (now.some((i, at) => before.includes(i.id) && before[at] !== i.id)) settle.begin();
+    },
+);
+const JUST_CAME = 1_500;
 
 const editing = ref<LiveItem | null>(null);
 const replying = ref<LiveItem | null>(null);
@@ -80,8 +125,7 @@ async function choose(what: string, item: LiveItem) {
     const id = item.id!;
     if (what === 'edit') editing.value = item;
     else if (what === 'reply') replying.value = item;
-    else if (what.startsWith('to '))
-        await act(questions.value ? 'label' : 'group', [id], { to: what.slice(3) });
+    else if (what.startsWith('to ')) await act(questions.value ? 'label' : 'group', [item], what.slice(3));
     else if (what === 'delete' || what === 'unname') {
         const done = await confirm({
             title: h(`${what}_item`),
@@ -92,17 +136,22 @@ async function choose(what: string, item: LiveItem) {
             work: () =>
                 call('POST /api/v1/live/{session}/items', {
                     path: { session: session.id },
-                    body: { do: what, ids: [id], to: '', text: '' },
+                    body: { do: what, ids: [id], seen: [], to: '', text: '' },
                     attempt: new Attempt(),
                 }),
         });
         if (done) await list.reload();
-    } else await act(what, [id]);
+    } else await act(what, [item]);
+}
+function press(work: () => unknown) {
+    if (!busy.value && !settle.on) void work();
 }
 
 async function all(what: 'show' | 'dismiss') {
-    const ids = list.items.filter((i) => i.state === 'waiting').map((i) => i.id!);
-    if (ids.length && (await act(what, ids))) showSnack(h(`${what}_all_done`, { n: ids.length }));
+    const read = Date.now() - JUST_CAME;
+    const these = list.items.filter((i) => i.state === 'waiting' && (fresh.get(i.id!) ?? 0) < read);
+    const n = these.length ? await act(what, these) : 0;
+    if (n && n === these.length) showSnack(h(`${what}_all_done`, { n }));
 }
 </script>
 
@@ -131,8 +180,12 @@ async function all(what: 'show' | 'dismiss') {
                     />
                 </div>
                 <div v-if="view === 'waiting' && session.may && list.items.length > 1" class="ui-cluster">
-                    <Button @click="all('show')">{{ h('show_all', { n: list.items.length }) }}</Button>
-                    <Button kind="text" @click="all('dismiss')">{{ h('dismiss_all') }}</Button>
+                    <Button :busy="busy === 'all'" @click="press(() => all('show'))">{{
+                        h('show_all', { n: list.items.length })
+                    }}</Button>
+                    <Button kind="text" :busy="busy === 'all'" @click="press(() => all('dismiss'))">{{
+                        h('dismiss_all')
+                    }}</Button>
                 </div>
                 <Banner v-if="list.error && !list.items.length" tone="error">{{
                     errorText(list.error)
@@ -143,7 +196,7 @@ async function all(what: 'show' | 'dismiss') {
                     :heading="NONE[view]()"
                     :text="view === 'waiting' ? h('none_waiting_text') : undefined"
                 />
-                <ul class="h-items">
+                <ul :class="['h-items', { 'h-items-moved': settle.on }]">
                     <HostItem
                         v-for="i in list.items"
                         :key="i.id ?? ''"
@@ -151,8 +204,9 @@ async function all(what: 'show' | 'dismiss') {
                         :poll="poll"
                         :highlighted="poll.step?.item?.id === i.id"
                         :may="session.may"
-                        @choose="choose($event, i)"
-                        @reply="(what, id) => act(what, [id])"
+                        :busy="busy === i.id"
+                        @choose="(what) => press(() => choose(what, i))"
+                        @reply="(what, r) => press(() => act(what, [r]))"
                     />
                 </ul>
                 <div v-if="list.more">
@@ -171,6 +225,11 @@ async function all(what: 'show' | 'dismiss') {
 </template>
 
 <style>
+/* They take nothing for a moment, because each stands where another one was. */
+.h-items-moved .h-item-do {
+    opacity: 0.5;
+}
+
 .h-items-tools {
     display: flex;
     flex-wrap: wrap;

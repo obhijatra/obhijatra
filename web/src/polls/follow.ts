@@ -4,6 +4,7 @@
 import { ref, shallowReactive, shallowRef } from 'vue';
 import { ApiError } from '@/lib/api/client';
 import type { LiveState } from '@/lib/api/types.gen';
+import { randomId } from '@/lib/uuid';
 import { emptyRoom, merged, type Room } from './room';
 
 /** Asks the server for one of the paths below a session: `state`, `updates?after=…`, `changes?after=…`. */
@@ -67,6 +68,8 @@ export class Follower {
     private heardAt = 0;
     private ahead = 0;
     private measured = false;
+    /** By this the server knows that a new stream takes the place of the one before, which may be dead. */
+    private readonly page = randomId();
 
     constructor(
         private readonly ask: Ask,
@@ -95,6 +98,14 @@ export class Follower {
     nudge(): void {
         this.wake?.();
         if (Date.now() - this.heardAt > WAIT.stale) this.turn?.abort(NUDGED);
+    }
+
+    /** Another request got no answer. A stream that is dead says so only much later, so it starts afresh. */
+    doubt(): void {
+        if (!this.running || this.link.value === 'lost') return;
+        this.link.value = 'lost';
+        this.turn?.abort(NUDGED);
+        this.wake?.();
     }
 
     /** Takes in news. Also for what the answer to another request says. */
@@ -193,7 +204,7 @@ export class Follower {
         let first = true;
         patience.until(WAIT.answer);
         try {
-            const res = await this.ask(`updates?after=${this.room.rev}`, turn.signal);
+            const res = await this.ask(`updates?after=${this.room.rev}&page=${this.page}`, turn.signal);
             if (!res.body) return false;
             patience.until(WAIT.first);
             const reader = res.body.getReader();

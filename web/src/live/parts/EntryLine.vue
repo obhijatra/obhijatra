@@ -1,8 +1,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import type { LiveItem } from '@/lib/api/types.gen';
+import { computed, ref, useTemplateRef, watch } from 'vue';
+import type { LiveItem, LiveReply } from '@/lib/api/types.gen';
 import { formatNumber, formatRelative } from '@/lib/i18n/format';
 import Button from '@/ui/Button.vue';
 import Icon from '@/ui/Icon.vue';
@@ -25,10 +25,10 @@ import {
 } from '@/ui/icons/icons';
 import { given, REACTIONS, type Reaction, reactionItems, reactionName } from '@/polls/reactions';
 import { letters } from '@/polls/value';
-import { w } from '@/polls/words';
-import { useHere } from '../here';
+import { theirs, w } from '@/polls/words';
+import { toMistake, useHere } from '../here';
 import { randomId } from '@/lib/uuid';
-import type { MyItem } from '../mine';
+import type { MyItem, MyReply } from '../mine';
 import FateLine from './FateLine.vue';
 import ReplyLine from './ReplyLine.vue';
 
@@ -86,13 +86,19 @@ const lines = computed<MenuItem[]>(() => {
         { id: 'withdraw', label: w('withdraw'), icon: iconDelete, danger: true },
     ];
 });
-/** Among one's own replies are those that nobody else sees yet. */
+/** Those of everybody, those only this person sees because they have asked, and the ones they wrote. */
 const replies = computed(() => {
-    const all = [...(props.item.replies ?? [])];
-    for (const r of props.own?.replies ?? []) if (!all.some((x) => x.id === r.id)) all.push(r);
-    return all.sort((a, b) => a.at - b.at);
+    const all = new Map<
+        string,
+        { reply: Partial<LiveReply> & { text: string; at: number }; own?: MyReply }
+    >();
+    for (const reply of [...(props.item.replies ?? []), ...(props.own?.replies ?? [])])
+        if (!mine.isRemoved(reply.id)) all.set(reply.id, { reply });
+    for (const own of mine.replies(id.value)) all.set(own.id, { reply: all.get(own.id)?.reply ?? own, own });
+    return [...all].sort(([, a], [, b]) => a.reply.at - b.reply.at);
 });
 
+const line = useTemplateRef<HTMLElement>('line');
 const editing = ref(false);
 const replying = ref(false);
 const text = ref('');
@@ -102,6 +108,7 @@ const named = ref(true);
 function check(limit: number): string {
     const t = text.value.trim();
     wrong.value = !t ? w('text_needed') : letters(t) > limit ? w('too_long') : undefined;
+    if (wrong.value) void toMistake(line.value);
     return wrong.value ? '' : t;
 }
 
@@ -117,13 +124,35 @@ async function act(what: string) {
         mine.drop(id.value);
         return;
     }
+    await remove(id.value, w('withdraw_text'));
+}
+
+async function remove(which: string, text: string) {
     const yes = await confirm({
         title: w('withdraw_sure'),
-        text: w('withdraw_text'),
+        text,
         confirm: w('withdraw'),
         danger: true,
     });
-    if (yes) mine.do('withdraw', { target: id.value, value: {} });
+    if (yes) mine.do('withdraw', { target: which, value: {} });
+}
+
+/** Writing a reply starts, empty or with the words of one that was not taken. */
+function open(words = '') {
+    text.value = words;
+    wrong.value = undefined;
+    replying.value = true;
+}
+
+function again(r: MyReply) {
+    mine.drop(r.id);
+    open(r.text);
+}
+
+function removeReply(r: MyReply) {
+    // The server has not got it, so there is nothing to ask about.
+    if (r.fate === 'sent') void remove(r.id, w('reply_remove_text'));
+    else mine.drop(r.id);
 }
 
 function save() {
@@ -149,13 +178,13 @@ const react = (r: string) =>
 </script>
 
 <template>
-    <li class="p-entry">
+    <li ref="line" class="p-entry">
         <div class="p-entry-body">
             <p v-if="item.state === 'answered' || label || own" class="p-entry-marks">
                 <StatusChip v-if="item.state === 'answered'" tone="success" :icon="iconCheckCircle">{{
                     w('answered_mark')
                 }}</StatusChip>
-                <span v-if="label" class="p-label">{{ label }}</span>
+                <span v-if="label" class="p-label" dir="auto" :lang="theirs">{{ label }}</span>
                 <span v-if="own" class="p-label p-label-own">{{ w('yours') }}</span>
             </p>
             <form v-if="editing" class="p-form" novalidate @submit.prevent="save">
@@ -165,9 +194,9 @@ const react = (r: string) =>
                     <Button kind="text" @click="editing = false">{{ w('leave_it') }}</Button>
                 </div>
             </form>
-            <p v-else class="p-entry-text">{{ own?.fate === 'sending' ? own.text : item.text }}</p>
+            <p v-else class="p-entry-text" dir="auto">{{ own?.fate === 'sending' ? own.text : item.text }}</p>
             <p class="ui-caption ui-muted">
-                <span>{{ item.name || w('no_name') }}</span>
+                <bdi>{{ item.name || w('no_name') }}</bdi>
                 <template v-if="item.at"> · {{ formatRelative(item.at, Math.max(time, item.at)) }}</template>
             </p>
             <p v-if="own?.state === 'waiting' && own.fate === 'sent'" class="p-entry-note">
@@ -213,7 +242,14 @@ const react = (r: string) =>
                 </Menu>
             </div>
             <ul v-if="replies.length" class="p-replies">
-                <ReplyLine v-for="r in replies" :key="r.id" :reply="r" />
+                <ReplyLine
+                    v-for="[key, r] in replies"
+                    :key="key"
+                    :reply="r.reply"
+                    :own="r.own"
+                    @again="again(r.own!)"
+                    @remove="removeReply(r.own!)"
+                />
             </ul>
             <template v-if="canReply && item.state !== 'waiting' && item.state !== 'dismissed'">
                 <form v-if="replying" class="p-form" novalidate @submit.prevent="reply">
@@ -227,17 +263,7 @@ const react = (r: string) =>
                         <Button kind="text" @click="replying = false">{{ w('leave_it') }}</Button>
                     </div>
                 </form>
-                <Button
-                    v-else
-                    kind="text"
-                    class="p-reply-open"
-                    @click="
-                        text = '';
-                        wrong = undefined;
-                        replying = true;
-                    "
-                    >{{ w('reply') }}</Button
-                >
+                <Button v-else kind="text" class="p-reply-open" @click="open()">{{ w('reply') }}</Button>
             </template>
         </div>
         <div class="p-entry-side">

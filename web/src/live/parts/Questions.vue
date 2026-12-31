@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import type { LiveInteraction } from '@/lib/api/types.gen';
 import Button from '@/ui/Button.vue';
 import Chip from '@/ui/Chip.vue';
@@ -12,8 +12,8 @@ import TextArea from '@/ui/TextArea.vue';
 import { iconForum } from '@/ui/icons/icons';
 import { useEntries } from '@/polls/entries';
 import { letters } from '@/polls/value';
-import { w } from '@/polls/words';
-import { itemsOf, useDraft, useHere } from '../here';
+import { theirs, w } from '@/polls/words';
+import { itemsOf, toMistake, useDraft, useHere } from '../here';
 import { randomId } from '@/lib/uuid';
 import EntryLine from './EntryLine.vue';
 
@@ -26,6 +26,7 @@ const limit = computed(() => c.value.length ?? 300);
 const live = computed(() => props.poll.state === 'live' && !over.value);
 const { value: draft, clear } = useDraft(ticket.session, props.poll.id, () => ({ text: '', label: '' }));
 const wrong = ref<string>();
+const form = useTemplateRef<HTMLElement>('form');
 const named = ref(true);
 const sort = ref('liked');
 watch(draft, () => (wrong.value = undefined), { deep: true });
@@ -47,14 +48,16 @@ const list = useEntries(itemsOf(ticket, props.poll.id), {
     every: 5_000,
 });
 const listed = computed(() => new Set(list.items.map((i) => i.id)));
-const shown = computed(() => list.items.filter((i) => !apart.value.some((o) => o.id === i.id)));
+const shown = computed(() =>
+    list.items.filter((i) => !mine.isRemoved(i.id!) && !apart.value.some((o) => o.id === i.id)),
+);
 const labels = computed(() => c.value.labels ?? []);
 const label = (id: string | undefined) => labels.value.find((l) => l.id === id)?.name;
 
 function ask() {
     const text = draft.value.text.trim();
     wrong.value = !text ? w('question_needed') : letters(text) > limit.value ? w('too_long') : undefined;
-    if (wrong.value) return;
+    if (wrong.value) return void toMistake(form.value);
     mine.do('item', {
         target: props.poll.id,
         value: {
@@ -70,10 +73,11 @@ function ask() {
 
 <template>
     <div class="ui-stack-l p-questions">
-        <form v-if="live && c.asking" class="p-ask" novalidate @submit.prevent="ask">
+        <form v-if="live && c.asking" ref="form" class="p-ask" novalidate @submit.prevent="ask">
             <TextArea
                 v-model="draft.text"
                 :label="poll.title"
+                :label-lang="theirs"
                 :hint="c.moderated ? w('ask_moderated') : undefined"
                 :limit="limit"
                 :rows="2"
@@ -97,7 +101,7 @@ function ask() {
             </div>
         </form>
         <div v-else>
-            <h2 class="ui-title">{{ poll.title }}</h2>
+            <h2 class="ui-title" dir="auto" :lang="theirs">{{ poll.title }}</h2>
             <p class="ui-muted">{{ w('ask_closed') }}</p>
         </div>
 

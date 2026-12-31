@@ -9,12 +9,13 @@ import { iconStar } from '@/ui/icons/icons';
 import '@/ui/styles/choice.css';
 import Face from '../Face.vue';
 import type { Asked, Value } from '../room';
-import { w } from '../words';
+import { theirs, w } from '../words';
 
 // A step on a scale: stars, faces or numbers.
 const props = defineProps<{
     asked: Asked;
     label: string;
+    labelLang?: string | undefined;
     hideLabel?: boolean | undefined;
     error?: string | undefined;
     required?: boolean | undefined;
@@ -35,7 +36,7 @@ const named = (n: number) => {
 </script>
 
 <template>
-    <Field v-slot="{ id }" group="radiogroup" v-bind="{ label, hideLabel, error, required }">
+    <Field v-slot="{ id }" group="radiogroup" v-bind="{ label, labelLang, hideLabel, error, required }">
         <div :id="id" :class="['l-scale', `l-scale-${look}`]">
             <label
                 v-for="n in steps"
@@ -57,7 +58,9 @@ const named = (n: number) => {
             </label>
         </div>
         <p v-if="c.low || c.high" class="l-ends" aria-hidden="true">
-            <span>{{ c.low }}</span><span>{{ c.high }}</span>
+            <span dir="auto" :lang="theirs">{{ c.low }}</span><span dir="auto" :lang="theirs">{{
+                c.high
+            }}</span>
         </p>
     </Field>
 </template>

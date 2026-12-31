@@ -8,12 +8,13 @@ import '@/ui/styles/choice.css';
 import '@/ui/styles/box.css';
 import { pictureUrl, shuffled, type Asked, type Value } from '../room';
 import { howMany } from '../value';
-import { w } from '../words';
+import { theirs, w } from '../words';
 
 // Choosing one or several options, and saying something else where that is possible.
 const props = defineProps<{
     asked: Asked;
     label: string;
+    labelLang?: string | undefined;
     hideLabel?: boolean | undefined;
     error?: string | undefined;
     required?: boolean | undefined;
@@ -63,7 +64,7 @@ watch(options, (now) => {
     <Field
         v-slot="{ id }"
         :group="many ? 'group' : 'radiogroup'"
-        v-bind="{ label, hideLabel, error, required }"
+        v-bind="{ label, labelLang, hideLabel, error, required }"
         :hint="howMany(c) || undefined"
     >
         <div :id="id" class="l-options">
@@ -88,7 +89,7 @@ watch(options, (now) => {
                         ><svg viewBox="0 0 18 18"><path d="M4 9.5l3.2 3.2L14 6" /></svg
                     ></span>
                     <span v-else class="ui-radio-dot" aria-hidden="true" />
-                    <span class="ui-check-text l-option-text">
+                    <span class="ui-check-text l-option-text" dir="auto" :lang="theirs">
                         <img v-if="o.picture" class="l-option-picture" :src="pictureUrl(o.picture)" alt="" />
                         {{ o.text || w('picture_n', { n: (c.options ?? []).indexOf(o) + 1 }) }}
                     </span>

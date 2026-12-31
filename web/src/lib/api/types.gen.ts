@@ -671,16 +671,21 @@ export interface LiveItem {
   reactions?: Record<string, number>;
   star?: boolean;
   held?: boolean;
-  named?: boolean;
+  version?: string;
   editable_until?: number;
   replies?: LiveReply[];
 }
 
 export interface LiveItemsDo {
   ids: string[];
+  seen: string[];
   do: string;
   to: string;
   text: string;
+}
+
+export interface LiveItemsDone {
+  changed: string[];
 }
 
 export interface LiveLabel {
@@ -708,6 +713,7 @@ export interface LiveMe {
   answers?: Record<string, LiveMyAnswer> | null;
   votes?: Record<string, LiveMyVote> | null;
   items?: LiveItem[] | null;
+  replies?: LiveMyReply[] | null;
   quiz?: Record<string, LiveMyQuiz> | null;
 }
 
@@ -728,6 +734,16 @@ export interface LiveMyQuiz {
   right: number;
   n: number;
   last?: LiveMyLast | null;
+}
+
+export interface LiveMyReply {
+  id: string;
+  interaction: string;
+  to: string;
+  text: string;
+  name?: string;
+  state: string;
+  at: number;
 }
 
 export interface LiveMyVote {
@@ -809,6 +825,7 @@ export interface LiveReply {
   state?: string;
   private?: boolean;
   held?: boolean;
+  version?: string;
 }
 
 export interface LiveReplyIn {
@@ -912,6 +929,7 @@ export interface LiveTotals {
 export interface LiveWord {
   text: string;
   n: number;
+  blocked?: boolean;
 }
 
 export interface LiveWordIn {
@@ -1524,7 +1542,7 @@ export interface Routes {
   'POST /api/v1/live/{session}/copy': { in: LiveCopyIn; out: LiveDetail };
   'POST /api/v1/live/{session}/interactions': { in: LiveDraft; out: LiveMade };
   'POST /api/v1/live/{session}/interactions/{interaction}/clear': { in: void; out: void };
-  'POST /api/v1/live/{session}/items': { in: LiveItemsDo; out: void };
+  'POST /api/v1/live/{session}/items': { in: LiveItemsDo; out: LiveItemsDone };
   'POST /api/v1/live/{session}/items/{item}/reply': { in: LiveReplyIn; out: void };
   'POST /api/v1/live/{session}/screen': { in: void; out: LiveMade };
   'POST /api/v1/live/{session}/words': { in: LiveWordIn; out: void };

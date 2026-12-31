@@ -7,7 +7,7 @@ import { formatNumber, formatPercent } from '@/lib/i18n/format';
 import Icon from '@/ui/Icon.vue';
 import { iconStar } from '@/ui/icons/icons';
 import Face from '../Face.vue';
-import { w } from '../words';
+import { theirs, w } from '../words';
 
 // The average of a rating, and a column for each step.
 const props = defineProps<{ content: LiveContent; totals: LiveTotals; mine?: number | undefined }>();
@@ -29,11 +29,11 @@ const columns = computed(() =>
             }}</strong>
             <span class="ui-muted">{{ w('mean_of', { n: steps }) }}</span>
         </p>
-        <ul class="l-columns" :style="{ '--steps': steps }">
+        <ul :class="['l-columns', { 'l-columns-many': steps > 6 }]" :style="{ '--steps': steps }">
             <li v-for="c in columns" :key="c.step" class="l-column">
                 <span class="l-column-n ui-num" aria-hidden="true">{{ formatPercent(c.share) }}</span>
                 <span class="l-column-track" aria-hidden="true"
-                    ><span class="l-column-fill" :style="{ blockSize: `${c.tall * 100}%` }"
+                    ><span class="l-column-fill" :style="{ '--tall': `${c.tall * 100}%` }"
                 /></span>
                 <span :class="['l-column-step', { 'l-column-mine': c.step === mine }]" aria-hidden="true">
                     <Face v-if="content.look === 'faces'" :mood="(c.step - 1) / (steps - 1)" />
@@ -47,8 +47,14 @@ const columns = computed(() =>
                 }}</span>
             </li>
         </ul>
-        <p v-if="content.low || content.high" class="l-ends">
-            <span>{{ content.low }}</span><span>{{ content.high }}</span>
+        <p v-if="content.low || content.high" :class="['l-ends', { 'l-ends-many': steps > 6 }]">
+            <span
+                ><span class="l-ends-step ui-num" aria-hidden="true">{{ formatNumber(1) }} – </span
+                ><bdi :lang="theirs">{{ content.low }}</bdi></span
+            ><span
+                ><span class="l-ends-step ui-num" aria-hidden="true">{{ formatNumber(steps) }} – </span
+                ><bdi :lang="theirs">{{ content.high }}</bdi></span
+            >
         </p>
     </div>
 </template>
@@ -97,6 +103,7 @@ const columns = computed(() =>
 }
 
 .l-column-fill {
+    block-size: var(--tall);
     inline-size: 100%;
     border-start-start-radius: var(--kds-radius-xs);
     border-start-end-radius: var(--kds-radius-xs);
@@ -129,12 +136,68 @@ const columns = computed(() =>
     font-weight: var(--kds-weight-strong);
 }
 
+.l-ends-step {
+    display: none;
+}
+
 .l-ends {
     display: flex;
     justify-content: space-between;
     gap: var(--kds-space-16);
     color: var(--kds-color-on-surface-variant);
     font-size: var(--kds-type-caption-size);
+}
+
+/* On a phone ten columns are narrower than what stands above and below them: then one row for each step. */
+@media (max-width: 40em) {
+    .l-columns-many {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--kds-space-4);
+    }
+
+    .l-columns-many > .l-column {
+        grid-template: auto / 3.75em minmax(0, 1fr) 3.25em;
+        align-items: center;
+        gap: var(--kds-space-8);
+    }
+
+    .l-columns-many .l-column-step {
+        order: -2;
+        justify-self: start;
+        white-space: nowrap;
+    }
+
+    .l-columns-many .l-column-track {
+        order: -1;
+        block-size: 0.75rem;
+        max-inline-size: none;
+        border: 0;
+        border-radius: var(--kds-radius-full);
+        background: var(--kds-color-surface-container);
+    }
+
+    .l-columns-many .l-column-n {
+        justify-self: end;
+    }
+
+    .l-columns-many .l-column-fill {
+        block-size: 100%;
+        inline-size: var(--tall);
+        border-radius: inherit;
+        transition-property: inline-size;
+    }
+
+    .l-ends-many {
+        display: block;
+    }
+
+    .l-ends-many > span {
+        display: block;
+    }
+
+    .l-ends-many .l-ends-step {
+        display: inline;
+    }
 }
 
 @media (forced-colors: active) {

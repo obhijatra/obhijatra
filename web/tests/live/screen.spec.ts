@@ -176,10 +176,7 @@ for (const look of LOOKS) {
         await guests[2]!.say({ type: 'vote', target: first, value: { vote: 1 } });
         await page.getByText('When does the boat clinic').waitFor();
         await picture('screen-questions');
-        await host.call('POST /api/v1/live/{session}/items', {
-            path: { session: e.id },
-            body: { ids: [first], do: 'highlight', to: '', text: '' },
-        });
+        await e.treat('highlight', first);
         await page.getByText('When does the boat clinic').waitFor({ state: 'detached' });
         await picture('screen-highlight');
     });

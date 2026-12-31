@@ -22,7 +22,10 @@ onMounted(() => field.value?.focus());
 
 function go() {
     const plain = plainCode(code.value);
-    if (!plain) wrong.value = w('code_needed');
+    if (!plain) {
+        wrong.value = w('code_needed');
+        field.value?.focus();
+    }
     // The address has the code, so that loading the page again leads back to it.
     else if (location.hash.slice(1) === encodeURIComponent(plain)) dispatchEvent(new Event('hashchange'));
     else location.hash = encodeURIComponent(plain);

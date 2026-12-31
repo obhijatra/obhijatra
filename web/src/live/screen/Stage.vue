@@ -4,7 +4,7 @@
 import { computed } from 'vue';
 import type { LiveInteraction } from '@/lib/api/types.gen';
 import Icon from '@/ui/Icon.vue';
-import { iconEmojiEvents, iconLock } from '@/ui/icons/icons';
+import { iconCheckCircle, iconEmojiEvents, iconLock } from '@/ui/icons/icons';
 import Countdown from '@/polls/Countdown.vue';
 import { phaseOf } from '@/polls/course';
 import type { AskList } from '@/polls/entries';
@@ -12,13 +12,21 @@ import Face from '@/polls/Face.vue';
 import { kindIcon, kindName } from '@/polls/kinds';
 import Board from '@/polls/results/Board.vue';
 import Results from '@/polls/results/Results.vue';
-import { pictureUrl } from '@/polls/room';
+import { isOpen, pictureUrl } from '@/polls/room';
 import { howMany } from '@/polls/value';
 import { w } from '@/polls/words';
 import Wall from './Wall.vue';
 
 // The poll that the room looks at.
-const props = defineProps<{ poll: LiveInteraction; ask: AskList; now: number; least: number }>();
+const props = defineProps<{
+    poll: LiveInteraction;
+    ask: AskList;
+    now: number;
+    /** So many must have answered before results are shown. */
+    least: number;
+    /** The session has ended. */
+    over: boolean;
+}>();
 const phase = computed(() => phaseOf(props.poll));
 const quiz = computed(() => props.poll.kind === 'quiz');
 const part = computed(() => {
@@ -30,16 +38,20 @@ const title = computed(() => part.value?.title ?? props.poll.title);
 const picture = computed(() => part.value?.picture ?? (part.value ? undefined : props.poll.picture));
 const kind = computed(() => (quiz.value ? 'quiz' : (part.value?.kind ?? props.poll.kind)));
 const content = computed(() => part.value ?? props.poll.content);
-const totals = computed(() =>
-    !quiz.value && part.value ? props.poll.totals?.parts?.[part.value.id] : props.poll.totals,
-);
-const people = computed(() => (quiz.value ? totals.value?.people : (totals.value?.people ?? 0)) ?? 0);
+/** Those of a part. While there are none, for example because too few have answered, those of the whole. */
+const totals = computed(() => (part.value && props.poll.totals?.parts?.[part.value.id]) || props.poll.totals);
+const people = computed(() => totals.value?.people ?? 0);
+const closed = computed(() => props.over || quiz.value || !isOpen(props.poll));
+/** Results are wanted, but fewer than `least` people have answered. */
+const few = computed(() => shown.value && !!totals.value?.few);
 /** Texts, ideas and questions are lists. */
 const written = computed(() => ['text', 'ideas', 'questions'].includes(kind.value));
 const shown = computed(() =>
     quiz.value ? phase.value === 'answer' : props.poll.results === 'shown' && !!totals.value,
 );
 const options = computed(() => content.value.options ?? []);
+/** The solution is shown: right options have a mark, also where no results stand beside them. */
+const revealed = computed(() => (quiz.value ? phase.value === 'answer' : !!props.poll.step?.revealed));
 const steps = computed(() => content.value.steps ?? 5);
 const highlighted = computed(() => props.poll.step?.item);
 const running = computed(() => phase.value === 'ask' && props.now < (props.poll.step?.ends_at ?? 0));
@@ -59,10 +71,10 @@ const note = computed(() => {
                 ><Icon :icon="iconLock" size="s" />{{ w('voting_closed') }}</span
             >
         </p>
-        <h1 class="s-title">{{ highlighted ? w('question_now') : title }}</h1>
+        <h1 class="s-title" dir="auto">{{ highlighted ? w('question_now') : title }}</h1>
         <blockquote v-if="highlighted" class="s-asked">
-            <p>{{ highlighted.text }}</p>
-            <footer>{{ highlighted.name || w('no_name') }}</footer>
+            <p dir="auto">{{ highlighted.text }}</p>
+            <footer dir="auto">{{ highlighted.name || w('no_name') }}</footer>
         </blockquote>
         <div v-else :class="['s-content', { 's-with-picture': picture }]">
             <img v-if="picture" class="s-picture" :src="pictureUrl(picture)" alt="" />
@@ -88,7 +100,7 @@ const note = computed(() => {
                 </template>
                 <template v-else-if="written">
                     <Wall
-                        v-if="kind === 'questions' || shown"
+                        v-if="kind === 'questions' || (shown && !few)"
                         :key="`${poll.id} ${part?.id}`"
                         :poll="poll"
                         :ask="ask"
@@ -97,7 +109,7 @@ const note = computed(() => {
                     <p v-else class="s-lead">{{ w('texts_n', { n: people }) }}</p>
                 </template>
                 <template v-else-if="kind === 'survey'">
-                    <p v-if="poll.content.intro" class="s-hint">{{ poll.content.intro }}</p>
+                    <p v-if="poll.content.intro" class="s-hint" dir="auto">{{ poll.content.intro }}</p>
                     <p class="s-lead">{{ w('survey_screen', { n: poll.content.parts?.length ?? 0 }) }}</p>
                 </template>
                 <Results
@@ -105,20 +117,35 @@ const note = computed(() => {
                     :kind="kind"
                     :content="content"
                     :totals="totals"
-                    :revealed="quiz || poll.step?.revealed"
+                    :revealed="revealed"
                     :least="least"
-                    :most="50"
+                    wall
                 />
                 <template v-else>
-                    <ul v-if="options.length" :class="['s-options', { 's-options-two': options.length > 5 }]">
-                        <li v-for="(o, i) in options" :key="o.id">
+                    <ul
+                        v-if="options.length"
+                        :class="[
+                            's-options',
+                            { 's-options-two': options.length > 5, 's-options-many': options.length > 14 },
+                        ]"
+                    >
+                        <li
+                            v-for="(o, i) in options"
+                            :key="o.id"
+                            :class="{ 's-option-right': revealed && o.correct }"
+                        >
                             <img
                                 v-if="o.picture"
                                 class="s-option-picture"
                                 :src="pictureUrl(o.picture)"
                                 alt=""
                             />
-                            <span>{{ o.text || w('picture_n', { n: i + 1 }) }}</span>
+                            <span dir="auto">{{ o.text || w('picture_n', { n: i + 1 }) }}</span>
+                            <Icon
+                                v-if="revealed && o.correct"
+                                :icon="iconCheckCircle"
+                                :label="w('correct')"
+                            />
                         </li>
                     </ul>
                     <ul
@@ -132,10 +159,8 @@ const note = computed(() => {
                         <span>{{ content.low }}</span><span>{{ content.high }}</span>
                     </p>
                     <p v-if="howMany(content)" class="s-hint">{{ howMany(content) }}</p>
-                    <p v-if="shown && totals?.few && least > 1" class="s-hint">
-                        {{ w('few', { n: least }) }}
-                    </p>
                 </template>
+                <p v-if="few" class="s-hint">{{ closed ? w('few_closed') : w('few', { n: least }) }}</p>
             </div>
         </div>
         <p v-if="!written && !(quiz && !part)" class="s-people ui-num">

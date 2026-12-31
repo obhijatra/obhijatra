@@ -3,7 +3,7 @@
 
 import { reactive, shallowReactive } from 'vue';
 import { ApiError } from '@/lib/api/client';
-import type { LiveItem, LiveMe, LiveState } from '@/lib/api/types.gen';
+import type { LiveItem, LiveMe, LiveMyReply, LiveState } from '@/lib/api/types.gen';
 import type { Room, Value } from '@/polls/room';
 import type { Event, EventType, Ticket } from './ticket';
 
@@ -23,6 +23,8 @@ export interface Standing<T> {
     fate: Fate;
     /** Why it was refused. */
     code?: string;
+    /** Only the last change was not taken: this value is an earlier one, which counts. */
+    counts?: boolean;
 }
 
 /** Why the server did not take something. */
@@ -35,6 +37,9 @@ const troubleOf = ({ fate, code }: Trouble): Trouble => ({ fate, ...(code && { c
 
 /** One of one's own entries, with where it is. */
 export type MyItem = LiveItem & { fate: Fate; code?: string };
+
+/** The same for a reply of one's own. */
+export type MyReply = LiveMyReply & { fate: Fate; code?: string };
 
 /** What an event is about. A newer one about the same thing takes the place of one that waits. */
 export function subject(e: Pick<Event, 'type' | 'target' | 'part' | 'value'>): string {
@@ -69,6 +74,8 @@ export class Mine {
     readonly waiting: Event[] = shallowReactive([]);
     /** What was not taken, by its subject, until the person does it again. */
     private readonly unhappy = reactive(new Map<string, Trouble & { event: Event }>());
+    /** Taken back here. A list that was fetched before may still have it. */
+    private readonly removed = shallowReactive(new Set<string>());
     private inFlight = new Set<string>();
     private busy = false;
     private stopped = false;
@@ -85,6 +92,8 @@ export class Mine {
         private readonly joinAgain: () => void,
         /** The server has said what became of an event. */
         private readonly heard: (event: Event, result: Result) => void = () => {},
+        /** Sending got no answer: the connection may be gone, also where nothing else has noticed yet. */
+        private readonly unheard: () => void = () => {},
     ) {
         this.waiting.push(...ticket.waiting());
     }
@@ -131,15 +140,26 @@ export class Mine {
 
     // ---- What the page shows ----
 
-    /** The answer to a poll or a part of a quiz. Null when there is none. */
+    /**
+     * The answer to a poll or a part of a quiz. Null when there is none. When one was refused it is that one,
+     * so that nothing has to be written twice; when a change came too late, the one that counts.
+     */
     answer(target: string, part?: string): Standing<Value> | null {
         const about = part ? `${target}/${part}` : target;
         const bad = this.unhappy.get(about);
         const e = this.pending(about);
         if (e) return e.type === 'clear' ? null : { value: e.value as Value, fate: 'sending' };
-        const has = this.room.me.answers?.[about];
-        if (bad) return { value: (has?.value ?? {}) as Value, ...troubleOf(bad) };
-        return has ? { value: has.value as Value, fate: 'sent' } : null;
+        const has = this.room.me.answers?.[about]?.value as Value | undefined;
+        if (bad) {
+            const tried = bad.event.type === 'answer' ? (bad.event.value as Value) : undefined;
+            const again = bad.fate === 'refused' && bad.code !== 'answered';
+            return {
+                value: (again ? (tried ?? has) : (has ?? tried)) ?? {},
+                ...troubleOf(bad),
+                ...(!again && !!has && { counts: true }),
+            };
+        }
+        return has ? { value: has, fate: 'sent' } : null;
     }
 
     vote(item: string): number {
@@ -171,12 +191,39 @@ export class Mine {
         }
         const add = (e: Event, how: { fate: Fate; code?: string }) => {
             if (e.type !== 'item' || e.target !== interaction) return;
-            const { item, ...rest } = e.value as unknown as { item: string; text: string };
+            const { item, ...rest } = this.written(e);
             if (!all.some((i) => i.id === item)) all.push({ ...rest, id: item, interaction, ...how });
         };
         for (const t of this.unhappy.values()) add(t.event, troubleOf(t));
         for (const e of this.waiting) add(e, { fate: 'sending' });
         return all.reverse();
+    }
+
+    /** One's own replies to a question, in their order, with those that are on their way or were not taken. */
+    replies(to: string): MyReply[] {
+        const all: MyReply[] = [];
+        for (const r of this.room.me.replies ?? [])
+            if (r.to === to && this.pending(r.id)?.type !== 'withdraw') all.push({ ...r, fate: 'sent' });
+        const add = (e: Event, how: { fate: Fate; code?: string }) => {
+            if (e.type !== 'reply' || e.target !== to) return;
+            const { item, ...rest } = this.written(e);
+            if (!all.some((r) => r.id === item))
+                all.push({ ...rest, id: item, interaction: '', to, state: '', at: Infinity, ...how });
+        };
+        for (const t of this.unhappy.values()) add(t.event, troubleOf(t));
+        for (const e of this.waiting) add(e, { fate: 'sending' });
+        return all;
+    }
+
+    /** A new entry or reply as others will see it. */
+    private written(e: Event) {
+        const { named, ...rest } = e.value as unknown as {
+            item: string;
+            text: string;
+            label?: string;
+            named?: boolean;
+        };
+        return { ...rest, ...(named && this.name && { name: this.name }) };
     }
 
     /** Why the last try to do something was not taken. */
@@ -187,6 +234,11 @@ export class Mine {
     /** The person has read why, and does not want to see it any more. */
     drop(about: string): void {
         this.unhappy.delete(about);
+    }
+
+    /** An entry or a reply that this person has taken back. */
+    isRemoved(id: string): boolean {
+        return this.removed.has(id) || this.pending(id)?.type === 'withdraw';
     }
 
     isWaiting(about: string): boolean {
@@ -200,7 +252,8 @@ export class Mine {
      * take an answer off the screen for a moment.
      */
     over = (room: Room, news: LiveState): Room => {
-        this.own = this.own.filter((o) => o.rev >= news.rev);
+        // A server that has started again tells everything, and its numbers may be smaller than before.
+        this.own = news.all && news.rev < this.room.rev ? [] : this.own.filter((o) => o.rev >= news.rev);
         if (news.me?.answers)
             this.ticket.atLeast(Math.max(0, ...Object.values(news.me.answers).map((a) => a.seq)));
         if (!news.me || !this.own.length) return room;
@@ -236,7 +289,7 @@ export class Mine {
             case 'name':
                 return (me) => ({ ...me, name: v.name ?? '' });
             case 'item': {
-                const { item, ...rest } = v as unknown as { item: string; text: string };
+                const { item, ...rest } = this.written(e);
                 return (me) =>
                     me.items?.some((i) => i.id === item)
                         ? me
@@ -255,11 +308,31 @@ export class Mine {
                               ],
                           };
             }
+            case 'reply': {
+                const { item, text, name } = this.written(e);
+                const made = {
+                    id: item,
+                    interaction: '',
+                    to: e.target!,
+                    text,
+                    ...(name && { name }),
+                    state: r.state ?? 'shown',
+                    at: now,
+                };
+                return (me) =>
+                    me.replies?.some((x) => x.id === item)
+                        ? me
+                        : { ...me, replies: [...(me.replies ?? []), made] };
+            }
             case 'edit':
                 return (me) =>
                     change(me, e.target!, { text: v.text ?? '', ...(r.state && { state: r.state }) });
             case 'withdraw':
-                return (me) => ({ ...me, items: (me.items ?? []).filter((i) => i.id !== e.target) });
+                return (me) => ({
+                    ...me,
+                    items: (me.items ?? []).filter((i) => i.id !== e.target),
+                    replies: (me.replies ?? []).filter((x) => x.id !== e.target),
+                });
         }
         return (me) => me;
     }
@@ -289,6 +362,7 @@ export class Mine {
             } else if (r.result !== 'old') {
                 const put = this.apply(e, r);
                 this.room.me = put(this.room.me);
+                if (e.type === 'withdraw') this.removed.add(e.target!);
                 this.own.push({ rev, put });
                 this.heard(e, r);
             }
@@ -330,7 +404,7 @@ export class Mine {
                         );
                     continue;
                 }
-                fails++;
+                if (++fails === 1 && !status) this.unheard();
                 await this.pause(Math.min(15_000, 500 * 2 ** fails) * (0.7 + 0.6 * Math.random()));
             }
             this.inFlight.clear();

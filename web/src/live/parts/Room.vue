@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, nextTick, provide, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, provide, ref, useTemplateRef, watch } from 'vue';
 import type { LiveInteraction } from '@/lib/api/types.gen';
 import AppBar from '@/ui/AppBar.vue';
 import Banner from '@/ui/Banner.vue';
@@ -10,28 +10,32 @@ import IconButton from '@/ui/IconButton.vue';
 import Skeleton from '@/ui/Skeleton.vue';
 import Tabs from '@/ui/Tabs.vue';
 import { showSnack } from '@/ui/snackbar';
+import { moveFocusTo } from '@/ui/use/focus';
 import { iconCampaign, iconCloudOff, iconMoreVert } from '@/ui/icons/icons';
+import { suggestLocale } from '@/lib/i18n';
 import { useClock } from '@/polls/clock';
 import { phaseOf } from '@/polls/course';
 import { isOpen } from '@/polls/room';
 import { resultsInWords } from '@/polls/results/spoken';
-import { w } from '@/polls/words';
+import { solutionOf } from '@/polls/value';
+import { hostLanguage, theirs, w } from '@/polls/words';
 import { HERE } from '../here';
-import { type Joined, rejoin, tab } from '../state';
+import { heardCode, type Joined, live, rejoin, tab } from '../state';
 import MenuSheet from './MenuSheet.vue';
 import Polls from './Polls.vue';
 import Questions from './Questions.vue';
 
 // The page of a participant while the session goes on.
 const props = defineProps<{ joined: Joined }>();
-const { follower, mine } = props.joined;
+const { follower, mine, ticket } = props.joined;
 const { room, link } = follower;
 
 const all = computed(() => room.interactions);
 const timed = computed(() => all.value.some((i) => phaseOf(i) === 'ask') || !!room.notice?.until);
 const time = useClock(follower.now, () => timed.value || document.visibilityState === 'visible');
 const over = computed(() => room.session?.state === 'ended');
-provide(HERE, { ...props.joined, time, over });
+const least = computed(() => room.session?.min_shown ?? 1);
+provide(HERE, { ...props.joined, time, over, least });
 
 const questions = computed(() => all.value.find((i) => i.kind === 'questions'));
 const polls = computed(() => {
@@ -43,6 +47,10 @@ const polls = computed(() => {
 const notice = computed(() => {
     const n = room.notice;
     return n?.text && (!n.until || n.until > time.value) ? n.text : '';
+});
+const waits = computed(() => {
+    if (!mine.waiting.length) return w('lost');
+    return ticket.loose ? w('lost_loose') : w('lost_waiting');
 });
 const menu = ref(false);
 const tabs = computed(() => [
@@ -66,9 +74,43 @@ watch(
     },
 );
 
+watch(
+    () => room.session?.code,
+    (code) => code && heardCode(code),
+    { immediate: true },
+);
+watch(
+    () => room.session?.language,
+    (l) => {
+        hostLanguage.value = l ?? '';
+        // Whoever came back without looking the session up has not heard of its language yet.
+        if (l && !live.found) void suggestLocale(l);
+    },
+    { immediate: true },
+);
+
+// The form for joining is gone, and with it the place of whoever uses a keyboard or a screen reader.
+const main = useTemplateRef<HTMLElement>('main');
+watch(
+    () => live.pressed && !!room.session && !!main.value,
+    (there) => {
+        if (!there) return;
+        live.pressed = false;
+        void moveFocusTo(() => main.value?.querySelector<HTMLElement>('h2'), { preventScroll: true });
+    },
+    { immediate: true, flush: 'post' },
+);
+
 // ---- What is said to whoever listens to the page, and moving to what is new ----
 
 const said = ref('');
+/** Later it would only be in the way of whoever reads through the page, and numbers in it grow old. */
+let silence: ReturnType<typeof setTimeout> | undefined;
+watch(said, (words) => {
+    clearTimeout(silence);
+    if (words.trim()) silence = setTimeout(() => (said.value = ' '), 10_000);
+});
+onBeforeUnmount(() => clearTimeout(silence));
 /** What has been said about each poll. */
 const told = new Map<string, string>();
 
@@ -89,10 +131,11 @@ function about(i: LiveInteraction): [mark: string, words: string] {
                     w('say_question', { n: i.step?.n ?? 1, of: i.step?.of ?? 1, title: part?.title ?? '' }),
                 ];
             case 'answer': {
-                const correct = (part?.options ?? []).filter((o) => o.correct).map((o) => o.text);
-                const solution = w('say_solution', { answer: correct.join(', ') });
                 const verdict = me?.last ? w(me.last.right ? 'right' : 'wrong') : '';
-                return [`answer ${i.step?.n}${me?.last ? ' me' : ''}`, `${verdict} ${solution}`];
+                return [
+                    `answer ${i.step?.n}${me?.last ? ' me' : ''}`,
+                    `${verdict} ${solutionOf(part ?? {})}`,
+                ];
             }
             case 'board':
             case 'final':
@@ -104,12 +147,15 @@ function about(i: LiveInteraction): [mark: string, words: string] {
         return [`${phase} ${i.step?.n}`, w('time_up')];
     }
     const open = isOpen(i) && !over.value;
-    if (i.results === 'shown' && (!open || answeredIn(i))) {
-        const words = resultsInWords(i.kind, i.content, i.totals);
-        if (words) return ['results', w('say_about', { title: i.title, text: words })];
-    }
-    if (!open) return ['closed', w('say_closed', { title: i.title })];
-    return ['open', w('say_new', { title: i.title })];
+    const results =
+        i.results === 'shown' && (!open || answeredIn(i)) ? resultsInWords(i.kind, i.content, i.totals) : '';
+    const solution = i.step?.revealed ? solutionOf(i.content) : '';
+    const text = [results, solution].filter(Boolean).join(' ');
+    // Results are said once while people vote, and once more when nothing changes any more.
+    const mark = `${open ? 'open' : 'closed'}${results && ' results'}${solution && ' solution'}`;
+    if (open)
+        return [mark, text ? w('say_about', { title: i.title, text }) : w('say_new', { title: i.title })];
+    return [mark, text ? w('say_final', { title: i.title, text }) : w('say_closed', { title: i.title })];
 }
 
 const writing = () => {
@@ -138,10 +184,12 @@ watch(
         for (const i of polls.value) {
             const [mark, words] = about(i);
             const before = told.get(i.id);
-            // Results that were said once are not said again with every vote.
-            if (before === mark || (before === 'results' && mark === 'closed')) continue;
+            if (before === mark) continue;
             told.set(i.id, mark);
-            if (start) continue;
+            // When something was only taken away, such as the results, there is nothing to say.
+            if (before?.startsWith(mark)) continue;
+            // The end of the session is said for all of them.
+            if (start || over.value) continue;
             if (words) news.push(words);
             if (!before || mark.startsWith('ask ')) void show(i.id, true);
         }
@@ -170,14 +218,16 @@ watch(
                 />
             </template>
         </AppBar>
-        <main id="main" class="p-main" tabindex="-1">
+        <main id="main" ref="main" class="p-main" tabindex="-1">
             <p class="ui-visually-hidden" role="status">{{ said }}</p>
             <div class="p-notices" role="status">
                 <p v-if="link === 'lost'" class="p-lost">
                     <Icon :icon="iconCloudOff" size="s" />
-                    {{ mine.waiting.length ? w('lost_waiting') : w('lost') }}
+                    {{ waits }}
                 </p>
-                <Banner v-if="notice" :icon="iconCampaign" tone="info">{{ notice }}</Banner>
+                <Banner v-if="notice" :icon="iconCampaign" tone="info"
+                    ><span dir="auto" :lang="theirs">{{ notice }}</span></Banner
+                >
                 <Banner v-if="over" tone="neutral">{{ w('over') }}</Banner>
             </div>
             <Skeleton v-if="!room.session" :lines="4" />

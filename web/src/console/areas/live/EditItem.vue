@@ -23,7 +23,7 @@ const form = useSubmit(
     async (attempt) => {
         await call('POST /api/v1/live/{session}/items', {
             path: { session: session.id },
-            body: { do: 'edit', ids: [props.item.id!], to: '', text: text.value },
+            body: { do: 'edit', ids: [props.item.id!], seen: [], to: '', text: text.value },
             attempt,
         });
         emit('done');

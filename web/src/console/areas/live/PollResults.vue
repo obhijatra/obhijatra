@@ -105,7 +105,7 @@ async function takeOut(q: Question, word: string) {
                         <Button
                             v-for="x in q.totals.left_out"
                             :key="x.text"
-                            :disabled="!session.may || cleared"
+                            :disabled="!session.may || cleared || x.blocked"
                             @click="session.run(() => take(q, x.text, false))"
                             >{{ x.text }} <span class="ui-num">{{ formatNumber(x.n) }}</span><span
                                 class="ui-visually-hidden"
@@ -113,7 +113,12 @@ async function takeOut(q: Question, word: string) {
                             ></Button
                         >
                     </div>
-                    <p class="ui-caption ui-muted">{{ h('left_out_text') }}</p>
+                    <p v-if="q.totals.left_out.some((x) => !x.blocked)" class="ui-caption ui-muted">
+                        {{ h('left_out_text') }}
+                    </p>
+                    <p v-if="q.totals.left_out.some((x) => x.blocked)" class="ui-caption ui-muted">
+                        {{ h('left_out_blocked') }}
+                    </p>
                 </template>
             </template>
             <TextList
@@ -122,7 +127,7 @@ async function takeOut(q: Question, word: string) {
                 :part="q.part"
                 :changed="q.totals.changed ?? totals.changed ?? q.totals.people"
             />
-            <Results v-else :kind="q.kind" :content="q.content" :totals="q.totals" revealed />
+            <Results v-else :kind="q.kind" :content="q.content" :totals="q.totals" :least="1" revealed />
             <template v-if="q.kind === 'choice' && q.content.other && q.totals.other && !cleared">
                 <component :is="below(q)" class="ui-label">{{ h('other_words') }}</component>
                 <TextList :poll="poll" :part="q.part" :changed="q.totals.other" />

@@ -73,17 +73,37 @@ export const newDraft = (kind: string): LiveDraft => ({
     content: newContent(kind),
 });
 
+/** Everything in order is 0 here, so that it stays everything when an option comes or goes. */
+const ranked = <T extends LiveContent>(x: T): T =>
+    x.rank && x.rank >= (x.options?.length ?? 0) ? { ...x, rank: 0 } : x;
+/** Both a poll and each of its questions. */
+const throughout = (c: LiveContent, change: <T extends LiveContent>(x: T) => T): LiveContent => ({
+    ...change(c),
+    ...(c.parts && { parts: c.parts.map(change) }),
+});
+
 /** A poll that exists, as it is sent when it is saved. */
-export const draftOf = (i: LiveInteraction): LiveDraft =>
-    JSON.parse(
-        JSON.stringify({
-            kind: i.kind,
-            title: i.title,
-            picture: i.picture ?? '',
-            results: i.results,
-            content: i.content,
-        }),
-    ) as LiveDraft;
+export function draftOf(i: LiveInteraction): LiveDraft {
+    const { kind, title, picture = '', results, content } = i;
+    const draft = { kind, title, picture, results, content: throughout(content, ranked) };
+    return JSON.parse(JSON.stringify(draft)) as LiveDraft;
+}
+
+/**
+ * What is saved: what hosts change with a button while the poll runs, such as whether people see the results, is as
+ * it is now, unless it was changed on the page for the wording.
+ */
+export function withStepsOf(draft: LiveDraft, before: LiveInteraction, now: LiveInteraction): LiveDraft {
+    const { asking, voting } = now.content;
+    return {
+        ...draft,
+        results: draft.results === before.results ? now.results : draft.results,
+        content: {
+            ...draft.content,
+            ...(draft.kind === 'questions' && { asking: !!asking, voting: !!voting }),
+        },
+    };
+}
 
 type Fixed = ReadonlySet<string> | undefined;
 
@@ -93,12 +113,18 @@ function written(all: LiveOption[], fixed: Fixed): LiveOption[] {
     return some.length < 2 ? all : some;
 }
 
-/** A poll without the empty lines of its lists of options. */
+/** Nobody can choose more than there is. */
+function within<T extends LiveContent>(x: T): T {
+    if (!x.max) return x;
+    const max = Math.max(1, Math.min(x.max, (x.options?.length ?? 0) + (x.other ? 1 : 0)));
+    return { ...x, max, min: Math.min(x.min ?? 1, max) };
+}
+
+/** A poll without the empty lines of its lists of options, and with numbers that fit what is left. */
 export function withoutBlanks(draft: LiveDraft, fixed?: Fixed): LiveDraft {
-    const less = <T extends { options?: LiveOption[] }>(x: T): T =>
-        x.options ? { ...x, options: written(x.options, fixed) } : x;
-    const { parts } = draft.content;
-    return { ...draft, content: { ...less(draft.content), ...(parts && { parts: parts.map(less) }) } };
+    const less = <T extends LiveContent>(x: T): T =>
+        x.options ? ranked(within({ ...x, options: written(x.options, fixed) })) : x;
+    return { ...draft, content: throughout(draft.content, less) };
 }
 
 type Problems = Record<string, string | undefined>;

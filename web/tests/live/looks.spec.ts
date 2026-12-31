@@ -295,10 +295,7 @@ for (const look of PHONES) {
             named: true,
         });
         const second = await guests[1]!.write(ask, 'When does the boat clinic come to our island again?');
-        await host.call('POST /api/v1/live/{session}/items', {
-            path: { session: e.id },
-            body: { ids: [first, second], do: 'show', to: '', text: '' },
-        });
+        await e.treat('show', first, second);
         await guests[2]!.say(
             { type: 'vote', target: first, value: { vote: 1 } },
             { type: 'vote', target: second, value: { vote: 1 } },

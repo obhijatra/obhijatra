@@ -3,8 +3,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { call } from '@/lib/api/client';
-import type { LiveContent, LiveInteraction } from '@/lib/api/types.gen';
+import type { LiveInteraction } from '@/lib/api/types.gen';
+import { formatDate } from '@/lib/i18n';
 import Button from '@/ui/Button.vue';
 import {
     iconArrowForward,
@@ -23,10 +23,10 @@ import Switch from '@/ui/Switch.vue';
 import { beside, goTo, type Move, phaseOf } from '@/polls/course';
 import { kindName } from '@/polls/kinds';
 import { pictureUrl } from '@/polls/room';
+import { useSettle } from '@/polls/settle';
 import { w } from '@/polls/words';
 import NotFound from '../../frame/NotFound.vue';
 import { useTitle } from '../../title';
-import { draftOf } from './draft';
 import PollResults from './PollResults.vue';
 import QuizCourse from './QuizCourse.vue';
 import { pollLook, useSession } from './session';
@@ -67,24 +67,13 @@ async function act(move: Move) {
 }
 const busy = (what: string) => session.doing === `${what} ${id}`;
 
+// The same button stands on the page of the next poll, which would then be over before anybody has seen it.
+const settle = useSettle();
+settle.begin();
 async function go(to: LiveInteraction) {
+    if (settle.on) return;
     if (running.value && session.may && !(await session.act(goTo(to)))) return;
     await router.push(session.at('polls', to.id));
-}
-
-/** Asking and voting are part of the content of the audience's questions. */
-async function change(part: Partial<LiveContent>) {
-    const draft = draftOf(poll.value);
-    const done = await session.run(() =>
-        call('PUT /api/v1/live/{session}/interactions/{interaction}', {
-            path: { session: session.id, interaction: id },
-            body: {
-                draft: { ...draft, content: { ...draft.content, ...part } },
-                revision: poll.value.revision ?? '',
-            },
-        }),
-    );
-    if (!done) tries.value++;
 }
 </script>
 
@@ -97,15 +86,24 @@ async function change(part: Partial<LiveContent>) {
                     h('on_screen')
                 }}</StatusChip>
                 <StatusChip :tone="look.tone" :icon="look.icon" filled>{{ look.text }}</StatusChip>
-                <Button v-if="session.may" :icon="iconEdit" :to="session.at('polls', id, 'edit')">{{
-                    h('edit')
-                }}</Button>
+                <Button
+                    v-if="session.may && !cleared"
+                    :icon="iconEdit"
+                    :to="session.at('polls', id, 'edit')"
+                    >{{ h('edit') }}</Button
+                >
             </template>
         </PageHeader>
         <div :class="['h-run', { 'h-run-read': !session.may }]">
             <section v-if="session.may" class="h-controls" :aria-label="h('controls')">
                 <p v-if="!running" class="ui-muted">
-                    {{ session.session.state === 'ended' ? h('run_ended') : h('run_draft') }}
+                    {{
+                        cleared
+                            ? h('ended_cleared', { date: formatDate(session.session.cleared_at) })
+                            : session.session.state === 'ended'
+                              ? h('run_ended')
+                              : h('run_draft')
+                    }}
                 </p>
                 <template v-else>
                     <template v-if="poll.state === 'draft' || poll.state === 'closed'">
@@ -149,13 +147,15 @@ async function change(part: Partial<LiveContent>) {
                                 :key="`asking ${tries}`"
                                 :label="h('asking')"
                                 :model-value="!!poll.content.asking"
-                                @update:model-value="change({ asking: $event })"
+                                @update:model-value="
+                                    act({ do: $event ? 'take_questions' : 'stop_questions' })
+                                "
                             />
                             <Switch
                                 :key="`voting ${tries}`"
                                 :label="h('voting')"
                                 :model-value="!!poll.content.voting"
-                                @update:model-value="change({ voting: $event })"
+                                @update:model-value="act({ do: $event ? 'take_votes' : 'stop_votes' })"
                             />
                         </template>
                         <SurveyScreen v-if="kind === 'survey'" :poll="poll" />

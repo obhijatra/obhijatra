@@ -41,6 +41,7 @@ import {
 import type { AskList } from '@/polls/entries';
 import { Follower } from '@/polls/follow';
 import { merged, emptyRoom } from '@/polls/room';
+import { useSettle } from '@/polls/settle';
 import { w } from '@/polls/words';
 import { useFit } from './fit';
 import JoinCard from './JoinCard.vue';
@@ -118,8 +119,10 @@ if (fits && !framed)
     );
 
 let busy = false;
+// Somebody who presses the space bar twice wants one step: the second would end a question as soon as it was asked.
+const settle = useSettle();
 async function lead(choose: (now: typeof room) => Move | null) {
-    if (busy || !mayLead.value) return;
+    if (busy || settle.on || !mayLead.value) return;
     busy = true;
     try {
         // Hosts see drafts too, and the screen does not know them.
@@ -131,6 +134,7 @@ async function lead(choose: (now: typeof room) => Move | null) {
             body: wholeMove(move),
             attempt: new Attempt(),
         });
+        settle.begin();
         follower.nudge();
     } catch (e) {
         showSnack(errorText(e));
@@ -172,6 +176,8 @@ function key(e: KeyboardEvent) {
     // On a button the space bar presses that button.
     if (e.key === ' ' && (e.target as Element).closest('button')) return;
     const name = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    // What does not fit even in small letters is scrolled with these, once somebody has gone into it.
+    if (/^(Arrow(Up|Down)|Page)/.test(name) && cut.value && document.activeElement === stage.value) return;
     const act = OWN_KEYS[name] ?? (mayLead.value ? KEYS[name] : undefined);
     if (!act) return;
     e.preventDefault();
@@ -204,7 +210,9 @@ onMounted(() => {
         <div v-else-if="!room.session" class="s-lobby" role="status"><Spinner /></div>
         <template v-else>
             <div class="s-top" role="status">
-                <Banner v-if="notice" tone="info" :icon="iconCampaign">{{ notice }}</Banner>
+                <Banner v-if="notice" tone="info" :icon="iconCampaign"
+                    ><span dir="auto">{{ notice }}</span></Banner
+                >
             </div>
             <main id="main" ref="stage" class="s-stage" :tabindex="cut ? 0 : undefined">
                 <div>
@@ -215,10 +223,11 @@ onMounted(() => {
                         :ask="items"
                         :now="time"
                         :least="room.session.min_shown"
+                        :over="over"
                     />
                     <div v-else class="s-lobby">
-                        <h1 class="s-title">{{ room.session.name }}</h1>
-                        <p v-if="room.session.place" class="s-place">{{ room.session.place }}</p>
+                        <h1 class="s-title" dir="auto">{{ room.session.name }}</h1>
+                        <p v-if="room.session.place" class="s-place" dir="auto">{{ room.session.place }}</p>
                         <p v-if="over" class="s-lead">{{ w('over') }}</p>
                         <JoinCard v-else :session="room.session" :joined="joined" />
                     </div>

@@ -4,9 +4,10 @@
 import { computed, ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { LiveDetail, LiveSettings } from '@/lib/api/types.gen';
-import { formatDateTime } from '@/lib/i18n';
+import { formatDate, formatDateTime } from '@/lib/i18n';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
+import { confirm } from '@/ui/dialogs';
 import RadioGroup from '@/ui/RadioGroup.vue';
 import Select from '@/ui/Select.vue';
 import { showSnack } from '@/ui/snackbar';
@@ -92,6 +93,37 @@ const form = useSubmit(
         closes_at: draft.value.closes_at < 0 ? h('time_unclear') : undefined,
     }),
 );
+const DAY = 24 * 3_600_000;
+/** When what single people have given is deleted, for a session that is over. */
+const deletion = computed(() => {
+    const { ended_at: ended, cleared_at: cleared } = session.session;
+    return ended && !cleared ? ended + draft.value.keep_days * DAY : 0;
+});
+/** What saving deletes for good is asked about first. */
+async function agreed(): Promise<boolean> {
+    const { names, keep_days: days, cleared_at: cleared } = session.session;
+    if (draft.value.names === 'off' && names !== 'off' && !cleared && session.room.counts?.joined)
+        if (
+            !(await confirm({
+                title: h('unname_title'),
+                text: h('unname_text'),
+                confirm: h('unname_do'),
+                danger: true,
+            }))
+        )
+            return false;
+    if (!deletion.value || draft.value.keep_days >= days || deletion.value > session.now()) return true;
+    return confirm({
+        title: h('forget_title'),
+        text: h('forget_text', { n: draft.value.keep_days }),
+        confirm: h('forget_do'),
+        danger: true,
+    });
+}
+async function save(e: Event) {
+    const from = { currentTarget: e.currentTarget } as Event;
+    if (await agreed()) await form.submit(from);
+}
 /** Few answers and no names: somebody could be recognised by an answer. */
 const risky = computed(() => draft.value.names === 'off' && draft.value.min_shown < NAMELESS_LEAST);
 const numbers = (all: number[], now: number, text: (n: number) => string) =>
@@ -101,7 +133,7 @@ const numbers = (all: number[], now: number, text: (n: number) => string) =>
 <template>
     <TabHeader :heading="t('project_settings')" />
     <AsyncView :of="settings">
-        <form class="c-sections" novalidate :inert="form.busy" @submit.prevent="form.submit">
+        <form class="c-sections" novalidate :inert="form.busy" @submit.prevent="save">
             <PageSection :heading="h('name_section')" :text="h('name_section_text')">
                 <TextField
                     v-model="draft.name"
@@ -174,7 +206,13 @@ const numbers = (all: number[], now: number, text: (n: number) => string) =>
                     v-model="draft.keep_days"
                     width="m"
                     :label="h('keep_days')"
-                    :hint="h('keep_days_hint')"
+                    :hint="
+                        !deletion
+                            ? h('keep_days_hint')
+                            : deletion > session.now()
+                              ? h('keep_days_until', { date: formatDate(deletion) })
+                              : h('keep_days_now')
+                    "
                     :options="
                         numbers([1, 7, 30, 90, 180, 365, 1095, 3650], draft.keep_days, (n) =>
                             h('days_n', { n }),

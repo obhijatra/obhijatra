@@ -51,7 +51,7 @@ const note = (p: LiveInteraction) =>
         .join(' · ');
 
 const lines = (p: LiveInteraction, at: number): MenuItem[] => [
-    { id: 'edit', label: h('edit'), icon: iconEdit },
+    ...(session.session.cleared_at ? [] : [{ id: 'edit', label: h('edit'), icon: iconEdit }]),
     { id: 'up', label: h('move_up'), icon: iconArrowUpward, disabled: at === 0 },
     { id: 'down', label: h('move_down'), icon: iconArrowDownward, disabled: at === polls.value.length - 1 },
     ...(answered(p) || p.state !== 'draft'

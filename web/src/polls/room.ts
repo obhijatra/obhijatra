@@ -54,6 +54,9 @@ export interface Asked {
     content: LiveContent;
 }
 
+/** Another one with the same in it, which can be changed without changing the first. */
+export const copyOf = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
 export const askedPart = (p: LivePart): Asked => ({
     id: p.id,
     kind: p.kind ?? 'choice',

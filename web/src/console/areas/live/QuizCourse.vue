@@ -16,6 +16,7 @@ import Menu from '@/ui/Menu.vue';
 import { useClock } from '@/polls/clock';
 import Countdown from '@/polls/Countdown.vue';
 import { nextStep, phaseOf, type QuizStep } from '@/polls/course';
+import { useSettle } from '@/polls/settle';
 import { w } from '@/polls/words';
 import { useSession } from './session';
 import { h } from './words';
@@ -48,7 +49,12 @@ const others = computed(() =>
                   (x) => !props.poll.step?.asked?.includes(Number(x.id)) && Number(x.id) !== step.value?.n,
               ),
 );
-const act = (s: QuizStep) => session.act({ ...s, interaction: props.poll.id });
+// The button for the next step stands where the last one was, and a question can be asked only once.
+const settle = useSettle();
+const held = computed(() => !!session.doing || settle.on);
+async function act(s: QuizStep) {
+    if (!held.value && (await session.act({ ...s, interaction: props.poll.id }))) settle.begin();
+}
 </script>
 
 <template>
@@ -77,7 +83,7 @@ const act = (s: QuizStep) => session.act({ ...s, interaction: props.poll.id });
         size="l"
         block
         :icon="LOOKS[step.do].icon"
-        :busy="!!session.doing"
+        :busy="held"
         @click="act(step)"
         >{{ LOOKS[step.do].text(step) }}</Button
     >
@@ -103,6 +109,7 @@ const act = (s: QuizStep) => session.act({ ...s, interaction: props.poll.id });
         kind="text"
         block
         :icon="iconEmojiEvents"
+        :busy="held"
         @click="act({ do: 'final' })"
         >{{ h('quiz_early') }}</Button
     >

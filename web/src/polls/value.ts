@@ -75,6 +75,13 @@ export function problemWith({ kind, content: c }: Asked, value: Value): string |
     return undefined;
 }
 
+/** The right options in words; empty while they are not told, or where there are none. */
+export function solutionOf(c: Pick<LiveContent, 'options'>): string {
+    const options = c.options ?? [];
+    const right = options.flatMap((o, i) => (o.correct ? [o.text || w('picture_n', { n: i + 1 })] : []));
+    return right.length ? w('say_solution', { answer: right.join(', ') }) : '';
+}
+
 /** The answer in words, for the person who gave it. */
 export function inWords({ kind, content: c }: Asked, value: Value): string[] {
     const name = (id: string) => c.options?.find((o) => o.id === id)?.text ?? '';

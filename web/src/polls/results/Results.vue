@@ -19,9 +19,11 @@ const props = defineProps<{
     /** What the participant has answered, to be marked. */
     mine?: Value | undefined;
     /** So many must have answered before the results are shown. */
-    least?: number | undefined;
-    /** The most words of a cloud. */
-    most?: number | undefined;
+    least: number;
+    /** Nobody can answer any more. */
+    closed?: boolean | undefined;
+    /** For the screen in the room: no more than can be read from a seat. */
+    wall?: boolean | undefined;
 }>();
 
 const text = (id: string) => {
@@ -66,24 +68,40 @@ const ranks = computed<Bar[]>(() => {
         .sort((a, b) => b.value - a.value)
         .map((b, i) => ({ ...b, place: i + 1 }));
 });
+
+/** More bars than this have no room on a wall, however small they are. */
+const MOST = 24;
+const left = computed(() =>
+    props.wall ? Math.max(0, (props.content.options?.length ?? 0) + (props.content.other ? 1 : 0) - MOST) : 0,
+);
+/** Those with the most votes, in the order in which they were, and the right ones in any case. */
+function fewer(bars: readonly Bar[]): readonly Bar[] {
+    if (!left.value) return bars;
+    const first = (b: Bar) => (props.revealed && b.correct ? Infinity : b.value);
+    const chosen = new Set([...bars].sort((a, b) => first(b) - first(a)).slice(0, MOST));
+    return bars.filter((b) => chosen.has(b));
+}
 </script>
 
 <template>
-    <p v-if="totals.few" class="ui-muted">{{ w('few', { n: least ?? 1 }) }}</p>
+    <p v-if="totals.few" class="ui-muted">{{ closed ? w('few_closed') : w('few', { n: least }) }}</p>
     <p v-else-if="!totals.people" class="ui-muted">{{ w('no_answers') }}</p>
-    <Bars
-        v-else-if="kind === 'choice' || kind === 'quiz'"
-        :bars="votes"
-        :figures="content.figures === 'count' ? 'count' : 'percent'"
-        :revealed="revealed"
-    />
+    <template v-else-if="kind === 'choice' || kind === 'quiz'">
+        <Bars
+            :bars="fewer(votes)"
+            :figures="content.figures === 'count' ? 'count' : 'percent'"
+            :revealed="revealed"
+        />
+        <p v-if="left" class="ui-muted">{{ w('and_more', { n: left }) }}</p>
+    </template>
     <template v-else-if="kind === 'words'">
-        <Cloud v-if="totals.words?.length" :words="totals.words" :most="most" />
+        <Cloud v-if="totals.words?.length" :words="totals.words" :most="wall ? 50 : undefined" />
         <p v-else class="ui-muted">{{ w('no_answers') }}</p>
     </template>
     <Rated v-else-if="kind === 'rating'" :content="content" :totals="totals" :mine="mine?.step" />
     <div v-else-if="kind === 'ranking'" class="ui-stack-s">
-        <Bars :bars="ranks" figures="points" />
+        <Bars :bars="fewer(ranks)" figures="points" />
+        <p v-if="left" class="ui-muted">{{ w('and_more', { n: left }) }}</p>
         <p class="ui-caption ui-muted">{{ w('points_mean', { n: content.options?.length ?? 0 }) }}</p>
     </div>
 </template>

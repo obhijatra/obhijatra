@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { LiveInteraction, LiveItem } from '@/lib/api/types.gen';
+import type { LiveInteraction, LiveItem, LiveReply } from '@/lib/api/types.gen';
 import { formatNumber, formatTime } from '@/lib/i18n';
 import Button from '@/ui/Button.vue';
 import Icon from '@/ui/Icon.vue';
@@ -36,8 +36,10 @@ const props = defineProps<{
     poll: LiveInteraction;
     highlighted: boolean;
     may: boolean;
+    /** Something is being done with it. */
+    busy?: boolean | undefined;
 }>();
-const emit = defineEmits<{ choose: [what: string]; reply: [what: string, id: string] }>();
+const emit = defineEmits<{ choose: [what: string]; reply: [what: string, reply: LiveReply] }>();
 
 const question = computed(() => props.poll.kind === 'questions');
 const state = computed(() => props.item.state ?? 'shown');
@@ -100,20 +102,20 @@ const lines = computed<MenuItem[]>(() => [
                         <span v-if="r.state === 'dismissed'">{{ h('items_dismissed') }}</span>
                     </p>
                     <div v-if="may" class="ui-cluster">
-                        <Button v-if="r.state === 'waiting'" @click="emit('reply', 'show', r.id)">{{
+                        <Button v-if="r.state === 'waiting'" @click="emit('reply', 'show', r)">{{
                             h('show_item')
                         }}</Button>
                         <Button
                             v-if="r.state === 'waiting'"
                             kind="text"
-                            @click="emit('reply', 'dismiss', r.id)"
+                            @click="emit('reply', 'dismiss', r)"
                             >{{ h('dismiss') }}</Button
                         >
                         <Button
                             v-else
                             kind="danger-text"
                             class="c-flush"
-                            @click="emit('reply', 'delete', r.id)"
+                            @click="emit('reply', 'delete', r)"
                             >{{ h('reply_delete') }}</Button
                         >
                     </div>
@@ -121,12 +123,14 @@ const lines = computed<MenuItem[]>(() => [
             </ul>
             <div v-if="may" class="ui-cluster h-item-do">
                 <template v-if="state === 'waiting'">
-                    <Button kind="tonal" :icon="iconCheck" @click="emit('choose', 'show')">{{
+                    <Button kind="tonal" :icon="iconCheck" :busy="busy" @click="emit('choose', 'show')">{{
                         h('show_item')
                     }}</Button>
-                    <Button kind="text" @click="emit('choose', 'dismiss')">{{ h('dismiss') }}</Button>
+                    <Button kind="text" :busy="busy" @click="emit('choose', 'dismiss')">{{
+                        h('dismiss')
+                    }}</Button>
                 </template>
-                <Button v-else-if="state === 'dismissed'" @click="emit('choose', 'show')">{{
+                <Button v-else-if="state === 'dismissed'" :busy="busy" @click="emit('choose', 'show')">{{
                     h('show_after_all')
                 }}</Button>
                 <template v-else>

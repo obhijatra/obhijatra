@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { reactive } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { Attempt } from '@/lib/api/attempt';
 import { ApiError, send } from '@/lib/api/client';
 import type { LiveMade } from '@/lib/api/types.gen';
@@ -10,6 +10,23 @@ import { useSession } from './session';
 
 const LARGEST = 5 * 1024 * 1024;
 export const PICTURES = 'image/png,image/jpeg,image/webp,image/gif';
+
+/** How many pictures are on their way to the server, and whether one of them has failed since all was quiet. */
+export const sending = ref(0);
+let failed = false;
+
+/** Waits for the pictures that are on their way. False when one of them has not arrived. */
+export async function picturesSent(): Promise<boolean> {
+    if (!sending.value) return true;
+    await new Promise<void>((resolve) => {
+        const stop = watch(sending, (n) => {
+            if (n) return;
+            stop();
+            resolve();
+        });
+    });
+    return !failed;
+}
 
 /**
  * Puts a picture that somebody chooses into the session and its ID into `into`. It is made smaller here, and
@@ -25,6 +42,7 @@ export function usePicture(into: { value: string | undefined }, maxPixels: numbe
             const file = el.files?.[0];
             if (!file || state.busy) return;
             state.busy = true;
+            if (!sending.value++) failed = false;
             state.wrong = undefined;
             try {
                 const { picture } = await import('@/fill/pictures');
@@ -41,8 +59,10 @@ export function usePicture(into: { value: string | undefined }, maxPixels: numbe
                 into.value = ((await res.json()) as LiveMade).id;
             } catch (e) {
                 state.wrong = errorText(e);
+                failed = true;
             } finally {
                 state.busy = false;
+                sending.value--;
                 // Choosing the same file again must count as a change.
                 el.value = '';
             }

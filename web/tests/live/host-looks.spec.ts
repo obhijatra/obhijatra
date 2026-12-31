@@ -150,10 +150,7 @@ for (const look of LOOKS) {
         await first!.write(asked, 'Why is the clinic closed on Fridays?', { named: true });
         await second!.write(asked, 'How often is the water of the tube wells tested?');
         const shown = await third!.write(asked, 'Who repairs the pump of our ward?', { named: true });
-        await e.host.call('POST /api/v1/live/{session}/items', {
-            path: { session: e.id },
-            body: { do: 'show', ids: [shown], to: '', text: '' },
-        });
+        await e.treat('show', shown);
         await first!.say({ type: 'vote', target: shown, value: { vote: 1 } });
         await e.host.call('POST /api/v1/live/{session}/items/{item}/reply', {
             path: { session: e.id, item: shown },

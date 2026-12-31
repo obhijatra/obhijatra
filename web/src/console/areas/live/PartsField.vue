@@ -172,7 +172,7 @@ watch(
                             correct
                             :errors="errors"
                             :at="`content.parts.${i}.`"
-                            :fixed="fixed"
+                            :fixed="isFixed(p) ? fixed : undefined"
                             :model-value="p.options ?? []"
                             @update:model-value="put(p.id, { options: $event })"
                         />
@@ -194,7 +194,7 @@ watch(
                             :kind="p.kind ?? 'choice'"
                             :errors="errors"
                             :at="`content.parts.${i}.`"
-                            :fixed="fixed"
+                            :fixed="isFixed(p) ? fixed : undefined"
                             :answered="isFixed(p)"
                             :model-value="p"
                             @update:model-value="put(p.id, $event)"

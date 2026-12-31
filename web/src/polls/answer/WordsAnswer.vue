@@ -12,6 +12,7 @@ import { w } from '../words';
 const props = defineProps<{
     asked: Asked;
     label: string;
+    labelLang?: string | undefined;
     hideLabel?: boolean | undefined;
     error?: string | undefined;
     required?: boolean | undefined;
@@ -37,7 +38,7 @@ async function more() {
     <Field
         v-slot="{ id }"
         group="group"
-        v-bind="{ label, hideLabel, error, required }"
+        v-bind="{ label, labelLang, hideLabel, error, required }"
         :hint="most > 1 ? w('words_hint', { n: most, length }) : w('word_hint', { length })"
     >
         <div :id="id" ref="box" class="l-words">
