@@ -129,6 +129,57 @@ class WeakLineTest {
         assertEquals(1, vault.library.unread().size)
     }
 
+    /** News in answers larger than this do not arrive, and it is noted how large those were. */
+    private fun Field.losesNewsAbove(bytes: Int, how: (Reply) -> Reply): List<Int> = mutableListOf<Int>().also { lost ->
+        between(
+            at("GET", "/pull") { next ->
+                { r -> next(r).let { if (it.body.size > bytes) how(it).also { _ -> lost += it.body.size } else it } }
+            }
+        )
+    }
+
+    @Test
+    fun `carries news in smaller pages`() = atWork {
+        line = noNetwork
+        repeat(60) { server.addMessage("m-$it", "a".repeat(5000)) }
+        direct()
+        val lost = losesNewsAbove(100_000) { it.slowly(1000).cut(100_000) }
+        reopen(unlock = true)
+        // Two of three requests that fail make the connection look bad for ten minutes.
+        passInUse(20 * MINUTES)
+        assertEquals("$lost", 60, vault.library.unread().size)
+        // The last one was a try whether twice as many would come now.
+        assertEquals("$lost", 4, lost.size)
+    }
+
+    @Test
+    fun `carries them also when the app is ended each time before a page that stands still is given up`() = atWork {
+        line = noNetwork
+        repeat(60) { server.addMessage("m-$it", "a".repeat(5000)) }
+        var sittings = 0
+        do {
+            val who = person
+            die()
+            direct()
+            losesNewsAbove(100_000) { it.cut(100_000, stalls = true) }
+            start(who, unlock = true)
+            pass(MINUTES)
+        } while (vault.library.unread().size < 60 && ++sittings < 10)
+        assertTrue("$sittings", sittings <= 4)
+    }
+
+    @Test
+    fun `does not ask again and again for pages as large as one that was lost`() = atWork(timeout = 1.minutes) {
+        line = noNetwork
+        repeat(900) { server.addMessage("m-$it", "a".repeat(800)) }
+        direct()
+        val lost = losesNewsAbove(150_000) { it.cut(150_000) }
+        reopen(unlock = true)
+        passInUse(5 * MINUTES)
+        assertEquals(900, vault.library.unread().size)
+        assertEquals("$lost", 1, lost.size)
+    }
+
     /** Step by step: nobody knows whether this one is better. */
     @Test
     fun `sends large requests again on another network`() = atWork(timeout = 3.minutes) {
