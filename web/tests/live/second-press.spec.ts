@@ -435,3 +435,50 @@ test('the wall says when not everything fits', async ({ host, open }) => {
     await expect(wall.getByRole('heading', { name: 'Tea?' })).toBeVisible();
     await expect(line).toHaveCount(0);
 });
+
+test('the question of a survey on the screen is the last one chosen with the keys, however slow the line', async ({
+    host,
+    open,
+}) => {
+    const e = await Event.make(host);
+    const survey = await e.add('survey', 'How was the day?', {
+        intro: '',
+        parts: ['The food?', 'The hall?', 'The talks?'].map((title) => ({
+            id: randomUUID(),
+            kind: 'rating',
+            title,
+            steps: 5,
+            look: 'stars',
+        })),
+    });
+    await e.do('open');
+    await e.do('start', survey);
+    const page = await open(host, at(e, 'polls', survey));
+    let refuse = false;
+    await page.route('**/control', async (route) => {
+        await new Promise((done) => setTimeout(done, 400));
+        await (refuse ? route.abort() : route.continue());
+    });
+    const select = page.getByLabel('Question on the screen');
+    const chosen = () => select.evaluate((el: HTMLSelectElement) => el.selectedOptions[0]?.label);
+    await select.focus();
+    for (const title of ['1. The food?', '2. The hall?', '3. The talks?']) {
+        await page.keyboard.press('ArrowDown');
+        await page.waitForTimeout(150);
+        // What the server says about an earlier choice does not take anybody back.
+        expect(await chosen()).toBe(title);
+    }
+    const shown = async () => {
+        const poll = (await e.state()).interactions!.find((i) => i.id === survey)!;
+        return poll.content.parts!.find((p) => p.id === poll.step?.part)?.title;
+    };
+    await expect.poll(shown).toBe('The talks?');
+    await expect(select).toBeFocused();
+    expect(await chosen()).toBe('3. The talks?');
+    // A choice that never arrived is not shown as if it had.
+    refuse = true;
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(chosen).toBe('2. The hall?');
+    await expect.poll(chosen).toBe('3. The talks?');
+    expect(await shown()).toBe('The talks?');
+});

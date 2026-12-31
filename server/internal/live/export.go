@@ -256,11 +256,15 @@ func (v Value) spoken(c Content) string {
 func (d *dump) sheetAnswers() export.Sheet {
 	out := export.Sheet{Columns: []string{"Participant", "Name"}}
 	var cells []func(person string) any
-	var quiz []bool
+	var quiz []string // the ID of the quiz that a column belongs to
 	for n, i := range d.interactions {
 		add := func(title string, c Content, get func(person string) (Value, bool)) {
 			out.Columns = append(out.Columns, strconv.Itoa(n+1)+". "+title)
-			quiz = append(quiz, i.Kind == Quiz)
+			of := ""
+			if i.Kind == Quiz {
+				of = i.ID
+			}
+			quiz = append(quiz, of)
 			cells = append(cells, func(person string) any {
 				v, ok := get(person)
 				if !ok {
@@ -292,21 +296,24 @@ func (d *dump) sheetAnswers() export.Sheet {
 	var apart [][]any
 	for _, p := range d.people {
 		row, some := []any{d.number[p.ID], p.Name}, false
-		alone, played := []any{nil, nil}, false
+		var alone []any // the answers in one quiz: a line for each, because nothing joins those in two of them
+		in := ""
 		for n, c := range cells {
 			v := c(p.ID)
-			if v != nil && quiz[n] && d.nameless(p.ID) {
-				row, alone, played = append(row, nil), append(alone, v), true
+			if v != nil && quiz[n] != "" && d.nameless(p.ID) {
+				if in != quiz[n] {
+					in, alone = quiz[n], make([]any, 2+len(cells))
+					apart = append(apart, alone)
+				}
+				alone[2+n] = v
+				row = append(row, nil)
 				continue
 			}
 			some = some || v != nil
-			row, alone = append(row, v), append(alone, nil)
+			row = append(row, v)
 		}
 		if some {
 			out.Rows = append(out.Rows, row)
-		}
-		if played {
-			apart = append(apart, alone)
 		}
 	}
 	// In an order that does not follow from that of the lines before.

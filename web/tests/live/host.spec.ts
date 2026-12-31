@@ -98,7 +98,7 @@ test('a host makes a session, asks the room, and saves what it said', async ({ h
     await page.goto(`/projects/${project}/live/${id}/results`);
     await expect(page.getByText('In the files each has a random number')).toBeVisible();
     const book = await saved(page, () => button(page, 'Save as Excel').click());
-    expect(book.name).toMatch(/\.xlsx$/);
+    expect(book.name).toBe('Meeting-of-the-market-committee.xlsx');
     expect(book.text).toContain('Which day suits the market?');
     const answers = await saved(page, async () => {
         await button(page, 'Save a table as CSV').click();

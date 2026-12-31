@@ -101,17 +101,28 @@ func TestNamesOfTheTableOfTheBest(t *testing.T) {
 		r.must(r.svc.Change(background, r.may, r.session, in, ""))
 		karim.send("answer", trust, Value{Step: 2})
 		always.send("answer", trust, Value{Step: 4})
-		r.later(time.Second)
+		// Played without names, so nobody may learn whose answers these are from those in the first quiz.
+		second, more := r.quizOf(2)
+		for n, p := range more {
+			r.do(Control{Do: "ask", Interaction: second, N: n + 1})
+			if n == 1 {
+				karim.quizzed(second, p.ID, 1000, p.Content.Options[1].ID)
+			}
+			always.quizzed(second, p.ID, 2000, p.Content.Options[0].ID)
+			r.do(Control{Do: "stop", Interaction: second})
+			r.do(Control{Do: "answer", Interaction: second})
+		}
+		r.later(3 * time.Second)
 
-		if file := r.table("quiz"); len(file) != 3 || file[1][3] != "" || file[2][3] == "" {
+		if file := r.table("quiz"); len(file) != 5 || file[1][3] != "" || file[2][3] == "" {
 			t.Error("the number of somebody who had a name:", file)
 		}
 		var got []string
 		for _, row := range r.table("answers")[1:] {
-			got = append(got, fmt.Sprintf("%t %q %q", row[0] != "", row[2], row[3]))
+			got = append(got, fmt.Sprintf("%t %q", row[0] != "", row[2:]))
 		}
 		slices.Sort(got)
-		if want := []string{`false "Yes" ""`, `true "" "2"`, `true "No" "4"`}; !slices.Equal(got, want) {
+		if want := []string{`false ["" "" "" "No"]`, `false ["Yes" "" "" ""]`, `true ["" "2" "" ""]`, `true ["No" "4" "Yes" "Yes"]`}; !slices.Equal(got, want) {
 			t.Errorf("answers: %q, want %q", got, want)
 		}
 		got = nil
@@ -119,7 +130,7 @@ func TestNamesOfTheTableOfTheBest(t *testing.T) {
 			got = append(got, row[2])
 		}
 		slices.Sort(got)
-		if !slices.Equal(got, []string{"1", "2"}) {
+		if !slices.Equal(got, []string{"1", "4"}) {
 			t.Errorf("answers of each: %q", got)
 		}
 	})

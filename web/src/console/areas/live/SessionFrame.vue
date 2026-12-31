@@ -64,13 +64,23 @@ async function run(work: () => Promise<unknown>): Promise<boolean> {
         follower.nudge();
     }
 }
+/** Choices from a list. With the arrow keys one goes through several, and only the last one is meant. */
+const CHOICES: readonly Move['do'][] = ['part'];
+let chosen: { move: Move; done: (worked: boolean) => void } | undefined;
 async function act(move: Move): Promise<boolean> {
-    if (doing.value) return false;
+    if (doing.value) {
+        if (!CHOICES.includes(move.do)) return false;
+        chosen?.done(true);
+        return new Promise((done) => (chosen = { move, done }));
+    }
     doing.value = `${move.do} ${move.interaction ?? ''}`.trim();
     const done = await run(() =>
         call('POST /api/v1/live/{session}/control', { path, body: wholeMove(move), attempt: new Attempt() }),
     );
     doing.value = '';
+    const next = chosen;
+    chosen = undefined;
+    if (next) void act(next.move).then(next.done);
     return done;
 }
 provide<SessionContext>(
