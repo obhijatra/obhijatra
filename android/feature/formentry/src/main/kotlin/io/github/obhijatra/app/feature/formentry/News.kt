@@ -31,7 +31,8 @@ internal class News(val question: NodeId, val kind: Kind) {
 
     enum class Kind {
         /** By a button, or read from what was typed. */
-        CAME
+        CAME,
+        GONE
     }
 }
 
@@ -74,6 +75,8 @@ private fun FillState.inWords(news: News): String {
     val asked = Asked(this, question, view.focuses, !isShared)
     val answer = asked.answer
     return when (news.kind) {
+        News.Kind.GONE -> if (answer == null) words(R.string.fill_not_answered) else ""
+
         News.Kind.CAME -> when {
             // What the screen does not show is not said either.
             answer is Answer.Text && (question.appearance.hidden || question.appearance.masked) ->

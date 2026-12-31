@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import io.github.obhijatra.app.core.designsystem.testing.ScreenReader
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.core.strings.formats
+import io.github.obhijatra.app.core.strings.words
 import io.github.obhijatra.app.engine.api.Answer
 import io.github.obhijatra.app.engine.api.SessionOptions
 import java.time.LocalDate
@@ -248,6 +249,36 @@ internal class HearingTest : FormTest() {
     fun `an order that is right as it stands is told when it is kept`() = show(open(rank(3))) {
         val told = listens().told { press(R.string.fill_rank_keep) }
         assertEquals(listOf("live: Fruit 1, Fruit 2 and Fruit 3"), told)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rGB-w320dp-h1200dp-xhdpi")
+    fun `an answer that is taken away is told`() {
+        val form = TestForm()
+            .ask("name", "Your name", "আপনার নাম")
+            .ask("visit", "When was it?", "কবে?", "date")
+            .ask("photo", "A photo", "একটি ছবি", "binary", "upload", attributes = image)
+        val none = "live: ${RuntimeEnvironment.getApplication().words(R.string.fill_not_answered)}"
+        show(open(form), TestPhone.with()) {
+            val ear = listens()
+            type("Rahima")
+            next()
+            previous()
+            menu()
+            assertEquals(none, ear.told { press(R.string.fill_clear_answer) }.lastOrNull())
+            next()
+            press(R.string.common_today)
+            type("yesterday")
+            val told = ear.told { next() }
+            assertTrue("a mistake is no missing answer: $told", none !in told && told.any { "focus: " in it })
+            goTo("photo")
+            press(R.string.fill_photo_take)
+            press("Click")
+            await { state.view.page!!.questions.single().isAnswered }
+            assertEquals(none, ear.told { press(R.string.fill_photo_remove) }.lastOrNull())
+            goTo("name")
+            assertTrue(none !in ear.told { goTo("photo") })
+        }
     }
 
     @Test

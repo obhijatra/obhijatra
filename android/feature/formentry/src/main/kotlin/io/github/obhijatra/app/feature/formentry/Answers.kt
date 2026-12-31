@@ -96,6 +96,7 @@ internal class Answers(private val form: FillState) {
     fun clear(question: NodeId) = form.turn {
         fields[question]?.clear()
         set(question, null)
+        news = News(question, News.Kind.GONE)
     }
 
     // ---- Typing ----
