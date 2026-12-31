@@ -71,7 +71,7 @@ const pageAt = (parts: readonly string[] = [], query?: LocationQuery) => {
 };
 
 const changes = ref(0);
-// A dialog and the page below it both say that a record has changed. The numbers are read once for both:
+// A dialog and the page below it can both say that a record has changed. The numbers are read once for both:
 // a second reading would only cut off the first.
 watch(changes, () => {
     void totals.run();

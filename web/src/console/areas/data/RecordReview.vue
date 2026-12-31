@@ -14,12 +14,14 @@ import { useAttempt } from '../../form';
 import { undo } from '../../undo';
 import { DECISIONS } from './decisions';
 import type { State } from './filters';
+import { useForm } from './form';
 import ReviewDialog from './ReviewDialog.vue';
 import { d } from './words';
 
 // The state of one record, and the buttons that change it.
 const props = defineProps<{ record: RecordDetail; may: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
+const { recount } = useForm();
 const state = computed(() => props.record.record.review as State);
 
 /** Who decided last, and what they wrote. */
@@ -62,12 +64,17 @@ async function send(to: State, note: string, attempt: Attempt) {
             body: { revision, state: to, note },
             attempt,
         });
-        emit('changed');
+        read();
     } catch (e) {
         // Someone else was faster: show what there is now before the person decides again.
-        if (e instanceof ApiError && e.code === 'record_changed') emit('changed');
+        if (e instanceof ApiError && e.code === 'record_changed') read();
         throw e;
     }
+}
+/** Reads again what is on screen: this record or, when its decision is undone from the table, the table. */
+function read() {
+    recount();
+    emit('changed');
 }
 function done() {
     asking.value = null;

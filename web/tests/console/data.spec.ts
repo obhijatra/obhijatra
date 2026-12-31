@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { Village } from './collector';
 import { correct, find, test, twins } from './fieldwork';
 import { askForPassword, expect, PASSWORD, sideways } from './site';
@@ -253,32 +253,43 @@ test('After a decision the page reads each thing again once, and cuts off nothin
     const page = await open(owner, `/projects/${field.project}/data/${field.form}/${record}`);
     const review = page.getByRole('region', { name: 'Review' });
     await expect(review.getByText('Not reviewed')).toBeVisible();
-    const asked: string[] = [];
-    const cut: string[] = [];
-    const name = (address: string) =>
-        new URL(address).pathname.replace(field.form, '{form}').replace(record, '{record}');
+    // What the page asks for from the decision on, which is not cut off by a second question for the same.
+    const asked: Request[] = [];
+    const name = (r: Request) =>
+        `${r.method()} ${new URL(r.url()).pathname.replace(field.form, '{form}').replace(record, '{record}')}`;
     const decide = 'POST /api/v1/submissions/{record}/review';
     page.on('request', (r) => {
-        const what = `${r.method()} ${name(r.url())}`;
-        if (asked.length || what === decide) asked.push(what);
+        if (name(r) === decide || (asked.length && name(r).includes(' /api/'))) asked.push(r);
     });
-    page.on('requestfailed', (r) => cut.push(name(r.url())));
 
     await button(page, 'Reject').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Reject' }).click();
     await expect(review.getByText('Rejected').first()).toBeVisible();
     await expect
-        .poll(() => [...asked].sort())
+        .poll(() => asked.map(name).sort())
         .toEqual([
             'GET /api/v1/forms/{form}',
             'GET /api/v1/submissions/{record}',
             'POST /api/v1/forms/{form}/submissions/summary',
             decide,
         ]);
-    expect(cut).toEqual([]);
+    expect(asked.filter((r) => r.failure()).map(name)).toEqual([]);
     // As it was, for the tests that follow.
     await review.getByRole('button', { name: 'Not reviewed' }).click();
     await expect(review.getByRole('button', { name: 'Reject' })).toBeVisible();
+});
+
+test('An approval that is undone from the table is undone there too', async ({ open, owner, field }) => {
+    const record = field.records.plain[3]!;
+    const page = await open(owner, `/projects/${field.project}/data/${field.form}/${record}`);
+    await button(page, 'Approve').click();
+    await expect(page.getByText('The record is approved')).toBeVisible();
+    // The message with the button stays while the person goes back to the table.
+    await page.getByRole('link', { name: 'Household visit' }).click();
+    const row = rows(page).filter({ has: page.locator(`a[href*="${record}"]`) });
+    await expect(row.getByText('Approved')).toBeVisible();
+    await button(page, 'Undo').click();
+    await expect(row.getByText('Not reviewed')).toBeVisible();
 });
 
 test('What a reviewer can decide looks the same in the table and on a record', async ({
