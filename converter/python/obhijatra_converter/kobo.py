@@ -113,6 +113,7 @@ class _Kobo:
         if not list_name or not lines:
             return self._without_list(begin, inside, end, "kobo--matrix_list")
         assert choices is not None
+        self.source.lists_unfolded.add(list_name)
         group_name = self.table.value(begin, "name")
         own_names = {self.table.value(r, "name") for r in inside} - {""}
         rows = [self._group(begin)]

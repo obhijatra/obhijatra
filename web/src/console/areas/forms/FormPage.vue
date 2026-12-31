@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { call } from '@/lib/api/client';
 import type { FormVersionOut } from '@/lib/api/types.gen';
@@ -13,12 +13,21 @@ import { confirm } from '@/ui/dialogs';
 import { showSnack } from '@/ui/snackbar';
 import Stat from '@/ui/Stat.vue';
 import StatusChip from '@/ui/StatusChip.vue';
-import { iconBlock, iconCheckCircle, iconPause, iconPlayArrow, iconUploadFile } from '@/ui/icons/icons';
+import {
+    iconBlock,
+    iconCheckCircle,
+    iconContentCopy,
+    iconEdit,
+    iconPause,
+    iconPlayArrow,
+    iconUploadFile,
+} from '@/ui/icons/icons';
 import { useAsync } from '@/ui/use/async';
 import { asList } from '../../list';
 import PageSection from '../../parts/PageSection.vue';
 import { useProject } from '../../project';
 import { t } from '../../words';
+import CopyForm from './CopyForm.vue';
 import { type FormStatus, fetchForm, saveForm, useForm, versionText } from './form';
 import { f } from './words';
 
@@ -31,6 +40,7 @@ const path = { form: form.value.id };
 const active = project.status !== 'archived';
 const mayEdit = can('form.edit') && active;
 const mayPublish = can('form.publish') && active;
+const copying = ref(false);
 
 const versions = useAsync((signal) => call('GET /api/v1/forms/{form}/versions', { path, signal }));
 const list = asList(versions, (all) => all.filter((v) => v.state !== 'draft'));
@@ -92,6 +102,7 @@ async function move(status: Collecting) {
         {{ f('draft_there_text', { when: formatRelative(form.draft.saved_at) }) }}
         <template #actions>
             <Button kind="text" :to="context.at('draft')">{{ f('draft_open') }}</Button>
+            <Button kind="text" :to="context.at('build')">{{ f('edit') }}</Button>
         </template>
     </Banner>
     <Banner v-else-if="!form.version" tone="neutral" class="c-after-head">{{
@@ -114,12 +125,13 @@ async function move(status: Collecting) {
             </Button>
         </div>
     </PageSection>
-    <section v-if="form.version" class="form-versions">
+    <section v-if="form.version" class="c-sections form-versions">
         <header class="ui-cluster form-versions-head">
             <h2 class="ui-title-s">{{ f('versions') }}</h2>
-            <Button v-if="mayEdit && !form.draft" :icon="iconUploadFile" :to="context.at('draft')">
-                {{ f('version_new') }}
-            </Button>
+            <div v-if="mayEdit && !form.draft" class="ui-cluster">
+                <Button :icon="iconEdit" :to="context.at('build')">{{ f('edit') }}</Button>
+                <Button :icon="iconUploadFile" :to="context.at('draft')">{{ f('version_new') }}</Button>
+            </div>
         </header>
         <DataTable
             :label="f('versions')"
@@ -137,6 +149,12 @@ async function move(status: Collecting) {
             <template #cell-published="{ row }">{{ formatDateTime(row.published_at) }}</template>
         </DataTable>
     </section>
+    <PageSection v-if="mayEdit" :heading="f('copy')" :text="f('copy_text')">
+        <div>
+            <Button :icon="iconContentCopy" @click="copying = true">{{ f('copy_open') }}</Button>
+        </div>
+        <CopyForm v-model:open="copying" />
+    </PageSection>
 </template>
 
 <style>
@@ -150,7 +168,7 @@ async function move(status: Collecting) {
 }
 
 .form-versions {
-    padding-block-start: var(--kds-space-32);
+    padding-block: var(--kds-space-32);
     border-block-start: 1px solid var(--kds-color-divider);
 }
 

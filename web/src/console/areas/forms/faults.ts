@@ -13,18 +13,21 @@ import { f } from './words';
 // Rules of a form that cannot be worked out. The server does not open forms, so what the engine finds
 // here, before publishing and while somebody tries the form, is all that stops such a form.
 
+/** The fingerprint of an XForm, or its text. */
+type Which = Pick<FormVersionOut, 'xform'>;
+
 /** For each XForm the names of the questions, with the engine's reason. A corrected form is another XForm. */
 const found = shallowReactive(new Map<string, ReadonlyMap<string, string>>());
 
 /** Remembers the rules that fail now, also when another answer hides the mistake again. */
-export function noteFaults({ xform }: FormVersionOut, session: FormSession): void {
+export function noteFaults({ xform }: Which, session: FormSession): void {
     const known = found.get(xform);
     const fresh = failedRules(session).filter((rule) => !known?.has(rule.name));
     if (fresh.length === 0) return;
     found.set(xform, new Map([...(known ?? []), ...fresh.map((r) => [r.name, r.reason] as const)]));
 }
 
-export const faultsOf = ({ xform }: FormVersionOut) =>
+export const faultsOf = ({ xform }: Which) =>
     Array.from(found.get(xform) ?? [], ([name, reason]) => ({ name, reason }));
 
 /** Why a form does not open in a browser. */

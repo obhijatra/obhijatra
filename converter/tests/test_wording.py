@@ -16,11 +16,30 @@ from . import ROOT
 
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 _REPORTERS = {"error", "warning", "hint", "change", "ConverterError", "Mistake", "_converted"}
-# Reported by web/src/converter/converter.ts, when the converter itself cannot answer.
+# Reported by web/src/converter/converter.ts, when the converter itself cannot answer, and by the form builder
+# (checks.ts and tables.ts in web/src/console/areas/builder), which looks at formulas and tables as well.
 _FROM_THE_BROWSER = {
     "problem_converter_too_slow": {"seconds"},
     "problem_converter_out_of_memory": set(),
     "problem_converter_crashed": set(),
+    "problem_inside": {"name"},
+    "problem_later": {"name"},
+    "problem_other_repeat": {"name", "example"},
+    "problem_brackets_in_repeat": {"name", "example"},
+    "problem_brackets_two_answers": {"name", "example", "other"},
+    "problem_answers_calculated": {"function", "example"},
+    "problem_answers_compared": {"function", "example"},
+    "problem_not_in_repeat": {"name", "example"},
+    "problem_selected_number": {"function", "example"},
+    "problem_selected_number_answer": {"name", "example"},
+    "problem_never_begins": {"example"},
+    "problem_choice_gone": {"name", "choice"},
+    "problem_file_columns_missing": {"file"},
+    "problem_file_headers_missing": {"file"},
+    "problem_values_joined": {"example"},
+    "problem_text_counted": {"name", "example"},
+    "problem_function_values_missing": {"function", "given", "needed"},
+    "problem_function_values_extra": {"function", "given", "needed"},
 }
 
 

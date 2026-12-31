@@ -4,6 +4,7 @@
 import type { XlsFormConverter } from '@/converter';
 import type { Change, ConvertResult, LoadProgress, Problem, Workbook } from '@/converter/types';
 import { composed } from '@/lib/search';
+import { setSetting, settingOf } from '../builder/model/settings';
 import { sheetOf, workbookOf } from './csv';
 
 // From the files somebody chooses to a form that can be saved: a spreadsheet is converted here in the
@@ -80,6 +81,8 @@ export interface Brought {
     errors: Problem[];
     notes: Note[];
     formId: string;
+    /** The workbook has mistakes. The XForm is another one, without them, and nobody can publish the draft. */
+    unfinished?: boolean;
 }
 
 /**
@@ -117,20 +120,42 @@ export async function bring(
             : result.ok
               ? { name: `${form.book}.xlsx`, data: await written(tool, result.workbook!) }
               : null;
-    return {
-        xform: result.ok ? result.xform : null,
-        source,
-        workbook: result.workbook,
-        itemsets: result.itemsets ?? null,
-        errors: result.problems,
-        notes: [
-            ...(again ? [{ renumbered: first.settings!.version }] : []),
-            ...result.warnings,
-            ...result.changes,
-        ],
-        formId: result.settings?.formId ?? '',
-    };
+    return { ...broughtFrom(result, again && first.settings!.version), source };
 }
+
+/**
+ * Makes a form of a workbook on the screen. The workbook itself stays as it is. `files` are the names of those that
+ * go with the form, to find out what is missing. Rejects with a ConverterLoadError.
+ */
+export async function make(book: Workbook, known: Known, files?: readonly string[]): Promise<Brought> {
+    const tool = await converter();
+    const taken = settingOf(book, 'version');
+    const renumber = known.versions.includes(taken);
+    const result = await tool.convert(renumber ? withoutVersion(book) : book, {
+        previousVersion: newest(known.versions),
+        ...(files && { files: [...files] }),
+    });
+    return { ...broughtFrom(result, renumber ? taken : null), workbook: book };
+}
+
+/** Fetches and starts the converter. Rejects with a ConverterLoadError. */
+export async function startConverter(onProgress: (p: LoadProgress) => void): Promise<void> {
+    await (await converter()).load(onProgress);
+}
+
+/** A workbook as a file for Excel. */
+export const spreadsheetOf = async (book: Workbook): Promise<Blob> => written(await converter(), book);
+
+/** `renumbered` is the version that the workbook names, when the form got another. */
+const broughtFrom = (result: ConvertResult, renumbered: string | null): Brought => ({
+    xform: result.ok ? result.xform : null,
+    source: null,
+    workbook: result.workbook,
+    itemsets: result.itemsets ?? null,
+    errors: result.problems,
+    notes: [...(renumbered && result.ok ? [{ renumbered }] : []), ...result.warnings, ...result.changes],
+    formId: result.settings?.formId ?? '',
+});
 
 const NOTHING: Brought = {
     xform: null,
@@ -153,7 +178,7 @@ const ENCODING = /^(\s*<\?xml\s[^>]*?\sencoding\s*=\s*["'])(?!utf-8["'])[^"'>]*/
  * XML in which the letters that stood as numbers, such as &#x9DF;, are written as themselves. All others need their
  * code: signs of XML itself, halves of a pair, and a stroke that composing would melt into the > before it.
  */
-const withLetters = (xml: string): string =>
+export const withLetters = (xml: string): string =>
     xml.replace(ENCODING, '$1UTF-8').replace(CODE, (written, hex?: string, decimal?: string) => {
         const code = hex ? parseInt(hex, 16) : Number(decimal ?? 0);
         const stays = code < 0x80 || code > 0x10ffff || code === 0x338 || (code >= 0xd800 && code < 0xe000);
@@ -161,7 +186,7 @@ const withLetters = (xml: string): string =>
     });
 
 /** The form ID of an XForm, or nothing when it cannot be read; the server says what is wrong with it. */
-function formIdIn(xform: string): string {
+export function formIdIn(xform: string): string {
     const model = new DOMParser()
         .parseFromString(xform, 'application/xml')
         .getElementsByTagNameNS('*', 'instance');
@@ -182,6 +207,22 @@ export function stopConverter(): void {
     running = undefined;
 }
 
+let users = 0;
+let stopping: ReturnType<typeof setTimeout> | undefined;
+/** So long, in ms, it waits for the next page: from changing a form people often go on to publish it. */
+const LINGER = 60_000;
+
+/** Keeps the converter for one page. What it returns gives it back; some time after the last one it stops. */
+export function holdConverter(): () => void {
+    users++;
+    clearTimeout(stopping);
+    let held = true;
+    return () => {
+        if (held && --users === 0) stopping = setTimeout(stopConverter, LINGER);
+        held = false;
+    };
+}
+
 /**
  * People forget to raise the version in the spreadsheet, and a version that was published cannot be
  * published again. The converter then gives the form a new one, as it does when the cell is empty.
@@ -193,18 +234,12 @@ async function withFreeVersion(
 ): Promise<ConvertResult | null> {
     const { workbook, settings } = result;
     if (!result.ok || !workbook || !settings || !versions.includes(settings.version)) return null;
-    const copy = JSON.parse(JSON.stringify(workbook)) as Workbook;
-    const sheet = copy.sheets.find((s) => s.role === 'settings');
-    const at = sheet?.columns.findIndex((c) => headerText(c.header) === 'version') ?? -1;
-    const cells = sheet?.rows.find((r) => r.cells.length)?.cells;
-    if (at < 0 || !cells) return null;
-    cells[at] = null;
-    const next = await tool.convert(copy, { previousVersion: newest(versions) });
+    if (!settingOf(workbook, 'version')) return null;
+    const next = await tool.convert(withoutVersion(workbook), { previousVersion: newest(versions) });
     return next.ok ? next : null;
 }
 
-const headerText = (cell: Workbook['sheets'][number]['columns'][number]['header']): string =>
-    (typeof cell === 'string' ? cell : (cell?.v ?? '')).trim().toLowerCase();
+const withoutVersion = (book: Workbook): Workbook => setSetting(book, 'version', '');
 
 /** The highest version made of a date and a number, or the one published last. */
 export function newest(versions: readonly string[]): string {

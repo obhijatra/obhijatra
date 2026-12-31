@@ -28,6 +28,7 @@ var (
 	ErrFormIDChanged   = Problem{Code: "form_id_changed"}
 	ErrDraftChanged    = Problem{Code: "draft_changed"}
 	ErrNoDraft         = Problem{Code: "no_draft"}
+	ErrUnfinished      = Problem{Code: "draft_unfinished"}
 	ErrWarnings        = Problem{Code: "warnings_unconfirmed"}
 	ErrDangers         = Problem{Code: "dangers_unconfirmed"}
 	ErrNotPublished    = Problem{Code: "not_published"}

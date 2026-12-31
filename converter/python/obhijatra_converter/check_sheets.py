@@ -41,8 +41,9 @@ def check_choices(source: Source, survey: Survey, report: Report) -> None:
         first_rows.setdefault(list_name, row)
         names = lists.setdefault(list_name, {})
         at = table.at(row, "name")
+        has_wording = any(table.value(row, key) for key in ("label", *vocabulary.MEDIA_KEYS))
         if not name:
-            report.error("choice_name_missing", at, list=list_name)
+            report.error("choice_name_missing" if has_wording else "choice_empty", at, list=list_name)
             continue
         if "${" in name:
             report.error("choice_name_reference", at, choice=name)
@@ -51,9 +52,9 @@ def check_choices(source: Source, survey: Survey, report: Report) -> None:
         names.setdefault(name, row.number)
         if " " in name and list_name in multiple:
             report.error("choice_name_with_space", at, choice=name, suggestion=re.sub(r"\s+", "_", name))
-        if not any(table.value(row, key) for key in ("label", *vocabulary.MEDIA_KEYS)):
+        if not has_wording:
             report.error("choice_label_missing", table.at(row, "label"), choice=name)
-    used = survey.lists_used | _lists_in_expressions(source)
+    used = survey.lists_used | source.lists_unfolded | _lists_in_expressions(source)
     for list_name, row in first_rows.items():
         if list_name not in used:
             report.hint("choice_list_unused", table.at(row, "list_name"), list=list_name)

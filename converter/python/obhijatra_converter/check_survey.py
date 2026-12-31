@@ -17,7 +17,7 @@ from pyxform.parsing.expression import is_xml_tag
 from pyxform.validators.pyxform.control_content import QUESTION_TYPE_HAS_CONTROL
 from pyxform.xls2json import RE_BEGIN_CONTROL, RE_END_CONTROL, RE_SELECT
 
-from . import vocabulary
+from . import expressions, vocabulary
 from .limits import MAX_GROUP_DEPTH
 from .report import Place, Report
 from .source import Row, Source, Table
@@ -51,7 +51,10 @@ _TYPE_HABITS = {
     "textarea": "text",
     "yes_no": "select_one",
 }
-_SELECT_START = re.compile(r"^(" + "|".join(map(re.escape, aliases.select)) + r")(?:\s+(.*))?$")
+# The longest first: "select one from file" begins with "select one from".
+_SELECTS = sorted(aliases.select, key=len, reverse=True)
+_SELECT_START = re.compile(r"^(" + "|".join(map(re.escape, _SELECTS)) + r")(?:\s+(.*))?$")
+_TICK_LABELS = re.compile(r"tick_labelset\s*=\s*(\S+)")
 # Stata cuts longer names off, SPSS allows 64; two long names that start alike then become one.
 _SHORT_NAME = 32
 
@@ -203,13 +206,21 @@ class _SurveyCheck:
             self._select(row, select)
             return aliases.select[select["select_command"]]
         canonical = aliases._type_alias_map.get(type_, type_)
+        labels = canonical == "range" and _TICK_LABELS.search(self.table.value(row, "parameters"))
+        if labels and _has_apostrophe(labels[1]):
+            self.report.error("choice_list_apostrophe", self.table.at(row, "parameters"), list=labels[1])
         if vocabulary.is_known_type(type_):
             return canonical
         at = self.table.at(row, "type")
         start = _SELECT_START.match(type_)
         if start:
             list_name = start[2] or ""
-            if not list_name:
+            if start[1] in vocabulary.FILE_SELECTS:
+                if not list_name:
+                    self.report.error("choice_file_not_named", at, type=start[1])
+                else:
+                    self.report.error("choice_file_with_space", at, file=list_name)
+            elif not list_name:
                 self.report.error("choice_list_not_named", at, type=start[1])
             else:
                 self.report.error("choice_list_with_space", at, list=list_name)
@@ -223,6 +234,8 @@ class _SurveyCheck:
         if select["specify_other"] and self.table.value(row, "choice_filter"):
             self.report.error("or_other_with_filter", self.table.at(row, "choice_filter"))
         if command in vocabulary.FILE_SELECTS:
+            if _has_apostrophe(list_name):
+                self.report.error("choice_file_apostrophe", at, file=list_name)
             if not list_name.lower().endswith((".csv", ".xml", ".geojson")):
                 self.report.error("choice_file_extension", at, file=list_name)
             group = self.scopes[-1].row
@@ -232,6 +245,9 @@ class _SurveyCheck:
         if "${" in list_name:
             return
         self.survey.lists_used.add(list_name)
+        if _has_apostrophe(list_name):
+            self.report.error("choice_list_apostrophe", at, list=list_name)
+            return
         external = command == "select_one_external"
         lists = self.external_lists if external else self.lists
         if external and list_name not in self.lists and not self.table.value(row, "choice_filter"):
@@ -271,6 +287,11 @@ class _SurveyCheck:
                 row = next(r for r in self.table.rows if self.table.value(r, "name") == name)
                 at = self.table.at(row, "name")
                 self.report.hint("name_too_long", at, name=name, other=other, length=_SHORT_NAME)
+
+
+def _has_apostrophe(list_name: str) -> bool:
+    """The form asks for choices with instance('name'), and an apostrophe ends that name too early."""
+    return "'" in expressions.straighten(list_name)
 
 
 def check_name(name: str, at: Place, report: Report) -> None:

@@ -52,9 +52,10 @@ type FormOut struct {
 
 // FormDraftNote says that a form has a draft.
 type FormDraftNote struct {
-	ID      string `json:"id"`
-	Version string `json:"version"`
-	SavedAt int64  `json:"saved_at"`
+	ID         string `json:"id"`
+	Version    string `json:"version"`
+	SavedAt    int64  `json:"saved_at"`
+	Unfinished bool   `json:"unfinished"`
 }
 
 // FormSettings are the settings of a form that need no new version.
@@ -92,15 +93,21 @@ type FormNew struct {
 // with their text composed (contracts/xform-profile.md, section 3), and then have another hash.
 type FormDraftIn struct {
 	// Base is the saved_at of the draft that was changed, or 0 when there was none.
-	Base       int64  `json:"base"`
+	Base int64 `json:"base"`
+	// From is the ID of the version in use with which a first draft begins. If another one has been published
+	// since, the draft is refused with "draft_changed".
+	From       string `json:"from,omitempty"`
 	XForm      string `json:"xform"`
 	Source     string `json:"source,omitempty"`
 	SourceName string `json:"source_name,omitempty"`
 	// Workbook is a JSON file. Without it, the form keeps its workbook while the XForm is the same.
-	Workbook  string          `json:"workbook,omitempty"`
-	Converter forms.Converter `json:"converter"`
-	Files     []FormFileIn    `json:"files"`
-	Notes     string          `json:"notes"`
+	Workbook string `json:"workbook,omitempty"`
+	// Unfinished says that the workbook is newer than the XForm, because the converter found mistakes in it. The
+	// XForm is then the last one without mistakes, and the draft cannot be published.
+	Unfinished bool            `json:"unfinished,omitempty"`
+	Converter  forms.Converter `json:"converter"`
+	Files      []FormFileIn    `json:"files"`
+	Notes      string          `json:"notes"`
 }
 
 // FormFileIn is an attachment: an uploaded file or a shared list, by ID.
@@ -148,11 +155,15 @@ type FormVersionDetail struct {
 // FormDraftOut is a draft with what a designer should know before publishing it.
 type FormDraftOut struct {
 	Draft FormVersionDetail `json:"draft"`
+	// SavedBy is who saved it last; the name is empty when nobody knows any more.
+	SavedBy FormPersonOut `json:"saved_by"`
+	// Unfinished says that the workbook is newer than the XForm, and with it than everything else here.
+	Unfinished bool `json:"unfinished"`
 	// Changes are the differences from the current version.
 	Changes  []xform.Change       `json:"changes"`
 	Missing  []forms.NeededFile   `json:"missing"`
 	Warnings []forms.DraftWarning `json:"warnings"`
-	// Blocks are reasons why it cannot be published: version_needed, version_taken, lists_unfit,
+	// Blocks are reasons why it cannot be published: draft_unfinished, version_needed, version_taken, lists_unfit,
 	// lists_encrypted, files_missing.
 	Blocks []string `json:"blocks"`
 }
@@ -199,7 +210,7 @@ const maxSchema = 4 << 20
 func init() {
 	statuses := map[string]int{
 		"invalid": 422, forms.ErrWarnings.Code: 409, forms.ErrDangers.Code: 409, forms.ErrFormIDTaken.Code: 409, forms.ErrFormIDChanged.Code: 409,
-		forms.ErrDraftChanged.Code: 409, forms.ErrNoDraft.Code: 404, forms.ErrNotPublished.Code: 409, forms.ErrEncryptionFixed.Code: 409, forms.ErrListsEncrypted.Code: 409, forms.ErrListsEarlier.Code: 409, forms.ErrArchived.Code: 409, "files_missing": 422, "lists_unfit": 422,
+		forms.ErrDraftChanged.Code: 409, forms.ErrNoDraft.Code: 404, forms.ErrUnfinished.Code: 409, forms.ErrNotPublished.Code: 409, forms.ErrEncryptionFixed.Code: 409, forms.ErrListsEncrypted.Code: 409, forms.ErrListsEarlier.Code: 409, forms.ErrArchived.Code: 409, "files_missing": 422, "lists_unfit": 422,
 	}
 	problemHooks = append(problemHooks, func(err error) (Problem, bool) {
 		var p forms.Problem
@@ -496,7 +507,7 @@ func asDownload(w http.ResponseWriter, name string) {
 func formsBy(r *Req) forms.By { return forms.By{Who: r.Who, IP: r.Origin.IP} }
 
 func (in FormDraftIn) draft() forms.Draft {
-	d := forms.Draft{Base: in.Base, XForm: in.XForm, Source: in.Source, SourceName: in.SourceName, Workbook: in.Workbook, Converter: in.Converter, Notes: in.Notes}
+	d := forms.Draft{Base: in.Base, From: in.From, XForm: in.XForm, Source: in.Source, SourceName: in.SourceName, Workbook: in.Workbook, Unfinished: in.Unfinished, Converter: in.Converter, Notes: in.Notes}
 	for _, f := range in.Files {
 		d.Files = append(d.Files, forms.File{Name: f.Name, SHA: f.SHA256, List: f.List})
 	}
@@ -514,7 +525,7 @@ func formOut(r *Req, f store.FormSummary) (FormOut, error) {
 		out.Records, out.LastAt, out.Kept = &f.Records, &f.LastAt, &f.Kept
 	}
 	if f.Draft != "" {
-		out.Draft = &FormDraftNote{f.Draft, f.DraftVersion, f.DraftAt}
+		out.Draft = &FormDraftNote{f.Draft, f.DraftVersion, f.DraftAt, f.Unfinished}
 	}
 	return out, err
 }
@@ -546,7 +557,7 @@ func (a *API) oneDraft(r *Req, fs forms.Service) (FormDraftOut, error) {
 	}
 	version, err := formVersionOut(c.Draft, nil)
 	detail := FormVersionDetail{version, formFilesOut(c.Files), c.HasWorkbook, c.Schema.Within(maxSchema)}
-	return FormDraftOut{detail, c.Changes, c.Missing, c.Warnings, c.Blocks}, err
+	return FormDraftOut{detail, FormPersonOut{c.Draft.UpdatedBy, c.SavedBy}, c.Draft.Unfinished, c.Changes, c.Missing, c.Warnings, c.Blocks}, err
 }
 
 func (a *API) formPeople(r *Req) (out FormPeopleOut, err error) {

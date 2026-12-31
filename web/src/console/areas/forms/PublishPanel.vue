@@ -2,7 +2,8 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { call } from '@/lib/api/client';
+import { call, send } from '@/lib/api/client';
+import type { Workbook } from '@/converter/types';
 import type { FormDraftOut, FormOut } from '@/lib/api/types.gen';
 import { errors } from '@/lib/i18n/errors';
 import AsyncView from '@/ui/AsyncView.vue';
@@ -13,9 +14,13 @@ import TextArea from '@/ui/TextArea.vue';
 import { useAsync } from '@/ui/use/async';
 import { useSubmit } from '../../form';
 import { useProject } from '../../project';
+import { holdConverter, spreadsheetOf } from './bring';
 import { faultsOf, tryOpening } from './faults';
 import { versionText } from './form';
 import NoteList from './NoteList.vue';
+import { partOf } from './parts';
+import { problemText } from './problems';
+import { saveSource } from './save';
 import { trialOf } from './trial';
 import { f } from './words';
 
@@ -55,14 +60,42 @@ const blocks = computed(() => [
     ...faultsOf(version.value).map((rule) => f('block_rule', { name: rule.name, reason: rule.reason })),
 ]);
 
+/** When the draft that is published was saved. A form made on the screen gets its spreadsheet first. */
+let base = props.draft.draft.version.saved_at;
+const trouble = ref('');
+const writing = ref(false);
+let complete = !!props.draft.draft.version.source || !props.draft.draft.has_workbook;
+async function addSpreadsheet() {
+    const { draft } = props.draft;
+    writing.value = true;
+    const res = await send('GET', partOf(props.form.id, draft.version.id, 'workbook'));
+    const name = `${props.form.xml_form_id}.xlsx`;
+    const release = holdConverter();
+    try {
+        const spreadsheet = await spreadsheetOf((await res.json()) as Workbook);
+        base = (await saveSource(props.form, draft, spreadsheet, name)).version.saved_at;
+        complete = true;
+    } finally {
+        release();
+    }
+}
+
 const read = ref(false);
 const submit = useSubmit(
     ['notes'],
     async (attempt) => {
+        trouble.value = '';
+        if (!complete)
+            await addSpreadsheet()
+                .catch((e: unknown) => {
+                    trouble.value = problemText(e);
+                    throw e;
+                })
+                .finally(() => (writing.value = false));
         const form = await call('POST /api/v1/forms/{form}/publish', {
             path: { form: props.form.id },
             body: {
-                base: version.value.saved_at,
+                base,
                 notes: notes.value,
                 accept_warnings: read.value,
                 accept_dangers: read.value,
@@ -120,7 +153,8 @@ const submit = useSubmit(
                 :hint="danger && form.kept !== null ? f('read_danger_hint', { n: form.kept }) : undefined"
                 :error="submit.errors['read']"
             />
-            <Banner v-if="submit.failure" tone="error">{{ submit.failure }}</Banner>
+            <Banner v-if="submit.failure" tone="error">{{ trouble || submit.failure }}</Banner>
+            <p v-if="writing" class="ui-muted" role="status">{{ f('publish_writing') }}</p>
             <div class="c-form-actions">
                 <Button :kind="danger ? 'danger' : 'filled'" type="submit" :busy="submit.busy">
                     {{ f('publish_do', { version: versionText(version.version) }) }}
