@@ -35,13 +35,20 @@ describe('in Dhaka, six hours ahead of Greenwich', () => {
         ['09:30:00', 0.3958333333333333],
         ['09:30:00.000+02:00', 0.3958333333333333],
         ['1,5', 1.5],
+        [' 7 ', 7],
+        ['.5', 0.5],
+        ['1.5e-7', 1.5e-7],
+        ['1e+21', 1e21],
     ])('%s is the number %d', (text, number) => {
         expect(here(() => numberIn(text))).toEqual(close(number));
     });
 
-    it.each(['', 'soon', '2026-02-30', '2026-02-30T10:00:00', '25:00:00'])('"%s" is no number', (text) => {
-        expect(here(() => numberIn(text))).toBeNaN();
-    });
+    it.each(['', ' ', 'soon', '2026-02-30', '2026-02-30T10:00:00', '25:00:00', '1e1', '0x1F', 'Infinity'])(
+        '"%s" is no number',
+        (text) => {
+            expect(here(() => numberIn(text))).toBeNaN();
+        },
+    );
 
     it('makes dates of numbers and of moments', () => {
         expect(here(() => dateText(20821.7))).toBe('2027-01-03');

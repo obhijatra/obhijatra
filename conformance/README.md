@@ -7,7 +7,7 @@ Forms, and what must happen when they are filled in. The browser app and the And
 
 | Folder or file | What is in it |
 |---|---|
-| `forms/` | XForms, most of them as pyxform writes them. `legacy.xml` and `full-paths.xml` are by hand, the way older converters wrote forms. |
+| `forms/` | XForms, most of them as pyxform writes them. `legacy.xml`, `full-paths.xml` and `untemplated.xml` are by hand, the way older converters wrote forms. |
 | `forms/refused/` | Forms that must not open. One of them is damaged on purpose. |
 | `lists/` | Files that come with a form: CSV, GeoJSON and XML. `damaged.xml` is damaged on purpose. |
 | `cases/` | The tests, in JSON: one file for each form. |
@@ -98,4 +98,4 @@ npx vitest run tests/unit/engine/conformance.test.ts
 
 The form engine needs a real browser, which Playwright starts: install it once with `npx playwright install chromium`. `ENGINE_BROWSER=firefox` or `webkit` runs the same tests in another one. The runner is `web/tests/unit/engine/harness.ts`; the format in TypeScript is `format.ts` beside it.
 
-A new form is written as an XLSForm and converted with pyxform. Put the two licence lines at its top. Where a case is about what a function gives, find out what JavaRosa gives before writing down what is expected; `dates.json` and `patterns.json` (in both time zones), `triggers.json`, `choice-names.json`, `first-answers.json`, `full-paths.json`, `nested.json`, `refusal.json` and `dropped.json` were compared with JavaRosa 7.0.0 on 26 December 2026, `applies.json`, `not-asked.json`, `decimals.json`, `corrected.json` and `ranking.json` on 27 December 2026. The last case of `patterns.json` is a rule of our own (`contracts/xform-profile.md`, section 3).
+A new form is written as an XLSForm and converted with pyxform. Put the two licence lines at its top. Where a case is about what a function gives, find out what JavaRosa gives before writing down what is expected; `dates.json` and `patterns.json` (in both time zones), `triggers.json`, `choice-names.json`, `first-answers.json`, `full-paths.json`, `nested.json`, `refusal.json` and `dropped.json` were compared with JavaRosa 7.0.0 on 26 December 2026, `applies.json`, `not-asked.json`, `decimals.json`, `corrected.json` and `ranking.json` on 27 December 2026, `codes.json`, `people.json`, `tools.json`, `totals.json`, `untemplated.json` and `words.json` on 31 December 2026, up to the step that puts an entry back. `helpers.json` was compared on the same day with the paths written as they are meant, because JavaRosa stops at those that pyxform writes. The last case of `patterns.json` is a rule of our own (`contracts/xform-profile.md`, section 3).

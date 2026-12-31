@@ -9,7 +9,7 @@ import { sign, signedHash } from '../crypto/jws';
 import { uuid } from '../crypto/random';
 import { unlessDamaged } from '../each';
 import { DeviceError } from '../errors';
-import { type Change, noteChanges } from '../vault/changes';
+import { type Change, noteChanges, noteRevision } from '../vault/changes';
 import { getMeta, putMeta, writeLock } from '../vault/context';
 import type { Transaction } from '../vault/database';
 import type { StoredFile } from '../vault/files';
@@ -334,6 +334,7 @@ async function commit(vault: Vault, record: RecordRow, packed: Packed): Promise<
         }
         // Those that it made when it was finished first go on counting, but not its old receipt.
         await noteChanges(tx, record.id, { receivedIn: 0, refused: false });
+        if (replaces) await noteRevision(tx, record);
         for (const change of changes) await tx.objectStore('changes').put(change);
         await tx.objectStore('outbox').put(p.row);
         if (body) await tx.objectStore('bodies').put({ id: record.id, box: body });

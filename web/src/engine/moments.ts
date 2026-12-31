@@ -77,13 +77,17 @@ function daysTo({ wall, at }: Moment): number {
     return (at - new Date(1970, 0, 1).getTime()) / DAY;
 }
 
+/** `1e1` is a code and no number. A very small or a very large result has a sign there: `1e-7`, `1e+21`. */
+function otherNumber(text: string): number {
+    return /^-?(?:\d*\.?\d+|\d+\.|\d(?:\.\d+)?e[-+]\d+)$/.test(text) ? Number(text) : NaN;
+}
+
 /** The number a text stands for; a date is its days since 1970. NaN when it stands for none. */
 export function numberIn(text: string): number {
     // The engine asks this of every value that a rule reads, and most are plain numbers.
     if (NUMBER.test(text)) return Number(text);
-    if (text.trim() === '') return NaN;
     const moment = read(text);
-    return moment ? daysTo(moment) : Number(text.replace(',', '.'));
+    return moment ? daysTo(moment) : otherNumber(text.trim().replace(',', '.'));
 }
 
 const numberOf = (given: string | number): number => (typeof given === 'number' ? given : numberIn(given));

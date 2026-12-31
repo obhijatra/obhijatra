@@ -278,6 +278,108 @@ describe('entries of a repeat', () => {
         expect(got.without[1]).not.toContain('Asha');
     });
 
+    it('keep what their lists do not have at the moment, also while it is hidden and the draft is saved', async () => {
+        const tool = (name: string) => `<item><label>${name}</label><value>${name}</value></item>`;
+        const xform = form({
+            data: `<team jr:template=""><here/><own/><wanted/></team><team><here/><own/><wanted/></team>${META}`,
+            model: `<instance id="tool"><root>${['net', 'spade', 'hoe'].map((t) => `<item><name>${t}</name></item>`).join('')}</root></instance>`,
+            binds: `<bind nodeset="/data/team/own" type="string" relevant="../here != 'no'"/><bind nodeset="/data/team/wanted" type="string" relevant="../here != 'no'"/>`,
+            body: `<group ref="/data/team"><label>Team</label><repeat nodeset="/data/team">
+                ${input('team/here')}<select1 ref="/data/team/own"><label>own</label>${tool('net')}${tool('hoe')}</select1>
+                <select ref="/data/team/wanted"><label>wanted</label><itemset nodeset="instance('tool')/root/item[name != current()/../own]"><value ref="name"/><label ref="name"/></itemset></select>
+            </repeat></group>`,
+        });
+        const got = await inBrowser(async (xform) => {
+            const { engine } = globalThis.tools;
+            const session = await engine.createSession(await engine.loadForm({ xform }), { mode: 'new' });
+            const team = session.find('/data/team');
+            if (team?.kind !== 'repeat') throw new Error('no repeat');
+            const answer = (field: string, value: string | string[]) => {
+                const node = session.find(`/data/team[1]/${field}`);
+                if (node?.kind !== 'question') throw new Error(`no ${field}`);
+                (node.setValue as (value: string | string[]) => void)(value);
+            };
+            const wanted = () => {
+                const node = session.find('/data/team[1]/wanted');
+                return node?.kind === 'question' && node.relevant ? node.value : 'hidden';
+            };
+            answer('own', 'hoe');
+            answer('wanted', ['net', 'spade']);
+            answer('own', 'net');
+            const seen = [wanted()];
+            session.save();
+            answer('here', 'no');
+            seen.push(wanted());
+            team.remove(team.instances[0]!)();
+            answer('here', 'yes');
+            seen.push(wanted());
+            answer('own', 'hoe');
+            return [...seen, wanted()];
+        }, xform);
+        expect(got).toEqual([['spade'], 'hidden', ['spade'], ['net', 'spade']]);
+    });
+
+    it('can be the choices of a question within one of them, those of the same household only', async () => {
+        const who = (name: string, list: string) =>
+            `<select1 ref="/data/hh/person/${name}"><label>${name}</label><itemset nodeset="${list}"><value ref="name"/><label ref="name"/></itemset></select1>`;
+        const lists = {
+            // pyxform writes it like this. JavaRosa refuses to open such a form.
+            near: "..[./name != '']",
+            mixed: "randomize(..[./name != ''], 3)",
+            // All but the guest whom the household names.
+            hosts: '..[ ./name  !=  ./././hh/guest ]',
+            others: '../../person[name != current()/../name]',
+            full: '/data/hh/person',
+            // All households, and the author says so.
+            all: "../../../hh/person[name != '']",
+        };
+        const fields = Object.keys(lists).map((name) => `<${name}/>`);
+        const person = `<name/>${fields.join('')}`;
+        const xform = form({
+            data: `<hh jr:template=""><guest/><person jr:template="">${person}</person><person>${person}</person></hh><hh><guest/><person>${person}</person></hh>${META}`,
+            body: `<group ref="/data/hh"><label>Household</label><repeat nodeset="/data/hh">${input('hh/guest')}<group ref="/data/hh/person"><label>Person</label><repeat nodeset="/data/hh/person">
+                ${input('hh/person/name')}${Object.entries(lists)
+                    .map(([name, list]) => who(name, list))
+                    .join('')}
+            </repeat></group></repeat></group>`,
+        });
+        const got = await inBrowser(
+            async ({ xform, names }) => {
+                const { engine } = globalThis.tools;
+                const session = await engine.createSession(await engine.loadForm({ xform }), { mode: 'new' });
+                const add = (path: string) => {
+                    const node = session.find(path);
+                    if (node?.kind === 'repeat') node.add();
+                };
+                add('/data/hh');
+                add('/data/hh[2]/person');
+                for (const [path, name] of [
+                    ['/data/hh[1]/person[1]/name', 'Asha'],
+                    ['/data/hh[2]/person[1]/name', 'Bina'],
+                    ['/data/hh[2]/person[2]/name', 'Chitra'],
+                    ['/data/hh[1]/guest', 'Chitra'],
+                    ['/data/hh[2]/guest', 'Bina'],
+                ]) {
+                    const node = session.find(path!);
+                    if (node?.kind === 'question' && node.type === 'text') node.setValue(name!);
+                }
+                return names.map((name) => {
+                    const node = session.find(`/data/hh[2]/person[2]/${name}`);
+                    return node?.kind === 'question' && [name, ...node.choices.map((c) => c.value)];
+                });
+            },
+            { xform, names: Object.keys(lists) },
+        );
+        expect(got).toEqual([
+            ['near', 'Bina', 'Chitra'],
+            ['mixed', 'Chitra', 'Bina'],
+            ['hosts', 'Chitra'],
+            ['others', 'Bina'],
+            ['full', 'Bina', 'Chitra'],
+            ['all', 'Asha', 'Bina', 'Chitra'],
+        ]);
+    });
+
     it('keep their ID when an earlier one goes', async () => {
         const got = await inBrowser(async (xform) => {
             const { engine } = globalThis.tools;
@@ -853,5 +955,98 @@ describe('words and pictures', () => {
         });
         expect(got.group).toBe('About <b>you</b>');
         expect(got.languages).toEqual([{ name: 'English (en)', tag: 'en', isDefault: true }]);
+    });
+
+    it('have the numbers that the form gives them', async () => {
+        const xform = form({
+            data: `<age/><rules/><place/>${META}`,
+            model: `<itext><translation lang="en"><text id="q"><value>Place</value><value form="guidance">3. Ask
+4. Write</value></text></translation></itext>`,
+            body: `${input('age', '12) Age')}${input('rules', '**Rules**\n12. Ask first\n13. Then write\n- one\n- two')}
+                <input ref="/data/place"><label>7) *Place* of <output value="/data/age"/></label><hint ref="jr:itext('q')"/></input>`,
+        });
+        const got = await inBrowser(async (xform) => {
+            const { engine } = globalThis.tools;
+            const session = await engine.createSession(await engine.loadForm({ xform }), { mode: 'new' });
+            const [age, rules, place] = ['age', 'rules', 'place'].map((name) => {
+                const node = session.find(name);
+                if (node?.kind !== 'question') throw new Error(`no ${name}`);
+                return node;
+            });
+            if (age?.type === 'text') age.setValue('3) x');
+            return {
+                plain: [age, rules, place].map((q) => q?.label?.plain),
+                guidance: place?.guidance?.plain,
+                lists: JSON.stringify(rules?.label?.nodes).match(/"kind":"(?:bullets|numbers)"/g),
+            };
+        }, xform);
+        expect(got).toEqual({
+            plain: ['12) Age', 'Rules\n12. Ask first\n13. Then write\none\ntwo', '7) Place of 3) x'],
+            guidance: '3. Ask\n4. Write',
+            lists: ['"kind":"bullets"'],
+        });
+    });
+
+    it('have no signs of ours in them where a line begins with HTML, or in code', async () => {
+        const label = (text: string) =>
+            text.replaceAll('<', '&lt;').replaceAll('$', '<output value="/data/a"/>');
+        const labels = {
+            steps: 'Do this:\n1. Wash\n2) Dry\n3\\. as written',
+            block: '<div style="text-align:center">Do this:\n1. Wash\n2) Dry\n3\\. as written</div>',
+            table: '<table><tr><td>\n1. Wash</td></tr></table>',
+            code: 'Press `*\n1. #`',
+            paragraph: '<p style="color:red">Name: $, once more: $</p>',
+            comment: '<div title="$">Name: <!-- $ --><i>$</i></div>',
+            key: 'Press `*$`',
+        };
+        const xform = form({
+            data: `<a/>${Object.keys(labels)
+                .map((name) => `<${name}/>`)
+                .join('')}${META}`,
+            model: `<itext><translation lang="en"><text id="q"><value>Q</value><value form="guidance">${label(labels.paragraph)}</value></text></translation></itext>`,
+            body:
+                input('a') +
+                Object.entries(labels)
+                    .map(([name, text]) =>
+                        input(name, label(text)).replace('</input>', `<hint ref="jr:itext('q')"/></input>`),
+                    )
+                    .join(''),
+        });
+        const read = (answer: string) =>
+            inBrowser(
+                async ({ xform, names, answer }) => {
+                    const { engine } = globalThis.tools;
+                    const session = await engine.createSession(await engine.loadForm({ xform }), {
+                        mode: 'new',
+                    });
+                    const a = session.find('a');
+                    if (a?.kind === 'question' && a.type === 'text') a.setValue(answer);
+                    const nodes = names.map((name) => session.find(name));
+                    return {
+                        labels: Object.fromEntries(nodes.map((n, i) => [names[i], n?.label?.plain])),
+                        guidance: nodes[0]?.kind === 'question' && nodes[0].guidance?.nodes,
+                    };
+                },
+                { xform, names: Object.keys(labels), answer },
+            );
+        const got = await read('Asha');
+        expect(got.labels).toEqual({
+            steps: 'Do this:\n1. Wash\n2) Dry\n3. as written',
+            block: 'Do this:\n1. Wash\n2) Dry\n3\\. as written',
+            table: '\n1. Wash',
+            code: 'Press *\n1. #',
+            paragraph: 'Name: Asha, once more: Asha',
+            comment: 'Name: Asha',
+            key: 'Press *Asha',
+        });
+        // Whatever a person types stays text, letter by letter.
+        const typed = '<img src=x onerror=alert(1)> &lt;b&gt; $& `x`';
+        const other = await read(typed);
+        expect(other.labels).toMatchObject({
+            paragraph: `Name: ${typed}, once more: ${typed}`,
+            comment: `Name: ${typed}`,
+            key: `Press *${typed}`,
+        });
+        expect(other.guidance).toEqual([{ kind: 'text', text: `Name: ${typed}, once more: ${typed}` }]);
     });
 });

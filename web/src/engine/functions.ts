@@ -28,8 +28,21 @@ const KNOWN = new Set(
 export const FROM_QUESTION = 'from-question';
 
 const YES_OR_NO = new Set(
-    `boolean boolean-from-string checklist contains ends-with false geofence lang not regex selected starts-with
-    true weighted-checklist`.split(/\s+/),
+    `boolean boolean-from-string checklist contains empty ends-with false geofence is-selected lang not regex
+    selected starts-with true weighted-checklist`.split(/\s+/),
+);
+
+const NUMBERS = new Set(
+    `abs acos area asin atan atan2 ceiling cos count count-if count-items count-non-empty count-selected
+    decimal-date-time decimal-time distance distance-between enclosed-area exp exp10 floor index int item-present
+    last log log10 max max-if min min-if number pi position pow random round sin sqrt string-length sum sum-if
+    tan`.split(/\s+/),
+);
+
+/** Functions that take all entries that a path leads to, by the number of what they are given. */
+const OF_ALL = new Set(
+    `area/1 checklist/3 concat/1 count/1 count-non-empty/1 distance/1 join/2 max/1 min/1 position/1 randomize/1
+    randomize/2 sum/1 weighted-checklist/4`.split(/\s+/),
 );
 
 /**
@@ -41,7 +54,7 @@ function halfUp(x: string): string {
 }
 
 export interface FieldFacts {
-    /** What is calculated counts as a number unless it says yes or no: a form does not tell. */
+    /** By its type or its calculation: a field that is calculated has the type `string` in most forms. */
     readonly content: 'text' | 'number' | 'yes-no';
     /** Its type in the form: `date`, `int` and so on. */
     readonly type: string;
@@ -58,10 +71,10 @@ export interface FormFacts {
 }
 
 /**
- * What a rule is for: it says yes or no, it is written into its field, or people see what it gives, on the form
- * or in the words of a choice.
+ * What a rule is for: it says yes or no, it is written into its field, or people see what it gives: on the form, in
+ * the words of a choice, or as a list to choose from.
  */
-export type Purpose = 'decides' | 'fills' | 'shows' | 'names';
+export type Purpose = 'decides' | 'fills' | 'shows' | 'names' | 'offers';
 
 /** Whether an expression says yes or no, rather than giving a number or a text. */
 function isYesOrNo(e: Expression): boolean {
@@ -80,6 +93,29 @@ export function canSayYesOrNo(e: Expression): boolean {
     if (e.kind === 'brackets') return canSayYesOrNo(e.inside);
     if (isYesOrNo(e)) return true;
     return e.kind === 'call' && e.args.some((a, at) => givesOn(e.name, at) && canSayYesOrNo(a));
+}
+
+/** Whether an expression at the field `ref` can come to a number, perhaps in one branch of `if()` only. */
+export function canGiveNumber(e: Expression, ref: string, isNumber: (field: string) => boolean): boolean {
+    const can = (part: Expression) => canGiveNumber(part, ref, isNumber);
+    switch (e.kind) {
+        case 'constant':
+            return /^[\d.]/.test(e.text);
+        case 'minus':
+            return true;
+        case 'brackets':
+            return can(e.inside);
+        case 'binary':
+            return ['+', '-', '*', 'div', 'mod'].includes(e.operator);
+        case 'call':
+            if (e.name === 'indexed-repeat') return e.args[0] !== undefined && can(e.args[0]);
+            return NUMBERS.has(e.name) || e.args.some((a, at) => givesOn(e.name, at) && can(a));
+        case 'path': {
+            const own = fromHere(e);
+            const names = own?.steps.filter((s) => typeof s === 'string');
+            return names !== undefined && isNumber(resolvePath(ref, names.join('')));
+        }
+    }
 }
 
 /** Yes and no as ODK Collect writes them into a record; the engine would write `true` and `false`. */
@@ -122,6 +158,8 @@ const CONDITIONAL: Record<string, string> = {
 interface Place {
     readonly at: string | null;
     readonly inPredicate: boolean;
+    /** Whether a path means all entries here, as in `count()`, and not one value. */
+    readonly ofAll: boolean;
 }
 
 /**
@@ -145,8 +183,10 @@ export class RuleWriter {
         const standard = mapExpression(parseExpression(text), (e) =>
             e.kind === 'call' ? (this.standard(e.name, e.args) ?? e) : e,
         );
-        const read = this.read(standard, { at: this.ref, inPredicate: false });
-        return writeExpression(purpose === 'fills' ? this.filling(read) : read);
+        const asked = purpose === 'offers' ? this.offered(standard) : standard;
+        const read = this.read(asked, { at: this.ref, inPredicate: false, ofAll: purpose === 'offers' });
+        if (purpose === 'fills') return writeExpression(this.filling(read));
+        return writeExpression(purpose === 'offers' ? followed(read) : read);
     }
 
     /**
@@ -160,6 +200,28 @@ export class RuleWriter {
             return path !== null && inEntry(path) ? call(FROM_QUESTION, constant(quote(path))) : part;
         });
         return writeExpression(looked);
+    }
+
+    /**
+     * `..[age > 17]`, for a question within an entry, means the entries beside its own, as pyxform writes it. It
+     * comes out as the full path of their repeat. In the conditions pyxform puts a dot for each `..` too, so that
+     * `./././hh/size` there means `current()/../../../hh/size`.
+     */
+    private offered(e: Expression): Expression {
+        if (e.kind === 'call') return { ...e, args: e.args.map((a) => this.offered(a)) };
+        const own = e.kind === 'path' ? fromHere(e) : null;
+        const names = own ? leading(own) : [];
+        const path = names.join('');
+        if (!own || !/^\.\.(?:\/\.\.)*$/.test(path)) return e;
+        const asMeant = (part: Expression) => {
+            const [, up, down] = /^(\.(?:\/\.\.?)+)(\/[^]+)$/.exec(plainPath(part) ?? '') ?? [];
+            if (up === undefined) return part;
+            const steps = up.split('/').map((step) => (step === '.' ? path : step));
+            return parseExpression(`current()/${steps.join('/')}${down}`);
+        };
+        const rest = own.steps.slice(names.length);
+        const conditions = rest.map((s) => (typeof s === 'string' ? s : mapExpression(s, asMeant)));
+        return { ...own, steps: [resolvePath(this.ref, path), ...conditions] };
     }
 
     private filling(e: Expression): Expression {
@@ -200,6 +262,9 @@ export class RuleWriter {
                 return `area(${a})`;
             case 'distance-between/2':
                 return `distance(${a}, ${b})`;
+            case 'jr:itext/1':
+                // The engine works out only once what names no path; this one leads to nothing. See library.ts.
+                return `jr:itext(concat(${a}, /..))`;
             case 'choice-label/2':
                 return `jr:choice-name(${b}, ${quote(a)})`;
             case 'count-items/2':
@@ -236,7 +301,7 @@ export class RuleWriter {
             case 'constant':
                 return e;
             case 'minus':
-                return { ...e, of: this.read(e.of, place) };
+                return { ...e, of: this.read(e.of, { ...place, ofAll: false }) };
             case 'brackets':
                 return { ...e, inside: this.read(e.inside, place) };
             case 'binary':
@@ -253,20 +318,23 @@ export class RuleWriter {
         const namesAll = call.name === 'indexed-repeat' && (at === 0 || at % 2 === 1);
         if (namesAll) return a;
         const named = call.name === 'jr:choice-name' && at === 1 ? this.namedIn(a, place) : null;
-        return named ?? this.read(a, place);
+        // `sum(if(…, ../../hh/age, ../../hh/days))` adds up all entries too: `if()` gives its branches on as they are.
+        const throughIf = call.name === 'if' && at > 0 && place.ofAll;
+        const ofAll = throughIf || OF_ALL.has(`${call.name}/${call.args.length}`);
+        return named ?? this.read(a, { ...place, ofAll });
     }
 
     /** The question in `jr:choice-name(…, '/data/person/village')`, as the text that names it from here. */
     private namedIn(e: Expression, place: Place): Expression | null {
         const path = e.kind === 'constant' ? e.text.slice(1, -1).trim() : '';
         if (!/^\/[^/'"[]+(?:\/[^/'"[]+)*$/.test(path)) return null;
-        const near = this.localised(parseExpression(path) as Path, { at: place.at, inPredicate: false });
+        const near = this.localised(parseExpression(path) as Path, { ...place, inPredicate: false });
         return constant(quote(writeExpression(near)));
     }
 
     private readBinary(e: Extract<Expression, { kind: 'binary' }>, place: Place): Expression {
-        const left = this.read(e.left, place);
-        const right = this.read(e.right, place);
+        const left = this.read(e.left, { ...place, ofAll: false });
+        const right = this.read(e.right, { ...place, ofAll: false });
         if (e.operator !== '=' && e.operator !== '!=') return { ...e, left, right };
         // A field worked out as yes or no holds 1 or 0, but some forms compare it with `'true'` or `true()`.
         const leftIsFlag = this.contentOf(e.left, place) === 'yes-no';
@@ -288,27 +356,50 @@ export class RuleWriter {
                 continue;
             }
             const at = e.head ? null : pathFrom(place.at, plain);
-            steps.push(this.read(step, { at, inPredicate: true }));
+            steps.push(this.read(step, { at, inPredicate: true, ofAll: false }));
         }
-        const head = e.head && this.read(e.head, place);
-        return head ? { ...e, head, steps } : this.localised({ ...e, head, steps }, place);
+        const head = e.head && this.read(e.head, { ...place, ofAll: true });
+        const read = { ...e, head, steps };
+        return this.inOwnEntry(read, place) ?? (head ? read : this.localised(read, place));
+    }
+
+    /**
+     * `../../hh/age`, within an entry of `hh` and where one value is needed, as the age in this entry. It is how
+     * pyxform names an answer of the own household in the conditions of a list from a repeat. A path with a
+     * condition of its own looks among all entries, and one with `//` at any depth.
+     */
+    private inOwnEntry(e: Path, place: Place): Path | null {
+        const own = fromHere(e);
+        const path = own && plainPath(own);
+        const from = e.head ? this.ref : place.at;
+        if (place.ofAll || !path || path.startsWith('/') || path.includes('//') || from === null) return null;
+        const to = resolvePath(from, path);
+        const repeat = sharedRepeat(from, to, this.facts.repeats);
+        const top = resolvePath(from, path.replace(/[^./].*$/, ''));
+        if (repeat === null || top.length >= repeat.length) return null;
+        const near = parseExpression(relativePath(from, to)) as Path;
+        return e.head ? { ...e, steps: ['/', ...near.steps] } : near;
     }
 
     /** `/data/person/age` as the age in this entry, when this is within an entry of `person`. */
     private localised(e: Path, place: Place): Expression {
-        const firstPredicate = e.steps.findIndex((s) => typeof s !== 'string');
-        const leading = e.steps.slice(0, firstPredicate < 0 ? undefined : firstPredicate);
-        const path = leading.join('');
+        const names = leading(e);
+        const path = names.join('');
         if (!path.startsWith('/') || path.startsWith('//')) return e;
         const near = (from: string) => {
-            const repeat = sharedRepeat(from, path, this.facts.repeats);
-            return repeat === null || repeat === path ? null : relativePath(from, path);
+            const { repeats } = this.facts;
+            const repeat = sharedRepeat(from, path, repeats);
+            if (repeat !== path) return repeat && relativePath(from, path);
+            // The repeat in which this stands means all its entries, but not those of another household.
+            const around = path.slice(0, path.lastIndexOf('/'));
+            if (sharedRepeat(from, around, repeats) === null) return null;
+            return relativePath(from, around) + path.slice(around.length);
         };
         const own = place.at === null ? null : near(place.at);
         const written = own ?? (place.inPredicate && near(this.ref) ? `current()/${near(this.ref)}` : null);
         if (!written) return e;
         const start = parseExpression(written) as Path;
-        return { ...start, steps: [...start.steps, ...e.steps.slice(leading.length)] };
+        return { ...start, steps: [...start.steps, ...e.steps.slice(names.length)] };
     }
 
     private contentOf(e: Expression, place: Place) {
@@ -320,6 +411,29 @@ export class RuleWriter {
 
 type Call = Extract<Expression, { kind: 'call' }>;
 type Path = Extract<Expression, { kind: 'path' }>;
+
+/** The steps of a path up to its first condition. */
+function leading({ steps }: Path): readonly string[] {
+    const end = steps.findIndex((s) => typeof s !== 'string');
+    return steps.slice(0, end < 0 ? undefined : end) as readonly string[];
+}
+
+/** A path from this field without `current()/`, which says the same outside square brackets; null for one of a list. */
+function fromHere(e: Path): Path | null {
+    if (!e.head) return e;
+    return e.head.kind === 'call' && e.head.name === 'current'
+        ? { ...e, head: null, steps: e.steps.slice(1) }
+        : null;
+}
+
+/**
+ * The engine takes a list's path from the question for a full one, which leads to the entries of all households. It
+ * leaves alone what stands in brackets, and follows it from the question.
+ */
+function followed(e: Expression): Expression {
+    const own = e.kind === 'path' ? fromHere(e) : null;
+    return own && !String(own.steps[0]).startsWith('/') ? { kind: 'brackets', inside: own } : e;
+}
 
 /** The form's field that a path leads to; null when it starts within another list. */
 function pathFrom(at: string | null, path: string): string | null {

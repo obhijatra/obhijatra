@@ -62,17 +62,27 @@ export interface ListQuestion {
     contextReference(): string;
 }
 
-/** A question that has its choices put in order, while the engine makes it. */
-interface Ranking extends ListQuestion {
-    readonly nodeType: 'rank';
-    /** The engine takes this over once it has read the list for the first time, */
+/** How the engine keeps the answer to a question with choices: as it was given, also what the list lacks. */
+interface Answered {
     valueState: readonly [get: () => readonly string[], set: unknown];
-    /** and then makes this. */
+}
+
+/** A question that has its choices put in order, while the engine makes it. */
+interface Ranking extends ListQuestion, Answered {
+    readonly nodeType: 'rank';
+    /** The engine makes this once it has read the list for the first time and has taken over `valueState`. */
     readonly mapOptionsByValue?: () => ReadonlyMap<string, unknown>;
 }
 
 function isRanking(question: ListQuestion): question is Ranking {
     return (question as Partial<Ranking>).nodeType === 'rank';
+}
+
+/** The rankings as they were given, whatever their lists have now. */
+const givenOrders = new WeakMap<object, () => readonly string[]>();
+
+function givenIn(question: Answered): readonly string[] {
+    return (givenOrders.get(question) ?? question.valueState[0])();
 }
 
 /**
@@ -86,7 +96,18 @@ function mustBeWhole(question: Ranking): void {
         const choices = question.mapOptionsByValue!();
         return order.length === choices.size && order.every((value) => choices.has(value));
     };
+    givenOrders.set(question, get);
     question.valueState = [() => (isWhole(get()) ? get() : []), set];
+}
+
+/**
+ * What a ranking still has of the choices that have left its list: nothing once a choice has joined the list, for
+ * then it is given anew.
+ */
+function stillRanked(question: Ranking, listed: ReadonlySet<string>): (value: string) => boolean {
+    const order = givenIn(question);
+    const isWhole = Array.from(listed).every((value) => order.includes(value));
+    return (value) => isWhole && order.includes(value);
 }
 
 /** Marks a row that is no longer in the list. No column of a list can have this name. */
@@ -207,9 +228,10 @@ export class Offers {
         const rows = isRanking(question) ? this.toRank(question, listed, column) : listed;
         const more = COLUMN.test(column) ? this.rowsFor(question, column, tools) : null;
         if (!more || !this.isStill(question)) return this.spoken(question, rows, tools);
-        const there = new Set(rows.map((r) => cellIn(r, column)));
-        const gone = Array.from(more).flatMap(([value, row]) => (there.has(value) ? [] : [row]));
-        return this.spoken(question, [...rows, ...gone], tools);
+        const there = new Set(rows.map((r) => cellIn(r, column) ?? ''));
+        const isKept = isRanking(question) ? stillRanked(question, there) : () => true;
+        const gone = Array.from(more).filter(([value]) => !there.has(value) && isKept(value));
+        return this.spoken(question, [...rows, ...gone.map(([, row]) => row)], tools);
     }
 
     /** Looking at a record shows what was ranked, not what has joined the list since. */
@@ -263,6 +285,11 @@ export class Offers {
 
 export function isFromList(node: AnyNode): node is SelectNode | RankNode {
     return node.nodeType === 'select' || node.nodeType === 'rank';
+}
+
+/** The answer as it was given, with the choices that have left the list and come back when it has them again. */
+export function givenTo(node: SelectNode | RankNode): string {
+    return givenIn(node as unknown as Answered).join(' ');
 }
 
 /** Those choices of an answer that the question does not offer. */

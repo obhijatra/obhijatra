@@ -5,6 +5,37 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 1 January 2027: faults of the browser app, corrected
+
+A close comparison of the browser app with the form engine of the phone, and of what it says about sending with what really happens, found faults that no test had shown. They are corrected, each with a test.
+
+**Filling in forms**
+
+- Codes and identity numbers are compared letter by letter, as on the phone: `007` is no longer the same as `7`, and two long numbers that differ in the last digit are no longer equal.
+- Where a list offers the people of a household, or a condition reads an answer of it, the browser takes the own household. Before, it could take the first one, or all.
+- `0.7 + 0.2 + 0.1` is 1. Totals and shares are right after an entry was changed or taken out.
+- An answer whose choice has left the list for a moment is not lost when its entry is taken out and put back.
+- Words of the form in a calculation follow the language that is chosen. Numbers in labels with HTML or code stand there as they are.
+- 25 more small stories in `conformance/`, 269 in all, say what both engines have to do; [differences.md](../conformance/differences.md) lists where they still differ and why.
+
+**Sending**
+
+- After a break the app looks at the connection as soon as the wait is over, and it keeps a wait that the server asked for. One press of "Send now" ends the waits once.
+- News from the office and large files take turns, so neither holds up the other for good on a poor line.
+- The app says what is true: whether only large files are left of a record, whether they wait for Wi-Fi, when it tries again, and that a device was cut off by the office. Nothing is green while something needs a person.
+- When somebody joins again with an earlier store on the phone, the office's last orders for it are heard before its records are brought over, and a record that had arrived does not stand as not sent.
+
+**Forms from a spreadsheet**
+
+- The converter names a shared list whose row pyxform would leave out without a word.
+- The form builder names more formulas over repeated groups that find nothing, and says nothing where no other way is certain.
+
+**Open**
+
+- Everything that `conformance/differences.md` lists under "Left as they are".
+- When a person has put a calculation right by hand and an entry is added in the middle, the browser keeps what the person wrote and the Android app works it out anew. What is wanted has not been decided.
+- The new Bangla wording is a draft. Nothing was tried on a real phone.
+
 ## 31 December 2026: a form builder on the screen
 
 A form can now be made on the website without Excel, and a form that came from Excel can be changed there.
@@ -42,9 +73,12 @@ No human being has reviewed this yet. The reviews were made by separate sessions
 - Every automatic save of a draft stands in the audit log with up to three lines, one for each of its two files and one for the draft, and one more for each new picture, sound, film or table. This stays, because every change by a person belongs there.
 - Hidden questions with which a form makes a new row of a shared list show as calculations.
 - A formula that makes an ID with `uuid()` inside `coalesce()` gives another ID when a sent record is corrected; the builder writes `once(uuid())`, but nothing warns about the other way in a spreadsheet.
-- What the builder says about formulas that a phone cannot work out is not said when a spreadsheet is brought in from a file; it shows once the form is opened in the builder. Some rare formulas are not named: calculating with codes, `search()`, a number question as the first value of `selected()`, a name without `${…}` in the square brackets behind a question, and, outside of a repeat, comparing each of its entries with the highest or the sum of all, as in `count(${member}[age = max(${age})])`, which counts every entry. The same goes for a repeat that stands in no other: from inside it, `count(${member}[id = ${id}])` is always 0, and `count(${member}[id = current()/../id])` is what is meant. From inside any repeat, a formula that begins with a question of the same entry, such as `count(${name}[. = ${name}])`, finds only that one answer; it has to begin with the repeat, as in `count(${member}[name = current()/../name])`. And in "Accept only if", a question that is compared with the other entries of its repeat is not named: on a phone they still hold the answer from before.
-- When a question outside of an inner repeat is saved to a shared list, and the wording of the row names an answer from inside that inner repeat, the converter (pyxform 5.0.0) leaves the row out without a word. The builder and the converter should say so.
-- The engine of the browser takes the codes `10` and `010` for the same when it compares them, the one of the phone does not. The correction is in work.
+- What the builder says about formulas that a phone cannot work out is not said when a spreadsheet is brought in from a file; it shows once the form is opened in the builder. Some rare formulas are not named: calculating with codes, `search()`, a number question as the first value of `selected()`, a name without `${…}` in the square brackets behind a question, and, outside of a repeat or in another one, comparing each of its entries with the highest or the sum of all, as in `count(${member}[age = max(${age})])`, which counts every entry; `max(../member/age)` is right there.
+- In "Accept only if", nothing is said when a question is compared with the other entries of its repeat, as in `count(${name}[. = ${name}]) <= 1`, which refuses no name that was entered twice. Beginning with the repeat does not help there, because on a phone the entry still holds the answer from before while the new one is looked at.
+- Some formulas over repeated groups give one answer in the browser and another one on a phone, and nothing warns about them. `${member}[position() = count(${member})]/name`, the name of the last entry, gives the first one on a phone; `count(../member)` in the square brackets is right in both. From inside a repeat, `indexed-repeat(${what}, ${illness}, 1)` over a repeat further inside takes the answer from the first entry of the outer repeat in the browser; `${illness}[position() = 1]/what` is right in both. And from inside both repeats, a formula that begins with the outer one and goes on to the inner one, such as `count(${member}/illness[cost > 5])`, looks at the illnesses of all members in the browser and only at those of the same member on a phone; `count(../../../member/illness[cost > 5])` is right in both when the question stands directly in the inner repeat.
+- From a group or a repeat further inside, a formula that begins with one answer of the entry around it and names another one, such as `sum(${age}[${sex} = 'f'])`, finds nothing. The builder does not say so, because it cannot know whether that one answer is meant or those of all entries. The same holds from a repeat further inside for `count(${member}[age > max(${cost})])`: `max(illness/cost)` is the highest cost of the member that is looked at, `max(current()/../../illness/cost)` that of the member with the formula.
+- From inside a repeat, `sum(${age})` and `sum(${member}/age)` take only the one age of the same entry, and the builder does not say so when no condition stands behind them. The sum of all is `sum(${member}[true()]/age)` there.
+- When no answer at all is saved to a shared list, its row belongs to the repeat of the answers that name it. The builder still says there that the answer comes from a repeat, although it is right.
 
 ## 31 December 2026: installing, updating and going back
 

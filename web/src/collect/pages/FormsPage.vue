@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { FormSummary, ProjectItem, RecordSummary } from '@/device';
-import { formatBytes, formatRelative, toLocalDigits } from '@/lib/i18n';
+import { formatRelative, toLocalDigits } from '@/lib/i18n';
 import { matches } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import Button from '@/ui/Button.vue';
@@ -13,11 +13,11 @@ import SearchField from '@/ui/SearchField.vue';
 import { iconDescription, iconDownload, iconEditNote, iconFlag, iconSync } from '@/ui/icons/icons';
 import Notices from '../parts/Notices.vue';
 import Screen from '../parts/Screen.vue';
-import { engine, person } from '../state/app';
+import { engine, person, sync } from '../state/app';
 import { now } from '../state/clock';
 import { byProject, formName, many } from '../state/forms';
 import { useLive } from '../state/live';
-import { draftNote, titleOf } from '../state/progress';
+import { comingNote, draftNote, titleOf } from '../state/progress';
 import { t } from '../words';
 
 // The first page: what the office asks to correct, what was begun, and the forms.
@@ -54,18 +54,14 @@ const nameOf = (r: RecordSummary) => {
 };
 
 function note(form: FormSummary): string {
-    const parts: string[] = [];
-    if (!form.ready) {
-        if (form.missing > 0) return t('form_coming', { size: formatBytes(form.missing) });
-        return t('form_coming_list');
-    }
+    const coming = sync.value ? comingNote(form, sync.value) : '';
+    if (!form.ready) return coming;
     if (form.item.state === 'closing') return t('form_closing');
     if (form.sealingQuestion === 'first') return t('form_keys_first');
     if (form.sealingQuestion === 'none_left') return t('form_keys_none');
-    parts.push(t('form_version', { version: toLocalDigits(form.item.version || '1') }));
-    if (form.missing > 0) parts.push(t('form_newer'));
-    if (form.sealing.mode === 'e2ee') parts.push(t('form_e2ee'));
-    return parts.join(' · ');
+    const version = t('form_version', { version: toLocalDigits(form.item.version || '1') });
+    const sealed = form.sealing.mode === 'e2ee' ? t('form_e2ee') : '';
+    return [version, coming, sealed].filter(Boolean).join(' · ');
 }
 /** Where pressing a form leads: nowhere while nothing can be begun with it. */
 function pageOf({ id, ready, item, sealing, sealingQuestion }: FormSummary): { to?: string } {

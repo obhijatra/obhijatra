@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+    canGiveNumber,
     RuleWriter,
     unknownFunctions,
     wrongPattern,
@@ -62,7 +63,7 @@ describe('reading and writing XPath', () => {
 
 describe('rules as the browser engine needs them', () => {
     const facts: FormFacts = {
-        repeats: new Set(['/data/hh', '/data/hh/cow']),
+        repeats: new Set(['/data/hh', '/data/hh/cow', '/data/hh/g/tree']),
         fields: new Map<string, FieldFacts>([
             ['/data/name', { content: 'text', type: 'string' }],
             ['/data/total', { content: 'number', type: 'int' }],
@@ -86,6 +87,8 @@ describe('rules as the browser engine needs them', () => {
         ['/data/hh/age', '/data/name', '/data/hh/age'],
         ['/data/name', '/data/hh/name', '/data/name'],
         ['count(/data/hh)', '/data/hh/name', 'count(/data/hh)'],
+        ["count(/data/hh/cow[tag != ''])", '/data/hh/cow/tag', "count(../../cow[tag != ''])"],
+        ['count(/data/hh/cow)', '/data/name', 'count(/data/hh/cow)'],
         ['count(/data/hh[/data/hh/age > 5])', '/data/name', 'count(/data/hh[age > 5])'],
         [
             "instance('l')/root/item[a = /data/hh/age]",
@@ -109,6 +112,55 @@ describe('rules as the browser engine needs them', () => {
         ],
         ["jr:choice-name(../age, '../age')", '/data/hh/name', "jr:choice-name(../age, '../age')"],
     ])('%s, seen from %s', (text, ref, expected) => expect(at(ref, text)).toBe(expected));
+
+    it.each([
+        // An answer of the own household, as pyxform names it in the conditions of a list and of a count.
+        ['../cow[./age > current()/../../hh/age]', '/data/hh/name', '../cow[./age > current()/../age]'],
+        [
+            '../../cow[./age > current()/../../../hh/g/age]',
+            '/data/hh/g/x',
+            '../../cow[./age > current()/../age]',
+        ],
+        [
+            '../../../cow[./tag != current()/../../../../hh/age]',
+            '/data/hh/g/tree/x',
+            '../../../cow[./tag != current()/../../../age]',
+        ],
+        ['count(../cow[../cow/tag != ../age])', '/data/hh/x', 'count(../cow[tag != ../age])'],
+        ['count(../cow[tag = ../../hh/name])', '/data/hh/x', 'count(../cow[tag = ../name])'],
+        [
+            "instance('l')/root/item[a = current()/../../hh/age]",
+            '/data/hh/x',
+            "instance('l')/root/item[a = current()/../age]",
+        ],
+        ['../../hh/age + 1', '/data/hh/x', '../age + 1'],
+        ['max(../../hh/age, 1)', '/data/hh/x', 'max(../age, 1)'],
+        ['if(../a = 1, ../../hh/age, 0)', '/data/hh/x', 'if(../a = 1, ../age, 0)'],
+        ['sum(if(../a = 1, ../../hh/age + 1, 0))', '/data/hh/x', 'sum(if(../a = 1, ../age + 1, 0))'],
+        // Several entries are meant.
+        ['sum(../../hh/age) div count(../../hh)', '/data/hh/x', 'sum(../../hh/age) div count(../../hh)'],
+        ['../cow[tag = max((../../hh/cow/tag))]', '/data/hh/x', '../cow[tag = max((../../hh/cow/tag))]'],
+        ['count(../../hh[age > current()/../age])', '/data/hh/x', 'count(../../hh[age > current()/../age])'],
+        ["../../hh/age[../name = 'a']", '/data/hh/x', "../../hh/age[../name = 'a']"],
+        ['(../../hh/age)[2]', '/data/hh/x', '(../../hh/age)[2]'],
+        ['position(../../hh)', '/data/hh/x', 'position(../../hh)'],
+        ['../../hh//age', '/data/hh/x', '../../hh//age'],
+        ['sum(if(../../hh/age, ../../hh/age, 0))', '/data/hh/x', 'sum(if(../age, ../../hh/age, 0))'],
+        [
+            "join(' ', (if(../../hh/age > 3, if(../a = 1, '', ../../hh/name), '')))",
+            '/data/hh/x',
+            "join(' ', (if(../age > 3, if(../a = 1, '', ../../hh/name), '')))",
+        ],
+        [
+            'indexed-repeat(../../hh/age, ../../hh, 2)',
+            '/data/hh/x',
+            'indexed-repeat(../../hh/age, ../../hh, 2)',
+        ],
+        // No entry is left on the way, or none is come back to.
+        ['../../age', '/data/hh/cow/x', '../../age'],
+        ['../../total', '/data/hh/x', '../../total'],
+        ['../hh/age', '/data/x', '../hh/age'],
+    ])('%s, asked in %s, is %s', (text, ref, expected) => expect(at(ref, text)).toBe(expected));
 
     it.each([
         // What a field on its own says is read in the engine; see reading.ts and `applies.json`.
@@ -147,6 +199,44 @@ describe('rules as the browser engine needs them', () => {
 
     it('are left alone where a field is only a value', () => {
         expect(at('/data/x', 'concat(/data/name, /data/total)')).toBe('concat(/data/name, /data/total)');
+    });
+
+    it.each([
+        // The engine follows what stands in brackets from the question; it takes a plain path for a full one.
+        ["../../cow[tag != '']", '/data/hh/g/pick', "(../../cow[tag != ''])"],
+        ["current()/../cow[tag != '']", '/data/hh/pick', "(../cow[tag != ''])"],
+        ["/data/hh/cow[tag != '']", '/data/hh/pick', "(../cow[tag != ''])"],
+        ["..[./tag != '']", '/data/hh/cow/pick', "(../../cow[./tag != ''])"],
+        ["randomize(..[./tag != ''], 3)", '/data/hh/cow/pick', "randomize(../../cow[./tag != ''], 3)"],
+        ['..[./age > 17]', '/data/hh/pick', '/data/hh[./age > 17]'],
+        // `./././hh/age` is what pyxform makes of `current()/../../../hh/age` in such a list.
+        ['..[./tag != ./././hh/age]', '/data/hh/cow/pick', '(../../cow[./tag != current()/../../age])'],
+        [
+            '../..[./tag != ././hh/age]',
+            '/data/hh/cow/g/pick',
+            '(../../../cow[./tag != current()/../../../age])',
+        ],
+        ['../../hh/cow', '/data/hh/pick', '(../../hh/cow)'],
+        ["/data/hh/cow[tag != '']", '/data/pick', "/data/hh/cow[tag != '']"],
+        ["instance('l')/root/item[a = ../age]", '/data/hh/pick', "instance('l')/root/item[a = ../age]"],
+    ])('%s offers a list to %s', (text, ref, expected) => expect(at(ref, text, 'offers')).toBe(expected));
+
+    it.each([
+        ['3 + 4', true],
+        ['-/data/name', true],
+        ["if(/data/name = '', '', count(/data/hh))", true],
+        ['coalesce(/data/name, (7))', true],
+        ['once(/data/total)', true],
+        ['../../total', true],
+        ['indexed-repeat(/data/hh/age, /data/hh, 1)', true],
+        ["'7'", false],
+        ['/data/name', false],
+        ["concat(/data/total, '')", false],
+        ["if(/data/total = 7, 'a', 'b')", false],
+        ["instance('l')/root/item[1]/total", false],
+    ])('%s can give a number: %s', (text, expected) => {
+        const isNumber = (field: string) => facts.fields.get(field)?.content === 'number';
+        expect(canGiveNumber(parseExpression(text), '/data/hh/x', isNumber)).toBe(expected);
     });
 
     it('name what the engine does not know', () => {

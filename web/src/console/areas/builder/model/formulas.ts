@@ -5,7 +5,7 @@ import type { Sheet, Workbook } from '@/converter/types';
 import type { Expression } from '@/engine/xpath';
 import { plain } from '@/lib/search';
 import { neverBegins } from './begins';
-import { allOf, asWritten, astrayIn, placeOf, repeatsOf, stepsIn } from './entries';
+import { allOf, asWritten, astrayIn, numberedIn, placeOf, repeatsOf, stepsIn } from './entries';
 import { type List, listsOf } from './lists';
 import { FILLED_IN_BY_THE_FORM, hasAnswer, isInside, type Item, outlineOf } from './outline';
 import { bare, literal, NAME, REFERENCE, scan, straight, type Token } from './scan';
@@ -153,6 +153,8 @@ export interface FormulaProblem {
         | 'other_repeat'
         | 'brackets_in_repeat'
         | 'brackets_two_answers'
+        | 'brackets_with_itself'
+        | 'brackets_with_itself_unclear'
         | 'answers_calculated'
         | 'answers_compared'
         | 'not_in_repeat'
@@ -340,16 +342,17 @@ function problemsIn(text: string, book: Workbook, id: number, column: string): r
     });
     const placed = (word: string) => (word === '.' ? {} : { at: references[words.indexOf(word)]!.at });
     // The advice for the number of entries puts these right as well, and what is not in reach comes first.
-    for (const { word, with: all, name, example, own: other } of begins
+    for (const { word, with: all, name, example, own: other, entries } of begins
         ? []
-        : astrayIn(text, book, own, column).parts)
-        if (!all.some((one) => apart.has(one)))
-            hints.push({
-                ...(other ? { code: 'brackets_two_answers', other } : { code: 'brackets_in_repeat' }),
-                ...placed(word),
-                name,
-                example,
-            });
+        : astrayIn(text, book, own, column).parts) {
+        if (all.some((one) => apart.has(one))) continue;
+        const said = { ...placed(word), name };
+        if (entries && !example)
+            hints.push({ code: 'brackets_with_itself_unclear', ...said, other: entries });
+        else if (entries) hints.push({ code: 'brackets_with_itself', ...said, example });
+        else if (other) hints.push({ code: 'brackets_two_answers', ...said, example, other });
+        else hints.push({ code: 'brackets_in_repeat', ...said, example });
+    }
     for (const { word, code } of uses.codes) {
         const item = asked(word);
         for (const choice of (item && missingCodes(book, item, code)) ?? [])
@@ -529,9 +532,7 @@ function usesIn(tree: Expression, names: ReadonlyMap<string, string>, book: Work
             its.kind === 'path' && !its.head && its.steps[0] !== '.'
                 ? its.steps.reduce(next, from)
                 : undefined;
-        return item && /^position\(\s*\.\.\s*\)$/.test(cell(book, item, 'calculation'))
-            ? item.parent
-            : undefined;
+        return item && numberedIn(book, item);
     };
     /** The repeats of which a condition in [ ] behind an item leaves one entry, such as [position(..) = 2]. */
     const pickedBy = (condition: Expression, from: Item | undefined): readonly Item[] => {

@@ -3,9 +3,9 @@
 
 // How long something waits after a failure (contracts/osp-v1.md, section 8): never for hours while the
 // line works, and longer and longer while the server is in trouble.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { Field, type Net, answer, at, loseAnswer, noNetwork } from './field';
+import { Field, type Net, answer, at, loseAnswer, noNetwork, times } from './field';
 import { goodPin } from './shared/place';
 import type { Tab } from './world';
 
@@ -280,7 +280,7 @@ it('fetches a large file of a form in smaller pieces from a line that cuts long 
     const ready = async () => (await f.do(() => f.vault.library.form('form-2')))?.ready === 'form-2-v1';
     expect(await timeUntil(f, ready)).toBeLessThan(hour);
     // Each one that is lost is followed by half as much.
-    expect(asked.filter((x) => x < 0)).toEqual([-2560, -1280, -640]);
+    expect(asked.filter((x) => x < 0)).toEqual([-2560, -1280, -640, -320]);
 }, 60_000);
 
 it('sends other files in large pieces after the server has refused one as too large', async () => {
@@ -337,7 +337,359 @@ it('sends finished records while the server cannot give news', async () => {
     expect(asked).toBeLessThan(15);
 }, 60_000);
 
+describe('records of which the server lacks only files', () => {
+    /** How many records each request told the server about. */
+    function told(f: Field): number[] {
+        const counts: number[] = [];
+        f.between(
+            at('POST', '/packages', (next) => (tab, url, init) => {
+                const { packages } = JSON.parse(Buffer.from(init.body as Uint8Array).toString());
+                counts.push(packages.length);
+                return next(tab, url, init);
+            }),
+        );
+        return counts;
+    }
+
+    /** Six records whose videos wait for Wi-Fi. The server knows what is missing. */
+    async function held() {
+        const f = await Field.ready();
+        await f.do(() => f.vault.setWifiOnly(true));
+        f.world.networkChanged({ offline: false, metered: true });
+        const records = [];
+        for (let i = 0; i < 6; i++)
+            records.push(await f.record({ files: { 'v.mp4': randomBytes(1_200_000) } }));
+        await f.world.pass(minute);
+        expect(f.state).toMatchObject({ unsent: 6, error: null });
+        return { f, records };
+    }
+
+    it('are not told again with every new record, but once an hour', async () => {
+        const { f } = await held();
+        const counts = told(f);
+        const { instance } = await f.record();
+        await f.world.pass(minute);
+        expect(f.server.records.has(instance)).toBe(true);
+        expect(counts).toEqual([1]);
+        await inUse(f, 50 * minute);
+        expect(counts).toEqual([1]);
+        // The server may have lost something, or have it already.
+        await inUse(f, 20 * minute);
+        expect(counts).toEqual([1, 6]);
+    });
+
+    it('go on where they were, and are told again when the server does not know them any more', async () => {
+        const { f, records } = await held();
+        const counts = told(f);
+        const [forgotten] = f.server.packages.keys();
+        f.server.packages.delete(forgotten as string);
+        f.world.networkChanged();
+        await f.world.pass(10 * minute);
+        await f.fast();
+        await f.world.pass(10 * minute);
+        expect(f.state.unsent).toBe(0);
+        for (const r of records) expect(f.server.records.has(r.instance)).toBe(true);
+        expect(counts).toEqual([1]);
+    });
+
+    it('are told again when it is not known what became of the last piece', async () => {
+        const { f } = await held();
+        const counts = told(f);
+        f.world.networkChanged();
+        f.between(at('PATCH', '/packages/', times(1, loseAnswer)));
+        await f.fast();
+        await f.world.pass(10 * minute);
+        await f.fast();
+        await f.world.pass(10 * minute);
+        expect(f.state.unsent).toBe(0);
+        expect(counts).toEqual([1]);
+    });
+
+    it('are all told again when the office asks for everything once more', async () => {
+        const { f } = await held();
+        const counts = told(f);
+        f.server.order('c-1', { type: 'resend', since: 0 });
+        await inUse(f, 11 * minute);
+        expect(counts).toEqual([6]);
+    });
+
+    it('are all told again when somebody presses "Send now"', async () => {
+        const { f } = await held();
+        const counts = told(f);
+        await f.do(() => f.engine.sendNow());
+        expect(counts).toEqual([6]);
+    });
+});
+
+describe('on a line of 3 KB a second that cuts whatever takes longer than 25 seconds', () => {
+    /** Notes how many items were asked for, and those that were cut off below zero. */
+    function slow(f: Field): number[] {
+        const pages: number[] = [];
+        const longest = 25_000;
+        f.between((next) => async (tab, url, init) => {
+            const up = ((init.body as Uint8Array | null)?.length ?? 0) / 3;
+            await f.world.slowly(tab, Math.min(up, longest));
+            if (up > longest) throw new TypeError('connection reset');
+            const given = await next(tab, url, init);
+            const body = await given.arrayBuffer();
+            const down = body.byteLength / 3;
+            await f.world.slowly(tab, Math.min(down, longest));
+            const limit = Number(new URL(url).searchParams.get('limit') ?? 0);
+            if (limit > 1) pages.push(down > longest ? -limit : limit);
+            if (down > longest) throw new TypeError('connection reset');
+            return new Response(body.byteLength > 0 ? body : null, given);
+        });
+        return pages;
+    }
+
+    /** Trees with so much to say about each that 100 of them have 200 KB. */
+    const manyTrees = (f: Field, n: number) => {
+        const properties = ['tree_name', 'notes'];
+        f.server.put('list', 'list-1', { project: 'project-1', name: 'trees', title: 'Trees', properties });
+        for (let i = 0; i < n; i++) {
+            f.server.put('entity', `row-${i}`, {
+                list: 'list-1',
+                uuid: randomUUID(),
+                label: `Tree ${i}`,
+                version: 1,
+                owner: '',
+                data: { tree_name: `Tree ${i}`, notes: 'x'.repeat(2000) },
+            });
+        }
+    };
+    const rows = async (f: Field) => (await f.do(() => f.vault.rows.list('list-1'))).size;
+
+    it('all news arrive, and a photo that waits meanwhile', async () => {
+        const f = await Field.ready();
+        manyTrees(f, 250);
+        f.world.network = noNetwork;
+        await f.record({ files: { 'photo.jpg': randomBytes(150_000) } });
+        f.direct();
+        const pages = slow(f);
+        await f.reopen({ unlock: true });
+        expect(await timeUntil(f, async () => f.state.unsent === 0 && (await rows(f)) === 250)).toBeLessThan(
+            hour,
+        );
+        // Each that is cut off is followed by half as much, and as much goes again only after some pages.
+        expect(pages.filter((n) => n < 0).length).toBeLessThan(5);
+        expect(f.state.error).toBeNull();
+    }, 60_000);
+
+    it('they arrive also when the app is only opened for a minute at a time', async () => {
+        const f = await Field.ready();
+        manyTrees(f, 120);
+        slow(f);
+        let sittings = 0;
+        do {
+            await f.reopen({ unlock: true });
+            await inUse(f, minute);
+        } while ((await rows(f)) < 120 && ++sittings < 20);
+        expect(await rows(f)).toBe(120);
+    }, 60_000);
+
+    it('photos arrive although one of the news is more than the line carries', async () => {
+        const f = await Field.ready();
+        f.server.put('message', 'm-1', { title: 'News', body: 'x'.repeat(100_000), sent_at: 1 });
+        f.world.network = noNetwork;
+        await f.record({ files: { 'photo.jpg': randomBytes(150_000) } });
+        f.direct();
+        slow(f);
+        await f.reopen({ unlock: true });
+        expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThan(hour);
+        // The news still do not get through, and that is said.
+        expect(f.state.error).toBe('no_connection');
+    }, 60_000);
+
+    it('and so does a file of more than 1 MiB', async () => {
+        const f = await Field.ready();
+        f.server.put('message', 'm-1', { title: 'News', body: 'x'.repeat(100_000), sent_at: 1 });
+        f.world.network = noNetwork;
+        await f.record({ files: { 'photo.jpg': randomBytes(1_100_000) } });
+        f.direct();
+        slow(f);
+        await f.reopen({ unlock: true });
+        expect(await timeUntil(f, () => f.state.unsent === 0)).toBeLessThan(2 * hour);
+    }, 60_000);
+});
+
+describe('on a line that loses requests for news, whatever their size', () => {
+    const rows = 20_000;
+    it.each([
+        ['only the second', (n: number) => n === 2, 30],
+        ['one of twenty', (n: number) => n % 20 === 3, 30],
+        ['every eighth', (n: number) => n % 8 === 0, 35],
+        ['every third', (n: number) => n % 3 === 0, 220],
+    ])(
+        'a long list comes in large pages all the same: %s',
+        async (_, isLost, most) => {
+            const f = await Field.ready();
+            const properties = ['village'];
+            f.server.put('list', 'list-1', {
+                project: 'project-1',
+                name: 'people',
+                title: 'All',
+                properties,
+            });
+            for (let i = 0; i < rows; i++) {
+                const data = { village: `Village ${i % 90}` };
+                const row = {
+                    list: 'list-1',
+                    uuid: randomUUID(),
+                    label: `Person ${i}`,
+                    version: 1,
+                    owner: '',
+                };
+                f.server.put('entity', `row-${i}`, { ...row, data });
+            }
+            let asked = 0;
+            f.between(
+                at('GET', '/pull', (next) => async (tab, url, init) => {
+                    const lost = isLost(++asked);
+                    await f.world.slowly(tab, 500);
+                    return (lost ? noNetwork : next)(tab, url, init);
+                }),
+            );
+            await f.reopen({ unlock: true });
+            const all = async () => (await f.do(() => f.vault.rows.list('list-1'))).size === rows;
+            expect(await timeUntil(f, all)).toBeLessThan(hour);
+            expect(asked).toBeLessThanOrEqual(most);
+        },
+        60_000,
+    );
+});
+
+describe('large files that wait on a good line', () => {
+    /** Four videos of 4 MB to send on a line with so many KB a second. */
+    async function withVideos(perSecond = 150) {
+        const f = await Field.ready();
+        f.world.network = noNetwork;
+        for (let i = 0; i < 4; i++) await f.record({ files: { 'video.mp4': randomBytes(4 << 20) } });
+        f.direct();
+        f.between((next) => async (tab, url, init) => {
+            await f.world.slowly(tab, ((init.body as Uint8Array | null)?.length ?? 0) / perSecond);
+            return next(tab, url, init);
+        });
+        const [device] = f.server.devices.values();
+        const wipe = () => f.server.order('c-1', { type: 'wipe', records: 'send' }, device?.id);
+        return { f, wipe };
+    }
+
+    const untilObeyed = async (f: Field) => {
+        while (!f.state.locked && f.server.records.size < 4) await f.world.pass(1000);
+        expect(f.state.locked).toBe(true);
+    };
+
+    it('do not keep an order to wipe back after a request for news was lost', async () => {
+        const { f, wipe } = await withVideos();
+        f.between(at('GET', '/pull', times(1, cut)));
+        wipe();
+        await f.reopen({ unlock: true });
+        await f.fast();
+        await untilObeyed(f);
+        expect(f.server.records.size).toBe(0);
+        await inUse(f, 10 * minute);
+        expect(f.server.records.size).toBe(4);
+    }, 60_000);
+
+    it('make way for news that become due in the middle, and then go on', async () => {
+        const { f, wipe } = await withVideos();
+        await f.reopen({ unlock: true });
+        await f.fast();
+        while (f.server.records.size < 1) await f.world.pass(1000);
+        wipe();
+        f.world.now += 5 * minute;
+        await untilObeyed(f);
+        expect(f.server.records.size).toBeLessThan(3);
+        await inUse(f, 10 * minute);
+        expect(f.server.records.size).toBe(4);
+        expect(f.server.stored).toHaveLength(4);
+    }, 60_000);
+
+    /** One of them has arrived, and it is time for news. */
+    const inTheMiddle = async (f: Field) => {
+        await f.reopen({ unlock: true });
+        await f.fast();
+        while (f.server.records.size < 1) await f.world.pass(1000);
+        f.world.now += 5 * minute;
+    };
+
+    it.each([1, 2, 3])(
+        'make way also after so many requests for news were lost: %i',
+        async (n) => {
+            const { f, wipe } = await withVideos(75);
+            await inTheMiddle(f);
+            wipe();
+            f.between(at('GET', '/pull', times(n, cut)));
+            await untilObeyed(f);
+            expect(f.server.records.size).toBeLessThan(4);
+            await inUse(f, 10 * minute);
+            expect(f.server.records.size).toBe(4);
+        },
+        60_000,
+    );
+
+    it('go although the line loses every request for news, which is asked for less and less', async () => {
+        const { f } = await withVideos();
+        await inTheMiddle(f);
+        f.between(at('GET', '/pull', cut));
+        const asked = whenAsked(f, 'GET', '/pull');
+        // They take two minutes on a line that loses nothing.
+        await inUse(f, 5 * minute);
+        expect(f.server.records.size).toBe(4);
+        expect(f.state).toMatchObject({ unsent: 0, error: 'no_connection' });
+        await inUse(f, 3 * hour);
+        // Still, but not every few minutes.
+        const afterAnHour = asked.filter((minutes) => minutes > 60).length;
+        expect(afterAnHour).toBeGreaterThan(0);
+        expect(afterAnHour).toBeLessThan(7);
+    }, 60_000);
+
+    it('all go at one press of "Send now", also when news become due meanwhile', async () => {
+        // They take nine minutes, and there may be news every five.
+        const { f } = await withVideos(30);
+        await f.reopen({ unlock: true });
+        await f.do(() => f.engine.sendNow());
+        expect(f.server.records.size).toBe(4);
+    }, 60_000);
+
+    it('are no reason to ask twice in one press for a record that the server wants later', async () => {
+        // The press takes nine minutes. News come in the middle, and then the files go on.
+        const { f } = await withVideos(30);
+        const { id } = await f.record({ files: { 'photo.jpg': randomBytes(50_000) } });
+        const outbox = await f.do(() =>
+            f.vault.db.read(['outbox'], (tx) => tx.objectStore('outbox').getAll()),
+        );
+        const photo = `/packages/${outbox.find((p) => p.record === id)?.id}`;
+        const later = async () => answer(429, { code: 'too_many_open' }, { 'Retry-After': '3600' });
+        f.between(at('PATCH', photo, () => later));
+        const asked = whenAsked(f, 'PATCH', photo);
+        await f.reopen({ unlock: true });
+        await f.world.pass(minute);
+        expect(asked).toHaveLength(1);
+        const news = whenAsked(f, 'GET', '/pull');
+        await f.do(() => f.engine.sendNow());
+        expect(f.server.records.size).toBe(4);
+        expect(news.length).toBeGreaterThan(1);
+        expect(asked).toHaveLength(2);
+        // The next press asks once more.
+        await f.do(() => f.engine.sendNow());
+        expect(asked).toHaveLength(3);
+    }, 60_000);
+});
+
 describe('news', () => {
+    it('are asked for again by themselves when they were lost after the last record had gone', async () => {
+        const f = await Field.ready();
+        await f.world.pass(6 * minute);
+        const [device] = f.server.devices.values();
+        f.server.order('c-1', { type: 'lock' }, device?.id);
+        f.between(at('GET', '/pull', times(1, cut)));
+        const { instance } = await f.record();
+        await f.world.pass(3 * minute);
+        expect(f.server.records.has(instance)).toBe(true);
+        expect(f.state).toMatchObject({ locked: true, error: null });
+    }, 20_000);
+
     it('that come page by page arrive, although something on the way fails after each', async () => {
         const f = await Field.ready();
         for (let i = 0; i < 32; i++) f.server.addForm(`news-${i}`);
@@ -367,6 +719,63 @@ describe('news', () => {
         expect(f.state).toMatchObject({ error: null, nextTry: 0 });
         expect((await f.do(() => f.vault.library.forms())).length).toBe(2);
     }, 20_000);
+});
+
+describe('a check-in that fails', () => {
+    const failing = async (status: number, n = Number.POSITIVE_INFINITY) => {
+        const f = await Field.ready();
+        f.between(
+            at(
+                'POST',
+                '/checkin',
+                times(n, () => async () => answer(status, { code: 'internal' })),
+            ),
+        );
+        return { f, asked: whenAsked(f, 'POST', '/checkin') };
+    };
+
+    it.each([400, 429, 500, 503])('(%i) holds up neither records nor news', async (status) => {
+        const { f, asked } = await failing(status);
+        const [device] = f.server.devices.values();
+        f.server.order('c-1', { type: 'resend', since: 0 }, device?.id);
+        await f.sync();
+        // There is a result to tell, and the server is asked less and less whether it can take it.
+        await inUse(f, 4 * hour);
+        expect(asked.length).toBeGreaterThan(6);
+        expect(asked.length).toBeLessThan(12);
+        const { instance } = await f.record();
+        await f.world.pass(10_000);
+        expect(f.server.records.has(instance)).toBe(true);
+        expect(f.state).toMatchObject({ unsent: 0, error: null, locked: false });
+        // Orders come as well.
+        f.server.order('c-2', { type: 'lock' }, device?.id);
+        await inUse(f, 5 * minute);
+        expect(f.state.locked).toBe(true);
+    });
+
+    it('is made up for with a later exchange, and is no fault to tell the person', async () => {
+        const { f, asked } = await failing(500, 1);
+        const [device] = f.server.devices.values();
+        const before = device?.checkins.length ?? 0;
+        await f.record();
+        await f.world.pass(minute);
+        expect(asked).toHaveLength(1);
+        expect(f.state).toMatchObject({ unsent: 0, error: null, nextTry: 0, lastSync: expect.any(Number) });
+        // The app is shown again, and there are no news.
+        f.world.now += 5 * minute;
+        f.tab.act('shown');
+        await f.world.pass(minute);
+        expect(device?.checkins.length).toBe(before + 1);
+    });
+
+    it('brings the results of orders later', async () => {
+        const { f } = await failing(500, 3);
+        const [device] = f.server.devices.values();
+        f.server.order('c-1', { type: 'resend', since: 0 }, device?.id);
+        await f.sync();
+        await f.world.pass(15 * minute);
+        expect(device?.checkins.at(-1)?.commands).toEqual([{ id: 'c-1', result: 'done' }]);
+    });
 });
 
 describe('a server in trouble is asked less and less', () => {
@@ -455,6 +864,144 @@ describe('a long wait ends', () => {
         await f.world.pass(nextTry - f.world.now - minute);
         expect([uploads(f), arrived()]).toEqual([before, false]);
     }, 20_000);
+});
+
+/** The minutes at which something was asked for, counted from now. */
+function whenAsked(f: Field, method: string, path: string): number[] {
+    const start = f.world.now;
+    const asked: number[] = [];
+    f.between(
+        at(method, path, (next) => (...args) => {
+            asked.push((f.world.now - start) / minute);
+            return next(...args);
+        }),
+    );
+    return asked;
+}
+
+describe('after a request that broke', () => {
+    /** The first requests to send something get no answer until the app gives them up. */
+    const silent = (f: Field, n: number) =>
+        f.between(
+            at(
+                'POST',
+                '/packages',
+                times(n, () => (_tab, _url, init) => f.world.silence(init)),
+            ),
+        );
+
+    it('the next one follows as soon as the wait is over', async () => {
+        const f = await Field.ready();
+        await f.world.pass(2 * minute);
+        silent(f, 2);
+        const asked = whenAsked(f, 'POST', '/packages');
+        const { instance } = await f.record();
+        await f.world.pass(4 * minute);
+        expect(f.server.records.has(instance)).toBe(true);
+        // Each is given up after half a minute. Then come half a minute and a whole one to wait, and a look at
+        // the line, which takes a few seconds.
+        const [first = 0, second = 0, third = 0] = asked;
+        expect(second - first).toBeLessThan(1.1);
+        expect(third - second).toBeLessThan(1.6);
+    });
+
+    it('so do news that got no answer twice', async () => {
+        const f = await Field.ready();
+        await f.world.pass(6 * minute);
+        f.between(
+            at(
+                'GET',
+                '/pull',
+                times(2, () => (_tab, _url, init) => f.world.silence(init)),
+            ),
+        );
+        const asked = whenAsked(f, 'GET', '/pull');
+        f.tab.act('shown');
+        await f.world.pass(4 * minute);
+        expect(asked).toHaveLength(3);
+        const [, second = 0, third = 0] = asked;
+        expect(third - second).toBeLessThan(1.6);
+    });
+
+    it('a line that is gone is looked at once more, and then every five minutes', async () => {
+        const f = await Field.ready();
+        await f.world.pass(2 * minute);
+        silent(f, 1);
+        await f.record();
+        await f.world.pass(minute / 2);
+        f.between(() => noNetwork);
+        const looks = whenAsked(f, 'GET', '/hello');
+        await f.world.pass(30 * minute);
+        // Three probes each time.
+        expect(looks.length / 3).toBeGreaterThanOrEqual(6);
+        expect(looks.length / 3).toBeLessThanOrEqual(7);
+    });
+
+    it.each([
+        ['has asked for four minutes', '240', 4],
+        ['has asked for an hour', '3600', 60],
+    ])('a server that %s is left in peace, also when the network changes', async (_, seconds, minutes) => {
+        const f = await Field.ready();
+        await f.world.pass(2 * minute);
+        const busy = answer(503, { code: 'busy' }, { 'Retry-After': seconds });
+        let asked = 0;
+        f.between(
+            at('POST', '/packages', () => async () => {
+                asked++;
+                return busy.clone();
+            }),
+        );
+        await f.record();
+        await f.world.pass(minute);
+        f.world.networkChanged();
+        await f.world.pass((minutes - 1) * minute - minute / 2);
+        expect(asked).toBe(1);
+        // Whoever presses "Send now" may ask all the same.
+        await f.sync();
+        expect(asked).toBe(2);
+    });
+
+    it('a record that the server wants later waits as long, also when the network changes', async () => {
+        const f = await Field.ready();
+        await f.world.pass(2 * minute);
+        let asked = 0;
+        const later = async () => {
+            asked++;
+            return answer(429, { code: 'too_many_open' }, { 'Retry-After': '3600' });
+        };
+        f.between(at('PATCH', '/packages/', () => later));
+        const { id } = await f.record({ files: { 'photo.jpg': randomBytes(700_000) } });
+        await f.world.pass(minute);
+        for (let i = 0; i < 5; i++) {
+            f.world.networkChanged();
+            await inUse(f, 10 * minute);
+        }
+        expect(asked).toBe(1);
+        expect(f.state.progress.get(id)).toMatchObject({ reason: 'too_many_open' });
+        // Only that one waits.
+        const { instance } = await f.record();
+        await f.world.pass(minute);
+        expect(f.server.records.has(instance)).toBe(true);
+        await f.sync();
+        expect(asked).toBe(2);
+        f.direct();
+        await inUse(f, 70 * minute);
+        expect(f.state.unsent).toBe(0);
+    });
+
+    it('a record that only failed goes at once on another network', async () => {
+        const f = await Field.ready();
+        await f.world.pass(2 * minute);
+        f.server.fail = () => 'busy';
+        const { instance } = await f.record();
+        await inUse(f, 30 * minute);
+        f.server.fail = () => undefined;
+        const [waiting] = f.state.progress.values();
+        expect((waiting?.nextAt ?? 0) - f.world.now).toBeGreaterThan(minute);
+        f.world.networkChanged();
+        await f.world.pass(minute / 2);
+        expect(f.server.records.has(instance)).toBe(true);
+    });
 });
 
 it('goes on checking the connection while it waits after a long exchange that broke', async () => {

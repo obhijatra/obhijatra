@@ -219,6 +219,66 @@ describe('the same person, with a device that the server still knows', () => {
         expect(await databases()).toEqual(['obhijatra', vaultName(f.person)]);
     });
 
+    it.each([
+        ['arrived', undefined, { state: 'sent', reason: '' }],
+        ['was refused', 'not_allowed' as const, { state: 'attention', reason: 'not_allowed' }],
+    ])('hear that a record %s also after they had to join again twice', async (_, refusal, expected) => {
+        const f = await Field.ready();
+        const account = accountOf(f);
+        f.world.network = noNetwork;
+        const { id, instance } = await f.record();
+        f.direct();
+        f.server.fail = () => 'busy';
+        for (let i = 0; i < 2; i++) {
+            const old = f.person;
+            f.world.now += minute;
+            await f.join(account);
+            await bringOver(f, old);
+        }
+        expect(await summary(f, id)).toMatchObject({ state: 'waiting' });
+        f.server.fail = () => undefined;
+        f.server.reject = () => refusal;
+        await f.world.pass(10 * minute);
+        expect(await summary(f, id)).toMatchObject(expected);
+        expect(f.server.records.has(instance)).toBe(!refusal);
+        await f.reopen({ unlock: true });
+        expect(await databases()).toEqual(['obhijatra', vaultName(f.person)]);
+    });
+
+    it('hear it as well when the server was set up again in between and knows none of their devices', async () => {
+        const f = await Field.ready();
+        const account = accountOf(f);
+        f.world.network = noNetwork;
+        const { id, instance } = await f.record();
+        f.direct();
+        f.server.fail = () => 'busy';
+        const joinAgain = async () => {
+            f.world.now += minute;
+            await f.join(account);
+        };
+        for (let i = 0; i < 2; i++) {
+            const old = f.person;
+            await joinAgain();
+            await bringOver(f, old);
+        }
+        // The package waits in the first store, and its record is in the third.
+        const third = f.person;
+        f.server.restore({ forms: true });
+        await f.world.pass(20 * minute);
+        await joinAgain();
+        await f.world.pass(minute);
+        expect(await packagesOf(f)).toHaveLength(1);
+        f.server.fail = () => undefined;
+        await f.sync();
+        expect(f.server.records.has(instance)).toBe(true);
+        await bringOver(f, third);
+        await f.sync();
+        expect(await summary(f, id)).toMatchObject({ state: 'sent', reason: '' });
+        expect(f.state).toMatchObject({ unsent: 0, attention: 0 });
+        await f.reopen({ unlock: true });
+        expect(await databases()).toEqual(['obhijatra', vaultName(f.person)]);
+    });
+
     it('take a refused record along, and what a wiped store could not hand in for want of a form', async () => {
         const f = await Field.ready();
         const account = accountOf(f);
@@ -248,6 +308,119 @@ describe('the same person, with a device that the server still knows', () => {
         expect(f.server.records.get(lost.instance)?.device).toBe(third?.id);
         await f.reopen({ unlock: true });
         expect((await f.do(() => f.device.people())).map((p) => p.id)).not.toContain(second);
+    });
+
+    it('send once more what the server asks for, also when only the old PIN makes that possible', async () => {
+        const f = await Field.ready();
+        const account = accountOf(f);
+        const { id, instance } = await f.record();
+        await f.sync();
+        const old = f.person;
+        const [first] = f.server.devices.values();
+        await f.do(() => f.vault.lock());
+        f.server.records.clear();
+        f.server.order('c-1', { type: 'resend', since: 0 }, first?.id);
+        await f.sync();
+        await f.join(account);
+        const reports = () =>
+            [...f.server.devices.values()].flatMap((d) => d.checkins.map((c) => c.commands));
+        expect(reports().flat()).toEqual([]);
+        await bringOver(f, old);
+        await f.world.pass(10 * minute);
+        expect(reports().flat()).toEqual([{ id: 'c-1', result: 'done' }]);
+        expect(f.server.records.has(instance)).toBe(true);
+        expect(await summary(f, id)).toMatchObject({ state: 'sent' });
+    });
+
+    it('keep only what waits when the server has the old store wiped in that moment', async () => {
+        const f = await Field.ready();
+        const account = accountOf(f);
+        const sent = await f.record();
+        await f.sync();
+        f.server.fail = () => 'busy';
+        const waiting = await f.record();
+        const old = f.person;
+        const [first] = f.server.devices.values();
+        await f.join(account);
+        f.server.order('c-1', { type: 'wipe', records: 'send' }, first?.id);
+        await expect(bringOver(f, old)).rejects.toMatchObject({ code: 'wiped_still_sent' });
+        expect(await earlier(f)).toEqual([]);
+        expect(await f.do(() => f.vault.records.list('sent', 'final', 'draft'))).toEqual([]);
+        f.server.fail = () => undefined;
+        await f.world.pass(10 * minute);
+        expect([...f.server.records.keys()]).toEqual([sent.instance, waiting.instance]);
+        expect(first?.checkins.flatMap((c) => c.commands)).toEqual([{ id: 'c-1', result: 'done' }]);
+        await f.reopen({ unlock: true });
+        expect(await databases()).toEqual(['obhijatra', vaultName(f.person)]);
+    });
+
+    it('are told so as well when they have forgotten the old PIN', async () => {
+        const f = await Field.ready();
+        const account = accountOf(f);
+        await f.draft();
+        const old = f.person;
+        const [first] = f.server.devices.values();
+        await f.join(account);
+        f.server.order('c-1', { type: 'wipe', records: 'send' }, first?.id);
+        const bring = () => f.do(() => f.device.bringOver(old, f.person, { withoutPin: true }));
+        await expect(bring()).rejects.toMatchObject({ code: 'wiped' });
+    });
+
+    it.each([
+        ['send', 'wiped_still_sent', 1],
+        ['drop', 'wiped', 0],
+    ])('are told whether finished records still go: the order was to %s them', async (what, code, n) => {
+        const f = await Field.ready();
+        const account = accountOf(f);
+        f.server.fail = () => 'busy';
+        await f.record();
+        await f.draft();
+        const old = f.person;
+        const [first] = f.server.devices.values();
+        await f.join(account);
+        f.server.order('c-1', { type: 'wipe', records: what }, first?.id);
+        const bring = () => f.do(() => f.device.bringOver(old, f.person, { withoutPin: true }));
+        await expect(bring()).rejects.toMatchObject({ code });
+        f.server.fail = () => undefined;
+        await f.world.pass(10 * minute);
+        expect(f.server.records.size).toBe(n);
+    });
+
+    it('bring nothing over from a store that the server has locked in that moment, until it is open again', async () => {
+        const f = await Field.ready();
+        const account = accountOf(f);
+        f.server.fail = () => 'busy';
+        await f.record();
+        const old = f.engine;
+        const [first] = f.server.devices.values();
+        await f.join(account);
+        f.server.order('c-1', { type: 'lock' }, first?.id);
+        await expect(bringOver(f, old.vault.person)).rejects.toMatchObject({ code: 'locked' });
+        expect(await f.states()).toEqual([]);
+        // Not even a note was made there that the record is somewhere else now.
+        const outbox = () => old.vault.db.read(['outbox'], (tx) => tx.objectStore('outbox').getAll());
+        expect(await f.do(outbox)).toMatchObject([{ state: 'waiting', recordIn: '' }]);
+        await bringOver(f, old.vault.person);
+        expect(await f.states()).toEqual(['waiting']);
+        expect(await f.do(outbox)).toMatchObject([{ state: 'waiting', recordIn: f.person }]);
+    });
+
+    it('wait for the last orders of the server for ten seconds, and not longer', async () => {
+        const f = await Field.ready();
+        const account = accountOf(f);
+        f.server.fail = () => 'busy';
+        await f.record();
+        await f.draft();
+        const old = f.person;
+        await f.join(account);
+        f.world.network = (_tab, _url, init) => f.world.silence(init);
+        const start = f.world.now;
+        await f.do(async () => {
+            await f.device.openEarlier(old, goodPin);
+            await f.device.bringOver(old, f.person);
+        });
+        expect(f.world.now - start).toBeLessThan(11_000);
+        expect((await f.states()).toSorted()).toEqual(['draft', 'waiting']);
     });
 
     it('leave an empty store behind without a word', async () => {
@@ -386,6 +559,20 @@ describe('a device that the server does not know any more', () => {
         expect(f.server.records.size).toBe(3);
         await f.reopen({ unlock: true });
         expect(await databases()).toEqual(['obhijatra', vaultName(f.person)]);
+    });
+
+    it('is told so when its store is brought over, and then what it had sent goes once more', async () => {
+        const f = await Field.ready();
+        const account = accountOf(f);
+        const { instance } = await f.record();
+        await f.sync();
+        const old = f.person;
+        // The old store has not asked for anything since.
+        f.server.restore({ forms: true });
+        await f.join(account);
+        await bringOver(f, old);
+        await f.world.pass(minute);
+        expect(f.server.records.has(instance)).toBe(true);
     });
 
     it('sends the sealed bytes it has under its new ID, also of records that only a key holder reads', async () => {

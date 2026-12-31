@@ -16,13 +16,19 @@
     <string name="collect_line_offline_waiting" formatted="false">{n, plural, other {সংযোগ নেই। #টি রেকর্ড এই ডিভাইসে নিরাপদে আছে}}</string>
     <string name="collect_line_waiting" formatted="false">{n, plural, other {#টি রেকর্ড পাঠানোর অপেক্ষায়}}</string>
     <string name="collect_line_forms_coming" formatted="false">ফর্ম আনা হচ্ছে</string>
+    <string name="collect_line_forms_wifi" formatted="false">ফর্মের ফাইল ওয়াই-ফাইয়ের অপেক্ষায়</string>
+    <string name="collect_line_forms_missing" formatted="false">কিছু ফর্ম এখনো সম্পূর্ণ হয়নি</string>
     <string name="collect_line_offline" formatted="false">সংযোগ নেই। কাজ চালিয়ে যেতে পারেন</string>
     <string name="collect_line_never" formatted="false">সার্ভারের সঙ্গে এখনো যোগাযোগ হয়নি</string>
+    <string name="collect_line_refused" formatted="false">সার্ভারের সঙ্গে আর যুক্ত নেই</string>
     <string name="collect_line_sent" formatted="false">সবকিছু পাঠানো হয়েছে</string>
     <string name="collect_line_contact" formatted="false">শেষ যোগাযোগ: {when}</string>
     <string name="collect_sync_more" formatted="false">পাঠানো সম্পর্কে আরও</string>
     <string name="collect_sync_title" formatted="false">পাঠানো</string>
     <string name="collect_sync_nothing" formatted="false">কিছুই অপেক্ষায় নেই। শেষ করা রেকর্ড সংযোগ থাকলে নিজে থেকেই পাঠানো হয়।</string>
+    <string name="collect_sync_attention" formatted="false">কিছু রেকর্ডে আপনার নজর দরকার। কী করতে হবে তা দেখতে আউটবক্সে সেগুলো খুলুন।</string>
+    <string name="collect_sync_forms_wifi" formatted="false">পাঠানোর মতো কিছু নেই। ফর্মের বড় ফাইল ওয়াই-ফাইয়ের জন্য অপেক্ষা করছে।</string>
+    <string name="collect_sync_forms_missing" formatted="false">পাঠানোর মতো কিছু নেই। কিছু ফর্ম এখনো সম্পূর্ণ হয়নি; সংযোগ যথেষ্ট ভালো হলে বাকিটা আনা হবে।</string>
     <string name="collect_sync_done" formatted="false">সবকিছু পাঠানো হয়েছে, আর ফর্মগুলোও হালনাগাদ আছে।</string>
     <string name="collect_why_sending" formatted="false">রেকর্ড পাঠানো হচ্ছে। কাজ চালিয়ে যেতে বা অ্যাপ বন্ধ করতে পারেন; যেখানে থেমেছিল সেখান থেকেই আবার শুরু হবে।</string>
     <string name="collect_why_offline" formatted="false">এখন সংযোগ নেই। রেকর্ডগুলো এই ডিভাইসে নিরাপদে রাখা আছে, সংযোগ এলেই পাঠানো হবে।</string>
@@ -32,6 +38,7 @@
     <string name="collect_why_later" formatted="false">শেষ চেষ্টায় পৌঁছানো যায়নি। অ্যাপ {time}-এ আবার চেষ্টা করবে।</string>
     <string name="collect_why_soon" formatted="false">একটু পরেই পাঠানো শুরু হবে।</string>
     <string name="collect_why_by_hand" formatted="false">“এখনই পাঠান” চাপলে তবেই এই রেকর্ডগুলো যায়।</string>
+    <string name="collect_why_by_hand_wifi" formatted="false">বড় ফাইল ওয়াই-ফাইয়ের জন্য অপেক্ষা করছে। ওয়াই-ফাই পেলে “এখনই পাঠান” চাপুন। সবটুকু পৌঁছালে অফিস রেকর্ডটি দেখতে পায়।</string>
     <string name="collect_why_wifi" formatted="false">বড় ফাইল ওয়াই-ফাইয়ের জন্য অপেক্ষা করছে। সবটুকু পৌঁছালে অফিস রেকর্ডটি দেখতে পায়।</string>
     <string name="collect_waiting" formatted="false">পাঠানোর অপেক্ষায়</string>
     <string name="collect_need_attention" formatted="false">আপনার নজর দরকার</string>
@@ -57,9 +64,12 @@
     <string name="collect_forms_none_found" formatted="false">এই নামে কোনো ফর্ম নেই। কম অক্ষর দিয়ে খুঁজে দেখুন।</string>
     <string name="collect_form_coming" formatted="false">আনা হচ্ছে, আর {size} বাকি</string>
     <string name="collect_form_coming_list" formatted="false">আনা হচ্ছে</string>
+    <string name="collect_form_waits" formatted="false">এখনো সম্পূর্ণ নয়। সংযোগ যথেষ্ট ভালো হলে বাকিটা আনা হবে।</string>
+    <string name="collect_form_wifi" formatted="false">এখনো সম্পূর্ণ নয়। {size} ওয়াই-ফাইয়ের অপেক্ষায়।</string>
     <string name="collect_form_closing" formatted="false">নতুন রেকর্ড নেওয়া বন্ধ। যা শুরু করেছেন তা শেষ করে পাঠাতে পারবেন।</string>
     <string name="collect_form_version" formatted="false">সংস্করণ {version}</string>
     <string name="collect_form_newer" formatted="false">নতুন সংস্করণ আনা হচ্ছে</string>
+    <string name="collect_form_newer_waits" formatted="false">নতুন সংস্করণ এখনো পুরোটা আসেনি</string>
     <string name="collect_form_e2ee" formatted="false">এন্ড-টু-এন্ড এনক্রিপ্টেড</string>
     <string name="collect_first_heading" formatted="false">আপনার ফর্ম আনা হচ্ছে</string>
     <string name="collect_first_text" formatted="false">এর জন্য একবার সংযোগ লাগবে। তারপর সংযোগ ছাড়াই কাজ করতে পারবেন।</string>
@@ -94,6 +104,7 @@
     <string name="collect_record_sent" formatted="false">{form}, পাঠানো হয়েছে {when}</string>
     <string name="collect_record_finished" formatted="false">{form}, শেষ হয়েছে {when}</string>
     <string name="collect_state_sent" formatted="false">পাঠানো হয়েছে</string>
+    <string name="collect_state_gone" formatted="false">সার্ভারে আর নেই</string>
     <string name="collect_state_attention" formatted="false">আপনার নজর দরকার</string>
     <string name="collect_state_sending" formatted="false">পাঠানো হচ্ছে</string>
     <string name="collect_state_waiting" formatted="false">পাঠানোর জন্য তৈরি</string>
@@ -104,6 +115,7 @@
     <string name="collect_state_wifi" formatted="false">বড় ফাইল ওয়াই-ফাইয়ের অপেক্ষায়</string>
     <string name="collect_state_by_hand" formatted="false">“এখনই পাঠান” চাপলে যাবে</string>
     <string name="collect_part_of" formatted="false">{whole}-এর মধ্যে {part}</string>
+    <string name="collect_press_with_wifi" formatted="false">ওয়াই-ফাই পেলে “এখনই পাঠান” চাপুন।</string>
     <string name="collect_already_there" formatted="false">{amount} পৌঁছে গেছে।</string>
     <string name="collect_review_has_issues" formatted="false">সমস্যা আছে</string>
     <string name="collect_review_approved" formatted="false">অনুমোদিত</string>
@@ -174,7 +186,9 @@
     <string name="collect_list_size" formatted="false">{n, plural, other {#টি এন্ট্রি}}</string>
     <string name="collect_list_search" formatted="false">নাম দিয়ে খুঁজুন</string>
     <string name="collect_list_first" formatted="false">{all}টির মধ্যে প্রথম {n}টি। খুঁজতে কয়েকটি অক্ষর লিখুন।</string>
+    <string name="collect_list_first_found" formatted="false">মিলেছে এমন প্রথম {n}টি। খুঁজতে আরও অক্ষর লিখুন।</string>
     <string name="collect_list_found" formatted="false">{n, plural, =0 {কিছু পাওয়া যায়নি। কম অক্ষর দিয়ে খুঁজে দেখুন।} other {#টি পাওয়া গেছে}}</string>
+    <string name="collect_list_none" formatted="false">এই তালিকায় এখনো কোনো এন্ট্রি নেই।</string>
     <string name="collect_list_more" formatted="false">আরও দেখুন</string>
     <string name="collect_entry" formatted="false">এন্ট্রি</string>
     <string name="collect_entry_changed_here" formatted="false">এই ডিভাইসের একটি রেকর্ডে এটি বদলানো হয়েছে। রেকর্ডটি পাঠানো হলে অন্যরাও তা দেখবেন।</string>
@@ -303,6 +317,7 @@
     <string name="collect_leave_again" formatted="false">আবার যুক্ত হতে নতুন কোড লাগবে।</string>
     <string name="collect_leave_unsent" formatted="false">{n, plural, other {শেষ করা #টি রেকর্ড এখনো পাঠানো হয়নি}}</string>
     <string name="collect_leave_unsent_text" formatted="false">{n, plural, one {এটি আপনার সংস্থার। আগে পাঠান; তারপর ছাড়তে পারবেন।} other {এগুলো আপনার সংস্থার। আগে পাঠান; তারপর ছাড়তে পারবেন।}}</string>
+    <string name="collect_leave_attention_text" formatted="false">এগুলো আপনার সংস্থার, তাই না পৌঁছানো পর্যন্ত ছাড়তে পারবেন না। কী করতে হবে তা দেখতে আউটবক্সে সেগুলো খুলুন। তাতে কাজ না হলে সুপারভাইজারকে জিজ্ঞাসা করুন।</string>
     <string name="collect_leave_ask" formatted="false">{name}-কে এই ডিভাইস থেকে সরাবেন?</string>
     <string name="collect_leave_text" formatted="false">{drafts, plural, =0 {{sent, plural, =0 {এখানে মুছে ফেলার মতো কোনো খসড়া বা পাঠানো রেকর্ড নেই।} other {পাঠানো #টি রেকর্ড এখান থেকে মুছে যাবে।}}} other {{sent, plural, =0 {{drafts}টি খসড়া এখান থেকে মুছে যাবে।} other {{drafts}টি খসড়া ও পাঠানো #টি রেকর্ড এখান থেকে মুছে যাবে।}}}} এটি আর ফেরানো যাবে না।</string>
     <string name="collect_leave_yes" formatted="false">এই ডিভাইস থেকে সরান</string>

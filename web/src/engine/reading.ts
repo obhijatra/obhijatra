@@ -9,6 +9,7 @@
  *   who refused is counted. A condition in square brackets still looks at all of them;
  * - a path that leads to nothing gives an empty text, also when it is compared with something;
  * - an answer on its own means "yes" when something is in it, other than the number 0;
+ * - two texts are equal letter by letter, `007` is not `7`. With a number they are compared as numbers;
  * - a whole number in a question that takes decimals reads `5`, though the record has `5.0`.
  *
  * All paths of all rules are resolved in one function of the engine, and that is where these things are set.
@@ -35,6 +36,7 @@ export interface Value {
 /** One of the nodes that a path leads to. */
 interface NodeValue extends Value {
     readonly value: Node;
+    eq(other: Value): boolean;
 }
 
 /** What a path leads to; also what an expression is about. */
@@ -50,7 +52,7 @@ interface Path {
     evaluateNodes(context: Nodes): ReadonlySet<Node>;
 }
 
-/** Set by prepare.ts on the bind of a field that holds a number, or may do so because it is calculated. */
+/** Set by prepare.ts on the bind of a field that holds a number, or can do so because it is calculated. */
 export const HOLDS_NUMBER = 'holds-number';
 
 type Asked = (node: object, isRelevant: () => boolean) => boolean;
@@ -89,9 +91,19 @@ function applying(nodes: ReadonlySet<Node>, self: Node): ReadonlySet<Node> {
     return nodes;
 }
 
-function isZero(node: Node, text: string): boolean {
-    const isNumber = typeof node.definition?.bind?.bindElement.getAttribute(HOLDS_NUMBER) === 'string';
-    return isNumber && /^-?0(?:\.0+)?$/.test(text);
+/** Whether this is a number, in a field that can hold one. A calculation that gives `007` gives a text. */
+function isNumber({ definition }: Node, text: string): boolean {
+    const canBe = typeof definition?.bind?.bindElement.getAttribute(HOLDS_NUMBER) === 'string';
+    return canBe && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[-+]\d+)?$/.test(text);
+}
+
+const MOMENTS = ['date', 'time', 'dateTime'];
+
+/** What is compared letter by letter with another text. A day and a moment can be the same, written in two ways. */
+function isText(value: Value): boolean {
+    if (value.type !== 'NODE') return value.type === 'STRING';
+    const { value: node } = value as NodeValue;
+    return !MOMENTS.includes(node.valueType ?? '') && !isNumber(node, value.toString());
 }
 
 /** `about` is an expression's subject in any record, and `nothing` an empty text. */
@@ -101,7 +113,17 @@ export function readLikeJavaRosa(about: Nodes<object>, nothing: Value): void {
     const Found = nodes.constructor as new (from: Nodes, found: ReadonlySet<Node>) => Nodes;
     const { some } = nodes;
     const { toString } = node;
+    /** What all values have in common, numbers among them. */
+    const values = Object.getPrototypeOf(node) as NodeValue;
+    const { eq } = values;
 
+    values.eq = function (other) {
+        if (this.type === 'BOOLEAN' || other.type === 'BOOLEAN' || 'some' in other)
+            return eq.call(this, other);
+        if (isText(this) && isText(other)) return this.toString() === other.toString();
+        // To a computer 0.7 + 0.2 + 0.1 is slightly less than 1.
+        return eq.call(this, other) || Math.abs(this.toNumber() - other.toNumber()) < 1e-12;
+    };
     nodes.evaluateLocationPathExpression = function (path) {
         const all = isForAll;
         isForAll = false;
@@ -117,7 +139,7 @@ export function readLikeJavaRosa(about: Nodes<object>, nothing: Value): void {
     };
     node.toBoolean = function () {
         const text = this.toString();
-        return text !== '' && !isZero(this.value, text);
+        return text !== '' && !(isNumber(this.value, text) && Number(text) === 0);
     };
     node.toString = function () {
         const text = toString.call(this);

@@ -11,8 +11,7 @@ import Button from '@/ui/Button.vue';
 import Switch from '@/ui/Switch.vue';
 import { iconSync } from '@/ui/icons/icons';
 import { engine } from '../state/app';
-import { filesHeld } from '../state/settings';
-import { whyWaiting } from '../state/progress';
+import { isAllDone, sheetText, waitsForWifi } from '../state/progress';
 import { update } from '../state/update';
 import { t } from '../words';
 
@@ -36,17 +35,18 @@ async function send() {
     } finally {
         busy.value = false;
         asked.value = true;
+        mobile.value = false;
     }
 }
 const problem = computed(() =>
     asked.value && !busy.value && props.sync.error ? words(props.sync.error) : null,
 );
-const done = computed(() => asked.value && !busy.value && !props.sync.error && waiting.value === 0);
+const done = computed(() => asked.value && !busy.value && isAllDone(props.sync));
 </script>
 
 <template>
     <BottomSheet v-model:open="open" :title="t('sync_title')">
-        <p>{{ waiting > 0 ? whyWaiting(sync) : t('sync_nothing') }}</p>
+        <p>{{ sheetText(sync) }}</p>
         <dl class="a-facts">
             <dt>{{ t('waiting') }}</dt>
             <dd class="ui-num">{{ formatNumber(waiting) }}</dd>
@@ -62,7 +62,7 @@ const done = computed(() => asked.value && !busy.value && !props.sync.error && w
             <dd>{{ t(`offline_${update.offline}`) }}</dd>
         </dl>
         <Switch
-            v-if="waiting > 0 && filesHeld"
+            v-if="waitsForWifi(sync)"
             v-model="mobile"
             :label="t('send_mobile')"
             :hint="t('send_mobile_hint')"

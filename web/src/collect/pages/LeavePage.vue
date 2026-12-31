@@ -6,12 +6,13 @@ import { errorText } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import { confirm } from '@/ui/dialogs';
-import { iconLogout, iconSync } from '@/ui/icons/icons';
+import { iconLogout, iconOutbox, iconSync } from '@/ui/icons/icons';
 import { showSnack } from '@/ui/snackbar';
 import Screen from '../parts/Screen.vue';
 import { router } from '../router';
 import { engine, people, person, readPeople, remove, sync } from '../state/app';
 import { useLive } from '../state/live';
+import { whyWaiting } from '../state/progress';
 import { t } from '../words';
 
 // Takes one person and everything of theirs off this device. Finished records belong to the
@@ -21,6 +22,9 @@ const page = useLive(['records', 'outbox'], async ({ records }) => ({
     sent: (await records.list('sent')).length,
 }));
 const unsent = computed(() => sync.value?.unsent ?? 0);
+/** Pressing "Send now" does not help these. */
+const attention = computed(() => sync.value?.attention ?? 0);
+const waiting = computed(() => unsent.value - attention.value);
 const busy = ref(false);
 const problem = ref<string | null>(null);
 
@@ -63,8 +67,15 @@ async function leave() {
             <li>{{ t('leave_sent', { n: page.data?.sent ?? 0 }) }}</li>
             <li>{{ t('leave_again') }}</li>
         </ul>
-        <Banner v-if="unsent > 0" tone="warning" :heading="t('leave_unsent', { n: unsent })">
-            {{ t('leave_unsent_text') }}
+        <Banner v-if="attention > 0" tone="error" :heading="t('line_attention', { n: attention })">
+            {{ t('leave_attention_text') }}
+            <template #actions>
+                <Button kind="text" :icon="iconOutbox" to="/outbox">{{ t('handed_in_back') }}</Button>
+            </template>
+        </Banner>
+        <Banner v-if="sync && waiting > 0" tone="warning" :heading="t('leave_unsent', { n: waiting })">
+            <p>{{ t('leave_unsent_text') }}</p>
+            <p>{{ whyWaiting(sync) }}</p>
             <template #actions>
                 <Button kind="text" :icon="iconSync" :busy="busy" @click="send">{{ t('send_now') }}</Button>
             </template>

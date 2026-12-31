@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-// How much to send at once, and how long to wait after a failure (contracts/osp-v1.md, section 7, and
-// contracts/stability-v1.md).
+// How much to send or ask for at once, and how long to wait after a failure (contracts/osp-v1.md, section 7,
+// and contracts/stability-v1.md).
 
 import type { Env } from '../env';
 import { DeviceError } from '../errors';
@@ -102,7 +102,7 @@ export class Pace {
         // For example nginx, which takes no more than 1 MiB unless it is told to. In the server's own words the same
         // status is about the file, however small its pieces are.
         if (status !== 413 || e.code !== 'server_error') return false;
-        this.most = Math.max(smallestChunk, Math.floor(size / 2 / kib) * kib);
+        this.most = Math.min(this.most, Math.max(smallestChunk, Math.floor(size / 2 / kib) * kib));
         return true;
     }
 
@@ -118,6 +118,47 @@ export class Pace {
     trickle(way: 'up' | 'down', now: number): void {
         this.trickleAt = now + trickleEveryMs;
         this.trickled = way;
+    }
+}
+
+/** A page may have so many items at most. */
+const mostItems = 1000;
+/** So many pages get through before a number of items is asked for again that has never got through. */
+const pagesBetween = 3;
+
+/**
+ * Chooses how many items to ask for at once while pages with news come in: twice as many after each page, and
+ * half as many after one that was lost. Pace forgets a lost size after a time; a pull may last only minutes, so here
+ * pages count. A line that loses any request now and then loses also what it has carried before, and that is
+ * asked for again step by step. What it has never carried may be too much for it: that has to wait for some
+ * pages, and for twice as many each time that happens again.
+ */
+export class PageSize {
+    /** So many have got through, as far as nothing was lost since that speaks against it. */
+    private carried = 0;
+    /** So many were lost, and had never got through. */
+    private tooMany = Number.POSITIVE_INFINITY;
+    private pagesLeft = 0;
+    private between = pagesBetween;
+
+    constructor(public items: number) {}
+
+    passed(): void {
+        this.carried = Math.max(this.carried, this.items);
+        this.pagesLeft--;
+        const next = Math.min(this.items * 2, mostItems);
+        if (next < this.tooMany || this.pagesLeft <= 0) this.items = next;
+    }
+
+    lost(): void {
+        if (this.items > this.carried) {
+            this.tooMany = this.items;
+            this.pagesLeft = this.between;
+            this.between *= 2;
+        }
+        this.items = Math.floor(this.items / 2);
+        // Those of another list may be larger. If as many are lost once more, they count as too many.
+        this.carried = Math.min(this.carried, this.items);
     }
 }
 
@@ -145,6 +186,8 @@ export class Pause {
     fault: unknown;
     /** When it may be tried again. */
     until = 0;
+    /** Until then the server itself has asked to be left alone. */
+    private askedUntil = 0;
     private failures = 0;
 
     /** Something got through, so the next fault is the first of a new row. */
@@ -153,19 +196,26 @@ export class Pause {
     }
 
     begin(env: Env, fault: unknown): void {
-        const waitMs = fault instanceof DeviceError ? fault.facts.waitMs : undefined;
+        const { waitMs = 0 } = fault instanceof DeviceError ? fault.facts : {};
+        const now = env.now();
         this.fault = fault;
-        this.until = env.now() + waitAfter(++this.failures, env.random(), waitMs);
+        this.until = now + waitAfter(++this.failures, env.random(), waitMs);
+        this.askedUntil = Math.min(this.until, now + waitMs);
     }
 
-    /** Lets the next try come at once, as if it were the first. */
-    cut(): void {
-        this.until = this.failures = 0;
+    /**
+     * Lets the next try come at once, as if it were the first. A better connection is no reason to ask the
+     * server earlier than it wants; only the person may do that.
+     */
+    cut(byPerson: boolean): void {
+        if (byPerson) this.askedUntil = 0;
+        this.until = this.askedUntil;
+        this.failures = 0;
     }
 
     /** It worked. */
     end(): void {
-        this.cut();
+        this.cut(true);
         this.fault = undefined;
     }
 }
