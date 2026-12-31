@@ -58,6 +58,8 @@ export interface PersonRow {
     wrapping: Wrapping | null;
     wrongPins: number;
     lastWrongAt: number;
+    /** Goes up when the right PIN sets the count of wrong ones back to 0. */
+    pinRun: number;
     /** Set while the server does not accept this device any more. */
     refused: '' | 'unknown_device' | 'device_revoked' | 'account_disabled';
     /** When a signed page last showed that this device may go on, by the device's clock. */
