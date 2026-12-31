@@ -49,6 +49,29 @@ class ComingAndGoingTest {
     private val asksAgain = null to listOf("few", "many")
 
     @Test
+    fun aNewPersonAsksAgainForWhatIsNoLongerRight() = runBlocking<Unit> {
+        household().open().use { session ->
+            session.answer("size", Answer.One("one"))
+            session.addEntry(session.people().id)
+            assertEquals(asksAgain, session.size())
+            assertTrue(session.finalise() is FinaliseResult.Problems)
+            session.removeEntry(session.people().entries[1].id)
+            assertEquals("one" to listOf("one", "few", "many"), session.size())
+        }
+    }
+
+    @Test
+    fun soDoNewPeopleWhomANumberBrings() = runBlocking<Unit> {
+        household("jr:count=\"/data/m\"").open().use { session ->
+            session.answer("size", Answer.One("one"))
+            session.answer("m", Answer.Number(2.0))
+            assertEquals(asksAgain, session.size())
+            session.answer("m", Answer.Number(1.0))
+            assertEquals("one" to listOf("one", "few", "many"), session.size())
+        }
+    }
+
+    @Test
     fun undoAsksAgainForWhatIsNoLongerRight() = runBlocking<Unit> {
         household().open().use { session ->
             session.addEntry(session.people().id)

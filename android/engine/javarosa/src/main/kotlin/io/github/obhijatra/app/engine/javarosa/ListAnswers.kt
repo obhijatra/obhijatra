@@ -56,26 +56,19 @@ internal class ListAnswers(private val model: FormModel, private val choices: Of
      * Looks at all lists that can have changed by [changes], or at every list when that can be anything. An answer that
      * goes can be what other lists follow, so [correct] writes and gives what has changed by that.
      */
-    fun follow(changes: List<Change>?, correct: (List<Correction>) -> List<Change>?) =
-        follow(if (changes == null) everywhere() else watchers.associateWith { it.placesAfter(changes) }, correct)
-
-    /** New entries are choices at once when the form itself gives them their values. */
-    fun followEntriesOf(repeat: String, correct: (List<Correction>) -> List<Change>?) =
-        follow(everywhere().filterKeys { it.lists("$repeat/") }, correct)
-
-    private fun everywhere() = watchers.associateWith { setOf(it.ref) }
-
-    private fun follow(first: Map<ListWatcher, Set<TreeReference>>, correct: (List<Correction>) -> List<Change>?) {
+    fun follow(changes: List<Change>?, correct: (List<Correction>) -> List<Change>?) {
         val cameBack = Collections.newSetFromMap(IdentityHashMap<TreeElement, Boolean>())
-        var places = first
+        var places = placesAfter(changes)
         repeat(MOST_IN_A_ROW) {
             val corrections = choices.whileNothingChanges { correctionsAt(places, cameBack) }
             if (corrections.isEmpty()) return
             for ((correction, given) in corrections) remember(correction, given)
-            val changes = correct(corrections.map { it.first })
-            places = if (changes == null) everywhere() else watchers.associateWith { it.placesAfter(changes) }
+            places = placesAfter(correct(corrections.map { it.first }))
         }
     }
+
+    private fun placesAfter(changes: List<Change>?): Map<ListWatcher, Set<TreeReference>> =
+        watchers.associateWith { if (changes == null) setOf(it.ref) else it.placesAfter(changes) }
 
     private fun remember(correction: Correction, given: List<String>) {
         val (node, left) = correction.node to correction.text
@@ -141,8 +134,6 @@ private class ListWatcher(val question: QuestionItem) {
 
     private fun withParents(place: String): List<String> =
         generateSequence(place) { it.substringBeforeLast('/') }.takeWhile { it.isNotEmpty() }.toList()
-
-    fun lists(place: String): Boolean = source?.isFromRecord == true && list.any { it.startsWith(place) }
 
     /** Each list once, however many answers it follows from: a thousand entries can begin with one each. */
     fun placesAfter(changes: List<Change>): Set<TreeReference> {

@@ -42,7 +42,7 @@ internal class RepeatEntries(
         repeat.entries.add(index, entry)
         if (index < repeat.entries.lastIndex) arrange(repeat) else followNeighbours()
         start.openEntries(repeat.item.ref, listOf(element))
-        changes.entriesCame(repeat.item.ref)
+        changes.dropAllMissing()
         changes.changeLayout()
         return entry
     }
@@ -159,7 +159,7 @@ internal class RepeatEntries(
         new.mapTo(repeat.entries) { tree.entryFor(repeat, it) }
         arrange(repeat)
         start.openEntries(repeat.item.ref, new)
-        changes.entriesCame(repeat.item.ref)
+        changes.dropAllMissing()
     }
 
     /** All that is set aside at this moment, also within other entries that are. */

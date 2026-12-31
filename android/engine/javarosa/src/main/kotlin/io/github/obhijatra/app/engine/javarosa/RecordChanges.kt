@@ -157,11 +157,8 @@ internal class RecordChanges(
 
     // ---- Answers that are no longer in the list ----
 
-    /** After everything was worked out again. */
+    /** After everything was worked out again, or when entries have come or gone. */
     fun dropAllMissing() = followLists(null)
-
-    /** New entries can be choices at once. */
-    fun entriesCame(repeat: String) = answers.followEntriesOf(repeat, ::correct)
 
     private fun followLists(changes: List<Change>?) = answers.follow(changes, ::correct)
 
