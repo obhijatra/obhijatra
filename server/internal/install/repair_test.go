@@ -330,6 +330,10 @@ func TestAnOlderVersion(t *testing.T) {
 func TestAnOlderVersionWithoutTheProgram(t *testing.T) {
 	for name, o := range map[string]Options{"built-in": nil, "PostgreSQL": {optDatabase: "postgres://x/first"}} {
 		c := updated(t, o)
+		c.changes["1.2.0"] = true
+		if _, err := c.install("1.2.0", nil); err != nil { // so the newest copy is one of 1.1.0
+			t.Fatal(err)
+		}
 		if err := errors.Join(c.Stop(), os.Remove(c.Places().Program)); err != nil {
 			t.Fatal(err)
 		}

@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { readFileSync } from 'node:fs';
+import { createServer, request } from 'node:http';
+import { type AddressInfo, connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { Village } from './collector';
 import { expect, freePort, OWNER, PASSWORD, Server, SITE, Someone, test } from './site';
 
@@ -37,7 +39,51 @@ async function picture(what: Page | Locator, name: string, height?: number): Pro
     if (pictures) await what.screenshot({ path: `${folder}pictures/${name}.png`, ...clip });
 }
 
-test('The guide for a small office leads from a new server to the code for the first phone', async () => {
+/** The network of the office: in it the server's address leads to this computer, and nothing else is there. */
+async function network() {
+    const proxy = createServer((asked, answer) => {
+        const to = new URL(asked.url ?? '');
+        if (to.hostname !== ADDRESS) return void answer.writeHead(502).end();
+        const on = request(
+            {
+                host: '127.0.0.1',
+                port: to.port || 80,
+                method: asked.method,
+                path: to.pathname + to.search,
+                headers: asked.headers,
+            },
+            (came) => {
+                answer.writeHead(came.statusCode ?? 502, came.headers);
+                came.pipe(answer);
+            },
+        );
+        on.on('error', () => answer.destroy());
+        asked.pipe(on);
+    });
+    proxy.on('connect', (asked, socket, head) => {
+        const [host, port] = (asked.url ?? '').split(':');
+        if (host !== ADDRESS) return void socket.destroy();
+        const on = connect(Number(port), '127.0.0.1', () => {
+            socket.write('HTTP/1.1 200 OK\r\n\r\n');
+            on.write(head);
+            on.pipe(socket).pipe(on);
+        });
+        on.on('error', () => socket.destroy());
+        socket.on('error', () => on.destroy());
+    });
+    await new Promise<void>((ready) => proxy.listen(0, '127.0.0.1', ready));
+    return {
+        server: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
+        close: () => {
+            proxy.closeAllConnections();
+            proxy.close();
+        },
+    };
+}
+
+test('The guide for a small office leads from a new server to the code for the first phone', async ({
+    browser,
+}) => {
     test.setTimeout(120_000);
     const main = pictures ? '127.0.0.1:443' : await freePort();
     const page80 = pictures ? '127.0.0.1:80' : await freePort();
@@ -50,12 +96,10 @@ test('The guide for a small office leads from a new server to the code for the f
         page80,
     ]);
     server.url = `https://${main}`; // outside the browser the address in the office leads nowhere
-    // A browser on another computer in the office, where this address leads to the server.
-    const browser = await chromium.launch({
-        args: [`--host-resolver-rules=MAP ${ADDRESS} 127.0.0.1`],
-    });
+    const office = await network();
     const port = (address: string) => (pictures ? '' : `:${address.split(':')[1]}`);
     const look = {
+        proxy: { server: office.server },
         reducedMotion: 'reduce',
         locale: 'en-GB',
         timezoneId: 'Asia/Dhaka',
@@ -123,7 +167,8 @@ test('The guide for a small office leads from a new server to the code for the f
         await page.getByText(named('My account'), { exact: true }).click();
         await expect(page.getByText(named('Add a second step')).first()).toBeVisible();
     } finally {
-        await browser.close();
+        for (const context of browser.contexts()) await context.close();
+        office.close();
         await server.stop();
     }
 });
