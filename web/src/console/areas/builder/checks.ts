@@ -26,6 +26,7 @@ const OURS: ReadonlySet<FormulaProblem['code']> = new Set([
     'inside',
     'later',
     'other_repeat',
+    'brackets_in_repeat',
     'answers_calculated',
     'answers_compared',
     'not_in_repeat',

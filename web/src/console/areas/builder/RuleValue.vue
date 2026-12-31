@@ -13,7 +13,7 @@ import Select from '@/ui/Select.vue';
 import TextField from '@/ui/TextField.vue';
 import { useEditor } from './editor';
 import { answerKind, columnValues, emptyValue, valuesFor } from './model/comparisons';
-import { isDay, isNumber, type Test, type Value } from './model/rules';
+import { isDay, isNumber, lacksQuotes, type Test, type Value } from './model/rules';
 import { askedTitle, choiceOptions, questionProblem, subjectOf } from './ruleWords';
 import { r } from './words';
 
@@ -59,6 +59,15 @@ const isGone = computed(
 const chosen = computed(() =>
     isGone.value ? [...choices.value!, { value: text.value, label: text.value }] : choices.value!,
 );
+/** Phones stop at the way in which the choice is written. Shown as not chosen, it can be chosen again. */
+const again = computed(() =>
+    lacksQuotes(props.test) ? choices.value?.find((one) => one.value === text.value)?.label : undefined,
+);
+const choice = computed(() => (again.value === undefined ? text.value : ''));
+const choiceError = computed(() => {
+    if (isGone.value) return r('choice_gone', { name: text.value });
+    return again.value === undefined ? undefined : r('choice_again', { name: again.value });
+});
 /** The browser's own list is best for a few choices, one with a search for many. */
 const FEW = 30;
 
@@ -157,22 +166,22 @@ const swap = (to: string) => {
         <template v-else-if="choices">
             <Select
                 v-if="choices.length <= FEW"
-                :model-value="text || undefined"
+                :model-value="choice || undefined"
                 :label="r('value_choice')"
                 hide-label
                 :placeholder="r(kind === 'column' ? 'value_choose' : 'choice_choose')"
                 :options="chosen"
-                :error="isGone ? r('choice_gone', { name: text }) : undefined"
+                :error="choiceError"
                 @update:model-value="(code) => emit('change', { kind: 'text', text: code ?? '' })"
             />
             <Combobox
                 v-else
-                :model-value="text || null"
+                :model-value="choice || null"
                 :label="r('value_choice')"
                 hide-label
                 :placeholder="r(kind === 'column' ? 'value_choose' : 'choice_choose')"
                 :options="chosen"
-                :error="isGone ? r('choice_gone', { name: text }) : undefined"
+                :error="choiceError"
                 @update:model-value="(code) => code && emit('change', { kind: 'text', text: code })"
             />
         </template>

@@ -25,6 +25,7 @@ _FROM_THE_BROWSER = {
     "problem_inside": {"name"},
     "problem_later": {"name"},
     "problem_other_repeat": {"name", "example"},
+    "problem_brackets_in_repeat": {"name", "example"},
     "problem_answers_calculated": {"function", "example"},
     "problem_answers_compared": {"function", "example"},
     "problem_not_in_repeat": {"name", "example"},

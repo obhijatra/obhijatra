@@ -11,7 +11,7 @@ import { composed } from '@/lib/search';
 import { showSnack } from '@/ui/snackbar';
 import { useUnsaved } from '../../form';
 import { me } from '../../session';
-import { type Brought, holdConverter, make, type Note, spreadsheetOf } from '../forms/bring';
+import { type Brought, holdConverter, make, type Note, spreadsheetOf, withLetters } from '../forms/bring';
 import { createFrom, freeId, type Naming } from '../forms/copy';
 import { merged } from '../forms/files';
 import type { FormContext } from '../forms/form';
@@ -312,8 +312,7 @@ export function createSession(
             again.stop();
             due = false;
             unsentSince = 0;
-            if (isThere()) settle();
-            else if (!putting.value) saving.value = 'waiting';
+            if (!putting.value) calm();
             return;
         }
         saveSoon.start(Math.max(within(SAVE_AFTER, (unsentSince ||= now)), rest - now));
@@ -444,17 +443,23 @@ export function createSession(
         return some;
     }
     async function readTable(name: string, key: File | string): Promise<void> {
+        const [its, from] = [life, version];
         try {
             const first =
                 typeof key === 'string'
-                    ? await headersOf(await startOf(await send('GET', partOf(id, version, 'files', name))))
+                    ? await headersOf(await startOf(await send('GET', partOf(id, from, 'files', name))))
                     : await twice(() => headersOf(key));
             headers.set(key, first);
         } catch (e) {
-            if (typeof key !== 'string' || (e instanceof ApiError && e.status === 404))
-                headers.set(key, null);
+            if (typeof key !== 'string') headers.set(key, null);
             else if (isLost(e)) tablesAgain.start(AGAIN_AFTER);
-            // After any other refusal it is asked for again when the form is looked at the next time.
+            // The next version can have come in the meantime, and may have the same table, which this one has not.
+            else if (
+                (its !== life || from !== version) &&
+                files.value.some((x) => x.name === name && x.sha256 === key)
+            )
+                return readTable(name, key);
+            // Otherwise it is asked for again when the form is looked at the next time.
         }
     }
     /** The converter does not look again before there is something new to see. */
@@ -502,15 +507,24 @@ export function createSession(
 
     /** Nothing is left to save, whatever was in the way before. */
     function settle(): void {
-        if (saving.value === 'conflict' || putting.value || !isThere()) return;
-        saving.value = 'saved';
-        refusal.value = '';
+        if (saving.value === 'conflict' || putting.value) return;
+        // A lost connection stays in sight as long as a new file waits for it.
+        if (isThere() || (saving.value === 'refused' && isSent())) calm();
+    }
+
+    /** No save is in trouble any more. When only new files are left, one of them can have been refused. */
+    function calm(): void {
+        const why = isSent() && files.value.map((x) => x.file && refused.get(x.file)).find(Boolean);
+        refusal.value = why || '';
+        saving.value = isThere() ? 'saved' : why ? 'refused' : 'waiting';
     }
 
     /** New files on their way. Each goes by itself, so that no words wait for a film. */
     const underway = new Map<File, Promise<boolean>>();
     /** When a file whose way broke off may go again. */
     const rests = new Map<File, number>();
+    /** Why the server did not take a file, until it goes again. */
+    const refused = new Map<File, string>();
     /** When the server had cleaned these up. Not twice in an hour, or one in trouble would get them without end. */
     const resent = new WeakMap<File, number>();
     const filesAgain = clock(sendFiles);
@@ -548,6 +562,7 @@ export function createSession(
         if (!isFileName(name)) return giveUp(problemText(new ApiError(422, 'file_name')));
         // The browser goes to the disk only now.
         if (!(await isReadable(file))) return giveUp(s('file_unreadable'));
+        refused.delete(file);
         try {
             const sha256 = await upload(project, file);
             if (isChosen()) files.value = files.value.map((x) => (x.file === file ? { ...x, sha256 } : x));
@@ -560,8 +575,10 @@ export function createSession(
             rests.set(file, Date.now() + 3 * (Date.now() - began));
             if (isChosen() && saving.value !== 'conflict') {
                 // Any other refusal lasts until somebody does something about it.
-                if (isLost(e) || (e as ApiError).code === 'conflict') filesAgain.start(AGAIN_AFTER);
+                if (isLost(e) || ['conflict', 'rights_changed'].includes((e as ApiError).code))
+                    filesAgain.start(AGAIN_AFTER);
                 failed(e);
+                if (!isLost(e)) refused.set(file, refusal.value);
             }
             return false;
         }
@@ -688,10 +705,14 @@ export function createSession(
             if (others.get(name)!.sha256 === sha256) continue;
             if (!fresh || !file || !/\.(csv|xml|geojson)$/i.test(name)) return false;
             // The server writes the text of a new file in its own spelling. Another file can have the same name.
+            const mine = await twice(() => file.text()).catch(() => null);
+            if (mine === null) return false;
             try {
                 const res = await send('GET', partOf(id, from.version.id, 'files', name));
-                if (composed(await res.text()) !== composed(await file.text())) return false;
-            } catch {
+                if (inLetters(name, await res.text()) !== inLetters(name, mine)) return false;
+            } catch (e) {
+                // Nobody knows yet, and nobody is blamed for it.
+                if (isLost(e)) throw e;
                 return false;
             }
         }
@@ -702,6 +723,7 @@ export function createSession(
     function took(detail: FormVersionDetail, at: number, sent: Kept): void {
         if (closed) return;
         base = savedAt.value = at;
+        const isNext = version !== detail.version.id;
         version = detail.version.id;
         unsure.value = [];
         // It may have written the text of a file differently, and does not keep what was sent.
@@ -717,8 +739,9 @@ export function createSession(
         before.forEach((x, name) => before.set(name, { ...x, ...(x.sha256 && { sha256: stored(x)! }) }));
         if (files.value.some((x) => stored(x) !== x.sha256))
             files.value = files.value.map((x) => (x.sha256 ? { ...x, sha256: stored(x)! } : x));
-        refusal.value = '';
-        saving.value = isThere() ? 'saved' : 'waiting';
+        calm();
+        // A table that the version before did not have can be in this one.
+        if (isNext) checkTables();
     }
 
     function failed(e: unknown): void {
@@ -940,7 +963,13 @@ export function createSession(
             rests.clear();
             sendFiles();
             await Promise.all(underway.values());
-            let own = files.value;
+            // Each goes once, however many the server has cleaned up. It names one at a time.
+            let own = await Promise.all(
+                files.value.map(async (x) =>
+                    hasArrived(x) ? x : { ...x, sha256: await upload(project, x.file!) },
+                ),
+            );
+            const sentAgain = new Set<string>();
             for (;;) {
                 try {
                     const made = await createFrom(project, book, copy.naming, own, copy.attempt);
@@ -952,9 +981,11 @@ export function createSession(
                     const one = own.find((x) => x.name === name);
                     if (!one) throw e;
                     // Where it cannot be sent again the copy is made without it, and the form there says which it needs.
-                    const again = one.file &&
-                        (await isReadable(one.file)) && { name: one.name, file: one.file };
-                    own = own.flatMap((x) => (x !== one ? [x] : again && one.sha256 ? [again] : []));
+                    const { file } = one;
+                    const canGo = file && !sentAgain.has(one.name) && (await isReadable(file));
+                    sentAgain.add(one.name);
+                    const fresh = canGo ? [{ ...one, sha256: await upload(project, file) }] : [];
+                    own = own.flatMap((x) => (x === one ? fresh : [x]));
                 }
             }
         },
@@ -1030,6 +1061,17 @@ const isReadable = (file: File): Promise<boolean> =>
  */
 const isLost = (e: unknown): boolean =>
     !(e instanceof ApiError) || e.status >= 500 || [0, 408, 429].includes(e.status);
+
+/** The text of a table with every letter as itself. In XML and GeoJSON one can also stand as a code. */
+function inLetters(name: string, text: string): string {
+    if (/\.xml$/i.test(name)) return composed(withLetters(text));
+    if (!/\.geojson$/i.test(name)) return composed(text);
+    const letters = text.replace(/\\(?:u([\dA-Fa-f]{4})|[^])/g, (written, hex?: string) => {
+        const code = parseInt(hex ?? '0', 16);
+        return code < 0x80 ? written : String.fromCharCode(code);
+    });
+    return composed(letters);
+}
 
 /** The files of the shared lists that the form fills itself. They come into being when it is published. */
 const listsMadeBy = (book: Workbook): string[] =>

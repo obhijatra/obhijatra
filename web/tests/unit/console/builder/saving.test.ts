@@ -23,8 +23,9 @@ import { common, setLocale } from '@/lib/i18n';
 import { errors } from '@/lib/i18n/errors';
 import { composed } from '@/lib/search';
 import { snack } from '@/ui/snackbar';
+import examples from '../../../../../contracts/vectors/spelling.json';
 import { book, sheet } from './forms';
-import { pretend, refusal } from './pretended';
+import { pretend, refusal, respelt } from './pretended';
 
 // The form on screen is checked and saved while somebody works on it. The converter and the server are pretended,
 // so that they can be slow, refuse, lose an answer, or have heard from somebody else.
@@ -1235,6 +1236,50 @@ test('A copy is made although the server has cleaned up files that somebody else
     expect(server.uploads.filter((x) => x === 'pump')).toHaveLength(2);
 });
 
+test('For a copy each file goes once, however many the server has cleaned up', async () => {
+    const { server, session, type } = await open();
+    const names = Array.from({ length: 12 }, (_, i) => `photo ${i}.jpg`);
+    session.addFiles(names.map((name) => new File([name], name)));
+    await wait(6000);
+    await wait(2 * 86_400_000);
+    server.otherSaves(says(wells, 'Theirs'));
+    type('Mine');
+    await wait(5000);
+    expect(session.saving).toBe('conflict');
+    // One more that has not arrived yet, because its way broke off.
+    server.loseRequest(UPLOAD);
+    server.loseRequest(UPLOAD);
+    session.addFiles([new File(['late'], 'late.jpg')]);
+    await wait(1000);
+    server.uploads.length = 0;
+    const copy = session.keepAsCopy();
+    await wait(5000);
+    expect(await copy).toMatchObject({ id: 'copy1' });
+    const sent = [...names, 'late'];
+    expect(server.uploads.filter((x) => sent.includes(x)).sort()).toEqual([...sent].sort());
+    expect(server.forms[0]!.draft.files!.map((x) => x.name)).toEqual([...names, 'late.jpg']);
+});
+
+test('A file that the server names again after it was sent once more is left out of the copy', async () => {
+    const { server, session, type } = await open();
+    session.addFiles([new File(['pump'], 'pump.png'), new File(['well'], 'well.png')]);
+    await wait(5000);
+    server.otherSaves(says(wells, 'Theirs'));
+    type('Mine');
+    await wait(5000);
+    for (let i = 0; i < 2; i++)
+        server.next(
+            () => refusal(422, 'invalid', { files: 'upload_missing' }, 'pump.png'),
+            'POST /api/v1/projects/p/forms',
+        );
+    server.uploads.length = 0;
+    const copy = session.keepAsCopy();
+    await wait(5000);
+    expect(await copy).toMatchObject({ id: 'copy1' });
+    expect(server.uploads.filter((x) => ['pump', 'well'].includes(x))).toEqual(['pump']);
+    expect(server.forms[0]!.draft.files!.map((x) => x.name)).toEqual(['well.png']);
+});
+
 test('A copy goes without a file that is neither on the server nor on this computer any more', async () => {
     const { server, session, type } = await open();
     const pump = new File(['pump'], 'pump.png');
@@ -1264,6 +1309,59 @@ test('What is undone while its refusal is on its way leaves no trouble behind', 
     await wait(30_000);
     expect(session).toMatchObject({ saving: 'saved', refusal: '', dirty: false });
     expect(await session.save()).toBe(true);
+});
+
+test('Also while a film is on its way, whose own refusal stays in sight', async () => {
+    const { server, editor, session, type } = await open();
+    const late = (ms: number, code: string) => async () => {
+        await new Promise((r) => setTimeout(r, ms));
+        return refusal(409, code);
+    };
+    server.next(slowly(600_000), UPLOAD);
+    session.addFiles([new File(['film'], 'well.mp4')]);
+    await wait(100);
+    server.next(late(8000, 'form_id_taken'));
+    type('One');
+    await wait(5000);
+    editor.undo();
+    await wait(30_000);
+    expect(session).toMatchObject({ saving: 'waiting', refusal: '', dirty: true });
+    await wait(600_000);
+    expect(session).toMatchObject({ saving: 'saved', dirty: false });
+
+    // The server takes no other film. That is not over when it has taken the words, or when there are none to take.
+    server.next(late(10_000, 'project_archived'), UPLOAD);
+    session.addFiles([new File(['another'], 'pump.mp4')]);
+    await wait(5500);
+    server.next(slowly(6000));
+    type('Two');
+    await wait(3_600_000);
+    expect(labelOf(server.book)).toBe('Two');
+    expect(session).toMatchObject({ saving: 'refused', refusal: errors('project_archived') });
+    type('Three');
+    editor.undo();
+    await wait(3_600_000);
+    expect(session).toMatchObject({ saving: 'refused', refusal: errors('project_archived') });
+    expect(server.uploads.filter((x) => x === 'another')).toHaveLength(0);
+    session.removeFile('pump.mp4');
+    await wait(5000);
+    expect(session).toMatchObject({ saving: 'saved', refusal: '', dirty: false });
+});
+
+test('A film that was refused only because a role changed on its way goes again by itself', async () => {
+    const { server, session, type } = await open();
+    server.next(async () => {
+        await new Promise((r) => setTimeout(r, 10_000));
+        return refusal(409, 'rights_changed');
+    }, UPLOAD);
+    session.addFiles([new File(['film'], 'well.mp4')]);
+    await wait(5500);
+    server.next(slowly(6000));
+    type('One');
+    await wait(60_000);
+    expect(filesOf(server)).toEqual(['well.mp4: film']);
+    expect(labelOf(server.book)).toBe('One');
+    expect(session).toMatchObject({ saving: 'saved', refusal: '', dirty: false });
 });
 
 test('A table whose first line is refused, or cannot be read for a moment, is asked for again', async () => {
@@ -1306,6 +1404,100 @@ test('As long as a table cannot be read only its first line is asked for again, 
     expect(tool.seen.length).toBeLessThan(5);
 });
 
+test('A table that went with a draft which is thrown away is read in the next one, and not without end', async () => {
+    const codes = (of: Awaited<ReturnType<typeof open>>) => of.session.problems.map((x) => x.problem.code);
+    /** Somebody throws the draft away and begins another one with the same table. */
+    const replace = (server: ReturnType<typeof pretend>) => {
+        const { files } = server;
+        server.discard();
+        server.otherSaves(says(asks(wells), 'Theirs'), files, 'their form', true);
+    };
+    const { server, part } = unfit();
+    server.loseRequest(part);
+    const lost = await open(server);
+    await wait(5000);
+    replace(server);
+    await wait(3_600_000);
+    // The server does not have it under this version any more. That says nothing about the form.
+    expect(server.asked.filter((x) => x === part)).toHaveLength(2);
+    expect(server.draft).toMatchObject({ by: 'other', unfinished: true });
+    lost.type('Mine');
+    await wait(5000);
+    void lost.session.takeTheirs();
+    await wait(5000);
+    expect(codes(lost)).toContain('file_columns_missing');
+    lost.type('Mine');
+    await wait(5000);
+    expect(server.draft).toMatchObject({ by: 'me', unfinished: true });
+
+    // Also when the answer comes only after that, and when it was the same draft without the table for a while.
+    for (const isSame of [false, true]) {
+        const slow = unfit();
+        const { id } = slow.server.draft!;
+        slow.server.next(async () => {
+            await new Promise((r) => setTimeout(r, 20_000));
+            return refusal(404, 'not_found');
+        }, slow.part);
+        const late = await open(slow.server);
+        replace(slow.server);
+        if (isSame) slow.server.draft!.id = id;
+        late.type('Mine');
+        await wait(8000);
+        expect(late.session.saving).toBe('conflict');
+        void late.session.takeTheirs();
+        await wait(30_000);
+        expect(codes(late)).toContain('file_columns_missing');
+    }
+});
+
+test('What another table of the same name begins with is not taken for this one', async () => {
+    const server = pretend(asks(wells));
+    const fits = { name: 'villages.csv', sha256: server.keep('name,label\n1,Char') };
+    const other = { name: 'villages.csv', sha256: server.keep('id,village\n1,Char') };
+    server.otherSaves(asks(wells), [fits], 'their form', false);
+    server.next(async () => {
+        await new Promise((r) => setTimeout(r, 20_000));
+        return refusal(404, 'not_found');
+    }, `GET /api/v1/forms/f/versions/${server.draft!.id}/files/villages.csv`);
+    const { session, type } = await open(server);
+    const codes = () => session.problems.map((x) => x.problem.code);
+    server.discard();
+    server.otherSaves(says(asks(wells), 'Second'), [other], 'their form', true);
+    type('Mine');
+    await wait(8000);
+    void session.takeTheirs();
+    await wait(60_000);
+    expect(codes()).toContain('file_columns_missing');
+    server.otherSaves(says(asks(wells), 'Third'), [fits], 'their form', false);
+    type('Mine');
+    await wait(8000);
+    void session.takeTheirs();
+    await wait(60_000);
+    expect(codes()).not.toContain('file_columns_missing');
+});
+
+test('A table is read again as soon as what is on screen is a draft of its own', async () => {
+    for (const isLate of [false, true]) {
+        const server = pretend(asks(wells));
+        const files = [{ name: 'villages.csv', sha256: server.keep('name,label\n1,Char') }];
+        server.otherSaves(asks(wells), files);
+        server.publish();
+        server.otherSaves(asks(wells), files, 'their form', true);
+        const part = `GET /api/v1/forms/f/versions/${server.draft!.id}/files/villages.csv`;
+        if (isLate) server.next(slowly(80_000), part);
+        else server.loseRequest(part);
+        const { session, type } = await open(server);
+        server.discard();
+        await wait(60_000);
+        type('Mine');
+        await wait(30_000);
+        expect(server.draft).toMatchObject({ by: 'me', unfinished: false });
+        expect(session).toMatchObject({ saving: 'saved', theirs: null, dirty: false });
+        scope.stop();
+        scope = effectScope();
+    }
+});
+
 test('A file that the server refuses for good does not go again by itself', async () => {
     const { server, session } = await open();
     for (let i = 0; i < 100; i++) server.next(() => refusal(409, 'project_archived'), UPLOAD);
@@ -1344,6 +1536,73 @@ test('Whose table it is shows in what is in it, also in two windows of one perso
     await wait(5000);
     expect(mine.session).toMatchObject({ saving: 'saved', theirs: null, dirty: false });
 });
+
+const kinds = { csv: examples.text, xml: examples.xml, geojson: examples.geojson };
+test.each(Object.entries(kinds))(
+    'The pretended server keeps the text of a table like the real one: %s',
+    (kind, all) => {
+        for (const { name, typed, kept: text } of all)
+            for (const one of [typed, text]) expect(respelt(`a.${kind}`, one), name).toBe(text);
+    },
+);
+
+/** A question with choices from a table with all these letters, and the table saved with it. */
+async function withTable(kind: string, all: typeof examples.text) {
+    const name = `villages.${kind}`;
+    const start = kind === 'xml' ? '<?xml version="1.0" encoding="us-ascii"?>' : '';
+    const text = `${start}${all.map((x) => x.typed).join('\n')}`;
+    const mine = new File([text], name);
+    const { server, editor, session } = await open();
+    editor.change((form) => withValue(form, 'survey', 0, 'type', `select_one_from_file ${name}`));
+    await wait(4000);
+    return { server, editor, session, name, text, mine };
+}
+
+test.each(Object.entries(kinds))(
+    'A lost answer is no conflict with oneself, however the server writes the letters: %s',
+    async (kind, all) => {
+        // Nor when the table cannot be looked at for a while.
+        for (const trouble of ['none', 'lost', 'busy']) {
+            const { server, session, name, text, mine } = await withTable(kind, all);
+            server.loseAnswer();
+            session.addFiles([mine]);
+            await wait(4000);
+            expect(session.saving).toBe('offline');
+            expect(filesOf(server)).toEqual([`${name}: ${respelt(name, text)}`]);
+            expect(respelt(name, text)).not.toBe(text);
+            const part = `GET /api/v1/forms/f/versions/${server.draft!.id}/files/`;
+            if (trouble === 'lost') server.loseRequest(part);
+            if (trouble === 'busy') server.next(() => refusal(503, 'busy'), part);
+            const { length } = server.saves;
+            returns.value++;
+            await wait(40_000);
+            expect(session).toMatchObject({ saving: 'saved', theirs: null, dirty: false });
+            expect(server.saves).toHaveLength(length);
+            scope.stop();
+            scope = effectScope();
+        }
+    },
+);
+
+test.each(Object.entries(kinds))(
+    'Another table of the same name is a conflict, and so is one that nobody can compare any more: %s',
+    async (kind, all) => {
+        for (const isGone of [false, true]) {
+            const { server, editor, session, name, text, mine } = await withTable(kind, all);
+            server.loseRequest();
+            session.addFiles([mine]);
+            await wait(4000);
+            const theirs = respelt(name, text) + (isGone ? '' : '\u09a1');
+            server.otherSaves(editor.book, [{ name, sha256: server.keep(theirs) }]);
+            if (isGone) mine.text = () => Promise.reject(new DOMException('It has gone', 'NotReadableError'));
+            returns.value++;
+            await wait(40_000);
+            expect(session.saving).toBe('conflict');
+            scope.stop();
+            scope = effectScope();
+        }
+    },
+);
 
 test('Who comes back after days sees that somebody else has saved, and files are sent again each time', async () => {
     const { server, editor, session, type } = await open();

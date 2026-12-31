@@ -47,11 +47,16 @@ export function useCells(item: () => Item) {
     };
 }
 
-/** What was found in a cell, without what its field says already: a formula its first problem, the rows of a rule all. */
+/**
+ * What was found in a cell, without what its field says already: a formula its first problem, the rows of a rule all
+ * but that a number is looked for among choices.
+ */
 export function unsaid(found: Found[], text: string, book: Workbook, id: number, column: string): Found[] {
     if (!found.length) return found;
     const own = formulaProblems(text, book, id, column);
-    const said = (readRule(text, subjectOf(column)) ? own : own.slice(0, 1)).map(problemInWords);
+    const isRows = !!readRule(text, subjectOf(column));
+    const inField = isRows ? own.filter(({ code }) => !code.startsWith('selected_number')) : own.slice(0, 1);
+    const said = inField.map(problemInWords);
     return found.filter(({ problem }) => !said.includes(problemText(problem)));
 }
 

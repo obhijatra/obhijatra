@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     type Comparison,
+    lacksQuotes,
     readRule,
     type Rule,
     type Subject,
@@ -191,6 +192,20 @@ describe('writing a condition', () => {
             `\${a} = ' '`,
         ]);
         for (const line of written) expect(writeRule(readRule(line, null)!)).toBe(line);
+    });
+    it('puts quotes around what is looked for among choices, but leaves a number as it was read', () => {
+        expect(writeRule(all(test('crops', 'has', text('1'))))).toBe("selected(${crops}, '1')");
+        // Only a question with numbers gives a number here. With quotes nobody would say that phones stop there.
+        expect(writeRule(all(test('n', 'has_not', number('1'))))).toBe('not(selected(${n}, 1))');
+        for (const line of ['selected(${crops}, 1)', 'not(selected(${crops}, -99))', 'selected(${a}, 01)']) {
+            const rule = readRule(line, null)!;
+            expect(writeRule(rule)).toBe(line);
+            expect(rule.tests.map(lacksQuotes)).toEqual([true]);
+        }
+        expect(readRule("selected(${crops}, '1') and ${n} = 1", null)!.tests.map(lacksQuotes)).toEqual([
+            false,
+            false,
+        ]);
     });
     it('writes curly quotes as the converter would read them', () => {
         expect(writeRule(all(test('a', 'eq', text('Rina’s'))))).toBe(`\${a} = "Rina's"`);

@@ -63,7 +63,10 @@ const ownTable = computed(() => {
     const name = `${props.written.list}.csv`;
     // Where a question asks for these rows, and nothing has ever come, nothing is taken away from it.
     const isOpen = choosers.value.length && !session.had.has(name);
-    return isOpen || isFreeTable(session, editor.states, name, shared.value?.id) ? '' : name;
+    // From the first question with these rows on, the name means them, also after that question has gone.
+    const first = editor.states.findIndex((book) => choosersOf(book, props.written.list).length);
+    const before = first < 0 ? editor.states : editor.states.slice(0, first);
+    return isOpen || isFreeTable(session, before, name, shared.value?.id) ? '' : name;
 });
 /** Somebody has written a formula that says which row it is. */
 const byFormula = computed(() => !!props.written.which && !chooser.value);

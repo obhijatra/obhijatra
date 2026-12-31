@@ -126,9 +126,15 @@ const farm = book(
         ['text', 'owner', 'Owner'],
         ['begin_group', 'soil', 'Soil'],
         ['integer', 'depth', 'Depth'],
+        ['calculate', 'soil_total'],
         ['end_group'],
         ['begin_repeat', 'tree', 'Tree'],
         ['integer', 'fruit', 'Fruit'],
+        ['calculate', 'tree_total'],
+        ['begin_repeat', 'branch', 'Branch'],
+        ['integer', 'leaf', 'Leaf'],
+        ['calculate', 'branch_total'],
+        ['end_repeat'],
         ['end_repeat'],
         ['calculate', 'plot_total'],
         ['end_repeat'],
@@ -175,6 +181,8 @@ describe('the answers in square brackets', () => {
         // One entry is picked.
         'max(${size}[position(..) = 1], 0)',
         'max(${size}[${line} = ${first}], 0)',
+        'max(${size}[../line = ${first}], 0)',
+        '${plot}[line = 1]/size + 1',
         '${depth}[position(../..) = count(${plot})] + 1',
         '${plot}[position() = 1]/size + 1',
         '${plot}[position() = 1 and ${size} > 1]/size + 1',
@@ -191,6 +199,127 @@ describe('the answers in square brackets', () => {
     });
 });
 
+// Tried in a form that is built like this one, as they are and with what is written instead, in the browser and in
+// JavaRosa 7.0.0.
+describe('names in square brackets for a formula in the same repeat', () => {
+    it.each([
+        ['plot_total', 'count(${tree}[${fruit} > 5])', 'fruit count(${tree}[fruit > 5])'],
+        ['plot_total', 'count(${tree}[${fruit} > ${size}])', 'fruit count(${tree}[fruit > ${size}])'],
+        ['plot_total', 'sum(${fruit}[${fruit} > 5])', 'fruit sum(${fruit}[. > 5])'],
+        ['plot_total', 'sum(${fruit}[. > ${size}])', 'size sum(${fruit}[. > ../../size])'],
+        ['plot_total', 'sum(${tree}[${fruit} > 5]/fruit) + 1', 'fruit sum(${tree}[fruit > 5]/fruit)'],
+        ['plot_total', 'count(${tree}[count(${branch}) > 1])', 'branch count(${tree}[count(branch) > 1])'],
+        ['plot_total', 'count(${tree}[${fruit} > ${depth}])', 'fruit count(${tree}[fruit > ${depth}])'],
+        ['soil_total', 'count(${tree}[${fruit} > 5])', 'fruit count(${tree}[fruit > 5])'],
+        ['soil_total', 'count(${tree}[${size} > 5])', 'size count(${tree}[../size > 5])'],
+        ['tree_total', 'count(${tree}[${fruit} > 5])', 'fruit count(${tree}[fruit > 5])'],
+        ['tree_total', 'count(${tree}[count(${tree}) > 1])', 'tree count(${tree}[count(../tree) > 1])'],
+        // The branches of this tree with more leaves than it has fruit.
+        ['tree_total', 'count(${branch}[${leaf} > ${fruit}])', 'leaf count(${branch}[leaf > ${fruit}])'],
+        ['tree_total', 'sum(${depth}[${fruit} > 1])', 'fruit sum(${depth}[current()/../fruit > 1])'],
+        // Two answers to one question: that of the tree that is looked at, and that of the one with the formula.
+        [
+            'tree_total',
+            'count(${tree}[fruit = ${fruit}])',
+            'fruit count(${tree}[fruit = current()/../fruit])',
+        ],
+        ['tree_total', 'count(${fruit}[. > ${fruit}])', 'fruit count(${fruit}[. > current()/../fruit])'],
+        [
+            'tree_total',
+            'sum(${tree}[${fruit} - 1 = fruit]/fruit)',
+            'fruit sum(${tree}[current()/../fruit - 1 = fruit]/fruit)',
+        ],
+        ['branch_total', 'count(${tree}[max(${leaf}) > 4])', 'leaf count(${tree}[max(branch/leaf) > 4])'],
+        // The answers of all of its trees.
+        ['plot_total', 'sum(${fruit}[. = min(${fruit})])', 'fruit sum(${fruit}[. = min(../../tree/fruit)])'],
+        [
+            'soil_total',
+            'count(${tree}[fruit = max(${fruit})])',
+            'fruit count(${tree}[fruit = max(../tree/fruit)])',
+        ],
+        [
+            'tree_total',
+            'count(${tree}[fruit = max(${fruit})])',
+            'fruit count(${tree}[fruit = max(../tree/fruit)])',
+        ],
+    ])('leads to the wrong answers in %s: %s', (of, text, said) => {
+        expect(onFarm(text, of)).toBe(`warning brackets_in_repeat ${said}`);
+        expect(onFarm(said.replace(/^\w+ /, ''), of)).toBeNull();
+    });
+
+    it.each([
+        ['plot_total', 'count(${tree}[fruit > 5])'],
+        ['plot_total', 'count(${fruit}[. > 5])'],
+        ['plot_total', 'count(${tree}[${size} > 5])'],
+        ['plot_total', 'count(${tree}[position() = ${first}])'],
+        ['plot_total', 'count(${tree}[fruit = max(${fruit})])'],
+        ['plot_total', 'count(${tree}[fruit > sum(${fruit}) div count(${tree})])'],
+        ['plot_total', 'count-if(${tree}, ${fruit} > 5)'],
+        ['plot_total', 'sum-if(${fruit}, ${fruit} > 5)'],
+        ['plot_total', 'indexed-repeat(${fruit}, ${tree}, 1)'],
+        ['plot_total', "count(instance('crops')/root/item[selected(${owner}, name)])"],
+        ['total', 'count(${tree}[${fruit} > 5])'],
+        ['total', 'count(${tree}[${fruit} > ${size}])'],
+        ['total', 'count(${tree}[count(${branch}) > 1])'],
+        ['total', 'sum(${fruit}[. > ${size}])'],
+    ])('leads to the right answers in %s: %s', (of, text) => {
+        expect(onFarm(text, of)).toBeNull();
+    });
+
+    it('is put right in what is written instead of another formula', () => {
+        expect(onFarm("if(${owner}[${fruit} > 1] = '', 1, 0)", 'plot_total')).toBe(
+            'warning other_repeat fruit count(${fruit}[. > 1]) > 0',
+        );
+        expect(onFarm("if(${tree}[${fruit} > 1]/fruit = '', 1, 0)", 'plot_total')).toBe(
+            'warning other_repeat fruit sum(${tree}[fruit > 1]/fruit)',
+        );
+        expect(onFarm("if(${tree}[${fruit} > 1]/fruit = '', 1, 0)", 'tree_total')).toBe(
+            'warning other_repeat fruit sum(${tree}[fruit > 1]/fruit)',
+        );
+        expect(onFarm('count(${fruit} > ${size})', 'plot_total')).toBe(
+            'mistake answers_calculated count count(${amount})',
+        );
+        expect(onFarm('${leaf}[position() = 1] + 1', 'plot_total')).toBe(
+            'warning other_repeat leaf sum(${leaf}[position(..) = 1])',
+        );
+        expect(onFarm('${fruit}[position() = 1] + 1', 'plot_total')).toBe(
+            'warning other_repeat fruit ${fruit}[position(..) = 1]',
+        );
+        expect(onFarm('position(5)', 'soil_total')).toBe(
+            'mistake answers_calculated position position(../..)',
+        );
+    });
+
+    it('is right in a filter of choices for the answers around it', () => {
+        // There the converter begins each way at the question itself.
+        const filter = (text: string, of: string) => check(text, of, 'choice_filter', farm);
+        expect(filter('price < sum(${fruit}[. > ${size}])', 'plot_total')).toBeNull();
+        expect(filter('price < sum(${depth}[${fruit} > 1])', 'tree_total')).toBeNull();
+        for (const of of ['plot_total', 'tree_total']) {
+            expect(filter('price < count(${tree}[${fruit} > ${size}])', of)).toBe(
+                'warning brackets_in_repeat fruit count(${tree}[fruit > ${size}])',
+            );
+            expect(filter('price < count(${tree}[fruit > ${size}])', of)).toBeNull();
+        }
+        const most = 'price < count(${tree}[fruit = max(${fruit})])';
+        expect(filter(most, 'plot_total')).toBeNull();
+        expect(filter(most, 'tree_total')).toBe(
+            'warning brackets_in_repeat fruit count(${tree}[fruit = max(../tree/fruit)])',
+        );
+        expect(filter('price < count(${tree}[fruit > ${fruit}])', 'tree_total')).toBeNull();
+    });
+
+    it('is put right for how many times a repeat comes', () => {
+        const times = (text: string) => check(text, 'tree', 'repeat_count', farm);
+        const instead = 'count(${tree}[fruit > 1]) + 1';
+        expect(times('count(${tree}[${fruit} > 1])')).toBe(`warning never_begins ${instead}`);
+        expect(times(instead)).toBeNull();
+        expect(times('count(${tree}[${fruit} > 1]) + 1')).toBe(
+            'warning brackets_in_repeat fruit count(${tree}[fruit > 1])',
+        );
+    });
+});
+
 describe('an answer that is looked up by its number', () => {
     it.each([
         ['indexed-repeat(${first}, ${plot}, 1)', 'first ${first}'],
@@ -201,9 +330,21 @@ describe('an answer that is looked up by its number', () => {
             'fruit indexed-repeat(${fruit}, ${plot}, ${first}, ${tree}, 2)',
         ],
         ['indexed-repeat(${fruit}, ${cow}, 3)', 'fruit indexed-repeat(${fruit}, ${plot}, 3, ${tree}, 1)'],
+        ['indexed-repeat(${cow}, ${cow}, 1)', 'cow count(${cow})'],
+        ['indexed-repeat(${tree}, ${cow}, 1)', 'tree count(${tree})'],
     ])('is not in that repeat in %s', (text, said) => {
         expect(onFarm(text)).toBe(`mistake not_in_repeat ${said}`);
         expect(onFarm(text, 'plot_total')).toBe(`mistake not_in_repeat ${said}`);
+    });
+
+    it('is a repeat in which the formula stands', () => {
+        // From inside, count(${plot}) is 1 on a phone.
+        expect(onFarm('indexed-repeat(${plot}, ${plot}, 1)', 'plot_total')).toBe(
+            'mistake not_in_repeat plot count(../../plot)',
+        );
+        expect(onFarm('indexed-repeat(${plot}, ${plot}, 1)')).toBe(
+            'mistake not_in_repeat plot count(${plot})',
+        );
     });
 
     it.each([

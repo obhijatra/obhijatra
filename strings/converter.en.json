@@ -195,6 +195,8 @@
   "problem_later_fix": "Move it before this place, or go by an earlier question.",
   "problem_other_repeat": "“{name}” is asked several times, in a repeat that this is not part of. It is not clear which one is meant, so on a phone the form can stop with an error as soon as there are two.",
   "problem_other_repeat_fix": "Take all of them together between brackets of their own, or pick one entry, for example {example}. Work out what belongs to one entry inside the repeat.",
+  "problem_brackets_in_repeat": "This formula is in a repeat itself, so “{name}” in its square brackets does not lead to the right answer. The result is wrong, and on a phone the form can stop with an error as soon as there are two entries.",
+  "problem_brackets_in_repeat_fix": "Write {example} instead.",
   "problem_answers_calculated": "{function}() takes answers only as they are. With something worked out between its brackets, the form does not open on a phone.",
   "problem_answers_calculated_fix": "Work that out in a calculation of its own, inside the repeat if there is one, and use its name here, for example {example}.",
   "problem_answers_compared": "{function}() takes answers only as they are. With a comparison between its brackets, the form does not open on a phone.",

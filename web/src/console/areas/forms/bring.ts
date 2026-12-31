@@ -178,7 +178,7 @@ const ENCODING = /^(\s*<\?xml\s[^>]*?\sencoding\s*=\s*["'])(?!utf-8["'])[^"'>]*/
  * XML in which the letters that stood as numbers, such as &#x9DF;, are written as themselves. All others need their
  * code: signs of XML itself, halves of a pair, and a stroke that composing would melt into the > before it.
  */
-const withLetters = (xml: string): string =>
+export const withLetters = (xml: string): string =>
     xml.replace(ENCODING, '$1UTF-8').replace(CODE, (written, hex?: string, decimal?: string) => {
         const code = hex ? parseInt(hex, 16) : Number(decimal ?? 0);
         const stays = code < 0x80 || code > 0x10ffff || code === 0x338 || (code >= 0xd800 && code < 0xe000);

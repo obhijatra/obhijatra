@@ -7,8 +7,10 @@ import { createApp, h, nextTick, reactive, shallowReactive, shallowRef, type VNo
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Problem, Workbook } from '@/converter/types';
 import { problemText } from '@/console/areas/builder/choices/shown';
+import { checkForm } from '@/console/areas/builder/checks';
 import { createEditor, type Editor, editorKey } from '@/console/areas/builder/editor';
 import { outlineOf } from '@/console/areas/builder/model/outline';
+import { located } from '@/console/areas/builder/model/problems';
 import { columnsOf, idOf, sheetOf, textOf } from '@/console/areas/builder/model/sheets';
 import { type Places, placesKey } from '@/console/areas/builder/place';
 import QuestionPanel from '@/console/areas/builder/QuestionPanel.vue';
@@ -532,6 +534,82 @@ describe('going through a list with the arrow keys, which takes everything on th
         await page.open('Show only if');
         for (const to of ['ne', 'length_ge', 'filled', 'eq']) await page.choose('Comparison', to);
         expect(survey(page.editor)[3]).toContain("${a} = 'Rahima'");
+    });
+});
+
+describe('a condition that looks for a number among choices', () => {
+    const asking = (relevant: string, more = 0) =>
+        book(
+            sheet('survey', 'type | name | label | relevant', [
+                ['select_multiple crops', 'crops', 'Which crops?'],
+                ['integer', 'n', 'How many?'],
+                ['text', 'why', 'Why?', relevant],
+            ]),
+            sheet('choices', 'list_name | name | label', [
+                ['crops', '1', 'Rice'],
+                ['crops', '2', 'Jute'],
+                ...Array.from({ length: more }, (_, i) => ['crops', `${i + 3}`, `Crop ${i + 3}`]),
+            ]),
+        );
+    /** The panels, with everything that is wrong with the form as it is now. */
+    async function look(form: Workbook) {
+        const page = await show(form, 'why');
+        const check = async () => {
+            const { book: now } = page.editor;
+            page.session.problems = [...located(now, checkForm(now, []))];
+            await settle();
+        };
+        await check();
+        await page.open('Show only if');
+        return { ...page, check };
+    }
+    const wrong = (page: { all: (selector: string) => HTMLElement[] }) =>
+        page.all('.rule [aria-invalid="true"]').length;
+
+    it('shows what is wrong, and is put right when somebody chooses the same choice again', async () => {
+        const page = await look(asking('selected(${crops}, 1)'));
+        expect(page.text()).toContain('With a number, the form stops with an error on a phone.');
+        expect(page.text()).toContain('Choose “Rice” again.');
+        expect(wrong(page)).toBe(1);
+        // A list in a browser says nothing when the choice that it shows is chosen again.
+        const select = page.find<HTMLSelectElement>('Choice');
+        expect(select.selectedOptions[0]?.textContent!.trim()).toBe('Choose an answer');
+        await page.choose('Choice', '1');
+        expect(column(page.editor.book, 'relevant')[2]).toBe("selected(${crops}, '1')");
+        await page.check();
+        expect(page.session.problems).toEqual([]);
+        expect(page.text()).not.toContain('again.');
+        expect(wrong(page)).toBe(0);
+        expect(page.find<HTMLSelectElement>('Choice').value).toBe('1');
+        page.editor.undo();
+        await page.check();
+        expect(wrong(page)).toBe(1);
+        expect(page.wrong).toEqual([]);
+    });
+
+    it('is put right in the same way in a list with a search', async () => {
+        const page = await look(asking('selected(${crops}, 1)', 40));
+        expect(wrong(page)).toBe(1);
+        page.find('Choice').click();
+        await settle();
+        const rice = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+        rice.find((el) => el.textContent!.trim() === 'Rice')!.click();
+        await settle();
+        expect(column(page.editor.book, 'relevant')[2]).toBe("selected(${crops}, '1')");
+        expect(wrong(page)).toBe(0);
+    });
+
+    it('says so for a choice that is gone and for the answer to a question as well', async () => {
+        const gone = await look(asking('selected(${crops}, 7)'));
+        expect(gone.text()).toContain('With a number, the form stops with an error on a phone.');
+        expect(gone.text()).toContain('“7” is not among the choices of this question.');
+        await gone.choose('Choice', '2');
+        expect(column(gone.editor.book, 'relevant')[2]).toBe("selected(${crops}, '2')");
+        const answer = await look(asking('selected(${crops}, ${n})'));
+        expect(answer.text()).toContain('“n” is a number, but only a text can be looked for here.');
+        const right = await look(asking("selected(${crops}, '1')"));
+        expect(right.text()).not.toContain('on a phone');
+        expect(wrong(right)).toBe(0);
     });
 });
 

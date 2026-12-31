@@ -17,7 +17,7 @@ import {
 } from '@/console/areas/builder/model/comparisons';
 import { checkFormula, FUNCTIONS } from '@/console/areas/builder/model/formulas';
 import { outlineOf } from '@/console/areas/builder/model/outline';
-import type { Subject, Test } from '@/console/areas/builder/model/rules';
+import { lacksQuotes, type Subject, type Test } from '@/console/areas/builder/model/rules';
 import { setValue, textFor } from '@/console/areas/builder/model/questions';
 import { withValue } from '@/console/areas/builder/model/sheets';
 import { useRuleRows } from '@/console/areas/builder/ruleRows';
@@ -278,6 +278,16 @@ describe('the rows of a condition', () => {
         replace(keys()[1]!, about('b', 'y'));
         expect(text.value).toBe("${a} = 'x' and ${b} = 'y' and ${c} = 'z'");
         expect(asks()).toEqual(['a', 'b', 'c']);
+    });
+    it('write a choice with quotes once somebody chooses it again, and only that one', () => {
+        const written = 'selected(${crops}, 1) and not(selected(${more}, 2))';
+        const { text, replace, change, keys, rows } = start(written);
+        change(rows.value);
+        expect(text.value).toBe(written);
+        replace(keys()[0]!, { ...rows.value[0]!.test });
+        expect(text.value).toBe("selected(${crops}, '1') and not(selected(${more}, 2))");
+        text.value = written;
+        expect(rows.value.map((row) => lacksQuotes(row.test))).toEqual([true, true]);
     });
     it('follow the text when a step is undone, and stay the same rows for whoever is in one of them', () => {
         const { text, replace, keys, rows } = start('${a} > 1 and ${b} > 2');

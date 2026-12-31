@@ -53,6 +53,10 @@ const TURNED: Record<Order, Order> = { eq: 'eq', ne: 'ne', lt: 'gt', le: 'ge', g
 const MEASURES = { count: 'count-selected', length: 'string-length' } as const;
 const NOTHING: Value = { kind: 'none' };
 
+/** Those read from selected(${crops}, 1). Phones stop at a number without quotes, so rows write them only as read. */
+const unquoted = new WeakSet<Test>();
+export const lacksQuotes = (test: Test): boolean => unquoted.has(test);
+
 /** Null for another shape, which is then shown as text. No text is a rule without tests. */
 export function readRule(text: string, subject: Subject): Rule | null {
     if (!text.trim()) return { join: 'and', tests: [] };
@@ -88,7 +92,10 @@ class Parts {
         if (e.kind === 'call' && e.name === 'not' && e.args.length === 1) {
             // Only of selected(): not(a > 5) is also true when there is no answer, and "a is at most 5" is not.
             const inside = this.selected(bare(e.args[0]!));
-            return inside && { ...inside, is: inside.is === 'has' ? 'has_not' : 'not_in' };
+            if (!inside) return null;
+            const test: Test = { ...inside, is: inside.is === 'has' ? 'has_not' : 'not_in' };
+            if (lacksQuotes(inside)) unquoted.add(test);
+            return test;
         }
         if (e.kind !== 'binary') return this.selected(e);
         const is = BY_SIGN.get(e.operator);
@@ -122,12 +129,16 @@ class Parts {
         const question = this.whom(among);
         const value = this.value(what);
         const isChoice = value?.kind === 'text' ? !!value.text : /number|question/.test(value?.kind ?? '');
-        // Phones stop at a number without quotes. As a text it is the same code.
+        // As a text it is the same code.
         const code: Value | null =
             value?.kind === 'number' && String(Number(value.text)) === value.text
                 ? { kind: 'text', text: value.text }
                 : value;
-        if (question && code && isChoice) return { question, is: 'has', value: code };
+        if (question && code && isChoice) {
+            const test: Test = { question, is: 'has', value: code };
+            if (value?.kind === 'number') unquoted.add(test);
+            return test;
+        }
         const one = this.whom(what);
         const list = this.value(among);
         return one && list?.kind === 'question' ? { question: one, is: 'in', value: list } : null;
@@ -183,9 +194,11 @@ export function writeRule(rule: Rule, subject: Subject = null): string {
     return rule.tests.map((test) => writeTest(test, subject)).join(` ${rule.join} `);
 }
 
-function writeTest({ question, of, is, value }: Test, subject: Subject): string {
+function writeTest(test: Test, subject: Subject): string {
+    const { question, of, is, value } = test;
     const who = question === '.' || subject === 'column' ? question : `\${${question}}`;
-    const what = writeValue(value);
+    const isAsRead = lacksQuotes(test) && 'text' in value;
+    const what = writeValue(isAsRead ? { kind: 'number', text: value.text } : value);
     switch (is) {
         case 'filled':
             return `${who} != ''`;

@@ -8,7 +8,7 @@ import { createApp, h, nextTick, reactive } from 'vue';
 import ListSource from '@/console/areas/builder/choices/ListSource.vue';
 import { createEditor, editorKey } from '@/console/areas/builder/editor';
 import { writtenOf } from '@/console/areas/builder/model/entities';
-import { withValue } from '@/console/areas/builder/model/sheets';
+import { removeRows, withValue } from '@/console/areas/builder/model/sheets';
 import { type Session, sessionKey } from '@/console/areas/builder/session';
 import WrittenList from '@/console/areas/builder/settings/WrittenList.vue';
 import { builderWords } from '@/console/areas/builder/words';
@@ -77,11 +77,16 @@ function begin(form = two) {
     return { editor, session, choose };
 }
 /** What the form does with a shared list, as it stands under the settings. */
-async function filling(files: Attached[], had: readonly Attached[] = files, first = 'select_one yn') {
+async function filling(
+    files: Attached[],
+    had: readonly Attached[] = files,
+    first = 'select_one yn',
+    list = 'villages',
+) {
     const editor = createEditor(
         book(
             withValue(two, 'survey', 0, 'type', first).sheets[0]!,
-            sheet('entities', 'list_name | label', [['villages', '${one}']]),
+            sheet('entities', 'list_name | label', [[list, '${one}']]),
         ),
     );
     const session = {
@@ -199,4 +204,41 @@ test("Rows of a shared list are not chosen from the form's own table of that nam
         expect(typeOf(editor.book, 0)).toBe('select_one_from_file villages.csv');
         close();
     }
+});
+
+test('Rows can be chosen again after the question for them was undone, deleted or changed', async () => {
+    // A list that is not on the server yet: the form names its file, and nothing comes.
+    const { root, editor, radios } = await filling([], [], 'select_one yn', 'pumps');
+    const isOpen = async () => {
+        await nextTick();
+        expect(root.textContent).not.toContain('a table of its own');
+        expect(radios.map((x) => x.disabled)).toEqual([false, false, false]);
+    };
+    radios[1]!.click();
+    await isOpen();
+    expect(typeOf(editor.book, 0)).toBe('select_one_from_file pumps.csv');
+    editor.undo();
+    expect(typeOf(editor.book, 0)).toBe('select_one yn');
+    await isOpen();
+    editor.redo();
+    // A formula that looks something up in these rows stays when nobody chooses one any more.
+    editor.change((form) =>
+        withValue(form, 'survey', 1, 'relevant', "count(instance('pumps')/root/item) > 0"),
+    );
+    radios[0]!.click();
+    editor.change((form) => removeRows(form, 'survey', 0));
+    await isOpen();
+    close();
+    // A form can come with such a question and without a table.
+    const came = await filling([], [], 'select_one_from_file villages.csv');
+    came.editor.change((form) => withValue(form, 'survey', 0, 'type', 'text'));
+    await nextTick();
+    expect(came.radios.map((x) => x.disabled)).toEqual([false, false, false]);
+    close();
+    // Whoever has asked for a table of that name before still waits for that one.
+    const waits = await filling([], [], 'select_multiple_from_file villages.csv');
+    waits.editor.change((form) => withValue(form, 'survey', 0, 'type', 'select_one_from_file villages.csv'));
+    waits.editor.change((form) => withValue(form, 'survey', 0, 'type', 'text'));
+    await nextTick();
+    expect(waits.radios.map((x) => x.disabled)).toEqual([false, true, true]);
 });

@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import type { Sheet, Workbook } from '@/converter/types';
-import { type Expression, writeExpression } from '@/engine/xpath';
+import type { Expression } from '@/engine/xpath';
 import { plain } from '@/lib/search';
 import { neverBegins } from './begins';
+import { allOf, asWritten, astrayIn, placeOf, repeatsOf, stepsIn } from './entries';
 import { type List, listsOf } from './lists';
 import { FILLED_IN_BY_THE_FORM, hasAnswer, isInside, type Item, outlineOf } from './outline';
 import { bare, literal, NAME, REFERENCE, scan, straight, type Token } from './scan';
@@ -150,6 +151,7 @@ export interface FormulaProblem {
         | 'inside'
         | 'later'
         | 'other_repeat'
+        | 'brackets_in_repeat'
         | 'answers_calculated'
         | 'answers_compared'
         | 'not_in_repeat'
@@ -184,6 +186,16 @@ export function formulaProblems(
     id: number,
     column = 'relevant',
 ): readonly FormulaProblem[] {
+    const own = outlineOf(book).byId.get(id);
+    // What is written instead has to work at the same place.
+    return problemsIn(text, book, id, column).map((problem) =>
+        problem.example
+            ? { ...problem, example: astrayIn(problem.example, book, own, column).right }
+            : problem,
+    );
+}
+
+function problemsIn(text: string, book: Workbook, id: number, column: string): readonly FormulaProblem[] {
     if (!text.trim()) return [];
     const { tokens, names, parsed } = scan(text);
     const broken = unreadable(tokens);
@@ -240,7 +252,9 @@ export function formulaProblems(
         }
         const example =
             name === 'position'
-                ? 'position(..)'
+                ? own && repeatsOf(own.parent).length
+                    ? entryOf(placeOf(own, column))
+                    : 'position(..)'
                 : name === 'indexed-repeat'
                   ? 'indexed-repeat(${amount}, ${item}, 1)'
                   : `${name}(\${amount})`;
@@ -255,7 +269,12 @@ export function formulaProblems(
             return `, \${${name}}, ${number ? asWritten(number, names) : 1}`;
         });
         const answer = `\${${item.name}}`;
-        const example = pairs.length ? `indexed-repeat(${answer}${pairs.join('')})` : answer;
+        const example =
+            item.kind === 'repeat'
+                ? `count(${own && isInside(own, item) ? allOf(item, placeOf(own, column)) : answer})`
+                : pairs.length
+                  ? `indexed-repeat(${answer}${pairs.join('')})`
+                  : answer;
         return [{ code: 'not_in_repeat', at: calls[call]!.at, name: item.name, example }];
     }
     /** The question behind a reference, or the one that the formula belongs to. */
@@ -300,6 +319,7 @@ export function formulaProblems(
             hints.push({ code: 'filter_column_unknown', at, name: word });
     }
     const words = [...names.keys()];
+    const apart = new Set<string>();
     [...names].forEach(([word, written], i) => {
         const single = uses.single.get(word);
         // Of ${repeat}/name it is the last one that is meant.
@@ -307,12 +327,19 @@ export function formulaProblems(
         if (!item) return;
         const { name } = item;
         const at = references[i]!.at;
-        if (single && !isInReach(item, own, column, single))
-            hints.push({ code: 'other_repeat', at, name, example: togetherWith(item, single) });
-        else if (own && !ANYWHERE.has(column) && item !== own && comesLater(book, item, own))
+        if (single && !isInReach(item, own, column, single)) {
+            apart.add(word);
+            const picked = [...single.picked, ...repeatsOf(item).slice(0, 1)];
+            const isOne = isInReach(item, own, column, { ...single, picked });
+            hints.push({ code: 'other_repeat', at, name, example: togetherWith(item, single, isOne) });
+        } else if (own && !ANYWHERE.has(column) && item !== own && comesLater(book, item, own))
             hints.push({ code: 'later', at, name });
     });
     const placed = (word: string) => (word === '.' ? {} : { at: references[words.indexOf(word)]!.at });
+    // The advice for the number of entries puts these right as well, and what is not in reach comes first.
+    for (const { word, with: all, name, example } of begins ? [] : astrayIn(text, book, own, column).parts)
+        if (!all.some((one) => apart.has(one)))
+            hints.push({ code: 'brackets_in_repeat', ...placed(word), name, example });
     for (const { word, code } of uses.codes) {
         const item = asked(word);
         for (const choice of (item && missingCodes(book, item, code)) ?? [])
@@ -332,14 +359,20 @@ export function formulaProblems(
 const countOf = (name: string, { sign, with: value }: Compared): string =>
     `count(\${${name}}[. ${sign} ${value}])`;
 
-/** All answers to a question as one value. The function in which it stands is kept where that is possible. */
-function togetherWith(item: Item, { call = '', filtered, among, compared }: Single): string {
+/**
+ * All answers to a question as one value. The function in which it stands is kept where that is possible. `isOne`:
+ * one answer is left when an entry of its repeat is picked.
+ */
+function togetherWith(item: Item, { call = '', filtered, among, compared }: Single, isOne: boolean): string {
     const { kind, type, name } = item;
     if (compared && among.length) return `${countOf(name, compared)} > 0`;
-    const all = filtered ?? `\${${name}}`;
+    let all = filtered ?? `\${${name}}`;
     if (kind === 'repeat') return `count(${all})`;
     // For apps an answer is always the first one in its entry. What is meant is the number of the entry.
-    if (/\[position\(\) = [^\]]*\]$/.test(all)) return all.replace(/position\(\)(?=[^[]*$)/, entryOf(item));
+    if (/\[position\(\) = [^\]]*\]$/.test(all)) {
+        all = all.replace(/position\(\)(?=[^[]*$)/, entryOf(item));
+        if (isOne) return all;
+    }
     if (call === 'min' || call === 'max') return `${call}(${all})`;
     const isCounted = NUMBERS.test(type) || type === 'calculate';
     return isCounted && call !== 'concat' && call !== 'join' ? `sum(${all})` : `join(', ', ${all})`;
@@ -400,8 +433,9 @@ interface Compared {
 
 /** One reference that has to be a single answer. */
 interface Single {
-    /** What the path leads to. */
+    /** What the path leads to, and what it begins with. */
     item?: Item | undefined;
+    start?: Item | undefined;
     /** The function that is given the answer. */
     call?: string | undefined;
     /** With a fixed value. */
@@ -449,12 +483,6 @@ function quoted(e: Expression): string | null {
     return text === null ? null : `'${text}'`;
 }
 
-/** With the names in ${…} again. */
-const asWritten = (e: Expression, names: ReadonlyMap<string, string>): string =>
-    writeExpression(e).replace(/\/(\w+)/g, (path, word) =>
-        names.has(word) ? `\${${names.get(word)}}` : path,
-    );
-
 /** The word of a reference that stands alone, or "." for the answer itself. */
 function wordOf(e: Expression, names: ReadonlyMap<string, string>): string | null {
     const its = bare(e);
@@ -466,7 +494,7 @@ function wordOf(e: Expression, names: ReadonlyMap<string, string>): string | nul
 }
 
 function usesIn(tree: Expression, names: ReadonlyMap<string, string>, book: Workbook): Uses {
-    const { byName } = outlineOf(book);
+    const next = stepsIn(book, names);
     const alone = new Set<string>();
     const single = new Map<string, Single>();
     let calculated: Uses['calculated'];
@@ -475,13 +503,6 @@ function usesIn(tree: Expression, names: ReadonlyMap<string, string>, book: Work
     const codes: { word: string; code: string }[] = [];
     const counted: { word: string; sign: string; sides: string[] }[] = [];
     let itself = false;
-    /** Where a step of a path leads from an item. */
-    const next = (from: Item | undefined, step: string | Expression): Item | undefined => {
-        if (typeof step !== 'string' || /^[./]$/.test(step)) return from;
-        if (step === '..') return from?.parent ?? undefined;
-        const items = byName.get(names.get(step) ?? step)?.filter((item) => !item.disabled);
-        return items?.length === 1 ? items[0] : undefined;
-    };
     const leadsTo = (path: Expression): Item | undefined => {
         const its = bare(path);
         return its.kind === 'path' && !its.head ? its.steps.reduce(next, undefined) : undefined;
@@ -494,8 +515,10 @@ function usesIn(tree: Expression, names: ReadonlyMap<string, string>, book: Work
             if (!where) return from;
             return where.kind === 'path' && !where.head ? where.steps.reduce(next, from) : undefined;
         }
-        const word = wordOf(its, names);
-        const item = word && word !== '.' ? next(undefined, word) : undefined;
+        const item =
+            its.kind === 'path' && !its.head && its.steps[0] !== '.'
+                ? its.steps.reduce(next, from)
+                : undefined;
         return item && /^position\(\s*\.\.\s*\)$/.test(cell(book, item, 'calculation'))
             ? item.parent
             : undefined;
@@ -626,6 +649,7 @@ function usesIn(tree: Expression, names: ReadonlyMap<string, string>, book: Work
         const isFiltered = e.steps.some((step) => typeof step !== 'string');
         single.set(second, {
             item,
+            start: next(undefined, second),
             call,
             picked,
             among,
@@ -688,13 +712,6 @@ const cell = (book: Workbook, item: Item, key: string): string => {
     return valueOf(sheet, sheet.rows[item.row], key);
 };
 
-/** The repeats in which something is asked, the nearest first. A repeat is one of its own. */
-function repeatsOf(item: Item | undefined): readonly Item[] {
-    const all: Item[] = [];
-    for (let up: Item | null | undefined = item; up; up = up.parent) if (up.kind === 'repeat') all.push(up);
-    return all;
-}
-
 /**
  * Whether one answer is meant: for each repeat that the item is in, this question or what stands in front of the
  * [ ] around it is in there as well, or a [ ] picks one entry.
@@ -703,7 +720,7 @@ function isInReach(
     item: Item,
     own: Item | undefined,
     column: string,
-    { picked, among }: Pick<Single, 'picked' | 'among'> = { picked: [], among: [] },
+    { item: end, start, picked, among }: Omit<Single, 'call'> = { picked: [], among: [] },
 ): boolean {
     // Choices that come from the answers in a repeat are looked at from there.
     if (own && column === 'choice_filter' && own.list.startsWith('${')) return true;
@@ -711,11 +728,15 @@ function isInReach(
     const from = column === 'repeat_count' ? own?.parent : own;
     const isNear = (one: Item | null | undefined, repeat: Item) =>
         !!one && (one === repeat || isInside(one, repeat));
+    // Within another repeat, ${repeat}/name are the answers of all its entries, also from inside one of them.
+    const isAll = (repeat: Item) => repeat === start && end !== start && !!repeatsOf(repeat.parent).length;
     return (
         among.includes(undefined) ||
         repeatsOf(item).every(
             (repeat) =>
-                picked.includes(repeat) || isNear(from, repeat) || among.some((one) => isNear(one, repeat)),
+                picked.includes(repeat) ||
+                (isNear(from, repeat) && !isAll(repeat)) ||
+                among.some((one) => isNear(one, repeat)),
         )
     );
 }

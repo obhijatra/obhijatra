@@ -136,6 +136,21 @@ describe('what the form needs besides what the converter finds', () => {
             'error not_in_repeat survey E6 calculation',
         ]);
     });
+    it('is a name in square brackets inside another repeat', () => {
+        const costly = (formula: string) =>
+            form([
+                ['begin_repeat', 'member', 'Member'],
+                ['begin_repeat', 'illness', 'Illness'],
+                ['integer', 'cost', 'What did it cost?'],
+                ['end_repeat'],
+                ['calculate', 'costly', null, null, formula],
+                ['end_repeat'],
+            ]);
+        expect(found(costly('count(${illness}[${cost} > 5])'))).toEqual([
+            'warning brackets_in_repeat survey E6 calculation',
+        ]);
+        expect(found(costly('count(${illness}[cost > 5])'))).toEqual([]);
+    });
     it('is a number that is looked for among choices', () => {
         const only = (relevant: string) =>
             book(

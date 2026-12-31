@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
+import { withLetters } from '@/console/areas/forms/bring';
 import type { Workbook } from '@/converter/types';
 import type { Field, FormDraftIn, FormFileIn, FormVersionDetail } from '@/lib/api/types.gen';
 import { composed } from '@/lib/search';
@@ -26,6 +27,29 @@ const json = (body: unknown, status = 200) =>
     new Response(status === 204 ? null : JSON.stringify(body), { status });
 export const refusal = (status: number, code: string, fields = {}, detail = '') =>
     json({ code, fields, detail }, status);
+
+/** The codes of JSON, one by one or as the two halves of a sign, and the text between them. */
+const JSON_PIECES =
+    /\\u[Dd][89ABab][\dA-Fa-f]{2}\\u[Dd][C-Fc-f][\dA-Fa-f]{2}|\\u[\dA-Fa-f]{4}|\\[^u]|[^\\]+|\\/g;
+
+/**
+ * Text is kept in one spelling, like everything inside: some letters can come as one sign or as two, and in XML and
+ * GeoJSON also as a code (server/internal/spelling, contracts/vectors/spelling.json).
+ */
+export function respelt(name: string, text: string): string {
+    if (name.endsWith('.xml')) return composed(withLetters(text));
+    if (!name.endsWith('.geojson')) return composed(text);
+    /** The piece before was a code that stayed. A mark after it stays one too. */
+    let isCode = false;
+    const pieces = text.replace(JSON_PIECES, (piece) => {
+        const letter = /^\\u./.test(piece) ? (JSON.parse(`"${piece}"`) as string) : '';
+        const stays =
+            letter < '\x80' || /^\p{Cs}$/u.test(letter) || (isCode && /^[\u0300-\u036f]$/.test(letter));
+        isCode = stays && piece.length > 1 && piece.startsWith('\\');
+        return stays ? piece : letter;
+    });
+    return composed(pieces);
+}
 
 export function pretend(
     book: Workbook,
@@ -123,10 +147,9 @@ export function pretend(
         }
         return null;
     }
-    /** Text is kept in one spelling, like everything inside. Some letters can come as one sign or as two. */
-    const respelt = (x: FormFileIn): FormFileIn => {
+    const stored = (x: FormFileIn): FormFileIn => {
         const text = /\.(csv|xml|geojson)$/.test(x.name) ? blob(x.sha256) : undefined;
-        return text ? { ...x, sha256: keep(composed(text)) } : x;
+        return text ? { ...x, sha256: keep(respelt(x.name, text)) } : x;
     };
 
     /** The version in use. Its clock was once ahead when an older one was published, so that one stands first. */
@@ -187,7 +210,7 @@ export function pretend(
                 const wrong = wrongIn(d);
                 if (wrong) return wrong;
                 if (mood.never) return refusal(409, mood.never);
-                d.files = d.files?.map(respelt) ?? [];
+                d.files = d.files?.map(stored) ?? [];
                 saves.push(d);
                 // Without a workbook the one there stays, as long as it belongs to the same XForm.
                 const workbook = d.workbook ?? (d.xform === draft?.xform ? draft!.workbook : '');

@@ -34,6 +34,7 @@
   "question_later": "“{name}” is asked later in the form, so there is no answer yet when people come here.",
   "question_other_repeat": "“{name}” is asked several times, in a repeat that this is not part of. It is not clear which of its answers is meant.",
   "choice_gone": "“{name}” is not among the choices of this question.",
+  "choice_again": "Choose “{name}” again.",
   "as_formula": "Write a formula",
   "as_rows": "Build it from questions",
   "only_formula": "This formula says more than can be built from questions, so it stays as it is written.",

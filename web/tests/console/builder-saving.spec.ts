@@ -267,7 +267,10 @@ test('A published version has its spreadsheet, begins the next draft, and can be
     // Without one, an older version becomes the draft at once, so that it can be published as it is.
     await write(page, 'Who is the owner', 'Whose well is it?');
     await saved(page);
-    const { draft } = await owner.call('GET /api/v1/forms/{form}/draft', { path: { form } });
+    const theDraft = () => owner.call('GET /api/v1/forms/{form}/draft', { path: { form } });
+    // The words can be saved before the page has looked at them, which it then tells the server.
+    await expect.poll(async () => (await theDraft()).unfinished, converted).toBe(false);
+    const { draft } = await theDraft();
     await owner.call('POST /api/v1/forms/{form}/publish', {
         path: { form },
         body: { base: draft.version.saved_at, notes: '', accept_warnings: true, accept_dangers: true },

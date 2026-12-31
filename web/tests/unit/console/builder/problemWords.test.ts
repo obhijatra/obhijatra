@@ -114,6 +114,7 @@ test('A mistake in a formula says what to write instead', async () => {
         await setLocale(locale);
         for (const code of [
             'other_repeat',
+            'brackets_in_repeat',
             'answers_compared',
             'not_in_repeat',
             'selected_number',
