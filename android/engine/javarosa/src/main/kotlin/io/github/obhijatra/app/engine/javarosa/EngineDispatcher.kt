@@ -4,6 +4,7 @@ package io.github.obhijatra.app.engine.javarosa
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,6 +26,9 @@ internal object EngineDispatcher {
     val probe = ConcurrencyProbe()
 
     suspend fun <T> run(block: () -> T): T = withContext(dispatcher) { probe.measure(block) }
+
+    /** For tidying up after a call that cannot wait. [block] must not fail. */
+    fun later(block: () -> Unit) = dispatcher.dispatch(EmptyCoroutineContext) { probe.measure(block) }
 }
 
 /** Counts how many blocks run at the same moment, and the highest number ever seen. */
