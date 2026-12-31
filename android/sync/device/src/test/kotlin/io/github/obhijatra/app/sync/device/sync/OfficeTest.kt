@@ -14,6 +14,8 @@ import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.json
 import io.github.obhijatra.app.sync.device.vault.with
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -87,6 +89,17 @@ class OfficeTest {
         renew()
         val made = record()
         pass(MINUTES)
+        assertTrue(made.instance in server.packages.records)
+        assertEquals(1, questions.size)
+    }
+
+    @Test
+    fun `asks once although the button is pressed twice`() = atWorkInTheOffice {
+        line = noNetwork
+        val made = record()
+        direct()
+        renew()
+        coroutineScope { repeat(2) { launch { assertNull(sync().error) } } }
         assertTrue(made.instance in server.packages.records)
         assertEquals(1, questions.size)
     }
