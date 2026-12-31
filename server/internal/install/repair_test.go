@@ -6,6 +6,7 @@ package install
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -253,17 +254,21 @@ func TestARestoreThatAPersonBegan(t *testing.T) {
 	const first, second = "postgres://x/first", "postgres://x/second"
 	for _, x := range []struct {
 		was, into, folder string
+		typed             Options
 		says              []string
 	}{
-		{first, first, "", []string{"after-restore\n\nThen run this again", "restore --undo\n\nThen run this again"}},
+		{first, first, "", nil, []string{"after-restore\n\nThen run this again", "restore --undo\n\nThen run this again"}},
 		// Without the name of the other database the server would go on with the one from before.
-		{first, second, "", []string{"after-restore --database <address of the database " + second + ">\n", "obhijatra install --database <address of the database " + second + ">\n", "restore --undo\n", "it stays half done"}},
-		{"", second, "", []string{"after-restore --database <address of the database " + second + ">\n", "obhijatra install --database <address of the database " + second + ">\n", "it stays half done"}},
-		{first, "", "", []string{"after-restore --database=\n", "obhijatra install --database=\n", "restore --undo\n"}},
-		{"", "", "other", []string{"after-restore --data ", "Then run this again", "restore --undo --data "}},
+		{first, second, "", nil, []string{"after-restore --database <address of the database " + second + ">\n\nThen run this again, this time with --database <address of the database " + second + ">\n", "restore --undo\n", "it stays half done"}},
+		{"", second, "", nil, []string{"after-restore --database <address of the database " + second + ">\n\nThen run this again, this time with --database <address of the database " + second + ">\n", "it stays half done"}},
+		{first, "", "", nil, []string{"after-restore --database=\n\nThen run this again, this time with --database=\n", "restore --undo\n"}},
+		// It is named already, and what else was typed must not get lost.
+		{first, second, "", Options{optDatabase: second}, []string{"after-restore --database <address of the database " + second + ">\n\nThen run this again\n"}},
+		{first, "", "", Options{optDatabase: ""}, []string{"after-restore --database=\n\nThen run this again\n"}},
+		{"", "", "other", nil, []string{"after-restore --data ", "Then run this again", "restore --undo --data "}},
 	} {
 		c := updated(t, Options{optDatabase: x.was})
-		var o Options
+		o := maps.Clone(x.typed)
 		data := c.path("data")
 		if x.folder != "" {
 			data = c.path(x.folder)
@@ -287,10 +292,28 @@ func TestARestoreThatAPersonBegan(t *testing.T) {
 	// The rows are in that database already when the folders are moved, so the same command would not work.
 	c := updated(t, nil)
 	c.runs = ""
-	if err := (site.Config{Data: c.path("data")}).NoteRestore(map[string]string{"step": site.RestoreMoving, "database": second}); err != nil {
-		t.Fatal(err)
+	note := func(all map[string]string) {
+		t.Helper()
+		if err := (site.Config{Data: c.path("data")}).NoteRestore(all); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := c.install("1.1.0", nil); err == nil || !strings.Contains(err.Error(), "into one more new, empty database") {
+	note(map[string]string{"step": site.RestoreMoving, "database": second})
+	if _, err := c.install("1.1.0", nil); err == nil || !strings.Contains(err.Error(), "into one more new, empty database. Then run this again, this time with --database <address of that new database>.") {
+		t.Error(err)
+	}
+	// "go-back" takes no such option.
+	i, _ := c.installer("1.1.0", "yes\n")
+	if err := i.GoBack(t.Context(), ""); err == nil || !strings.Contains(err.Error(), "At its end it says how to go on.") {
+		t.Error(err)
+	}
+	note(map[string]string{"step": site.RestoreAfter, "database": second})
+	if err := i.GoBack(t.Context(), ""); err == nil || !strings.Contains(err.Error(), "obhijatra install --database <address of the database "+second+">\n") {
+		t.Error(err)
+	}
+	// The one that is installed is older than the backup, so it cannot do the rest.
+	note(map[string]string{"step": site.RestoreAfter, "version": "1.2.0"})
+	if _, err := c.install("1.2.0", nil); err == nil || !strings.Contains(err.Error(), Command(c.path("download-1.2.0"))+" after-restore\n") {
 		t.Error(err)
 	}
 
@@ -551,6 +574,14 @@ func TestStart(t *testing.T) {
 	if err := i.Start(t.Context()); err != nil || !slices.Contains(c.log, "start 1.0.0") {
 		t.Error(err, c.log)
 	}
+	// Somebody stops it. It has said that it was there, so there is nothing to wait for, and it is no secret why it is gone.
+	n = running.Begin(c.path("data"), "1.0.0")
+	time.AfterFunc(200*time.Millisecond, func() { n.End(nil) })
+	i.Patience = time.Hour
+	if _, err := i.wait(t.Context(), c.path("data"), "1.0.0", 0); err == nil || !strings.Contains(err.Error(), "stopped while it was starting") {
+		t.Error(err)
+	}
+	i.Patience = 300 * time.Millisecond
 	// It was killed while it was starting, which is no reason to wait for it.
 	c.used, c.log, c.runs = false, nil, ""
 	n = running.Begin(c.path("data"), "1.0.0")

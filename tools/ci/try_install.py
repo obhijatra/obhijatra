@@ -329,6 +329,8 @@ def main() -> None:
         must(f"has the port {PORT} already" in said, "wrong reason")
         time.sleep(8)  # Windows would do it after five seconds
         must(not processes(), "it runs, although nobody has started it")
+        if WINDOWS:
+            must("RESTART" in run("sc.exe", "qfailure", "Obhijatra"), "Windows would not start it again after a failure")
 
         step("Install")
         said = run(programs["1.0.0"], "install", "--yes", "--listen", f"127.0.0.1:{PORT}")

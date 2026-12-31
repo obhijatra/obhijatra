@@ -166,7 +166,7 @@ func (i *Installer) Install(ctx context.Context, chosen Options) error {
 	if err != nil {
 		return err
 	}
-	if err := i.unended(ctx, plan); err != nil {
+	if err := i.unended(ctx, plan, next); err != nil {
 		return err
 	}
 	if there && was != nil {
@@ -349,66 +349,84 @@ func (i *Installer) settle(ctx context.Context, p service.Places, now string) er
 	return i.Machine.Move(p.Previous, from)
 }
 
-// begun tells about a restore that has not ended: how far it is, whether a step of this package began it, and into
-// which PostgreSQL database it goes.
-func begun(data string) (step string, own bool, database string, err error) {
-	var note struct {
-		ByInstaller bool   `json:"by_installer"`
-		Database    string `json:"database"`
-	}
-	step, err = (site.Config{Data: data}).Restore(&note)
-	return step, note.ByInstaller, note.Database, err
+// half is a restore that has not ended.
+type half struct {
+	// Step is how far it is, or "" if there is none.
+	Step string `json:"step"`
+	// ByInstaller says that a step of this package began it.
+	ByInstaller bool   `json:"by_installer"`
+	Version     string `json:"version"`
+	// Database is the PostgreSQL database into which it goes.
+	Database string `json:"database"`
+}
+
+func begun(data string) (h half, err error) {
+	h.Step, err = (site.Config{Data: data}).Restore(&h)
+	return h, err
 }
 
 // unended returns an error if a person was putting a backup back, and that has not ended. To undo it here would take
-// away what they have just put back.
-func (i *Installer) unended(ctx context.Context, p service.Plan) error {
-	step, own, into, err := begun(p.Data)
-	if step == "" || own {
+// away what they have just put back. next are the options with which "install" is running, or nil if this is another
+// command.
+func (i *Installer) unended(ctx context.Context, p service.Plan, next Options) error {
+	h, err := begun(p.Data)
+	if h.Step == "" || h.ByInstaller {
 		return err
 	}
+	into := h.Database
 	kept, err := settings.Read(p.Places.Settings)
 	if err != nil {
 		return err
 	}
 	command := service.Sudo + "obhijatra"
-	if v, err := i.versionOf(ctx, p.Program); err != nil || changes.Compare(v, i.Version) > 0 {
-		command = Command(i.Self) // the one that is installed is gone, or it would change the database for itself
+	if v, err := i.versionOf(ctx, p.Program); err != nil || changes.Compare(v, i.Version) > 0 || changes.Compare(v, h.Version) < 0 {
+		// The one that is installed is gone, or it would change the database for itself, or cannot use what was put back.
+		command = Command(i.Self)
 	}
 	// Without an option these commands work on what the installed server uses. The backup may go to another place.
-	where, database, after, again := "", "", "", "Then run this again"
+	where, database, after := "", "", ""
 	for option, at := range map[string]string{optData: p.Data, optKeys: p.Keys} {
 		if kept[option] != at {
 			where = " --data " + quoted(p.Data) + " --keys " + quoted(p.Keys)
 		}
 	}
-	uses := ""
-	if kept[optDatabase] != "" {
-		uses = site.Config{DatabaseURL: kept[optDatabase]}.Where()
+	uses := func(o Options) string {
+		if o[optDatabase] == "" {
+			return ""
+		}
+		return site.Config{DatabaseURL: o[optDatabase]}.Where()
 	}
 	switch {
-	case into == uses:
+	case into == uses(kept):
 	case into == "":
 		database = " --database="
 	default:
 		database = " --database <address of the database " + into + ">"
 		after = ", without the name of that other database: it stays half done. To put the backup back later, make one more new, empty database"
 	}
-	if database != "" {
-		again = fmt.Sprintf("Then this starts the server with it:\n\n  %s install%s%s", command, where, database)
+	again := "Then run this again"
+	switch {
+	case next == nil && database != "":
+		again = fmt.Sprintf("Then this starts the server with it:\n\n  %s install%s", command, database)
+	case next == nil || into == uses(next):
+	case into == "":
+		again += ", this time with --database="
+	default:
+		again += ", this time with --database <address of the database " + into + ">"
 	}
 	undo := fmt.Sprintf("If what was here before that should come back instead:\n\n  %s restore --undo%s\n\nThen run this again%s", command, where, after)
-	if step == site.RestoreAfter {
+	if h.Step == site.RestoreAfter {
 		return fmt.Errorf("a backup was put back in %s, and only its last step is missing. This does it:\n\n  %s after-restore%s%s\n\n%s\n\n%s", p.Data, command, where, database, again, undo)
 	}
 	once := "with the same command as before"
 	if into != "" {
 		once = "into one more new, empty database"
 	}
-	if where == "" {
+	switch {
+	case next == nil:
 		again = "At its end it says how to go on"
-	} else {
-		again = "Then run this again"
+	case into != "":
+		again = "Then run this again, this time with --database <address of that new database>"
 	}
 	return fmt.Errorf("a backup was being put back in %s, and that broke off. Put it back once more, %s. %s.\n\n%s", p.Data, once, again, undo)
 }
@@ -416,10 +434,10 @@ func (i *Installer) unended(ctx context.Context, p service.Plan) error {
 // mend undoes a restore that a step of this package began and that broke off, and returns true if there was one. Before
 // that no version can use the data.
 func (i *Installer) mend(ctx context.Context, p service.Plan) (bool, error) {
-	if step, own, _, err := begun(p.Data); step == "" || err != nil {
+	if h, err := begun(p.Data); h.Step == "" || err != nil {
 		return false, err
-	} else if !own {
-		return false, i.unended(ctx, p)
+	} else if !h.ByInstaller {
+		return false, i.unended(ctx, p, nil)
 	}
 	if _, err := i.Program(ctx, nil, i.Self, "restore", "--undo", "--data", p.Data, "--keys", p.Keys); err != nil {
 		return false, fmt.Errorf("a backup was being put back, and that broke off. It cannot be undone: %w", err)
@@ -802,6 +820,7 @@ func (i *Installer) wait(ctx context.Context, data, version string, from int64) 
 	began := time.Now()
 	told := began
 	var first int64
+	var last time.Time // when it said something
 	for {
 		s, ago, err := running.Read(data)
 		switch {
@@ -809,6 +828,11 @@ func (i *Installer) wait(ctx context.Context, data, version string, from int64) 
 		case err != nil && time.Since(began) > i.Patience:
 			return s, err
 		case err != nil:
+		// It has taken its note back. Windows may show none for a moment while the server writes a new one.
+		case s.State == "" && first != 0:
+			if time.Since(last) > time.Second {
+				return s, errors.New("it was stopped while it was starting")
+			}
 		case s.Started < from || version != "" && s.Version != version:
 			if why := lastWords(i.Machine.Places().Errors, time.UnixMilli(from)); why != "" {
 				return s, errors.New(why)
@@ -824,7 +848,7 @@ func (i *Installer) wait(ctx context.Context, data, version string, from int64) 
 		case ago > running.Silent, first != 0 && s.Started != first:
 			return s, fmt.Errorf("the server has ended without a word%s", full(data))
 		default:
-			first = s.Started
+			first, last = s.Started, time.Now()
 		}
 		if time.Since(told) > 30*time.Second {
 			told = time.Now()
@@ -973,10 +997,10 @@ func (i *Installer) GoBack(ctx context.Context, database string) error {
 	if err != nil {
 		return fmt.Errorf("the version before is here, but does not work: %w", err)
 	}
-	if err := i.unended(ctx, p); err != nil {
+	if err := i.unended(ctx, p, nil); err != nil {
 		return err
 	}
-	if step, _, _, _ := begun(p.Data); step != "" {
+	if h, _ := begun(p.Data); h.Step != "" {
 		if err := brokenOff(ctx); err != nil {
 			return err
 		}

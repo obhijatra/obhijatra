@@ -265,18 +265,24 @@ func (y System) Start() error {
 		if s == nil {
 			return errors.New("the service is not installed")
 		}
-		return errors.Join(again(s), s.Start())
+		return errors.Join(again(s), s.Start()) // the power may have gone in the middle of Stop
 	})
 }
 
 // Stop returns when the server has ended and stays so. After a failure Windows starts it again, whatever anybody says
-// in the pause before that: in the middle of an update that would be the version that has just failed.
+// in the pause before that: in the middle of an update that would be the version that has just failed. So it takes that
+// back until the pause is over. After that Windows does it again, also for a server that starts with the computer.
 func (System) Stop() error {
-	return with(func(_ *mgr.Mgr, s *mgr.Service) error {
+	return with(func(_ *mgr.Mgr, s *mgr.Service) (err error) {
 		if s == nil {
 			return nil
 		}
 		var over time.Time
+		defer func() {
+			if !over.IsZero() {
+				err = errors.Join(err, again(s))
+			}
+		}()
 		for range 1000 {
 			now, err := s.Query()
 			if err != nil {
@@ -289,11 +295,11 @@ func (System) Stop() error {
 					switch planned, err := s.RecoveryActions(); {
 					case err != nil:
 						return err
-					case len(planned) > 0: // Start brings them back
+					case len(planned) > 0:
+						over = time.Now().Add(pause + time.Second)
 						if err := s.ResetRecoveryActions(); err != nil {
 							return err
 						}
-						over = time.Now().Add(pause + time.Second)
 					}
 				}
 				if !failed || time.Now().After(over) {

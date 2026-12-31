@@ -254,6 +254,8 @@ type journal struct {
 	Step string `json:"step"`
 	// ByInstaller is as in site.Config.
 	ByInstaller bool `json:"by_installer,omitempty"`
+	// Version is the one that puts it back. An older one may not be able to do the rest.
+	Version string `json:"version"`
 	// Database is where the rows went, as site.Config.Where names it, or "" for the built-in one.
 	Database string `json:"database,omitempty"`
 	// Kept and KeptKeys are as in Report.
@@ -279,7 +281,7 @@ var (
 
 // swap moves away what was there and puts the new data in its place.
 func (b *File) swap(c site.Config, r *Report, tmp string, there []string, used, sameKeys, otherKeys bool) (err error) {
-	j := journal{Step: site.RestoreMoving, ByInstaller: c.ByInstaller}
+	j := journal{Step: site.RestoreMoving, ByInstaller: c.ByInstaller, Version: site.Version}
 	if c.DatabaseURL != "" {
 		j.Database = c.Where()
 	}

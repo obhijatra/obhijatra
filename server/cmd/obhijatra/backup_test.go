@@ -69,10 +69,11 @@ func TestTheNoteSaysWhoPutsABackupBack(t *testing.T) {
 		err := run(ctx, when{"Put back", stop}, []string{"restore", "--replace", "--data", filepath.Join(dir, "data"), "--keys", filepath.Join(dir, "keys.json"), "--database", "", made[0]})
 		stop()
 		var note struct {
-			ByInstaller bool `json:"by_installer"`
+			ByInstaller bool   `json:"by_installer"`
+			Version     string `json:"version"`
 		}
 		step, err2 := (site.Config{Data: filepath.Join(dir, "data")}).Restore(&note)
-		if err == nil || err2 != nil || step != site.RestoreAfter || note.ByInstaller != installer {
+		if err == nil || err2 != nil || step != site.RestoreAfter || note.ByInstaller != installer || note.Version != site.Version {
 			t.Errorf("by the installer: %v; %v %v %q %+v", installer, err, err2, step, note)
 		}
 	}
