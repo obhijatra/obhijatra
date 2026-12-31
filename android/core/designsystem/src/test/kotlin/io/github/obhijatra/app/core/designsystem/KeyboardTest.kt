@@ -6,6 +6,8 @@ package io.github.obhijatra.app.core.designsystem
 import android.view.KeyEvent
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import io.github.obhijatra.app.core.designsystem.testing.Keyboard
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -153,6 +156,45 @@ class KeyboardTest {
         }
         assertEquals(scroll.maxValue, scroll.value)
         assertEquals((0 until LINES).toList(), seen.sorted())
+    }
+
+    private val list = LazyListState()
+
+    /** A list between two buttons that begins with more words than fit on the screen. */
+    @Composable
+    private fun Rows(pressable: String?) = DsScreen(
+        { DsButton("Above", {}) },
+        scroll = list,
+        bottomBar = { DsButton("Below", {}) }
+    ) {
+        LazyColumn(state = list) {
+            items(LINES) { Text("Line ${it + 1}") }
+            if (pressable != null) item { DsButton(pressable, {}) }
+        }
+    }
+
+    @Test
+    fun tabStopsAtWhatStandsFurtherDownInAList() = show({ Rows("Open") }) { keys ->
+        keys.goTo("Above")
+        keys.press(KeyEvent.KEYCODE_TAB)
+        assertEquals("Open", keys.focused)
+        keys.press(KeyEvent.KEYCODE_TAB)
+        assertEquals("Below", keys.focused)
+        runOnIdle { runBlocking { list.scrollToItem(0) } }
+        keys.press(KeyEvent.KEYCODE_TAB, held = KeyEvent.META_SHIFT_ON)
+        assertEquals("Open", keys.focused)
+        keys.press(KeyEvent.KEYCODE_TAB, held = KeyEvent.META_SHIFT_ON)
+        assertEquals("Above", keys.focused)
+    }
+
+    @Test
+    fun tabPassesOverAListOfWordsAndLeavesItWhereItWas() = show({ Rows(null) }) { keys ->
+        keys.goTo("Above")
+        keys.press(KeyEvent.KEYCODE_TAB)
+        assertEquals("Below", keys.focused)
+        assertEquals(0, list.firstVisibleItemIndex)
+        keys.press(KeyEvent.KEYCODE_TAB)
+        assertEquals("Above", keys.focused)
     }
 
     @Test

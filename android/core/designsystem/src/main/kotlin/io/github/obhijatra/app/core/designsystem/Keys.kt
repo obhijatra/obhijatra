@@ -6,12 +6,17 @@ package io.github.obhijatra.app.core.designsystem
 import android.view.KeyEvent as AndroidKey
 import android.view.View
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -25,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * Lets a keyboard move what [scroll] moves, also where nothing in it can have the focus: words that are only read could
@@ -52,6 +58,45 @@ internal fun Modifier.movedByKeys(scroll: ScrollableState, height: () -> Int): M
         }
         it.type == KeyEventType.KeyDown && scroll.dispatchRawDelta(if (isDown) by else -by) != 0f
     }
+}
+
+/** Where the focus is in a screen: in its content, in what stands below it, or in neither. */
+internal class InScreen {
+    val content = FocusRequester()
+    var isInContent = false
+    var isBelow = false
+}
+
+/**
+ * Lets Tab stop in a [list] of which only words are in sight. What can be pressed further down is not there yet, so
+ * Compose would pass over the whole list, and nobody would know that there is more.
+ */
+@Composable
+internal fun Modifier.stoppedAt(list: LazyListState, place: InScreen): Modifier {
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    return onKeyEvent {
+        val isPlainTab = it.key == Key.Tab && !it.isCtrlPressed && !it.isAltPressed
+        if (!isPlainTab || it.type != KeyEventType.KeyDown || place.isInContent) return@onKeyEvent false
+        val wasBelow = place.isBelow
+        val isMoved = focus.moveFocus(if (it.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+        val isPassedOver = if (it.isShiftPressed) wasBelow && !place.isBelow else !wasBelow && place.isBelow
+        if (isPassedOver && !place.isInContent) scope.launch { list.goOnTo(place.content) }
+        isMoved
+    }
+}
+
+/** Moves the list until something in it can have the focus. */
+private suspend fun LazyListState.goOnTo(content: FocusRequester) {
+    val item = firstVisibleItemIndex
+    val offset = firstVisibleItemScrollOffset
+    while (canScrollForward) {
+        scrollBy(layoutInfo.viewportSize.height / 2f)
+        withFrameNanos { }
+        if (content.requestFocus()) return
+    }
+    // There are only words. They stay where they were being read.
+    scrollToItem(item, offset)
 }
 
 /**

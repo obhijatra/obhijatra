@@ -58,8 +58,6 @@ internal class WithoutTouchTest : WholeApp() {
         arrivesAt(Main.OUTBOX)
         hand.until("it is sent") { server.packages.stored.isNotEmpty() }
         settle()
-        // On so small a screen the list begins with words alone, which the keys move on.
-        keys.press(KeyEvent.KEYCODE_PAGE_DOWN)
         keys.choose("Three Palms")
         hand.until("the record is there") { (place as? Place.Working)?.at is WorkPlace.Record }
         settle()
