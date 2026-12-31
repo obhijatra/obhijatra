@@ -133,7 +133,7 @@ internal class Push(
             val batch = mutableListOf<Entry>()
             // One request should not take longer than one chunk.
             val most = mostAtOnce()
-            // It was read before the last request, which may have shown that less gets through.
+            // The next one was read before the last request, which may have shown that less gets through.
             if (next.size > most) next = Entry(next.row, null)
             while (next != null && batch.size < MOST_PACKAGES) {
                 val alone = next.row.alone || batch.any { it.row.alone }
