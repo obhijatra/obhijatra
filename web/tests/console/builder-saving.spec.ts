@@ -149,7 +149,8 @@ test('Without a connection work goes on, leaving asks, and everything is saved o
     const medium = page.getByRole('group', { name: 'Picture' });
     await button(page, 'Picture, sound or film').click();
     await choose(page.getByRole('menuitem', { name: 'Picture', exact: true }));
-    await expect(medium.locator('img')).toBeVisible();
+    // Not the picture itself: setOffline() keeps WebKit from reading files as well, a cut line does not.
+    await expect(medium).toContainText('pump.png');
     rmSync(pump);
     await page.context().setOffline(false);
     await expect(state(page)).toContainText('One file is not saved', converted);
@@ -165,6 +166,7 @@ test('Without a connection work goes on, leaving asks, and everything is saved o
     await saved(page);
     const { draft } = await owner.call('GET /api/v1/forms/{form}/draft', { path: { form } });
     expect(draft.files.map((x) => x.name)).toEqual(['pump.png']);
+    await expect(medium.locator('img')).toBeVisible();
 });
 
 test('Mistakes are saved, lead to their places, and keep the form from being published', async ({

@@ -405,7 +405,7 @@ export function createSession(
         try {
             // The browser goes to the disk only now. Sending a file that has changed or gone since it was chosen
             // looks like a lost connection.
-            await file.slice(0, 1).arrayBuffer();
+            await firstByte(file).catch(() => later(1000).then(() => firstByte(file)));
         } catch {
             return giveUp(s('file_unreadable'));
         }
@@ -817,6 +817,10 @@ function withQuestion(book: Workbook, note: Note, language: string | null): Note
 }
 /** Files are added on the page of the draft as well, and it says itself which are missing. */
 const isLasting = (note: Note): boolean => !isProblem(note) || !note.code.startsWith('media_file_');
+const firstByte = (file: File) => file.slice(0, 1).arrayBuffer();
+/** WebKit reads files with the same helper as the network, and cannot for a moment when that one starts anew. */
+const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
 /** Nobody knows whether the server has got it, or it is in trouble for a while. An answer can also break off. */
 const isLost = (e: unknown): boolean =>
     !(e instanceof ApiError) || e.status === 0 || e.status >= 500 || e.status === 429;

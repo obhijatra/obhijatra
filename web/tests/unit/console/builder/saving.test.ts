@@ -832,9 +832,11 @@ test('A file whose way breaks off again and again rests longer than it travels',
     expect(tries).toBeGreaterThan(before);
 });
 
-const unreadable = (name: string): File => {
+/** A file that the browser cannot read, at all or the first `times` times. */
+const unreadable = (name: string, times = Infinity): File => {
     const file = new File(['picture'], name);
-    file.slice = () => {
+    file.slice = (...of) => {
+        if (times-- <= 0) return File.prototype.slice.call(file, ...of);
         const part = new Blob();
         part.arrayBuffer = async () => {
             throw new DOMException('It has changed since', 'NotReadableError');
@@ -865,7 +867,17 @@ test('A file that the browser cannot read any more is named, and everything else
     expect(server.draft!.files.map((x) => x.name)).toEqual(['pump.png', 'well.png']);
 });
 
-test('So is one that the server does not take, as long as the form asks for it', async () => {
+test('One that could not be read for a moment only is saved', async () => {
+    tool.needs = ['well.png'];
+    const { server, session, type } = await open();
+    session.addFiles([unreadable('well.png', 1)]);
+    type('One');
+    await wait(9000);
+    expect(session).toMatchObject({ saving: 'saved', lost: [] });
+    expect(server.draft!.files.map((x) => x.name)).toEqual(['well.png']);
+});
+
+test('One that the server does not take is named as well, as long as the form asks for it', async () => {
     tool.needs = ['well.mp4'];
     const { server, session, type } = await open();
     server.next(() => refusal(413, 'too_large'), UPLOAD);
