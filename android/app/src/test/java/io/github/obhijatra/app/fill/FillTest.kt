@@ -17,6 +17,7 @@ import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.engine.api.FormEngine
 import io.github.obhijatra.app.feature.formentry.LocalPhone
 import io.github.obhijatra.app.feature.formentry.Phone
+import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.SyncEngine
 import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.session.MadeUpApp
@@ -191,10 +192,16 @@ internal abstract class FillTest {
 
     /** Not read on the main thread: the store may be busy with work that goes on only when that thread is free. */
     protected fun filesOf(record: OpenRecord): Map<String, ByteArray> = wait {
-        vault.files.list(record.summary.id).associate { file ->
-            val content = vault.files.content(file.id)
-            file.name to withContext(Dispatchers.IO) { content.stream().use { it.readBytes() } }
-        }
+        vault.files.list(record.summary.id).mapNotNull { file ->
+            try {
+                val content = vault.files.content(file.id)
+                file.name to withContext(Dispatchers.IO) { content.stream().use { it.readBytes() } }
+            } catch (e: DeviceError) {
+                // At this very moment the form may throw away a photo in whose place another one has come.
+                if (vault.files.get(file.id) != null) throw e
+                null
+            }
+        }.toMap()
     }
 
     /** A draft with this in its answers is stored, and that the person was at the question with this field. */
