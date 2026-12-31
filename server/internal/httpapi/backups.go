@@ -44,7 +44,8 @@ type BackupsOut struct {
 	// stopped the command), other, or "" when it did not.
 	Failed   string `json:"failed"`
 	FailedAt int64  `json:"failed_at"`
-	// Concern is what is wrong altogether: none (never set up), failed, old, or "".
+	// Concern is what is wrong altogether: none (never set up), failed, old, missing (files are not in the last
+	// good one, because the server does not have them), or "".
 	Concern string `json:"concern"`
 	// Next is when the next one is made by itself, 0 for never. After a failure that is an hour later.
 	Next int64 `json:"next"`
@@ -152,7 +153,7 @@ func (a *API) backupsOut(r *Req) (BackupsOut, error) {
 	}
 	s, now := a.Site, a.Site.Clock()
 	out := BackupsOut{Settings: BackupSettings{p.Settings}, Revision: revisionOf(p.Settings), MayLock: mayLock(r.Who), Folder: a.Backups.Folder(),
-		Items: []BackupItem{}, Failed: p.State.Failed, FailedAt: p.State.FailedAt, Concern: p.Concern(now), Clock: a.clockOut()}
+		Items: []BackupItem{}, Failed: p.State.Failed, FailedAt: p.State.FailedAt, Concern: p.Concern(now)}
 	if doing != nil {
 		out.Doing = &BackupDoing{*doing}
 	}
@@ -162,6 +163,7 @@ func (a *API) backupsOut(r *Req) (BackupsOut, error) {
 	if next := a.Backups.Next(p); !next.IsZero() {
 		out.Next, out.NextZone = next.UnixMilli(), next.Format("-07:00")
 	}
+	out.Clock = a.clockOut() // after Next, so that what is due now is never later than this
 	if g := p.State.Good; g != nil {
 		out.Good = &BackupMade{Name: g.Name, At: g.At, Bytes: g.Bytes, Tried: g.Tried, Records: g.Contents.Rows["submissions"], Files: g.Contents.Files,
 			Missing: g.Contents.Missing + g.Contents.Damaged, AuditBroken: g.AuditBroken, TookMs: g.TookMs}

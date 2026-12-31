@@ -38,6 +38,15 @@ export function serverWarnings(items: readonly WaitingOut[]): Warning[] {
                 return [
                     { tone: 'warning', heading: t(kind), text: t(`${kind}_text`), to: '/server/backups' },
                 ];
+            case 'backup_missing':
+                return [
+                    {
+                        tone: 'error',
+                        heading: t(kind),
+                        text: t('backup_missing_text'),
+                        to: '/server/backups',
+                    },
+                ];
             case 'backup_failed': {
                 const text = count
                     ? t('backup_failed_text', { when: formatRelative(count) })

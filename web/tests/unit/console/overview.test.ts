@@ -30,9 +30,11 @@ test('Whoever looks after the backups is told what is wrong with them, and where
         item('backup_old', now - 9 * 86_400_000),
         item('backup_failed', now - 3 * 86_400_000),
         item('backup_failed', 0),
+        item('backup_missing', now - 3_600_000),
     ]);
-    expect(all.map((w) => w.to)).toEqual([undefined, ...Array(4).fill('/server/backups')]);
-    expect(all.map((w) => w.tone)).toEqual(['warning', 'warning', 'warning', 'error', 'error']);
+    expect(all.map((w) => w.to)).toEqual([undefined, ...Array(5).fill('/server/backups')]);
+    expect(all.map((w) => w.tone)).toEqual(['warning', 'warning', 'warning', 'error', 'error', 'error']);
     expect(all[3]!.text).toContain('3 days ago');
     expect(all[4]!.text).toContain('never been a good one');
+    expect(all[5]!.heading).toBe('Some files are missing on this server');
 });

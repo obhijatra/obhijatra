@@ -378,6 +378,58 @@ func TestTheDiskForBackupsIsNotConnected(t *testing.T) {
 	}
 }
 
+// The page goes on asking while a backup is due, which it sees from these two times.
+func TestWhatIsDueNowIsNotLaterThanNow(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newWorld(t, s, c)
+	owner := w.as("Own Er", authz.RoleOwner, "")
+	lock, _, err := backup.NewLock(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.tx(func(t *store.Tx) error {
+		return backup.SaveLock(t, lock, 1, backup.Asked{By: authz.System}, s.ID)
+	})
+	s.Clock = func() time.Time { c.Add(time.Millisecond); return c.Now() } // time goes on between two looks
+	if out := owner.backups(); out.Next == 0 || out.Next > out.Clock.Now {
+		t.Errorf("due at %d, and now it is %d", out.Next, out.Clock.Now)
+	}
+}
+
+// Files that the server does not have any more, or cannot read, are not in a backup. Whoever sees only the
+// overview has to hear of it.
+func TestFilesAreMissingInTheBackup(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newWorld(t, s, c)
+	owner := w.as("Own Er", authz.RoleOwner, "")
+	if _, _, err := s.StoreFile(t.Context(), strings.NewReader("a picture"), 100); err != nil {
+		t.Fatal(err)
+	}
+	lock, _, err := backup.NewLock(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.tx(func(t *store.Tx) error {
+		return backup.SaveLock(t, lock, 1, backup.Asked{By: authz.System}, s.ID)
+	})
+	for _, want := range []string{"", "missing"} {
+		if want != "" {
+			if err := os.RemoveAll(filepath.Join(s.Config.Data, site.FilesFolder)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := w.api.Backups.Make(t.Context(), backup.Manual, backup.Asked{By: authz.System}); err != nil {
+			t.Fatal(err)
+		}
+		var waiting []WaitingOut
+		owner.ok("GET", "/api/v1/waiting", nil, &waiting)
+		out, told := owner.backups(), slices.ContainsFunc(waiting, func(x WaitingOut) bool { return x.Kind == "backup_missing" && x.Count == c.Now().UnixMilli() })
+		if out.Concern != want || told != (want != "") {
+			t.Errorf("%q: %q %+v", want, out.Concern, waiting)
+		}
+	}
+}
+
 func TestTheServerItself(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
 		w := newWorld(t, s, c)

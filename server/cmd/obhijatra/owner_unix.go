@@ -44,13 +44,10 @@ func ownerOf(c *site.Config) (*owner, error) {
 		return nil, err
 	}
 	// The folder alone says too little: somebody made it, and then started the server as administrator.
-	for _, name := range []string{"lock", site.DatabaseFile, site.DatabaseFile + "-wal", site.DatabaseFile + "-shm"} {
+	for _, name := range []string{markFile, "lock", site.DatabaseFile, site.DatabaseFile + "-wal", site.DatabaseFile + "-shm"} {
 		if of, err := idOf(filepath.Join(data, name)); err == nil && of.Uid == 0 {
 			return nil, nil
 		}
-	}
-	if of, err := idOf(c.KeyFile); err == nil && of.Uid == 0 && of.Mode&0o077 == 0 {
-		return nil, nil // nobody else could read it, so the server cannot run as another user
 	}
 	o := &owner{uid: st.Uid, gid: st.Gid, name: strconv.FormatUint(uint64(st.Uid), 10), groups: []int{int(st.Gid)}}
 	u, err := user.LookupId(o.name)
@@ -73,6 +70,22 @@ func ownerOf(c *site.Config) (*owner, error) {
 		c.KeyFile = usualKeyFile()
 	}
 	return o, nil
+}
+
+// markFile is in the data folder while the server that uses it runs as administrator, or last did.
+const markFile = "administrator"
+
+// markOwner notes that for the commands. The files say it only for as long as the server runs, if somebody
+// started it as themselves first: the database and the lock stay theirs.
+func markOwner(c site.Config) error {
+	name := filepath.Join(c.Data, markFile)
+	if os.Geteuid() == 0 {
+		return os.WriteFile(name, nil, 0o600)
+	}
+	if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func idOf(name string) (*syscall.Stat_t, error) {

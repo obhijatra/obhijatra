@@ -163,6 +163,8 @@
   "backup_failed_never": "There has never been a good one. Look at what went wrong.",
   "backup_old": "There has been no backup for a long time",
   "backup_old_text": "Everything that came in since then would be lost if the server broke.",
+  "backup_missing": "Some files are missing on this server",
+  "backup_missing_text": "The last backup had to be made without some photos or other files, because they are gone or cannot be read. The disk may be failing.",
   "backup_open": "Go to the backups",
   "no_projects": "No projects yet",
   "no_projects_text": "A project holds the forms, the data and the team of one piece of work, for example a survey. Begin with “New project”.",

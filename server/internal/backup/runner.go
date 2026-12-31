@@ -198,6 +198,9 @@ func (p Plan) Concern(now time.Time) string {
 	if now.Sub(time.UnixMilli(last)) > most {
 		return "old"
 	}
+	if g := p.State.Good; g != nil && !g.Contents.whole() {
+		return "missing"
+	}
 	return ""
 }
 
@@ -482,7 +485,12 @@ func (r *Runner) once(ctx context.Context, l *hold, kind string, who Asked) (mad
 		if kind == Scheduled {
 			state.Scheduled = made.At
 		}
-		if made.disk != "" {
+		switch made.disk {
+		case "":
+		case disk.Begins(s.Config.Data):
+			// It goes where the data goes, also onto a computer whose disks are divided differently.
+			delete(state.Disks, r.Folder())
+		default:
 			if state.Disks == nil {
 				state.Disks = map[string]string{}
 			}

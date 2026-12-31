@@ -23,7 +23,8 @@ Newest first. Facts only: what was built, how it was checked, what is still open
 No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing it.
 
 - Four of them looked at the backups, the page, the commands and the documents; four others tried every fault again. 63 were confirmed, 14 of them serious. The worst: a wrong clock could make the server delete its newest backup; with the disk for backups pulled out, the server went on writing them to its own disk; a restore that broke off half-way left old and new data mixed; the page called a backup ready that had broken off; and the overview hid warnings about backups from the person who looks after them.
-- Three more tried the corrected version, and three others tried their faults again. That brought 27, 3 of them serious: two servers with one folder for backups replaced each other's file; and a restore that was cut off at its last step, or could not write the new key file, could not be undone without damage. They are corrected too, each with a test.
+- Three more tried the corrected version, and three others tried their faults again. That brought 27, 3 of them serious: two servers with one folder for backups replaced each other's file; and a restore that was cut off at its last step, or could not write the new key file, could not be undone without damage. They are corrected too.
+- A last look at those corrections found 7 more, none of them serious. For example, a server that was moved to another computer together with its backups took the disk for backups for missing, and the overview did not say that photos were missing in the last backup. All are corrected, each with a test.
 
 **Open**
 

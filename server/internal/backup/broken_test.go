@@ -523,6 +523,28 @@ func TestANewDiskForBackups(t *testing.T) {
 	}
 }
 
+// Backups on the disk with the data go with it to another computer, where disks begin somewhere else.
+func TestBackupsNextToTheData(t *testing.T) {
+	s, _ := testkit.Open(t, "")
+	lock(t, s)
+	r := backup.New(s)
+	if disk.Begins(r.Folder()) != disk.Begins(s.Config.Data) {
+		t.Skip("another disk is mounted here")
+	}
+	for range 2 {
+		makeOne(t, s)
+		p := plan(t, s)
+		if len(p.State.Disks) != 0 || r.Away(p) {
+			t.Errorf("%+v", p.State)
+		}
+		// Before the folder came here it was on a disk of its own.
+		p.State.Disks = map[string]string{r.Folder(): disk.Begins(s.Config.Data)}
+		if err := s.DB.Write(t.Context(), func(tx *store.Tx) error { return tx.PutSetting("backup.state", p.State, 1) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestWhatWasStoppedIsNoted(t *testing.T) {
 	s, c := testkit.Open(t, "")
 	fill(t, s)
@@ -721,7 +743,7 @@ func TestTheLockCannotBeOpened(t *testing.T) {
 
 // The disk with the data begins to fail. A backup without one photo is better than none.
 func TestAFileThatCannotBeRead(t *testing.T) {
-	s, _ := testkit.Open(t, "")
+	s, c := testkit.Open(t, "")
 	files := fill(t, s)
 	lock(t, s)
 	in := filepath.Join(s.Config.Data, site.FilesFolder, files[1][:2])
@@ -731,6 +753,9 @@ func TestAFileThatCannotBeRead(t *testing.T) {
 	made, name := makeOne(t, s)
 	if got := made.Contents; got.Files != 2 || got.Missing+got.Damaged != 1 || !slices.Contains(got.Named, files[1]) {
 		t.Errorf("%+v", got)
+	}
+	if got := plan(t, s).Concern(c.Now()); got != "missing" {
+		t.Errorf("concern: %q", got)
 	}
 	b := openFile(t, name)
 	if err := b.UnlockWithKeyFile(s.Keys); err != nil {

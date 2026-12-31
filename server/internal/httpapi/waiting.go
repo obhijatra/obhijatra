@@ -19,8 +19,8 @@ type WaitingOut struct {
 	// problem), "list" (rows and changes to decide) or "message" (not received after a day). About the
 	// server itself it is "disk_low" (its disk will soon be too full) or "disk_full" (nothing more is
 	// taken in from devices, and no uploads or imports), and for its backups "backup_none" (nobody has set
-	// them up, although there are records), "backup_failed" (the last one) or "backup_old" (there was no good
-	// one for long).
+	// them up, although there are records), "backup_failed" (the last one), "backup_old" (there was no good
+	// one for long) or "backup_missing" (the server does not have some files any more, or cannot read them).
 	Kind string `json:"kind"`
 	// Project is empty for what is about the server itself.
 	Project string `json:"project"`

@@ -226,7 +226,12 @@ func restored(r backup.Report, b *backup.File, c site.Config) string {
 	if ofAdministrator() {
 		data := c
 		data.DatabaseURL = ""
-		text += fmt.Sprintf("An administrator typed this command, so the data and the key file belong to the administrator now. If the server runs as another user, give them to that user before you start it: chown -R <user> %q %q\n", data.Where(), c.KeyFile)
+		text += "An administrator typed this command, so the data and the key file belong to the administrator now. If the server runs as another user, give them to that user before you start it: "
+		if c.KeyFile == usualKeyFile() {
+			text += fmt.Sprintf("that user cannot open the folder in which the key file %s is now, so first move it to a folder that the user can open. Then: chown -R <user> %q <the key file>. Start the server with --keys and the new place of the key file\n", c.KeyFile, data.Where())
+		} else {
+			text += fmt.Sprintf("chown -R <user> %q %q\n", data.Where(), c.KeyFile)
+		}
 	}
 	return text + "Start options and a certificate file of your own (--tls-cert) are not in a backup. Set them again if this is another computer.\n\n"
 }

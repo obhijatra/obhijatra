@@ -373,6 +373,9 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	defer s.Close()
+	if err := markOwner(*c); err != nil {
+		return err
+	}
 	_ = s.Room() // the log tells the operator if there is too little
 	if open {
 		s.Log.Warn("connections are not encrypted: anyone on the network can read passwords and answers", "option", "--insecure-http")

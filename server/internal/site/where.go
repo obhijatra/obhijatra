@@ -14,6 +14,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/obhijatra/obhijatra/server/internal/disk"
 )
@@ -140,10 +143,21 @@ func missing(file string) bool {
 // database without the user and the password in it.
 func (c Config) Where() string {
 	if c.DatabaseURL != "" {
-		if u, err := url.Parse(c.DatabaseURL); err == nil && u.Host != "" {
+		if u, err := url.Parse(c.DatabaseURL); err == nil && u.Host != "" && len(u.Path) > 1 && !u.Query().Has("host") && !u.Query().Has("dbname") {
 			return u.Scheme + "://" + u.Host + u.Path
 		}
-		return "the database named by --database"
+		// There are more ways to write it, and also the environment may say where it is.
+		p, err := pgconn.ParseConfig(c.DatabaseURL)
+		if err != nil {
+			return "the database named by --database"
+		}
+		u := url.URL{Scheme: "postgres", Path: "/" + cmp.Or(p.Database, p.User)} // PostgreSQL takes the user's name too
+		if network, at := pgconn.NetworkAddress(p.Host, p.Port); network == "unix" {
+			u.RawQuery = "host=" + p.Host + "&port=" + strconv.Itoa(int(p.Port))
+		} else {
+			u.Host = at
+		}
+		return u.String()
 	}
 	return full(c.Data)
 }
