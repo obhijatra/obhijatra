@@ -41,7 +41,7 @@ class ForbiddenApiTest {
             "LoadLibraryChoiceTrap" to setOf("CODELOAD java.lang.System.loadLibrary(?)"),
             "ForNameTrap" to setOf("REFLECT java.lang.Class.forName"),
             "MethodInvokeTrap" to setOf("REFLECT java.lang.reflect.Method.invoke"),
-            "InetTrap" to setOf("NET java.net.InetAddress"),
+            "InetTrap" to setOf("NET java.net.InetAddress", "NET java.net.InetAddress.getByName"),
             "SocketChannelTrap" to setOf("NET java.nio.channels.SocketChannel"),
             "SslCatchTrap" to setOf("NET javax.net.ssl.SSLException"),
             "HttpClientTrap" to setOf("NET java.net.http.HttpClient"),
@@ -565,6 +565,7 @@ class ForbiddenApiTest {
         // that extends or implements it is refused itself.
         val reasons = mapOf(
             "**" to (Why.PATTERN to "any owner: the method name alone is refused"),
+            "java/net/Inet*Address" to (Why.PATTERN to "Inet4Address and Inet6Address too; no constructor is public"),
             "kotlin/reflect/**" to (Why.PATTERN to "every kotlin.reflect type, so KFunction and KProperty1 too"),
             "android/net/Network" to (Why.HIDDEN_CONSTRUCTOR to "constructor not public (javap android-37.2)"),
             "android/media/MediaPlayer" to (Why.SUBCLASS_REFUSED to "open class; a subclass is refused"),

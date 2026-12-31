@@ -77,6 +77,17 @@ internal object ApiBans {
                 "java/net/*Exception"
             )
         ),
+        // Also by itself, so that who may hold an address may not look one up: the question goes out of the phone.
+        calls(
+            NET,
+            "java/net/Inet*Address",
+            "getByName",
+            "getAllByName",
+            "getLocalHost",
+            "getHostName",
+            "getCanonicalHostName",
+            "isReachable"
+        ),
         types(NET, "javax/net/**"),
         types(NET, "java/nio/channels/SocketChannel"),
         types(NET, "java/nio/channels/ServerSocketChannel"),
