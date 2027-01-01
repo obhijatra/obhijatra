@@ -23,7 +23,7 @@ node scripts/size.ts    # after a build: is each page small enough? (budgets in 
 
 ```bash
 (cd server && go build -o ../obhijatra ./cmd/obhijatra)    # after npm run build
-tools/ci/browsers.sh test console-2-of-4 firefox
+tools/ci/browsers.sh test console-2-of-5 firefox
 ```
 
 The build writes `shipped.json`: which packages each built file holds. The size check reads it, and so does the licence check (run it from the main folder after a build):

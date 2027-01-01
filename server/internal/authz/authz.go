@@ -51,17 +51,30 @@ type Grant struct {
 
 // Principal is whoever is asking.
 type Principal struct {
-	// Kind is "account", "device", "apikey", "link" or "system".
-	Kind       string
-	Account    string
-	Device     string
+	// Kind is "account", "device", "apikey", "survey_app", "link" or "system".
+	Kind    string
+	Account string
+	Device  string
+	// Via is the ID of the API key, the phone with another survey app or the public link through which
+	// somebody asks.
+	Via        string
 	Name       string
 	Properties map[string]string
 	Grants     []Grant
-	// Only narrows everything to these capabilities (API keys, public links). Nil means no narrowing.
+	// Only narrows everything to these capabilities (API keys, other survey apps, public links). Nil means no
+	// narrowing.
 	Only []Cap
-	// OnlyProject narrows an API key to one project.
+	// OnlyProject narrows it to one project.
 	OnlyProject string
+}
+
+// OnSurveyApp returns the person p as they count on a phone with another survey app: with the present rights
+// that filling in forms of one project needs, and no others. app is the ID of that phone's access. The rows
+// that a role limits lists to stay as they are.
+func (p Principal) OnSurveyApp(app, project string) Principal {
+	p.Kind, p.Via, p.OnlyProject = "survey_app", app, project
+	p.Only = []Cap{ProjectRead, SubmissionCreate, ListRead}
+	return p
 }
 
 // System is the server acting for itself, for example a scheduled job.
@@ -283,7 +296,7 @@ func SameRights(a, b Principal, project string) bool {
 	here := func(p Principal) []Grant {
 		return slices.DeleteFunc(slices.Clone(p.Grants), func(g Grant) bool { return project != "" && g.Project != "" && g.Project != project })
 	}
-	return a.Kind == b.Kind && a.Account == b.Account && a.Device == b.Device && a.OnlyProject == b.OnlyProject &&
+	return a.Kind == b.Kind && a.Account == b.Account && a.Device == b.Device && a.Via == b.Via && a.OnlyProject == b.OnlyProject &&
 		(a.Only == nil) == (b.Only == nil) && slices.Equal(a.Only, b.Only) && maps.Equal(a.Properties, b.Properties) &&
 		slices.EqualFunc(here(a), here(b), func(x, y Grant) bool {
 			return x.Project == y.Project && x.Role == y.Role && x.Rows == y.Rows && x.ExpiresAt == y.ExpiresAt && slices.Equal(x.Caps, y.Caps)
@@ -295,6 +308,9 @@ func HoldsEverything(p Principal) bool {
 	return !slices.ContainsFunc(Every(), func(c Cap) bool { return !siteWide(p, c) })
 }
 
+// Everywhere reports whether p has c in every project there is and will be, for all records.
+func Everywhere(p Principal, c Cap) bool { return siteWide(p, c) }
+
 func siteWide(p Principal, c Cap) bool {
 	if p.Only != nil || p.OnlyProject != "" {
 		return false
@@ -305,4 +321,39 @@ func siteWide(p Principal, c Cap) bool {
 		}
 	}
 	return false
+}
+
+// SeesNames reports whether p may know what the people of a project are called. Whoever reads a record is told
+// who sent it. A program is not: it gets their names only if its key says that it may see the team.
+func SeesNames(p Principal, project string) bool {
+	return p.Kind != "apikey" || Can(p, TeamRead, project)
+}
+
+// WithNeeds adds to caps those that they are useless without, and puts them in the order of the catalogue.
+func WithNeeds(caps []Cap) []Cap {
+	have := map[Cap]bool{}
+	var add func(Cap)
+	add = func(c Cap) {
+		if have[c] {
+			return
+		}
+		have[c] = true
+		for _, n := range byID[c].Needs {
+			add(n)
+		}
+	}
+	for _, c := range caps {
+		add(c)
+	}
+	var out []Cap
+	for _, i := range Catalogue {
+		if have[i.ID] {
+			out = append(out, i.ID)
+			delete(have, i.ID)
+		}
+	}
+	for c := range have {
+		out = append(out, c) // unknown; the caller refuses it
+	}
+	return out
 }

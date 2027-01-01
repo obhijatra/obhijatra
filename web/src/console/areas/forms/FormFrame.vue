@@ -42,6 +42,7 @@ useTitleWithin(() => state.data?.name ?? t('forms'));
 const PARTS: { path: string; needs?: Need; label: () => string }[] = [
     { path: '', label: () => f('versions') },
     { path: 'people', needs: 'form.publish', label: () => f('people') },
+    { path: 'links', needs: 'links.manage', label: () => t('links') },
     { path: 'encryption', needs: 'form.publish', label: () => f('encryption') },
     { path: 'settings', needs: ['form.publish', 'form.delete'], label: () => t('project_settings') },
 ];

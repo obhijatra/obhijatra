@@ -4,7 +4,8 @@
 import { computed } from 'vue';
 import { qrShape } from './qr';
 
-// Always black on white, in every theme: many phone cameras do not read anything else.
+// Always black on white, in every theme: many phone cameras do not read anything else. Nothing is shown for a text
+// that is too long for a code; where that can happen, the page asks qrShape() and says so.
 const props = defineProps<{
     text: string;
     /** What scanning it does: "QR code that connects a phone to this server". */
@@ -18,6 +19,7 @@ const code = computed(() => qrShape(props.text));
 
 <template>
     <svg
+        v-if="code"
         class="ui-qr"
         role="img"
         :aria-label="label"

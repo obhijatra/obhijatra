@@ -23,3 +23,6 @@ One short file per significant decision: what was decided, why, and what was tur
 | [0014](0014-installing.md) | The program installs itself, updates itself when told, and makes an office's certificate |
 | [0015](0015-form-builder.md) | The form builder edits the spreadsheet itself |
 | [0016](0016-passwords.md) | Passwords do not run out, and nobody is told to take another one |
+| [0017](0017-other-survey-apps.md) | Other survey apps can fetch forms and send records over OpenRosa |
+| [0018](0018-other-programs.md) | Keys, a described API, and webhooks for other programs |
+| [0019](0019-forms-by-link.md) | Forms by link: sealed in the browser, no account, no trace |

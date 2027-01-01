@@ -240,12 +240,12 @@ func TestSystemColumns(t *testing.T) {
 		at := func(d time.Duration) string { return w.s.Clock().Add(d).In(dhaka).Format("2006-01-02T15:04:05-07:00") }
 		_, b := w.export(Options{Format: "csv", Fields: []string{"visit/age"}, System: true, TimeZone: "Asia/Dhaka", Records: data.RecordSelection{Deleted: "with", Quarantined: "with"}})
 		first, second := at(-61*time.Minute), at(-time.Minute)
-		want(w.t, "columns", w.plain(string(b)), `_record,age,_name,_instance,_form_version,_revision,_collector,_source,_review,_completed_at,_received_at,_updated_at,_files_missing,_quarantine,_deleted_at
-a,41,Visit uuid:a,uuid:a,1,1,Karim Ali,device,received,`+first+`,`+first+`,`+first+`,0,,
-b,7,Visit uuid:b,uuid:b,1,1,Karim Ali,device,received,`+second+`,`+second+`,`+at(0)+`,0,,`+at(0)+`
+		want(w.t, "columns", w.plain(string(b)), `_record,age,_name,_instance,_form_version,_revision,_collector,_source,_link,_review,_completed_at,_received_at,_updated_at,_files_missing,_quarantine,_deleted_at
+a,41,Visit uuid:a,uuid:a,1,1,Karim Ali,device,,received,`+first+`,`+first+`,`+first+`,0,,
+b,7,Visit uuid:b,uuid:b,1,1,Karim Ali,device,,received,`+second+`,`+second+`,`+at(0)+`,0,,`+at(0)+`
 `)
 		_, b = w.export(Options{Format: "ndjson", Fields: []string{"visit/age", "member/name"}, System: true, TimeZone: "Asia/Dhaka"})
-		want(w.t, "ndjson", w.plain(string(b)), `{"id":"a","name":"Visit uuid:a","instance":"uuid:a","form_version":"1","revision":1,"collector":"Karim Ali","source":"device","review":"received","completed_at":"`+
+		want(w.t, "ndjson", w.plain(string(b)), `{"id":"a","name":"Visit uuid:a","instance":"uuid:a","form_version":"1","revision":1,"collector":"Karim Ali","source":"device","link":"","review":"received","completed_at":"`+
 			first+`","received_at":"`+first+`","updated_at":"`+first+`","files_missing":0,"data":{"member":[{"name":"Tuli"},{"name":"Babu"}],"visit":{"age":41}}}`+"\n")
 	})
 }

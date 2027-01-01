@@ -38,7 +38,7 @@ func TestLookingWhileNothingCanBeSaved(t *testing.T) {
 			c.Add(2 * time.Minute)
 			b.ok("GET", "/api/v1/projects", nil, nil)
 		}
-		if n := strings.Count(log.String(), "last use of a session could not be saved"); n != 2 {
+		if n := strings.Count(log.String(), "last use of a session or a key could not be saved"); n != 2 {
 			t.Errorf("%d lines in the log: %s", n, log.String())
 		}
 		c.Add(time.Hour)

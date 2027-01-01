@@ -16,6 +16,7 @@ import { deviceName } from '../../devices';
 import TabHeader from '../../parts/TabHeader.vue';
 import { useQuery } from '../../query';
 import { t } from '../../words';
+import { o } from '../programs/words';
 import { type Find, useDevices } from './place';
 import { problemsOf, problemText } from './problems';
 import { d } from './words';
@@ -87,6 +88,7 @@ function look(x: DeviceOut): string {
 
 <template>
     <TabHeader v-if="place.project" :heading="t('devices')" :text="d('about')">
+        <Button kind="text" :to="place.at('apps')">{{ o('apps') }}</Button>
         <Button v-if="place.may" kind="filled" :icon="iconAdd" :to="place.at('connect')">
             {{ d('connect') }}
         </Button>

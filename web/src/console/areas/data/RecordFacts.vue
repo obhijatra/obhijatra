@@ -19,6 +19,8 @@ const facts = computed(() => {
     const all: [string, string][] = [
         [d('collected_by'), r.collector || d('nobody')],
         [d('source'), sourceText(r.source)],
+        [d('link'), r.link_name],
+        [d('link_person'), props.record.link_person],
         [d('device'), [device.model, device.os].filter(Boolean).join(' · ')],
         [d('app_version'), device.app],
         [d('version'), toLocalDigits(shape.version(r.version))],

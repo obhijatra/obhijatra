@@ -26,6 +26,7 @@ import SaveChanges from '../../parts/SaveChanges.vue';
 import { can } from '../../session';
 import { useTitle } from '../../title';
 import { t } from '../../words';
+import { turned, withNeeds } from './rights';
 import { capName, groupName, roleAbout, roleName } from './roles';
 import { p } from './words';
 
@@ -79,7 +80,7 @@ const whole = useWhole<Shown, RoleOut>({
     read: () => ({ ...draft.value, can: Object.fromEntries(draft.value.can.map((c) => [c, true])) }),
     write({ can: rights, ...about }) {
         // Somebody may have taken away what a right that was added here is useless without.
-        const held = (c: Cap) => [...withNeeds(c)].every((x) => rights[x]);
+        const held = (c: Cap) => [...withNeeds(catalogue.value, c)].every((x) => rights[x]);
         draft.value = { ...about, can: (Object.keys(rights) as Cap[]).filter(held) };
     },
     async fetch() {
@@ -118,20 +119,6 @@ const groups = computed(() => {
     }));
 });
 
-/** A right and all that it is useless without. */
-function withNeeds(cap: Cap, found = new Set<Cap>()): Set<Cap> {
-    found.add(cap);
-    for (const n of catalogue.value.find((c) => c.id === cap)?.needs ?? [])
-        if (!found.has(n)) withNeeds(n, found);
-    return found;
-}
-
-function turn(cap: Cap, on: boolean) {
-    const now = new Set(draft.value.can);
-    if (on) for (const c of withNeeds(cap)) now.add(c);
-    else for (const c of now) if (withNeeds(c).has(cap)) now.delete(c);
-    draft.value.can = catalogue.value.map((c) => c.id).filter((c) => now.has(c));
-}
 const hint = (c: Info) => (c.sensitive ? p('cap_sensitive') : undefined);
 
 const form = useSubmit(
@@ -235,7 +222,7 @@ async function remove() {
                         :label="capName(c.id)"
                         :hint="hint(c)"
                         :model-value="draft.can.includes(c.id)"
-                        @update:model-value="turn(c.id, $event)"
+                        @update:model-value="draft.can = turned(catalogue, draft.can, c.id, $event)"
                     />
                 </template>
             </fieldset>

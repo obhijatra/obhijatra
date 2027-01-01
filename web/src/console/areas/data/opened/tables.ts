@@ -174,6 +174,7 @@ function recordColumns(shape: Shape): Column[] {
         of('_revision', (r) => numberCell(r.revision)),
         of('_collector', (r) => textCell(r.collector)),
         of('_source', (r) => textCell(r.source)),
+        of('_link', (r) => textCell(r.link_name)),
         of('_review', (r) => textCell(r.review)),
         of('_completed_at', (r) => at(r.completed_at)),
         of('_received_at', (r) => at(r.received_at)),

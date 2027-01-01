@@ -677,6 +677,70 @@ describe('a session', () => {
         }
     });
 
+    it.each(['/data/b', '../b', './../b', 'current()/../b', '../b[1 = 1]'])(
+        'fills in the field that an action names as %s',
+        async (ref) => {
+            const action = `<setvalue event="xforms-value-changed" ref="${ref}" value="../a + 1"/></input>`;
+            const xform = form({
+                data: `<a/><b/>${META}`,
+                body: input('a').replace('</input>', action) + input('b'),
+            });
+            const xml = await inBrowser(async (xform) => {
+                const { engine } = globalThis.tools;
+                const session = await engine.createSession(await engine.loadForm({ xform }), { mode: 'new' });
+                (session.find('a') as { setValue?(value: string): void }).setValue!('4');
+                return session.save().xml;
+            }, xform);
+            expect(xml).toContain('<a>4</a><b>5</b>');
+        },
+    );
+
+    it('can have a random ID also where the form makes one from an answer', async () => {
+        const answer = '11111111-1111-4111-8111-111111111111';
+        const [before, after] = form({
+            data: `<name/><shown/>${META}`,
+            binds: '<bind nodeset="/data/shown" type="string" calculate="/data/meta/instanceID"/>',
+            body: input('name'),
+        }).split('jr:preload="uid"/>');
+        const asAnswered = `${before}/>${after}`.replace(
+            '</input>',
+            `<setvalue event="xforms-value-changed" ref="../meta/instanceID" value="concat('uuid:', /data/name)"/></input>`,
+        );
+        const byRule = `${before}calculate="concat('uuid:', /data/name)"/>${after}`;
+        const byAction = `${before}/><setvalue event="odk-instance-first-load" ref="/data/meta/instanceID">uuid:${answer}</setvalue>${after}`;
+        for (const xform of [byRule, byAction, asAnswered]) {
+            const records = await inBrowser(
+                async ({ xform, answer }) => {
+                    const { engine } = globalThis.tools;
+                    const definition = await engine.loadForm({ xform });
+                    const fill = async (options: object) => {
+                        const session = await engine.createSession(definition, { mode: 'new', ...options });
+                        (session.find('name') as { setValue?(value: string): void }).setValue!(answer);
+                        const draft = session.save();
+                        const done = await session.finalise();
+                        return { draft, ...(done.ok ? done.record : { instanceId: '', xml: '' }) };
+                    };
+                    const own = await fill({});
+                    const prefill = { 'meta/instanceID': `uuid:${answer}` };
+                    const first = await fill({ randomId: true, prefill });
+                    const again = await fill({ randomId: true, draft: first.draft });
+                    const other = await fill({ randomId: true });
+                    return [own, first, again, other].map(({ instanceId, xml }) => ({ instanceId, xml }));
+                },
+                { xform, answer },
+            );
+            const [own, first, again, other] = records.map((r) => r.instanceId);
+            expect(own).toBe(`uuid:${answer}`);
+            expect(first).toMatch(/^uuid:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+            expect(again).toBe(first);
+            expect(new Set([own, first, other]).size).toBe(3);
+            for (const { instanceId, xml } of records) {
+                expect(xml).toContain(`<shown>${instanceId}</shown>`);
+                expect(xml).toContain(`instanceID>${instanceId}<`);
+            }
+        }
+    });
+
     it('tells what happens, without the answers', async () => {
         const events = await inBrowser(async (xform) => {
             const { engine } = globalThis.tools;

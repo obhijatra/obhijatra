@@ -133,8 +133,12 @@ func (t *Tx) UpdateForm(f Form) error {
 		f.XMLFormID, f.Name, f.Status, f.Access, null(f.CurrentVersion), string(f.Settings), JSON(f.Encryption), f.UpdatedAt, f.ID)
 }
 
-// DeleteForm marks a form as deleted. Its versions and records stay in the database.
+// DeleteForm marks a form as deleted. Its versions and records stay in the database, but the webhooks that are for
+// this form only go.
 func (t *Tx) DeleteForm(id string, at int64) error {
+	if err := t.dropFormHooks(id); err != nil {
+		return err
+	}
 	return t.MustChange(`UPDATE forms SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, at, at, id)
 }
 
@@ -441,6 +445,18 @@ func (t *Tx) FormFiles(version string) ([]FormFile, error) {
 			return err
 		})
 	return out, err
+}
+
+// PublishedFile returns the file with this fingerprint that a published version of the form has, and of how many
+// files that version consists. The form itself counts as one of them and has no name here.
+func (t *Tx) PublishedFile(form, sha string) (f FormFile, of int, err error) {
+	err = t.Row(`SELECT x.name, x.type, x.size, (SELECT COUNT(*) FROM form_files n WHERE n.version_id = v.id) + 1 FROM form_versions v JOIN (
+			SELECT id AS version_id, '' AS name, '' AS type, xform_size AS size FROM form_versions WHERE xform_sha256 = ?
+			UNION ALL SELECT version_id, name, type, size FROM form_files WHERE sha256 = ? AND list_id IS NULL
+		) x ON x.version_id = v.id
+		WHERE v.form_id = ? AND v.state = 'published' ORDER BY v.published_at DESC, v.id DESC, x.name LIMIT 1`, []any{sha, sha, form}, &f.Name, &f.Type, &f.Size, &of)
+	f.SHA = sha
+	return f, of, err
 }
 
 // SetDraftFiles replaces the attachments of a draft.

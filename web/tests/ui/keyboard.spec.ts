@@ -210,6 +210,24 @@ test('table: "Show more" adds rows and hides itself at the end', async ({ browse
     await page.context().close();
 });
 
+test('table: on a phone the rows in view stay where they are when the list gets long', async ({
+    browser,
+}) => {
+    const page = await open(browser, 'data', { size: 'phone' });
+    const rows = page.getByRole('list', { name: 'Records' }).getByRole('listitem');
+    await expect(rows).toHaveCount(25);
+    const top = () => rows.nth(24).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const more = page.getByRole('button', { name: 'Show more' });
+    await more.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+    const before = await top();
+    await more.press('Enter');
+    await expect(rows).toHaveCount(50);
+    await page.waitForTimeout(100);
+    expect(Math.abs((await top()) - before)).toBeLessThan(2);
+    await page.context().close();
+});
+
 test('table: a press on a row opens it, a press on its menu does not', async ({ browser }) => {
     const page = await open(browser, 'data');
     await page.getByRole('button', { name: 'More options: HH-1238' }).click();
@@ -276,6 +294,47 @@ test('the first Tab offers a way past the navigation', async ({ browser }) => {
     expect(await focused(page)).toBe('Skip to the main content');
     await page.keyboard.press('Enter');
     expect(await page.evaluate(() => document.activeElement?.id)).toBe('main');
+    await page.context().close();
+});
+
+test('tooltip: one that the keyboard has opened covers nothing for the mouse', async ({ browser }) => {
+    const page = await open(browser, 'components');
+    const button = page.getByRole('button', { name: 'With a tooltip' });
+    await page.getByRole('button', { name: 'More options' }).first().focus();
+    await page.keyboard.press('Tab');
+    const tip = page.getByRole('tooltip');
+    await expect(tip).toBeVisible();
+    const inTheWay = () =>
+        tip.evaluate((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return document.elementFromPoint(x + width / 2, y + height / 2) === el;
+        });
+    expect(await inTheWay()).toBe(false);
+    // Once the mouse is on the button, it can also go onto the text, to read it enlarged.
+    await button.hover();
+    await expect.poll(inTheWay).toBe(true);
+    await tip.hover();
+    await expect(tip).toBeVisible();
+
+    // It also stays under the mouse when the keyboard comes to the button meanwhile.
+    await page.getByRole('button', { name: 'More options' }).first().focus();
+    await button.hover();
+    await expect(tip).toBeVisible();
+    await tip.hover();
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+    await page.waitForTimeout(100);
+    await expect(tip).toBeVisible();
+    expect(await inTheWay()).toBe(true);
+
+    // When it closes under the mouse, and the mouse then goes elsewhere, it covers nothing any more.
+    await page.keyboard.press('Escape');
+    await expect(tip).toBeHidden();
+    await page.mouse.move(5, 5);
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(tip).toBeVisible();
+    expect(await inTheWay()).toBe(false);
     await page.context().close();
 });
 

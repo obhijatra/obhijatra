@@ -113,7 +113,7 @@ async function move(status: Collecting) {
         <Stat
             :label="t('last_record')"
             :value="form.last_at ? formatRelative(form.last_at) : form.last_at === null ? '–' : t('none_yet')"
-            class="form-last"
+            class="c-first-upper-value"
         />
         <Stat :label="f('version_now')" :value="versionText(form.version)" />
     </dl>
@@ -158,11 +158,6 @@ async function move(status: Collecting) {
 </template>
 
 <style>
-/* A time in words, such as "yesterday". */
-.form-last .ui-stat-value::first-letter {
-    text-transform: uppercase;
-}
-
 .form-facts {
     margin-block-end: var(--kds-space-32);
 }

@@ -11,7 +11,7 @@ import { spacedCode } from '@/polls/room';
 import { letters } from '@/polls/value';
 import { useProject } from '../../project';
 import { fileName, saveAs } from '../../save';
-import { qrDrawing, qrPicture } from './drawn';
+import { qrDrawing, qrPicture } from '../../drawing';
 import { useJoining } from './joining';
 import { useSession } from './session';
 import { h } from './words';

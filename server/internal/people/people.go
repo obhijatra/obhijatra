@@ -50,6 +50,7 @@ var (
 	ErrRoleGiven     = errors.New("role_already_given")
 	ErrDisabled      = errors.New("account_disabled")
 	ErrSecondStep    = errors.New("person_needs_second_step")
+	ErrNotCollecting = errors.New("not_collecting")
 )
 
 // PasswordMin is the shortest password accepted. Length matters more than symbols.
@@ -1093,7 +1094,7 @@ func (s Service) SaveRole(ctx context.Context, who authz.Principal, r store.Role
 	if r.Scope != "site" && r.Scope != "project" || len(r.Caps) == 0 {
 		return r, ErrRole
 	}
-	r.Caps = withNeeds(r.Caps)
+	r.Caps = authz.WithNeeds(r.Caps)
 	for _, c := range r.Caps {
 		if !authz.Known(c, r.Scope) {
 			return r, ErrRole
@@ -1177,38 +1178,6 @@ func siteHolds(p authz.Principal, c authz.Cap) bool {
 		}
 	}
 	return false
-}
-
-func withNeeds(caps []authz.Cap) []authz.Cap {
-	have := map[authz.Cap]bool{}
-	var add func(authz.Cap)
-	add = func(c authz.Cap) {
-		if have[c] {
-			return
-		}
-		have[c] = true
-		for _, i := range authz.Catalogue {
-			if i.ID == c {
-				for _, n := range i.Needs {
-					add(n)
-				}
-			}
-		}
-	}
-	for _, c := range caps {
-		add(c)
-	}
-	var out []authz.Cap
-	for _, i := range authz.Catalogue {
-		if have[i.ID] {
-			out = append(out, i.ID)
-			delete(have, i.ID)
-		}
-	}
-	for c := range have {
-		out = append(out, c) // unknown; the caller refuses it
-	}
-	return out
 }
 
 func codeErr(err error) error {

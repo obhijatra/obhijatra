@@ -67,6 +67,8 @@ export const PROPERTIES: Record<string, { label: DataKey; sort: Sort }> = {
     '@completed': { label: 'finished', sort: 'moment' },
     '@version': { label: 'version', sort: 'choice' },
     '@source': { label: 'source', sort: 'choice' },
+    // Chosen on the page of a link, not in the list of questions: that one does not know the links.
+    '@link': { label: 'link', sort: 'choice' },
     '@conflict': { label: 'conflict', sort: 'file' },
     '@files_missing': { label: 'files_missing', sort: 'file' },
     '@flags': { label: 'flags', sort: 'file' },
@@ -174,6 +176,7 @@ export const andWhere = (selection: RecordSelection, filter: RecordFilter): Reco
 export function partText(shape: Shape, part: Part, person: (id: string) => string): string {
     const { field, op, value } = part;
     const question = topic(fieldLabel(shape, field));
+    if (field === '@link') return d('where_link');
     if (field === '@conflict' || field === '@files_missing' || field === '@flags')
         return d(
             op === 'filled' ? `${field.slice(1) as 'conflict'}_yes` : `${field.slice(1) as 'conflict'}_no`,

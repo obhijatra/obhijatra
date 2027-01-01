@@ -29,8 +29,10 @@ type Record struct {
 	Files []store.SubmissionFile
 	// MadeWith is what the record was collected with, as the device describes itself; empty without one.
 	MadeWith RecordDevice
-	// Missing names files that an answer refers to and that have not arrived.
+	// Missing names files that an answer refers to and that have not arrived, and Extra those that came although
+	// no answer names them, as other survey apps send them.
 	Missing []string
+	Extra   []string
 	// Revisions and Events are newest first. Older ones than revisionsShown and eventsShown are
 	// left out.
 	Revisions []Revision
@@ -79,6 +81,16 @@ const (
 	differencesBytes = 2 << 20
 )
 
+// nameless takes the names of people out of the history of a record.
+func (r *Record) nameless() {
+	for i := range r.Revisions {
+		r.Revisions[i].AccountName = ""
+	}
+	for i := range r.Events {
+		r.Events[i].AccountName = ""
+	}
+}
+
 // Get returns one record with its history, files and events.
 func (s Service) Get(ctx context.Context, sc authz.Scope, id string) (Record, error) {
 	var out Record
@@ -124,7 +136,7 @@ func (s Service) Get(ctx context.Context, sc authz.Scope, id string) (Record, er
 				out.Revisions[i].Kept = append(out.Revisions[i].Kept, k)
 			}
 		}
-		if out.Flags, out.Missing, err = s.remarks(t, out); err != nil {
+		if err = s.remarks(t, &out); err != nil {
 			return err
 		}
 		for i, f := range out.Flags {
@@ -132,46 +144,69 @@ func (s Service) Get(ctx context.Context, sc authz.Scope, id string) (Record, er
 				out.Flags[i].Path = q.Path
 			}
 		}
+		if !authz.SeesNames(sc.Who(), sc.Project()) {
+			out.nameless()
+		}
 		if out.Data, err = sh.marked(out.Version, out.Data); err != nil {
 			return err
 		}
-		if out.Device == "" {
-			return nil
-		}
-		d, err := t.Device(out.Device)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil
-		}
-		out.MadeWith = RecordDevice{Model: d.Model, OS: d.OS, App: d.App}
+		out.MadeWith, err = madeWith(t, out.Submission)
 		return err
 	})
 	return out, err
 }
 
-// remarks returns the flags of the present revision and the files that are missing.
-func (s Service) remarks(t *store.Tx, r Record) ([]xform.Flag, []string, error) {
-	flags, missing := []xform.Flag{}, []string{}
+// madeWith says what a phone calls itself. One with another survey app says only which app it has; its name is
+// the one that somebody gave it here.
+func madeWith(t *store.Tx, sub store.Submission) (out RecordDevice, err error) {
+	switch {
+	case sub.Device == "":
+		return out, nil
+	case sub.Source == sourceOpenRosa:
+		var a store.SurveyApp
+		a, err = t.SurveyApp(sub.Device)
+		out = RecordDevice{Model: a.Name, App: a.App}
+	default:
+		var d store.Device
+		d, err = t.Device(sub.Device)
+		out = RecordDevice{Model: d.Model, OS: d.OS, App: d.App}
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		err = nil
+	}
+	return out, err
+}
+
+// remarks adds the flags of the present revision, and the files that are missing or too many.
+func (s Service) remarks(t *store.Tx, r *Record) error {
 	now, err := t.Revision(r.ID, r.Rev)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	if err := json.Unmarshal(now.Flags, &flags); err != nil || r.FilesMissing == 0 || r.Data == nil {
-		return flags, missing, err
+	r.Flags, r.Missing, r.Extra = []xform.Flag{}, nil, nil
+	if err := json.Unmarshal(now.Flags, &r.Flags); err != nil || r.Data == nil || r.FilesMissing == 0 && (r.Source != sourceOpenRosa || len(r.Files) == 0) {
+		return err
 	}
 	schema, err := s.schema(t, r.Form, r.Version)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
 	m, err := Decode(r.Data)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	for _, name := range Merge([]*xform.Schema{schema}).FileNames(m, nil) {
+	named := Merge([]*xform.Schema{schema}).FileNames(m, nil)
+	for _, name := range named {
 		if !slices.ContainsFunc(r.Files, func(f store.SubmissionFile) bool { return f.Name == name }) {
-			missing = append(missing, name)
+			r.Missing = append(r.Missing, name)
 		}
 	}
-	return flags, missing, nil
+	for _, f := range r.Files {
+		if !slices.Contains(named, f.Name) {
+			r.Extra = append(r.Extra, f.Name)
+		}
+	}
+	return nil
 }
 
 // FileNames lists the files that the answers name, or only those of some questions.

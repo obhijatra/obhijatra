@@ -4,6 +4,7 @@
 import { iconGroup } from '@/ui/icons/icons';
 import { defineArea } from '../../area';
 import { t } from '../../words';
+import { o } from '../programs/words';
 import { p } from './words';
 
 export default defineArea({
@@ -36,7 +37,7 @@ export default defineArea({
                 },
                 {
                     path: ':person',
-                    meta: { title: () => p('person') },
+                    meta: { title: () => p('person'), strings: o },
                     component: () => import('./PersonPage.vue'),
                 },
             ],

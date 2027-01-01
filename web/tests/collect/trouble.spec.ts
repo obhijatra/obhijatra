@@ -4,6 +4,7 @@
 // When something is wrong with the device: no room, a private window, a wrong clock, weeks without a
 // connection. Nothing may be lost, and the app says what to do.
 import type { Page } from '@playwright/test';
+import { beOldest, WITHOUT } from '../console/oldest';
 import { PIN, expect, test } from './app';
 import { visitForm } from './forms';
 
@@ -200,20 +201,8 @@ test('a browser that cannot run the app says so before anybody joins', async ({ 
     await expect(tab.getByText('this browser is too old for Obhijatra')).toBeVisible({ timeout: 15_000 });
     await expect(tab.getByText('এই ব্রাউজার অভিযাত্রার জন্য বেশি পুরোনো')).toBeVisible();
 
-    const without = {
-        locks: () => Object.defineProperty(navigator, 'locks', { value: undefined }),
-        channels: () => Reflect.deleteProperty(window, 'BroadcastChannel'),
-        findLast: () => Reflect.deleteProperty(Array.prototype, 'findLast'),
-        lookBehind: () => {
-            const make = (RegExp: RegExpConstructor, [what, how]: [string | RegExp, string?]) => {
-                if (String(what).includes('(?<=')) throw new SyntaxError('invalid group specifier name');
-                return new RegExp(what, how);
-            };
-            const apply = (RegExp: RegExpConstructor, _: unknown, how: [string]) => make(RegExp, how);
-            window.RegExp = new Proxy(RegExp, { construct: make, apply });
-        },
-    };
-    for (const [what, takeAway] of Object.entries(without)) {
+    const channels = () => Reflect.deleteProperty(window, 'BroadcastChannel');
+    for (const [what, takeAway] of Object.entries({ ...WITHOUT, channels })) {
         const page = await first.context().newPage();
         await page.addInitScript(takeAway);
         await page.goto(url);
@@ -239,42 +228,7 @@ test('the oldest browser that the guide names does a day of work, and loses noth
     await office.backUp();
     const rina = phone();
     const page = await rina.open('/collect/licences.txt');
-    // What at least one of the oldest ones in docs/guides/browsers.md does not have.
-    await page.context().addInitScript(() => {
-        const steps = Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())) as object;
-        const numbers = Object.getPrototypeOf(Uint8Array.prototype) as object;
-        const helpers = 'map filter take drop flatMap reduce toArray forEach some every find';
-        const missing: [object, string][] = [
-            [Array, 'fromAsync'],
-            [Array.prototype, 'toSorted toReversed toSpliced with'],
-            [numbers, 'toSorted toReversed with'],
-            [Uint8Array, 'fromHex fromBase64'],
-            [Uint8Array.prototype, 'toHex toBase64'],
-            [steps, helpers],
-            [Object, 'groupBy'],
-            [Map, 'groupBy'],
-            [Set.prototype, 'union intersection difference symmetricDifference isSubsetOf isSupersetOf'],
-            [Promise, 'withResolvers try'],
-            [String.prototype, 'isWellFormed toWellFormed'],
-            [Intl, 'Segmenter DurationFormat'],
-            [URL, 'canParse parse'],
-            [AbortSignal, 'any'],
-            [Blob.prototype, 'bytes'],
-            [Response.prototype, 'bytes'],
-            [IDBFactory.prototype, 'databases'],
-            [StorageManager.prototype, 'getDirectory'],
-            [HTMLElement.prototype, 'showPopover hidePopover togglePopover'],
-            [window, 'CompressionStream DecompressionStream OffscreenCanvas requestIdleCallback Iterator'],
-        ];
-        for (const [from, names] of missing)
-            for (const name of names.split(' ')) Reflect.deleteProperty(from, name);
-        window.Worker = class extends Worker {
-            constructor(address: string | URL, options?: WorkerOptions) {
-                if (options?.type === 'module') throw new TypeError('no modules in workers');
-                super(address, options);
-            }
-        };
-    });
+    await page.context().addInitScript(beOldest);
     await page.goto(url);
     await page.getByRole('button', { name: 'Join', exact: true }).click();
     await rina.choosePin();

@@ -9,7 +9,22 @@
         <title>Obhijatra</title>
     </head>
     <body>
-        <div id="app"></div>
+        <!-- Seen only when the page takes long or cannot run, so in both languages: no script has chosen one then. -->
+        <div id="app">
+            <div class="ui-late">
+                <p lang="en-GB">{{collect.en.page_late}}</p>
+                <p lang="bn-BD">{{collect.bn.page_late}}</p>
+            </div>
+        </div>
+        <noscript>
+            <style>
+                .ui-late {
+                    display: none;
+                }
+            </style>
+            <p lang="en-GB">{{collect.en.page_no_script}}</p>
+            <p lang="bn-BD">{{collect.bn.page_no_script}}</p>
+        </noscript>
         <script type="module" src="/src/publicform/main.ts"></script>
     </body>
 </html>

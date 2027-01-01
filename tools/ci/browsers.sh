@@ -6,7 +6,7 @@
 #   browsers.sh version                 the version of Playwright, as "version=1.2.3"
 #   browsers.sh install BROWSER         the browser that belongs to that version, and what it needs from Ubuntu
 #   browsers.sh test PART BROWSER       one part of the tests, against the program "obhijatra" in the top folder
-# BROWSER is chromium, firefox or webkit. A PART can be split: console-2-of-4 is the second quarter of it.
+# BROWSER is chromium, firefox or webkit. A PART can be split: console-2-of-5 is the second fifth of it.
 # The part "converter" runs in Chromium only.
 set -euo pipefail
 
@@ -59,7 +59,8 @@ run() { npx playwright test --forbid-only --reporter=list,github --trace=retain-
 
 case $part in
   console) run tests/console --workers=3 "${share[@]}" ;;
-  live) run tests/live --workers=3 "${share[@]}" ;;
+  # The pages for people without an account: live sessions, and forms by link.
+  live) run tests/live tests/public --workers=3 "${share[@]}" ;;
   collect) run --config tests/collect "${share[@]}" ;;
   fill) run --config tests/fill "${share[@]}" ;;
   converter) run --config tests/unit/converter/browser "${share[@]}" ;;

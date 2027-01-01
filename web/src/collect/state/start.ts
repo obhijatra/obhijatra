@@ -4,34 +4,20 @@
 // What this browser can do. The app needs more of a browser than a page to read: without a secure
 // connection, storage and locks it could lose answers, so it says so before anybody types one.
 
+import { opensForms } from '@/lib/browser';
+
 export type Obstacle = 'not_secure' | 'old_browser' | 'storage_blocked';
 
 /** Why the app cannot run here at all, or null. */
 export async function obstacle(): Promise<Obstacle | null> {
     if (!globalThis.isSecureContext) return 'not_secure';
-    const needed =
-        'indexedDB' in globalThis &&
-        'BroadcastChannel' in globalThis &&
-        'WebAssembly' in globalThis &&
-        crypto.subtle !== undefined &&
-        navigator.locks !== undefined &&
-        'findLast' in Array.prototype &&
-        looksBehind();
-    if (!needed) return 'old_browser';
+    if (!('indexedDB' in globalThis && 'BroadcastChannel' in globalThis && opensForms()))
+        return 'old_browser';
     try {
         await tryToStore();
         return null;
     } catch {
         return 'storage_blocked';
-    }
-}
-
-/** The form engine is full of such expressions. Safari before 16.4 does not even load it, so no form would open. */
-function looksBehind(): boolean {
-    try {
-        return new RegExp('(?<=a)b').test('ab');
-    } catch {
-        return false;
     }
 }
 

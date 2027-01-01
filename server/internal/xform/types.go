@@ -47,6 +47,7 @@ const (
 // Field is one node of the form. Path is written without the root: "visit/member/age".
 type Field struct {
 	Path string `json:"path"`
+	// Kind is group, repeat or value.
 	Kind string `json:"kind"`
 	// Type is the XForms type: string, int, decimal, boolean, date, time, dateTime, geopoint,
 	// geotrace, geoshape, binary, barcode, intent. For values answered by a list it is select,

@@ -150,7 +150,11 @@ func (s Service) event(t *store.Tx, submission, kind, account string, data map[s
 	if data == nil {
 		data = map[string]any{}
 	}
-	return t.AddSubmissionEvent(store.SubmissionEvent{ID: id.New(), Submission: submission, Kind: kind, Account: account, Data: json.RawMessage(store.JSON(data)), At: now})
+	if err := t.AddSubmissionEvent(store.SubmissionEvent{ID: id.New(), Submission: submission, Kind: kind, Account: account, Data: json.RawMessage(store.JSON(data)), At: now}); err != nil {
+		return err
+	}
+	rev, _ := data["rev"].(int64)
+	return s.tell(t, submission, told[kind], rev, now)
 }
 
 // schema returns the stored schema of one version of a form.

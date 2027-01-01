@@ -271,12 +271,23 @@ function takeCounts({ body, root }: Parts): Map<string, string> {
     return counts;
 }
 
-/** The field that an action of the form fills in. */
-function targetOf(action: Element, binds: Binds): string {
+/** The question, group or repeat around a part of the form, or ''. */
+function around(element: Element): string {
+    const control = element.closest('[ref^="/"], [nodeset^="/"]');
+    return (control?.getAttribute('ref') ?? control?.getAttribute('nodeset') ?? '').trim();
+}
+
+/** The field that an action of the form fills in. It can be told as seen from the question that it belongs to. */
+function targetOf(action: Element, { binds, root }: Parts): string {
     const ref = action.getAttribute('ref')?.trim();
-    if (ref !== undefined) return ref;
+    if (ref) {
+        const path = ref.replace(/^current\(\)\//, '');
+        // The engine finds its way through anything else, such as a condition.
+        if (/[()[\]]/.test(path)) return ref;
+        return resolvePath(around(action.parentElement!) || `/${root.nodeName}`, path);
+    }
     const id = action.getAttribute('bind');
-    for (const [nodeset, bind] of binds) if (bind.getAttribute('id') === id) return nodeset;
+    if (id) for (const [nodeset, bind] of binds) if (bind.getAttribute('id') === id) return nodeset;
     return '';
 }
 
@@ -308,22 +319,20 @@ function rulesOf(parts: Parts): Rule[] {
         add(bind, 'calculate', ref, 'fills');
         for (const name of DECISIONS) add(bind, name, ref, 'decides');
     }
-    const around = (element: Element): string => {
+    const owner = (element: Element): string => {
         const text = element.closest('text')?.getAttribute('id') ?? '';
         // pyxform names a text after its field: `/data/hh/name:label`.
-        if (text.startsWith('/')) return text.slice(0, text.lastIndexOf(':'));
-        const control = element.closest('[ref^="/"], [nodeset^="/"]');
-        return (control?.getAttribute('ref') ?? control?.getAttribute('nodeset') ?? '').trim();
+        return text.startsWith('/') ? text.slice(0, text.lastIndexOf(':')) : around(element);
     };
     for (const output of Array.from(doc.getElementsByTagNameNS('*', 'output'))) {
         const purpose = names.has(output.closest('text')?.getAttribute('id') ?? '') ? 'names' : 'shows';
-        for (const name of ['value', 'ref']) add(output, name, around(output), purpose);
+        for (const name of ['value', 'ref']) add(output, name, owner(output), purpose);
     }
     for (const set of Array.from(doc.getElementsByTagNameNS(XFORMS, 'itemset'))) {
         add(set, 'nodeset', around(set.parentElement ?? set), 'offers');
     }
     for (const action of Array.from(doc.getElementsByTagNameNS(XFORMS, 'setvalue'))) {
-        add(action, 'value', targetOf(action, binds), 'fills');
+        add(action, 'value', targetOf(action, parts), 'fills');
     }
     return rules;
 }
@@ -432,7 +441,7 @@ function giveId(parts: Parts, purpose: 'fill' | 'correct' | 'view'): boolean {
     const id = recordIdOf(parts);
     if (!id || purpose === 'view') return false;
     const actions = Array.from(parts.doc.getElementsByTagNameNS(XFORMS, 'setvalue')).filter(
-        (action) => targetOf(action, parts.binds) === id.ref,
+        (action) => targetOf(action, parts) === id.ref,
     );
     const isOwn = id.bind.hasAttribute('calculate') || actions.length > 0;
     if (purpose === 'correct') {
@@ -481,7 +490,7 @@ export function prepare(xform: string, purpose: 'fill' | 'correct' | 'view'): Pr
     // After the rules, whose meaning depends on what is calculated.
     if (purpose === 'view') freeze(parts);
     const givesId = giveId(parts, purpose);
-    const triggers = takeTriggers(doc, (action) => targetOf(action, binds));
+    const triggers = takeTriggers(doc, (action) => targetOf(action, parts));
     const layout = readLayout(body, model, binds, takeCounts(parts));
     const style = takeStyle(body);
     joinBigImages(model);

@@ -36,10 +36,11 @@ func (t *Tx) KeepBlob(sha string, size, at int64) error {
 }
 
 // NoteBlobs records files that were just stored and that nothing refers to yet. If nothing does so
-// within a day, they are removed.
+// within a day, they are removed. For a file that was here already and is not used, the day begins anew.
 func (t *Tx) NoteBlobs(sizes map[string]int64, at int64) error {
 	for sha, size := range sizes {
-		_, err := t.Exec(`INSERT INTO blobs (sha256, size, created_at, unused_since) VALUES (?, ?, ?, ?) ON CONFLICT (sha256) DO NOTHING`, sha, size, at, at)
+		_, err := t.Exec(`INSERT INTO blobs (sha256, size, created_at, unused_since) VALUES (?, ?, ?, ?)
+			ON CONFLICT (sha256) DO UPDATE SET unused_since = excluded.unused_since WHERE blobs.unused_since IS NOT NULL`, sha, size, at, at)
 		if err != nil {
 			return err
 		}

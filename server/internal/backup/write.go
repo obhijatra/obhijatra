@@ -111,7 +111,7 @@ type writer struct {
 	tar      *tar.Writer
 	made     time.Time
 	contents Contents
-	gone     []string // files that the database knows and that were not there
+	later    []string // files that the database knows and that could not be opened
 }
 
 func (w *writer) all(info Info) error {
@@ -264,22 +264,22 @@ func (w *writer) files() error {
 			return err
 		}
 		if len(list) == 0 {
-			return w.missing()
+			return w.again()
 		}
 		after = list[len(list)-1]
 		for _, sha := range list {
-			if err := w.file(sha); err != nil {
+			if err := w.file(sha, false); err != nil {
 				return err
 			}
 		}
 	}
 }
 
-// missing counts the files that were not there although the database still knows them. When the server removes one
-// that nothing needs any more, the file goes a moment before the record does.
-func (w *writer) missing() error {
+// again looks once more at the files that could not be opened. When the server removes one that nothing needs any more,
+// the file goes a moment before the record does, and while it goes Windows lets nobody open it.
+func (w *writer) again() error {
 	for _, wait := range []time.Duration{0, 100 * time.Millisecond, 400 * time.Millisecond, 1500 * time.Millisecond} {
-		if len(w.gone) == 0 {
+		if len(w.later) == 0 {
 			return nil
 		}
 		select {
@@ -288,7 +288,7 @@ func (w *writer) missing() error {
 		case <-time.After(wait):
 		}
 		var known []string
-		for some := range slices.Chunk(w.gone, 500) {
+		for some := range slices.Chunk(w.later, 500) {
 			err := w.DB.Read(w.ctx, func(t *store.Tx) error {
 				k, err := t.KnownBlobs(some)
 				known = append(known, k...)
@@ -298,26 +298,32 @@ func (w *writer) missing() error {
 				return err
 			}
 		}
-		w.gone = known
+		w.later = known
 	}
-	w.contents.Missing += int64(len(w.gone))
-	for _, sha := range w.gone {
-		w.contents.name(sha)
+	for _, sha := range w.later {
+		if err := w.file(sha, true); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func (w *writer) file(sha string) error {
+// file copies one file. last says that there is no other time for one that cannot be opened now.
+func (w *writer) file(sha string, last bool) error {
 	if err := w.ctx.Err(); err != nil {
 		return err
 	}
 	f, err := w.Files.Open(sha)
 	switch {
-	case errors.Is(err, blob.ErrNotFound):
-		w.gone = append(w.gone, sha)
-		return nil
 	case disk.IsTooManyOpen(err):
 		return err
+	case err != nil && !last && !errors.Is(err, blob.ErrDamaged):
+		w.later = append(w.later, sha)
+		return nil
+	case errors.Is(err, blob.ErrNotFound):
+		w.contents.Missing++
+		w.contents.name(sha)
+		return nil
 	case err != nil:
 		// Whatever is wrong with it, a backup without this one is better than none, above all when a disk begins
 		// to fail.

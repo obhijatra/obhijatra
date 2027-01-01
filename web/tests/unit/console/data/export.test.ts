@@ -207,8 +207,8 @@ c,Gamma,,,
         expect(new Date(at).getTime()).toBe(karim.row.received_at);
         expect(at).toMatch(/^2026-12-2\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)$/);
         expect(all).toBe(
-            '_record,age,_name,_instance,_form_version,_revision,_collector,_source,_review,_completed_at,_received_at,_updated_at,_files_missing\n' +
-                `b,7,Visit uuid:b,uuid:b,1,1,Karim Ali,device,received,${at},${at},${at},0\n`,
+            '_record,age,_name,_instance,_form_version,_revision,_collector,_source,_link,_review,_completed_at,_received_at,_updated_at,_files_missing\n' +
+                `b,7,Visit uuid:b,uuid:b,1,1,Karim Ali,device,,received,${at},${at},${at},0\n`,
         );
     });
 });

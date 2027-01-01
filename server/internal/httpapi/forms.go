@@ -240,7 +240,8 @@ func ofForm(t *store.Tx, r *http.Request) (string, error) {
 }
 
 func (a *API) formReading(fs forms.Service) {
-	route(a, "GET /api/v1/projects/{project}/forms", Project(authz.FormRead, InPath), func(r *Req, _ None) (out []FormOut, err error) {
+	route(a, "GET /api/v1/projects/{project}/forms", Project(authz.FormRead, InPath).ForPrograms(Doc{Area: "forms", ID: "listForms",
+		About: "The forms of a project."}), func(r *Req, _ None) (out []FormOut, err error) {
 		out = []FormOut{}
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			list, err := t.FormSummaries(r.Project)
@@ -258,7 +259,8 @@ func (a *API) formReading(fs forms.Service) {
 		})
 		return out, err
 	})
-	route(a, "GET /api/v1/forms/{form}", Project(authz.FormRead, ofForm), func(r *Req, _ None) (FormOut, error) {
+	route(a, "GET /api/v1/forms/{form}", Project(authz.FormRead, ofForm).ForPrograms(Doc{Area: "forms", ID: "getForm",
+		About: "One form."}), func(r *Req, _ None) (FormOut, error) {
 		return a.oneForm(r, r.Path("form"))
 	})
 	route(a, "GET /api/v1/forms/{form}/versions", Project(authz.FormRead, ofForm), func(r *Req, _ None) (out []FormVersionOut, err error) {
@@ -520,6 +522,9 @@ func formOut(r *Req, f store.FormSummary) (FormOut, error) {
 		ID: f.ID, Project: f.Project, XMLFormID: f.XMLFormID, Name: f.Name, Status: f.Status, Access: f.Access, People: f.People,
 		Settings: FormSettings(settings), Encryption: f.Encryption, VersionID: f.CurrentVersion, Version: f.Version, PublishedAt: f.PublishedAt,
 		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, Revision: formRevision(f.Form, settings),
+	}
+	if !authz.SeesNames(r.Who, f.Project) {
+		out.Encryption.Holders = nil
 	}
 	if allTotals(r.Who, f.Project) {
 		out.Records, out.LastAt, out.Kept = &f.Records, &f.LastAt, &f.Kept

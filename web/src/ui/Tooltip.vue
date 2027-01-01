@@ -12,6 +12,8 @@ const props = defineProps<{
 
 const id = useId();
 const open = ref(false);
+/** Whether the mouse is here. Without it, whatever the text covers can be pressed, such as the button of the row above. */
+const pointed = ref(false);
 const host = useTemplateRef<HTMLElement>('host');
 const { panel, target, style, hangFrom } = useAnchored(open, { placement: 'above', gap: 8 });
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -24,6 +26,8 @@ async function show(delay: number) {
         const el = control();
         if (!el || !props.text) return;
         hangFrom(el);
+        // The mouse may have gone without a word, when the text closed under it.
+        pointed.value &&= [el, panel.value].some((x) => x?.matches(':hover'));
         open.value = true;
         await nextTick();
         if (!props.repeatsName) el.setAttribute('aria-describedby', id);
@@ -38,13 +42,17 @@ function hide() {
 }
 
 function over(e: PointerEvent) {
-    if (e.pointerType !== 'touch' && !open.value) void show(500);
+    if (e.pointerType === 'touch') return;
+    pointed.value = true;
+    if (!open.value) void show(500);
 }
 
 function leave(e: PointerEvent) {
     // Moving onto the tooltip itself keeps it open, so that it can be read enlarged.
     if (panel.value?.contains(e.relatedTarget as Node | null)) return;
-    if (!host.value?.contains(e.relatedTarget as Node | null)) hide();
+    if (host.value?.contains(e.relatedTarget as Node | null)) return;
+    pointed.value = false;
+    hide();
 }
 
 function focus(e: FocusEvent) {
@@ -77,7 +85,7 @@ onBeforeUnmount(hide);
             <span
                 :id="id"
                 ref="panel"
-                class="ui-tooltip"
+                :class="['ui-tooltip', { 'ui-tooltip-through': !pointed }]"
                 role="tooltip"
                 :aria-hidden="repeatsName || undefined"
                 :style="style"
@@ -104,5 +112,9 @@ onBeforeUnmount(hide);
     font-size: var(--kds-type-caption-size);
     line-height: var(--kds-type-caption-line);
     animation: ui-appear var(--kds-motion-effects-fast) linear;
+}
+
+.ui-tooltip-through {
+    pointer-events: none;
 }
 </style>

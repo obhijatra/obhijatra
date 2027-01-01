@@ -4,6 +4,7 @@
 import { iconDevices, iconSmartphone } from '@/ui/icons/icons';
 import { defineArea } from '../../area';
 import { t } from '../../words';
+import { o } from '../programs/words';
 import { d } from './words';
 
 export default defineArea({
@@ -45,11 +46,21 @@ export default defineArea({
         needs: 'team.read',
         order: 50,
         routes: [
-            { path: '', component: () => import('./DevicesPage.vue') },
+            { path: '', meta: { strings: o }, component: () => import('./DevicesPage.vue') },
             {
                 path: 'connect',
                 meta: { needs: 'devices.manage', whole: true, title: () => d('connect') },
                 component: () => import('./ConnectPage.vue'),
+            },
+            {
+                path: 'apps',
+                meta: { whole: true, title: () => o('apps'), strings: o },
+                component: () => import('../programs/AppsPage.vue'),
+            },
+            {
+                path: 'apps/new',
+                meta: { needs: 'devices.manage', whole: true, title: () => o('app_connect'), strings: o },
+                component: () => import('../programs/NewApp.vue'),
             },
             {
                 path: ':device',
