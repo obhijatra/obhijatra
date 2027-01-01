@@ -22,8 +22,6 @@ const office = vi.hoisted(() => ({
     refuses: null as readonly [string, number, object?] | null,
     opening: {} as object,
     got: [] as unknown[],
-    /** The records as they were sealed. */
-    sealed: [] as string[],
 }));
 
 vi.mock('@/publicform/server', async (original) => {
@@ -55,11 +53,9 @@ vi.mock('@/publicform/server', async (original) => {
 });
 vi.mock('@/publicform/offline', () => ({ keepPage: async () => {} }));
 vi.mock('@/fill', () => ({ fetchParts: async () => {} }));
-vi.mock('@/publicform/seal', async (real) => ({
-    ...(await real<object>()),
+vi.mock('@/publicform/seal', () => ({
     getReady: async () => {},
     sealRecord: async (r: Finished, _: Opening, __: string, keep: (f: object) => Promise<void>) => {
-        office.sealed.push(r.xml);
         await keep({ sha256: `photo of ${r.instanceId}`, bytes: new Uint8Array(3) });
         return 'c2VhbGVk';
     },
@@ -124,16 +120,16 @@ let n = 0;
 async function fillIn(tab: Page): Promise<void> {
     await tab.begin(tab.page.drafts[0]);
     expect(tab.page.stage).toBe('filling');
+    expect(tab.page.task!.options).toMatchObject({ mode: 'new', randomId: true });
     await tab.saveDraft({ xml: '<data/>', at: null, language: '', files: [] } as Draft);
 }
-const finish = (tab: Page) =>
-    tab.finish({ instanceId: `uuid:00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` } as Finished);
+const finish = (tab: Page) => tab.finish({ instanceId: `uuid:${++n}` } as Finished);
 /** From now on the browser has no room for sealed files. */
 const full = (tab: Page) => vi.spyOn(tab.store!, 'keepSealed').mockRejectedValue(new DOMException('full'));
 
 beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    Object.assign(office, { closed: null, refuses: null, got: [], sealed: [], line: Promise.resolve() });
+    Object.assign(office, { closed: null, refuses: null, got: [], line: Promise.resolve() });
     location.hash = `#${'a'.repeat(22)}`;
     opens();
 });
@@ -165,33 +161,6 @@ test('a link for one answer is used up only when answers that only the page hold
     await vi.waitFor(async () => expect(await second.store!.drafts(second.page.parcel!.link)).toEqual([]));
     expect(office.got).toHaveLength(1);
     expect(shown(await reload())).toEqual({ stage: 'answered', goesOn: false, drafts: 0 });
-});
-
-test('a form that makes the ID of a record from an answer does not decide by a link', async () => {
-    opens({ mode: 'open' });
-    const tab = await visit();
-    const of = (id: string) =>
-        `<data id="x"><name>আশা</name><meta><instanceID>${id}</instanceID></meta></data>`;
-    const own = 'uuid:আশা';
-    for (const sent of [1, 2]) {
-        await tab.begin();
-        const { id } = tab.page.task!;
-        await tab.finish({ instanceId: own, xml: of(own) } as Finished);
-        await vi.waitFor(() => expect(office.got).toHaveLength(sent));
-        expect([office.got.at(-1), office.sealed.at(-1)]).toEqual([`uuid:${id}`, of(`uuid:${id}`)]);
-    }
-    expect(new Set(office.got).size).toBe(2);
-
-    // It may have arrived although no answer came. So what is sent once more from the draft has the same ID.
-    full(tab);
-    office.refuses = ['internal', 500];
-    await fillIn(tab);
-    await tab.finish({ instanceId: own, xml: of(own) } as Finished);
-    const again = await reload();
-    await fillIn(again);
-    await again.finish({ instanceId: own, xml: of(own) } as Finished);
-    expect(office.sealed).toHaveLength(4);
-    expect(office.sealed[3]).toBe(office.sealed[2]);
 });
 
 test('answers that were refused and then deleted do not use up the link, those that may be there do', async () => {

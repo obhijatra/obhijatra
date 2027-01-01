@@ -266,6 +266,8 @@ export async function begin(draft?: DraftRow): Promise<void> {
             const source = await sourceOf(form, copy?.xform);
             const options: SessionOptions = {
                 mode: 'new',
+                // A stranger must neither take an ID before the person who has it, nor find out which ones are there.
+                randomId: true,
                 ...(draft
                     ? { draft: { ...draft, files: await store!.draftFiles(draft.id) } }
                     : { prefill: { ...address.prefill, ...opening.prefill } }),
@@ -344,11 +346,10 @@ export async function discardDraft(id: string): Promise<void> {
  * Seals the finished record and puts it on its way. Where the browser keeps nothing or has no room, the page itself
  * holds it until the server has it, and says that it must stay open.
  */
-export async function finish(finished: Finished): Promise<void> {
+export async function finish(record: Finished): Promise<void> {
     const { id, form } = page.task!;
     const opening = page.opening!;
-    const { sealRecord, underRandomId } = await again(() => import('./seal'));
-    const record = underRandomId(finished, id);
+    const { sealRecord } = await again(() => import('./seal'));
     const files: WaitingRow['files'] = [];
     /** The sealed files, once the browser has refused to keep one. */
     let loose: Map<string, Blob> | null = store ? null : new Map();

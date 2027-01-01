@@ -17,7 +17,7 @@
 
 **What follows.** "Once per browser" is a help against mistakes, and the pages say so. A form that reads a shared list can have a link only when somebody who may see the whole list says that its rows may go to everyone with the link. What a public record asks of a shared list always waits for a person.
 
-Every record by a link has a random ID, also where the form would make one from an answer, such as a name or a number. When somebody at the office corrects such a record, the form makes its own ID again.
+Every record by a link has a random ID, also where the form would make one from an answer, such as a name or a number. A correction has always had one.
 
 **Turned down.**
 
