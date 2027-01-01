@@ -53,6 +53,7 @@
   "row_deleted": "This row has been deleted. Restore it first if you want to change it.",
   "row_exists": "The list already has a row with this ID. Use another ID, or change that row.",
   "list_in_use": "A form still uses this list. Take the list out of the form and publish it, then delete the list.",
+  "list_has_links": "Links for single people were made from this list. End these links for good first: each is with its form, under “Links”. Then delete the list.",
   "property_in_use": "A form still uses this column. Take it out of the form and publish it, then remove the column.",
   "property_decides_access": "This column decides who sees which rows. Change that in the settings of the list first.",
   "outside_rows": "Your role covers only some of the rows, and this one would not be among them.",

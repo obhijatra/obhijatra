@@ -3020,7 +3020,6 @@
           "revisions",
           "events",
           "same_instance",
-          "link_name",
           "link_person"
         ],
         "properties": {
@@ -3083,13 +3082,9 @@
             },
             "description": "`same_instance` are the IDs of other records that came with the same instance ID, for a person to compare. They are the reason \"same_instance\" of a record that is held back."
           },
-          "link_name": {
-            "type": "string",
-            "description": "`link_name` is the name of the link by which the record came. `link_person` is the label of the person whose link it was, for whoever may see them in the shared list."
-          },
           "link_person": {
             "type": "string",
-            "description": "`link_name` is the name of the link by which the record came. `link_person` is the label of the person whose link it was, for whoever may see them in the shared list."
+            "description": "`link_person` is the label of the person whose link it was, for whoever may see them in the shared list."
           }
         }
       },
@@ -3317,6 +3312,7 @@
           "collector",
           "device",
           "link",
+          "link_name",
           "source",
           "review",
           "quarantine",
@@ -3361,7 +3357,12 @@
             "type": "string"
           },
           "link": {
-            "type": "string"
+            "type": "string",
+            "description": "`link` is the `id` of the public link by which it came and `link_name` its name."
+          },
+          "link_name": {
+            "type": "string",
+            "description": "`link` is the `id` of the public link by which it came and `link_name` its name."
           },
           "source": {
             "type": "string",

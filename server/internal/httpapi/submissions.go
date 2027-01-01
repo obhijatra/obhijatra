@@ -57,7 +57,9 @@ type RecordOut struct {
 	Account   string `json:"account"`
 	Collector string `json:"collector"`
 	Device    string `json:"device"`
-	Link      string `json:"link"`
+	// Link is the ID of the public link by which it came and LinkName its name.
+	Link     string `json:"link"`
+	LinkName string `json:"link_name"`
 	// Source is device, web, public, openrosa or import.
 	Source string `json:"source"`
 	// Review is received, has_issues, approved or rejected.
@@ -192,9 +194,7 @@ type RecordDetail struct {
 	// SameInstance are the IDs of other records that came with the same instance ID, for a person to
 	// compare. They are the reason "same_instance" of a record that is held back.
 	SameInstance []string `json:"same_instance"`
-	// LinkName is the name of the link by which the record came. LinkPerson is the label of the person whose
-	// link it was, for whoever may see them in the shared list.
-	LinkName   string `json:"link_name"`
+	// LinkPerson is the label of the person whose link it was, for whoever may see them in the shared list.
 	LinkPerson string `json:"link_person"`
 }
 
@@ -393,7 +393,7 @@ func (a *API) oneRecordRoutes(records data.Service) {
 			return out, err
 		}
 		return out, a.Site.DB.Read(r.Ctx(), func(t *store.Tx) (err error) {
-			out.LinkName, out.LinkPerson, err = a.Links.Who(t, r.Who, out.Record.Link, out.Record.ID)
+			out.LinkPerson, err = a.Links.Who(t, r.Who, out.Record.Link, out.Record.ID)
 			return err
 		})
 	})
@@ -634,7 +634,7 @@ func recordOut(s store.SubmissionRow, values map[string]json.RawMessage) RecordO
 		values = map[string]json.RawMessage{}
 	}
 	return RecordOut{ID: s.ID, Title: s.Title, Instance: s.CurrentInstance, Revision: s.Rev, Version: s.Version, Account: s.Account, Collector: s.Collector,
-		Device: s.Device, Link: s.Link, Source: s.Source, Review: s.Review, Quarantine: s.Quarantine, Conflict: s.Conflict, Sealed: s.Mode == "e2ee",
+		Device: s.Device, Link: s.Link, LinkName: s.LinkName, Source: s.Source, Review: s.Review, Quarantine: s.Quarantine, Conflict: s.Conflict, Sealed: s.Mode == "e2ee",
 		Files: s.Files, FilesMissing: s.FilesMissing, CompletedAt: s.CompletedAt, ReceivedAt: s.ReceivedAt, UpdatedAt: s.UpdatedAt, DeletedAt: s.DeletedAt, Values: values}
 }
 

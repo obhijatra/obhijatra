@@ -28,6 +28,7 @@ type jsonSystem struct {
 	Revision     int64  `json:"revision"`
 	Collector    string `json:"collector"`
 	Source       string `json:"source"`
+	Link         string `json:"link"`
 	Review       string `json:"review"`
 	CompletedAt  string `json:"completed_at"`
 	ReceivedAt   string `json:"received_at"`
@@ -85,7 +86,7 @@ func (j *Job) jsonRecord(r *store.SubmissionRow) ([]byte, error) {
 			}
 			return time.UnixMilli(ms).In(j.zone).Format(time.RFC3339)
 		}
-		out.jsonSystem = &jsonSystem{r.Title, r.CurrentInstance, j.shape.Versions[r.Version], r.Rev, r.Collector, r.Source, r.Review,
+		out.jsonSystem = &jsonSystem{r.Title, r.CurrentInstance, j.shape.Versions[r.Version], r.Rev, r.Collector, r.Source, r.LinkName, r.Review,
 			at(r.CompletedAt), at(r.ReceivedAt), at(r.UpdatedAt), r.FilesMissing, r.Quarantine, at(r.DeletedAt)}
 	}
 	if r.Data != nil && len(j.o.Fields) > 0 {

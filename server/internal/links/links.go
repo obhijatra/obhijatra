@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"runtime"
@@ -39,11 +40,13 @@ type Service struct {
 	// Network says from which network a request comes, for limits; see people.Origin.Network.
 	Network func(*http.Request) string
 
-	pace  *recent.Pace
-	load  *load
-	solve *recent.Map[bool] // sums that were solved, by their number
-	spent *recent.Map[int]  // how many records came with a pass that was earned with a sum
-	lists *lists
+	pace    *recent.Pace
+	records *pool
+	files   *pool
+	unused  *unused
+	solve   *recent.Map[bool] // sums that were solved, by their number
+	spent   *recent.Map[int]  // how many records came with a pass that was earned with a sum
+	lists   *lists
 	// work holds one entry for each record that is being opened.
 	work chan struct{}
 }
@@ -52,7 +55,7 @@ type Service struct {
 func New(s *site.Site, records data.Service) *Service {
 	return &Service{Site: s, Records: records, Forms: forms.Service{Site: s}, Lists: entities.Service{Site: s},
 		Network: func(r *http.Request) string { return r.RemoteAddr },
-		pace:    recent.NewPace(s.Clock, 20_000), load: newLoad(), solve: recent.New[bool](20_000), spent: recent.New[int](20_000),
+		pace:    recent.NewPace(s.Clock, 20_000), records: newRecordPool(), files: newFilePool(), unused: newUnused(s.Clock), solve: recent.New[bool](20_000), spent: recent.New[int](20_000),
 		lists: &lists{made: map[string]*list{}}, work: make(chan struct{}, min(8, max(2, runtime.GOMAXPROCS(0))))}
 }
 
@@ -173,8 +176,11 @@ func validFollow(text string) bool {
 	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
 }
 
-// checkForm checks what depends on the form and on the list.
-func (s *Service) checkForm(t *store.Tx, may authz.Principal, f store.Form, st LinkSettings) error {
+// checkForm checks what depends on the form and on the list. before are the settings until now, or nil for a new
+// link: what nobody changes now, and what the page of a change does not even show, must not keep somebody from
+// changing the rest. It may have become wrong by itself: with a new version of the form, or for somebody who may
+// look after the link and may not see the list. What a link takes does not depend on this check: see blocked.
+func (s *Service) checkForm(t *store.Tx, may authz.Principal, f store.Form, st LinkSettings, before *LinkSettings) error {
 	if f.CurrentVersion == "" {
 		return FieldError{"form", "not_published"}
 	}
@@ -182,22 +188,24 @@ func (s *Service) checkForm(t *store.Tx, may authz.Principal, f store.Form, st L
 		scope, err := authz.Decide(may, authz.ListRead, f.Project)
 		return err == nil && store.ScopeRows(scope).All()
 	}
-	reads, err := entities.FormReads(t, f.CurrentVersion)
-	if err != nil {
-		return err
-	}
-	switch {
-	case len(reads) > 0 && !st.ShareLists:
-		return FieldError{"share_lists", "form_reads_list"}
-	case len(reads) > 0 && !seesLists():
-		return FieldError{"share_lists", "not_yours_to_share"}
-	}
-	for _, l := range reads {
-		if all, err := forAll(l); err != nil || !all {
-			return errors.Join(err, FieldError{"share_lists", "list_limited"})
+	if before == nil || before.ShareLists != st.ShareLists {
+		reads, err := entities.FormReads(t, f.CurrentVersion)
+		if err != nil {
+			return err
+		}
+		switch {
+		case len(reads) > 0 && !st.ShareLists:
+			return FieldError{"share_lists", "form_reads_list"}
+		case len(reads) > 0 && !seesLists():
+			return FieldError{"share_lists", "not_yours_to_share"}
+		}
+		for _, l := range reads {
+			if all, err := forAll(l); err != nil || !all {
+				return errors.Join(err, FieldError{"share_lists", "list_limited"})
+			}
 		}
 	}
-	if st.Mode != ModePerson {
+	if st.Mode != ModePerson || before != nil && maps.Equal(before.Prefill, st.Prefill) {
 		return nil
 	}
 	if !seesLists() {

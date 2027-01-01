@@ -16,6 +16,8 @@ type SubmissionRow struct {
 	DeletedAt int64
 	// Collector is the name of the person whose record it is; see authz.SeesNames.
 	Collector string
+	// LinkName is the name of the public link by which it came.
+	LinkName string
 	// Files counts the files stored with the current revision.
 	Files int64
 }
@@ -120,7 +122,7 @@ func (t *Tx) SubmissionProject(submission string) (string, error) {
 const submissionCols = `s.id, s.project_id, s.form_id, s.version_id, s.root_instance, s.current_instance, s.rev,
 	COALESCE(s.account_id, ''), COALESCE(s.device_id, ''), COALESCE(s.link_id, ''), s.source, s.title, COALESCE(CAST(s.data AS TEXT), ''),
 	s.review, s.mode, COALESCE(s.quarantine, ''), s.conflict, s.files_missing, COALESCE(s.completed_at, 0), s.received_at, s.updated_at,
-	COALESCE(s.deleted_at, 0), COALESCE((SELECT a.name FROM accounts a WHERE a.id = s.account_id), ''),
+	COALESCE(s.deleted_at, 0), COALESCE((SELECT a.name FROM accounts a WHERE a.id = s.account_id), ''), COALESCE((SELECT l.name FROM public_links l WHERE l.id = s.link_id), ''),
 	(SELECT COUNT(*) FROM submission_files sf WHERE sf.submission_id = s.id AND sf.rev = s.rev)`
 
 func scanSubmission(scan func(...any) error) (SubmissionRow, error) {
@@ -129,7 +131,7 @@ func scanSubmission(scan func(...any) error) (SubmissionRow, error) {
 	err := scan(&s.ID, &s.Project, &s.Form, &s.Version, &s.RootInstance, &s.CurrentInstance, &s.Rev,
 		&s.Account, &s.Device, &s.Link, &s.Source, &s.Title, &data,
 		&s.Review, &s.Mode, &s.Quarantine, &s.Conflict, &s.FilesMissing, &s.CompletedAt, &s.ReceivedAt, &s.UpdatedAt,
-		&s.DeletedAt, &s.Collector, &s.Files)
+		&s.DeletedAt, &s.Collector, &s.LinkName, &s.Files)
 	if data != "" {
 		s.Data = json.RawMessage(data)
 	}

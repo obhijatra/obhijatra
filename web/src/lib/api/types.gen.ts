@@ -1475,7 +1475,6 @@ export interface RecordDetail {
   revisions: RecordRevision[];
   events: RecordEvent[];
   same_instance: string[];
-  link_name: string;
   link_person: string;
 }
 
@@ -1547,6 +1546,7 @@ export interface RecordOut {
   collector: string;
   device: string;
   link: string;
+  link_name: string;
   source: string;
   review: string;
   quarantine: string;

@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"math/big"
+	"net/http"
 	"strings"
 	"time"
 
@@ -85,8 +86,9 @@ func (s *Service) newPass(l store.PublicLink, person, solved string) string {
 	return s.paper("pass", pass{Link: l.ID, Person: person, At: s.Site.Clock.Ms(), Sum: solved})
 }
 
-// readPass returns a pass for this link and person that still holds.
-func (s *Service) readPass(v *visit, text string) (p pass, err error) {
+// readPass returns the pass that a request shows, if it is for this link and person and still holds.
+func (s *Service) readPass(v *visit, r *http.Request) (p pass, err error) {
+	text := r.Header.Get("Obhijatra-Pass")
 	now := s.Site.Clock.Ms()
 	if !s.readPaper("pass", text, &p) || p.Link != v.link.ID || p.Person != v.person.ID || now-p.At > passLife.Milliseconds() || v.settings.Question && p.Sum == "" {
 		return p, errPass

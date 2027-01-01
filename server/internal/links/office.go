@@ -57,7 +57,7 @@ func (s *Service) address(site, table, of string, sealed []byte) (string, error)
 
 // Read returns a link of the project.
 func (s *Service) Read(t *store.Tx, may authz.Scope, link string) (Link, error) {
-	l, err := t.PublicLink(link)
+	l, err := t.CountedPublicLink(link)
 	if err == nil && (l.Project != may.Project() || !may.OK()) {
 		err = store.ErrNotFound
 	}
@@ -127,7 +127,13 @@ func (s *Service) Create(ctx context.Context, may authz.Scope, form, name string
 		} else if n >= MaxPerForm {
 			return ErrTooMany
 		}
-		if err := s.checkForm(t, may.Who(), f, st); err != nil {
+		if st.Mode == ModePerson {
+			// Nobody deletes the list in the meantime: entities.Service.DeleteList.
+			if err := t.LockLists(); err != nil {
+				return err
+			}
+		}
+		if err := s.checkForm(t, may.Who(), f, st, nil); err != nil {
 			return err
 		}
 		now := s.Site.Clock.Ms()
@@ -159,7 +165,7 @@ func (s *Service) Change(ctx context.Context, may authz.Scope, link, name string
 		if err != nil {
 			return err
 		}
-		if err := s.checkForm(t, may.Who(), f, st); err != nil {
+		if err := s.checkForm(t, may.Who(), f, st, &l.Settings); err != nil {
 			return err
 		}
 		l.Name, l.PublicLink.Settings = name, json.RawMessage(store.JSON(st))
@@ -220,7 +226,7 @@ func (s *Service) log(t *store.Tx, may authz.Scope, l store.PublicLink, action, 
 type Person struct {
 	store.LinkPerson
 	Address string
-	// Row is what the shared list says about them now; it may have been deleted.
+	// Entity is what the shared list says about them now, or empty if it does not have them any more.
 	Entity store.Entity
 }
 
@@ -304,12 +310,34 @@ func (s *Service) People(t *store.Tx, may authz.Scope, site, link, state, after 
 	return s.persons(t, site, ps)
 }
 
+// present returns those of the rows that are still in their list. Deleting a whole list does not mark its rows.
+func present(t *store.Tx, keys ...string) (map[string]store.Entity, error) {
+	rows, err := t.EntitiesByKey(keys)
+	if err != nil {
+		return nil, err
+	}
+	lists := map[string]bool{}
+	for key, row := range rows {
+		gone, known := lists[row.List]
+		if !known {
+			if _, gone, err = t.AnyList(row.List); err != nil {
+				return nil, err
+			}
+			lists[row.List] = gone
+		}
+		if gone || row.DeletedAt > 0 {
+			delete(rows, key)
+		}
+	}
+	return rows, nil
+}
+
 func (s *Service) persons(t *store.Tx, site string, ps []store.LinkPerson) ([]Person, error) {
 	keys := make([]string, len(ps))
 	for i, p := range ps {
 		keys[i] = p.Row
 	}
-	rows, err := t.EntitiesByKey(keys)
+	rows, err := present(t, keys...)
 	if err != nil {
 		return nil, err
 	}
@@ -372,7 +400,8 @@ func (s *Service) onPerson(ctx context.Context, may authz.Scope, link, person st
 }
 
 // WritePeople writes the persons of a link as a CSV file: what the list knows about each, their address, and when
-// they answered. With it an office can send everybody their own link.
+// they answered and with which record. With it an office can send everybody their own link. Whoever is not in the
+// list any more is left out: their link does not open.
 func (s *Service) WritePeople(ctx context.Context, may authz.Scope, site, link, ip string, w io.Writer) error {
 	var l Link
 	var list store.List
@@ -390,7 +419,7 @@ func (s *Service) WritePeople(ctx context.Context, may authz.Scope, site, link, 
 		return err
 	}
 	c := csv.NewWriter(w)
-	if err := c.Write(slices.Concat([]string{rowName, rowLabel}, list.Properties, []string{"link", "answered_at"})); err != nil {
+	if err := c.Write(slices.Concat([]string{rowName, rowLabel}, list.Properties, []string{"link", "answered_at", "record"})); err != nil {
 		return err
 	}
 	const page = 500
@@ -404,6 +433,10 @@ func (s *Service) WritePeople(ctx context.Context, may authz.Scope, site, link, 
 			return err
 		}
 		for _, p := range ps {
+			after = p.ID
+			if p.Entity.ID == "" {
+				continue
+			}
 			cells := []string{p.Entity.ID, csvguard.Guard(p.Entity.Label)}
 			for _, name := range list.Properties {
 				cells = append(cells, csvguard.Guard(p.Entity.Data[name]))
@@ -412,10 +445,9 @@ func (s *Service) WritePeople(ctx context.Context, may authz.Scope, site, link, 
 			if p.AnsweredAt > 0 {
 				answered = time.UnixMilli(p.AnsweredAt).UTC().Format(time.RFC3339)
 			}
-			if err := c.Write(append(cells, p.Address, answered)); err != nil {
+			if err := c.Write(append(cells, p.Address, answered, p.Submission)); err != nil {
 				return err
 			}
-			after = p.ID
 		}
 		if c.Flush(); c.Error() != nil || len(ps) < page {
 			return c.Error()
@@ -423,37 +455,39 @@ func (s *Service) WritePeople(ctx context.Context, may authz.Scope, site, link, 
 	}
 }
 
-// Who says by which link a record came, for whoever may read the record: the name of the link and, for one of a
-// single person who may also be seen in the list, their label.
-func (s *Service) Who(t *store.Tx, who authz.Principal, link, submission string) (name, person string, err error) {
+// Who says for which single person a record came by a link: their label, for whoever may also see them in the
+// list. It is empty for everybody else, and for a link that anybody may use.
+func (s *Service) Who(t *store.Tx, who authz.Principal, link, submission string) (string, error) {
 	l, err := t.PublicLink(link)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			err = nil
-		}
-		return "", "", err
+		return "", found(err)
 	}
 	p, err := t.LinkPersonOf(submission)
-	if errors.Is(err, store.ErrNotFound) {
-		return l.Name, "", nil
-	}
 	if err != nil {
-		return "", "", err
+		return "", found(err)
 	}
 	scope, err := authz.Decide(who, authz.ListRead, l.Project)
 	if err != nil {
-		return l.Name, "", nil //nolint:nilerr // they may not read lists, so they see only the link
+		return "", nil //nolint:nilerr // they may not read lists, so they see only the link
 	}
-	rows, err := t.EntitiesByKey([]string{p.Row})
-	if err != nil {
-		return "", "", err
+	rows, err := present(t, p.Row)
+	row, ok := rows[p.Row]
+	if err != nil || !ok {
+		return "", err
 	}
-	row := rows[p.Row]
-	list, _, err := t.AnyList(row.List)
+	list, err := t.List(row.List)
 	if err != nil || !store.ScopeRows(scope).Allows(list, row) {
-		return l.Name, "", err
+		return "", err
 	}
-	return l.Name, strings.TrimSpace(row.Label), nil
+	return strings.TrimSpace(row.Label), nil
+}
+
+// found passes over what is not there.
+func found(err error) error {
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	return err
 }
 
 // blocked says why a link takes nothing although it is active.

@@ -31,7 +31,7 @@ Each request names the token in a header, never in the address: `Authorization: 
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `opens_at`, `closes_at`     | From when until when. 0: no limit                                                                                                                     |
 | `max_records`               | The link stops after this many records. 0: no limit                                                                                                   |
-| `per_hour`                  | How many records one network address may send in an hour: 1 to 10,000; 60. A school or an office often shares one address                             |
+| `per_hour`                  | How many records one network address may send in an hour: 1 to 10,000; 60. A school, an office or a mobile network often shares one address            |
 | `question`                  | A small sum that has to be solved before answering, against programs that fill in forms by themselves                                                 |
 | `keep_drafts`               | Whether the browser may keep unfinished answers                                                                                                       |
 | `share_lists`               | Whether the rows of the shared lists that the form reads go to everyone with the link. Without it, a form that reads a shared list cannot have a link |
@@ -39,7 +39,9 @@ Each request names the token in a header, never in the address: `Authorization: 
 | `intro`, `thanks`, `follow` | A text before the first question, one after sending, and an `https` page to go on to                                                                  |
 | `list`, `prefill`           | With `person`: the shared list, and which of its properties (`label`, `name` for the row's ID, or a property) fills which question                    |
 
-A link is `active`, `paused` or `revoked`. Pausing can be undone, revoking cannot. A link also takes nothing while its form is not open or its project is archived.
+A link is `active`, `paused` or `revoked`. Pausing can be undone, revoking cannot. A link also takes nothing while its form is not open or its project is archived. A shared list cannot be deleted while a link that was not revoked is for its people.
+
+Every limit for an address is for one link, so what somebody does with one link holds up nobody who has another. Besides its records, an address may in an hour open the form with all its files, try a sum and try to send four times as often as `per_hour` says, and 40 times in any case. It may send as many bytes as `per_hour` records of 10 MiB have, and never less than two of the largest records.
 
 ## 3. Opening
 
@@ -82,11 +84,12 @@ A link is `active`, `paused` or `revoked`. Pausing can be undone, revoking canno
 
 - `seal.mode` is `sealed` (to the server's keys) or `e2ee` (to the organisation's own; the server cannot read the answers).
 - `answered` is true when a `person` link has been used. Then there is no `form` and no `pass`.
-- A `person` link whose row was deleted from the list opens no more (`link_unknown`). Whoever had opened it before can still send.
+- A `person` link whose row was deleted from the list opens no more (`link_unknown`), and gives out neither files nor lists. Whoever had opened it before can still send.
+- In `prefill`, numbers, dates and times have the digits 0 to 9, also when the list has Bangla ones.
 - `pass` belongs to every record that is sent. If `question` is set there is none yet, but a `sum`: `{ "a": 7, "b": 4, "ticket": "…" }`. The browser sends `{ "ticket", "answer": 11 }` to `POST /public/v1/pass` and gets `{ "pass": "…" }`, or `sum_wrong` and a new `sum` with it. A ticket works once and for 30 minutes.
-- A pass is good for 30 days. One that was given out while the link was open is good for another 24 hours after `closes_at`, so that nobody who has begun loses the answers. A pass that was earned with a sum is good for ten records.
+- A pass is good for 30 days. One that was given out while the link was open is good for another 24 hours after `closes_at`, so that nobody who has begun loses the answers. While that holds, `link_closed` says so with `"begun": true`, and with `until` when it ends. A browser then lets its person go on with unfinished answers, with the pass and the `seal` from before, and begins nothing new. A pass that was earned with a sum is good for ten records.
 
-`GET /public/v1/files/<sha256>` returns the form and its files. `GET /public/v1/lists/<name>` returns the rows of a shared list as CSV: `name`, `label`, `__version`, then the properties.
+`GET /public/v1/files/<sha256>` returns the form and its files, also those of an earlier published version, for whoever began with that. Without `keep_drafts` they come with `Cache-Control: no-store`. `GET /public/v1/lists/<name>` returns the rows of a shared list as CSV: `name`, `label`, `__version`, then the properties.
 
 ## 4. Sealing
 
@@ -94,15 +97,14 @@ The browser makes the content of [crypto-v1.md](crypto-v1.md), section 3 (`obhij
 
 ## 5. Sending
 
-Each file first, then the record.
+Each file first, then the record. Both need the header `Obhijatra-Pass: <pass>`.
 
-`PUT /public/v1/files/<sha256 of the sealed file>` with the sealed bytes and the header `Obhijatra-Pass: <pass>` answers `{ "receipt": "…" }`. The server keeps such a file for a day. Sending it again does no harm.
+`PUT /public/v1/files/<sha256 of the sealed file>` with the sealed bytes answers `{ "receipt": "…" }`. The server keeps such a file for a day. Sending it again does no harm. It takes no files that no record can follow: a link that is full answers `link_full`, and one that its person has used `already_answered`. The record may have arrived all the same, and only the answer got lost. So the browser then sends the record with an empty text for each such receipt, and goes by the answer to that.
 
 `POST /public/v1/records`
 
 ```json
 {
-    "pass": "…",
     "instance": "uuid:…",
     "version_id": "…",
     "mode": "sealed",
@@ -115,7 +117,7 @@ Each file first, then the record.
 - `mode` is `seal.mode` from the time when the content was sealed. If the form has changed to the other one since, the record is held for a person to look at.
 - `content` is at most 6 MiB before base64url. `files` are the receipts of all files that the content names. `finished_ago` says how many milliseconds ago the person finished; the server works out the time from it, because the clock of a visitor may be wrong.
 - The answer is `{ "status": "accepted" }`, `duplicate` (the same record was here already) or `held` (it is kept, and a person looks at it first). After each of the three the browser deletes its copy. After any error it keeps it.
-- The same `instance` with the same content can be sent again and again; it counts once.
+- The same `instance` with the same content can be sent again and again; it counts once. A record that is here already is a `duplicate` whatever else has changed: also when the link takes nothing more, and when its files are missing in the request. Only a pass that still holds and a link that was not revoked are always needed.
 - Files whose receipts are too old are named by `files_missing` and are sent again.
 
 A record that came by a link has the source `public` and names the link; with `person` also the row. What it asks of a shared list waits for a person's word.
@@ -133,7 +135,7 @@ What waits is sent while a page of a link is open, whichever link that is. A clo
 | `link_unknown`      | 404    | There is no such link, or it was revoked                                         |
 | `link_paused`       | 403    | Not now; perhaps later                                                           |
 | `link_early`        | 403    | It opens at `opens_at`, which the answer holds                                   |
-| `link_closed`       | 410    | Its time is over, or its form is closed                                          |
+| `link_closed`       | 410    | Its time is over, or its form is closed; `begun`: see section 3                  |
 | `link_full`         | 410    | It has as many records as it may                                                 |
 | `already_answered`  | 409    | A `person` link was used for another record                                      |
 | `pass_needed`       | 403    | The pass is missing, too old or used up; ask `GET /public/v1/form` for a new one |

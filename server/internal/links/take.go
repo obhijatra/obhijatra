@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"hash"
 	"io"
@@ -43,16 +44,19 @@ const (
 // with a few hundred to a few thousand bytes for each key.
 func sealedLimit(n int64) int64 { return n + n/2048 + 256<<10 }
 
+// smallFile is what a file counts at least: each is work, however small it is.
+const smallFile = 64 << 10
+
 func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) error {
 	sha := r.PathValue("sha")
 	if !blob.ValidHash(sha) {
 		return errRecord
 	}
-	p, err := s.readPass(v, r.Header.Get("Obhijatra-Pass"))
+	p, err := s.readPass(v, r)
 	if err != nil {
 		return err
 	}
-	if err := s.takes(v, p); err != nil {
+	if err := s.wants(v, p); err != nil {
 		return err
 	}
 	limits := s.limits(v.settings)
@@ -65,14 +69,29 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	if err := s.roomLeft(); err != nil {
 		return err
 	}
-	if err := v.room.grow(loadFile); err != nil {
+	room := s.files.hold(v.link.ID, v.network)
+	defer room.free()
+	if err := room.grow(loadFile); err != nil {
 		return err
 	}
 	// Enough for as many records as may come, with a few photographs each.
 	perHour := float64(max(v.settings.PerHour*(10<<20), 2*limits.Record))
-	if err := s.fast("bytes|"+v.link.ID+"|"+v.network, perHour, perHour, float64(r.ContentLength)); err != nil {
+	if err := s.fast("bytes|"+v.link.ID+"|"+v.network, perHour, perHour, float64(max(r.ContentLength, smallFile))); err != nil {
 		return err
 	}
+	free, known := s.Site.FreeSpace()
+	if !known {
+		free = 20 << 30
+	}
+	if !s.unused.add(v.link.ID, sha, r.ContentLength, free, limits.Record) {
+		return errDisk
+	}
+	stored := false
+	defer func() {
+		if !stored {
+			s.unused.done(v.link.ID, sha)
+		}
+	}()
 	// Whoever hangs up when all of it has arrived finds the file here when they come back.
 	ctx := context.WithoutCancel(r.Context())
 	in := &arriving{r: r.Body, sum: sha256.New(), head: []byte{}}
@@ -102,6 +121,7 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	case err != nil:
 		return err
 	}
+	stored = true
 	out.Until = s.Site.Clock.Ms() + receiptLife.Milliseconds()
 	return answer(w, struct {
 		Receipt string `json:"receipt"`
@@ -162,7 +182,6 @@ func (w *whole) Read(p []byte) (int, error) {
 }
 
 type recordIn struct {
-	Pass        string   `json:"pass"`
 	Instance    string   `json:"instance"`
 	VersionID   string   `json:"version_id"`
 	Mode        string   `json:"mode"`
@@ -174,12 +193,12 @@ type recordIn struct {
 var instanceID = regexp.MustCompile(`^uuid:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 func (s *Service) takeRecord(w http.ResponseWriter, r *http.Request, v *visit) error {
-	var in recordIn
-	if err := body(w, r, v, maxContent/3*4+1<<20, &in); err != nil {
+	p, err := s.readPass(v, r)
+	if err != nil {
 		return err
 	}
-	p, err := s.readPass(v, in.Pass)
-	if err != nil {
+	var in recordIn
+	if err := body(w, r, v, maxContent/3*4+1<<20, &in); err != nil {
 		return err
 	}
 	content, err := b64.DecodeString(in.Content)
@@ -196,8 +215,7 @@ func (s *Service) takeRecord(w http.ResponseWriter, r *http.Request, v *visit) e
 		return err
 	}
 	// Opening a record is work, also when it turns out to be here already.
-	tries := 4 * float64(v.settings.PerHour)
-	if err := s.fast("tries|"+v.link.ID+"|"+v.network, tries, tries, 1); err != nil {
+	if err := s.fast("tries|"+v.link.ID+"|"+v.network, v.tries(), v.tries(), 1); err != nil {
 		return err
 	}
 	select {
@@ -211,15 +229,17 @@ func (s *Service) takeRecord(w http.ResponseWriter, r *http.Request, v *visit) e
 	// Once it is here, whoever hangs up must find it stored when they come back.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), workTime)
 	defer cancel()
-	receipts, missing := s.receipts(v.link, in.Files)
-	if len(missing) > 0 {
-		return missing.problem()
-	}
-	rec, err := s.unpack(ctx, v, in, content, receipts)
+	rec, plain, err := s.unpack(ctx, v, in, content)
 	if err != nil {
 		return err
 	}
-	status, err := s.keep(ctx, v, p, rec, receipts)
+	receipts, missing := s.receipts(v.link, in.Files)
+	if len(missing) == 0 {
+		if err := s.match(&rec, v, plain, receipts); err != nil {
+			return err
+		}
+	}
+	status, err := s.keep(ctx, v, p, rec, receipts, missing)
 	if err != nil {
 		return err
 	}
@@ -246,10 +266,11 @@ func (s *Service) receipts(l store.PublicLink, papers []string) (out []receipt, 
 	return out, missing
 }
 
-// unpack opens a record and checks it.
-func (s *Service) unpack(ctx context.Context, v *visit, in recordIn, content []byte, receipts []receipt) (data.Incoming, error) {
-	rec := data.Incoming{Instance: in.Instance, Source: "public", Link: v.link.ID, CompletedAt: s.finished(in.FinishedAgo)}
-	err := s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
+// unpack opens a record as far as this server can: its answers, or only what is sealed if they are for the
+// organisation alone. plain is what the seal held.
+func (s *Service) unpack(ctx context.Context, v *visit, in recordIn, content []byte) (rec data.Incoming, plain []byte, err error) {
+	rec = data.Incoming{Instance: in.Instance, Source: "public", Link: v.link.ID, CompletedAt: s.finished(in.FinishedAgo)}
+	err = s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
 		rec.Form, rec.Version, rec.Schema, err = s.Forms.Version(t, in.VersionID)
 		if errors.Is(err, store.ErrNotFound) || err == nil && rec.Form.ID != v.link.Form {
 			return errVersion
@@ -257,43 +278,57 @@ func (s *Service) unpack(ctx context.Context, v *visit, in recordIn, content []b
 		return err
 	})
 	if err != nil {
-		return rec, err
-	}
-	total, most := int64(0), s.limits(v.settings).Record
-	for _, one := range receipts {
-		total += one.Size
-	}
-	if in.Mode == forms.ModeE2EE {
-		most = sealedLimit(most) + int64(len(receipts))*maxHead
-	}
-	if total > most {
-		return rec, errTooLarge
+		return rec, nil, err
 	}
 	src, err := crypto.Open(bytes.NewReader(content), s.Site.Sealers()...)
 	if in.Mode == forms.ModeE2EE {
 		if !errors.Is(err, crypto.ErrSealed) {
-			return rec, errRecord
+			return rec, nil, errRecord
 		}
 		rec.Content = content
-		if rec.Form.Encryption.Mode != forms.ModeE2EE {
-			rec.Quarantine = reasonMode
-		}
-		for _, one := range receipts {
-			if one.SHA != one.Sealed {
-				return rec, errRecord
-			}
-			rec.Files = append(rec.Files, data.File{Name: one.Sealed, Type: "application/octet-stream", Size: one.Size, SHA: one.SHA})
-		}
-		return rec, nil
+		return rec, nil, nil
 	}
 	if err != nil {
-		return rec, errRecord
+		return rec, nil, errRecord
 	}
-	plain, err := io.ReadAll(src) // never larger than what was sealed
-	if err != nil {
-		return rec, errRecord
+	if plain, err = io.ReadAll(src); err != nil { // never larger than what was sealed
+		return rec, nil, errRecord
 	}
-	return rec, s.read(&rec, plain, receipts)
+	var c struct {
+		Instance string `json:"instance"`
+	}
+	if jsonv2.Unmarshal(plain, &c) != nil {
+		return rec, nil, errRecord
+	}
+	rec.XML = []byte(c.Instance)
+	return rec, plain, nil
+}
+
+// match checks that a record and the files that came for it belong together, and reads the record.
+func (s *Service) match(rec *data.Incoming, v *visit, plain []byte, receipts []receipt) error {
+	total, most := int64(0), s.limits(v.settings).Record
+	for _, one := range receipts {
+		total += one.Size
+	}
+	if rec.Content != nil {
+		most = sealedLimit(most) + int64(len(receipts))*maxHead
+	}
+	if total > most {
+		return errTooLarge
+	}
+	if rec.Content == nil {
+		return s.read(rec, plain, receipts)
+	}
+	if rec.Form.Encryption.Mode != forms.ModeE2EE {
+		rec.Quarantine = reasonMode
+	}
+	for _, one := range receipts {
+		if one.SHA != one.Sealed {
+			return errRecord
+		}
+		rec.Files = append(rec.Files, data.File{Name: one.Sealed, Type: "application/octet-stream", Size: one.Size, SHA: one.SHA})
+	}
+	return nil
 }
 
 // read reads the opened content of a record.
@@ -319,7 +354,6 @@ func (s *Service) read(rec *data.Incoming, plain []byte, receipts []receipt) err
 			return errRecord
 		}
 	}
-	rec.XML = []byte(c.Instance)
 	read, err := rec.Schema.Read(rec.XML)
 	switch {
 	case errors.Is(err, xform.ErrRecord):
@@ -345,9 +379,9 @@ func (s *Service) finished(ago int64) int64 {
 	return s.Site.Clock.Ms() - ago
 }
 
-// keep stores a record, unless it is here already or the link takes nothing more. Everybody else who sends by the
-// same link waits meanwhile, so that its limits hold.
-func (s *Service) keep(ctx context.Context, v *visit, p pass, rec data.Incoming, receipts []receipt) (status string, err error) {
+// keep stores a record, unless it is here already, the link takes nothing more or files are missing. Everybody else
+// who sends by the same link waits meanwhile, so that its limits hold.
+func (s *Service) keep(ctx context.Context, v *visit, p pass, rec data.Incoming, receipts []receipt, missing gone) (status string, err error) {
 	sealed := rec.XML
 	if sealed == nil {
 		sealed = rec.Content
@@ -364,12 +398,13 @@ func (s *Service) keep(ctx context.Context, v *visit, p pass, rec data.Incoming,
 		if err := s.state(t, v); err != nil {
 			return err
 		}
-		// First, and whatever else has changed since: the page must learn that it can delete its copy.
+		// First, and whatever else has changed since: the page must learn that it can delete its copy. It asks
+		// without the files when the link takes no more of them (contracts/public-v1.md, section 5).
 		if here, err := isHere(t, rec, known); err != nil || here {
 			status = data.Duplicate
 			return err
 		}
-		if err := s.mayKeep(t, v, p, rec, receipts); err != nil {
+		if err := s.mayKeep(t, v, p, receipts, missing); err != nil {
 			return err
 		}
 		out, err := s.Records.Receive(t, principal(v.link), rec)
@@ -396,6 +431,9 @@ func (s *Service) keep(ctx context.Context, v *visit, p pass, rec data.Incoming,
 	if p.Sum != "" && status != data.Duplicate {
 		s.spent.Change(p.Sum, func(n *int) { *n++ })
 	}
+	for _, one := range receipts {
+		s.unused.done(v.link.ID, one.Sealed)
+	}
 	if status == data.Quarantined {
 		status = "held"
 	}
@@ -412,32 +450,28 @@ func isHere(t *store.Tx, rec data.Incoming, known string) (bool, error) {
 }
 
 // mayKeep says whether a new record may come by this link now.
-func (s *Service) mayKeep(t *store.Tx, v *visit, p pass, rec data.Incoming, receipts []receipt) error {
-	if err := s.takes(v, p); err != nil {
-		return err
-	}
-	if v.settings.MaxRecords > 0 && v.link.Records >= v.settings.MaxRecords {
-		return errFull
-	}
+func (s *Service) mayKeep(t *store.Tx, v *visit, p pass, receipts []receipt, missing gone) (err error) {
 	if v.person.ID != "" {
-		now, err := t.LinkPerson(v.person.ID)
-		if err != nil {
+		if v.person, err = t.LinkPerson(v.person.ID); err != nil {
 			return err
 		}
-		if now.AnsweredAt > 0 {
-			return errAnswered
-		}
+	}
+	if err := s.wants(v, p); err != nil {
+		return err
 	}
 	if p.Sum != "" && s.spent.Get(p.Sum) >= perSum {
 		return errPass
 	}
-	var missing gone
 	for i, one := range receipts {
+		if slices.Contains(missing, i) {
+			continue
+		}
 		if s.Site.Clock.Ms() > one.Until || !s.Site.Blobs.Has(one.SHA) {
 			missing = append(missing, i)
 		}
 	}
 	if len(missing) > 0 {
+		slices.Sort(missing)
 		return missing.problem()
 	}
 	most := float64(v.settings.PerHour)

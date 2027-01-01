@@ -63,6 +63,7 @@ var (
 	ErrRowDeleted    = Refused{Code: "row_deleted"}
 	ErrRowExists     = Refused{Code: "row_exists"}
 	ErrListInUse     = Refused{Code: "list_in_use"}
+	ErrListHasLinks  = Refused{Code: "list_has_links"}
 	ErrPropertyInUse = Refused{Code: "property_in_use"}
 	ErrOutsideRows   = Refused{Code: "outside_rows"}
 )

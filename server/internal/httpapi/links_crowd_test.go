@@ -1,0 +1,278 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+package httpapi
+
+import (
+	"fmt"
+	"maps"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/obhijatra/obhijatra/server/internal/id"
+	"github.com/obhijatra/obhijatra/server/internal/links"
+	"github.com/obhijatra/obhijatra/server/internal/site"
+	"github.com/obhijatra/obhijatra/server/internal/store"
+	"github.com/obhijatra/obhijatra/server/internal/testkit"
+)
+
+// Limits by network address are for one link, and as wide as the office has set them: a school or a mobile network
+// has one address for everybody.
+func TestASchoolBehindOneAddress(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newLinkWorld(t, s, c)
+		large := w.visitor(w.make(func(st *links.LinkSettings) { st.PerHour = 310 }).URL)
+		small := w.visitor(w.make(func(st *links.LinkSettings) { st.PerHour = 1 }).URL)
+
+		// Somebody there tries addresses that do not exist.
+		junk := &visitor{t: t, base: large.base}
+		for range 300 {
+			junk.token = id.Token(16)
+			if got := junk.opens(); got != "link_unknown" {
+				t.Fatal(got)
+			}
+		}
+		for i := range 1240 {
+			if got := large.opens(); got != "" {
+				t.Fatalf("visitor %d: %s", i, got)
+			}
+		}
+		if got := large.opens(); got != "too_fast" {
+			t.Errorf("four times as often as it may answer is enough: %q", got)
+		}
+
+		// Who may send only one record may still look more often. A file counts as a part of the form.
+		for i := range 40 {
+			if got := small.opens(); got != "" {
+				t.Fatalf("visitor %d: %s", i, got)
+			}
+		}
+		if got := small.opens(); got != "too_fast" {
+			t.Error(got)
+		}
+		form := "files/" + small.open.Form.XForm.SHA256
+		for i := range 80 {
+			path := []string{form, "lists/villages.csv"}[i%2]
+			if _, _, p := small.do("GET", path, "", nil, nil); p.Code != "" {
+				t.Fatalf("file %d: %s", i, p.Code)
+			}
+		}
+		if _, _, p := small.do("GET", form, "", nil, nil); p.Code != "too_fast" {
+			t.Error(p.Code)
+		}
+		if got := small.send(small.fill("Asha")); got != "accepted" {
+			t.Error("whoever has the form can still answer:", got)
+		}
+	})
+}
+
+// slow sends the head of a request and one byte of its body, and then nothing more.
+func (v *visitor) slow(method, path, kind string, size int) net.Conn {
+	v.t.Helper()
+	conn, err := net.Dial("tcp", strings.TrimPrefix(v.base, "http://"))
+	if err != nil {
+		v.t.Fatal(err)
+	}
+	v.t.Cleanup(func() { _ = conn.Close() })
+	_, err = fmt.Fprintf(conn, "%s /public/v1/%s HTTP/1.1\r\nHost: %s\r\nAuthorization: Link %s\r\nObhijatra-Pass: %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nX-Forwarded-For: %s\r\nX-Forwarded-Proto: https\r\n\r\n{",
+		method, path, strings.TrimPrefix(v.base, "http://"), v.token, v.open.Pass, kind, size, v.from)
+	if err != nil {
+		v.t.Fatal(err)
+	}
+	return conn
+}
+
+func TestSlowStrangersHoldUpNobody(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newLinkWorld(t, s, c)
+		mean := w.visitor(w.make(func(st *links.LinkSettings) { st.PerHour = 10_000 }).URL)
+		v := w.visitor(w.make(nil).URL)
+		w.api.TrustProxy = true
+		mean.from, v.from = "192.0.2.1", "203.0.113.9"
+		mean.mustOpen()
+		v.mustOpen()
+		began := w.read.Load()
+		for i := range 20 {
+			mean.from = fmt.Sprintf("192.0.2.%d", i%4)
+			mean.slow("POST", "records", "application/json", 9<<20)
+		}
+		for i := range 150 {
+			mean.from = fmt.Sprintf("192.0.2.%d", i%6)
+			mean.slow("PUT", "files/"+hashOf([]byte{byte(i)}), "application/octet-stream", 100_000)
+		}
+		for end := time.Now().Add(20 * time.Second); w.read.Load()-began < 140; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal(w.read.Load()-began, "requests have begun")
+			}
+		}
+		if _, _, p := v.do("GET", "lists/villages.csv", "", nil, nil); p.Code != "" {
+			t.Error("a list:", p.Code)
+		}
+		if got := v.send(v.fill("Asha", v.sendFile("front.jpg", "a photograph"))); got != "accepted" {
+			t.Error(got)
+		}
+		// Their own link has less, but not for something small.
+		mean.from = "198.51.100.1"
+		if got := mean.send(mean.fill("Badal")); got != "accepted" {
+			t.Error(got)
+		}
+	})
+}
+
+// Files that no record can follow are not taken in. What has arrived already is still found.
+func TestFilesThatNoRecordCanUse(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newLinkWorld(t, s, c)
+		v := w.visitor(w.make(func(st *links.LinkSettings) { st.MaxRecords = 1 }).URL)
+		v.mustOpen()
+		a := v.fill("Asha", v.sendFile("front.jpg", "a photograph"))
+		if got := v.send(a); got != "accepted" {
+			t.Fatal(got)
+		}
+		check := func(v *visitor, a answers, code string) {
+			t.Helper()
+			c.Add(21 * time.Hour) // the receipts are too old by now
+			again := photo{name: "front.jpg", sealed: v.seal([]byte("another"))}
+			if got := v.put(&again); got != code {
+				t.Errorf("a file: %q, not %q", got, code)
+			}
+			a.Files = []string{""}
+			if got := v.send(a); got != "duplicate" {
+				t.Errorf("the record that is here: %q", got)
+			}
+			a.Instance = "uuid:" + id.New()
+			if got := v.send(v.pack(a.Instance, visitXML(a.Instance, "Other", "", "front.jpg", "1"), again)); got != code {
+				t.Errorf("another record: %q, not %q", got, code)
+			}
+		}
+		check(v, a, "link_full")
+
+		w.office = w.signIn(w.rina)
+		l := w.make(func(st *links.LinkSettings) { st.Mode, st.List = "person", w.villages })
+		w.office.ok("POST", "/api/v1/links/"+l.ID+"/people", nil, nil)
+		var ps PublicLinkPeople
+		w.office.ok("GET", "/api/v1/links/"+l.ID+"/people", nil, &ps)
+		v = w.visitor(ps.People[0].URL)
+		v.mustOpen()
+		a = v.fill("Asha", v.sendFile("front.jpg", "a photograph"))
+		if got := v.send(a); got != "accepted" {
+			t.Fatal(got)
+		}
+		if _, _, p := v.do("GET", "lists/villages.csv", "", nil, nil); p.Code != "already_answered" {
+			t.Errorf("%+v", p)
+		}
+		check(v, a, "already_answered")
+	})
+}
+
+// The disk has only so much room for files whose record never comes.
+func TestUnusedFilesAreBounded(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newLinkWorld(t, s, c)
+	v := w.visitor(w.make(func(st *links.LinkSettings) { st.PerHour = 10_000 }).URL)
+	v.mustOpen()
+	record := v.open.Limits.Record
+	s.Config.KeepFree, s.Free = 1, func(string) (int64, error) { return record, nil }
+	file := photo{name: "front.jpg", sealed: make([]byte, 18<<20)}
+	put := func(i int) string {
+		file.sealed = v.seal(append([]byte{byte(i)}, make([]byte, 19<<20)...))
+		return v.put(&file)
+	}
+	n := 0
+	for code := ""; code == ""; n++ {
+		if n > 20 {
+			t.Fatal("no end")
+		}
+		if code = put(n); code != "" && code != "disk_full" {
+			t.Fatal(code)
+		}
+	}
+	if n-1 != int(2*record/(19<<20)) {
+		t.Error(n-1, "files came without a record")
+	}
+	if got := v.send(v.fill("Asha")); got != "accepted" {
+		t.Error("a record without files:", got)
+	}
+	c.Add(25 * time.Hour)
+	v.mustOpen()
+	if got := put(50); got != "" {
+		t.Error("a day later:", got)
+	}
+}
+
+// Whoever began with an earlier version of a form still gets its pictures, and nothing stays in a browser that may
+// keep nothing.
+func TestFilesOfAnEarlierVersion(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newLinkWorld(t, s, c)
+		v := w.visitor(w.make(func(st *links.LinkSettings) { st.KeepDrafts = false }).URL)
+		v.mustOpen()
+		before := v.open.Form
+		at := "/api/v1/forms/" + w.form
+		files := []FormFileIn{{Name: "villages.csv", List: w.villages}}
+		var d FormDraftOut
+		w.office.ok("PUT", at+"/draft", FormDraftIn{XForm: w.office.formFile(w.project, visitForm("2")), Files: files}, &d)
+		if _, _, p := v.do("GET", "files/"+hashOf([]byte(visitForm("2"))), "", nil, nil); p.Code != "not_found" {
+			t.Errorf("a draft is nobody's business: %+v", p)
+		}
+		w.office.ok("POST", at+"/publish", PublishIn{Base: d.Draft.Version.SavedAt, AcceptWarnings: true}, nil)
+		begun := v.fill("Asha")
+		v.mustOpen()
+		if v.open.Form.VersionID == before.VersionID {
+			t.Fatal("no new version")
+		}
+		for sha, want := range map[string]string{before.XForm.SHA256: visitForm("1"), v.open.Form.XForm.SHA256: visitForm("2")} {
+			res, body, _ := v.do("GET", "files/"+sha, "", nil, nil)
+			if string(body) != want || res.Header.Get("Cache-Control") != "no-store" || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/xml") {
+				t.Errorf("%v %.80s", res.Header, body)
+			}
+		}
+		if got := v.send(begun); got != "accepted" {
+			t.Error(got)
+		}
+	})
+}
+
+// What was right when a link was made can become wrong by itself. It must not keep the office from changing the rest.
+func TestChangingALinkAfterANewVersion(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newLinkWorld(t, s, c)
+		var guests ListOut
+		w.office.ok("POST", "/api/v1/projects/"+w.project+"/lists", ListNew{Name: "guests", Title: "Guests", Properties: []string{"age", "born"}, Settings: store.ListSettings{Access: "owner", Conflicts: "newest"}}, &guests)
+		w.office.ok("POST", "/api/v1/lists/"+guests.ID+"/rows", ListRowNew{ID: rowID("Asha"), Label: "আশা ১", Data: map[string]string{"age": " ৪৫ ", "born": "১৯৮১-০২-০৩"}}, nil)
+		form := func(version, more string) string {
+			return `<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa"><h:head><h:title>Guests</h:title><model>
+<instance><data id="guests" version="` + version + `"><name/><age/>` + more + `<meta><instanceID/></meta></data></instance>
+<bind nodeset="/data/name" type="string"/><bind nodeset="/data/age" type="int"/>` + strings.Replace(more, "<born/>", `<bind nodeset="/data/born" type="date"/>`, 1) + `
+<bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/></model></h:head>
+<h:body><input ref="/data/name"><label>Name</label></input><input ref="/data/age"><label>Age</label></input>` + strings.Replace(more, "<born/>", `<input ref="/data/born"><label>Born</label></input>`, 1) + `</h:body></h:html>`
+		}
+		w.form = w.publish("Guests", form("1", "<born/>"))
+		l := w.make(func(st *links.LinkSettings) {
+			st.Mode, st.List, st.Prefill = "person", guests.ID, map[string]string{"name": "label", "age": "age", "born": "born"}
+		})
+		w.office.ok("POST", "/api/v1/links/"+l.ID+"/people", nil, nil)
+		var ps PublicLinkPeople
+		w.office.ok("GET", "/api/v1/links/"+l.ID+"/people", nil, &ps)
+		v := w.visitor(ps.People[0].URL)
+		v.mustOpen()
+		// A list holds what people have typed, and a record holds numbers and dates in one way only.
+		if want := map[string]string{"name": "আশা ১", "age": "45", "born": "1981-02-03"}; !maps.Equal(v.open.Prefill, want) {
+			t.Errorf("%q", v.open.Prefill)
+		}
+
+		at := "/api/v1/forms/" + w.form
+		var d FormDraftOut
+		w.office.ok("PUT", at+"/draft", FormDraftIn{XForm: w.office.formFile(w.project, form("2", ""))}, &d)
+		w.office.ok("POST", at+"/publish", PublishIn{Base: d.Draft.Version.SavedAt, AcceptWarnings: true}, nil)
+		w.change(l, func(st *links.LinkSettings) { st.Thanks = "Thank you" })
+		v.mustOpen()
+		st := l.Settings
+		st.Prefill = map[string]string{"name": "label", "born": "age"}
+		w.office.fails("PUT", "/api/v1/links/"+l.ID, PublicLinkIn{Name: "x", Settings: st}, "prefill:question_unknown")
+		st.Prefill = map[string]string{"name": "label"}
+		w.office.ok("PUT", "/api/v1/links/"+l.ID, PublicLinkIn{Name: "x", Settings: st}, nil)
+	})
+}

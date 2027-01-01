@@ -57,6 +57,7 @@
     <string name="errors_row_deleted" formatted="false">This row has been deleted. Restore it first if you want to change it.</string>
     <string name="errors_row_exists" formatted="false">The list already has a row with this ID. Use another ID, or change that row.</string>
     <string name="errors_list_in_use" formatted="false">A form still uses this list. Take the list out of the form and publish it, then delete the list.</string>
+    <string name="errors_list_has_links" formatted="false">Links for single people were made from this list. End these links for good first: each is with its form, under “Links”. Then delete the list.</string>
     <string name="errors_property_in_use" formatted="false">A form still uses this column. Take it out of the form and publish it, then remove the column.</string>
     <string name="errors_property_decides_access" formatted="false">This column decides who sees which rows. Change that in the settings of the list first.</string>
     <string name="errors_outside_rows" formatted="false">Your role covers only some of the rows, and this one would not be among them.</string>

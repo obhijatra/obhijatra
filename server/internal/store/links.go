@@ -13,28 +13,32 @@ type PublicLink struct {
 	Name    string
 	// Hash is the keyed hash of the token, and Token the token itself, encrypted. Both are empty for links for
 	// single persons: there each LinkPerson has its own.
-	Hash         string
-	Token        []byte
-	Settings     json.RawMessage
-	Status       string // active, paused or revoked
-	Records      int64
-	LastRecordAt int64
-	CreatedAt    int64
-	CreatedBy    string
-	UpdatedAt    int64
-	RevokedAt    int64
-	// CreatedByName, People and Answered are filled when listing.
-	CreatedByName    string
+	Hash          string
+	Token         []byte
+	Settings      json.RawMessage
+	Status        string // active, paused or revoked
+	Records       int64
+	LastRecordAt  int64
+	CreatedAt     int64
+	CreatedBy     string
+	UpdatedAt     int64
+	RevokedAt     int64
+	CreatedByName string
+	// People and Answered are filled only by PublicLinks and CountedPublicLink.
 	People, Answered int64
 }
 
-const linkCols = `l.id, l.project_id, l.form_id, l.name, COALESCE(l.hash, ''), l.token, l.settings, l.status, l.records, l.last_record_at,
-	l.created_at, COALESCE(l.created_by, ''), l.updated_at, l.revoked_at, COALESCE(a.name, ''),
-	(SELECT COUNT(*) FROM link_people p WHERE p.link_id = l.id), (SELECT COUNT(*) FROM link_people p WHERE p.link_id = l.id AND p.answered_at > 0)`
+const (
+	linkCols = `l.id, l.project_id, l.form_id, l.name, COALESCE(l.hash, ''), l.token, l.settings, l.status, l.records, l.last_record_at,
+	l.created_at, COALESCE(l.created_by, ''), l.updated_at, l.revoked_at, COALESCE(a.name, '')`
+	// With 50,000 persons this takes longer than everything else that a visitor asks for, so it is only for the office.
+	linkCounts = `(SELECT COUNT(*) FROM link_people p WHERE p.link_id = l.id), (SELECT COUNT(*) FROM link_people p WHERE p.link_id = l.id AND p.answered_at > 0)`
+	linkNone   = `0, 0`
+)
 
-func (t *Tx) publicLinks(rest string, args ...any) ([]PublicLink, error) {
+func (t *Tx) publicLinks(counts, rest string, args ...any) ([]PublicLink, error) {
 	out := []PublicLink{}
-	err := t.Rows(`SELECT `+linkCols+` FROM public_links l LEFT JOIN accounts a ON a.id = l.created_by WHERE `+rest, args, func(scan func(...any) error) error {
+	err := t.Rows(`SELECT `+linkCols+`, `+counts+` FROM public_links l LEFT JOIN accounts a ON a.id = l.created_by WHERE `+rest, args, func(scan func(...any) error) error {
 		var l PublicLink
 		var settings string
 		err := scan(&l.ID, &l.Project, &l.Form, &l.Name, &l.Hash, &l.Token, &settings, &l.Status, &l.Records, &l.LastRecordAt,
@@ -46,8 +50,8 @@ func (t *Tx) publicLinks(rest string, args ...any) ([]PublicLink, error) {
 	return out, err
 }
 
-func (t *Tx) onePublicLink(rest string, args ...any) (PublicLink, error) {
-	ls, err := t.publicLinks(rest, args...)
+func (t *Tx) onePublicLink(counts, rest string, args ...any) (PublicLink, error) {
+	ls, err := t.publicLinks(counts, rest, args...)
 	if err != nil {
 		return PublicLink{}, err
 	}
@@ -58,16 +62,29 @@ func (t *Tx) onePublicLink(rest string, args ...any) (PublicLink, error) {
 }
 
 // PublicLink returns a link by its ID.
-func (t *Tx) PublicLink(id string) (PublicLink, error) { return t.onePublicLink(`l.id = ?`, id) }
+func (t *Tx) PublicLink(id string) (PublicLink, error) {
+	return t.onePublicLink(linkNone, `l.id = ?`, id)
+}
+
+// CountedPublicLink returns a link by its ID and how many persons it has.
+func (t *Tx) CountedPublicLink(id string) (PublicLink, error) {
+	return t.onePublicLink(linkCounts, `l.id = ?`, id)
+}
 
 // PublicLinkByHash returns the link whose token has this hash.
 func (t *Tx) PublicLinkByHash(hash string) (PublicLink, error) {
-	return t.onePublicLink(`l.hash = ?`, hash)
+	return t.onePublicLink(linkNone, `l.hash = ?`, hash)
 }
 
 // PublicLinks lists the links of a form, newest first.
 func (t *Tx) PublicLinks(form string) ([]PublicLink, error) {
-	return t.publicLinks(`l.form_id = ? ORDER BY l.id DESC`, form)
+	return t.publicLinks(linkCounts, `l.form_id = ? ORDER BY l.id DESC`, form)
+}
+
+// ListHasLinks says whether a link that was not revoked is for the single persons of this list.
+func (t *Tx) ListHasLinks(l List) (bool, error) {
+	text, path := t.kind.JSONText("settings", "list")
+	return t.exists(`SELECT 1 FROM public_links WHERE project_id = ? AND status <> 'revoked' AND `+text+` = ?`, l.Project, path, l.ID)
 }
 
 // LivePublicLinks counts the links of a form that were not revoked.

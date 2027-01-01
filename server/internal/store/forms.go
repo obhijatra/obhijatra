@@ -447,6 +447,18 @@ func (t *Tx) FormFiles(version string) ([]FormFile, error) {
 	return out, err
 }
 
+// PublishedFile returns the file with this fingerprint that a published version of the form has, and of how many
+// files that version consists. The form itself counts as one of them and has no name here.
+func (t *Tx) PublishedFile(form, sha string) (f FormFile, of int, err error) {
+	err = t.Row(`SELECT x.name, x.type, x.size, (SELECT COUNT(*) FROM form_files n WHERE n.version_id = v.id) + 1 FROM form_versions v JOIN (
+			SELECT id AS version_id, '' AS name, '' AS type, xform_size AS size FROM form_versions WHERE xform_sha256 = ?
+			UNION ALL SELECT version_id, name, type, size FROM form_files WHERE sha256 = ? AND list_id IS NULL
+		) x ON x.version_id = v.id
+		WHERE v.form_id = ? AND v.state = 'published' ORDER BY v.published_at DESC, v.id DESC, x.name LIMIT 1`, []any{sha, sha, form}, &f.Name, &f.Type, &f.Size, &of)
+	f.SHA = sha
+	return f, of, err
+}
+
 // SetDraftFiles replaces the attachments of a draft.
 func (t *Tx) SetDraftFiles(version string, files []FormFile) error {
 	// Holds the row, so that the draft cannot be published in the meantime.

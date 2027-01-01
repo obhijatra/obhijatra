@@ -156,6 +156,8 @@ type visitProblem struct {
 	Status  int
 	Code    string
 	OpensAt int64 `json:"opens_at"`
+	Begun   bool
+	Until   int64
 	Sum     *visitSum
 	Files   []int
 }
@@ -262,7 +264,7 @@ func (v *visitor) put(p *photo) string {
 
 // answers is what a visitor sends.
 type answers struct {
-	Pass        string   `json:"pass"`
+	Pass        string   `json:"-"`
 	Instance    string   `json:"instance"`
 	VersionID   string   `json:"version_id"`
 	Mode        string   `json:"mode"`
@@ -314,7 +316,7 @@ func (v *visitor) sending(a answers) (string, visitProblem) {
 	if err != nil {
 		v.t.Fatal(err)
 	}
-	_, out, p := v.do("POST", "records", "application/json", b, nil)
+	_, out, p := v.do("POST", "records", "application/json", b, map[string]string{"Obhijatra-Pass": a.Pass})
 	var got struct{ Status string }
 	if p.Code == "" {
 		_ = json.Unmarshal(out, &got)
@@ -368,11 +370,16 @@ func TestAnswerByLink(t *testing.T) {
 		}
 		var rec RecordDetail
 		w.office.ok("GET", "/api/v1/submissions/"+rs[0].ID, nil, &rec)
-		if rec.LinkName != "For everyone" || rec.LinkPerson != "" || !strings.Contains(string(rec.Data), "Asha") {
+		if rec.Record.LinkName != "For everyone" || rs[0].LinkName != "For everyone" || rec.LinkPerson != "" || !strings.Contains(string(rec.Data), "Asha") {
 			t.Errorf("%+v", rec)
 		}
 		if status, got := w.office.do("GET", "/api/v1/submissions/"+rs[0].ID+"/files/front.jpg", nil); status != 200 || string(got) != "a photograph" {
 			t.Errorf("%d %q", status, got)
+		}
+		var table ExportOut
+		w.office.ok("POST", "/api/v1/forms/"+w.form+"/exports", ExportIn{Format: "csv", Fields: []string{"name"}, System: true}, &table)
+		if _, file := w.office.get("/api/v1/forms/"+w.form+"/exports/"+table.ID, nil); !strings.Contains(file, ",_source,_link,") || !strings.Contains(file, ",public,For everyone,") {
+			t.Errorf("the table says which link it was: %s", file)
 		}
 		w.office.ok("GET", "/api/v1/links/"+l.ID, nil, &l)
 		if l.Records != 1 || l.LastRecordAt != c.Now().UnixMilli() {
@@ -433,8 +440,8 @@ func TestLinkOpensAndCloses(t *testing.T) {
 		}
 		late := v.fill("Late")
 		c.Add(2 * time.Hour)
-		if got := v.opens(); got != "link_closed" {
-			t.Error("after the end:", got)
+		if _, _, p := v.do("GET", "form", "", nil, nil); p.Code != "link_closed" || !p.Begun || p.Until != now+27*hour {
+			t.Errorf("after the end: %+v", p)
 		}
 		if got := v.send(late); got != "accepted" {
 			t.Error("begun before the end:", got)
@@ -443,6 +450,9 @@ func TestLinkOpensAndCloses(t *testing.T) {
 			t.Error(got)
 		}
 		c.Add(24 * time.Hour)
+		if _, _, p := v.do("GET", "form", "", nil, nil); p.Code != "link_closed" || p.Begun || p.Until != 0 {
+			t.Errorf("a day after the end: %+v", p)
+		}
 		tooLate := late
 		tooLate.Instance = "uuid:" + id.New()
 		if got := v.send(tooLate); got != "link_closed" {
@@ -480,10 +490,16 @@ func TestLinkOpensAndCloses(t *testing.T) {
 			w.office.ok("PUT", "/api/v1/forms/"+w.form, FormIn{Name: "Visit", Status: status, Access: "project"}, nil)
 		}
 		status("closing")
-		if a, b := v.opens(), v.send(more); a != "link_closed" || b != "accepted" {
-			t.Error(a, b)
+		if _, _, p := v.do("GET", "form", "", nil, nil); p.Code != "link_closed" || !p.Begun || p.Until != 0 {
+			t.Errorf("a form that is closing: %+v", p)
+		}
+		if got := v.send(more); got != "accepted" {
+			t.Error(got)
 		}
 		status("closed")
+		if _, _, p := v.do("GET", "form", "", nil, nil); p.Code != "link_closed" || p.Begun {
+			t.Errorf("a closed form: %+v", p)
+		}
 		if got := v.send(v.fill("Fifth")); got != "link_closed" {
 			t.Error(got)
 		}
@@ -593,11 +609,14 @@ func TestLinkForPersons(t *testing.T) {
 		// The file to send them out with.
 		status, file := w.office.do("GET", at+"/file", nil)
 		rows, err := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(file, []byte("\uFEFF")))).ReadAll()
-		if status != 200 || err != nil || len(rows) != 3 || !slices.Equal(rows[0], []string{"name", "label", "phone", "link", "answered_at"}) {
+		if status != 200 || err != nil || len(rows) != 3 || !slices.Equal(rows[0], []string{"name", "label", "phone", "link", "answered_at", "record"}) {
 			t.Fatalf("%d %q %v", status, rows, err)
 		}
 		for _, r := range rows[1:] {
-			if r[0] == rowID("=Badal") && (r[1] != "'=Badal" || r[3] != people("")["=Badal"].URL || r[4] != "") {
+			if r[0] == rowID("=Badal") && (r[1] != "'=Badal" || r[3] != people("")["=Badal"].URL || r[4] != "" || r[5] != "") {
+				t.Errorf("%q", r)
+			}
+			if r[0] == rowID("Asha") && (r[4] == "" || r[5] != people("")["Asha"].Submission) {
 				t.Errorf("%q", r)
 			}
 		}
@@ -605,8 +624,22 @@ func TestLinkForPersons(t *testing.T) {
 		// Whoever is taken off the list has no link any more, but what they had begun still comes.
 		begun := badal.fill("Badal")
 		w.office.ok("DELETE", "/api/v1/lists/"+guests.ID+"/rows/"+rowID("=Badal"), nil, nil)
-		if a, b := badal.opens(), badal.send(begun); a != "link_unknown" || b != "accepted" {
-			t.Error(a, b)
+		for _, path := range []string{"form", "files/" + badal.open.Form.XForm.SHA256, "lists/villages.csv"} {
+			if _, _, p := badal.do("GET", path, "", nil, nil); p.Code != "link_unknown" {
+				t.Errorf("%s for somebody who was taken off the list: %+v", path, p)
+			}
+		}
+		if _, _, p := badal.do("POST", "pass", "application/json", []byte(`{"ticket":"x","answer":1}`), nil); p.Code != "link_unknown" {
+			t.Errorf("%+v", p)
+		}
+		if got := badal.send(begun); got != "accepted" {
+			t.Error(got)
+		}
+		if gone := people("")[""]; gone.ID != all["=Badal"].ID || gone.Row != "" || gone.AnsweredAt == 0 {
+			t.Errorf("%+v", people(""))
+		}
+		if _, file := w.office.do("GET", at+"/file", nil); bytes.Contains(file, []byte("Badal")) || !bytes.Contains(file, []byte("Asha")) {
+			t.Errorf("%s", file)
 		}
 
 		// Who may not see the whole list may not make links from it.
@@ -615,6 +648,23 @@ func TestLinkForPersons(t *testing.T) {
 		limited.fails("GET", at+"/file", nil, "not_allowed")
 		limited.fails("POST", at, nil, "not_allowed")
 		limited.fails("POST", "/api/v1/forms/"+w.form+"/links", PublicLinkNew{Name: "x", Settings: l.Settings}, "share_lists:not_yours_to_share")
+		// But they look after one, so they can change what has nothing to do with the list.
+		st := l.Settings
+		st.ClosesAt = c.Now().Add(time.Hour).UnixMilli()
+		limited.ok("PUT", "/api/v1/links/"+l.ID, PublicLinkIn{Name: "Guests", Settings: st, Revision: l.Revision}, nil)
+		st.Prefill = map[string]string{"name": "phone"}
+		limited.fails("PUT", "/api/v1/links/"+l.ID, PublicLinkIn{Name: "Guests", Settings: st}, "list:not_yours_to_share")
+
+		// The list goes only after the links that were made from it.
+		w.office.fails("DELETE", "/api/v1/lists/"+guests.ID, nil, "list_has_links")
+		w.office.ok("POST", "/api/v1/links/"+l.ID+"/status", PublicLinkStatusIn{"revoked"}, nil)
+		w.office.ok("DELETE", "/api/v1/lists/"+guests.ID, nil, nil)
+		if got := people(""); len(got) != 1 || got[""].Row != "" {
+			t.Errorf("people of a deleted list: %+v", got)
+		}
+		if _, file := w.office.do("GET", at+"/file", nil); bytes.Contains(file, []byte("Asha")) {
+			t.Errorf("%s", file)
+		}
 	})
 }
 
@@ -808,13 +858,14 @@ func TestWhatAStrangerMayNotSend(t *testing.T) {
 				t.Errorf("%s: %q, not %q", what, got, try.want)
 			}
 		}
-		if _, _, p := v.do("POST", "records", "application/json", []byte(`{"pass":"x","more":1}`), nil); p.Code != "json_invalid" {
+		pass := map[string]string{"Obhijatra-Pass": v.open.Pass}
+		if _, _, p := v.do("POST", "records", "application/json", []byte(`{"instance":"x","more":1}`), pass); p.Code != "json_invalid" {
 			t.Errorf("%+v", p)
 		}
-		if _, _, p := v.do("POST", "records", "text/plain", []byte(`{}`), nil); p.Code != "json_needed" {
+		if _, _, p := v.do("POST", "records", "text/plain", []byte(`{}`), pass); p.Code != "json_needed" {
 			t.Errorf("%+v", p)
 		}
-		if _, _, p := v.do("POST", "records", "application/json", bytes.Repeat([]byte("x"), 10<<20), nil); p.Code != "too_large" {
+		if _, _, p := v.do("POST", "records", "application/json", bytes.Repeat([]byte("x"), 10<<20), pass); p.Code != "too_large" {
 			t.Errorf("%+v", p)
 		}
 		if _, _, p := v.do("POST", "records", "application/json", []byte("{}"), map[string]string{"Sec-Fetch-Site": "cross-site"}); p.Code != "cross_site" {
@@ -995,7 +1046,7 @@ func TestLinkLimits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res, _, p := v.do("POST", "records", "application/json", b, nil)
+		res, _, p := v.do("POST", "records", "application/json", b, map[string]string{"Obhijatra-Pass": three.Pass})
 		if p.Code != "too_fast" || res.Header.Get("Retry-After") != "1800" && res.Header.Get("Retry-After") != "1801" {
 			t.Errorf("%+v %v", p, res.Header)
 		}

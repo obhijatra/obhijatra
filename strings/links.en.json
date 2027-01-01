@@ -66,7 +66,7 @@
   "keep": "Keep unfinished answers in the browser",
   "keep_hint": "People can go on later, and the form opens without a connection. Switch it off for sensitive questions and for devices that many people share.",
   "hour": "Records in an hour from one internet address",
-  "hour_hint": "A school or an office often shares one address, so leave room for all of them.",
+  "hour_hint": "A school, an office or a mobile network often shares one address, so leave room for all of them. From one address the form can be opened four times as often.",
   "file": "Largest file, in MB",
   "file_hint": "For one photo, recording or document.",
   "make": "Make the link",
