@@ -160,6 +160,21 @@ class NewKeyTest {
         assertFails(Code.NEW_KEY) { device.enrol(newLink()) }
     }
 
+    /** docs/security/limits.md tells offices to do this on a phone that has believed somebody else. */
+    @Test
+    fun `gives the real office its place back with a new code`() = inTheOffice {
+        join(name = "First")
+        val first = person
+        val link = impostor().newLink()
+        device.createVault(device.enrol(link, device.findSite(link).newKey).id, GOOD_PIN)
+        val made = record()
+        assertEquals(Code.CERTIFICATE_UNKNOWN, sync().error)
+        join(name = "Second", withNewKey = true)
+        start(first, unlock = true)
+        assertNull(sync().error)
+        assertTrue(made.instance in server.packages.records)
+    }
+
     /** Somebody thinks better of it, or hears only now from the office that it has no new key. */
     @Test
     fun `counts for nobody else when the person gives up before there is a PIN`() = inTheOffice {

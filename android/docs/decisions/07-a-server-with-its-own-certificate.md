@@ -18,7 +18,7 @@ An office without internet has nobody who gives out certificates, so its server 
 
 **Why.** The alternative was to let people install the certificate, as browsers need it. That is ten steps on each phone, a warning by Android for as long as it stays there, and one more moment at which somebody in the same network can hand out a certificate of his own. The QR code already carries what is needed to know the server for sure.
 
-**Who can do what.** Somebody between the phone and the server can pass on the real description, but has no certificate that fits it: the second connection fails, and neither the code nor a record leaves the phone. He can learn that a phone asks for a description. If he shows a description of his own, its fingerprint is not the one in the QR code; with a typed code it is the 12 characters that the person compares, as with every server. An old description brought back is ignored by a phone that has joined, but a phone that joins for the first time cannot know that it is old. It would matter only if the key of that older authority had been stolen.
+**Who can do what.** Somebody between the phone and the server can pass on the real description, but has no certificate that fits it: the second connection fails, and neither the code nor a record leaves the phone. He can learn that a phone asks for a description. If he shows a description of his own, its fingerprint is not the one in the QR code; with a typed code it is the 12 characters that the person compares, as with every server. An old description brought back is ignored by a phone that has joined, but a phone that is just joining with a new code cannot know that it is old. It would matter only if the key of that older authority had been stolen.
 
 **Turned down.**
 
