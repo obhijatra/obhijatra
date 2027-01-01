@@ -99,7 +99,7 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
     suspend fun findSite(link: EnrolmentLink): FoundSite = registry.off {
         val site = describeSite(phone, link.url, link.fingerprint)
         val id = site.descriptor.id
-        val isNew = registry.isNewKey(id, site.key)
+        val isNew = site.isNewTo(registry.keysAt(id))
         FoundSite(
             name = site.descriptor.name,
             url = link.url,
@@ -138,8 +138,7 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
             val granted = Tables.enrolments.get(tx, enrolment)?.granted
                 ?: throw DeviceError(DeviceError.Code.NOT_FOUND)
             val last = Tables.people.all(tx).maxOfOrNull { it.order } ?: 0
-            registry.settle(tx, granted.site, granted.office)
-            Tables.people.put(tx, person.copy(order = last + 1, office = granted.office))
+            Tables.people.put(tx, person.copy(order = last + 1, office = registry.settle(tx, granted)))
             Tables.enrolments.delete(tx, enrolment)
         }
         val engine = engine(person.id)

@@ -14,6 +14,7 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code.DAMAGED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.KEYS_UNAVAILABLE
 import io.github.obhijatra.app.sync.device.DeviceError.Code.NOT_FOUND
 import io.github.obhijatra.app.sync.device.phone.Phone
+import io.github.obhijatra.app.sync.device.phone.Reader
 import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.sync.FormItem
 import kotlinx.coroutines.CoroutineDispatcher
@@ -80,24 +81,31 @@ internal class Registry(phone: Phone, private val work: CoroutineDispatcher) {
     }
 
     /**
-     * The enrolment that brought this [office] is finished. A new code says anew whom to believe, also for those who
-     * joined the same site before. Not earlier: somebody who gives up before there is a PIN leaves everything to the
-     * others as it was. What a later code has brought stays.
+     * This enrolment is finished. A new code says anew whom to believe, also for those who joined the same site before.
+     * Not earlier: somebody who gives up before there is a PIN leaves everything to the others as it was. What a later
+     * code has brought stays. So does a key that counts only since this code was sent: nobody has said yes to another
+     * in its place. Returns whom the new person believes.
      */
-    fun settle(tx: Writer, site: String, office: OfficeRow) =
-        changeOffice(tx, site) { if (it.number < office.number) office else it }
+    fun settle(tx: Writer, granted: Granted): OfficeRow {
+        val now = officeOfPeople(tx, granted.site)
+        if (now != null && now.keys.none { it == granted.siteKey || it in granted.instead }) return now
+        changeOffice(tx, granted.site) { if (it.number < granted.office.number) granted.office else it }
+        return granted.office
+    }
 
     /**
-     * True if somebody has enrolled at this site, and this key is neither the one that counts there now nor one that
-     * was announced. What is left of a store that was wiped counts as well, because its sealed records depend on that.
-     * An enrolment that is not finished counts as long as there is no other.
+     * The keys that count at this site now, among them one that was announced; none if nobody has enrolled there. What
+     * is left of a store that was wiped counts as well, because its sealed records depend on that. An enrolment that is
+     * not finished counts as long as there is no other.
      */
-    suspend fun isNewKey(site: String, key: Jwk): Boolean = db.read { tx ->
-        val offices = Tables.people.all(tx).filter { it.site == site }.map { it.office }.ifEmpty {
-            Tables.enrolments.all(tx).mapNotNull { row -> row.granted?.takeIf { it.site == site }?.office }
-        }
-        offices.maxByOrNull { it.number }?.let { key !in it.keys } ?: false
+    suspend fun keysAt(site: String): List<Jwk> = db.read { tx ->
+        val begun = Tables.enrolments.all(tx).mapNotNull { row -> row.granted?.takeIf { it.site == site }?.office }
+        (officeOfPeople(tx, site) ?: begun.maxByOrNull { it.number })?.keys.orEmpty()
     }
+
+    /** They all have the same one. */
+    private fun officeOfPeople(tx: Reader, site: String): OfficeRow? =
+        Tables.people.all(tx).find { it.site == site }?.office
 
     suspend fun <T> off(task: suspend () -> T): T = withContext(work) { task() }
 

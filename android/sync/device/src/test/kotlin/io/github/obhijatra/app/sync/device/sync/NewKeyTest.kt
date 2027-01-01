@@ -216,6 +216,28 @@ class NewKeyTest {
         }
     }
 
+    /**
+     * He was there before the office, so a second code of his needs no question until the office has its place. Nobody
+     * has said yes to him in place of the office.
+     */
+    @Test
+    fun `counts only in place of the key about which somebody was asked`() = inTheOffice {
+        device.start()
+        val his = impostor()
+        device.createVault(device.enrol(his.newLink()).id, GOOD_PIN)
+        val link = newLink()
+        val right = device.enrol(link, checkNotNull(device.findSite(link).newKey))
+        val wrong = device.enrol(his.newLink())
+        engine = device.createVault(right.id, GOOD_PIN)
+        device.createVault(wrong.id, GOOD_PIN)
+        for (row in vault.registry.people()) {
+            assertEquals(listOf(server.key.jwk), row.office.keys)
+            assertEquals(listOf("first"), row.office.authorities)
+        }
+        assertEquals(emptyList<Any>(), row().laterKeys)
+        assertNull(sync().error)
+    }
+
     /** Nobody has asked the person whether he may sign for the records of the others, and he gets no PIN before them. */
     @Test
     fun `gives somebody whose code came before the real one no say about the others`() = inTheOffice {

@@ -39,8 +39,16 @@ private const val MOST_ANSWER = 1 shl 20
 /** How this app names itself to the server. */
 internal const val PLATFORM = "android"
 
-internal class DescribedSite(val descriptor: SiteDescriptor, val key: Jwk) {
+internal class DescribedSite(
+    val descriptor: SiteDescriptor,
+    val key: Jwk,
+    /** The keys that have counted there, if the person has said yes to this one in their place. */
+    val instead: List<Jwk> = emptyList()
+) {
     val office get() = OfficeRow(listOf(key), descriptor.iat, descriptor.tls)
+
+    /** True if its key is none of those which this phone knows at the site. If it knows none, nothing is new. */
+    fun isNewTo(known: List<Jwk>) = known.isNotEmpty() && key !in known
 }
 
 /**
@@ -131,9 +139,10 @@ internal class Enrolling(private val registry: Registry, private val about: Abou
     private suspend fun describe(link: EnrolmentLink, accepted: NewKey?): DescribedSite {
         val site = describeSite(phone, link.url, link.fingerprint)
         val id = site.descriptor.id
-        val isAccepted = accepted?.site == id && accepted.fingerprint == site.key.kid
-        if (!isAccepted && registry.isNewKey(id, site.key)) throw DeviceError(Code.NEW_KEY)
-        return site
+        val known = registry.keysAt(id)
+        if (!site.isNewTo(known)) return site
+        if (accepted?.site != id || accepted.fingerprint != site.key.kid) throw DeviceError(Code.NEW_KEY)
+        return DescribedSite(site.descriptor, site.key, instead = known)
     }
 
     private suspend fun store(row: EnrolmentRow) = registry.db.write { Tables.enrolments.put(it, row) }
@@ -213,7 +222,8 @@ internal class Enrolling(private val registry: Registry, private val about: Abou
             siteKey = site.key,
             siteIat = site.descriptor.iat,
             seal = site.descriptor.seal,
-            office = site.office
+            office = site.office,
+            instead = site.instead
         )
     }
 

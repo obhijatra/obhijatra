@@ -158,7 +158,12 @@ internal data class Granted(
     @Serializable(JwkSerializer::class) val siteKey: Jwk,
     val siteIat: Long,
     val seal: List<String>,
-    val office: OfficeRow = OfficeRow(listOf(siteKey), siteIat)
+    val office: OfficeRow = OfficeRow(listOf(siteKey), siteIat),
+    /** The keys that counted at the site then, if the person has said yes to [siteKey] in their place. */
+    val instead: List<
+        @Serializable(JwkSerializer::class)
+        Jwk
+        > = emptyList()
 )
 
 /** The keys that a person has accepted for one form; see Trust. */
