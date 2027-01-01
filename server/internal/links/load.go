@@ -186,10 +186,10 @@ func (u *unused) take(f unusedFile, rest int64, r room) (took, ok bool, gone []u
 }
 
 // content makes room on the disk for a record itself. It takes no part in what its files may have.
-func (u *unused) content(link, network, record string, size int64, r room) (gone []unusedFile, ok bool) {
+func (u *unused) content(link, network, instance string, size int64, r room) (gone []unusedFile, ok bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	f := unusedFile{link: link, network: network, record: record}
+	f := unusedFile{link: link, network: network, record: instance}
 	u.sign(f, 0, 1)
 	u.sign(f, 0, -1)
 	return u.fit(f, size, r, false)

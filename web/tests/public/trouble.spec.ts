@@ -139,7 +139,7 @@ test('files go one by one, and after a cut only what is missing goes again', asy
     expect(record!.files.map((f) => f.size)).toEqual([900_000, 700_000]);
 });
 
-test('two people whose form makes the same ID from their name are both heard', async ({
+test('two people of one name both count where a form makes the ID from it', async ({
     office,
     open,
     site,
@@ -168,12 +168,11 @@ test('two people whose form makes the same ID from their name are both heard', a
     }
     line.mend();
     await online(page);
-    await expect.poll(async () => (await link.records('with')).length, { timeout: 30_000 }).toBe(2);
-    const records = await link.records('with');
-    expect(records.map((r) => [r.record.instance, r.files.length])).toEqual(
-        Array.from({ length: 2 }, () => ['uuid:রহিমা খাতুন', 1]),
-    );
-    expect(records.map((r) => r.record.quarantine).sort()).toEqual(['', 'same_instance']);
+    await expect.poll(async () => (await link.records()).length, { timeout: 30_000 }).toBe(2);
+    for (const { record, files, data } of await link.records()) {
+        expect(record.instance).toMatch(/^uuid:[0-9a-f-]{36}$/);
+        expect([(data as { owner: string }).owner, files.length]).toEqual(['রহিমা খাতুন', 1]);
+    }
     line.close();
 });
 

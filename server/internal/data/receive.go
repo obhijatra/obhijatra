@@ -144,11 +144,12 @@ func (s Service) Receive(t *store.Tx, who authz.Principal, in Incoming) (Outcome
 	}
 	if gone, same, err := t.SubmissionPurged(in.Form.ID, in.Instance, in.hash()); err != nil {
 		return Outcome{}, err
-	} else if same {
+	} else if gone {
+		if !same {
+			// These answers were never here, so nobody has decided to delete them.
+			return Outcome{Status: Rejected, Reason: reasonHash}, nil
+		}
 		return Outcome{Status: Duplicate, Reason: ReasonDeleted}, nil
-	} else if gone && in.Source != SourceLink {
-		// These answers were never here, so nobody has decided to delete them. By a link they may be another person's.
-		return Outcome{Status: Rejected, Reason: reasonHash}, nil
 	}
 	now := s.Site.Clock.Ms()
 	if err := s.keepFiles(t, in.Files, now); err != nil {
@@ -643,10 +644,10 @@ func sameFiles(a []File, b []store.SubmissionFile) bool {
 
 // receiveOther handles a record whose instance ID is here with other content. The same person cannot have
 // finished two different records under one ID, so that is refused and their device keeps it. From somebody
-// else it is a record of its own, and nobody knows who answers by a link. When one of the two is end-to-end
-// encrypted, the server cannot compare them. In all these cases both are kept, and a person looks at them.
+// else it is a record of its own, and when one of the two is end-to-end encrypted the server cannot
+// compare them. Then both are kept, and a person looks at them.
 func (s Service) receiveOther(t *store.Tx, who authz.Principal, in Incoming, have []store.SubmissionRevision) (Outcome, error) {
-	if !in.sealed() && in.Source != SourceLink {
+	if !in.sealed() {
 		for _, h := range have {
 			if h.Mode != modeE2EE && (in.Source != sourceDevice || h.Account == in.Account) {
 				return Outcome{Status: Rejected, Reason: reasonHash}, nil

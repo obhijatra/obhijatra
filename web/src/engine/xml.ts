@@ -66,6 +66,15 @@ export function metaIn(xml: string, name: 'instanceID' | 'deprecatedID' | 'insta
     return (meta && firstChild(meta, name)?.textContent?.trim()) || null;
 }
 
+/** The record with another ID, where it has a place for one. */
+export function withInstanceId(xml: string, id: string): string {
+    const doc = parseXml(xml, { malformed: 'record_not_xml' });
+    const meta = firstChild(doc.documentElement, 'meta');
+    const own = meta && firstChild(meta, 'instanceID');
+    if (own) own.textContent = id;
+    return serialiseXml(doc);
+}
+
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
 // XML 1.0 has no way to write these, so a record holding one could never be read again.
 // oxlint-disable-next-line no-control-regex

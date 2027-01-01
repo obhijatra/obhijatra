@@ -27,8 +27,6 @@ const (
 	sourceOpenRosa = "openrosa"
 	// sourceWeb is a correction by somebody at the office.
 	sourceWeb = "web"
-	// SourceLink is a record of somebody without an account, who answered by a link.
-	SourceLink = "public"
 )
 
 // Everybody else waits while the revisions of a record move to another one. So there is a limit to what may

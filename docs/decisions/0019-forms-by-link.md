@@ -17,9 +17,12 @@
 
 **What follows.** "Once per browser" is a help against mistakes, and the pages say so. A form that reads a shared list can have a link only when somebody who may see the whole list says that its rows may go to everyone with the link. What a public record asks of a shared list always waits for a person.
 
+Every record by a link has a random ID, also where the form would make one from an answer, such as a name or a number. When somebody at the office corrects such a record, the form makes its own ID again.
+
 **Turned down.**
 
 - *A picture puzzle or a service that watches visitors:* sends people's data to another company, and shuts out people who cannot see well.
 - *Letting the browser do long sums before sending:* costs battery and minutes on a cheap phone, and nothing to whoever has a fast computer.
 - *The token in the path or the query:* it would stand in the log of every proxy on the way.
+- *Keeping an ID that the form makes from an answer:* a stranger could take it before the person who has it sends from a phone, could ask the server which IDs are there, and two people of one name would stand in each other's way.
 - *Accounts for people who answer:* another password to forget, and personal data that nobody asked for.

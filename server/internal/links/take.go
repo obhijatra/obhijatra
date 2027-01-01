@@ -68,9 +68,10 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	if err != nil || rest < 0 || rest > maxRest {
 		return errRecord
 	}
-	record, err := recordOf(r, sha) // without a mark it is one of its own
-	if err != nil {
-		return err
+	// Without a mark of its record it is one of its own.
+	record := cmp.Or(r.Header.Get("Obhijatra-Record"), sha)
+	if record != sha && !instanceID.MatchString(record) {
+		return errRecord
 	}
 	limits := s.limits(v.settings)
 	switch {
@@ -250,17 +251,7 @@ type recordIn struct {
 	FinishedAgo int64    `json:"finished_ago"`
 }
 
-var recordMark = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
-
-// recordOf is the mark that the browser has given a record and sends with each of its parts. It is not the ID of the
-// record, which a form may make from an answer, so that two people have the same.
-func recordOf(r *http.Request, otherwise string) (string, error) {
-	mark := r.Header.Get("Obhijatra-Record")
-	if mark != "" && !recordMark.MatchString(mark) {
-		return "", errRecord
-	}
-	return cmp.Or(mark, otherwise), nil
-}
+var instanceID = regexp.MustCompile(`^uuid:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 func (s *Service) takeRecord(w http.ResponseWriter, r *http.Request, v *visit) error {
 	p, err := s.readPass(v, r)
@@ -272,7 +263,7 @@ func (s *Service) takeRecord(w http.ResponseWriter, r *http.Request, v *visit) e
 		return err
 	}
 	content, err := b64.DecodeString(in.Content)
-	if err != nil || !osp.InstanceText(in.Instance) || in.Mode != forms.ModeSealed && in.Mode != forms.ModeE2EE {
+	if err != nil || !instanceID.MatchString(in.Instance) || in.Mode != forms.ModeSealed && in.Mode != forms.ModeE2EE {
 		return errRecord
 	}
 	if len(content) > maxContent {
@@ -281,12 +272,8 @@ func (s *Service) takeRecord(w http.ResponseWriter, r *http.Request, v *visit) e
 	if len(in.Files) > data.MaxFiles {
 		return errRecord
 	}
-	record, err := recordOf(r, in.Instance)
-	if err != nil {
-		return err
-	}
 	err = s.makeRoom(r.Context(), s.limits(v.settings), func(r room) ([]unusedFile, bool) {
-		return s.unused.content(v.link.ID, v.network, record, int64(len(content)), r)
+		return s.unused.content(v.link.ID, v.network, in.Instance, int64(len(content)), r)
 	})
 	if err != nil {
 		return err
@@ -346,7 +333,7 @@ func (s *Service) receipts(l store.PublicLink, papers []string) (out []receipt, 
 // unpack opens a record as far as this server can: its answers, or only what is sealed if they are for the
 // organisation alone. plain is what the seal held.
 func (s *Service) unpack(ctx context.Context, v *visit, in recordIn, content []byte) (rec data.Incoming, plain []byte, err error) {
-	rec = data.Incoming{Instance: in.Instance, Source: data.SourceLink, Link: v.link.ID, CompletedAt: s.finished(in.FinishedAgo)}
+	rec = data.Incoming{Instance: in.Instance, Source: "public", Link: v.link.ID, CompletedAt: s.finished(in.FinishedAgo)}
 	err = s.Site.DB.Read(ctx, func(t *store.Tx) (err error) {
 		rec.Form, rec.Version, rec.Schema, err = s.Forms.Version(t, in.VersionID)
 		if errors.Is(err, store.ErrNotFound) || err == nil && rec.Form.ID != v.link.Form {
@@ -494,14 +481,6 @@ func (s *Service) keep(ctx context.Context, v *visit, p pass, rec data.Incoming,
 		if status == data.Duplicate {
 			return nil
 		}
-		if status == data.Quarantined {
-			status = "held"
-			if out.Reason == data.ReasonSameInstance {
-				// A form may make the ID from an answer, such as a name. Nobody who guesses one learns here whether
-				// somebody of that name has answered.
-				status = data.Accepted
-			}
-		}
 		now := s.Site.Clock.Ms()
 		if v.person.ID != "" {
 			if err := t.AnswerLinkPerson(v.person.ID, out.Submission, now); err != nil {
@@ -520,6 +499,9 @@ func (s *Service) keep(ctx context.Context, v *visit, p pass, rec data.Incoming,
 		for _, one := range receipts {
 			s.unused.used(v.link.ID, one.Sealed)
 		}
+	}
+	if status == data.Quarantined {
+		status = "held"
 	}
 	return status, nil
 }

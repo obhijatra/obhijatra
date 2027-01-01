@@ -77,12 +77,12 @@ export class PublicLink {
         });
     }
 
-    /** What the office has, the newest first. Whatever is held back counts only `with` it. */
-    async records(quarantined: '' | 'with' = ''): Promise<RecordDetail[]> {
+    /** What the office has, the newest first. */
+    async records(): Promise<RecordDetail[]> {
         const { who } = this.desk;
         const { rows } = await who.call('POST /api/v1/forms/{form}/submissions/query', {
             path: { form: this.form },
-            body: { records: { quarantined } },
+            body: { records: {} },
         });
         return Promise.all(
             rows.map((r) => who.call('GET /api/v1/submissions/{submission}', { path: { submission: r.id } })),

@@ -344,22 +344,22 @@ export async function discardDraft(id: string): Promise<void> {
  * Seals the finished record and puts it on its way. Where the browser keeps nothing or has no room, the page itself
  * holds it until the server has it, and says that it must stay open.
  */
-export async function finish(record: Finished): Promise<void> {
+export async function finish(finished: Finished): Promise<void> {
     const { id, form } = page.task!;
     const opening = page.opening!;
-    const { sealRecord } = await again(() => import('./seal'));
+    const { sealRecord, underRandomId } = await again(() => import('./seal'));
+    const record = underRandomId(finished, id);
     const files: WaitingRow['files'] = [];
     /** The sealed files, once the browser has refused to keep one. */
     let loose: Map<string, Blob> | null = store ? null : new Map();
     const content = await sealRecord(record, opening, document.documentElement.lang, async (f) => {
-        if (!loose && !(await keeps(store!.keepSealed(id, f.sha256, f.bytes))))
-            loose = await takeOut(id, files);
+        if (!loose && !(await keeps(store!.keepSealed(record.instanceId, f.sha256, f.bytes))))
+            loose = await takeOut(record.instanceId, files);
         loose?.set(f.sha256, new Blob([f.bytes]));
         files.push({ sha256: f.sha256, size: f.bytes.length, receipt: '' });
     });
     const row: WaitingRow = {
-        id,
-        instance: record.instanceId,
+        id: record.instanceId,
         link,
         token: address.token,
         title: opening.title,

@@ -314,7 +314,7 @@ func TestUnusedFilesMakeWayOnAFullDisk(t *testing.T) {
 			return p
 		}
 		put("somebody", "no mark of a record", "record_invalid")
-		busy, late := id.New(), id.New()
+		busy, late := "uuid:"+id.New(), "uuid:"+id.New()
 		left, first, whole := put("", "left behind", ""), put(busy, strings.Repeat("the first", 50_000), ""), put(late, "the whole", "")
 		c.Add(90 * time.Minute)
 		second := put(busy, "the second", "")
@@ -339,9 +339,8 @@ func TestUnusedFilesMakeWayOnAFullDisk(t *testing.T) {
 		}
 		// Its record comes at last, and that is what keeps its file.
 		gone = left
-		comes := v.fill("Karim", whole)
-		comes.Record = late
-		if got := v.send(comes); got != "accepted" {
+		xml := strings.Replace(visitXML(late, "Karim", "front.jpg", "", "1"), `id="visit"`, `id="`+v.open.Form.ID+`"`, 1)
+		if got := v.send(v.pack(late, xml, whole)); got != "accepted" {
 			t.Error("a record whose file has waited:", got)
 		}
 		there(false, true, true)

@@ -117,7 +117,7 @@ export interface Way {
     onProgress?(sent: number): void;
     /** All of it has left: the server may have it, even if no answer comes. */
     onLeft?(): void;
-    /** The mark of the record to which this belongs. The server keeps its files for as long as more of them come. */
+    /** The number of the record to which a file belongs. The server keeps its files for as long as more of them come. */
     readonly record?: string;
     /** So many bytes of files the same record brings after this one. The server begins only what has room as a whole. */
     readonly rest?: number;

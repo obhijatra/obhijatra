@@ -5,6 +5,7 @@ import { openSealer, type Sealer } from '@/device/crypto/background';
 import { type ContentFile, isFileName, plainType, writeContent } from '@/device/crypto/content';
 import { base64url, type Bytes, concat, utf8 } from '@/device/crypto/encoding';
 import type { Finished } from '@/engine/types';
+import { withInstanceId } from '@/engine/xml';
 import { Refusal, type Opening } from './server';
 
 /** The largest content that the server takes, before it is written as text (contracts/public-v1.md, section 5). */
@@ -17,6 +18,17 @@ const PIECE = 1 << 20;
 export async function getReady(): Promise<void> {
     (await openSealer([])).close();
     await import('@/device/crypto/sealing');
+}
+
+/**
+ * A form may make the ID of a record from an answer, such as a name. By a link the record gets a random one all the
+ * same: a stranger must neither take an ID before the person who has it, nor find out which ones are there. It is made
+ * of the ID of the draft, so that answers which are sent once more from there stay one record.
+ */
+export function underRandomId(record: Finished, draft: string): Finished {
+    if (/^uuid:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(record.instanceId)) return record;
+    const instanceId = `uuid:${draft}`;
+    return { ...record, instanceId, xml: withInstanceId(record.xml, instanceId) };
 }
 
 export interface SealedFile {

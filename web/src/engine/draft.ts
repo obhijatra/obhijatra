@@ -19,7 +19,7 @@ import {
     type EngineRepeat,
 } from './nodes';
 import { givenTo, isFromList, isRuledOut, notOffered, type Narrowing, type Offers } from './offers';
-import { childElements, escapeText, firstChild, metaIn, parseXml, serialiseXml } from './xml';
+import { childElements, escapeText, firstChild, metaIn, parseXml, serialiseXml, withInstanceId } from './xml';
 
 /**
  * Answers to questions that do not apply at the moment. The engine leaves them out of the record, rightly, and
@@ -163,12 +163,7 @@ export function withDeprecatedId(xml: string, id: string): string {
  */
 export function withOwnId(xml: string, instead = `uuid:${randomId()}`): string {
     const own = metaIn(xml, 'instanceID');
-    if (own !== null && own !== metaIn(xml, 'deprecatedID')) return xml;
-    const doc = parseXml(xml);
-    const meta = firstChild(doc.documentElement, 'meta');
-    const id = meta && firstChild(meta, 'instanceID');
-    if (id) id.textContent = instead;
-    return serialiseXml(doc);
+    return own !== null && own !== metaIn(xml, 'deprecatedID') ? xml : withInstanceId(xml, instead);
 }
 
 /** The answers of one entry of a repeat, taken before it is removed. A draft holds it as it is, as JSON. */
