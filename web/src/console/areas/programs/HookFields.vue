@@ -59,8 +59,8 @@ const questions = computed(() => {
         label: questionAt(f.path, schema.data!),
     }));
     const older = had.value.filter((path) => !now.some((f) => f.path === path));
-    // A question that people cannot change any more is none to choose from, but its answers still go out.
-    const still = (path: string) => schema.data!.fields.some((f) => f.path === path && f.kind === 'value');
+    // A whole group is none to choose from, nor a question that people cannot change, but its answers still go out.
+    const still = (path: string) => schema.data!.fields.some((f) => f.path === path);
     return [
         ...now,
         ...older.map((path) => ({

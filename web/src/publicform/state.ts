@@ -54,8 +54,10 @@ export const page = shallowReactive({
     task: null as Task | null,
     /** The record that was finished last on this page. */
     parcel: null as Parcel | null,
-    /** Opening the form is on its way. */
+    /** The form is being opened. */
     busy: false,
+    /** The server is being asked about the link. That stops nobody from going on with what is here. */
+    looking: false,
     /** The pass that the next record goes with; "" while a sum is to be solved. */
     pass: '',
 });
@@ -107,21 +109,27 @@ export async function start(): Promise<void> {
 
 const nameOf = (path: string): string => path.split('/').findLast(Boolean) ?? path;
 
+let looks = 0;
 /** Asks the server about the link. Without a connection the copy of the last visit has to do. */
 export async function look(): Promise<void> {
-    page.busy = true;
+    const mine = ++looks;
+    page.looking = true;
+    let found: Partial<typeof page>;
     try {
         server ??= new Server(address.token);
         link ||= await sha256(address.token);
-        await lookUp(server);
+        found = await lookUp(server);
     } catch (e) {
-        Object.assign(page, { stage: 'problem', problem: refusalOf(e), goesOn: false });
-    } finally {
-        page.busy = false;
+        found = { stage: 'problem', problem: refusalOf(e), goesOn: false };
     }
+    // Another look has begun since, and knows better.
+    if (mine !== looks) return;
+    page.looking = false;
+    // Somebody has opened the form meanwhile, and nothing takes it from the screen again.
+    if (!page.task) Object.assign(page, found);
 }
 
-async function lookUp(at: Server): Promise<void> {
+async function lookUp(at: Server): Promise<Partial<typeof page>> {
     let kept = await store?.link(link).catch(() => undefined);
     /** With what the server said last, unfinished answers go on. To begin anew, its form must be here too. */
     const last = kept?.opening ?? null;
@@ -154,8 +162,8 @@ async function lookUp(at: Server): Promise<void> {
                     problem.code === 'link_paused' ||
                     (problem.more.begun === true && pass !== ''))));
     await findDrafts();
-    Object.assign(page, { opening, pass, offline, problem, goesOn });
-    page.stage = problem ? 'problem' : answered ? 'answered' : 'door';
+    const stage = problem ? 'problem' : answered ? 'answered' : 'door';
+    return { opening, pass, offline, problem, goesOn, stage };
 }
 
 const hasForm = async (kept: LinkRow | undefined): Promise<boolean> =>

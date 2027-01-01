@@ -88,6 +88,9 @@ type parser struct {
 type action struct{ name, ref, context string }
 
 func (p *parser) document(e *elem) error {
+	if e.name == "model" {
+		return p.unknown(e)
+	}
 	return p.r.children(func(e *elem) error {
 		switch e.name {
 		case "head":
@@ -103,7 +106,7 @@ func (p *parser) document(e *elem) error {
 					}
 					return p.model(e)
 				}
-				return p.unknown()
+				return p.unknown(e)
 			})
 		case "body":
 			if p.root == nil {
@@ -111,20 +114,18 @@ func (p *parser) document(e *elem) error {
 			}
 			return p.body("", nil)
 		}
-		return p.unknown()
+		return p.unknown(e)
 	})
 }
 
 // unknown reads past an element that means nothing here. JavaRosa, the engine of the phones, looks inside such elements
-// for the model and takes the first that it meets. So one hidden there would be another form than the one that is read
-// here, and could send its records to another server (Submissions).
-func (p *parser) unknown() error {
-	return p.r.children(func(e *elem) error {
-		if e.name == "model" {
-			return p.r.refuse("model_hidden", "")
-		}
-		return p.unknown()
-	})
+// for the model and takes the first that it meets. So one that stands in another place than the head would be another
+// form than the one that is read here, and could send its records to another server (Submissions).
+func (p *parser) unknown(e *elem) error {
+	if e.name == "model" {
+		return p.r.refuse("model_hidden", "")
+	}
+	return p.r.children(p.unknown)
 }
 
 func (p *parser) model(e *elem) error {

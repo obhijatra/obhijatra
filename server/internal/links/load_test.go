@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -85,8 +86,8 @@ func TestUnusedFiles(t *testing.T) {
 		if ok != want {
 			t.Errorf("%s %s, %d bytes: %v", link, sha, size, ok)
 		}
-		if took {
-			u.end(link, sha, size, true)
+		if ok {
+			u.end(link, sha, size, took, true)
 		}
 	}
 	add("a", "1", 150, true)
@@ -99,25 +100,50 @@ func TestUnusedFiles(t *testing.T) {
 	add("b", "1", 200, true)
 	add("c", "1", 101, false) // half of it for all
 	add("c", "1", 100, true)
-	now = now.Add(12 * time.Hour) // they are deleted after a day
-	add("a", "4", 101, false)
-	add("a", "4", 100, true)
+
+	// They are deleted a day after they came the last time, and not before.
+	now = now.Add(24 * time.Hour)
+	add("a", "4", 1, false)
+	add("a", "2", 50, true)
+	now = now.Add(time.Hour)
+	add("a", "4", 151, false)
+	add("a", "4", 150, true)
+	add("a", "5", 1, false)
+	now = now.Add(25 * time.Hour)
+	add("a", "6", 200, true)
+	if len(u.files) != 1 || u.order.Len() != 1 || len(u.by) != 2 || u.by[""] != (heap{1, 200}) {
+		t.Errorf("%+v", u)
+	}
 
 	// A single record always fits, however little room there is.
 	u = newUnused(func() time.Time { return now })
 	room := func(sha string, size int64) bool {
 		took, ok := u.take("a", sha, size, 10, 50)
-		if took {
-			u.end("a", sha, size, true)
+		if ok {
+			u.end("a", sha, size, took, true)
 		}
 		return ok
 	}
 	if !room("1", 50) || !room("2", 50) || room("3", 1) {
 		t.Error("a small disk")
 	}
+
+	// Empty files do not count for nothing.
+	u = newUnused(func() time.Time { return now })
+	n := 0
+	for ; n <= mostOfLink; n++ {
+		if took, ok := u.take("a", strconv.Itoa(n), 1, 1<<40, 50); !ok {
+			break
+		} else {
+			u.end("a", strconv.Itoa(n), 1, took, true)
+		}
+	}
+	if _, ok := u.take("b", "1", 1, 1<<40, 50); n != mostOfLink || !ok {
+		t.Error(n, ok)
+	}
 }
 
-// Whatever else is sent under the name of a file, what lies on the disk stays on the count.
+// Whatever else is sent under the name of a file, what lies on the disk stays on the account, once.
 func TestUnusedFilesStayOnTheCount(t *testing.T) {
 	now := time.UnixMilli(1_800_000_000_000)
 	u := newUnused(func() time.Time { return now })
@@ -127,21 +153,34 @@ func TestUnusedFilesStayOnTheCount(t *testing.T) {
 			t.Errorf("%s: %v, %v", sha, took, ok)
 		}
 	}
-	// Two requests bring the same one at once: the slow one fails, or comes second.
+	// Two requests bring the same one at once, and the slow one fails.
 	take("1", true, true)
 	take("1", true, true)
-	u.end("a", "1", 50, true)
-	u.end("a", "1", 50, false)
+	u.end("a", "1", 50, true, true)
+	u.end("a", "1", 50, true, false)
 	take("2", true, true)
 	take("3", false, false)
-	u.end("a", "2", 50, false)
-	take("2", true, true)
-	u.end("a", "2", 50, true)
-	take("3", false, false)
+	u.end("a", "2", 50, true, false)
 	u.used("a", "1")
-	take("3", true, true)
-	take("3", false, false)
-	u.end("a", "3", 50, true)
-	u.end("a", "3", 50, true) // one more for one that is here already gives its room back
-	take("3", false, true)
+	// Or it comes second, and gives its room back.
+	take("4", true, true)
+	take("4", true, true)
+	take("5", false, false)
+	u.end("a", "4", 50, true, true)
+	u.end("a", "4", 50, true, true)
+	take("5", true, true)
+	take("6", false, false)
+	u.end("a", "5", 50, true, false)
+	// Something else under its name, which is refused, changes nothing.
+	take("4", false, true)
+	u.end("a", "4", 50, false, false)
+	take("5", true, true)
+	take("6", false, false)
+	u.end("a", "5", 50, true, false)
+	// A record takes it while it comes once more: then it lies there again for a day, and nobody has used it.
+	take("4", false, true)
+	u.used("a", "4")
+	u.end("a", "4", 50, false, true)
+	take("5", true, true)
+	take("6", false, false)
 }

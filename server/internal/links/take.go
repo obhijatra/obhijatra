@@ -88,9 +88,7 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 		return errDisk
 	}
 	stored := false
-	if took {
-		defer func() { s.unused.end(v.link.ID, sha, r.ContentLength, stored) }()
-	}
+	defer func() { s.unused.end(v.link.ID, sha, r.ContentLength, took, stored) }()
 	// Whoever hangs up when all of it has arrived finds the file here when they come back.
 	ctx := context.WithoutCancel(r.Context())
 	in := &arriving{r: r.Body, sum: sha256.New(), head: []byte{}}

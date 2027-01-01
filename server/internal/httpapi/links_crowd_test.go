@@ -186,7 +186,7 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 	if got := v.send(v.pack(instance, xml)); got != "accepted" {
 		t.Fatal(got)
 	}
-	n := 0
+	n, first := 0, []photo{}
 	for code := ""; code == ""; n++ {
 		if n > 20 {
 			t.Fatal("no end")
@@ -196,6 +196,9 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 				t.Fatal(code)
 			}
 			continue
+		}
+		if n < 4 {
+			first = append(first, file)
 		}
 		// None of this takes the file off the count: something else under its name, and a record that is here already,
 		// with this file or also with one that never came.
@@ -217,10 +220,48 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 	if got := v.send(v.fill("Asha")); got != "accepted" {
 		t.Error("a record without files:", got)
 	}
-	c.Add(25 * time.Hour)
+	// A day later they are deleted. Those that came once more meanwhile are not, and still count.
+	c.Add(20 * time.Hour)
 	v.mustOpen()
-	if got := put(50); got != "" {
-		t.Error("a day later:", got)
+	for _, file := range first {
+		if got := v.put(&file); got != "" {
+			t.Error("once more:", got)
+		}
+	}
+	c.Add(6 * time.Hour)
+	v.mustOpen()
+	if _, err := s.CleanFiles(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for i := 50; i < 50+n-1-len(first); i++ {
+		if got := put(i); got != "" {
+			t.Error("a day later:", i, got)
+		}
+	}
+	if got := put(99); got != "disk_full" {
+		t.Error("more than before:", got)
+	}
+}
+
+// What a record has taken counts no more, so a busy link goes on for as long as the disk has room.
+func TestUsedFilesAreNotBounded(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newLinkWorld(t, s, c)
+	v := w.visitor(w.make(func(st *links.LinkSettings) { st.PerHour = 10_000 }).URL)
+	v.mustOpen()
+	record := v.open.Limits.Record
+	s.Config.KeepFree, s.Free = 1, func(string) (int64, error) { return record, nil }
+	for i := range int(2*record/(19<<20)) + 3 {
+		file := photo{name: "front.jpg", plain: append([]byte{byte(i)}, make([]byte, 19<<20)...)}
+		file.sealed = v.seal(file.plain)
+		if code := v.put(&file); code != "" {
+			t.Fatal(i, code)
+		}
+		instance := "uuid:" + id.New()
+		xml := strings.Replace(visitXML(instance, "Karim", "front.jpg", "", "1"), `id="visit"`, `id="`+v.open.Form.ID+`"`, 1)
+		if got := v.send(v.pack(instance, xml, file)); got != "accepted" {
+			t.Fatal(i, got)
+		}
 	}
 }
 

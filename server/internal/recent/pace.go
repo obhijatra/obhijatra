@@ -37,8 +37,3 @@ func (p *Pace) Take(key string, burst, perHour, n float64) (ok bool, wait int64)
 	})
 	return ok, wait
 }
-
-// Give gives n tokens back to key's bucket before their time.
-func (p *Pace) Give(key string, n float64) {
-	p.buckets.Change(key, func(b *bucket) { b.used = max(0, b.used-n) })
-}

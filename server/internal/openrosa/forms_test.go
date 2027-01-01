@@ -315,6 +315,8 @@ func TestAListThatIsAPlainFile(t *testing.T) {
 		o.must(err)
 		_, err = o.lists.CreateRow(ctx, o.may(authz.ListEdit), south.ID, entities.RowNew{Label: "Char South"}, "")
 		o.must(err)
+		items, err := o.lists.CreateList(ctx, o.may(authz.ListManage), entities.ListNew{Name: "itemsets"}, "")
+		o.must(err)
 		o.setForm(forms.StatusClosed)
 		reads := func(name string) string {
 			return strings.Replace(fmt.Sprintf(plainForm, name, name, "1"), "<bind ", `<instance id="villages" src="jr://file-csv/villages.csv"/><bind `, 1)
@@ -322,15 +324,15 @@ func TestAListThatIsAPlainFile(t *testing.T) {
 		asks := func(name, question string) string {
 			return strings.Replace(fmt.Sprintf(plainForm, name, name, "1"), `<input ref="/data/name"><label>Name</label></input>`, question, 1)
 		}
-		const items = `<label>Village</label><item><label>label</label><value>name</value></item>`
+		const choices = `<label>Village</label><item><label>label</label><value>name</value></item>`
 		want := map[string]string{}
 		for name, c := range map[string]struct {
 			text, file, list, kind string
 		}{
 			"north":  {reads("north"), "villages.csv", o.list.ID, "entityList"},
 			"south":  {reads("south"), "villages.csv", south.ID, ""},
-			"search": {asks("search", `<select1 ref="/data/name" appearance="minimal search('villages')">`+items+`</select1>`), "villages.csv", o.list.ID, ""},
-			"query":  {asks("query", `<input ref="/data/name" query="instance('x')/root/item"><label>Village</label></input>`), "itemsets.csv", o.list.ID, ""},
+			"search": {asks("search", `<select1 ref="/data/name" appearance="minimal search('villages')">`+choices+`</select1>`), "villages.csv", o.list.ID, ""},
+			"query":  {asks("query", `<input ref="/data/name" query="instance('x')/root/item"><label>Village</label></input>`), "itemsets.csv", items.ID, ""},
 		} {
 			o.made(o.project, c.text, forms.File{Name: c.file, List: c.list})
 			want[name] = c.kind

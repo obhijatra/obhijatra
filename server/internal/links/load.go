@@ -4,12 +4,12 @@
 package links
 
 import (
+	chain "container/list"
 	"io"
 	"sync"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/clock"
-	"github.com/obhijatra/obhijatra/server/internal/recent"
 )
 
 // This file bounds what strangers can make the server hold: in memory for a moment, and on the disk for a day.
@@ -102,56 +102,97 @@ func (c counted) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// unused counts the files that came and that no record has used yet. Each stays for a day (site.CleanFiles), so
-// without a bound strangers could fill the disk with files and never send a record.
+// unused is the account of the files that came and that no record has used yet. They lie on the disk for a day
+// (site.CleanFiles), so without a bound strangers could fill it with files and never send a record.
 type unused struct {
-	pace *recent.Pace
-	size *recent.Map[int64] // of each such file that is on the disk, by its link and fingerprint
+	clock clock.Clock
+	mu    sync.Mutex
+	files map[string]*chain.Element // by link and fingerprint
+	order *chain.List               // the one that goes next at the front
+	by    map[string]heap           // by link, and "" for all of them, with those that are still coming
 }
+
+type (
+	heap       struct{ files, bytes int64 }
+	unusedFile struct {
+		link, sha string
+		size, at  int64
+	}
+)
+
+const (
+	// unusedFor is an hour longer than files stay, because site.CleanFiles looks once an hour.
+	unusedFor = 25 * time.Hour
+	// Small files fill no disk, but each needs a place in its directory and in this account.
+	mostOfLink, mostOfAll = 10_000, 50_000
+)
 
 func newUnused(c clock.Clock) *unused {
-	return &unused{recent.NewPace(c, 20_000), recent.New[int64](50_000)}
+	return &unused{clock: c, files: map[string]*chain.Element{}, order: chain.New(), by: map[string]heap{}}
 }
 
-const unusedFor = 24 * time.Hour
-
 // take takes room for a file before it comes in, or says no if link or all links together have too many already.
-// Whoever took room says with end what became of the file. free is how much room the disk has, and record how much a
+// Whoever asked says with end what became of the file. free is how much room the disk has, and record how much a
 // single record may bring.
 func (u *unused) take(link, sha string, size, free, record int64) (took, ok bool) {
-	if u.size.Get(link+sha) > 0 {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	for e := u.order.Front(); e != nil && u.clock.Ms()-e.Value.(*unusedFile).at >= unusedFor.Milliseconds(); e = u.order.Front() {
+		u.drop(e)
+	}
+	if u.files[link+sha] != nil {
 		return false, true // the same one again, because the answer was lost
 	}
-	ofLink, ofAll := float64(max(free/5, 2*record)), float64(max(free/2, 2*record))
-	if ok, _ := u.pace.Take(link, ofLink, ofLink/unusedFor.Hours(), float64(size)); !ok {
+	ofLink, ofAll := u.by[link], u.by[""]
+	if ofLink.files >= mostOfLink || ofAll.files >= mostOfAll || ofLink.bytes+size > max(free/5, 2*record) || ofAll.bytes+size > max(free/2, 2*record) {
 		return false, false
 	}
-	if ok, _ := u.pace.Take("", ofAll, ofAll/unusedFor.Hours(), float64(size)); !ok {
-		u.pace.Give(link, float64(size))
-		return false, false
-	}
+	u.count(link, 1, size)
 	return true, true
 }
 
-// end keeps the room that take took for a file, or gives exactly that back when the file was not stored or when
-// another request has brought the same one meanwhile.
-func (u *unused) end(link, sha string, size int64, stored bool) {
-	if stored {
-		u.size.Change(link+sha, func(n *int64) {
-			if stored = *n == 0; stored {
-				*n = size
-			}
-		})
+// end keeps the room for a file that lies on the disk now, for as long as it stays there from now on. It gives back
+// what take took when the file was not stored, or when another request has brought the same one meanwhile.
+func (u *unused) end(link, sha string, size int64, took, stored bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	e := u.files[link+sha]
+	if took && (!stored || e != nil) {
+		u.count(link, -1, -size)
 	}
-	if !stored {
-		u.give(link, size)
+	switch {
+	case !stored:
+	case e != nil:
+		e.Value.(*unusedFile).at = u.clock.Ms()
+		u.order.MoveToBack(e)
+	default:
+		if !took { // a record has used it while it came once more
+			u.count(link, 1, size)
+		}
+		u.files[link+sha] = u.order.PushBack(&unusedFile{link, sha, size, u.clock.Ms()})
 	}
 }
 
-// used takes a file off the count, because a record has it now.
-func (u *unused) used(link, sha string) { u.give(link, u.size.Take(link+sha)) }
+// used takes a file off the account, because a record has it now.
+func (u *unused) used(link, sha string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if e := u.files[link+sha]; e != nil {
+		u.drop(e)
+	}
+}
 
-func (u *unused) give(link string, size int64) {
-	u.pace.Give(link, float64(size))
-	u.pace.Give("", float64(size))
+func (u *unused) drop(e *chain.Element) {
+	f := u.order.Remove(e).(*unusedFile)
+	delete(u.files, f.link+f.sha)
+	u.count(f.link, -1, -f.size)
+}
+
+func (u *unused) count(link string, files, bytes int64) {
+	for _, key := range []string{link, ""} {
+		now := heap{u.by[key].files + files, u.by[key].bytes + bytes}
+		if u.by[key] = now; now.files == 0 {
+			delete(u.by, key)
+		}
+	}
 }

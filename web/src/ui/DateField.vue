@@ -49,6 +49,12 @@ const shownError = computed(() => {
 // For whoever sends the form: what cannot be read is no day, but it is not nothing either.
 watch(problem, (now) => input.value?.setCustomValidity(now ?? ''), { flush: 'sync' });
 
+// Another field can be the limit of this one, and what was too late may not be so any more.
+watch(
+    () => [props.min, props.max],
+    () => (problem.value === 'date_early' || problem.value === 'date_late') && read(),
+);
+
 watch(
     [model, locale],
     () => {

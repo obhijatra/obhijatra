@@ -27,7 +27,8 @@ No human being has reviewed this yet. The reviews were made by separate sessions
 
 - The first reviews confirmed 58 faults, about 20 of them serious. Among them: on a phone without free space the page could not open a form or lost answers; a limit for each network address shut out a whole school behind one address; files that were sent without a record could fill the server's disk; a form made for another server sent its records there; a deleted row of a list still opened its personal link; and "Delete" did not stop what was on its way.
 - A second look at the corrected version confirmed 17 smaller ones. Among them: answers that only the open page still held counted as sent when the page was closed too early; two shared lists under one file name got mixed up in ODK Collect; and a webhook that somebody had put right still waited for up to a day.
-- While these were corrected, one more was found in the pages of the office: a date that nobody can read, such as "the day after", was saved as no date at all. Now it has to be corrected first.
+- While these were corrected, one more was found in the pages of the office: a date that nobody can read, such as "the day after", was saved as no date at all. Now it has to be corrected first. The form builder saves by itself, so there the field only says what is wrong.
+- A last look at these corrections confirmed 7 more, none of them serious. Among them: files without a record could fill the disk over several days, because one that was sent again was not counted again; and a look at the link that came late could take an open form from the screen.
 
 **Open**
 

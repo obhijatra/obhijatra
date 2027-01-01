@@ -100,7 +100,7 @@ onBeforeUnmount(() => removeEventListener('beforeunload', closing));
                 {{ whyText(page.problem.code) }}
                 <template v-if="early">{{ w('opens_on', { when: formatDateTime(early) }) }}</template>
                 <template v-if="!final" #actions>
-                    <Button kind="tonal" :busy="page.busy" @click="look">{{ common('try_again') }}</Button>
+                    <Button kind="tonal" :busy="page.looking" @click="look">{{ common('try_again') }}</Button>
                 </template>
             </Notice>
             <template v-else-if="page.stage === 'answered' && page.opening">

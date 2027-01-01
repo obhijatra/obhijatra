@@ -13,6 +13,9 @@ import type { LinkedForm, Opening, RecordToSend, Refusal } from '@/publicform/se
 // modules anew, as a browser does; what the browser has kept is the same for all of them.
 
 const office = vi.hoisted(() => ({
+    /** Holds back what it says about the link, for as long as the test wants. */
+    line: Promise.resolve() as Promise<unknown>,
+    asked: 0,
     /** The code, the status and the rest of what it says instead of an opening. */
     closed: null as readonly [string, number, object?] | null,
     /** The same for a record. */
@@ -27,8 +30,11 @@ vi.mock('@/publicform/server', async (original) => {
         new real.Refusal(code, status, 0, (more ?? {}) as Refusal['more']);
     class Server {
         opening = async () => {
-            if (office.closed) throw no(office.closed);
-            return office.opening;
+            const { closed, opening, line } = office;
+            office.asked++;
+            await line;
+            if (closed) throw no(closed);
+            return opening;
         };
         file = async () => new Blob(['<form/>']);
         upload = async (sha: string) => {
@@ -121,7 +127,7 @@ const full = (tab: Page) => vi.spyOn(tab.store!, 'keepSealed').mockRejectedValue
 
 beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    Object.assign(office, { closed: null, refuses: null, got: [] });
+    Object.assign(office, { closed: null, refuses: null, got: [], line: Promise.resolve() });
     location.hash = `#${'a'.repeat(22)}`;
     opens();
 });
@@ -236,4 +242,45 @@ test('a personal link is free again when the server says so, but not while a rec
     opens({ mode: 'person' });
     await early.look();
     expect(early.page.stage).toBe('door');
+});
+
+test('whoever goes on is not held up by another look at the link, nor thrown out of the form by it', async () => {
+    const first = await visit();
+    await fillIn(first);
+    opens({ form: form('v2') });
+    await reload();
+    office.closed = ['no_connection', 0];
+    const tab = await reload();
+    const slow = async () => {
+        let end = () => {};
+        office.line = new Promise<void>((done) => (end = done));
+        const before = office.asked;
+        const look = tab.look();
+        await vi.waitFor(() => expect(office.asked).toBe(before + 1));
+        return { look, end };
+    };
+    // The first look hangs, and the browser says that there is a connection again.
+    const [one, two] = [await slow(), await slow()];
+    expect([tab.page.looking, tab.page.busy]).toEqual([true, false]);
+    await tab.begin(tab.page.drafts[0]);
+    expect(tab.page.stage).toBe('filling');
+    for (const { look, end } of [one, two]) {
+        end();
+        await look;
+        expect([tab.page.stage, tab.page.task?.form.version_id]).toEqual(['filling', 'v1']);
+    }
+    expect(tab.page.looking).toBe(false);
+
+    // What the older look finds out comes too late.
+    office.line = Promise.resolve();
+    await tab.leave();
+    expect(shown(tab)).toEqual({ stage: 'problem', goesOn: true, drafts: 1 });
+    const old = await slow();
+    office.closed = null;
+    office.line = Promise.resolve();
+    await tab.look();
+    expect(tab.page.stage).toBe('door');
+    old.end();
+    await old.look;
+    expect([tab.page.stage, tab.page.looking]).toEqual(['door', false]);
 });
