@@ -37,6 +37,8 @@ const skip = ref(false);
 const look = shallowRef<ListImportOut>();
 const done = shallowRef<ListImportOut>();
 const busy = ref<'' | 'look' | 'import'>('');
+/** The columns of a new file are not known yet, so nothing can be said about them. */
+const reading = ref(false);
 const errors = ref<Record<string, string | undefined>>({});
 const failure = ref<string>();
 const outdated = ref(false);
@@ -58,15 +60,28 @@ if (handed)
         { once: true },
     );
 
+/** Ends the look that runs, because something else is chosen now. Until the next one is over, nothing can be imported. */
+function lookAgain(): AbortController {
+    running?.abort();
+    busy.value = 'look';
+    failure.value = undefined; // "Try again" stands beside it
+    return (running = new AbortController());
+}
+
 async function take(chosen: File, given?: Uses) {
+    const mine = lookAgain();
+    reading.value = true;
     file.value = chosen;
     done.value = look.value = undefined;
     errors.value = {};
-    failure.value = undefined;
     skip.value = false;
     if (doubt.value) await list.run();
-    columns.value = isMap(chosen) ? [] : await columnsOf(chosen);
-    if (!isMap(chosen) && !columns.value.length) {
+    const found = isMap(chosen) ? [] : await columnsOf(chosen);
+    if (running !== mine) return; // another one was chosen meanwhile
+    reading.value = false;
+    columns.value = found;
+    if (!isMap(chosen) && !found.length) {
+        busy.value = '';
         file.value = undefined;
         errors.value = { file: l('file_unreadable') };
         return;
@@ -127,8 +142,9 @@ async function run(dry: boolean): Promise<void> {
             void list.run();
         } else {
             // Somebody changed the list since the last look, and now some lines do not fit.
+            const sentNow = file.value;
             await run(true);
-            outdated.value = true;
+            outdated.value = file.value === sentNow;
             return;
         }
         busy.value = '';
@@ -162,7 +178,9 @@ async function change(next: Uses) {
     uses.value = next;
     if (key.value && !Object.values(next).includes(key.value)) key.value = '';
     if (doubt.value) {
+        const mine = lookAgain();
         await list.run();
+        if (running !== mine) return; // something else was chosen meanwhile
         key.value ||= usualKey();
     }
     await run(true);
@@ -174,6 +192,7 @@ function find(by: string | undefined) {
 
 const adding = useAttempt(() => list.data);
 async function addColumn(column: FileColumn, name: string) {
+    const of = file.value;
     try {
         list.set(
             await call('POST /api/v1/lists/{list}/properties', {
@@ -183,7 +202,7 @@ async function addColumn(column: FileColumn, name: string) {
             }),
         );
         showSnack(l('import_added_column', { name }));
-        await change({ ...uses.value, [column.index]: name });
+        if (file.value === of) await change({ ...uses.value, [column.index]: name });
     } catch (e) {
         failure.value = Object.values(fieldErrors(e))[0] ?? errorText(e);
     }
@@ -255,12 +274,12 @@ useUnsaved(() => !!file.value && busy.value === 'import');
                     :hide-label="true"
                     :label="file ? l('file_other') : l('import_file')"
                     :max-bytes="MAX_FILE"
-                    :busy="busy !== ''"
+                    :busy="busy === 'import'"
                     :error="errors['file']"
                     @files="(files) => take(files[0]!)"
                 />
             </PageSection>
-            <section v-if="columns.length" class="c-import-part">
+            <section v-if="columns.length && !reading" class="c-import-part">
                 <h2 class="ui-title">{{ l('import_columns') }}</h2>
                 <p class="ui-muted">{{ l('import_columns_text') }}</p>
                 <ImportColumns
@@ -273,7 +292,7 @@ useUnsaved(() => !!file.value && busy.value === 'import');
                     @add="addColumn"
                 />
             </section>
-            <section v-if="file" class="c-import-part">
+            <section v-if="file && !reading" class="c-import-part">
                 <div class="c-import-key">
                     <Select
                         :model-value="key"
@@ -292,7 +311,7 @@ useUnsaved(() => !!file.value && busy.value === 'import');
                 <p v-if="busy === 'look'" class="ui-muted">{{ l('import_reads') }}</p>
                 <Banner v-if="failure" tone="error">
                     {{ failure }}
-                    <template v-if="!look" #actions>
+                    <template v-if="!look && !busy" #actions>
                         <Button @click="run(looked)">{{ common('try_again') }}</Button>
                     </template>
                 </Banner>
@@ -318,7 +337,7 @@ useUnsaved(() => !!file.value && busy.value === 'import');
                             :error="unticked && !skip ? l('import_skip_needed') : undefined"
                         />
                         <div class="c-form-actions">
-                            <Button kind="filled" :busy="busy === 'import'" @click="start">
+                            <Button kind="filled" :busy="busy !== ''" @click="start">
                                 {{ l('import_do', { n: good }) }}
                             </Button>
                         </div>
