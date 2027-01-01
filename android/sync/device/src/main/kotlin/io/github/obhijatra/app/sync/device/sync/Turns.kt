@@ -306,10 +306,14 @@ internal class Turns(
         // Before the check, so that a move to another network in the middle of it asks for another one.
         checkAt = phone.elapsed() + CHECK_EVERY_MS
         val following = async { followSite(vault, client) }
+        val known = vault.personRow().office.authorities
         var now = monitor.check()
         // What was found out about the old address says nothing about the new one.
         if (following.await() && now != Connection.GOOD) now = monitor.check()
-        if (!monitor.gotThrough && client.barrier() == Code.CERTIFICATE_UNKNOWN && learnsMore()) {
+        // Somebody else at the site may have learned of new authorities in the middle of it.
+        val isLate = now != Connection.GOOD && vault.personRow().office.authorities != known
+        val isUnknown = !monitor.gotThrough && client.barrier() == Code.CERTIFICATE_UNKNOWN
+        if (isLate || (isUnknown && learnsMore())) {
             // The line was never at fault. Counted against it, these refusals would hold everything up for ten minutes.
             monitor.giveAnotherChance()
             now = monitor.check()

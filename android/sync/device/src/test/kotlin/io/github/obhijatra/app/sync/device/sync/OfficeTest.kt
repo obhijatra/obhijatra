@@ -15,6 +15,7 @@ import io.github.obhijatra.app.sync.device.vault.json
 import io.github.obhijatra.app.sync.device.vault.with
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -139,6 +140,30 @@ class OfficeTest {
         start(first, unlock = true)
         sendsWell()
         assertEquals(listOf(OFFICE), questions)
+    }
+
+    /** One of them learns of it in the middle of the other one's check, which has been refused until then. */
+    @Test
+    fun `sends for both when two at the site check the connection one after the other`() {
+        for (later in listOf(100L, 800L, 1600L, 2900L)) {
+            inTheOffice {
+                join(name = "First")
+                val first = engine
+                join(name = "Second")
+                val second = engine
+                first.vault.unlock(GOOD_PIN)
+                questions.clear()
+                renew()
+                engine = first
+                val made = mutableListOf(record())
+                delay(later)
+                engine = second
+                made += record()
+                pass(MINUTES)
+                assertEquals("$later ms", made.map { it.instance }.toSet(), server.packages.records.keys.toSet())
+                assertEquals("$later ms", listOf(OFFICE), questions)
+            }
+        }
     }
 
     /** The site is on the internet now, or its administrator has got a certificate that the system knows. */
