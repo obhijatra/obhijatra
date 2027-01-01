@@ -78,8 +78,14 @@ const above = computed(() => [
     { label: l('links'), to: context.at('links') },
     { label: whole.seen?.name ?? '', to: context.at('links', path.link) },
 ]);
+/** What was chosen once has no field here, and what a list fills in has one only for those who see the list. */
+function there(field: string): boolean {
+    if (field === 'mode' || field === 'list') return false;
+    if (field === 'prefill') return !!state.data?.lists.some((x) => x.id === draft.value?.settings.list);
+    return FIELDS.includes(field);
+}
 const form = useSubmit(
-    FIELDS,
+    there,
     async () => {
         await whole.save();
         showSnack(t('saved'));

@@ -11,10 +11,11 @@ import { iconAdd, iconClose, iconDownload, iconOpenInNew } from '@/ui/icons/icon
 import QrCode from '@/ui/QrCode.vue';
 import IconButton from '@/ui/IconButton.vue';
 import Select from '@/ui/Select.vue';
-import TextField from '@/ui/TextField.vue';
+import { codeFor } from '@/ui/use/qr';
 import PageSection from '../../parts/PageSection.vue';
 import { person } from '../../session';
-import { questionAt, questionsIn, textIn } from '../forms/schema';
+import { questionAt, questionsOnce } from '../forms/schema';
+import FirstAnswer from './FirstAnswer.vue';
 import { withAnswers } from './link';
 import { saveCode } from './picture';
 import { l } from './words';
@@ -24,7 +25,7 @@ import { l } from './words';
 const props = defineProps<{ link: PublicLinkOut; version: FormVersionDetail | null }>();
 const page = person().site.certificate_page;
 
-const known = ref<{ path: string; value: string }[]>([]);
+const known = ref<{ id: number; path: string; value: string }[]>([]);
 const language = ref('');
 const url = computed(() =>
     withAnswers(
@@ -33,44 +34,43 @@ const url = computed(() =>
         language.value,
     ),
 );
+const fits = computed(() => codeFor(url.value) !== null);
 const schema = computed(() => props.version?.schema ?? null);
 const quoted = (text: string) =>
     text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+/** Without `allow` the browser refuses a form in a frame the place, the camera and the microphone. */
 const frame = computed(
     () =>
-        `<iframe src="${quoted(url.value)}" title="${quoted(schema.value?.title ?? props.link.name)}" style="width: 100%; height: 40rem; border: 0"></iframe>`,
+        `<iframe src="${quoted(url.value)}" title="${quoted(schema.value?.title ?? props.link.name)}" allow="geolocation; camera; microphone" style="width: 100%; height: 40rem; border: 0"></iframe>`,
 );
 
+/** Places, lines and orders have no way of writing that anybody knows by heart. */
+const TYPES = ['string', 'int', 'integer', 'decimal', 'date', 'time', 'dateTime', 'select1', 'select'];
+const fields = computed(() => questionsOnce(schema.value).filter((f) => TYPES.includes(f.type || 'string')));
 const questions = computed(() =>
-    questionsIn(schema.value)
-        .filter((f) => f.control !== 'upload')
-        .map((f) => ({ value: f.path, label: questionAt(f.path, schema.value) })),
+    fields.value.map((f) => ({ value: f.path, label: questionAt(f.path, schema.value) })),
 );
 const left = (own: string) =>
     questions.value.filter((q) => q.value === own || !known.value.some((k) => k.path === q.value));
-/** The choices of a question, to pick from instead of typing what the spreadsheet calls them. */
-const choicesOf = (path: string) =>
-    (schema.value?.fields.find((f) => f.path === path)?.choices ?? []).map((c) => ({
-        value: c.value,
-        label: textIn(c.label, schema.value!) || c.value,
-    }));
-const add = () => known.value.push({ path: left('')[0]!.value, value: '' });
+let rows = 0;
+const add = () => known.value.push({ id: ++rows, path: left('')[0]!.value, value: '' });
 </script>
 
 <template>
     <PageSection :heading="l('hand')" :text="l('hand_text')">
         <div class="l-hand">
-            <QrCode :text="url" :label="l('code')" :size="168" />
+            <QrCode v-if="fits" :text="url" :label="l('code')" :size="168" />
             <div class="ui-stack l-hand-text">
-                <CodeText :text="url" :label="l('address')" />
+                <CodeText class="l-long" :text="url" :label="l('address')" />
                 <div class="ui-cluster">
                     <Button :icon="iconOpenInNew" :href="url" target="_blank" rel="noopener">{{
                         l('open')
                     }}</Button>
-                    <Button :icon="iconDownload" @click="saveCode(url, link.name)">{{
+                    <Button v-if="fits" :icon="iconDownload" @click="saveCode(url, link.name)">{{
                         l('code_save')
                     }}</Button>
                 </div>
+                <p v-if="!fits">{{ l('code_long') }}</p>
                 <p v-if="page" class="ui-caption ui-muted">{{ l('certificate', { address: page }) }}</p>
             </div>
         </div>
@@ -84,21 +84,19 @@ const add = () => known.value.push({ path: left('')[0]!.value, value: '' });
                 ...Object.entries(NAMES).map(([value, label]) => ({ value, label })),
             ]"
         />
-        <div v-for="(k, i) in known" :key="i" class="c-row">
+        <div v-for="(k, i) in known" :key="k.id" class="c-row">
             <Select
                 :label="l('prefill_question')"
                 :options="left(k.path)"
                 :model-value="k.path"
                 @update:model-value="Object.assign(k, { path: $event, value: '' })"
             />
-            <Select
-                v-if="choicesOf(k.path).length"
+            <FirstAnswer
+                :key="k.path"
                 v-model="k.value"
-                :label="l('answer')"
-                :placeholder="l('answer_choose')"
-                :options="choicesOf(k.path)"
+                :field="fields.find((f) => f.path === k.path)!"
+                :schema="schema!"
             />
-            <TextField v-else v-model="k.value" :label="l('answer')" autocomplete="off" />
             <IconButton
                 :icon="iconClose"
                 :label="l('prefill_drop', { question: questionAt(k.path, schema) })"
@@ -108,10 +106,12 @@ const add = () => known.value.push({ path: left('')[0]!.value, value: '' });
         <div v-if="left('').length">
             <Button :icon="iconAdd" @click="add">{{ l('along_add') }}</Button>
         </div>
-        <Banner v-if="url !== link.url" tone="info">{{ l('along_changed') }}</Banner>
+        <Banner v-if="url !== link.url" tone="info">{{
+            l(fits ? 'along_changed' : 'along_changed_address')
+        }}</Banner>
     </PageSection>
     <PageSection :heading="l('website')" :text="l('website_text')">
-        <CodeText :text="frame" :label="l('website_code')" />
+        <CodeText class="l-long" :text="frame" :label="l('website_code')" />
     </PageSection>
 </template>
 
@@ -126,5 +126,13 @@ const add = () => known.value.push({ path: left('')[0]!.value, value: '' });
 .l-hand-text {
     flex: 1 1 14rem;
     min-inline-size: 0;
+}
+
+/* One Bangla letter takes nine signs in an address. What is cut off here is copied all the same. */
+.l-long code {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 8;
+    overflow: hidden;
 }
 </style>

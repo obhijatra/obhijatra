@@ -31,6 +31,17 @@ export const questionsIn = (schema: Schema | null): Field[] =>
         (x) => x.kind === 'value' && !x.meta && x.control && x.control !== 'trigger' && !x.read_only,
     );
 
+/**
+ * Those that can have an answer before anybody has begun: a group that repeats has no place for one before somebody
+ * adds an entry, and a file is no answer that one can write down.
+ */
+export function questionsOnce(schema: Schema | null): Field[] {
+    const repeats = (schema?.fields ?? []).filter((x) => x.kind === 'repeat').map((x) => `${x.path}/`);
+    return questionsIn(schema).filter(
+        (x) => x.control !== 'upload' && !repeats.some((r) => x.path.startsWith(r)),
+    );
+}
+
 export interface Changed {
     level: 'danger' | 'warn' | 'safe';
     question: string;

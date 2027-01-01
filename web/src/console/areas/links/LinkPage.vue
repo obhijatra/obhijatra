@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
+import type { Attempt } from '@/lib/api/attempt';
 import { ApiError, call } from '@/lib/api/client';
 import type { PublicLinkOut } from '@/lib/api/types.gen';
 import { common, formatDateTime, formatNumber, formatRelative } from '@/lib/i18n';
@@ -53,31 +54,38 @@ const active = project.status !== 'archived';
 const over = computed(() => link.value.status === 'revoked');
 
 const attempt = useAttempt(() => state.data);
+/** Ending is not pausing: the lost answer to one says nothing about the other. */
+const ending = ref(false);
+const last = useAttempt(() => state.data, { open: () => ending.value, read: () => state.run() });
 const doing = ref(false);
 const failure = ref('');
-async function put(status: string) {
-    state.set(await call('POST /api/v1/links/{link}/status', { path, body: { status }, attempt }));
+async function put(status: string, by: Attempt) {
+    state.set(await call('POST /api/v1/links/{link}/status', { path, body: { status }, attempt: by }));
 }
 async function pause(status: 'active' | 'paused') {
     doing.value = true;
     failure.value = '';
     try {
-        await put(status);
+        await put(status, attempt);
         showSnack(l(status === 'paused' ? 'is_paused' : 'goes_on'));
     } catch (e) {
         failure.value = errorText(e);
+        // Perhaps it was done and only the answer got lost: then the page shows that.
+        if (attempt.unseen) await state.run();
     } finally {
         doing.value = false;
     }
 }
 async function end() {
+    ending.value = true;
     const done = await confirm({
         title: l('end_title', { name: link.value.name }),
         text: l('end_text'),
         confirm: l('end'),
         danger: true,
-        work: () => put('revoked'),
+        work: () => put('revoked', last),
     });
+    ending.value = false;
     if (done) showSnack(l('is_ended'));
 }
 

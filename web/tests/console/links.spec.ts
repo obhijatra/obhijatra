@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { answer, PublicLink, send, start } from '../public/link';
-import { Desk } from './forms-kit';
+import { Desk, WELLS } from './forms-kit';
 import { expect, test } from './site';
 
 // The office makes links for people without an account, hands them out and looks after them.
@@ -70,7 +70,10 @@ test('answers that are known already go with the address', async ({ owner, open 
     await page.getByLabel('Language', { exact: true }).selectOption('বাংলা');
     const address = await addressOn(page);
     expect(address).toBe(`${plain}?lang=bn&d[owner]=Rahima+%26+sons&d[state]=dry`);
-    await expect(page.getByText('<iframe src=')).toContainText('lang=bn&amp;d[owner]=Rahima+%26+sons');
+    const frame = page.getByText('<iframe src=');
+    await expect(frame).toContainText('lang=bn&amp;d[owner]=Rahima+%26+sons');
+    // Without this a form in a frame could ask neither for the place nor for a photo.
+    await expect(frame).toContainText('allow="geolocation; camera; microphone"');
 
     const visitor = await open(null, new URL(address).pathname + new URL(address).hash);
     await visitor.getByRole('button', { name: 'শুরু করুন' }).click();
@@ -85,6 +88,78 @@ test('answers that are known already go with the address', async ({ owner, open 
             .subarray(1, 4)
             .toString(),
     ).toBe('PNG');
+});
+
+test('answers are written as people write them, and arrive in every kind of question', async ({
+    owner,
+    open,
+}) => {
+    const asks = [
+        { name: 'deep', type: 'int', label: 'How deep?' },
+        { name: 'wide', type: 'decimal', label: 'How wide?' },
+        { name: 'made', type: 'date', label: 'Made on' },
+        { name: 'opens', type: 'time', label: 'Opens at' },
+        { name: 'seen', type: 'dateTime', label: 'Last seen' },
+        { name: 'place', type: 'geopoint', label: 'Where is it?' },
+        { name: 'plan', type: 'binary', label: 'The plan', media: 'application/*' },
+    ];
+    const link = await PublicLink.make(owner, {}, { asks, name: 'Wells in numbers' });
+    const page = await open(owner, `/projects/${link.desk.project}/forms/${link.form}/links/${link.out.id}`);
+    const answerBox = (i: number) => page.getByLabel('Answer', { exact: true }).nth(i);
+    for (let i = 0; i < 5; i++) await button(page, 'Add an answer').click();
+    // A place and a file have no way of writing that somebody could type here.
+    await expect(button(page, 'Add an answer')).toHaveCount(0);
+
+    await answerBox(0).fill('about ten');
+    await expect(page.getByText('Enter a whole number.')).toBeVisible();
+    await answerBox(0).fill('১,২০০');
+    await expect(page.getByText('Enter a whole number.')).toHaveCount(0);
+    await answerBox(1).fill('12,5');
+    await expect(page.getByText('This is not a number. Write it like 12.5.')).toBeVisible();
+    await answerBox(1).fill('১২.৫');
+    await answerBox(2).fill('১৭/১২/২০২৬');
+    await answerBox(2).blur();
+    await answerBox(3).fill('2:30 pm');
+    const moment = page.getByRole('group', { name: 'Answer' });
+    await moment.getByLabel('Day').fill('18 December 2026');
+    await moment.getByLabel('Day').blur();
+    await moment.getByLabel('Time').fill('16:45');
+    await expect.poll(() => addressOn(page)).toContain('&d[seen]=2026-12-18T10');
+    const address = new URL(await addressOn(page));
+    expect(address.hash).toContain('d[deep]=1200&d[wide]=12.5&d[made]=2026-12-17&d[opens]=14');
+
+    const visitor = await open(null, address.pathname + address.hash);
+    await start(visitor);
+    const next = () => visitor.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(visitor.getByLabel('How deep?')).toHaveValue('1200');
+    await next();
+    await expect(visitor.getByLabel('How wide?')).toHaveValue('12.5');
+    await next();
+    await expect(visitor.getByRole('textbox')).toHaveValue('17 December 2026');
+    await next();
+    await expect(visitor.getByRole('textbox')).toHaveValue('14:30');
+    await next();
+    await expect(visitor.getByRole('textbox').first()).toHaveValue('18 December 2026');
+    await expect(visitor.getByRole('textbox').nth(1)).toHaveValue('16:45');
+
+    // One that goes takes only its own answer along.
+    await button(page, 'Remove “How deep?”').click();
+    await expect(answerBox(0)).toHaveValue('১২.৫');
+    await expect.poll(() => addressOn(page)).not.toContain('d[deep]');
+    expect(await addressOn(page)).toContain('?d[wide]=12.5&d[made]');
+});
+
+test('a code that cannot hold all the answers says so', async ({ owner, open }) => {
+    const link = await PublicLink.make(owner);
+    const page = await open(owner, `/projects/${link.desk.project}/forms/${link.form}/links/${link.out.id}`);
+    await button(page, 'Add an answer').click();
+    await page.getByLabel('Answer', { exact: true }).fill('রহিমা '.repeat(60));
+    await expect(page.getByText('These answers are too long for a QR code.')).toBeVisible();
+    await expect(page.getByText('For a QR code they are too long.')).toBeVisible();
+    await expect(page.locator('.ui-qr')).toHaveCount(0);
+    await expect(button(page, 'Save the code as a picture')).toHaveCount(0);
+    await page.getByLabel('Answer', { exact: true }).fill('রহিমা');
+    await expect(page.locator('.ui-qr')).toBeVisible();
 });
 
 test('each person in a shared list gets a link of their own', async ({ owner, open }) => {
@@ -213,6 +288,127 @@ test('a link is changed, paused and ended, also by two people at once', async ({
     await expect(page.getByRole('link', { name: 'Change', exact: true })).toHaveCount(0);
     await page.goto(`/projects/${link.desk.project}/forms/${link.form}/links`);
     await expect(page.getByRole('row', { name: /Poster at the market/ })).toContainText('Ended');
+});
+
+test('a personal link can be changed when the form or the list is no longer what it was', async ({
+    owner,
+    open,
+}) => {
+    const desk = await Desk.open(owner, 'Wells that change');
+    const settings = {
+        access: 'all',
+        property: '',
+        person_property: '',
+        approval: false,
+        conflicts: 'newest',
+    };
+    const list = await owner.call('POST /api/v1/projects/{project}/lists', {
+        path: { project: desk.project },
+        body: { name: 'owners', title: 'Owners of wells', properties: ['depth'], settings },
+    });
+    const row = await owner.call('POST /api/v1/lists/{list}/rows', {
+        path: { list: list.id },
+        body: { label: 'Rahima Khatun', data: { depth: '১২০' } },
+    });
+    await owner.call('POST /api/v1/lists/{list}/rows', {
+        path: { list: list.id },
+        body: { label: 'Karim Uddin', data: { depth: '85' } },
+    });
+    const link = await PublicLink.make(
+        owner,
+        { mode: 'person', list: list.id, prefill: { owner: 'label', depth: 'depth' } },
+        { desk },
+    );
+    const at = `/projects/${desk.project}/forms/${link.form}/links/${link.out.id}`;
+    const page = await open(owner, at);
+    const table = page.getByRole('table', { name: 'The people and their links' });
+    await expect(table.getByRole('row')).toHaveCount(3);
+
+    // The list holds Bangla digits, and the number arrives all the same.
+    const path = { link: link.out.id };
+    const { people } = await owner.call('GET /api/v1/links/{link}/people', { path });
+    const url = new URL(people.find((p) => p.label === 'Rahima Khatun')!.url);
+    const visitor = await open(null, url.pathname + url.hash);
+    await start(visitor);
+    await visitor.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(visitor.getByLabel('How deep is it, in feet?')).toHaveValue('120');
+
+    // A new version does not ask for the depth any more, and one person has left the list.
+    const { xml_form_id } = await owner.call('GET /api/v1/forms/{form}', { path: { form: link.form } });
+    await desk.next(link.form, xml_form_id, { version: '2', asks: WELLS.filter((a) => a.name !== 'depth') });
+    await desk.publish(link.form);
+    await owner.call('DELETE /api/v1/lists/{list}/rows/{row}', { path: { list: list.id, row: row.id } });
+    await page.goto(`${at}/change`);
+    await expect(page.getByText('The form no longer has this question. Remove this row.')).toBeVisible();
+    await page.getByLabel('After sending').fill('Thank you.');
+    await button(page, 'Save').click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await expect(table.getByText('No longer in the list')).toBeVisible();
+    await expect(button(page, 'More about Karim Uddin')).toBeVisible();
+    await expect(button(page, /More about/)).toHaveCount(1);
+
+    // What is changed must fit the form, and the keyboard goes to what does not: the depth, which stands first.
+    await page.goto(`${at}/change`);
+    await page.getByLabel('Comes from').nth(1).selectOption('ID of the row');
+    await button(page, 'Save').click();
+    await expect(page.getByLabel('Question').first()).toBeFocused();
+    await button(page, 'Remove “depth”').click();
+    await button(page, 'Save').click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+});
+
+test('who may look after links but not see the list is told so', async ({ owner, open }) => {
+    const desk = await Desk.open(owner, 'Wells behind a list');
+    const settings = {
+        access: 'all',
+        property: '',
+        person_property: '',
+        approval: false,
+        conflicts: 'newest',
+    };
+    const list = await owner.call('POST /api/v1/projects/{project}/lists', {
+        path: { project: desk.project },
+        body: { name: 'owners', title: 'Owners of wells', properties: ['depth'], settings },
+    });
+    const link = await PublicLink.make(owner, { mode: 'person', list: list.id }, { desk });
+    const role = await owner.call('POST /api/v1/roles', {
+        body: {
+            scope: 'project',
+            name: 'Keeper of links',
+            description: '',
+            can: ['project.read', 'form.read', 'links.manage'],
+        },
+    });
+    const nasrin = await owner.colleague(
+        { name: 'Nasrin Akter', roles: [{ role: role.id, rows: { kind: 'all' } }] },
+        desk.project,
+    );
+    const at = `/projects/${desk.project}/forms/${link.form}/links/${link.out.id}`;
+    const page = await open(nasrin, at);
+    await expect(page.getByText('Your role does not let you see the whole shared list.')).toBeVisible();
+    await expect(button(page, 'Add new rows of the list')).toHaveCount(0);
+    await expect(button(page, 'Save as a table')).toHaveCount(0);
+    await page.goto(`${at}/change`);
+    await expect(page.getByText('The people come from a shared list that you may not see.')).toBeVisible();
+    await page.getByLabel('After sending').fill('Thank you.');
+    await button(page, 'Save').click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+});
+
+test('a lost answer to "Pause" is not taken for one to "End for good"', async ({ owner, open }) => {
+    const link = await PublicLink.make(owner);
+    const page = await open(owner, `/projects/${link.desk.project}/forms/${link.form}/links/${link.out.id}`);
+    await page.route('**/status', async (route) => {
+        await route.fetch();
+        await route.abort();
+    });
+    await button(page, 'Pause').click();
+    await expect(status(page)).toHaveText('Paused');
+    await page.unroute('**/status');
+    await button(page, 'End for good').click();
+    await expect(page.getByText('To let those in, set a closing time instead.')).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'End for good' }).click();
+    await expect(status(page)).toHaveText('Ended');
 });
 
 test('who may not make links does not see them', async ({ owner, open }) => {

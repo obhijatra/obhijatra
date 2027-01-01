@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { call } from '@/lib/api/client';
+import { ApiError, call } from '@/lib/api/client';
 import type { PublicLinkOut, PublicLinkPerson } from '@/lib/api/types.gen';
 import { formatDateTime } from '@/lib/i18n';
 import { errorText } from '@/lib/i18n/errors';
@@ -32,7 +32,7 @@ import { l } from './words';
 // One link for each row of a shared list: who has answered, and the address of each.
 const props = defineProps<{ link: PublicLinkOut; may: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
-const { at } = useProject();
+const { at, can } = useProject();
 const context = useForm();
 const { ask, show } = useQuery();
 const path = { link: props.link.id };
@@ -44,6 +44,10 @@ const people = useKeyset<PublicLinkPerson>(async (after, signal) => {
     return { rows: page.people, next: page.next };
 });
 watch(only, () => void people.reload());
+/** Whoever may look after links may still be kept from the list, or from some of its rows. */
+const sees = computed(
+    () => can('list.read') && !(people.error instanceof ApiError && people.error.status === 403),
+);
 
 const columns = computed(() => [
     {
@@ -82,7 +86,7 @@ async function make(quiet = false) {
     }
 }
 onMounted(() => {
-    if (props.may && !props.link.people) void make(true);
+    if (sees.value && props.may && !props.link.people) void make(true);
 });
 
 const saving = ref(false);
@@ -113,7 +117,7 @@ const items = (x: PublicLinkPerson) => [
 const attempt = useAttempt(() => people.rows);
 async function act(x: PublicLinkPerson, what: string) {
     const who = { ...path, person: x.id };
-    const name = x.label || l('row_gone');
+    const name = x.label;
     if (what === 'address') return (shown.value = x);
     const done = await confirm(
         what === 'again'
@@ -145,7 +149,7 @@ async function act(x: PublicLinkPerson, what: string) {
                 <h2 id="l-people" class="ui-title-s">{{ l('people') }}</h2>
                 <p class="ui-muted">{{ l('people_text') }}</p>
             </div>
-            <div class="ui-cluster">
+            <div v-if="sees" class="ui-cluster">
                 <Button v-if="may" :icon="iconSync" :busy="making" @click="make()">{{
                     l('people_make')
                 }}</Button>
@@ -155,12 +159,19 @@ async function act(x: PublicLinkPerson, what: string) {
             </div>
         </header>
         <Banner v-if="failure" tone="error">{{ failure }}</Banner>
+        <Banner v-if="!sees" tone="neutral">{{ l('people_unseen') }}</Banner>
         <DataTable
+            v-else
             :label="l('people')"
             :list="people"
             :columns="columns"
             :row-id="(x) => x.id"
-            :row-to="(x) => (x.submission ? at('data', context.form.id, x.submission) : undefined)"
+            :row-to="
+                (x) =>
+                    x.submission && can('submission.read')
+                        ? at('data', context.form.id, x.submission)
+                        : undefined
+            "
             :empty-heading="only ? t('nothing_found') : l('people_none')"
             :empty-text="only ? '' : l('people_none_text')"
         >
@@ -180,7 +191,8 @@ async function act(x: PublicLinkPerson, what: string) {
                 <span v-else class="ui-muted">{{ value }}</span>
             </template>
             <template #row-end="{ row }">
-                <Menu :items="items(row)" @choose="act(row, $event)">
+                <!-- The address of somebody who is no longer in the list does not work, and has no name. -->
+                <Menu v-if="row.label" :items="items(row)" @choose="act(row, $event)">
                     <template #trigger="{ props: trigger }">
                         <IconButton
                             v-bind="trigger"

@@ -16,6 +16,8 @@ interface Town {
     none: string;
     /** By their kind. */
     links: Record<'open' | 'person' | 'ended', string>;
+    /** A link to a form that asks for a number, a day and a moment. */
+    visits: string;
 }
 
 const PEOPLE: readonly [name: string, union: string, depth: string][] = [
@@ -81,12 +83,27 @@ const it = test.extend<object, { town: Town }>({
             await status(ended.id, 'revoked');
             await status((await made('Village meeting in Haldia', {})).id, 'paused');
             await made('Census week', { opens_at: Date.parse('2030-02-01T09:00:00+06:00'), closes_at: 0 });
+            const visits = await PublicLink.make(
+                owner,
+                {},
+                {
+                    desk,
+                    name: 'Visits to wells',
+                    asks: [
+                        { name: 'owner', label: 'Who owns the tube well?', bangla: 'নলকূপটি কার?' },
+                        { name: 'wide', type: 'decimal', label: 'How wide is it?', bangla: 'কতটা চওড়া?' },
+                        { name: 'made', type: 'date', label: 'Made on', bangla: 'কবে বসানো?' },
+                        { name: 'seen', type: 'dateTime', label: 'Last seen', bangla: 'শেষ কবে দেখা?' },
+                    ],
+                },
+            );
             const other = await desk.form('pump-repairs', { name: 'Pump repairs' });
             await use({
                 owner,
                 at: `/projects/${project}/forms/${open.form}/links`,
                 none: `/projects/${project}/forms/${other.id}/links`,
                 links: { open: open.out.id, person: person.id, ended: ended.id },
+                visits: `/projects/${project}/forms/${visits.form}/links/${visits.out.id}`,
             });
         },
         { scope: 'worker' },
@@ -113,6 +130,16 @@ const SCENES: Record<string, { at: (t: Town) => string; act?: (page: Page, say: 
         act: async (page, say) => {
             await button(page, say('along_add')).click();
             await page.getByLabel(say('answer'), { exact: true }).fill('Rahima Khatun');
+        },
+    },
+    'link-along': {
+        at: (t) => t.visits,
+        act: async (page, say) => {
+            for (let i = 0; i < 4; i++) await button(page, say('along_add')).click();
+            const box = (i: number) => page.getByLabel(say('answer'), { exact: true }).nth(i);
+            await box(0).fill('রহিমা খাতুন '.repeat(40));
+            await box(1).fill('wide');
+            await box(2).fill('17/12/2026');
         },
     },
     'link-made': { at: (t) => `${t.at}/${t.links.open}?new` },

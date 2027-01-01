@@ -3,30 +3,33 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ListOut, Schema } from '@/lib/api/types.gen';
+import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import { iconAdd, iconClose } from '@/ui/icons/icons';
 import IconButton from '@/ui/IconButton.vue';
 import Select from '@/ui/Select.vue';
-import { questionAt, questionsIn } from '../forms/schema';
+import { questionAt, questionsOnce } from '../forms/schema';
 import { l } from './words';
 
 // Which questions begin with what the list says about the person.
 const props = defineProps<{ list: ListOut; schema: Schema | null; error?: string | undefined }>();
 const model = defineModel<Record<string, string>>({ required: true });
 
-// A group that repeats has no place for an answer before somebody adds an entry.
-const questions = computed(() => {
-    const repeats = (props.schema?.fields ?? []).filter((f) => f.kind === 'repeat').map((f) => `${f.path}/`);
-    return questionsIn(props.schema)
-        .filter((f) => f.control !== 'upload' && !repeats.some((r) => f.path.startsWith(r)))
-        .map((f) => ({ value: f.path, label: questionAt(f.path, props.schema) }));
-});
+const questions = computed(() =>
+    questionsOnce(props.schema).map((f) => ({ value: f.path, label: questionAt(f.path, props.schema) })),
+);
 const sources = computed(() => [
     { value: 'label', label: l('prop_label') },
     { value: 'name', label: l('prop_name') },
     ...props.list.properties.map((p) => ({ value: p, label: p })),
 ]);
 const rows = computed(() => Object.entries(model.value));
+/** What a new version of the form, or a change of the list, has taken away. */
+const noQuestion = (path: string) =>
+    questions.value.some((q) => q.value === path) ? undefined : l('prefill_no_question');
+const noSource = (from: string) =>
+    sources.value.some((s) => s.value === from) ? undefined : l('prefill_no_source');
+const broken = computed(() => rows.value.some(([path, from]) => noQuestion(path) || noSource(from)));
 const left = (own: string) => questions.value.filter((q) => q.value === own || !(q.value in model.value));
 
 function put(at: number, path: string, from: string) {
@@ -47,16 +50,19 @@ const drop = (path: string) => (model.value = Object.fromEntries(rows.value.filt
     <fieldset class="ui-stack">
         <legend class="ui-label">{{ l('prefill') }}</legend>
         <p class="ui-caption ui-muted">{{ l('prefill_text') }}</p>
+        <Banner v-if="error && !broken" tone="error">{{ error }}</Banner>
         <div v-for="([path, from], i) in rows" :key="i" class="c-row">
             <Select
                 :label="l('prefill_question')"
                 :options="left(path)"
+                :error="noQuestion(path)"
                 :model-value="path"
                 @update:model-value="$event && put(i, $event, from)"
             />
             <Select
                 :label="l('prefill_from')"
                 :options="sources"
+                :error="noSource(from)"
                 :model-value="from"
                 @update:model-value="$event && put(i, path, $event)"
             />
@@ -66,7 +72,6 @@ const drop = (path: string) => (model.value = Object.fromEntries(rows.value.filt
                 @click="drop(path)"
             />
         </div>
-        <p v-if="error" class="c-error">{{ error }}</p>
         <div v-if="left('').length">
             <Button :icon="iconAdd" @click="add">{{ l('prefill_add') }}</Button>
         </div>

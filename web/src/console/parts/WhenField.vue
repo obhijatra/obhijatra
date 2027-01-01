@@ -11,13 +11,18 @@ import { readTime } from '@/fill/typed';
 import { t } from '../words';
 
 // A moment, as a day and a time by the clock of this computer. 0 is none, and −1 is one that cannot be read.
-const props = defineProps<{
-    label: string;
-    hint?: string | undefined;
-    error?: string | undefined;
-    /** The time that stands there first when somebody chooses a day, as 9:00. */
-    usual: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        label: string;
+        hint?: string | undefined;
+        error?: string | undefined;
+        /** Says beside the label that it may stay empty. */
+        optional?: boolean;
+        /** The time that stands there first when somebody chooses a day, as 9:00. */
+        usual: string;
+    }>(),
+    { optional: true },
+);
 const model = defineModel<number>({ required: true });
 const day = ref<string | null>(null);
 const time = ref('');
@@ -51,7 +56,7 @@ function changed(what: { day?: string | null; time?: string }) {
 </script>
 
 <template>
-    <Field :label="label" group="group" optional :hint="hint" :error="error">
+    <Field :label="label" group="group" :optional="optional" :hint="hint" :error="error">
         <div class="c-row">
             <DateField :label="t('day')" :model-value="day" @update:model-value="changed({ day: $event })" />
             <TextField

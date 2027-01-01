@@ -60,9 +60,10 @@ function choose(mode: string | undefined) {
         />
         <p v-else>{{ l(`mode_${settings.mode as (typeof MODES)[number]}`) }}</p>
         <template v-if="settings.mode === 'person'">
-            <Banner v-if="!lists.length" tone="warning">{{ l('list_none') }}</Banner>
+            <p v-if="fixed">{{ list ? l('list_is', { list: list.title }) : l('list_unseen') }}</p>
+            <Banner v-else-if="!lists.length" tone="warning">{{ l('list_none') }}</Banner>
             <Select
-                v-else-if="!fixed"
+                v-else
                 v-model="settings.list"
                 :label="l('list')"
                 :hint="l('list_hint')"
@@ -75,7 +76,6 @@ function choose(mode: string | undefined) {
                 "
                 :error="errors['list']"
             />
-            <p v-else-if="list">{{ l('list_is', { list: list.title }) }}</p>
             <Prefill
                 v-if="list"
                 v-model="settings.prefill"

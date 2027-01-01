@@ -2,9 +2,10 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed } from 'vue';
-import { encode } from 'uqr';
+import { codeFor } from './use/qr';
 
-// Always black on white, in every theme: many phone cameras do not read anything else.
+// Always black on white, in every theme: many phone cameras do not read anything else. Nothing is shown for a text
+// that is too long for a code; where that can happen, the page asks codeFor() and says so.
 const props = defineProps<{
     text: string;
     /** What scanning it does: "QR code that connects a phone to this server". */
@@ -14,11 +15,11 @@ const props = defineProps<{
 }>();
 
 const BORDER = 4;
-const code = computed(() => encode(props.text, { ecc: 'M', border: 0 }));
+const code = computed(() => codeFor(props.text));
 const path = computed(() => {
     // One line per run of dark squares, which leaves no hairlines between them.
     let d = '';
-    code.value.data.forEach((row, y) => {
+    code.value?.data.forEach((row, y) => {
         for (let x = 0; x < row.length; x++) {
             if (!row[x]) continue;
             const from = x;
@@ -32,6 +33,7 @@ const path = computed(() => {
 
 <template>
     <svg
+        v-if="code"
         class="ui-qr"
         role="img"
         :aria-label="label"
