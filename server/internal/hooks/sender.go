@@ -21,7 +21,7 @@ import (
 const (
 	// atOnce is how many messages are on their way at a time, and atOnceEach how many of one webhook: one that is
 	// slow leaves room for the others.
-	atOnce     = 4
+	atOnce     = 8
 	atOnceEach = 2
 	// hold is how long a message belongs to whoever sends it. That is much longer than a try can take. If the
 	// server breaks off in between, nobody knows whether the message arrived, and it is sent again after that.

@@ -282,6 +282,7 @@ Give a second person the owner role, so that you rarely need this.
 go vet ./... && go test ./...
 OBHIJATRA_TEST_POSTGRES='postgres://user:password@127.0.0.1:5432/postgres' go test ./...   # also on PostgreSQL
 go test ./internal/httpapi -run TestTypeScript -update                                     # after changing API types
+go test ./internal/httpapi -run TestOpenAPI -update                                        # after changing what other programs can use
 go test ./internal/crypto -run Vectors -update                                             # new test vectors
 ```
 

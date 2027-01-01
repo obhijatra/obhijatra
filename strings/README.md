@@ -91,7 +91,8 @@ One word for one thing, spelt one way, on the website, in the collection app and
 | settings of a form or a question            | সেটিংস                    | সেটিং (that is one of them)      |
 | sheet and row of a spreadsheet; Excel       | শিট, সারি; এক্সেল          | পাতা (that is a page), লাইন      |
 | copy to paste it; make another one of it    | কপি করুন; অনুলিপি           | কপি for both                     |
-| key of encryption                           | চাবি                      | কী                               |
+| key of encryption; key for a program        | চাবি                      | কী                               |
+| webhook                                     | ওয়েবহুক                    | ওয়েব হুক                          |
 | reject a record; cancel, clear              | প্রত্যাখ্যান করুন; বাতিল      | বাতিল for both                   |
 | still, not yet                              | এখনো                      | এখনও                             |
 | old, above                                  | পুরোনো, ওপরে               | পুরনো, উপরে                       |
