@@ -280,7 +280,12 @@ function around(element: Element): string {
 /** The field that an action of the form fills in. It can be told as seen from the question that it belongs to. */
 function targetOf(action: Element, { binds, root }: Parts): string {
     const ref = action.getAttribute('ref')?.trim();
-    if (ref) return resolvePath(around(action.parentElement!) || `/${root.nodeName}`, ref);
+    if (ref) {
+        const path = ref.replace(/^current\(\)\//, '');
+        // The engine finds its way through anything else, such as a condition.
+        if (/[()[\]]/.test(path)) return ref;
+        return resolvePath(around(action.parentElement!) || `/${root.nodeName}`, path);
+    }
     const id = action.getAttribute('bind');
     if (id) for (const [nodeset, bind] of binds) if (bind.getAttribute('id') === id) return nodeset;
     return '';

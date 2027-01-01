@@ -677,6 +677,24 @@ describe('a session', () => {
         }
     });
 
+    it.each(['/data/b', '../b', './../b', 'current()/../b', '../b[1 = 1]'])(
+        'fills in the field that an action names as %s',
+        async (ref) => {
+            const action = `<setvalue event="xforms-value-changed" ref="${ref}" value="../a + 1"/></input>`;
+            const xform = form({
+                data: `<a/><b/>${META}`,
+                body: input('a').replace('</input>', action) + input('b'),
+            });
+            const xml = await inBrowser(async (xform) => {
+                const { engine } = globalThis.tools;
+                const session = await engine.createSession(await engine.loadForm({ xform }), { mode: 'new' });
+                (session.find('a') as { setValue?(value: string): void }).setValue!('4');
+                return session.save().xml;
+            }, xform);
+            expect(xml).toContain('<a>4</a><b>5</b>');
+        },
+    );
+
     it('can have a random ID also where the form makes one from an answer', async () => {
         const answer = '11111111-1111-4111-8111-111111111111';
         const [before, after] = form({
