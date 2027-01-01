@@ -148,6 +148,18 @@ abstract class OfficeCertificateCases {
         believes(listOf(single.signs(office.server)), named(single))
     }
 
+    /** An authority may leave open how many stand below it. The app does not check a chain of any length for that. */
+    @Test
+    fun refusesAChainThatIsTooLong() {
+        val top = MadeUp.root(Wanted("Open", isAuthority = true))
+        val between = (1..4).runningFold(top) { above, n -> above.signs(Wanted("No. $n", isAuthority = true)) }.drop(1)
+
+        fun chainOf(authorities: List<MadeUp>) =
+            listOf(authorities.last().signs(office.server)) + authorities.reversed()
+        believes(chainOf(between.take(3)), named(top))
+        refuses(chainOf(between), named(top))
+    }
+
     @Test
     fun refusesAnAuthorityInBetweenThatIsNone() {
         val signs = Wanted("In between", isAuthority = true)
