@@ -244,6 +244,37 @@ test('a personal link is free again when the server says so, but not while a rec
     expect(early.page.stage).toBe('door');
 });
 
+/** Looks at the link once more, and the answer is late. */
+async function slowLook(tab: Page): Promise<{ look: Promise<void>; end: () => void }> {
+    let end = () => {};
+    office.line = new Promise<void>((done) => (end = done));
+    const before = office.asked;
+    const look = tab.look();
+    await vi.waitFor(() => expect(office.asked).toBe(before + 1));
+    return { look, end };
+}
+
+test('an answer of the server is shown although another look has begun, and stays when that one fails', async () => {
+    office.closed = ['no_connection', 0];
+    const tab = await visit();
+    expect([tab.page.stage, tab.page.opening]).toEqual(['problem', null]);
+    office.closed = null;
+    const old = await slowLook(tab);
+    office.closed = ['no_connection', 0];
+    const late = await slowLook(tab);
+    old.end();
+    await old.look;
+    expect(tab.page.stage).toBe('door');
+    late.end();
+    await late.look;
+    expect([tab.page.stage, tab.page.problem, tab.page.looking]).toEqual(['door', null, false]);
+
+    // The next one that hears nothing says so.
+    office.line = Promise.resolve();
+    await tab.look();
+    expect([tab.page.stage, tab.page.offline]).toEqual(['problem', false]);
+});
+
 test('whoever goes on is not held up by another look at the link, nor thrown out of the form by it', async () => {
     const first = await visit();
     await fillIn(first);
@@ -251,16 +282,8 @@ test('whoever goes on is not held up by another look at the link, nor thrown out
     await reload();
     office.closed = ['no_connection', 0];
     const tab = await reload();
-    const slow = async () => {
-        let end = () => {};
-        office.line = new Promise<void>((done) => (end = done));
-        const before = office.asked;
-        const look = tab.look();
-        await vi.waitFor(() => expect(office.asked).toBe(before + 1));
-        return { look, end };
-    };
     // The first look hangs, and the browser says that there is a connection again.
-    const [one, two] = [await slow(), await slow()];
+    const [one, two] = [await slowLook(tab), await slowLook(tab)];
     expect([tab.page.looking, tab.page.busy]).toEqual([true, false]);
     await tab.begin(tab.page.drafts[0]);
     expect(tab.page.stage).toBe('filling');
@@ -275,7 +298,7 @@ test('whoever goes on is not held up by another look at the link, nor thrown out
     office.line = Promise.resolve();
     await tab.leave();
     expect(shown(tab)).toEqual({ stage: 'problem', goesOn: true, drafts: 1 });
-    const old = await slow();
+    const old = await slowLook(tab);
     office.closed = null;
     office.line = Promise.resolve();
     await tab.look();

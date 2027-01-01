@@ -105,7 +105,10 @@ const SCENES: Record<string, { at: (t: Town) => string; act?: (page: Page, say: 
     'apps-made': {
         at: (t) => `${t.busy}/devices/apps/new`,
         act: async (page, say) => {
-            await page.getByRole('combobox', { name: say('app_person') }).fill('Karim');
+            const person = page.getByRole('combobox', { name: say('app_person') });
+            // Whoever types there sees the box. WebKit types into one below the edge of the window as well.
+            await person.scrollIntoViewIfNeeded();
+            await person.fill('Karim');
             await page.getByRole('option').first().click();
             await field(page, say('app_name')).fill('Third phone');
             await button(page, say('app_make')).click();

@@ -8,8 +8,10 @@ import (
 	"errors"
 	"io"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func isBusy(err error) bool {
@@ -76,111 +78,164 @@ func TestRoomIsTakenForWhatArrives(t *testing.T) {
 	}
 }
 
-func TestUnusedFiles(t *testing.T) {
-	now := time.UnixMilli(1_800_000_000_000)
-	u := newUnused(func() time.Time { return now })
-	const free, record = 1000, 50
-	add := func(link, sha string, size int64, want bool) {
-		t.Helper()
-		took, ok := u.take(link, sha, size, free, record)
-		if ok != want {
-			t.Errorf("%s %s, %d bytes: %v", link, sha, size, ok)
-		}
-		if ok {
-			u.end(link, sha, size, took, true)
-		}
+// ledger is an account with a clock of its own.
+type ledger struct {
+	*unused
+	t            *testing.T
+	time         time.Time
+	free, record int64
+}
+
+func newLedger(t *testing.T, free, record int64) *ledger {
+	l := &ledger{t: t, time: time.UnixMilli(1_800_000_000_000), free: free, record: record}
+	l.unused = newUnused(func() time.Time { return l.time })
+	return l
+}
+
+// add brings a file, if there is room.
+func (l *ledger) add(link, network, sha string, size int64) bool {
+	f := unusedFile{link: link, network: network, sha: sha, size: size}
+	took, ok := l.take(f, l.free, l.record)
+	if ok {
+		l.end(f, took, true)
 	}
-	add("a", "1", 150, true)
-	add("a", "1", 150, true) // once more, because the answer was lost: it counts once
-	add("a", "2", 50, true)
-	add("a", "3", 1, false) // a fifth of the disk for one link
-	u.used("a", "1")        // a record has it
-	u.used("a", "1")
-	add("a", "3", 150, true)
-	add("b", "1", 200, true)
-	add("c", "1", 101, false) // half of it for all
-	add("c", "1", 100, true)
+	return ok
+}
+
+func (l *ledger) want(link, network, sha string, size int64, want bool) {
+	l.t.Helper()
+	if got := l.add(link, network, sha, size); got != want {
+		l.t.Errorf("%s from %s, %s, %d bytes: %v", link, network, sha, size, got)
+	}
+}
+
+func TestUnusedFiles(t *testing.T) {
+	l := newLedger(t, 1000, 20)
+	// A network may leave a fifth of what a link may, here two whole records, whatever links it uses.
+	l.want("a", "v", "1", 40, true)
+	l.want("a", "v", "1", 40, true) // once more, because the answer was lost: it counts once
+	l.want("a", "v", "2", 1, false)
+	l.want("b", "v", "2", 1, false)
+	for i := range 4 {
+		l.want("a", strconv.Itoa(i), "x"+strconv.Itoa(i), 40, true)
+	}
+	l.want("a", "w", "2", 1, false) // a fifth of the disk for one link
+	l.want("b", "w", "2", 40, true) // and there is room for the others
+	l.used("a", "1")                // a record has it
+	l.used("a", "1")
+	l.want("a", "v", "3", 40, true)
+	for i := range 6 {
+		l.want("c", strconv.Itoa(10+i), strconv.Itoa(i), 30, true)
+	}
+	for i := range 2 {
+		l.want("d", strconv.Itoa(20+i), strconv.Itoa(i), 40, true)
+	}
+	l.want("e", "y", "1", 1, false) // half of it for all
+	l.used("c", "0")
+	l.want("e", "y", "1", 30, true)
 
 	// They are deleted a day after they came the last time, and not before.
-	now = now.Add(24 * time.Hour)
-	add("a", "4", 1, false)
-	add("a", "2", 50, true)
-	now = now.Add(time.Hour)
-	add("a", "4", 151, false)
-	add("a", "4", 150, true)
-	add("a", "5", 1, false)
-	now = now.Add(25 * time.Hour)
-	add("a", "6", 200, true)
-	if len(u.files) != 1 || u.order.Len() != 1 || len(u.by) != 2 || u.by[""] != (heap{1, 200}) {
-		t.Errorf("%+v", u)
+	l.time = l.time.Add(24 * time.Hour)
+	l.want("a", "z", "4", 1, false)
+	l.want("a", "v", "3", 40, true)
+	l.time = l.time.Add(time.Hour)
+	l.want("a", "v", "4", 1, false)
+	l.want("a", "z", "4", 40, true)
+	l.time = l.time.Add(25 * time.Hour)
+	l.want("a", "v", "6", 40, true)
+	if len(l.files) != 1 || l.order.Len() != 1 || len(l.by) != 3 || l.by[""] != (heap{1, 40}) {
+		t.Errorf("%+v", l.unused)
 	}
 
-	// A single record always fits, however little room there is.
-	u = newUnused(func() time.Time { return now })
-	room := func(sha string, size int64) bool {
-		took, ok := u.take("a", sha, size, 10, 50)
-		if ok {
-			u.end("a", sha, size, took, true)
-		}
-		return ok
-	}
-	if !room("1", 50) || !room("2", 50) || room("3", 1) {
-		t.Error("a small disk")
-	}
+	// Two large records always fit, however little room there is.
+	l = newLedger(t, 10, 50)
+	l.want("a", "v", "1", 50, true)
+	l.want("a", "v", "2", 50, true)
+	l.want("a", "v", "3", 1, false)
+}
 
-	// Empty files do not count for nothing.
-	u = newUnused(func() time.Time { return now })
-	n := 0
-	for ; n <= mostOfLink; n++ {
-		if took, ok := u.take("a", strconv.Itoa(n), 1, 1<<40, 50); !ok {
-			break
-		} else {
-			u.end("a", strconv.Itoa(n), 1, took, true)
+// Empty files do not count for nothing, and one stranger alone takes the room from nobody else.
+func TestManySmallUnusedFiles(t *testing.T) {
+	l := newLedger(t, 1<<40, 50)
+	fill := func(link, network string) (n int) {
+		for l.add(link, network, network+strconv.Itoa(n), 1) {
+			n++
+		}
+		return n
+	}
+	for i := range 5 {
+		if n := fill("a", strconv.Itoa(i)); n != mostOfNetwork {
+			t.Error(n, "from one network")
 		}
 	}
-	if _, ok := u.take("b", "1", 1, 1<<40, 50); n != mostOfLink || !ok {
-		t.Error(n, ok)
+	if n := fill("b", "0"); n != 0 {
+		t.Error(n, "more by another link")
+	}
+	if n := fill("a", "5"); n != 0 {
+		t.Error(n, "more by a link that has enough")
+	}
+	l.want("b", "5", "1", 1, true)
+}
+
+func TestUnusedFilesWhenTheClockIsPutBack(t *testing.T) {
+	l := newLedger(t, 1000, 20)
+	l.time = l.time.Add(30 * 24 * time.Hour)
+	l.want("a", "v", "1", 20, true)
+	l.want("a", "v", "2", 20, true)
+	l.time = l.time.Add(-30 * 24 * time.Hour)
+	l.want("a", "v", "3", 1, false)
+	l.time = l.time.Add(25 * time.Hour)
+	l.want("a", "v", "3", 40, true)
+}
+
+// The name of a file is a piece of the address of a request, and that can be long.
+func TestUnusedFilesKeepNoRequests(t *testing.T) {
+	l := newLedger(t, 1000, 20)
+	address := strings.Repeat("x", 1000)
+	l.want("a", "v", address[:64], 1, true)
+	if f := l.order.Front().Value.(*unusedFile); unsafe.StringData(f.sha) == unsafe.StringData(address) {
+		t.Error("the whole address stays in memory")
 	}
 }
 
 // Whatever else is sent under the name of a file, what lies on the disk stays on the account, once.
 func TestUnusedFilesStayOnTheCount(t *testing.T) {
-	now := time.UnixMilli(1_800_000_000_000)
-	u := newUnused(func() time.Time { return now })
+	u := newLedger(t, 10, 50)
+	file := func(sha string) unusedFile { return unusedFile{link: "a", network: "v", sha: sha, size: 50} }
 	take := func(sha string, wantTook, wantOK bool) {
 		t.Helper()
-		if took, ok := u.take("a", sha, 50, 10, 50); took != wantTook || ok != wantOK {
+		if took, ok := u.take(file(sha), u.free, u.record); took != wantTook || ok != wantOK {
 			t.Errorf("%s: %v, %v", sha, took, ok)
 		}
 	}
 	// Two requests bring the same one at once, and the slow one fails.
 	take("1", true, true)
 	take("1", true, true)
-	u.end("a", "1", 50, true, true)
-	u.end("a", "1", 50, true, false)
+	u.end(file("1"), true, true)
+	u.end(file("1"), true, false)
 	take("2", true, true)
 	take("3", false, false)
-	u.end("a", "2", 50, true, false)
+	u.end(file("2"), true, false)
 	u.used("a", "1")
 	// Or it comes second, and gives its room back.
 	take("4", true, true)
 	take("4", true, true)
 	take("5", false, false)
-	u.end("a", "4", 50, true, true)
-	u.end("a", "4", 50, true, true)
+	u.end(file("4"), true, true)
+	u.end(file("4"), true, true)
 	take("5", true, true)
 	take("6", false, false)
-	u.end("a", "5", 50, true, false)
+	u.end(file("5"), true, false)
 	// Something else under its name, which is refused, changes nothing.
 	take("4", false, true)
-	u.end("a", "4", 50, false, false)
+	u.end(file("4"), false, false)
 	take("5", true, true)
 	take("6", false, false)
-	u.end("a", "5", 50, true, false)
+	u.end(file("5"), true, false)
 	// A record takes it while it comes once more: then it lies there again for a day, and nobody has used it.
 	take("4", false, true)
 	u.used("a", "4")
-	u.end("a", "4", 50, false, true)
+	u.end(file("4"), false, true)
 	take("5", true, true)
 	take("6", false, false)
 }

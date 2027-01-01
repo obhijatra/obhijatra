@@ -110,26 +110,35 @@ export async function start(): Promise<void> {
 const nameOf = (path: string): string => path.split('/').findLast(Boolean) ?? path;
 
 let looks = 0;
-/** Asks the server about the link. Without a connection the copy of the last visit has to do. */
+/** The newest look that the server has answered. */
+let heard = 0;
+/**
+ * Asks the server about the link. Without a connection the copy of the last visit has to do. Several looks can be on
+ * their way, because one that hangs must not hold up the next.
+ */
 export async function look(): Promise<void> {
     const mine = ++looks;
+    const before = heard;
     page.looking = true;
     let found: Partial<typeof page>;
+    let spoke = false;
     try {
         server ??= new Server(address.token);
         link ||= await sha256(address.token);
-        found = await lookUp(server);
+        [found, spoke] = await lookUp(server);
     } catch (e) {
         found = { stage: 'problem', problem: refusalOf(e), goesOn: false };
     }
-    // Another look has begun since, and knows better.
-    if (mine !== looks) return;
-    page.looking = false;
+    if (mine === looks) page.looking = false;
+    // A word of the server counts unless a newer one has come, and that there is none only if none has come since.
+    if (spoke ? mine < heard : mine !== looks || heard !== before) return;
+    if (spoke) heard = mine;
     // Somebody has opened the form meanwhile, and nothing takes it from the screen again.
     if (!page.task) Object.assign(page, found);
 }
 
-async function lookUp(at: Server): Promise<Partial<typeof page>> {
+/** What the page shows then, and whether the server has said anything. */
+async function lookUp(at: Server): Promise<[Partial<typeof page>, spoke: boolean]> {
     let kept = await store?.link(link).catch(() => undefined);
     /** With what the server said last, unfinished answers go on. To begin anew, its form must be here too. */
     const last = kept?.opening ?? null;
@@ -137,14 +146,16 @@ async function lookUp(at: Server): Promise<Partial<typeof page>> {
     let opening = last;
     let problem: Refusal | null = null;
     let offline = false;
+    let spoke = true;
     try {
         opening = await at.opening(copy ? 8_000 : undefined);
         // What the browser has no room for, the page can still show.
         kept = (await store?.opened(link, opening).catch(() => undefined)) ?? kept;
     } catch (e) {
         problem = refusalOf(e);
+        spoke = !problem.passes;
         // Any word of the server about this link counts more than a copy. That it cannot be reached does not.
-        if (last && problem.passes) {
+        if (last && !spoke) {
             const late = over(last);
             offline = copy !== null;
             if (copy || late) problem = late;
@@ -163,7 +174,7 @@ async function lookUp(at: Server): Promise<Partial<typeof page>> {
                     (problem.more.begun === true && pass !== ''))));
     await findDrafts();
     const stage = problem ? 'problem' : answered ? 'answered' : 'door';
-    return { opening, pass, offline, problem, goesOn, stage };
+    return [{ opening, pass, offline, problem, goesOn, stage }, spoke];
 }
 
 const hasForm = async (kept: LinkRow | undefined): Promise<boolean> =>

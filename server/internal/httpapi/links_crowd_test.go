@@ -221,18 +221,23 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 		t.Error("a record without files:", got)
 	}
 	// A day later they are deleted. Those that came once more meanwhile are not, and still count.
-	c.Add(20 * time.Hour)
-	v.mustOpen()
+	hours := func(n int) {
+		t.Helper()
+		for range n {
+			c.Add(time.Hour)
+			if _, err := s.CleanFiles(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		v.mustOpen()
+	}
+	hours(2)
 	for _, file := range first {
 		if got := v.put(&file); got != "" {
 			t.Error("once more:", got)
 		}
 	}
-	c.Add(6 * time.Hour)
-	v.mustOpen()
-	if _, err := s.CleanFiles(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	hours(24)
 	for i := 50; i < 50+n-1-len(first); i++ {
 		if got := put(i); got != "" {
 			t.Error("a day later:", i, got)
@@ -240,6 +245,16 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 	}
 	if got := put(99); got != "disk_full" {
 		t.Error("more than before:", got)
+	}
+	// And when they count no more, they are gone.
+	hours(2)
+	for i, file := range first {
+		if s.Blobs.Has(hashOf(file.plain)) {
+			t.Error("still on the disk:", i)
+		}
+	}
+	if got := put(99); got != "" {
+		t.Error("when they are gone:", got)
 	}
 }
 

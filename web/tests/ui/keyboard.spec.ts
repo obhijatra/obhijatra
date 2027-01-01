@@ -297,6 +297,17 @@ test('tooltip: one that the keyboard has opened covers nothing for the mouse', a
     await expect.poll(inTheWay).toBe(true);
     await tip.hover();
     await expect(tip).toBeVisible();
+
+    // It also stays under the mouse when the keyboard comes to the button meanwhile.
+    await page.getByRole('button', { name: 'More options' }).first().focus();
+    await button.hover();
+    await expect(tip).toBeVisible();
+    await tip.hover();
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+    await page.waitForTimeout(100);
+    await expect(tip).toBeVisible();
+    expect(await inTheWay()).toBe(true);
     await page.context().close();
 });
 

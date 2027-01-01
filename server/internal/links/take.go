@@ -83,12 +83,13 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	if !known {
 		free = 20 << 30
 	}
-	took, ok := s.unused.take(v.link.ID, sha, r.ContentLength, free, limits.Record)
+	coming := unusedFile{link: v.link.ID, network: v.network, sha: sha, size: r.ContentLength}
+	took, ok := s.unused.take(coming, free, limits.Record)
 	if !ok {
 		return errDisk
 	}
 	stored := false
-	defer func() { s.unused.end(v.link.ID, sha, r.ContentLength, took, stored) }()
+	defer func() { s.unused.end(coming, took, stored) }()
 	// Whoever hangs up when all of it has arrived finds the file here when they come back.
 	ctx := context.WithoutCancel(r.Context())
 	in := &arriving{r: r.Body, sum: sha256.New(), head: []byte{}}
